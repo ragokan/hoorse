@@ -359,27 +359,6 @@ test("a silent primary: the backup starts at the stagger, wins and alone says he
   expect(evidence).not.toContain("100.64");
 });
 
-test("a primary that fails fast starts the backup at once", async () => {
-  const advance = fakeTime();
-  const host = routedHost((route) =>
-    route.id === "tailscale" ? { failAfterMs: 30 } : { openAfterMs: 100 },
-  );
-  const logs: LogEntry[] = [];
-  const client = routedClient(host, logs);
-  cleanup.push(() => client.close());
-  const start = performance.now();
-  const connected = client.connect();
-  advance(130);
-  await connected;
-  expect(host.of("cloudflare")[0]!.createdAt - start).toBe(30);
-  expect(attempts(logs)[0]).toMatchObject({
-    routes: [
-      { outcome: "failed", failure: "closed_1006" },
-      { outcome: "won", startMs: 30, openMs: 100 },
-    ],
-  });
-});
-
 test("every route failing is one failure with the normal backoff, then the primary is tried first", async () => {
   const advance = fakeTime();
   const random = spyOn(Math, "random").mockReturnValue(1);

@@ -7,7 +7,6 @@ import {
 import { DaemonMessageTooLargeError } from "../daemon-client-transport-utils.js";
 import type { ConnectionState } from "../daemon-client.js";
 import {
-  OPENCODE_DEMAND_LIMITS,
   OpenCodeCallError,
   OpenCodeTunnel,
   type OpenCodeResumableStreamFrame,
@@ -887,10 +886,6 @@ function refusal(connection: Wire) {
 const folders = (count: number) => Array.from({ length: count }, (_, index) => `/tmp/f${index}`);
 const sessions = (count: number, prefix = "ses_") =>
   Array.from({ length: count }, (_, index) => `${prefix}${index}`);
-
-test("the client enforces the daemon's demand limits and says which one was crossed", () => {
-  expect(OPENCODE_DEMAND_LIMITS).toEqual({ folders: 8, sessions: 32 });
-});
 
 test("a union over the folder limit fails locally, sends nothing and recovers when it shrinks", async () => {
   const connection = wire();

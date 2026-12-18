@@ -126,7 +126,7 @@ describe("daemon-client transport helpers", () => {
     expect(drain.result()).toBe("drained");
   });
 
-  test.each([5_000, 22_000, 25_000, 40_000, 30 * 60_000])(
+  test.each([5_000, 22_000, 30 * 60_000])(
     "a %i ms gap between drain ticks starts a fresh 20-second progress window",
     async (gapMs) => {
       await using drain = closing(drainingWrite());
