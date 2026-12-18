@@ -151,6 +151,32 @@ test("pressing a row opens the item", async () => {
   expect(app.texts()).toContain("northwind/aurora#691");
 });
 
+test("a right click on an issue's row opens the item menu at the pointer and its action runs; a group's row and a pull request's have none", async () => {
+  using app = await start();
+  await app.waitFor(row(387), { timeout: 20_000 });
+  await app.rightClick("id:table-group-done");
+  await app.rightClick("id:table-pull-northwind/aurora#702");
+  expect(app.shows("id:board-start-in")).toBe(false);
+  await app.rightClick(row(387));
+  await app.waitFor("id:board-start-in");
+  expect(app.shows("text:Start session in…")).toBe(true);
+  expect(app.shows("text:Open on GitHub")).toBe(true);
+  // By the row, not at a corner of the table.
+  const line = app.layout(row(387))!;
+  const first = app.layout("id:board-start-in")!;
+  expect(first.y).toBeGreaterThan(line.y - 8);
+  expect(first.y).toBeLessThan(line.y + 160);
+  // The menu reads what GitHub lets the user do with the item as it opens (#387 is already yours: Assign is off), and Watch writes.
+  await app.waitFor("text:Already assigned to you");
+  expect(app.accessibility("id:board-assign")?.disabled).toBe(true);
+  await app.press("id:board-watch");
+  await app.waitFor("text:Watching #387 on GitHub");
+  // The menu is gone with its choice; a press on the row still opens the item.
+  await app.waitFor("id:board-start-in", { state: "gone" });
+  await app.press(row(387));
+  await app.waitFor("id:project-opened");
+});
+
 test("an issue's pull requests are rows under it: number and title, checks, review, diff and session; the issue's row has none", async () => {
   using app = await start();
   await app.waitFor(row(691), { timeout: 20_000 });

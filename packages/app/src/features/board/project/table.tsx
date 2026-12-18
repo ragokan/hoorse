@@ -1,8 +1,8 @@
 // The Project view as a Table (PLAN-v2 §1.7): NSH's DataTable over one flat list of Status groups and rows made from the same
 // `board.project` answer. An issue's pull requests are indented rows under it. A group folds (Done and all-closed groups start folded); Show N
 // more asks for the rest of a group through `expand`, as a column does. The columns keep their widths and the table scrolls sideways.
-import { computed, signal, View, type JSX } from "nsh";
-import { AvatarGroup, DataTable, type DataTableColumn } from "nsh/base";
+import { computed, signal, View, type JSX, type ViewRef } from "nsh";
+import { AvatarGroup, DataTable, type DataTableColumn, type DataTableContextMenu, type DataTableRef } from "nsh/base";
 import type { BoardItem, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
 import { checksLabel } from "@hoorse/protocol/work";
 import { describeCompactTimeAgo, folderName, nowMinute, projectIdentityKey, useCore } from "../../../core";
@@ -20,6 +20,7 @@ import {
 } from "../../../ui";
 import { refNumber } from "../../work/link-row";
 import { TABULAR, workLineSize, WorkText } from "../../work/text";
+import { ItemActionsMenu } from "../actions/menu";
 import { BoardAvatar, isBot, isViewer } from "../avatar";
 import { kindGlyph } from "../figures";
 import { sessionsByRef, type BoardSession } from "../sessions";
@@ -237,6 +238,20 @@ export function ProjectTable(props: {
   const rows = computed(() => tableRows(props.response, props.who, folds()));
   const data = computed(() => rows().map(rowText));
   const rowClasses = computed(() => rows().map((row) => tableRowClass(row, props.who)));
+  // An issue's menu (the item menu, as the rows had it): the table reports where it was asked for, in the root view, and the
+  // menu's trigger is a point there in the table's own box.
+  const menu = signal<{ item: BoardItem; x: number; y: number } | null>(null);
+  let box: ViewRef | undefined;
+  let grid: DataTableRef | undefined;
+  const openMenu = ({ row, x, y }: DataTableContextMenu) => {
+    const current = row == null ? undefined : rows()[row];
+    const item = current?.type === "item" ? boardItem(current.entry) : null;
+    if (item) void box?.measure().then((at) => at && menu.set({ item, x: x - at.pagePosition.x, y: y - at.pagePosition.y }));
+  };
+  const closeMenu = () => {
+    menu.set(null);
+    grid?.clearMenuTarget();
+  };
   const press = (index: number) => {
     const row = rows()[index];
     if (!row) return;
@@ -265,7 +280,7 @@ export function ProjectTable(props: {
     );
   };
   return (
-    <View class="min-h-0 flex-1" testID="project-table">
+    <View class="min-h-0 flex-1" ref={(node) => (box = node)} testID="project-table">
       <DataTable
         columns={COLUMNS}
         data={data()}
@@ -279,9 +294,18 @@ export function ProjectTable(props: {
         onRowActivate={({ row }) => press(row)}
         accessibilityLabel="Project table"
         classes={{ headerCell: "px-3" }}
+        ref={(node) => (grid = node)}
+        onContextMenu={openMenu}
         class="min-h-0 flex-1"
         testID="project-data-table"
       />
+      <If when={menu()}>
+        {(at) => (
+          <ItemActionsMenu hostId={props.hostId} item={at().item} mode="context" open onClose={closeMenu}>
+            <View class="absolute size-px" style={{ left: at().x, top: at().y }} />
+          </ItemActionsMenu>
+        )}
+      </If>
     </View>
   );
 }

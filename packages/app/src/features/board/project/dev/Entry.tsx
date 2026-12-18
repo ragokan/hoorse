@@ -7,7 +7,7 @@ import { isCompact } from "../../../../app";
 import { CoreContext } from "../../../../core";
 import { createFixtureCore, fixtureTransport } from "../../../../core/fixtures";
 import { AppearanceProvider } from "../../../../ui/appearance";
-import { UiText } from "../../../../ui";
+import { ToastHost, UiText } from "../../../../ui";
 import { BOARD_FIXTURE, installBoardFixture } from "../../dev/fixture";
 import { ProjectView } from "../view";
 
@@ -49,6 +49,7 @@ function Page() {
           onOpenSources={() => {}}
         />
       </If>
+      <ToastHost />
       <If when={opened()}>
         {(ref) => (
           <View class="absolute bottom-2 left-2 rounded-(--radius-control) bg-surface2 px-2 py-1">
