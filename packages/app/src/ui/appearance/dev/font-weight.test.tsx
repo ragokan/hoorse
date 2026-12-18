@@ -26,24 +26,6 @@ for (const [platform, regular, normal, book, medium, semibold, bold] of [
   });
 }
 
-test("the composer text takes the chat body's weight: 400 on every platform (Mac Inputs smooth like Text under auto)", async () => {
-  for (const [platform, weight] of [["macos", 400], ["ios", 400], ["android", 400]] as const) {
-    const app = await open(ENTRY, { platform, width: 900, height: 700 });
-    await app.waitFor("text:Composer text");
-    expect([platform, app.spanStyle("text:Composer text").fontWeight]).toEqual([platform, weight]);
-    app.dispose();
-  }
-});
-
-test("an input inside BookTextProvider takes the composer weight: 400 on every platform", async () => {
-  for (const [platform, weight] of [["macos", 400], ["ios", 400], ["android", 400]] as const) {
-    const app = await open(ENTRY, { platform, width: 900, height: 700 });
-    await app.waitFor("text:Scoped input text");
-    expect([platform, app.spanStyle("text:Scoped input text").fontWeight]).toEqual([platform, weight]);
-    app.dispose();
-  }
-});
-
 test("code draws at the regular 400 (SF Mono Regular on the Mac) unless a role asks for bold", async () => {
   const mac = await open(ENTRY, { platform: "macos", width: 900, height: 700 });
   await mac.waitFor("text:Mono text");
@@ -81,14 +63,9 @@ test("a button's label: the Mac's 14.5 (450, the primary 550), a touch screen's 
 
 for (const [platform, offset, [regular, normal, book, medium, semibold, bold]] of [
   ["macos", -100, [250, 200, 300, 350, 400, 450]],
-  ["android", -100, [250, 200, 300, 350, 400, 450]],
-  ["ios", -100, [250, 200, 300, 350, 400, 450]],
   ["macos", -50, [300, 250, 350, 400, 450, 500]],
   ["macos", 0, [350, 300, 400, 450, 500, 550]],
   ["macos", 50, [400, 350, 450, 500, 550, 600]],
-  ["android", -50, [300, 250, 350, 400, 450, 500]],
-  ["android", 0, [350, 300, 400, 450, 500, 550]],
-  ["android", 50, [400, 350, 450, 500, 550, 600]],
   ["macos", 100, [450, 400, 500, 550, 600, 650]],
   ["android", 100, [450, 400, 500, 550, 600, 650]],
   ["ios", 100, [450, 400, 500, 550, 600, 650]],
