@@ -1,8 +1,8 @@
 {
   "name": "Hoorse",
   "id": "com.ragokan.hoorse",
-  "version": "0.1.2",
-  "build": 101020999,
+  "version": "0.1.3",
+  "build": 101030999,
   "dataDir": "${homeDir}/Library/Application Support/Hoorse",
   "window": {
     "title": "Hoorse",

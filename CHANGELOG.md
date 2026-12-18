@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## 0.1.3 (unreleased)
+## 0.1.3 (2026-12-18)
 
 - **Tested against OpenCode 2.6.4:** Hoorse requires and tests OpenCode 2.6.4 (`@opencode/client` and `@opencode/plugin` 2.6.4; the test binary is the official 2.6.4 release). A host on 2.6.4 shows no version warning in Settings or the problem log; a host on 2.6.3 or older now reads as older than the tested version, so Hoorse can read it but refuses changes until OpenCode is updated, and a newer one still shows the warning. OpenCode 2.6.4 cuts a long tool output in the middle, keeping its start and end with a note of the cut and the file that holds the whole output (it kept only the start before).
 - **The Board's item page uses the chat's width:** the title, details, description and comments were a narrow column (about 640 pt of text) at the left of the page. They are now one centred column as wide as the chat, so Settings › Appearance › Layout › Chat width (Standard 900 pt, Wide, Wider or Full window) sets both; a narrow window or the phone's sheet still fills its width.
