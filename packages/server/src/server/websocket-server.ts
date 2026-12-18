@@ -105,10 +105,8 @@ interface WebSocketServerConfig {
   /** The daemon's encrypted route key; without one `/ws/e2ee` is refused and not advertised. */
   e2eeKeyPair?: E2eeKeyPair | null;
   opencodeBridge?: import("../opencode/index.js").OpenCodeBridge;
-  allowedOrigins?: Set<string>;
-  hostnames?: HostnamesConfig;
-  getAllowedOrigins?: () => Set<string>;
-  getHostnames?: () => HostnamesConfig | undefined;
+  getAllowedOrigins: () => Set<string>;
+  getHostnames: () => HostnamesConfig | undefined;
   expoPushAccessToken?: string;
   /** Exists so tests can point push at a local fake of Expo. */
   expoPushBaseUrl?: string;
@@ -322,7 +320,7 @@ export class HoorseWebSocketServer {
     downloadTokenStore: DownloadTokenStore,
     hoorseHome: string,
     daemonConfigStore: DaemonConfigStore,
-    private readonly wsConfig: WebSocketServerConfig = {},
+    private readonly wsConfig: WebSocketServerConfig,
     auth?: DaemonAuth,
     daemonVersion?: string,
     onLifecycleIntent?: (intent: SessionLifecycleIntent) => void,
@@ -407,8 +405,8 @@ export class HoorseWebSocketServer {
     };
     const rejection = this.verifyWsUpgrade(
       metadata,
-      this.wsConfig.getAllowedOrigins?.() ?? this.wsConfig.allowedOrigins ?? new Set(),
-      this.wsConfig.getHostnames?.() ?? this.wsConfig.hostnames,
+      this.wsConfig.getAllowedOrigins(),
+      this.wsConfig.getHostnames(),
     );
     if (rejection) return rejection;
     return this.completeUpgrade(request, server, metadata, options.extensionOnly === true);
