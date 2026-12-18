@@ -67,7 +67,7 @@ export class OpenCodeFault extends Error {
 export type OpenCodeEndpoint = Pick<Registration, "url" | "password"> | NativeServiceEndpoint;
 // The daemon logger: warnings and errors become problem-log entries.
 export interface OpenCodeLogger {
-  info?(fields: Record<string, unknown>, message: string): void;
+  info(fields: Record<string, unknown>, message: string): void;
   debug(fields: Record<string, unknown>, message: string): void;
   warn(fields: Record<string, unknown>, message: string): void;
   error(fields: Record<string, unknown>, message: string): void;

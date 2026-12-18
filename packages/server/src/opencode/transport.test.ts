@@ -1619,6 +1619,7 @@ function captureLogger() {
   }[] = [];
   const logger: OpenCodeLogger = {
     debug: (fields, msg) => lines.push({ level: "debug", fields, msg }),
+    info: (fields, msg) => lines.push({ level: "debug", fields, msg }),
     warn: (fields, msg) => lines.push({ level: "warn", fields, msg }),
     error: (fields, msg) => lines.push({ level: "error", fields, msg }),
   };

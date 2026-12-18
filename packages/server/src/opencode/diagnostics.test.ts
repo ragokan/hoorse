@@ -565,6 +565,7 @@ test("a typed Claude pool refusal names the pool; a malformed quota request stil
   const diagnostics = new NativeCallDiagnostics({
     debug() {},
     error() {},
+    info() {},
     warn: (_fields, message) => warnings.push(message),
   });
   const timing = {
@@ -604,6 +605,7 @@ test("a typed Claude pool refusal names the pool; a malformed quota request stil
   const other = new NativeCallDiagnostics({
     debug() {},
     error() {},
+    info() {},
     warn: (_fields, message) => otherWarnings.push(message),
   });
   other.result(

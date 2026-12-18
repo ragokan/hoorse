@@ -32,7 +32,7 @@ export class EventStreamDiagnostics {
     const logger = this.connection.logger;
     if (this.downAt !== undefined) {
       // Keep the completed incident in Settings → Logs too. Brief reconnects stay INFO.
-      (this.warned ? logger?.warn : (logger?.info ?? logger?.debug))?.call(
+      (this.warned ? logger?.warn : logger?.info)?.call(
         logger,
         {
           ...this.lastContext,
@@ -62,8 +62,7 @@ export class EventStreamDiagnostics {
       this.downAt = Date.now();
       this.incidentId = crypto.randomUUID();
       const logger = this.connection.logger;
-      (logger?.info ?? logger?.debug)?.call(
-        logger,
+      logger?.info(
         { code: "opencode.events.down", incidentId: this.incidentId, reason },
         "OpenCode event stream disconnected",
       );
@@ -305,8 +304,7 @@ export class NativeCallDiagnostics {
     else if (timing.errorCode === "cancelled")
       message = `OpenCode call cancelled: ${timing.operation}`;
     else if (timing.expectedRefusal) message = expectedRefusalMessage(timing.operation);
-    if (level === "info")
-      (this.logger.info ?? this.logger.debug).call(this.logger, fields, message);
+    if (level === "info") this.logger.info(fields, message);
     else this.logger[level](fields, message);
   }
 }
