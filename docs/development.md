@@ -32,11 +32,27 @@ and the release binaries (AOT, Apple silicon only). Two things stay on Bun 1.4:
   `packages/protocol` and `packages/client` use no Bun APIs: the app, the browser and OpenCode load them.
 - **`packages/server`'s types.** `@types/bun` publishes stable releases only (`bun-types` publishes daily
   canaries, which would be a new dependency), so the server typechecks against 1.4.4 until the 1.5 line is
-  published; `taze.config.ts` excludes the package, so no dependency update moves it.
+  published; its exact pin keeps `bun update` off it.
 
-Run `bun run update-deps:check` to preview current releases and `bun run update-deps` to
-update the workspace manifests, including overrides, and install them. Taze's
-[`taze.config.ts`](../taze.config.ts) records runtime pins and compatibility limits.
+### Updating dependencies
+
+`bun outdated -r` previews every workspace: Update is what `bun update` would take, Latest is the registry's.
+`bun update -r --depth 0` moves each direct dependency to the newest version its range allows and writes
+`bun.lock`; without `--depth 0` it also moves transitive packages. The NSH app has its own install, so run
+`bun outdated` and `bun update --depth 0` in `packages/app` too. `bun update` leaves exact pins, `git+`
+dependencies and `overrides` where they are. Never run `bun update --latest` without names: it rewrites the pins
+below. To take a newer release of a pinned package, check the reason here first, then name it
+(`bun update <package> --latest`) and edit the pin in the manifest.
+
+| Package                        | Pin                    | Reason                                                                                                                          |
+| ------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `@opencode/client` (root, app) | exact                  | Matches the tested OpenCode runtime.                                                                                            |
+| `cc-proxy`                     | commit and patch       | The plugin pins the reviewed cc-proxy commit.                                                                                   |
+| `effect`                       | exact                  | `@opencode/plugin` and `@opencode/client` pin it, and the plugin shares the host's copy.                                        |
+| `lucide`                       | exact                  | 1.94 redraws `send`; the app's icons are generated from this version (`src/ui/icons/generate-icons.mjs`).                       |
+| `typescript-6`                 | `~6.0`                 | An alias of TypeScript 6 for `ark emit`, which reads the JS compiler API ([precompiling](protocol-validation.md#precompiling)). |
+| `@types/bun`                   | exact                  | The plugin: the Bun OpenCode embeds. The server: the last stable release (both above).                                          |
+| `@types/node`                  | `^22`, plugin exact 24 | Node 22 for tooling, Node 24 for Electron.                                                                                      |
 
 Export build overrides in your shell. The root build and test aggregates ignore checkout dotenv
 files; the server keeps loading its own server dotenv files.
