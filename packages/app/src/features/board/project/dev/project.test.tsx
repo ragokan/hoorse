@@ -99,12 +99,6 @@ test("a token without read:project shows the scope message", async () => {
   expect(app.texts()).toContain("Add the project scope on studio: gh auth refresh -s project");
 });
 
-test("an older host shows the Board update line", async () => {
-  using app = await start("outdated");
-  await app.waitFor("id:project-outdated", { timeout: 20_000 });
-  expect(app.texts()).toContain("Update Hoorse on this host to use the Board");
-});
-
 test("gh signed out says so on the host", async () => {
   using app = await start("gh");
   await app.waitFor("id:project-gh-note", { timeout: 20_000 });

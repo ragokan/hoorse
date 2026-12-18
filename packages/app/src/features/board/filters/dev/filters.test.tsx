@@ -1,8 +1,8 @@
 // Headless tests of the Board's search and Label/Assignee filters over the fake Board source: the Project view asks the
-// host with `filter` (an older host's is filtered on the device); the chips, Esc, ⌘F and "Nothing matches".
+// host with `filter`; the chips, Esc, ⌘F and "Nothing matches".
 //   nsh test src/features/board/filters/dev/filters.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { FILTERS_DEV_KEY, PROJECT_INPUTS_KEY } from "./Entry";
+import { PROJECT_INPUTS_KEY } from "./Entry";
 
 const ENTRY = "./Entry.tsx";
 const WINDOW = { clock: {}, platform: "macos" as const, width: 1440, height: 860 };
@@ -12,8 +12,8 @@ const CARD = (n: number) => `id:project-card-${AURORA}#${n}`;
 
 const ROUTE = { "@hoorse:app/last-route": JSON.stringify({ kind: "board" }) };
 
-async function openBoard(window: object, filters: object = {}) {
-  const app = await open(ENTRY, { ...window, storage: { ...ROUTE, "@hoorse:dev/board": "{}", [FILTERS_DEV_KEY]: JSON.stringify(filters) } });
+async function openBoard(window: object) {
+  const app = await open(ENTRY, { ...window, storage: { ...ROUTE, "@hoorse:dev/board": "{}" } });
   await app.waitFor("id:project-toolbar", { timeout: 20_000 });
   return app;
 }
@@ -110,21 +110,6 @@ test("Project: nothing that matches says so, and Clear filters brings the column
   await settle(app);
   await app.waitFor("id:project-column-to-do");
   expect(inputs(app).at(-1)!.filter).toBeUndefined();
-  app.dispose();
-});
-
-test("Project: an older host gets no filter; the device filters the items it has, and the chips list their labels", async () => {
-  const app = await openBoard(WINDOW, { older: true });
-  await app.waitFor("id:project-column-to-do");
-  await app.waitFor("id:board-filter-label");
-  await app.press("id:board-search-button");
-  await app.type("id:board-search-input", "billing");
-  await app.waitUntil(() => app.texts().includes("Team 5"));
-  await app.press("id:board-filter-label");
-  await app.press("id:board-filter-label-option-tracking");
-  await app.waitUntil(() => app.texts().includes("Team 1"));
-  await settle(app);
-  expect(inputs(app).every((input) => input.filter === undefined)).toBe(true);
   app.dispose();
 });
 

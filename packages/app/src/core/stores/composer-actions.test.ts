@@ -265,23 +265,6 @@ describe("Add project", () => {
     expect(calls).toBe(2);
   });
 
-  test("an older plugin without hidden projects still lists projects and keeps no hidden ones", async () => {
-    const { core, host } = await ready();
-    const fake = fixtureTransport(core);
-    fake.addRpcHandler((method) => {
-      if (method !== "projects.hidden.list") return undefined;
-      throw new FakeCallError(400, {
-        _tag: "RpcError",
-        type: "rpc.method_not_found",
-        message: "Unknown RPC method: opencode-improved.projects.hidden.list",
-      });
-    });
-    await host.sync();
-    expect(host.projectsError()).toBeNull();
-    expect(host.hiddenProjectIDs()).toEqual([]);
-    expect(host.projects().length).toBeGreaterThan(0);
-  });
-
   test("opening a hidden project's folder restores it; a missing folder or an offline host is refused", async () => {
     const { core, host } = await ready();
     await host.hideProject("prj_harbor");

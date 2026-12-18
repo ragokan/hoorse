@@ -1,5 +1,5 @@
 // The Board's avatar over the fake Board source: the initial first, the host's image over it, one call for what one tick asks,
-// and the fallbacks (no image, a read that failed, an older host).
+// and the fallbacks (no image, a read that failed).
 //   nsh test src/features/board/avatar.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 
@@ -47,14 +47,4 @@ test("a person whose read failed keeps their initial, and isn't asked again at o
   expect(images(app)).toBe(1);
   expect(app.texts()).toContain("G");
   expect(calls(app)).toEqual([["gone-sam", "mira"]]);
-});
-
-test("an older host: every initial stays, and nothing is asked again", async () => {
-  using app = await start({ logins: ["mira", "tomas"], more: ["sam"], outdated: true });
-  await app.wait(200);
-  await app.press("id:avatar-more");
-  await app.wait(200);
-  expect(images(app)).toBe(0);
-  for (const initial of ["M", "T", "S"]) expect(app.texts()).toContain(initial);
-  expect(calls(app)).toEqual([["mira", "tomas"]]);
 });

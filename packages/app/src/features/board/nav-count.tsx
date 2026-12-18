@@ -10,7 +10,7 @@ import { needsCount, needsYouText, promoteNeeds } from "./mine";
 import { sessionsByRef } from "./sessions";
 import { BOARD_NAV_POLL_MS, boardReaderHost, mineReading, readMineIfOlder } from "./store";
 
-/** The Needs you count of the reader host's last reading (tracked); null while unknown, outdated or gh can't read. */
+/** The Needs you count of the reader host's last reading (tracked); null while unknown or gh can't read. */
 export function boardNeedsCount(core: Core, index: Accessor<ReturnType<typeof sessionsByRef>>): number | null {
   const reading = mineReading(boardReaderHost(core)?.id ?? null)?.value;
   if (!reading || reading.gh !== "ok") return null;

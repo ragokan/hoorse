@@ -1,12 +1,11 @@
 // The avatar images on this device (PLAN-v2 §1.9). The host fetches them (`board.avatars`) and answers their bytes, which
 // are drawn as data URIs: the app never calls GitHub. The logins asked in one tick are one call to the reader host. An
 // answer stays in memory for AVATARS_KEPT logins, the one used longest ago going first; a login the host couldn't answer
-// is asked again after AVATAR_RETRY_MS. A host that doesn't know the method is remembered until it reconnects, and its
-// people keep their initials.
+// is asked again after AVATAR_RETRY_MS.
 import { signal, type Signal } from "nsh";
 import { BOARD, type BoardAvatar } from "@hoorse/protocol/board";
 import type { Core, HostStore } from "../../core";
-import { boardApi, boardFailure } from "./api";
+import { boardApi } from "./api";
 import { isTeam } from "./item/format";
 import { boardReaderHost } from "./store";
 
@@ -54,8 +53,6 @@ export function createAvatarStore(options: AvatarStoreOptions = {}) {
   const hostOf = options.host ?? boardReaderHost;
   /** By lower-case login; the order is the order of use, oldest first. */
   const entries = new Map<string, Entry>();
-  /** The connection each host refused the method on: it counts until the host comes online again. */
-  const outdated = new Map<string, number>();
   let queue = new Set<string>();
   let scheduled: Core | null = null;
 
@@ -92,10 +89,8 @@ export function createAvatarStore(options: AvatarStoreOptions = {}) {
     try {
       const answer = await boardApi(host).avatars({ logins });
       for (const login of logins) apply(login, answer.avatars[login]);
-    } catch (error) {
-      const refused = boardFailure(error).kind === "outdated";
-      if (refused) outdated.set(host.id, host.connectionEpoch());
-      for (const login of logins) settle(login, refused ? "idle" : "absent");
+    } catch {
+      for (const login of logins) settle(login, "absent");
     }
   }
 
@@ -105,7 +100,7 @@ export function createAvatarStore(options: AvatarStoreOptions = {}) {
     scheduled = null;
     queue = new Set();
     const host = core ? hostOf(core) : null;
-    if (!host || outdated.get(host.id) === host.connectionEpoch()) {
+    if (!host) {
       for (const login of logins) settle(login, "idle");
       return;
     }

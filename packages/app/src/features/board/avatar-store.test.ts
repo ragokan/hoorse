@@ -1,9 +1,9 @@
-// The avatar store (PLAN-v2 §1.9): one batched call per tick, initials until an image lands, an outdated host remembered
-// until it reconnects, a login with no answer asked again later, and the memory cap, over a fake host.
+// The avatar store (PLAN-v2 §1.9): one batched call per tick, initials until an image lands, a login with no
+// answer asked again later, and the memory cap, over a fake host.
 //   nsh test src/features/board/avatar-store.test.ts
 import { expect, test } from "nsh/test";
 import { BOARD, type BoardAvatar } from "@hoorse/protocol/board";
-import { ApiError, UnsupportedPluginMethodError, type Core, type HostStore } from "../../core";
+import type { Core, HostStore } from "../../core";
 import { AVATAR_RETRY_MS, createAvatarStore } from "./avatar-store";
 
 type Answer = Record<string, BoardAvatar | null>;
@@ -13,10 +13,8 @@ const URI = `data:image/png;base64,${PNG.data}`;
 /** A reader host whose `board.avatars` answers `answer` for the logins asked; `calls` are the logins of each call. */
 function fakeHost(answer: (logins: string[]) => Answer | Error = (logins) => Object.fromEntries(logins.map((login) => [login, PNG]))) {
   const calls: string[][] = [];
-  let epoch = 1;
   const host = {
     id: "host-a",
-    connectionEpoch: () => epoch,
     api: {
       rpc: async (method: string, input: { logins: string[] }) => {
         expect(method).toBe("board.avatars");
@@ -27,7 +25,7 @@ function fakeHost(answer: (logins: string[]) => Answer | Error = (logins) => Obj
       },
     },
   } as unknown as HostStore;
-  return { host, calls, reconnect: () => void epoch++ };
+  return { host, calls };
 }
 
 const core = {} as Core;
@@ -134,30 +132,6 @@ test("a failed call leaves its logins asked again after ten minutes", async () =
   await settled();
   expect(calls).toHaveLength(2);
   expect(store.image("mira")).toBe(URI);
-});
-
-test("an outdated host is remembered until it reconnects: initials, and no call again", async () => {
-  for (const refused of [new UnsupportedPluginMethodError("board.avatars"), new ApiError("not allowed", 403, "not_allowed")]) {
-    let outdated = true;
-    const { store, calls, reconnect } = setup({
-      answer: (logins) => (outdated ? refused : Object.fromEntries(logins.map((login) => [login, PNG]))),
-    });
-    store.ask(core, "mira");
-    await settled();
-    expect(calls).toHaveLength(1);
-    expect(store.image("mira")).toBeNull();
-    store.ask(core, "mira");
-    store.ask(core, "sam");
-    await settled();
-    expect(calls).toHaveLength(1);
-    // The host comes back updated.
-    outdated = false;
-    reconnect();
-    store.ask(core, "mira");
-    await settled();
-    expect(calls).toHaveLength(2);
-    expect(store.image("mira")).toBe(URI);
-  }
 });
 
 test("with no reader host nothing is asked, and the login is asked once a host is there", async () => {

@@ -9,7 +9,7 @@ import { toast } from "../../../ui";
 import { resolvePermissions } from "../../composer/logic/agent-controls";
 import { prefillSessionDraft } from "../../composer/draft";
 import { loadNewSessionPreferences, rememberedSelection } from "../../new-session/preferences";
-import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
+import { boardApi, boardFailure } from "../api";
 import { ensureFolders, folderRepos, foldersLoading, repoOfRef } from "../folders";
 import { boardPrefs, startFolderKey, updateBoardPrefs } from "../prefs";
 
@@ -170,10 +170,8 @@ export async function startSession(input: StartInput): Promise<{ sessionId: stri
     await boardApi(host).link({ sessionID: session.id, ref: item.ref, kind: item.kind, title: item.title });
     linked = true;
   } catch (error) {
-    const failure = boardFailure(error);
-    const reason = failure.kind === "outdated" ? BOARD_OUTDATED : failure.message;
     failed = true;
-    toast.error(`Couldn't link #${item.number} in the Work card: ${reason}`);
+    toast.error(`Couldn't link #${item.number} in the Work card: ${boardFailure(error).message}`);
   }
 
   try {

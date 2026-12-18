@@ -4,13 +4,13 @@
 // app is active and the reader host is connected.
 import { cleanup, computed, effect, signal, untracked, View, type JSX } from "nsh";
 import type { BoardFacets, BoardProjectResponse } from "@hoorse/protocol/board";
-import { BOARD, boardFacets } from "@hoorse/protocol/board";
+import { BOARD } from "@hoorse/protocol/board";
 import { appDataActive, pollWhileAppDataActive, usePageShown } from "../../../app";
 import { useCore, type HostStore } from "../../../core";
 import { hostLabel } from "../../hosts";
 import { Alert, BookTextProvider, Button, ScrollArea, SegmentedControl, Spinner, UiText } from "../../../ui";
-import { BOARD_OUTDATED, boardApi, boardFailure, boardGhNote, type BoardFailure } from "../api";
-import { filterProject, trimFilter } from "../filters/apply";
+import { boardApi, boardFailure, boardGhNote, type BoardFailure } from "../api";
+import { trimFilter } from "../filters/apply";
 import { BoardFilterChips } from "../filters/chips";
 import { BoardNothingMatches } from "../filters/empty";
 import { boardFilter, debouncedBoardFilter, isEmptyFilter } from "../filters/state";
@@ -187,10 +187,8 @@ export function ProjectView(props: {
     controller = own;
     const ticket = ++generation;
     const project = props.project;
-    // A filter only to a host that answered `facets` (an older plugin's input schema refuses the key).
     const filter = trimFilter(untracked(debouncedBoardFilter));
-    const filtered = untracked(response)?.facets !== undefined && !isEmptyFilter(filter);
-    const ask = (value?: string) => ({ project, ...(value === undefined ? {} : { expand: value }), ...(filtered ? { filter } : {}) });
+    const ask = (value?: string) => ({ project, ...(value === undefined ? {} : { expand: value }), ...(isEmptyFilter(filter) ? {} : { filter }) });
     noteProjectRead(props.hostId, project, { loading: true });
     // `board.project` reads one column whole per request: To Do's cut options take one each, from the host's cache.
     const values: readonly (string | undefined)[] = expand.length === 0 ? [undefined] : expand;
@@ -202,8 +200,6 @@ export function ProjectView(props: {
           response.set(next);
           failure.set(null);
           noteProjectRead(props.hostId, project, { ...(next.project ? { info: next.project } : {}), fetched: next.fetched, loading: false });
-          // Typed before this answer: it says the host takes a filter, so ask again with it.
-          if (!filtered && next.facets !== undefined && !isEmptyFilter(debouncedBoardFilter())) refresh();
         });
       })
       .catch((error) => {
@@ -247,39 +243,32 @@ export function ProjectView(props: {
     refreshes = next;
     untracked(() => refresh());
   });
-  // A settled filter reads again, from the host's cached reading (no GitHub call), once the host answers `facets`.
+  // A settled filter reads again, from the host's cached reading (no GitHub call).
   let filter = untracked(debouncedBoardFilter);
   effect(() => {
     const next = debouncedBoardFilter();
     if (next === filter) return;
     filter = next;
-    if (untracked(response)?.facets !== undefined) untracked(() => refresh());
+    untracked(() => refresh());
   });
   cleanup(() => {
     controller?.abort();
     noteProjectRead(props.hostId, untracked(() => props.project), { loading: false });
   });
 
-  // A host that answers `facets` filters itself; an older one's answer is filtered on the device, over the items it sent.
-  const shownAnswer = computed(() => {
-    const current = response();
-    return current && current.facets === undefined ? filterProject(current, boardFilter()) : current;
-  });
-  const facets = computed(() => {
-    const current = response();
-    return current ? (current.facets ?? boardFacets(current.items.map((entry) => entry.item))) : null;
-  });
+  // The host filters itself and answers the labels and assignees over the whole reading (`facets`).
+  const facets = computed(() => response()?.facets ?? null);
   const grouped = computed(() => {
-    const current = shownAnswer();
+    const current = response();
     if (!current || current.gh !== "ok" || current.scope !== "ok") return [];
     return foldTodo(groupProject(current, mineOnly(), expanded()));
   });
   const mineTotal = computed(() => {
-    const current = shownAnswer();
+    const current = response();
     return current ? filterTotal(current.columns, true) : 0;
   });
   const teamTotal = computed(() => {
-    const current = shownAnswer();
+    const current = response();
     return current ? filterTotal(current.columns, false) : 0;
   });
   const selectedOption = (): string | null => {
@@ -293,11 +282,9 @@ export function ProjectView(props: {
     refresh(expand);
   };
 
-  const outdated = () => !response() && failure()?.kind === "outdated";
   const failureState = () => {
     const current = failure();
-    if (response() || !current || current.kind === "outdated") return null;
-    return current;
+    return response() || !current ? null : current;
   };
   const ghNote = () => {
     const current = response();
@@ -315,7 +302,7 @@ export function ProjectView(props: {
       : null;
   };
   const ready = (): BoardProjectResponse | null => {
-    const current = shownAnswer();
+    const current = response();
     if (!current || current.gh !== "ok" || current.scope !== "ok" || current.project === null) return null;
     return current;
   };
@@ -329,13 +316,6 @@ export function ProjectView(props: {
         <If when={!response() && !failure()}>
           <View class="flex-1 items-center justify-center" testID="project-loading">
             <Spinner />
-          </View>
-        </If>
-        <If when={outdated()}>
-          <View class="flex-1 items-center justify-center p-4" testID="project-outdated">
-            <UiText size="base" color="foreground-muted" class="text-center">
-              {BOARD_OUTDATED}
-            </UiText>
           </View>
         </If>
         <If when={failureState()}>

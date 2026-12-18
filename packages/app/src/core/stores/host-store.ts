@@ -9,7 +9,7 @@ import type { FormCancelled, FormReplied } from "@opencode/client";
 import { poolUsageLimitRetryAt } from "@hoorse/protocol/usage-limit";
 import type { WorkResolveResponse, WorkSearchResponse, WorkSearchScope } from "@hoorse/protocol/work";
 import { poolUsageLimitFromError } from "../model/usage-limit";
-import { ApiError, OpenCodeApi, UnsupportedPluginMethodError, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type KeptAnswer, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
+import { ApiError, OpenCodeApi, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type KeptAnswer, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
 import { EventHub, type DemandLease, type LeaseDemand } from "../events";
 import { PoolResumeReads, type PoolResumeRead } from "./pool-resume";
 import { createdSessions, readWhileJustCreated, type CreatedSessions } from "./created-session";
@@ -1929,14 +1929,6 @@ export class HostStore {
       },
       (error) => {
         if (!current()) return;
-        if (error instanceof UnsupportedPluginMethodError) {
-          batch(() => {
-            this.setHidden([]);
-            this.setProjectReadError("hidden", null);
-          });
-          this.saveReplica();
-          return;
-        }
         this.setProjectReadError("hidden", error ?? new Error("Couldn't read hidden projects"));
       },
     );
@@ -3462,12 +3454,6 @@ export class HostStore {
     try {
       result = await this.api.hiddenProjects(signal);
     } catch (error) {
-      if (error instanceof UnsupportedPluginMethodError) {
-        if (!this.disposed) this.setHidden([]);
-        this.setProjectReadError("hidden", null);
-        this.saveReplica();
-        return { projectIDs: [], rev: 0 };
-      }
       if (!signal?.aborted) this.setProjectReadError("hidden", error ?? new Error("Couldn't read hidden projects"));
       throw error;
     }

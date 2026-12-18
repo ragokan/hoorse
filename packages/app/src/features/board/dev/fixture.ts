@@ -49,8 +49,6 @@ export const BOARD_FIXTURE = {
 } as const;
 
 export interface BoardFixtureOptions {
-  /** Every board.* call answers as a plugin without the Board does. */
-  outdated?: boolean;
   /** gh on the host: reads answer this with no data when it isn't "ok". Default "ok". */
   gh?: GhStatus;
   /** "missing": the token lacks read:project (no project data, the Project view's scope message). Default "ok". */
@@ -494,8 +492,6 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
 
   const offBoard = transport.addRpcHandler((method, input) => {
     if (!method.startsWith("board.")) return undefined;
-    if (opts.outdated)
-      throw new FakeCallError(400, { _tag: "RpcError", type: "rpc.method_not_found", message: `Unknown RPC method: opencode-improved.${method}` });
     const output = answer(method, input);
     return output === undefined ? undefined : { output };
   });
