@@ -340,10 +340,10 @@ export interface CheckoutState {
    */
   total?: LineTotal;
   /**
-   * The pull request the session linked for this repository and branch; absent when it linked none
-   * (older plugins send null, meaning the same). Nothing looks a branch's pull request up.
+   * The pull request the session linked for this repository and branch; absent when it linked none.
+   * Nothing looks a branch's pull request up.
    */
-  pr?: BranchPr | null;
+  pr?: BranchPr;
   /** `owner/repo` of the origin remote when it is on GitHub. */
   remote?: string;
   /**

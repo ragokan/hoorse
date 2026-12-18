@@ -21,7 +21,6 @@ const minimalTree = {
   files: 0,
   added: 0,
   removed: 0,
-  pr: null,
 };
 
 const maximalCheckout = {
