@@ -1,20 +1,9 @@
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin/tui";
 import type { UsageSource } from "../usage-sidebar/rpc";
-import { registerUsageSidebar, type Dom } from "./sidebar";
+import { dom, type Node } from "./fake-dom";
+import { registerUsageSidebar } from "./sidebar";
 
-interface Node {
-  tag?: string;
-  text?: string;
-  props: Record<string, unknown>;
-  children: Node[];
-}
-const dom: Dom = {
-  createElement: (tag) => ({ tag, props: {}, children: [] }),
-  createTextNode: (text) => ({ text, props: {}, children: [] }),
-  insertNode: (parent, node) => (parent as Node).children.push(node as Node),
-  setProp: (node, name, value) => ((node as Node).props[name] = value),
-};
 /**
  * A section as lines of text; a figure in a color other than muted shows as `[color:text]`, and a bold
  * one as `[color+bold:text]`. OpenTUI colors a span through `style.fg` and ignores a plain `fg` there.

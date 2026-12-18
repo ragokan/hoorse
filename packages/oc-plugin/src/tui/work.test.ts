@@ -3,23 +3,10 @@
 // the shown session has links or a repository, and rebuilds only when the drawn text changes.
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin/tui";
-import { registerUsageSidebar, type Dom } from "./sidebar";
+import { dom, flat, type Node } from "./fake-dom";
+import { registerUsageSidebar } from "./sidebar";
 import type { WorkStateResponse } from "../work/shared";
 
-interface Node {
-  tag?: string;
-  text?: string;
-  props: Record<string, unknown>;
-  children: Node[];
-}
-const dom: Dom = {
-  createElement: (tag) => ({ tag, props: {}, children: [] }),
-  createTextNode: (text) => ({ text, props: {}, children: [] }),
-  insertNode: (parent, node) => (parent as Node).children.push(node as Node),
-  setProp: (node, name, value) => ((node as Node).props[name] = value),
-};
-const flat = (node: Node): string =>
-  node.text !== undefined ? node.text : node.children.map(flat).join("");
 /** The lines a prepended claim's node list draws: a section box becomes its title and row lines. */
 function lines(nodes: object[]): string[] {
   const out: string[] = [];

@@ -1,13 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin/tui";
+import { flat, type Node } from "./fake-dom";
 import { openNeedDialog, type DialogDom } from "./work-dialog";
-
-interface Node {
-  tag?: string;
-  text?: string;
-  props: Record<string, unknown>;
-  children: Node[];
-}
 
 interface Layer {
   mode?: string;
@@ -79,9 +73,6 @@ function fakeDialog() {
   };
   return { context, dom, state, layers, render, span };
 }
-
-const flat = (node: Node): string =>
-  node.text !== undefined ? node.text : node.children.map(flat).join("");
 
 const need = {
   id: "need_1",
