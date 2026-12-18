@@ -1,4 +1,4 @@
-// The file tab: stats the file, picks its panel (per catalog id) and mounts it; the panel reads and
+// The file tab: stats the file, picks its panel (`resolveFilePanel`) and mounts it; the panel reads and
 // shows its own loading. The tab target's file handle observes while the tab shows.
 // While the host reconnects the tab waits for it and loads by itself; a file it has shown stays on
 // screen, where the reader left it, with a quiet "Reconnecting…" mark.
@@ -7,7 +7,6 @@ import { hostReadState, type HostReadState, type HostStore, useCore } from "../.
 import { useStoreSignal } from "../../../core/ext";
 import { Button, StatusBadge, UiText } from "../../../ui";
 import { canDownloadFiles, type SidePanelScope } from "../../../app";
-import { resolveFilePanel, type FilePanel } from "../logic/catalog";
 import { FileHandle, type FileHandleSnapshot } from "../logic/file-handle";
 import { formatFileSize } from "../../../core/ext/format";
 import { buildAbsoluteExplorerPath, resolveFilePreviewReadTarget } from "../logic/paths";
@@ -28,6 +27,25 @@ export interface FileTarget {
 }
 
 const CENTER_STATE = "flex-1 items-center justify-center gap-3 p-4";
+
+const MARKDOWN_EXTENSIONS = ["md", "markdown"];
+const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
+
+type FilePanel = "markdown" | "image" | "source";
+
+/**
+ * The panel that opens a file, from the kind its stat reports (never its contents) and its extension: Markdown
+ * for `md` text, Source for every other text file (HTML included), the image preview for the image types it
+ * draws. Null for a binary file, and for an image the preview does not draw.
+ */
+function resolveFilePanel(path: string, kind: Extract<FileHandleSnapshot, { status: "ready" }>["kind"]): FilePanel | null {
+  const name = path.trim().split(/[\\/]/).pop() ?? "";
+  const dot = name.lastIndexOf(".");
+  const extension = dot < 0 ? "" : name.slice(dot + 1).toLowerCase();
+  if (kind === "text") return MARKDOWN_EXTENSIONS.includes(extension) ? "markdown" : "source";
+  if (kind === "image" && IMAGE_EXTENSIONS.includes(extension)) return "image";
+  return null;
+}
 
 /**
  * How a tab waits for its host, or null when it shows what it has. A file the tab has shown stays
@@ -126,7 +144,7 @@ function HandleBody(props: {
   const path = props.path;
   const panel = computed<FilePanel | null>(() => {
     const s = snapshot();
-    return s.status === "ready" ? resolveFilePanel({ path, kind: s.kind }) : null;
+    return s.status === "ready" ? resolveFilePanel(path, s.kind) : null;
   });
   // The panel mounts again only when the file's state or its panel changes.
   const bodyKey = computed(() => {
@@ -135,7 +153,7 @@ function HandleBody(props: {
     const s = snapshot().status;
     if (wait !== null || s === "loading") return "loading";
     if (s === "missing" || s === "error") return "failed";
-    const id = panel()?.id;
+    const id = panel();
     return id ? `panel:${id}` : "binary";
   });
   const failure = () => {
@@ -194,7 +212,7 @@ function HandleBody(props: {
             );
           }
           // One panel mount: the image preview, or the text panel (Markdown previews).
-          if (current.id === "builtin:image") return <ImagePreview file={props.handle.file} />;
+          if (current === "image") return <ImagePreview file={props.handle.file} />;
           return (
             <TextFilePanel
               scope={props.scope}
@@ -203,7 +221,7 @@ function HandleBody(props: {
               location={props.location}
               revision={props.revision}
               active={props.active}
-              preview={current.id === "builtin:markdown" ? "markdown" : undefined}
+              preview={current === "markdown" ? "markdown" : undefined}
             />
           );
         }}
