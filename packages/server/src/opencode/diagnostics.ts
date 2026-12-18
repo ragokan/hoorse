@@ -1,8 +1,7 @@
-import { isBlobNotFoundError } from "@opencode/client";
+import { isBlobNotFoundError, isRpcError } from "@opencode/client";
 import { requestTimingLevel } from "@hoorse/protocol/request-timing";
 import { redactText } from "@hoorse/protocol/problem-log";
 import { field } from "@hoorse/protocol/guards";
-import { isRpcError } from "@opencode/client";
 import type { OpenCodeConnection, OpenCodeLogger } from "./connection.js";
 import {
   handlesMissingOpenCodeFolder,
