@@ -264,13 +264,6 @@ CuaDriver.app daemon and exits with code 1 ("daemon control session closed; reco
 whenever that daemon goes away; a new `cua-driver mcp` starts the daemon again, so a plain
 `["cua-driver", "mcp"]` command needs nothing in front of it.
 
-Hoorse used to put `mcp-supervise` in front of such a server (`bun … mcp-supervise.ts <server…>`, or the
-compiled `mcp-supervise <server…>`). It is gone, and a config that still names it keeps working: the
-plugin's folder MCP transform starts `<server…>` directly and logs
-`[mcp] <name>: mcp-supervise is gone; starting <command> directly` once per server
-(`src/mcp/legacy-wrapper.e2e.test.ts` runs a config that names a missing `mcp-supervise.ts`). Edit the
-config to drop the wrapper when convenient.
-
 ## Model fallback
 
 `modelFallback` in the plugin options lists chains of interchangeable models, each in preference
