@@ -9,6 +9,7 @@ import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
 import { Pressable, UiText } from "../../../ui";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { BoardAvatar } from "../avatar";
+import { boardAvatars } from "../avatar-store";
 import { installBoardFixture } from "./fixture";
 
 export const BOARD_AVATAR_KEY = "@hoorse:dev/board-avatar";
@@ -56,6 +57,8 @@ function Page() {
         <Pressable testID="avatar-more" onPress={() => shown.set([...shown(), ...(config().more ?? [])])}>
           <UiText>More</UiText>
         </Pressable>
+        {/* How many of the shown people the store holds an image for: the avatars draw it over their initial. */}
+        <UiText testID="avatar-images">{`images ${shown().filter((login) => !config().bots?.includes(login) && boardAvatars.image(login)).length}`}</UiText>
         <UiText testID="avatar-calls">{JSON.stringify(calls())}</UiText>
       </If>
     </View>
