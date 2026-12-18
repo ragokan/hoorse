@@ -227,7 +227,7 @@ test(
         }
         if (listen && !listen.endsWith(":0")) break;
         if (child.owner.exitCode !== null) throw new Error(read());
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await Bun.sleep(25);
       }
       assert.match(listen ?? "", /^127\.0\.0\.1:[1-9]\d*$/, read());
       assert.ok(![6868, 6869, 3737].includes(Number(listen.split(":")[1])));
@@ -260,8 +260,7 @@ test(
       pid = Number(new TextDecoder().decode((await runner.stdout.getReader().read()).value).trim());
       assert.ok(pid > 1);
       // The daemon is up, so the group has the runner and the daemon.
-      for (let i = 0; i < 2400 && !existsSync(join(home, "hoorse.pid")); i++)
-        await new Promise((resolve) => setTimeout(resolve, 25));
+      for (let i = 0; i < 2400 && !existsSync(join(home, "hoorse.pid")); i++) await Bun.sleep(25);
       assert.ok(existsSync(join(home, "hoorse.pid")));
       runner.kill("SIGKILL");
       await runner.exited;
@@ -273,8 +272,7 @@ test(
           return true;
         }
       };
-      for (let i = 0; i < 1200 && !gone(); i++)
-        await new Promise((resolve) => setTimeout(resolve, 25));
+      for (let i = 0; i < 1200 && !gone(); i++) await Bun.sleep(25);
       assert.ok(gone(), "the runner's group is still alive 30 s after its test runner was killed");
     } finally {
       if (pid > 1)
