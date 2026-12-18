@@ -14,7 +14,7 @@ import {
   type Tone,
   type UsageRow,
 } from "./sidebar-figures";
-import { createWorkSidebar, type WorkSidebarOptions } from "./work";
+import { createWorkSidebar, every, span, type Every, type WorkSidebarOptions } from "./work";
 
 /** The universal renderer's node functions: OpenTUI's in the TUI, a plain tree in tests. */
 export interface Dom {
@@ -31,12 +31,6 @@ interface Usage {
   sources: UsageSource[];
   opencode?: SidebarSource | null;
 }
-/** Runs `run` every `ms` until the returned stop; tests drive it by hand. */
-type Every = (run: () => Promise<void>, ms: number) => () => void;
-const every: Every = (run, ms) => {
-  const timer = setInterval(() => void run(), ms);
-  return () => clearInterval(timer);
-};
 const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 function readText(path: string) {
@@ -119,13 +113,6 @@ export function registerUsageSidebar(
     dom.insertNode(node, typeof child === "string" ? dom.createTextNode(child) : child);
     return node;
   };
-  // A span takes its color in `style`; OpenTUI ignores a plain `fg` on one.
-  const span = (fg: unknown, value: string) => {
-    const node = dom.createElement("span");
-    dom.setProp(node, "style", { fg });
-    dom.insertNode(node, dom.createTextNode(value));
-    return node;
-  };
   const section = (title: string, lines: object[]) => {
     const box = dom.createElement("box");
     dom.insertNode(box, text(context.theme.text.base, bold(title)));
@@ -181,7 +168,7 @@ export function registerUsageSidebar(
     const lines = rows.map((row) => {
       const parts: (object | string)[] = [row.label];
       row.windows.forEach((window, index) => {
-        const figure = span(tones[window.tone], window.text);
+        const figure = span(dom, tones[window.tone], window.text);
         parts.push(
           `${index ? " / " : ""}${window.lead}`,
           window.tone === "strong" ? bold(figure) : figure,

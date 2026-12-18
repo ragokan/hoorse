@@ -22,7 +22,7 @@ import type { Dom } from "./sidebar";
 
 /** Runs `run` every `ms` until the returned stop; tests drive it by hand. */
 export type Every = (run: () => Promise<void>, ms: number) => () => void;
-const every: Every = (run, ms) => {
+export const every: Every = (run, ms) => {
   const timer = setInterval(() => void run(), ms);
   return () => clearInterval(timer);
 };
