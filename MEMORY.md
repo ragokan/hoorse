@@ -470,6 +470,12 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - `rb.sh --pull <path>` resolves the path from the command's directory, not the worktree root. Run from
   `packages/app` and pull `artifacts/x.png`. A wrong path fails rsync and makes `rb.sh` exit 1 after the
   tests passed.
+- Single-quote the command you give `rb.sh`. In double quotes your own shell expands `$f` first, so a
+  `for f in …; do nsh test $f` loop ran a bare `nsh test`, the app's whole headless suite, in every pass, and its
+  `| tail` hid that for 37 minutes while the run held a slot. Pass `--timeout` (900 s for a test set) and name every
+  test file.
+- A squash merge gives a branch's commits new patch IDs, so `git cherry` and `git log --cherry` list them as missing
+  from a release that has them. Check a commit by its content: look for its added lines in the release.
 - The stash list is shared by every worktree of a repository, and `git stash push -- <path>` with
   nothing to stash creates no entry, so a following `git stash pop` applies another agent's stash.
   **Never use `git stash`** in agent work: commit, write a patch (`git diff > file.patch`), or leave
