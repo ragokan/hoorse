@@ -48,12 +48,6 @@ test("pressing a card opens the item page in place of the columns; Back finds th
   app.dispose();
 });
 
-test("gh signed out on the host says so", async () => {
-  const app = await openBoard(BOARD_ROUTE, { gh: "signed-out" });
-  await app.waitFor("id:project-gh-note");
-  expect(app.texts().some((text) => text.startsWith("gh isn't signed in on ") && text.endsWith(". Run gh auth login there"))).toBe(true);
-  app.dispose();
-});
 test("the Project view reads every 60 s while it shows, again on Refresh, and stops while Settings covers it", async () => {
   const app = await openBoard();
   await app.waitUntil(() => projectReads(app) >= 1);

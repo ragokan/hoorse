@@ -76,15 +76,6 @@ test("Mine hides others' cards and switches every count to the server's Mine cou
   expect(app.texts()).toContain("Show 221 more");
 });
 
-test("Show more expands the column through board.project and hides the row", async () => {
-  using app = await start("team");
-  await app.waitFor("id:project-column-done", { timeout: 20_000 });
-  await app.waitFor("id:project-more-done");
-  expect(app.texts()).toContain("Show 221 more");
-  await app.press("id:project-more-done");
-  await app.waitFor("id:project-more-done", { state: "gone" });
-});
-
 test("pressing a card opens the item through onOpenItem", async () => {
   using app = await start("team");
   await app.waitFor("id:project-card-northwind/aurora#691", { timeout: 20_000 });

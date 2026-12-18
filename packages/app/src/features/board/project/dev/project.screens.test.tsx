@@ -55,21 +55,14 @@ test("03 phone 390: chips on Code Review", async () => {
   await shot(app, "03-phone-390-code-review");
 });
 
-test("04 phone 390: chips on Done", async () => {
-  using app = await frame("team", 390, 844);
-  await app.waitFor("id:project-chip-done", { timeout: 20_000 });
-  await app.press("id:project-chip-done");
-  await app.waitFor("id:project-column-done");
-  await app.wait(300);
-  await shot(app, "04-phone-390-done");
-});
-
-test("05 phone 390: Done after Show more", async () => {
+test("05 phone 390: chips on Done, then after Show more", async () => {
   using app = await frame("team", 390, 844);
   await app.waitFor("id:project-chip-done", { timeout: 20_000 });
   await app.press("id:project-chip-done");
   await app.waitFor("id:project-column-done");
   await app.waitFor("id:project-more-done");
+  await app.wait(300);
+  await shot(app, "04-phone-390-done");
   await app.press("id:project-more-done");
   await app.waitFor("id:project-more-done", { state: "gone" });
   await app.wait(300);
@@ -86,7 +79,6 @@ test("06 Mac 1440: a project with Backlog and Next Sprint Planning", async () =>
 test("07 phone 390: chips over a long Status list", async () => {
   using app = await frame("long-todo", 390, 844);
   await app.waitFor("id:project-chips", { timeout: 20_000 });
-  await app.waitFor("id:project-column-triage", { timeout: 20_000 }).catch(() => undefined);
   await app.wait(300);
   await shot(app, "07-phone-390-long-todo");
 });
