@@ -53,7 +53,7 @@ const targets = {
   generation: 4,
   targets: [
     { formID: "que_1", hostID: "h", sessionID: "s" },
-    { formID: "que_2", hostID: "h2", sessionID: "s2", ambiguous: true, route: [] },
+    { formID: "que_2", hostID: "h2", sessionID: "s2", ambiguous: true },
   ],
 };
 const pointer = { scheduleID: "aut_1", inputID: "in_1", busyAt: NOW, wakeID: "w" };
@@ -203,7 +203,6 @@ export const delegationProbes: Record<string, Probe> = {
         /\.(formID|hostID|sessionID)$/.test(path) ? "none" : "types",
       ),
       ...roots,
-      ...values("targets", targets, ["targets", 0, "route"], [[], ["x"], "x"]),
       ...values("targets", targets, ["generation"], [Infinity, 5, 6]),
       [
         "many targets",

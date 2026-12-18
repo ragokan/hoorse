@@ -118,17 +118,13 @@ export const QuestionIdentity = type({
   requestSessionID: q.requestSessionID,
 }));
 
-/**
- * A stored question route; a remote route (nonempty) is no longer followed. Read through
- * `.allows()`, so the narrowed object declares its own `"+"` (README, Validation).
- */
+/** A stored question route. Read through `.allows()`, which keeps the row's `ambiguous` mark. */
 export const QuestionTarget = type({
   "+": "ignore",
   formID: `string <= ${MAX_ID}`,
   hostID: `string <= ${MAX_ID}`,
   sessionID: `string <= ${MAX_ID}`,
-  "route?": "unknown",
-}).narrow((t) => !(Array.isArray(t.route) && t.route.length !== 0));
+});
 
 /** A root's observation watermark. */
 export const Generation = type("number");

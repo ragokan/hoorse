@@ -196,7 +196,7 @@ test("an observed route is a revalidated hint: a stale one falls back to discove
   const observe = (target: Fields) =>
     data.set("delegation/question-targets/root", {
       generation: 1,
-      targets: [{ formID: FORM, route: [], ...target }],
+      targets: [{ formID: FORM, ...target }],
     });
   observe({ hostID: "host-local", sessionID: "gone" });
   expect((await lookupForm(ctx, client as never, "root", FORM, signal)).sessionID).toBe("leaf");
@@ -253,7 +253,6 @@ test("an explicit owner disambiguates same-ID native forms without bypassing anc
         formID: FORM,
         hostID: "host-local",
         sessionID: "leaf-a",
-        route: [],
         ambiguous: true,
       },
     ],
