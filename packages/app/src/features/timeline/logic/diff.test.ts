@@ -492,6 +492,12 @@ test("a small edit is previewed; one past the row or character limit is too larg
   // An edit of many lines with few changed is previewed by its drawn rows, not by every line removed and added.
   const many = Array.from({ length: 700 }, (_, i) => `entry ${i}`).join("\n");
   expect(isDiffPreviewTooLarge(size(many, many.replace("entry 5\n", "entry five\n")))).toBe(false);
+  // Past 500 changed lines the rows are both texts' (as when the old diff gave up): 700 lines with 261 changed stay too
+  // large, though DiffView would draw only 962 rows.
+  const changed = many.split("\n").map((line, i) => (i % 8 < 3 && i < 694 ? `${line} queued` : line)).join("\n");
+  expect(counts(many, changed)).toEqual({ additions: 261, deletions: 261 });
+  expect(size(many, changed)).toMatchObject({ rows: 1400 });
+  expect(isDiffPreviewTooLarge(size(many, changed))).toBe(true);
 });
 
 test("parsed lines' size: a No-newline marker is no row; the label is the lines' texts", () => {

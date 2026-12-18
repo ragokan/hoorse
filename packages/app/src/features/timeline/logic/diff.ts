@@ -78,16 +78,22 @@ export function diffLinesSize(lines: readonly DiffLine[]): DiffSize {
   return { rows, characters, label: lines.map((line) => line.content.trim()).join(" ") };
 }
 
+/** Past this many changed lines an edit's rows are both texts' lines, so the preview limit keeps such an edit too large to mount. */
+const MAX_CHANGED_LINES = 500;
+
 /**
- * Two texts' size, as a unified DiffView showing every line draws them: the old text's lines and the added ones.
- * The label reads the old text, then the new (each line trimmed, space-joined).
+ * Two texts' size, as a unified DiffView showing every line draws them: the old text's lines and the added ones (past
+ * MAX_CHANGED_LINES, every line of both texts: a 700-line edit of 261 changes would otherwise mount 962 rows, about
+ * 29,000 mount items). The label reads the old text, then the new (each line trimmed, space-joined).
  */
 export function diffTextsSize(oldText: string, newText: string, counts: EditLineCounts | undefined): DiffSize {
   const oldLines = splitIntoLines(oldText);
+  const newLines = splitIntoLines(newText);
   const read = (lines: string[]) => lines.map((line) => line.trim()).filter(Boolean).join(" ");
-  const label = [oldText ? `Before: ${read(oldLines)}.` : "", newText ? `After: ${read(splitIntoLines(newText))}.` : ""];
+  const label = [oldText ? `Before: ${read(oldLines)}.` : "", newText ? `After: ${read(newLines)}.` : ""];
+  const added = counts?.additions ?? 0;
   return {
-    rows: oldLines.length + (counts?.additions ?? 0),
+    rows: added + (counts?.deletions ?? 0) > MAX_CHANGED_LINES ? oldLines.length + newLines.length : oldLines.length + added,
     characters: oldText.length + newText.length,
     label: label.filter(Boolean).join(" "),
   };
