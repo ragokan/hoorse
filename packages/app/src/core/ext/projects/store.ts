@@ -135,7 +135,7 @@ export class HostProjects {
   }
 
   private updateProject(projectID: string, input: PresentationUpdate) {
-    return this.api().native<{ id: string }>("PATCH", `/api/project/${encodeURIComponent(projectID)}`, { body: input });
+    return pluginRpc<{ id: string }>(this.api(), "projects.update", { ...input, projectID });
   }
 
   /** Sets a name or icon and verifies the listed family shows it. */

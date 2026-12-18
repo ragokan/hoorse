@@ -35,9 +35,8 @@ test("project presentation shows static icons without changing native icon owner
       type: "rpc.method_not_found",
       message: "Unknown RPC method: opencode-improved.projects.legacy_missing",
     });
-    // Removed with Codex quota reporting, and `projects.update`, now OpenCode's own PATCH /api/project/{id}:
-    // an older Hoorse meets the same typed refusal.
-    for (const method of ["accounts.preferences.get", "usage.codex.get", "projects.update"]) {
+    // Removed with Codex quota reporting: an older Hoorse meets the same typed refusal.
+    for (const method of ["accounts.preferences.get", "usage.codex.get"]) {
       const removed = await api.request(`/api/rpc/opencode-improved/${method}`, control, {
         input: {},
       });
@@ -63,21 +62,17 @@ test("project presentation shows static icons without changing native icon owner
     expect((await raw())?.icon?.override).toBeUndefined();
     const manual =
       "data:image/svg+xml;base64," + Buffer.from(svg.replace("blue", "red")).toString("base64");
-    await api.json(
-      `/api/project/${session.projectID}`,
-      undefined,
-      { icon: { override: manual, color: "red" } },
-      "PATCH",
-    );
+    await api.rpc(control, "projects.update", {
+      projectID: session.projectID,
+      icon: { override: manual, color: "red" },
+    });
     expect((await projected()).icon.override).toBe(manual);
     // Native's own icon stays beside the override; the plugin discovers nothing more.
     expect((await projected()).icon.url).toBe(expected);
-    await api.json(
-      `/api/project/${session.projectID}`,
-      undefined,
-      { icon: { override: "" } },
-      "PATCH",
-    );
+    await api.rpc(control, "projects.update", {
+      projectID: session.projectID,
+      icon: { override: "" },
+    });
     expect((await projected()).icon).toMatchObject({ url: expected, color: "red" });
     expect((await raw())?.icon?.url).toBe(expected);
     expect((await raw())?.icon?.override).toBeUndefined();
@@ -156,12 +151,11 @@ test("projects update preserves commands and hide round-trips with a revision", 
     await api.json(`/api/project/${projectID}`, undefined, { commands }, "PATCH");
     const control = join(service.root, "data/opencode-improved/control");
     await mkdir(control, { recursive: true });
-    const updated = await api.json(
-      `/api/project/${projectID}`,
-      undefined,
-      { name: "Renamed", icon: { color: "purple", override: "GitBranch" } },
-      "PATCH",
-    );
+    const updated = await api.rpc(control, "projects.update", {
+      projectID,
+      name: "Renamed",
+      icon: { color: "purple", override: "GitBranch" },
+    });
     expect(updated.name).toBe("Renamed");
     expect(updated.icon.color).toBe("purple");
     expect(updated.commands).toEqual(commands);

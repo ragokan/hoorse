@@ -9,12 +9,7 @@ export type OpenCodePermission = DaemonPermission;
 // session: OpenCode resolves the folder from the session; `global` forms need a location.
 // file: a location plus a path confined to it, outside OpenCode's and Hoorse's private files.
 type OpenCodeRouteScope = "host" | "location" | "session" | "file";
-type OpenCodeBodyRule =
-  | "sessionCreate"
-  | "sessionUpdate"
-  | "sessionPrompt"
-  | "worktreeRemove"
-  | "projectUpdate";
+type OpenCodeBodyRule = "sessionCreate" | "sessionUpdate" | "sessionPrompt" | "worktreeRemove";
 
 export interface OpenCodeAllowedRoute {
   method: string;
@@ -204,10 +199,6 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
   allow("GET", "/api/mcp/resource", "mcp.resource.catalog", dr, "location"),
 
   allow("GET", "/api/project", "project.list", sr, "host", { query: ["archived"] }),
-  // A name and an icon only: `commands.start` runs when a worktree is made and `canonical` moves the project.
-  allow("PATCH", "/api/project/{projectID}", "project.update", sm, "host", {
-    body: "projectUpdate",
-  }),
   allow("GET", "/api/form", "form.list", sr, "location"),
   allow("GET", "/api/permission/request", "permission.request.list", sr, "location"),
   allow("GET", "/api/permission/saved", "permission.saved.list", sr, "host", {
