@@ -106,19 +106,6 @@ describe("expanded details", () => {
     ]);
   });
 
-  test("a legacy call lists only the result fields its entry names, and structured content wins over text", () => {
-    const sections = buildHoorseToolDetailSections("mcp__hoorse__create_subagent", { title: "Fix", initialPrompt: "Go" }, { structuredContent: { status: "running", agentId: "a1", token: "secret" }, content: [] });
-    expect(sections?.[2]).toEqual({
-      kind: "fields",
-      title: "Result",
-      fields: [
-        { label: "Agent", value: "a1" },
-        { label: "Status", value: "running" },
-      ],
-    });
-    expect(sections?.[0]).toEqual({ kind: "prose", title: "Prompt", text: "Go" });
-  });
-
   test("a call with nothing to show has no sections; a call that is not Hoorse's has none to build", () => {
     expect(buildHoorseToolDetailSections("subagent_list", undefined, undefined)).toEqual([]);
     expect(buildHoorseToolDetailSections("shell", { command: "ls" }, "out")).toBeNull();

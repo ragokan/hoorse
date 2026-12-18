@@ -1,6 +1,6 @@
 // Project colour rules: the Default colour keys on the project name alone; a stored project.icon.color is a
 // host palette name (OpenCode's own avatar keys map onto it), optionally stamped `<name>@<ms>`; picks resolve by
-// their stamps (legacy unstamped rows by time.updated), ties by host order.
+// their stamps (an unstamped row does not compete), ties by host order.
 import { describe, expect, test } from "nsh/test";
 import { testProject } from "../fixtures/test-helpers";
 import {
@@ -43,16 +43,16 @@ describe("project colour", () => {
     expect(projectColorName("bogus@400")).toBeUndefined();
   });
 
-  test("hosts' colours resolve per project name: most recently updated wins, ties by host order", () => {
-    const older = { ...testProject("a", "/a/rendair", "Rendair", 100), icon: { color: "red" } };
-    const newer = { ...testProject("b", "/b/rendair", "rendair", 200), icon: { color: "teal" } };
+  test("hosts' colours resolve per project name: the newest stamp wins, ties by host order", () => {
+    const older = { ...testProject("a", "/a/rendair", "Rendair", 100), icon: { color: "red@100" } };
+    const newer = { ...testProject("b", "/b/rendair", "rendair", 200), icon: { color: "teal@200" } };
     expect(resolveProjectColors([[older], [newer]]).get("rendair")).toBe("teal");
     expect(resolveProjectColors([[newer], [older]]).get("rendair")).toBe("teal");
     // A tie goes to the earlier host in the app's host order.
-    const first = { ...older, icon: { color: "sky" } };
-    const second = { ...older, icon: { color: "pink" } };
+    const first = { ...older, icon: { color: "sky@100" } };
+    const second = { ...older, icon: { color: "pink@100" } };
     expect(resolveProjectColors([[first], [second]]).get("rendair")).toBe("sky");
-    expect(resolveProjectColors([[first], [second], [{ ...older, icon: { color: "purple" }, time: { created: 1, updated: 300, active: 300 } }]]).get("rendair")).toBe("violet");
+    expect(resolveProjectColors([[first], [second], [{ ...older, icon: { color: "purple@300" }, time: { created: 1, updated: 300, active: 300 } }]]).get("rendair")).toBe("violet");
     // No colour stored on any host: Default, absent from the map.
     expect(resolveProjectColors([[testProject("a", "/a/rendair", "Rendair")]]).size).toBe(0);
   });
@@ -89,17 +89,16 @@ describe("project colour", () => {
     expect(resolveProjectColors([[tombstone], [newer]]).get("rendair")).toBe("sky");
   });
 
-  test("an unstamped legacy colour falls back to time.updated and loses to a stamped row with a later stamp", () => {
-    const legacy = { ...testProject("a", "/a/rendair", "Rendair", 100), icon: { color: "red" } };
-    const stamped = { ...testProject("b", "/b/rendair", "Rendair", 50), icon: { color: "teal@200" } };
+  test("an unstamped colour or image does not compete", () => {
+    const legacy = { ...testProject("a", "/a/rendair", "Rendair", 400), icon: { color: "red" } };
+    const legacyImage = { ...testProject("b", "/b/rendair", "Rendair", 400), icon: { override: "data:image/png;base64,AAAA" } };
+    const stamped = { ...testProject("c", "/c/rendair", "Rendair", 50), icon: { color: "teal@200" } };
     expect(resolveProjectColors([[legacy], [stamped]]).get("rendair")).toBe("teal");
     expect(resolveProjectColors([[stamped], [legacy]]).get("rendair")).toBe("teal");
-    // The fallback is time.updated: a legacy row updated after the stamp still wins.
-    const legacyLater = { ...testProject("c", "/c/rendair", "Rendair", 400), icon: { color: "red" } };
-    expect(resolveProjectColors([[legacyLater], [stamped]]).get("rendair")).toBe("red");
+    expect(resolveProjectPresentations([[legacy], [legacyImage]]).size).toBe(0);
   });
 
-  test("a stamp more than a day ahead of its row's update time is treated as unstamped", () => {
+  test("a stamp more than a day ahead of its row's update time is ignored", () => {
     const future = { ...testProject("a", "/a/rendair", "Rendair", 100), icon: { color: `violet@${100 + 365 * 86_400_000}` } };
     const normal = { ...testProject("b", "/b/rendair", "Rendair", 200), icon: { color: "teal@200" } };
     expect(resolveProjectColors([[future], [normal]]).get("rendair")).toBe("teal");
@@ -133,13 +132,13 @@ describe("project colour", () => {
       {
         controlFolder: () => "/state/control",
         projects: () => [
-          { ...testProject("control", "/state/control", "Rendair", 999), icon: { color: "red" } },
-          { ...testProject("a", "/a/aurora", "Aurora", 100), icon: { color: "violet" } },
+          { ...testProject("control", "/state/control", "Rendair", 999), icon: { color: "red@999" } },
+          { ...testProject("a", "/a/aurora", "Aurora", 100), icon: { color: "violet@100" } },
         ],
       },
       {
         controlFolder: () => null,
-        projects: () => [{ ...testProject("b", "/b/aurora", "Aurora", 50), icon: { color: "sky" } }],
+        projects: () => [{ ...testProject("b", "/b/aurora", "Aurora", 50), icon: { color: "sky@50" } }],
       },
     ]);
     expect(colors.get("aurora")).toBe("violet");
