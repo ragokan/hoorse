@@ -65,7 +65,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 | [docs/mobile-panels.md](docs/mobile-panels.md)                       | Compact sidebar gestures and Back ownership, revisions, native retained-panel constraints                     |
 | [docs/side-panel.md](docs/side-panel.md)                             | Scoped folder/session panels, typed slots, column/sheet presentation, edits and persistence                   |
 | [docs/work-card.md](docs/work-card.md)                               | The Work card: needs, links, watches and repositories, its record and state, placements, jumps and push       |
-| [docs/board.md](docs/board.md)                                       | The Board: GitHub reads in the plugin, My work, item page, Project, Start session, sources and phone          |
+| [docs/board.md](docs/board.md)                                       | The Board: GitHub reads in the plugin, the nav row, Project, item page, Start session, sources and phone      |
 | [docs/ad-hoc-daemon-testing.md](docs/ad-hoc-daemon-testing.md)       | Kept-service fixtures, native runtime tests, timing and cleanup                                               |
 | [docs/android.md](docs/android.md)                                   | Packaging, hardware Back, permissions and worktree daemon routing                                             |
 | [packages/app/AGENTS.md](packages/app/AGENTS.md)                     | The NSH app: commands, hard rules, native modules and packaging                                               |

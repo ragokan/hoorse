@@ -1,5 +1,5 @@
 // The Project view as a Table (PLAN-v2 §1.7): one virtualized list of Status groups and rows over the same
-// `board.project` answer, under a pinned column header. A group folds (Done and all-closed groups start folded); Show N
+// `board.project` answer, under a pinned column header. An issue's pull requests are indented rows under it. A group folds (Done and all-closed groups start folded); Show N
 // more asks for the rest of a group through `expand`, as a column does. Columns drop with the measured width.
 import { computed, List, signal, View, type JSX } from "nsh";
 import type { BoardItem, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
@@ -22,14 +22,14 @@ import {
 import { workLineSize, WorkText } from "../../work/text";
 import { ItemActionsMenu } from "../actions/menu";
 import { BoardAvatar, isViewer } from "../avatar";
-import { kindGlyph } from "../mine/row";
+import { kindGlyph } from "../figures";
 import { sessionsByRef, type BoardSession } from "../sessions";
 import { columnSlug, statusColor } from "./model";
 import { TABULAR } from "./tab";
 import {
+  childPull,
   diffCell,
   foldKey,
-  pullsByRef,
   reviewCell,
   rowPeople,
   rowPull,
@@ -45,6 +45,7 @@ import {
 } from "./table-model";
 
 type ItemRow = Extract<TableRow, { type: "item" }>;
+type PullRow = Extract<TableRow, { type: "pull" }>;
 type GroupRow = Extract<TableRow, { type: "group" }>;
 type MoreRow = Extract<TableRow, { type: "more" }>;
 
@@ -70,7 +71,7 @@ function lines() {
   };
 }
 
-function Cell(props: { id: TableColumnId; children: JSX.Element; testID?: string }): JSX.Element {
+function Cell(props: { id: TableColumnId; children?: JSX.Element; testID?: string }): JSX.Element {
   return (
     <View
       class={cx("shrink-0 flex-row items-center gap-1.5 overflow-hidden", props.id === "updated" && "justify-end")}
@@ -90,18 +91,13 @@ function Dash(props: { size: ReturnType<typeof workLineSize> }): JSX.Element {
   );
 }
 
-function PullGlyph(props: { state: BoardItem["state"] }): JSX.Element {
-  return (
-    <Icon
-      name={props.state === "merged" ? "git-merge" : props.state === "draft" ? "git-pull-request-draft" : "git-pull-request"}
-      size={13}
-      color={props.state === "merged" ? "status-merged" : "foreground-muted"}
-    />
-  );
-}
+/** An issue's pull request's row is indented this far: its glyph lines up with the issue's title. */
+const PULL_INDENT = 24;
 
-/** The Pull request cell's gap between the number and the diff (the cell's gap-1.5). */
-const PULL_GAP = 6;
+function refNumber(ref: string): string {
+  const at = ref.lastIndexOf("#");
+  return at >= 0 ? ref.slice(at) : ref;
+}
 
 function DiffText(props: { counts: { added: string; removed: string }; size: ReturnType<typeof workLineSize>; testID?: string }): JSX.Element {
   return (
@@ -117,48 +113,30 @@ function DiffText(props: { counts: { added: string; removed: string }; size: Ret
   );
 }
 
-function PullCell(props: { pull: TablePull | null; size: ReturnType<typeof workLineSize> }): JSX.Element {
+/** The diff (`+1,351 −30`) whole, or a dash when it doesn't fit or isn't known; nothing at all with `dash` false. */
+function PullCell(props: { pull: TablePull | null; dash: boolean; size: ReturnType<typeof workLineSize> }): JSX.Element {
   const diff = () => (props.pull ? diffCell(props.pull) : null);
-  // "#n +a −b" shows whole, or "#n" alone when the diff doesn't fit: a number is never cut, and the item page has the
-  // full diff. An unseen copy of the diff measures it; the number's own width is the rest of the row.
-  const numberWidth = signal(0);
+  // An unseen copy of the diff measures it: a diff is never cut, and the item page has it whole.
   const diffWidth = signal<number | null>(null);
   const diffShown = () => {
     const width = diffWidth();
-    if (width === null) return false;
-    const before = props.pull?.number ? numberWidth() + PULL_GAP : 0;
-    return before + width < TABLE_COLUMN_WIDTH.pull;
+    return width !== null && width < TABLE_COLUMN_WIDTH.pull;
   };
+  const dash = () => (props.dash ? <Dash size={props.size} /> : null);
   return (
-    <If when={props.pull} else={<Dash size={props.size} />}>
-      {(pull) => (
+    <If when={props.pull ? diff() : null} else={dash()}>
+      {(counts) => (
         <>
-          <If when={pull().number}>
-            {(number) => (
-              <View class="min-w-0 shrink flex-row items-center gap-1.5" onLayout={(event) => numberWidth.set(event.bounds.size.width)}>
-                <PullGlyph state={pull().state} />
-                <WorkText size={props.size} color="foreground-muted" style={TABULAR} numberOfLines={1} class="min-w-0 shrink">
-                  {number()}
-                </WorkText>
-              </View>
-            )}
-          </If>
-          <If when={diff()} else={<If when={pull().number === null}><Dash size={props.size} /></If>}>
-            {(counts) => (
-              <>
-                <View
-                  class="absolute top-0 left-0"
-                  style={{ opacity: 0, pointerEvents: "none" }}
-                  accessibilityElementsHidden
-                  onLayout={(event) => diffWidth.set(event.bounds.size.width)}
-                >
-                  <DiffText counts={counts()} size={props.size} />
-                </View>
-                <If when={diffShown()} else={<If when={pull().number === null}><Dash size={props.size} /></If>}>
-                  <DiffText counts={counts()} size={props.size} testID={`table-diff-${pull().ref}`} />
-                </If>
-              </>
-            )}
+          <View
+            class="absolute top-0 left-0"
+            style={{ opacity: 0, pointerEvents: "none" }}
+            accessibilityElementsHidden
+            onLayout={(event) => diffWidth.set(event.bounds.size.width)}
+          >
+            <DiffText counts={counts()} size={props.size} />
+          </View>
+          <If when={diffShown()} else={dash()}>
+            <DiffText counts={counts()} size={props.size} testID={`table-diff-${props.pull!.ref}`} />
           </If>
         </>
       )}
@@ -245,14 +223,13 @@ function RowPress(props: {
   columns: readonly TableColumnId[];
   login: string | null;
   tint: boolean;
-  pulls: ReadonlyMap<string, BoardItem>;
   sessions: () => ReadonlyMap<string, BoardSession[]>;
   onOpenItem: (ref: string) => void;
 }): JSX.Element {
   const sizes = lines();
   const entry = () => props.row.entry;
   const value = () => boardItem(entry());
-  const pull = () => rowPull(entry(), props.pulls);
+  const pull = () => rowPull(entry());
   const closed = () => {
     const item = value();
     return item !== null && (item.state === "closed" || item.state === "merged");
@@ -323,7 +300,7 @@ function RowPress(props: {
       </If>
       <If when={has("pull")}>
         <Cell id="pull">
-          <PullCell pull={pull()} size={sizes.secondary()} />
+          <PullCell pull={pull()} dash={props.row.pulls === 0} size={sizes.secondary()} />
         </Cell>
       </If>
       <If when={has("checks")}>
@@ -358,7 +335,6 @@ function ItemRowView(props: {
   columns: readonly TableColumnId[];
   login: string | null;
   tint: boolean;
-  pulls: ReadonlyMap<string, BoardItem>;
   sessions: () => ReadonlyMap<string, BoardSession[]>;
   onOpenItem: (ref: string) => void;
   hostId: string;
@@ -375,7 +351,6 @@ function ItemRowView(props: {
             columns={props.columns}
             login={props.login}
             tint={props.tint}
-            pulls={props.pulls}
             sessions={props.sessions}
             onOpenItem={props.onOpenItem}
           />
@@ -389,7 +364,6 @@ function ItemRowView(props: {
               columns={props.columns}
               login={props.login}
               tint={props.tint}
-              pulls={props.pulls}
               sessions={props.sessions}
               onOpenItem={props.onOpenItem}
             />
@@ -400,6 +374,89 @@ function ItemRowView(props: {
   );
 }
 
+/** One of an issue's pull requests, indented under its row: its own cells, the author for Assignee, no Status of its own. */
+function PullRowView(props: {
+  row: PullRow;
+  height: number;
+  columns: readonly TableColumnId[];
+  login: string | null;
+  tint: boolean;
+  sessions: () => ReadonlyMap<string, BoardSession[]>;
+  onOpenItem: (ref: string) => void;
+}): JSX.Element {
+  const sizes = lines();
+  const ref = () => props.row.pull.ref;
+  const pull = () => childPull(props.row.pull);
+  const glyph = () => kindGlyph({ kind: "pr", state: props.row.pull.state });
+  const open = () => props.row.pull.state === "open" || props.row.pull.state === "draft";
+  const has = (id: TableColumnId) => props.columns.includes(id);
+  const review = () => reviewCell(pull());
+  const author = () => {
+    const login = props.row.pull.author;
+    return login && !isViewer(login, props.login) ? login : null;
+  };
+  const session = () => props.sessions().get(ref().toLowerCase())?.[0];
+  const title = () => props.row.pull.title ?? "";
+  return (
+    <View class="px-5">
+      <Pressable
+        role="button"
+        accessibilityLabel={`${refNumber(ref())} ${title()}`.trim()}
+        testID={`table-pull-${ref()}`}
+        focusRing="inside"
+        class={cx(
+          "flex-row items-center gap-3 rounded-(--radius-container) px-3",
+          props.row.mine && props.tint
+            ? "bg-interaction-highlight hover:bg-surface2 active:bg-surface2"
+            : "hover:bg-interaction-highlight active:bg-interaction-highlight",
+        )}
+        style={{ height: props.height }}
+        onPress={() => props.onOpenItem(ref())}
+      >
+        <View class="min-w-0 flex-1 flex-row items-center gap-2" style={{ paddingLeft: PULL_INDENT }}>
+          <Icon name={glyph().name} size={14} color={glyph().color} />
+          <WorkText size={sizes.secondary()} color={open() ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 flex-1">
+            <WorkText size={sizes.secondary()} color="foreground-muted" style={TABULAR}>
+              {title() ? `${refNumber(ref())} ` : refNumber(ref())}
+            </WorkText>
+            {title()}
+          </WorkText>
+        </View>
+        <If when={has("status")}>
+          <Cell id="status" />
+        </If>
+        <If when={has("assignee")}>
+          <Cell id="assignee">
+            <If when={author()}>{(login) => <BoardAvatar login={login()} size={AVATAR_SIZE} bot={isBot(login())} small testID={`table-avatar-${login()}`} />}</If>
+          </Cell>
+        </If>
+        <If when={has("pull")}>
+          <Cell id="pull">
+            <PullCell pull={pull()} dash size={sizes.secondary()} />
+          </Cell>
+        </If>
+        <If when={has("checks")}>
+          <Cell id="checks">
+            <ChecksCell pull={pull()} size={sizes.secondary()} />
+          </Cell>
+        </If>
+        <If when={has("review")}>
+          <Cell id="review">
+            <If when={review()}>{(pill) => <StatusBadge variant={pill().variant} label={pill().label} />}</If>
+          </Cell>
+        </If>
+        <If when={has("session")}>
+          <Cell id="session">
+            <SessionCell session={session()} size={sizes.secondary()} />
+          </Cell>
+        </If>
+        <If when={has("updated")}>
+          <Cell id="updated" />
+        </If>
+      </Pressable>
+    </View>
+  );
+}
 function GroupRowView(props: { row: GroupRow; onToggle: (row: GroupRow) => void }): JSX.Element {
   const slug = () => columnSlug(props.row.name);
   const touch = () => controlSizing() === "touch";
@@ -493,7 +550,6 @@ export function ProjectTable(props: {
   const folds = signal<ReadonlyMap<string, boolean>>(new Map());
   const rows = computed(() => tableRows(props.response, props.mineOnly, folds()));
   const columns = computed(() => tableColumns(width()));
-  const pulls = computed(() => pullsByRef(props.response));
   const toggle = (row: GroupRow) => folds.set(new Map(folds()).set(foldKey(row.option), !row.folded));
   return (
     <View
@@ -516,10 +572,27 @@ export function ProjectTable(props: {
               when={row().type === "item" ? (row() as ItemRow) : undefined}
               else={
                 <If
-                  when={row().type === "group" ? (row() as GroupRow) : undefined}
-                  else={<MoreRowView row={row() as MoreRow} onExpand={props.onExpand} />}
+                  when={row().type === "pull" ? (row() as PullRow) : undefined}
+                  else={
+                    <If
+                      when={row().type === "group" ? (row() as GroupRow) : undefined}
+                      else={<MoreRowView row={row() as MoreRow} onExpand={props.onExpand} />}
+                    >
+                      {(group) => <GroupRowView row={group()} onToggle={toggle} />}
+                    </If>
+                  }
                 >
-                  {(group) => <GroupRowView row={group()} onToggle={toggle} />}
+                  {(pull) => (
+                    <PullRowView
+                      row={pull()}
+                      height={sizes.height()}
+                      columns={columns()}
+                      login={props.response.login}
+                      tint={!props.mineOnly}
+                      sessions={sessions}
+                      onOpenItem={props.onOpenItem}
+                    />
+                  )}
                 </If>
               }
             >
@@ -530,7 +603,6 @@ export function ProjectTable(props: {
                   columns={columns()}
                   login={props.response.login}
                   tint={!props.mineOnly}
-                  pulls={pulls()}
                   sessions={sessions}
                   onOpenItem={props.onOpenItem}
                   hostId={props.hostId}

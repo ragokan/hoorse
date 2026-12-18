@@ -98,6 +98,8 @@ test("work.search and work.resolve answer over the real RPC path: repositories f
     kind: "pr",
     url: "https://github.com/rendair-ai/rendair-next-v1/pull/672",
   });
+  // A New session draft has no session: the folder itself is read, with the same answer.
+  expect(await api.rpc(folder, "work.search", { folder, query: "" })).toEqual(all);
   expect((await search("67")).items.map((entry) => entry.number)).toEqual([671, 672, 671, 670]);
   expect((await search("hash")).items.map((entry) => entry.title)).toEqual(["Composer hash menu"]);
   // A closed number typed whole is read on its own. A number read in a repository that has none is

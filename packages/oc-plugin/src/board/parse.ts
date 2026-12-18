@@ -140,6 +140,12 @@ function closedBy(node: Record<string, unknown>): BoardPrRef[] {
     if (review !== "none") entry.review = review;
     const author = loginOf(pull.author);
     if (author) entry.author = author;
+    const title = text(pull.title);
+    if (title) entry.title = title;
+    const added = count(pull.additions);
+    if (added !== undefined) entry.added = added;
+    const removed = count(pull.deletions);
+    if (removed !== undefined) entry.removed = removed;
     refs.push(entry);
   }
   return refs.slice(0, 3);

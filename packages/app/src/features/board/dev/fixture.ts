@@ -1,7 +1,8 @@
 // The fake Board source for app tests and dev entries: canned answers for every `board.*` method on a FakeTransport,
 // and one session whose Work record links two of the items. Made-up orgs only (northwind/aurora, northwind/harbor-api,
-// project northwind/projects/1 "Aurora v2"), shaped like the mockup: My work's four groups, a project of 238 items
-// in five columns (Done shows 5 of 227), issue #691 with its pull request #702 failing one check.
+// project northwind/projects/1 "Aurora v2"), shaped like the mockup: `board.mine`'s four groups for the nav count, a
+// project of 239 items in five columns (Done shows 5 of 226 cards), issue #691 with its pull request #702 failing one
+// check, and pull requests on the project inside the cards of the issues they close, as the plugin answers them.
 //   const off = installBoardFixture(fixtureTransport(core));   // before the host syncs, so the session is listed
 import type {
   BoardColumn,
@@ -23,8 +24,7 @@ import { WORK_KEY, type WorkRecord } from "@hoorse/protocol/work";
 import { FakeCallError, fixtureTokens, FOLDERS, type FakeTransport } from "../../../core/fixtures";
 import type { SessionInfo } from "../../../core";
 import { avatarsAnswer } from "./fixture-avatars";
-import { installSessionsFixture, itemsAnswer } from "./fixture-items";
-import { pullsAnswer } from "./fixture-pulls";
+import { isMine } from "../project/model";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -60,14 +60,12 @@ export interface BoardFixtureOptions {
   /** The clock the items' ages are anchored on. Default Date.now(). */
   now?: number;
   /** The stored sources. Default DEFAULT_BOARD_SOURCES (no project: the fixture suggests northwind/projects/1). */
-  sources?: Partial<Pick<BoardSources, "project" | "mine" | "repos">>;
-  /** board.sources.* answer as an older plugin: no `repos` key, and a saved `repos` is dropped. */
-  sourcesWithoutRepos?: boolean;
+  sources?: Partial<Pick<BoardSources, "project" | "mine">>;
   /** The host keeps the Board fresh in the background: board.sources.get answers `refresh: true`. */
   refresh?: boolean;
   /** What the plugin suggests while no project is saved. Default northwind/projects/1; null: none found. */
   suggested?: string | null;
-  /** The owners the host limits the Board to (its settings file): sources.get answers them and My work keeps only their items. */
+  /** The owners the host limits the Board to (its settings file): sources.get answers them and board.mine keeps only their items. */
   owners?: string[];
   /**
    * For `forMs` after the fixture starts, board.mine and board.project answer the plugin's last reading while it
@@ -76,8 +74,6 @@ export interface BoardFixtureOptions {
   stale?: { forMs: number; error?: string };
   /** A second linked session, in the harbor-api folder and linking #640: the Board's sessions span two folders. */
   secondFolder?: boolean;
-  /** Seeds the Sessions board's sessions (dev/fixture-items.ts) and answers `work.search`. */
-  sessionsBoard?: boolean;
 }
 
 const STATUS = [
@@ -87,14 +83,11 @@ const STATUS = [
   { id: "opt_review", name: "Code Review", color: "PURPLE" },
   { id: "opt_done", name: "Done", color: "GREEN" },
 ] as const;
-/** Team and Mine counts per column, as GitHub would count the whole project (238 items, 9 of them yours). */
-const COUNTS: Record<string, { count: number; mine: number }> = {
-  opt_triage: { count: 4, mine: 0 },
-  opt_todo: { count: 0, mine: 0 },
-  opt_progress: { count: 3, mine: 0 },
-  opt_review: { count: 4, mine: 1 },
-  opt_done: { count: 227, mine: 8 },
-};
+/** The plugin's cards: every project item but the pull requests an issue on the project names among its closers. */
+function cardsOf(placed: readonly BoardProjectItem[]): BoardProjectItem[] {
+  const inside = new Set(placed.flatMap(({ item }) => (item.kind === "issue" ? (item.closedBy ?? []).map((pull) => pull.ref) : [])));
+  return placed.filter(({ item }) => item.kind !== "pr" || !inside.has(item.ref));
+}
 
 function url(repo: string, kind: BoardItem["kind"], n: number): string {
   return `https://github.com/${repo}/${kind === "pr" ? "pull" : "issues"}/${n}`;
@@ -122,7 +115,9 @@ function boardItems(now: number) {
   const list: BoardItem[] = [
     item(AURORA, 691, "issue", "repository: the product moves into apps/web", {
       author: me, assignees: [me], labels: ["chore"], comments: 3, updated: now - 35 * MIN, project: status("Code Review"),
-      closedBy: [{ ref: `${AURORA}#702`, state: "open", checks: failing, review: "required", author: me }],
+      closedBy: [
+        { ref: `${AURORA}#702`, state: "open", checks: failing, review: "required", author: me, title: "Move the product into apps/web (#691)", added: 1840, removed: 1792 },
+      ],
     }),
     item(AURORA, 702, "pr", "Move the product into apps/web (#691)", {
       author: me, assignees: [me], updated: now - 40 * MIN, checks: failing, review: "required", merge: "checks",
@@ -143,7 +138,12 @@ function boardItems(now: number) {
     }),
     item(AURORA, 675, "issue", "Auth reads: one light read library replaces the adapter reads", {
       state: "closed", author: me, assignees: [me], comments: 5, updated: now - HOUR, closed: now - HOUR, project: status("Done"),
-      closedBy: [680, 679, 677].map((number) => ({ ref: `${AURORA}#${number}`, state: "merged" as const, author: me })),
+      closedBy: [680, 679, 677].map((number, at) => ({
+        ref: `${AURORA}#${number}`,
+        state: "merged" as const,
+        author: me,
+        title: `Auth reads, part ${3 - at} of 3 (#675)`,
+      })),
     }),
     ...[680, 679, 677].map((number, at) =>
       item(AURORA, number, "pr", `Auth reads, part ${3 - at} of 3 (#675)`, {
@@ -215,18 +215,41 @@ function projectItems(items: Map<string, BoardItem>, now: number): BoardProjectI
     other(number, "issue", title, who, { state: "closed", closed, updated: closed, project: { status: "Done", title: "Aurora v2" } });
   const shown: BoardProjectItem[] = [
     placed("opt_triage", items.get(`${AURORA}#701`)!),
-    // #693 closes #639 with a small diff, which fits beside its number in the Table.
+    // #693 closes #639 and #692 closes #642: both sit in those issues' cards, not in Triage.
     placed("opt_triage", other(693, "pr", "Checkout: show the tax line before payment", "tomas", { review: "required", checks: { passed: 12, total: 12, state: "pass" }, added: 96, removed: 31 })),
-    // #692 closes #642 with a diff too long to sit beside its number in the Table's 150 pt cell.
     placed("opt_triage", other(692, "pr", "Admin: export the user list as CSV", "ines", { review: "none", checks: { passed: 10, total: 12, state: "pending" }, added: 48210, removed: 31975 })),
     placed("opt_triage", other(690, "pr", "Fix the plan badge on narrow screens", "tomas", { review: "required" })),
+    // Start session's example: assigned to you, no pull request.
+    placed("opt_triage", items.get(`${AURORA}#387`)!),
     placed("opt_progress", {
       ...other(642, "issue", "Plan resume after a pause: restart only once the payment goes through", "mira", { labels: ["billing"] }),
-      closedBy: [{ ref: `${AURORA}#692`, state: "open", checks: { passed: 10, total: 12, state: "pending" }, review: "none", author: "ines" }],
+      closedBy: [
+        {
+          ref: `${AURORA}#692`,
+          state: "open",
+          checks: { passed: 10, total: 12, state: "pending" },
+          review: "none",
+          author: "ines",
+          title: "Admin: export the user list as CSV",
+          added: 48210,
+          removed: 31975,
+        },
+      ],
     }),
     placed("opt_progress", {
       ...other(639, "issue", "Payment analytics: one set of events for every payment", "tomas", { labels: ["billing", "tracking"] }),
-      closedBy: [{ ref: `${AURORA}#693`, state: "open", checks: { passed: 12, total: 12, state: "pass" }, review: "required", author: "tomas" }],
+      closedBy: [
+        {
+          ref: `${AURORA}#693`,
+          state: "open",
+          checks: { passed: 12, total: 12, state: "pass" },
+          review: "required",
+          author: "tomas",
+          title: "Checkout: show the tax line before payment",
+          added: 96,
+          removed: 31,
+        },
+      ],
     }),
     placed("opt_progress", other(641, "issue", "Plan upgrades by bank debit: apply once the payment goes through", "tomas", { labels: ["improvement", "billing"] })),
     placed("opt_review", items.get(`${AURORA}#691`)!),
@@ -239,8 +262,8 @@ function projectItems(items: Map<string, BoardItem>, now: number): BoardProjectI
     placed("opt_done", {
       ...done(671, "App frame: 11 live queries on every page become 6 lighter ones", BOARD_LOGIN, now - 11 * HOUR),
       closedBy: [
-        { ref: `${AURORA}#686`, state: "merged", author: BOARD_LOGIN },
-        { ref: `${AURORA}#685`, state: "closed", author: BOARD_LOGIN },
+        { ref: `${AURORA}#686`, state: "merged", author: BOARD_LOGIN, title: "App frame: fewer live queries" },
+        { ref: `${AURORA}#685`, state: "closed", author: BOARD_LOGIN, title: "App frame: one query per page" },
       ],
     }),
     placed("opt_done", done(673, "New model: add a video model with Fast and Quality modes", BOARD_LOGIN, now - 2 * DAY)),
@@ -294,10 +317,8 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
   const suggestion = opts.suggested === undefined ? BOARD_FIXTURE.project : opts.suggested;
   const owners = opts.owners?.length ? opts.owners : undefined;
   const sourcesAnswer = (): BoardSourcesResponse => {
-    const { repos, ...rest } = sources;
     return {
-      ...rest,
-      ...(opts.sourcesWithoutRepos ? {} : { repos: repos ?? null }),
+      ...sources,
       suggested: sources.project ? null : suggestion,
       ...(owners ? { owners } : {}),
       ...(opts.refresh ? { refresh: true } : {}),
@@ -306,7 +327,6 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
 
   seedSession(transport, now);
   if (opts.secondFolder) seedHarborSession(transport, now);
-  const offSessions = opts.sessionsBoard ? installSessionsFixture(transport, now, items) : () => undefined;
 
   const detail = (ref: string): BoardItemDetail | null => {
     const item = items.get(ref) ?? placed.find((entry) => entry.item.kind !== "draft" && (entry.item as BoardItem).ref === ref)?.item;
@@ -385,14 +405,14 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
         const project = String(input?.project ?? "");
         if (project !== BOARD_FIXTURE.project) refuse("not_found", "Not found or no access");
         const expand = typeof input?.expand === "string" ? input.expand : undefined;
-        // Labels and assignees over the whole reading, as a v2 plugin answers them; a filter slices the reading.
-        const facets = boardFacets(placed.map((entry) => entry.item));
+        // Labels and assignees over the whole reading's cards, as a v2 plugin answers them; a filter slices the cards.
+        const cards = cardsOf(placed);
+        const facets = boardFacets(cards.map((entry) => entry.item));
         const filter = input?.filter as BoardFilter | undefined;
-        const pass = filter ? placed.filter((entry) => boardItemMatches(entry.item, filter)) : placed;
+        const pass = filter ? cards.filter((entry) => boardItemMatches(entry.item, filter)) : cards;
         const columns: BoardColumn[] = STATUS.map((option) => {
-          if (!filter) return { option: option.id, name: option.name, color: option.color, ...COUNTS[option.id]! };
           const here = pass.filter((entry) => entry.option === option.id);
-          const mine = here.filter((entry) => entry.item.assignees.includes(BOARD_LOGIN)).length;
+          const mine = here.filter((entry) => isMine(entry, BOARD_LOGIN)).length;
           return { option: option.id, name: option.name, color: option.color, count: here.length, mine };
         });
         // Each column's first items, as the plugin slices its cache; Done holds more than it shows unless expanded.
@@ -404,7 +424,7 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
           project: projectInfo(project),
           columns,
           items: shown,
-          total: 238,
+          total: 239,
           facets,
           ...(filter ? { matched: pass.length } : {}),
         } satisfies BoardProjectResponse;
@@ -422,8 +442,7 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
         return sourcesAnswer();
       case "board.sources.set": {
         if (input?.rev !== sources.rev) refuse("stale_rev", "The sources changed on another device");
-        const repos = opts.sourcesWithoutRepos || input.sources.repos === undefined ? (sources.repos ?? null) : input.sources.repos;
-        sources = { v: 1, rev: sources.rev + 1, project: input.sources.project ?? null, mine: { ...input.sources.mine }, repos };
+        sources = { v: 1, rev: sources.rev + 1, project: input.sources.project ?? null, mine: { ...input.sources.mine } };
         return sourcesAnswer();
       }
       case "board.status.set": {
@@ -449,10 +468,6 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
       case "board.link":
         linkSession(transport, input);
         return { ok: true };
-      case "board.items":
-        return itemsAnswer(input, { now, gh, login: BOARD_LOGIN, items, ...(owners ? { owners } : {}) });
-      case "board.pulls":
-        return pullsAnswer({ now, gh, login: BOARD_LOGIN, items, sources });
       case "board.avatars":
         return avatarsAnswer(input, { gh });
       default:
@@ -467,10 +482,7 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
     const output = answer(method, input);
     return output === undefined ? undefined : { output };
   });
-  return () => {
-    offBoard();
-    offSessions();
-  };
+  return offBoard;
 }
 
 /** The repositories `board.folders` reports per folder: the aurora checkout and its worktree, and harbor-api. */

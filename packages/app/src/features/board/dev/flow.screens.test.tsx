@@ -36,11 +36,11 @@ async function start(app: App): Promise<void> {
 
 async function flow(width: number, height: number, prefix: string): Promise<void> {
   using app = await open(ENTRY, at({ kind: "board" }, width, height));
-  await app.waitFor(`id:board-row-${REF}`, { timeout: 20_000 });
+  await app.waitFor(`id:project-card-${REF}`, { timeout: 20_000 });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.wait(400);
-  await shot(app, `${prefix}-1-my-work`);
-  await app.press(`id:board-row-${REF}`);
+  await shot(app, `${prefix}-1-board`);
+  await app.press(`id:project-card-${REF}`);
   await app.waitFor("id:board-item-page");
   await app.wait(400);
   await shot(app, `${prefix}-2-item-page`);
@@ -67,13 +67,13 @@ test("Mac 1440: Board → item → Start session → Work card link → Board li
   await flow(1440, 900, "mac-1440");
 });
 
-test("phone 390: My work, the item sheet and its menu sheet", async () => {
+test("phone 390: the Board, the item sheet and its menu sheet", async () => {
   using app = await open(ENTRY, at({ kind: "board" }, 390, 844, true));
-  await app.waitFor("id:board-mine-list", { timeout: 20_000 });
+  await app.waitFor(`id:project-card-${REF}`, { timeout: 20_000 });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.wait(400);
-  await shot(app, "phone-390-1-my-work");
-  await app.press(`id:board-row-${REF}`);
+  await shot(app, "phone-390-1-board");
+  await app.press(`id:project-card-${REF}`);
   await app.waitFor("id:board-item-sheet", { timeout: 20_000 });
   await app.wait(500);
   await shot(app, "phone-390-2-item-sheet");

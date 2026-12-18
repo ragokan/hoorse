@@ -3,6 +3,7 @@ import {
   directoryContains,
   findProjectByID,
   foldWorktreeProjects,
+  linkedWorktree,
   worktreeOwner,
   type ListWorktrees,
   type WorktreeProject,
@@ -135,4 +136,42 @@ test("a session folder resolves to the most specific recorded worktree", async (
   expect(worktreeOwner([outer, inner], "/wt/a/b/pkg/x")?.id).toBe("inner");
   expect(worktreeOwner([outer, inner], "/wt/a/pkg")?.id).toBe("outer");
   expect(worktreeOwner([outer, inner], "/wt/ab")).toBeUndefined();
+});
+
+// OpenCode 2.6.3/2.6.4: a worktree made by worktree.create keeps the repository's project (its `sandboxes` stay
+// empty) and shows only in worktree.list. Remove worktree finds it there.
+test("every linked worktree OpenCode lists is the owner's, with no directory-keyed project needed", async () => {
+  const folded = await foldWorktreeProjects(
+    [source],
+    reader({
+      source: [
+        linked("/data/wt/abc/brave-otter"),
+        { directory: "/elsewhere/clone" },
+        { directory: "/code/app", strategy: "git" },
+      ],
+    }),
+  );
+  expect(folded[0]?.sandboxes).toEqual([]);
+  expect(folded[0]?.worktrees).toEqual(["/data/wt/abc/brave-otter"]);
+  expect(linkedWorktree(folded, "/data/wt/abc/brave-otter")).toEqual({
+    projectID: "source",
+    directory: "/data/wt/abc/brave-otter",
+  });
+  expect(linkedWorktree(folded, "/data/wt/abc/brave-otter/packages/app")).toEqual({
+    projectID: "source",
+    directory: "/data/wt/abc/brave-otter",
+  });
+  // The repository's own folder, a checkout root without a strategy and a sibling are no linked worktree.
+  expect(linkedWorktree(folded, "/code/app")).toBeUndefined();
+  expect(linkedWorktree(folded, "/elsewhere/clone")).toBeUndefined();
+  expect(linkedWorktree(folded, "/data/wt/abc/brave-otter-2")).toBeUndefined();
+});
+
+test("a folded directory-keyed worktree is a linked worktree of its source too", async () => {
+  const wt = "/data/wt/abc/fat-frog";
+  const folded = await foldWorktreeProjects(
+    [source, project("stray", wt)],
+    reader({ source: [linked(wt)] }),
+  );
+  expect(linkedWorktree(folded, `${wt}/src`)).toEqual({ projectID: "source", directory: wt });
 });

@@ -62,39 +62,37 @@ test("route params: archived opens, automations filters, the Projects list, the 
 
 test("the Board route: params round-trip, invalid ones dropped, remembered without its item", () => {
   expect(routePath({ kind: "board" })).toBe("/board");
-  expect(routeKey({ kind: "board" })).toBe("board:::");
-  const project = { kind: "board", view: "project", project: "rendair-ai/projects/1" } as const;
-  expect(routePath(project)).toBe("/board?view=project&project=rendair-ai%2Fprojects%2F1");
+  expect(routeKey({ kind: "board" })).toBe("board::");
+  const project = { kind: "board", project: "rendair-ai/projects/1" } as const;
+  expect(routePath(project)).toBe("/board?project=rendair-ai%2Fprojects%2F1");
   expect(parseRoute(project)).toEqual(project);
   const item = { kind: "board", item: "owner/repo#691" } as const;
   expect(routePath(item)).toBe("/board?item=owner%2Frepo%23691");
-  expect(routeKey(item)).toBe("board:::owner/repo#691");
+  expect(routeKey(item)).toBe("board::owner/repo#691");
   expect(parseRoute(item)).toEqual(item);
   expect(sameRoute(item, { kind: "board" })).toBe(false);
-  // An invalid view, project or item is dropped; the Board still opens.
-  expect(parseRoute({ kind: "board", view: "table", project: "rendair-ai", item: "owner/repo#12345678" })).toEqual({ kind: "board" });
+  // An invalid project or item is dropped; the Board still opens.
+  expect(parseRoute({ kind: "board", project: "rendair-ai", item: "owner/repo#12345678" })).toEqual({ kind: "board" });
   expect(parseRoute({ kind: "board", item: "owner/repo/691" })).toEqual({ kind: "board" });
   expect(parseRoute({ kind: "board", item: "rendair-ai/rendair-next-v1#702" })).toEqual({ kind: "board", item: "rendair-ai/rendair-next-v1#702" });
   // Restorable, and saved without the item (a launch never opens on an item's sheet).
   expect(isRestorableRoute({ kind: "board" })).toBe(true);
-  expect(lastRouteForm({ kind: "board", view: "mine", item: "owner/repo#691" })).toEqual({ kind: "board", view: "mine" });
+  expect(lastRouteForm({ kind: "board", project: "harbor/projects/3", item: "owner/repo#691" })).toEqual({ kind: "board", project: "harbor/projects/3" });
   expect(lastRouteForm({ kind: "session", hostId: "local", sessionId: "s1", archived: true })).toEqual({ kind: "session", hostId: "local", sessionId: "s1" });
   expect(routeShowsAppChrome({ kind: "board" }, () => false)).toBe(true);
-  // v2's views; a view this app doesn't know (a newer app's) is dropped, not the route.
-  for (const view of ["sessions", "pulls"] as const) {
-    expect(routePath({ kind: "board", view })).toBe(`/board?view=${view}`);
-    expect(parseRoute({ kind: "board", view })).toEqual({ kind: "board", view });
-  }
-  expect(parseRoute({ kind: "board", view: "calendar" })).toEqual({ kind: "board" });
+  // A saved view, from when the Board had several, is dropped: the Board is the Project view.
+  for (const view of ["mine", "project", "sessions", "pulls", "calendar"])
+    expect(parseRoute({ kind: "board", view, project: "harbor/projects/3" })).toEqual({ kind: "board", project: "harbor/projects/3" });
 });
 
 test("Board deep links: hoorse://board opens the Board's route, bad params dropped, other links refused", () => {
   const item = "northwind/aurora#702";
   expect(parseBoardDeepLink("hoorse://board?item=northwind%2Faurora%23702")).toEqual({ kind: "board", item });
-  expect(parseBoardDeepLink("hoorse-beta://board?view=pulls")).toEqual({ kind: "board", view: "pulls" });
+  // A view opens the Project view, the Board's only one.
+  expect(parseBoardDeepLink("hoorse-beta://board?view=pulls")).toEqual({ kind: "board" });
   expect(parseBoardDeepLink("hoorse://board")).toEqual({ kind: "board" });
-  expect(parseBoardDeepLink("hoorse://board/?view=mine")).toEqual({ kind: "board", view: "mine" });
-  // A bad item, view or project is dropped, not the link: the Board still opens.
+  expect(parseBoardDeepLink("hoorse://board/?view=mine")).toEqual({ kind: "board" });
+  // A bad item or project is dropped, not the link: the Board still opens.
   expect(parseBoardDeepLink("hoorse://board?item=northwind%2Faurora&view=calendar&project=harbor")).toEqual({ kind: "board" });
   // An unencoded "#" ends the query: the item is cut short and dropped.
   expect(parseBoardDeepLink("hoorse://board?item=northwind/aurora#702")).toEqual({ kind: "board" });
@@ -102,8 +100,8 @@ test("Board deep links: hoorse://board opens the Board's route, bad params dropp
   const routes = [
     { kind: "board" },
     { kind: "board", item },
-    { kind: "board", view: "sessions" },
-    { kind: "board", view: "project", project: "harbor/projects/3", item: "harbor/api#9" },
+    { kind: "board", project: "harbor/projects/3" },
+    { kind: "board", project: "harbor/projects/3", item: "harbor/api#9" },
   ] as const;
   for (const route of routes) expect(parseBoardDeepLink(`hoorse://board${routePath(route).slice("/board".length)}`)).toEqual(route);
   // Not a Board link: another scheme, another host, a path, credentials or a port, or no URL at all.

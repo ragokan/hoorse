@@ -26,12 +26,12 @@ const MAC = { platform: "macos" as const, width: 1440, height: 900, colorScheme:
 // No `platform` on the web target: the compact layout follows the width.
 const PHONE = { width: 390, height: 844, safeArea: { top: 24, bottom: 24 }, colorScheme: "dark" as const };
 
-test("01 Mac: My work with the Today rail, the Board row with its count", async () => {
+test("01 Mac: the Board, an issue's pull requests in its card, and the Board row", async () => {
   using app = await open(ENTRY, { ...MAC, storage: storage(BOARD) });
-  await app.waitFor("id:board-today", { timeout: 20_000 });
-  await app.waitFor("id:sidebar-board-count", { timeout: 20_000 });
+  await app.waitFor("id:project-card-pull-northwind/aurora#692", { timeout: 20_000 });
+  await app.waitUntil(() => app.accessibility("id:sidebar-board")?.label === "Board · 4 need you", { timeout: 20_000 });
   await app.wait(400);
-  await shot(app, "01-mac-my-work");
+  await shot(app, "01-mac-board");
 });
 
 test("02 Mac: the Board row hidden", async () => {
@@ -49,48 +49,44 @@ test("03 Mac: an older host", async () => {
   await shot(app, "03-mac-outdated");
 });
 
-test("04 Mac: 1000 pt window, no rail", async () => {
-  using app = await open(ENTRY, { ...MAC, width: 1000, storage: storage(BOARD) });
-  await app.waitFor("id:board-mine-list", { timeout: 20_000 });
+test("04 Mac: a 900 pt window's header", async () => {
+  using app = await open(ENTRY, { ...MAC, width: 900, storage: storage(BOARD) });
+  await app.waitFor("id:project-column-code-review", { timeout: 20_000 });
   await app.wait(400);
-  await shot(app, "04-mac-narrow-no-rail");
+  await shot(app, "04-mac-narrow-header");
 });
 
-test("05 Phone: My work list", async () => {
+test("05 Phone: the Board", async () => {
   using app = await open(ENTRY, { ...PHONE, storage: storage(BOARD) });
-  await app.waitFor("id:board-mine-list", { timeout: 20_000 });
+  await app.waitFor("id:project-chip-in-progress", { timeout: 20_000 });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.wait(400);
-  await shot(app, "05-phone-my-work");
+  await shot(app, "05-phone-board");
 });
 
-test("06 Phone: the drawer with Board and its count", async () => {
+test("06 Phone: the drawer with Board", async () => {
   using app = await open(ENTRY, { ...PHONE, storage: storage(BOARD) });
-  await app.waitFor("id:board-mine-list", { timeout: 20_000 });
+  await app.waitFor("id:project-chip-in-progress", { timeout: 20_000 });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.press("id:header-menu-button");
-  await app.waitFor("id:sidebar-board-count", { timeout: 20_000 });
+  await app.waitUntil(() => app.accessibility("id:sidebar-board")?.label === "Board · 4 need you", { timeout: 20_000 });
   await app.wait(500);
   await shot(app, "06-phone-drawer");
 });
-test("07 Mac: My work empty, the host limits the Board to an owner with none of the items", async () => {
-  using app = await open(ENTRY, { ...MAC, storage: storage(BOARD, { owners: ["harbor"] }) });
-  await app.waitFor("id:board-mine-owners", { timeout: 20_000 });
+
+test("07 Mac: the Table, an issue's pull requests as rows under it", async () => {
+  using app = await open(ENTRY, { ...MAC, storage: storage(BOARD, {}, { "@hoorse:board": JSON.stringify({ projectLayout: "table" }) }) });
+  await app.waitFor("id:table-pull-northwind/aurora#702", { timeout: 20_000 });
   await app.wait(400);
-  await shot(app, "07-mac-my-work-owners-empty");
+  await shot(app, "07-mac-table");
 });
 
-test("08 Phone: My work empty, the host limits the Board to an owner with none of the items", async () => {
-  using app = await open(ENTRY, { ...PHONE, storage: storage(BOARD, { owners: ["harbor"] }) });
-  await app.waitFor("id:board-mine-owners", { timeout: 20_000 });
+test("08 Phone: In Progress, its issues' pull requests in their cards", async () => {
+  using app = await open(ENTRY, { ...PHONE, storage: storage(BOARD) });
+  await app.waitFor("id:project-chip-in-progress", { timeout: 20_000 });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
+  await app.press("id:project-chip-in-progress");
+  await app.waitFor("id:project-card-pull-northwind/aurora#692", { timeout: 20_000 });
   await app.wait(400);
-  await shot(app, "08-phone-my-work-owners-empty");
-});
-
-test("09 Mac: My work with the owners set to northwind: the same list, no line", async () => {
-  using app = await open(ENTRY, { ...MAC, storage: storage(BOARD, { owners: ["northwind"] }) });
-  await app.waitFor("id:board-today", { timeout: 20_000 });
-  await app.wait(400);
-  await shot(app, "09-mac-my-work-owners-northwind");
+  await shot(app, "08-phone-in-progress");
 });

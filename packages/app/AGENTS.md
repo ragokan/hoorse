@@ -79,12 +79,10 @@ Run `nsh check` and `nsh build` after every change, and the tests you touched.
 
 ### NSH version
 
-Hoorse builds on NSH nightly `f8a249d` (2026-12-18, a build of the 0.10.0 line after `v0.10.0`).
-`nsh --version` prints `nsh 0.10.0 (f8a249d nightly 2026-12-17)`, `nsh.lock` pins nsh-extra at that commit
-from Git, and `nsh-extra` in `nsh.json` and the `nsh-*` versions in `ext/*/Cargo.toml` and
-`native/*/Cargo.toml` say 0.10.0. Use a side-by-side install of the nightly tarball with its components
-(CI pins the tarball's SHA-256; upstream rebuilds the `nightly` release in place, so a rotated nightly only
-affects a cold CI cache). To move the pin, install the new build beside the old one, run `nsh update` to
+Hoorse builds on NSH `v0.10.1` (`b799cb0`, released 2026-12-18; its base is `v0.10.0` plus the version bump).
+`nsh --version` prints `nsh 0.10.1 (b799cb0)`, `nsh.lock` pins nsh-extra 0.10.1 from crates.io, and `nsh-extra`
+in `nsh.json` and the `nsh-*` versions in `ext/*/Cargo.toml` and `native/*/Cargo.toml` say 0.10.1. Use a side-by-side install of the
+release tarball with its components (CI pins the tarball's SHA-256). To move the pin, install the new build beside the old one, run `nsh update` to
 relock the app's nshms, and match the versions to what `nsh --version` prints. Run `cargo update -p nsh-core`
 (and `-p nsh-platform-android` or `-p nsh-extra` where used) in each crate with a `Cargo.lock` if that
 version changed. Then run `nsh check`, `nsh build` and the headless tests, and re-check

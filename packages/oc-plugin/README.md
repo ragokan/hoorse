@@ -7,7 +7,7 @@ dependencies run Hoorse → oc-plugin → cc-proxy, and `scripts/standalone.test
 subscription pool as a pinned private dependency and builds its own account and launch CLI. Do not
 build it in a checkout OpenCode loads.
 
-Requires OpenCode 2.6.3 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
+Requires OpenCode 2.6.4 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
 load its source entry without bundling a second runtime.
 
 **Install.** In a Hoorse checkout, run `bun install --frozen-lockfile` at the root: it installs
@@ -506,7 +506,7 @@ tree being read keeps the 15 second cache. A folder
 without `git`, or that is not a repository, has no repositories and is not an error.
 
 `work.search` and `work.resolve` serve the composer's `#` shortcut (see [composer triggers](../../docs/composer-triggers.md#-issues-and-pull-requests)).
-Both take the session's `sessionID`, read its folder's GitHub repositories (a work tree is one, then the checkouts nested
+Both take the session's `sessionID` (`work.search` may take an absolute `folder` of the host instead, for a New session draft that has no session yet; a relative one reads nothing), read its folder's GitHub repositories (a work tree is one, then the checkouts nested
 below the folder; any other folder holds only its checkouts, scanned like `work.state`'s, keeping the checkouts
 with a GitHub remote, `origin` first, cached 5 minutes) and answer
 `gh: "missing"` or `"signed-out"` with nothing read when `gh` is not usable. `work.search` takes `query` (empty, digits or a
@@ -614,7 +614,7 @@ lower-cased and de-duplicated; an entry that isn't a GitHub login, or comes afte
 counted in one `board.owners_invalid` line. Unset, every read is as it was. Set, the Board reads only their items, in
 the plugin and on every read, so every device gets it:
 
-- My work's six searches and the project suggestion end in a `user:<owner>` qualifier for each owner. GitHub matches
+- `board.mine`'s six searches and the project suggestion end in a `user:<owner>` qualifier for each owner. GitHub matches
   users and organizations alike, several combine as OR, and the cost is the same, so GitHub does the filtering.
 - A project's cards from repositories of other owners are dropped after the read (drafts stay), and its counts and
   `total` follow. A project of another owner reads as unset: `board.project` answers `Not in the Board's owners`, and
@@ -929,8 +929,8 @@ a native row exists, excluding cancelled/released intents. The existing
 by successful-child cleanup; neither check adds polling or performs a native read.
 
 **Background refresh.** The plugin option `boardRefresh: true` (off when absent) makes the service that owns the
-OpenCode process read again, every 5 minutes after a first pass 30 seconds after it starts, the readings of My work,
-the saved project and the pull request pipeline that a device asked for in the last 7 days, so the Board opens from a reading at most a few minutes
+OpenCode process read again, every 5 minutes after a first pass 30 seconds after it starts, the readings of `board.mine`
+and the saved project that a device asked for in the last 7 days, so the Board opens from a reading at most a few minutes
 old. A slot read in the last 4 minutes is skipped. A rate limit waits until GitHub's reset, any other failure 10, 20, 40
 and then 60 minutes. The loop lives as long as the process, not a Location (OpenCode unloads an idle Location after
 `location_idle_timeout`); it starts with the first request after a restart. `board.sources.get` answers

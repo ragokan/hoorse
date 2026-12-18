@@ -1,13 +1,13 @@
-// The Table's rules: group order, default folding, the flat rows under Mine and Team, which columns fit, the row
-// height and the pull request, checks and review cells.
+// The Table's rules: group order, default folding, the flat rows under Mine and Team with each issue's pull requests
+// under it, which columns fit, the row height and the pull request, checks and review cells.
 //   nsh test src/features/board/project/table-model.test.ts
 import { expect, test } from "nsh/test";
 import type { BoardColumn, BoardDraft, BoardItem, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
 import {
+  childPull,
   defaultFolded,
   diffCell,
   foldKey,
-  pullsByRef,
   reviewCell,
   rowPeople,
   rowPull,
@@ -78,7 +78,8 @@ const ITEMS = [
   entry("g", null, item(12)),
 ];
 
-const kinds = (rows: TableRow[]) => rows.map((row) => (row.type === "group" ? `g:${row.name}` : row.type === "more" ? `m:${row.name}` : `i:${row.entry.id}`));
+const kinds = (rows: TableRow[]) =>
+  rows.map((row) => (row.type === "group" ? `g:${row.name}` : row.type === "more" ? `m:${row.name}` : row.type === "pull" ? `p:${row.pull.ref}` : `i:${row.entry.id}`));
 
 test("groups run in the Status field's order and No Status comes last, even when the answer lists it early", () => {
   const shuffled = [COLUMNS[4]!, ...COLUMNS.slice(0, 4)];
@@ -170,30 +171,43 @@ test("a row is 36 pt at the default size and grows with the Work card's text; to
   expect(tableRowHeight(30, true)).toBe(46);
 });
 
-test("the pull request cells: a pull request row is its own, an issue's is its open closing pull request, else the first", () => {
-  const own = entry("p", "review", item(702, { kind: "pr", state: "open", checks: { passed: 11, total: 12, state: "fail", failed: ["build"] }, review: "required", added: 1351, removed: 30 }));
-  const all = response(COLUMNS, [own]);
-  expect(rowPull(own, pullsByRef(all))).toMatchObject({ number: null, ref: "northwind/aurora#702", state: "open", review: "required", added: 1351, removed: 30 });
-  const issue = entry(
-    "i",
-    "review",
-    item(691, {
-      closedBy: [
-        { ref: "northwind/aurora#640", state: "merged", checks: { passed: 9, total: 9, state: "pass" }, review: "approved" },
-        { ref: "northwind/aurora#702", state: "open", checks: { passed: 11, total: 12, state: "fail", failed: ["build"] }, review: "required" },
-      ],
-    }),
-  );
-  const pulls = pullsByRef(response(COLUMNS, [own, issue]));
-  expect(rowPull(issue, pulls)).toMatchObject({ number: "#702", ref: "northwind/aurora#702", state: "open", review: "required", added: 1351, removed: 30 });
-  const shipped = entry("s", "done", item(300, { state: "closed", closedBy: [{ ref: "northwind/aurora#640", state: "merged", review: "approved" }] }));
-  expect(rowPull(shipped, pulls)).toMatchObject({ number: "#640", state: "merged" });
-  expect(rowPull(shipped, pulls)?.added).toBeUndefined();
-  expect(rowPull(entry("n", "triage", item(5)), pulls)).toBeNull();
+test("an issue's pull requests are rows under it, with its tint and their own cells; the issue's row has none and the count is cards", () => {
+  const closers = [
+    { ref: "northwind/aurora#640", state: "merged" as const, review: "approved" as const, author: "mira", title: "Plan upgrades, part 1" },
+    {
+      ref: "northwind/aurora#702",
+      state: "open" as const,
+      checks: { passed: 11, total: 12, state: "fail" as const, failed: ["build"] },
+      review: "required" as const,
+      title: "Move the product",
+      added: 1351,
+      removed: 30,
+    },
+  ];
+  const issue = entry("i", "review", item(691, { assignees: ["mira"], closedBy: closers }));
+  const pr = entry("p", "review", item(705, { kind: "pr", state: "open", checks: { passed: 3, total: 3, state: "pass" }, review: "approved", added: 4, removed: 1 }));
+  const columns: BoardColumn[] = [{ option: "review", name: "Code Review", count: 2, mine: 1 }];
+  const rows = tableRows(response(columns, [issue, pr]), false, new Map());
+  expect(rows.map((row) => (row.type === "pull" ? `p:${row.pull.ref}` : row.type === "item" ? `i:${row.entry.id}:${row.pulls}` : row.type))).toEqual([
+    "group",
+    "i:i:2",
+    "p:northwind/aurora#640",
+    "p:northwind/aurora#702",
+    "i:p:0",
+  ]);
+  expect(rows[0]).toMatchObject({ type: "group", count: 2 });
+  // A pull request follows its issue: tinted with it under Team, there with it under Mine.
+  const pulls = rows.filter((row): row is Extract<TableRow, { type: "pull" }> => row.type === "pull");
+  expect(pulls.map((row) => row.mine)).toEqual([true, true]);
+  expect(tableRows(response(columns, [issue, pr]), true, new Map()).filter((row) => row.type === "pull")).toHaveLength(2);
+  // The cells: a pull request's own row and each child are their own; an issue's row and a draft's have none.
+  expect(rowPull(pr)).toMatchObject({ ref: "northwind/aurora#705", state: "open", review: "approved", added: 4, removed: 1 });
+  expect(rowPull(issue)).toBeNull();
   const draft: BoardDraft = { kind: "draft", title: "Spike", updated: NOW, assignees: [] };
-  expect(rowPull(entry("d", "triage", draft), pulls)).toBeNull();
+  expect(rowPull(entry("d", "review", draft))).toBeNull();
+  expect(childPull(closers[1]!)).toEqual({ ref: "northwind/aurora#702", state: "open", checks: closers[1]!.checks, review: "required", added: 1351, removed: 30 });
+  expect(childPull(closers[0]!)).toEqual({ ref: "northwind/aurora#640", state: "merged", review: "approved" });
 });
-
 test("the review cell: Draft, Approved (by you), Changes requested, Review required, No review; nothing once the pull request is finished", () => {
   const base = { ref: "northwind/aurora#702", number: null, state: "open" as const };
   expect(reviewCell({ ...base, state: "draft" })).toEqual({ label: "Draft", variant: "muted" });

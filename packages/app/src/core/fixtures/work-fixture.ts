@@ -2,6 +2,7 @@
 // FakeTransport without touching the shared default fixture snapshot (existing tests count its
 // sessions and edges). Called explicitly by the Work card tests and dev entry.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
+import type { AutomationInfo } from "@opencode/client";
 import type { CheckoutState, LinkedWorktree, RepoState, WorkRecord, WorkStateResponse } from "@hoorse/protocol/work";
 import type { FakeTransport } from "./fake-transport";
 import type { FormInfo, SessionInfo } from "../types";
@@ -36,6 +37,8 @@ export const WORK_IDS = {
   longChild: "ses_fx_work_long_child",
   /** A session whose links carry what the card reads from GitHub now: a project Status, a pull request's review and failing checks. Seeded only with `status`. */
   status: "ses_fx_work_status",
+  /** A session with nothing for the card but a scheduled wake-up (an automation that prompts it). Seeded only with `timer`. */
+  timer: "ses_fx_work_timer",
 } as const;
 
 const MIN = 60_000;
@@ -130,6 +133,13 @@ export const WORK_FIXTURE = {
     title: "Long text",
     directory: "/Users/demo/code/rendair",
     projectID: "prj_rendair",
+    parentID: undefined as string | undefined,
+  },
+  timer: {
+    sessionID: WORK_IDS.timer,
+    title: "Release watch",
+    directory: "/Users/demo/code/aurora",
+    projectID: "prj_aurora",
     parentID: undefined as string | undefined,
   },
 };
@@ -752,12 +762,156 @@ export interface WorkFixtureOptions {
   clip?: boolean;
   /** Seeds the status session (WORK_IDS.status): a project Status, a pull request's review and failing checks. Default false. */
   status?: boolean;
+  /** Seeds the timer session (WORK_IDS.timer): nothing for the card but a scheduled wake-up (`workAutomations`). Default false. */
+  timer?: boolean;
+}
+
+const WORK_AUTOMATION = { projectID: "prj_rendair", directory: "/Users/demo/code/rendair", tz: "UTC", runCount: 0 } as const;
+
+/**
+ * The scheduled things the Work card lists, for the ext fixture's `automations` (`extFixture(core).automations = …`). "pair" is the
+ * card session's own two (an active "every 5 minutes" that prompts it, a paused cron); "all" adds a one-off wake-up, its subagent's watcher,
+ * another session's timer aimed at it, a finished one-off, an expired recurring one and two that concern no one here; "timer" is the
+ * timer session's wake-up alone.
+ */
+export function workAutomations(now: number, set: "pair" | "all" | "timer"): AutomationInfo[] {
+  const minute = Math.floor(now / MIN) * MIN;
+  const time = (created: number) => ({ created, updated: created });
+  const ci: AutomationInfo = {
+    ...WORK_AUTOMATION,
+    id: "aut_fx_work_ci",
+    name: "Check the CI run",
+    sessionID: WORK_IDS.card,
+    trigger: { type: "every", every: "5 minutes" },
+    action: { type: "prompt", prompt: "Look at the CI run for #679 and report", to: { session: WORK_IDS.card } },
+    status: "active",
+    nextDueAt: minute + 3 * MIN,
+    runCount: 4,
+    time: time(minute - 30 * MIN),
+  };
+  const deps: AutomationInfo = {
+    ...WORK_AUTOMATION,
+    id: "aut_fx_work_deps",
+    name: "Nightly dependency sweep",
+    sessionID: WORK_IDS.card,
+    trigger: { type: "cron", cron: "0 3 * * *", tz: "UTC" },
+    action: { type: "code", code: "await tools.shell({ command: 'bun outdated' })" },
+    status: "paused",
+    runCount: 2,
+    time: time(minute - 3 * 60 * MIN),
+  };
+  if (set === "pair") return [ci, deps];
+  if (set === "timer")
+    return [
+      {
+        ...WORK_AUTOMATION,
+        id: "aut_fx_work_timer",
+        name: "Wake in 5 minutes",
+        projectID: "prj_aurora",
+        directory: "/Users/demo/code/aurora",
+        sessionID: WORK_IDS.timer,
+        trigger: { type: "at", at: new Date(minute + 5 * MIN).toISOString() },
+        action: { type: "prompt", prompt: "Check the release", to: { session: WORK_IDS.timer } },
+        status: "active",
+        nextDueAt: minute + 5 * MIN,
+        time: time(minute),
+      },
+    ];
+  return [
+    ci,
+    deps,
+    {
+      ...WORK_AUTOMATION,
+      id: "aut_fx_work_deploy",
+      name: "Wake me for the deploy",
+      sessionID: WORK_IDS.card,
+      trigger: { type: "at", at: new Date(minute + 25 * MIN).toISOString() },
+      action: { type: "prompt", prompt: "The deploy window opened", to: { session: WORK_IDS.card } },
+      status: "active",
+      nextDueAt: minute + 25 * MIN,
+      time: time(minute - 5 * MIN),
+    },
+    {
+      ...WORK_AUTOMATION,
+      id: "aut_fx_work_child",
+      name: "Watch the staging build",
+      sessionID: WORK_IDS.child,
+      trigger: { type: "every", every: "10 minutes" },
+      action: { type: "prompt", prompt: "Is the staging build green?", to: { session: WORK_IDS.child } },
+      status: "active",
+      nextDueAt: minute + 7 * MIN,
+      time: time(minute - 20 * MIN),
+    },
+    {
+      ...WORK_AUTOMATION,
+      id: "aut_fx_work_other",
+      name: "Standup nudge",
+      projectID: "prj_hoorse",
+      directory: "/Users/demo/code/hoorse",
+      sessionID: WORK_IDS.tree,
+      trigger: { type: "at", at: new Date(minute + 120 * MIN).toISOString() },
+      action: { type: "prompt", prompt: "Standup in five", to: { session: WORK_IDS.card } },
+      status: "active",
+      nextDueAt: minute + 120 * MIN,
+      time: time(minute - 60 * MIN),
+    },
+    {
+      ...WORK_AUTOMATION,
+      id: "aut_fx_work_fired",
+      name: "Cut the release branch",
+      sessionID: WORK_IDS.card,
+      trigger: { type: "at", at: new Date(minute - 60 * MIN).toISOString() },
+      action: { type: "prompt", prompt: "Create release/1.4", to: { session: WORK_IDS.card } },
+      status: "done",
+      runCount: 1,
+      lastRunAt: minute - 60 * MIN,
+      lastOutcome: "fired",
+      time: time(minute - 3 * 60 * MIN),
+    },
+    {
+      ...WORK_AUTOMATION,
+      id: "aut_fx_work_expired",
+      name: "Poll the migration",
+      sessionID: WORK_IDS.card,
+      trigger: { type: "every", every: "15 minutes" },
+      action: { type: "prompt", prompt: "Is the migration done?", to: { session: WORK_IDS.card } },
+      expires: minute - 10 * MIN,
+      status: "done",
+      runCount: 9,
+      lastRunAt: minute - 10 * MIN,
+      lastOutcome: "expired",
+      time: time(minute - 4 * 60 * MIN),
+    },
+    {
+      ...WORK_AUTOMATION,
+      id: "aut_fx_work_licenses",
+      name: "Licenses audit reminder",
+      projectID: "prj_aurora",
+      directory: "/Users/demo/code/aurora",
+      sessionID: WORK_IDS.noGh,
+      trigger: { type: "every", every: "1 hour" },
+      action: { type: "prompt", prompt: "Audit the licenses", to: { session: WORK_IDS.noGh } },
+      status: "active",
+      nextDueAt: minute + 40 * MIN,
+      time: time(minute - 2 * 60 * MIN),
+    },
+    {
+      ...WORK_AUTOMATION,
+      id: "aut_fx_work_unowned",
+      name: "Sweep the logs",
+      trigger: { type: "cron", cron: "*/30 * * * *", tz: "UTC" },
+      action: { type: "shell", command: "bun run clean:logs" },
+      status: "active",
+      nextDueAt: minute + 12 * MIN,
+      time: time(minute - 6 * 60 * MIN),
+    },
+  ];
 }
 
 export function seedWorkFixture(transport: FakeTransport, now = Date.now(), options: WorkFixtureOptions = {}): void {
   // Ages read whole minutes ("12m", "2m"): anchor the needs on the minute the app's clock shows.
   const minute = Math.floor(now / MIN) * MIN;
-  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : []), ...(options.farm ? [WORK_FIXTURE.farm] : []), ...(options.nested ? [WORK_FIXTURE.nested] : []), ...(options.many ? [WORK_FIXTURE.many] : []), ...(options.tasks ? [WORK_FIXTURE.tasks] : []), ...(options.long ? [WORK_FIXTURE.long, WORK_FIXTURE.longChild] : []), ...(options.clip ? [WORK_FIXTURE.clip] : []), ...(options.status ? [WORK_FIXTURE.status] : [])];
+  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : []), ...(options.farm ? [WORK_FIXTURE.farm] : []), ...(options.nested ? [WORK_FIXTURE.nested] : []), ...(options.many ? [WORK_FIXTURE.many] : []), ...(options.tasks ? [WORK_FIXTURE.tasks] : []), ...(options.long ? [WORK_FIXTURE.long, WORK_FIXTURE.longChild] : []), ...(options.clip ? [WORK_FIXTURE.clip] : []), ...(options.status ? [WORK_FIXTURE.status] : []), ...(options.timer ? [WORK_FIXTURE.timer] : [])];
   for (const spec of sessions) {
     const existing = transport.sessions.get(spec.sessionID);
     if (existing) continue;

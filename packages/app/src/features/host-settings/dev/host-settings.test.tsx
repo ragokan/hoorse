@@ -57,7 +57,7 @@ test("a host's page: status, the OpenCode service, the daemon card and this devi
     "Running",
     "External service",
     "Installed version",
-    "2.6.3",
+    "2.6.4",
     "DAEMON",
     "Restart daemon",
     "Sidebar badge",

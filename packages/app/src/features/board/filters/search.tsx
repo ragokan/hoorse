@@ -1,49 +1,34 @@
-// The Board's search (PLAN-v2 §1.5): a Search button in the header tools and the field it opens, under the header on
-// every view. The text is the view's `boardFilter`; each view applies it where its items are (My work, Sessions and
-// Pull requests on the device, the Project view through the plugin). ⌘F opens and focuses it while the page shows, Esc
-// in the field clears it and closes it, and the field stays open while the user keeps it.
+// The Board's search (PLAN-v2 §1.5): a Search button in the header tools and the field it opens under the header. The
+// text is the Project view's `boardFilter`, which it reads through the plugin. ⌘F opens and focuses it while the page
+// shows, Esc in the field clears it and closes it, and the field stays open while the user keeps it.
 import { cleanup, effect, keymap, signal, untracked, View, type JSX } from "nsh";
-import type { BoardView } from "../../../app/navigation/routes";
 import { usePageShown } from "../../../app";
 import { IconButton, SearchField, type SearchFieldHandle } from "../../../ui";
 import { boardFilter, clearBoardFilter, setBoardFilter } from "./state";
 
-const PLACEHOLDER: Record<BoardView, string> = {
-  mine: "Search My work",
-  project: "Search the project",
-  sessions: "Search sessions",
-  pulls: "Search pull requests",
-};
-
-/** Which views have their field open (a view's own, so switching views doesn't carry a field along). */
-const opened = signal<Readonly<Partial<Record<BoardView, boolean>>>>({});
-/** The mounted field's focus (one view's field is mounted at a time). */
+/** Whether the field is open. */
+const opened = signal(false);
+/** The mounted field's focus. */
 let focusField: (() => void) | undefined;
 
-const isOpen = (view: BoardView): boolean => opened()[view] === true;
-
-function setOpen(view: BoardView, open: boolean): void {
-  opened.set({ ...untracked(opened), [view]: open });
+/** Opens the field, or takes the focus into it when it is open. */
+function openSearch(): void {
+  if (untracked(opened)) focusField?.();
+  else opened.set(true);
 }
 
-/** Opens `view`'s field, or takes the focus into it when it is open. */
-function openSearch(view: BoardView): void {
-  if (untracked(() => isOpen(view))) focusField?.();
-  else setOpen(view, true);
+/** Clears every part of the filter and closes the field ("Clear filters"). */
+export function clearFilters(): void {
+  clearBoardFilter();
+  opened.set(false);
 }
 
-/** Clears every part of `view`'s filter and closes its field ("Clear filters"). */
-export function clearFilters(view: BoardView): void {
-  clearBoardFilter(view);
-  setOpen(view, false);
-}
-
-export function BoardSearchButton(props: { view: BoardView; compact: boolean }): JSX.Element {
-  const on = () => isOpen(props.view);
+export function BoardSearchButton(): JSX.Element {
+  const on = () => opened();
   const press = () => {
     // Text keeps the field open (it is what filters); an empty field closes.
-    if (on() && !boardFilter(props.view).text?.trim()) setOpen(props.view, false);
-    else openSearch(props.view);
+    if (on() && !boardFilter().text?.trim()) opened.set(false);
+    else openSearch();
   };
   return (
     <IconButton
@@ -58,7 +43,7 @@ export function BoardSearchButton(props: { view: BoardView; compact: boolean }):
   );
 }
 
-function SearchRow(props: { view: BoardView; compact: boolean }): JSX.Element {
+function SearchRow(props: { compact: boolean }): JSX.Element {
   let field: SearchFieldHandle | undefined;
   const focus = () => field?.focus();
   focusField = focus;
@@ -69,13 +54,13 @@ function SearchRow(props: { view: BoardView; compact: boolean }): JSX.Element {
     <View class={props.compact ? "flex-row px-3 pb-2" : "flex-row px-4 pt-3 md:px-5"} testID="board-search">
       <SearchField
         autoFocus
-        value={boardFilter(props.view).text ?? ""}
-        onChange={(text) => setBoardFilter(props.view, { text })}
+        value={boardFilter().text ?? ""}
+        onChange={(text) => setBoardFilter({ text })}
         onEscape={() => {
-          setBoardFilter(props.view, { text: "" });
-          setOpen(props.view, false);
+          setBoardFilter({ text: "" });
+          opened.set(false);
         }}
-        placeholder={PLACEHOLDER[props.view]}
+        placeholder="Search the project"
         clearAccessibilityLabel="Clear search"
         boxTestID="board-search-box"
         testID="board-search-input"
@@ -88,15 +73,15 @@ function SearchRow(props: { view: BoardView; compact: boolean }): JSX.Element {
   );
 }
 
-export function BoardSearchField(props: { view: BoardView; compact: boolean }): JSX.Element {
+export function BoardSearchField(props: { compact: boolean }): JSX.Element {
   const shown = usePageShown();
   effect(() => {
     if (!shown()) return;
-    cleanup(keymap.bind("mod+f", () => openSearch(untracked(() => props.view)), { when: "always", overFocused: true }));
+    cleanup(keymap.bind("mod+f", openSearch, { when: "always", overFocused: true }));
   });
   return (
-    <Each of={isOpen(props.view) ? [props.view] : []}>
-      {(view) => <SearchRow view={view()} compact={props.compact} />}
-    </Each>
+    <If when={opened()}>
+      <SearchRow compact={props.compact} />
+    </If>
   );
 }

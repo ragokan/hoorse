@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@ark/aot": "3.0.10",
-    "@opencode/plugin": "2.6.3",
+    "@opencode/plugin": "2.6.4",
     "@types/bun": "1.4.4",
     "@types/node": "24.19.5",
     "arktype": "3.0.10",
@@ -58,6 +58,6 @@
     "typescript-6": "npm:typescript@~6.0.3"
   },
   "devDependencies": {
-    "@opencode/client": "2.6.3"
+    "@opencode/client": "2.6.4"
   }
 }

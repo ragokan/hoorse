@@ -113,11 +113,16 @@ export type FormInfo = Omit<ClientFormInfo, "fields"> & {
 };
 
 /**
- * A project after worktree folding: `previousProjectIDs` lists folded duplicates. `temporary` is the
+ * A project after worktree folding: `previousProjectIDs` lists folded duplicates, `worktrees` the linked worktrees
+ * OpenCode lists for it (`foldWorktreeProjects`). `temporary` is the
  * plugin's mark on a project in a throwaway folder (a temp root, or a tmp/.tmp/temp segment): the host
  * decides it, since paths are host paths, and Hoorse's project lists leave it out.
  */
-export type CatalogProject = Project & { previousProjectIDs?: readonly string[]; temporary?: boolean };
+export type CatalogProject = Project & {
+  previousProjectIDs?: readonly string[];
+  worktrees?: readonly string[];
+  temporary?: boolean;
+};
 
 // ---- Events ---------------------------------------------------------------------------------
 

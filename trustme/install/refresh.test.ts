@@ -284,6 +284,83 @@ describe("trustme checkout refresh", () => {
     }
   });
 
+  test("a daemon agent that runs the compiled binary gets one for the new checkout before the services start", async () => {
+    const f = fixture();
+    try {
+      const root = join(f.home, ".trustme");
+      const binary = join(root, "bin/trustme-daemon");
+      const prebuilt = join(f.root, "signed-daemon");
+      writeFileSync(prebuilt, "signed-elsewhere");
+      const smolvm = fakeSmolvm(f.root);
+      mkdirSync(root, { recursive: true });
+      writeFileSync(
+        join(root, "computers.json"),
+        JSON.stringify({ enabled: true, smolvm: smolvm.path }),
+      );
+      const plist = join(f.home, "Library/LaunchAgents/com.ragokan.trustme-daemon.plist");
+      writeFileSync(
+        plist,
+        `<key>Label</key><string>com.ragokan.trustme-daemon</string>\n<array>\n  <string>${binary}</string>\n</array>\n`,
+      );
+
+      // A plan names the step and writes nothing.
+      const planned = await refresh(optionsFor(f, { dryRun: true, daemonBinary: prebuilt }));
+      expect(planned.lines).toContain(`would copy ${prebuilt} to ${binary}`);
+      expect(existsSync(binary)).toBe(false);
+
+      const result = await refresh(optionsFor(f, { daemonBinary: prebuilt }));
+      expect(result.code).toBe(0);
+      expect(readFileSync(binary, "utf8")).toBe("signed-elsewhere");
+      // After the install and the launcher, before the web shell and the services.
+      const installed = result.lines.indexOf(`installed dependencies at ${f.sha.slice(0, 9)}`);
+      expect(result.lines[installed + 2]).toBe(
+        `copied the Trustme daemon from ${prebuilt} to ${binary}`,
+      );
+
+      // Without a prebuilt file the CI Bun builds it; a Bun that makes none stops the refresh, services restarted.
+      rmSync(binary);
+      git(["checkout", "-q", f.oldSha], f.clone);
+      await expect(refresh(optionsFor(f, { restart: true }))).rejects.toThrow(
+        "the Trustme daemon was not built: the build failed (exit 0)",
+      );
+      expect(readFileSync(join(f.root, "bun.log"), "utf8")).toContain(
+        "scripts/build-binaries.ts --only=trustme --ad-hoc",
+      );
+      expect(f.fake.running("com.ragokan.trustme-daemon")).toBe(true);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("a daemon agent that runs from source needs no binary, and says so for --daemon-binary", async () => {
+    const f = fixture();
+    try {
+      const root = join(f.home, ".trustme");
+      const plist = join(f.home, "Library/LaunchAgents/com.ragokan.trustme-daemon.plist");
+      writeFileSync(
+        plist,
+        "<key>Label</key><string>com.ragokan.trustme-daemon</string>\n<array><string>/bun</string><string>main.ts</string></array>\n",
+      );
+      const smolvm = fakeSmolvm(f.root);
+      mkdirSync(root, { recursive: true });
+      writeFileSync(
+        join(root, "computers.json"),
+        JSON.stringify({ enabled: true, smolvm: smolvm.path }),
+      );
+      const prebuilt = join(f.root, "signed-daemon");
+      writeFileSync(prebuilt, "x");
+      const plain = await refresh(optionsFor(f));
+      expect(plain.lines.join("\n")).not.toContain("daemon");
+      const given = await refresh(optionsFor(f, { daemonBinary: prebuilt }));
+      expect(given.lines.join("\n")).toContain(
+        `--daemon-binary ignored: ${plist} does not run ${join(root, "bin/trustme-daemon")}`,
+      );
+      expect(existsSync(join(root, "bin"))).toBe(false);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
   test("parseRefreshArgs defaults to ~/.trustme", () => {
     const options = parseRefreshArgs(["--sha", "a".repeat(40), "--dry-run"], "/Users/alex");
     expect(options.checkout).toBe("/Users/alex/.trustme/hoorse");
@@ -291,5 +368,10 @@ describe("trustme checkout refresh", () => {
     expect(options.root).toBe("/Users/alex/.trustme");
     expect(options.remote).toBe("origin");
     expect(options.dryRun).toBe(true);
+    expect(options.daemonBinary).toBeUndefined();
+    expect(
+      parseRefreshArgs(["--sha", "a".repeat(40), "--daemon-binary", "/opt/d"], "/Users/alex")
+        .daemonBinary,
+    ).toBe("/opt/d");
   });
 });

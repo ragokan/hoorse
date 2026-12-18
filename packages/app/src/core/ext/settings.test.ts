@@ -22,13 +22,13 @@ describe("settings version", () => {
   });
 
   test("the tested OpenCode version leaves Settings writable in QuickJS", () => {
-    const supported = openCodeVersion("opencode v2.6.3+build");
+    const supported = openCodeVersion("opencode v2.6.4+build");
     expect(supported.comparison).toBe("equal");
     expect(settingsWritesAllowed({ phase: "ready", data: supported }, null)).toEqual({
       allowed: true,
       banner: null,
     });
-    expect(openCodeVersion("2.6.3-rc.1").comparison).toBe("older");
+    expect(openCodeVersion("2.6.4-rc.1").comparison).toBe("older");
   });
 
   test("a pass-through refusal disables writes even while the service reports a supported version", () => {

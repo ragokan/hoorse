@@ -7,7 +7,7 @@
 import { batch, signal, untracked, type Accessor } from "nsh";
 import type { FormCancelled, FormReplied } from "@opencode/client";
 import { poolUsageLimitRetryAt } from "@hoorse/protocol/usage-limit";
-import type { WorkResolveResponse, WorkSearchResponse } from "@hoorse/protocol/work";
+import type { WorkResolveResponse, WorkSearchResponse, WorkSearchScope } from "@hoorse/protocol/work";
 import { poolUsageLimitFromError } from "../model/usage-limit";
 import { ApiError, OpenCodeApi, UnsupportedPluginMethodError, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type KeptAnswer, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
 import { EventHub, type DemandLease, type LeaseDemand } from "../events";
@@ -3644,10 +3644,10 @@ export class HostStore {
 
   /**
    * The composer's `#` list (`work.search`): open issues and pull requests of the GitHub repositories in the session's
-   * folder whose number starts with, or whose title holds, `query`; newest first.
+   * folder (or a folder of this host: a New session draft's) whose number starts with, or whose title holds, `query`; newest first.
    */
-  searchHash(sessionID: string, query: string, options: { signal?: AbortSignal } = {}): Promise<WorkSearchResponse> {
-    return this.api.workSearch(sessionID, query, options.signal);
+  searchHash(scope: WorkSearchScope, query: string, options: { signal?: AbortSignal } = {}): Promise<WorkSearchResponse> {
+    return this.api.workSearch(scope, query, options.signal);
   }
 
   /** `work.resolve`: which of those repositories have each of `numbers`, for a send's typed `#N`. */

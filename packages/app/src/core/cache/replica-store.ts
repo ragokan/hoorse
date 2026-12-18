@@ -90,7 +90,8 @@ function projectEntry(value: unknown): value is CatalogProject {
     text(value.id) && text(value.canonical) && array(value.sandboxes, text) && projectTime(value.time) &&
     optional(value.vcs, text) && optional(value.name, text) &&
     optional(value.icon, isRecord) && optional(value.commands, isRecord) &&
-    optional(value.previousProjectIDs, (ids) => array(ids, text))
+    optional(value.previousProjectIDs, (ids) => array(ids, text)) &&
+    optional(value.worktrees, (dirs) => array(dirs, text))
   );
 }
 

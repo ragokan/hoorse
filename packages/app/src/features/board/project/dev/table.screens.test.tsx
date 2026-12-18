@@ -4,7 +4,7 @@
 import { type App, open, test } from "nsh/test";
 
 const ENTRY = "../../dev/Entry.tsx";
-const PROJECT = JSON.stringify({ kind: "board", view: "project" });
+const PROJECT = JSON.stringify({ kind: "board" });
 let drawn = true;
 
 function storage(prefs: object = { projectLayout: "table" }) {

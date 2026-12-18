@@ -354,6 +354,24 @@ test("a worktree with changes asks again before removing it with force", async (
   await app.waitFor("text:Worktree removed");
 });
 
+// The device bug: a session New worktree made was never offered Remove worktree, since OpenCode records the
+// worktree in worktree.list only and the project's sandboxes stay empty.
+test("a session made in a new worktree offers Remove worktree, and removing it asks first", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await app.host.send("dev.sidebar.new-worktree-session", { title: "Worktree row check" });
+  await app.waitFor("text:Worktree row check");
+  await app.rightClick("text:Worktree row check");
+  await app.waitFor("text:Copy session ID");
+  await app.waitUntil(() => app.texts().includes("Remove worktree…"));
+  await app.press("role:menuitem[Remove worktree…]");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts().some((text) => text.includes("/Users/demo/code/aurora-worktrees/row-check"))).toBe(true);
+  await app.press("role:button[Remove]");
+  await app.waitUntil(() => removals(app).length === 1);
+  expect(removals(app)[0]).toEqual({ projectID: "prj_aurora", directory: "/Users/demo/code/aurora-worktrees/row-check", force: false });
+});
+
 const WORKTREE_DIRTY_KEY = "@hoorse:dev/sidebar-worktree-dirty";
 const CALLS_KEY = "@hoorse:dev/sidebar-calls";
 type Call = { method: string; path: string; body?: Record<string, unknown> };

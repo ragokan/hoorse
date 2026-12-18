@@ -40,7 +40,7 @@ const COUNTS =
 
 const CLOSED_BY = [
   "closedByPullRequestsReferences(first: 3, includeClosedPrs: true) {",
-  "nodes { number state isDraft merged reviewDecision repository { nameWithOwner }",
+  "nodes { number title additions deletions state isDraft merged reviewDecision repository { nameWithOwner }",
   `author { ${ACTOR} }`,
   COUNTS,
   "} }",
@@ -73,9 +73,6 @@ export function shippedFields(projects = true): string {
   ].join(" ");
 }
 
-/** A pull request's card part: what `cardFields` and `pullCardFields` share. */
-const PULL_CARD = `title url state isDraft merged reviewDecision additions deletions mergedAt ${COUNTS} ${COMMON}`;
-
 /**
  * A project card: what the board shows of an item and nothing GitHub is slow to compute. A project reads a
  * hundred items a page, and with every check run, review thread and the merge state of each, the second page
@@ -85,22 +82,7 @@ export function cardFields(): string {
   return [
     "__typename",
     `... on Issue { title url state ${COMMON} ${CLOSED_BY} }`,
-    `... on PullRequest { ${PULL_CARD} }`,
-  ].join(" ");
-}
-
-/**
- * A pull request in the Pull requests pipeline: its card, plus who is asked to review, each reviewer's latest
- * review and the threads still open, which place it in a stage and write its note. Selected on a
- * `PullRequest` (a repository's `pullRequests`, or a search's `... on PullRequest`).
- */
-export function pullCardFields(): string {
-  return [
-    "__typename",
-    PULL_CARD,
-    REQUESTED,
-    `latestReviews(first: 5) { nodes { author { ${ACTOR} } state submittedAt } }`,
-    "reviewThreads(first: 50) { nodes { isResolved } }",
+    `... on PullRequest { title url state isDraft merged reviewDecision additions deletions mergedAt ${COUNTS} ${COMMON} }`,
   ].join(" ");
 }
 

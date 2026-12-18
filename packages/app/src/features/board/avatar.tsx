@@ -62,7 +62,7 @@ export function BoardAvatar(props: {
             <If
               when={props.small || props.muted}
               else={
-                // My work's letter is at the Work card's size, as the row's lines are (U1).
+                // A full-size letter is at the Work card's size, as the Board's lines are (U1).
                 <WorkText size={boardLine("secondary")} weight="medium" color={color()} numberOfLines={1}>
                   {initial(props.login)}
                 </WorkText>

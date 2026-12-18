@@ -19,13 +19,11 @@ import { readMine } from "./mine-read";
 import { readProject } from "./project";
 import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
 import {
-  cardFields,
   itemFields,
   itemQuery,
   mineQuery,
   mineSearches,
   cardsQuery,
-  pullCardFields,
   projectQuery,
   shippedFields,
   sinceIso,
@@ -194,27 +192,6 @@ test("a project page is a hundred ids by cursor; the cards come by id and leave 
     for (const query of [page, cards]) expect(query).not.toContain(slow);
   expect(suggestQuery()).toContain("is:open assignee:@me");
   expect(suggestQuery()).toContain("number repository { nameWithOwner }");
-});
-
-test("a pipeline pull request is a card plus its review requests, latest reviews and threads, and nothing slow", () => {
-  const pull = pullCardFields();
-  for (const field of [
-    "__typename",
-    "title url state isDraft merged reviewDecision",
-    "checkRunCountsByState",
-    "repository { nameWithOwner }",
-    "reviewRequests(first: 5)",
-    "latestReviews(first: 5) { nodes { author { login __typename } state submittedAt } }",
-    "reviewThreads(first: 50) { nodes { isResolved } }",
-  ])
-    expect(pull).toContain(field);
-  for (const slow of ["mergeStateStatus", "mergeable", "contexts(first: 100)", "projectItems"])
-    expect(pull).not.toContain(slow);
-  // A pipeline reads pull requests only: it names no issue fragment, and the card composes the same part.
-  expect(pull).not.toContain("... on Issue");
-  const card = /\.\.\. on PullRequest \{ (.*) \}$/.exec(cardFields())?.[1] ?? "";
-  expect(card.length).toBeGreaterThan(0);
-  expect(pull).toContain(card);
 });
 
 const mine = {

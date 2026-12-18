@@ -71,7 +71,7 @@ async function start() {
   const host = core.host("local")!;
   while (host.phase() !== "ready") await new Promise((resolve) => setTimeout(resolve, 20));
   if (alert) {
-    // The system service subscribes once the host is listed; the daemon sends after the next My work read.
+    // The system service subscribes once the host is listed; the daemon sends after the next board.mine read.
     await new Promise((resolve) => setTimeout(resolve, 200));
     transport.emitBoardNotification(JSON.parse(alert));
     transport.emitBoardNotification(JSON.parse(alert));

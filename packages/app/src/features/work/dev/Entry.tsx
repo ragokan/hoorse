@@ -5,21 +5,26 @@
 // request with checks, review and merge, an issue with comment and close, an unwatched pull request), "watch-long" the same with all five events
 // on the pull request, "tree-worktrees" a work tree with its other worktrees listed, "farm" a folder with one repository of 46 linked worktrees listed under it and "farm-before" the same folder as an older
 // plugin answered (every worktree its own checkout), "nested" a work tree that holds a detached clone with a linked worktree and a clone with a pull request, "nested-before" the same session before the card listed them, "many" a card taller than the window (6 needs, 8 links, 50 checkouts), "long" a need title and a linked PR title wider than a phone with a long multi-line message, a one-line need, a subagent's need and a permission with a message, "clip" long one-line text that truncates in the card (the hover tooltips), "status" links with a project Status, a pull request's review and failing checks; variant "column" | "popover" | "tab" | "sheet";
+// "automations" is the card session with two scheduled things (an active "every 5 minutes" and a paused cron), "automations-all" the card
+// session with every kind the card lists (and the ones it leaves out) and "timer" a session with a wake-up and nothing else;
 // sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { route, routePath } from "../../../app";
 import { CoreContext } from "../../../core";
-import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS, workTreeWithPr, workTreeWithWorktrees } from "../../../core/fixtures";
+import { extFixture, withExtFixtures } from "../../../core/ext/fixtures";
+import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS, workAutomations, workTreeWithPr, workTreeWithWorktrees } from "../../../core/fixtures";
 import { UiText } from "../../../ui";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { WorkCard, type WorkVariant } from "../card";
+import { useWorkSummary } from "../index";
 import { workModel } from "../store";
 
 export const WORK_DEV_KEY = "@hoorse:dev/work-card";
 
 const core = createFixtureCore({ offlineHost: false });
+withExtFixtures(core);
 const ready = signal(false);
 const config = signal<{ session: string; variant: WorkVariant; sidebar?: boolean; width?: number }>({ session: "card", variant: "column" });
 
@@ -42,6 +47,9 @@ const SESSIONS: Record<string, string> = {
   long: WORK_IDS.long,
   clip: WORK_IDS.clip,
   status: WORK_IDS.status,
+  automations: WORK_IDS.card,
+  "automations-all": WORK_IDS.card,
+  timer: WORK_IDS.timer,
 };
 
 async function start() {
@@ -63,7 +71,11 @@ async function start() {
     long: session === "long",
     clip: session === "clip",
     status: session === "status",
+    timer: session === "timer",
   });
+  if (session === "automations") extFixture(core).automations = workAutomations(Date.now(), "pair");
+  if (session === "automations-all") extFixture(core).automations = workAutomations(Date.now(), "all");
+  if (session === "timer") extFixture(core).automations = workAutomations(Date.now(), "timer");
   if (config().session === "tree-pr") fake.workStates.set(WORK_IDS.tree, workTreeWithPr());
   if (config().session === "tree-worktrees") fake.workStates.set(WORK_IDS.tree, workTreeWithWorktrees());
   await host.sync();
@@ -72,6 +84,12 @@ async function start() {
   ready.set(true);
 }
 void start();
+
+/** What the session screen holds beside the card: the Work summary, which keeps the session's scheduled things read. */
+function Summary(props: { sessionId: string }) {
+  useWorkSummary("local", props.sessionId);
+  return null;
+}
 
 function Page() {
   const sessionId = () => SESSIONS[config().session] ?? WORK_IDS.card;
@@ -84,6 +102,7 @@ function Page() {
       </If>
       <View class="flex-1">
       <If when={ready()}>
+        <Summary sessionId={sessionId()} />
         <If when={tab()}>
           <View class="h-full w-[380px] self-end bg-surface-sidebar" testID="work-dev-panel">
             <WorkCard hostId="local" sessionId={sessionId()} variant="tab" />
@@ -101,8 +120,8 @@ function Page() {
         </If>
       </If>
       </View>
-      {/* The route a link opened, once the card has navigated (the test reads it). */}
-      <If when={route().kind === "board"}>
+      {/* The route a link or a row opened, once the card has navigated (the test reads it). */}
+      <If when={route().kind === "board" || route().kind === "host-automations"}>
         <UiText class="absolute bottom-[4px] left-[4px]" testID="work-dev-route">
           {routePath(route())}
         </UiText>

@@ -20,7 +20,7 @@
     "@noble/hashes": "2.5.1"
   },
   "devDependencies": {
-    "@opencode/client": "2.6.3",
+    "@opencode/client": "2.6.4",
     "fast-png": "8.0.0",
     "lucide": "1.83.0"
   },

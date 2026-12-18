@@ -1,6 +1,7 @@
-// The Table's pure rules (PLAN-v2 §1.7): the flat row list over the Project answer, default folding, which columns
-// fit, the row height, and what a row's pull request, checks and review cells say.
-import type { BoardItem, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
+// The Table's pure rules (PLAN-v2 §1.7): the flat row list over the Project answer, with each issue's pull requests as
+// rows under it, default folding, which columns fit, the row height, and what a row's pull request, checks and review
+// cells say.
+import type { BoardItem, BoardPrRef, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
 import { thousands } from "../item/format";
 import { groupProject, isMine, type ProjectColumnModel } from "./model";
 
@@ -78,12 +79,15 @@ export function defaultFolded(column: ProjectColumnModel): boolean {
 
 export type TableRow =
   | { type: "group"; key: string; option: string | null; name: string; color?: string; count: number; folded: boolean }
-  | { type: "item"; key: string; entry: BoardProjectItem; status: string; color?: string; mine: boolean }
+  | { type: "item"; key: string; entry: BoardProjectItem; status: string; color?: string; mine: boolean; pulls: number }
+  /** One of an issue's pull requests (`closedBy`), under the issue's row; tinted with it. */
+  | { type: "pull"; key: string; pull: BoardPrRef; mine: boolean }
   | { type: "more"; key: string; option: string | null; name: string; hidden: number };
 
 /**
- * The Table as one flat list for one virtualized `List`: each Status group's header, then its rows and a "Show N more"
- * row when the answer cut it, unless the group is folded. Group counts and rows follow Mine and Team (`groupProject`).
+ * The Table as one flat list for one virtualized `List`: each Status group's header, then its rows, each issue's pull
+ * requests under it, and a "Show N more" row when the answer cut it, unless the group is folded. Group counts and rows
+ * follow Mine and Team (`groupProject`); a pull request follows its issue and isn't counted.
  * `folds` holds the user's choices by `foldKey`; a group without one takes its default. No Status comes last, and only
  * when something is in it.
  */
@@ -98,25 +102,19 @@ export function tableRows(response: BoardProjectResponse, mineOnly: boolean, fol
     rows.push({ type: "group", key: `group:${key}`, option, name, ...(color === undefined ? {} : { color }), count: group.count, folded });
     if (folded) continue;
     for (const entry of group.items) {
-      rows.push({
-        type: "item",
-        key: `item:${entry.id}`,
-        entry,
-        status: name,
-        ...(color === undefined ? {} : { color }),
-        mine: isMine(entry, response.login),
-      });
+      const mine = isMine(entry, response.login);
+      const pulls = entry.item.kind === "issue" ? (entry.item.closedBy ?? []) : [];
+      rows.push({ type: "item", key: `item:${entry.id}`, entry, status: name, ...(color === undefined ? {} : { color }), mine, pulls: pulls.length });
+      for (const pull of pulls) rows.push({ type: "pull", key: `pull:${entry.id}:${pull.ref}`, pull, mine });
     }
     if (group.hidden > 0) rows.push({ type: "more", key: `more:${key}`, option, name, hidden: group.hidden });
   }
   return rows;
 }
 
-/** The pull request a row speaks of: its own, or the one that closes an issue. */
+/** The pull request a row speaks of: a pull request's own row, or an issue's pull request's row under it. */
 export interface TablePull {
   ref: string;
-  /** "#702" for an issue's closing pull request; null on a pull request's own row, whose title is the pull request. */
-  number: string | null;
   state: BoardItem["state"];
   checks?: BoardItem["checks"];
   review?: BoardItem["review"];
@@ -125,49 +123,30 @@ export interface TablePull {
   removed?: number;
 }
 
-/** The answer's pull requests by lower-cased ref, for the diff of an issue's closing pull request when it is a project item too. */
-export function pullsByRef(response: BoardProjectResponse): Map<string, BoardItem> {
-  const pulls = new Map<string, BoardItem>();
-  for (const entry of response.items) {
-    const value = entry.item;
-    if (value.kind === "pr") pulls.set(value.ref.toLowerCase(), value);
-  }
-  return pulls;
-}
-
-function refNumber(ref: string): string {
-  const at = ref.lastIndexOf("#");
-  return at >= 0 ? ref.slice(at) : ref;
-}
-
-/** An issue's open (or draft) closing pull request, else the first one. */
-export function rowPull(entry: BoardProjectItem, pulls: ReadonlyMap<string, BoardItem>): TablePull | null {
+/** A pull request's own row's cells; an issue's row has none (its pull requests' rows under it do), nor a draft's. */
+export function rowPull(entry: BoardProjectItem): TablePull | null {
   const value = entry.item;
-  if (value.kind === "draft") return null;
-  if (value.kind === "pr") {
-    return {
-      ref: value.ref,
-      number: null,
-      state: value.state,
-      ...(value.checks ? { checks: value.checks } : {}),
-      ...(value.review ? { review: value.review } : {}),
-      ...(value.viewerReview ? { viewerReview: value.viewerReview } : {}),
-      ...(value.added === undefined ? {} : { added: value.added }),
-      ...(value.removed === undefined ? {} : { removed: value.removed }),
-    };
-  }
-  const closers = value.closedBy ?? [];
-  const pick = closers.find((pr) => pr.state === "open" || pr.state === "draft") ?? closers[0];
-  if (!pick) return null;
-  const known = pulls.get(pick.ref.toLowerCase());
+  if (value.kind !== "pr") return null;
   return {
-    ref: pick.ref,
-    number: refNumber(pick.ref),
-    state: pick.state,
-    ...(pick.checks ? { checks: pick.checks } : {}),
-    ...(pick.review ? { review: pick.review } : {}),
-    ...(known?.added === undefined ? {} : { added: known.added }),
-    ...(known?.removed === undefined ? {} : { removed: known.removed }),
+    ref: value.ref,
+    state: value.state,
+    ...(value.checks ? { checks: value.checks } : {}),
+    ...(value.review ? { review: value.review } : {}),
+    ...(value.viewerReview ? { viewerReview: value.viewerReview } : {}),
+    ...(value.added === undefined ? {} : { added: value.added }),
+    ...(value.removed === undefined ? {} : { removed: value.removed }),
+  };
+}
+
+/** The cells of an issue's pull request's row. */
+export function childPull(pull: BoardPrRef): TablePull {
+  return {
+    ref: pull.ref,
+    state: pull.state,
+    ...(pull.checks ? { checks: pull.checks } : {}),
+    ...(pull.review ? { review: pull.review } : {}),
+    ...(pull.added === undefined ? {} : { added: pull.added }),
+    ...(pull.removed === undefined ? {} : { removed: pull.removed }),
   };
 }
 

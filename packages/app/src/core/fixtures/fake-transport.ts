@@ -185,6 +185,8 @@ export class FakeTransport implements HostTransport {
   private readonly listeners = new Set<(frame: EventFrame) => void>();
   /** True between a `disconnected` frame and the next `reset`/`resumed`: events change host state but reach no listener. */
   private eventsDisconnected = false;
+  /** Worktrees worktree.create made, by project: worktree.list rows that no project's `sandboxes` name. */
+  readonly linkedWorktrees = new Map<string, string[]>();
   /** Worktree folders with uncommitted files: removing one needs `force`. */
   readonly dirtyWorktrees = new Set<string>();
   private readonly turns = new Map<string, { cancelled: boolean }>();
@@ -1580,17 +1582,20 @@ export class FakeTransport implements HostTransport {
         (entry) => entry.id === q("projectID"),
       );
       if (!project) throw new HttpError(404, `Project not found: ${q("projectID")}`);
-      return json((project.sandboxes ?? []).map((directory) => ({ directory, strategy: "git" })));
+      const linked = this.linkedWorktrees.get(project.id) ?? [];
+      return json([...(project.sandboxes ?? []), ...linked].map((directory) => ({ directory, strategy: "git" })));
     }
-    // OpenCode's worktree.create: `<project>-worktrees/<name>`, the name OpenCode's own when none is given.
+    // OpenCode's worktree.create: `<project>-worktrees/<name>`, the name OpenCode's own when none is given. As in
+    // OpenCode 2.6.3/2.6.4 the project's `sandboxes` stay as they were: only worktree.list shows the new folder.
     if (path === "/api/worktree" && method === "POST") {
       const project = this.data.projects.find((entry) => entry.id === body.projectID);
       if (!project) throw new HttpError(404, `Project not found: ${String(body.projectID)}`);
-      const name = typeof body.name === "string" && body.name ? body.name : `brave-otter-${(project.sandboxes?.length ?? 0) + 1}`;
+      const linked = this.linkedWorktrees.get(project.id) ?? [];
+      const name = typeof body.name === "string" && body.name ? body.name : `brave-otter-${linked.length + 1}`;
       const directory = `${project.canonical}-worktrees/${name}`;
-      if (project.sandboxes?.includes(directory))
+      if (project.sandboxes?.includes(directory) || linked.includes(directory))
         throw new FakeCallError(400, { name: "WorktreeError", data: { message: `Worktree destination already exists: ${directory}` } });
-      project.sandboxes = [...(project.sandboxes ?? []), directory];
+      this.linkedWorktrees.set(project.id, [...linked, directory]);
       this.emit("worktree.updated", { projectID: project.id });
       return json({ directory });
     }
@@ -1599,14 +1604,16 @@ export class FakeTransport implements HostTransport {
       const project = this.data.projects.find((entry) => entry.id === body.projectID);
       if (!project) throw new HttpError(404, `Project not found: ${String(body.projectID)}`);
       const directory = String(body.directory);
-      if (!project.sandboxes?.includes(directory))
+      const linked = this.linkedWorktrees.get(project.id) ?? [];
+      if (!project.sandboxes?.includes(directory) && !linked.includes(directory))
         throw new FakeCallError(400, { name: "WorktreeError", data: { message: `Not a worktree of this project: ${directory}` } });
       if (this.dirtyWorktrees.has(directory) && body.force !== true)
         throw new FakeCallError(400, {
           name: "WorktreeError",
           data: { message: `fatal: '${directory}' contains modified or untracked files, use --force to delete it`, forceRequired: true },
         });
-      project.sandboxes = project.sandboxes.filter((entry) => entry !== directory);
+      project.sandboxes = (project.sandboxes ?? []).filter((entry) => entry !== directory);
+      this.linkedWorktrees.set(project.id, linked.filter((entry) => entry !== directory));
       this.emit("worktree.updated", { projectID: project.id });
       return empty();
     }

@@ -1,4 +1,4 @@
-// The Board on the Android emulator, as frames: My work, the drawer's Board row with its count, the item sheet, the item
+// The Board on the Android emulator, as frames: the Board, the drawer's Board row, the item sheet, the item
 // menu as a sheet, and the session right after Start session.
 //   scripts/device-test.sh android src/features/board/dev/board-phone.device.test.tsx
 // Saved to artifacts/mobile/android/board-*.png.
@@ -17,13 +17,13 @@ async function settle(app: App): Promise<void> {
   await app.wait(800);
 }
 
-test("phone: My work, then the drawer with Board and its count", async () => {
+test("phone: the Board, then the drawer with Board", async () => {
   using app = await open(ENTRY, at({ kind: "board" }));
-  await app.waitFor("id:board-mine-list", { timeout: 30_000 });
+  await app.waitFor(`id:project-card-${REF}`, { timeout: 30_000 });
   await settle(app);
-  await app.screenshot(DIR + "01-my-work.png");
+  await app.screenshot(DIR + "01-board.png");
   await app.press("id:header-menu-button");
-  await app.waitFor("id:sidebar-board-count", { timeout: 20_000 });
+  await app.waitUntil(() => app.accessibility("id:sidebar-board")?.label === "Board · 4 need you", { timeout: 20_000 });
   await app.wait(800);
   await app.screenshot(DIR + "02-drawer.png");
 });

@@ -15,7 +15,7 @@ import { BoardFilterChips } from "../filters/chips";
 import { BoardNothingMatches } from "../filters/empty";
 import { boardFilter, debouncedBoardFilter, isEmptyFilter } from "../filters/state";
 import { boardPrefs, updateBoardPrefs } from "../prefs";
-import { boardRefreshes, rereadWhileStale, setProjectInfo } from "../store";
+import { boardRefreshes, noteProjectRead, rereadWhileStale } from "../store";
 import { sessionsByRef, type BoardSession } from "../sessions";
 import { ProjectChips } from "./chips";
 import { ProjectColumn } from "./column";
@@ -25,6 +25,7 @@ import { ProjectTable } from "./table";
 
 function FilterBar(props: {
   compact: boolean;
+  login: string | null;
   mineOnly: () => boolean;
   mineTotal: () => number;
   teamTotal: () => number;
@@ -50,7 +51,7 @@ function FilterBar(props: {
       />
       {/* The wide toolbar is a row: the filter chips take the room between the Mine/Team control and the layout switch. */}
       <View class={props.compact ? undefined : "min-w-0 flex-1"}>
-        <BoardFilterChips view="project" facets={props.facets()} />
+        <BoardFilterChips facets={props.facets()} login={props.login} />
       </View>
       <ProjectLayoutSwitch compact={props.compact} />
     </View>
@@ -79,18 +80,19 @@ function ProjectBoard(props: {
     return columns.find((column) => column.column.option === chosen) ?? columns[0];
   };
   // A filter that leaves nothing in the Mine or Team view: say so instead of columns of nothing.
-  const listed = () => isEmptyFilter(boardFilter("project")) || (props.mineOnly() ? props.mineTotal() : props.teamTotal()) > 0;
+  const listed = () => isEmptyFilter(boardFilter()) || (props.mineOnly() ? props.mineTotal() : props.teamTotal()) > 0;
   return (
     <View class="min-h-0 flex-1 flex-col" testID={props.compact ? "project-phone" : "project-wide"}>
       <FilterBar
         compact={props.compact}
+        login={props.data().login}
         mineOnly={props.mineOnly}
         mineTotal={props.mineTotal}
         teamTotal={props.teamTotal}
         facets={props.facets}
         onChange={props.onMineOnly}
       />
-      <If when={listed()} else={<BoardNothingMatches view="project" />}>
+      <If when={listed()} else={<BoardNothingMatches />}>
       <If
         when={props.compact}
         else={
@@ -185,9 +187,10 @@ export function ProjectView(props: {
     const ticket = ++generation;
     const project = props.project;
     // A filter only to a host that answered `facets` (an older plugin's input schema refuses the key).
-    const filter = trimFilter(untracked(() => debouncedBoardFilter("project")));
+    const filter = trimFilter(untracked(debouncedBoardFilter));
     const filtered = untracked(response)?.facets !== undefined && !isEmptyFilter(filter);
     const input = { project, ...(expand === null ? {} : { expand }), ...(filtered ? { filter } : {}) };
+    noteProjectRead(props.hostId, project, { loading: true });
     boardApi(host)
       .project(input, own.signal)
       .then((next) => {
@@ -195,14 +198,17 @@ export function ProjectView(props: {
         untracked(() => {
           response.set(next);
           failure.set(null);
-          if (next.project) setProjectInfo(props.hostId, project, next.project);
+          noteProjectRead(props.hostId, project, { ...(next.project ? { info: next.project } : {}), fetched: next.fetched, loading: false });
           // Typed before this answer: it says the host takes a filter, so ask again with it.
-          if (!filtered && next.facets !== undefined && !isEmptyFilter(debouncedBoardFilter("project"))) refresh();
+          if (!filtered && next.facets !== undefined && !isEmptyFilter(debouncedBoardFilter())) refresh();
         });
       })
       .catch((error) => {
         if (ticket !== generation || own.signal.aborted) return;
-        untracked(() => failure.set(boardFailure(error)));
+        untracked(() => {
+          failure.set(boardFailure(error));
+          noteProjectRead(props.hostId, project, { loading: false });
+        });
       });
   };
 
@@ -226,7 +232,7 @@ export function ProjectView(props: {
       refresh();
     });
   });
-  // As My work: once on open, every BOARD.pollMs while it shows, and at once when it shows again after longer.
+  // Once on open, every BOARD.pollMs while it shows, and at once when it shows again after longer.
   pollWhileAppDataActive(() => refresh(), BOARD.pollMs, { when: active });
   // The host's last reading of the project (after a restart) is read again in seconds, not at the next poll.
   rereadWhileStale(response, () => refresh(), active);
@@ -239,19 +245,22 @@ export function ProjectView(props: {
     untracked(() => refresh());
   });
   // A settled filter reads again, from the host's cached reading (no GitHub call), once the host answers `facets`.
-  let filter = untracked(() => debouncedBoardFilter("project"));
+  let filter = untracked(debouncedBoardFilter);
   effect(() => {
-    const next = debouncedBoardFilter("project");
+    const next = debouncedBoardFilter();
     if (next === filter) return;
     filter = next;
     if (untracked(response)?.facets !== undefined) untracked(() => refresh());
   });
-  cleanup(() => controller?.abort());
+  cleanup(() => {
+    controller?.abort();
+    noteProjectRead(props.hostId, untracked(() => props.project), { loading: false });
+  });
 
   // A host that answers `facets` filters itself; an older one's answer is filtered on the device, over the items it sent.
   const shownAnswer = computed(() => {
     const current = response();
-    return current && current.facets === undefined ? filterProject(current, boardFilter("project")) : current;
+    return current && current.facets === undefined ? filterProject(current, boardFilter()) : current;
   });
   const facets = computed(() => {
     const current = response();

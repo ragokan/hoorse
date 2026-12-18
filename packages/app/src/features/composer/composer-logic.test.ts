@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, test } from "nsh/test";
 import type { HostStore } from "../../core";
 import { createCompletions } from "./completions";
-import { forgetHashPicks, hashPicksOf, HASH_RESOLVE_WAIT_MS, linkHashRefs, pickHash } from "./hash-links";
+import { forgetHashPicks, hashPicksOf, HASH_RESOLVE_WAIT_MS, linkHashRefs, moveHashPicks, pickHash } from "./hash-links";
 import { hashMentions, insertHashLinks } from "./logic/hash-mention";
 import { attachComposerEditor, insertComposerCommand, withInsertedCommand } from "./insert-command";
 import { activeTrigger } from "./logic/autocomplete";
@@ -48,7 +48,7 @@ describe("completions-state.test", () => {
     });
     const asked: string[] = [];
     const host = {
-      searchHash: async (_session: string, query: string) => {
+      searchHash: async (_scope: unknown, query: string) => {
         asked.push(query);
         // The plugin's answer for #70: the merged number itself, then the open ones that start with it. #701 never answers.
         if (query !== "70") return new Promise<never>(() => {});
@@ -77,6 +77,72 @@ describe("completions-state.test", () => {
     expect(completions.loading()).toBe(true);
     expect(ids()).toEqual(["acme/api#701"]);
     expect(completions.activeIndex()).toBe(0);
+  });
+
+  describe("# in a New session draft", () => {
+    const row = (folder: string) => ({
+      repo: `acme/${folder.slice(folder.lastIndexOf("/") + 1)}`,
+      number: 671,
+      kind: "pr" as const,
+      state: "open" as const,
+      title: "Retry budget",
+      url: `https://github.com${folder.replace("/work", "/acme")}/pull/671`,
+    });
+    const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    /** A launcher over the picked `folder`, on a host that answers `work.search` for the folder it is asked about. */
+    function draft(folder: () => string | null, text: string) {
+      const scopes: unknown[] = [];
+      const host = {
+        searchHash: async (scope: { folder: string }) => {
+          scopes.push(scope);
+          return { gh: "ok", repos: 1, searched: 1, failed: 0, items: [row(scope.folder)] };
+        },
+      } as unknown as HostStore;
+      const completions = createCompletions({
+        host: () => host,
+        directory: folder,
+        launcher: true,
+        sessionId: "new-workspace:",
+        text: () => text,
+        caret: () => text.length,
+        focused: () => true,
+        replace: () => {},
+        attachPath: () => {},
+      });
+      return { completions, scopes, ids: () => completions.options().map((option) => option.id) };
+    }
+
+    test("with a project picked, # lists the open issues and pull requests of its folder", async () => {
+      const { completions, scopes, ids } = draft(() => "/work/api", "Fix #");
+      expect(completions.open()).toBe(true);
+      expect(completions.kind()).toBe("hash");
+      await settle(300);
+      expect(scopes).toEqual([{ folder: "/work/api" }]);
+      expect(ids()).toEqual(["acme/api#671"]);
+    });
+
+    test("with no project picked, # is text: no list and no search", async () => {
+      const { completions, scopes } = draft(() => null, "Fix #");
+      expect(completions.open()).toBe(false);
+      expect(completions.kind()).toBeNull();
+      await settle(300);
+      expect(scopes).toEqual([]);
+    });
+
+    test("another pick refreshes an open list with no row of the old folder, and no pick closes it", async () => {
+      const folder = signal<string | null>("/work/api");
+      const { completions, scopes, ids } = draft(folder, "Fix #");
+      await settle(300);
+      expect(ids()).toEqual(["acme/api#671"]);
+      folder.set("/work/web");
+      expect(ids()).toEqual([]);
+      expect(completions.loading()).toBe(true);
+      await settle(300);
+      expect(scopes).toEqual([{ folder: "/work/api" }, { folder: "/work/web" }]);
+      expect(ids()).toEqual(["acme/web#671"]);
+      folder.set(null);
+      expect(completions.open()).toBe(false);
+    });
   });
 
   test("an existing session waiting for its folder does not ask the user to pick a project", () => {
@@ -360,6 +426,19 @@ describe("hash-links.test", () => {
     const token = pickHash(SESSION, item("acme/api", 671, A), "Fix ");
     expect(await linkHashRefs(host, SESSION, `Fix ${token} please`)).toBe(`Fix #671 (${A}) please`);
     expect(calls).toEqual([]);
+  });
+
+  test("a New session draft's picks go with it to the session it created", async () => {
+    const draftID = "new-workspace:";
+    const { host, calls } = hostWith(found({}));
+    const token = pickHash(draftID, item("acme/api", 671, A), "Fix ");
+    moveHashPicks(draftID, SESSION);
+    expect(hashPicksOf(draftID).size).toBe(0);
+    expect(await linkHashRefs(host, SESSION, `Fix ${token} please`)).toBe(`Fix #671 (${A}) please`);
+    expect(calls).toEqual([]);
+    // A draft with no picks moves nothing.
+    moveHashPicks(draftID, "ses_other");
+    expect(hashPicksOf("ses_other").size).toBe(0);
   });
 
   test("two repositories' #671, each picked, each link to its own", async () => {

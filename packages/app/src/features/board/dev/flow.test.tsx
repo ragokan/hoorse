@@ -23,8 +23,8 @@ async function startFromMenu(app: App): Promise<void> {
 
 test("Board → Start session → the new session's Work card links #387 → its Board link → the item page lists the session", async () => {
   const app = await open(ENTRY, at({ kind: "board" }, "macos", 1440, 860));
-  await app.waitFor(`id:board-row-${REF}`, { timeout: 10_000 });
-  await app.press(`id:board-row-${REF}`);
+  await app.waitFor(`id:project-card-${REF}`, { timeout: 10_000 });
+  await app.press(`id:project-card-${REF}`);
   await app.waitFor("id:board-item-page");
   // Nobody works on #387 yet.
   expect(app.texts()).not.toContain(TITLE);

@@ -15,7 +15,7 @@ function reasonOf(error: unknown, byCode: Readonly<Record<string, string>>): str
   return failure.message;
 }
 
-/** Runs a write; once it lands, the Board reads again (My work, the shown project and the open item) so it shows at once. */
+/** Runs a write; once it lands, the Board reads again (the nav row's count, the shown project and the open item) so it shows at once. */
 async function attempt(host: HostStore, request: () => Promise<unknown>, byCode: Readonly<Record<string, string>>): Promise<WriteResult> {
   try {
     await request();

@@ -27,11 +27,6 @@ export const BOARD = {
   bodyMaxBytes: 64 * 1024,
   checksFirst: 100,
   maxFolders: 64,
-  refsMax: 100,
-  refsPerCall: 25,
-  maxRepos: 8,
-  pullsFirst: 50,
-  reposPerCall: 3,
   avatarSize: 64,
   avatarsMax: 50,
   avatarMaxBytes: 64 * 1024,
@@ -81,6 +76,9 @@ export interface BoardPrRef {
   checks?: ChecksSummary;
   review?: ReviewState;
   author?: string;
+  /** What an issue's card and Table rows show of it (newer plugins). */ title?: string;
+  added?: number;
+  removed?: number;
 }
 
 export type MineGroup = "needs" | "waiting" | "approved" | "shipped";
@@ -268,21 +266,13 @@ export interface BoardSources {
     | string
     | null;
   mine: { assigned: boolean; authored: boolean; reviews: boolean };
-  /**
-   * The Pull requests view's repositories, at most maxRepos. Null: not chosen, derived. Absent in an older plugin's
-   * answer. Stored under the same v: 1 key; an older plugin reads past it and drops it on its next write.
-   */
-  repos?: BoardRepoSource[] | null;
 }
-export type BoardSourcesInput = Pick<BoardSources, "project" | "mine"> & {
-  /** Omitted: keep the stored value. */ repos?: BoardRepoSource[] | null;
-};
+export type BoardSourcesInput = Pick<BoardSources, "project" | "mine">;
 export const DEFAULT_BOARD_SOURCES: BoardSources = {
   v: 1,
   rev: 0,
   project: null,
   mine: { assigned: true, authored: true, reviews: true },
-  repos: null,
 };
 /** `board.sources.get`'s and `board.sources.set`'s answer. */
 export interface BoardSourcesResponse extends BoardSources {
@@ -420,51 +410,6 @@ export function boardFacets(items: readonly (BoardItem | BoardDraft)[]): BoardFa
       ...(unassigned ? [{ value: NO_ASSIGNEE, count: unassigned }] : []),
     ],
   };
-}
-
-export interface BoardItemsRequest {
-  /** Canonical refs, at most refsMax. */ refs: string[];
-}
-export interface BoardItemsResponse {
-  gh: GhStatus;
-  login: string | null;
-  fetched: number;
-  stale: boolean;
-  /** Lower-cased ref → the item, or null when GitHub has none (deleted, transferred away, no access). A ref the read couldn't reach is absent. */
-  items: Record<string, BoardItem | null>;
-  error?: string;
-}
-
-/** How far a pull request is from merging; first rule wins: draft → changes → failing → approved → review. */
-export type PullStage = "draft" | "changes" | "failing" | "approved" | "review";
-export interface BoardRepoSource {
-  /** "owner/name". */ repo: string;
-  /** all: every open PR; mine: your open PRs. */ prs: "all" | "mine";
-}
-export interface BoardPipelinePull {
-  item: BoardItem;
-  stage: PullStage;
-  /** A pending review request names the viewer's login (team requests are not resolved). */ requestedFromYou: boolean;
-  /** The newest review per reviewer (≤5): "Approved by mira", "3d without a review". */ reviews: BoardReview[];
-}
-export interface BoardPullRepo {
-  repo: string;
-  prs: "all" | "mine";
-  /** Open PRs in scope on GitHub (totalCount for all, issueCount for mine). */ open: number;
-  /** The viewer's among the pulls read. */ mine: number;
-  truncated: boolean;
-  pulls: BoardPipelinePull[];
-  /** This repository's read failed (not found, no access, a 502); the others still answer. */ error?: string;
-}
-export type BoardPullsRequest = Record<string, never>;
-export interface BoardPullsResponse {
-  gh: GhStatus;
-  login: string | null;
-  fetched: number;
-  stale: boolean;
-  /** True when sources.repos is null and these repositories were derived (PLAN-v2 §1.6). */ derived: boolean;
-  repos: BoardPullRepo[];
-  error?: string;
 }
 
 export interface BoardAvatarsRequest {

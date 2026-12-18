@@ -1,14 +1,15 @@
 # Work card
 
-The Work card tells you what a session is waiting on and what it is working on, without scrolling
-the transcript. It lists what needs your attention, the GitHub issues and pull requests the session works on,
-and the state of its folder's repositories; as a column it also lists the session's tasks. The app
-draws it as a column, a popover, a side-panel tab or a phone sheet. The TUI draws Attention, Links and
-Repository in its sidebar.
+The Work card tells you what a session is waiting on, what it is working on and what is scheduled for it,
+without scrolling the transcript. It lists what needs your attention, the GitHub issues and pull requests the
+session works on, the automations that concern it (timers, wake-ups, crons) and the state of its folder's
+repositories; as a column it also lists the session's tasks. The app draws it as a column, a popover, a
+side-panel tab or a phone sheet, with the sections in this order: Attention, Tasks, Automations, Links,
+Repository. The TUI draws Attention, Links and Repository in its sidebar.
 
 ## Data
 
-Two sources, kept apart:
+Three sources, kept apart:
 
 - **The record** holds what an agent filed: links and open `needs_user` items, in
   `metadata["opencode-improved.work"]`. It is owned like the annotations and is written only by the
@@ -19,6 +20,8 @@ Two sources, kept apart:
   2 s, 4 s, 8 s, 15 s and 30 s. A session that was never read is asked again each time its card is
   observed, and an answer older than 30 s is read again when the chat is opened. A slow or failing
   read never takes the card away.
+- **The schedule** is the host's list of OpenCode automations, the one the Automations screen reads, filtered to
+  the session. Hoorse and the plugin store none of it. See [Automations](#automations).
 
 `work.state` and the tools run without `gh` or `git`: they answer with what they have or refuse
 with a plain reason and never throw out of a handler. Trustme's OpenCode loads the same plugin and
@@ -77,7 +80,7 @@ the matcher takes both.
 ## Tasks
 
 A window wide enough for the column has the session's task list there, as a Tasks section after Attention
-and before Links, and the composer leaves its Tasks pill out. Every other place keeps the pill and
+and before Automations, and the composer leaves its Tasks pill out. Every other place keeps the pill and
 has no Tasks section: the popover, the side-panel tab and the phone sheet never list tasks, and a
 column the user hid hands them back to the pill. The section's note is done over all ("3/7"), as the
 pill's label is. Its rows (`TaskRow`) use the card's own scale and the status marks and lines of the
@@ -90,6 +93,38 @@ has the tasks, so one holds the read at a time: the session screen's for the col
 fits), the composer's for the pill. The composer's `tasksInWork` follows the Work placement, a computed
 of the layout and the tasks, so a resize across the column threshold hands the tasks from one place to
 the other together: never a second copy, never a gap.
+
+## Automations
+
+The section lists what is scheduled for the session: a row each, soonest first. An agent's "wake me in 5
+minutes" timer, its cron, a subagent's watcher and the Claude quota resume are all native OpenCode automations
+(the plugin's resume and a parent's report hold are `experimental.automation.create` calls), so there is one
+source and no second schedule to merge. The GitHub watches poll rather than wake on a time and show under
+[Links](#links); OpenCode's own provider retry (`session.retry.scheduled`) lasts seconds and already reads as the session's Waiting status.
+Neither is listed here.
+
+An automation belongs to the card when its session created it, when its action prompts the session (wherever
+another session created it: a timer aimed at it, a pool resume) or when one of the session's subagents,
+grandchildren included, created it. A finished one-off timer (`at`, done) is history and drops off; a recurring
+one that ran out stays as Done until someone deletes it, and a paused one shows as Paused. The order is the next
+run, soonest first, then the ones with none (an event trigger, then paused, then done), newest first.
+`features/work/automations.ts` owns the rules.
+
+A row is the name and its state (Active, Paused, Done) at the right, the trigger and the next run under it
+("every 5 min · next 2:35 PM", "at 4:30 PM", "cron 0 9 * * 1-5", "on <event>"; times in the automation's own zone,
+as the Automations screen writes them), and a last small line when the reader could not guess it: "wakes this
+session" for a prompt aimed at it, and "by <title>" for a subagent's or another session's. It has no controls.
+Pressing it opens the Automations screen on the host, scoped to the session that created it (the screen's
+"Created by this session"), on Done for a finished one; pause, resume, edit and delete are there. A card in the
+household build (Trustme) has no section: it has Schedules, not the Automations screen.
+
+**Data.** The host has one list, `GET /api/experimental/automation`; the section filters it in the app, so a
+subagent's or an aimed-at timer needs no second read and no new RPC. `useWorkSummary` holds the list while the app
+is seen and the session screen is open, whether or not a card is showing: a session whose only content is a
+scheduled wake-up gets a card from it, so the read cannot wait for the card. It reads when first held, on each
+return to it (a session opened, the app back in front) and when the session's run ends (`observe`, on
+`time.idle`: an agent schedules during a run). OpenCode publishes no automation event, so nothing else
+refreshes it, and nothing polls, as on the Automations screen. A subagent has no section.
 
 ## Where it shows
 
@@ -140,7 +175,7 @@ chat does not move the threshold. Any other width is fixed and does not take it.
 Tasks are the one thing that makes a column and nothing else: a session with tasks and no needs, links
 or repository gets the column where it fits (`workPlacement`'s `hasTasks`), and no popover, tab or
 sheet. Its header Work button shows only where it toggles that column, and a column the user hid keeps
-the button so it can come back. The button's count and the fixed Work tab follow `hasContent`, which
+the button so it can come back. The button's count and the fixed Work tab follow `hasContent` (needs, links, a repository or something scheduled), which
 tasks don't touch. A subagent has no card, so its tasks never make a column (SessionScreen passes `hasTasks` for root sessions only) and stay in the composer's pill. See [Tasks](#tasks).
 
 Every text of the card is a step of its own ladder (`workFontSizes()`, `features/work/text.tsx`), set in Settings › Appearance › Work card

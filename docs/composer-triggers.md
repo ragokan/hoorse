@@ -2,12 +2,12 @@
 
 Four characters open four lists in the composer, on the Mac, iPad and Android.
 
-| Trigger | Lists                                                                                                 | On selection                                                       | Opens                                        |
-| ------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
-| `@`     | Files and folders of the session's directory                                                          | The path                                                           | Unless a word character precedes             |
-| `$`     | Skills (`skill.list`)                                                                                 | `$<skill-id>`                                                      | At a word start, outside code                |
-| `#`     | Open issues and pull requests of the GitHub repositories in the session's folder (`work.search`)      | `#<number>`, and its address joins the message on send             | At a word start, outside code, not a heading |
-| `/`     | OpenCode's registered commands and Hoorse's own: `btw`, `side`, `account`, `exit`, `clear`, `compact` | Inserts `/name` for a registered command; invokes a client command | Only at the start of the message             |
+| Trigger | Lists                                                                                                                    | On selection                                                       | Opens                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | -------------------------------------------- |
+| `@`     | Files and folders of the session's directory                                                                             | The path                                                           | Unless a word character precedes             |
+| `$`     | Skills (`skill.list`)                                                                                                    | `$<skill-id>`                                                      | At a word start, outside code                |
+| `#`     | Open issues and pull requests of the GitHub repositories in the session's folder or the picked project's (`work.search`) | `#<number>`, and its address joins the message on send             | At a word start, outside code, not a heading |
+| `/`     | OpenCode's registered commands and Hoorse's own: `btw`, `side`, `account`, `exit`, `clear`, `compact`                    | Inserts `/name` for a registered command; invokes a client command | Only at the start of the message             |
 
 A skill does not run, it attaches to the prompt, so it has its own trigger and `/` lists only what
 runs. A `#` mention is neither: it stays in the text and the agent gets its address beside it.
@@ -39,8 +39,9 @@ gives the agent the address of the one you pick.
 - **Trigger.** A `#` opens the list at a word start outside code, with the rules `$` has, when the
   caret is right after it or after a letter, digit, `_` or `-`; the first character after it is a
   letter or digit. A Markdown heading (`# Title`, up to `######`: the `#`s at a line's start, up to three
-  spaces in, then a space), `C#`, `a#b`, a URL fragment and code stay text. A New session draft has no
-  folder to read, so its `#` is text.
+  spaces in, then a space), `C#`, `a#b`, a URL fragment and code stay text. A New session draft reads the
+  folder of the picked project on the picked host, the list a session of that project shows; with no project
+  picked its `#` is text. Another project or host closes an open list's old rows and reads the new folder.
 - **Rows.** The list shows each item's kind glyph, number, title, a draft, merged or closed state, and
   the repository's name when the folder holds more than one repository. Digits match the start of a
   number and a typed whole number comes first (`#67` lists 671 and 672); words match the title.
@@ -51,12 +52,16 @@ gives the agent the address of the one you pick.
   Enter never pick a row the text no longer names (`#70`'s merged pull request while `#701` is typed).
 - **Where it runs.** The plugin reads `gh` for `work.state`, so it answers `work.search` (the list) and
   `work.resolve` (a send's lookup), both `session.read` RPCs on the control folder. The daemon only
-  tunnels them. The app asks 180 ms after the last keystroke and cancels the read when you type on.
-  Nothing scans until the first `#`.
+  tunnels them. A New session draft has no session yet, so its `work.search` carries the project's absolute
+  `folder` instead of a `sessionID` (a relative one reads nothing); the send's lookup is the session's, made
+  after Create, and the draft's picks move to that session so their addresses go out with the first prompt.
+  The app asks 180 ms after the last keystroke and cancels the read when you type on. Nothing scans until
+  the first `#`.
 - **Older plugin.** A host whose plugin predates `work.search` answers with the unknown-method refusal
   ([protocol compatibility](protocol-compatibility.md#removed-requests)). The list says "Update Hoorse on
   this host to search issues" instead of the error and the app remembers the refusal for that host
-  connection, so typing on makes no more calls until it reconnects. A typed `#N` on send is left as text.
+  connection, so typing on makes no more calls until it reconnects. A typed `#N` on send is left as text. A
+  plugin from before `folder` refuses a New session's search, and the list shows the refusal.
 - **Repositories.** A folder inside a work tree is that repository, then the checkouts nested below the
   folder (a wrapper folder around the real projects searches those). Any other folder holds only its
   checkouts. The scan is the one `work.state` runs (`REPO_SCAN`: two levels, 64 checkouts, hidden folders
@@ -100,6 +105,7 @@ gives the agent the address of the one you pick.
 ## Regression checks
 
 See `packages/app/src/features/composer/dev/composer.completions.test.tsx` for the `@`, `$` and `#` completions and
-`composer-logic.test.ts` for the `#` trigger and send-time links; the plugin's side is `src/work/search.test.ts` and
+`composer-logic.test.ts` for the `#` trigger, the New session draft's list and send-time links, and
+`packages/app/src/features/new-session/new-session.test.tsx` for the draft's `#` end to end; the plugin's side is `src/work/search.test.ts` and
 `search.e2e.test.ts`.
 When testing `/compact` with a fake model, check both idle and mid-turn behavior.

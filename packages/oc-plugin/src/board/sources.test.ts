@@ -4,7 +4,7 @@ import { resetProjectScope } from "../work/graphql";
 import { BoardPolicyError } from "./errors";
 import { boardDeps, fakeGhHarness, issueNode } from "./fixtures";
 import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
-import { BOARD, DEFAULT_BOARD_SOURCES } from "./shared";
+import { DEFAULT_BOARD_SOURCES } from "./shared";
 import { getSources, readSources, setSources, SOURCES_KEY, storedSources } from "./sources";
 
 const harness = fakeGhHarness();
@@ -33,7 +33,7 @@ const mine = {
 
 test("nothing stored is the default: no project, all three of your items on", () => {
   expect(readSources(undefined)).toEqual(DEFAULT_BOARD_SOURCES);
-  expect(DEFAULT_BOARD_SOURCES).toEqual({ v: 1, rev: 0, project: null, mine: ALL, repos: null });
+  expect(DEFAULT_BOARD_SOURCES).toEqual({ v: 1, rev: 0, project: null, mine: ALL });
 });
 
 test("a damaged or foreign stored value reads as the default; a partial one keeps what it has", () => {
@@ -55,7 +55,6 @@ test("a damaged or foreign stored value reads as the default; a partial one keep
     rev: 4,
     project: "Acme/projects/3",
     mine: { assigned: true, authored: false, reviews: true },
-    repos: null,
   });
   expect(readSources({ v: 1, rev: 1, project: "not a project", mine: ALL }).project).toBeNull();
 });
@@ -77,7 +76,6 @@ test("a saved project wins over the suggestion, and nothing is read for it", asy
     rev: 3,
     project: "acme/projects/9",
     mine: ALL,
-    repos: null,
     suggested: null,
   });
   expect(gh.ops()).toEqual([]);
@@ -102,7 +100,6 @@ test("saving takes the revision you read: it moves on by one, and an older one i
     project: "Acme/projects/9",
     suggested: null,
     mine: { assigned: true, authored: true, reviews: false },
-    repos: null,
   });
   // What is stored has no suggestion: that is read, never saved.
   expect(store.values.get(SOURCES_KEY)).toEqual({
@@ -110,7 +107,6 @@ test("saving takes the revision you read: it moves on by one, and an older one i
     rev: 1,
     project: "Acme/projects/9",
     mine: { assigned: true, authored: true, reviews: false },
-    repos: null,
   });
   await expect(
     setSources(deps, store, { sources: { project: null, mine: ALL }, rev: 0 }),
@@ -212,115 +208,4 @@ test("saving a project of an unlisted owner is stored, and the answer still read
   });
   expect(answer).toMatchObject({ rev: 1, project: null, owners: ["northwind"] });
   expect(store.values.get(SOURCES_KEY)).toMatchObject({ rev: 1, project: "harbor/projects/4" });
-});
-
-// ---- The Pull requests view's repositories (PLAN-v2 §1.6) ----
-
-const SAVED = { v: 1, rev: 2, project: "northwind/projects/4", mine: ALL };
-
-test("an older stored value without repos reads as null: derived", () => {
-  expect(readSources(SAVED).repos).toBeNull();
-  expect(readSources({ ...SAVED, repos: "northwind/api" }).repos).toBeNull();
-});
-
-test("stored repos read back; a damaged or repeated entry is dropped, and at most maxRepos are kept", () => {
-  expect(
-    readSources({
-      ...SAVED,
-      repos: [
-        { repo: "northwind/api", prs: "all" },
-        { repo: "Northwind/API", prs: "mine" },
-        { repo: "aurora/web", prs: "mine" },
-        { repo: "not a repo", prs: "all" },
-        { repo: "harbor/docs", prs: "some" },
-        "harbor/docs",
-        null,
-      ],
-    }).repos,
-  ).toEqual([
-    { repo: "northwind/api", prs: "all" },
-    { repo: "aurora/web", prs: "mine" },
-  ]);
-  const many = Array.from({ length: 12 }, (_, n) => ({ repo: `northwind/r${n}`, prs: "all" }));
-  expect(readSources({ ...SAVED, repos: many }).repos).toHaveLength(BOARD.maxRepos);
-  expect(readSources({ ...SAVED, repos: [] }).repos).toEqual([]);
-});
-
-test("repos round-trip through a save; omitted keeps the stored list, null clears it", async () => {
-  const store = storage();
-  store.values.set(SOURCES_KEY, SAVED);
-  const deps = boardDeps();
-  const repos = [
-    { repo: "northwind/api", prs: "all" as const },
-    { repo: "aurora/web", prs: "mine" as const },
-  ];
-  const saved = await setSources(deps, store, {
-    sources: { project: SAVED.project, mine: ALL, repos },
-    rev: 2,
-  });
-  expect(saved).toMatchObject({ rev: 3, repos });
-  expect(store.values.get(SOURCES_KEY)).toMatchObject({ rev: 3, repos });
-  expect((await getSources(deps, store)).repos).toEqual(repos);
-  // An older app sends no repos: the stored list stays.
-  const kept = await setSources(deps, store, {
-    sources: { project: SAVED.project, mine: { ...ALL, reviews: false } },
-    rev: 3,
-  });
-  expect(kept).toMatchObject({ rev: 4, repos, mine: { reviews: false } });
-  const cleared = await setSources(deps, store, {
-    sources: { project: SAVED.project, mine: ALL, repos: null },
-    rev: 4,
-  });
-  expect(cleared).toMatchObject({ rev: 5, repos: null });
-  expect(store.values.get(SOURCES_KEY)).toMatchObject({ repos: null });
-});
-
-test("a repeated repository is saved once, in the spelling first given", async () => {
-  const store = storage();
-  store.values.set(SOURCES_KEY, SAVED);
-  const saved = await setSources(boardDeps(), store, {
-    sources: {
-      project: SAVED.project,
-      mine: ALL,
-      repos: [
-        { repo: "Northwind/API", prs: "mine" },
-        { repo: "northwind/api", prs: "all" },
-      ],
-    },
-    rev: 2,
-  });
-  expect(saved.repos).toEqual([{ repo: "Northwind/API", prs: "mine" }]);
-});
-
-test("a repository that isn't owner/name, or more than maxRepos, is refused and nothing is stored", async () => {
-  const store = storage();
-  store.values.set(SOURCES_KEY, SAVED);
-  for (const repo of [
-    "",
-    "northwind",
-    "northwind/api/pulls",
-    "https://github.com/northwind/api",
-    "github.com/northwind/api",
-    "north wind/api",
-    "-northwind/api",
-    "northwind/..",
-    "northwind/.",
-  ])
-    await expect(
-      setSources(boardDeps(), store, {
-        sources: { project: SAVED.project, mine: ALL, repos: [{ repo, prs: "all" }] },
-        rev: 2,
-      }),
-    ).rejects.toMatchObject({ code: "invalid_input" });
-  const nine = Array.from({ length: BOARD.maxRepos + 1 }, (_, n) => ({
-    repo: `northwind/r${n}`,
-    prs: "all" as const,
-  }));
-  await expect(
-    setSources(boardDeps(), store, {
-      sources: { project: SAVED.project, mine: ALL, repos: nine },
-      rev: 2,
-    }),
-  ).rejects.toMatchObject({ code: "invalid_input" });
-  expect(store.values.get(SOURCES_KEY)).toEqual(SAVED);
 });

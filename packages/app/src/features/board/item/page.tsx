@@ -1,8 +1,8 @@
 // The Board's item page (mockup 05): the issue or pull request in the Board itself, with no trip to GitHub. The issue's text and
 // comments through the shared Markdown renderer; the pull request's card, checks (failing first) and review; the sessions working
 // on it with Open session and New session; and the Status picker, Open on GitHub and the item menu in the header.
-//   Wide ("page"): the main column of the Board, a ScreenHeader with the back chevron and "Board › #691", the text on the left and the
-//   cards in a 380 pt column on the right (under the title when the page is too narrow for both). Phone ("sheet"): sheet.tsx.
+//   Wide ("page"): the main column of the Board, a ScreenHeader with the back chevron and "Board › #691", the text in the chat's width
+//   centred left of the cards' 380 pt column (the cards go under the title when the page is too narrow for both). Phone ("sheet"): sheet.tsx.
 import { signal, View, type JSX } from "nsh";
 import type { BoardItemDetail } from "@hoorse/protocol/board";
 import { ScreenHeader } from "../../../app";
@@ -19,6 +19,9 @@ import { useBoardItem, type ItemModel } from "./store";
 
 /** The page keeps its cards beside the text from this width (the main column's own); under it they sit under the title. */
 export const SIDE_BY_SIDE_MIN_WIDTH = 820;
+
+/** The text column: the chat's own width (Settings › Appearance › Layout › Chat width, `content-max-width`), centred in the scroller. */
+const TEXT_COLUMN = "w-full max-w-(--content-max-width) flex-col gap-[16px] self-center";
 
 /** The first project the item is on that has a Status field: the picker's. */
 function statusProject(item: BoardItemDetail) {
@@ -49,17 +52,19 @@ function PageContent(props: { hostId: string; ready: () => ReadyItem }): JSX.Ele
   const sessions = createItemSessions({ hostId: () => props.hostId, item });
   return (
     <View class="min-h-0 flex-1 flex-row" onLayout={(event) => width.set(Math.round(event.bounds.size.width))} testID="board-item-content">
-      <ScrollArea class="min-w-0 flex-1" contentClass="flex-col gap-[16px] px-[34px] py-[24px]" testID="board-item-main">
-        <Headline item={item()} login={props.ready().login} />
-        <If when={!sideBySide()}>
-          <View class="flex-col gap-[12px]" testID="board-item-stacked">
-            <Cards item={item} sessions={sessions} />
+      <ScrollArea class="min-w-0 flex-1" contentClass="flex-col px-[34px] py-[24px]" testID="board-item-main">
+        <View class={TEXT_COLUMN} testID="board-item-column">
+          <Headline item={item()} login={props.ready().login} />
+          <If when={!sideBySide()}>
+            <View class="flex-col gap-[12px]" testID="board-item-stacked">
+              <Cards item={item} sessions={sessions} />
+            </View>
+          </If>
+          <View class="flex-col gap-[14px]">
+            <Description item={item()} />
+            <Comments item={item()} />
+            <StaleNote stale={props.ready().stale} />
           </View>
-        </If>
-        <View class="max-w-[640px] flex-col gap-[14px]">
-          <Description item={item()} />
-          <Comments item={item()} />
-          <StaleNote stale={props.ready().stale} />
         </View>
       </ScrollArea>
       <If when={sideBySide()}>

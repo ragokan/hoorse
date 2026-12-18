@@ -53,7 +53,7 @@
   },
   "devDependencies": {
     "@ark/aot": "3.0.10",
-    "@opencode/client": "2.6.3",
+    "@opencode/client": "2.6.4",
     "@types/ws": "^8.18.2",
     "knip": "^6.56.2",
     "taze": "21.3.0",

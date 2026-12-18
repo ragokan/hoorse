@@ -37,11 +37,13 @@ export interface HashItem {
   url: string;
 }
 
-export interface WorkSearchRequest {
-  sessionID: string;
+/** Whose repositories a search reads: a session's folder, or a folder of the host (a New session draft has no session yet). */
+export type WorkSearchScope = { sessionID: string } | { folder: string };
+
+export type WorkSearchRequest = WorkSearchScope & {
   /** What follows the `#`: empty, digits (a number's start) or a word (a title's part). */
   query: string;
-}
+};
 
 export interface WorkSearchResponse {
   /** Not "ok": nothing was read, and `items` is empty. */

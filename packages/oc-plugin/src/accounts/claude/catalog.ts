@@ -6,7 +6,7 @@ import { unrefTimers } from "cc-proxy/control";
 import { takeMissedLaunch } from "./wrapper";
 import { problemTransition, type Diagnostic } from "../../runtime/diagnostics";
 
-// OpenCode's claude-agent provider (as of 2.2.6, unchanged through 2.6.3) runs its full probe only when its saved
+// OpenCode's claude-agent provider (as of 2.2.6, unchanged through 2.6.4) runs its full probe only when its saved
 // model list is empty at startup or when the claude-agent credential switches. A chat's own startup
 // report replaces the list but keeps only what was learned for the same ID. A list saved before every
 // probe went through cc-proxy (Claude Code's built-in aliases), or a model that cc-proxy added later,

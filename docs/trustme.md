@@ -90,6 +90,17 @@ checkout's CI Bun; `checks.ts` reads which one the running instance's wrapper ch
 from source, so the service's PATH keeps `~/.bun/bin`: `BUN_BE_BUN` can't turn an AOT OpenCode into Bun, and the AOT
 OpenCode needs `bun` on PATH itself.
 
+### Compiled daemon
+
+The daemon runs from source under `~/.bun/bin/bun` unless `daemon.ts` is given `--binary`: then its launchd agent runs
+the compiled `trustme` program of `scripts/build-binaries.ts` (Bun 1.5 AOT, no Bun at run time) from
+`<root>/bin/trustme-daemon`, a file of Trustme's own. The binary is a snapshot of its checkout, so once the agent runs
+it, `refresh.ts` puts one for the new checkout in place before the services start: a build of that program alone with
+the checkout's CI Bun, ad-hoc signed (`trustme/install/daemon-binary.ts`), or with `--daemon-binary FILE` a copy of a
+file built and signed elsewhere. A build that fails stops the refresh and leaves the old binary where it is. An ad-hoc
+build is a new code identity every time, so a macOS privacy grant made to the file does not survive a refresh: where
+the daemon needs one, build on the signing Mac and pass `--daemon-binary`. To go back to source, run `daemon.ts --hostname HOST --restart` without `--binary`.
+
 ## Agent computers
 
 Each agent's commands run in a computer of its own: a [smolvm](https://github.com/smol-machines/smolvm) microVM

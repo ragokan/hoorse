@@ -18,16 +18,6 @@ import { trustme } from "#trustme";
 /** The automations list's first filter (`?status=`): running and scheduled (`runnable`), or `ended`. */
 export type AutomationStatus = "runnable" | "ended";
 
-/** The Board's views. */
-export type BoardView = "mine" | "project" | "sessions" | "pulls";
-
-const BOARD_VIEWS: readonly BoardView[] = ["mine", "project", "sessions", "pulls"];
-
-/** Whether `value` is one of the Board's views (a stored or linked view from a newer app is not). */
-export function isBoardView(value: unknown): value is BoardView {
-  return BOARD_VIEWS.includes(value as BoardView);
-}
-
 /** A canonical item ref, `owner/repo#123` (the Board's `item`). */
 const BOARD_ITEM_REF = /^[\w.-]+\/[\w.-]+#\d{1,7}$/;
 
@@ -76,9 +66,7 @@ export type Route =
   | { kind: "machine" }
   | {
       kind: "board";
-      /** The Board's view; none: the device's saved view (`@hoorse:board`). */
-      view?: BoardView;
-      /** The Project view's project, `owner/projects/N`; none: the host's saved one. */
+      /** The Board's project, `owner/projects/N`; none: the host's saved one. */
       project?: string;
       /** An open item, canonical `owner/repo#123`: a page beside the list (wide) or a sheet over it (compact). */
       item?: string;
@@ -193,7 +181,7 @@ export function routeKey(route: Route): string {
     case "folder":
       return `folder:${route.hostId}:${route.folder}`;
     case "board":
-      return `board:${route.view ?? ""}:${route.project ?? ""}:${route.item ?? ""}`;
+      return `board:${route.project ?? ""}:${route.item ?? ""}`;
     case "settings":
       return route.directory
         ? `settings:${route.page}:${route.hostId ?? ""}:${route.directory}`
@@ -227,7 +215,7 @@ export function routePath(route: Route): string {
     case "history":
       return "/sessions";
     case "board":
-      return `/board${query({ view: route.view, project: route.project, item: route.item })}`;
+      return `/board${query({ project: route.project, item: route.item })}`;
     case "settings":
       return route.hostId
         ? `/settings/hosts/${e(route.hostId)}?section=${e(route.page)}${query({ directory: route.directory }, "&")}`
@@ -289,9 +277,9 @@ export function parseRoute(value: unknown): Route | null {
     case "folder":
       return nonEmpty(r.hostId) && nonEmpty(r.folder) ? { kind: "folder", hostId: r.hostId, folder: r.folder } : null;
     case "board": {
-      // Invalid params are dropped, not the route: a bad link still opens the Board.
+      // Invalid params are dropped, not the route: a bad link still opens the Board. A view (`?view=`, from when the
+      // Board had several) is dropped too: the Board is the Project view.
       const route: RouteOf<"board"> = { kind: "board" };
-      if (isBoardView(r.view)) route.view = r.view;
       if (typeof r.project === "string" && BOARD_PROJECT.test(r.project)) route.project = r.project;
       if (isBoardItemRef(r.item)) route.item = r.item;
       return route;
@@ -359,7 +347,7 @@ export function parseSessionDeepLink(input: string): SessionDeepLinkTarget | nul
 const BOARD_LINK_PROTOCOLS = new Set(trustme ? [] : ["hoorse:", "hoorse-beta:"]);
 
 /**
- * A `hoorse://board?view=&project=&item=` link as the Board's route, with the route's own params
+ * A `hoorse://board?project=&item=` link as the Board's route, with the route's own params
  * (`routePath`): `hoorse://board?item=owner%2Frepo%23702` opens that item. A bad param is dropped and
  * the Board still opens; anything after `#` is ignored. Null for a link that isn't a Board link.
  */
@@ -381,6 +369,6 @@ export function parseBoardDeepLink(input: string): RouteOf<"board"> | null {
     return null;
   }
   const params = url.searchParams;
-  const route = parseRoute({ kind: "board", view: params.get("view"), project: params.get("project"), item: params.get("item") });
+  const route = parseRoute({ kind: "board", project: params.get("project"), item: params.get("item") });
   return route?.kind === "board" ? route : null;
 }

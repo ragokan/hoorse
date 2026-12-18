@@ -9,7 +9,7 @@ import { hashMentions, insertHashLinks, MAX_HASH_NUMBERS } from "./logic/hash-me
 export const HASH_RESOLVE_WAIT_MS = 1500;
 
 const NONE: ReadonlyMap<string, string> = new Map();
-/** Per session: the text each pick put in the draft (`#671`, or `owner/repo#671`) and the address it links to. */
+/** Per session (or New session draft): the text each pick put in the draft (`#671`, or `owner/repo#671`) and the address it links to. */
 const picks = new Map<string, Map<string, string>>();
 
 /** A GitHub address, the only kind a link takes: whatever else the host answered with is not put in a message. */
@@ -32,6 +32,14 @@ export function pickHash(sessionID: string, item: Pick<HashItem, "repo" | "numbe
   if (isGithubUrl(item.url)) mine.set(token, item.url);
   picks.set(sessionID, mine);
   return token;
+}
+
+/** A New session draft's picks go with it to the session it created, so its send links them. */
+export function moveHashPicks(from: string, to: string): void {
+  const mine = picks.get(from);
+  if (!mine) return;
+  picks.delete(from);
+  picks.set(to, mine);
 }
 
 /** A send went out: its picks are spent. */

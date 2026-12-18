@@ -1,5 +1,5 @@
 // The muted line that says which GitHub owners the host limits the Board to (its settings file, set on the host: there is
-// no editor here, because one mistyped owner returns nothing). The Sources sheet and My work's empty state show it.
+// no editor here, because one mistyped owner returns nothing). The Sources sheet shows it.
 import { UiText } from "../../ui";
 
 /** "Only northwind's repositories · set on this host", "Only northwind and harbor repositories · …"; null while none are set. */

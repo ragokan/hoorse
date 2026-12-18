@@ -10,7 +10,7 @@ import { boardLine } from "../line";
 import { openRepositoryUrl } from "../../work/actions";
 import { ChecksDot, ChecksRing } from "../../work/link-row";
 import { Markdown } from "../../timeline";
-import { DiffFigure } from "../mine/row";
+import { DiffFigure } from "../figures";
 import { checkRows, checksNote, diffWords, duration, prExcerpt, reviewLine, thousands } from "./format";
 
 /** A card: the mockup's `.card` (`surface1`, its ring the line over the page, 12 pt corners). */

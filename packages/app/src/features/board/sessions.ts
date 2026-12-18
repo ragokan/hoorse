@@ -1,5 +1,5 @@
 // Work → Board on the device: which sessions link each GitHub item, read from the Work records already in every
-// session's metadata (no RPC). The item page lists them, My work promotes a linked item with open needs, and a
+// session's metadata (no RPC). The item page lists them, the nav count promotes a linked item with open needs, and a
 // Project card shows its session chip.
 import type { WorkNeed, WorkRecord } from "@hoorse/protocol/work";
 import { readWork } from "@hoorse/protocol/work";

@@ -13,10 +13,13 @@
 // plain accessors; a component that wants a memo of one makes it in its own body (`useWorkSummary`,
 // `WorkBody`).
 import { signal, untracked, type Accessor } from "nsh";
+import { trustme } from "#trustme";
 import { GH_NOTE, readWork, type WorkLink, type WorkRecord, type WorkStateResponse } from "@hoorse/protocol/work";
 import { errorMessage, isParentQuestion, type FormInfo, type HostStore, type MessageInfo, type SessionInfo } from "../../core";
+import { hostAutomations } from "../../core/ext";
 import { hostHasPermission } from "../../core/ext/daemon";
 import { toast } from "../../ui";
+import { sessionAutomations, type WorkAutomation } from "./automations";
 import { collectNeeds, needKey, type FailedRun, type Need, type NeedSession } from "./needs";
 
 /** How often `work.state` polls while a placement shows the card. */
@@ -66,9 +69,14 @@ export interface WorkModel {
   stale: Accessor<boolean>;
   /** GH_NOTE[gh] when gh is missing or signed out. */
   ghNote: Accessor<string | null>;
+  /**
+   * What is scheduled for the session, soonest first: the automations it created, the ones that prompt it (a "wake me in 5 minutes", a Claude
+   * resume) and its subagents', from the host's list (read while `useWorkSummary` holds it). None for a subagent and in the household build.
+   */
+  automations: Accessor<WorkAutomation[]>;
   /** needs.length. */
   count: Accessor<number>;
-  /** Needs, links or a repository to show. */
+  /** Needs, links, a repository or something scheduled to show. */
   hasContent: Accessor<boolean>;
   /** Dismiss a needs_user item: removes it at once, restores it and shows a toast if the call fails. */
   resolve(need: NeedTarget): Promise<void>;
@@ -91,8 +99,9 @@ export interface WorkModel {
   /**
    * The body of an effect (call inside `effect()`): reads the session and the record's links,
    * reads `work.state` when the links change, when it was never read, and when the last read is older than
-   * a poll interval, and makes sure a failed run's idle message is read once per execution. Reads nothing for
-   * a subagent. Returns no cleanup of its own (the effect owns its reruns).
+   * a poll interval, and makes sure a failed run's idle message is read once per execution. When the session's run
+   * ends it reads the host's automations again (an agent may have scheduled one; OpenCode publishes no event for it).
+   * Reads nothing for a subagent. Returns no cleanup of its own (the effect owns its reruns).
    */
   observe(): void;
 }
@@ -262,11 +271,19 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     return skip.size === 0 ? raw : raw.filter((need) => !skip.has(needKey(need)));
   };
   const links = (): WorkLink[] => linksOf(record());
+  // The host's one list of automations, filtered to this session's (a Claude resume, a timer, a subagent's watcher are all in it).
+  const automations = (): WorkAutomation[] => {
+    const own = session();
+    if (trustme !== null || !own) return [];
+    const list = hostAutomations(host).list().data();
+    if (!list?.length) return [];
+    return sessionAutomations(list, own.id, () => new Set(host.descendants([own]).map((member) => member.id)));
+  };
   // What blocks the agent: a needs_user item is read in the Attention section, with no badge.
   const count = (): number => needs().filter((need) => need.kind !== "needs_user").length;
   // The cheap answers first: with links or a repository the needs (and the subagents') are not read at all.
   const hasContent = (): boolean =>
-    !subagent() && (links().length > 0 || (state()?.repo ?? null) !== null || count() > 0);
+    !subagent() && (links().length > 0 || (state()?.repo ?? null) !== null || automations().length > 0 || count() > 0);
   const gh = () => state()?.gh;
   const ghNote = (): string | null => {
     const status = gh();
@@ -348,6 +365,8 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
    * life. Polls on its own only while some placement shows the card.
    */
   let lastLinks = "";
+  /** When the session's last run ended, as the last observation saw it: a later one reads the automations again. */
+  let lastIdle: number | null | undefined;
   const due = (): boolean => {
     const now = Date.now();
     return readAt === 0 ? now - attemptAt >= retryMs : now - readAt >= pollMs;
@@ -359,6 +378,10 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     watchFailures();
     if (online && (key !== lastLinks || due())) void refresh();
     lastLinks = key;
+    const idle = session()?.time.idle ?? null;
+    // A read nobody holds only marks the list stale, and the next one to hold it reads.
+    if (trustme === null && lastIdle !== undefined && idle !== lastIdle) void hostAutomations(host).list().refresh();
+    lastIdle = idle;
   };
 
   const show = (): (() => void) => {
@@ -434,7 +457,7 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     await resolveItem(need, true);
   };
 
-  return { record, needs, links, state, stale, ghNote, count, hasContent, resolve, answer, canRespond, status, refresh, show, visible, observe };
+  return { record, needs, links, state, stale, ghNote, automations, count, hasContent, resolve, answer, canRespond, status, refresh, show, visible, observe };
 }
 
 /** A kept answer as old: every link marked stale (the card dims its status). */
@@ -462,6 +485,7 @@ const EMPTY_WORK_MODEL: WorkModel = {
   state: () => null,
   stale: () => false,
   ghNote: () => null,
+  automations: () => [],
   count: () => 0,
   hasContent: () => false,
   resolve: async () => {},

@@ -42,7 +42,16 @@ const prRef = {
   type: "object",
   additionalProperties: false,
   required: ["ref", "state"],
-  properties: { ref: name, state: stateName, checks: checksSummary, review, author: text },
+  properties: {
+    ref: name,
+    state: stateName,
+    checks: checksSummary,
+    review,
+    author: text,
+    title: text,
+    added: count,
+    removed: count,
+  },
 } as const;
 
 const itemProperties = {
@@ -252,20 +261,6 @@ const minePolicy = {
   },
 } as const;
 
-const repoSource = {
-  type: "object",
-  additionalProperties: false,
-  required: ["repo", "prs"],
-  properties: {
-    repo: { type: "string", minLength: 1, maxLength: 200 },
-    prs: { enum: ["all", "mine"] },
-  },
-} as const;
-// A count or spelling `board.sources.set` refuses is its `invalid_input`, not the schema's (PLAN-v2 §1.2).
-const repoSources = {
-  anyOf: [{ type: "array", maxItems: 100, items: repoSource }, { type: "null" }],
-} as const;
-
 const sources = {
   type: "object",
   additionalProperties: false,
@@ -276,7 +271,6 @@ const sources = {
     project: nullableText,
     suggested: nullableText,
     mine: minePolicy,
-    repos: repoSources,
     owners: { type: "array", maxItems: BOARD.ownersMax, items: name },
     refresh: { type: "boolean" },
   },
@@ -314,33 +308,6 @@ const facets = {
   properties: {
     labels: { type: "array", items: facet },
     assignees: { type: "array", items: facet },
-  },
-} as const;
-
-const pipelinePull = {
-  type: "object",
-  additionalProperties: false,
-  required: ["item", "stage", "requestedFromYou", "reviews"],
-  properties: {
-    item: boardItem,
-    stage: { enum: ["draft", "changes", "failing", "approved", "review"] },
-    requestedFromYou: { type: "boolean" },
-    reviews: { type: "array", maxItems: 5, items: pullReview },
-  },
-} as const;
-
-const pullRepo = {
-  type: "object",
-  additionalProperties: false,
-  required: ["repo", "prs", "open", "mine", "truncated", "pulls"],
-  properties: {
-    repo: name,
-    prs: { enum: ["all", "mine"] },
-    open: count,
-    mine: count,
-    truncated: { type: "boolean" },
-    pulls: { type: "array", maxItems: BOARD.pullsFirst, items: pipelinePull },
-    error: text,
   },
 } as const;
 
@@ -496,7 +463,7 @@ export const boardMethods = {
           type: "object",
           additionalProperties: false,
           required: ["project", "mine"],
-          properties: { project: nullableText, mine: minePolicy, repos: repoSources },
+          properties: { project: nullableText, mine: minePolicy },
         },
         rev: count,
       },
@@ -537,47 +504,6 @@ export const boardMethods = {
       properties: { sessionID: name, ref, kind, title: text },
     },
     output: written,
-    errors,
-  },
-  // A list over refsMax, or a ref that isn't canonical, is refused `invalid_input` by the method (PLAN-v2 §1.2).
-  "board.items": {
-    input: {
-      type: "object",
-      additionalProperties: false,
-      required: ["refs"],
-      properties: { refs: { type: "array", maxItems: 1000, items: ref } },
-    },
-    output: {
-      type: "object",
-      additionalProperties: false,
-      required: ["gh", "login", "fetched", "stale", "items"],
-      properties: {
-        gh: ghState,
-        login: nullableText,
-        fetched: epoch,
-        stale: { type: "boolean" },
-        items: { type: "object", additionalProperties: { anyOf: [boardItem, { type: "null" }] } },
-        error: text,
-      },
-    },
-    errors,
-  },
-  "board.pulls": {
-    input: { type: "object", additionalProperties: false, properties: {} },
-    output: {
-      type: "object",
-      additionalProperties: false,
-      required: ["gh", "login", "fetched", "stale", "derived", "repos"],
-      properties: {
-        gh: ghState,
-        login: nullableText,
-        fetched: epoch,
-        stale: { type: "boolean" },
-        derived: { type: "boolean" },
-        repos: { type: "array", maxItems: BOARD.maxRepos, items: pullRepo },
-        error: text,
-      },
-    },
     errors,
   },
   // A list over avatarsMax is refused `invalid_input` by the method.

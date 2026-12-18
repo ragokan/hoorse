@@ -38,7 +38,7 @@ test("01 Mac 1440: Project Team", async () => {
 });
 
 test("02 Mac 1440: Project Mine", async () => {
-  using app = await frame("team", 1440, 900, { view: "project", mineOnly: true, startFolders: {} });
+  using app = await frame("team", 1440, 900, { mineOnly: true, startFolders: {} });
   await app.waitFor("id:project-column-code-review", { timeout: 20_000 });
   await app.waitFor("id:project-card-northwind/aurora#691");
   await app.waitFor("text:Billing webhooks: one handler for every payment event", { state: "gone" });

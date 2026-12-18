@@ -1,5 +1,5 @@
 // Sources › This device › "Notify me on this device" (PLAN-v2 §1.10): on by default, saved at once in the device's
-// Board prefs, and no row on iOS, which shows no notifications.
+// Board prefs. iOS shows no notifications, so it has no This device group.
 //   nsh test src/features/board/dev/notify.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 
@@ -22,7 +22,7 @@ async function start(platform: "macos" | "android" | "ios", storage: Record<stri
 test("the Notify row is on by default, and a toggle saves the device's prefs at once", async () => {
   using app = await start("macos");
   await app.waitFor("id:sources-notify-row");
-  expect(app.texts()).toContain("This device");
+  expect(app.texts()).toContain("THIS DEVICE");
   expect(app.texts()).toContain("Notify me on this device");
   expect(app.accessibility("id:sources-notify")?.checked).toBe("true");
   await app.press("id:sources-notify");
@@ -40,8 +40,10 @@ test("a saved Notify off loads off", async () => {
   await app.waitUntil(() => prefs(app)?.notify === true);
 });
 
-test("iOS shows no notifications, so it has no Notify row; This device keeps the sidebar row", async () => {
-  using app = await start("ios");
-  await app.waitFor("id:sources-sidebar-row");
+test("iOS shows no notifications, so the sheet has no This device group", async () => {
+  using app = await open(ENTRY, { platform: "ios", width: 390, height: 844, storage: { "@hoorse:dev/board-sources": "{}" } });
+  await app.waitFor("id:sources-sheet", { timeout: 20_000 });
+  await app.wait(300);
+  expect(app.count("id:sources-device-group")).toBe(0);
   expect(app.count("id:sources-notify-row")).toBe(0);
 });

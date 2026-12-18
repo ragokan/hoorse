@@ -1,7 +1,8 @@
 // A Project card: the mockup's kcard. Kind, number, a quiet pill past 14 days, comments, assignees'
-// initials, the title (book, 3 lines), up to 3 labels, the linked PR's checks and review (or the merged
-// line for a finished item) and the session chip from sessionsByRef. Press opens the item; its
-// context menu is the ItemActionsMenu slot.
+// initials, the title (book, 3 lines), up to 3 labels, a pull request's own checks and review (or the done
+// line for a finished item) and the session chip from sessionsByRef. An issue's pull requests (`closedBy`)
+// sit under it as rows of their own, each opening its pull request. Press opens the item; its context menu
+// is the ItemActionsMenu slot.
 import { View, type JSX } from "nsh";
 import { describeCompactTimeAgo, folderName, nowMinute, projectIdentityKey } from "../../../core";
 import {
@@ -16,16 +17,16 @@ import {
   cx,
   type StatusBadgeVariant,
 } from "../../../ui";
-import type { BoardProjectItem } from "@hoorse/protocol/board";
+import type { BoardPrRef, BoardProjectItem } from "@hoorse/protocol/board";
 import { checksLabel } from "@hoorse/protocol/work";
 import { lineHeightOf } from "../../../ui/appearance";
 import { WorkText } from "../../work/text";
 import { ItemActionsMenu } from "../actions/menu";
 import { boardLine } from "../line";
-import { DiffFigure } from "../mine/row";
+import { DiffFigure, kindGlyph } from "../figures";
 import { BoardAvatar, isViewer } from "../avatar";
 import { spansFolders, type BoardSession } from "../sessions";
-import { isQuiet, linkedCloser, mergedClosers } from "./model";
+import { isQuiet } from "./model";
 import { TABULAR } from "./tab";
 
 type BoardItemValue = Extract<BoardProjectItem["item"], { ref: string }>;
@@ -37,6 +38,12 @@ const AVATAR_SIZE = 18;
 function refNumber(ref: string): string {
   const at = ref.lastIndexOf("#");
   return at >= 0 ? ref.slice(at) : ref;
+}
+
+/** The pull requests that show under an issue's card: the ones that close it. */
+function cardPulls(entry: BoardProjectItem): BoardPrRef[] {
+  const value = entry.item;
+  return value.kind === "issue" ? (value.closedBy ?? []) : [];
 }
 
 function reviewPill(review: ReviewValue | undefined, viewerReview: BoardItemValue["viewerReview"]): { label: string; variant: StatusBadgeVariant } | null {
@@ -76,26 +83,15 @@ function Checks(props: { checks: ChecksValue | undefined }): JSX.Element {
 }
 
 function PrLine(props: {
-  number?: string;
   checks: ChecksValue | undefined;
   review: ReviewValue | undefined;
   viewerReview?: BoardItemValue["viewerReview"];
-  /** The PR's own size, on its own card. */
+  /** The PR's own size. */
   diff?: Pick<BoardItemValue, "added" | "removed"> | undefined;
 }): JSX.Element {
   const pill = () => reviewPill(props.review, props.viewerReview);
   return (
     <View class="flex-row flex-wrap items-center gap-2 border-t border-border-over-page pt-[7px]">
-      <If when={props.number}>
-        {(value) => (
-          <>
-            <Icon name="git-pull-request" size={13} color="foreground-muted" />
-            <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR} numberOfLines={1}>
-              {value()}
-            </WorkText>
-          </>
-        )}
-      </If>
       <Checks checks={props.checks} />
       <If when={props.diff}>{(diff) => <DiffFigure item={diff()} />}</If>
       <If when={pill()}>{(value) => <StatusBadge variant={value().variant} label={value().label} />}</If>
@@ -161,25 +157,17 @@ function CardFace(props: {
   };
   const comments = () => board()?.comments ?? 0;
   const labels = () => board()?.labels.slice(0, 3) ?? [];
-  const closedBy = () => {
-    const value = board();
-    return value ? linkedCloser(value) : undefined;
-  };
   const showOwnPrLine = () => {
     const value = board();
     if (!value || value.kind !== "pr" || done()) return false;
     return Boolean(value.checks || value.review || value.added !== undefined);
   };
-  const showLinkedPrLine = () => {
-    const value = board();
-    return Boolean(value && value.kind === "issue" && !done() && closedBy());
-  };
+  // A done issue's merged pull requests are its rows below: the line says Done.
   const mergedLabel = () => {
     const value = board();
     if (!value) return "";
     if (value.kind === "pr") return value.state === "merged" ? "Merged" : "Closed";
-    const merged = mergedClosers(value);
-    return merged.length ? `${merged.map((pr) => refNumber(pr.ref)).join(" ")} merged` : "Done";
+    return "Done";
   };
   const mergedAge = () => {
     const value = board();
@@ -195,7 +183,7 @@ function CardFace(props: {
     if (kind() === "pr") return state() === "merged" ? "git-branch" : "git-pull-request";
     return state() === "closed" ? "circle-check" : "circle-dot";
   };
-  // Open is green and merged purple, as My work's rows draw them; closed and draft stay muted.
+  // Open is green and merged purple; closed and draft stay muted.
   const kindColor = () => (state() === "merged" ? "status-merged" : state() === "open" ? "status-dot-success" : "foreground-muted");
   return (
     <>
@@ -248,9 +236,6 @@ function CardFace(props: {
       <If when={showOwnPrLine()}>
         <PrLine checks={board()?.checks} review={board()?.review} viewerReview={board()?.viewerReview} diff={board() ?? undefined} />
       </If>
-      <If when={showLinkedPrLine()}>
-        <PrLine number={refNumber(closedBy()?.ref ?? "")} checks={closedBy()?.checks} review={closedBy()?.review} />
-      </If>
       <If when={done()}>
         <View class="flex-row items-center gap-[7px]">
           <Icon name="git-branch" size={13} color="status-merged" />
@@ -294,7 +279,7 @@ function CardPress(props: {
       disabled={!props.onOpenItem}
       focusRing="inside"
       class={cx(
-        "flex-col gap-[7px] rounded-(--radius-container) border border-border-over-page bg-surface1",
+        "flex-col gap-[7px]",
         props.compact ? "px-3.5 py-3" : "px-3 py-2.5",
         props.onOpenItem && "hover:bg-surface2 active:bg-surface2",
       )}
@@ -308,6 +293,46 @@ function CardPress(props: {
   );
 }
 
+/**
+ * One of an issue's pull requests, under its card: the glyph in the pull request's state, "#702 title" on one line, and
+ * while it is open its checks and review on a second. It opens the pull request.
+ */
+function PullRow(props: { pull: BoardPrRef; compact: boolean; onOpenItem: (ref: string) => void }): JSX.Element {
+  const glyph = () => kindGlyph({ kind: "pr", state: props.pull.state });
+  const number = () => refNumber(props.pull.ref);
+  const open = () => props.pull.state === "open" || props.pull.state === "draft";
+  const pill = () => (open() ? reviewPill(props.pull.review, undefined) : null);
+  const line = () => open() && Boolean(checksLabel(props.pull.checks) || pill());
+  return (
+    <Pressable
+      role="button"
+      accessibilityLabel={`${number()} ${props.pull.title ?? ""}`.trim()}
+      testID={`project-card-pull-${props.pull.ref}`}
+      focusRing="inside"
+      class={cx(
+        "justify-center gap-1 border-t border-border-over-page hover:bg-surface2 active:bg-surface2",
+        props.compact ? "min-h-[44px] px-3.5 py-2" : "px-3 py-[7px]",
+      )}
+      onPress={() => props.onOpenItem(props.pull.ref)}
+    >
+      <View class="flex-row items-center gap-[6px]">
+        <Icon name={glyph().name} size={13} color={glyph().color} />
+        <WorkText size={boardLine("secondary")} color={open() ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 flex-1">
+          <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR}>
+            {props.pull.title ? `${number()} ` : number()}
+          </WorkText>
+          {props.pull.title ?? ""}
+        </WorkText>
+      </View>
+      <If when={line()}>
+        <View class="flex-row flex-wrap items-center gap-2 pl-[19px]">
+          <Checks checks={props.pull.checks} />
+          <If when={pill()}>{(value) => <StatusBadge variant={value().variant} label={value().label} />}</If>
+        </View>
+      </If>
+    </Pressable>
+  );
+}
 export function ProjectCard(props: {
   hostId: string;
   entry: BoardProjectItem;
@@ -321,30 +346,35 @@ export function ProjectCard(props: {
     return value.kind === "draft" ? null : value;
   };
   return (
-    <If
-      when={board()}
-      else={
-        <CardPress
-          hostId={props.hostId}
-          entry={props.entry}
-          sessions={props.sessions}
-          compact={props.compact}
-          login={props.login}
-        />
-      }
-    >
-      {(item) => (
-        <ItemActionsMenu hostId={props.hostId} item={item()} mode="context">
+    <View class="overflow-hidden rounded-(--radius-container) border border-border-over-page bg-surface1">
+      <If
+        when={board()}
+        else={
           <CardPress
             hostId={props.hostId}
             entry={props.entry}
             sessions={props.sessions}
             compact={props.compact}
             login={props.login}
-            onOpenItem={props.onOpenItem}
           />
-        </ItemActionsMenu>
-      )}
-    </If>
+        }
+      >
+        {(item) => (
+          <ItemActionsMenu hostId={props.hostId} item={item()} mode="context">
+            <CardPress
+              hostId={props.hostId}
+              entry={props.entry}
+              sessions={props.sessions}
+              compact={props.compact}
+              login={props.login}
+              onOpenItem={props.onOpenItem}
+            />
+          </ItemActionsMenu>
+        )}
+      </If>
+      <Each of={cardPulls(props.entry)} key={(pull) => pull.ref}>
+        {(pull) => <PullRow pull={pull()} compact={props.compact} onOpenItem={props.onOpenItem} />}
+      </Each>
+    </View>
   );
 }

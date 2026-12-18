@@ -21,7 +21,7 @@ import {
   sizingRadius,
   touchFloorSlop,
 } from "../../../ui";
-import { BoardNavCount, boardNavLabel, useBoardNavCount } from "../../board/nav-count";
+import { boardNavLabel, useBoardNavCount } from "../../board/nav-count";
 import { newSessionFromRoute } from "../actions";
 import { resolveVisibleSidebarNavItems, setSidebarNavItemVisible, SIDEBAR_NAV_LABELS, type SidebarNavId } from "../nav-visibility";
 import { useSidebar } from "../state";
@@ -166,6 +166,10 @@ function NavRow(props: { id: SidebarNavId; first: boolean; last: boolean; onPres
   const active = () => navActive(props.id);
   const strong = () => hovered() || active();
   const label = () => NAV_LABELS[props.id];
+  // Board's Needs you count, read while the row is mounted (a hidden row reads nothing). The row draws no number, as
+  // the strip draws no badge: the count is in its label and tooltip.
+  const boardCount = props.id === "board" ? useBoardNavCount() : () => null;
+  const spoken = () => boardNavLabel(label(), boardCount());
   // The compact drawer's 40 pt row reaches the 44 pt touch floor with 2 pt above and below (the strip's rule).
   const slop = touchFloorSlop(40);
   return (
@@ -177,10 +181,11 @@ function NavRow(props: { id: SidebarNavId; first: boolean; last: boolean; onPres
       <View
         role="button"
         focusable
-        accessibilityLabel={label()}
+        accessibilityLabel={spoken()}
         accessibilityState={{ selected: active() }}
         testID={NAV_ROWS[props.id].testID}
         class={cx(NAV_ROW_CLASS, (hovered() || active()) && "bg-surface-sidebar-hover")}
+        tooltip={boardCount() ? <TooltipContent label={spoken()} placement="bottom" offset={4} delay={TOOLTIP_DELAY.row} /> : undefined}
         hitSlop={navRowHitSlop(props.first, props.last, slop)}
         onMouseEnter={() => hovered.set(true)}
         onMouseLeave={() => hovered.set(false)}
@@ -204,10 +209,6 @@ function NavRow(props: { id: SidebarNavId; first: boolean; last: boolean; onPres
               <Kbd keys={keys()} />
             </View>
           )}
-        </If>
-        {/* Board's needs-you count: mounted with the row, so a hidden row reads nothing. */}
-        <If when={props.id === "board"}>
-          <BoardNavCount />
         </If>
       </View>
       </ContextMenu>

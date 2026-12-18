@@ -3,6 +3,7 @@ import { clearWorkCache } from "../work/cache";
 import { resetProjectScope } from "../work/graphql";
 import {
   boardDeps,
+  closingRef,
   memoryStorage,
   draftNode,
   fakeGhHarness,
@@ -639,6 +640,112 @@ test("the owners are part of the project's key: a file change reads it again und
   expect(projectKey(OWNED, ["northwind"])).not.toBe(projectKey(OWNED, ["harbor"]));
 });
 
+// ---- pull requests inside their issues' cards ----
+
+const NESTED = "northwind/projects/2";
+
+/** Issue #10 in progress, closed by #11 (a card in Code Review) and #16 (on no board); #12 and #13 stand alone; #14 is done by #15. */
+function nestedProject() {
+  const web = "northwind/web";
+  const entries = [
+    projectEntry({
+      id: "i10",
+      option: "opt_progress",
+      content: issueNode({
+        number: 10,
+        repo: web,
+        title: "Totals round twice",
+        assignees: ["sam"],
+        labels: ["bug"],
+        closedBy: [
+          closingRef({ number: 11, repo: web, title: "Round once", additions: 40, deletions: 7 }),
+          closingRef({ number: 16, repo: web, title: "Round in the API", author: "sam" }),
+        ],
+      }),
+    }),
+    projectEntry({
+      id: "p11",
+      option: "opt_review",
+      content: prNode({
+        number: 11,
+        repo: web,
+        title: "Round once",
+        labels: ["frontend"],
+        closes: [`${web}#10`],
+      }),
+    }),
+    projectEntry({
+      id: "p12",
+      option: "opt_review",
+      content: prNode({ number: 12, repo: web, title: "Refund flow" }),
+    }),
+    projectEntry({
+      id: "p13",
+      option: "opt_progress",
+      content: prNode({ number: 13, repo: web, title: "Fix a page", closes: [`${web}#99`] }),
+    }),
+    projectEntry({
+      id: "i14",
+      option: "opt_done",
+      content: issueNode({
+        number: 14,
+        repo: web,
+        state: "CLOSED",
+        assignees: ["octo"],
+        closedBy: [closingRef({ number: 15, repo: web, state: "MERGED" })],
+      }),
+    }),
+    projectEntry({
+      id: "p15",
+      option: "opt_done",
+      content: prNode({ number: 15, repo: web, state: "MERGED", closes: [`${web}#14`] }),
+    }),
+  ];
+  return { login: "octo", projects: { [NESTED]: { ...projectOf(0), items: entries } } };
+}
+
+test("a pull request that closes an issue on the board is in that issue's card, not its own; counts, mine and facets count cards", async () => {
+  await harness.install(nestedProject());
+  const answer = await readProject(boardDeps(), { project: NESTED });
+  // #11 and #15 close issues on the board; #13 closes one that isn't, so it stays a card.
+  expect(answer.items.map((entry) => entry.id).toSorted()).toEqual(["i10", "i14", "p12", "p13"]);
+  expect(answer.columns.map((column) => [column.name, column.count, column.mine])).toEqual([
+    ["Triage", 0, 0],
+    ["In Progress", 2, 1],
+    ["Code Review", 1, 1],
+    ["Done", 1, 1],
+  ]);
+  expect(answer.facets!.labels.map((label) => label.value)).toEqual(["bug"]);
+  // The issue carries its pull requests, each with what its row shows.
+  const issue = answer.items.find((entry) => entry.id === "i10")!.item as BoardItem;
+  expect(issue.closedBy).toEqual([
+    {
+      ref: "northwind/web#11",
+      state: "open",
+      author: "octo",
+      title: "Round once",
+      added: 40,
+      removed: 7,
+    },
+    {
+      ref: "northwind/web#16",
+      state: "open",
+      author: "sam",
+      title: "Round in the API",
+      added: 10,
+      removed: 2,
+    },
+  ]);
+  // A filter works on the issue: its pull request's words and labels don't bring it back, the issue's do.
+  const byPull = await readProject(boardDeps(), {
+    project: NESTED,
+    filter: { text: "round once" },
+  });
+  expect(byPull.items.map((entry) => entry.id)).toEqual([]);
+  const byIssue = await readProject(boardDeps(), { project: NESTED, filter: { labels: ["bug"] } });
+  expect(byIssue.items.map((entry) => entry.id)).toEqual(["i10"]);
+  expect(byIssue.matched).toBe(1);
+});
 // ---- search and the Label/Assignee filters (PLAN-v2 §1.5) ----
 
 const FILTERED = "northwind/projects/1";

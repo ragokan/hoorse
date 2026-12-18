@@ -110,7 +110,7 @@ test("a merged pull request is closed at mergedAt; a closed issue at closedAt; d
   expect(parseItem(issueNode(), "me")!.closed).toBeUndefined();
 });
 
-test("an issue carries the pull requests that close it, with checks by count", () => {
+test("an issue carries the pull requests that close it, with their titles, sizes and checks by count", () => {
   const issue = parseItem(
     issueNode({
       number: 691,
@@ -138,8 +138,18 @@ test("an issue carries the pull requests that close it, with checks by count", (
       review: "required",
       author: "octo",
       checks: { passed: 14, total: 15, state: "fail", failing: 1 },
+      title: "Pull request 702",
+      added: 10,
+      removed: 2,
     },
-    { ref: "other/repo#5", state: "merged", author: "sam" },
+    {
+      ref: "other/repo#5",
+      state: "merged",
+      author: "sam",
+      title: "Pull request 5",
+      added: 10,
+      removed: 2,
+    },
   ]);
   expect(issue.review).toBeUndefined();
 });

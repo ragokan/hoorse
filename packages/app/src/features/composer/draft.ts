@@ -699,6 +699,8 @@ export function newSessionDraft(hostId: string, prompt: Admit, draftId?: string)
   const model = sessionDraft(hostId, sourceID, prompt);
   return {
     model,
+    /** The id the draft is sent under until it has a session: what its `#` picks are kept under. */
+    sourceID,
     /** Creation hands the same pending prompt to the created session. */
     adopt(target: { hostId: string; sessionId: string }) {
       const key = draftKey(hostId, sourceID);

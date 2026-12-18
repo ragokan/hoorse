@@ -7,6 +7,7 @@ import { OwnServiceError } from "../runtime/own-service";
 import { workStateDeps, type WorkStateOptions } from "./register";
 import { createWorkSearch } from "./search";
 import { workSearchMethods } from "./search-rpc";
+import type { WorkSearchRequest } from "./search-shared";
 import { WorkStateError } from "./state";
 
 /** What a policy refusal says for an error a call ended with; undefined for any other (it is rethrown). */
@@ -32,7 +33,7 @@ export function createWorkSearchRpc(
   }> = {
     "work.search": async (input, context) => {
       try {
-        return await search(input as { sessionID: string; query: string }, context.signal);
+        return await search(input as WorkSearchRequest, context.signal);
       } catch (error) {
         const refused = refusal(error, context.signal);
         if (refused) return context.error("work.policy", refused.message, { code: refused.code });

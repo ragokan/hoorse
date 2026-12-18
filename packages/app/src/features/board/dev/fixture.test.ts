@@ -18,17 +18,19 @@ async function ready(options: Parameters<typeof installBoardFixture>[1] = {}) {
 }
 
 describe("the fake Board source", () => {
-  test("answers My work, the project, an item and the folders", async () => {
+  test("answers board.mine, the project (its pull requests inside their issues' cards), an item and the folders", async () => {
     const { core, api } = await ready();
     const mine = await api.mine({ since: NOW - 19 * 3_600_000 });
     expect(mine.login).toBe(BOARD_FIXTURE.login);
     expect(mine.entries.filter((entry) => entry.group === "needs").map((entry) => entry.item.number)).toEqual([702, 1129, 387]);
     expect(mine.repos).toBe(2);
     const project = await api.project({ project: BOARD_FIXTURE.project });
-    expect(project.columns.map((column) => [column.name, column.count])).toEqual([["Triage", 4], ["Todo", 0], ["In Progress", 3], ["Code Review", 4], ["Done", 227]]);
-    expect(project.total).toBe(238);
+    // #692, #693 and #680 close issues on the project: they are in those cards, not cards of their own.
+    expect(project.columns.map((column) => [column.name, column.count])).toEqual([["Triage", 3], ["Todo", 0], ["In Progress", 3], ["Code Review", 4], ["Done", 226]]);
+    expect(project.items.some((entry) => entry.item.kind === "pr" && [692, 693, 680].includes(entry.item.number))).toBe(false);
+    expect(project.total).toBe(239);
     expect(project.items.filter((entry) => entry.option === "opt_done")).toHaveLength(5);
-    expect((await api.project({ project: BOARD_FIXTURE.project, expand: "opt_done" })).items.filter((entry) => entry.option === "opt_done")).toHaveLength(227);
+    expect((await api.project({ project: BOARD_FIXTURE.project, expand: "opt_done" })).items.filter((entry) => entry.option === "opt_done")).toHaveLength(226);
     const item = await api.item({ ref: `${BOARD_FIXTURE.aurora}#691` });
     expect(item.item?.pull?.item.number).toBe(702);
     expect(item.item?.pull?.checkRuns.filter((run) => run.state === "fail")).toHaveLength(1);

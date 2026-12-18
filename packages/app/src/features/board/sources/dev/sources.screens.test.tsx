@@ -82,7 +82,7 @@ test("06 phone sheet with two owners set on the host", async () => {
   await shot(app, "06-phone-sheet-owners");
 });
 
-/** Two hosts, the second keeping the Board fresh: the sheet once the probe has answered. */
+/** Two hosts, the second keeping the Board fresh: the sheet once the probe has answered, reading on the second. */
 async function hostsFrame(width: number, height: number): Promise<App> {
   const app = await open("./Entry.tsx", {
     platform: "macos",
@@ -90,9 +90,10 @@ async function hostsFrame(width: number, height: number): Promise<App> {
     height,
     storage: { [CONFIG_KEY]: JSON.stringify({ twoHosts: true, refreshing: true }) },
   });
-  await app.waitFor("id:sources-host-buildbox", { timeout: 20_000 });
+  await app.waitFor("id:sources-reader-line", { timeout: 20_000 });
   await app.waitFor("id:sources-project-row", { timeout: 20_000 });
-  await app.wait(800);
+  await app.waitUntil(() => app.texts().includes("Read on Build box · keeps the Board fresh every 5 minutes"));
+  await app.wait(600);
   return app;
 }
 

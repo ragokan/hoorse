@@ -1,18 +1,15 @@
-// The Board sources sheet (mockup 08, the short form): the host's one GitHub project, Your items across GitHub,
-// and which connected host reads gh on this device. Sources live on the host (board.sources.set with rev);
-// the reader host saves to the device prefs at once and re-reads that host's sources.
+// The Board sources sheet (mockup 08, the short form): the host's one GitHub project and Your items across GitHub, and
+// the one host that reads them (`boardReaderHost`, a line, not a choice). Sources live on the host (board.sources.set
+// with rev); the sheet reads and saves them on the reader host.
 import { cleanup, computed, effect, signal, View, type JSX } from "nsh";
 import type { BoardMineResponse } from "@hoorse/protocol/board";
-import { useCore, type Core, type HostStore } from "../../../core";
+import { useCore, type HostStore } from "../../../core";
 import {
   Alert,
   BookTextProvider,
   Button,
   FormDialog,
   FormField,
-  RadioGroup,
-  RadioIndicator,
-  RadioOption,
   SectionHeader,
   SettingsCard,
   SettingsRow,
@@ -24,11 +21,8 @@ import {
 import { isCompact } from "../../../app/platform/form-factor";
 import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
 import { OwnersLine } from "../owners-line";
-import { boardPrefs, updateBoardPrefs } from "../prefs";
-import { hostRefreshes, probeRefreshingHosts } from "../store";
+import { boardReaderHost, hostRefreshes } from "../store";
 import { DeviceGroup } from "./device-group";
-import { chooseReaderHostId, type ReaderHost } from "./host";
-import { RepositoriesGroup } from "./repos-group";
 import {
   localMidnight,
   mineCounts,
@@ -55,22 +49,8 @@ export function SourcesSheet(props: { open: boolean; onClose: () => void }): JSX
   );
 }
 
-function hostCandidates(core: Core): ReaderHost[] {
-  return core.hosts().map((host) => ({
-    id: host.id,
-    local: host.isLocal(),
-    connected: host.connected(),
-    refreshing: hostRefreshes(host.id),
-  }));
-}
-
-function connectedHosts(core: Core): HostStore[] {
-  return core.hosts().filter((host) => host.connected());
-}
-
 function SourcesDialog(props: { onClose: () => void }) {
   const core = useCore();
-  probeRefreshingHosts(core);
   const model = new SourcesModel();
   const reads = signal<Record<string, BoardMineResponse>>({});
   const owners = signal<readonly string[] | undefined>(undefined);
@@ -79,24 +59,19 @@ function SourcesDialog(props: { onClose: () => void }) {
   const retryTick = signal(0);
   let generation = 0;
 
-  const hosts = () => connectedHosts(core);
-  const readerId = computed(() => chooseReaderHostId(hostCandidates(core), boardPrefs().readerHostId));
-  const readerHost = computed(() => hosts().find((host) => host.id === readerId()) ?? null);
-  const selectedHostName = () => readerHost()?.name() ?? null;
+  const readerHost = computed(() => boardReaderHost(core));
+  /** "Read on <host> · keeps the Board fresh every 5 minutes": the one host that reads, and why it was chosen. */
+  const readerLine = () => {
+    const host = readerHost();
+    if (!host) return null;
+    return hostRefreshes(host.id) ? `Read on ${host.name()} · keeps the Board fresh every 5 minutes` : `Read on ${host.name()}`;
+  };
   const compact = () => isCompact();
   const buttonSize = (): "md" | "sm" => (compact() ? "md" : "sm");
   const fieldSize = (): "md" | "sm" => (compact() ? "md" : "sm");
   const counts = () => {
-    const id = readerId();
+    const id = readerHost()?.id;
     return id ? mineCounts(reads()[id]) : null;
-  };
-  const hostLoginHint = (host: HostStore): string => {
-    const read = reads()[host.id];
-    if (!read) return "checking sign-in…";
-    if (read.login) return `signed in as ${read.login}`;
-    if (read.gh === "missing") return "gh isn't installed";
-    if (read.gh === "signed-out") return "gh isn't signed in";
-    return "signed in as —";
   };
 
   const loadProject = async (host: HostStore, ref: string, gen: number) => {
@@ -119,7 +94,7 @@ function SourcesDialog(props: { onClose: () => void }) {
     }
   };
 
-  // Reads the chosen host's sources on opening and whenever the reader host changes (or Retry is pressed).
+  // Reads the reader host's sources on opening and whenever the reader host changes (or Retry is pressed).
   effect(() => {
     void retryTick();
     const host = readerHost();
@@ -136,7 +111,6 @@ function SourcesDialog(props: { onClose: () => void }) {
       model.failLoad({ kind: "error", message: "No host is connected" });
       return;
     }
-    const list = hosts();
     void (async () => {
       try {
         const response = await boardApi(host).sources();
@@ -150,15 +124,13 @@ function SourcesDialog(props: { onClose: () => void }) {
         model.failLoad(boardFailure(error));
       }
       const since = localMidnight();
-      for (const candidate of list) {
-        void boardApi(candidate).mine({ since }).then(
-          (answer) => {
-            if (gen !== generation) return;
-            reads.set({ ...reads(), [candidate.id]: answer });
-          },
-          () => {},
-        );
-      }
+      void boardApi(host).mine({ since }).then(
+        (answer) => {
+          if (gen !== generation) return;
+          reads.set({ [host.id]: answer });
+        },
+        () => {},
+      );
     })();
   });
 
@@ -188,12 +160,6 @@ function SourcesDialog(props: { onClose: () => void }) {
       boardFailure,
     );
     if (outcome === "saved") props.onClose();
-  };
-
-  const pickHost = (id: string) => {
-    if (model.saving() || model.validating()) return;
-    if (id === readerId()) return;
-    updateBoardPrefs({ readerHostId: id });
   };
 
   return (
@@ -327,53 +293,16 @@ function SourcesDialog(props: { onClose: () => void }) {
                   </Each>
                 </SettingsCard>
               </View>
-              <RepositoriesGroup model={model} hostId={readerId() ?? null} />
             </>
           </If>
-          <If when={hosts().length > 0}>
-            <View class="gap-2" testID="sources-hosts">
-              <SectionHeader
-                title="Read with"
-                trailing={
-                  <UiText size="sm" color="foreground-muted">
-                    This device
-                  </UiText>
-                }
-              />
-              <SettingsCard>
-                <RadioGroup axis="vertical" class="gap-0" accessibilityLabel="Which host reads">
-                  <Each of={hosts()} key={(host) => host.id}>
-                    {(host) => (
-                      <RadioOption
-                        checked={host().id === readerId()}
-                        onSelect={() => pickHost(host().id)}
-                        disabled={model.saving() || model.validating()}
-                        accessibilityLabel={`Read with gh on ${host().name()}`}
-                        testID={`sources-host-${host().id}`}
-                        class="w-full flex-row items-center gap-3 border-t border-border px-4 py-4 first:border-t-0 hover:bg-surface2 active:opacity-90"
-                      >
-                        <RadioIndicator checked={host().id === readerId()} />
-                        <View class="min-w-0 flex-1 gap-1">
-                          <UiText size="base">Read with gh on {host().name()}</UiText>
-                          <UiText size="sm" color="foreground-muted">
-                            {hostLoginHint(host())}
-                          </UiText>
-                          <If when={hostRefreshes(host().id)}>
-                            <UiText size="sm" color="foreground-muted" testID={`sources-host-fresh-${host().id}`}>
-                              Keeps the Board fresh every 5 minutes
-                            </UiText>
-                          </If>
-                        </View>
-                      </RadioOption>
-                    )}
-                  </Each>
-                </RadioGroup>
-              </SettingsCard>
-              <If when={selectedHostName()}>
-                <UiText size="sm" color="foreground-muted" class="ml-1.5" testID="sources-host-hint">
-                  Change the account with gh auth switch on {selectedHostName()}
-                </UiText>
-              </If>
+          <If when={readerLine()}>
+            <View class="gap-1" testID="sources-reader">
+              <UiText size="sm" color="foreground-muted" class="ml-1.5" testID="sources-reader-line">
+                {readerLine()}
+              </UiText>
+              <UiText size="sm" color="foreground-muted" class="ml-1.5" testID="sources-host-hint">
+                Change the account with gh auth switch on {readerHost()?.name()}
+              </UiText>
             </View>
           </If>
           <DeviceGroup />

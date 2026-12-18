@@ -20,6 +20,7 @@ import {
   useAgentControlPalette,
   useComposerDock,
 } from "../composer";
+import { moveHashPicks } from "../composer/hash-links";
 import { submitRoutedPrompt } from "../composer/submit";
 import type { DraftSelection, Submission } from "../composer/draft";
 import { ComposerMcpControl, composerMcpFolder, mcpState, retainComposerMcp } from "../composer/tracks/mcp";
@@ -227,6 +228,8 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
       form.title.set("");
       form.worktreeName.set("");
       const timeline = submission ? current.openSession(session.id) : undefined;
+      // The `#` picks made before the session existed link on its send.
+      if (submission) moveHashPicks(submission.sessionID, session.id);
       const sent = submission && submitRoutedPrompt(current, target, { ...submission, sessionID: session.id, delivery: undefined });
       // Open as soon as the first prompt is on its way; the same draft owns any retry.
       drafts.adopt({ hostId, sessionId: session.id });
@@ -266,6 +269,8 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
     host,
     directory,
     launcher: true,
+    // `#` reads the picked project's folder; its picks are kept under the draft's id until the session exists.
+    sessionId: drafts.sourceID,
     text: () => draft.text(),
     caret: () => caret(),
     focused: () => focused() && !fullscreen(),

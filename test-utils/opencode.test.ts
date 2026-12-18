@@ -75,7 +75,7 @@ test("group cleanup preserves EPERM for a live group", async () => {
 });
 
 test("the fixture client sends no POST over a connection the server may be closing", async () => {
-  // OpenCode closes a connection 6 s after its last response; under load that close can cross the
+  // OpenCode closes a connection 60 s after its last response; under load that close can cross the
   // next request on the pooled connection. This server makes the cross certain: it answers the
   // first request on a connection and closes the connection when another arrives.
   let connections = 0;

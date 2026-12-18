@@ -1,7 +1,7 @@
 // Typed helpers over `transport.call`: native OpenCode routes and opencode-improved plugin RPCs.
 // The routes, bodies and policies follow docs/client-api.md §4-5.
 import type { LocationGetOutput, VcsDiffOutput, VcsGetOutput, VcsStatusOutput, WorktreeCreateInput, WorktreeInfo, WorktreeList, WorktreeRemoveInput } from "@opencode/client";
-import type { WorkResolveResponse, WorkSearchResponse, WorkStateResponse } from "@hoorse/protocol/work";
+import type { WorkResolveResponse, WorkSearchResponse, WorkSearchScope, WorkStateResponse } from "@hoorse/protocol/work";
 import type { HostTransport, HttpMethod, OpenCodeCallResult } from "./transport";
 import { APP_NAME } from "./native/app-channel";
 import { messageIndexOutput, type MessageIndexInput, type MessageIndexOutput } from "./model/message-index";
@@ -367,9 +367,9 @@ export class OpenCodeApi {
   workState(sessionID: string): Promise<WorkStateResponse> {
     return this.rpc<WorkStateResponse>("work.state", { sessionID });
   }
-  /** The composer's `#` list (`work.search`): the session folder's GitHub repositories' open issues and pull requests that match `query`. */
-  workSearch(sessionID: string, query: string, signal?: AbortSignal): Promise<WorkSearchResponse> {
-    return this.rpc<WorkSearchResponse>("work.search", { sessionID, query }, undefined, signal);
+  /** The composer's `#` list (`work.search`): the GitHub repositories' open issues and pull requests of the session's folder (or a folder of the host) that match `query`. */
+  workSearch(scope: WorkSearchScope, query: string, signal?: AbortSignal): Promise<WorkSearchResponse> {
+    return this.rpc<WorkSearchResponse>("work.search", { ...scope, query }, undefined, signal);
   }
   /** The repositories that have each of `numbers` (`work.resolve`), for a send's `#N`. */
   workResolve(sessionID: string, numbers: number[], signal?: AbortSignal): Promise<WorkResolveResponse> {

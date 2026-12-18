@@ -195,6 +195,7 @@ function searcher(options: {
 }) {
   process.env.PATH = options.gh.env.PATH;
   let discovered = 0;
+  const folders: string[] = [];
   const api = createWorkSearch({
     ownService: async () => ({
       session: {
@@ -205,8 +206,9 @@ function searcher(options: {
       },
     }),
     ghStatus: async () => options.ghStatus ?? "ok",
-    repos: async () => {
+    repos: async (folder) => {
       discovered++;
+      folders.push(folder);
       return options.repos;
     },
     searchBudgetMs: options.searchBudgetMs,
@@ -215,6 +217,7 @@ function searcher(options: {
   return {
     ...api,
     discovered: () => discovered,
+    folders: () => folders,
     find: (query: string) => api.search({ sessionID: "ses_a", query }),
   };
 }
@@ -374,6 +377,25 @@ test("a folder with no GitHub repository answers ok with none, and an unknown se
   await expect(api.search({ sessionID: "ses_missing", query: "" })).rejects.toBeInstanceOf(
     WorkStateError,
   );
+});
+
+test("a folder of the host is searched with no session, as the session's folder is; a relative folder reads nothing", async () => {
+  const gh = installSearchGh(join(root, "bin"), [WIDGET]);
+  const api = searcher({ gh, repos: ["acme/widget"] });
+  const bySession = await api.find("");
+  expect(bySession.items.length).toBeGreaterThan(0);
+  expect(await api.search({ folder: root, query: "" })).toEqual(bySession);
+  expect(api.folders()).toEqual([root, root]);
+  expect(await api.search({ folder: "relative/dir", query: "" })).toEqual({
+    gh: "ok",
+    repos: 0,
+    searched: 0,
+    failed: 0,
+    items: [],
+  });
+  expect(api.folders()).toEqual([root, root]);
+  // Neither a session nor a folder: nothing to read.
+  await expect(api.search({ query: "" } as never)).rejects.toBeInstanceOf(WorkStateError);
 });
 
 test("at most 24 repositories are read, and the answer says how many there were", async () => {

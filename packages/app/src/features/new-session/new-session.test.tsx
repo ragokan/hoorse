@@ -300,6 +300,26 @@ test("Create with a first prompt creates the session in the project, sends it an
   await app.waitFor("text:› Sketch the retry budget");
 });
 
+test("# lists the picked project's issues and pull requests, and the first prompt carries the address of the pick", async () => {
+  const pull = { repo: "acme/aurora", number: 671, kind: "pr", state: "open", title: "Fix the login redirect", url: "https://github.com/acme/aurora/pull/671" };
+  using app = await openWith({ "@hoorse:dev/composer-hash": JSON.stringify({ items: [pull] }) });
+  await app.waitFor("id:workspace-create-submit");
+  await app.type("id:message-input", "Fix #");
+  const row = "id:composer-autocomplete-option-acme/aurora#671";
+  await app.waitFor(row);
+  // The project's folder on the host is read: the draft has no session yet.
+  const search = await waitForCall(app, "POST", "/api/rpc/opencode-improved/work.search");
+  expect(search.body).toEqual({ input: { folder: `${HOME}/code/aurora`, query: "" } });
+  await app.press(row);
+  await app.waitUntil(() => app.value("id:message-input") === "Fix #671 ");
+  await app.type("id:message-input", "please");
+  await app.keyboard.press("enter");
+  const prompt = await waitForCall(app, "POST", PROMPT);
+  expect(prompt.body?.text).toBe("Fix #671 (https://github.com/acme/aurora/pull/671) please");
+  // A pick carries its address: nothing is looked up.
+  expect(find(app, "POST", "/api/rpc/opencode-improved/work.resolve").length).toBe(0);
+});
+
 test("Create with an empty prompt creates the session and sends nothing", async () => {
   using app = await openNew();
   await app.type("id:new-session-title-input", "   ");

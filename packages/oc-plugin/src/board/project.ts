@@ -294,6 +294,20 @@ function isMine(item: BoardItem | BoardDraft, login: string | null): boolean {
 
 const newest = (a: BoardProjectItem, b: BoardProjectItem) => b.item.updated - a.item.updated;
 
+/**
+ * A reading's cards: every item but the pull requests that show inside an issue's card, which are those an issue on
+ * the board names among its closers (`closedBy`, its first three). So counts, Mine, facets and filters see the issue
+ * alone, and its pull requests follow it. A pull request that closes an issue which doesn't name it back (a fourth
+ * closer) stays a card, so none goes missing.
+ */
+function cardsOf(items: readonly BoardProjectItem[]): BoardProjectItem[] {
+  const inside = new Set<string>();
+  for (const { item } of items)
+    if (item.kind === "issue")
+      for (const pull of item.closedBy ?? []) inside.add(pull.ref.toLowerCase());
+  return items.filter(({ item }) => item.kind !== "pr" || !inside.has(item.ref.toLowerCase()));
+}
+
 /** Whether `filter` asks for anything: an empty one is no filter. */
 function isFilter(filter: BoardFilter | undefined): filter is BoardFilter {
   return Boolean(
@@ -302,11 +316,12 @@ function isFilter(filter: BoardFilter | undefined): filter is BoardFilter {
 }
 
 /**
- * The columns, and each column's newest items (all of `expand`'s), from a whole reading. With a filter the
+ * The columns, and each column's newest items (all of `expand`'s), from a whole reading's cards. With a filter the
  * columns are the same and their counts, mine and items are the matches': what's listed doesn't move while typing.
  */
 function slice(
   reading: Extract<ProjectReading, { kind: "ok" }>,
+  cards: readonly BoardProjectItem[],
   expand: string | undefined,
   filter?: BoardFilter,
 ): Pick<BoardProjectResponse, "columns" | "items"> & { matched?: number } {
@@ -314,7 +329,7 @@ function slice(
   const groups = new Map<string | null, BoardProjectItem[]>();
   const present = new Set<string | null>();
   let matched = 0;
-  for (const entry of reading.items) {
+  for (const entry of cards) {
     // An option the field no longer has reads as no Status.
     const column = entry.option !== null && known.has(entry.option) ? entry.option : null;
     present.add(column);
@@ -415,6 +430,7 @@ export async function readProject(
   if (value.kind === "scope") return { gh, ...base, login, fetched, scope: "missing", ...empty() };
   if (value.kind === "missing")
     return { gh, ...base, login, fetched, ...empty(), error: "Not found or no access" };
+  const shown = cardsOf(value.items);
   return {
     gh,
     login,
@@ -422,8 +438,8 @@ export async function readProject(
     stale: read.stale,
     scope: "ok",
     project: value.info,
-    ...slice(value, request.expand, isFilter(request.filter) ? request.filter : undefined),
-    facets: boardFacets(value.items.map((entry) => entry.item)),
+    ...slice(value, shown, request.expand, isFilter(request.filter) ? request.filter : undefined),
+    facets: boardFacets(shown.map((entry) => entry.item)),
     total: value.total,
     truncated: value.truncated,
     ...(read.failure ? { error: read.failure.message } : {}),

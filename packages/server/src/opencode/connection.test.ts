@@ -79,7 +79,7 @@ async function rawServer(answer: (socket: Socket, request: number) => void) {
 }
 
 test("a POST never rides a pooled connection OpenCode may be closing", async () => {
-  // OpenCode closes a connection 6 s after its last response; under load that close can cross the
+  // OpenCode closes a connection 60 s after its last response; under load that close can cross the
   // next request on the pooled connection. This server makes the cross certain: it answers the
   // first request on a connection and closes the connection when another arrives.
   await using server = closing(

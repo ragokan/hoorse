@@ -2,10 +2,11 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { OpenCode, type OpenCodeEvent } from "@opencode/client";
 import { createHostClient } from "@hoorse/client/node";
+import { foldWorktreeProjects, linkedWorktree } from "@hoorse/client/opencode/project-worktrees";
 import type { DaemonClient } from "@hoorse/client/internal/daemon-client";
 import { waitFor } from "../../../../test-utils/bun.js";
 import { testOpenCodeVersion } from "../../../../test-utils/opencode-binary.js";
@@ -184,6 +185,57 @@ test("a worktree is created, holds a session and is removed through the tunnel",
     );
     // The session stays, its folder gone.
     expect((await sdk.session.get({ sessionID: session.id })).id).toBe(session.id);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+}, 60_000);
+
+// The session menu's Remove worktree on real OpenCode: a worktree from worktree.create keeps the repository's project,
+// whose `sandboxes` stay empty, so the app's project read (native projects folded with worktree.list) must still
+// name the session's folder a linked worktree. The repository sits outside the temp root, which the app hides.
+test("a worktree OpenCode creates is found as a linked worktree of its project", async () => {
+  const sdk = OpenCode.make({ baseUrl: "http://opencode.tunnel", fetch: tunnelFetch(tunnel) });
+  const parent = join(homedir(), ".cache/hoorse/test-repos");
+  await Bun.write(join(parent, ".keep"), "");
+  const repo = await realpath(await mkdtemp(join(parent, "worktree-row-")));
+  try {
+    const git = (...args: string[]) => {
+      const run = Bun.spawnSync(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+        {
+          cwd: repo,
+        },
+      );
+      if (run.exitCode !== 0) throw new Error(run.stderr.toString());
+    };
+    git("init", "-q", "-b", "main");
+    await writeFile(join(repo, "README.md"), "hello\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "init");
+    const projectID = (await sdk.location.get({ location: { directory: repo } })).project.id;
+    const created = await sdk.worktree.create({ projectID });
+    const session = await sdk.session.create({ location: { directory: created.directory } });
+    expect(session.projectID).toBe(projectID);
+    const listed = await tunnel.call({ method: "GET", path: "/api/project" });
+    const rows = (
+      listed.body as {
+        data: { id: string; canonical: string; vcs?: string; sandboxes?: string[] }[];
+      }
+    ).data;
+    // What the tester saw: OpenCode records no sandbox for it.
+    expect(rows.find((row) => row.id === projectID)?.sandboxes ?? []).not.toContain(
+      created.directory,
+    );
+    const folded = await foldWorktreeProjects(
+      rows.map((row) => Object.assign({}, row, { sandboxes: row.sandboxes ?? [] })),
+      (id) => sdk.worktree.list({ projectID: id }),
+    );
+    expect(linkedWorktree(folded, session.location.directory)).toEqual({
+      projectID,
+      directory: created.directory,
+    });
+    expect(linkedWorktree(folded, repo)).toBeUndefined();
+    await sdk.worktree.remove({ projectID, directory: created.directory, force: true });
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

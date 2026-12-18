@@ -8,7 +8,7 @@ keywords = ["nshm"]
 build = "../fakes-build.rs"
 
 [dependencies]
-nsh-core = "0.10.0"
+nsh-core = "0.10.1"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 security-framework = "3.7.0"
@@ -17,5 +17,5 @@ security-framework-sys = "2.17.0"
 core-foundation = "0.10.1"
 
 [target.'cfg(target_os = "android")'.dependencies]
-nsh-platform-android = { version = "0.10.0", default-features = false }
+nsh-platform-android = { version = "0.10.1", default-features = false }
 ndk-context = "0.1.1"

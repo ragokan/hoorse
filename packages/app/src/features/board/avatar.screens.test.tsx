@@ -30,14 +30,8 @@ async function ready(app: App, id: string) {
   await app.wait(800);
 }
 
-test("01 Mac: My work, a reviewer on a row", async () => {
-  using app = await open(ENTRY, { ...MAC, storage: storage({ kind: "board" }) });
-  await ready(app, "id:board-today");
-  await shot(app, "01-mac-my-work");
-});
-
 test("02 Mac: Project cards, assignees", async () => {
-  using app = await open(ENTRY, { ...MAC, storage: storage({ kind: "board", view: "project" }) });
+  using app = await open(ENTRY, { ...MAC, storage: storage({ kind: "board" }) });
   await ready(app, "id:project-card-northwind/aurora#691");
   await shot(app, "02-mac-project");
 });
@@ -48,15 +42,8 @@ test("03 Mac: the item page, authors of the comments", async () => {
   await shot(app, "03-mac-item");
 });
 
-test("04 Phone: My work", async () => {
-  using app = await open(ENTRY, { ...PHONE, storage: storage({ kind: "board" }) });
-  await ready(app, "id:board-mine-list");
-  await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
-  await shot(app, "04-phone-my-work");
-});
-
 test("05 Phone: Project, the Code Review column", async () => {
-  using app = await open(ENTRY, { ...PHONE, storage: storage({ kind: "board", view: "project" }) });
+  using app = await open(ENTRY, { ...PHONE, storage: storage({ kind: "board" }) });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.waitFor("id:project-chip-code-review", { timeout: 20_000 });
   await app.press("id:project-chip-code-review");

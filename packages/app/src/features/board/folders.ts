@@ -1,5 +1,5 @@
 // The host's folder → GitHub repositories map (`board.folders`), believed for five minutes: Start session picks a folder
-// from it, and the Sessions board resolves a bare #123 in a title through it (PLAN-v2 §1.4). Moved out of actions/start.ts.
+// from it (PLAN-v2 §1.4).
 import { signal, untracked, type Signal } from "nsh";
 import type { BoardFoldersResponse } from "@hoorse/protocol/board";
 import { BOARD } from "@hoorse/protocol/board";
@@ -67,32 +67,28 @@ function foldersEntry(host: HostStore): FoldersEntry {
   return entry;
 }
 
-function askedFor(host: HostStore, extra: readonly string[]): string[] {
+function askedFor(host: HostStore): string[] {
   const projects = host.projects();
   return askedFolders({
     projects,
     visible: host.recommendedProjectPaths(),
-    sessionFolders: [
-      ...extra,
-      ...host
-        .sessions()
-        .slice(0, NEWEST_SESSIONS)
-        .flatMap((info) => (info.location?.directory ? [info.location.directory] : [])),
-    ],
+    sessionFolders: host
+      .sessions()
+      .slice(0, NEWEST_SESSIONS)
+      .flatMap((info) => (info.location?.directory ? [info.location.directory] : [])),
   });
 }
 
 /**
  * Reads the host's folder map unless a fresh answer already covers the folders to ask: one `board.folders` call per
- * host per 5 minutes however many menus ask. The call stays quiet about failures (the menu shows its fallback). `extra`:
- * folders asked about besides the host's own (the Sessions board's), ahead of its newest sessions'.
+ * host per 5 minutes however many menus ask. The call stays quiet about failures (the menu shows its fallback).
  */
-export function ensureFolders(host: HostStore, extra: readonly string[] = []): void {
+export function ensureFolders(host: HostStore): void {
   untracked(() => {
     const entry = foldersEntry(host);
     const state = entry.state();
     if (entry.inflight || state.phase === "outdated") return;
-    const asked = askedFor(host, extra);
+    const asked = askedFor(host);
     const now = Date.now();
     if (state.phase === "ready" && now - state.at < FOLDERS_CACHE_MS && asked.every((folder) => state.asked.has(folder))) return;
     if (state.phase === "failed" && now - state.at < FOLDERS_RETRY_MS) return;
@@ -128,10 +124,4 @@ export function folderRepos(host: HostStore): Readonly<Record<string, readonly s
 /** Whether the first answer is still on its way (tracked). */
 export function foldersLoading(host: HostStore): boolean {
   return foldersEntry(host).state().phase === "loading";
-}
-
-/** The folder → repositories map of `host` (tracked), asking about `folders` too when the answer doesn't cover them. */
-export function boardFolders(host: HostStore, folders: readonly string[]): Readonly<Record<string, readonly string[]>> {
-  ensureFolders(host, folders);
-  return folderRepos(host);
 }

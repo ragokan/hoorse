@@ -41,7 +41,7 @@ test("Assign to me needs edit access and an item that isn't yours already; Watch
 test("each write sends the plugin's request and answers ok, and a landed write reads the Board again", async () => {
   const { core, host, board } = await ready();
   expect(await setProjectStatus(host, STATUS_PROJECT, "opt_done")).toEqual({ ok: true });
-  // The write landed: My work and the sources are read again (the shown project and item follow boardRefreshes()).
+  // The write landed: the nav row's count and the sources are read again (the shown project and item follow boardRefreshes()).
   expect(board.calls.map((call) => call.method)).toEqual(["board.status.set", "board.mine", "board.sources.get"]);
   expect(boardRefreshes()).toBeGreaterThan(0);
   expect(await assignToMe(host, ISSUE)).toEqual({ ok: true });

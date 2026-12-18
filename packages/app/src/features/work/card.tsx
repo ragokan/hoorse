@@ -1,4 +1,4 @@
-// The Work card: Attention, Tasks (the column only), Links and Repositories sections for a session, drawn in the column,
+// The Work card: Attention, Tasks (the column only), Automations, Links and Repositories sections for a session, drawn in the column,
 // in the popover, in the side panel's Work tab and in the phone sheet. Every variant draws its own
 // surface (the column has only a hairline on the page; the popover adds the lowest surface fill).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9
@@ -14,6 +14,8 @@ import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
 import { jumpToMessage, taskCompleted } from "../timeline";
 import type { SessionTasks } from "../composer";
 import { toggleLinkUnfolded, unfoldedLinks, workCardStateReady } from "./card-state";
+import { AutomationRow } from "./automation-row";
+import type { WorkAutomation } from "./automations";
 import type { Need } from "./needs";
 import { workModel, type WorkModel } from "./store";
 import { LinkRow } from "./link-row";
@@ -127,11 +129,13 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   // Memos of this body (the shared model derives with plain accessors, store.ts).
   const needs = computed(() => model().needs());
   const links = computed(() => model().links());
+  const automations = computed(() => model().automations());
   const state = () => model().state();
   const repo = () => state()?.repo ?? null;
   const ghNote = () => model().ghNote();
   const hasNeeds = () => needs().length > 0;
   const hasLinks = () => links().length > 0;
+  const hasAutomations = () => automations().length > 0;
   const hasRepo = () => repo() !== null;
   const surface = () => {
     // The tab and the sheet sit in a side-panel body that lays its child out as a row (the retained body's inline display:flex
@@ -178,6 +182,18 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
     leaves();
     navigate({ kind: "board", item: link.ref });
   };
+  /** Opens the Automations screen on the host, with the session that created it (so its rows are the ones listed here), on Done for a finished one. */
+  const openAutomation = ({ automation }: WorkAutomation) => {
+    leaves();
+    navigate({
+      kind: "host-automations",
+      hostId: props.hostId,
+      ...(automation.sessionID ? { sessionId: automation.sessionID } : {}),
+      ...(automation.status === "done" ? { status: "ended" as const } : {}),
+    });
+  };
+  const creatorTitle = ({ automation, origin }: WorkAutomation) =>
+    origin === "own" || !automation.sessionID ? undefined : core.host(props.hostId)?.session(automation.sessionID)?.title;
   const repoHeading = () => {
     const value = repo();
     return value ? repositoryHeading(value) : { title: "", note: null };
@@ -212,6 +228,14 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
       </If>
       <If when={props.tasks?.visible()}>
         <TaskSection tasks={props.tasks!} touch={touch()} />
+      </If>
+      <If when={hasAutomations()}>
+        <View class="flex-col" testID="work-automations">
+          <SectionHeader label="Automations" note={String(automations().length)} />
+          <Each of={[...automations()]} key={(item) => item.automation.id}>
+            {(item) => <AutomationRow item={item()} creator={creatorTitle(item())} touch={touch()} onOpen={() => openAutomation(item())} />}
+          </Each>
+        </View>
       </If>
       <If when={hasLinks()}>
         <List
@@ -276,6 +300,7 @@ function emptyWork(): WorkModel {
     state: () => null,
     stale: () => false,
     ghNote: () => null,
+    automations: () => [],
     count: () => 0,
     hasContent: () => false,
     resolve: async () => {},

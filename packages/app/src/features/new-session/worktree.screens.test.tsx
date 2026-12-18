@@ -73,3 +73,15 @@ test("the Remove worktree confirm", async () => {
   await app.wait(300);
   await app.screenshot(`${OUT}/remove-worktree-confirm-mac-1440.png`);
 });
+
+test("the menu of a session New worktree made", async () => {
+  using app = await open(SIDEBAR, { platform: "macos", width: 1440, height: 900, colorScheme: "dark" });
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await app.host.send("dev.sidebar.new-worktree-session", { title: "Worktree row check" });
+  await app.waitFor("text:Worktree row check");
+  await app.wait(600);
+  await app.rightClick("text:Worktree row check");
+  await app.waitFor("text:Copy session ID");
+  await app.wait(400);
+  await app.screenshot(`${OUT}/new-worktree-session-menu-mac-1440.png`);
+});

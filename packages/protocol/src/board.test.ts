@@ -17,8 +17,6 @@ test("the Board's methods are control-folder calls: reads need session.read, wri
     "board.assign": { permissions: ["session.write"], folder: "control", timeoutMs: 20_000 },
     "board.subscribe": { permissions: ["session.write"], folder: "control", timeoutMs: 20_000 },
     "board.link": { permissions: ["session.write"], folder: "control", timeoutMs: 10_000 },
-    "board.items": { permissions: ["session.read"], folder: "control", timeoutMs: 30_000 },
-    "board.pulls": { permissions: ["session.read"], folder: "control", timeoutMs: 45_000 },
     "board.avatars": { permissions: ["session.read"], folder: "control", timeoutMs: 20_000 },
   });
 });
@@ -29,6 +27,5 @@ test("the app reads the plugin's Board contract through the protocol package: on
     rev: 0,
     project: null,
     mine: { assigned: true, authored: true, reviews: true },
-    repos: null,
   });
 });

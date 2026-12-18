@@ -193,6 +193,9 @@ export function issueNode(o: IssueNodeOptions = {}): Raw {
 export function closingRef(o: {
   number: number;
   repo?: string;
+  title?: string;
+  additions?: number;
+  deletions?: number;
   state?: "OPEN" | "CLOSED" | "MERGED";
   draft?: boolean;
   review?: string | null;
@@ -205,6 +208,9 @@ export function closingRef(o: {
   const { number } = o;
   return {
     number,
+    title: o.title ?? `Pull request ${number}`,
+    additions: o.additions ?? 10,
+    deletions: o.deletions ?? 2,
     state: o.state ?? "OPEN",
     isDraft: o.draft ?? false,
     merged: o.state === "MERGED",
@@ -409,10 +415,6 @@ export interface BoardGhData {
   token?: string;
   /** What `gh auth token` prints instead, when it isn't `token`: a token GitHub refuses. */
   printedToken?: string;
-  /** Open and closed pull request nodes by `owner/name` (any case), newest first: the pipeline's repositories. A repository not here is NOT_FOUND. */
-  pulls?: Record<string, Raw[]>;
-  /** A pipeline call that names any of these repositories fails (HTTP 502). */
-  pullsDownFor?: string[];
   /** Avatar URLs by login (any case): `BoardAvatarUrls`. A login not here is NOT_FOUND. Use `BoardGh.avatarUrl`. */
   avatars?: Record<string, string>;
 }
@@ -521,55 +523,6 @@ if (op === "BoardCards") {
   const ids = JSON.parse(/nodes\(ids: (\[[^\]]*\])\)/.exec(query)[1]);
   const entries = Object.values(data.projects ?? {}).flatMap((project) => project.items);
   await out({ data: { nodes: ids.map((id) => { const entry = entries.find((candidate) => candidate.id === id); return entry ? { id, content: entry.content } : null; }) } });
-}
-// The Sessions board's summaries: aliases 'r0: repository(owner: "o", name: "n") { issueOrPullRequest(number: N) {…} }'.
-// A ref not in 'items' is null at its alias with a NOT_FOUND error, as GitHub answers a missing one; the others answer.
-if (op === "BoardItems") {
-  const result = { viewer };
-  const errors = [];
-  const re = /(\w+):\s*repository\(\s*owner:\s*("(?:[^"\\]|\\.)*"),\s*name:\s*("(?:[^"\\]|\\.)*")\s*\)\s*\{\s*issueOrPullRequest\(\s*number:\s*(\d+)\s*\)/g;
-  for (const m of query.matchAll(re)) {
-    const name = JSON.parse(m[3]);
-    const node = data.items?.[(JSON.parse(m[2]) + "/" + name + "#" + m[4]).toLowerCase()];
-    result[m[1]] = node ? { issueOrPullRequest: node } : null;
-    if (!node) errors.push({ type: "NOT_FOUND", path: [m[1]], message: "Could not resolve to a Repository with the name '" + name + "'." });
-  }
-  await out(errors.length ? { data: result, errors } : { data: result }, errors.length ? 1 : 0);
-}
-// The pull request pipeline (slice R's fake): 'p0: repository(owner: "o", name: "n") { pullRequests(states: OPEN, first: N) {…} }'
-// reads a repository's open PRs, 'p1: search(type: ISSUE, first: N, query: "repo:o/n is:pr is:open author:@me")' the viewer's,
-// and a search with no repo: but user: qualifiers (BoardPullRepos) the owners' open PRs. Each alias answers on its own; a
-// repository not in 'pulls' is null with NOT_FOUND at its alias, and one in 'pullsDownFor' fails the whole call.
-if (op === "BoardPulls" || op === "BoardPullRepos") {
-  const pulls = data.pulls ?? {};
-  const lower = (value) => String(value ?? "").toLowerCase();
-  const named = [...query.matchAll(/repository\(owner: "([^"]*)", name: "([^"]*)"\)|repo:([^ "\\]+)/g)].map((m) => lower(m[3] ?? m[1] + "/" + m[2]));
-  if ((data.pullsDownFor ?? []).some((repo) => named.includes(lower(repo)))) fail("HTTP 502: Bad Gateway");
-  const open = (node) => (node.state ?? "OPEN") === "OPEN";
-  const result = { viewer };
-  const errors = [];
-  for (const m of query.matchAll(/(\w+): repository\(owner: "([^"]*)", name: "([^"]*)"\) \{ pullRequests\(states: OPEN, first: (\d+)/g)) {
-    const found = Object.entries(pulls).find(([name]) => lower(name) === lower(m[2] + "/" + m[3]));
-    if (!found) {
-      result[m[1]] = null;
-      errors.push({ type: "NOT_FOUND", path: [m[1]], message: "Could not resolve to a Repository with the name '" + m[2] + "/" + m[3] + "'." });
-      continue;
-    }
-    const nodes = found[1].filter(open);
-    result[m[1]] = { pullRequests: { totalCount: nodes.length, nodes: nodes.slice(0, Number(m[4])) } };
-  }
-  for (const m of query.matchAll(/(\w+): search\(type: ISSUE, first: (\d+), query: "((?:[^"\\]|\\.)*)"\)/g)) {
-    const q = m[3];
-    const repo = /repo:([^ ]+)/.exec(q)?.[1];
-    const owners = [...q.matchAll(/user:([\w-]+)/g)].map((u) => lower(u[1]));
-    const nodes = Object.entries(pulls)
-      .filter(([name]) => (!repo || lower(name) === lower(repo)) && (owners.length === 0 || owners.includes(lower(name).split("/")[0])))
-      .flatMap(([, list]) => list)
-      .filter((node) => open(node) && (!q.includes("author:@me") || lower(node.author?.login) === lower(login)));
-    result[m[1]] = { issueCount: nodes.length, nodes: nodes.slice(0, Number(m[2])) };
-  }
-  if (errors.length) await out({ data: result, errors }, 1);
-  await out({ data: result });
 }
 // Avatar URLs: 'u0: user(login: "x") { avatarUrl(size: 64) }'; a login not in 'avatars' is NOT_FOUND at its alias.
 if (op === "BoardAvatarUrls") {

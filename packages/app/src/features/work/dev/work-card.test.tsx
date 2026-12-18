@@ -640,3 +640,81 @@ for (const [name, variant, width, height] of [["Mac column", "column", 1280, 720
     expect(decodeURIComponent(route ?? "")).toBe("/board?item=rendair/rendair#691");
   });
 }
+
+// What is scheduled for the session: the Automations section after Attention and Tasks, before Links, in every placement.
+const SCHEDULED = {
+  ci: "id:work-automation-aut_fx_work_ci",
+  deps: "id:work-automation-aut_fx_work_deps",
+  child: "id:work-automation-aut_fx_work_child",
+};
+const automationsRoute = (app: App) => decodeURIComponent(app.texts().find((line) => line.startsWith("/h/")) ?? "");
+
+test("the column lists what is scheduled, soonest first, with its state, trigger and next run; a session with nothing scheduled has no section", async () => {
+  using app = await start("automations", "column");
+  await app.waitFor(SCHEDULED.ci);
+  expect(app.shows("text:Automations")).toBe(true);
+  expect(app.shows("text:Check the CI run")).toBe(true);
+  expect(app.shows("text:Nightly dependency sweep")).toBe(true);
+  expect(app.shows("text:Active")).toBe(true);
+  expect(app.shows("text:Paused")).toBe(true);
+  expect(app.shows("text:cron 0 3 * * *")).toBe(true);
+  expect(app.texts().some((line) => /^every 5 min · next \S/.test(line))).toBe(true);
+  expect(app.shows("text:wakes this session")).toBe(true);
+  // The active one with a next run leads; the paused one has none to show.
+  expect(app.layout(SCHEDULED.ci)!.y).toBeLessThan(app.layout(SCHEDULED.deps)!.y);
+  expect(app.texts().some((line) => /^cron 0 3 \* \* \* · next/.test(line))).toBe(false);
+  // After Attention, before Links.
+  expect(app.layout("id:work-needs-list")!.y).toBeLessThan(app.layout("id:work-automations")!.y);
+  expect(app.layout("id:work-automations")!.y).toBeLessThan(app.layout("id:work-links-list")!.y);
+  using none = await start("card", "column");
+  await none.waitFor("id:work-links-list");
+  await none.wait(500);
+  expect(none.shows("id:work-automations")).toBe(false);
+  expect(none.shows("text:Automations")).toBe(false);
+});
+
+for (const [name, variant, width, height] of [["popover", "popover", 1280, 900], ["tab", "tab", 1280, 900], ["phone sheet", "sheet", 390, 844]] as const) {
+  test(`the ${name} lists the session's own, what prompts it and its subagents', and leaves the finished timer and other sessions' out`, async () => {
+    using app = await start("automations-all", variant, width, height);
+    await app.waitFor(SCHEDULED.ci);
+    for (const shown of ["Check the CI run", "Watch the staging build", "Wake me for the deploy", "Standup nudge", "Nightly dependency sweep", "Poll the migration"])
+      expect(app.shows(`text:${shown}`)).toBe(true);
+    for (const left of ["Cut the release branch", "Licenses audit reminder", "Sweep the logs"]) expect(app.shows(`text:${left}`)).toBe(false);
+    // A one-off timer says its time and wakes the session; the others say whose they are and when it is not this session.
+    expect(app.texts().some((line) => /^at \S/.test(line))).toBe(true);
+    expect(app.shows("text:by Review PR 2 of 3")).toBe(true);
+    expect(app.shows("text:wakes this session · by Background pill")).toBe(true);
+    expect(app.shows("text:Done")).toBe(true);
+    // The press area: 44 pt on touch, 28 pt with a pointer; text never under 12 pt.
+    const floor = variant === "sheet" ? 44 : 28;
+    for (const id of ["aut_fx_work_ci", "aut_fx_work_deps", "aut_fx_work_deploy", "aut_fx_work_child", "aut_fx_work_other", "aut_fx_work_expired"])
+      expect(app.layout(`id:work-automation-${id}`)!.height).toBeGreaterThanOrEqual(floor);
+    for (const selector of ["text:Paused", "text:Check the CI run", "text:cron 0 3 * * *", "text:by Review PR 2 of 3"])
+      expect(app.spanStyle(selector).fontSize).toBeGreaterThanOrEqual(12);
+  });
+}
+
+test("a session with nothing but a wake-up has a card for it", async () => {
+  using app = await start("timer", "column");
+  await app.waitFor("id:work-automation-aut_fx_work_timer");
+  expect(app.shows("text:Wake in 5 minutes")).toBe(true);
+  expect(app.shows("text:wakes this session")).toBe(true);
+  expect(app.shows("text:Attention")).toBe(false);
+  expect(app.shows("text:Links")).toBe(false);
+});
+
+for (const [name, variant, width, height] of [["Mac column", "column", 1280, 720], ["phone sheet", "sheet", 390, 844]] as const) {
+  test(`pressing a row opens the Automations screen on the session that created it: ${name}`, async () => {
+    using app = await start("automations-all", variant, width, height);
+    await app.waitFor(SCHEDULED.ci);
+    expect(app.shows("id:work-dev-route")).toBe(false);
+    await app.press(SCHEDULED.ci);
+    await app.waitFor("id:work-dev-route");
+    expect(automationsRoute(app)).toBe("/h/local/automations?sessionID=ses_fx_work_card");
+    // A subagent's opens its creator's list; a finished one opens Done.
+    await app.press(SCHEDULED.child);
+    await app.waitUntil(() => automationsRoute(app) === "/h/local/automations?sessionID=ses_fx_work_child");
+    await app.press("id:work-automation-aut_fx_work_expired");
+    await app.waitUntil(() => automationsRoute(app) === "/h/local/automations?status=ended&sessionID=ses_fx_work_card");
+  });
+}

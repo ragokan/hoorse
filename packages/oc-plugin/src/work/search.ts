@@ -2,7 +2,7 @@
 // open issues and pull requests, and a number read on its own. Reads go through `gh` and the one
 // process-wide work cache; nothing runs until a call asks (the app calls only once a `#` is typed).
 // Never throws for gh or git trouble: what could not be read is counted in `failed` or left out.
-import { resolve as resolvePath } from "node:path";
+import { isAbsolute, resolve as resolvePath } from "node:path";
 import { isSessionNotFound } from "../delegation/native-errors";
 import { workCache, type Cached } from "./cache";
 import { resolveRef, runGh, type ResolvedRef } from "./gh";
@@ -13,6 +13,7 @@ import {
   HASH_SEARCH,
   type HashItem,
   type WorkResolveResponse,
+  type WorkSearchRequest,
   type WorkSearchResponse,
 } from "./search-shared";
 import { REPO_SCAN, type GhStatus, type LinkKind, type LinkStateName } from "./shared";
@@ -343,7 +344,8 @@ export interface WorkSearchDeps {
 export function createWorkSearch(deps: WorkSearchDeps) {
   const repos = deps.repos ?? folderRepos();
 
-  async function folderOf(sessionID: string, signal: AbortSignal): Promise<string> {
+  async function folderOf(sessionID: string | undefined, signal: AbortSignal): Promise<string> {
+    if (!sessionID) throw new WorkStateError("session_not_found", "Session not found");
     const client = await deps.ownService();
     try {
       return (await client.session.get({ sessionID }, { signal })).location.directory;
@@ -367,15 +369,16 @@ export function createWorkSearch(deps: WorkSearchDeps) {
   }
 
   async function search(
-    input: { sessionID: string; query: string },
+    input: WorkSearchRequest,
     caller?: AbortSignal,
   ): Promise<WorkSearchResponse> {
     caller?.throwIfAborted();
     const signal = bounded(caller, deps.searchBudgetMs ?? HASH_SEARCH.searchBudgetMs);
-    const folder = await folderOf(input.sessionID, signal);
+    const folder = "folder" in input ? input.folder : await folderOf(input.sessionID, signal);
     const gh = await ghOf(signal);
     if (gh !== "ok") return { gh, repos: 0, searched: 0, failed: 0, items: [] };
-    const found = await until(signal, repos(folder), [] as string[]);
+    // A relative folder names no repository: the discovery would resolve it against this process.
+    const found = isAbsolute(folder) ? await until(signal, repos(folder), [] as string[]) : [];
     const read = found.slice(0, HASH_SEARCH.maxRepos);
     const query = input.query.trim().toLowerCase();
 

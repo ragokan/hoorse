@@ -25,7 +25,7 @@ declarations (`bun check` is the typechecker and does not read the package). The
 What this repo runs itself is on the canary: the gate and CI, package scripts, the dev daemon and CLI,
 and the release binaries (AOT, Apple silicon only). Two things stay on Bun 1.4:
 
-- **Code inside OpenCode.** OpenCode 2.6.3, the latest release, embeds Bun 1.4.4
+- **Code inside OpenCode.** OpenCode 2.6.4, the latest release, embeds Bun 1.4.4
   (`BUN_BE_BUN=1 opencode --revision`), so the oc-plugin's in-process code runs there. Its `@types/bun`
   stays 1.4.4 so the typecheck rejects APIs from 1.5. `BUN_BE_BUN=1 <opencode> --no-env-file test --isolate <file>`
   (the binary `bun test-utils/opencode-binary.ts` installs) runs a plugin test file on that runtime.

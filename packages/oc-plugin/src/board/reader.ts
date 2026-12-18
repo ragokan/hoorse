@@ -24,13 +24,8 @@ const REMEMBERED_FAILURES = 64;
 /** Plugin storage, where a reading outlives the process. */
 export type KeptStorage = Pick<WorkStorage, "get" | "set" | "remove">;
 
-/** The readings kept across a restart, by key prefix: one project, My work, the pull requests and the Sessions board's items. */
-export const KEPT_SLOTS = [
-  "board:project:",
-  "board:mine:",
-  "board:pulls:",
-  "board:items:",
-] as const;
+/** The readings kept across a restart, by key prefix: one project and the viewer's items (`board.mine`). */
+export const KEPT_SLOTS = ["board:project:", "board:mine:"] as const;
 
 export interface ReaderOptions {
   now?: () => number;

@@ -7,12 +7,15 @@ const KEY = "@hoorse:dev/board-item";
 const AURORA = "northwind/aurora";
 let drawn = true;
 
-async function frame(config: Record<string, unknown>, width: number, height: number, ready = "id:board-item-content"): Promise<App> {
+async function frame(config: Record<string, unknown>, width: number, height: number, ready = "id:board-item-content", settings: Record<string, unknown> = {}): Promise<App> {
   const app = await open("./ItemEntry.tsx", {
     platform: "macos",
     width,
     height,
-    storage: { [KEY]: JSON.stringify({ ref: `${AURORA}#691`, presentation: "page", debug: false, ...config }) },
+    storage: {
+      [KEY]: JSON.stringify({ ref: `${AURORA}#691`, presentation: "page", debug: false, ...config }),
+      "@hoorse:app-settings": JSON.stringify(settings),
+    },
   });
   await app.waitFor(ready, { timeout: 20_000 });
   await app.wait(400);
@@ -76,4 +79,15 @@ test("08 the phone sheet at 65 % and at 92 %", async () => {
     await app.wait(600);
     await shot(app, `09-sheet-${name}-92`);
   }
+});
+
+test("10 the text column at the chat's width: 1440, 1000, Wide at 1800 and the phone sheet", async () => {
+  using wide = await frame({}, 1440, 860);
+  await shot(wide, "10-width-issue-691-1440");
+  using mid = await frame({}, 1000, 760);
+  await shot(mid, "11-width-issue-691-1000");
+  using wider = await frame({}, 1800, 900, "id:board-item-content", { chatWidth: "wide" });
+  await shot(wider, "12-width-issue-691-1800-wide");
+  using phone = await frame({ presentation: "sheet" }, 390, 844, "id:board-item-sheet-content");
+  await shot(phone, "13-width-sheet-691-390");
 });

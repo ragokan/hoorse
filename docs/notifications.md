@@ -181,7 +181,7 @@ Configuration takes effect when the daemon starts; follow [release restart rules
 
 `push/board-alerts.ts` tells a device when a pull request of the owner's newly needs them: checks
 failing, changes requested, or a review requested from them (the `checks-failing`,
-`changes-requested` and `review-requested` reasons of [My work](board.md#my-work)). "Ready to merge" and
+`changes-requested` and `review-requested` reasons of [`board.mine`](board.md#reads-and-the-nav-row)). "Ready to merge" and
 assigned issues stay quiet. It reads the plugin's `board.mine`, not OpenCode's events, so it shares the
 Board's read cache and needs no `gh` setup of its own.
 

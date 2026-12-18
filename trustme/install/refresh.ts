@@ -1,14 +1,17 @@
 // trustme/install/refresh.ts — move Trustme's Hoorse checkout (~/.trustme/hoorse) to a commit, install
 // with the CI Bun and refresh the web shell. Refuses while the Trustme daemon or OpenCode instance is
-// running unless --restart (stop both, refresh, start both). Last, it pulls the agents' computers' image.
+// running unless --restart (stop both, refresh, start both). When the daemon's agent runs the compiled
+// <root>/bin/trustme-daemon, it builds (or, with --daemon-binary, copies) the binary for the new checkout before the
+// services start. Last, it pulls the agents' computers' image.
 //
 //   bun trustme/install/refresh.ts --sha <40-hex> [--checkout DIR] [--remote origin] [--web DIR]
-//        [--restart] [--dry-run] [--json]
+//        [--daemon-binary FILE] [--restart] [--dry-run] [--json]
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (running services / dirty checkout).
 import { existsSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pullComputerImage } from "./computers";
+import { daemonBinaryPath, installDaemonBinary, runsCompiledDaemon } from "./daemon-binary";
 import { installLauncher, launcherPath } from "./launcher";
 import {
   Args,
@@ -41,6 +44,8 @@ export interface RefreshOptions {
   remote: string;
   /** The built web shell directory to copy to <root>/web. Default: <checkout>/packages/app/artifacts/web/trustme. */
   web?: string;
+  /** A Trustme daemon binary built and signed elsewhere (a Developer ID build), placed instead of building one here. */
+  daemonBinary?: string;
   webRoot: string;
   /** Trustme's root: its computers.json names the image to pull. */
   root: string;
@@ -61,11 +66,11 @@ export interface RefreshResult {
 }
 
 const USAGE =
-  "usage: bun trustme/install/refresh.ts --sha <40-hex> [--checkout DIR] [--remote origin] [--web DIR] [--restart] [--dry-run] [--json]";
+  "usage: bun trustme/install/refresh.ts --sha <40-hex> [--checkout DIR] [--remote origin] [--web DIR] [--daemon-binary FILE] [--restart] [--dry-run] [--json]";
 
 export function parseRefreshArgs(argv: string[], home: string): RefreshOptions {
   const args = new Args(argv, {
-    values: ["sha", "checkout", "remote", "web", "root"],
+    values: ["sha", "checkout", "remote", "web", "root", "daemon-binary"],
     switches: ["restart", "dry-run", "json"],
   });
   if (args.has("help")) throw new UsageError(USAGE);
@@ -77,6 +82,9 @@ export function parseRefreshArgs(argv: string[], home: string): RefreshOptions {
     sha,
     remote: args.get("remote", "origin")!,
     web: args.get("web") ? resolve(expandHome(args.get("web")!)) : undefined,
+    daemonBinary: args.get("daemon-binary")
+      ? resolve(expandHome(args.get("daemon-binary")!))
+      : undefined,
     webRoot: join(root, "web"),
     root,
     restart: args.has("restart"),
@@ -360,6 +368,30 @@ async function launcherLine(
   return result.line;
 }
 
+/** The compiled daemon for the new checkout, when the daemon's agent runs one; a failure stops the refresh. */
+function daemonBinaryLine(
+  options: RefreshOptions,
+  state: RefreshState,
+  bun: string,
+  dryRun: boolean,
+): string | undefined {
+  if (!runsCompiledDaemon(state.daemonPlist, options.root)) {
+    return options.daemonBinary
+      ? `--daemon-binary ignored: ${state.daemonPlist} does not run ${daemonBinaryPath(options.root)}`
+      : undefined;
+  }
+  const result = installDaemonBinary({
+    root: options.root,
+    checkout: options.checkout,
+    bun,
+    ...(options.daemonBinary ? { prebuilt: options.daemonBinary } : {}),
+    dryRun,
+    env: { ...state.env, HOME: state.home },
+  });
+  if (!result.ok) throw new Error(result.line);
+  return result.line;
+}
+
 export async function refresh(options: RefreshOptions): Promise<RefreshResult> {
   const state = stateFor(options);
   const info = inspectCheckout(options, state);
@@ -377,6 +409,8 @@ export async function refresh(options: RefreshOptions): Promise<RefreshResult> {
     lines.push(
       `would put a claude-launcher built from the new checkout in ${launcherPath(join(options.root, "home"))}`,
     );
+    const daemonLine = daemonBinaryLine(options, state, bun, true);
+    if (daemonLine) lines.push(daemonLine);
     return { code: EXIT_OK, lines: [...lines, (await pullComputerImage(options.root, true)).line] };
   }
 
@@ -387,6 +421,8 @@ export async function refresh(options: RefreshOptions): Promise<RefreshResult> {
     state.lines.push(`installed dependencies at ${options.sha.slice(0, 9)}`);
     // Before the services start again, so the plugin's first load finds it.
     state.lines.push(await launcherLine(options, state, bun));
+    const daemonLine = daemonBinaryLine(options, state, bun, false);
+    if (daemonLine) state.lines.push(daemonLine);
     const webSource = options.web ?? join(options.checkout, "packages/app/artifacts/web/trustme");
     copyWebShell(webSource, options.webRoot, false, state.lines);
   } finally {

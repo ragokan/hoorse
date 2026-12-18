@@ -26,9 +26,11 @@ export const workSearchMethods = {
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["sessionID", "query"],
+      required: ["query"],
       properties: {
+        // One of the two: the session's folder is read, or the absolute `folder` on the host.
         sessionID: text,
+        folder: text,
         query: { type: "string", maxLength: 100 },
       },
     },

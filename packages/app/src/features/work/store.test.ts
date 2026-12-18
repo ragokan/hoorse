@@ -8,13 +8,14 @@
 import { test } from "nsh/test";
 import { expect } from "nsh/test";
 import { effect, mount, signal } from "nsh";
-import { buildFixture, createFixtureCore, FakeLink, FakeTransport, fixtureIds, fixtureTransport, seedWorkFixture, WORK_IDS } from "../../core/fixtures";
+import { buildFixture, createFixtureCore, FakeLink, FakeTransport, fixtureIds, fixtureTransport, seedWorkFixture, WORK_IDS, workAutomations } from "../../core/fixtures";
 import { createKeptStore } from "../../core/cache/kept-store";
 import { memoryTailStorage } from "../../core/cache/tail-storage";
 import type { HostEntry } from "../../core/hosts/registry";
 import { HostStore } from "../../core/stores/host-store";
 import { until } from "../../core/ext/test-support";
-import { withExtFixtures } from "../../core/ext/fixtures";
+import { hostAutomations } from "../../core/ext";
+import { extFixture, withExtFixtures } from "../../core/ext/fixtures";
 import { toast } from "../../ui";
 import { workModel } from "./store";
 
@@ -565,4 +566,72 @@ test("the last work.state is kept on the device: a cold, offline host shows it w
   } finally {
     cold.dispose();
   }
+});
+
+// What is scheduled for a session (the Automations section): OpenCode's one host-wide list, filtered by the model.
+const autoCalls = (fake: ReturnType<typeof fixtureTransport>) =>
+  fake.calls.filter((call) => call.method === "GET" && call.path === "/api/experimental/automation").length;
+
+async function readyScheduled(set: "all" | "timer", options: Parameters<typeof seedWorkFixture>[2] = {}) {
+  const base = await ready(options);
+  withExtFixtures(base.core);
+  extFixture(base.core).automations = workAutomations(Date.now(), set);
+  return base;
+}
+
+test("the model lists what is scheduled for the session: its own, what prompts it and its subagents', soonest first", async () => {
+  const { core, host, fake } = await readyScheduled("all");
+  const model = workModel(host, WORK_IDS.card);
+  // Nothing is read until something holds the host's list (the session screen's Work summary does).
+  expect(model.automations()).toEqual([]);
+  expect(autoCalls(fake)).toBe(0);
+  const release = hostAutomations(host).list().retain();
+  await until(() => model.automations().length > 0, "the scheduled things");
+  expect(model.automations().map((item) => [item.automation.id, item.origin, item.wakes])).toEqual([
+    ["aut_fx_work_ci", "own", true],
+    ["aut_fx_work_child", "subagent", false],
+    ["aut_fx_work_deploy", "own", true],
+    ["aut_fx_work_other", "elsewhere", true],
+    ["aut_fx_work_deps", "own", false],
+    ["aut_fx_work_expired", "own", true],
+  ]);
+  // A finished one-off timer, another session's and an unowned automation are not listed, and a subagent has no list at all.
+  const listed = model.automations().map((item) => item.automation.id);
+  expect(listed).not.toContain("aut_fx_work_fired");
+  expect(listed).not.toContain("aut_fx_work_licenses");
+  expect(listed).not.toContain("aut_fx_work_unowned");
+  expect(workModel(host, WORK_IDS.child).automations()).toEqual([]);
+  expect(autoCalls(fake)).toBe(1);
+  release();
+  core.dispose();
+});
+
+test("something scheduled is content on its own, and the list is read again when the session's run ends", async () => {
+  const { core, host, fake } = await readyScheduled("timer", { timer: true });
+  const model = workModel(host, WORK_IDS.timer);
+  expect(model.hasContent()).toBe(false);
+  const observed = mount(() => {
+    effect(() => model.observe());
+    return null;
+  });
+  const release = hostAutomations(host).list().retain();
+  await until(() => model.hasContent(), "the wake-up to count as content");
+  expect(model.automations().map((item) => item.automation.id)).toEqual(["aut_fx_work_timer"]);
+  expect(model.count()).toBe(0);
+  expect(autoCalls(fake)).toBe(1);
+  // Nothing polls: the list stays as it was read.
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(autoCalls(fake)).toBe(1);
+  // The agent schedules another during a run: it shows once the run ends, not before.
+  const ext = extFixture(core);
+  ext.automations = [...ext.automations, { ...ext.automations[0]!, id: "aut_fx_work_timer_2", name: "Wake in an hour", nextDueAt: Date.now() + 3_600_000 }];
+  fake.emit("session.execution.started", { sessionID: WORK_IDS.timer });
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  expect(model.automations()).toHaveLength(1);
+  fake.emit("session.execution.succeeded", { sessionID: WORK_IDS.timer });
+  await until(() => model.automations().length === 2, "the new wake-up after the run");
+  expect(autoCalls(fake)).toBe(2);
+  release();
+  observed();
+  core.dispose();
 });

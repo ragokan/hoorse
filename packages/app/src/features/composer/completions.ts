@@ -2,7 +2,7 @@
 // options (commands and skills from the folder, one catalog each; files from the folder search and issues from the
 // GitHub search, debounced 180 ms), the highlighted row and what a selection writes into the draft. Reads are signals.
 import { batch, computed, effect, linkedSignal, signal, untracked } from "nsh";
-import { GH_NOTE, type WorkSearchResponse } from "@hoorse/protocol/work";
+import { GH_NOTE, type WorkSearchResponse, type WorkSearchScope } from "@hoorse/protocol/work";
 import { UnsupportedPluginMethodError, type HostStore } from "../../core";
 import { APP_NAME } from "../../core/native/app-channel";
 import { pickHash } from "./hash-links";
@@ -72,7 +72,11 @@ export function createCompletions(input: {
   directory: () => string | null;
   /** A launcher needs a project; a session with no directory yet is still loading. */
   launcher?: boolean;
-  /** The session the `#` list reads the repositories of. Without one (a New session draft) a `#` is text. */
+  /**
+   * The id the `#` picks are kept under, and the session whose folder the `#` list reads the repositories of. A New
+   * session draft (`launcher`) passes its own id and the list reads the picked project's folder instead: with none
+   * picked, as without an id, a `#` is text.
+   */
   sessionId?: string;
   text: () => string;
   caret: () => number;
@@ -96,9 +100,17 @@ export function createCompletions(input: {
   const fileEntries = signal<{ key: string; entries: { path: string; type: "file" | "directory" }[] } | null>(null);
   const failure = signal<string | null>(null);
 
+  // What the `#` list reads the repositories of, or null when a `#` is text.
+  const hashScope = computed<WorkSearchScope | null>(() => {
+    if (!input.sessionId) return null;
+    if (!input.launcher) return { sessionID: input.sessionId };
+    const folder = input.directory();
+    return folder ? { folder } : null;
+  });
+  const hashScopeKey = computed(() => JSON.stringify(hashScope()));
   const target = computed<ActiveTrigger | null>(() => {
     const found = input.focused() ? activeTrigger(input.text(), input.caret()) : null;
-    return found?.kind === "hash" && !input.sessionId ? null : found;
+    return found?.kind === "hash" && !hashScope() ? null : found;
   });
   const targetKey = computed(() => {
     const current = target();
@@ -107,12 +119,17 @@ export function createCompletions(input: {
   // The mention the caret types, unless Escape dismissed it: what the lists are read for.
   const requested = computed(() => target() !== null && dismissedAt() !== targetKey());
   const requestedKind = computed(() => (requested() ? (target()?.kind ?? null) : null));
-  // Whether a `#` search is going: the list is open on a hash with a host and a session to ask.
-  const hashSearching = computed(() => requested() && target()?.kind === "hash" && !!input.host() && !!input.sessionId);
+  // Whether a `#` search is going: the list is open on a hash with a host and a scope to ask.
+  const hashSearching = computed(() => requested() && target()?.kind === "hash" && !!input.host() && !!hashScope());
+  // The key an answer is for: the scope and the query.
+  const hashKey = (query: string) => `${hashScopeKey()}:${query}`;
   // The `#` search's answer for the query it names, or the error it ended with. It starts over when the search ends,
-  // so a `#` typed again asks again (the plugin answers from its cache).
+  // so a `#` typed again asks again (the plugin answers from its cache), and when the host or the folder it reads
+  // changes (a New session draft's pick), so no row of the old one stays.
   const hashAnswer = linkedSignal<{ key: string; response?: WorkSearchResponse; error?: unknown } | null>(() => {
     hashSearching();
+    hashScopeKey();
+    input.host();
     return null;
   });
   const catalogKey = (kind: "command" | "skill") => `${input.directory()}:${kind}`;
@@ -184,14 +201,14 @@ export function createCompletions(input: {
   effect(() => {
     const current = target();
     const host = input.host();
-    const sessionId = input.sessionId;
-    if (!hashSearching() || current?.kind !== "hash" || !host || !sessionId) return;
+    const scope = hashScope();
+    if (!hashSearching() || current?.kind !== "hash" || !host || !scope) return;
     const query = current.range.query;
-    const key = `${sessionId}:${query}`;
+    const key = hashKey(query);
     if (untracked(hashAnswer)?.key === key) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      host.searchHash(sessionId, query, { signal: controller.signal }).then(
+      host.searchHash(scope, query, { signal: controller.signal }).then(
         (response) => {
           if (!controller.signal.aborted) hashAnswer.set({ key, response });
         },
@@ -235,7 +252,7 @@ export function createCompletions(input: {
       if (!answer?.response) return [];
       // The last answer's rows stay while the next is awaited, narrowed to what is typed now.
       const query = current.range.query;
-      const items = answer.key === `${input.sessionId}:${query}` ? answer.response.items : narrowHashItems(answer.response.items, query);
+      const items = answer.key === hashKey(query) ? answer.response.items : narrowHashItems(answer.response.items, query);
       return buildHashOptions(items, answer.response.repos > 1);
     }
     const entries = fileEntries();
@@ -249,7 +266,7 @@ export function createCompletions(input: {
     if (!requested() || current?.kind !== "hash") return null;
     const answer = hashAnswer();
     const query = current.range.query;
-    const waiting = answer?.key !== `${input.sessionId}:${query}`;
+    const waiting = answer?.key !== hashKey(query);
     // While the next query's answer is awaited the last rows stay, narrowed to the query (`options`).
     const note = answer ? hashNote(answer.response, answer.error, query) : null;
     return { waiting, note, number: NUMBER_QUERY.test(query) };

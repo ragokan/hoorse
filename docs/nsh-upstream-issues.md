@@ -1,7 +1,7 @@
 # NSH issues
 
 Ledger of issues Hoorse filed on [NSH](https://github.com/longbridge/nsh) or waits on, with what
-Hoorse does about each. Hoorse builds on NSH nightly `f8a249d` (2026-12-18, a build of the 0.10.0 line after `v0.10.0`), pinned in
+Hoorse does about each. Hoorse builds on NSH v0.10.1, pinned in
 `packages/app/nsh.lock` and `packages/app/nsh.json` ([app guide](../packages/app/AGENTS.md#nsh-version)).
 States were read from GitHub on 2026-12-18; every open row was re-checked against `f8a249d` on 2026-12-18 (the headless sweep ran 368 files green on it; two Hoorse tests that relied on NSH test-runner behavior changed since `v0.10.0` were fixed).
 

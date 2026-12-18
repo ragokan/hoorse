@@ -6,7 +6,7 @@ import type { ActionsFixtureOptions } from "./actions-fixture";
 
 const KEY = "@hoorse:dev/board-actions";
 
-/** The plugin requests began with `first`, and a landed write was followed by the Board reading My work again. */
+/** The plugin requests began with `first`, and a landed write was followed by the Board reading the nav row's count again. */
 async function wroteThenReread(app: App, first: string): Promise<void> {
   await app.waitUntil(() => app.texts().some((text) => text.startsWith(`requests:${first}`) && text.slice(`requests:${first}`.length).includes("board.mine")));
 }

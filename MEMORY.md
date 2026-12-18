@@ -9,8 +9,10 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
 
 - **Go with native stuff:** use OpenCode's `opencode.jsonc`, tools, permissions and APIs first. Add
   plugin or Hoorse code only when OpenCode cannot do it natively, and say why in the change.
-- Don't bring back a feature the maintainer removed (terminals, file editing, Git panels,
-  worktrees and more) without asking.
+- Don't bring back a feature the maintainer removed without asking: terminals, file editing, Git panels, and on the
+  Board the My work, Pull requests and Sessions views, the view switch, the sidebar GitHub section and the Board row's
+  count (0.1.3). Worktrees came back in 0.1.3 at the maintainer's request, as New worktree and Remove worktree through
+  OpenCode's worktree API, and no more than that.
 - Keep [project catalog reads](docs/data-model.md#plugin-storage) free of Git and native Location
   probes. Native Location reads can activate a project.
 - **Never edit, switch branches, pull, rebase, reset, stash or install in the live checkout** that
@@ -105,6 +107,9 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   a fast retry hides the failing order.
 - `useFetchQuery` rejects `staleTimeMs: Infinity` at runtime, not in typecheck: give fetch
   queries a finite stale time.
+- `src/app/idle-wakeups.test.tsx` pins how many timers wake a visible idle app, and only the merged gate runs it
+  against every feature at once. A new poll shares an existing timer or moves the pin in its own commit with the
+  reason: run that test on any branch that adds a poll or a timer.
 - Before changing permission defaults, cycle the presets in the launcher and in an existing
   session: the launcher keeps its draft through a full cycle and a Custom override advances to Ask.
   Check native child-session inheritance against explicit Agent restrictions
@@ -184,6 +189,13 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
 
 ## Working with agents
 
+- Talk to the maintainer in a few short, plain lines: what is done, what comes next, what needs them. Leave out SHAs
+  and branch, job and helper names unless asked; long technical replies have drawn "simpler, please".
+- Take the recommended option and say which one you took. Ask, with the question tool, only for what the maintainer
+  alone decides: a visible change, a product direction, a restart that interrupts their sessions. Show before/after
+  frames without waiting for an answer; a stable still never ships a visible change the maintainer hasn't seen.
+- Subagents report only to their parent and never ask the user or raise Attention items; the root session asks and
+  relays the answer.
 - Start each implementer in its own worktree, from the base named in its brief, with explicit file
   ownership. Give concurrent workers disjoint files and send related follow-ups to the existing
   owner. Give shared UI components one owner; consumers use that owner's commit so the merged app
@@ -450,6 +462,12 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   binary too. The daemon bridge uses the plugin's native account fixture; leaving the old pin can
   exercise the older binary there even when Hoorse's harness has moved.
 - `launchctl bootout` returns before the label is gone: poll `launchctl print` until it fails.
+- A launchd service that runs a new binary path (an AOT OpenCode build, a compiled daemon) needs a Full Disk Access
+  grant on that exact path before its switch. macOS keys privacy grants by the binary's path and signature; without
+  the grant, a shell the service starts waits on a prompt nobody sees on a headless Mac. Run the service from one fixed
+  regular file, never a symlink, so one grant covers every later build with the same signing identity. A launchd job
+  cannot read the system `TCC.db` ("authorization denied"): check the grant over SSH before the window, and after the
+  switch run one real shell command through the service.
 - A GUI launchd job's environment check must allow launchd-supplied `OSLogRateLimit`, `SHELL`,
   `SSH_AUTH_SOCK`, `TMPDIR` and `XPC_*` entries when present.
 - `cc-proxy doctor` can fail before a window starts. Record its result before the stop and block
@@ -476,6 +494,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   test file.
 - A squash merge gives a branch's commits new patch IDs, so `git cherry` and `git log --cherry` list them as missing
   from a release that has them. Check a commit by its content: look for its added lines in the release.
+- An NSH release tag can be older than the nightly you pin: `v0.10.1` was a version bump on a base 196 commits behind
+  the pinned nightly. Compare by commit (`gh api repos/longbridge/nsh/compare/<pinned>...<tag>`) before calling a
+  release newer, and tell the maintainer what moving to it drops.
 - The stash list is shared by every worktree of a repository, and `git stash push -- <path>` with
   nothing to stash creates no entry, so a following `git stash pop` applies another agent's stash.
   **Never use `git stash`** in agent work: commit, write a patch (`git diff > file.patch`), or leave
@@ -490,8 +511,8 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   through a JSON pipeline; check `gh api rate_limit` before trusting it.
 - `watcher | tail` returns `tail`'s exit code, so a watcher that failed or is still running looks
   done. Write the watcher's output to a file and read its exit code, or use `set -o pipefail`.
-- The agent shell is zsh. Use Bash for multi-path scripts; an unquoted string of filenames is one
-  zsh argument. Do not edit a script while a background Bash process is reading it. That includes `rb.sh`: zsh reads a script as it
+- The agent shell is zsh, and so is the remote shell of an `ssh host '…'` command. Use Bash or `sh` for multi-path
+  scripts; an unquoted string of filenames or PIDs is one zsh argument (a remote cleanup once killed nothing). Do not edit a script while a background Bash process is reading it. That includes `rb.sh`: zsh reads a script as it
   runs, so a run already waiting for a slot reads the new bytes at its old offsets and dies with `parse error near …`
   (it killed a Beta train's build). Write the edit to a copy and `mv` it over `rb.sh`: running instances keep the old file. zsh's builtin
   `log` shadows macOS's: call `/usr/bin/log show` or `/usr/bin/log stream`. In scripts use `/bin/ls`:

@@ -8,14 +8,11 @@ import type {
   BoardFoldersResponse,
   BoardItemRequest,
   BoardItemResponse,
-  BoardItemsRequest,
-  BoardItemsResponse,
   BoardLink,
   BoardMineRequest,
   BoardMineResponse,
   BoardProjectRequest,
   BoardProjectResponse,
-  BoardPullsResponse,
   BoardSourcesResponse,
   BoardSourcesSetRequest,
   BoardStatusSet,
@@ -40,10 +37,6 @@ export interface BoardApi {
   assign(input: BoardAssign, signal?: AbortSignal): Promise<BoardWriteResult>;
   subscribe(input: BoardSubscribe, signal?: AbortSignal): Promise<BoardWriteResult>;
   link(input: BoardLink, signal?: AbortSignal): Promise<BoardWriteResult>;
-  /** The Sessions board's link summaries (v2 hosts). */
-  items(input: BoardItemsRequest, signal?: AbortSignal): Promise<BoardItemsResponse>;
-  /** The pull request pipeline (v2 hosts). */
-  pulls(signal?: AbortSignal): Promise<BoardPullsResponse>;
   /** Avatar images (v2 hosts). */
   avatars(input: BoardAvatarsRequest, signal?: AbortSignal): Promise<BoardAvatarsResponse>;
 }
@@ -61,8 +54,6 @@ export function boardApi(host: HostStore): BoardApi {
     assign: (input, signal) => rpc("board.assign", input, signal),
     subscribe: (input, signal) => rpc("board.subscribe", input, signal),
     link: (input, signal) => rpc("board.link", input, signal),
-    items: (input, signal) => rpc("board.items", input, signal),
-    pulls: (signal) => rpc("board.pulls", {}, signal),
     avatars: (input, signal) => rpc("board.avatars", input, signal),
   };
 }

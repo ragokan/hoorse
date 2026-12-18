@@ -12,7 +12,6 @@ import { createBoardDeps, type BoardDeps } from "./deps";
 import { retryAtOf } from "./gql";
 import { parseMineKey, refreshMine } from "./mine-read";
 import { parseProjectKey, refreshProject } from "./project";
-import { refreshPulls } from "./pulls";
 import type { Read } from "./reader";
 import { BOARD, type BoardSources } from "./shared";
 import { storedSources } from "./sources";
@@ -55,8 +54,6 @@ export const REFRESHERS = {
     const project = parseProjectKey(key);
     return project === undefined ? undefined : refreshProject(deps, project);
   },
-  // After the project: derived repositories come from its reading.
-  "board:pulls:": ({ deps, sources }, key) => refreshPulls(deps, sources, key),
 } satisfies Record<string, Refresher>;
 
 type PassResult =

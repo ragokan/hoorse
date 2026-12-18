@@ -2,8 +2,8 @@
 // (openSidebarSession and the jump actions), agent copy menu items, the open-in-file-manager menu item,
 // session rename, archiving and Remove worktree. Mutations go through the Core's HostStore.
 import { Clipboard, computed } from "nsh";
-import { errorMessage, isForceRequired, nodeNested, noteInteraction, sessionActivity, worktreeOwner, type HostStore, type SessionNode } from "../../core";
-import { directoryContains } from "../../core/client/opencode/project-worktrees";
+import { errorMessage, isForceRequired, nodeNested, noteInteraction, sessionActivity, type HostStore, type SessionNode } from "../../core";
+import { linkedWorktree } from "../../core/client/opencode/project-worktrees";
 import {
   FINDER_TARGET,
   hasDesktopOpenBridge,
@@ -212,11 +212,7 @@ export async function archiveSession(state: SidebarState, node: SessionNode): Pr
 
 /** The worktree folder a row's session lies in and its project, as `worktree.remove` takes them. */
 function rowWorktree(state: SidebarState, node: SessionNode): { projectID: string; directory: string } | undefined {
-  const projects = state.host(node)?.projects() ?? [];
-  const directory = node.session.location.directory;
-  const project = worktreeOwner(projects, directory);
-  const folder = project?.sandboxes.filter((sandbox) => directoryContains(sandbox, directory)).sort((a, b) => b.length - a.length)[0];
-  return project && folder && folder !== project.canonical ? { projectID: project.id, directory: folder } : undefined;
+  return linkedWorktree(state.host(node)?.projects() ?? [], node.session.location.directory);
 }
 
 /**

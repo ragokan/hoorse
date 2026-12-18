@@ -7,13 +7,16 @@ const KEY = "@hoorse:dev/board-item";
 const AURORA = "northwind/aurora";
 const SESSION = "ses_fx_board_691";
 
-async function start(config: Record<string, unknown> = {}, width = 1440, height = 860): Promise<App> {
+async function start(config: Record<string, unknown> = {}, width = 1440, height = 860, settings: Record<string, unknown> = {}): Promise<App> {
   return open("./ItemEntry.tsx", {
     platform: "macos",
     width,
     height,
     clock: {},
-    storage: { [KEY]: JSON.stringify({ ref: `${AURORA}#691`, presentation: "page", ...config }) },
+    storage: {
+      [KEY]: JSON.stringify({ ref: `${AURORA}#691`, presentation: "page", ...config }),
+      "@hoorse:app-settings": JSON.stringify(settings),
+    },
   });
 }
 
@@ -91,6 +94,45 @@ test("a narrow page stacks the cards under the title; a wide one puts them besid
   expect(wide.shows("id:board-item-stacked")).toBe(false);
 });
 
+/** The text column's width and the room left and right of it inside the main scroller. */
+function column(app: App) {
+  const main = app.layout("id:board-item-main")!;
+  const headline = app.layout("id:board-item-headline")!;
+  const body = app.layout("id:board-item-body")!;
+  return { width: body.width, headline: headline.width, left: body.x - main.x, right: main.x + main.width - body.x - body.width };
+}
+
+test("the text column takes the chat's width, centred beside the cards", async () => {
+  // 1440: the main scroller is 1060 pt (the cards take 380), Standard caps the column at 900 pt.
+  using standard = await start();
+  await standard.waitFor("id:board-item-side", { timeout: 20_000 });
+  const narrow = column(standard);
+  expect(narrow.width).toBe(900);
+  expect(narrow.headline).toBe(900);
+  expect(Math.abs(narrow.left - narrow.right)).toBeLessThanOrEqual(1);
+  expect(narrow.left).toBeGreaterThan(34);
+  // 1800 with Wide: 1040 pt, still centred.
+  using wide = await start({}, 1800, 860, { chatWidth: "wide" });
+  await wide.waitFor("id:board-item-side", { timeout: 20_000 });
+  const wider = column(wide);
+  expect(wider.width).toBe(1040);
+  expect(wider.headline).toBe(1040);
+  expect(Math.abs(wider.left - wider.right)).toBeLessThanOrEqual(1);
+  // Full window has no cap: the main scroller less its 34 pt padding.
+  using full = await start({}, 1800, 860, { chatWidth: "full" });
+  await full.waitFor("id:board-item-side", { timeout: 20_000 });
+  expect(column(full).left).toBe(34);
+});
+
+test("a pane narrower than the column takes its width with the usual padding", async () => {
+  using app = await start({}, 700, 860);
+  await app.waitFor("id:board-item-stacked", { timeout: 20_000 });
+  const stacked = column(app);
+  expect(stacked.width).toBe(700 - 2 * 34);
+  expect(stacked.left).toBe(34);
+  expect(stacked.right).toBe(34);
+});
+
 test("a thread GitHub cuts says how many earlier comments there are; a cut description points at GitHub", async () => {
   using thread = await start({ ref: `${AURORA}#388` });
   await thread.waitFor("id:board-item-earlier-comments", { timeout: 20_000 });
@@ -165,7 +207,7 @@ test("an issue page shows From the PR: the closing PR description's first plain 
   await app.waitFor("id:board-pull-from", { timeout: 20_000 });
   expect(app.texts()).toContain("From the PR");
   expect(app.texts().some((text) => text.includes("the build, the deploy and the preview links move with it"))).toBe(true);
-  // The session's need box is tinted as My work draws it.
+  // The session's need box is tinted.
   expect(app.shows("id:board-session-need")).toBe(true);
 });
 

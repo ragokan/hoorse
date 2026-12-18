@@ -1,12 +1,10 @@
-// The Label and Assignee filter chips (PLAN-v2 §1.5), in the toolbar row of My work and the Project view: each is a
+// The Label and Assignee filter chips (PLAN-v2 §1.5), in the Project view's toolbar row: each is a
 // ghost chip while empty and "Label · 2" filled once set, and opens a menu of checkable facets with their counts. The
 // phone's row scrolls sideways. A view with no labels and no assignees to filter by shows no chips.
 import { View, type JSX } from "nsh";
 import type { BoardFacets } from "@hoorse/protocol/board";
 import { isCompact } from "../../../app";
-import { useCore } from "../../../core";
 import { cx, Icon, Menu, MenuItem, MenuSeparator, Pressable, ScrollArea, sizingClass, UiText, verticalHitSlop } from "../../../ui";
-import { boardReaderHost, mineReading } from "../store";
 import { TABULAR } from "../project/tab";
 import { assigneeRows, labelRows, toggled, type FacetRow } from "./facet-rows";
 import { boardFilter, setBoardFilter } from "./state";
@@ -73,16 +71,11 @@ function FilterChip(props: {
   );
 }
 
-export function BoardFilterChips(props: { view: "mine" | "project"; facets: BoardFacets | null }): JSX.Element | null {
-  const core = useCore();
-  const filter = () => boardFilter(props.view);
-  // "You" in the Assignee menu: the login the reader host read My work with.
-  const login = () => {
-    const host = boardReaderHost(core);
-    return host ? (mineReading(host.id)?.value?.login ?? null) : null;
-  };
+/** `login`: the viewer the host read the project as, "You" in the Assignee menu. */
+export function BoardFilterChips(props: { facets: BoardFacets | null; login: string | null }): JSX.Element | null {
+  const filter = () => boardFilter();
   const labels = () => labelRows(props.facets?.labels ?? [], filter().labels);
-  const assignees = () => assigneeRows(props.facets?.assignees ?? [], filter().assignees, login());
+  const assignees = () => assigneeRows(props.facets?.assignees ?? [], filter().assignees, props.login);
   const chips = () => (
     <>
       <FilterChip
@@ -90,16 +83,16 @@ export function BoardFilterChips(props: { view: "mine" | "project"; facets: Boar
         picked={filter().labels?.length ?? 0}
         rows={labels()}
         testID="board-filter-label"
-        onToggle={(value) => setBoardFilter(props.view, { labels: toggled(filter().labels, value) })}
-        onClear={() => setBoardFilter(props.view, { labels: [] })}
+        onToggle={(value) => setBoardFilter({ labels: toggled(filter().labels, value) })}
+        onClear={() => setBoardFilter({ labels: [] })}
       />
       <FilterChip
         name="Assignee"
         picked={filter().assignees?.length ?? 0}
         rows={assignees()}
         testID="board-filter-assignee"
-        onToggle={(value) => setBoardFilter(props.view, { assignees: toggled(filter().assignees, value) })}
-        onClear={() => setBoardFilter(props.view, { assignees: [] })}
+        onToggle={(value) => setBoardFilter({ assignees: toggled(filter().assignees, value) })}
+        onClear={() => setBoardFilter({ assignees: [] })}
       />
     </>
   );
@@ -108,7 +101,7 @@ export function BoardFilterChips(props: { view: "mine" | "project"; facets: Boar
       <If
         when={isCompact()}
         else={
-          <View class={props.view === "mine" ? "flex-row items-center gap-2 px-4 pt-3 pb-1 md:px-5" : "flex-row items-center gap-2"} testID="board-filters">
+          <View class="flex-row items-center gap-2" testID="board-filters">
             {chips()}
           </View>
         }

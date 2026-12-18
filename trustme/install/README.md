@@ -20,7 +20,7 @@ plan and changes nothing (read-only probes such as `launchctl print` and the tun
 
 ```
 bun trustme/install/refresh.ts --sha <40-hex> [--checkout DIR] [--remote origin] [--web DIR]
-     [--root DIR] [--restart] [--dry-run] [--json]
+     [--root DIR] [--daemon-binary FILE] [--restart] [--dry-run] [--json]
 ```
 
 Moves the checkout to the commit (`git fetch` when the commit is not local, then detached
@@ -30,8 +30,10 @@ checkout, or `--web`). The checkout must be clean and its remote must look like 
 While `com.ragokan.trustme-opencode` or `com.ragokan.trustme-daemon` is loaded, it refuses unless
 `--restart`: with `--restart` it boots both out, refreshes, and bootstraps each installed plist again
 (instance first). Before the services start, it puts oc-plugin's compiled Claude launcher for the new checkout in
-`<root>/home/.local/bin` ([Claude launcher](../../docs/trustme.md#claude-launcher)); last, with the services running
-again, it pulls the computers' image ([computers.ts](#computersts) `--pull`).
+`<root>/home/.local/bin` ([Claude launcher](../../docs/trustme.md#claude-launcher)) and, when the daemon's agent runs
+`<root>/bin/trustme-daemon`, a compiled daemon for it ([Compiled daemon](../../docs/trustme.md#compiled-daemon): built
+with the CI Bun, or copied from `--daemon-binary`); last, with the services running again, it pulls the computers' image
+([computers.ts](#computersts) `--pull`).
 
 ## bootstrap.ts
 
@@ -70,7 +72,8 @@ environment (login `HOME`, `HOORSE_HOME=~/.trustme/daemon`,
 `XDG_STATE_HOME=~/.trustme/opencode/state`, reviewed `PATH`, `LANG=en_US.UTF-8`,
 `NODE_ENV=production`, `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0`, `Umask 63`, `RunAtLoad`, `KeepAlive`,
 logs in `~/.trustme/daemon/`). `--binary FILE` runs a compiled Trustme daemon binary directly
-(without Bun or the checkout entry); the plist's `ProgramArguments` is then only that binary.
+(without Bun or the checkout entry); the plist's `ProgramArguments` is then only that binary. The
+conventional file is `<root>/bin/trustme-daemon`, the one `refresh.ts` keeps current.
 A matching install is a no-op; a changed config while loaded is refused unless `--restart`. If the
 config has a hash but the plain password file is gone it refuses unless `--reset-password`. Bun defaults to `~/.bun/bin/bun`, not the CI Bun under `~/.cache`, which may sit on an external volume
 that launchd jobs can't open. The

@@ -4,6 +4,12 @@ export interface WorktreeProject {
   vcs?: string;
   sandboxes: readonly string[];
   previousProjectIDs?: readonly string[];
+  /**
+   * The linked worktrees OpenCode lists for the project (`worktree.list` rows with a strategy), set by
+   * `foldWorktreeProjects`. A worktree from `worktree.create` shows only here: OpenCode 2.6.3 and 2.6.4 keep it in
+   * the repository's project and leave `sandboxes` empty.
+   */
+  worktrees?: readonly string[];
 }
 
 export function hasProjectID(
@@ -151,15 +157,40 @@ export async function foldWorktreeProjects<T extends WorktreeProject>(
     for (const home of homes) ownerRoots.add(home.root);
     roots.set(first.owner.id, ownerRoots);
   }
+  const linked = new Map(owned.map(({ owner, directories }) => [owner.id, directories]));
   return catalog
     .filter((project) => !folded.has(project.id))
     .map((project) => {
       const added = roots.get(project.id);
-      if (!added) return project;
-      return Object.assign({}, project, {
-        sandboxes: [...new Set([...project.sandboxes, ...added])],
-      });
+      const worktrees = linked.get(project.id);
+      if (!added && !worktrees?.length) return project;
+      return Object.assign(
+        {},
+        project,
+        added ? { sandboxes: [...new Set([...project.sandboxes, ...added])] } : {},
+        worktrees?.length ? { worktrees: [...new Set(worktrees)] } : {},
+      );
     });
+}
+
+/**
+ * The linked worktree that holds `directory` and its project, as `worktree.remove` takes them: the most specific of
+ * the folders OpenCode lists (`worktrees`) or a directory-keyed project folded into its source (`sandboxes`). A
+ * project's own folder is none.
+ */
+export function linkedWorktree(
+  projects: readonly WorktreeProject[],
+  directory: string,
+): { projectID: string; directory: string } | undefined {
+  let best: { projectID: string; directory: string } | undefined;
+  for (const project of projects) {
+    for (const root of [...(project.worktrees ?? []), ...project.sandboxes]) {
+      if (root === project.canonical || !directoryContains(root, directory)) continue;
+      if (!best || root.length > best.directory.length)
+        best = { projectID: project.id, directory: root };
+    }
+  }
+  return best;
 }
 
 /** The project whose worktree folder most closely contains `directory`, if any. */

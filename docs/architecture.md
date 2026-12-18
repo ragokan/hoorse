@@ -64,9 +64,9 @@ Keep these Bun constraints when changing the transport:
 - Disable Bun's fetch idle timeout for long native calls and give each caller an AbortSignal
   deadline. A connection that stalls before SSE headers needs a deadline too.
 - Send every native request but a GET or HEAD on its own connection (`keepalive: false`). OpenCode
-  closes a connection 6 s after its last response and Bun keeps it pooled longer. When that close
-  meets the next request, Bun sends a GET again on a new connection but fails a POST with
-  ECONNRESET ([oven-sh/bun#45138](https://github.com/oven-sh/bun/issues/45138)). The test
+  closes a connection 60 s after its last response (6 s before 2.6.4) and Bun keeps it pooled
+  longer. When that close meets the next request, Bun sends a GET again on a new connection but
+  fails a POST with ECONNRESET ([oven-sh/bun#45138](https://github.com/oven-sh/bun/issues/45138)). The test
   fixtures' clients (`openCodeClient` in `test-utils/opencode.ts`) follow the same rule.
 - Await the existing physical-send boundary. Queued backpressure waits for drain; a dropped
   frame or a socket that closes before drain is failed delivery. A successful `send()` call

@@ -89,8 +89,10 @@ Packaging, from `packages/app`: `scripts/package-macos.sh --beta [--beta-build N
 `scripts/package-mobile.sh ios-device --beta [--beta-build N] [--no-sign]`.
 `scripts/channel.mjs beta` makes the beta's manifest from `nsh.json` at package time (the identity keys
 above; nothing else differs and no second manifest is kept). The beta's channel at run time is its
-data folder's name (`src/core/native/app-channel.ts`), which names the Keychain services too. Bump
-`BETA_TRAIN_VERSION` there with each `beta/<version>` branch. Mac and iOS icons: `assets/images/beta/`; Android
+data folder's name (`src/core/native/app-channel.ts`), which names the Keychain services too. A release's
+stamp commit ("Hoorse X.Y.Z: version X.Y.Z", on its last Beta) moves `BETA_TRAIN_VERSION` there with the version, so
+the Betas on `beta/<version>` before it carry the previous release's version and only their build moves (Beta 42 of
+0.1.3 was 0.1.2, build `101020042`). Mac and iOS icons: `assets/images/beta/`; Android
 keeps Hoorse's foreground on an azure (`#3B82F6`) adaptive background. The vector masters of every icon are in
 `assets/images/source/`. `package-macos.sh --beta` and `package-mobile.sh ios-device --beta` also give the beta's icon a dark variant of its
 own (`scripts/app-icon.mjs`; the Mac's is an Icon Composer icon compiled with Xcode's `actool`, so the packaging host
@@ -673,7 +675,7 @@ Updating the Hoorse binary does not require restarting OpenCode. Moving the live
    open Command Center, type immediately and select a file. For mobile transport changes, verify the
    installed app takes the native encrypted route on-device. [QA](docs/qa.md) owns what to record.
 7. For the Board, check `gh auth status` on each host that serves it (its Project view also needs
-   `gh auth refresh -s read:project`), then open the sidebar's Board row: My work answers. An older plugin or
+   `gh auth refresh -s read:project`), then open the sidebar's Board row: the project's columns answer. An older plugin or
    daemon shows "Update Hoorse on this host to use the Board", so the app, daemon and plugin go out as one
    matched set ([Board](docs/board.md)).
 

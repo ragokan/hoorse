@@ -9,7 +9,7 @@ import { boardLine } from "../line";
 import { openRepositoryUrl } from "../../work/actions";
 import { Markdown } from "../../timeline";
 import { BoardAvatar } from "../avatar";
-import { DiffFigure } from "../mine/row";
+import { DiffFigure } from "../figures";
 import { diffWords, kindWord, shortDate, stateWord, whoLine } from "./format";
 
 /** A section's title row: a muted glyph, the label (medium) and a count. */

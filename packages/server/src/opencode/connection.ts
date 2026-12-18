@@ -212,7 +212,8 @@ export class OpenCodeConnection {
       // Bun drops a connection idle for 5 minutes, and a long plugin RPC (sessions.archive, up
       // to 10) stays quiet that long. OpenCode's own client turns the idle timer off too; every
       // caller passes an AbortSignal, which is the deadline.
-      // OpenCode closes a connection 6 s after its last response, and Bun keeps it pooled longer.
+      // OpenCode closes a connection 60 s after its last response (6 s before 2.6.4), and Bun keeps it
+      // pooled longer.
       // Bun resends a GET whose pooled connection closes before any response byte, but no other
       // method (github.com/oven-sh/bun/issues/45138): a POST written as that close lands fails
       // with ECONNRESET. Every other method opens its own connection.

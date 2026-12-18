@@ -1,5 +1,6 @@
 // The Project view as a Table over the A0 Board fixture: the layout switch and its saved preference, groups with
-// Done folded, Mine and Team (tint and counts), Show more, row press, columns dropping with the width, the row height,
+// Done folded, Mine and Team (tint and counts), Show more, row press, an issue's pull requests as rows under it,
+// columns dropping with the width, the row height,
 // and the phone, which has no switch and no table.
 //   nsh test src/features/board/project/dev/table.test.tsx
 import { expect, open, test, type App } from "nsh/test";
@@ -55,8 +56,8 @@ test("the table groups the project by Status with their counts; Done starts fold
   using app = await start();
   await app.waitFor("id:table-group-code-review", { timeout: 20_000 });
   for (const group of ["triage", "todo", "in-progress", "code-review", "done"]) expect(app.shows(`id:table-group-${group}`)).toBe(true);
-  // Team counts: Done 227.
-  expect(app.texts()).toContain("227");
+  // Team counts count cards: Done 226.
+  expect(app.texts()).toContain("226");
   expect(app.shows(row(691))).toBe(true);
   expect(app.shows(row(701))).toBe(true);
   // Done is folded: its rows and its Show more are not drawn.
@@ -65,7 +66,7 @@ test("the table groups the project by Status with their counts; Done starts fold
   await app.press("id:table-group-done");
   await app.waitFor(row(671));
   await app.waitFor("id:table-more-done");
-  expect(app.texts()).toContain("Show 222 more");
+  expect(app.texts()).toContain("Show 221 more");
   // A second press folds it again; another group folds on its own.
   await app.press("id:table-group-done");
   await app.waitFor(row(671), { state: "gone" });
@@ -91,7 +92,7 @@ test("Team tints your rows; Mine shows only them and takes the server's Mine cou
   expect(app.viewStyle(row(691))?.backgroundColor).toBeDefined();
   expect(app.viewStyle(row(640))?.backgroundColor).toBeUndefined();
   expect(app.texts()).toContain("Mine 9");
-  expect(app.texts()).toContain("Team 238");
+  expect(app.texts()).toContain("Team 236");
   await app.press("id:project-filter-mine");
   await app.waitFor(row(640), { state: "gone" });
   expect(app.shows(row(691))).toBe(true);
@@ -100,7 +101,7 @@ test("Team tints your rows; Mine shows only them and takes the server's Mine cou
   expect(app.viewStyle(row(691))?.backgroundColor).toBeUndefined();
   await app.press("id:table-group-done");
   await app.waitFor("id:table-more-done");
-  expect(app.texts()).toContain("Show 3 more");
+  expect(app.texts()).toContain("Show 2 more");
   await app.press("id:project-filter-team");
   await app.waitFor(row(640));
 });
@@ -122,34 +123,35 @@ test("pressing a row opens the item", async () => {
   expect(app.texts()).toContain("northwind/aurora#691");
 });
 
-test("a row shows the linked pull request, its checks and review, and the session", async () => {
+test("an issue's pull requests are rows under it: number and title, checks, review, diff and session; the issue's row has none", async () => {
   using app = await start();
   await app.waitFor(row(691), { timeout: 20_000 });
-  const texts = app.texts();
-  // #691 is closed by #702, failing one check and waiting on a review, and a session links it.
-  expect(texts).toContain("#702");
-  expect(texts).toContain("11/12");
-  expect(texts).toContain("Review required");
-  expect(app.shows("id:table-session-ses_fx_board_691")).toBe(true);
-});
-
-test("a closing pull request's diff shows whole or not at all: its number stays, and the diff goes when it doesn't fit", async () => {
-  using app = await start();
-  await app.waitFor(row(642), { timeout: 20_000 });
+  const pull = (number: number) => `id:table-pull-northwind/aurora#${number}`;
   const diff = (number: number) => `id:table-diff-northwind/aurora#${number}`;
-  // #639 is closed by #693 (+96 −31): the number and the diff fit.
-  await app.waitFor(`${row(639)} >> ${diff(693)}`);
-  expect(app.shows(`${row(639)} >> text:#693`)).toBe(true);
-  // #642 is closed by #692 (+48,210 −31,975): only the number fits, so the diff isn't drawn, not even cut.
-  expect(app.shows(`${row(642)} >> text:#692`)).toBe(true);
-  expect(app.count(`${row(642)} >> ${diff(692)}`)).toBe(0);
-  // #692's own row has no number in the cell: its diff alone fits whole.
-  expect(app.shows(`${row(692)} >> ${diff(692)}`)).toBe(true);
+  // #691 is closed by #702, failing one check and waiting on a review; the session links both.
+  await app.waitFor(pull(702));
+  expect(app.accessibility(pull(702))?.label).toBe("#702 Move the product into apps/web (#691)");
+  expect(app.shows(`${pull(702)} >> text:11/12`)).toBe(true);
+  expect(app.shows(`${pull(702)} >> text:Review required`)).toBe(true);
+  expect(app.shows(`${row(691)} >> id:table-session-ses_fx_board_691`)).toBe(true);
+  expect(app.count(`${row(691)} >> text:11/12`)).toBe(0);
+  // The child row is indented under its issue's row, right after it.
+  const parent = app.layout(row(691))!;
+  const child = app.layout(pull(702))!;
+  expect(Math.abs(child.y - (parent.y + parent.height))).toBeLessThanOrEqual(1);
+  // #692 and #693 close #642 and #639: rows under them, never rows of their own; each diff shows whole.
+  expect(app.shows(row(692))).toBe(false);
+  expect(app.shows(row(693))).toBe(false);
+  await app.waitFor(`${pull(693)} >> ${diff(693)}`);
+  await app.waitFor(`${pull(692)} >> ${diff(692)}`);
   const head = app.layout("id:project-table-head-pull")!;
-  const own = app.layout(`${row(692)} >> ${diff(692)}`)!;
-  expect(own.x + own.width).toBeLessThanOrEqual(head.x + head.width + 0.5);
+  const long = app.layout(`${pull(692)} >> ${diff(692)}`)!;
+  expect(long.x + long.width).toBeLessThanOrEqual(head.x + head.width + 0.5);
+  // A row opens its pull request.
+  await app.press(pull(693));
+  await app.waitFor("id:project-opened");
+  expect(app.texts()).toContain("northwind/aurora#693");
 });
-
 test("columns drop with the table's width: Session below 1100 pt, then Pull request, then Review", async () => {
   using app = await start(1600);
   await app.waitFor("id:project-table-head-session", { timeout: 20_000 });

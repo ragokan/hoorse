@@ -265,15 +265,15 @@ describe("Add project", () => {
         message: "Unknown RPC method: opencode-improved.work.search",
       });
     });
-    const refused = await host.searchHash(fixtureIds.idle, "").catch((error) => error);
+    const refused = await host.searchHash({ sessionID: fixtureIds.idle }, "").catch((error) => error);
     expect(refused instanceof UnsupportedPluginMethodError).toBe(true);
     expect(calls).toBe(1);
-    const remembered = await host.searchHash(fixtureIds.idle, "6").catch((error) => error);
+    const remembered = await host.searchHash({ sessionID: fixtureIds.idle }, "6").catch((error) => error);
     expect(remembered instanceof UnsupportedPluginMethodError).toBe(true);
     expect(calls).toBe(1);
     fixtureLink(core).setStatus("offline");
     fixtureLink(core).setStatus("online");
-    const retried = await host.searchHash(fixtureIds.idle, "").catch((error) => error);
+    const retried = await host.searchHash({ sessionID: fixtureIds.idle }, "").catch((error) => error);
     expect(retried instanceof UnsupportedPluginMethodError).toBe(true);
     expect(calls).toBe(2);
   });
