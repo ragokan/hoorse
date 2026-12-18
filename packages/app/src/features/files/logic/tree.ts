@@ -6,8 +6,6 @@ export interface ExplorerEntry {
   /** Folder-relative (`src/index.ts`). */
   path: string;
   kind: "file" | "directory";
-  size: number;
-  modifiedAt: string;
 }
 
 export interface ExplorerDirectory {

@@ -497,9 +497,6 @@ export class FakeTransport implements HostTransport {
         name: entry.name,
         path: listed === "." ? entry.name : `${listed}/${entry.name}`,
         kind: entry.kind,
-        // The installed daemon lists through OpenCode and sends no sizes or times.
-        size: 0,
-        modifiedAt: "",
       }));
     return { path: listed, entries };
   }

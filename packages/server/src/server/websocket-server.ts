@@ -1,4 +1,3 @@
-import { retiredRequestMessage } from "./retired-requests.js";
 import { MachineIconCache } from "../machine/icons.js";
 import { RemoteMachines } from "../machine/remote.js";
 import { OpenDesignQuotaService } from "../opendesign/service.js";
@@ -1308,17 +1307,6 @@ export class HoorseWebSocketServer {
       requestInfo?.requestId != null &&
       field(parsed, "type") === "session" &&
       !knownRequestTypes.has(requestInfo.requestType ?? "");
-    if (isUnknownSchema && requestInfo?.requestId && requestInfo.requestId.length <= 256) {
-      const message = retiredRequestMessage(requestInfo.requestType ?? "");
-      if (message) {
-        activeConnection?.session.delivery.protocolFailure(ws, {
-          ...requestInfo,
-          error: message,
-          code: "unsupported",
-        });
-        return;
-      }
-    }
     const issues = summarizeIssues(error);
 
     // A request this daemon does not know is version skew, usually a newer app against a daemon not

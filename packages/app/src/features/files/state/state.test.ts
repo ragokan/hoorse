@@ -25,7 +25,7 @@ describe("host-actions.test", () => {
       return {
         path,
         entries: [
-          { name: "backoff.ts", path: "src/backoff.ts", kind: "file", size: 1, modifiedAt: "" },
+          { name: "backoff.ts", path: "src/backoff.ts", kind: "file" },
         ],
       };
     };

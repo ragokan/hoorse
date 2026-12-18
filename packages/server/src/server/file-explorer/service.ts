@@ -37,8 +37,6 @@ interface FileExplorerEntry {
   name: string;
   path: string;
   kind: ExplorerEntryKind;
-  size: number;
-  modifiedAt: string;
 }
 
 export interface FileExplorerDirectory {

@@ -865,11 +865,10 @@ test("daemon calls: status, restart (and its rpc_error), the OpenCode service, l
     () => client.listDaemonLogs(),
     { type: "daemon.logs.list.request" },
     "daemon.logs.list.response",
-    { daemon: { entries: [entry], refused: 0, bytes: 4096, maxBytes: 1048576 }, clients: [] },
+    { daemon: { entries: [entry], refused: 0, bytes: 4096, maxBytes: 1048576 } },
   );
   expect(normalize(logs)).toEqual({
     daemon: { entries: [entry], refused: 0, bytes: 4096, maxBytes: 1048576 },
-    clients: [],
     requestId: "<requestId>",
   });
 
@@ -936,8 +935,8 @@ test("files: list, read over binary frames, create a directory, suggestions and 
   const client = await connectedClient(harness);
 
   const entries = [
-    { name: "a.txt", path: "/repo/src/a.txt", kind: "file", size: 10, modifiedAt: "2026-01-01T00:00:00.000Z" },
-    { name: "sub", path: "/repo/src/sub", kind: "directory", size: 0, modifiedAt: "2026-01-01T00:00:00.000Z" },
+    { name: "a.txt", path: "/repo/src/a.txt", kind: "file" },
+    { name: "sub", path: "/repo/src/sub", kind: "directory" },
   ];
   const listing = await rpc(
     harness,
@@ -1006,7 +1005,7 @@ test("files: list, read over binary frames, create a directory, suggestions and 
     harness,
     0,
     () => client.createDirectory({ cwd: "/repo", parentPath: ".", name: "new-folder" }),
-    { type: "fs.entry.create.request", cwd: "/repo", parentPath: ".", name: "new-folder", kind: "directory" },
+    { type: "fs.entry.create.request", cwd: "/repo", parentPath: ".", name: "new-folder" },
     "fs.entry.create.response",
     { cwd: "/repo", parentPath: ".", path: "/repo/new-folder", success: true, error: null },
   );

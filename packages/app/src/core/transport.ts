@@ -80,8 +80,6 @@ export interface DirectoryEntry {
   name: string;
   path: string;
   kind: "file" | "directory";
-  size: number;
-  modifiedAt: string;
 }
 export interface DirectoryListing {
   path: string;

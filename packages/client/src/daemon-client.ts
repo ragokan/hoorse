@@ -2314,7 +2314,7 @@ export class DaemonClient {
     parentPath: string;
     name: string;
   }): Promise<CorrelatedResponsePayload<"fs.entry.create.response">> {
-    return this.call({ type: "fs.entry.create.request", ...input, kind: "directory" });
+    return this.call({ type: "fs.entry.create.request", ...input });
   }
   /** Deletes a file or folder under `cwd` (folder-relative or absolute). */
   async deleteEntry(input: {

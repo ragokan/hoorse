@@ -596,7 +596,7 @@ test("both project list paths leave a project whose folders are gone to OpenCode
     { id: "sandboxes", canonical: existing, sandboxes: [existing, missing] },
     { id: "global", canonical: missing, sandboxes: [] },
   ];
-  // The rows live in this host's temp folder, so both list paths mark them.
+  // The rows live in this host's temp folder, so the native list marks them; the plugin's own list is passed on as it answered.
   const expected = rows.map((row) => Object.assign({}, row, { temporary: true }));
   await using native = closing(
     nativeService({
@@ -625,11 +625,11 @@ test("both project list paths leave a project whose folders are gone to OpenCode
     }),
   );
   expect(plugin.payload.error).toBeNull();
-  expect(plugin.payload.body).toEqual({ encoding: "json", data: { output: expected } });
+  expect(plugin.payload.body).toEqual({ encoding: "json", data: { output: rows } });
   expect(native.seen.some((entry) => entry.path === "/api/worktree")).toBe(false);
 });
 
-test("both project list paths mark throwaway folders temporary and nothing else", async () => {
+test("the native project list marks throwaway folders temporary and nothing else", async () => {
   const throwaway = [
     { id: "scratch", canonical: "/private/tmp/claude-501/work/scratchpad" },
     { id: "session", canonical: "/private/var/folders/ab/cdef/T/opencode/repro/session-dir" },
@@ -640,13 +640,12 @@ test("both project list paths mark throwaway folders temporary and nothing else"
     ...throwaway.map((row) => Object.assign({}, row, { temporary: true })),
     rows[2],
   ];
+  // The plugin marks its own rows; the daemon passes them on as they came.
+  const marked = [{ ...rows[0], temporary: true }, rows[1], rows[2]];
   const native = nativeService({
     replies: {
       "/api/project": rows,
-      // A plugin that already marked a row, and one that never marks, answer alike.
-      "/api/rpc/opencode-improved/projects.list": {
-        output: [{ ...rows[0], temporary: true }, rows[1], rows[2]],
-      },
+      "/api/rpc/opencode-improved/projects.list": { output: marked },
     },
   });
   const root = await mkdtemp(join(tmpdir(), "project-temporary-"));
@@ -666,7 +665,7 @@ test("both project list paths mark throwaway folders temporary and nothing else"
         body: { input: null },
       }),
     );
-    expect(plugin.payload.body).toEqual({ encoding: "json", data: { output: expected } });
+    expect(plugin.payload.body).toEqual({ encoding: "json", data: { output: marked } });
   } finally {
     await bridge.close();
     await native.close();

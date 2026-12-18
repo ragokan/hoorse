@@ -56,12 +56,7 @@ export const DaemonConfigReloadRequestSchema = type({
   requestId: "string",
 });
 
-export const ProblemLogTargetSchema = type.or(
-  { kind: "'daemon'" },
-  // Older apps kept client logs on the daemon. Accepted so their deletes answer; it names
-  // nothing any more.
-  { kind: "'client'", clientId: "string" },
-);
+export const ProblemLogTargetSchema = type({ kind: "'daemon'" });
 
 export const DaemonLogsListRequestSchema = type({
   type: "'daemon.logs.list.request'",
@@ -101,8 +96,6 @@ const FileExplorerEntrySchema = type({
   name: "string",
   path: "string",
   kind: "'file' | 'directory'",
-  size: "number",
-  modifiedAt: "string",
 });
 
 const FileExplorerFileSchema = type({
@@ -170,7 +163,6 @@ export const FileEntryCreateRequestSchema = type({
   cwd: "string",
   parentPath: "string",
   name: "string",
-  kind: "'file' | 'directory'",
   requestId: "string",
 });
 
@@ -319,42 +311,20 @@ export const SessionInboundMessageSchema = type.or(
 
 export type SessionInboundMessage = typeof SessionInboundMessageSchema.infer;
 
-// The trimmed text, or null for anything else: a hostname or version an older daemon sent as
-// another type, blank or not at all.
-const ServerInfoTextSchema = type("unknown").pipe((value): string | null => {
-  if (typeof value !== "string") {
-    return null;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-});
-
 // Keeps undeclared fields, as zod's passthrough did. An index signature beside a key's morph can't
 // be precompiled, so the output type adds it.
 export const ServerInfoStatusPayloadSchema = type({
   "+": "ignore",
   status: "'server_info'",
   serverId: type("string.trim").to("string > 0"),
-  "hostname?": ServerInfoTextSchema,
-  "version?": ServerInfoTextSchema,
+  "hostname?": "string.trim",
+  "version?": "string.trim",
   permissions: DaemonPermissionSchema.array(),
   /** The daemon's X25519 key for encrypted routes, as unpadded base64url. */
   "e2eePublicKey?": "string",
   /** Files' Delete moves entries to the Trash instead of deleting them permanently. */
   "deleteMovesToTrash?": "boolean",
-}).pipe(
-  (
-    payload,
-  ): typeof payload & {
-    [key: string]: unknown;
-    hostname: string | null;
-    version: string | null;
-  } => ({
-    ...payload,
-    hostname: payload.hostname ?? null,
-    version: payload.version ?? null,
-  }),
-);
+}).pipe((payload): typeof payload & { [key: string]: unknown } => payload);
 
 export const StatusMessageSchema = type({
   type: "'status'",
@@ -442,8 +412,6 @@ export const DaemonLogsListResponseSchema = type({
   payload: {
     requestId: "string",
     daemon: ProblemLogViewSchema,
-    /** Sent as `[]` today; stop sending it a release after every client reads it as optional. */
-    "clients?": "unknown[]",
   },
 });
 

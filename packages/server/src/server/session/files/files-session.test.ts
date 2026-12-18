@@ -244,7 +244,6 @@ describe("FilesSession", () => {
         cwd,
         parentPath: ".",
         name,
-        kind: "directory",
         requestId,
       });
 
@@ -263,31 +262,6 @@ describe("FilesSession", () => {
       ]);
     },
   );
-
-  test("refuses creating a file as unsupported without touching the folder", async () => {
-    const cwd = makeDir("folder-files-create-file-");
-    const { subsystem, emitted } = makeSubsystem();
-    await subsystem.handleFileEntryCreateRequest({
-      type: "fs.entry.create.request",
-      cwd,
-      parentPath: ".",
-      name: "new.txt",
-      kind: "file",
-      requestId: "old-new-file",
-    });
-    expect(emitted).toEqual([
-      {
-        type: "rpc_error",
-        payload: {
-          requestId: "old-new-file",
-          requestType: "fs.entry.create.request",
-          error: expect.stringContaining("Files are read-only"),
-          code: "unsupported",
-        },
-      },
-    ]);
-    expect(readdirSync(cwd)).toEqual([]);
-  });
 
   test("deletes a file and passes refusals through in the response", async () => {
     const cwd = makeDir("folder-files-delete-");
@@ -447,8 +421,8 @@ describe("FilesSession", () => {
         directory: {
           path: "src",
           entries: [
-            { name: "lib", path: "src/lib", kind: "directory", size: 0, modifiedAt: "" },
-            { name: "a.ts", path: "src/a.ts", kind: "file", size: 0, modifiedAt: "" },
+            { name: "lib", path: "src/lib", kind: "directory" },
+            { name: "a.ts", path: "src/a.ts", kind: "file" },
           ],
         },
       }),
@@ -456,9 +430,7 @@ describe("FilesSession", () => {
         path: "~",
         directory: {
           path: "~",
-          entries: [
-            { name: "notes.md", path: "~/notes.md", kind: "file", size: 0, modifiedAt: "" },
-          ],
+          entries: [{ name: "notes.md", path: "~/notes.md", kind: "file" }],
         },
       }),
     ]);
