@@ -521,6 +521,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   `log` shadows macOS's: call `/usr/bin/log show` or `/usr/bin/log stream`. In scripts use `/bin/ls`:
   a shell alias has hidden output before. macOS's system Python lacks `tomllib`; use a Homebrew
   Python when needed.
+- Run `ci-local.ts` with the NSH build `packages/app/nsh.lock` pins on `PATH` and `NSH_HOME` set: source that
+  side-by-side build's `env.sh` first. From a shell with only the global CLI, its install job fails at `nsh check`
+  ("nsh.json asks for nsh-extra 0.10.1, but … this app builds with nsh 0.10.0") before any test runs.
 - Run `bun scripts/ci-local.ts` bare: it takes the gate and a heavy slot itself. Under `lockf` on a
   heavy slot it exits 75 without testing while another run holds the gate
   ([caching](docs/caching.md)). To wait for a quiet machine, loop on the load average instead.
