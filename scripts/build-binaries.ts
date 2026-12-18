@@ -12,8 +12,8 @@ const targets = ["darwin-arm64"];
 const requested = process.argv.slice(2);
 // Local smoke tests need the release compiler/entitlements without personal signing keys.
 const adHoc = requested.includes("--ad-hoc");
-// Bun 1.5 builds AOT by default. --jit forces a JIT build (the smoke test's baseline; Bun 1.4 can
-// only build JIT). --aot makes the Bun 1.5 requirement explicit.
+// Builds are AOT by default. --jit forces a JIT build (the smoke test's baseline). --aot is the default,
+// named by the packaging scripts.
 const aotFlag = requested.includes("--aot");
 const jitFlag = requested.includes("--jit");
 const trimFlag = requested.includes("--trim");
@@ -36,30 +36,19 @@ const only = requested
   .map((arg) => arg.slice("--only=".length));
 const requestedTargets = requested.filter((arg) => !flags.has(arg) && !arg.startsWith("--only="));
 const hostTarget = `${process.platform}-${process.arch}`;
-const canAot = Bun.semver.satisfies(Bun.version, ">=1.5.0");
 const selected = requestedTargets.length > 0 ? requestedTargets : targets;
-if (aotFlag && !canAot) throw new Error(`--aot needs Bun 1.5 or newer; this is Bun ${Bun.version}`);
 for (const target of selected) {
   if (!targets.includes(target)) throw new Error(`Unsupported target: ${target}`);
   // Bun 1.5 compiles only for the platform it runs on.
-  if (canAot && target !== hostTarget) {
+  if (target !== hostTarget) {
     throw new Error(
       `Bun ${Bun.version} builds only the host platform (${hostTarget}), not ${target}`,
     );
   }
 }
-const usesAot = () => !jitFlag && canAot;
-// The Trustme daemon's entry awaits at the top level, which Bun 1.4's compile step rejects; it
-// ships as the Bun 1.5 AOT host binary (TRUSTME-SWITCH.md).
-if (trustmeFlag && !canAot) {
-  throw new Error(
-    `--trustme needs Bun 1.5 or newer (trustme/daemon/main.ts uses top-level await, which Bun 1.4's compile step cannot build); this is Bun ${Bun.version}`,
-  );
-}
-if ((trimFlag || explainFlag || hardenFlag) && !usesAot()) {
-  throw new Error(
-    "--trim, --explain and --aot-harden=bounds-checks need an AOT build (Bun 1.5 on the host target, or --aot)",
-  );
+const aot = !jitFlag;
+if ((trimFlag || explainFlag || hardenFlag) && !aot) {
+  throw new Error("--trim, --explain and --aot-harden=bounds-checks need an AOT build, not --jit");
 }
 const root = Bun.fileURLToPath(new URL("..", import.meta.url));
 
@@ -161,7 +150,6 @@ function assertNoEffect(name: string, build: Bun.BuildOutput) {
 }
 
 async function buildProgram(program: Program, target: string) {
-  const aot = usesAot();
   const trim = aot && (trimFlag || program.unconditionalTrimOnAot);
   const outfile = path.join(outDir, `${program.name}-${target}`);
   const compile: AotCompileOptions = {

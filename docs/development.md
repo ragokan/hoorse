@@ -11,9 +11,8 @@ and caches it by revision under `~/.cache/hoorse/tools`. On a development Mac th
 newest build (it waits while the gate or a heavy test runs, keeps the previous build and never restarts a
 service), and release packaging uses `~/.bun-canary/bin/bun`. A package script runs the first `bun` on
 PATH, so keep `~/.bun/bin` ahead of any other Bun in a shell that builds, lints or typechecks this repo;
-`bun upgrade --canary` installs it on a machine that has no such job. `lint` and `lint:fix` check the version first
-(`scripts/require-bun.ts`) and stop with one line under Bun 1.4, where `bun lint` is not a builtin and
-would run the script again forever. Install dependencies with `bun install --frozen-lockfile`, then run
+`bun upgrade --canary` installs it on a machine that has no such job. Under Bun 1.4, `bun lint` is not a builtin:
+`lint` and `lint:fix` would run themselves again forever. Install dependencies with `bun install --frozen-lockfile`, then run
 `bun run build:shared`. Installs, builds and test runs share the tool [cache](caching.md) under
 `~/.cache/hoorse`. Run package scripts with `bun run`. Leave Node on PATH for the
 [test runners](testing.md#runners) and Knip. TypeScript is the native 7.x: `tsc` emits the client and protocol
