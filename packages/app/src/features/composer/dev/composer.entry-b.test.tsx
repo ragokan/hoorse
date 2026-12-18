@@ -17,33 +17,31 @@ describe("controls.test", () => {
     (c) => c.charCodeAt(0),
   );
 
-  test("the model picker: providers rail, search, picking a model; no Agents entry or Create Agent", async () => {
+  test("the model picker: one list with a heading per provider, search, picking a model; no Agents entry or Create Agent", async () => {
     const app = await open(ENTRY, WINDOW);
     await app.waitFor("text:Claude Sonnet 5.5");
     await app.press("id:combined-model-selector");
     await app.waitFor("id:model-picker");
-    expect(app.layout("id:model-picker")?.width).toBe(560);
-    expect(app.layout("id:model-picker-rail")?.width).toBe(192);
-    // No Agents entry above the providers, no Create Agent row (the owner's request).
-    expect(app.count("id:model-picker-rail-agents")).toBe(0);
+    expect(app.layout("id:model-picker")?.width).toBe(368);
+    // No rail, no Agents entry above the providers, no Create Agent row (the owner's request).
+    expect(app.count("id:model-picker-rail")).toBe(0);
     expect(app.count("id:model-profiles-empty")).toBe(0);
     expect(app.texts()).not.toContain("Create Agent");
     expect(app.texts()).not.toContain("Agents");
-    await app.waitFor("id:model-picker-rail-provider-anthropic");
-    await app.waitFor("id:model-picker-rail-provider-openai");
-    expect(app.value("id:model-search-input")).toBe("");
-    expect(app.accessibility("id:model-search-input")?.name ?? "").toBe("Search models");
-    // The first rail row is the first provider, at the rail's top: no divider above it.
-    expect(app.layout("id:model-picker-rail-provider-anthropic")!.y).toBe(app.layout("id:model-picker-rail")!.y + 4);
-    // The selected model's provider is open: its models list.
+    await app.waitFor("id:model-picker-provider-anthropic");
+    await app.waitFor("id:model-picker-provider-openai");
+    expect(app.value("label:Search models")).toBe("");
+    expect(app.accessibility("label:Search models")?.name ?? "").toBe("Search models");
+    // The first heading is the first provider; every provider lists its models under its own.
+    expect(app.layout("id:model-picker-provider-anthropic")!.y).toBeLessThan(app.layout("id:model-row-anthropic-claude-opus-5-5")!.y);
     await app.waitFor("id:model-row-anthropic-claude-opus-5-5");
-    await app.press("id:model-picker-rail-provider-openai");
     await app.waitFor("id:model-row-openai-gpt-next");
+    expect(app.layout("id:model-row-openai-gpt-next")!.y).toBeGreaterThan(app.layout("id:model-picker-provider-openai")!.y);
     // Deprecated models are not offered.
     expect(app.count("id:model-row-openai-gpt-legacy")).toBe(0);
-    await app.type("id:model-search-input", "opus");
+    await app.type("label:Search models", "opus");
     await app.waitFor("id:model-row-anthropic-claude-opus-5-5");
-    expect(app.count("id:model-picker-rail")).toBe(0);
+    expect(app.count("id:model-picker-provider-openai")).toBe(0);
     expect(app.count("id:model-row-anthropic-claude-haiku-5-5")).toBe(0);
     await app.press("id:model-row-anthropic-claude-opus-5-5");
     await app.waitFor("id:model-picker", { state: "gone" });
@@ -56,16 +54,15 @@ describe("controls.test", () => {
     app.dispose();
   });
 
-  test("the model picker: a configured Agent is reached through search, never as a rail entry", async () => {
+  test("the model picker: a configured Agent is reached through search, never listed before it", async () => {
     const app = await open(ENTRY, EXTENDED);
     await app.waitFor("id:combined-model-selector");
     await app.press("id:combined-model-selector");
-    // The fixture's Reviewer Agent exists, but the rail lists providers only and no pane lists it.
-    expect(app.count("id:model-picker-rail-agents")).toBe(0);
+    // The fixture's Reviewer Agent exists, but the list shows providers only until a search finds it.
     expect(app.count("id:model-profile-row-reviewer")).toBe(0);
     expect(app.count("id:model-profiles-empty")).toBe(0);
     expect(app.texts()).not.toContain("Create Agent");
-    await app.type("id:model-search-input", "reviewer");
+    await app.type("label:Search models", "reviewer");
     await app.waitFor("id:model-profile-row-reviewer");
     // AgentIcon: the star takes the Agent's color (Icon runtimeColor; tested in icon-tints.test.tsx).
     expect(app.shows("id:model-profile-star-reviewer")).toBe(true);
@@ -89,27 +86,6 @@ describe("controls.test", () => {
     // Typing continues in the editor without any further press.
     await app.keyboard.press("x");
     await app.waitUntil(() => app.value("id:message-input") === "x");
-    app.dispose();
-  });
-  test("while an IME composes in model search, Enter confirms the candidate, not the model", async () => {
-    const app = await open(ENTRY, WINDOW);
-    await app.waitFor("id:combined-model-selector");
-    await app.press("id:combined-model-selector");
-    await app.waitFor("id:model-search-input");
-    await app.type("id:model-search-input", "opus");
-    await app.waitFor("id:model-row-anthropic-claude-opus-5-5");
-    await app.compose("id:model-search-input", "o");
-    await app.keyboard.press("enter");
-    // The picker is still open: Enter went to the IME, which committed the candidate into the field (the headless runner
-    // does that since NSH #6437, as the hosts do), and no model was selected.
-    expect(app.shows("id:model-picker")).toBe(true);
-    expect(app.value("id:model-search-input")).toBe("opuso");
-    await app.clear("id:model-search-input");
-    await app.type("id:model-search-input", "opus");
-    await app.waitFor("id:model-row-anthropic-claude-opus-5-5");
-    await app.keyboard.press("enter");
-    await app.waitFor("id:model-picker", { state: "gone" });
-    await app.waitFor("text:Claude Opus 5.5");
     app.dispose();
   });
 
@@ -335,7 +311,6 @@ describe("controls.test", () => {
     const app = await open(ENTRY, WINDOW);
     await app.waitFor("id:combined-model-selector");
     await app.press("id:combined-model-selector");
-    await app.press("id:model-picker-rail-provider-openai");
     await app.press("id:model-row-openai-gpt-next");
     await app.waitUntil(() => app.count("id:model-picker") === 0);
     await app.hover("id:message-input");
@@ -478,17 +453,17 @@ describe("picker-list.test", () => {
     const n = mounted(app, allRows);
     const wc = app.workCounts();
     console.log(`PICKER_LIST mounted-models=${n} ops=${wc.ops} commits=${wc.commits} mountItems=${wc.mountItems} layouts=${wc.layouts}`);
-    console.log(`PICKER_LIST picker=${JSON.stringify(app.layout("id:model-picker"))} list=${JSON.stringify(app.layout("id:model-picker-list"))}`);
+    console.log(`PICKER_LIST picker=${JSON.stringify(app.layout("id:model-picker"))} list=${JSON.stringify(app.layout("label:Models"))}`);
     // Searching the whole catalog mounts a viewport of results too, and clearing it again.
     const t0 = Date.now();
-    await app.type("id:model-search-input", "Model");
+    await app.type("label:Search models", "Model");
     await app.waitUntil(() => app.count(rowId(1)) === 1);
     const searchMs = Date.now() - t0;
     const searchN = mounted(app, allRows);
     const t1 = Date.now();
     await app.keyboard.press("mod+a");
     await app.keyboard.press("backspace");
-    await app.waitUntil(() => app.value("id:model-search-input") === "");
+    await app.waitUntil(() => app.value("label:Search models") === "");
     await app.waitUntil(() => app.count(rowId(1)) === 1);
     const clearMs = Date.now() - t1;
     const clearN = mounted(app, allRows);
@@ -505,14 +480,15 @@ describe("picker-list.test", () => {
     await app.waitFor(rowId(1));
     const inView = (n: number) => {
       const row = app.layout(rowId(n));
-      const list = app.layout("id:model-picker-list");
+      const list = app.layout("label:Models");
       return !!row && !!list && row.y >= list.y - 1 && row.y + row.height <= list.y + list.height + 1;
     };
-    for (let n = 1; n <= 24; n++) {
+    // The highlight starts on the first row (nothing is selected): each Down lands one further.
+    for (let n = 2; n <= 25; n++) {
       await app.keyboard.press("down");
       await app.waitUntil(() => inView(n));
     }
-    for (let n = 23; n >= 1; n--) {
+    for (let n = 24; n >= 1; n--) {
       await app.keyboard.press("up");
       await app.waitUntil(() => inView(n));
     }
@@ -522,10 +498,10 @@ describe("picker-list.test", () => {
   test("the gap below the last row is the old 32pt padding", async () => {
     const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/picker-list-mode": "small" } });
     await app.waitFor(rowId(1));
-    await app.scroll("id:model-picker-list", 5000);
+    await app.scroll("label:Models", 5000);
     await app.waitUntil(() => {
       const last = app.layout(rowId(30));
-      const list = app.layout("id:model-picker-list");
+      const list = app.layout("label:Models");
       return !!last && !!list && list.y + list.height - (last.y + last.height) === 32;
     });
     app.dispose();

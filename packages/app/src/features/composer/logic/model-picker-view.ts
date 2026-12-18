@@ -1,20 +1,20 @@
-// The model picker's projection and keys. No Agents entry in the rail and no Create Agent row (the owner's
+// The model picker's projection. No Agents entry in the rail and no Create Agent row (the owner's
 // request, docs/contracts.md). Configured Agents stay reachable through search.
 import { compareMatchScores, type MatchScore, scoreTextFields } from "@hoorse/protocol/search/text-match";
 import { partitionProviderModels, type FoldKind, type ProviderPartition } from "./model-folding";
 
 /**
- * The model picker: a rail of providers beside the open provider's list, or one list when there is
- * a single provider. It opens on the selected model's provider. A query replaces both with ranked
- * results from every provider, folded models included, and from the configured Agents. Phones stack
- * the same providers as an accordion.
+ * The model picker: one list with a heading per provider, opened on the selected model. A query
+ * replaces it with ranked results from every provider, folded models included, and from the
+ * configured Agents. Phones stack the same providers as an accordion (phone-model-page-view.ts),
+ * one open provider at a time through `projectModelPicker`.
  *
- * Everything the picker shows and every key it handles is derived here, so the views render the
- * projection and send the user's actions back through `reduceModelPicker`.
+ * What the picker shows is derived here; NSH's Command owns the highlight, the keys and what a
+ * screen reader hears.
  */
 
 /**
- * A provider's rail and section key. Provider IDs are any native string, so they carry a prefix.
+ * A provider's section key. Provider IDs are any native string, so they carry a prefix.
  */
 export function providerRailKey(providerID: string) {
   return `provider:${providerID}`;
@@ -22,14 +22,12 @@ export function providerRailKey(providerID: string) {
 
 /** About seven rows under the title and search, so a short list does not look cramped. */
 const PICKER_MIN_HEIGHT = 360;
-/** Below the rows: the rail's py-1 and room to spare, so its last row never touches the edge. */
+/** Below the rows: room to spare, so the last row never touches the edge. */
 const ROWS_SLACK = 16;
-/** The rail's top padding (py-1), above its first row. */
-const RAIL_TOP = 4;
 
 /**
- * What sizes the picker, as drawn: its chrome (the title and the search) and a row's height (rail and list share
- * theirs), which follow the type scale and the platform's line; and the room on its side of the anchor, once measured.
+ * What sizes the picker, as drawn: its chrome (the title and the search) and a row's height, which follow the type
+ * scale and the platform's line; and the room on its side of the anchor, once measured.
  */
 export interface ModelPickerMetrics {
   chrome: number;
@@ -77,29 +75,16 @@ export interface ModelPickerInput<
   defaultKey?: string | null;
 }
 
-export type ModelPickerLayout = "twoPane" | "singlePane";
-type ModelPickerFocus = "rail" | "list";
+export type ModelPickerLayout = "sections" | "single";
 
-export interface ModelPickerState {
+/** What a projection is of: the query, the open provider (the phone's section) and the folds the user opened or closed. */
+export interface ModelPickerView {
   query: string;
-  /** The open rail entry, a `providerRailKey`. */
+  /** The open provider, a `providerRailKey`. */
   railKey: string;
-  focus: ModelPickerFocus;
-  /**
-   * The row the keyboard moved to. `null` until an arrow key moves the cursor, so nothing is drawn
-   * for a pointer user; Enter then acts on the selected model or the first row.
-   */
-  activeKey: string | null;
   /** Folds the user opened or closed, by provider. Others follow the partition's default. */
   foldOverrides: Readonly<Record<string, boolean>>;
 }
-
-export type ModelPickerAction =
-  | { kind: "query"; query: string }
-  | { kind: "selectRail"; railKey: string }
-  | { kind: "activate"; key: string | null }
-  | { kind: "toggleFold"; providerID: string; expanded: boolean }
-  | { kind: "clearCursor" };
 
 type PickerRailItem = { kind: "provider"; key: string; providerID: string; label: string; count: number };
 
@@ -153,24 +138,7 @@ export interface ModelPickerProjection<
   layout: ModelPickerLayout;
   rail: PickerRailItem[];
   railKey: string;
-  focus: ModelPickerFocus;
   pane: PickerPane<Model, Agent>;
-  /** The list row the keyboard cursor is on, or `null` when none is drawn. */
-  activeKey: string | null;
-}
-
-export type ModelPickerKeyResult =
-  | { kind: "state"; state: ModelPickerState }
-  | { kind: "selectModel"; key: string }
-  | { kind: "selectAgent"; id: string }
-  | null;
-
-export interface ModelPickerKeyEvent {
-  key: string;
-  shiftKey?: boolean;
-  altKey?: boolean;
-  ctrlKey?: boolean;
-  metaKey?: boolean;
 }
 
 export function agentItemKey(id: string) {
@@ -181,62 +149,24 @@ function foldItemKey(providerID: string) {
   return `fold:${providerID}`;
 }
 
-/** Two panes whenever the rail has a choice to make: several providers. */
+/** Several providers: the phone stacks them as sections. */
 export function resolveModelPickerLayout(input: ModelPickerInput): ModelPickerLayout {
-  return input.providers.length > 1 ? "twoPane" : "singlePane";
+  return input.providers.length > 1 ? "sections" : "single";
 }
 
 /**
- * The popover keeps one height while it is open, so switching providers, opening a fold or
- * searching never moves it. It sizes to its longer list, folded rows included: a single pane to its
- * provider's rows, two panes to the rail's providers or the largest provider's rows, so the rail's
- * choice never moves it either. Floored at 360; capped to its room, where it is cut half a row into
- * the rail, so the scroll shows a part row, never a whole one at its edge.
+ * The popover keeps one height while it is open, so opening a fold or searching never moves it. It sizes to its list
+ * as it opens: a heading, the shown rows and the fold row of every provider. Floored at 360; capped to its room, where
+ * it is cut half a row into the last row, so the scroll shows a part row, never a whole one at its edge.
  */
 export function resolveModelPickerHeight(input: ModelPickerInput, metrics: ModelPickerMetrics): number {
-  const twoPane = resolveModelPickerLayout(input) === "twoPane";
-  const providers = twoPane ? input.providers : input.providers.slice(0, 1);
-  const listRows = providers.reduce((max, provider) => Math.max(max, countAllRows(input, provider)), 0);
-  const rows = Math.max(listRows, twoPane ? input.providers.length : 0);
+  const rows = input.providers.reduce((sum, provider) => sum + countRows(input, provider), 0);
   const { chrome, row } = metrics;
   const height = Math.max(chrome + rows * row + ROWS_SLACK, PICKER_MIN_HEIGHT);
   const room = metrics.room;
   if (room === undefined || height <= room) return height;
-  const whole = Math.max(1, Math.floor((room - chrome - RAIL_TOP - row / 2) / row));
-  return Math.min(room, chrome + RAIL_TOP + whole * row + Math.round(row / 2));
-}
-
-export function createModelPickerState(input: ModelPickerInput): ModelPickerState {
-  return {
-    query: "",
-    railKey: resolveInitialRailKey(input),
-    focus: "list",
-    activeKey: null,
-    foldOverrides: {},
-  };
-}
-
-export function reduceModelPicker(
-  state: ModelPickerState,
-  action: ModelPickerAction,
-): ModelPickerState {
-  switch (action.kind) {
-    case "query":
-      return { ...state, query: action.query, focus: "list", activeKey: null };
-    case "selectRail":
-      return { ...state, railKey: action.railKey, focus: "list", activeKey: null };
-    case "activate":
-      return { ...state, activeKey: action.key, focus: "list" };
-    case "toggleFold":
-      return {
-        ...state,
-        foldOverrides: { ...state.foldOverrides, [action.providerID]: action.expanded },
-      };
-    case "clearCursor":
-      return state.activeKey === null && state.focus === "list"
-        ? state
-        : { ...state, focus: "list", activeKey: null };
-  }
+  const whole = Math.max(1, Math.floor((room - chrome - row / 2) / row));
+  return Math.min(room, chrome + whole * row + Math.round(row / 2));
 }
 
 interface ProjectionBase<Model extends PickerModel, Agent extends PickerAgent> {
@@ -244,7 +174,6 @@ interface ProjectionBase<Model extends PickerModel, Agent extends PickerAgent> {
   rail: PickerRailItem[];
   railKey: string;
   pane: PickerPane<Model, Agent>;
-  itemKeys: ReadonlySet<string>;
 }
 const projectionCache = new WeakMap<
   object,
@@ -253,7 +182,7 @@ const projectionCache = new WeakMap<
 
 export function projectModelPicker<Model extends PickerModel, Agent extends PickerAgent>(
   input: ModelPickerInput<Model, Agent>,
-  state: ModelPickerState,
+  state: ModelPickerView,
 ): ModelPickerProjection<Model, Agent> {
   const key = `${state.query}\u0000${state.railKey}\u0000${JSON.stringify(state.foldOverrides)}`;
   const cached = projectionCache.get(input);
@@ -262,180 +191,61 @@ export function projectModelPicker<Model extends PickerModel, Agent extends Pick
     base = cached.base as ProjectionBase<Model, Agent>;
   } else {
     const layout = resolveModelPickerLayout(input);
-    const rail = layout === "twoPane" ? buildRail(input) : [];
+    const rail = layout === "sections" ? buildRail(input) : [];
     const railKey = resolveRailKey(input, state, layout, rail);
     const query = normalizeQuery(state.query);
     const pane = query
       ? buildSearchPane(input, query, state.query.trim())
       : buildBrowsePane(input, state, railKey);
-    base = { layout, rail, railKey, pane, itemKeys: new Set(pane.items.map((item) => item.key)) };
+    base = { layout, rail, railKey, pane };
     projectionCache.set(input, { key, base: base as ProjectionBase<PickerModel, PickerAgent> });
   }
-  const focus: ModelPickerFocus =
-    base.layout === "twoPane" && !normalizeQuery(state.query) && state.focus === "rail" ? "rail" : "list";
-  const activeKey =
-    focus === "list" && state.activeKey && base.itemKeys.has(state.activeKey) ? state.activeKey : null;
-  return { layout: base.layout, rail: base.rail, railKey: base.railKey, focus, pane: base.pane, activeKey };
+  return base;
+}
+
+/** The heading a row of the wide picker's list sits under: a provider (with the models it shows) or a search's group. */
+export interface PickerGroup {
+  label: string;
+  providerID?: string;
+  shown?: number;
+}
+
+export interface PickerRow<
+  Model extends PickerModel = PickerModel,
+  Agent extends PickerAgent = PickerAgent,
+> {
+  item: PickerItem<Model, Agent>;
+  group: PickerGroup | null;
 }
 
 /**
- * The row a key acts on without a cursor: the selected model in its provider's list, else the
- * first row, or the last for ArrowUp.
+ * The wide picker's one list: every provider's rows under its own heading, each provider's fold open or closed as the
+ * user left it; a query replaces them with the ranked Agents and models, under headings only when Agents are listed.
  */
-function resolveImplicitKey(
-  pane: PickerPane<PickerModel, PickerAgent>,
-  selectedKey: string | null,
-  direction: "ArrowUp" | "ArrowDown" | "Enter" = "Enter",
-): string | null {
-  const { items } = pane;
-  if (items.length === 0) return null;
-  if (pane.kind === "provider" && selectedKey && items.some((item) => item.key === selectedKey))
-    return selectedKey;
-  return direction === "ArrowUp" ? items[items.length - 1]!.key : items[0]!.key;
-}
-
-/**
- * Resolves a keydown into the next state or a pick, or `null` when the key belongs to text
- * editing or the host (an unclaimed Escape closes the picker).
- */
-export function resolveModelPickerKey<Model extends PickerModel, Agent extends PickerAgent>(
+export function listRows<Model extends PickerModel, Agent extends PickerAgent>(
   input: ModelPickerInput<Model, Agent>,
-  state: ModelPickerState,
-  event: ModelPickerKeyEvent,
-): ModelPickerKeyResult {
-  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return null;
-  const projection = projectModelPicker(input, state);
-  const browsingTwoPanes = projection.layout === "twoPane" && !normalizeQuery(state.query);
-
-  switch (event.key) {
-    case "Escape":
-      return state.query.length > 0
-        ? { kind: "state", state: reduceModelPicker(state, { kind: "query", query: "" }) }
-        : null;
-    case "ArrowDown":
-    case "ArrowUp":
-      return moveCursor(input, projection, state, event.key);
-    case "Enter":
-      if (projection.focus === "rail") return enterList(input, projection, state);
-      return activateItem(projection, state, input.selectedKey);
-    case "ArrowRight":
-      return browsingTwoPanes && projection.focus === "rail"
-        ? enterList(input, projection, state)
-        : null;
-    case "ArrowLeft":
-      return browsingTwoPanes && projection.focus === "list"
-        ? { kind: "state", state: { ...state, focus: "rail", activeKey: null } }
-        : null;
-    default:
-      return null;
+  view: Pick<ModelPickerView, "query" | "foldOverrides">,
+): PickerRow<Model, Agent>[] {
+  if (!normalizeQuery(view.query)) {
+    return input.providers.flatMap((provider) => {
+      const partition = partitionFor(input, provider);
+      const group = { label: provider.label, providerID: provider.id, shown: partition.primary.length };
+      return buildProviderItems<Model, Agent>(provider.id, partition, view.foldOverrides).map((item) => ({ item, group }));
+    });
   }
-}
-
-/** The label the keyboard cursor announces. */
-export function describeCursor(projection: ModelPickerProjection): string | undefined {
-  if (projection.focus === "rail") {
-    return projection.rail.find((entry) => entry.key === projection.railKey)?.label;
-  }
-  const item = projection.pane.items.find((entry) => entry.key === projection.activeKey);
-  switch (item?.kind) {
-    case "model":
-      return `${item.model.label}, ${item.model.providerLabel}`;
-    case "agent":
-      return item.agent.name;
-    case "fold":
-      return `${foldLabel(item.count)}, ${item.expanded ? "expanded" : "collapsed"}`;
-    default:
-      return undefined;
-  }
+  const { pane } = projectModelPicker(input, { ...view, railKey: "" });
+  if (pane.kind !== "search") return [];
+  const agents = { label: "Agents" };
+  const models = pane.agents.length ? { label: "Models" } : null;
+  return [...pane.agents.map((item) => ({ item, group: agents })), ...pane.models.map((item) => ({ item, group: models }))];
 }
 
 export function foldLabel(count: number) {
   return `Older models (${count})`;
 }
 
-function moveCursor(
-  input: ModelPickerInput,
-  projection: ModelPickerProjection,
-  state: ModelPickerState,
-  key: "ArrowDown" | "ArrowUp",
-): ModelPickerKeyResult {
-  if (projection.focus === "rail") {
-    const next = stepKey(
-      projection.rail.map((item) => item.key),
-      projection.railKey,
-      key,
-    );
-    return next
-      ? {
-          kind: "state",
-          state: {
-            ...reduceModelPicker(state, { kind: "selectRail", railKey: next }),
-            focus: "rail",
-          },
-        }
-      : null;
-  }
-  const next =
-    projection.activeKey === null
-      ? resolveImplicitKey(projection.pane, input.selectedKey, key)
-      : stepKey(
-          projection.pane.items.map((item) => item.key),
-          projection.activeKey,
-          key,
-        );
-  return next
-    ? { kind: "state", state: reduceModelPicker(state, { kind: "activate", key: next }) }
-    : null;
-}
-
-function enterList(
-  input: ModelPickerInput,
-  projection: ModelPickerProjection,
-  state: ModelPickerState,
-): ModelPickerKeyResult {
-  const key = resolveImplicitKey(projection.pane, input.selectedKey, "ArrowDown");
-  if (key === null) return null;
-  return { kind: "state", state: reduceModelPicker(state, { kind: "activate", key }) };
-}
-
-function activateItem(
-  projection: ModelPickerProjection,
-  state: ModelPickerState,
-  selectedKey: string | null,
-): ModelPickerKeyResult {
-  const key = projection.activeKey ?? resolveImplicitKey(projection.pane, selectedKey);
-  const item = projection.pane.items.find((entry) => entry.key === key);
-  switch (item?.kind) {
-    case "model":
-      return { kind: "selectModel", key: item.model.key };
-    case "agent":
-      return { kind: "selectAgent", id: item.agent.id };
-    case "fold":
-      return {
-        kind: "state",
-        state: reduceModelPicker(
-          { ...state, activeKey: item.key, focus: "list" },
-          { kind: "toggleFold", providerID: item.providerID, expanded: !item.expanded },
-        ),
-      };
-    default:
-      return null;
-  }
-}
-
-function stepKey(
-  keys: readonly string[],
-  current: string | null,
-  key: "ArrowDown" | "ArrowUp",
-): string | null {
-  if (keys.length === 0) return null;
-  const index = current === null ? -1 : keys.indexOf(current);
-  if (index < 0) return key === "ArrowDown" ? keys[0]! : keys[keys.length - 1]!;
-  return keys[(index + (key === "ArrowDown" ? 1 : keys.length - 1)) % keys.length]!;
-}
-
 /** The selected model's provider, else the first provider. */
-function resolveInitialRailKey(input: ModelPickerInput): string {
+export function resolveInitialRailKey(input: ModelPickerInput): string {
   const selected = input.providers.find(
     (provider) =>
       provider.id === input.selectedProvider ||
@@ -446,11 +256,11 @@ function resolveInitialRailKey(input: ModelPickerInput): string {
 
 function resolveRailKey(
   input: ModelPickerInput,
-  state: ModelPickerState,
+  state: ModelPickerView,
   layout: ModelPickerLayout,
   rail: readonly PickerRailItem[],
 ): string {
-  if (layout === "singlePane") return resolveInitialRailKey(input);
+  if (layout === "single") return resolveInitialRailKey(input);
   if (rail.some((item) => item.key === state.railKey)) return state.railKey;
   return rail[0]?.key ?? "";
 }
@@ -467,7 +277,7 @@ function buildRail(input: ModelPickerInput): PickerRailItem[] {
 
 function buildBrowsePane<Model extends PickerModel, Agent extends PickerAgent>(
   input: ModelPickerInput<Model, Agent>,
-  state: ModelPickerState,
+  state: ModelPickerView,
   railKey: string,
 ): PickerPane<Model, Agent> {
   const provider = input.providers.find((entry) => providerRailKey(entry.id) === railKey);
@@ -480,18 +290,18 @@ function buildBrowsePane<Model extends PickerModel, Agent extends PickerAgent>(
     shown: partition.primary.length,
     total: provider.models.length,
     foldKind: partition.foldKind,
-    items: buildProviderItems<Model, Agent>(provider.id, partition, state),
+    items: buildProviderItems<Model, Agent>(provider.id, partition, state.foldOverrides),
   };
 }
 
 function buildProviderItems<Model extends PickerModel, Agent extends PickerAgent>(
   providerID: string,
   partition: ProviderPartition<Model>,
-  state: ModelPickerState,
+  foldOverrides: Readonly<Record<string, boolean>>,
 ): PickerItem<Model, Agent>[] {
   const primary = partition.primary.map((model) => toModelItem<Model, Agent>(model, null));
   if (partition.foldKind === null) return primary;
-  const expanded = state.foldOverrides[providerID] ?? partition.defaultExpanded;
+  const expanded = foldOverrides[providerID] ?? partition.defaultExpanded;
   const fold: PickerItem<Model, Agent> = {
     kind: "fold",
     key: foldItemKey(providerID),
@@ -581,9 +391,10 @@ function partitionFor<Model extends PickerModel>(
   return partition;
 }
 
-function countAllRows(input: ModelPickerInput, provider: PickerProvider): number {
+/** A provider's heading, its shown rows and its fold row. */
+function countRows(input: ModelPickerInput, provider: PickerProvider): number {
   const partition = partitionFor(input, provider);
-  return provider.models.length + (partition.foldKind === null ? 0 : 1);
+  return 1 + partition.primary.length + (partition.foldKind === null ? 0 : 1);
 }
 
 function toModelItem<Model extends PickerModel, Agent extends PickerAgent>(

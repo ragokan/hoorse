@@ -5,12 +5,13 @@
 // Flex and Fast tiers (see Entry.tsx).
 import { type App, expect, open, test } from "nsh/test";
 import {
-  createModelPickerState,
+  listRows,
   type ModelPickerInput,
+  type ModelPickerView,
   type PickerModel,
   projectModelPicker,
   providerRailKey,
-  resolveModelPickerKey,
+  resolveInitialRailKey,
   resolveModelPickerHeight,
   resolveModelPickerLayout,
 } from "../logic/model-picker-view";
@@ -45,12 +46,10 @@ test("older releases fold behind Older models; the heading counts what shows", a
   const app = await open(ENTRY, EXTENDED);
   await openPicker(app);
   await app.waitFor("id:model-fold-anthropic");
-  // Two-pane browse: the rail already names the open provider, so the list has no duplicate heading.
-  expect(app.texts()).not.toContain("Anthropic · 3 of 6");
+  // The heading names the provider and counts the models it shows; speed tiers list under their standard model.
+  expect(app.shows("id:model-picker-provider-anthropic")).toBe(true);
   const pickerHeight = app.layout("id:model-picker")?.height ?? 0;
-  expect(pickerHeight).toBeLessThan(392);
   expect(app.texts()).toContain("Older models (3)");
-  // The rail counts the shown models; speed tiers list under their standard model.
   for (const id of ["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"]) expect(app.count(row(id))).toBe(1);
   for (const id of ["claude-opus-4-6", "claude-opus-4-1", "claude-sonnet-4-6", "claude-opus-5-5-fast"]) expect(app.count(row(id))).toBe(0);
   // The fold sits after the shown rows; opening it lists the older ones under it.
@@ -58,15 +57,18 @@ test("older releases fold behind Older models; the heading counts what shows", a
   await app.waitFor(row("claude-opus-4-6"));
   expect(app.layout(row("claude-opus-4-6"))!.y > app.layout("id:model-fold-anthropic")!.y).toBe(true);
   expect(app.layout("id:model-fold-anthropic")!.y > app.layout(row("claude-sonnet-5-5"))!.y).toBe(true);
+  // Opening the fold does not move the picker: it keeps the height it opened at.
+  expect(app.layout("id:model-picker")?.height).toBe(pickerHeight);
   await app.press("id:model-fold-anthropic");
   await app.waitFor(row("claude-opus-4-6"), { state: "gone" });
+  expect(app.layout("id:model-picker")?.height).toBe(pickerHeight);
   app.dispose();
 });
 
 test("search finds folded models with an Older tag; a folded selection opens its fold", async () => {
   const app = await open(ENTRY, EXTENDED);
   await openPicker(app);
-  await app.type("id:model-search-input", "opus 4.6");
+  await app.type("label:Search models", "opus 4.6");
   await app.waitFor(row("claude-opus-4-6"));
   expect(app.count("id:model-row-tag")).toBeGreaterThan(0);
   expect(app.texts()).toContain("Older");
@@ -82,12 +84,11 @@ test("search finds folded models with an Older tag; a folded selection opens its
   app.dispose();
 });
 
-test("arrow keys move the cursor; Enter picks; Left and Right cross the rail", async () => {
+test("arrow keys move the highlight, which starts on the selected model; Enter picks; Down crosses into the next provider", async () => {
   const app = await open(ENTRY, WINDOW);
   await openPicker(app);
   await app.waitFor(row("claude-sonnet-5-5"));
-  // The cursor starts on the selected model (Sonnet); Up moves to Opus above it.
-  await app.keyboard.press("down");
+  // The highlight starts on the selected model (Sonnet); Up moves to Opus above it.
   await app.keyboard.press("up");
   await app.keyboard.press("enter");
   await app.waitFor("id:model-picker", { state: "gone" });
@@ -96,42 +97,37 @@ test("arrow keys move the cursor; Enter picks; Left and Right cross the rail", a
 
   await openPicker(app);
   await app.waitFor(row("claude-opus-5-5"));
-  // Left focuses the rail on the open provider; Down opens OpenAI; Right enters its list.
-  await app.keyboard.press("left");
+  // Opus is the selected model now: Down to Sonnet, Down again into OpenAI's list.
   await app.keyboard.press("down");
-  await app.waitFor("id:model-row-openai-gpt-next");
-  await app.keyboard.press("right");
+  await app.keyboard.press("down");
   await app.keyboard.press("enter");
   await app.waitFor("id:model-picker", { state: "gone" });
   await app.waitUntil(() => chosen(app) === "gpt-next");
   app.dispose();
 });
-
 test("Enter on the fold toggles it; Escape clears the search, then closes", async () => {
   const app = await open(ENTRY, EXTENDED);
   await openPicker(app);
   await app.waitFor("id:model-fold-anthropic");
-  // Sonnet (selected), then the fold under it.
-  await app.keyboard.press("down");
+  // Sonnet is the highlighted selection, the fold sits under it.
   await app.keyboard.press("down");
   await app.keyboard.press("enter");
   await app.waitFor(row("claude-opus-4-6"));
   expect(app.count("id:model-picker")).toBe(1);
-  await app.type("id:model-search-input", "haiku");
+  await app.type("label:Search models", "haiku");
   await app.waitUntil(() => app.count(row("claude-opus-5-5")) === 0);
   await app.keyboard.press("escape");
-  await app.waitUntil(() => app.value("id:model-search-input") === "");
+  await app.waitUntil(() => app.value("label:Search models") === "");
   expect(app.count("id:model-picker")).toBe(1);
   await app.keyboard.press("escape");
   await app.waitFor("id:model-picker", { state: "gone" });
   expect(modelCalls(app).length).toBe(0);
   app.dispose();
 });
-
 test("a search that matches no model says so, Enter picks nothing and clearing the search brings the models back", async () => {
   const app = await open(ENTRY, EXTENDED);
   await openPicker(app);
-  await app.type("id:model-search-input", "zzzz");
+  await app.type("label:Search models", "zzzz");
   await app.waitFor('text:No models match "zzzz"');
   expect(app.count(row("claude-opus-5-5"))).toBe(0);
   await app.keyboard.press("enter");
@@ -249,30 +245,27 @@ test("the speed remembered for a model comes back after a restart", async () => 
   app.dispose();
 });
 
-test("an OpenDesign model's rail and row show its mark", async () => {
+test("an OpenDesign model's heading and row show its mark", async () => {
   const app = await open(ENTRY, EXTENDED);
   await openPicker(app);
-  await app.waitFor("id:model-picker-rail-provider-opendesign");
+  await app.waitFor("id:model-picker-provider-opendesign");
   // The icon's testID names the brand it draws: OpenCode before the mapping, OpenDesign's mark after it.
-  expect(app.shows("id:model-picker-rail-provider-icon-opendesign")).toBe(true);
-  await app.press("id:model-picker-rail-provider-opendesign");
+  expect(app.shows("id:model-picker-provider-icon-opendesign")).toBe(true);
   await app.waitFor("id:model-row-opendesign-deepseek-v4.1-flash");
   expect(app.shows("id:model-row-provider-icon-opendesign")).toBe(true);
   app.dispose();
 });
 
-test("the AI Gateway model's rail and row show the gateway mark", async () => {
+test("the AI Gateway model's heading and row show the gateway mark", async () => {
   const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "ai-gateway" } });
   await openPicker(app);
-  await app.waitFor("id:model-picker-rail-provider-aigateway");
+  await app.waitFor("id:model-picker-provider-aigateway");
   // The icon's testID names the brand it draws: OpenCode before the mapping, the gateway mark after it.
-  expect(app.shows("id:model-picker-rail-provider-icon-gateway")).toBe(true);
-  await app.press("id:model-picker-rail-provider-aigateway");
+  expect(app.shows("id:model-picker-provider-icon-gateway")).toBe(true);
   await app.waitFor("id:model-row-aigateway-deepseek-v4.1-flash");
   expect(app.shows("id:model-row-provider-icon-gateway")).toBe(true);
   app.dispose();
 });
-
 // The picker's projection without an app: providers, the fixture's selected model and one configured Agent.
 const model = (providerID: string, id: string): PickerModel => ({
   key: `${providerID}/${id}`,
@@ -292,146 +285,100 @@ const input = (overrides: Partial<ModelPickerInput> = {}): ModelPickerInput => (
   ...overrides,
 });
 
-// The "providers" catalog: 8 providers in the rail, none with more than 7 rows (the user's picker cut its 4th provider).
+// The "providers" catalog: 8 providers, none with more than 7 rows (the user's picker cut its 4th provider).
 const MANY_PROVIDERS = (height: number) => ({ ...WINDOW, height, storage: { "@hoorse:dev/composer-catalog": "providers" } });
-const RAIL = ["anthropic", "groq", "mistral", "openai", "opencode-go", "opendesign", "together", "xai"];
-const railRow = (id: string) => `id:model-picker-rail-provider-${id}`;
+const heading = (id: string) => `id:model-picker-provider-${id}`;
 
-test("with 8 providers the picker grows until every rail row shows whole, above its chip", async () => {
-  using app = await open(ENTRY, MANY_PROVIDERS(800));
-  await openPicker(app);
-  const rail = app.layout("id:model-picker-rail")!;
-  const whole = RAIL.map((id) => {
-    const row = app.layout(railRow(id))!;
-    return { id, whole: row.y >= rail.y && row.y + row.height <= rail.y + rail.height };
+for (const height of [800, 400]) {
+  test(`in a ${height} pt window the picker stays above its chip and inside the window's margin`, async () => {
+    // A macOS window keeps its own size whatever `open` asks (--target macos); setViewport resizes it in both forms.
+    using app = await open(ENTRY, MANY_PROVIDERS(height));
+    await app.setViewport(1200, height);
+    await openPicker(app);
+    const chip = app.layout("id:combined-model-selector")!;
+    const picker = app.layout("id:model-picker")!;
+    // The popover's 8 pt margin from the window's edge, its 4 pt offset from the chip.
+    expect(picker.y).toBeGreaterThanOrEqual(8);
+    expect(picker.y + picker.height).toBeLessThanOrEqual(chip.y);
+    expect(picker.width).toBe(368);
   });
-  expect(whole).toEqual(RAIL.map((id) => ({ id, whole: true })));
-  // Short names: the rail keeps its 192 and the popover its 560.
-  expect(app.layout("id:model-picker-rail")!.width).toBe(192);
-  const chip = app.layout("id:combined-model-selector")!;
-  const picker = app.layout("id:model-picker")!;
-  expect(picker.y + picker.height).toBeLessThanOrEqual(chip.y);
-});
+}
 
 // The user's own list ("five"): AI Gateway 1, Claude Agent 3, OpenAI 2, OpenCode API 1, OpenCode Go 2, OpenDesign 2.
 const FIVE = { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "five" } };
-const FIVE_RAIL = ["anthropic", "aigateway", "openai", "opencode-api", "opencode-go", "opendesign"];
 
-test("the rail sits between its floor and cap and the popover grows with it; every row of both panes shows whole", async () => {
+test("the picker is one 368 pt list: every provider's heading and rows show, whole, where the window has room", async () => {
   using app = await open(ENTRY, FIVE);
   await openPicker(app);
-  await app.waitFor(railRow("aigateway"));
+  await app.waitFor(heading("aigateway"));
   await app.wait(200);
   const picker = app.layout("id:model-picker")!;
-  const rail = app.layout("id:model-picker-rail")!;
-  const list = app.layout("id:model-picker-list")!;
-  // Sized to its content between 192 (min-w-48) and 256 (max-w-64): the user's names are all short now, so it keeps the floor (the next test widens it).
-  expect(rail.width >= 192 && rail.width < 256).toBe(true);
-  // The list keeps its 368; the popover grows by the rail's growth.
-  expect(list.width).toBe(368);
-  expect(picker.width).toBe(rail.width + 368);
-  const whole = (box: { y: number; height: number }, pane: { y: number; height: number }) => box.y >= pane.y && box.y + box.height <= pane.y + pane.height;
-  expect(FIVE_RAIL.filter((id) => !whole(app.layout(railRow(id))!, rail))).toEqual([]);
-  expect(["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"].filter((id) => !whole(app.layout(row(id))!, list))).toEqual([]);
+  expect(picker.width).toBe(368);
+  expect(app.count("id:model-picker-rail")).toBe(0);
+  const whole = (box: { y: number; height: number }) => box.y >= picker.y && box.y + box.height <= picker.y + picker.height;
+  const shown = ["anthropic", "aigateway", "openai"].filter((id) => app.count(heading(id)) > 0);
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown.filter((id) => !whole(app.layout(heading(id))!))).toEqual([]);
+  expect(["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"].filter((id) => !whole(app.layout(row(id))!))).toEqual([]);
 });
-
-test("two mounted pickers whose provider names differ keep their own rail and popover widths", async () => {
-  using app = await open("./ModelPickerPairEntry.tsx", WINDOW);
-  const picker = (id: string) => app.layout(`id:${id} >> id:model-picker`)!;
-  const rail = (id: string) => app.layout(`id:${id} >> id:model-picker-rail`)!;
-  const list = (id: string) => app.layout(`id:${id} >> id:model-picker-list`)!;
-  await app.waitFor("id:picker-wide >> id:model-picker-rail-provider-example-gateway");
-  await app.wait(200);
-  const shortRail = rail("picker-short");
-  const wideRail = rail("picker-wide");
-  // Short names keep the rail's 192; the longest name widens the other one, under the 256 cap.
-  expect(shortRail.width).toBe(192);
-  expect(wideRail.width > 192 && wideRail.width < 256).toBe(true);
-  // Each popover is its own rail plus the list's 368, never its neighbor's measurement.
-  expect(picker("picker-short").width).toBe(shortRail.width + 368);
-  expect(list("picker-short").width).toBe(368);
-  expect(picker("picker-wide").width).toBe(wideRail.width + 368);
-  expect(list("picker-wide").width).toBe(368);
-});
-
-test("a short window caps the picker to the room above its chip: the rail scrolls, its last row in view cut through", async () => {
-  // A macOS window keeps its own size whatever `open` asks (--target macos); setViewport resizes it in both forms.
-  using app = await open(ENTRY, MANY_PROVIDERS(400));
-  await app.setViewport(1200, 400);
-  await openPicker(app);
-  const chip = app.layout("id:combined-model-selector")!;
-  const picker = app.layout("id:model-picker")!;
-  // The popover's 8 pt margin from the window's edge, its 4 pt offset from the chip.
-  expect(picker.y).toBeGreaterThanOrEqual(8);
-  expect(picker.y + picker.height).toBeLessThanOrEqual(chip.y);
-  const rail = app.layout("id:model-picker-rail")!;
-  const bottom = rail.y + rail.height;
-  const cut = RAIL.map((id) => app.layout(railRow(id))!).find((row) => row.y < bottom && row.y + row.height > bottom);
-  expect(cut).toBeDefined();
-  // Cut through its middle, so it reads as more below, never as the last row.
-  const shown = (bottom - cut!.y) / cut!.height;
-  expect(shown > 0.3 && shown < 0.7).toBe(true);
-  // The keys walk the rail to its last provider, which scrolls into view.
-  await app.keyboard.press("arrowleft");
-  for (let step = 0; step < RAIL.length - 1; step++) await app.keyboard.press("arrowdown");
-  await app.wait(200);
-  const last = app.layout(railRow("xai"))!;
-  expect(last.y >= rail.y && last.y + last.height <= bottom).toBe(true);
+const view = (source: ModelPickerInput, overrides: Partial<ModelPickerView> = {}): ModelPickerView => ({
+  query: "",
+  railKey: resolveInitialRailKey(source),
+  foldOverrides: {},
+  ...overrides,
 });
 
 test("the view logic: the picker opens on the selected model's provider, else the first provider", () => {
   // The selected model sits in the second provider: it opens there.
   const selected = input({ selectedKey: "anthropic/claude-sonnet-5-5" });
-  expect(createModelPickerState(selected).railKey).toBe(providerRailKey("anthropic"));
-  expect(projectModelPicker(selected, createModelPickerState(selected)).pane).toMatchObject({ kind: "provider", providerID: "anthropic" });
+  expect(resolveInitialRailKey(selected)).toBe(providerRailKey("anthropic"));
+  expect(projectModelPicker(selected, view(selected)).pane).toMatchObject({ kind: "provider", providerID: "anthropic" });
   // So with the selection's provider alone (a speed tier's standard model can be gone).
-  expect(createModelPickerState(input({ selectedProvider: "anthropic", selectedKey: null })).railKey).toBe(providerRailKey("anthropic"));
+  expect(resolveInitialRailKey(input({ selectedProvider: "anthropic", selectedKey: null }))).toBe(providerRailKey("anthropic"));
   // Nothing selected: the first provider.
-  expect(createModelPickerState(input()).railKey).toBe(providerRailKey("openai"));
-  expect(projectModelPicker(input(), createModelPickerState(input())).pane).toMatchObject({ kind: "provider", providerID: "openai" });
+  expect(resolveInitialRailKey(input())).toBe(providerRailKey("openai"));
+  expect(projectModelPicker(input(), view(input())).pane).toMatchObject({ kind: "provider", providerID: "openai" });
   // A selection no provider has: the first provider again.
-  expect(createModelPickerState(input({ selectedKey: "gone/model" })).railKey).toBe(providerRailKey("openai"));
+  expect(resolveInitialRailKey(input({ selectedKey: "gone/model" }))).toBe(providerRailKey("openai"));
 });
 
-test("the view logic: the rail lists providers only, without Agents or Create Agent", () => {
-  const projection = projectModelPicker(input(), createModelPickerState(input()));
+test("the view logic: the phone's sections list providers only, without Agents or Create Agent", () => {
+  const projection = projectModelPicker(input(), view(input()));
   expect(projection.rail.map((item) => item.key)).toEqual([providerRailKey("openai"), providerRailKey("anthropic")]);
-  expect(resolveModelPickerLayout(input())).toBe("twoPane");
-  // An Agent no longer makes two panes of a single provider.
-  expect(resolveModelPickerLayout(input({ providers: [PROVIDERS[1]!] }))).toBe("singlePane");
-  expect(projectModelPicker(input({ providers: [PROVIDERS[1]!] }), createModelPickerState(input({ providers: [PROVIDERS[1]!] }))).rail).toEqual([]);
+  expect(resolveModelPickerLayout(input())).toBe("sections");
+  // An Agent no longer makes sections of a single provider.
+  expect(resolveModelPickerLayout(input({ providers: [PROVIDERS[1]!] }))).toBe("single");
+  expect(projectModelPicker(input({ providers: [PROVIDERS[1]!] }), view(input())).rail).toEqual([]);
   // Nothing browses to an Agent: no Agents pane kind exists, so Create Agent has nothing to hang on either.
-  const pane = projectModelPicker(input(), { ...createModelPickerState(input()), railKey: "agents" });
+  const pane = projectModelPicker(input(), view(input(), { railKey: "agents" }));
   expect(pane.railKey).toBe(providerRailKey("openai"));
   expect(pane.pane.kind).toBe("provider");
   for (const item of pane.pane.items) expect(item.kind).not.toBe("createAgent");
   // Search still lists the configured Agent.
-  const search = projectModelPicker(input(), { ...createModelPickerState(input()), query: "review" });
+  const search = projectModelPicker(input(), view(input(), { query: "review" }));
   expect(search.pane).toMatchObject({ kind: "search", agents: [{ kind: "agent", key: "agent:reviewer" }] });
 });
 
-test("the view logic: the keyboard still crosses and walks the rail", () => {
-  // `step` resolves one key and returns the next state (it throws on anything but a state change).
-  const step = (state: ReturnType<typeof createModelPickerState>, key: string) => {
-    const result = resolveModelPickerKey(input(), state, { key });
-    if (result?.kind !== "state") throw new Error(`${key}: ${JSON.stringify(result)}`);
-    return result.state;
-  };
-  // Left focuses the rail on the open provider; Down moves to the next one; Down again wraps; Up goes back.
-  const onRail = step(createModelPickerState(input()), "ArrowLeft");
-  expect(onRail).toMatchObject({ focus: "rail", railKey: providerRailKey("openai") });
-  const next = step(onRail, "ArrowDown");
-  expect(next).toMatchObject({ focus: "rail", railKey: providerRailKey("anthropic") });
-  expect(projectModelPicker(input(), next).pane).toMatchObject({ kind: "provider", providerID: "anthropic" });
-  expect(step(next, "ArrowDown")).toMatchObject({ focus: "rail", railKey: providerRailKey("openai") });
-  const up = step(step(next, "ArrowDown"), "ArrowUp");
-  expect(up).toMatchObject({ focus: "rail", railKey: providerRailKey("anthropic") });
-  // Right enters the open provider's list on its first row; Enter there picks it.
-  const inList = step(up, "ArrowRight");
-  expect(inList).toMatchObject({ focus: "list", activeKey: "anthropic/claude-opus-5-5" });
-  expect(resolveModelPickerKey(input(), inList, { key: "Enter" })).toEqual({ kind: "selectModel", key: "anthropic/claude-opus-5-5" });
+test("the view logic: the Mac's list is every provider under its heading; a query ranks the Agents and models", () => {
+  const browse = listRows(input(), { query: "", foldOverrides: {} });
+  expect(browse.map((row) => [row.group?.label, row.item.key])).toEqual([
+    ["OpenAI", "openai/gpt-next"],
+    ["Anthropic", "anthropic/claude-opus-5-5"],
+    ["Anthropic", "anthropic/claude-sonnet-5-5"],
+  ]);
+  expect(browse[1]!.group).toEqual({ label: "Anthropic", providerID: "anthropic", shown: 2 });
+  // Agents head their results, and the models under them get a heading of their own.
+  const search = listRows(input(), { query: "re", foldOverrides: {} });
+  expect(search.map((row) => [row.group?.label, row.item.key])).toEqual([["Agents", "agent:reviewer"]]);
+  const both = listRows(input({ agents: [{ id: "oracle", name: "Opus oracle" }] }), { query: "opus", foldOverrides: {} });
+  expect(both.map((row) => [row.group?.label, row.item.key])).toEqual([
+    ["Agents", "agent:oracle"],
+    ["Models", "anthropic/claude-opus-5-5"],
+  ]);
+  // Without Agents the models list under no heading; a query nothing matches lists nothing.
+  expect(listRows(input({ agents: [] }), { query: "opus", foldOverrides: {} }).map((row) => row.group)).toEqual([null]);
+  expect(listRows(input(), { query: "zzzz", foldOverrides: {} })).toEqual([]);
 });
-
 test("the view logic: the phone page opens the selected model's provider and stacks providers only", () => {
   const selected = input({ selectedKey: "anthropic/claude-opus-5-5" });
   const page = projectPhoneModelPage(selected, createPhoneModelPageState(selected));
@@ -473,40 +420,36 @@ function sizedPicker(counts: number[], metrics: { chrome: number; row: number; r
   );
 }
 
-test("the view logic: a two-pane picker sizes to its longer list, the rail or the largest provider, floored at 360 and capped to its room", () => {
+test("the view logic: the picker sizes to its list, a heading and the rows of every provider, floored and capped to its room", () => {
   // Chrome (80 as drawn) + rows x 36 (as drawn) + 16, floored at 360.
   expect(sizedPicker([1, 2])).toBe(360);
-  // Five rows (276 pt) fall under the floor; eight (384 pt) clear it.
-  expect(sizedPicker([1, 5, 2])).toBe(360);
-  expect(sizedPicker([1, 8, 2])).toBe(96 + 8 * 36);
-  expect(sizedPicker([20, 1])).toBe(96 + 20 * 36);
-  // The rail counts: 8 providers of 1 to 3 models are 8 rows (the user's picker sized to 3).
-  expect(sizedPicker([3, 2, 2, 2, 2, 2, 1, 1])).toBe(96 + 8 * 36);
+  // Five rows (276 pt) fall under the floor; eleven (a heading each) clear it.
+  expect(sizedPicker([1, 5, 2])).toBe(96 + 11 * 36);
+  expect(sizedPicker([1, 8, 2])).toBe(96 + 14 * 36);
+  expect(sizedPicker([20, 1])).toBe(96 + 23 * 36);
+  expect(sizedPicker([3, 2, 2, 2, 2, 2, 1, 1])).toBe(96 + 23 * 36);
   // Larger type: its rows and chrome as drawn.
-  expect(sizedPicker([3, 2, 2, 2, 2, 2, 1, 1], { chrome: 88, row: 40 })).toBe(88 + 8 * 40 + 16);
-  // Capped to its room: a part row shows at the bottom of the scroll (the rail's 4 pt top, whole rows, half a row).
+  expect(sizedPicker([3, 2, 2, 2, 2, 2, 1, 1], { chrome: 88, row: 40 })).toBe(88 + 23 * 40 + 16);
+  // Capped to its room: a part row shows at the bottom of the scroll (whole rows, then half a row).
   const capped = sizedPicker([20, 1], { chrome: 80, row: 36, room: 400 });
   expect(capped).toBeLessThanOrEqual(400);
-  expect((capped - 80 - 4) % 36).toBe(18);
+  expect((capped - 80) % 36).toBe(18);
   expect(sizedPicker([1, 2], { chrome: 80, row: 36, room: 600 })).toBe(360);
-  // The user's shape: three providers (2, 3 and 2 models), 204 pt of rows, are the floor too, and nothing to list yet.
-  expect(sizedPicker([2, 3, 2])).toBe(360);
+  // The user's shape: three providers (2, 3 and 2 models): ten rows make 456 pt; the smallest catalog stays at the floor, and nothing to list yet is the same.
+  expect(sizedPicker([2, 3, 2])).toBe(96 + 10 * 36);
+  expect(sizedPicker([1, 1, 1])).toBe(360);
   expect(sizedPicker([])).toBe(360);
-  // A room smaller than the floor caps it: 282 pt here, a part row shown at the bottom of the scroll.
-  expect(sizedPicker([2, 3, 2], { chrome: 80, row: 36, room: 300 })).toBe(282);
+  // A room smaller than the floor caps it: 278 pt here, a part row shown at the bottom of the scroll.
+  expect(sizedPicker([2, 3, 2], { chrome: 80, row: 36, room: 300 })).toBe(278);
 });
 
-test("the view logic: moving the cursor keeps the same pane and items", () => {
+test("the view logic: the same view keeps the same pane and items; a new query rebuilds them", () => {
   const source = input();
-  const state = createModelPickerState(source);
-  const first = projectModelPicker(source, state);
-  const activeKey = first.pane.items[0]!.key;
-  const moved = projectModelPicker(source, { ...state, activeKey });
-  expect(moved.pane).toBe(first.pane);
-  expect(moved.rail).toBe(first.rail);
-  expect(moved.activeKey).toBe(activeKey);
-  // A new query rebuilds.
-  const searched = projectModelPicker(source, { ...state, query: "opus" });
+  const first = projectModelPicker(source, view(source));
+  const again = projectModelPicker(source, view(source));
+  expect(again.pane).toBe(first.pane);
+  expect(again.rail).toBe(first.rail);
+  const searched = projectModelPicker(source, view(source, { query: "opus" }));
   expect(searched.pane).not.toBe(first.pane);
 });
 
@@ -525,7 +468,7 @@ test("the view logic: a new input or fold override rebuilds the cached projectio
     },
   ];
   const source = input({ providers });
-  const state = createModelPickerState(source);
+  const state = view(source);
   const first = projectModelPicker(source, state);
   expect(first.pane.items.some((item) => item.key === "anthropic/claude-opus-4-6")).toBe(false);
   // A fold override rebuilds the browse pane.
@@ -536,7 +479,7 @@ test("the view logic: a new input or fold override rebuilds the cached projectio
   expect(collapsed.pane.items.some((item) => item.key === "anthropic/claude-opus-4-6")).toBe(false);
   // A new input with the same state reflects a new selection, including a folded selection opening its fold.
   const selected = input({ providers, selectedKey: "anthropic/claude-opus-4-6" });
-  const selectedProjection = projectModelPicker(selected, createModelPickerState(selected));
+  const selectedProjection = projectModelPicker(selected, view(selected));
   expect(selectedProjection.pane.items.some((item) => item.key === "anthropic/claude-opus-4-6")).toBe(true);
   // A new input with new providers rebuilds the rail and pane too.
   const added = { ...model("anthropic", "claude-opus-6-0"), label: "Claude Opus 6.0", family: "claude-opus", released: 300 * 86_400_000 };
