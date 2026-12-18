@@ -9,6 +9,7 @@ import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Alert, Button, Icon, TextField, toast, UiText } from "../../ui";
 import type { CommitBoxProps } from "./contracts";
 import { commitMessageProblem, type CommitPending } from "./branch-logic";
+import { folderName } from "../../core";
 import {
   bumpGitRevision,
   buttonSize,
@@ -17,7 +18,6 @@ import {
   hostOnline,
   inSheet,
   matchesSource,
-  repoName,
   useGitEvents,
   WORKTREE_REFRESH,
 } from "./shared";
@@ -37,7 +37,7 @@ export function CommitBox(props: CommitBoxProps) {
   const readError = () => (status.error() !== undefined ? errorText(status.error()) : (read()?.error ?? null));
   // A computed: it answers to a change of the repository, not to every change of what the selection reads.
   const root = computed(() => props.selectedRepoRoot());
-  const repo = () => repoName(root());
+  const repo = () => folderName(root());
 
   const pending = signal<CommitPending>("none");
   // The selected repository is the only target: a message, error or success from the previous

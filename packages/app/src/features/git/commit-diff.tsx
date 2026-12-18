@@ -9,7 +9,8 @@ import { List, Scroll, computed, resource, View } from "nsh";
 import { Button, IconButton, Spinner, UiText, type ColorToken } from "../../ui";
 import type { GitFileChangeKind, GitFileDiff } from "@hoorse/protocol/git";
 import type { CommitDiffProps } from "./contracts";
-import { errorText, fileChangeLabel, fileChangeLetter, gitSource, hostOnline, repoName, useGitEvents } from "./shared";
+import { folderName } from "../../core";
+import { errorText, fileChangeLabel, fileChangeLetter, gitSource, hostOnline, useGitEvents } from "./shared";
 
 /** One flat row of the commit viewer: every field is present so a recycled List cell reads it directly. */
 export interface CommitDiffRow {
@@ -121,7 +122,7 @@ export function CommitDiff(props: CommitDiffProps) {
   });
   const files = computed<GitFileDiff[]>(() => current()?.files ?? []);
   const rows = computed<CommitDiffRow[]>(() => commitDiffRows(files()));
-  const repo = () => repoName(props.repoRoot());
+  const repo = () => folderName(props.repoRoot());
   const online = () => hostOnline(props.host());
   const loading = computed(() => online() && read.loading() && files().length === 0);
   const failed = computed(

@@ -19,13 +19,6 @@ import { createCoalescer, type CoalesceTiming } from "./logic/coalesce";
  */
 export const GitToolbarWidth = context<() => number>(() => 9999);
 
-/** The last path segment of a repository root, e.g. "aurora" for /Users/demo/code/aurora. */
-export function repoName(repoRoot: string): string {
-  const trimmed = repoRoot.replace(/\/+$/, "");
-  const parts = trimmed.split("/").filter(Boolean);
-  return parts.length ? parts[parts.length - 1]! : repoRoot;
-}
-
 /** Whether the host is reachable for a read or write. */
 export function hostOnline(host: HostStore | undefined): boolean {
   return host?.readState() === "online";

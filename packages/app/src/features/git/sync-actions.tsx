@@ -10,6 +10,7 @@ import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Button, controlSizing, IconButton, Menu, MenuItem, toast, TOOLTIP_DELAY, UiText } from "../../ui";
 import type { SyncActionsProps } from "./contracts";
 import { canPush, syncCounts } from "./branch-logic";
+import { folderName } from "../../core";
 import {
   bumpGitRevision,
   buttonSize,
@@ -19,7 +20,6 @@ import {
   GitToolbarWidth,
   hostOnline,
   matchesSource,
-  repoName,
   useGitEvents,
   WORKTREE_REFRESH,
 } from "./shared";
@@ -64,7 +64,7 @@ export function SyncActions(props: SyncActionsProps) {
   const compactIcons = () => touch() || toolbarWidth() < COMPACT_TOOLBAR_WIDTH;
   // A long inline notice must not widen the toolbar row and squeeze the repo and branch names.
   const statusTextClass = () => (!compactIcons() ? "" : touch() ? "max-w-[170px]" : "max-w-[240px]");
-  const repo = () => repoName(props.selectedRepoRoot());
+  const repo = () => folderName(props.selectedRepoRoot());
   const ahead = () => read()?.ahead ?? 0;
   const behind = () => read()?.behind ?? 0;
   const counts = () => syncCounts(ahead(), behind());
@@ -116,7 +116,7 @@ export function SyncActions(props: SyncActionsProps) {
         error.set(answer.error ?? `${kind[0]!.toUpperCase()}${kind.slice(1)} failed.`);
         return;
       }
-      const text = `${VERB[kind]} ${repoName(repoRoot)}${answer.summary ? " · " + answer.summary : ""}`;
+      const text = `${VERB[kind]} ${folderName(repoRoot)}${answer.summary ? " · " + answer.summary : ""}`;
       success.set(text);
       toast.show(text, { variant: "success", testID: "git-sync-toast" });
       bumpGitRevision();
