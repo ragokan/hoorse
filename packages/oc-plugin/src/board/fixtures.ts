@@ -498,7 +498,7 @@ if (op === "BoardMine" || op === "BoardSuggest") {
   await out({ data: result });
 }
 if (op === "BoardProject") {
-  if (data.delayMs) await new Promise((done) => setTimeout(done, data.delayMs));
+  if (data.delayMs) await Bun.sleep(data.delayMs);
   const key = (vars.owner + "/projects/" + vars.number).toLowerCase();
   const found = Object.entries(data.projects ?? {}).find(([name]) => name.toLowerCase() === key)?.[1];
   if (data.scopeMissing || !found) {

@@ -30,7 +30,7 @@ function loop() {
   return { seen, run };
 }
 
-const settle = () => new Promise<void>((done) => setTimeout(done, 20));
+const settle = () => Bun.sleep(20);
 
 test("a service that does not own the process runs nothing", async () => {
   process.argv = ["bun", "opencode", "serve", "--stdio"];

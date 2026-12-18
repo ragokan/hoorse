@@ -45,7 +45,7 @@ export function installScriptedGh(dir: string, rules: GhRule[] = []): ScriptedGh
       "  process.stderr.write('scripted gh: no rule for ' + joined.slice(0, 200) + '\\n');",
       "  process.exit(1);",
       "}",
-      "if (rule.delayMs) await new Promise((resolve) => setTimeout(resolve, rule.delayMs));",
+      "if (rule.delayMs) await Bun.sleep(rule.delayMs);",
       "if (rule.stdout) process.stdout.write(rule.stdout);",
       "if (rule.stderr) process.stderr.write(rule.stderr);",
       "process.exit(rule.code ?? 0);",
