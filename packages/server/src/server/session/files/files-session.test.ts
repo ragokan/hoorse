@@ -264,31 +264,6 @@ describe("FilesSession", () => {
     },
   );
 
-  test("refuses creating a file as unsupported without touching the folder", async () => {
-    const cwd = makeDir("folder-files-create-file-");
-    const { subsystem, emitted } = makeSubsystem();
-    await subsystem.handleFileEntryCreateRequest({
-      type: "fs.entry.create.request",
-      cwd,
-      parentPath: ".",
-      name: "new.txt",
-      kind: "file",
-      requestId: "old-new-file",
-    });
-    expect(emitted).toEqual([
-      {
-        type: "rpc_error",
-        payload: {
-          requestId: "old-new-file",
-          requestType: "fs.entry.create.request",
-          error: expect.stringContaining("Files are read-only"),
-          code: "unsupported",
-        },
-      },
-    ]);
-    expect(readdirSync(cwd)).toEqual([]);
-  });
-
   test("deletes a file and passes refusals through in the response", async () => {
     const cwd = makeDir("folder-files-delete-");
     writeFileSync(join(cwd, "notes.txt"), "notes");

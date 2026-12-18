@@ -61,8 +61,6 @@ function serverInfo(serverId: string) {
         permissions: ["daemon.read"],
         status: "server_info",
         serverId,
-        hostname: null,
-        version: null,
       },
     },
   });

@@ -1,7 +1,11 @@
 # Protocol compatibility
 
-Hoorse uses the native OpenCode session contract. The compatibility baseline is Hoorse 0.1.0
-(the NSH app); other apps and daemons and legacy agent data are unsupported. Keep the Hoorse wire additive so app and daemon releases can drift by one release.
+Hoorse uses the native OpenCode session contract. The compatibility baseline is Hoorse 0.1.4
+(the NSH app; `MIN_DAEMON_VERSION`); other apps and daemons and legacy agent data are unsupported. Keep the Hoorse wire additive so app and daemon releases can drift by one release.
+The shims for a release before the baseline go once every host and device runs the baseline. The baseline
+itself keeps working in both directions: a request or field a 0.1.4 app or daemon sends or requires stays on the
+wire until the baseline passes 0.1.4. Each such site says "0.1.4 peers require this; drop when the floor passes
+0.1.4": `kind: "directory"` on `fs.entry.create.request` and `size` and `modifiedAt` on the file-list entries.
 The hello check requires protocol version 2 or later.
 
 ## Wire changes stay additive
@@ -28,8 +32,7 @@ a revision gap. A cold app with the host unreachable has no marks yet. While rec
 the app keeps the last pins in memory.
 
 A Move changes the non-negative rank of an existing pin. It never falls back to Pin.
-Older hosts lack the snapshot RPC; their session catalog still loads. An old app's
-`sessions.pins.*` and `sessions.done.*` requests get the explicit refusal below.
+An old app's `sessions.pins.*` and `sessions.done.*` requests are [removed requests](#removed-requests).
 
 ### Context usage
 
@@ -38,26 +41,18 @@ The composer's meter reads `GET /api/experimental/session/{id}/context/usage` (O
 prompt's parts) are not used and cannot be left out, so the app asks for `topItems=1`; the allowlist forwards that key and not
 `includeText`, which adds verbatim prompt text. The app reads once when a session opens, again when a turn or a compaction ends, the
 model changes or a rewind moves, and between reads takes a step's own prompt from `session.step.ended`; it never polls. A host
-answering 404 (OpenCode before 2.6.0) or a daemon that refuses the route as `not_allowed` is asked once per session: the meter then
-sums the transcript's last usage against the model's `limit.context`, and its details show no compaction point.
+failing the read leaves the meter on its no-data state; the next of those events reads again.
 
 ### Removed requests
 
-List retired requests in `packages/server/src/server/retired-requests.ts`. For listed requests,
-the daemon returns `rpc_error` code `unsupported` with a message naming the change and keeps the
-socket open. The app shows the message instead of a version mismatch. A removed variant of a kept
-request, such as `fs.entry.create.request` for a file, refuses in its handler with the same code.
-
-`azure.costs.get.request` and its response (the Azure usage costs the daemon read from a usage proxy)
-are removed this way. A newer app never sends the request, so an older daemon is not asked. An older
-app against a newer daemon gets `unsupported` ("Hoorse no longer reads Azure usage costs. Update the
-app.") and the socket stays open. That app's read fails like any refused usage read: its Usage card
-shows nothing or its last figure, and the other sources and the connection are unaffected. A usage pin
+The daemon keeps no list of retired requests. A request it no longer takes (`sessions.pins.*`,
+`sessions.done.*`, `opencode.service.*`, `azure.costs.get.request`, `shutdown_server_request`,
+`session.events.set_subscription.request`) fails schema validation like any unknown one and gets
+`unknown_schema`; the socket stays open and the daemon keeps running. The sender shows a version
+mismatch. Their `shutdown_requested` and `daemon_config_changed` statuses were retired too. A usage pin
 saved for Azure no longer matches the pin schema and is dropped when the preferences load.
-
-The removals `shutdown_server_request` and `session.events.set_subscription.request` are
-exceptions: they get `unknown_schema` and the daemon keeps running. Their `shutdown_requested`
-and `daemon_config_changed` statuses were also retired.
+Remove a field or a request variant the same way, in every package at once: the schema, the daemon, the
+client and the app, in a release whose baseline no longer needs it.
 
 The daemon's plugin RPC allowlist (`packages/protocol/src/opencode-rpc-methods.ts`) drifts the
 same way: keep a method while the previous app still calls it and the pinned plugin answers it. A
@@ -69,13 +64,9 @@ The plugin's own RPC route answers a method it does not know with HTTP 400,
 `{ _tag: "RpcError", type: "rpc.method_not_found", message: "Unknown RPC method: opencode-improved.<method>" }`.
 The app classifies that shape (and the shorter "Method not found: <method>") once in
 `OpenCodeApi.rpc` as `UnsupportedPluginMethodError` (code `method_not_found`) and remembers the
-refused method for that host connection, forgetting it on reconnect. Surfaces keep their existing
-state instead of showing the error: the composer's `#` list says "Update Hoorse on this host to search
-issues", `projects.hidden.list` falls back to no hidden projects, and mutations show the plain update
-message. New RPCs need no per-feature capability flag.
-
-The native allowlist drifts the same way: an app that edits an automation (`experimental.automation.update`) against a
-daemon from before 0.1.0 gets the ordinary `not_allowed` refusal. The form shows it and stays open.
+refused method for that host connection, forgetting it on reconnect, so a repeated read costs no
+request. Every surface shows its message, "Update Hoorse on this host to use this feature."; none has a
+state of its own for it. New RPCs need no per-feature capability flag.
 
 ### Native envelopes and errors
 
@@ -136,9 +127,8 @@ A subscribe that sends `resume` with its last cursor gets `replayed: true` and e
 missed events, filtered by its demand, when the suffix covers that cursor and delivery fits
 the subscription's queue. Otherwise it gets `replayed: false` and must repair from snapshots.
 A subscribe may also send `replayDemand`, within its demand: the replay is filtered by it and the
-request's own demand goes live from the response. A live widening uses it so the sessions it adds get
-no half of a history. Send it only after a response said `replaysDemand: true`: a daemon that ignores
-it would replay the widened demand. The response also says `replayedEvents`, how many events follow
+request's own demand goes live from the response. A live widening sends it, so the sessions it adds get
+no half of a history. The response also says `replayedEvents`, how many events follow
 as the replay; none means the stream is current at the response's `stream.cursor`. See [timeline sync](timeline-sync.md#changing-demand-on-a-live-stream).
 An event too large to retain breaks replay coverage across that event. Successful nonempty
 subscribe responses and gaps carry `{ cursor, startedAt, serverTime }` for snapshot repair.
@@ -181,16 +171,15 @@ store, bump `TAIL_FORMAT` in `packages/app/src/core/cache/tail-store.ts`. Drop s
 read. Preference changes must preserve fields a build does not understand. No legacy RPC paths,
 capability fallbacks or `COMPAT(` backlog belong in the system.
 
-Keep unknown keys when decoding `server_info`. The decoder tolerates the retired `tunnel.manage`
-and `access.manage` names, but the daemon does not grant them and neither authorizes any operation.
-Hoorse exposes no interactive terminal surface or terminal grants.
+Keep unknown keys when decoding `server_info`. `hostname` and `version` are optional strings; any other
+type fails the message like any bad field. Hoorse exposes no interactive terminal surface or terminal grants.
 
 `server_info.e2eePublicKey` is optional. Offer an encrypted backup only when the daemon reports
 it. An unserved `/ws/e2ee` route is unreachable, not a key failure. See
 [encrypted routes](security.md#encrypted-routes).
 
 `server_info.deleteMovesToTrash` is optional: Files' Delete shows the Trash wording only when the daemon
-reports true, and an older daemon that omits it gets the permanent wording.
+reports true; absent or false shows the permanent wording.
 
 `hello.clientInfo` and `hello.check` are optional. The app subscribes to `daemon.clients.*`
 without asking first, and Devices shows a daemon's refusal.
@@ -224,8 +213,8 @@ The Macs a daemon reads over SSH have their own requests, `machine.list.request`
 and answer with its own Mac. These requests and `machine.icon.request` require `daemon.read`.
 Snapshots expose public process names and bounded aggregates, not executable paths, arguments or
 environment variables. Request icons by hash from that connection's latest snapshot, never by path.
-No key means no supported icon in that snapshot. A null PNG, optionally marked `retryable: true`,
-can mean a stale key, a busy converter or a failed conversion: refresh the snapshot before retrying
+No key means no supported icon in that snapshot. A null PNG always carries `retryable: true`:
+it can mean a stale key, a busy converter or a failed conversion, so refresh the snapshot before retrying
 rather than caching the miss. If a host does not recognize a snapshot RPC, keep the connection open
 and prompt for a host update. See [machine](machine.md#wire).
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createLogger } from "./logger.js";
@@ -7,116 +7,6 @@ import { DaemonClient } from "@hoorse/client/internal/daemon-client";
 import { createHoorseDaemon, type HoorseDaemon } from "./bootstrap.js";
 import { loadConfig } from "./config.js";
 import { createIsolatedService } from "../opencode-service/test-instance.js";
-import { createTestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
-import type { SessionInboundMessage } from "@hoorse/protocol/messages";
-import { waitFor } from "../../../../test-utils/bun.js";
-import { openSessionSocket } from "./test-utils/websocket-client.js";
-import { removeAfter } from "../../../../test-utils/remove-after.js";
-import { closing } from "../../../../test-utils/closing.js";
-
-test("retired OpenCode service requests return unsupported and leave the socket usable", async () => {
-  await using daemon = await createTestHoorseDaemon();
-  await using socket = closing(await openSessionSocket(daemon.port));
-  for (const operation of [
-    "get_status",
-    "prepare_quit",
-    "cancel_quit",
-    "quit",
-    "restart",
-    "stop",
-    "start",
-  ]) {
-    const type = `opencode.service.${operation}.request`;
-    socket.send({ type, requestId: operation } as SessionInboundMessage);
-    const find = () =>
-      socket.messages.find(
-        ({ payload }) => "requestId" in payload && payload.requestId === operation,
-      );
-    await waitFor(() => expect(find()).toBeDefined());
-    expect(find()).toMatchObject({
-      type: "rpc_error",
-      payload: { requestId: operation, requestType: type, code: "unsupported" },
-    });
-    // An older app shows this message; it names the official restart command.
-    expect((find()!.payload as { error: string }).error).toBe(
-      "Hoorse no longer manages OpenCode. Restart it with opencode service restart.",
-    );
-  }
-  socket.send({ type: "daemon.get_status.request", requestId: "still-connected" });
-  expect(await socket.reply("daemon.get_status.response", "still-connected")).toBeDefined();
-});
-
-test("retired marks RPCs leave legacy files and the socket untouched", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "hoorse-retired-marks-"));
-  using _removal = removeAfter(root);
-  const home = path.join(root, ".hoorse");
-  const serverId = "retired-marks-host";
-  const sessionID = "ses_legacy";
-  const legacy = {
-    "session-done.json": JSON.stringify([{ serverId, sessionID, stay: 42 }]),
-    "session-pins.json": JSON.stringify([{ serverId, sessionID, pinnedAt: 42 }]),
-  };
-  await mkdir(home);
-  await writeFile(path.join(home, "server-id"), `${serverId}\n`);
-  for (const [file, content] of Object.entries(legacy))
-    await writeFile(path.join(home, file), content);
-  await using daemon = await createTestHoorseDaemon({ hoorseHomeRoot: root });
-  await using socket = closing(await openSessionSocket(daemon.port));
-  for (const requestType of [
-    "sessions.done.subscribe.request",
-    "sessions.done.mark.request",
-    "sessions.pins.subscribe.request",
-    "sessions.pins.set.request",
-    "sessions.pins.move.request",
-  ]) {
-    socket.send({
-      type: requestType,
-      requestId: requestType,
-      sessionID,
-      expectedStay: 42,
-      pinned: true,
-      pinnedAt: 42,
-    } as unknown as SessionInboundMessage);
-    const find = () =>
-      socket.messages.find(
-        ({ payload }) => "requestId" in payload && payload.requestId === requestType,
-      );
-    await waitFor(() =>
-      expect(find()).toMatchObject({
-        type: "rpc_error",
-        payload: { requestId: requestType, requestType, code: "unsupported" },
-      }),
-    );
-  }
-  socket.send({ type: "daemon.get_status.request", requestId: "still-connected" });
-  expect(await socket.reply("daemon.get_status.response", "still-connected")).toBeDefined();
-  for (const [file, content] of Object.entries(legacy))
-    expect(await readFile(path.join(home, file), "utf8")).toBe(content);
-});
-
-test("a retired Azure costs request from an older app gets an unsupported refusal and the socket stays open", async () => {
-  await using daemon = await createTestHoorseDaemon();
-  await using socket = closing(await openSessionSocket(daemon.port));
-  const requestType = "azure.costs.get.request";
-  socket.send({
-    type: requestType,
-    requestId: requestType,
-    window: "7d",
-    refresh: false,
-  } as unknown as SessionInboundMessage);
-  await waitFor(() =>
-    expect(
-      socket.messages.find(
-        ({ payload }) => "requestId" in payload && payload.requestId === requestType,
-      ),
-    ).toMatchObject({
-      type: "rpc_error",
-      payload: { requestId: requestType, requestType, code: "unsupported" },
-    }),
-  );
-  socket.send({ type: "daemon.get_status.request", requestId: "still-connected" });
-  expect(await socket.reply("daemon.get_status.response", "still-connected")).toBeDefined();
-});
 
 test("config RPC keeps unapplied startup edits pending across reloads and clears a reversion", async () => {
   const fixture = await createIsolatedService();

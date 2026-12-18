@@ -2,7 +2,6 @@
 // Board source (no daemon, no gh).
 //   nsh test src/features/board/dev/board.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { BOARD_OUTDATED } from "../api";
 
 const ENTRY = "./Entry.tsx";
 const WINDOW = { clock: {}, platform: "macos" as const, width: 1440, height: 860 };
@@ -46,14 +45,6 @@ test("pressing a card opens the item page in place of the columns; Back finds th
   await app.press("id:board-item-back");
   await app.waitUntil(() => app.shows(`id:project-card-${AURORA}#691`));
   expect(app.layout(`id:project-card-${AURORA}#691`)).toEqual(before);
-  app.dispose();
-});
-
-test("an older host shows one muted line where the content goes", async () => {
-  const app = await openBoard(BOARD_ROUTE, { outdated: true });
-  await app.waitFor("id:board-outdated");
-  expect(app.texts()).toContain(BOARD_OUTDATED);
-  expect(app.shows("id:project-board")).toBe(false);
   app.dispose();
 });
 

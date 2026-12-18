@@ -1,5 +1,5 @@
 // Reads the saved side panels (loadSidePanels) from seeded storage for the session scope, saves
-// the migrated panels once and prints what the session panel holds: active tab, closable tab ids
+// them once and prints what the session panel holds: active tab, closable tab ids
 // and the shown tab order. For src/app/panels/git-tab-saved.test.tsx.
 import { mount, signal, Text, View } from "nsh";
 import { fixedTabsShown, loadSidePanels, orderedTabIds, setFixedTabShown, setSidePanelWidth, sidePanel, WORK_TAB_ID } from "../side-panel-store";

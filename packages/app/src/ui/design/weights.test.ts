@@ -3,7 +3,7 @@
 //   nsh test src/ui/design/weights.test.ts
 import { expect, test } from "nsh/test";
 import nshJson from "../../../nsh.json";
-import { APPEARANCE_SETTING_KEYS, DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings, staleAppearanceKeys } from "../appearance/settings";
+import { APPEARANCE_SETTING_KEYS, DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings } from "../appearance/settings";
 import { candidateFor, DEFAULT_FONT_STACKS, parseFontStack } from "../appearance/fonts";
 import { chatBodyWeightClass, composerTextWeightClass, scopedInputWeightClass } from "../text";
 import {
@@ -159,5 +159,4 @@ test("the retired fontWeightOffset key is ignored, not migrated and left untouch
   expect("fontWeightOffset" in DEFAULT_APPEARANCE_SETTINGS.touch).toBe(false);
   expect(parseAppearanceSettings({ fontWeightOffset: -100, uiBaseFontSize: 16 }, d)).toEqual({ ...d, uiBaseFontSize: 16 });
   expect(parseAppearanceSettings({ fontWeightOffset: "heavy" }, d)).toEqual(d);
-  expect(staleAppearanceKeys({ fontWeightOffset: -100 })).toEqual([]);
 });

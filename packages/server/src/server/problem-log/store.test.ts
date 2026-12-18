@@ -188,7 +188,7 @@ describe("daemon problem log", () => {
     ]);
 
     const warning = entries.find((entry) => entry.message === "first warning");
-    expect(second.delete({ kind: "daemon" }, [warning!.id])).toEqual([warning!.id]);
+    expect(second.delete([warning!.id])).toEqual([warning!.id]);
     await second.flush();
     expect(
       storeFor(home)

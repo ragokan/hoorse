@@ -408,13 +408,13 @@ describe("completions.test", () => {
       const app = await open(ENTRY, withHash({ items: ITEMS, oldPlugin: true }));
       await app.waitFor("id:message-input");
       await app.type("id:message-input", "Fix #");
-      await app.waitFor("text:Update Hoorse on this host to search issues");
+      await app.waitFor("text:Update Hoorse on this host to use this feature.");
       expect(app.texts()).not.toContain("Unknown RPC method: opencode-improved.work.search");
       expect(rpc(app, "search").length).toBe(1);
       await app.clear("id:message-input");
       await app.waitFor("id:composer-autocomplete", { state: "gone" });
       await app.type("id:message-input", "#");
-      await app.waitFor("text:Update Hoorse on this host to search issues");
+      await app.waitFor("text:Update Hoorse on this host to use this feature.");
       expect(rpc(app, "search").length).toBe(1);
       app.dispose();
     });

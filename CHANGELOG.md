@@ -2,6 +2,14 @@
 
 What each version changed, newest first.
 
+## 0.1.5 (unreleased)
+
+- **Internal: the shims for hosts and saved data from before 0.1.4 are gone.** Every host and device runs 0.1.4, so the app's minimum daemon is now 0.1.4 and the app, daemon and plugin go out as one matched set. A request the daemon no longer takes fails as an unknown request (a version mismatch) instead of a named "update the app" refusal, and the log list and a log delete carry no client logs. The wire keeps what 0.1.4 peers require (`kind` on folder creation, `size` and `modifiedAt` on file-list entries), so a 0.1.4 app and a 0.1.4 daemon still work with the 0.1.5 one.
+- **A host that lacks a feature says so once, in plain words:** the Board's "outdated host" lines, the composer's "Update … to search issues" and the hidden-projects fallback are replaced by one message, "Update Hoorse on this host to use this feature.", and the Board no longer filters on the device for a host without `facets`.
+- **The context meter reads only OpenCode's own usage:** where OpenCode can't answer, the meter shows no data instead of summing the transcript.
+- **Saved values from older builds stay as they are:** a Work column width saved as a name (`narrow`, `plus10`, `custom60`…) reads as Standard, text sizes saved at an earlier build's defaults stay the sizes you have, a hidden "Schedules" sidebar row stays visible as Automations, project colours and images picked before stamping no longer apply, a 320 or 288 pt sidebar width is kept, and host passwords or Cloudflare Access headers saved in plain Storage are not moved into the Keychain (re-enter them if a host asks).
+- **Old transcripts:** a tool call from before the current tool names shows its humanized name, and an automation prompt recorded as `schedule` carries no Automation label.
+
 ## 0.1.4 (2026-12-18)
 
 - **New session no longer makes worktrees:** the New worktree choice and its name field are gone from New session, and the daemon no longer forwards OpenCode's `worktree.create`. Agents create a worktree through OpenCode when a task needs one. Remove worktree… stays in a session's row menu.

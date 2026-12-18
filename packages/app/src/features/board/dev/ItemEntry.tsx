@@ -1,6 +1,6 @@
 // Dev entry for the Board's item page: the page (or the phone sheet) over the fixture host and the fake Board source (dev/fixture.ts).
-// Storage "@hoorse:dev/board-item" holds JSON { ref, presentation, outdated?, gh?, fail?, second?, debug? }: ref is an item of the fake source
-// (default northwind/aurora#691, issue) or one of EXTRA_REFS, presentation "page" (default) or "sheet", outdated an older plugin, gh
+// Storage "@hoorse:dev/board-item" holds JSON { ref, presentation, gh?, fail?, second?, debug? }: ref is an item of the fake source
+// (default northwind/aurora#691, issue) or one of EXTRA_REFS, presentation "page" (default) or "sheet", gh
 // "missing" | "signed-out", fail a host that fails its reads, second a second session linking #702. The route the page navigates to shows in "board-dev-route"
 // the closes in "board-dev-closed" and the item reads in "board-dev-reads".
 //   nsh build src/features/board/dev/ItemEntry.tsx -o .nsh/board-item-out

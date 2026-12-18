@@ -40,7 +40,7 @@ function emptyCore(): Core {
   const data = { ...buildFixture(), sessions: [], archived: [], projects: [], active: [] };
   const entry = { id: "local", kind: "local" as const, label: "", url: "ws://127.0.0.1:3737/ws" };
   const store = new HostStore("local", () => entry, new FakeLink(new FakeTransport(data)));
-  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(false), fixture: true });
+  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(), fixture: true });
 }
 
 /**
@@ -67,7 +67,7 @@ function manyCore(running = false, pinned = false): Core {
   }
   const entry = { id: "local", kind: "local" as const, label: "", url: "ws://127.0.0.1:3737/ws" };
   const store = new HostStore("local", () => entry, new FakeLink(new FakeTransport(data)));
-  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(false), fixture: true });
+  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(), fixture: true });
 }
 
 /**
@@ -84,7 +84,7 @@ function neverRunCore(): Core {
   data.sessions.push(neverRun);
   const entry = { id: "local", kind: "local" as const, label: "", url: "ws://127.0.0.1:3737/ws" };
   const store = new HostStore("local", () => entry, new FakeLink(new FakeTransport(data)));
-  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(false), fixture: true });
+  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(), fixture: true });
 }
 
 /** 500+ sessions; a host event adds one more (the list keeps the reader's place). */
@@ -96,7 +96,7 @@ function largeCore(): Core {
     const input = payload as { directory: string; title?: string };
     void transport.call({ method: "POST", path: "/api/session", body: { location: { directory: input.directory }, title: input.title } });
   });
-  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(false), fixture: true });
+  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(), fixture: true });
 }
 
 function scenarioCore(scenario: string | null, daemonVersion: string | null = null): Core {

@@ -22,8 +22,6 @@ import type {
   SessionOutboundMessage,
 } from "@hoorse/protocol/messages";
 
-import { unsupportedRequest } from "../../retired-requests.js";
-
 import { FileUploadStore } from "../../file-upload/index.js";
 
 import type { DownloadTokenStore } from "../../file-download/token-store.js";
@@ -139,11 +137,6 @@ export class FilesSession {
   }
 
   async handleFileEntryCreateRequest(request: FileEntryCreateRequest): Promise<void> {
-    // Add project's Create folder is the only creator left; an older app's New file gets refused.
-    if (request.kind !== "directory") {
-      this.host.emit(unsupportedRequest(request));
-      return;
-    }
     const result = await createExplorerDirectory({
       root: request.cwd,
       parentPath: request.parentPath,

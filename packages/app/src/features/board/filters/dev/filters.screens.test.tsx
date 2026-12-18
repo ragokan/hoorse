@@ -3,12 +3,11 @@
 // Saved to artifacts/board/filters-*.png. A build without the controls draws the same four states with none of them
 // open (the "before" frames).
 import { type App, open, test } from "nsh/test";
-import { FILTERS_DEV_KEY } from "./Entry";
 
 const ENTRY = "./Entry.tsx";
 let drawn = true;
 
-const storage = () => ({ "@hoorse:app/last-route": JSON.stringify({ kind: "board" }), "@hoorse:dev/board": "{}", [FILTERS_DEV_KEY]: "{}" });
+const storage = () => ({ "@hoorse:app/last-route": JSON.stringify({ kind: "board" }), "@hoorse:dev/board": "{}" });
 
 async function shot(app: App, name: string) {
   if (!drawn) return;

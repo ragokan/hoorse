@@ -163,36 +163,27 @@ function imageUri(value: string | undefined): string | null {
 }
 
 /**
- * One competing presentation from a row, or null for a blank row (never competes). Only rows carrying an
- * explicit presentation compete: a stamped colour/tombstone/image, a legacy non-empty colour, or an image.
- * A stamped row is ordered by its stamp (`<name>@<ms>` in `icon.color`, same across hosts in one pick); an
- * unstamped legacy row falls back to `time.updated`. Unrelated edits and new blank rows therefore never
- * beat a pick, and an offline host's stale stamped row cannot win either.
+ * One competing presentation from a row, or null for a blank row (never competes). Only a stamped row competes:
+ * a colour, a Default tombstone or an image, ordered by its stamp (`<name>@<ms>` in `icon.color`, same across
+ * hosts in one pick). An unstamped colour or image, or a stamp too far ahead of the row's clock, is ignored.
+ * Unrelated edits and new blank rows therefore never beat a pick, and an offline host's stale stamped row
+ * cannot win either.
  */
 function presentationCandidate(project: ProjectPresentationRow): { timestamp: number; color?: HostIdentityColorName; image: string | null } | null {
   const rawColor = typeof project.icon?.color === "string" ? project.icon.color : undefined;
+  if (!rawColor) return null;
+  const { name, stamp } = splitColorStamp(rawColor);
+  if (stamp === undefined || stamp > project.time.updated + CLOCK_SKEW_MS) return null;
   const image = imageUri(project.icon?.override);
-  if (rawColor) {
-    const { name, stamp } = splitColorStamp(rawColor);
-    if (stamp !== undefined && stamp <= project.time.updated + CLOCK_SKEW_MS) {
-      if (name === "default") return { timestamp: stamp, color: undefined, image: null };
-      if (name === "image") return { timestamp: stamp, color: undefined, image };
-      if (image) return { timestamp: stamp, color: undefined, image };
-      return { timestamp: stamp, color: projectColorName(name), image: null };
-    }
-    // No stamp, or a stamp too far in the future for this row's clock: treat as unstamped legacy.
-    if (image) return { timestamp: project.time.updated, color: undefined, image };
-    if (name === "default" || name === "image") return { timestamp: project.time.updated, color: undefined, image: null };
-    return { timestamp: project.time.updated, color: projectColorName(name), image: null };
-  }
-  if (image) return { timestamp: project.time.updated, color: undefined, image };
-  return null;
+  if (name === "default") return { timestamp: stamp, color: undefined, image: null };
+  if (name === "image") return { timestamp: stamp, color: undefined, image };
+  if (image) return { timestamp: stamp, color: undefined, image };
+  return { timestamp: stamp, color: projectColorName(name), image: null };
 }
 
 /**
  * One picked presentation per project name across hosts: the whole (colour + image) of the competing row with
- * the newest stamp (stamped picks carry `icon.color = "<name>@<ms>"`; legacy unstamped rows fall back to
- * `time.updated`). Ties go to the earlier host in the app's host order, then the earlier project on that host.
+ * the newest stamp (stamped picks carry `icon.color = "<name>@<ms>"`). Ties go to the earlier host in the app's host order, then the earlier project on that host.
  * Blank rows (including same-named rows created after a pick) never compete; an explicit Default tombstone
  * (`default@<ms>`) beats an older pick.
  */

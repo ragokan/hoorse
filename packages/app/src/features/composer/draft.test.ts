@@ -48,22 +48,6 @@ describe("draft-checkpoint.test", () => {
     await Storage.removeItem(DRAFT_STORAGE_PREFIX + key);
   });
 
-  test("a value an earlier build wrote with the preview copy is compacted on its first read", async () => {
-    const key = "n25-old";
-    const name = DRAFT_STORAGE_PREFIX + key;
-    const data = "data:image/png;base64," + "QUJD".repeat(4096);
-    const old = { state: { text: "kept", files: [{ id: "a1", name: "shot.png", mimeType: "image/png", size: 12288, part: { uri: data, name: "shot.png" }, previewUri: data }], selection: null }, version: 0 };
-    await Storage.setItem(name, JSON.stringify(old));
-    const draft = openComposerDraft({ sessionID: "ses_n25_old", draftKey: key, prompt: refuse });
-    await draft.flush();
-    expect(draft.text()).toBe("kept");
-    const stored = (await Storage.getItem(name)) ?? "";
-    expect(stored.includes("previewUri")).toBe(false);
-    expect(stored.length).toBeLessThan(data.length + 1024);
-    resetComposerDrafts();
-    await Storage.removeItem(name);
-  });
-
   // ---- the large image's file (draft-images.ts) ----
 
   const NAME = (id: string) => encodeURIComponent(id);

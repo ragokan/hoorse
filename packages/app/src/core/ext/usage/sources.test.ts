@@ -177,20 +177,6 @@ describe("OpenCode usage", () => {
       release();
     });
 
-    test("an older daemon that answers 404 leaves the source hidden, with no reading", async () => {
-      const { core, host, ext } = await extReady();
-      ext.transport.addRoute((call) =>
-        call.method === "GET" && call.path === "/api/experimental/usage/limits"
-          ? { status: 404, headers: { "content-type": "application/json" }, body: { encoding: "json", data: { message: "Not found" } } }
-          : undefined,
-      );
-      const source = openCodeUsage(host);
-      const release = source.retain();
-      await until(() => source.state().phase === "error", "the refused read");
-      expect(source.state().data?.kind === "go").toBe(false);
-      release();
-    });
-
     test("location_not_ready keeps the last reading", async () => {
       const { core, host, ext } = await extReady();
       ext.transport.openCodeUsageLimits = goData();

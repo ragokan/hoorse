@@ -1,6 +1,6 @@
 // Dev entry for the Board's avatars: a row of `BoardAvatar` over the fixture host and the fake Board source (dev/fixture.ts), and
-// the logins of each `board.avatars` call. Storage "@hoorse:dev/board-avatar" holds JSON { logins, more?, bots?, outdated? }: logins
-// are drawn at once, `more` joins them when "More" is pressed, `bots` are drawn as bots, `outdated` an older plugin.
+// the logins of each `board.avatars` call. Storage "@hoorse:dev/board-avatar" holds JSON { logins, more?, bots? }: logins
+// are drawn at once, `more` joins them when "More" is pressed, `bots` are drawn as bots.
 //   nsh build src/features/board/dev/AvatarEntry.tsx -o .nsh/board-avatar-out
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
@@ -18,7 +18,6 @@ interface Config {
   logins: string[];
   more?: string[];
   bots?: string[];
-  outdated?: boolean;
 }
 
 const core = createFixtureCore({ offlineHost: false });
@@ -39,7 +38,7 @@ async function start() {
     if (method === "board.avatars") calls.set([...calls(), (input as { logins: string[] }).logins]);
     return undefined;
   });
-  installBoardFixture(fake, config());
+  installBoardFixture(fake);
   await host.sync();
   ready.set(true);
 }

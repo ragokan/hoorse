@@ -796,8 +796,8 @@ function revalidated(
 }
 
 /**
- * Rows in a throwaway folder come back `temporary: true`, the plugin's mark, so the app's fallback to
- * native `/api/project` (a slow `projects.list`) and a plugin that predates the mark both stay clean.
+ * Rows of native `/api/project` in a throwaway folder come back `temporary: true`, the plugin's mark, so the app's
+ * fallback to it (a slow `projects.list`) stays clean. The plugin marks its own `projects.list` rows.
  * OpenCode archives the project whose folders are gone, so nothing else is projected.
  */
 async function projectResponse(
@@ -806,21 +806,10 @@ async function projectResponse(
   native: Awaited<ReturnType<typeof nativeResponse>>,
 ) {
   if (native.body.encoding !== "json" || !response.ok) return;
-  let projected: unknown;
-  if (operation === "project.list") {
-    if (!Array.isArray(native.body.data)) return;
-    projected = await markTemporaryProjects(native.body.data);
-  } else if (operation === "rpc.projects.list") {
-    const original = native.body.data;
-    const output = field(original, "output");
-    if (!Array.isArray(output)) return;
-    const filtered = await markTemporaryProjects(output);
-    projected = filtered === output ? original : { ...(original as object), output: filtered };
-  } else return;
-  if (projected !== undefined) {
-    if (projected === native.body.data) return;
-    native.body.data = projected;
-  }
+  if (operation !== "project.list" || !Array.isArray(native.body.data)) return;
+  const projected = await markTemporaryProjects(native.body.data);
+  if (projected === native.body.data) return;
+  native.body.data = projected;
   delete native.headers["content-length"];
   delete native.headers.etag;
   delete native.headers["last-modified"];

@@ -178,7 +178,7 @@ test("a remote-host selection survives a reload whose new Core loads its hosts a
     },
   });
   await app.waitFor("id:daemon-outdated-callout");
-  expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.0.");
+  expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.4.");
   const remoteState = () => app.texts().find((t) => t.startsWith("cores:")) ?? "";
   await app.keyboard.press("mod+r");
   await app.waitUntil(() => remoteState().includes("cores:2"));
@@ -190,7 +190,7 @@ test("a remote-host selection survives a reload whose new Core loads its hosts a
   expect(kept?.serverId).toBe("remote");
   expect(kept?.sessionID).toBe("ses_fx_remote_a");
   await app.waitFor("id:daemon-outdated-callout");
-  expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.0.");
+  expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.4.");
 });
 
 test("mod+r on a chat showing a tool-call group reloads instead of crashing", async () => {

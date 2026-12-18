@@ -15,8 +15,6 @@ export type ItemState =
   | { kind: "gh"; gh: Exclude<GhStatus, "ok"> }
   /** GitHub has no such item (or no access to it). */
   | { kind: "missing" }
-  /** The host's plugin or daemon is older than the Board. */
-  | { kind: "outdated" }
   | { kind: "error"; message: string };
 
 export interface ItemModel {
@@ -81,7 +79,6 @@ export function useBoardItem(input: { hostId: () => string; itemRef: () => strin
       if (mine !== turn || own.signal.aborted) return;
       const failure = boardFailure(error);
       const was = untracked(state);
-      if (failure.kind === "outdated") return void state.set({ kind: "outdated" });
       if (was.kind === "ready") return void state.set({ ...was, stale: true });
       state.set({ kind: "error", message: failure.message });
     }

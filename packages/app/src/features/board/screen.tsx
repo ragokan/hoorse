@@ -18,7 +18,6 @@ import { history } from "../../app/navigation/router";
 import { describeTimeAgo, nowMinute, useCore } from "../../core";
 import { Alert, BookTextProvider, Button, Icon, IconButton, Spinner, UiText } from "../../ui";
 import { openRepositoryUrl } from "../work/actions";
-import { BOARD_OUTDATED } from "./api";
 import { BoardSearchButton, BoardSearchField } from "./filters/search";
 import { BoardItemPage } from "./item/page";
 import { boardPrefs } from "./prefs";
@@ -193,17 +192,6 @@ export function BoardScreen(props: { route: BoardRoute }) {
     </BookTextProvider>
   );
 }
-/** A muted line where the content goes (an older host, gh unable to read). */
-function Note(props: { text: string; testID: string }) {
-  return (
-    <View class="px-6 pt-6">
-      <UiText size="sm" color="foreground-muted" testID={props.testID}>
-        {props.text}
-      </UiText>
-    </View>
-  );
-}
-
 function NoHost() {
   return (
     <View class="px-6 pt-6">
@@ -230,7 +218,6 @@ function ProjectTab(props: {
 }) {
   const state = () => {
     if (!props.hostId) return "no-host" as const;
-    if (sourcesReading(props.hostId)?.failure?.kind === "outdated") return "outdated" as const;
     if (props.project) return "project" as const;
     return props.loading ? ("loading" as const) : ("empty" as const);
   };
@@ -240,9 +227,6 @@ function ProjectTab(props: {
     <View class="flex-1" testID="board-project-tab">
       <If when={state() === "no-host"}>
         <NoHost />
-      </If>
-      <If when={state() === "outdated"}>
-        <Note text={BOARD_OUTDATED} testID="board-outdated" />
       </If>
       <Each of={shown()}>
         {() => (

@@ -38,7 +38,7 @@ function bench300Core() {
   }
   const entry = { id: "local", kind: "local" as const, label: "", url: "ws://127.0.0.1:3737/ws" };
   const store = new HostStore("local", () => entry, new FakeLink(new FakeTransport(data)));
-  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(false), fixture: true });
+  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(), fixture: true });
 }
 
 registerSidebarFeature();

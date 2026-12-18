@@ -75,7 +75,7 @@ async function start() {
     replica: createReplicaStore(storage, HOST_ID),
     kept: createKeptStore(storage, HOST_ID),
   });
-  const core = coreFromStores({ stores: [host], sidebar: new SidebarPrefs(false), fixture: true });
+  const core = coreFromStores({ stores: [host], sidebar: new SidebarPrefs(), fixture: true });
   withExtFixtures(core);
   if (trustme === "1") installHousehold(transport, person ?? "alex");
   registerFeatures(core);

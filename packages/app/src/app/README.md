@@ -927,7 +927,6 @@ One icon button, Open in Zed, at the right of the session and folder headers, an
 | Key | What |
 |---|---|
 | `@hoorse:app/panel-state` | `{ agentListOpen, focusModeEnabled, sidebarWidth }` |
-| `@hoorse:app/panel-state-width` | `"1"`: the one-time 320 → 288 sidebar-width migration has run |
 | `@hoorse:app/last-route` | the last restorable `Route` |
 | `@hoorse:app/side-panel` | `{ version: 1, width, panels: { "<hostId>\u0000<folder>": FolderSidePanel } }`; tabs carry their `state`, and panels their `fixedTabStates`. A malformed record (one folder's panel included) or text that isn't JSON is discarded whole and the key removed (`src/app/panels/saved-panels.test.tsx`) |
 | `@hoorse:app/device-settings` | `DeviceSettings` |

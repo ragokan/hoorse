@@ -122,11 +122,11 @@ export class DaemonSession {
     if (msg.type === "daemon.logs.delete.request") {
       this.host.emit({
         type: "daemon.logs.delete.response",
-        payload: { requestId: msg.requestId, deleted: problemLog.delete(msg.log, msg.ids) },
+        payload: { requestId: msg.requestId, deleted: problemLog.delete(msg.ids) },
       });
       return undefined;
     }
-    problemLog.clear(msg.log);
+    problemLog.clear();
     this.host.emit({ type: "daemon.logs.clear.response", payload: { requestId: msg.requestId } });
     return undefined;
   }

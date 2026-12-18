@@ -79,8 +79,7 @@ cannot set `time.archived`, which only its sweep sets for projects whose folders
   dropped and, under the home folder, only the segments below it count, so a home on `/var` or a user
   named `temp` hides nothing; a `~/tmpwork` stays visible. The daemon sets the same mark (the plugin's
   `markTemporaryProjects`, in `src/projects/projection.ts`, which the daemon imports) on every project list it hands the app: the native
-  `/api/project` fallback the app reads when the plugin is slow, and the plugin's own `projects.list`, so a
-  plugin that predates the mark is covered too.
+  `/api/project` fallback the app reads when the plugin is slow; the plugin marks its own `projects.list` rows.
 - **Icons** are OpenCode's: it finds a project's icon when it loads the project and lists it as
   `icon.url`; the plugin adds none. Its search stops four folders down, so Hoorse's own favicon is linked
   at `packages/app/assets/favicon.png`. Every checkout of a repository (clone or worktree) is one

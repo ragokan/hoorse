@@ -85,23 +85,6 @@ describe("file explorer", () => {
     expect(await fs.readFile(file, "utf8")).toBe("original");
     expect((await fs.readdir(root)).sort()).toEqual(["notes.txt"]);
 
-    // Creating a file (rather than a folder) is refused in-handler as unsupported.
-    oldApp.send({
-      type: "fs.entry.create.request",
-      requestId: "old-new-file",
-      cwd: root,
-      parentPath: ".",
-      name: "new.txt",
-      kind: "file",
-    });
-    const fileRefusal = await oldApp.reply("rpc_error", "old-new-file", { timeout: 5_000 });
-    expect(fileRefusal.payload).toMatchObject({
-      requestType: "fs.entry.create.request",
-      code: "unsupported",
-    });
-    expect(fileRefusal.payload.error).toContain("Files are read-only");
-    expect((await fs.readdir(root)).sort()).toEqual(["notes.txt"]);
-
     // The same socket still serves reads and Add project's Create folder.
     oldApp.send({
       type: "fs.file.subscribe.request",

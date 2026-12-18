@@ -42,13 +42,6 @@ test("02 Mac: the Board row hidden", async () => {
   await shot(app, "02-mac-row-hidden");
 });
 
-test("03 Mac: an older host", async () => {
-  using app = await open(ENTRY, { ...MAC, storage: storage(BOARD, { outdated: true }) });
-  await app.waitFor("id:board-outdated", { timeout: 20_000 });
-  await app.wait(400);
-  await shot(app, "03-mac-outdated");
-});
-
 test("04 Mac: a 900 pt window's header", async () => {
   using app = await open(ENTRY, { ...MAC, width: 900, storage: storage(BOARD) });
   await app.waitFor("id:project-column-code-review", { timeout: 20_000 });

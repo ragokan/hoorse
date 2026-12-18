@@ -4,7 +4,6 @@ import { expect, test } from "nsh/test";
 import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
 import { until } from "../../../core/ext/test-support";
 import { installActionsFixture, ISSUE, STATUS_PROJECT, type ActionsFixtureOptions } from "../dev/actions-fixture";
-import { BOARD_OUTDATED } from "../api";
 import { boardRefreshes } from "../store";
 import { assignBlock, assignToMe, setProjectStatus, setWatching, statusBlock, watchBlock } from "./writes";
 
@@ -88,13 +87,5 @@ test("a failed watch, and any other code, show the plugin's own message", async 
   const { core, host } = await ready({ refuse: { subscribe: ["failed", "GitHub returned a 502"], status: ["not_found", "The project item was removed"] } });
   expect(await setWatching(host, ISSUE.ref, true)).toEqual({ ok: false, reason: "GitHub returned a 502" });
   expect(await setProjectStatus(host, STATUS_PROJECT, "opt_done")).toEqual({ ok: false, reason: "The project item was removed" });
-  core.dispose();
-});
-
-test("a host whose plugin predates the Board says to update it", async () => {
-  const { core, host } = await ready({ outdated: true });
-  expect(await setProjectStatus(host, STATUS_PROJECT, "opt_done")).toEqual({ ok: false, reason: BOARD_OUTDATED });
-  expect(await assignToMe(host, ISSUE)).toEqual({ ok: false, reason: BOARD_OUTDATED });
-  expect(await setWatching(host, ISSUE.ref, true)).toEqual({ ok: false, reason: BOARD_OUTDATED });
   core.dispose();
 });

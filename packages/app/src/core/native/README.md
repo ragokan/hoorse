@@ -63,10 +63,10 @@ as a copied `Uint8Array`, so no base64 is needed.
 
 `secureTokenStore(HoorseSecureStore, item)` (`secure-token-store.ts`) is the `TokenStore` over it. Each map
 is one item under the service `hoorse`: `host-passwords.v1` and `route-headers.v1`, the saved hosts'
-passwords and route headers (hosts/registry.ts). A map still in Storage (`core.hostPasswords.v1`,
-`core.routeHeaders.v1`) moves out on the first read. Storage's copy is removed only once the secure store
-holds it. A build the Keychain refuses for a missing entitlement (-34018: NSH's iOS development hosts)
-keeps the map in Storage, saying so once.
+passwords and route headers (hosts/registry.ts). A module with no backend and a build the Keychain refuses
+for a missing entitlement (-34018: NSH's iOS development hosts) keep the map in Storage
+(`core.hostPasswords.v1`, `core.routeHeaders.v1`), the second saying so once. Nothing moves a map from
+Storage into the secure store.
 
 **Channels.** Hoorse Beta ([UPDATE.md](../../../../../UPDATE.md#hoorse-beta)) runs beside Hoorse with a data folder of its own, and
 `app-channel.ts` reads the channel back from that folder's name (`channelOfDataDir(process.dataDir)`).

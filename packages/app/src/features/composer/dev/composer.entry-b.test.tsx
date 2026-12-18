@@ -331,20 +331,6 @@ describe("controls.test", () => {
     app.dispose();
   });
 
-  test("a host without the context usage route keeps the old sum against the model's limit, with no compaction point, and asks once", async () => {
-    const app = await open(ENTRY, { ...WINDOW, storage: { [CONTEXT]: "missing" } });
-    await app.waitFor("label:Context window 0% used");
-    await app.hover("id:context-window-meter");
-    await app.waitFor("id:context-window-details");
-    for (const text of ["0% used", "5k / 1m tokens"]) expect(app.texts()).toContain(text);
-    expect(app.texts().some((text) => text.startsWith("Compacts at"))).toBe(false);
-    // A turn ending does not ask the host again: it already said it has no such route.
-    app.host.send("dev.composer-turn-ended", { sessionID: "ses_fx_idle" });
-    await app.waitUntil(() => find(app, "GET", USAGE).length >= 1);
-    expect(find(app, "GET", USAGE)).toHaveLength(1);
-    app.dispose();
-  });
-
   test("on an OpenAI model the context details show no account usage", async () => {
     const app = await open(ENTRY, WINDOW);
     await app.waitFor("id:combined-model-selector");

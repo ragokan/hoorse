@@ -7,9 +7,9 @@ import type { BoardItem, BoardItemDetail } from "@hoorse/protocol/board";
 import { errorMessage, folderName, useCore, type HostStore } from "../../../core";
 import { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Submenu, toast } from "../../../ui";
 import { openRepositoryUrl } from "../../work/actions";
-import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
+import { boardApi, boardFailure } from "../api";
 import { parentLabel, rememberStartFolder, startSession, startTarget, type StartTarget } from "./start";
-import { ensureFolders, foldersOutdated } from "../folders";
+import { ensureFolders } from "../folders";
 import { assignBlock, assignToMe, setWatching, watchBlock } from "./writes";
 
 type DetailState =
@@ -40,7 +40,7 @@ export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: 
       detail.set(answer.item ? { phase: "ready", detail: answer.item, login: answer.login } : { phase: "unavailable", reason: `${props.item.ref} wasn't found` });
     } catch (error) {
       const failure = boardFailure(error);
-      detail.set({ phase: "unavailable", reason: failure.kind === "outdated" ? BOARD_OUTDATED : failure.message });
+      detail.set({ phase: "unavailable", reason: failure.message });
     }
   }
 
@@ -115,11 +115,11 @@ export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: 
   };
   const watching = () => ready()?.detail.subscription === "subscribed";
 
-  /** Every connected host whose plugin answers the Board, with its project folders. */
+  /** Every connected host, with its project folders. */
   const groups = () =>
     core
       .hosts()
-      .filter((other) => other.connected() && !foldersOutdated(other))
+      .filter((other) => other.connected())
       // The root folder is the "global" project's, not a place to start in.
       .map((other) => ({ host: other, name: other.name(), folders: other.recommendedProjectPaths().filter((folder) => folder !== "/") }))
       .filter((group) => group.folders.length > 0);

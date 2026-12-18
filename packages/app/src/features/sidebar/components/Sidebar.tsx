@@ -88,18 +88,16 @@ function SidebarCalloutSlot() {
 
 function SidebarList() {
   const state = useSidebar();
-  const prefs = state.core.sidebar;
   const model = state.model;
   const hosts = () => state.core.hosts();
   const loading = () =>
     hosts().length > 0 &&
     model.allProjects().length === 0 &&
-    (!prefs.ready() ||
-      (model.tree().length === 0 &&
-        hosts().every((host) => {
-          const availability = host.availability();
-          return availability === "loading" || availability === "connecting";
-        })));
+    model.tree().length === 0 &&
+    hosts().every((host) => {
+      const availability = host.availability();
+      return availability === "loading" || availability === "connecting";
+    });
   const showHeader = () => model.projects().length > 0 || model.tree().length > 0;
   return (
     <View class="min-h-0 flex-1" testID="sidebar-session-list">

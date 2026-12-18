@@ -13,6 +13,10 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   Board the My work, Pull requests and Sessions views, the view switch, the sidebar GitHub section and the Board row's
   count (0.1.3), and New session's New worktree (0.1.4: agents create worktrees through OpenCode when a task needs
   one). Remove worktree, through OpenCode's worktree API, stays at the maintainer's request, and no more than that.
+- **Cost beats saved lines.** A change that noticeably raises network traffic, reconnects, wakeups, CPU, battery,
+  memory, phone bundle size or start time, or makes anything slower or worse, is not worth its saved lines. Removing a
+  fallback must not start retries, polling or re-fetching of what the fallback settled (a reader for old cached data
+  must not make every launch refetch it from the host). The report for such a change names its cost.
 - Keep [project catalog reads](docs/data-model.md#plugin-storage) free of Git and native Location
   probes. Native Location reads can activate a project.
 - **Never edit, switch branches, pull, rebase, reset, stash or install in the live checkout** that

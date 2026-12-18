@@ -37,25 +37,24 @@ describe("client wire", () => {
       expect(parseServerInfoStatusPayload(payload)).toEqual({
         ...payload,
         serverId: "srv-fixture",
-        hostname: null,
         version: "0.9.1",
       });
       expect(parseServerInfoStatusPayload({ ...payload, serverId: " " })).toBeNull();
       expect(parseServerInfoStatusPayload({ ...payload, deleteMovesToTrash: "yes" })).toBeNull();
-      // An older daemon omits the optional capability: it is not added and the payload still parses.
+      // An optional field the daemon omits is not added, and the payload still parses.
       expect(
         parseServerInfoStatusPayload({
           status: "server_info",
-          serverId: "srv-old",
+          serverId: "srv-minimal",
           permissions: ["files.read"],
         }),
       ).toEqual({
         status: "server_info",
-        serverId: "srv-old",
+        serverId: "srv-minimal",
         permissions: ["files.read"],
-        hostname: null,
-        version: null,
       });
+      // A hostname or version of another type is a malformed server_info, not a null.
+      expect(parseServerInfoStatusPayload({ ...payload, hostname: 7 })).toBeNull();
     });
 
     test("session messages keep native data and report invalid fields as ArkErrors", () => {

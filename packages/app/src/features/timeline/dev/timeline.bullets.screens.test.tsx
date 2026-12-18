@@ -67,10 +67,8 @@ async function checkBullets(app: App, items: readonly (readonly [string, number]
 
 // The sizes the discs above were measured at, set as a saved setting (the Mac's defaults are 13.5 now).
 const MEASURED_SIZES = JSON.stringify({ uiBaseFontSize: 15, contentFontSize: 16 });
-// Sizes chosen after the type-scale migration (which drops a saved 15 / 16 / 15 as the old defaults) are kept.
-const MIGRATED = { "@hoorse:type-scale": "2" };
 test("a bullet draws Chromium's disc beside its item's first line", async () => {
-  const app = await open("./Entry.tsx", { platform: "macos", width: WIDTH, height: HEIGHT, storage: { ...MIGRATED, "@hoorse:app-settings": MEASURED_SIZES } });
+  const app = await open("./Entry.tsx", { platform: "macos", width: WIDTH, height: HEIGHT, storage: { "@hoorse:app-settings": MEASURED_SIZES } });
   await app.waitFor("id:page-markdown");
   expect(app.spanStyle("id:page-markdown >> text:First item").fontSize).toBe(16);
   await checkBullets(app, [
@@ -99,7 +97,7 @@ for (const size of [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]) {
       platform: "macos",
       width: WIDTH,
       height: HEIGHT,
-      storage: { ...MIGRATED, [SETTINGS_KEY]: JSON.stringify({ contentFontSize: size }) },
+      storage: { [SETTINGS_KEY]: JSON.stringify({ contentFontSize: size }) },
     });
     await app.press("Harden the webhook dispatcher");
     await app.waitFor("id:agent-stream-list", { timeout: 15_000 });

@@ -15,7 +15,7 @@ import {
   type ProblemInput,
   type ProblemLog,
 } from "@hoorse/protocol/problem-log";
-import type { ProblemLogTarget, ProblemLogView } from "@hoorse/protocol/messages";
+import type { ProblemLogView } from "@hoorse/protocol/messages";
 import { writePrivateFileAtomic, writePrivateFileAtomicSync } from "../private-files.js";
 import { problemFromPinoLine } from "./pino-line.js";
 
@@ -128,19 +128,17 @@ export class DaemonProblemStore {
     };
   }
 
-  /** Deletes from the daemon's log. A client log target, from an older app, deletes nothing. */
-  delete(target: ProblemLogTarget, ids: readonly string[]): string[] {
+  /** Deletes from the daemon's log. */
+  delete(ids: readonly string[]): string[] {
     this.drain();
-    if (target.kind !== "daemon") return [];
     const deleted = deleteProblems(this.daemon, ids);
     if (deleted.length > 0) this.markDirty();
     return deleted;
   }
 
-  /** Clears the daemon's log. A client log target, from an older app, clears nothing. */
-  clear(target?: ProblemLogTarget): void {
+  /** Clears the daemon's log. */
+  clear(): void {
     this.drain();
-    if (target && target.kind !== "daemon") return;
     clearProblems(this.daemon);
     this.markDirty();
   }

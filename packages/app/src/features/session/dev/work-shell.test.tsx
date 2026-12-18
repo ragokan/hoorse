@@ -189,11 +189,9 @@ test("the Work column width: -17 is 199 pt, 0 Standard's 240, 10 264, 25 300, 40
   expect(await widthOf(60, { ...MAC_1280, width: 1355 })).toEqual({ column: null, popover: true });
   // A stored width out of range reads as 0, Standard.
   expect(await widthOf(101)).toEqual({ column: 272, card: 240, popover: false });
-  // Widths earlier builds saved keep theirs: "narrow" is -17, and "wide" (Beta 34 and 35) and "plus40" are 40, the same popover here and the same 336 pt column there.
-  expect(await widthOf("narrow")).toEqual({ column: 231, card: 199, popover: false });
-  expect(await widthOf("wide")).toEqual({ column: null, popover: true });
-  expect(await widthOf("wide", { ...MAC_1280, width: 1308 })).toEqual({ column: 368, card: 336, popover: false });
-  expect(await widthOf("custom60", { ...MAC_1280, width: 1356 })).toEqual({ column: 416, card: 384, popover: false });
+  // A name an earlier build saved reads as 0, Standard.
+  expect(await widthOf("narrow")).toEqual({ column: 272, card: 240, popover: false });
+  expect(await widthOf("wide")).toEqual({ column: 272, card: 240, popover: false });
 }, 180_000);
 
 /** The widths in the order a user walks them, with the card each draws: 240 pt plus N percent, fixed, but 0, which is Standard's 264 on a window this wide. */

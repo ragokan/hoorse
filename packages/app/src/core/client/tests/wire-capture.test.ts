@@ -865,11 +865,10 @@ test("daemon calls: status, restart (and its rpc_error), the OpenCode service, l
     () => client.listDaemonLogs(),
     { type: "daemon.logs.list.request" },
     "daemon.logs.list.response",
-    { daemon: { entries: [entry], refused: 0, bytes: 4096, maxBytes: 1048576 }, clients: [] },
+    { daemon: { entries: [entry], refused: 0, bytes: 4096, maxBytes: 1048576 } },
   );
   expect(normalize(logs)).toEqual({
     daemon: { entries: [entry], refused: 0, bytes: 4096, maxBytes: 1048576 },
-    clients: [],
     requestId: "<requestId>",
   });
 

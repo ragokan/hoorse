@@ -369,26 +369,6 @@ describe("Board alerts", () => {
     expect(t.phone.map((payload) => payload.data?.board)).toEqual(["northwind/harbor#703"]);
   });
 
-  test("a plugin that does not know board.mine stops the reads until the daemon restarts", async () => {
-    const t = rig();
-    t.answer(() => {
-      throw Object.assign(new Error("Unknown RPC method: opencode-improved.board.mine"), {
-        type: "rpc.method_not_found",
-      });
-    });
-    await t.alerts.poll();
-    expect(t.reads).toHaveLength(1);
-    t.alerts.wake();
-    await t.alerts.poll();
-    expect(t.reads).toHaveLength(1);
-    expect(t.pending()).toEqual([]);
-    const restarted = t.make();
-    t.answer(() => mine([]));
-    await restarted.poll();
-    expect(t.reads).toHaveLength(2);
-    await restarted.close();
-  });
-
   test("another failure keeps the loop going", async () => {
     const t = rig();
     t.answer(() => {
@@ -599,36 +579,6 @@ describe("the board.mine read", () => {
     expect(fake.calls).toEqual([
       { path: "/api/rpc/opencode-improved/board.mine", body: { input: { since: 5 } } },
     ]);
-  });
-
-  test("an older plugin's refusal reaches the loop as the unknown-method error it stops on", async () => {
-    const fake = bridge(400, {
-      type: "rpc.method_not_found",
-      message: "Unknown RPC method: opencode-improved.board.mine",
-    });
-    const home = mkdtempSync(path.join(tmpdir(), "hoorse-board-alerts-"));
-    using _removal = removeAfter(home);
-    let reads = 0;
-    const read = readBoardMine(fake as never);
-    const alerts = new BoardAlerts({
-      logger: createLogger({ level: "silent" }),
-      serverId: "srv_board",
-      file: path.join(home, "board-alerts.json"),
-      now: () => START,
-      read: async (input, signal) => {
-        reads++;
-        return read(input, signal);
-      },
-      presences: () => [],
-      hasPhones: () => true,
-      sendPhones: async () => true,
-      forget() {},
-      after: () => () => {},
-    });
-    await alerts.poll();
-    await alerts.poll();
-    expect(reads).toBe(1);
-    await alerts.close();
   });
 });
 

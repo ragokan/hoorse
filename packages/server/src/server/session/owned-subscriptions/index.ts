@@ -161,7 +161,7 @@ export class SessionDelivery {
       requestId?: string;
       requestType?: string;
       error: string;
-      code: "invalid_message" | "unknown_schema" | "unsupported";
+      code: "invalid_message" | "unknown_schema";
     },
   ): void {
     const source = this.sources.get(socket);

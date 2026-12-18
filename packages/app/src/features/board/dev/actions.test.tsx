@@ -144,14 +144,6 @@ test("Down and ⏎ on the opened menu start in the first row's folder", async ()
   await app.waitFor("text:route:session", { timeout: 10_000 });
 });
 
-test("an older plugin leaves Start session in… working and tells the rest to update", async () => {
-  using app = await start("menu", { outdated: true });
-  await openMenu(app);
-  await app.waitFor("text:Update Hoorse on this host to use the Board");
-  expect(app.shows("text:Start session in…")).toBe(true);
-  expect(app.count("id:board-start-here")).toBe(0);
-});
-
 // ---- the Status picker ----
 
 async function pickStatus(app: App, option: string): Promise<void> {

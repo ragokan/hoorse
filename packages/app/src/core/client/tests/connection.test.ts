@@ -93,8 +93,6 @@ const HELLO_ACK = JSON.stringify({
       permissions: ["daemon.read", "daemon.manage", "files.read", "files.write"],
       status: "server_info",
       serverId: "test",
-      hostname: null,
-      version: null,
     },
   },
 });

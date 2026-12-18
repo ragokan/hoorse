@@ -245,7 +245,7 @@ function problem(id: string, level: "warn" | "error", message: string, at: numbe
   };
 }
 
-/** A daemon's listing: its own log, and `clients` always empty (it keeps no client logs). */
+/** A daemon's listing: its own log. */
 export function fixtureLogs(now: number): HostLogsListing {
   const view = (entries: ProblemEntry[]) => ({ entries, refused: 0, bytes: 2_048 * entries.length, maxBytes: 1_048_576 });
   return {
@@ -253,7 +253,6 @@ export function fixtureLogs(now: number): HostLogsListing {
       problem("prb_daemon_1", "error", "OpenCode exited with code 1", now - 3 * HOUR, 2),
       problem("prb_daemon_2", "warn", "Relay reconnect took 12 s", now - 30 * MIN),
     ]),
-    clients: [],
   };
 }
 
@@ -394,17 +393,15 @@ export class FakeExtDaemon implements ExtDaemon {
     this.online();
     return clone(this.logs);
   }
-  async deleteDaemonLogs(input: { log: { kind: "daemon" } | { kind: "client"; clientId: string }; ids: string[] }) {
+  async deleteDaemonLogs(input: { log: { kind: "daemon" }; ids: string[] }) {
     this.online();
     const ids = new Set(input.ids);
-    // A daemon names nothing with a client log; it answers the delete.
-    if (input.log.kind === "daemon") this.logs.daemon.entries = this.logs.daemon.entries.filter((entry) => !ids.has(entry.id));
+    this.logs.daemon.entries = this.logs.daemon.entries.filter((entry) => !ids.has(entry.id));
     return input.ids;
   }
-  async clearDaemonLogs(input?: { log?: { kind: "daemon" } | { kind: "client"; clientId: string } }) {
+  async clearDaemonLogs(_input?: { log?: { kind: "daemon" } }) {
     this.online();
-    const log = input?.log;
-    if (!log || log.kind === "daemon") this.logs.daemon.entries = [];
+    this.logs.daemon.entries = [];
   }
 }
 

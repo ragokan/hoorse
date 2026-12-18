@@ -2314,6 +2314,7 @@ export class DaemonClient {
     parentPath: string;
     name: string;
   }): Promise<CorrelatedResponsePayload<"fs.entry.create.response">> {
+    // 0.1.4 peers require this; drop when the floor passes 0.1.4.
     return this.call({ type: "fs.entry.create.request", ...input, kind: "directory" });
   }
   /** Deletes a file or folder under `cwd` (folder-relative or absolute). */

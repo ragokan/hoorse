@@ -59,8 +59,7 @@ const SUBAGENT_TASK_KEY = "@hoorse:dev/composer-subagent-task";
 // = JSON [{ title?, agent?, model: { providerID, id, variant? } }]: replaces the parent's fixture subagents
 // with these rows (the session's reported model), e.g. one per provider for the provider-label tests.
 const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
-// = "missing" (a host without the context usage route: 404) or JSON { sessionID, measured, limit, compactionTrigger? }: the window
-// OpenCode reports for that session.
+// = JSON { sessionID, measured, limit, compactionTrigger? }: the window OpenCode reports for that session.
 const CONTEXT_KEY = "@hoorse:dev/composer-context";
 // "session" | "prompt".
 const FAIL_CREATE_KEY = "@hoorse:dev/composer-fail-create";
@@ -582,11 +581,8 @@ const flags = Promise.all([
     .then((value) => {
       if (!value) return;
       const fake = fixtureTransport(core);
-      if (value === "missing") fake.contextUsageMissing = true;
-      else {
-        const { sessionID, ...window } = JSON.parse(value) as { sessionID: string; measured: number; limit: number; compactionTrigger?: number };
-        fake.contextWindows.set(sessionID, window);
-      }
+      const { sessionID, ...window } = JSON.parse(value) as { sessionID: string; measured: number; limit: number; compactionTrigger?: number };
+      fake.contextWindows.set(sessionID, window);
     }),
   Storage.getItem(HASH_KEY)
     .catch(() => null)

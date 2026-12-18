@@ -43,7 +43,7 @@ function noteRefreshing(hostId: string, value: boolean): void {
 
 /**
  * Asks each connected host, once per connection (`board.sources.get`, a plugin storage read; with no saved project it
- * also reads the suggestion), whether it keeps the Board fresh. A failed or outdated host counts as not.
+ * also reads the suggestion), whether it keeps the Board fresh. A failed host counts as not.
  */
 function probeRefreshingHosts(hosts: readonly HostStore[]): void {
   for (const host of hosts) {

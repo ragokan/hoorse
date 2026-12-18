@@ -170,11 +170,6 @@ describe("readPromptIndex with automation wakes", () => {
 });
 
 describe("promptOf", () => {
-  test("an automation's user prompt from before 2.6.0 carries the label too", () => {
-    const old = { ...user("msg_u9", 1, "Check the queue"), metadata: { schedule: { id: "sch_1", name: "Daily", run: 2 } } };
-    expect(promptOf(old as Extract<MessageInfo, { type: "user" }>).preview).toBe("Automation: Daily · Check the queue");
-  });
-
   test("a prompt is searched by its shown text, attachment names, agents, skills and review comments, but not by what its text already mentions", () => {
     const message = {
       ...user("msg_u1", 1, "raw text"),

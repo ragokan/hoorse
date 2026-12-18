@@ -3,8 +3,7 @@
 // GitHub search, debounced 180 ms), the highlighted row and what a selection writes into the draft. Reads are signals.
 import { batch, computed, effect, linkedSignal, signal, untracked } from "nsh";
 import { GH_NOTE, type WorkSearchResponse, type WorkSearchScope } from "@hoorse/protocol/work";
-import { UnsupportedPluginMethodError, type HostStore } from "../../core";
-import { APP_NAME } from "../../core/native/app-channel";
+import type { HostStore } from "../../core";
 import { pickHash } from "./hash-links";
 import { listCommandEntries, listSkillEntries, type SkillEntry } from "./host-adapters";
 import {
@@ -44,7 +43,6 @@ const NUMBER_QUERY = /^\d*$/;
 /** The one line the `#` list says when it has no rows, or null when it has nothing to say. */
 function hashNote(response: WorkSearchResponse | undefined, error: unknown, query: string): string | null {
   if (error !== undefined) {
-    if (error instanceof UnsupportedPluginMethodError) return `Update ${APP_NAME} on this host to search issues`;
     return error instanceof Error ? error.message : String(error);
   }
   if (!response) return null;

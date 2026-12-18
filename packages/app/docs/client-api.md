@@ -48,7 +48,7 @@ A local upgrade requires no custom headers or subprotocol; an optional `hoorse.b
 
 ### 5.1 Projects and folders
 
-Project folders are the canonical directory plus its sandboxes. Fold a worktree into its source project only if exactly one project recorded it and it is not itself a repository project. `projects.hide` hides a project from Hoorse's lists, not its files, sessions or worktrees; `hidden: false` shows it again. `projects.list` rows may carry `temporary: true` (the host's throwaway mark; see [data model](../../../docs/data-model.md#plugin-storage)); an older plugin sends none, and an older app ignores it.
+Project folders are the canonical directory plus its sandboxes. Fold a worktree into its source project only if exactly one project recorded it and it is not itself a repository project. `projects.hide` hides a project from Hoorse's lists, not its files, sessions or worktrees; `hidden: false` shows it again. `projects.list` rows may carry `temporary: true` (the host's throwaway mark; see [data model](../../../docs/data-model.md#plugin-storage)); an older app ignores it.
 
 ### 5.2 Busy, idle and needs input
 

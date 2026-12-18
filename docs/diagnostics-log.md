@@ -148,7 +148,7 @@ Cached offline or stale history is read-only; reconnect and refresh before delet
 ## Access
 
 `daemon.logs.list.request` and `daemon.logs.report.request` require `daemon.read`; delete/clear
-require `daemon.manage`. The list response includes an empty `clients` array. The daemon acknowledges
+require `daemon.manage`. The list response carries only the daemon's log. The daemon acknowledges
 each legacy report batch as a duplicate even without a store: it retains nothing, so the sender
 can discard the batch.
 The CLI has no logs command; read `daemon.log` directly.
