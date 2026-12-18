@@ -1,15 +1,10 @@
-// The screens of the Font weight sweep (weights.device.test.tsx on a device, weights.screens.test.tsx on the web target): the
-// same screens at the Font weight steps, so a frame that does not change between 0 and +100 shows text the offset does not reach
-// (a 100 step moves every token on every platform: macOS and Android draw the exact weight, iOS is unverified).
-// Frames: <folder>/weights-<screen>-<step>.png, step m100, m50, 0, p50, p100.
+// The screens of the Font weight sweep (weights.leaks.test.tsx): the same screens at the Font weight steps, so a text that
+// does not change between 0 and +100 is text the offset does not reach (a 100 step moves every token on every platform:
+// macOS and Android draw the exact weight, iOS is unverified).
 import type { App } from "nsh/test";
 
 export const ROUTE_KEY = "@hoorse:app/last-route";
 export const SETTINGS_KEY = "@hoorse:app-settings";
-export const STEPS = [-100, -50, 0, 50, 100] as const;
-/** The ends and the middle: enough to tell text the offset does not reach (it stays the same at both ends) on a slow device. */
-export const END_STEPS = [-100, 0, 100] as const;
-export const stepName = (offset: number) => (offset > 0 ? `p${offset}` : offset < 0 ? `m${-offset}` : "0");
 
 const NEW = { kind: "new", hostId: "local" };
 const SESSION = { kind: "session", sessionId: "ses_fx_timeline", hostId: "local" };
