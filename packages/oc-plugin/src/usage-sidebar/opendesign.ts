@@ -316,14 +316,6 @@ function percentages(windows: readonly OpenDesignWindow[]): OpenDesignUsage {
   return result;
 }
 
-export function parseOpenDesignKey(text: string): string {
-  return parseOpenDesignConfig(text).controlKey;
-}
-
-export function parseOpenDesignUsage(body: unknown): OpenDesignUsage {
-  return percentages(parseOpenDesignWindows(body, "sidebar"));
-}
-
 export function createOpenDesignUsage(
   options: { readKey?: () => Promise<string>; fetch?: Fetch; now?: () => number } = {},
 ) {
