@@ -102,7 +102,7 @@ mock.module("./service.js", () => ({ ownService: async () => client }));
 mock.module("./state.js", () => ({ edges: async () => recorded, hostID: async () => "host" }));
 mock.module("./attention.js", () => ({ isAttentionNotice: () => false }));
 mock.module("./wake.js", () => ({ retireInputNotices: async () => {} }));
-const { archive } = await import("./archive");
+const { archive } = await import("./archive-tree");
 const { sweep } = await import("./cleanup");
 const ctx = {
   options: { autoArchiveAfterMs: idleWindow },

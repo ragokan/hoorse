@@ -56,9 +56,11 @@ mock.module("./ancestry.js", () => ({
       .map((child) => structuredClone(child)),
 }));
 mock.module("./attention.js", () => ({ isAttentionNotice: () => false }));
-mock.module("./archive.js", () => ({
+mock.module("./archive-error.js", () => ({
   ArchiveError: class extends Error {},
   archiveProblem: async () => {},
+}));
+mock.module("./archive-tree.js", () => ({
   archive: async (input: { expectedTreeRevision?: string }) => {
     archives.push(input);
     return input.expectedTreeRevision === undefined

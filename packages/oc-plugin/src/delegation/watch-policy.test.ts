@@ -42,7 +42,8 @@ const client = {
 };
 mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
 const { watch } = await import("./wake.js");
-const { deliverAttention, retireAnsweredQuestion } = await import("./attention.js");
+const { deliverAttention } = await import("./attention.js");
+const { retireAnsweredQuestion } = await import("./attention-notices.js");
 const { syncOverflow } = await import("./attention-overflow.js");
 
 beforeEach(() => {

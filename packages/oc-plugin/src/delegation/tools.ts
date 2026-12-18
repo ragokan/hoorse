@@ -4,7 +4,8 @@ import { Error as ToolError } from "@opencode/plugin/promise/tool";
 import { descendant, namedSession, subtree } from "./ancestry.js";
 import { ownService } from "./service.js";
 import type { SessionPromptInput } from "@opencode/client";
-import { archive, createArchiveRpc } from "./archive.js";
+import { createArchiveRpc } from "./archive-rpc.js";
+import { archive } from "./archive-tree.js";
 import { createSettlementRpc } from "./settlement-rpc.js";
 import {
   recordEdge,
@@ -36,13 +37,9 @@ import { waitForInput, watchLocalInput } from "./input.js";
 import { restartLocalInput } from "./local-input.js";
 import { registerBusySettle } from "./settle-busy.js";
 import { registerPoolHold } from "./pool-hold.js";
-import {
-  attentionOverflow,
-  enqueueAnswerCleanup,
-  pendingAttention,
-  retireAnsweredQuestion,
-  type QuestionIdentity,
-} from "./attention.js";
+import { attentionOverflow } from "./attention-overflow.js";
+import { enqueueAnswerCleanup, retireAnsweredQuestion } from "./attention-notices.js";
+import { pendingAttention, type QuestionIdentity } from "./attention-wire.js";
 
 // Read and wait tools live in Code Mode, so guidance names the call agents write inside `execute`
 // and the direct tool OpenCode lists instead when an Agent denies `execute`.

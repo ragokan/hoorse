@@ -65,7 +65,7 @@ const client = {
 
 mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
 const { lookupForm, routeQuestionAnswer } = await import("./question-answer.js");
-const { enqueueAnswerCleanup } = await import("./attention.js");
+const { enqueueAnswerCleanup } = await import("./attention-notices.js");
 
 const signal = new AbortController().signal;
 const FORM = "frm_target";

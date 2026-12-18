@@ -1,4 +1,5 @@
-import { deliverAttention, retireAttention, retryPendingAnswerCleanup } from "./attention.js";
+import { deliverAttention } from "./attention.js";
+import { retireAttention, retryPendingAnswerCleanup } from "./attention-notices.js";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import type { Edge } from "./state.js";
 import { ownService } from "./service.js";

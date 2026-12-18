@@ -195,20 +195,13 @@ const client = {
   },
 };
 mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
-const {
-  attentionOverflow,
-  attentionText,
-  deliverAttention,
-  enqueueAnswerCleanup,
-  isAttentionNotice,
-  observeAttention,
-  observedQuestionTarget,
-  pendingAttention,
-  questionIdentity,
-  retireAnsweredQuestion,
-  retireAttention,
-  retryPendingAnswerCleanup,
-} = await import("./attention.js");
+const { attentionText, deliverAttention, isAttentionNotice, observeAttention } =
+  await import("./attention.js");
+const { attentionOverflow } = await import("./attention-overflow.js");
+const { enqueueAnswerCleanup, retireAnsweredQuestion, retireAttention, retryPendingAnswerCleanup } =
+  await import("./attention-notices.js");
+const { pendingAttention, questionIdentity } = await import("./attention-wire.js");
+const { observedQuestionTarget } = await import("./question-targets.js");
 
 beforeEach(() => {
   data.clear();
