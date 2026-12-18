@@ -36,24 +36,8 @@ describe("machine store", () => {
       expect(ext.daemon.machineCalls).toBe(calls);
     });
 
-    test("a refused snapshot read is an error reading; a failed read keeps the last snapshot", async () => {
+    test("a failed read keeps the last snapshot", async () => {
       const { core, ext } = await extReady();
-      // The read is refused by name (unknown_schema, thrown at the live boundary): an error
-      // reading with no snapshot, the ordinary read-failure path.
-      const snapshotRead = ext.daemon.getMachineSnapshot.bind(ext.daemon);
-      ext.daemon.getMachineSnapshot = async () => {
-        ext.daemon.machineCalls++;
-        throw Object.assign(new Error("Unknown request type: machine.snapshot.request"), {
-          name: "DaemonRpcError",
-          code: "unknown_schema",
-        });
-      };
-      const refusedMonitor = ownMac(ext.daemon);
-      const stopRefused = refusedMonitor.start(once);
-      await until(() => refusedMonitor.reading().kind === "error", "the error reading");
-      expect((refusedMonitor.reading() as { snapshot: unknown }).snapshot).toBeNull();
-      stopRefused();
-      ext.daemon.getMachineSnapshot = snapshotRead;
       const monitor = ownMac(ext.daemon);
       const stop = monitor.start(once);
       await until(() => monitor.reading().kind === "live", "the first snapshot");

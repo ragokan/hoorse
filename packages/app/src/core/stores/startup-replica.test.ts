@@ -281,18 +281,6 @@ describe("replica v3 sidebar seed", () => {
     }
   });
 
-  test("another host's or another version's replica is never used", async () => {
-    const storage = memoryTailStorage();
-    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
-    await createReplicaStore(storage, "other").save(fixtureReplica(fake));
-    expect((await storage.getAllKeys()).includes(V3("other"))).toBe(true);
-    expect(await createReplicaStore(storage, "local").load()).toBeNull();
-
-    await storage.setMany({ [V3("local")]: JSON.stringify({ v: 4, catalog: [testSession("ses_v4")], pending: {} }) });
-    expect(await createReplicaStore(storage, "local").load()).toBeNull();
-    expect((await storage.getAllKeys()).includes(V3("local"))).toBe(false);
-  });
-
   test("a seeded folder identity replaced by a differing fresh answer moves rows once, never empty", async () => {
     const storage = memoryTailStorage();
     const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });

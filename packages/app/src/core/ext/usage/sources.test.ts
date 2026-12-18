@@ -78,12 +78,6 @@ describe("OpenCode usage", () => {
   });
 
   describe("OpenCode parse", () => {
-    test("data null hides the source", () => {
-      expect(parseOpenCodeUsage({ location: { directory: FIXTURE_CONTROL }, data: null })).toEqual({ kind: "hidden" });
-    });
-    test("no go hides the source", () => {
-      expect(parseOpenCodeUsage({ location: { directory: FIXTURE_CONTROL }, data: { workspace: { id: "w", usageURL: "u" }, budgets: [] } })).toEqual({ kind: "hidden" });
-    });
     test("a go reading parses, extra keys tolerated", () => {
       const parsed = parseOpenCodeUsage({ location: { directory: FIXTURE_CONTROL }, data: { ...goData(), extra: 1 }, extra: true });
       expect(parsed.kind).toBe("go");

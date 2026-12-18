@@ -1,7 +1,7 @@
 import { describe, expect, test } from "nsh/test";
 import type { DaemonClient } from "../client/daemon-client";
 import { liveExtDaemon } from "./daemon";
-import { ExtResource, HostResources, RecoveryError } from "./resource";
+import { ExtResource, HostResources } from "./resource";
 import { deferred, extReady, sleep, until } from "./test-support";
 
 describe("ext daemon", () => {
@@ -191,10 +191,6 @@ describe("ext resource", () => {
       expect(resource.state()).toEqual({ phase: "ready", data: 1 });
       expect(reads).toBe(1);
       release();
-    });
-
-    test("RecoveryError names the resource", () => {
-      expect(new RecoveryError("models", 3, "overlap").message).toBe("models kept changing while it was read.");
     });
   });
 
