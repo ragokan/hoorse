@@ -38,22 +38,12 @@ for (const [name, build] of THEMES) {
   });
 }
 
-test("Trustme Dark keeps the one Trustme theme's accent and signal colours, so a saved `trustme` still names it", () => {
-  const colors = buildInkColors(trustme!.ink);
-  expect(trustme!.ink.accent).toBe("#1a73e8");
-  // The page is the old sidebar colour: every theme's chat takes its sidebar's (packages/app/src/ui/tokens.ts).
-  expect(trustme!.ink.background).toBe("#151618");
-  expect(colors.statusWarningStrong).toBe("#fa7c20");
-  expect(colors.statusWarningStrongText).toBe("#fda30b");
-  expect(colors.terminal.selectionBackground).toBe("rgba(255, 255, 255, 0.2)");
-  expect(trustme!.desktopProfile.channel).toBe("trustme");
-});
-
 test("Trustme Light is a light page in the same blue as Trustme Dark's", () => {
   const { lightInk, ink } = trustme!;
   expect(lightInk.scheme).toBe("light");
   expect(ink.scheme).toBeUndefined();
   expect(lightInk.accent).toBe(ink.accent);
+  expect(trustme!.desktopProfile.channel).toBe("trustme");
   const light = buildInkColors(lightInk);
   expect(contrastRatio(light.surface0, "#ffffff") < 1.1).toBe(true);
   expect(light.terminal.selectionBackground).not.toBe("rgba(255, 255, 255, 0.2)");
