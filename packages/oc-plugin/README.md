@@ -683,8 +683,7 @@ cadence until recovery or a new delegation.
 
 Problems and diagnostics go to OpenCode's log: a problem is a warning with a fixed code and
 message, a diagnostic is a failure (warning) or recovery (INFO) transition. They carry reason
-codes, never raw transport errors, credentials, prompts or response bodies. `info.get.problems` is
-always empty; older Hoorse daemons still read the field. A condition that keeps failing, such as
+codes, never raw transport errors, credentials, prompts or response bodies. A condition that keeps failing, such as
 a cleanup pass or a background fiber, logs once per quiet period rather than on every retry. Stream loss never authorizes replay, and cleanup skips a pass it
 cannot verify.
 

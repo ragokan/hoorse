@@ -22,7 +22,7 @@ test("native General overrides create no catalog warning", async () => {
     );
   });
   const result = await service.call("info.get");
-  expect(result).toEqual({ controlFolder: service.control, problems: [] });
+  expect(result).toEqual({ controlFolder: service.control });
   const { problems } = await reported(service.client, service.control);
   expect(problems.filter((problem) => problem.code.startsWith("delegation."))).toEqual([]);
   expect(await service.call("info.get")).toEqual(result);
