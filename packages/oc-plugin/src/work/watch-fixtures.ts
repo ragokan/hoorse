@@ -2,6 +2,7 @@
 // can change between calls. Not imported by product code.
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { shellQuote } from "../shared/shell-quote";
 
 export interface GhRule {
   /** Every string must appear in the call's joined arguments. An empty list matches every call. */
@@ -18,10 +19,6 @@ export interface ScriptedGh {
   /** Replace the rules; the first rule that matches a call answers it. */
   set(rules: GhRule[]): void;
   calls(): string[][];
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 /** An executable `gh` that reads `rules.json` on every call, so a test can change what GitHub says. */

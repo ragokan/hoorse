@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { shellQuote } from "../shared/shell-quote";
 import { createWorkCache } from "../work/cache";
 import type { BoardDeps } from "./deps";
 import { GRAPHQL_URL_ENV, resetGhToken } from "./gql";
@@ -577,10 +578,6 @@ function avatarResponse(url: URL): Response {
   const body = new Uint8Array(Math.max(TINY_PNG.length, bytes));
   body.set(TINY_PNG);
   return new Response(body, { headers: { "content-type": "image/png" } });
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 /** Write an executable `gh` into `dir` that answers the Board's operations from `data`. */

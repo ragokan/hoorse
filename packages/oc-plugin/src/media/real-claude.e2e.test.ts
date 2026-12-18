@@ -12,6 +12,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { shellQuote } from "../shared/shell-quote";
 import { startOpenCode } from "../../test-utils/opencode";
 import { installTestOpenCode, testOpenCodeVersion } from "../../test-utils/opencode-binary";
 import { TRIM_ABOVE } from "./budget";
@@ -23,7 +24,6 @@ const ccProxySource =
 const SHOTS = Number(process.env.OI_REAL_CLAUDE_SHOTS ?? 64);
 const TURN_MS = Number(process.env.OI_REAL_CLAUDE_TURN_MS ?? 600_000);
 const KEY = "fixture-pool-key";
-const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
 
 interface Block {
   type: string;
@@ -229,7 +229,7 @@ async function launch(poolUrl: string) {
   const ccProxy = join(root, "cc-proxy");
   await writeFile(
     ccProxy,
-    `#!/usr/bin/env bash\nexec ${quote(process.execPath)} ${quote(join(ccProxySource, "cli/main.ts"))} "$@"\n`,
+    `#!/usr/bin/env bash\nexec ${shellQuote(process.execPath)} ${shellQuote(join(ccProxySource, "cli/main.ts"))} "$@"\n`,
     { mode: 0o700 },
   );
   const binary =
@@ -242,7 +242,7 @@ async function launch(poolUrl: string) {
     [
       "#!/usr/bin/env bash",
       "export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1 CLAUDE_CODE_MAX_RETRIES=1",
-      `exec ${quote(binary)} "$@"`,
+      `exec ${shellQuote(binary)} "$@"`,
       "",
     ].join("\n"),
     { mode: 0o700 },

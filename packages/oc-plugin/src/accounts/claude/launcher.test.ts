@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { shellQuote } from "../../shared/shell-quote";
 import { marker } from "./marker";
 import { proxyInvocation } from "./invocation";
 import { launcherStamp, STAMP_ARGUMENT } from "./launcher-binary";
@@ -21,13 +22,12 @@ async function scratch() {
   return root;
 }
 
-const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
 /** A cc-proxy stand-in that reports its PID, argv, environment and input (fixtures/env.ts). */
 async function envProxy(path: string) {
   const fixture = join(import.meta.dir, "fixtures/env.ts");
   await writeFile(
     path,
-    `#!/usr/bin/env bash\nexec ${quote(process.execPath)} ${quote(fixture)} "$@"\n`,
+    `#!/usr/bin/env bash\nexec ${shellQuote(process.execPath)} ${shellQuote(fixture)} "$@"\n`,
     {
       mode: 0o700,
     },

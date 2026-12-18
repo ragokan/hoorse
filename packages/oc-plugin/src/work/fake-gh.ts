@@ -1,5 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { shellQuote } from "../shared/shell-quote";
 
 export interface FakeGhReply {
   stdout?: string;
@@ -80,8 +81,4 @@ export function installFakeGh(
       }
     },
   };
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }

@@ -3,6 +3,7 @@
 // The table is read on each call, so a test can change it between calls.
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { shellQuote } from "../shared/shell-quote";
 
 export interface FakeItem {
   number: number;
@@ -92,10 +93,6 @@ process.stdout.write(JSON.stringify({ data: { repository: { nameWithOwner: repo.
   merged: s === "merged",
 } } } }));
 `;
-
-function shellQuote(value: string): string {
-  return "'" + value.replaceAll("'", "'\\''") + "'";
-}
 
 /** Write an executable `gh` into `dir` that answers from `repos`. `auth: "signed-out"` makes `gh auth status` fail. */
 export function installSearchGh(
