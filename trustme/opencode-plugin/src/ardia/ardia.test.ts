@@ -200,34 +200,27 @@ test("browser_act is refused unless the turn's author is the browser person", as
 test("browser_act is off for agents without browser on, and the policy refuses unsafe commands", async () => {
   const other = join(root, "agents", "post-sorter");
   await mkdir(other, { recursive: true });
-  const original = agentDir;
-  const saved = await readFile(settingsFile, "utf8");
-  try {
-    const state = fakeContext("alex");
-    (state.ctx as unknown as { location: { directory: string } }).location.directory = other;
-    const ardia = await createArdiaTools(state.ctx, options());
-    await expect(ardia.tools[0]!.execute({ command: "read" }, toolContext())).rejects.toThrow(
-      "The browser is off for this agent.",
-    );
-    await ardia.close();
+  const state = fakeContext("alex");
+  (state.ctx as unknown as { location: { directory: string } }).location.directory = other;
+  const ardia = await createArdiaTools(state.ctx, options());
+  await expect(ardia.tools[0]!.execute({ command: "read" }, toolContext())).rejects.toThrow(
+    "The browser is off for this agent.",
+  );
+  await ardia.close();
 
-    const on = await createArdiaTools(fakeContext("alex").ctx, options());
-    await clearCalls();
-    await expect(on.tools[0]!.execute({ command: "cdp" }, toolContext())).rejects.toThrow(
-      "Raw DevTools",
-    );
-    await expect(
-      on.tools[0]!.execute({ command: "eval", args: ["1", "--out", "/tmp/x"] }, toolContext()),
-    ).rejects.toThrow("--out");
-    await expect(
-      on.tools[0]!.execute({ command: "fill", args: ["@e1", "--session", "x"] }, toolContext()),
-    ).rejects.toThrow("--session");
-    expect((await readCalls()).filter((call) => call.mode === "call")).toEqual([]);
-    await on.close();
-  } finally {
-    expect(agentDir).toBe(original);
-    await writeFile(settingsFile, saved, { mode: 0o600 });
-  }
+  const on = await createArdiaTools(fakeContext("alex").ctx, options());
+  await clearCalls();
+  await expect(on.tools[0]!.execute({ command: "cdp" }, toolContext())).rejects.toThrow(
+    "Raw DevTools",
+  );
+  await expect(
+    on.tools[0]!.execute({ command: "eval", args: ["1", "--out", "/tmp/x"] }, toolContext()),
+  ).rejects.toThrow("--out");
+  await expect(
+    on.tools[0]!.execute({ command: "fill", args: ["@e1", "--session", "x"] }, toolContext()),
+  ).rejects.toThrow("--session");
+  expect((await readCalls()).filter((call) => call.mode === "call")).toEqual([]);
+  await on.close();
 });
 
 test("each session opens its own background tab, and tab switching is limited to its own tabs", async () => {

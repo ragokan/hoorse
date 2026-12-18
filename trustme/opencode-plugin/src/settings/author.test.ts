@@ -55,17 +55,14 @@ test("resolveAuthor uses the latest user message's author, and stops at an autho
 
 test("a subagent inherits the parent's author, but a subagent of an authorless turn has none", async () => {
   const sessions: Record<string, Session> = {
-    main: { messages: [user("alex")] },
-    child: { parentID: "main", messages: [user()] },
+    // An automation main session's latest user message is authorless.
+    main: { messages: [user("alex"), user()] },
     automation: { parentID: "main", messages: [user()] },
     automationChild: { parentID: "automation", messages: [user()] },
+    // A child whose parent still has the human turn keeps that author.
+    human: { messages: [user("alex")] },
+    humanChild: { parentID: "human", messages: [user()] },
   };
-  // An automation main session's latest user message is authorless.
-  sessions.main = { messages: [user("alex"), user()] };
-  sessions.child = { parentID: "main", messages: [user()] };
-  // A child whose parent still has the human turn keeps that author.
-  sessions.human = { messages: [user("alex")] };
-  sessions.humanChild = { parentID: "human", messages: [user()] };
   const ctx = contextWith(sessions);
   expect(await resolveAuthor(ctx, "humanChild")).toBe("alex");
   expect(await resolveAuthor(ctx, "automationChild")).toBeUndefined();

@@ -289,15 +289,8 @@ describe("trustme acceptance checks", () => {
 
   test("a daemon that answers on the tunnel host without a JWT fails the tunnel probes", async () => {
     const h = await harness();
-    const loose = startFakeDaemon({
-      hostname: h.options.hostname,
-      password: "daemon-password",
-      jwt: h.options.jwt!,
-      webRoot: h.options.webRoot,
-    });
     // Point the checks at a server that is not the fake daemon (wrong host registration).
     const results = await runChecks({ ...h.options, hostname: "other.example.test" }, {});
-    loose.stop();
     expect(results.find((entry) => entry.name === "bootstrap-and-shell-with-jwt")!.ok).toBe(false);
     expect(results.find((entry) => entry.name === "daemon-answers-locally")!.ok).toBe(true);
   });
