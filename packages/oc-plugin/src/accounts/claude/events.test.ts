@@ -6,7 +6,9 @@ import {
   defaultEventsGraceMs,
   eventsGraceMs,
   sessionGenerations,
+  stampTurn,
   subscribeSwitches,
+  userTurn,
 } from "./events";
 import { marker, stripMarkers } from "./marker";
 import { captureProblems } from "../../runtime/fixtures/problems";
@@ -205,6 +207,58 @@ test("proxy disconnect and reconnect restart retained Claude processes once per 
     await subscription.close();
     server.stop(true);
   }
+});
+
+// The messages a context hook gets: model messages, the stored message's metadata on each.
+const prompt = (id: string) => ({
+  id,
+  role: "user",
+  content: "go",
+  metadata: { turnID: id },
+});
+const synthetic = (id: string) => ({ id, role: "user", content: "a notice" });
+const reply = (...parts: object[]) => ({ id: "msg_reply", role: "assistant", content: parts });
+const localCall = { type: "tool-call", id: "call_1", name: "read", input: {} };
+const hostedCall = { ...localCall, providerExecuted: true };
+const turnOf = (...messages: object[]) => userTurn(messages as never);
+
+test("a step's turn is the newest stamped prompt after the last assistant", () => {
+  expect(turnOf(prompt("u1"))).toBe("u1");
+  expect(turnOf(reply({ type: "text", text: "done" }), prompt("u2"), synthetic("n1"))).toBe("u2");
+  // Steering admitted behind the prompt: the newest prompt is the turn.
+  expect(turnOf(prompt("u1"), prompt("u2"))).toBe("u2");
+});
+
+test("a step without a prompt after the last assistant has no turn", () => {
+  expect(turnOf()).toBeUndefined();
+  // An earlier prompt belongs to an earlier turn, and a notice is no prompt: nothing stamps it.
+  expect(turnOf(prompt("u1"), reply({ type: "text", text: "done" }))).toBeUndefined();
+  expect(turnOf(reply({ type: "text", text: "done" }), synthetic("n1"))).toBeUndefined();
+});
+
+test("a step inside a tool loop has no turn, even with steering behind the results", () => {
+  const results = { role: "tool", content: [{ type: "tool-result", id: "call_1" }] };
+  expect(turnOf(prompt("u1"), reply(localCall), results)).toBeUndefined();
+  // The results are still parked in Claude: steering waits for the next turn, as in the raw history.
+  expect(turnOf(prompt("u1"), reply(localCall), results, prompt("u2"))).toBeUndefined();
+  expect(turnOf(prompt("u1"), reply(localCall), prompt("u2"))).toBeUndefined();
+});
+
+test("a tool Claude ran itself does not park the turn", () => {
+  const ran = reply(hostedCall, { type: "tool-result", id: "call_1", providerExecuted: true });
+  expect(turnOf(prompt("u1"), ran, prompt("u2"))).toBe("u2");
+});
+
+test("the prompt hook stamps the prompt's message ID and keeps the metadata it had", () => {
+  const plain = { messageID: "msg_1", metadata: undefined as Record<string, unknown> | undefined };
+  stampTurn(plain);
+  expect(plain.metadata).toEqual({ turnID: "msg_1" });
+  const automated = {
+    messageID: "msg_2",
+    metadata: { automation: { id: "auto_1" } } as Record<string, unknown>,
+  };
+  stampTurn(automated);
+  expect(automated.metadata).toEqual({ automation: { id: "auto_1" }, turnID: "msg_2" });
 });
 
 test("switch handoff waits until a new user turn, including steered tool continuations", () => {

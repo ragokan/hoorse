@@ -91,6 +91,15 @@ const LABEL_WEIGHT: Partial<Record<ButtonVariant, TextWeight>> = {
   "tile-primary": "medium",
 };
 
+/** The 44 pt (`md`) buttons, a dialog's and a sheet's actions: each label 50 lighter (the user, Beta 39: "too bold"). */
+const MD_LABEL_WEIGHT: Partial<Record<ButtonVariant, TextWeight>> = {
+  default: "semibold",
+  secondary: "book",
+  outline: "book",
+  ghost: "book",
+  destructive: "book",
+};
+
 /**
  * The label's size: the Mac's buttons are `compact` (13), a touch screen's `base` (the phone's 15), its tight ones
  * `compact`; the variants with their own geometry keep `base`.
@@ -175,7 +184,7 @@ export function Button(props: ButtonProps) {
         <UiText
           control
           size={props.labelSize ?? defaultLabelSize(size(), ownGeometry() !== undefined)}
-          weight={props.labelWeight ?? LABEL_WEIGHT[variant()]}
+          weight={props.labelWeight ?? (size() === "md" && !ownGeometry() ? MD_LABEL_WEIGHT : LABEL_WEIGHT)[variant()]}
           color={LABEL_COLOR[variant()]}
           class={variant() === "ghost" ? "group-hover:text-foreground" : undefined}
         >

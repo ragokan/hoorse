@@ -130,3 +130,29 @@ test("the phone shows status chips over one column and switches columns with the
   await app.press("id:project-more-done");
   await app.waitFor("id:project-more-done", { state: "gone" });
 });
+test("a Done card names only the closing PRs that merged", async () => {
+  using app = await start("team");
+  await app.waitFor("id:project-card-northwind/aurora#671", { timeout: 20_000 });
+  // #671 was closed by #686 (merged) and #685 (closed without merging).
+  const texts = app.texts();
+  expect(texts).toContain("#686 merged");
+  expect(texts.some((text) => text.includes("#685"))).toBe(false);
+});
+
+test("cards leave out your own initials and, with every linked session in one folder, the folder tile", async () => {
+  using app = await start("team");
+  await app.waitFor("id:project-session-ses_fx_board_691", { timeout: 20_000 });
+  // #691 is assigned to you alone: no initials. #584 is mira's: hers stay.
+  expect(app.count("id:project-avatar-demo-dev")).toBe(0);
+  expect(app.shows("id:project-avatar-mira")).toBe(true);
+  expect(app.count("id:project-session-tile-ses_fx_board_691")).toBe(0);
+  // The chip keeps its height and left padding; the title starts where the tile was.
+  const chip = app.layout("id:project-session-ses_fx_board_691")!;
+  expect(chip.height >= 26).toBe(true);
+});
+
+test("with linked sessions in two folders, the folder tile tells them apart", async () => {
+  using app = await start("two-folders");
+  await app.waitFor("id:project-session-ses_fx_board_691", { timeout: 20_000 });
+  expect(app.shows("id:project-session-tile-ses_fx_board_691")).toBe(true);
+});

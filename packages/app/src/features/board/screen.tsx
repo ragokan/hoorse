@@ -37,6 +37,7 @@ import {
   boardReaderHost,
   mineReading,
   readMine,
+  projectInfo,
   readSources,
   refreshBoard,
   rereadWhileStale,
@@ -109,11 +110,22 @@ export function BoardScreen(props: { route: BoardRoute }) {
     if (reader) void refreshBoard(reader);
   };
   const githubUrl = () => (view() === "project" && project() ? projectUrl(project()!) : GITHUB_MINE_URL);
+  // The project's title once the Project view has an answer; until then its owner, from the source.
+  const info = () => projectInfo(hostId(), project());
+  const projectOwner = () => project()?.split("/")[0] ?? "";
   const subtitle = () => {
-    if (view() === "project") return project() ?? "";
+    if (view() === "project") {
+      const known = info();
+      return known ? `${known.title} · ${known.owner}` : projectOwner();
+    }
     const repos = mine()?.value?.repos;
     const tail = repos ? ` · ${repos} ${repos === 1 ? "repository" : "repositories"}` : "";
     return "Assigned to you, your pull requests and your reviews" + tail;
+  };
+  const compactProjectTitle = () => {
+    const known = info();
+    if (known) return `${known.title} · ${boardPrefs().mineOnly ? "Mine" : "Team"}`;
+    return projectOwner() || "Project";
   };
   const viewOptions = () => [
     { value: "mine" as const, label: needs() > 0 ? `My work ${needs()}` : "My work", icon: "list" as const, testID: "board-view-mine" },
@@ -154,7 +166,10 @@ export function BoardScreen(props: { route: BoardRoute }) {
                     left={
                       <>
                         <SidebarMenuToggle />
-                        <ScreenTitle testID="board-title">Board</ScreenTitle>
+                        {/* The title never shrinks: the subtitle gives up its room first. */}
+                        <View class="shrink-0">
+                          <ScreenTitle testID="board-title">Board</ScreenTitle>
+                        </View>
                         <UiText size="sm" color="foreground-muted" numberOfLines={1} class="min-w-0 shrink" testID="board-subtitle">
                           {subtitle()}
                         </UiText>
@@ -177,7 +192,7 @@ export function BoardScreen(props: { route: BoardRoute }) {
                   titleTestID="board-title"
                   subtitle={
                     <UiText size="sm" color="foreground-muted" numberOfLines={1} testID="board-subtitle">
-                      {view() === "mine" ? "My work" : (project() ?? "Project")}
+                      {view() === "mine" ? "My work" : compactProjectTitle()}
                     </UiText>
                   }
                   actions={<IconButton icon="sliders-horizontal" accessibilityLabel="Sources" testID="board-sources-button" onPress={() => sourcesOpen.set(true)} />}

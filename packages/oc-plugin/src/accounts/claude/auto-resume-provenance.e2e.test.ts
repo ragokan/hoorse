@@ -57,7 +57,8 @@ for (const delivery of ["steer", "queue"] as const) {
       });
       expect(observed.chain).toEqual({ generation: input!.id, attempts: 0 });
       const initial = history.find((message) => message.type === "user");
-      expect(initial?.metadata).toBeUndefined();
+      // Only the turn stamp (events.ts): no provenance marker, a prompt is not automatic work.
+      expect(initial?.metadata).toEqual({ turnID: initial!.id });
       expect(initial).toMatchObject({
         text: expect.stringContaining("Complete the original task"),
       });

@@ -21,7 +21,7 @@ import {
   sizingRadius,
   touchFloorSlop,
 } from "../../../ui";
-import { BoardNavCount } from "../../board/nav-count";
+import { BoardNavCount, boardNavLabel, useBoardNavCount } from "../../board/nav-count";
 import { newSessionFromRoute } from "../actions";
 import { resolveVisibleSidebarNavItems, setSidebarNavItemVisible, SIDEBAR_NAV_LABELS, type SidebarNavId } from "../nav-visibility";
 import { useSidebar } from "../state";
@@ -217,13 +217,15 @@ function NavRow(props: { id: SidebarNavId; first: boolean; last: boolean; onPres
 
 function NavStripButton(props: { id: SidebarNavId; first: boolean; last: boolean; onPress: () => void }) {
   const active = () => navActive(props.id);
-  const label = () => NAV_LABELS[props.id];
+  // Board's button draws no badge (no room for text, and no dot): its count goes in the tooltip and label.
+  const boardCount = props.id === "board" ? useBoardNavCount() : () => null;
+  const label = () => boardNavLabel(NAV_LABELS[props.id], boardCount());
   // Clear above and below; horizontally only the first (left) and last (right) buttons have a free side.
   const slop = touchFloorSlop(28);
   return (
     <ContextMenu
       testID={"sidebar-nav-context-" + props.id}
-      items={<MenuItem label={"Hide " + label()} testID={"sidebar-nav-hide-" + props.id} onSelect={() => hideNavItem(props.id)} />}
+      items={<MenuItem label={"Hide " + NAV_LABELS[props.id]} testID={"sidebar-nav-hide-" + props.id} onSelect={() => hideNavItem(props.id)} />}
     >
     <View
       role="button"
@@ -243,9 +245,6 @@ function NavStripButton(props: { id: SidebarNavId; first: boolean; last: boolean
       onPress={() => props.onPress()}
     >
       <Icon name={NAV_ROWS[props.id].icon} size="md" color={active() ? "foreground" : "foreground-muted"} hoverColor="foreground" />
-      <If when={props.id === "board"}>
-        <BoardNavCount dot />
-      </If>
     </View>
     </ContextMenu>
   );

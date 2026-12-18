@@ -70,3 +70,19 @@ export function sessionsByRef(core: Core): Map<string, BoardSession[]> {
   for (const list of index.values()) if (list.length > 1) list.sort((a, b) => b.updated - a.updated);
   return index;
 }
+const spanByIndex = new WeakMap<ReadonlyMap<string, BoardSession[]>, boolean>();
+
+/**
+ * Whether the Board's linked sessions sit in two or more folders. Session rows draw their folder's tile only then: with
+ * one folder it tells nothing apart.
+ */
+export function spansFolders(index: ReadonlyMap<string, BoardSession[]>): boolean {
+  let spans = spanByIndex.get(index);
+  if (spans === undefined) {
+    const folders = new Set<string>();
+    for (const list of index.values()) for (const session of list) folders.add(session.folder);
+    spans = folders.size > 1;
+    spanByIndex.set(index, spans);
+  }
+  return spans;
+}

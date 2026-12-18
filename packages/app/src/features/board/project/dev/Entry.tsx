@@ -1,6 +1,6 @@
 // Dev entry for the Project view over the Board fixture (northwind/projects/1, Aurora v2). Storage
-// "@hoorse:dev/board-project" holds JSON { variant }: "team" (default) | "mine" | "scope" | "outdated" | "gh".
-// The surface draws a simple Board header above the view; a card press writes the ref to a probe.
+// "@hoorse:dev/board-project" holds JSON { variant }: "team" (default) | "mine" | "scope" | "outdated" | "gh" | "two-folders".
+// A card press writes the ref to a probe. The Board header is the screen's (dev/Entry.tsx at view=project).
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { isCompact } from "../../../../app";
@@ -29,6 +29,7 @@ async function start() {
     ...(variant === "scope" ? { scope: "missing" as const } : {}),
     ...(variant === "outdated" ? { outdated: true } : {}),
     ...(variant === "gh" ? { gh: "signed-out" as const } : {}),
+    ...(variant === "two-folders" ? { secondFolder: true } : {}),
   });
   await host.sync();
   ready.set(true);
@@ -38,16 +39,6 @@ void start();
 function Page() {
   return (
     <View class="min-h-0 flex-1 flex-col bg-surface0" testID="project-dev-page">
-      <View class="h-[52px] shrink-0 flex-row items-center border-b border-border-over-page px-4">
-        <View class="min-w-0 flex-col">
-          <UiText size="base" weight="bold">
-            Board
-          </UiText>
-          <UiText size="xs" color="foreground-muted">
-            Aurora v2 · northwind
-          </UiText>
-        </View>
-      </View>
       <If when={ready()}>
         <ProjectView
           hostId="local"

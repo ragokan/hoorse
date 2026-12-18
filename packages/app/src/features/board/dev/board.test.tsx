@@ -223,3 +223,49 @@ test("a hidden Board row reads nothing", async () => {
   expect(reads(app)).toBe(0);
   app.dispose();
 });
+const PROJECT_ROUTE = { "@hoorse:app/last-route": JSON.stringify({ kind: "board", view: "project" }) };
+const says = (app: App, text: string) => app.texts().includes(text);
+
+test("the Project header names the project and its owner, never the raw source", async () => {
+  const app = await openBoard(PROJECT_ROUTE);
+  await app.waitFor("id:project-column-code-review", { timeout: 10000 });
+  await app.waitUntil(() => says(app, "Aurora v2 · northwind"));
+  expect(app.texts().some((text) => text.includes("projects/"))).toBe(false);
+  app.dispose();
+});
+
+test("phone: the Project header reads the project's title and the filter", async () => {
+  const app = await open(ENTRY, { ...at(PROJECT_ROUTE), platform: "ios", width: 390, height: 844 });
+  await app.waitFor("id:project-chip-code-review", { timeout: 10000 });
+  await app.waitUntil(() => says(app, "Aurora v2 · Team"));
+  expect(app.texts().some((text) => text.includes("projects/"))).toBe(false);
+  await app.press("id:project-filter-mine");
+  await app.waitUntil(() => says(app, "Aurora v2 · Mine"));
+  app.dispose();
+});
+
+test("at 1000 pt the title keeps its room and the subtitle is the one cut", async () => {
+  const wide = await openBoard();
+  await wide.waitFor("id:board-mine-list");
+  const title = wide.layout("id:board-title")!.width;
+  const full = wide.layout("id:board-subtitle")!.width;
+  wide.dispose();
+  const app = await open(ENTRY, { ...at(BOARD_ROUTE), width: 1000 });
+  await app.waitFor("id:board-mine-list", { timeout: 10000 });
+  expect(app.layout("id:board-title")!.width).toBe(title);
+  expect(app.layout("id:board-subtitle")!.width < full).toBe(true);
+  app.dispose();
+});
+
+test("the Board row and its strip button draw no dot; the strip's label carries the count", async () => {
+  const app = await openBoard(HISTORY_ROUTE);
+  await app.waitFor("id:sidebar-board-count");
+  expect(app.accessibility("id:sidebar-board-count")?.label).toBe("4 need you");
+  expect(app.count("id:sidebar-board-dot")).toBe(0);
+  app.dispose();
+  const short = await open(ENTRY, { ...at(HISTORY_ROUTE), height: 560 });
+  await short.waitFor("id:sidebar-nav-strip", { timeout: 10000 });
+  await short.waitUntil(() => short.accessibility("id:sidebar-board")?.label === "Board · 4 need you");
+  expect(short.count("id:sidebar-board-dot")).toBe(0);
+  short.dispose();
+});

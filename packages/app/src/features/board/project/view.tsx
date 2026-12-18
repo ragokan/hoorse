@@ -11,7 +11,7 @@ import { hostLabel } from "../../hosts";
 import { Alert, BookTextProvider, Button, ScrollArea, SegmentedControl, Spinner, UiText } from "../../../ui";
 import { BOARD_OUTDATED, boardApi, boardFailure, boardGhNote, type BoardFailure } from "../api";
 import { boardPrefs, updateBoardPrefs } from "../prefs";
-import { boardRefreshes, rereadWhileStale } from "../store";
+import { boardRefreshes, rereadWhileStale, setProjectInfo } from "../store";
 import { sessionsByRef, type BoardSession } from "../sessions";
 import { ProjectChips } from "./chips";
 import { ProjectColumn } from "./column";
@@ -156,6 +156,7 @@ export function ProjectView(props: {
         untracked(() => {
           response.set(next);
           failure.set(null);
+          if (next.project) setProjectInfo(props.hostId, project, next.project);
         });
       })
       .catch((error) => {

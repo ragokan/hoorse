@@ -104,9 +104,9 @@ test("reloading Claude setup reuses an existing launcher without losing independ
     const { setupClaude } = await import("./setup");
     first = await setupClaude(ctx);
     // Each lease registers its own hooks once: auto-resume and auth feedback on `retry`, `prompt`,
-    // auto-resume's `experimental.step`, and the four turn hooks. A second lease adds exactly as many,
-    // never a duplicate set.
-    expect(hooks).toHaveLength(8);
+    // auto-resume's `experimental.step`, the four turn hooks, and the `prompt` hook that stamps each
+    // prompt's turn. A second lease adds exactly as many, never a duplicate set.
+    expect(hooks).toHaveLength(9);
     expect(hooks.filter((kind) => kind === "retry")).toHaveLength(2);
     second = await setupClaude(ctx);
     const published = readFileSync(
@@ -119,9 +119,9 @@ test("reloading Claude setup reuses an existing launcher without losing independ
     expect(process.env.OPENCODE_IMPROVED_CC_PROXY_ROOT).toBe(
       saved.env.find(([name]) => name === "OPENCODE_IMPROVED_CC_PROXY_ROOT")?.[1],
     );
-    expect(hooks).toHaveLength(16);
+    expect(hooks).toHaveLength(18);
     expect(hooks.filter((kind) => kind === "retry")).toHaveLength(4);
-    expect(hooks.filter((kind) => kind === "prompt")).toHaveLength(2);
+    expect(hooks.filter((kind) => kind === "prompt")).toHaveLength(4);
     expect(launcher.subscribers).toBe(3);
     const { contexts } = launcher;
     expect(contexts.size).toBe(2);
@@ -243,6 +243,7 @@ test("a remote pool client keeps one generation across user turns until its plac
   const root = mkdtempSync(join(tmpdir(), "oi-proxy-setup-"));
   const handlers = new Map<string, (event: never) => Promise<void>>();
   let messages: unknown[] = [];
+  let historyReads = 0;
   let placementChanged: (() => void) | undefined;
   let followStops = 0;
   mock.module("./remote", () => ({
@@ -274,13 +275,25 @@ test("a remote pool client keeps one generation across user turns until its plac
           handlers.set(kind, handler);
         },
         get: async () => ({}),
-        context: async () => messages,
+        // The whole history, which grows with the session: no step reads it. `messages` is what a
+        // read would return, so only the count tells a read from none.
+        context: async () => {
+          historyReads++;
+          return messages;
+        },
       },
       integration: { connection: { active: async () => ({ type: "credential", id: "fixture" }) } },
     } as unknown as Plugin.Context);
     async function generationAt(messageID: string) {
       messages = [{ id: messageID, type: "user" }];
-      const event = { sessionID: "ses_remote", options: {} as Record<string, unknown> };
+      // A step as OpenCode hands it to the hook: the messages it assembled, the prompt carrying its stamp.
+      const event = {
+        sessionID: "ses_remote",
+        options: {} as Record<string, unknown>,
+        messages: [
+          { id: messageID, role: "user", content: "Reply OK.", metadata: { turnID: messageID } },
+        ],
+      };
       await handlers.get("context")!(event as never);
       return stripMarkers([], String(event.options.claudeCodeInstructions)).routing?.generation;
     }
@@ -296,6 +309,7 @@ test("a remote pool client keeps one generation across user turns until its plac
     expect(await generationAt("m2")).toBe(first);
     expect(await generationAt("m3")).toBe(first! + 1);
     expect(await generationAt("m4")).toBe(first! + 1);
+    expect(historyReads).toBe(0);
     await close();
     expect(followStops).toBe(1);
   } finally {
@@ -495,7 +509,6 @@ for (const order of ["guidance first", "guidance last"] as const)
             return { dispose() {} };
           },
           get: async () => ({}),
-          context: async () => [{ id: "m1", type: "user" }],
         },
         integration: {
           connection: { active: async () => ({ type: "credential", id: "fixture" }) },
@@ -510,6 +523,7 @@ for (const order of ["guidance first", "guidance last"] as const)
           sessionID: "ses_order",
           options: {} as Record<string, unknown>,
           system: [] as { type: string; text: string }[],
+          messages: [] as unknown[],
           tools,
         };
         for (const hook of hooks) if (hook.kind === kind) await hook.handler(event as never);

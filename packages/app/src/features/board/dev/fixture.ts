@@ -64,6 +64,8 @@ export interface BoardFixtureOptions {
    * reads GitHub again (`stale: true`), with `error` when given (a failed refresh).
    */
   stale?: { forMs: number; error?: string };
+  /** A second linked session, in the harbor-api folder and linking #640: the Board's sessions span two folders. */
+  secondFolder?: boolean;
 }
 
 const STATUS = [
@@ -209,7 +211,14 @@ function projectItems(items: Map<string, BoardItem>, now: number): BoardProjectI
     placed("opt_review", other(433, "issue", "Analytics: purchase and cancellation sent from the server", "mira", { updated: now - 28 * DAY })),
     placed("opt_done", items.get(`${AURORA}#675`)!),
     placed("opt_done", items.get(`${AURORA}#680`)!),
-    placed("opt_done", done(671, "App frame: 11 live queries on every page become 6 lighter ones", BOARD_LOGIN, now - 11 * HOUR)),
+    // #671 was closed by one merged PR and one closed without merging: its card names only the merged one.
+    placed("opt_done", {
+      ...done(671, "App frame: 11 live queries on every page become 6 lighter ones", BOARD_LOGIN, now - 11 * HOUR),
+      closedBy: [
+        { ref: `${AURORA}#686`, state: "merged", author: BOARD_LOGIN },
+        { ref: `${AURORA}#685`, state: "closed", author: BOARD_LOGIN },
+      ],
+    }),
     placed("opt_done", done(673, "New model: add a video model with Fast and Quality modes", BOARD_LOGIN, now - 2 * DAY)),
     placed("opt_done", done(663, "Files: uploads keep working when a network blocks the CDN", BOARD_LOGIN, now - 2 * DAY - 9 * HOUR)),
   ];
@@ -262,6 +271,7 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
   const sourcesAnswer = (): BoardSourcesResponse => ({ ...sources, suggested: sources.project ? null : suggestion });
 
   seedSession(transport, now);
+  if (opts.secondFolder) seedHarborSession(transport, now);
 
   const detail = (ref: string): BoardItemDetail | null => {
     const item = items.get(ref) ?? placed.find((entry) => entry.item.kind !== "draft" && (entry.item as BoardItem).ref === ref)?.item;
@@ -443,6 +453,29 @@ function seedSession(transport: FakeTransport, now: number): void {
         agent: "Build",
       },
     ],
+  });
+}
+
+/** `secondFolder`: a session in the harbor-api folder linking #640, so the Board's sessions span two folders. */
+function seedHarborSession(transport: FakeTransport, now: number): void {
+  const id = "ses_fx_board_640";
+  if (transport.sessions.has(id)) return;
+  const session: SessionInfo = {
+    id,
+    projectID: "prj_harbor",
+    title: "Plan upgrades: apply after the payment",
+    agent: "build",
+    cost: 0,
+    tokens: fixtureTokens(),
+    location: { directory: FOLDERS.harbor },
+    time: { created: now - 5 * HOUR, updated: now - 2 * HOUR, idle: now - 2 * HOUR, viewed: now - 2 * HOUR },
+  };
+  setWork(transport, session, {
+    v: 1,
+    sessionID: id,
+    rev: 1,
+    links: [{ ref: `${AURORA}#640`, kind: "issue", title: "Plan upgrades: apply only once the payment goes through", added: now - 5 * HOUR, agent: "Build" }],
+    needs: [],
   });
 }
 

@@ -20,8 +20,8 @@ export function boardNeedsCount(core: Core, index: Accessor<ReturnType<typeof se
   return needsCount(promoteNeeds(reading.entries, index()));
 }
 
-/** Keeps the count fresh while the row shows (a component body owns the poll). */
-function useNavCount(): Accessor<number | null> {
+/** Keeps the count fresh while the row or strip button shows (a component body owns the poll). */
+export function useBoardNavCount(): Accessor<number | null> {
   const core = useCore();
   const host = computed(() => boardReaderHost(core));
   pollWhileAppDataActive(
@@ -36,24 +36,21 @@ function useNavCount(): Accessor<number | null> {
   return computed(() => boardNeedsCount(core, index));
 }
 
-/** The row's trailing count: the needs-you dot and the number; nothing at 0 or while unknown. `dot`: the strip's dot alone. */
-export function BoardNavCount(props: { dot?: boolean }) {
-  const count = useNavCount();
+/** The nav label with the count: "Board · 2 need you" while above 0 (the strip button's tooltip and label). */
+export function boardNavLabel(label: string, count: number | null): string {
+  return (count ?? 0) > 0 ? `${label} · ${count} need you` : label;
+}
+
+/** The row's trailing count, plain secondary text; nothing at 0 or while unknown. The sidebar draws no needs dot. */
+export function BoardNavCount() {
+  const count = useBoardNavCount();
   return (
     <If when={(count() ?? 0) > 0}>
-      <If
-        when={props.dot}
-        else={
-          <View class="shrink-0 flex-row items-center gap-1 pr-2" testID="sidebar-board-count" accessibilityLabel={`${count()} need you`}>
-            <View class="size-[6px] rounded-(--radius-round) bg-accent" />
-            <UiText size="sm" weight="book" color="foreground-muted" style={TABULAR}>
-              {String(count())}
-            </UiText>
-          </View>
-        }
-      >
-        <View class="absolute right-[3px] top-[3px] size-[6px] rounded-(--radius-round) bg-accent" testID="sidebar-board-dot" />
-      </If>
+      <View class="shrink-0 flex-row items-center pr-2" testID="sidebar-board-count" accessibilityLabel={`${count()} need you`}>
+        <UiText size="sm" weight="book" color="foreground-muted" style={TABULAR}>
+          {String(count())}
+        </UiText>
+      </View>
     </If>
   );
 }

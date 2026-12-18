@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { SwitchEvent } from "#aot/src/accounts/claude/claude.schema.js";
 import { Cause, Duration, Effect, Schedule } from "effect";
-import type { SessionMessageInfo } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
+import type { SessionContext } from "@opencode/plugin/promise/session";
 import { assertIsolatedRoot, assertIsolatedUrl } from "cc-proxy/control";
 import { createCleanup } from "../../runtime/cleanup";
 import { scopedPromise } from "../../runtime/promise";
@@ -15,20 +15,40 @@ import {
   type FixedReason,
 } from "../../runtime/diagnostics";
 
-/** Raw history retains terminal idle records that canonical model messages discard. */
-export function userTurn(messages: readonly SessionMessageInfo[]) {
-  let user: string | undefined;
+const TURN = "turnID";
+
+/**
+ * The `prompt` hook stamps each prompt's stored message with its own ID. A context hook's messages
+ * carry the stored message's metadata, so the stamp tells a typed prompt from the synthetic, shell and
+ * skill messages that read as user input too, with no read of the session's history.
+ */
+export function stampTurn(event: {
+  readonly messageID: string;
+  metadata?: Record<string, unknown> | undefined;
+}) {
+  event.metadata = { ...event.metadata, [TURN]: event.messageID };
+}
+
+/**
+ * The prompt a model step answers, from the messages its context hook was handed: the newest stamped
+ * prompt behind the last assistant message. The hook's messages are the model's, so they keep no idle
+ * records and the assistant that ended a turn is the boundary. A step inside a tool loop, behind an
+ * assistant whose calls OpenCode ran itself and Claude still holds, has no turn.
+ */
+export function userTurn(messages: SessionContext["messages"]) {
+  let turn: string | undefined;
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]!;
-    if (message.type === "idle") return user;
-    if (message.type === "assistant") {
+    if (message.role === "assistant") {
       // Steering may follow this assistant while its tool results are still parked in Claude.
-      if (message.content.some((part) => part.type === "tool" && !part.executed)) return;
-      return user;
+      if (message.content.some((part) => part.type === "tool-call" && !part.providerExecuted))
+        return;
+      return turn;
     }
-    if (!user && message.type === "user") user = message.id;
+    const stamp = message.metadata?.[TURN];
+    if (turn === undefined && typeof stamp === "string") turn = stamp;
   }
-  return user;
+  return turn;
 }
 
 export function sessionGenerations() {

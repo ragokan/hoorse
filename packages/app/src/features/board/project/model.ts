@@ -1,6 +1,6 @@
 // Pure Project view rules: grouping the flat item list into Status columns, the Mine filter and the
 // counts each filter shows. Contract: packages/oc-plugin/src/board/shared.ts (PLAN §1.5).
-import type { BoardColumn, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
+import type { BoardColumn, BoardItem, BoardPrRef, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
 import type { ColorToken } from "../../../ui/text";
 
 /** An item older than this many days gets the quiet pill ("quiet 28d"). */
@@ -94,4 +94,20 @@ export function filterTotal(columns: readonly BoardColumn[], mineOnly: boolean):
 /** Whether an item's last update is more than 14 days before `now`. */
 export function isQuiet(updated: number, now: number): boolean {
   return now - updated > QUIET_AFTER_MS;
+}
+
+/** The pull requests that closed an issue by merging: a Done card names these, never one closed without merging. */
+export function mergedClosers(item: BoardItem): BoardPrRef[] {
+  return (item.closedBy ?? []).filter((pull) => pull.state === "merged");
+}
+
+/** The closing pull request an open issue's card shows: the first open one, else the newest (the item page's rule). */
+export function linkedCloser(item: BoardItem): BoardPrRef | undefined {
+  const pulls = item.closedBy ?? [];
+  const open = pulls.find((pull) => pull.state === "open" || pull.state === "draft");
+  return open ?? pulls.toSorted((a, b) => refNumberOf(b.ref) - refNumberOf(a.ref))[0];
+}
+
+function refNumberOf(ref: string): number {
+  return Number(ref.slice(ref.lastIndexOf("#") + 1)) || 0;
 }

@@ -83,7 +83,12 @@ cannot set `time.archived`, which only its sweep sets for projects whose folders
   plugin that predates the mark is covered too.
 - **Icons** are OpenCode's: it finds a project's icon when it loads the project and lists it as
   `icon.url`; the plugin adds none. Its search stops four folders down, so Hoorse's own favicon is linked
-  at `packages/app/assets/favicon.png`.
+  at `packages/app/assets/favicon.png`. Every checkout of a repository (clone or worktree) is one
+  project with one icon. OpenCode searches the canonical checkout first; only when that has no icon
+  does it take one from the checkout it is loading, and it clears the icon when neither has one. So a
+  canonical checkout without an icon that another checkout has makes the icon come and go with
+  whichever checkout OpenCode loaded last (2.6.3). Keep the canonical checkout current, or pick the
+  image in Settings › Projects: OpenCode never clears a picked image.
 - **No probing.** `projects.list` is read at every app start and connect, and it stats no folder. It
   used to stat every project folder and sandbox and read the worktrees of every git project whose
   folder was gone, one await after another; a busy OpenCode (about ten running sessions) answers each

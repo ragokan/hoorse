@@ -5,7 +5,13 @@ import { createCleanup } from "../../runtime/cleanup";
 import { scopedPromise } from "../../runtime/promise";
 import { reportProblem } from "../../runtime/problems";
 import { marker } from "./marker";
-import { eventsGraceMs, sessionGenerations, subscribeSwitches, userTurn } from "./events";
+import {
+  eventsGraceMs,
+  sessionGenerations,
+  stampTurn,
+  subscribeSwitches,
+  userTurn,
+} from "./events";
 import { publishProxyPath } from "./wrapper";
 import { connectClaudeWhenReady, verifyClaudeCatalog } from "./catalog";
 import { registerClaudeAutoResume } from "./auto-resume";
@@ -131,16 +137,14 @@ export async function setupClaude(ctx: Plugin.Context) {
   try {
     await registerClaudeAutoResume(ctx);
     await registerClaudeAuthFeedback(ctx);
+    await ctx.session.hook("prompt", stampTurn);
     for (const kind of ["context", "compaction", "generate", "title"] as const) {
       await ctx.session.hook(
         kind,
         async (event) => {
           const session = await ctx.session.get({ sessionID: event.sessionID });
           // Context also runs between tool steps. Prompt admission alone includes mid-loop steering.
-          const turn =
-            kind === "context"
-              ? userTurn(await ctx.session.context({ sessionID: event.sessionID }))
-              : undefined;
+          const turn = kind === "context" ? userTurn(event.messages) : undefined;
           const routing = marker({
             sessionID: event.sessionID,
             parentID: session.parentID,

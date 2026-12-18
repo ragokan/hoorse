@@ -18,8 +18,8 @@ import {
 import type { BoardProjectItem } from "@hoorse/protocol/board";
 import { checksLabel } from "@hoorse/protocol/work";
 import { ItemActionsMenu } from "../actions/menu";
-import type { BoardSession } from "../sessions";
-import { isQuiet } from "./model";
+import { spansFolders, type BoardSession } from "../sessions";
+import { isQuiet, linkedCloser, mergedClosers } from "./model";
 import { TABULAR } from "./tab";
 
 type BoardItemValue = Extract<BoardProjectItem["item"], { ref: string }>;
@@ -116,7 +116,7 @@ function PrLine(props: {
   );
 }
 
-function SessionChip(props: { session: BoardSession; compact: boolean }): JSX.Element {
+function SessionChip(props: { session: BoardSession; compact: boolean; tile: boolean }): JSX.Element {
   const name = () => folderName(props.session.folder);
   const age = () => (props.session.running ? "now" : describeCompactTimeAgo(props.session.updated, nowMinute()).label);
   const hasNeeds = () => props.session.needs.length > 0;
@@ -125,7 +125,11 @@ function SessionChip(props: { session: BoardSession; compact: boolean }): JSX.El
       class="min-h-[26px] flex-row items-center gap-2 rounded-(--radius-control) border border-border-over-page bg-surface-well px-2 py-1"
       testID={`project-session-${props.session.sessionId}`}
     >
-      <ProjectIcon initial={folderInitial(props.session.folder)} identityKey={projectIdentityKey(name())} size={14} />
+      <If when={props.tile}>
+        <View testID={`project-session-tile-${props.session.sessionId}`}>
+          <ProjectIcon initial={folderInitial(props.session.folder)} identityKey={projectIdentityKey(name())} size={14} />
+        </View>
+      </If>
       <UiText size="xs" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
         {props.session.title}
       </UiText>
@@ -150,14 +154,16 @@ function CardFace(props: {
     const value = item();
     return value.kind === "draft" ? null : value;
   };
+  const isMe = (login: string) => props.login !== null && login.toLowerCase() === props.login.toLowerCase();
   const title = () => item().title;
   const updated = () => item().updated;
   const assignees = () => item().assignees;
+  // Your own mark is left out: Mine/Team already says which cards are yours.
   const people = () => {
     const list = assignees();
-    if (list.length > 0) return list.slice(0, 3);
     const value = board();
-    return value?.author ? [value.author] : [];
+    const shown = list.length > 0 ? list : value?.author ? [value.author] : [];
+    return shown.filter((login) => !isMe(login)).slice(0, 3);
   };
   const kind = () => board()?.kind ?? "issue";
   const state = () => board()?.state ?? "open";
@@ -169,7 +175,10 @@ function CardFace(props: {
   };
   const comments = () => board()?.comments ?? 0;
   const labels = () => board()?.labels.slice(0, 3) ?? [];
-  const closedBy = () => board()?.closedBy?.[0];
+  const closedBy = () => {
+    const value = board();
+    return value ? linkedCloser(value) : undefined;
+  };
   const showOwnPrLine = () => {
     const value = board();
     if (!value || value.kind !== "pr" || done()) return false;
@@ -182,8 +191,9 @@ function CardFace(props: {
   const mergedLabel = () => {
     const value = board();
     if (!value) return "";
-    if (value.kind === "pr") return "Merged";
-    return value.closedBy?.length ? `${value.closedBy.slice(0, 3).map((pr) => refNumber(pr.ref)).join(" ")} merged` : "Done";
+    if (value.kind === "pr") return value.state === "merged" ? "Merged" : "Closed";
+    const merged = mergedClosers(value);
+    return merged.length ? `${merged.map((pr) => refNumber(pr.ref)).join(" ")} merged` : "Done";
   };
   const mergedAge = () => {
     const value = board();
@@ -200,7 +210,6 @@ function CardFace(props: {
     return state() === "closed" ? "circle-check" : "circle-dot";
   };
   const kindColor = () => (state() === "merged" ? "status-merged" : "foreground-muted");
-  const isMe = (login: string) => props.login !== null && login.toLowerCase() === props.login.toLowerCase();
   return (
     <>
       <View class="min-h-[18px] flex-row items-center gap-[6px]">
@@ -269,7 +278,7 @@ function CardFace(props: {
         </View>
       </If>
       <If when={done() ? undefined : linked()}>
-        {(session) => <SessionChip session={session()} compact={props.compact} />}
+        {(session) => <SessionChip session={session()} compact={props.compact} tile={spansFolders(props.sessions())} />}
       </If>
     </>
   );

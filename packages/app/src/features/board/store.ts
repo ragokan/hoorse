@@ -3,7 +3,7 @@
 // active; the nav row's count reads every 5 minutes while the app is in front and the row is visible, and skips a read
 // when My work read more recently. Only the last reading is kept, in memory.
 import { cleanup, effect, signal, untracked, type Signal } from "nsh";
-import { BOARD, type BoardMineResponse, type BoardSourcesResponse } from "@hoorse/protocol/board";
+import { BOARD, type BoardMineResponse, type BoardProjectInfo, type BoardSourcesResponse } from "@hoorse/protocol/board";
 import type { Core, HostStore } from "../../core";
 import { boardApi, boardFailure, type BoardFailure } from "./api";
 import { localMidnight } from "./mine";
@@ -48,6 +48,24 @@ export function sourcesReading(hostId: string | null): BoardReading<BoardSources
 export function boardProject(hostId: string | null): string | null {
   const value = sourcesReading(hostId)?.value;
   return value ? (value.project ?? value.suggested) : null;
+}
+
+/** The project's title and owner from the Project view's last answer, kept or stale, by host and project. */
+const projectInfos = signal<ReadonlyMap<string, BoardProjectInfo>>(new Map());
+
+/** Called by the Project view with each answer that names its project, so the Board header can show its title. */
+export function setProjectInfo(hostId: string, project: string, info: BoardProjectInfo): void {
+  const key = `${hostId}\n${project}`;
+  const current = untracked(projectInfos);
+  const known = current.get(key);
+  if (known && known.title === info.title && known.owner === info.owner) return;
+  projectInfos.set(new Map(current).set(key, info));
+}
+
+/** The project's info from the Project view's last answer on `hostId` (tracked); null before one. */
+export function projectInfo(hostId: string | null, project: string | null): BoardProjectInfo | null {
+  if (!hostId || !project) return null;
+  return projectInfos().get(`${hostId}\n${project}`) ?? null;
 }
 
 /** Bumped by each Refresh press (tracked). */

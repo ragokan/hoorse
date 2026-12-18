@@ -7,7 +7,7 @@ import { describeCompactTimeAgo, folderName, nowMinute, projectColorKey, project
 import { Alert, Button, Icon, Pressable, ProjectIcon, StatusGlyph, UiText, controlSizing, cx } from "../../../ui";
 import { ItemActionsMenu } from "../actions/menu";
 import { startSession, useStartTarget } from "../actions/start";
-import { sessionsByRef, type BoardSession } from "../sessions";
+import { sessionsByRef, spansFolders, type BoardSession } from "../sessions";
 import { Card, CardHead } from "./pull";
 import { newestNeed } from "./format";
 
@@ -19,8 +19,8 @@ export function repoOfRef(ref: string): string {
 
 const CHIP_ICON = 16;
 
-/** A session's line: its project's mark, title, status glyph and age. */
-function SessionChip(props: { session: BoardSession }): JSX.Element {
+/** A session's line: its project's mark (only when the Board's sessions span folders), title, status glyph and age. */
+function SessionChip(props: { session: BoardSession; tile: boolean }): JSX.Element {
   const core = useCore();
   const session = () => props.session;
   const name = () => folderName(session().folder);
@@ -28,7 +28,11 @@ function SessionChip(props: { session: BoardSession }): JSX.Element {
   const bucket = () => core.host(session().hostId)?.sessionBucket(session().sessionId) ?? "unknown";
   return (
     <View class="min-h-[28px] flex-1 flex-row items-center gap-[8px]" testID={`board-session-${session().sessionId}`}>
-      <ProjectIcon initial={name().charAt(0).toUpperCase() || "?"} identityKey={projectIdentityKey(name())} color={color()} iconDataUri={null} size={CHIP_ICON} />
+      <If when={props.tile}>
+        <View testID={`board-session-tile-${session().sessionId}`}>
+          <ProjectIcon initial={name().charAt(0).toUpperCase() || "?"} identityKey={projectIdentityKey(name())} color={color()} iconDataUri={null} size={CHIP_ICON} />
+        </View>
+      </If>
       <UiText size="sm" color="foreground" numberOfLines={1} class="min-w-0 flex-1" testID={`board-session-title-${session().sessionId}`}>
         {session().title}
       </UiText>
@@ -66,6 +70,8 @@ function NeedLine(props: { session: BoardSession; compact: boolean }): JSX.Eleme
 
 export interface ItemSessions {
   sessions: Accessor<BoardSession[]>;
+  /** The Board's linked sessions span two or more folders: rows show their folder's tile. */
+  tiles: Accessor<boolean>;
   /** Opens a session (the sheet closes first). */
   open(session: BoardSession): void;
   /** The "New session from #n" button: it starts in the mapped folder, or opens the item menu's "Start session in…" when none is known. */
@@ -82,7 +88,9 @@ export function createItemSessions(input: {
   leave?: (go: () => void) => void;
 }): ItemSessions {
   const core = useCore();
-  const sessions = computed(() => sessionsByRef(core).get(input.item().ref.toLowerCase()) ?? []);
+  const index = computed(() => sessionsByRef(core));
+  const sessions = computed(() => index().get(input.item().ref.toLowerCase()) ?? []);
+  const tiles = computed(() => spansFolders(index()));
   const leave = (go: () => void) => (input.leave ? input.leave(go) : go());
   const open = (session: BoardSession) => leave(() => navigate({ kind: "session", hostId: session.hostId, sessionId: session.sessionId }));
   const target = useStartTarget(input.hostId(), repoOfRef(input.item().ref));
@@ -119,7 +127,7 @@ export function createItemSessions(input: {
       {button(variant, true)}
     </If>
   );
-  return { sessions, open, newSession, failure };
+  return { sessions, tiles, open, newSession, failure };
 }
 
 /** An inline failure, with the page: Start session's refusal stays until the next try. */
@@ -144,7 +152,7 @@ export function SessionsCard(props: { model: ItemSessions }): JSX.Element {
       <Each of={model().sessions()} key={(session) => `${session.hostId}\0${session.sessionId}`}>
         {(session) => (
           <View class="flex-col pb-[6px]">
-            <SessionChip session={session()} />
+            <SessionChip session={session()} tile={model().tiles()} />
             <NeedLine session={session()} compact={false} />
             <If when={!single()}>
               <View class="mt-[8px] flex-row">
@@ -188,7 +196,7 @@ export function SessionRows(props: { model: ItemSessions }): JSX.Element {
                 testID={`board-open-session-${session().sessionId}`}
                 onPress={() => model().open(session())}
               >
-                <SessionChip session={session()} />
+                <SessionChip session={session()} tile={model().tiles()} />
               </Pressable>
               <NeedLine session={session()} compact />
             </View>

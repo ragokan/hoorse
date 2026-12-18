@@ -2,7 +2,7 @@
 //   nsh test src/features/board/project/model.test.ts
 import { expect, test } from "nsh/test";
 import type { BoardColumn, BoardItem, BoardDraft, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
-import { expandValue, filterTotal, groupProject, isMine, isQuiet, QUIET_AFTER_MS } from "./model";
+import { expandValue, filterTotal, groupProject, isMine, isQuiet, linkedCloser, mergedClosers, QUIET_AFTER_MS } from "./model";
 
 const NOW = Date.parse("2026-12-17T19:06:00Z");
 
@@ -128,4 +128,15 @@ test("quiet marks items updated more than 14 days ago", () => {
   expect(isQuiet(NOW - QUIET_AFTER_MS, NOW)).toBe(false);
   expect(isQuiet(NOW - QUIET_AFTER_MS - 1, NOW)).toBe(true);
   expect(isQuiet(NOW - 15 * 24 * 60 * 60 * 1000, NOW)).toBe(true);
+});
+test("a Done card names only the closing PRs that merged; an open issue's line prefers an open closing PR", () => {
+  const merged = { ref: "northwind/aurora#686", state: "merged" as const };
+  const closed = { ref: "northwind/aurora#685", state: "closed" as const };
+  const open = { ref: "northwind/aurora#687", state: "open" as const };
+  expect(mergedClosers(item(671, { state: "closed", closedBy: [merged, closed] })).map((pr) => pr.ref)).toEqual([merged.ref]);
+  expect(mergedClosers(item(672, { state: "closed", closedBy: [closed] }))).toEqual([]);
+  expect(mergedClosers(item(673, { state: "closed" }))).toEqual([]);
+  expect(linkedCloser(item(674, { closedBy: [closed, open, merged] }))?.ref).toBe(open.ref);
+  expect(linkedCloser(item(675, { closedBy: [closed, merged] }))?.ref).toBe(merged.ref);
+  expect(linkedCloser(item(676))).toBeUndefined();
 });
