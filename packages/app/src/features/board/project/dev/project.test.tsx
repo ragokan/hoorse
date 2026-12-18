@@ -35,7 +35,7 @@ test("the Team board groups the project into Status columns with their counts", 
   expect(app.shows("id:project-card-northwind/aurora#691")).toBe(true);
   expect(app.shows("id:project-card-northwind/aurora#640")).toBe(true);
   expect(app.shows("id:project-card-northwind/aurora#701")).toBe(true);
-  // The empty Todo column folds to its thin strip (dot and count).
+  // The empty Todo column keeps its full width, with its name and count.
   expect(app.shows("id:project-column-todo")).toBe(true);
   expect(texts).toContain("0");
   // #691's card: linked PR checks and review, and the session chip from sessionsByRef.
@@ -155,4 +155,46 @@ test("with linked sessions in two folders, the folder tile tells them apart", as
   using app = await start("two-folders");
   await app.waitFor("id:project-session-ses_fx_board_691", { timeout: 20_000 });
   expect(app.shows("id:project-session-tile-ses_fx_board_691")).toBe(true);
+});
+
+test("an empty Status column keeps its full width, its name and count, and says No items", async () => {
+  using app = await start("team");
+  await app.waitFor("id:project-card-northwind/aurora#701", { timeout: 20_000 });
+  const full = app.layout("id:project-column-triage")!.width;
+  expect(full).toBe(280);
+  // Todo has nothing on the Team board either.
+  expect(app.layout("id:project-column-todo")!.width).toBe(full);
+  await app.press("id:project-filter-mine");
+  await app.waitFor("id:project-card-northwind/aurora#701", { state: "gone" });
+  // Under Mine, Triage and In Progress are empty too: full width, named, counted and "No items".
+  for (const slug of ["triage", "todo", "in-progress"]) {
+    expect(app.layout(`id:project-column-${slug}`)!.width).toBe(full);
+    expect(app.shows(`id:project-empty-${slug}`)).toBe(true);
+  }
+  const texts = app.texts();
+  for (const name of ["Triage", "Todo", "In Progress", "Code Review", "Done"]) expect(texts).toContain(name);
+  expect(texts.filter((text) => text === "No items")).toHaveLength(3);
+  await app.press("id:project-filter-team");
+  await app.waitFor("id:project-card-northwind/aurora#701");
+  expect(app.shows("id:project-empty-triage")).toBe(false);
+});
+
+test("a card's title and lines are at the Work card's size", async () => {
+  using app = await start("team");
+  await app.waitFor("id:project-card-northwind/aurora#642", { timeout: 20_000 });
+  expect(app.spanStyle("text:Plan resume after a pause: restart only once the payment goes through").fontSize).toBe(14);
+  expect(app.spanStyle("text:#642").fontSize).toBe(13.5);
+});
+
+test("a column's … menu shows Show all N while some are hidden, and Open on GitHub", async () => {
+  using app = await start("team");
+  await app.waitFor("id:project-column-done", { timeout: 20_000 });
+  await app.press("id:project-column-more-done");
+  await app.waitFor("id:project-column-show-all-done");
+  expect(app.shows("id:project-column-github-done")).toBe(true);
+  await app.press("id:project-column-show-all-done");
+  await app.waitFor("id:project-more-done", { state: "gone" });
+  await app.press("id:project-column-more-done");
+  await app.waitFor("id:project-column-github-done");
+  expect(app.shows("id:project-column-show-all-done")).toBe(false);
 });

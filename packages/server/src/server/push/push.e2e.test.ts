@@ -1,9 +1,11 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "../logger.js";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
+import { installBoardGh, prNode, type BoardGh } from "hoorse-oc-plugin/src/board/fixtures.js";
 import { startOpenCode, type OpenCodeService } from "../../../../../test-utils/opencode.js";
 import { startFakeModel } from "../../../../../test-utils/opencode-model.js";
 import { OC_PLUGIN_ROOT } from "../../../../../test-utils/opencode-plugin.js";
@@ -82,7 +84,178 @@ afterAll(async () => {
   await bridge?.close();
   await service?.stop();
   await model.stop();
+  const board = await boardHost?.catch(() => undefined);
+  board?.gh.stop();
+  await board?.service.stop();
+  if (board) await rm(board.root, { recursive: true, force: true });
 });
+
+/**
+ * A second OpenCode with the plugin, a fake `gh` first on PATH and a fake GitHub, answering My work
+ * with one of mira's pull requests whose checks fail. The Board alerts read it through the real plugin.
+ */
+let boardHost:
+  | Promise<{ service: OpenCodeService; serviceFile: string; gh: BoardGh; root: string }>
+  | undefined;
+function boardService() {
+  boardHost ??= (async () => {
+    const root = await mkdtemp(join(tmpdir(), "hoorse-board-alerts-"));
+    const gh = installBoardGh(join(root, "bin"), {
+      login: "mira",
+      mine: {
+        authored: [
+          prNode({
+            number: 702,
+            repo: "northwind/harbor",
+            author: "mira",
+            title: "Fix the aurora loader password=hunter2",
+            checks: [{ name: "Vercel – harbor", conclusion: "FAILURE" }],
+            reviewDecision: "REVIEW_REQUIRED",
+          }),
+        ],
+      },
+    });
+    // Plain serve, since the plugin finds the fake GitHub through the environment it is started with.
+    const board = await startOpenCode({
+      config: model.config,
+      plugins: [OC_PLUGIN_ROOT],
+      plain: { env: gh.env },
+    });
+    const boardServiceFile = join(board.root, "test-service.json");
+    await writeFile(
+      boardServiceFile,
+      JSON.stringify({
+        id: "board-alerts-test",
+        url: board.url,
+        password: board.password,
+        version: (await board.client.server.info()).version,
+        pid: board.pid,
+      }),
+    );
+    return { service: board, serviceFile: boardServiceFile, gh, root };
+  })();
+  return boardHost;
+}
+
+/** A daemon on the Board service whose alert state already holds mira's empty baseline, so the first read alerts. */
+async function boardDaemon(expoPushBaseUrl: string) {
+  const board = await boardService();
+  const root = await mkdtemp(join(board.root, "daemon-"));
+  await mkdir(join(root, ".hoorse"), { recursive: true });
+  await writeFile(
+    join(root, ".hoorse", "board-alerts.json"),
+    JSON.stringify({ v: 1, login: "mira", keys: [] }),
+  );
+  const daemon = await createTestHoorseDaemon({
+    hoorseHomeRoot: root,
+    cleanup: false,
+    opencodeBridge: { serviceFile: board.serviceFile, controlFolder: board.service.directory },
+    expoPushBaseUrl,
+  });
+  return { daemon, board };
+}
+
+test("a phone that asked gets one Board alert through the real plugin, and a phone that didn't gets none", async () => {
+  const pushes: unknown[][] = [];
+  const expo = Bun.serve({
+    development: true,
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      pushes.push((await request.json()) as unknown[]);
+      return Response.json({ data: [{ status: "ok", id: "ticket" }] });
+    },
+  });
+  let started: Awaited<ReturnType<typeof boardDaemon>> | undefined;
+  let socket: Awaited<ReturnType<typeof openSessionSocket>> | undefined;
+  try {
+    started = await boardDaemon(`http://127.0.0.1:${expo.port}`);
+    const { daemon } = started;
+    socket = await openSessionSocket(daemon.port);
+    socket.send({ type: "register_push_token", token: "ExponentPushToken[plain-device]" });
+    socket.send({
+      type: "register_push_token",
+      token: "ExponentPushToken[board-device]",
+      boardAlerts: true,
+    });
+    socket.send({ type: "ping", requestId: "registered" });
+    await socket.reply("pong", "registered");
+    await waitFor(() => expect(pushes).toHaveLength(1), { timeout: 30_000 });
+    expect(pushes).toEqual([
+      [
+        {
+          to: "ExponentPushToken[board-device]",
+          title: "Checks failed on your pull request",
+          body: "#702 Fix the aurora loader password=[redacted] · harbor",
+          sound: "default",
+          priority: "high",
+          data: { serverId: daemon.daemon.getServerId(), board: "northwind/harbor#702" },
+        },
+      ],
+    ]);
+    expect(
+      JSON.parse(await readFile(join(daemon.hoorseHome, "board-alerts.json"), "utf8")),
+    ).toEqual({
+      v: 1,
+      login: "mira",
+      keys: ["northwind/harbor#702|checks-failing"],
+    });
+    expect(JSON.stringify(pushes)).not.toContain("hunter2");
+  } finally {
+    await socket?.close();
+    await started?.daemon.close();
+    await expo.stop(true);
+  }
+}, 90_000);
+
+test("a desktop that asked gets the Board alert on the wire as notifications.board", async () => {
+  const pushes: unknown[] = [];
+  const expo = Bun.serve({
+    development: true,
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      pushes.push(await request.json());
+      return Response.json({ data: [{ status: "ok", id: "ticket" }] });
+    },
+  });
+  let started: Awaited<ReturnType<typeof boardDaemon>> | undefined;
+  let socket: Awaited<ReturnType<typeof openSessionSocket>> | undefined;
+  try {
+    started = await boardDaemon(`http://127.0.0.1:${expo.port}`);
+    socket = await openSessionSocket(started.daemon.port);
+    socket.send({
+      type: "client_heartbeat",
+      deviceType: "web",
+      appVisible: true,
+      lastActivityAt: new Date().toISOString(),
+      completionNotifications: true,
+      boardNotifications: true,
+    });
+    socket.send({ type: "ping", requestId: "present" });
+    await socket.reply("pong", "present");
+    const messages = socket.messages;
+    await waitFor(
+      () => expect(messages.some((message) => message.type === "notifications.board")).toBe(true),
+      { timeout: 30_000 },
+    );
+    expect(messages.find((message) => message.type === "notifications.board")).toMatchObject({
+      type: "notifications.board",
+      payload: {
+        notification: {
+          title: "Checks failed on your pull request",
+          body: "#702 Fix the aurora loader password=[redacted] · harbor",
+          data: { serverId: started.daemon.daemon.getServerId(), board: "northwind/harbor#702" },
+        },
+      },
+    });
+    expect(pushes).toEqual([]);
+  } finally {
+    await socket?.close();
+    await started?.daemon.close();
+    await expo.stop(true);
+  }
+}, 90_000);
 
 function attention(
   options: {

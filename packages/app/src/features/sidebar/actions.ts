@@ -1,8 +1,9 @@
 // What the sidebar's rows, menus and shortcuts do. Covers session actions, navigation
 // (openSidebarSession and the jump actions), agent copy menu items, the open-in-file-manager menu item,
-// session rename and archiving. Mutations go through the Core's HostStore.
+// session rename, archiving and Remove worktree. Mutations go through the Core's HostStore.
 import { Clipboard, computed } from "nsh";
-import { errorMessage, nodeNested, noteInteraction, sessionActivity, type HostStore, type SessionNode } from "../../core";
+import { errorMessage, isForceRequired, nodeNested, noteInteraction, sessionActivity, worktreeOwner, type HostStore, type SessionNode } from "../../core";
+import { directoryContains } from "../../core/client/opencode/project-worktrees";
 import {
   FINDER_TARGET,
   hasDesktopOpenBridge,
@@ -38,6 +39,7 @@ const operationErrors = {
   pin: "Failed to update pin",
   read: "Failed to mark session as read",
   unread: "Failed to mark session as unread",
+  worktree: "Failed to remove worktree",
 } as const;
 
 /**
@@ -157,6 +159,12 @@ export function sessionActions(state: SidebarState, node: () => SessionNode) {
     canMovePin: (direction: "above" | "below") => online() && !pending() && state.model.canMovePin(node(), direction),
     movePin: (direction: "above" | "below") => void run("pin", () => state.model.movePin(node(), direction)),
     archive: () => void run("archive", () => archiveSession(state, node())),
+    /** Only a session in one of a project's worktrees, never the project's own folder. */
+    canRemoveWorktree: () => online() && !pending() && !!rowWorktree(state, node()),
+    removeWorktree: () => {
+      const target = rowWorktree(state, node());
+      if (target) void run("worktree", () => removeWorktree(hostOf(), target));
+    },
     copyId: () => copySessionId(node().session.id),
     /** Only the local daemon's folders open: a remote host's path names whatever sits here. */
     canOpenFolder: () => hasDesktopOpenBridge() && state.host(node())?.entry().kind === "local" && !!node().session.location.directory.trim(),
@@ -200,6 +208,43 @@ export async function archiveSession(state: SidebarState, node: SessionNode): Pr
     return question ? confirmDialog(question) : true;
   });
   if (archived) showArchiveToast(host, [node.session.id]);
+}
+
+/** The worktree folder a row's session lies in and its project, as `worktree.remove` takes them. */
+function rowWorktree(state: SidebarState, node: SessionNode): { projectID: string; directory: string } | undefined {
+  const projects = state.host(node)?.projects() ?? [];
+  const directory = node.session.location.directory;
+  const project = worktreeOwner(projects, directory);
+  const folder = project?.sandboxes.filter((sandbox) => directoryContains(sandbox, directory)).sort((a, b) => b.length - a.length)[0];
+  return project && folder && folder !== project.canonical ? { projectID: project.id, directory: folder } : undefined;
+}
+
+/**
+ * Remove worktree: confirm, then OpenCode's worktree.remove. Git refuses a checkout with modified or untracked files,
+ * so that answer asks again before removing it with force. The sidebar's projects follow OpenCode's worktree.updated.
+ */
+export async function removeWorktree(host: HostStore, target: { projectID: string; directory: string }): Promise<void> {
+  const confirmed = await confirmDialog({
+    title: "Remove worktree?",
+    message: `Removing ${target.directory} deletes the folder and its checkout on ${host.name()}. Its sessions stay in the sidebar and History, without their folder.`,
+    confirmLabel: "Remove",
+    destructive: true,
+  });
+  if (!confirmed) return;
+  try {
+    await host.api.removeWorktree({ ...target, force: false });
+  } catch (error) {
+    if (!isForceRequired(error)) throw error;
+    const forced = await confirmDialog({
+      title: "Remove anyway?",
+      message: `${target.directory} has modified or untracked files. Removing it deletes them too.`,
+      confirmLabel: "Remove anyway",
+      destructive: true,
+    });
+    if (!forced) return;
+    await host.api.removeWorktree({ ...target, force: true });
+  }
+  toast.show("Worktree removed", { variant: "success" });
 }
 
 export function copySessionId(sessionID: string): void {

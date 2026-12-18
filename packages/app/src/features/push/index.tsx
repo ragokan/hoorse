@@ -1,14 +1,17 @@
-// Android remote push: registers the Expo push token with every connected host, revokes it when a host is
-// removed, and opens the session a pressed notification names (NotificationOpenRouter).
+// Android remote push: registers the Expo push token with every connected host (with `boardAlerts` for the Board
+// reader while Notify is on, board-alerts.ts), revokes it when a host is removed, and opens the session or Board item a
+// pressed notification names (NotificationOpenRouter).
 // iOS, the Mac and the web do nothing, since iOS remote push is off. The native side is
 // ext/hoorse-push (FCM as nsh-extra's push provider); see README.md.
 import { appInfo, effect, Notifications, platform, signal, Storage } from "nsh";
 import type { Core, HostStore } from "../../core";
-import { dismissMobileAgentList, hostIdForServerId, navigate, openSessionTarget, registerService } from "../../app";
+import { dismissMobileAgentList, hostIdForServerId, navigate, openBoardRoute, openSessionTarget, registerService } from "../../app";
+import { boardAlertsOn } from "./board-alerts";
 import { loadPush } from "./native";
-import { createNotificationOpenRouter, createPushOpenSource } from "./open";
-import { PushTokens, revokeSubscription, startSubscription, type PushApi, type PushClient, type PushDeps } from "./subscriptions";
+import { createNotificationOpenRouter, createPushOpenSource, type NotificationOpenRouterDeps } from "./open";
+import { hostSubscription, PushTokens, revokeSubscription, type PushApi, type PushClient, type PushDeps } from "./subscriptions";
 
+export * from "./board-alerts";
 export * from "./expo-token";
 export * from "./open";
 export * from "./subscriptions";
@@ -46,6 +49,27 @@ export async function revokePushNotifications(core: Core, hostId: string): Promi
   );
 }
 
+/** Where a pressed push goes: its session, its Board item or its host (the open router's deps; dev/Entry.tsx too). */
+export function pushOpenDeps(core: Core): Omit<NotificationOpenRouterDeps, "source"> {
+  return {
+    // A named host that is offline reconnects; its session opens meanwhile.
+    onTarget: (target) => {
+      const hostId = hostIdForServerId(target.serverId);
+      const host = hostId ? core.host(hostId) : undefined;
+      if (host && !host.connected()) host.link.retry();
+    },
+    openSession: openSessionTarget,
+    openHost: (serverId) => {
+      const hostId = hostIdForServerId(serverId);
+      if (!hostId) return;
+      dismissMobileAgentList();
+      navigate({ kind: "new", hostId });
+    },
+    // The item's sheet over the Board's list. The Board reads from its reader host, which is the host that alerted.
+    openBoard: (target) => openBoardRoute({ kind: "board", item: target.item }),
+  };
+}
+
 function PushService(props: { core: Core }) {
   const loaded = signal<{ deps: PushDeps; tokens: PushTokens } | null>(null);
   let disposed = false;
@@ -53,7 +77,8 @@ function PushService(props: { core: Core }) {
     if (!disposed && push) loaded.set({ deps: pushDeps(push), tokens: new PushTokens(pushDeps(push)) });
   });
 
-  // Every connected host gets the token, again on each reconnect (startPushNotifications per connection).
+  // Every connected host gets the token, again on each reconnect (startPushNotifications per connection) and when it
+  // starts or stops alerting this device about the Board.
   effect(() => {
     const state = loaded();
     if (!state) return;
@@ -63,7 +88,7 @@ function PushService(props: { core: Core }) {
         const serverId = host.serverId();
         const client = pushClient(host);
         if (!serverId || !client) return;
-        return startSubscription(state.deps, state.tokens, { client, serverId });
+        hostSubscription(state.deps, state.tokens, { client, serverId, boardAlerts: () => boardAlertsOn(props.core, host.id) });
       });
     }
   });
@@ -72,22 +97,7 @@ function PushService(props: { core: Core }) {
   effect(() => {
     const state = loaded();
     if (!state) return;
-    const router = createNotificationOpenRouter({
-      source: createPushOpenSource(state.deps.push),
-      // A named host that is offline reconnects; its session opens meanwhile.
-      onTarget: (target) => {
-        const hostId = hostIdForServerId(target.serverId);
-        const host = hostId ? props.core.host(hostId) : undefined;
-        if (host && !host.connected()) host.link.retry();
-      },
-      openSession: openSessionTarget,
-      openHost: (serverId) => {
-        const hostId = hostIdForServerId(serverId);
-        if (!hostId) return;
-        dismissMobileAgentList();
-        navigate({ kind: "new", hostId });
-      },
-    });
+    const router = createNotificationOpenRouter({ source: createPushOpenSource(state.deps.push), ...pushOpenDeps(props.core) });
     return router.start();
   });
 

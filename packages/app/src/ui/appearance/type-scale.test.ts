@@ -10,11 +10,13 @@ import {
   chatWidthToken,
   DEFAULT_APPEARANCE_SETTINGS,
   oldDefaultSizeKeys,
+  MAX_WORK_WIDTH,
+  MIN_WORK_WIDTH,
   parseAppearanceSettings,
   parseChatWidth,
   parseClampedFontSize,
   parseWorkWidth,
-  WORK_WIDTH_CHOICES,
+  parseWorkWidthPercent,
 } from "./settings";
 
 const sizesAt = (input: "pointer" | "touch") => {
@@ -149,34 +151,64 @@ test("a stored chat width parses; an unknown or missing value reads as Standard"
   expect(parseAppearanceSettings({ chatWidth: "bogus" }, defaults).chatWidth).toBe("standard");
 });
 
-test("Work column width choices: Narrow, Standard (the default), +10%, +25%, +40%; an unknown or missing value reads as Standard", () => {
-  expect(WORK_WIDTH_CHOICES.map((choice) => [choice.id, choice.label])).toEqual([
-    ["narrow", "Narrow"],
-    ["standard", "Standard"],
-    ["plus10", "+10%"],
-    ["plus25", "+25%"],
-    ["plus40", "+40%"],
-  ]);
-  for (const choice of WORK_WIDTH_CHOICES) expect(parseWorkWidth(choice.id)).toBe(choice.id);
-  for (const value of ["huge", "", 42, null, undefined, {}, "Wide", "plus", "plus50"]) expect(parseWorkWidth(value)).toBe("standard");
-  expect(DEFAULT_APPEARANCE_SETTINGS.pointer.workWidth).toBe("standard");
-  expect(DEFAULT_APPEARANCE_SETTINGS.touch.workWidth).toBe("standard");
+test("the Work column width is a whole percent from -17 to 100 over Standard's 240 pt, 0 by default", () => {
+  expect([MIN_WORK_WIDTH, MAX_WORK_WIDTH]).toEqual([-17, 100]);
+  expect(DEFAULT_APPEARANCE_SETTINGS.pointer.workWidth).toBe(0);
+  expect(DEFAULT_APPEARANCE_SETTINGS.touch.workWidth).toBe(0);
+  for (const percent of [-17, -1, 0, 1, 7, 10, 25, 40, 60, 99, 100]) expect(parseWorkWidth(percent)).toBe(percent);
   const defaults = DEFAULT_APPEARANCE_SETTINGS.pointer;
-  expect(parseAppearanceSettings({ workWidth: "narrow" }, defaults).workWidth).toBe("narrow");
-  expect(parseAppearanceSettings({ workWidth: "plus25" }, defaults).workWidth).toBe("plus25");
-  expect(parseAppearanceSettings({ workWidth: "bogus" }, defaults).workWidth).toBe("standard");
-  expect(parseAppearanceSettings({}, defaults).workWidth).toBe("standard");
+  expect(parseAppearanceSettings({ workWidth: 60 }, defaults).workWidth).toBe(60);
+  expect(parseAppearanceSettings({ workWidth: -17 }, DEFAULT_APPEARANCE_SETTINGS.touch).workWidth).toBe(-17);
+  expect(parseAppearanceSettings({}, defaults).workWidth).toBe(0);
 });
 
-test("a Work column width saved as \"wide\" (Beta 34 and 35's 336 pt column) reads as +40%, so nobody's width changes", () => {
-  expect(parseWorkWidth("wide")).toBe("plus40");
-  expect(parseAppearanceSettings({ workWidth: "wide" }, DEFAULT_APPEARANCE_SETTINGS.pointer).workWidth).toBe("plus40");
-  expect(parseAppearanceSettings({ workWidth: "wide" }, DEFAULT_APPEARANCE_SETTINGS.touch).workWidth).toBe("plus40");
+test("a stored Work column width out of range, not whole or not readable reads as 0", () => {
+  for (const value of [-18, 101, 150, -1000, 0.5, 12.5, Number.NaN, Infinity, -Infinity, "60", "", "huge", "Wide", "plus", "plus50", "plus0", null, undefined, true, {}, []]) {
+    expect(parseWorkWidth(value)).toBe(0);
+  }
+  expect(parseAppearanceSettings({ workWidth: 101 }, DEFAULT_APPEARANCE_SETTINGS.pointer).workWidth).toBe(0);
+  expect(parseAppearanceSettings({ workWidth: "bogus" }, DEFAULT_APPEARANCE_SETTINGS.pointer).workWidth).toBe(0);
+});
+
+test("every width an earlier build saved keeps its width: standard 0, narrow -17, plus10/25/40, wide 40, custom<N> N", () => {
+  expect(
+    ["standard", "narrow", "plus10", "plus25", "plus40", "wide"].map((saved) => parseWorkWidth(saved)),
+  ).toEqual([0, -17, 10, 25, 40, 40]);
+  for (const percent of [0, 1, 7, 60, 99, 100]) expect(parseWorkWidth(`custom${percent}`)).toBe(percent);
+  // A custom id out of range or not written plainly, and names that only an object has, read as 0.
+  for (const saved of ["custom", "custom101", "custom150", "custom-1", "custom6.5", "custom060", "custom 60", "custom60 ", "Custom60", "custom1e2", "customNaN", "custom+5", "custom60x", "constructor", "toString"]) {
+    expect(parseWorkWidth(saved)).toBe(0);
+  }
+  const touch = DEFAULT_APPEARANCE_SETTINGS.touch;
+  expect(parseAppearanceSettings({ workWidth: "wide" }, touch).workWidth).toBe(40);
+  expect(parseAppearanceSettings({ workWidth: "narrow" }, touch).workWidth).toBe(-17);
+  expect(parseAppearanceSettings({ workWidth: "custom60" }, touch).workWidth).toBe(60);
+});
+
+test("the typed Work column width is a whole number clamped to -17 to 100; anything that is not a number is null", () => {
+  expect(parseWorkWidthPercent("60")).toBe(60);
+  expect(parseWorkWidthPercent("0")).toBe(0);
+  expect(parseWorkWidthPercent("-0")).toBe(0);
+  expect(Object.is(parseWorkWidthPercent("-0"), 0)).toBe(true);
+  expect(parseWorkWidthPercent("007")).toBe(7);
+  expect(parseWorkWidthPercent(" 42 ")).toBe(42);
+  expect(parseWorkWidthPercent("-5")).toBe(-5);
+  expect(parseWorkWidthPercent("-17")).toBe(-17);
+  expect(parseWorkWidthPercent("-18")).toBe(-17);
+  expect(parseWorkWidthPercent("-500")).toBe(-17);
+  expect(parseWorkWidthPercent("100")).toBe(100);
+  expect(parseWorkWidthPercent("101")).toBe(100);
+  expect(parseWorkWidthPercent("5000")).toBe(100);
+  expect(parseWorkWidthPercent("12.6")).toBe(13);
+  expect(parseWorkWidthPercent("12,4")).toBe(12);
+  expect(parseWorkWidthPercent(35)).toBe(35);
+  expect(parseWorkWidthPercent(250)).toBe(100);
+  for (const value of ["", "  ", "x", "%", "-", "NaN", "Infinity", null, undefined, {}, Number.NaN]) expect(parseWorkWidthPercent(value)).toBeNull();
 });
 
 test("the theme's tokens do not carry the Work column width", () => {
-  const tokens = (workWidth: "narrow" | "plus40") => buildThemeTokens({ settings: { ...DEFAULT_APPEARANCE_SETTINGS.pointer, workWidth }, uiFamily: "system-ui", monoFamily: "Menlo" });
-  expect(tokens("narrow")).toEqual(tokens("plus40"));
+  const tokens = (workWidth: number) => buildThemeTokens({ settings: { ...DEFAULT_APPEARANCE_SETTINGS.pointer, workWidth }, uiFamily: "system-ui", monoFamily: "Menlo" });
+  expect(tokens(-17)).toEqual(tokens(40));
 });
 
 test("the theme's content and dock tokens follow the chat width setting", () => {

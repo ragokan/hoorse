@@ -1,7 +1,16 @@
-// The Sources form's model (docs/forms.md): the host-stored sources draft (one project, Your items), the
-// project field's normalization and validation, and the rev-checked save. One model per opening.
+// The Sources form's model (docs/forms.md): the host-stored sources draft (one project, Your items, the Pull
+// requests view's repositories), the project and repository fields' normalization and validation, and the
+// rev-checked save. One model per opening.
 import { signal } from "nsh";
-import type { BoardMineResponse, BoardProjectResponse, BoardSourcesInput, BoardSourcesResponse } from "@hoorse/protocol/board";
+import {
+  BOARD,
+  type BoardMineResponse,
+  type BoardProjectResponse,
+  type BoardPullsResponse,
+  type BoardRepoSource,
+  type BoardSourcesInput,
+  type BoardSourcesResponse,
+} from "@hoorse/protocol/board";
 import type { BoardFailure } from "../api";
 
 /** "owner/projects/N" from a pasted ref or GitHub project URL, else null. */
@@ -19,6 +28,40 @@ export function normalizeProjectInput(text: string): string | null {
   if (!owner || !number || !/^[1-9]\d{0,6}$/.test(number)) return null;
   return `${owner}/projects/${Number(number)}`;
 }
+
+/** "owner/name" from that spelling or a GitHub repository URL (any page under it), else null. */
+export function normalizeRepoInput(text: string): string | null {
+  const trimmed = text.trim().replace(/\.git$/, "");
+  const match =
+    /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})$/.exec(trimmed) ??
+    /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})(?:[/?#].*)?$/i.exec(trimmed);
+  if (!match || match[2] === "." || match[2] === "..") return null;
+  return `${match[1]}/${match[2]}`;
+}
+
+/** A Repositories row: one repository, its scope, its switch, and whether it is suggested (derived, not saved). */
+export interface RepoRow {
+  repo: string;
+  prs: BoardRepoSource["prs"];
+  on: boolean;
+  suggested: boolean;
+}
+
+/** The row's second line from the last `board.pulls`: "all open PRs · 13 open", "your PRs · 4 open", or the repository's error. */
+export function repoHint(row: Pick<RepoRow, "repo" | "prs">, pulls: BoardPullsResponse | null): string {
+  const read = pulls?.repos.find((entry) => entry.repo.toLowerCase() === row.repo.toLowerCase());
+  // A new repository, or a scope changed since: the next read checks it (PLAN-v2 §1.16 #12).
+  if (!read || read.prs !== row.prs) return row.prs === "all" ? "all open PRs · checked on the next read" : "your PRs · checked on the next read";
+  if (read.error) return read.error;
+  return row.prs === "all" ? `all open PRs · ${read.open} open` : `your PRs · ${read.open} open`;
+}
+
+const sameRepos = (a: readonly BoardRepoSource[] | null, b: readonly BoardRepoSource[] | null) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.length === b.length &&
+    a.every((entry, index) => entry.repo.toLowerCase() === b[index]!.repo.toLowerCase() && entry.prs === b[index]!.prs));
 
 /** The device's local midnight (the Board's "Shipped today" `since`). */
 export function localMidnight(now = Date.now()): number {
@@ -110,6 +153,15 @@ export class SourcesModel {
   readonly validating = signal(false);
   readonly saving = signal(false);
   readonly saveError = signal<string | null>(null);
+  /** The host's sources.get answered a `repos` key: an older plugin has no Repositories group, and is never sent one. */
+  readonly reposKnown = signal(false);
+  readonly savedRepos = signal<BoardRepoSource[] | null>(null);
+  readonly repoRows = signal<RepoRow[]>([]);
+  /** A row was switched, scoped or added: Save sends the list. */
+  readonly reposTouched = signal(false);
+  readonly addingRepo = signal(false);
+  readonly repoInput = signal("");
+  readonly repoError = signal<string | null>(null);
 
   /** A read is starting: controls wait; a previous failure clears. */
   beginLoad(): void {
@@ -122,6 +174,7 @@ export class SourcesModel {
     this.input.set("");
     this.inputError.set(null);
     this.validating.set(false);
+    this.cancelRepo();
   }
 
   /** A sources.get answer seeds a fresh editing lifetime. */
@@ -142,6 +195,17 @@ export class SourcesModel {
     this.inputError.set(null);
     this.validating.set(false);
     this.saveError.set(null);
+    this.reposKnown.set(response.repos !== undefined);
+    this.savedRepos.set(response.repos ? response.repos.map(({ repo, prs }) => ({ repo, prs })) : null);
+    this.repoRows.set((response.repos ?? []).map(({ repo, prs }) => ({ repo, prs, on: true, suggested: false })));
+    this.reposTouched.set(false);
+    this.cancelRepo();
+  }
+
+  /** With no repositories saved, the last board.pulls's derived ones show as suggested rows until one is touched. */
+  seedDerived(pulls: BoardPullsResponse): void {
+    if (!this.reposKnown() || this.savedRepos() !== null || this.reposTouched() || !pulls.derived) return;
+    this.repoRows.set(pulls.repos.map(({ repo, prs }) => ({ repo, prs, on: true, suggested: true })));
   }
 
   failLoad(failure: BoardFailure): void {
@@ -158,6 +222,8 @@ export class SourcesModel {
     this.savedProject.set(response.project);
     this.suggested.set(response.suggested);
     this.baseMine.set({ ...response.mine });
+    this.reposKnown.set(response.repos !== undefined);
+    this.savedRepos.set(response.repos ? response.repos.map(({ repo, prs }) => ({ repo, prs })) : null);
   }
 
   effectiveProject(): string | null {
@@ -171,9 +237,76 @@ export class SourcesModel {
 
   changed(): boolean {
     if (this.effectiveProject() !== this.savedProject()) return true;
+    if (this.reposChanged()) return true;
     const mine = this.mine();
     const base = this.baseMine();
     return MINE_KEYS.some((key) => mine[key] !== base[key]);
+  }
+
+  /** The repositories Save would store: the rows switched on; none on goes back to suggested (null). */
+  reposDraft(): BoardRepoSource[] | null {
+    const on = this.repoRows().filter((row) => row.on);
+    return on.length === 0 ? null : on.map(({ repo, prs }) => ({ repo, prs }));
+  }
+
+  reposChanged(): boolean {
+    return this.reposKnown() && this.reposTouched() && !sameRepos(this.reposDraft(), this.savedRepos());
+  }
+
+  private editRows(edit: (rows: RepoRow[]) => RepoRow[]): void {
+    if (this.saving()) return;
+    // A touched list is the one Save stores: no row is a suggestion any more.
+    this.repoRows.set(edit(this.repoRows()).map((row) => (row.suggested ? { ...row, suggested: false } : row)));
+    this.reposTouched.set(true);
+    this.saveError.set(null);
+  }
+
+  setRepoOn(repo: string, on: boolean): void {
+    this.editRows((rows) => rows.map((row) => (row.repo === repo ? { ...row, on } : row)));
+  }
+
+  setRepoScope(repo: string, prs: BoardRepoSource["prs"]): void {
+    this.editRows((rows) => rows.map((row) => (row.repo === repo ? { ...row, prs } : row)));
+  }
+
+  beginRepo(): void {
+    if (this.saving()) return;
+    this.addingRepo.set(true);
+    this.repoInput.set("");
+    this.repoError.set(null);
+  }
+
+  cancelRepo(): void {
+    this.addingRepo.set(false);
+    this.repoInput.set("");
+    this.repoError.set(null);
+  }
+
+  setRepoInput(value: string): void {
+    this.repoInput.set(value);
+    this.repoError.set(null);
+  }
+
+  /** Adds the field's repository, every open PR, to the draft; GitHub checks it on the next read (PLAN-v2 §1.16 #12). */
+  addRepo(): boolean {
+    if (this.saving()) return false;
+    const repo = normalizeRepoInput(this.repoInput());
+    if (!repo) {
+      this.repoError.set("Use owner/name or a GitHub repository URL");
+      return false;
+    }
+    const rows = this.repoRows();
+    if (rows.some((row) => row.repo.toLowerCase() === repo.toLowerCase())) {
+      this.repoError.set("That repository is listed already");
+      return false;
+    }
+    if (rows.filter((row) => row.on).length >= BOARD.maxRepos) {
+      this.repoError.set(`At most ${BOARD.maxRepos} repositories`);
+      return false;
+    }
+    this.editRows((list) => [...list, { repo, prs: "all", on: true, suggested: false }]);
+    this.cancelRepo();
+    return true;
   }
 
   canSave(): boolean {
@@ -251,6 +384,8 @@ export class SourcesModel {
   ): Promise<SaveOutcome> {
     if (this.saving() || !this.loaded() || this.outdated() || !this.changed()) return "busy";
     const input: BoardSourcesInput = { project: this.effectiveProject(), mine: { ...this.mine() } };
+    // Only a host that answered `repos` is sent them, and only when they changed: omitted keeps what is stored.
+    if (this.reposChanged()) input.repos = this.reposDraft();
     const rev = this.rev();
     this.saving.set(true);
     this.saveError.set(null);

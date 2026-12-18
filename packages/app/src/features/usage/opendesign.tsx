@@ -24,7 +24,7 @@ import {
 import type { HostStore } from "../../core";
 import { SettingsCard, StatusBadge, UiText } from "../../ui";
 import { readFailure } from "../../core/ext/resource";
-import { cardRefresh, CardRefreshButton, CardRefreshError, REFRESH_OFFLINE_REASON, UsageSourceIcon, UsageWindowRow } from "./parts";
+import { cardRefresh, CardRefreshButton, CardRefreshError, REFRESH_OFFLINE_REASON, UsageSourceIcon, usageTextStyle, UsageWindowRow } from "./parts";
 import { updateUsagePreferences, usagePreferences } from "./state";
 
 const WINDOW_NAMES: Record<number, string> = { 18000: "5-hour", 604800: "Weekly" };
@@ -66,7 +66,7 @@ export function OpenDesignQuotaCard(props: {
     <View class="gap-2" testID="usage-opendesign">
       <View class="flex-row items-center gap-2">
         <UsageSourceIcon sourceId="opendesign" size={14} />
-        <UiText size="base" numberOfLines={1} class="shrink">
+        <UiText size="base" style={usageTextStyle()} numberOfLines={1} class="shrink">
           OpenDesign
         </UiText>
         <StatusBadge label={planLabel(props.quota.plan)} variant="muted" />
@@ -100,7 +100,7 @@ export function OpenDesignQuotaCard(props: {
                 pinTestID={id ? `usage-pin-opendesign-${id}` : ""}
                 resetTestID={`usage-opendesign-${window().durationSeconds}-reset`}
               />
-              <UiText size="sm" color="foreground-muted" testID={`usage-opendesign-${window().durationSeconds}-credits`}>
+              <UiText size="sm" color="foreground-muted" style={usageTextStyle()} testID={`usage-opendesign-${window().durationSeconds}-credits`}>
                 {creditsLine(window())}
               </UiText>
             </View>
@@ -108,7 +108,7 @@ export function OpenDesignQuotaCard(props: {
         }}
       </Each>
       <If when={props.retained === true}>
-        <UiText size="sm" color="foreground-muted" testID="usage-opendesign-retained">
+        <UiText size="sm" color="foreground-muted" style={usageTextStyle()} testID="usage-opendesign-retained">
           Showing last known quota
         </UiText>
       </If>

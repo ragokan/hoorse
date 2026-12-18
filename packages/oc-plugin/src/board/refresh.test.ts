@@ -13,6 +13,7 @@ import {
 } from "./fixtures";
 import { mineKey, parseMineKey, readMine } from "./mine-read";
 import { parseProjectKey, projectKey, readProject } from "./project";
+import { readPulls } from "./pulls";
 import { sinceIso } from "./query";
 import {
   boardRefreshRunning,
@@ -273,7 +274,7 @@ test("the keys it reads back are the keys the readers write", () => {
   expect(parseProjectKey(projectKey("Acme-Co/projects/1"))).toBe("acme-co/projects/1");
   expect(parseProjectKey("board:mine:1:0")).toBeUndefined();
   expect(parseProjectKey("board:project:not-a-project")).toBeUndefined();
-  expect(Object.keys(REFRESHERS)).toEqual(["board:mine:", "board:project:"]);
+  expect(Object.keys(REFRESHERS)).toEqual(["board:mine:", "board:project:", "board:pulls:"]);
 });
 
 test("a kept reading is written only when it changed while the loop runs", async () => {
@@ -409,6 +410,23 @@ test("on a host limited to some owners the loop reads the keys the app reads, so
   expect((await readMine(w.deps, { since: SINCE }, w.sources)).stale).toBe(false);
   expect((await readProject(w.deps, { project: PROJECT })).stale).toBe(false);
   expect(w.reads()).toEqual({ mine: 2, project: 2 });
+});
+
+test("the pipeline's kept reading is read again under the sources stored now; a key for sources changed since is not", async () => {
+  const repo = "acme-co/acme-web";
+  const w = await world({ pulls: { [repo]: [prNode({ number: 9, repo, title: "Nine" })] } });
+  w.sources = { ...DEFAULT_BOARD_SOURCES, repos: [{ repo, prs: "all" }] };
+  await readPulls(w.deps, w.sources);
+  const pulls = () => w.gh.ops().filter((op) => op === "BoardPulls").length;
+  expect(pulls()).toBe(1);
+  w.clock.t += 10 * MIN;
+  expect(await w.refresh().pass(signal())).toEqual({ kind: "ok" });
+  expect(pulls()).toBe(2);
+  // Saved repositories changed and no device has read them yet: the old key is left alone.
+  w.sources = { ...w.sources, repos: [{ repo, prs: "mine" }] };
+  w.clock.t += 10 * MIN;
+  expect(await w.refresh().pass(signal())).toEqual({ kind: "ok" });
+  expect(pulls()).toBe(2);
 });
 
 test("nothing kept, nothing read", async () => {

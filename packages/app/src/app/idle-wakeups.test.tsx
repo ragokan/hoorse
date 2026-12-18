@@ -108,8 +108,8 @@ test("idle wakeups: visible and idle for five simulated minutes", async () => {
   await runFiveMinutes(app);
   const current = await snapshot(app);
   logMeasure("visible-idle", current);
-  // Two: History's age clock and the Board row's read (BOARD.navPollMs); the hidden app has neither.
-  expect(timerFires(current, { delay: 300_000 })).toBe(2);
+  // Three: History's age clock, the Board row's read and the sidebar section's read (BOARD.navPollMs, each its own poll); the hidden app has none.
+  expect(timerFires(current, { delay: 300_000 })).toBe(3);
   // Visible: same branch-read cadence and the row still shows its branch.
   expect(vcsCalls(current)).toBe(20);
   expect(app.layout("id:sidebar-session-row-ses_fx_idle >> id:sidebar-workspace-branch >> text:main")).not.toBeNull();
@@ -170,7 +170,7 @@ test("History's age clock stops hidden, is current at once on return, and keeps 
   await mark(app);
   await runFiveMinutes(app);
   const visible = await snapshot(app);
-  expect(timerFires(visible, { delay: 300_000 })).toBe(2);
+  expect(timerFires(visible, { delay: 300_000 })).toBe(3);
 }, 240_000);
 
 test("branch labels: a change while hidden is not read until the return, then each shown Git folder is read once", async () => {

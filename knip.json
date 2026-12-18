@@ -34,13 +34,13 @@
     "packages/oc-plugin": {
       // pool-host.ts is run by hand (docs/accounts.md) and compiles pool-host-entry.ts, which only a path names.
       "entry": ["scripts/pool-host.ts", "scripts/pool-host-entry.ts"],
-      // OpenCode's TUI provides @opentui/solid at runtime; scripts/aot.ts resolves @ark/aot by name.
+      // OpenCode's TUI provides @opentui/solid at runtime; scripts/aot.ts resolves @ark/aot and typescript-6 by name.
       "project": [
         "src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
         "scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
         "test-utils/**/*.ts"
       ],
-      "ignoreDependencies": ["@ark/aot", "@opentui/solid"]
+      "ignoreDependencies": ["@ark/aot", "@opentui/solid", "typescript-6"]
     },
     "packages/protocol": {
       // ws-outbound.test.ts runs the shadow-mode check by path, under its own preload.

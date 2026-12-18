@@ -130,6 +130,7 @@ test("a plugin copy with only its runtime dependencies installed loads host SDK 
       "eventsource-parser",
       "jsonc-parser",
       "typescript",
+      "typescript-6",
     ]);
     await waitFor(
       async () =>

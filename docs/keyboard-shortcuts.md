@@ -80,6 +80,10 @@ Don't introduce a History focus scope: it would switch off bindings that use `ot
 
 History claims Escape only while its list owns keys and has an active selection. It stands down if a drawer covers the list, a bulk action is in progress or an overlay owns Escape. `settings.close` uses Escape outside Command Center in `message-input` and `other`, not `editable`.
 
+## Board
+
+Cmd+F opens the Board's search and puts the focus in it, or takes the focus into it when it is open, while the Board page shows; an item page open over the list takes the key back. Escape in the field clears the search and closes it. The Board binds the key itself (`features/board/filters/search.tsx`), as the chat binds its own Cmd+F, so the action catalog and Help don't list it.
+
 ## Focus scopes
 
 Register editing surfaces through the shared focus API. Scope comes from the focused surface

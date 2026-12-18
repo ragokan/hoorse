@@ -489,7 +489,7 @@ function SessionPinButton(props: { actions: SessionActions }) {
   );
 }
 
-/** The row menu (right click and kebab share it): copy, read, unread, done, rename, project colour, folder, pin, archive. */
+/** The row menu (right click and kebab share it): copy, read, unread, done, rename, project colour, folder, pin, remove worktree, archive. */
 function SessionMenuItems(props: {
   actions: SessionActions;
   node: () => SessionNode;
@@ -555,6 +555,9 @@ function SessionMenuItems(props: {
       </If>
       <If when={a.canMovePin("below")}>
         <Item label="Move below" icon="arrow-down" test="move-below" onSelect={() => a.movePin("below")} />
+      </If>
+      <If when={a.canRemoveWorktree()}>
+        <Item label="Remove worktree…" icon="git-branch" test="remove-worktree" onSelect={a.removeWorktree} />
       </If>
       <Item
         label={a.archiving() ? "Archiving..." : "Archive"}

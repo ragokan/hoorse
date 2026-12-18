@@ -239,6 +239,8 @@ export interface ProjectStatus {
   status: string;
   /** The board's title; absent when GitHub gave none. */
   title?: string;
+  /** The option's colour name (GRAY … PURPLE); the Work card ignores it. */
+  color?: string;
 }
 
 export interface LinkState {

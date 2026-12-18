@@ -71,23 +71,36 @@ export async function spawnTestProcess(
   }
 }
 
+/** How long a group's last members get to finish exiting before an EPERM stands. */
+const EXIT_GRACE_MS = 2000;
+
+function groupIsLive(pid: number): boolean {
+  const groups = spawnSync("ps", ["-axo", "pgid=,stat="], { encoding: "utf8" });
+  return (
+    groups.status !== 0 ||
+    groups.stdout.split("\n").some((row) => {
+      const [group, state] = row.trim().split(/\s+/);
+      return Number(group) === pid && state && !state.startsWith("Z");
+    })
+  );
+}
+
 export function signalGroup(pid: number, signal: NodeJS.Signals): void {
-  try {
-    process.kill(-pid, signal);
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ESRCH") return;
-    if (error instanceof Error && "code" in error && error.code === "EPERM") {
-      const groups = spawnSync("ps", ["-axo", "pgid=,stat="], { encoding: "utf8" });
-      if (
-        groups.status === 0 &&
-        !groups.stdout.split("\n").some((row) => {
-          const [group, state] = row.trim().split(/\s+/);
-          return Number(group) === pid && state && !state.startsWith("Z");
-        })
-      )
-        return;
+  const deadline = Date.now() + EXIT_GRACE_MS;
+  for (;;) {
+    try {
+      process.kill(-pid, signal);
+      return;
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error)) throw error;
+      if (error.code === "ESRCH") return;
+      if (error.code !== "EPERM") throw error;
+      // macOS answers EPERM for a group whose members are all exiting or zombies, and for a moment while its
+      // last live member is still exiting: the group is gone once none of them is live, so wait that out.
+      if (!groupIsLive(pid)) return;
+      if (Date.now() >= deadline) throw error;
+      Bun.sleepSync(25);
     }
-    throw error;
   }
 }
 

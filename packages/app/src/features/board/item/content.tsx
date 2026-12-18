@@ -4,6 +4,8 @@ import { View, type JSX } from "nsh";
 import type { BoardItemDetail } from "@hoorse/protocol/board";
 import { useCore } from "../../../core";
 import { Alert, Button, Spinner, UiText } from "../../../ui";
+import { WorkText } from "../../work/text";
+import { boardLine } from "../line";
 import { BOARD_OUTDATED, boardGhNote } from "../api";
 import type { ItemModel, ItemState } from "./store";
 
@@ -47,9 +49,9 @@ export function ItemGate(props: { hostId: string; model: ItemModel; children: (r
           </If>
           <If when={stateLine(state(), hostName())}>
             {(line) => (
-              <UiText size="sm" color="foreground-muted" class="text-center" testID="board-item-note">
+              <WorkText size={boardLine("secondary")} color="foreground-muted" class="text-center" testID="board-item-note">
                 {line()}
-              </UiText>
+              </WorkText>
             )}
           </If>
           <If when={state().kind === "error" ? (state() as { message: string }).message : null}>
@@ -75,9 +77,9 @@ export function ItemGate(props: { hostId: string; model: ItemModel; children: (r
 export function StaleNote(props: { stale: boolean }): JSX.Element {
   return (
     <If when={props.stale}>
-      <UiText size="xs" color="foreground-muted" testID="board-item-stale">
+      <WorkText size={boardLine("secondary")} color="foreground-muted" testID="board-item-stale">
         Out of date, trying again
-      </UiText>
+      </WorkText>
     </If>
   );
 }

@@ -1,8 +1,10 @@
-// A press of a push notification opens its session (or its host). The taps are nsh-extra's
-// `Push.on("press")` events, whose payload is the intent's extras that HoorsePush.java put there:
+// A press of a push notification opens its session, the Board item a Board alert names (`data.board`), or its
+// host. The taps are nsh-extra's `Push.on("press")` events, whose payload is the intent's extras that HoorsePush.java put there:
 // `id` (the payload's tag or the FCM message id) and `body` (the push's data, JSON).
 // nsh-extra keeps the press that launched the app until the first listener, so `subscribe` alone covers the
 // launch.
+
+import { isBoardItemRef } from "../../app/navigation/routes";
 
 export interface NotificationTap {
   id: string;
@@ -15,6 +17,7 @@ export interface NotificationOpenSource {
 
 export type NotificationOpenTarget =
   | { kind: "session"; serverId: string; sessionID: string }
+  | { kind: "board"; serverId: string; item: string }
   | { kind: "host"; serverId: string };
 
 function readId(data: object, key: string): string {
@@ -28,6 +31,9 @@ export function parseNotificationOpenTarget(data: unknown): NotificationOpenTarg
   if (!serverId) return null;
   const sessionID = readId(data, "sessionID");
   if (sessionID) return { kind: "session", serverId, sessionID };
+  // A Board alert's canonical ref; anything else opens the host, as an app without Board alerts does.
+  const item = readId(data, "board");
+  if (isBoardItemRef(item)) return { kind: "board", serverId, item };
   return { kind: "host", serverId };
 }
 
@@ -63,10 +69,11 @@ export function createPushOpenSource(push: { on(event: "press", listener: (event
   };
 }
 
-interface NotificationOpenRouterDeps {
+export interface NotificationOpenRouterDeps {
   source: NotificationOpenSource;
   openSession: (target: { serverId: string; sessionID: string }) => void;
   openHost: (serverId: string) => void;
+  openBoard: (target: { serverId: string; item: string }) => void;
   onTarget?: (target: NotificationOpenTarget) => void;
 }
 
@@ -80,6 +87,7 @@ export function createNotificationOpenRouter(deps: NotificationOpenRouterDeps) {
     if (!target) return;
     deps.onTarget?.(target);
     if (target.kind === "session") deps.openSession({ serverId: target.serverId, sessionID: target.sessionID });
+    else if (target.kind === "board") deps.openBoard({ serverId: target.serverId, item: target.item });
     else deps.openHost(target.serverId);
   }
   return {

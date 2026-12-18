@@ -162,6 +162,43 @@ export function buildSessionNotification(input: SessionNotificationInput) {
   return { title, body: truncateText(body, 240, Math.min(1_024, remaining)), data };
 }
 
+const BOARD_ALERTS = {
+  "checks-failing": "Checks failed on your pull request",
+  "changes-requested": "Changes requested on your pull request",
+  "review-requested": "Review requested from you",
+} as const;
+export type BoardAlertReason = keyof typeof BOARD_ALERTS;
+
+/** The three My work reasons that notify; not "ready to merge", not assigned issues. */
+export function isBoardAlertReason(reason: string): reason is BoardAlertReason {
+  return Object.hasOwn(BOARD_ALERTS, reason);
+}
+
+/**
+ * A Board alert for the relay and the desktop sender alike: the reason as the title, then the pull
+ * request's number, its title and its repository's name. The title goes over Expo like a session's
+ * name does, so it is redacted first (a secret cut by the limit would no longer match) and then cut
+ * to 80 graphemes. `board` is the item's canonical ref, which a tap opens.
+ */
+export function buildBoardAlertNotification(input: {
+  serverId: string;
+  reason: BoardAlertReason;
+  ref: string;
+  number: number;
+  title: string;
+  /** "owner/name"; only the name is sent. */
+  repo: string;
+}) {
+  const data = { serverId: input.serverId, board: input.ref };
+  // The wire's own limits (BoardNotificationMessageSchema). Never shorten an identity.
+  if (input.ref.length > 300 || input.serverId.length > 256 || bytes(JSON.stringify(data)) > 512)
+    return null;
+  const title = truncateText(cleanText(input.title), 80, 512);
+  const repo = input.repo.split("/").at(-1);
+  const body = `#${input.number}${title ? ` ${title}` : ""}${repo ? ` · ${repo}` : ""}`;
+  return { title: BOARD_ALERTS[input.reason], body: truncateText(body, 240, 1_024), data };
+}
+
 function cleanText(text: string): string {
   const normalized = text
     .replace(/\p{Cc}/gu, (character) => ("\n\r\t".includes(character) ? character : ""))

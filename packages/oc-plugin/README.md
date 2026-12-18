@@ -929,8 +929,8 @@ a native row exists, excluding cancelled/released intents. The existing
 by successful-child cleanup; neither check adds polling or performs a native read.
 
 **Background refresh.** The plugin option `boardRefresh: true` (off when absent) makes the service that owns the
-OpenCode process read again, every 5 minutes after a first pass 30 seconds after it starts, the readings of My work and
-the saved project that a device asked for in the last 7 days, so the Board opens from a reading at most a few minutes
+OpenCode process read again, every 5 minutes after a first pass 30 seconds after it starts, the readings of My work,
+the saved project and the pull request pipeline that a device asked for in the last 7 days, so the Board opens from a reading at most a few minutes
 old. A slot read in the last 4 minutes is skipped. A rate limit waits until GitHub's reset, any other failure 10, 20, 40
 and then 60 minutes. The loop lives as long as the process, not a Location (OpenCode unloads an idle Location after
 `location_idle_timeout`); it starts with the first request after a restart. `board.sources.get` answers

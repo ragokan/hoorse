@@ -25,7 +25,10 @@ import { isCompact } from "../../../app/platform/form-factor";
 import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
 import { OwnersLine } from "../owners-line";
 import { boardPrefs, updateBoardPrefs } from "../prefs";
+import { hostRefreshes, probeRefreshingHosts } from "../store";
+import { DeviceGroup } from "./device-group";
 import { chooseReaderHostId, type ReaderHost } from "./host";
+import { RepositoriesGroup } from "./repos-group";
 import {
   localMidnight,
   mineCounts,
@@ -53,7 +56,12 @@ export function SourcesSheet(props: { open: boolean; onClose: () => void }): JSX
 }
 
 function hostCandidates(core: Core): ReaderHost[] {
-  return core.hosts().map((host) => ({ id: host.id, local: host.isLocal(), connected: host.connected() }));
+  return core.hosts().map((host) => ({
+    id: host.id,
+    local: host.isLocal(),
+    connected: host.connected(),
+    refreshing: hostRefreshes(host.id),
+  }));
 }
 
 function connectedHosts(core: Core): HostStore[] {
@@ -62,6 +70,7 @@ function connectedHosts(core: Core): HostStore[] {
 
 function SourcesDialog(props: { onClose: () => void }) {
   const core = useCore();
+  probeRefreshingHosts(core);
   const model = new SourcesModel();
   const reads = signal<Record<string, BoardMineResponse>>({});
   const owners = signal<readonly string[] | undefined>(undefined);
@@ -318,7 +327,7 @@ function SourcesDialog(props: { onClose: () => void }) {
                   </Each>
                 </SettingsCard>
               </View>
-
+              <RepositoriesGroup model={model} hostId={readerId() ?? null} />
             </>
           </If>
           <If when={hosts().length > 0}>
@@ -349,6 +358,11 @@ function SourcesDialog(props: { onClose: () => void }) {
                           <UiText size="sm" color="foreground-muted">
                             {hostLoginHint(host())}
                           </UiText>
+                          <If when={hostRefreshes(host().id)}>
+                            <UiText size="sm" color="foreground-muted" testID={`sources-host-fresh-${host().id}`}>
+                              Keeps the Board fresh every 5 minutes
+                            </UiText>
+                          </If>
                         </View>
                       </RadioOption>
                     )}
@@ -362,6 +376,7 @@ function SourcesDialog(props: { onClose: () => void }) {
               </If>
             </View>
           </If>
+          <DeviceGroup />
         </View>
       </FormDialog>
     </BookTextProvider>

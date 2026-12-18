@@ -3,7 +3,9 @@
 import { computed, View, type JSX } from "nsh";
 import { ScrollArea, StatusBadge, UiText, cx, Icon } from "../../../ui";
 import { clockTime } from "../../work/format";
-import { localMidnight, todayEvents, todayTally, type MineItem, type TodayEvent } from "../mine";
+import { WorkText } from "../../work/text";
+import { boardLine } from "../line";
+import { localMidnight, needsYouText, todayEvents, todayTally, type MineItem, type TodayEvent } from "../mine";
 
 /** The main width from which My work shows the Today rail. */
 export const TODAY_RAIL_MIN_WIDTH = 1100;
@@ -11,21 +13,24 @@ export const TODAY_RAIL_WIDTH = 300;
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
+/** A failing event's red dot; a merge or a done item's purple glyph; a review or an update's muted one (colour is for status). */
 function EventGlyph(props: { kind: TodayEvent["kind"] }) {
   return (
-    <If
-      when={props.kind !== "failing"}
-      else={<View class="size-[6px] rounded-(--radius-round) bg-status-dot-danger" />}
-    >
-      <Icon name={props.kind === "merged" ? "git-merge" : "circle-check"} size={14} color="status-merged" />
+    <If when={props.kind !== "failing"} else={<View class="size-[6px] rounded-(--radius-round) bg-status-dot-danger" />}>
+      <If
+        when={props.kind === "merged" || props.kind === "done"}
+        else={<Icon name={props.kind === "review" ? "message-square" : "refresh-cw"} size={13} color="foreground-muted" />}
+      >
+        <Icon name={props.kind === "merged" ? "git-merge" : "circle-check"} size={14} color="status-merged" />
+      </If>
     </If>
   );
 }
 
-export function TodayRail(props: { items: readonly MineItem[]; updated: JSX.Element; onOpen: (ref: string) => void }) {
+export function TodayRail(props: { items: readonly MineItem[]; login: string | null; updated: JSX.Element; onOpen: (ref: string) => void }) {
   const since = computed(() => localMidnight());
   const tally = computed(() => todayTally(props.items, since()));
-  const events = computed(() => todayEvents(props.items, since()));
+  const events = computed(() => todayEvents(props.items, since(), props.login));
   return (
     <View class="h-full border-l border-border" style={{ width: TODAY_RAIL_WIDTH }} testID="board-today">
       <View class="h-[34px] flex-row items-center gap-2 px-5 pt-2">
@@ -37,15 +42,15 @@ export function TodayRail(props: { items: readonly MineItem[]; updated: JSX.Elem
       <View class="mb-3 mt-1 flex-row flex-wrap gap-1.5 px-5" testID="board-today-tally">
         <StatusBadge label={`${tally().merged} merged`} variant="muted" />
         <StatusBadge label={`${tally().done} done`} variant="success" />
-        <StatusBadge label={`${tally().needs} need you`} variant="idle" />
+        <StatusBadge label={needsYouText(tally().needs)} variant="idle" />
       </View>
       <ScrollArea class="flex-1" contentClass="px-5 pb-6">
         <If
           when={events().length > 0}
           else={
-            <UiText size="xs" color="foreground-muted">
+            <WorkText size={boardLine("secondary")} color="foreground-muted">
               Nothing yet today
-            </UiText>
+            </WorkText>
           }
         >
           <Each of={events()} key={(event) => event.key}>
@@ -57,18 +62,19 @@ export function TodayRail(props: { items: readonly MineItem[]; updated: JSX.Elem
                 testID={`board-today-${event().key}`}
                 onPress={() => props.onOpen(event().ref)}
               >
-                <UiText size="xs" color="foreground-muted" class="w-[38px] pt-[1px]" style={TABULAR}>
+                <WorkText size={boardLine("secondary")} color="foreground-muted" class="w-[42px] pt-[1px]" style={TABULAR}>
                   {clockTime(event().at)}
-                </UiText>
+                </WorkText>
                 <View class="w-4 items-center pt-[3px]">
                   <EventGlyph kind={event().kind} />
                 </View>
-                <UiText size="xs" color="foreground-secondary" class="min-w-0 flex-1">
-                  <UiText size="xs" weight="medium" color="foreground">
+                <WorkText size={boardLine("primary")} color="foreground-secondary" class="min-w-0 flex-1">
+                  {event().lead ? `${event().lead} ` : ""}
+                  <WorkText size={boardLine("primary")} weight="medium" color="foreground">
                     {`#${event().number}`}
-                  </UiText>
-                  {" " + event().text}
-                </UiText>
+                  </WorkText>
+                  {event().text ? " " + event().text : ""}
+                </WorkText>
               </View>
             )}
           </Each>

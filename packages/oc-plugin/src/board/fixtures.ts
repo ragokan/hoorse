@@ -93,7 +93,8 @@ export interface PrNodeOptions extends NodeOptions {
   checks?: { name: string; conclusion?: string | null; status?: string }[];
   /** Whether each review thread is resolved. */
   threads?: boolean[];
-  requested?: ({ login: string } | { slug: string })[];
+  /** A user by login, or a team as GitHub answers it: its slug and its organization's (`combinedSlug`). */
+  requested?: ({ login: string } | { slug: string; combinedSlug: string })[];
   latestReviews?: { login: string; state: string; at?: string; bot?: boolean }[];
   closes?: string[];
   additions?: number;
@@ -408,6 +409,12 @@ export interface BoardGhData {
   token?: string;
   /** What `gh auth token` prints instead, when it isn't `token`: a token GitHub refuses. */
   printedToken?: string;
+  /** Open and closed pull request nodes by `owner/name` (any case), newest first: the pipeline's repositories. A repository not here is NOT_FOUND. */
+  pulls?: Record<string, Raw[]>;
+  /** A pipeline call that names any of these repositories fails (HTTP 502). */
+  pullsDownFor?: string[];
+  /** Avatar URLs by login (any case): `BoardAvatarUrls`. A login not here is NOT_FOUND. Use `BoardGh.avatarUrl`. */
+  avatars?: Record<string, string>;
 }
 
 export interface BoardGh {
@@ -432,6 +439,11 @@ export interface BoardGh {
   ops(): string[];
   /** How many times `gh auth token` ran. */
   tokenReads(): number;
+  /**
+   * A URL on the fake GitHub answering a tiny PNG (no token needed, as GitHub's avatar CDN). `bytes` pads it to that
+   * size; `status` answers that HTTP status with no image instead.
+   */
+  avatarUrl(login: string, options?: { bytes?: number; status?: number }): string;
   /** How many requests the fake GitHub refused (401): a token it doesn't accept. */
   refusals(): number;
   /** Stop the fake GitHub. */
@@ -510,6 +522,70 @@ if (op === "BoardCards") {
   const entries = Object.values(data.projects ?? {}).flatMap((project) => project.items);
   await out({ data: { nodes: ids.map((id) => { const entry = entries.find((candidate) => candidate.id === id); return entry ? { id, content: entry.content } : null; }) } });
 }
+// The Sessions board's summaries: aliases 'r0: repository(owner: "o", name: "n") { issueOrPullRequest(number: N) {…} }'.
+// A ref not in 'items' is null at its alias with a NOT_FOUND error, as GitHub answers a missing one; the others answer.
+if (op === "BoardItems") {
+  const result = { viewer };
+  const errors = [];
+  const re = /(\w+):\s*repository\(\s*owner:\s*("(?:[^"\\]|\\.)*"),\s*name:\s*("(?:[^"\\]|\\.)*")\s*\)\s*\{\s*issueOrPullRequest\(\s*number:\s*(\d+)\s*\)/g;
+  for (const m of query.matchAll(re)) {
+    const name = JSON.parse(m[3]);
+    const node = data.items?.[(JSON.parse(m[2]) + "/" + name + "#" + m[4]).toLowerCase()];
+    result[m[1]] = node ? { issueOrPullRequest: node } : null;
+    if (!node) errors.push({ type: "NOT_FOUND", path: [m[1]], message: "Could not resolve to a Repository with the name '" + name + "'." });
+  }
+  await out(errors.length ? { data: result, errors } : { data: result }, errors.length ? 1 : 0);
+}
+// The pull request pipeline (slice R's fake): 'p0: repository(owner: "o", name: "n") { pullRequests(states: OPEN, first: N) {…} }'
+// reads a repository's open PRs, 'p1: search(type: ISSUE, first: N, query: "repo:o/n is:pr is:open author:@me")' the viewer's,
+// and a search with no repo: but user: qualifiers (BoardPullRepos) the owners' open PRs. Each alias answers on its own; a
+// repository not in 'pulls' is null with NOT_FOUND at its alias, and one in 'pullsDownFor' fails the whole call.
+if (op === "BoardPulls" || op === "BoardPullRepos") {
+  const pulls = data.pulls ?? {};
+  const lower = (value) => String(value ?? "").toLowerCase();
+  const named = [...query.matchAll(/repository\(owner: "([^"]*)", name: "([^"]*)"\)|repo:([^ "\\]+)/g)].map((m) => lower(m[3] ?? m[1] + "/" + m[2]));
+  if ((data.pullsDownFor ?? []).some((repo) => named.includes(lower(repo)))) fail("HTTP 502: Bad Gateway");
+  const open = (node) => (node.state ?? "OPEN") === "OPEN";
+  const result = { viewer };
+  const errors = [];
+  for (const m of query.matchAll(/(\w+): repository\(owner: "([^"]*)", name: "([^"]*)"\) \{ pullRequests\(states: OPEN, first: (\d+)/g)) {
+    const found = Object.entries(pulls).find(([name]) => lower(name) === lower(m[2] + "/" + m[3]));
+    if (!found) {
+      result[m[1]] = null;
+      errors.push({ type: "NOT_FOUND", path: [m[1]], message: "Could not resolve to a Repository with the name '" + m[2] + "/" + m[3] + "'." });
+      continue;
+    }
+    const nodes = found[1].filter(open);
+    result[m[1]] = { pullRequests: { totalCount: nodes.length, nodes: nodes.slice(0, Number(m[4])) } };
+  }
+  for (const m of query.matchAll(/(\w+): search\(type: ISSUE, first: (\d+), query: "((?:[^"\\]|\\.)*)"\)/g)) {
+    const q = m[3];
+    const repo = /repo:([^ ]+)/.exec(q)?.[1];
+    const owners = [...q.matchAll(/user:([\w-]+)/g)].map((u) => lower(u[1]));
+    const nodes = Object.entries(pulls)
+      .filter(([name]) => (!repo || lower(name) === lower(repo)) && (owners.length === 0 || owners.includes(lower(name).split("/")[0])))
+      .flatMap(([, list]) => list)
+      .filter((node) => open(node) && (!q.includes("author:@me") || lower(node.author?.login) === lower(login)));
+    result[m[1]] = { issueCount: nodes.length, nodes: nodes.slice(0, Number(m[2])) };
+  }
+  if (errors.length) await out({ data: result, errors }, 1);
+  await out({ data: result });
+}
+// Avatar URLs: 'u0: user(login: "x") { avatarUrl(size: 64) }'; a login not in 'avatars' is NOT_FOUND at its alias.
+if (op === "BoardAvatarUrls") {
+  const result = {};
+  const errors = [];
+  for (const m of query.matchAll(/(\w+):\s*user\(\s*login:\s*"([^"]+)"\s*\)/g)) {
+    const url = Object.entries(data.avatars ?? {}).find(([name]) => name.toLowerCase() === m[2].toLowerCase())?.[1];
+    if (url) result[m[1]] = { avatarUrl: url };
+    else {
+      result[m[1]] = null;
+      errors.push({ type: "NOT_FOUND", path: [m[1]], message: "Could not resolve to a User with the login of '" + m[2] + "'." });
+    }
+  }
+  if (errors.length) process.stderr.write("gh: " + errors[0].message + "\n");
+  await out(errors.length ? { data: result, errors } : { data: result }, errors.length ? 1 : 0);
+}
 const refOf = () => (vars.owner + "/" + vars.name + "#" + vars.number).toLowerCase();
 if (op === "BoardItem" || op === "BoardNode") {
   const node = data.items?.[refOf()];
@@ -531,6 +607,24 @@ if (op.startsWith("Board")) {
 }
 fail("fake gh: no answer for " + op);
 `;
+
+/** A 1×1 PNG. */
+const TINY_PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  ),
+  (char) => char.charCodeAt(0),
+);
+
+/** The fake avatar CDN: a tiny PNG, padded to `?bytes=`, or `?status=` with no image. */
+function avatarResponse(url: URL): Response {
+  const status = Number(url.searchParams.get("status") ?? 200);
+  if (status !== 200) return new Response("", { status });
+  const bytes = Number(url.searchParams.get("bytes") ?? 0);
+  const body = new Uint8Array(Math.max(TINY_PNG.length, bytes));
+  body.set(TINY_PNG);
+  return new Response(body, { headers: { "content-type": "image/png" } });
+}
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
@@ -562,6 +656,8 @@ export function installBoardGh(
     port: 0,
     hostname: "127.0.0.1",
     async fetch(request) {
+      const url = new URL(request.url);
+      if (url.pathname.startsWith("/avatars/")) return avatarResponse(url);
       const token = (JSON.parse(readFileSync(dataFile, "utf8")) as BoardGhData).token ?? "gho_fake";
       if (request.headers.get("authorization") !== `bearer ${token}`) {
         refused++;
@@ -614,6 +710,12 @@ export function installBoardGh(
       } catch {
         return 0;
       }
+    },
+    avatarUrl: (login, shape = {}) => {
+      const url = new URL(`/avatars/${encodeURIComponent(login)}`, server.url);
+      if (shape.bytes) url.searchParams.set("bytes", String(shape.bytes));
+      if (shape.status) url.searchParams.set("status", String(shape.status));
+      return url.href;
     },
     refusals: () => refused,
     stop: () => void server.stop(true),

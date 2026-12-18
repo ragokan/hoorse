@@ -68,6 +68,7 @@ function buildTracker(
     readSystemIdleMs: overrides.readSystemIdleMs,
     initialFocusedSessionID: overrides.initialFocusedSessionID,
     completionNotifications: overrides.completionNotifications,
+    boardNotifications: overrides.boardNotifications,
   });
   return { tracker, client, clock };
 }
@@ -298,5 +299,18 @@ describe("client activity tracker", () => {
     sender = false;
     tracker.sendHeartbeat();
     expect(client.latest().completionNotifications).toBe(false);
+  });
+
+  test("advertises boardNotifications only when the client gives the flag, as it stands at each heartbeat", () => {
+    const plain = buildTracker();
+    plain.tracker.sendHeartbeat();
+    expect("boardNotifications" in plain.client.latest()).toBe(false);
+    let alerts = true;
+    const { tracker, client } = buildTracker({ completionNotifications: () => true, boardNotifications: () => alerts });
+    tracker.sendHeartbeat();
+    expect(client.latest()).toMatchObject({ completionNotifications: true, boardNotifications: true });
+    alerts = false;
+    tracker.sendHeartbeat();
+    expect(client.latest().boardNotifications).toBe(false);
   });
 });

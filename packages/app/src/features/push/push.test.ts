@@ -1,12 +1,15 @@
 // Headless: the token flow over a fake nsh-extra Push, a fake permission, Storage and a stubbed Expo endpoint,
 // and the notification-open model.
+import { signal } from "nsh";
 import { describe, expect, test } from "nsh/test";
 import { configureHosts } from "../../app/hosts";
 import { resetNavigation, route } from "../../app/navigation/router";
 import { clearPendingDeepLinks, flushPendingDeepLinks, openSessionTarget, pendingDeepLinkCount } from "../../app/root";
+import { boardAlertsFor } from "./board-alerts";
 import { expoPushTokenRequestBody, EXPO_PUSH_TOKEN_URL } from "./expo-token";
 import { createNotificationOpenRouter, createPushOpenSource, parseNotificationOpenTarget, tapFromPress } from "./open";
 import {
+  hostSubscription,
   INSTALLATION_ID_KEY,
   PushTokens,
   revokeSubscription,
@@ -75,6 +78,7 @@ function setup(options: { permission?: PermissionState; request?: PermissionStat
 
 function fakeClient(connected = true) {
   const registered: string[] = [];
+  const alerts: (boolean | undefined)[] = [];
   const revoked: string[] = [];
   const listeners = new Set<(s: { status: string }) => void>();
   const client: PushClient & { connected: boolean } = {
@@ -82,14 +86,17 @@ function fakeClient(connected = true) {
     get isConnected() {
       return this.connected;
     },
-    registerPushToken: (t) => void registered.push(t),
+    registerPushToken: (t, options) => {
+      registered.push(t);
+      alerts.push(options?.boardAlerts);
+    },
     unregisterPushToken: async (t) => void revoked.push(t),
     subscribeConnectionStatus: (l) => {
       listeners.add(l);
       return () => listeners.delete(l);
     },
   };
-  return { client, registered, revoked, emit: (status: string) => listeners.forEach((l) => l({ status })) };
+  return { client, registered, alerts, revoked, emit: (status: string) => listeners.forEach((l) => l({ status })) };
 }
 
 describe("Expo push token", () => {
@@ -183,6 +190,42 @@ describe("subscriptions", () => {
     expect(c.registered).toEqual(["ExponentPushToken[fcm-1]"]);
   });
 
+  test("Board alerts: only the reader host while Notify is on", () => {
+    expect(boardAlertsFor({ notify: true, readerHostId: "a", hostId: "a" })).toBe(true);
+    expect(boardAlertsFor({ notify: true, readerHostId: "a", hostId: "b" })).toBe(false);
+    expect(boardAlertsFor({ notify: false, readerHostId: "a", hostId: "a" })).toBe(false);
+    expect(boardAlertsFor({ notify: true, readerHostId: null, hostId: "a" })).toBe(false);
+  });
+
+  test("registers boardAlerts for the reader host only, and again when the reader or Notify changes", async () => {
+    const s = setup();
+    const notify = signal(true);
+    const reader = signal<string | null>("a");
+    const hosts = { a: fakeClient(), b: fakeClient() };
+    for (const id of ["a", "b"] as const)
+      hostSubscription(s.deps, s.tokens, {
+        client: hosts[id].client,
+        serverId: `srv_${id}`,
+        boardAlerts: () => boardAlertsFor({ notify: notify(), readerHostId: reader(), hostId: id }),
+      });
+    await flush();
+    expect([hosts.a.alerts, hosts.b.alerts]).toEqual([[true], [false]]);
+    // The reader moves to b: both hosts hear it, with no new Expo request.
+    reader.set("b");
+    await flush();
+    expect([hosts.a.alerts, hosts.b.alerts]).toEqual([[true, false], [false, true]]);
+    // Notify off: only the reader, whose flag changed, registers again.
+    notify.set(false);
+    await flush();
+    expect([hosts.a.alerts, hosts.b.alerts]).toEqual([[true, false], [false, true, false]]);
+    // A change that leaves a host's flag as it was registers nothing.
+    reader.set("a");
+    await flush();
+    expect([hosts.a.alerts, hosts.b.alerts]).toEqual([[true, false], [false, true, false]]);
+    expect(s.posts).toHaveLength(1);
+    expect(hosts.a.registered.every((token) => token === "ExponentPushToken[fcm-1]")).toBe(true);
+  });
+
   test("revokes the cached token over a live connection and forgets it", async () => {
     const s = setup({ storage: { [storageKey("srv")]: "ExponentPushToken[x]" } });
     const c = fakeClient();
@@ -205,6 +248,15 @@ describe("notification open", () => {
     [{ serverId: " h " }, { kind: "host", serverId: "h" }],
     [{ serverId: "h", sessionID: "a" }, { kind: "session", serverId: "h", sessionID: "a" }],
     [{ serverId: "h", folderId: "stale", sessionID: "a" }, { kind: "session", serverId: "h", sessionID: "a" }],
+    // A Board alert names its item's canonical ref.
+    [{ serverId: "h", board: "northwind/aurora#702" }, { kind: "board", serverId: "h", item: "northwind/aurora#702" }],
+    [{ serverId: "h", board: " northwind/aurora#702 " }, { kind: "board", serverId: "h", item: "northwind/aurora#702" }],
+    // A ref that isn't canonical is ignored: the host opens, as an app without Board alerts opens it.
+    [{ serverId: "h", board: "northwind/aurora" }, { kind: "host", serverId: "h" }],
+    [{ serverId: "h", board: "northwind/aurora#702?x" }, { kind: "host", serverId: "h" }],
+    [{ serverId: "h", board: 702 }, { kind: "host", serverId: "h" }],
+    [{ board: "northwind/aurora#702" }, null],
+    [{ serverId: "h", sessionID: "a", board: "northwind/aurora#702" }, { kind: "session", serverId: "h", sessionID: "a" }],
   ];
   for (const [data, expected] of cases) {
     test(`parses ${JSON.stringify(data)}`, () => expect(parseNotificationOpenTarget(data)).toEqual(expected));
@@ -232,6 +284,7 @@ describe("notification open", () => {
       onTarget: (t) => targets.push(t),
       openSession: (t) => opened.push(t),
       openHost: (serverId) => opened.push({ host: serverId }),
+      openBoard: (t) => opened.push({ board: t }),
     }).start();
     const session = { id: "m1", body: JSON.stringify({ serverId: "h", sessionID: "s" }) };
     push.press(session);
@@ -242,6 +295,23 @@ describe("notification open", () => {
       { kind: "host", serverId: "h" },
     ]);
     expect(opened).toEqual([{ serverId: "h", sessionID: "s" }, { host: "h" }]);
+    stop();
+  });
+
+  test("a pressed Board alert opens its item, once", () => {
+    const push = fakePush();
+    const opened: unknown[] = [];
+    const stop = createNotificationOpenRouter({
+      source: createPushOpenSource(push.push),
+      openSession: (t) => opened.push(t),
+      openHost: (serverId) => opened.push({ host: serverId }),
+      openBoard: (t) => opened.push({ board: t }),
+    }).start();
+    const alert = { id: "b1", body: JSON.stringify({ serverId: "h", board: "northwind/aurora#702" }) };
+    push.press(alert);
+    push.press(alert);
+    push.press({ id: "b2", body: JSON.stringify({ serverId: "h", board: "northwind/aurora" }) });
+    expect(opened).toEqual([{ board: { serverId: "h", item: "northwind/aurora#702" } }, { host: "h" }]);
     stop();
   });
 
@@ -265,6 +335,7 @@ describe("notification open", () => {
       source: createPushOpenSource(push.push),
       openSession: openSessionTarget,
       openHost: () => {},
+      openBoard: () => {},
     }).start();
     push.press({ id: "m1", body: JSON.stringify({ serverId: "srv_a", sessionID: "ses_1" }) });
     expect(route()).toEqual({ kind: "startup" });

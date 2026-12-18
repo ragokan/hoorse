@@ -22,7 +22,7 @@ test("runtime names resolve to their icons", () => {
 });
 
 test("every lucide name has its asset, in the generator's sorted order", () => {
-  expect(LUCIDE_ICON_NAMES.length).toBe(113);
+  expect(LUCIDE_ICON_NAMES.length).toBe(114);
   expect([...LUCIDE_ICON_NAMES]).toEqual([...LUCIDE_ICON_NAMES].sort());
   for (const name of LUCIDE_ICON_NAMES) expect(`${name}: ${ICON_ASSETS[name] !== undefined}`).toBe(`${name}: true`);
 });

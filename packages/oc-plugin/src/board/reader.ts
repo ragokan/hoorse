@@ -24,8 +24,13 @@ const REMEMBERED_FAILURES = 64;
 /** Plugin storage, where a reading outlives the process. */
 export type KeptStorage = Pick<WorkStorage, "get" | "set" | "remove">;
 
-/** The readings kept across a restart, by key prefix: one project and one My work. */
-export const KEPT_SLOTS = ["board:project:", "board:mine:"] as const;
+/** The readings kept across a restart, by key prefix: one project, My work, the pull requests and the Sessions board's items. */
+export const KEPT_SLOTS = [
+  "board:project:",
+  "board:mine:",
+  "board:pulls:",
+  "board:items:",
+] as const;
 
 export interface ReaderOptions {
   now?: () => number;
@@ -259,6 +264,17 @@ export function createReader(
     };
   }
 
+  /** The reading under `key` without reading GitHub: the cached one (fresh or not), else the kept one. */
+  async function peek<T>(
+    key: string,
+    valid: (value: unknown) => value is T,
+  ): Promise<T | undefined> {
+    const held = cache.peek<T>([key]).get(key);
+    if (held) return held.value;
+    const last = await keptValue(key, valid);
+    return last === undefined ? undefined : (last as T);
+  }
+
   /** Drop the readings whose key starts with `prefix`, kept ones too. */
   function forget(prefix: string) {
     cache.forget(prefix);
@@ -276,6 +292,7 @@ export function createReader(
 
   return {
     read,
+    peek,
     forget,
     askedAt,
     kept: keptSlots,

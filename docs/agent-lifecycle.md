@@ -73,10 +73,17 @@ See [native shell timeout behavior](opencode.md#config-and-plugin).
 
 ## New sessions
 
-New session starts the session in the chosen folder on its host. Hoorse does not create, pick or
-archive worktrees. A session that already lives in a worktree opens as any other, and the sidebar
-groups it under its source project through `worktree.list`
-(`packages/client/src/opencode/project-worktrees.ts`).
+New session starts the session in the chosen folder on its host. For a git project, **New worktree**
+first calls OpenCode's `worktree.create` for the project, with the optional name as the folder's name,
+and starts the session in the folder it returns. OpenCode decides where the folder goes and runs the
+project's start command before it answers; if the command fails, OpenCode removes the worktree and
+the form shows its error. The new folder's catalog is unread, so Create checks the model there
+(`createSession` without a verification time), which also waits for that Location to activate.
+A session row whose folder lies in a project's worktree offers **Remove worktree…**, which confirms
+and calls `worktree.remove`; git's refusal of a changed checkout asks again before `force`. The
+folder goes and its sessions stay. Hoorse picks no worktree folder and archives nothing with it. A
+session in a worktree opens as any other, and the project lists fold it under its source project
+through `worktree.list` (`packages/client/src/opencode/project-worktrees.ts`).
 
 Create sends the model the form resolved without reading the host's catalog again when the read
 that listed it as enabled is under a minute old at the request (`MODEL_VERIFICATION_MS`); an older

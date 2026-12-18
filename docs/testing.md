@@ -106,6 +106,10 @@ Build shared packages first for Node consumers of the workspace packages; see
 [development.md](development.md#workspace-package-builds). Bun package preloads generate protocol
 validators, not shared declarations. Root `bun run typecheck` regenerates validators too.
 
+A test that reads TypeScript syntax uses `packages/oc-plugin/test-utils/typescript-ast.ts`: `import ts from
+"typescript"` has no compiler API in TypeScript 7, and its sync API needs Node's child process handles, which Bun
+lacks, so the helper wraps the async one (one native process per `parsing` call).
+
 ### Typechecking tests
 
 The package tsconfigs exclude test files, so `tsconfig.tests.json` checks every `*.test.ts(x)`,

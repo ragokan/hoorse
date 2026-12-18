@@ -36,7 +36,8 @@ test("the issue page: header, text, the pull request, its checks failing first, 
   // The closing pull request's card, and its checks: the failing one first, the passes folded.
   expect(app.texts()).toContain("Pull request #702");
   expect(app.texts()).toContain("fx/702 → main");
-  expect(app.texts()).toContain("+1840 −1792 · 42 files");
+  // The size in green and red with separators, then the files.
+  for (const words of ["+1,840", "−1,792", "· 42 files"]) expect(app.texts()).toContain(words);
   expect(app.texts()).toContain("Review required · requested from mira · review-bot commented");
   expect(app.texts()).toContain("11 of 12 passed");
   expect(app.layout("id:board-check-Deploy – aurora-web")!.y).toBeLessThan(app.layout("id:board-check-build")!.y);
@@ -138,4 +139,38 @@ test("on the phone the item is a sheet: it closes before Open session jumps", as
   await app.press("id:board-open-session");
   await app.waitUntil(() => text(app, "closed 1"));
   await app.waitUntil(() => app.texts().includes(`/h/local/s/${SESSION}`));
+});
+
+test("the item page's check and comment rows are at the Work card's size; the description stays at the content size", async () => {
+  using app = await start();
+  await app.waitFor("id:board-item-content", { timeout: 20_000 });
+  expect(app.spanStyle("text:Deploy – aurora-web").fontSize).toBe(13.5);
+  expect(app.spanStyle("text:mira >> nth=0").fontSize).toBe(13.5);
+  using larger = await open("./ItemEntry.tsx", {
+    platform: "macos",
+    width: 1440,
+    height: 860,
+    clock: {},
+    storage: {
+      [KEY]: JSON.stringify({ ref: `${AURORA}#691`, presentation: "page" }),
+      "@hoorse:app-settings": JSON.stringify({ workFontSize: 19 }),
+    },
+  });
+  await larger.waitFor("id:board-item-content", { timeout: 20_000 });
+  expect(larger.spanStyle("text:Deploy – aurora-web").fontSize! > 13.5).toBe(true);
+});
+
+test("an issue page shows From the PR: the closing PR description's first plain paragraph", async () => {
+  using app = await start();
+  await app.waitFor("id:board-pull-from", { timeout: 20_000 });
+  expect(app.texts()).toContain("From the PR");
+  expect(app.texts().some((text) => text.includes("the build, the deploy and the preview links move with it"))).toBe(true);
+  // The session's need box is tinted as My work draws it.
+  expect(app.shows("id:board-session-need")).toBe(true);
+});
+
+test("a pull request's page has no From the PR", async () => {
+  using app = await start({ ref: `${AURORA}#702` });
+  await app.waitFor("id:board-item-content", { timeout: 20_000 });
+  expect(app.shows("id:board-pull-from")).toBe(false);
 });

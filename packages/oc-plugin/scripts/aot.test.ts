@@ -27,7 +27,7 @@ test("prepare emits runnable validators when the plugin is installed under node_
     }
     linkInstalled(
       modules,
-      ["arktype", "@ark/aot", "@types/bun", "@types/node", "cc-proxy", "typescript"],
+      ["arktype", "@ark/aot", "@types/bun", "@types/node", "cc-proxy", "typescript-6"],
       root,
     );
 

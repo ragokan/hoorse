@@ -2,7 +2,7 @@
 //   nsh test src/features/board/project/model.test.ts
 import { expect, test } from "nsh/test";
 import type { BoardColumn, BoardItem, BoardDraft, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
-import { expandValue, filterTotal, groupProject, isMine, isQuiet, linkedCloser, mergedClosers, QUIET_AFTER_MS } from "./model";
+import { columnMenu, expandValue, filterTotal, groupProject, isMine, isQuiet, linkedCloser, mergedClosers, QUIET_AFTER_MS } from "./model";
 
 const NOW = Date.parse("2026-12-17T19:06:00Z");
 
@@ -139,4 +139,15 @@ test("a Done card names only the closing PRs that merged; an open issue's line p
   expect(linkedCloser(item(674, { closedBy: [closed, open, merged] }))?.ref).toBe(open.ref);
   expect(linkedCloser(item(675, { closedBy: [closed, merged] }))?.ref).toBe(merged.ref);
   expect(linkedCloser(item(676))).toBeUndefined();
+});
+
+test("a column's … menu: Show all N only while some are hidden, and Open on GitHub", () => {
+  const grouped = groupProject(response(COLUMNS, [entry("a", "review", item(691))]), false, null);
+  const review = grouped[2]!;
+  expect(columnMenu(review)).toEqual([
+    { id: "show-all", label: "Show all 3" },
+    { id: "github", label: "Open on GitHub" },
+  ]);
+  expect(columnMenu(grouped[1]!)).toEqual([{ id: "github", label: "Open on GitHub" }]);
+  expect(columnMenu({ ...review, expanded: true, hidden: 0 })).toEqual([{ id: "github", label: "Open on GitHub" }]);
 });

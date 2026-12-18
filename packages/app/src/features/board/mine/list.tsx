@@ -4,6 +4,9 @@ import { computed, List, View } from "nsh";
 import type { MineGroup } from "@hoorse/protocol/board";
 import { describeCompactTimeAgo, nowMinute } from "../../../core";
 import { cx, Icon, UiText } from "../../../ui";
+import { filterMine } from "../filters/apply";
+import { BoardNothingMatches } from "../filters/empty";
+import { boardFilter } from "../filters/state";
 import { MINE_GROUP_TITLES, mineRows, type MineItem, type MineRow } from "../mine";
 import { MineRowView } from "./row";
 
@@ -47,9 +50,10 @@ function GroupHeader(props: { row: Extract<MineRow, { type: "header" }> }) {
   );
 }
 
-export function MineList(props: { hostId: string; items: readonly MineItem[]; compact: boolean; onOpen: (ref: string) => void }) {
-  const rows = computed(() => mineRows(props.items));
+export function MineList(props: { hostId: string; items: readonly MineItem[]; login: string | null; compact: boolean; onOpen: (ref: string) => void }) {
+  const rows = computed(() => mineRows(filterMine(props.items, boardFilter("mine"))));
   return (
+    <If when={rows().length > 0} else={<BoardNothingMatches view="mine" />}>
     <List
       each={rows()}
       keyExtractor={(row) => row.key}
@@ -64,10 +68,11 @@ export function MineList(props: { hostId: string; items: readonly MineItem[]; co
           else={<GroupHeader row={row() as Extract<MineRow, { type: "header" }>} />}
         >
           {(item) => (
-            <MineRowView hostId={props.hostId} item={item().item} nested={item().nested} compact={props.compact} onOpen={props.onOpen} />
+            <MineRowView hostId={props.hostId} item={item().item} login={props.login} nested={item().nested} compact={props.compact} onOpen={props.onOpen} />
           )}
         </If>
       )}
     </List>
+    </If>
   );
 }

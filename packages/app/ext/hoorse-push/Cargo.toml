@@ -9,7 +9,7 @@ keywords = ["nshm"]
 [dependencies]
 nsh-core = "0.10.0"
 nsh-extra = { version = "0.10.0", features = ["push"] }
-log = "0.4"
+log = "0.4.35"
 
 [target.'cfg(target_os = "android")'.dependencies]
 nsh-platform-android = { version = "0.10.0", default-features = false }

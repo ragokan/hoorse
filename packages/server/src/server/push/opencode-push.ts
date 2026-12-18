@@ -16,7 +16,10 @@ import {
 } from "./observed-completions.js";
 import { endedTurn, pendingRequests, requestIdentity, sessionInventory } from "./catch-up.js";
 import { isParentQuestion } from "@hoorse/protocol/question-audience";
-import type { CompletionNotificationMessage } from "@hoorse/protocol/messages";
+import type {
+  BoardNotificationMessage,
+  CompletionNotificationMessage,
+} from "@hoorse/protocol/messages";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { activePoolResumeRows } from "@hoorse/protocol/pool-resume";
 import type { Logger } from "../logger.js";
@@ -35,7 +38,7 @@ import { bridgeClient } from "../../opencode/sdk-fetch.js";
 import type { PushPayload } from "./push-service.js";
 import { CompletionDelivery, completionEvent } from "@hoorse/protocol/completion-delivery";
 
-const PRESENCE_MS = 3 * 60 * 1000;
+export const PRESENCE_MS = 3 * 60 * 1000;
 const RECENT_EVENTS_KEPT = 2_048;
 const NOTIFIED_FINISHES_KEPT = 2_048;
 // One send may be in flight; only the latest state of these sessions waits behind it.
@@ -53,14 +56,22 @@ const MAX_ANCESTRY = 16;
 
 export type PushHeartbeat = Pick<
   typeof ClientHeartbeatMessageSchema.infer,
-  "deviceType" | "lastActivityAt" | "appVisible" | "focusedSessionID" | "completionNotifications"
+  | "deviceType"
+  | "lastActivityAt"
+  | "appVisible"
+  | "focusedSessionID"
+  | "completionNotifications"
+  | "boardNotifications"
 >;
 
-interface Presence {
+/** What a desktop's OS sender shows: a finished session, or a Board alert. */
+export type DesktopMessage = CompletionNotificationMessage | BoardNotificationMessage;
+
+export interface Presence {
   heartbeat: PushHeartbeat;
   receivedAt: number;
   lastActivityAt: number;
-  send?: (message: CompletionNotificationMessage) => Promise<boolean>;
+  send?: (message: DesktopMessage) => Promise<boolean>;
   /** The connection's person, when the daemon serves several (push/index.ts audience). */
   principal?: string;
 }
@@ -473,6 +484,11 @@ export class OpenCodePush {
 
   detach(source: object): void {
     this.clients.delete(source);
+  }
+
+  /** The connected clients as last heard from, for the Board's alerts to choose among. */
+  clientPresences(): [object, Presence][] {
+    return [...this.clients];
   }
 
   async close(): Promise<void> {

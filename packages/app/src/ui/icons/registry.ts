@@ -104,6 +104,7 @@ import i_square_pen from "../../../assets/icons/lucide/square-pen.svg";
 import i_square_terminal from "../../../assets/icons/lucide/square-terminal.svg";
 import i_star from "../../../assets/icons/lucide/star.svg";
 import i_summary from "../../../assets/icons/lucide/summary.svg";
+import i_table from "../../../assets/icons/lucide/table.svg";
 import i_terminal from "../../../assets/icons/lucide/terminal.svg";
 import i_trash from "../../../assets/icons/lucide/trash.svg";
 import i_triangle_alert from "../../../assets/icons/lucide/triangle-alert.svg";
@@ -145,7 +146,7 @@ import i_sidebar from "../../../assets/icons/custom/sidebar.svg";
 import i_tasks from "../../../assets/icons/custom/tasks.svg";
 import i_work from "../../../assets/icons/custom/work.svg";
 
-/** The 113 Lucide icons the app uses, canonical names. */
+/** The 114 Lucide icons the app uses, canonical names. */
 export const LUCIDE_ICON_NAMES = [
   "apple",
   "archive",
@@ -250,6 +251,7 @@ export const LUCIDE_ICON_NAMES = [
   "square-terminal",
   "star",
   "summary",
+  "table",
   "terminal",
   "trash",
   "triangle-alert",
@@ -376,6 +378,7 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "square-terminal": i_square_terminal,
   "star": i_star,
   "summary": i_summary,
+  "table": i_table,
   "terminal": i_terminal,
   "trash": i_trash,
   "triangle-alert": i_triangle_alert,

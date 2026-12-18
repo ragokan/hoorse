@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import {
+  buildBoardAlertNotification,
   buildSessionNotification,
   buildSessionPushNotification,
+  isBoardAlertReason,
   readSessionAttention,
 } from "./session-notification";
 
@@ -166,4 +168,85 @@ test("a usage flag cannot relabel success, permissions, or questions", () => {
     body: "Question asked.",
     data: { serverId: "srv_pool", sessionID: "ses_task" },
   });
+});
+
+const boardAlert = {
+  serverId: "srv_board",
+  reason: "checks-failing" as const,
+  ref: "northwind/harbor#702",
+  number: 702,
+  title: "Fix the aurora loader",
+  repo: "northwind/harbor",
+};
+
+test("a Board alert names the reason, the pull request and its repository, and opens the item", () => {
+  expect(buildBoardAlertNotification(boardAlert)).toEqual({
+    title: "Checks failed on your pull request",
+    body: "#702 Fix the aurora loader · harbor",
+    data: { serverId: "srv_board", board: "northwind/harbor#702" },
+  });
+  expect(buildBoardAlertNotification({ ...boardAlert, reason: "changes-requested" })?.title).toBe(
+    "Changes requested on your pull request",
+  );
+  expect(buildBoardAlertNotification({ ...boardAlert, reason: "review-requested" })?.title).toBe(
+    "Review requested from you",
+  );
+});
+
+test("only the three alert reasons notify", () => {
+  expect(
+    ["checks-failing", "changes-requested", "review-requested"].every(isBoardAlertReason),
+  ).toBe(true);
+  for (const reason of ["assigned", "ready", "unresolved", "merged", "toString", "__proto__"])
+    expect(isBoardAlertReason(reason)).toBe(false);
+});
+
+test("a Board alert redacts the pull request title before it cuts it to 80 graphemes", () => {
+  const secret = "ghp_" + "a".repeat(36);
+  const redacted = buildBoardAlertNotification({
+    ...boardAlert,
+    title: `Rotate the token password=hunter2 ${secret} now`,
+  });
+  expect(redacted?.body).not.toContain("hunter2");
+  expect(redacted?.body).not.toContain(secret);
+  // A secret cut in half by the limit would no longer match the pattern, so the cut comes second.
+  const long = buildBoardAlertNotification({
+    ...boardAlert,
+    title: "x".repeat(70) + " password=hunter2-and-more",
+  });
+  expect(long?.body).not.toContain("hunter2");
+  expect(long?.body).not.toContain("password=hunt");
+
+  const exact = "y".repeat(80);
+  expect(buildBoardAlertNotification({ ...boardAlert, title: exact })?.body).toBe(
+    `#702 ${exact} · harbor`,
+  );
+  const over = buildBoardAlertNotification({ ...boardAlert, title: "y".repeat(81) })!;
+  expect(over.body).toBe(`#702 ${"y".repeat(79)}… · harbor`);
+});
+
+test("a Board alert stays inside the push byte budget with an 80-grapheme title of wide graphemes", () => {
+  const family = "👨‍👩‍👧‍👦";
+  const notification = buildBoardAlertNotification({
+    ...boardAlert,
+    title: family.repeat(80),
+    repo: `northwind/${"r".repeat(100)}`,
+  })!;
+  const size = new TextEncoder().encode(JSON.stringify(notification)).byteLength;
+  expect(size).toBeLessThan(2_048);
+  expect(notification.body.startsWith("#702 ")).toBe(true);
+  expect(notification.body.endsWith(` · ${"r".repeat(100)}`)).toBe(true);
+  const title = notification.body.slice("#702 ".length, -(" · ".length + 100));
+  const graphemes = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(title)];
+  expect(graphemes.length).toBeLessThanOrEqual(80);
+  expect(notification.data).toEqual({ serverId: "srv_board", board: "northwind/harbor#702" });
+});
+
+test("a Board alert with no title still names the number and repository, and a ref the wire cannot carry is dropped", () => {
+  expect(buildBoardAlertNotification({ ...boardAlert, title: "\u0000\u0007" })?.body).toBe(
+    "#702 · harbor",
+  );
+  expect(
+    buildBoardAlertNotification({ ...boardAlert, ref: `northwind/${"r".repeat(300)}#1` }),
+  ).toBe(null);
 });

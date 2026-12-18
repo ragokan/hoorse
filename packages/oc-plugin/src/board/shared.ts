@@ -1,6 +1,7 @@
 // The Board's shared shapes: every board.* RPC's input and answer, and the sources the plugin stores. Pure and
 // dependency-free like work/shared.ts, so the plugin, Hoorse's protocol package and the app import one copy
-// (`hoorse-oc-plugin/board`, re-exported as `@hoorse/protocol/board`). Plan: ~/.local/state/hoorse/board/PLAN.md §1.3
+// (`hoorse-oc-plugin/board`, re-exported as `@hoorse/protocol/board`). Plans: ~/.local/state/hoorse/board/PLAN.md §1.3,
+// PLAN-v2.md §1.3 (the v2 additions, all optional or new).
 import type {
   ChecksSummary,
   GhStatus,
@@ -26,6 +27,15 @@ export const BOARD = {
   bodyMaxBytes: 64 * 1024,
   checksFirst: 100,
   maxFolders: 64,
+  refsMax: 100,
+  refsPerCall: 25,
+  maxRepos: 8,
+  pullsFirst: 50,
+  reposPerCall: 3,
+  avatarSize: 64,
+  avatarsMax: 50,
+  avatarMaxBytes: 64 * 1024,
+  pullBodyMaxBytes: 4 * 1024,
   /** The background refresh (opt-in per host, §1.18): a pass this long after the last one ends, the first this long after start. */
   refreshMs: 300_000,
   refreshFirstMs: 30_000,
@@ -57,12 +67,13 @@ export interface BoardItem {
   merge?: MergeState;
   added?: number;
   removed?: number;
-  /** Pending review requests: user logins and team slugs, at most 5. */ requested?: string[];
+  /** Pending review requests: user logins and teams as "org/team", at most 5. */ requested?: string[];
   /** The viewer's latest review on this PR. */ viewerReview?: "approved" | "changes" | "commented";
   /** Unresolved review threads on a PR. */ unresolved?: number;
   /** PR: the issues it closes (refs, ≤3). */ closes?: string[];
   /** Issue: the PRs that close it (≤3), with their summaries. */ closedBy?: BoardPrRef[];
   project?: ProjectStatus;
+  /** Each reviewer's latest review (≤10), newest last: the Today rail's "reviewed #702". */ reviews?: BoardReview[];
 }
 export interface BoardPrRef {
   ref: string;
@@ -139,6 +150,7 @@ export interface BoardProjectInfo {
 export interface BoardProjectRequest {
   /** "owner/projects/N". */ project: string;
   /** A column (option id, or "" for No Status) returned whole, up to projectMaxItems. */ expand?: string;
+  /** Only the items that pass (v2 plugins; the app sends it only after an answer carried `facets`). */ filter?: BoardFilter;
 }
 export interface BoardProjectResponse {
   gh: GhStatus;
@@ -152,6 +164,8 @@ export interface BoardProjectResponse {
   total: number;
   truncated: boolean;
   error?: string;
+  /** Labels and assignees over the whole reading, unfiltered (v2 plugins; the app sends `filter` only after seeing it). */ facets?: BoardFacets;
+  /** With a filter: the items that pass. Columns' count and mine, and `items`, then count only those. `total` stays unfiltered. */ matched?: number;
 }
 
 export interface BoardComment {
@@ -190,6 +204,7 @@ export interface BoardPull {
   files?: number;
   checkRuns: BoardCheck[];
   reviews: BoardReview[];
+  /** The PR's description clipped at pullBodyMaxBytes, only on an issue's closing PR: the issue page's "From the PR". */ body?: string;
 }
 export interface BoardItemDetail extends BoardItem {
   /** GraphQL node id (writes). */ id: string;
@@ -253,13 +268,21 @@ export interface BoardSources {
     | string
     | null;
   mine: { assigned: boolean; authored: boolean; reviews: boolean };
+  /**
+   * The Pull requests view's repositories, at most maxRepos. Null: not chosen, derived. Absent in an older plugin's
+   * answer. Stored under the same v: 1 key; an older plugin reads past it and drops it on its next write.
+   */
+  repos?: BoardRepoSource[] | null;
 }
-export type BoardSourcesInput = Pick<BoardSources, "project" | "mine">;
+export type BoardSourcesInput = Pick<BoardSources, "project" | "mine"> & {
+  /** Omitted: keep the stored value. */ repos?: BoardRepoSource[] | null;
+};
 export const DEFAULT_BOARD_SOURCES: BoardSources = {
   v: 1,
   rev: 0,
   project: null,
   mine: { assigned: true, authored: true, reviews: true },
+  repos: null,
 };
 /** `board.sources.get`'s and `board.sources.set`'s answer. */
 export interface BoardSourcesResponse extends BoardSources {
@@ -304,4 +327,155 @@ export interface BoardLink {
 }
 export interface BoardWriteResult {
   ok: true;
+}
+
+// ---- v2 (PLAN-v2.md §1.3) ----
+
+/** Search and the Label/Assignee filters: an item passes when it matches every part given. */
+export interface BoardFilter {
+  /** Words, case-insensitive; each must appear in the title, repository, `#number`, a label, the author or an assignee. A word "#123" matches the number only. */
+  text?: string;
+  /** Any of these label names (case-insensitive). */
+  labels?: string[];
+  /** Any of these logins (case-insensitive); "@none" matches an item with no assignee. */
+  assignees?: string[];
+}
+export interface BoardFacet {
+  value: string;
+  count: number;
+}
+export interface BoardFacets {
+  labels: BoardFacet[];
+  assignees: BoardFacet[];
+}
+
+/** The assignee facet and filter value for an item with no assignee. */
+export const NO_ASSIGNEE = "@none";
+
+const lower = (values: readonly string[] | undefined): string[] =>
+  (values ?? []).map((value) => value.toLowerCase());
+
+/** The one matching rule, used by the plugin (Project) and the app (everything else). An empty part matches all. */
+export function boardItemMatches(item: BoardItem | BoardDraft, filter: BoardFilter): boolean {
+  const assignees = lower(item.assignees);
+  const draft = item.kind === "draft";
+  const labels = draft ? [] : lower(item.labels);
+  const wanted = (values: readonly string[] | undefined) => lower(values).filter(Boolean);
+  const wantLabels = wanted(filter.labels);
+  if (wantLabels.length && !wantLabels.some((label) => labels.includes(label))) return false;
+  const wantAssignees = wanted(filter.assignees);
+  if (
+    wantAssignees.length &&
+    !wantAssignees.some((login) =>
+      login === NO_ASSIGNEE ? assignees.length === 0 : assignees.includes(login),
+    )
+  )
+    return false;
+  const words = (filter.text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const fields = draft
+    ? [item.title.toLowerCase(), ...assignees]
+    : [
+        item.title.toLowerCase(),
+        item.repo.toLowerCase(),
+        `#${item.number}`,
+        ...labels,
+        ...(item.author ? [item.author.toLowerCase()] : []),
+        ...assignees,
+      ];
+  return words.every((word) => {
+    const number = /^#(\d+)$/.exec(word);
+    if (number) return !draft && item.number === Number(number[1]);
+    return fields.some((field) => field.includes(word));
+  });
+}
+
+/** Labels and assignees with counts, count descending then name; assignees end with "@none" when any item has none. */
+export function boardFacets(items: readonly (BoardItem | BoardDraft)[]): BoardFacets {
+  const tally = (into: Map<string, BoardFacet>, value: string) => {
+    const key = value.toLowerCase();
+    const facet = into.get(key);
+    if (facet) facet.count += 1;
+    else into.set(key, { value, count: 1 });
+  };
+  const labels = new Map<string, BoardFacet>();
+  const assignees = new Map<string, BoardFacet>();
+  let unassigned = 0;
+  for (const item of items) {
+    // Each value once per item, whatever its spelling.
+    if (item.kind !== "draft")
+      for (const label of new Map(item.labels.map((l) => [l.toLowerCase(), l])).values())
+        tally(labels, label);
+    if (!item.assignees.length) unassigned += 1;
+    for (const login of new Map(item.assignees.map((a) => [a.toLowerCase(), a])).values())
+      tally(assignees, login);
+  }
+  const name = (facet: BoardFacet) => facet.value.toLowerCase();
+  const order = (facets: Map<string, BoardFacet>) =>
+    [...facets.values()].sort((a, b) => b.count - a.count || name(a).localeCompare(name(b), "en"));
+  return {
+    labels: order(labels),
+    assignees: [
+      ...order(assignees),
+      ...(unassigned ? [{ value: NO_ASSIGNEE, count: unassigned }] : []),
+    ],
+  };
+}
+
+export interface BoardItemsRequest {
+  /** Canonical refs, at most refsMax. */ refs: string[];
+}
+export interface BoardItemsResponse {
+  gh: GhStatus;
+  login: string | null;
+  fetched: number;
+  stale: boolean;
+  /** Lower-cased ref → the item, or null when GitHub has none (deleted, transferred away, no access). A ref the read couldn't reach is absent. */
+  items: Record<string, BoardItem | null>;
+  error?: string;
+}
+
+/** How far a pull request is from merging; first rule wins: draft → changes → failing → approved → review. */
+export type PullStage = "draft" | "changes" | "failing" | "approved" | "review";
+export interface BoardRepoSource {
+  /** "owner/name". */ repo: string;
+  /** all: every open PR; mine: your open PRs. */ prs: "all" | "mine";
+}
+export interface BoardPipelinePull {
+  item: BoardItem;
+  stage: PullStage;
+  /** A pending review request names the viewer's login (team requests are not resolved). */ requestedFromYou: boolean;
+  /** The newest review per reviewer (≤5): "Approved by mira", "3d without a review". */ reviews: BoardReview[];
+}
+export interface BoardPullRepo {
+  repo: string;
+  prs: "all" | "mine";
+  /** Open PRs in scope on GitHub (totalCount for all, issueCount for mine). */ open: number;
+  /** The viewer's among the pulls read. */ mine: number;
+  truncated: boolean;
+  pulls: BoardPipelinePull[];
+  /** This repository's read failed (not found, no access, a 502); the others still answer. */ error?: string;
+}
+export type BoardPullsRequest = Record<string, never>;
+export interface BoardPullsResponse {
+  gh: GhStatus;
+  login: string | null;
+  fetched: number;
+  stale: boolean;
+  /** True when sources.repos is null and these repositories were derived (PLAN-v2 §1.6). */ derived: boolean;
+  repos: BoardPullRepo[];
+  error?: string;
+}
+
+export interface BoardAvatarsRequest {
+  /** GitHub user logins, at most avatarsMax. Bots and teams are drawn without an image and never asked. */ logins: string[];
+}
+export interface BoardAvatar {
+  /** image/png, image/jpeg, image/gif or image/webp. */ mime: string;
+  /** Base64 of the avatarSize px image, at most avatarMaxBytes before encoding. */ data: string;
+}
+export interface BoardAvatarsResponse {
+  gh: GhStatus;
+  /** Lower-cased login → its image, or null (no such user, no image, too large). A login the read couldn't reach is absent: ask again later. */
+  avatars: Record<string, BoardAvatar | null>;
 }

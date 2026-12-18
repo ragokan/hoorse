@@ -49,7 +49,7 @@ test("prepare emits both packages' precompiled validators from a dependent insta
     });
     linkInstalled(
       modules,
-      ["@ark/aot", "@types/bun", "@types/node", "arktype", "typescript"],
+      ["@ark/aot", "@types/bun", "@types/node", "arktype", "typescript-6"],
       root,
     );
 

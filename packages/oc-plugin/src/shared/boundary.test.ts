@@ -1,16 +1,21 @@
 import { expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import ts from "typescript";
+import {
+  isStringLiteralLikeNode,
+  moduleSpecifiers,
+  parsing,
+  type Node,
+} from "../../test-utils/typescript-ast";
 
 const shared = import.meta.dir;
 
 /** Inspect static imports, re-exports, import types, require calls and dynamic imports. */
-function violations(text: string, file: string): string[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+async function violations(text: string, file: string): Promise<string[]> {
+  const source = await parsing((parse) => parse(file, text));
   const errors: string[] = [];
-  function check(specifier: ts.Node | undefined) {
-    if (!specifier || !ts.isStringLiteralLike(specifier)) {
+  function check(specifier: Node | undefined) {
+    if (!specifier || !isStringLiteralLikeNode(specifier)) {
       errors.push("non-literal module specifier");
       return;
     }
@@ -22,30 +27,11 @@ function violations(text: string, file: string): string[] {
     }
     errors.push(name);
   }
-  function visit(node: ts.Node) {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      if (node.moduleSpecifier) check(node.moduleSpecifier);
-    } else if (
-      ts.isImportEqualsDeclaration(node) &&
-      ts.isExternalModuleReference(node.moduleReference)
-    ) {
-      check(node.moduleReference.expression);
-    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-      check(node.argument.literal);
-    } else if (
-      ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && node.expression.text === "require"))
-    ) {
-      check(node.arguments[0]);
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
+  for (const specifier of moduleSpecifiers(source)) check(specifier);
   return errors;
 }
 
-test("shared production modules depend only on Bun, Node and other shared modules", () => {
+test("shared production modules depend only on Bun, Node and other shared modules", async () => {
   const files = readdirSync(shared).filter(
     (file) => file.endsWith(".ts") && !file.endsWith(".test.ts"),
   );
@@ -53,20 +39,21 @@ test("shared production modules depend only on Bun, Node and other shared module
   for (const file of files)
     expect({
       file,
-      violations: violations(readFileSync(join(shared, file), "utf8"), file),
+      violations: await violations(readFileSync(join(shared, file), "utf8"), file),
     }).toEqual({
       file,
       violations: [],
     });
 });
 
-test("the boundary detects package, plugin and non-literal imports", () => {
+test("the boundary detects package, plugin and non-literal imports", async () => {
   expect(
-    violations(
+    await violations(
       `import "node:fs"; export { x } from "./local";
        import type { X } from "effect"; import "../runtime/service";
-       const x = require("plugin"); const y = import(name);`,
+       const x = require("plugin"); const y = import(name);
+       type Z = import("typed").Z;`,
       "example.ts",
     ),
-  ).toEqual(["effect", "../runtime/service", "plugin", "non-literal module specifier"]);
+  ).toEqual(["effect", "../runtime/service", "plugin", "non-literal module specifier", "typed"]);
 });

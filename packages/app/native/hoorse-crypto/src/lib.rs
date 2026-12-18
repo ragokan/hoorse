@@ -62,6 +62,6 @@ impl HoorseCrypto {
 
     /// What serves the calls, for the app's one `[e2ee]` log line.
     pub fn provider_name() -> String {
-        "RustCrypto (x25519-dalek 2, chacha20poly1305 0.10)".into()
+        "RustCrypto (x25519-dalek 3, chacha20poly1305 0.11)".into()
     }
 }

@@ -180,60 +180,113 @@ test("Appearance: the Chat width menu sits under the size rows, saves per device
   expect(again.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Wider");
 });
 
-const WORK_STEPS = [
-  ["narrow", "Narrow"],
-  ["standard", "Standard"],
-  ["plus10", "+10%"],
-  ["plus25", "+25%"],
-  ["plus40", "+40%"],
-] as const;
-const workWidthLabel = (app: App) => app.accessibility("id:appearance-work-width-trigger")?.label;
+const workWidthField = "id:appearance-work-width";
 
-test("Appearance: the Work column width menu sits under Chat width with five steps, saves per device and survives a reload", async () => {
+test("Appearance: the Work column width is one percent field under Chat width, 0 by default, saved per device as typed and kept on reload", async () => {
   const base = at("appearance");
   const app = await open(ENTRY, base);
-  await app.waitFor("id:appearance-work-width-trigger");
-  expect(workWidthLabel(app)).toBe("Work column width: Standard");
-  expect(app.shows("text:Width of the Work card and its Tasks beside the chat on this device")).toBe(true);
-  const top = (id: string) => app.layout(`id:${id}`)?.y ?? 0;
-  expect(top("appearance-chat-width-row") < top("appearance-work-width-row")).toBe(true);
-  await app.press("id:appearance-work-width-trigger");
-  await app.waitFor("id:appearance-work-width-option-plus40");
-  // Five options in order; the retired "Wide" is gone.
-  for (const [id, label] of WORK_STEPS) {
-    expect(app.count(`id:appearance-work-width-option-${id}`)).toBe(1);
-    expect(app.texts()).toContain(label);
-  }
-  expect(app.count("id:appearance-work-width-option-wide")).toBe(0);
-  const ys = WORK_STEPS.map(([id]) => app.layout(`id:appearance-work-width-option-${id}`)!.y);
-  expect([...ys].sort((x, y) => x - y)).toEqual(ys);
-  await app.press("id:appearance-work-width-option-plus25");
-  await app.waitUntil(() => settings(app).workWidth === "plus25");
-  expect(workWidthLabel(app)).toBe("Work column width: +25%");
+  await app.waitFor(workWidthField);
+  expect(app.value(workWidthField)).toBe("0");
+  expect(app.shows("text:Work column width")).toBe(true);
+  expect(app.shows("text:Extra width over Standard's 240 pt, −17 to 100; 0 is Standard")).toBe(true);
+  // One row: no menu, no second Custom row.
+  expect(app.count("id:appearance-work-width-trigger")).toBe(0);
+  expect(app.count("id:appearance-work-custom-row")).toBe(0);
+  const y = (id: string) => app.layout(id)?.y ?? 0;
+  expect(y("id:appearance-chat-width-row")).toBeLessThan(y("id:appearance-work-width-row"));
+  expect(y("id:appearance-work-width-row")).toBeLessThan(y("id:appearance-sidebar-nav"));
+  // Typing saves at once, with no Return: the column follows the number.
+  await app.clear(workWidthField);
+  await app.type(workWidthField, "60");
+  await app.waitUntil(() => settings(app).workWidth === 60);
+  expect(app.value(workWidthField)).toBe("60");
+  // A number below zero narrows the column.
+  await app.clear(workWidthField);
+  await app.type(workWidthField, "-10");
+  await app.waitUntil(() => settings(app).workWidth === -10);
+  expect(app.value(workWidthField)).toBe("-10");
+  // 0 is Standard.
+  await app.clear(workWidthField);
+  await app.type(workWidthField, "0");
+  await app.waitUntil(() => settings(app).workWidth === 0);
+  // Past the range clamps, and Return shows the saved number.
+  await app.clear(workWidthField);
+  await app.type(workWidthField, "150");
+  await app.submit(workWidthField);
+  await app.waitUntil(() => app.value(workWidthField) === "100");
+  await app.waitUntil(() => settings(app).workWidth === 100);
+  await app.clear(workWidthField);
+  await app.type(workWidthField, "-50");
+  await app.submit(workWidthField);
+  await app.waitUntil(() => app.value(workWidthField) === "-17");
+  await app.waitUntil(() => settings(app).workWidth === -17);
+  // Letters are dropped.
+  await app.clear(workWidthField);
+  await app.type(workWidthField, "2x5");
+  expect(app.value(workWidthField)).toBe("25");
+  await app.waitUntil(() => settings(app).workWidth === 25);
+  // An empty field keeps the saved number.
+  await app.clear(workWidthField);
+  await app.submit(workWidthField);
+  await app.waitUntil(() => app.value(workWidthField) === "25");
+  expect(settings(app).workWidth).toBe(25);
   // The chat width is its own key: it stays at its default.
   expect(settings(app).chatWidth).toBe("standard");
+  await app.clear(workWidthField);
+  await app.type(workWidthField, "60");
+  await app.submit(workWidthField);
+  await app.waitUntil(() => settings(app).workWidth === 60);
   const stored = app.storage()["@hoorse:app-settings"];
   app.dispose();
 
   using again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
-  await again.waitFor("id:appearance-work-width-trigger");
-  expect(workWidthLabel(again)).toBe("Work column width: +25%");
+  await again.waitFor(workWidthField);
+  expect(again.value(workWidthField)).toBe("60");
 });
 
-test("Appearance: a Work column width saved as \"wide\" by Beta 34 and 35 shows as +40%, and a later choice replaces it", async () => {
+test("Appearance: a width saved by an earlier build shows as the percent it drew, and a typed number replaces it", async () => {
   const base = at("appearance");
-  const saved = JSON.stringify({ workWidth: "wide", chatWidth: "wider" });
-  const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": saved } });
-  await app.waitFor("id:appearance-work-width-trigger");
-  expect(workWidthLabel(app)).toBe("Work column width: +40%");
-  expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Wider");
-  await app.press("id:appearance-work-width-trigger");
-  await app.waitFor("id:appearance-work-width-option-plus10");
-  await app.press("id:appearance-work-width-option-plus10");
-  await app.waitUntil(() => settings(app).workWidth === "plus10");
-  expect(workWidthLabel(app)).toBe("Work column width: +10%");
+  for (const [saved, shown] of [["standard", "0"], ["narrow", "-17"], ["plus10", "10"], ["plus25", "25"], ["plus40", "40"], ["wide", "40"], ["custom60", "60"], [60, "60"], [-17, "-17"]] as const) {
+    using app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ workWidth: saved, chatWidth: "wider" }) } });
+    await app.waitFor(workWidthField);
+    expect(app.value(workWidthField)).toBe(shown);
+    expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Wider");
+  }
+  using app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ workWidth: "wide", chatWidth: "wider" }) } });
+  await app.waitFor(workWidthField);
+  await app.clear(workWidthField);
+  await app.type(workWidthField, "12");
+  await app.waitUntil(() => settings(app).workWidth === 12);
   expect(settings(app).chatWidth).toBe("wider");
-  app.dispose();
+});
+
+test("Appearance: a Work column width unreadable or out of range in storage reads as 0", async () => {
+  const base = at("appearance");
+  for (const saved of ["huge", "custom150", "custom-4", "custom6.5", "custom", 101, -18, 12.5, null, "60"]) {
+    using app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ workWidth: saved }) } });
+    await app.waitFor(workWidthField);
+    expect(app.value(workWidthField)).toBe("0");
+  }
+});
+
+test("iPad: the Work column width field is the touch settings field, reaching 44 pt through its press slop", async () => {
+  const slop = settingsFieldHitSlop("touch")!;
+  for (const size of [IPAD, IPAD_LANDSCAPE]) {
+    using app = await launch(size, { kind: "settings", page: "appearance" }, { ...NO_FONTS, "@hoorse:app-settings": JSON.stringify({ workWidth: 60 }) });
+    await app.waitFor(workWidthField);
+    expect(app.value(workWidthField)).toBe("60");
+    const field = app.layout(workWidthField)!;
+    expect(field.height + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test("phone: the Work column width row is hidden on the compact layout", async () => {
+  for (const size of [PHONE, SPLIT_VIEW]) {
+    using app = await launch(size, { kind: "settings", page: "appearance" }, { ...NO_FONTS, "@hoorse:app-settings": JSON.stringify({ workWidth: 60 }) });
+    await app.waitFor("id:settings-appearance");
+    expect(app.count("id:appearance-work-width-row")).toBe(0);
+    expect(app.texts()).not.toContain("Work column width");
+  }
 });
 
 test("Appearance: the Sidebar toggles follow a saved sidebarNavItems preference and persist theirs", async () => {
@@ -559,7 +612,7 @@ test("Appearance: corrupt stored JSON falls back to defaults and is rewritten; u
   expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Default (SF Pro)");
   expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Default (SF Mono)");
   expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Standard");
-  expect(workWidthLabel(app)).toBe("Work column width: Standard");
+  expect(app.value(workWidthField)).toBe("0");
   expect(app.value("id:appearance-ui-size")).toBe("15");
   expect(app.value("id:appearance-content-size")).toBe("21");
   expect(app.value("id:appearance-code-size")).toBe("9");

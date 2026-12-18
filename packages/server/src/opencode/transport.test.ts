@@ -1181,9 +1181,6 @@ test("unlisted and refused routes fail closed without reaching OpenCode", async 
           path: "/api/integration/openai/connect/oauth/att_1/complete",
           body: {},
         },
-        // Native worktree creation and removal stay outside the tunnel.
-        { method: "POST" as const, path: "/api/worktree", body: { projectID: "project" } },
-        { method: "DELETE" as const, path: "/api/worktree", body: { projectID: "project" } },
         // Raw catalogs carry provider settings and headers with resolved {env:}/{file:} values.
         { method: "GET" as const, path: "/api/agent" },
         { method: "GET" as const, path: "/api/model" },

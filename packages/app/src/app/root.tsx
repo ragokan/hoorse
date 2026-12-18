@@ -31,7 +31,7 @@ import {
 import { configureStartupHostIds, navigate, route, startNavigation } from "./navigation/router";
 // Registers the Open in Zed button as WorkspaceHeaderEditorSlot's default, before any feature registers.
 import "./headers/editor-buttons";
-import { parseSessionDeepLink, type SessionDeepLinkTarget } from "./navigation/routes";
+import { parseBoardDeepLink, parseSessionDeepLink, type RouteOf, type SessionDeepLinkTarget } from "./navigation/routes";
 import { registerSidePanelScopeResolver } from "./panels/active";
 import { installFallbackScreens } from "./screens/placeholders";
 import { loadDeviceSettings } from "./settings/device-settings";
@@ -61,6 +61,7 @@ export function pendingDeepLinkCount(): number {
 /** Drops every queued link (tests). */
 export function clearPendingDeepLinks(): void {
   pendingDeepLinks.length = 0;
+  pendingBoard = null;
   bumpPendingDeepLinks();
 }
 
@@ -114,6 +115,44 @@ export function openSessionDeepLink(url: string): boolean {
   const target = parseSessionDeepLink(url);
   if (!target) return false;
   openSessionTarget(target);
+  return true;
+}
+
+// Board links and alerts (`hoorse://board?item=…`, a Board push or desktop alert). The Board's route names no host;
+// like a notification tap (docs/notifications.md, Native delivery) it waits until the saved hosts have loaded and the
+// startup route has settled, so the route startup restores stays under it for Back. The latest one waiting wins.
+let pendingBoard: RouteOf<"board"> | null = null;
+
+function boardReady(): boolean {
+  return shellHosts().registryLoaded() && route().kind !== "startup";
+}
+
+function deliverBoard(target: RouteOf<"board">): void {
+  pendingBoard = null;
+  dismissMobileAgentList();
+  openRoute(target);
+}
+
+/** Opens `target` now or once startup settles: the Board's item page beside the list on wide, its sheet over the list on the phone. */
+export function openBoardRoute(target: RouteOf<"board">): void {
+  if (untracked(boardReady)) {
+    deliverBoard(target);
+    return;
+  }
+  pendingBoard = target;
+  bumpPendingDeepLinks();
+}
+
+/** Opens the Board link or alert waiting for startup, once it has settled. */
+export function flushPendingBoard(): void {
+  if (pendingBoard && boardReady()) deliverBoard(pendingBoard);
+}
+
+/** Opens a `hoorse://board?…` link; false for a link that is not a Board link. */
+export function openBoardDeepLink(url: string): boolean {
+  const target = parseBoardDeepLink(url);
+  if (!target) return false;
+  openBoardRoute(target);
   return true;
 }
 
@@ -321,7 +360,7 @@ export function ShellServices(props: { hosts: ShellHosts; core?: () => Core | un
   installLastSessionReconcile(getCore);
   cleanup(
     UrlScheme.on("open", (open) => {
-      openSessionDeepLink(open.url);
+      if (!openSessionDeepLink(open.url)) openBoardDeepLink(open.url);
     }),
   );
   // Queued deep links and folders deliver as soon as their host can be named: the saved hosts
@@ -338,6 +377,7 @@ export function ShellServices(props: { hosts: ShellHosts; core?: () => Core | un
     if (!loaded) return;
     untracked(() => {
       flushPendingDeepLinks();
+      flushPendingBoard();
       flushPendingOpenFolder();
     });
   });

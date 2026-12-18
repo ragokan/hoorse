@@ -3,10 +3,10 @@
 // to the runtime, the only entry exporting this flag. A program loaded without one fails here as it
 // starts: Bun refuses the import outright, a CommonJS bundle reads undefined.
 // @ts-expect-error arktype's own entry doesn't declare it; arktype/runtime does.
-import { precompiledForArktype_3_0_5 } from "arktype";
+import { precompiledForArktype_3_0_10 } from "arktype";
 
 export function assertPrecompiled(program: string): void {
-  if (precompiledForArktype_3_0_5 !== true) {
+  if (precompiledForArktype_3_0_10 !== true) {
     throw new Error(
       `${program} loaded arktype without its precompiler, which would compile validators as it runs`,
     );

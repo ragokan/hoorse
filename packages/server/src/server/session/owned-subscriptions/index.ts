@@ -326,7 +326,12 @@ export class SessionDelivery {
       source.handshakePending = false;
       return true;
     }
-    if (message.type === "notifications.completion" && !source.handshakePending) return true;
+    // Daemon-owned notifications answer no request: they go to any attached source once its handshake is done.
+    if (
+      (message.type === "notifications.completion" || message.type === "notifications.board") &&
+      !source.handshakePending
+    )
+      return true;
     const owner = this.proofs.get(message);
     return owner?.active === true && owner.source === source;
   }

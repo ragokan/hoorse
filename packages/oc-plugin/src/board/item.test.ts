@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { clearWorkCache } from "../work/cache";
 import { resetProjectScope } from "../work/graphql";
 import { boardDeps, closingRef, detail, fakeGhHarness, issueNode, prNode } from "./fixtures";
+import { BOARD } from "./shared";
 import { readItem } from "./item";
 
 const harness = fakeGhHarness();
@@ -215,4 +216,27 @@ test("gh not ready answers its status without a call", async () => {
     await readItem(boardDeps({ ghStatus: async () => "missing" }), { ref: `${REPO}#702` }),
   ).toMatchObject({ gh: "missing", item: null });
   expect(gh.ops()).toEqual([]);
+});
+
+test("an issue's closing pull request carries its description, clipped on a character boundary; a pull request's own page doesn't", async () => {
+  const long = "é".repeat(BOARD.pullBodyMaxBytes);
+  const closing = (body: string) =>
+    detail(prNode({ number: 702, repo: REPO, title: "Add the board" }), { id: "PR_702", body });
+  const issue = detail(
+    issueNode({ number: 691, repo: REPO, closedBy: [closingRef({ number: 702, repo: REPO })] }),
+  );
+  const gh = await harness.install({
+    items: { [key(691)]: issue, [key(702)]: closing("Moves the product.\n\nCloses #691") },
+  });
+  const answer = await readItem(boardDeps(), { ref: `${REPO}#691` });
+  expect(answer.item!.pull!.body).toBe("Moves the product.\n\nCloses #691");
+  // The pull request's own page has the description as its body, not again on its pull part.
+  const own = await readItem(boardDeps(), { ref: `${REPO}#702` });
+  expect(own.item!.pull!.body).toBeUndefined();
+  clearWorkCache();
+  gh.set({ items: { [key(691)]: issue, [key(702)]: closing(long) } });
+  const clipped = (await readItem(boardDeps(), { ref: `${REPO}#691` })).item!.pull!.body!;
+  expect(new TextEncoder().encode(clipped).length <= BOARD.pullBodyMaxBytes).toBe(true);
+  expect(clipped.length).toBe(BOARD.pullBodyMaxBytes / 2);
+  expect(clipped.endsWith("é")).toBe(true);
 });

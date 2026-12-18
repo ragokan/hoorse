@@ -19,10 +19,13 @@ import {
   type BoardGhData,
 } from "./fixtures";
 import type {
+  BoardAvatarsResponse,
   BoardFoldersResponse,
   BoardItemResponse,
+  BoardItemsResponse,
   BoardMineResponse,
   BoardProjectResponse,
+  BoardPullsResponse,
   BoardSourcesResponse,
 } from "./shared";
 
@@ -109,7 +112,7 @@ const mine = {
       checks: [{ name: "lint" }, { name: "Vercel – acme-web", conclusion: "FAILURE" }],
       reviewDecision: "REVIEW_REQUIRED",
       mergeState: "BLOCKED",
-      requested: [{ login: "sam" }, { slug: "core" }],
+      requested: [{ login: "sam" }, { slug: "core", combinedSlug: "mailco/core" }],
       threads: [false, true],
       closes: [`${REPO}#691`],
       projects: onProject,
@@ -361,6 +364,7 @@ test("board.sources: the suggestion until a project is saved, then the saved one
     project: null,
     suggested: "acme-co/projects/1",
     mine: { assigned: true, authored: true, reviews: true },
+    repos: null,
   });
   const saved = await call<BoardSourcesResponse>("board.sources.set", {
     sources: {
@@ -375,6 +379,7 @@ test("board.sources: the suggestion until a project is saved, then the saved one
     project: "acme/projects/4",
     suggested: null,
     mine: { assigned: true, authored: false, reviews: true },
+    repos: null,
   });
   expect(await call("board.sources.get", {})).toEqual(saved);
   expect(
@@ -386,6 +391,65 @@ test("board.sources: the suggestion until a project is saved, then the saved one
   // The saved sources are what My work reads: authored is off, so no pull request of yours is searched.
   const answer = await call<BoardMineResponse>("board.mine", { since: MIDNIGHT });
   expect(answer.entries.map((entry) => entry.item.number)).not.toContain(702);
+}, 90_000);
+
+test("v2's methods and inputs pass the schemas: items, pulls and avatars answer their shells, and refuse oversized input", async () => {
+  const { gh, call, rejects } = await rig("board-v2-");
+  expect(await call<BoardItemsResponse>("board.items", { refs: [`${REPO}#691`] })).toMatchObject({
+    gh: "ok",
+    stale: false,
+    items: {},
+  });
+  const refs = Array.from({ length: 101 }, (_, index) => `${REPO}#${index + 1}`);
+  expect(await rejects("board.items", { refs })).toMatchObject({
+    type: "board.policy",
+    data: { code: "invalid_input" },
+  });
+  expect(await rejects("board.items", { refs: ["acme-co/acme-web/pull/691"] })).toMatchObject({
+    type: "board.policy",
+    data: { code: "invalid_input" },
+  });
+  expect(await call<BoardPullsResponse>("board.pulls", {})).toMatchObject({
+    gh: "ok",
+    derived: true,
+    repos: [],
+  });
+  // An image over the RPC: the answer passes its output schema, and a bot is neither asked nor answered.
+  gh.set(data({ avatars: { mira: gh.avatarUrl("mira") } }));
+  const avatars = await call<BoardAvatarsResponse>("board.avatars", {
+    logins: ["Mira", "nobody", "dependabot[bot]"],
+  });
+  expect(avatars).toMatchObject({
+    gh: "ok",
+    avatars: { mira: { mime: "image/png" }, nobody: null },
+  });
+  expect(Object.keys(avatars.avatars)).toEqual(["mira", "nobody"]);
+  const logins = Array.from({ length: 51 }, (_, index) => `user${index}`);
+  expect(await rejects("board.avatars", { logins })).toMatchObject({
+    type: "board.policy",
+    data: { code: "invalid_input" },
+  });
+  // A filter is a valid input (slice F answers it); an older app's input still reads.
+  const filtered = await call<BoardProjectResponse>("board.project", {
+    project: "acme-co/projects/1",
+    filter: { text: "checkout", labels: ["bug"], assignees: ["@none"] },
+  });
+  expect(filtered.gh).toBe("ok");
+  // The answer's `facets` and `matched` pass the output schema, and the filter was applied.
+  expect(filtered.facets).toEqual({ labels: expect.any(Array), assignees: expect.any(Array) });
+  expect(filtered.matched).toBe(filtered.items.length);
+  expect(filtered.matched).toBeLessThan(filtered.total);
+  // `repos` is a valid sources input, kept and answered.
+  const saved = await call<BoardSourcesResponse>("board.sources.set", {
+    sources: {
+      project: null,
+      mine: { assigned: true, authored: true, reviews: true },
+      repos: [{ repo: REPO, prs: "all" }],
+    },
+    rev: 0,
+  });
+  expect(saved.rev).toBe(1);
+  expect(saved.repos).toEqual([{ repo: REPO, prs: "all" }]);
 }, 90_000);
 
 test("the writes answer ok, or refuse with GitHub's reason as a code", async () => {

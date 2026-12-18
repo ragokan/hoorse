@@ -18,7 +18,7 @@ import {
   type ReadState,
 } from "../../core/ext";
 import { StatusBadge, UiText, type StatusBadgeVariant } from "../../ui";
-import { CardRefreshButton, Muted, UsageAveragesCard, UsageSourceIcon, UsageWindowRow, useMinuteClock } from "./parts";
+import { CardRefreshButton, Muted, UsageAveragesCard, UsageSourceIcon, usageTextStyle, UsageWindowRow, useMinuteClock } from "./parts";
 import { updateUsagePreferences, usagePreferences } from "./state";
 
 function setupMissing(error: unknown) {
@@ -117,7 +117,7 @@ export function ClaudeAccountCard(props: {
     <View class="gap-3 overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 p-4" testID={`usage-claude-account-${props.account.id}`}>
       <View class="flex-row items-center gap-2">
         <UsageSourceIcon sourceId="claude" size={14} />
-        <UiText size="base" class="shrink">
+        <UiText size="base" style={usageTextStyle()} class="shrink">
           Claude
         </UiText>
         <If when={props.account.plan}>
@@ -137,7 +137,7 @@ export function ClaudeAccountCard(props: {
         <Muted testID="usage-claude-permission">{REFRESH_PERMISSION_REASON}</Muted>
       </If>
       <View class="gap-1">
-        <UiText size="base" class="shrink">
+        <UiText size="base" style={usageTextStyle()} class="shrink">
           {props.account.label}
         </UiText>
         <If when={props.account.email}>
@@ -179,7 +179,7 @@ export function ClaudeAccountCard(props: {
         <Muted testID="usage-claude-freshness">{freshness().text}</Muted>
       </If>
       <If when={error()}>
-        <UiText size="sm" color="status-danger-text" testID="usage-claude-refresh-error">
+        <UiText size="sm" color="status-danger-text" style={usageTextStyle()} testID="usage-claude-refresh-error">
           {error() ?? ""}
         </UiText>
       </If>

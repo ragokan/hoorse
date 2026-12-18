@@ -227,8 +227,11 @@ test("the Board row: last in the nav, its needs count, and Board opens from it",
   app.dispose();
 });
 
-test("a hidden Board row reads nothing", async () => {
-  const hidden = { "@hoorse:app-settings": JSON.stringify({ sidebarNavItems: [{ key: "board", visible: false }] }) };
+test("a hidden Board row reads nothing (with the sidebar section off too: the section reads on its own)", async () => {
+  const hidden = {
+    "@hoorse:app-settings": JSON.stringify({ sidebarNavItems: [{ key: "board", visible: false }] }),
+    "@hoorse:board": JSON.stringify({ sidebarSection: false }),
+  };
   const app = await openBoard({ ...HISTORY_ROUTE, ...hidden });
   expect(app.count("id:sidebar-board")).toBe(0);
   await app.clock!.fastForward(6 * 60_000);
@@ -271,6 +274,22 @@ test("at 1000 pt the title keeps its room and the subtitle is the one cut", asyn
   app.dispose();
 });
 
+test("a narrow window's header fits its four views and actions between the title and the window's edge", async () => {
+  for (const width of [1000, 900]) {
+    const app = await open(ENTRY, { ...at(BOARD_ROUTE), width });
+    await app.waitFor("id:board-mine-list", { timeout: 10000 });
+    const title = app.layout("id:board-title")!;
+    // Refresh opens the actions (there is no rail at this width); the last one ends inside the window.
+    expect(app.layout("id:board-refresh")!.x).toBeGreaterThanOrEqual(title.x + title.width);
+    const github = app.layout("id:board-github")!;
+    expect(github.x + github.width).toBeLessThanOrEqual(width);
+    // The switch takes the phone's short names, and Refresh drops its text.
+    expect(app.texts()).toContain("PRs");
+    expect(app.count("id:board-updated")).toBe(0);
+    app.dispose();
+  }
+});
+
 test("the Board row and its strip button draw no dot; the strip's label carries the count", async () => {
   const app = await openBoard(HISTORY_ROUTE);
   await app.waitFor("id:sidebar-board-count");
@@ -282,4 +301,40 @@ test("the Board row and its strip button draw no dot; the strip's label carries 
   await short.waitUntil(() => short.accessibility("id:sidebar-board")?.label === "Board · 4 need you");
   expect(short.count("id:sidebar-board-dot")).toBe(0);
   short.dispose();
+});
+
+const SETTINGS = "@hoorse:app-settings";
+async function lineSizes(settings: object = {}) {
+  const app = await open(ENTRY, at({ ...BOARD_ROUTE, [SETTINGS]: JSON.stringify(settings) }));
+  await app.waitFor(`id:board-row-${AURORA}#387`, { timeout: 10000 });
+  const sizes = {
+    title: app.spanStyle("text:#387 Sign-in: keep the redirect after a password reset").fontSize,
+    meta: app.spanStyle("text:assigned to you >> nth=0").fontSize,
+  };
+  app.dispose();
+  return sizes;
+}
+
+test("My work's lines are at the Work card's size: it moves them, the Interface and chat sizes don't", async () => {
+  // The Mac's default Work card size is 16: primary lines at its sm (14), secondary at its xs (13.5).
+  const base = await lineSizes();
+  expect(base).toEqual({ title: 14, meta: 13.5 });
+  const larger = await lineSizes({ workFontSize: 19 });
+  expect(larger.title! > 14 && larger.meta! > 13.5).toBe(true);
+  expect(await lineSizes({ uiBaseFontSize: 18, contentFontSize: 20 })).toEqual(base);
+});
+
+test("My work's rows say your PR, a shipped issue's merged count and an unreviewed PR's size; the rail says who reviewed, merged and updated", async () => {
+  using app = await openBoard();
+  await app.waitFor("id:board-mine-list");
+  await app.waitFor("id:board-today");
+  const texts = app.texts();
+  expect(texts.some((text) => text.includes("your PR · "))).toBe(true);
+  expect(texts).toContain("3 of 3 pull requests merged");
+  // #688 has no review yet: its size shows, in green and red.
+  for (const words of ["+96", "−31"]) expect(texts).toContain(words);
+  // The rail: mira's review of #702, the update after your approval of #701, your merge of #680, #675's move to Done.
+  for (const key of [`review:${AURORA}#702:mira`, `after:${AURORA}#701`, `merged:${AURORA}#680`, `done:${AURORA}#675`]) expect(app.shows(`id:board-today-${key}`)).toBe(true);
+  for (const words of ["mira reviewed", "mira updated", "You merged", "after you approved it", "moved to Done · Aurora v2"])
+    expect(texts.some((text) => text.includes(words))).toBe(true);
 });

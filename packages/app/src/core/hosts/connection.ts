@@ -460,6 +460,7 @@ export class HostConnection implements HostLink {
       this.followClient((inner) => inner?.subscribeConnectionStatus?.(listener)),
     subscribeCompletionNotifications: (listener) =>
       this.followClient((inner) => inner?.subscribeCompletionNotifications?.(listener)),
+    subscribeBoardNotifications: (listener) => this.followClient((inner) => inner?.subscribeBoardNotifications?.(listener)),
     retryEvents: () => this.inner?.retryEvents?.() ?? false,
     downloadBaseUrl: () => (this.clientUrl ? httpOriginOf(this.clientUrl) : null),
   };

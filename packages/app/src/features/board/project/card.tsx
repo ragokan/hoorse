@@ -12,12 +12,18 @@ import {
   StatusDot,
   StatusRing,
   UiText,
+  workFontSizes,
   cx,
   type StatusBadgeVariant,
 } from "../../../ui";
 import type { BoardProjectItem } from "@hoorse/protocol/board";
 import { checksLabel } from "@hoorse/protocol/work";
+import { lineHeightOf } from "../../../ui/appearance";
+import { WorkText } from "../../work/text";
 import { ItemActionsMenu } from "../actions/menu";
+import { boardLine } from "../line";
+import { DiffFigure } from "../mine/row";
+import { BoardAvatar, isViewer } from "../avatar";
 import { spansFolders, type BoardSession } from "../sessions";
 import { isQuiet, linkedCloser, mergedClosers } from "./model";
 import { TABULAR } from "./tab";
@@ -60,34 +66,12 @@ function Checks(props: { checks: ChecksValue | undefined }): JSX.Element {
           <If when={state() === "pending"} else={<StatusDot color={state() === "pass" ? "status-dot-success" : "status-dot-danger"} size={6} />}>
             <StatusRing />
           </If>
-          <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+          <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR} numberOfLines={1}>
             {text()}
-          </UiText>
+          </WorkText>
         </View>
       )}
     </If>
-  );
-}
-
-function InitialAvatar(props: { login: string; me: boolean }): JSX.Element {
-  return (
-    <View
-      class={cx("items-center justify-center rounded-(--radius-small) bg-surface4", props.me && "border border-accent")}
-      style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}
-      accessibilityLabel={props.login}
-      testID={`project-avatar-${props.login}`}
-    >
-      <If
-        when={isBot(props.login)}
-        else={
-          <UiText control size="2xs" weight="medium" color="foreground" numberOfLines={1}>
-            {props.login.charAt(0).toUpperCase()}
-          </UiText>
-        }
-      >
-        <Icon name="bot" size={11} color="foreground" />
-      </If>
-    </View>
   );
 }
 
@@ -96,6 +80,8 @@ function PrLine(props: {
   checks: ChecksValue | undefined;
   review: ReviewValue | undefined;
   viewerReview?: BoardItemValue["viewerReview"];
+  /** The PR's own size, on its own card. */
+  diff?: Pick<BoardItemValue, "added" | "removed"> | undefined;
 }): JSX.Element {
   const pill = () => reviewPill(props.review, props.viewerReview);
   return (
@@ -104,13 +90,14 @@ function PrLine(props: {
         {(value) => (
           <>
             <Icon name="git-pull-request" size={13} color="foreground-muted" />
-            <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+            <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR} numberOfLines={1}>
               {value()}
-            </UiText>
+            </WorkText>
           </>
         )}
       </If>
       <Checks checks={props.checks} />
+      <If when={props.diff}>{(diff) => <DiffFigure item={diff()} />}</If>
       <If when={pill()}>{(value) => <StatusBadge variant={value().variant} label={value().label} />}</If>
     </View>
   );
@@ -130,15 +117,15 @@ function SessionChip(props: { session: BoardSession; compact: boolean; tile: boo
           <ProjectIcon initial={folderInitial(props.session.folder)} identityKey={projectIdentityKey(name())} size={14} />
         </View>
       </If>
-      <UiText size="xs" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
+      <WorkText size={boardLine("secondary")} color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
         {props.session.title}
-      </UiText>
+      </WorkText>
       <If when={props.session.running} else={<StatusDot color={hasNeeds() ? "status-idle" : "foreground-muted"} size={6} />}>
         <StatusRing />
       </If>
-      <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+      <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR} numberOfLines={1}>
         {age()}
-      </UiText>
+      </WorkText>
     </View>
   );
 }
@@ -154,7 +141,6 @@ function CardFace(props: {
     const value = item();
     return value.kind === "draft" ? null : value;
   };
-  const isMe = (login: string) => props.login !== null && login.toLowerCase() === props.login.toLowerCase();
   const title = () => item().title;
   const updated = () => item().updated;
   const assignees = () => item().assignees;
@@ -163,7 +149,7 @@ function CardFace(props: {
     const list = assignees();
     const value = board();
     const shown = list.length > 0 ? list : value?.author ? [value.author] : [];
-    return shown.filter((login) => !isMe(login)).slice(0, 3);
+    return shown.filter((login) => !isViewer(login, props.login)).slice(0, 3);
   };
   const kind = () => board()?.kind ?? "issue";
   const state = () => board()?.state ?? "open";
@@ -182,7 +168,7 @@ function CardFace(props: {
   const showOwnPrLine = () => {
     const value = board();
     if (!value || value.kind !== "pr" || done()) return false;
-    return Boolean(value.checks || value.review);
+    return Boolean(value.checks || value.review || value.added !== undefined);
   };
   const showLinkedPrLine = () => {
     const value = board();
@@ -209,16 +195,17 @@ function CardFace(props: {
     if (kind() === "pr") return state() === "merged" ? "git-branch" : "git-pull-request";
     return state() === "closed" ? "circle-check" : "circle-dot";
   };
-  const kindColor = () => (state() === "merged" ? "status-merged" : "foreground-muted");
+  // Open is green and merged purple, as My work's rows draw them; closed and draft stay muted.
+  const kindColor = () => (state() === "merged" ? "status-merged" : state() === "open" ? "status-dot-success" : "foreground-muted");
   return (
     <>
       <View class="min-h-[18px] flex-row items-center gap-[6px]">
         <Icon name={kindIcon()} size={14} color={kindColor()} />
         <If when={board()}>
           {(value) => (
-            <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+            <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR} numberOfLines={1}>
               {`#${value().number}`}
-            </UiText>
+            </WorkText>
           )}
         </If>
         <If when={quietLabel()}>
@@ -227,25 +214,24 @@ function CardFace(props: {
         <If when={comments() > 0}>
           <View class="flex-row items-center gap-1">
             <Icon name="message-square" size={12} color="foreground-muted" />
-            <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+            <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR} numberOfLines={1}>
               {comments()}
-            </UiText>
+            </WorkText>
           </View>
         </If>
         <View class="min-w-0 flex-1" />
         <Each of={people()} key={(login) => login}>
-          {(login) => <InitialAvatar login={login()} me={isMe(login())} />}
+          {(login) => <BoardAvatar login={login()} size={AVATAR_SIZE} bot={isBot(login())} small testID={`project-avatar-${login()}`} />}
         </Each>
       </View>
-      <UiText
-        size={props.compact ? "base" : "sm"}
-        leading={props.compact ? "base" : "sm"}
-        weight="book"
+      <WorkText
+        size={boardLine("primary")}
+        style={{ lineHeight: lineHeightOf(workFontSizes()[boardLine("primary")], "ui") }}
         color={done() ? "foreground-secondary" : "foreground"}
         numberOfLines={3}
       >
         {title()}
-      </UiText>
+      </WorkText>
       <If when={!done() && labels().length > 0}>
         <View class="flex-row flex-wrap items-center gap-1">
           <Each of={labels()} key={(label) => label}>
@@ -260,7 +246,7 @@ function CardFace(props: {
         </View>
       </If>
       <If when={showOwnPrLine()}>
-        <PrLine checks={board()?.checks} review={board()?.review} viewerReview={board()?.viewerReview} />
+        <PrLine checks={board()?.checks} review={board()?.review} viewerReview={board()?.viewerReview} diff={board() ?? undefined} />
       </If>
       <If when={showLinkedPrLine()}>
         <PrLine number={refNumber(closedBy()?.ref ?? "")} checks={closedBy()?.checks} review={closedBy()?.review} />
@@ -268,13 +254,13 @@ function CardFace(props: {
       <If when={done()}>
         <View class="flex-row items-center gap-[7px]">
           <Icon name="git-branch" size={13} color="status-merged" />
-          <UiText size="xs" color="foreground-muted" numberOfLines={1} class="min-w-0 shrink">
+          <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1} class="min-w-0 shrink">
             {mergedLabel()}
-          </UiText>
+          </WorkText>
           <View class="min-w-0 flex-1" />
-          <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+          <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR} numberOfLines={1}>
             {mergedAge()}
-          </UiText>
+          </WorkText>
         </View>
       </If>
       <If when={done() ? undefined : linked()}>

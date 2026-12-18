@@ -99,23 +99,21 @@ width beside the sidebar it needs (`workColumnThreshold()`). For the Standard 24
 it, the header's Work button opens a popover. The button also hides and shows the column; see [Kept state](#kept-state).
 
 Settings › Appearance › Layout › Work column width (per device, `workWidth` in the saved appearance settings; hidden on
-a phone's compact layout) picks the column's width, in five steps:
+a phone's compact layout) is one percent field: the width over Standard's 240 pt, a whole number from −17 to 100, so 199 to
+480 pt. 0 is Standard and the default: the column as before the setting existed, 240 pt, or 264 pt on a wide window (below).
+Any other number is a fixed width of 240 pt plus the percent, to a whole point (`workCardWidth`): +10% is 264 pt, +25% 300 pt,
++40% 336 pt, +60% 384 pt. The column fits where the content beside the sidebar is its width plus 32 pt of margins plus the
+transcript's 720 pt: 951 pt at −17, 992 pt at 0 and 1136 pt at +60%, up to 1232 pt at +100%. A column on a window with less
+than that falls back to the popover under the Work button, as a Standard one does below 992 pt, and a narrower column keeps
+its place a little longer.
 
-| Choice   | Saved id   | Column                                  | Fits from (content beside the sidebar) |
-| -------- | ---------- | --------------------------------------- | -------------------------------------- |
-| Narrow   | `narrow`   | 200 pt                                  | 952 pt                                 |
-| Standard | `standard` | 240 pt, 264 pt on a wide window (below) | 992 pt                                 |
-| +10%     | `plus10`   | 264 pt                                  | 1016 pt                                |
-| +25%     | `plus25`   | 300 pt                                  | 1052 pt                                |
-| +40%     | `plus40`   | 336 pt                                  | 1088 pt                                |
+The column follows each number as it is typed, with no Return. A number past the range is clamped to it (150 is 100), a point
+ends a whole number, and Return or leaving the field shows the saved number again (an empty field goes back to it).
 
-Standard is the default and draws the column as before the setting existed. The other four are fixed widths
-(`WORK_COLUMN_WIDTHS`); the percentages are over Standard's 240 pt. The fit rule uses the chosen width, so a column on
-a window with less beside the sidebar than its "Fits from" falls back to the popover under the Work button, as a
-Standard one does below 992 pt, and a narrower column keeps its place a little longer.
-
-Beta 34 and 35 saved the 336 pt column as `wide`. It reads as `plus40` (`parseWorkWidth`), so nobody's width changed;
-an older app reads the new ids as Standard.
+The setting is the number itself, `workWidth` in the saved settings. Earlier builds saved a name, and `parseWorkWidth` reads each
+as the percent it drew, so nobody's width changed: `standard` 0, `narrow` −17 (199 pt, 1 pt under the old 200),
+`plus10`, `plus25` and `plus40` 10, 25 and 40, `wide` (Beta 34 and 35's 336 pt column) 40, and `custom<N>` N. A value that is
+not a whole number in range, or not readable, reads as 0. An older app reads a number as Standard.
 
 The Tasks section is part of the card, not a column of its own: it fills the same slot, so it takes the chosen width
 with the rest, and it needs no setting of its own. Tasks alone have no popover to fall back to, so where the chosen
@@ -129,7 +127,7 @@ The Standard column grows to 264 pt (`workCardWidth()`, 10% wider) once the tran
 width beside it: 264 + 32 + 900 = 1196 pt of content beside the sidebar, so a 1920 pt window with the default 304 pt
 sidebar (1616 pt) gets 264. It is a function of the content width alone, so a window resize changes it with the
 layout and nothing animates. The 900 pt is the Standard chat width, not the Chat width setting, so a Wide or Wider
-chat does not move the threshold. The fixed steps do not take it.
+chat does not move the threshold. Any other width is fixed and does not take it.
 
 | Situation                      | Placement                                                                                            |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------- |

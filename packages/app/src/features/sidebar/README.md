@@ -33,7 +33,7 @@ host is taken at once, none opens Add host). The New session nav row opens New
 session in the route's folder (New session's Project picker lists every project of the host). Off a host's route the row opens on the sidebar's host (the host Usage shows, else the oldest by `hostsByAge`). Add project (footer, empty state) opens the
 add-project flow; the chosen folder opens its `folder` route (`buildHostFolderRoute`). With no host, the empty
 state's Add project and the New session row open Add host (`openAddHost` from src/features/hosts). The footer's Hosts button runs the shell's `hosts.open` with itself as the anchor (the hosts feature's host picker); while no feature registers that action it opens
-Settings › Saved hosts. Project settings and Hide project live in Settings › Projects (a project's header row, which had
+Settings › Saved hosts. A row whose folder lies in a project's worktree offers Remove worktree… before Archive ([New sessions](../../../../../docs/agent-lifecycle.md#new-sessions)). Project settings and Hide project live in Settings › Projects (a project's header row, which had
 them, is gone with project grouping). A hidden or throwaway project has no rows here (`groupProjectSessions`);
 its sessions stay in Command Center search. The footer's
 rows mount the usage feature's `UsageSidebarItem`, one per visible footer item.

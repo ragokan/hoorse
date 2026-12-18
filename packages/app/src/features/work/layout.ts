@@ -2,8 +2,6 @@
 // button does. Pure; thresholds from INTERFACES §6 (the transcript keeps 720 pt beside the card).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
 
-import type { WorkWidth } from "../../ui/appearance/settings";
-
 /** The card column's width (card) and the gaps around it. */
 export const WORK_CARD_WIDTH = 240;
 /** The card column's width on a wide window (WORK_CARD_WIDTH + 10%). */
@@ -17,18 +15,6 @@ export const WORK_MIN_TRANSCRIPT = 720;
 /** The chat's Standard max width (`content-max-width`): the transcript beside a wide column keeps all of it. */
 export const WORK_FULL_TRANSCRIPT = 900;
 
-/**
- * The column's width for every Work column width choice but Standard (Settings › Appearance › Layout), fixed at any window
- * width: Narrow, and Standard's 240 pt plus 10% (the width a wide window gives Standard), 25% and 40%.
- * +40% is 336 + 32 + 720 = 1088 pt of content beside the sidebar.
- */
-export const WORK_COLUMN_WIDTHS = {
-  narrow: 200,
-  plus10: WORK_CARD_WIDTH_WIDE,
-  plus25: 300,
-  plus40: 336,
-} as const satisfies Record<Exclude<WorkWidth, "standard">, number>;
-
 /** The content width at which the Standard card fits as its own column beside the transcript. */
 export const WORK_COLUMN_THRESHOLD = WORK_CARD_WIDTH + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_MIN_TRANSCRIPT;
 
@@ -36,23 +22,23 @@ export const WORK_COLUMN_THRESHOLD = WORK_CARD_WIDTH + WORK_CARD_RIGHT + WORK_CA
 export const WORK_WIDE_THRESHOLD = WORK_CARD_WIDTH_WIDE + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_FULL_TRANSCRIPT;
 
 /**
- * The column card's width for the saved Work column width and the content width beside the sidebar. Every choice but
- * Standard is a fixed width (`WORK_COLUMN_WIDTHS`). Standard (the default, and how Beta 33 drew the column) is the wide
- * width once the transcript keeps its full chat width beside it, else the base width. A function of the layout and the
- * choice only, so it follows a window resize with the rest of the layout. The popover, the tab and the sheet do not use it.
+ * The column card's width for the saved Work column width (Settings › Appearance › Layout: a whole percent over Standard's
+ * 240 pt, -17 to 100) and the content width beside the sidebar. Any width but 0 is fixed: 240 pt plus the percent, to a
+ * whole point (+60% is 384 pt). 0 is Standard (the default, and how Beta 33 drew the column): the wide width once the
+ * transcript keeps its full chat width beside it, else the base width. A function of the layout and the width only, so it
+ * follows a window resize with the rest of the layout. The popover, the tab and the sheet do not use it.
  */
-export function workCardWidth(contentWidth: number, choice: WorkWidth = "standard"): number {
-  if (choice !== "standard") return WORK_COLUMN_WIDTHS[choice];
+export function workCardWidth(contentWidth: number, workWidth = 0): number {
+  if (workWidth !== 0) return Math.round((WORK_CARD_WIDTH * (100 + workWidth)) / 100);
   return contentWidth >= WORK_WIDE_THRESHOLD ? WORK_CARD_WIDTH_WIDE : WORK_CARD_WIDTH;
 }
 
 /**
- * The content width at which the card fits as its own column beside the transcript: the chosen column's narrowest width
- * plus the margins and the transcript's 720 pt. Standard's is 992 (the wide step only applies past it).
+ * The content width at which the card fits as its own column beside the transcript: the column's narrowest width plus the
+ * margins and the transcript's 720 pt. Standard's is 992 (the wide step only applies past it); +60% needs 1136.
  */
-export function workColumnThreshold(choice: WorkWidth = "standard"): number {
-  const card = choice === "standard" ? WORK_CARD_WIDTH : workCardWidth(0, choice);
-  return card + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_MIN_TRANSCRIPT;
+export function workColumnThreshold(workWidth = 0): number {
+  return workCardWidth(0, workWidth) + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_MIN_TRANSCRIPT;
 }
 
 export type WorkPlacement = "none" | "column" | "popover" | "panel-tab" | "phone";
@@ -73,8 +59,8 @@ export interface WorkPlacementInput {
   contentWidth: number;
   /** The session's saved hidden choice (NSH Storage), default false (the column shows). */
   cardHidden: boolean;
-  /** The saved Work column width (Settings › Appearance), default Standard: it sets the width the column needs to fit. */
-  workWidth?: WorkWidth;
+  /** The saved Work column width (Settings › Appearance), default 0, Standard: it sets the width the column needs to fit. */
+  workWidth?: number;
 }
 
 /** The column fits beside the transcript: a layout that has the room, whatever the session has to show. */

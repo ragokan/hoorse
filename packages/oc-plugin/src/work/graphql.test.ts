@@ -12,6 +12,7 @@ import {
   mapReview,
   parseRepoResponse,
   PROJECT_DENIED_MS,
+  PROJECT_FIELDS,
   readLiveState,
   resetProjectScope,
   summarizeChecks,
@@ -358,6 +359,25 @@ test("an issue on a project board reads the Status of its item and the board's t
   );
   const issue = parseRepoResponse(body, one, 5)!.links[0]!;
   expect(issue.state.project).toEqual({ status: "Ready for review", title: "Rendair v2" });
+});
+
+test("a Status reads its option's colour for the Board; the Work card's state is otherwise unchanged", () => {
+  const body = answerOf(
+    issueNode({
+      nodes: [
+        {
+          project: { title: "Aurora v2" },
+          fieldValueByName: { name: "In Progress", color: "BLUE" },
+        },
+      ],
+    }),
+  );
+  expect(parseRepoResponse(body, one, 5)!.links[0]!.state.project).toEqual({
+    status: "In Progress",
+    title: "Aurora v2",
+    color: "BLUE",
+  });
+  expect(PROJECT_FIELDS).toContain("ProjectV2ItemFieldSingleSelectValue { name color }");
 });
 
 test("an issue on no board, or on one with no Status, keeps today's state", () => {

@@ -5,7 +5,14 @@ import type { GhFailure, GhOk } from "../work/gh";
 import { parseRef, type ParsedRef } from "../work/refs";
 import type { BoardDeps } from "./deps";
 import { errorText, ghOf, graphqlWithProjects } from "./gql";
-import { parseCheckRuns, parseDetail, parsePullExtras, parseReviews, text } from "./parse";
+import {
+  clipUtf8,
+  parseCheckRuns,
+  parseDetail,
+  parsePullExtras,
+  parseReviews,
+  text,
+} from "./parse";
 import { itemQuery } from "./query";
 import type { Read } from "./reader";
 import {
@@ -99,7 +106,12 @@ async function loadItem(deps: BoardDeps, ref: ParsedRef): Promise<GhOk<ItemReadi
     const closing = closingPull(detail);
     if (closing) {
       const second = await read(deps, closing);
-      if (second.ok && second.value.item?.pull) detail.pull = second.value.item.pull;
+      const closer = second.ok ? second.value.item : null;
+      if (closer?.pull) {
+        // The issue page's "From the PR": the closing PR's description, clipped short.
+        const body = clipUtf8(closer.body, BOARD.pullBodyMaxBytes).text;
+        detail.pull = { ...closer.pull, ...(body ? { body } : {}) };
+      }
     }
   }
   return { ok: true, value: { login, fetched: deps.now(), item: detail } };

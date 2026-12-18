@@ -26,7 +26,7 @@ const ICONS = [
   "message-square", "message-square-plus", "minimize-2", "monitor", "monitor-smartphone", "palette", "paperclip",
   "pencil", "pin", "pin-off", "play", "plug", "plus", "puzzle", "refresh-cw", "rotate-ccw-clock", "rotate-cw",
   "scan", "scissors", "scroll-text", "search", "send", "server", "settings", "shield", "shield-off", "sliders-horizontal", "sparkles",
-  "split", "square", "square-check-big", "square-kanban", "square-pen", "square-terminal", "star", "summary", "terminal", "trash",
+  "split", "square", "square-check-big", "square-kanban", "square-pen", "square-terminal", "star", "summary", "table", "terminal", "trash",
   "triangle-alert", "type", "undo-2", "upload", "wrench", "x", "zoom-in", "zoom-out",
 ];
 const names = [...new Set(ICONS)].sort();

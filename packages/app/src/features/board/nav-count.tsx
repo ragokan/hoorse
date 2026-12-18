@@ -7,9 +7,9 @@ import { pollWhileAppDataActive } from "../../app";
 import { sidebarOpen } from "../../app/layout/panel-state";
 import { useCore, type Core } from "../../core";
 import { UiText } from "../../ui";
-import { needsCount, promoteNeeds } from "./mine";
+import { needsCount, needsYouText, promoteNeeds } from "./mine";
 import { sessionsByRef } from "./sessions";
-import { BOARD_NAV_POLL_MS, boardReaderHost, mineReading, readMineIfOlder } from "./store";
+import { BOARD_NAV_POLL_MS, boardReaderHost, mineReading, probeRefreshingHosts, readMineIfOlder } from "./store";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
@@ -23,6 +23,7 @@ export function boardNeedsCount(core: Core, index: Accessor<ReturnType<typeof se
 /** Keeps the count fresh while the row or strip button shows (a component body owns the poll). */
 export function useBoardNavCount(): Accessor<number | null> {
   const core = useCore();
+  probeRefreshingHosts(core);
   const host = computed(() => boardReaderHost(core));
   pollWhileAppDataActive(
     () => {
@@ -38,7 +39,7 @@ export function useBoardNavCount(): Accessor<number | null> {
 
 /** The nav label with the count: "Board · 2 need you" while above 0 (the strip button's tooltip and label). */
 export function boardNavLabel(label: string, count: number | null): string {
-  return (count ?? 0) > 0 ? `${label} · ${count} need you` : label;
+  return count ? `${label} · ${needsYouText(count)}` : label;
 }
 
 /** The row's trailing count, plain secondary text; nothing at 0 or while unknown. The sidebar draws no needs dot. */
@@ -46,7 +47,7 @@ export function BoardNavCount() {
   const count = useBoardNavCount();
   return (
     <If when={(count() ?? 0) > 0}>
-      <View class="shrink-0 flex-row items-center pr-2" testID="sidebar-board-count" accessibilityLabel={`${count()} need you`}>
+      <View class="shrink-0 flex-row items-center pr-2" testID="sidebar-board-count" accessibilityLabel={needsYouText(count() ?? 0)}>
         <UiText size="sm" weight="book" color="foreground-muted" style={TABULAR}>
           {String(count())}
         </UiText>

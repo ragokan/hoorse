@@ -34,7 +34,7 @@ import {
 } from "./logic";
 
 /** A row operation in flight (`useSessionActions` operation, plus Mark as done). */
-export type RowOperation = "archive" | "pin" | "read" | "unread" | "done";
+export type RowOperation = "archive" | "pin" | "read" | "unread" | "done" | "worktree";
 
 export interface RenameState {
   rowKey: string;

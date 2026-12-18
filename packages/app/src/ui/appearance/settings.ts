@@ -52,27 +52,49 @@ export function chatWidthToken(choice: ChatWidth): string {
 }
 
 /**
- * A Work column width choice: its stored id and label, in the control's order. The widths are `features/work/layout.ts`'s
- * (`workCardWidth`): the percentages are over Standard's 240 pt column.
+ * The Work column's width as a whole percent over Standard's 240 pt column (`features/work/layout.ts`, `workCardWidth`):
+ * -17 to 100, so 199 to 480 pt. 0 is Standard (240 pt, 264 pt on a wide window); any other value is a fixed width.
  */
-export const WORK_WIDTH_CHOICES = [
-  { id: "narrow", label: "Narrow" },
-  { id: "standard", label: "Standard" },
-  { id: "plus10", label: "+10%" },
-  { id: "plus25", label: "+25%" },
-  { id: "plus40", label: "+40%" },
-] as const;
+export const MIN_WORK_WIDTH = -17;
+export const MAX_WORK_WIDTH = 100;
 
-export type WorkWidth = (typeof WORK_WIDTH_CHOICES)[number]["id"];
+/** The default Work column width: 0, Beta 33's column. */
+export const DEFAULT_WORK_WIDTH = 0;
 
-/** The default Work column width: Beta 33's column (240 pt, 264 pt on a wide window). */
-export const DEFAULT_WORK_WIDTH: WorkWidth = "standard";
+/** What earlier builds saved as the width, as the percent it drew (Beta 34 and 35's "wide" is 336 pt). */
+const SAVED_WORK_WIDTHS = new Map([
+  ["standard", 0],
+  ["narrow", -17],
+  ["plus10", 10],
+  ["plus25", 25],
+  ["plus40", 40],
+  ["wide", 40],
+]);
 
-/** A stored Work column width id the choices have, else Standard (unknown, missing, not a string). Beta 34 and 35's "wide" (336 pt) is +40%. */
-export function parseWorkWidth(value: unknown): WorkWidth {
-  if (value === "wide") return "plus40";
-  const choice = WORK_WIDTH_CHOICES.find((option) => option.id === value);
-  return choice ? choice.id : DEFAULT_WORK_WIDTH;
+const CUSTOM_WORK_WIDTH_ID = /^custom(0|[1-9]\d{0,2})$/;
+
+/**
+ * A stored Work column width: a whole percent in range, or an id an earlier build saved (`standard`, `narrow`, `plus10`,
+ * `plus25`, `plus40`, `wide`, `custom<N>`). Anything else (unknown, out of range, not whole, missing) reads as 0.
+ */
+export function parseWorkWidth(value: unknown): number {
+  if (typeof value === "number") {
+    return Number.isInteger(value) && value >= MIN_WORK_WIDTH && value <= MAX_WORK_WIDTH ? value : DEFAULT_WORK_WIDTH;
+  }
+  if (typeof value !== "string") return DEFAULT_WORK_WIDTH;
+  const saved = SAVED_WORK_WIDTHS.get(value);
+  if (saved !== undefined) return saved;
+  const custom = CUSTOM_WORK_WIDTH_ID.exec(value);
+  const percent = custom ? Number(custom[1]) : DEFAULT_WORK_WIDTH;
+  return percent <= MAX_WORK_WIDTH ? percent : DEFAULT_WORK_WIDTH;
+}
+
+/** A typed percent: a number or numeric string, rounded to a whole number and clamped to -17 to 100; `null` when it is not a number. */
+export function parseWorkWidthPercent(value: unknown): number | null {
+  const percent = toFiniteNumber(value);
+  if (percent === null) return null;
+  // + 0 turns a rounded -0 into 0.
+  return Math.min(MAX_WORK_WIDTH, Math.max(MIN_WORK_WIDTH, Math.round(percent))) + 0;
 }
 
 /** The stored id of Default: the platform's system face (`DEFAULT_UI_FONT_STACK`, `DEFAULT_MONO_FONT_STACK`). */
@@ -120,8 +142,8 @@ export interface AppearanceSettings {
   textWeightOffset: number;
   /** A `CHAT_WIDTH_CHOICES` id; Standard is the 900 pt column. */
   chatWidth: ChatWidth;
-  /** A `WORK_WIDTH_CHOICES` id: the width of the Work card's column beside the chat; Standard is Beta 33's. */
-  workWidth: WorkWidth;
+  /** -17 to 100: the Work card's column width beside the chat, in whole percent over Standard's 240 pt; 0 is Standard, Beta 33's. */
+  workWidth: number;
   /** The sidebar nav items the user hid (the pre-drop sidebarNavItems key, restored): an item with no entry, or visible true, shows. */
   sidebarNavItems: SidebarNavPreference[];
 }
@@ -174,18 +196,24 @@ export const DEFAULT_APPEARANCE_SETTINGS: Record<SizeInput, AppearanceSettings> 
   touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, workFontSize: 15, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, workWidth: DEFAULT_WORK_WIDTH, sidebarNavItems: [] },
 };
 
-/** Rounds to the nearest half point and clamps a number or numeric string (a comma is a decimal separator too); `null` when it is not one. */
-export function parseClampedFontSize(value: unknown, bounds: { min: number; max: number }): number | null {
+/** A number or numeric string (a comma is a decimal separator too); `null` when it is not a finite one. */
+function toFiniteNumber(value: unknown): number | null {
   let numericValue = NaN;
   if (typeof value === "number") {
     numericValue = value;
   } else if (typeof value === "string" && value.trim().length > 0) {
     numericValue = Number(value.trim().replace(",", "."));
   }
-  if (!Number.isFinite(numericValue)) {
+  return Number.isFinite(numericValue) ? numericValue : null;
+}
+
+/** Rounds to the nearest half point and clamps a number or numeric string (a comma is a decimal separator too); `null` when it is not one. */
+export function parseClampedFontSize(value: unknown, bounds: { min: number; max: number }): number | null {
+  const size = toFiniteNumber(value);
+  if (size === null) {
     return null;
   }
-  return Math.min(bounds.max, Math.max(bounds.min, Math.round(numericValue * 2) / 2));
+  return Math.min(bounds.max, Math.max(bounds.min, Math.round(size * 2) / 2));
 }
 
 /** The storage key of the type-scale marker: a load whose marker is not `TYPE_SCALE_VERSION` migrates the saved sizes once (`oldDefaultSizeKeys`). */

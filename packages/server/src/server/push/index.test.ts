@@ -2211,3 +2211,82 @@ describe("local notification previews", () => {
     expect(localNotification({ messages: { data: messages } }).body).toBe("Session completed.");
   });
 });
+
+describe("a device's Board alerts choice", () => {
+  const homes: string[] = [];
+  afterEach(() => {
+    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+  });
+
+  function session(principalId?: string) {
+    const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-board-session-"));
+    homes.push(home);
+    const renewals: [string, string | undefined, boolean | undefined][] = [];
+    const heartbeats: unknown[] = [];
+    const pushNotifications: PushNotifications = {
+      renew: (token, principal, boardAlerts) => void renewals.push([token, principal, boardAlerts]),
+      revoke() {},
+      async send() {},
+      async close() {},
+      heartbeat: (_source, heartbeat) => void heartbeats.push(heartbeat),
+      detach() {},
+    };
+    const instance = new Session({
+      clientId: "board-alerts",
+      hoorseHome: home,
+      logger: createLogger({ level: "silent" }),
+      downloadTokenStore: new DownloadTokenStore({ ttlMs: 60_000 }),
+      daemonConfigStore: new DaemonConfigStore(home, {}),
+      pushNotifications,
+      ...(principalId ? { principalId } : {}),
+      onMessage() {},
+      async onMessageToSource() {},
+    });
+    const source = {};
+    instance.attachClientSource(source);
+    return { instance, source, renewals, heartbeats };
+  }
+
+  test("register_push_token stores what the device asked for; a missing answer is a no", async () => {
+    const { instance, source, renewals } = session();
+    try {
+      for (const boardAlerts of [true, false, undefined])
+        await instance.handleMessage(
+          { type: "register_push_token", token: "ExponentPushToken[phone]", boardAlerts },
+          source,
+        );
+      expect(renewals).toEqual([
+        ["ExponentPushToken[phone]", undefined, true],
+        ["ExponentPushToken[phone]", undefined, false],
+        ["ExponentPushToken[phone]", undefined, false],
+      ]);
+    } finally {
+      await instance.cleanup();
+    }
+  });
+
+  test("a heartbeat renews the token without answering for the device, and carries boardNotifications to the presence", async () => {
+    const { instance, source, renewals, heartbeats } = session();
+    try {
+      await instance.handleMessage(
+        { type: "register_push_token", token: "ExponentPushToken[phone]", boardAlerts: true },
+        source,
+      );
+      await instance.handleMessage(
+        {
+          type: "client_heartbeat",
+          deviceType: "web",
+          appVisible: true,
+          lastActivityAt: new Date().toISOString(),
+          completionNotifications: true,
+          boardNotifications: true,
+        },
+        source,
+      );
+      expect(renewals.at(-1)).toEqual(["ExponentPushToken[phone]", undefined, undefined]);
+      expect(heartbeats).toEqual([expect.objectContaining({ boardNotifications: true })]);
+    } finally {
+      await instance.cleanup();
+    }
+  });
+});

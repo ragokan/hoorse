@@ -11,7 +11,18 @@ import { waitFor } from "./bun.js";
 import { testOpenCodeVersion } from "./opencode-binary.js";
 import { signalGroup, spawnTestProcess } from "./opencode-process.js";
 import { groupMembers } from "./process-groups.js";
-import ts from "typescript";
+import {
+  isArrayLiteralExpression,
+  isCallExpression,
+  isIdentifier,
+  isImportDeclaration,
+  isNamedImports,
+  isPropertyAccessExpression,
+  isStringLiteral,
+  parsing,
+  type Node,
+  type SourceFile,
+} from "../packages/oc-plugin/test-utils/typescript-ast";
 
 test("isolated Git ignores global credential helpers without invoking them", async () => {
   const root = await mkdtemp(join(tmpdir(), "opencode-git-config-"));
@@ -359,27 +370,26 @@ for (const mode of ["restart", "cli"] as const)
     await waitFor(() => expect(alive(record.pid)).toBe(false), { timeout: 5_000 });
   }, 30_000);
 
-function rawNativeLaunches(source: string): number[] {
-  const file = ts.createSourceFile("fixture.ts", source, ts.ScriptTarget.Latest, true);
+function rawNativeLaunches(file: SourceFile): number[] {
   const spawns = new Set<string>();
   for (const statement of file.statements) {
     if (
-      !ts.isImportDeclaration(statement) ||
-      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      !isImportDeclaration(statement) ||
+      !isStringLiteral(statement.moduleSpecifier) ||
       statement.moduleSpecifier.text !== "node:child_process"
     )
       continue;
     const bindings = statement.importClause?.namedBindings;
-    if (bindings && ts.isNamedImports(bindings))
+    if (bindings && isNamedImports(bindings))
       for (const binding of bindings.elements)
         if ((binding.propertyName ?? binding.name).text === "spawn") spawns.add(binding.name.text);
   }
   const lines: number[] = [];
-  function visit(node: ts.Node) {
-    if (ts.isCallExpression(node)) {
-      const raw = ts.isIdentifier(node.expression)
+  function visit(node: Node) {
+    if (isCallExpression(node)) {
+      const raw = isIdentifier(node.expression)
         ? spawns.has(node.expression.text)
-        : ts.isPropertyAccessExpression(node.expression) &&
+        : isPropertyAccessExpression(node.expression) &&
           node.expression.getText(file) === "Bun.spawn";
       const command = node.arguments[0];
       const text = command?.getText(file) ?? "";
@@ -388,43 +398,46 @@ function rawNativeLaunches(source: string): number[] {
         raw &&
         (/\bbinary\b|opencode/i.test(text) ||
           (args &&
-            ts.isArrayLiteralExpression(args) &&
+            isArrayLiteralExpression(args) &&
             /["'](?:serve|run)["']/.test(args.elements[0]?.getText(file) ?? "")))
       )
         lines.push(file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   }
   visit(file);
   return lines;
 }
 
 test("native test launch call sites use the guardian rather than raw detached spawn", async () => {
-  expect(
-    rawNativeLaunches(
-      'import {spawn as launch} from "node:child_process"; launch(binary, ["serve"], {detached:true});',
-    ),
-  ).toEqual([1]);
-  expect(rawNativeLaunches('Bun.spawn([binary, "serve"], {detached:true});')).toEqual([1]);
-  const root = fileURLToPath(new URL("../", import.meta.url));
-  const violations: string[] = [];
-  const seen: string[] = [];
-  for (const pattern of [
-    "test-utils/**/*.ts",
-    "packages/**/test-utils/**/*.ts",
-    "packages/**/test-instance.ts",
-    "packages/app/e2e/support/**/*.ts",
-  ]) {
-    for await (const path of new Bun.Glob(pattern).scan({ cwd: root })) {
-      if (path === "test-utils/opencode-process.ts" || path.endsWith(".test.ts")) continue;
-      seen.push(path);
-      for (const line of rawNativeLaunches(await Bun.file(join(root, path)).text()))
-        violations.push(`${path}:${line}`);
+  await parsing(async (parse) => {
+    const launches = async (source: string) => rawNativeLaunches(await parse("fixture.ts", source));
+    expect(
+      await launches(
+        'import {spawn as launch} from "node:child_process"; launch(binary, ["serve"], {detached:true});',
+      ),
+    ).toEqual([1]);
+    expect(await launches('Bun.spawn([binary, "serve"], {detached:true});')).toEqual([1]);
+    const root = fileURLToPath(new URL("../", import.meta.url));
+    const violations: string[] = [];
+    const seen: string[] = [];
+    for (const pattern of [
+      "test-utils/**/*.ts",
+      "packages/**/test-utils/**/*.ts",
+      "packages/**/test-instance.ts",
+      "packages/app/e2e/support/**/*.ts",
+    ]) {
+      for await (const path of new Bun.Glob(pattern).scan({ cwd: root })) {
+        if (path === "test-utils/opencode-process.ts" || path.endsWith(".test.ts")) continue;
+        seen.push(path);
+        for (const line of await launches(await Bun.file(join(root, path)).text()))
+          violations.push(`${path}:${line}`);
+      }
     }
-  }
-  expect(seen).toContain("packages/server/src/opencode/test-utils/isolated.ts");
-  expect(seen).toContain("packages/server/src/opencode-service/test-instance.ts");
-  expect(violations.sort()).toEqual([]);
+    expect(seen).toContain("packages/server/src/opencode/test-utils/isolated.ts");
+    expect(seen).toContain("packages/server/src/opencode-service/test-instance.ts");
+    expect(violations.sort()).toEqual([]);
+  });
 });
 
 test("the guardian bounds TERM-resistant process-group teardown and exits itself", async () => {

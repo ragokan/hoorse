@@ -526,7 +526,12 @@ export class Session {
       case "register_push_token": {
         const current = this.delivery.currentSource;
         if (current) this.pushTokens.set(current, msg.token);
-        this.options.pushNotifications.renew(msg.token, this.options.principalId);
+        // The device's own answer: a missing one is a no (an older app), and a heartbeat's renewal below leaves it.
+        this.options.pushNotifications.renew(
+          msg.token,
+          this.options.principalId,
+          msg.boardAlerts === true,
+        );
         return;
       }
       case "push.unregister.request":

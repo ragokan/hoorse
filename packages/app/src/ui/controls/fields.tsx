@@ -263,13 +263,18 @@ export interface SearchFieldProps {
   clearAccessibilityLabel?: string;
   testID?: string;
   clearTestID?: string;
-  /** The field's own input (`SearchFieldHandle`), for a caller that must release it rather than whichever input has focus. */
+  /** The field's own input (`SearchFieldHandle`), for a caller that must release or take its focus rather than whichever input has focus. */
   ref?: (handle: SearchFieldHandle) => void;
+  /** Takes the focus when it mounts. */
+  autoFocus?: boolean;
+  /** Escape while the input has the focus and no input method is composing (`TextField`'s, bound the same way). */
+  onEscape?: () => void;
 }
 
-/** `SearchFieldHandle`: whether the field's input has the focus, and releasing it. */
+/** `SearchFieldHandle`: whether the field's input has the focus, taking it and releasing it. */
 export interface SearchFieldHandle {
   isFocused(): boolean;
+  focus(): void;
   blur(): void;
 }
 
@@ -288,7 +293,14 @@ const SEARCH_FIELD_HEIGHT = 34;
 export function SearchField(props: SearchFieldProps) {
   let input: InputRef | undefined;
   let focused = false;
-  props.ref?.({ isFocused: () => focused, blur: () => input?.blur() });
+  const escapable = signal(false);
+  const composing = signal(false);
+  effect(() => {
+    const onEscape = props.onEscape;
+    if (!onEscape || !escapable() || composing()) return;
+    return keymap.bind("escape", () => onEscape(), { when: "always", overFocused: true });
+  });
+  props.ref?.({ isFocused: () => focused, focus: () => input?.focus(), blur: () => input?.blur() });
   return (
     <View
       testID={props.boxTestID}
@@ -306,16 +318,21 @@ export function SearchField(props: SearchFieldProps) {
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
+        autoFocus={props.autoFocus}
         class={cx("min-h-5 min-w-0 flex-1 p-0 text-foreground placeholder:text-foreground-muted", textSize.base, scopedInputWeightClass())}
         ref={(node) => {
           input = node;
         }}
         onFocus={() => {
           focused = true;
+          escapable.set(true);
         }}
         onBlur={() => {
           focused = false;
+          escapable.set(false);
+          composing.set(false);
         }}
+        onCompositionChange={(e) => composing.set(e.composing)}
         onChange={(e) => props.onChange(e.value)}
       />
       <If when={props.value.length > 0}>

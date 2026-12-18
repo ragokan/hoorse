@@ -3,7 +3,9 @@
 // expo-notifications' parts are ours: the permission (NSH `Notifications`), the FCM token (nsh-extra
 // `Push` over ext/hoorse-push, which also creates the "default" channel before it registers), the Expo
 // token (expo-token.ts) and, as expo's DevicePushTokenAutoRegistration does, a token FCM changes posted
-// to Expo again.
+// to Expo again. Each registration says whether the host pushes this device the Board's alerts (`boardAlerts`,
+// board-alerts.ts); a change of that flag registers again.
+import { computed, effect } from "nsh";
 import { EXPO_APP_ID, EXPO_PROJECT_ID, fetchExpoPushToken, type FetchLike } from "./expo-token";
 
 const STORAGE_PREFIX = "@hoorse:expo-push-token:";
@@ -41,7 +43,7 @@ export interface PushDeps {
 /** The DaemonClient calls the source makes (`registerPushToken`, `unregisterPushToken`, connection status). */
 export interface PushClient {
   readonly isConnected: boolean;
-  registerPushToken(token: string): void;
+  registerPushToken(token: string, options?: { boardAlerts?: boolean }): void;
   unregisterPushToken(token: string): Promise<void>;
   subscribeConnectionStatus(listener: (state: { status: string }) => void): () => void;
 }
@@ -159,12 +161,12 @@ export async function resolveToken(deps: PushDeps, tokens: PushTokens, serverId:
 export function startSubscription(
   deps: PushDeps,
   tokens: PushTokens,
-  input: { client: PushClient; serverId: string },
+  input: { client: PushClient; serverId: string; boardAlerts?: boolean },
 ): () => void {
   let stopped = false;
   let token: string | null = null;
   const register = () => {
-    if (!stopped && token && input.client.isConnected) input.client.registerPushToken(token);
+    if (!stopped && token && input.client.isConnected) input.client.registerPushToken(token, { boardAlerts: input.boardAlerts === true });
   };
   const resolve = () =>
     resolveToken(deps, tokens, input.serverId)
@@ -187,6 +189,20 @@ export function startSubscription(
     unsubscribe();
     stopChanges();
   };
+}
+
+/**
+ * One connected host's subscription, started again with the new flag whenever `boardAlerts` (tracked) changes, so the
+ * host learns at once that it now alerts this device about the Board, or no longer does. Call it inside an owner (an
+ * effect): its subscription ends with it.
+ */
+export function hostSubscription(
+  deps: PushDeps,
+  tokens: PushTokens,
+  input: { client: PushClient; serverId: string; boardAlerts: () => boolean },
+): void {
+  const boardAlerts = computed(input.boardAlerts);
+  effect(() => startSubscription(deps, tokens, { client: input.client, serverId: input.serverId, boardAlerts: boardAlerts() }));
 }
 
 export async function revokeSubscription(deps: Pick<PushDeps, "storage">, input: { client: PushClient | null; serverId: string }): Promise<void> {

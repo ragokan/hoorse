@@ -7,7 +7,6 @@ import {
   WORK_CARD_WIDTH,
   WORK_CARD_WIDTH_WIDE,
   WORK_COLUMN_THRESHOLD,
-  WORK_COLUMN_WIDTHS,
   WORK_FULL_TRANSCRIPT,
   WORK_MIN_TRANSCRIPT,
   WORK_WIDE_THRESHOLD,
@@ -18,7 +17,7 @@ import {
   workPlacement,
   type WorkPlacementInput,
 } from "./layout";
-import { WORK_WIDTH_CHOICES, type WorkWidth } from "../../ui/appearance/settings";
+import { MAX_WORK_WIDTH, MIN_WORK_WIDTH } from "../../ui/appearance/settings";
 
 const base: WorkPlacementInput = { hasContent: true, hasTasks: false, compact: false, panelShowing: false, contentWidth: 1240, cardHidden: false };
 const at = (contentWidth: number, extra: Partial<WorkPlacementInput> = {}) => workPlacement({ ...base, contentWidth, ...extra });
@@ -126,87 +125,110 @@ test("no content or a phone: no Work button action", () => {
   expect(workButtonAction({ ...base, compact: true, panelShowing: true })).toBe("none");
 });
 
-// The Work column width setting (Settings › Appearance › Layout): Narrow, Standard (Beta 33's column) and three fixed steps over it.
-const CHOICES = WORK_WIDTH_CHOICES.map((choice) => choice.id);
-const widths = (choice: WorkWidth, contentWidths: number[]) => contentWidths.map((width) => workCardWidth(width, choice));
+// The Work column width setting (Settings › Appearance › Layout): a whole percent over Standard's 240 pt, -17 to 100; 0 is Standard (Beta 33's column).
+// -17 is the old Narrow (199 pt), 10, 25 and 40 the old steps (264, 300, 336 pt).
+const STEPS = [-17, 0, 10, 25, 40];
+const widths = (workWidth: number, contentWidths: number[]) => contentWidths.map((width) => workCardWidth(width, workWidth));
 
-test("the five choices resolve to the column width: 200, Standard's 240 (264 on a wide window), 264, 300 and 336", () => {
-  expect(CHOICES).toEqual(["narrow", "standard", "plus10", "plus25", "plus40"]);
-  expect(WORK_COLUMN_WIDTHS).toEqual({ narrow: 200, plus10: 264, plus25: 300, plus40: 336 });
-  // The steps are Standard's 240 pt plus 10%, 25% and 40%.
-  expect([1.1, 1.25, 1.4].map((step) => Math.round(WORK_CARD_WIDTH * step))).toEqual([264, 300, 336]);
+test("a width other than 0 is 240 pt plus its percent in whole points, fixed at every window width", () => {
+  expect([MIN_WORK_WIDTH, MAX_WORK_WIDTH]).toEqual([-17, 100]);
   const sweep = [900, 992, 1060, 1136, 1195, 1196, 1620, 1920];
-  expect(widths("narrow", sweep)).toEqual(sweep.map(() => 200));
-  expect(widths("plus10", sweep)).toEqual(sweep.map(() => 264));
-  expect(widths("plus25", sweep)).toEqual(sweep.map(() => 300));
-  expect(widths("plus40", sweep)).toEqual(sweep.map(() => 336));
-  expect(widths("standard", sweep)).toEqual([240, 240, 240, 240, 240, 264, 264, 264]);
+  expect(widths(-17, sweep)).toEqual(sweep.map(() => 199));
+  expect(widths(10, sweep)).toEqual(sweep.map(() => 264));
+  expect(widths(25, sweep)).toEqual(sweep.map(() => 300));
+  expect(widths(40, sweep)).toEqual(sweep.map(() => 336));
+  expect(widths(60, sweep)).toEqual(sweep.map(() => 384));
+  expect(widths(100, sweep)).toEqual(sweep.map(() => 480));
+  // The old steps' percents give their widths: +10% is the width a wide window gives Standard.
+  expect([1.1, 1.25, 1.4].map((step) => Math.round(WORK_CARD_WIDTH * step))).toEqual([264, 300, 336]);
+  // Whole points: 240 * 1.01 = 242.4, 240 * 1.07 = 256.8, 240 * 0.99 = 237.6.
+  expect([1, 7, 33, -1].map((percent) => workCardWidth(1000, percent))).toEqual([242, 257, 319, 238]);
+  for (let percent = MIN_WORK_WIDTH; percent <= MAX_WORK_WIDTH; percent++) {
+    if (percent === 0) continue;
+    const width = workCardWidth(1000, percent);
+    expect(Number.isInteger(width)).toBe(true);
+    expect(width).toBeGreaterThanOrEqual(199);
+    expect(width).toBeLessThanOrEqual(480);
+    expect(width).toBeGreaterThanOrEqual(workCardWidth(1000, percent - 1));
+  }
 });
 
-test("Standard is Beta 33: no choice and Standard give the same width, threshold and placement at every width", () => {
+test("0 is Beta 33: no width and 0 give the same width, threshold and placement at every width, and Standard still grows to 264", () => {
   expect(workColumnThreshold()).toBe(WORK_COLUMN_THRESHOLD);
-  expect(workColumnThreshold("standard")).toBe(992);
+  expect(workColumnThreshold(0)).toBe(992);
   for (let contentWidth = 600; contentWidth <= 2000; contentWidth += 7) {
-    expect(workCardWidth(contentWidth, "standard")).toBe(workCardWidth(contentWidth));
+    expect(workCardWidth(contentWidth, 0)).toBe(workCardWidth(contentWidth));
     for (const cardHidden of [false, true]) {
       for (const hasContent of [false, true]) {
         const input = { ...base, contentWidth, cardHidden, hasContent, hasTasks: !hasContent };
-        expect(workPlacement({ ...input, workWidth: "standard" })).toBe(workPlacement(input));
-        expect(workButtonAction({ ...input, workWidth: "standard" })).toBe(workButtonAction(input));
-        expect(workColumnFits({ ...input, workWidth: "standard" })).toBe(workColumnFits(input));
+        expect(workPlacement({ ...input, workWidth: 0 })).toBe(workPlacement(input));
+        expect(workButtonAction({ ...input, workWidth: 0 })).toBe(workButtonAction(input));
+        expect(workColumnFits({ ...input, workWidth: 0 })).toBe(workColumnFits(input));
       }
     }
   }
-  // Beta 33's own numbers: the 992 pt threshold and the 264 pt step at 1196.
-  expect(at(991, { workWidth: "standard" })).toBe("popover");
-  expect(at(992, { workWidth: "standard" })).toBe("column");
-  expect(workCardWidth(1195, "standard")).toBe(240);
-  expect(workCardWidth(1196, "standard")).toBe(264);
+  expect(at(991, { workWidth: 0 })).toBe("popover");
+  expect(at(992, { workWidth: 0 })).toBe("column");
+  expect(workCardWidth(1195, 0)).toBe(240);
+  expect(workCardWidth(1196, 0)).toBe(264);
+  // Any other width is fixed: +1% is 242 pt even on a window where Standard is 264.
+  expect(workCardWidth(1620, 1)).toBe(242);
 });
 
-test("a column needs its own width plus 32 pt of margins and the transcript's 720 pt: 952, 992, 1016, 1052 and 1088", () => {
-  expect(CHOICES.map((choice) => workColumnThreshold(choice))).toEqual([952, 992, 1016, 1052, 1088]);
-  for (const choice of CHOICES) {
-    const threshold = workColumnThreshold(choice);
-    expect(at(threshold - 1, { workWidth: choice })).toBe("popover");
-    expect(at(threshold, { workWidth: choice })).toBe("column");
-    expect(workColumnFits({ compact: false, panelShowing: false, contentWidth: threshold - 1, workWidth: choice })).toBe(false);
-    expect(workColumnFits({ compact: false, panelShowing: false, contentWidth: threshold, workWidth: choice })).toBe(true);
-    expect(workButtonAction({ ...base, contentWidth: threshold - 1, workWidth: choice })).toBe("open-popover");
-    expect(workButtonAction({ ...base, contentWidth: threshold, workWidth: choice })).toBe("toggle-column");
-    // The column that fits leaves the transcript its 720 pt, whatever the step.
-    const column = workCardWidth(threshold, choice) + WORK_CARD_RIGHT + WORK_CARD_GAP;
+test("a column needs its own width plus 32 pt of margins and the transcript's 720 pt", () => {
+  expect(STEPS.map((width) => workColumnThreshold(width))).toEqual([951, 992, 1016, 1052, 1088]);
+  expect([60, 100].map((width) => workColumnThreshold(width))).toEqual([1136, 1232]);
+  for (const width of [...STEPS, 60, 100]) {
+    const threshold = workColumnThreshold(width);
+    expect(at(threshold - 1, { workWidth: width })).toBe("popover");
+    expect(at(threshold, { workWidth: width })).toBe("column");
+    expect(workColumnFits({ compact: false, panelShowing: false, contentWidth: threshold - 1, workWidth: width })).toBe(false);
+    expect(workColumnFits({ compact: false, panelShowing: false, contentWidth: threshold, workWidth: width })).toBe(true);
+    expect(workButtonAction({ ...base, contentWidth: threshold - 1, workWidth: width })).toBe("open-popover");
+    expect(workButtonAction({ ...base, contentWidth: threshold, workWidth: width })).toBe("toggle-column");
+    // The column that fits leaves the transcript its 720 pt, whatever the width.
+    const column = workCardWidth(threshold, width) + WORK_CARD_RIGHT + WORK_CARD_GAP;
     expect(threshold - column).toBeGreaterThanOrEqual(WORK_MIN_TRANSCRIPT);
   }
 });
 
-test("a column that does not fit its step falls back to the popover; the narrower steps keep theirs", () => {
-  // 1296 pt window beside a 304 pt sidebar: 992 pt of content.
-  expect(CHOICES.map((choice) => at(992, { workWidth: choice }))).toEqual(["column", "column", "popover", "popover", "popover"]);
-  expect(workButtonAction({ ...base, contentWidth: 992, workWidth: "plus10" })).toBe("open-popover");
-  // 1280 pt window: 976 pt of content, under Standard's 992 too, so only Narrow keeps the column.
-  expect(CHOICES.map((choice) => at(976, { workWidth: choice }))).toEqual(["column", "popover", "popover", "popover", "popover"]);
-  // 1060 pt of content: +10% (1016) and +25% (1052) fit, +40% (1088) does not.
-  expect(CHOICES.map((choice) => at(1060, { workWidth: choice }))).toEqual(["column", "column", "column", "column", "popover"]);
-  // 1396 pt of content (a 1700 pt window): room for all five.
-  for (const choice of CHOICES) expect(at(1396, { workWidth: choice })).toBe("column");
-  // Tasks alone have no popover: a column that does not fit leaves no card at all, for every step.
-  for (const choice of ["plus10", "plus25", "plus40"] as const) {
-    expect(at(workColumnThreshold(choice) - 1, { hasContent: false, hasTasks: true, workWidth: choice })).toBe("none");
-    expect(workButtonAction({ ...base, hasContent: false, hasTasks: true, contentWidth: workColumnThreshold(choice) - 1, workWidth: choice })).toBe("none");
-    expect(at(workColumnThreshold(choice), { hasContent: false, hasTasks: true, workWidth: choice })).toBe("column");
+test("every width from -17 to 100 falls back to the popover one point under its threshold", () => {
+  for (let width = MIN_WORK_WIDTH; width <= MAX_WORK_WIDTH; width++) {
+    const threshold = workColumnThreshold(width);
+    expect(threshold).toBe(workCardWidth(0, width) + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_MIN_TRANSCRIPT);
+    expect(at(threshold - 1, { workWidth: width })).toBe("popover");
+    expect(at(threshold, { workWidth: width })).toBe("column");
   }
-  // The popover, tab and phone sheet are not the column: the width choice changes none of them.
-  for (const choice of CHOICES) {
-    expect(at(1240, { compact: true, workWidth: choice })).toBe("phone");
-    expect(at(1240, { panelShowing: true, workWidth: choice })).toBe("panel-tab");
+});
+
+test("a column that does not fit its width falls back to the popover; the narrower widths keep theirs", () => {
+  // 1296 pt window beside a 304 pt sidebar: 992 pt of content.
+  expect(STEPS.map((width) => at(992, { workWidth: width }))).toEqual(["column", "column", "popover", "popover", "popover"]);
+  expect(workButtonAction({ ...base, contentWidth: 992, workWidth: 10 })).toBe("open-popover");
+  // 1060 pt of content: -17, 0, +10% (1016) and +25% (1052) fit, +40% (1088) and +60% (1136) do not.
+  expect([...STEPS, 60].map((width) => at(1060, { workWidth: width }))).toEqual(["column", "column", "column", "column", "popover", "popover"]);
+  // 1136 pt of content, a 1440 pt window beside a 304 pt sidebar: +60% just fits, +100% (1232) does not.
+  expect(at(1136, { workWidth: 60 })).toBe("column");
+  expect(at(1136, { workWidth: 100 })).toBe("popover");
+  // 1396 pt of content (a 1700 pt window): room for all of them.
+  for (const width of [...STEPS, 60, 100]) expect(at(1396, { workWidth: width })).toBe("column");
+  // Tasks alone have no popover: a column that does not fit leaves no card at all.
+  for (const width of [10, 25, 40, 60, 100]) {
+    expect(at(workColumnThreshold(width) - 1, { hasContent: false, hasTasks: true, workWidth: width })).toBe("none");
+    expect(workButtonAction({ ...base, hasContent: false, hasTasks: true, contentWidth: workColumnThreshold(width) - 1, workWidth: width })).toBe("none");
+    expect(at(workColumnThreshold(width), { hasContent: false, hasTasks: true, workWidth: width })).toBe("column");
+  }
+  // The popover, tab and phone sheet are not the column: the width changes none of them.
+  for (const width of [...STEPS, 60, 100]) {
+    expect(at(1240, { compact: true, workWidth: width })).toBe("phone");
+    expect(at(1240, { panelShowing: true, workWidth: width })).toBe("panel-tab");
   }
 });
 
 test("a hidden column keeps its popover and button for every width", () => {
-  for (const choice of CHOICES) {
-    const threshold = workColumnThreshold(choice);
-    expect(at(threshold, { cardHidden: true, workWidth: choice })).toBe("popover");
-    expect(workButtonAction({ ...base, contentWidth: threshold, cardHidden: true, workWidth: choice })).toBe("toggle-column");
+  for (const width of [...STEPS, 60, 100]) {
+    const threshold = workColumnThreshold(width);
+    expect(at(threshold, { cardHidden: true, workWidth: width })).toBe("popover");
+    expect(workButtonAction({ ...base, contentWidth: threshold, cardHidden: true, workWidth: width })).toBe("toggle-column");
   }
 });

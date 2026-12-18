@@ -26,6 +26,7 @@ import type {
   HostTransport,
   OpenCodeCall,
   OpenCodeCallResult,
+  BoardNotification,
   CompletionNotification,
   HeartbeatPayload,
 } from "../transport";
@@ -173,6 +174,7 @@ export class FakeTransport implements HostTransport {
   private readonly heartbeatTickListeners = new Set<() => void>();
   private readonly connectionListeners = new Set<(connected: boolean) => void>();
   private readonly completionListeners = new Set<(message: CompletionNotification) => void>();
+  private readonly boardListeners = new Set<(message: BoardNotification) => void>();
   /** Whether the fake link reads connected (presence heartbeats send only then). */
   connected = true;
   readonly serverId: string;
@@ -183,6 +185,8 @@ export class FakeTransport implements HostTransport {
   private readonly listeners = new Set<(frame: EventFrame) => void>();
   /** True between a `disconnected` frame and the next `reset`/`resumed`: events change host state but reach no listener. */
   private eventsDisconnected = false;
+  /** Worktree folders with uncommitted files: removing one needs `force`. */
+  readonly dirtyWorktrees = new Set<string>();
   private readonly turns = new Map<string, { cancelled: boolean }>();
   /** Set while `holdTurns` holds every turn after its start. */
   private held: { gate: Promise<void>; release: () => void } | null = null;
@@ -723,6 +727,18 @@ export class FakeTransport implements HostTransport {
   /** Delivers a daemon completion announcement, as the daemon would after settling (for tests). */
   emitCompletion(message: CompletionNotification): void {
     for (const listener of [...this.completionListeners]) listener(message);
+  }
+
+  subscribeBoardNotifications(listener: (message: BoardNotification) => void): () => void {
+    this.boardListeners.add(listener);
+    return () => {
+      this.boardListeners.delete(listener);
+    };
+  }
+
+  /** Delivers a daemon Board alert, as the daemon would after a My work read (for tests). */
+  emitBoardNotification(message: BoardNotification): void {
+    for (const listener of [...this.boardListeners]) listener(message);
   }
 
   retryEvents(): boolean {
@@ -1565,6 +1581,34 @@ export class FakeTransport implements HostTransport {
       );
       if (!project) throw new HttpError(404, `Project not found: ${q("projectID")}`);
       return json((project.sandboxes ?? []).map((directory) => ({ directory, strategy: "git" })));
+    }
+    // OpenCode's worktree.create: `<project>-worktrees/<name>`, the name OpenCode's own when none is given.
+    if (path === "/api/worktree" && method === "POST") {
+      const project = this.data.projects.find((entry) => entry.id === body.projectID);
+      if (!project) throw new HttpError(404, `Project not found: ${String(body.projectID)}`);
+      const name = typeof body.name === "string" && body.name ? body.name : `brave-otter-${(project.sandboxes?.length ?? 0) + 1}`;
+      const directory = `${project.canonical}-worktrees/${name}`;
+      if (project.sandboxes?.includes(directory))
+        throw new FakeCallError(400, { name: "WorktreeError", data: { message: `Worktree destination already exists: ${directory}` } });
+      project.sandboxes = [...(project.sandboxes ?? []), directory];
+      this.emit("worktree.updated", { projectID: project.id });
+      return json({ directory });
+    }
+    // OpenCode's worktree.remove: a folder in `dirtyWorktrees` needs `force`, as git's "contains modified or untracked files".
+    if (path === "/api/worktree" && method === "DELETE") {
+      const project = this.data.projects.find((entry) => entry.id === body.projectID);
+      if (!project) throw new HttpError(404, `Project not found: ${String(body.projectID)}`);
+      const directory = String(body.directory);
+      if (!project.sandboxes?.includes(directory))
+        throw new FakeCallError(400, { name: "WorktreeError", data: { message: `Not a worktree of this project: ${directory}` } });
+      if (this.dirtyWorktrees.has(directory) && body.force !== true)
+        throw new FakeCallError(400, {
+          name: "WorktreeError",
+          data: { message: `fatal: '${directory}' contains modified or untracked files, use --force to delete it`, forceRequired: true },
+        });
+      project.sandboxes = project.sandboxes.filter((entry) => entry !== directory);
+      this.emit("worktree.updated", { projectID: project.id });
+      return empty();
     }
     if (path === "/api/command" && method === "GET")
       return json({ location: { directory: q("location[directory]") }, data: this.commands });

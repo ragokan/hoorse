@@ -74,12 +74,12 @@
   },
   "dependencies": {
     "@hoorse/protocol": "0.1.2",
-    "@noble/ciphers": "2.4.0",
-    "@noble/curves": "2.4.0",
-    "@noble/hashes": "^2.4.0",
-    "arktype": "3.0.5"
+    "@noble/ciphers": "2.5.0",
+    "@noble/curves": "2.5.1",
+    "@noble/hashes": "^2.5.1",
+    "arktype": "3.0.10"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7"
+    "@types/node": "^22.20.8"
   }
 }

@@ -8,19 +8,24 @@ import { OwnServiceError } from "../runtime/own-service";
 import { applyWorkOps } from "../work/writer";
 import { createBoardDeps, type BoardDepsOptions } from "./deps";
 import { BoardPolicyError } from "./errors";
-import { configureBoardEnv } from "./env";
+import { boardOwners, configureBoardEnv } from "./env";
 import { readFolders } from "./folders";
+import { readAvatars } from "./avatars";
 import { readItem } from "./item";
+import { readItems } from "./items";
 import { linkItem, type WriteWork } from "./link";
 import { readMine } from "./mine-read";
 import { readProject } from "./project";
+import { readPulls } from "./pulls";
 import { boardRefreshRunning } from "./refresh";
 import { boardMethods } from "./rpc";
 import { getSources, setSources, storedSources } from "./sources";
 import type {
   BoardAssign,
+  BoardAvatarsRequest,
   BoardFoldersRequest,
   BoardItemRequest,
+  BoardItemsRequest,
   BoardLink,
   BoardMineRequest,
   BoardProjectRequest,
@@ -111,6 +116,22 @@ export function createBoardRpc(
         await linkItem(writeWork, input as BoardLink, context.signal);
         return ok;
       }),
+    "board.items": (input, context) =>
+      policy(context, async () =>
+        readItems(deps, input as BoardItemsRequest, {
+          owners: await boardOwners(),
+          signal: context.signal,
+        }),
+      ),
+    "board.pulls": (_input, context) =>
+      policy(context, async () =>
+        readPulls(deps, await storedSources(ctx.storage), {
+          owners: await boardOwners(),
+          signal: context.signal,
+        }),
+      ),
+    "board.avatars": (input, context) =>
+      policy(context, () => readAvatars(deps, input as BoardAvatarsRequest, context.signal)),
   };
   return { methods: boardMethods, handlers };
 }

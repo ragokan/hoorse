@@ -1,13 +1,19 @@
 // One My work row (the mockup's `.lr`): the kind glyph, "#n title" (book; one line wide, two on the phone), the meta line
 // (repository · reason · project Status or "waits on #702"), and trailing the checks figure, the first requested
-// reviewer's initial and the age. A promoted row shows its session's newest need under it; a shipped issue's merged PRs
+// user's avatar (a team has none) and the age. A promoted row shows its session's newest need under it; a shipped issue's merged PRs
 // sit 30 pt in. The row opens the item; its context menu (long press on the phone) is the item menu.
 import { View } from "nsh";
 import type { BoardItem } from "@hoorse/protocol/board";
 import { describeCompactTimeAgo, nowMinute } from "../../../core";
-import { cx, Icon, UiText, type ColorToken, type IconName, PRESSABLE_FOCUS_RING, sizingClass } from "../../../ui";
+import { cx, Icon, StatusDot, type ColorToken, type IconName, PRESSABLE_FOCUS_RING, sizingClass } from "../../../ui";
+import { clockTime } from "../../work/format";
+import { WorkText } from "../../work/text";
+import { boardLine } from "../line";
 import { ItemActionsMenu } from "../actions/menu";
-import { reasonText, repoName, type MineItem } from "../mine";
+import { BoardAvatar } from "../avatar";
+import { diffWords } from "../item/format";
+import { reasonText, repoName, rowReviewer, type MineItem } from "../mine";
+import { statusColor } from "../project/model";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
@@ -28,17 +34,6 @@ function refNumber(ref: string): string {
   return at >= 0 ? ref.slice(at) : ref;
 }
 
-/** A person's 18 pt initial square (no avatar images in v1). */
-export function Initial(props: { login: string }) {
-  return (
-    <View class="size-[18px] items-center justify-center rounded-(--radius-small) bg-surface4" accessibilityLabel={props.login}>
-      <UiText size="xs" weight="medium" color="foreground">
-        {(props.login[0] ?? "?").toUpperCase()}
-      </UiText>
-    </View>
-  );
-}
-
 /** The checks figure: a dot in the checks' color and passed/total. */
 export function ChecksFigure(props: { checks: NonNullable<BoardItem["checks"]> }) {
   const color = () =>
@@ -46,29 +41,53 @@ export function ChecksFigure(props: { checks: NonNullable<BoardItem["checks"]> }
   return (
     <View class="flex-row items-center gap-1" accessibilityLabel={`Checks ${props.checks.passed} of ${props.checks.total} passed`}>
       <View class={cx("size-[6px] rounded-(--radius-round)", color())} />
-      <UiText size="xs" color="foreground-muted" style={TABULAR}>
+      <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR}>
         {`${props.checks.passed}/${props.checks.total}`}
-      </UiText>
+      </WorkText>
     </View>
   );
 }
 
 function Separator() {
   return (
-    <UiText size="xs" color="foreground-muted" class="opacity-60">
+    <WorkText size={boardLine("secondary")} color="foreground-muted" class="opacity-60">
       ·
-    </UiText>
+    </WorkText>
   );
 }
 
-export function MineRowView(props: { hostId: string; item: MineItem; nested: boolean; compact: boolean; onOpen: (ref: string) => void }) {
+/** "+412 −268" in green and red, with thousands separators. */
+export function DiffFigure(props: { item: Pick<BoardItem, "added" | "removed"> }) {
+  return (
+    <If when={diffWords(props.item)}>
+      {(diff) => (
+        <View class="flex-row items-center gap-1">
+          <WorkText size={boardLine("secondary")} color="status-dot-success" style={TABULAR}>
+            {diff().added}
+          </WorkText>
+          <WorkText size={boardLine("secondary")} color="status-dot-danger" style={TABULAR}>
+            {diff().removed}
+          </WorkText>
+        </View>
+      )}
+    </If>
+  );
+}
+
+export function MineRowView(props: { hostId: string; item: MineItem; login: string | null; nested: boolean; compact: boolean; onOpen: (ref: string) => void }) {
   const entry = () => props.item.entry;
   const item = () => entry().item;
   const glyph = () => kindGlyph(item());
-  const reviewer = () => item().requested?.[0];
-  const age = () => describeCompactTimeAgo(entry().group === "shipped" ? (item().closed ?? item().updated) : item().updated, nowMinute()).label;
+  const reviewer = () => rowReviewer(item());
+  // A merged PR nested under its shipped issue says when it merged (17:25), the others how long ago.
+  const age = () =>
+    props.nested && item().closed !== undefined
+      ? clockTime(item().closed!)
+      : describeCompactTimeAgo(entry().group === "shipped" ? (item().closed ?? item().updated) : item().updated, nowMinute()).label;
+  // A PR still waiting for its first review shows its size, as the mockup's "no review yet" rows.
+  const unreviewed = () => entry().reason === "in-review" && !item().reviews?.some((review) => !review.bot);
   const failing = () => entry().reason === "checks-failing";
-  const titleSize = () => (props.compact ? "base" : "sm");
+  const titleSize = () => boardLine(props.nested ? "secondary" : "primary");
   return (
     <View class={props.nested ? "pl-[30px]" : undefined}>
       <ItemActionsMenu hostId={props.hostId} item={item()} mode="context">
@@ -89,36 +108,43 @@ export function MineRowView(props: { hostId: string; item: MineItem; nested: boo
             <Icon name={glyph().name} size={props.nested ? 14 : 16} color={glyph().color} />
           </View>
           <View class="min-w-0 flex-1 gap-[3px]">
-            <UiText
-              size={props.nested ? "xs" : titleSize()}
-              weight="book"
-              color={props.nested ? "foreground-secondary" : "foreground"}
-              numberOfLines={props.compact ? 2 : 1}
-            >
-              <UiText size={props.nested ? "xs" : titleSize()} weight="book" color="foreground-muted">
+            <WorkText size={titleSize()} color={props.nested ? "foreground-secondary" : "foreground"} numberOfLines={props.compact ? 2 : 1}>
+              <WorkText size={titleSize()} color="foreground-muted">
                 {refNumber(item().ref) + " "}
-              </UiText>
+              </WorkText>
               {item().title}
-            </UiText>
+            </WorkText>
             <If when={!props.nested}>
               <View class="min-h-[18px] flex-row flex-wrap items-center gap-1.5" testID={`board-row-meta-${item().ref}`}>
-                <UiText size="xs" color="foreground-muted">
+                <WorkText size={boardLine("secondary")} color="foreground-muted">
                   {repoName(item().repo)}
-                </UiText>
+                </WorkText>
                 <Separator />
-                <UiText size="xs" color={failing() ? "status-danger-text" : "foreground-muted"}>
-                  {reasonText(entry())}
-                </UiText>
+                <WorkText size={boardLine("secondary")} color={failing() ? "status-danger-text" : "foreground-muted"}>
+                  {reasonText(entry(), props.login)}
+                </WorkText>
                 <If when={item().project?.status}>
                   {(status) => (
                     <>
                       <Separator />
                       <View class="flex-row items-center gap-1">
-                        <View class="size-[6px] rounded-(--radius-round) bg-foreground-muted" />
-                        <UiText size="xs" color="foreground-muted">
+                        <StatusDot color={statusColor(item().project?.color)} size={6} />
+                        <WorkText size={boardLine("secondary")} color="foreground-muted">
                           {status()}
-                        </UiText>
+                        </WorkText>
                       </View>
+                    </>
+                  )}
+                </If>
+                <If when={unreviewed() && diffWords(item())}>
+                  <Separator />
+                  <DiffFigure item={item()} />
+                </If>
+                <If when={props.compact ? item().checks : undefined}>
+                  {(checks) => (
+                    <>
+                      <Separator />
+                      <ChecksFigure checks={checks()} />
                     </>
                   )}
                 </If>
@@ -126,9 +152,9 @@ export function MineRowView(props: { hostId: string; item: MineItem; nested: boo
                   {(ref) => (
                     <>
                       <Separator />
-                      <UiText size="xs" color="foreground-muted">
+                      <WorkText size={boardLine("secondary")} color="foreground-muted">
                         {"waits on " + refNumber(ref())}
-                      </UiText>
+                      </WorkText>
                     </>
                   )}
                 </If>
@@ -139,12 +165,12 @@ export function MineRowView(props: { hostId: string; item: MineItem; nested: boo
                 <View class="mt-1 flex-row items-start gap-2 rounded-(--radius-container) bg-status-pill-idle-tint px-2.5 py-[7px]" testID={`board-row-need-${item().ref}`}>
                   <View class="mt-[6px] size-[6px] rounded-(--radius-round) bg-accent" />
                   <View class="min-w-0 flex-1">
-                    <UiText size="xs" weight="book" color="foreground" numberOfLines={3}>
+                    <WorkText size={boardLine("secondary")} color="foreground" numberOfLines={3}>
                       {need().title}
-                    </UiText>
-                    <UiText size="xs" color="foreground-muted" numberOfLines={1}>
+                    </WorkText>
+                    <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1}>
                       {`Needs you, from ${need().session.title} · ${describeCompactTimeAgo(need().created, nowMinute()).label}`}
-                    </UiText>
+                    </WorkText>
                   </View>
                 </View>
               )}
@@ -155,15 +181,15 @@ export function MineRowView(props: { hostId: string; item: MineItem; nested: boo
             <If when={!props.compact && !props.nested && item().kind === "issue" && item().comments > 0}>
               <View class="flex-row items-center gap-1">
                 <Icon name="message-square" size={12} color="foreground-muted" />
-                <UiText size="xs" color="foreground-muted" style={TABULAR}>
+                <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR}>
                   {String(item().comments)}
-                </UiText>
+                </WorkText>
               </View>
             </If>
-            <If when={props.compact ? undefined : reviewer()}>{(login) => <Initial login={login()} />}</If>
-            <UiText size="xs" color="foreground-muted" style={TABULAR}>
+            <If when={props.compact ? undefined : reviewer()}>{(login) => <BoardAvatar login={login()} />}</If>
+            <WorkText size={boardLine("secondary")} color="foreground-muted" style={TABULAR}>
               {age()}
-            </UiText>
+            </WorkText>
           </View>
         </View>
       </ItemActionsMenu>

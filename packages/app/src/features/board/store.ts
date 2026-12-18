@@ -9,11 +9,63 @@ import { boardApi, boardFailure, type BoardFailure } from "./api";
 import { localMidnight } from "./mine";
 import { boardPrefs } from "./prefs";
 
-/** The host whose gh reads the Board: the saved one while connected, else the local host, else the first connected one. */
+/**
+ * The host whose gh reads the Board: the saved one while connected, else a connected host that keeps the Board fresh
+ * in the background (`refreshingHost`), else the local host, else the first connected one.
+ */
 export function boardReaderHost(core: Core): HostStore | null {
   const hosts = core.hosts().filter((host) => host.connected());
   const saved = boardPrefs().readerHostId;
-  return hosts.find((host) => host.id === saved) ?? hosts.find((host) => host.isLocal()) ?? hosts[0] ?? null;
+  return (
+    hosts.find((host) => host.id === saved) ??
+    hosts.find((host) => hostRefreshes(host.id)) ??
+    hosts.find((host) => host.isLocal()) ??
+    hosts[0] ??
+    null
+  );
+}
+
+/** The hosts whose plugin keeps the Board fresh (PLAN-v2 §1.18), by id; a host joins when its probe answers `refresh`. */
+const refreshing = signal<ReadonlySet<string>>(new Set());
+/** The connection (`connectionEpoch`) each host was last asked on: one probe per host per connection. */
+const probedOn = new Map<string, number>();
+
+/** Whether `hostId`'s plugin keeps the Board fresh in the background (tracked); false until its probe answers. */
+export function hostRefreshes(hostId: string): boolean {
+  return refreshing().has(hostId);
+}
+
+function noteRefreshing(hostId: string, value: boolean): void {
+  const current = untracked(refreshing);
+  if (current.has(hostId) === value) return;
+  const next = new Set(current);
+  if (value) next.add(hostId);
+  else next.delete(hostId);
+  refreshing.set(next);
+}
+
+/**
+ * Asks each connected host once per connection (`board.sources.get`, a plugin storage read) whether it keeps the Board
+ * fresh, which `boardReaderHost` prefers. A failed or outdated host counts as not. Call it from a component body: the
+ * effect ends with it, and the answers stay for the next.
+ */
+export function probeRefreshingHosts(core: Core): void {
+  effect(() => {
+    for (const host of core.hosts()) {
+      if (!host.connected()) continue;
+      const epoch = host.connectionEpoch();
+      untracked(() => {
+        if (probedOn.get(host.id) === epoch) return;
+        probedOn.set(host.id, epoch);
+        void boardApi(host)
+          .sources()
+          .then(
+            (answer) => noteRefreshing(host.id, answer.refresh === true),
+            () => noteRefreshing(host.id, false),
+          );
+      });
+    }
+  });
 }
 
 /** One read's state: the last answer (kept through failures) and the last failure, for one host. */
@@ -52,6 +104,21 @@ export function boardProject(hostId: string | null): string | null {
 
 /** The project's title and owner from the Project view's last answer, kept or stale, by host and project. */
 const projectInfos = signal<ReadonlyMap<string, BoardProjectInfo>>(new Map());
+
+/** How many repositories the Pull requests view's last answer had, by host, for the Board header. */
+const pullsRepoCounts = signal<ReadonlyMap<string, number>>(new Map());
+
+/** Called by the Pull requests view with each answer, so the Board header can count its repositories. */
+export function setPullsRepoCount(hostId: string, count: number): void {
+  const current = untracked(pullsRepoCounts);
+  if (current.get(hostId) === count) return;
+  pullsRepoCounts.set(new Map(current).set(hostId, count));
+}
+
+/** The repositories in the Pull requests view's last answer on `hostId` (tracked); 0 before one. */
+export function pullsRepoCount(hostId: string | null): number {
+  return hostId ? (pullsRepoCounts().get(hostId) ?? 0) : 0;
+}
 
 /** Called by the Project view with each answer that names its project, so the Board header can show its title. */
 export function setProjectInfo(hostId: string, project: string, info: BoardProjectInfo): void {

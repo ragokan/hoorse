@@ -1,0 +1,13 @@
+diff --git a/scripts/aot.ts b/scripts/aot.ts
+index b414105f4ad614301c4b502ea2b356782c228891..e379a0cddec2e1110fd18d162decd2c485fa3823 100644
+--- a/scripts/aot.ts
++++ b/scripts/aot.ts
+@@ -74,6 +74,8 @@ function emit(outDir: string) {
+         join(packageDir("arktype"), "out/cli.js"),
+         "emit",
+         "--declare",
++        "--checker",
++        "tsjs",
+         "--tsconfig",
+         tsconfig,
+       ],

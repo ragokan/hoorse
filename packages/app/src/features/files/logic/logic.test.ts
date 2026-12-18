@@ -48,7 +48,7 @@ describe("file-handle.image-urls.test", () => {
 describe("filter-keyboard.test", () => {
   function field(focused: boolean) {
     const calls = { blur: 0 };
-    return { calls, handle: { isFocused: () => focused, blur: () => (calls.blur += 1) } };
+    return { calls, handle: { isFocused: () => focused, focus: () => {}, blur: () => (calls.blur += 1) } };
   }
 
   describe("releaseFilterKeyboard", () => {

@@ -22,7 +22,7 @@ import {
 import type { HostStore } from "../../core";
 import { SettingsCard, UiText } from "../../ui";
 import { readFailure } from "../../core/ext/resource";
-import { cardRefresh, CardRefreshButton, CardRefreshError, REFRESH_OFFLINE_REASON, UsageSourceIcon, UsageWindowRow } from "./parts";
+import { cardRefresh, CardRefreshButton, CardRefreshError, REFRESH_OFFLINE_REASON, UsageSourceIcon, usageTextStyle, UsageWindowRow } from "./parts";
 import { updateUsagePreferences, usagePreferences } from "./state";
 
 const WINDOWS: readonly { id: OpenCodeWindowId; label: string }[] = [
@@ -52,7 +52,7 @@ export function OpenCodeQuotaCard(props: {
     <View class="gap-2" testID="usage-opencode">
       <View class="flex-row items-center gap-2">
         <UsageSourceIcon sourceId="opencode" size={14} />
-        <UiText size="base" numberOfLines={1} class="shrink">
+        <UiText size="base" style={usageTextStyle()} numberOfLines={1} class="shrink">
           OpenCode
         </UiText>
         <View class="flex-1" />
@@ -86,7 +86,7 @@ export function OpenCodeQuotaCard(props: {
         }}
       </Each>
       <If when={props.retained === true}>
-        <UiText size="sm" color="foreground-muted" testID="usage-opencode-retained">
+        <UiText size="sm" color="foreground-muted" style={usageTextStyle()} testID="usage-opencode-retained">
           Showing last known quota
         </UiText>
       </If>

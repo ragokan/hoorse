@@ -3,7 +3,7 @@ import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/prom
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import ts from "typescript";
+import { literalModuleSpecifiers, parsing } from "../../../test-utils/typescript-ast";
 import { chooseLauncher, LAUNCHER_SOURCES, launcherStamp, STAMP_ARGUMENT } from "./launcher-binary";
 
 const directories: string[] = [];
@@ -40,20 +40,21 @@ async function executable(file: string, body: string) {
   return file;
 }
 
-test("the stamp covers exactly the files the launcher imports", () => {
+test("the stamp covers exactly the files the launcher imports", async () => {
   const launched = new Set<string>();
-  const visit = (name: string) => {
-    if (launched.has(name)) return;
-    launched.add(name);
-    const file = join(import.meta.dir, name);
-    for (const { fileName } of ts.preProcessFile(readFileSync(file, "utf8"), true, true)
-      .importedFiles)
-      if (fileName.startsWith(".")) {
-        const target = relative(import.meta.dir, resolve(dirname(file), fileName));
-        visit(`${target}.ts`);
-      }
-  };
-  visit("launcher.ts");
+  await parsing(async (parse) => {
+    const visit = async (name: string) => {
+      if (launched.has(name)) return;
+      launched.add(name);
+      const file = join(import.meta.dir, name);
+      for (const fileName of literalModuleSpecifiers(await parse(name, readFileSync(file, "utf8"))))
+        if (fileName.startsWith(".")) {
+          const target = relative(import.meta.dir, resolve(dirname(file), fileName));
+          await visit(`${target}.ts`);
+        }
+    };
+    await visit("launcher.ts");
+  });
   expect([...launched].sort()).toEqual([...LAUNCHER_SOURCES].sort());
   // launcher.ts spells the argument out: importing it from here would bring this module's imports into the binary.
   expect(readFileSync(join(import.meta.dir, "launcher.ts"), "utf8")).toContain(

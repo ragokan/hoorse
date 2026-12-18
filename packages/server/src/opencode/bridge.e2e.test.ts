@@ -786,15 +786,19 @@ test("location.get keeps a symlinked folder's spelling and names its physical ch
   const alias = join(root, "alias");
   await symlink(folder, alias);
   const physical = await realpath(folder);
+  interface Located {
+    directory: string;
+    project: { id: string; directory: string };
+  }
   const read = async (directory: string) =>
-    json<{ directory: string; project: { id: string; directory: string } }>(
+    json<Located>(
       await call({
         method: "GET",
         path: "/api/location",
         query: { "location[directory]": directory },
       }),
     );
-  const direct = await read(folder);
+  const direct: Located = await read(folder);
   expect(direct).toMatchObject({ directory: folder, project: { directory: physical } });
   for (const directory of [alias, join(alias, "pkg"), join(folder, "pkg")])
     expect(await read(directory)).toMatchObject({

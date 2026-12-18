@@ -12,8 +12,10 @@ import {
 } from "../../../app";
 import { useCore, type HostStore } from "../../../core";
 import { cx, sizingClass } from "../../../ui";
+import { BoardSidebarSection } from "../../board/sidebar/section";
 import { HostOfflineNote } from "../../hosts/offline-note";
 import { resolveSidebarNavLayout } from "../logic";
+import { SIDEBAR_NAV_IDS } from "../nav-visibility";
 import { addHost, addProject, openHostSettings, registerSidebarActions } from "../actions";
 import { createSidebarState, SidebarContext, useSidebar } from "../state";
 import { SidebarFooter } from "./Footer";
@@ -29,6 +31,9 @@ import { SessionList } from "./SessionList";
 import { SessionRenameSheet } from "./RenameSheet";
 import { pullSidebarChats } from "../warm";
 import { DaemonOutdatedCalloutSource } from "../daemon-outdated-callout-source";
+
+/** The Board's section above the sessions; none where the build has no Board (Trustme). */
+const BOARD_SECTION = SIDEBAR_NAV_IDS.includes("board");
 
 /** The sidebar slot's component: give it to `SidebarSlot.register`. */
 export function Sidebar() {
@@ -115,9 +120,14 @@ function SidebarList() {
           </Each>
           <SessionList
             header={
-              <If when={showHeader()}>
-                <SessionsSectionHeader />
-              </If>
+              <>
+                <If when={BOARD_SECTION}>
+                  <BoardSidebarSection onBeforeNavigate={isCompact() ? showMobileAgent : undefined} />
+                </If>
+                <If when={showHeader()}>
+                  <SessionsSectionHeader />
+                </If>
+              </>
             }
             footer={
               <View>

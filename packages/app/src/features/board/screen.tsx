@@ -20,15 +20,22 @@ import {
 } from "../../app";
 import { history } from "../../app/navigation/router";
 import { describeTimeAgo, nowMinute, useCore } from "../../core";
-import { Alert, BookTextProvider, Button, Icon, IconButton, SegmentedControl, Spinner, UiText } from "../../ui";
+import { Alert, BookTextProvider, Button, Icon, IconButton, SegmentedControl, Spinner, UiText, type IconName } from "../../ui";
+import type { BoardView } from "../../app/navigation/routes";
 import { openRepositoryUrl } from "../work/actions";
+import { boardFacets } from "@hoorse/protocol/board";
 import { BOARD_OUTDATED, boardGhNote } from "./api";
+import { BoardFilterChips } from "./filters/chips";
+import { BoardSearchButton, BoardSearchField } from "./filters/search";
 import { BoardItemPage } from "./item/page";
 import { promoteNeeds, needsCount } from "./mine";
 import { MineList } from "./mine/list";
 import { TODAY_RAIL_MIN_WIDTH, TodayRail } from "./mine/rail";
 import { boardPrefs, updateBoardPrefs } from "./prefs";
 import { ProjectView } from "./project/view";
+import { pullsSubtitle } from "./pulls/model";
+import { PullsView } from "./pulls/view";
+import { SessionsView } from "./sessions-board/view";
 import { sessionsByRef } from "./sessions";
 import { OwnersLine } from "./owners-line";
 import { SourcesSheet } from "./sources/sheet";
@@ -37,8 +44,10 @@ import {
   boardProject,
   boardReaderHost,
   mineReading,
+  probeRefreshingHosts,
   readMine,
   projectInfo,
+  pullsRepoCount,
   readSources,
   refreshBoard,
   rereadWhileStale,
@@ -46,7 +55,25 @@ import {
 } from "./store";
 
 type BoardRoute = RouteOf<"board">;
-type View_ = "mine" | "project";
+
+/**
+ * The view switch's segments, in order. A view joins the switch once its slice has landed (`shown`); until then its
+ * route still opens it, for the slice's own tests. The phone drops the icons once more than two show (PLAN-v2 §1.13).
+ */
+/** The main width under which the wide header shortens its view switch and Refresh (see narrowHeader). */
+const NARROW_HEADER_WIDTH = 760;
+
+const VIEWS: readonly { value: BoardView; label: string; phone: string; icon: IconName; shown: boolean }[] = [
+  { value: "mine", label: "My work", phone: "My work", icon: "list", shown: true },
+  { value: "project", label: "Project", phone: "Project", icon: "square-kanban", shown: true },
+  { value: "sessions", label: "Sessions", phone: "Sessions", icon: "message-square", shown: true },
+  { value: "pulls", label: "Pull requests", phone: "PRs", icon: "git-pull-request", shown: true },
+];
+
+/** A view's name as the phone's header says it under "Board". */
+function viewLabel(view: BoardView): string {
+  return VIEWS.find((entry) => entry.value === view)?.label ?? "";
+}
 
 /** Where Open on GitHub goes from My work: the viewer's open pull requests. */
 const GITHUB_MINE_URL = "https://github.com/pulls";
@@ -60,11 +87,15 @@ export function projectUrl(project: string): string {
 export function BoardScreen(props: { route: BoardRoute }) {
   const core = useCore();
   const shown = usePageShown();
+  probeRefreshingHosts(core);
   const host = computed(() => boardReaderHost(core));
   const hostId = () => host()?.id ?? null;
-  const view = (): View_ => props.route.view ?? boardPrefs().view;
+  const view = (): BoardView => props.route.view ?? boardPrefs().view;
   const sourcesOpen = signal(false);
   const width = signal(0);
+  // Four views and the actions run over the title below this main width: the switch takes the phone's short names
+  // without icons, and Refresh drops its "Updated" text.
+  const narrowHeader = () => width() > 0 && width() < NARROW_HEADER_WIDTH;
 
   // Once on open, and again when the reader host changes.
   effect(() => {
@@ -92,7 +123,7 @@ export function BoardScreen(props: { route: BoardRoute }) {
   const needs = () => needsCount(items());
   const project = () => (props.route.project ?? boardProject(hostId()));
 
-  const setView = (next: View_) => {
+  const setView = (next: BoardView) => {
     updateBoardPrefs({ view: next });
     navigate({ kind: "board", view: next }, { replace: true });
   };
@@ -119,6 +150,8 @@ export function BoardScreen(props: { route: BoardRoute }) {
       const known = info();
       return known ? `${known.title} · ${known.owner}` : projectOwner();
     }
+    if (view() === "sessions") return "Your sessions and the issues and pull requests they link";
+    if (view() === "pulls") return pullsSubtitle(pullsRepoCount(hostId()));
     const repos = mine()?.value?.repos;
     const tail = repos ? ` · ${repos} ${repos === 1 ? "repository" : "repositories"}` : "";
     return "Assigned to you, your pull requests and your reviews" + tail;
@@ -128,11 +161,20 @@ export function BoardScreen(props: { route: BoardRoute }) {
     if (known) return `${known.title} · ${boardPrefs().mineOnly ? "Mine" : "Team"}`;
     return projectOwner() || "Project";
   };
-  const viewOptions = () => [
-    { value: "mine" as const, label: needs() > 0 ? `My work ${needs()}` : "My work", icon: "list" as const, testID: "board-view-mine" },
-    { value: "project" as const, label: "Project", icon: "square-kanban" as const, testID: "board-view-project" },
-  ];
-  const updated = () => (
+  const viewOptions = (compact: boolean) => {
+    const shown = VIEWS.filter((entry) => entry.shown);
+    const icons = !compact || shown.length <= 2;
+    return shown.map((entry) => {
+      const name = compact ? entry.phone : entry.label;
+      return {
+        value: entry.value,
+        label: entry.value === "mine" && needs() > 0 ? `${name} ${needs()}` : name,
+        ...(icons ? { icon: entry.icon } : {}),
+        testID: `board-view-${entry.value}`,
+      };
+    });
+  };
+  const updated = (short = false) => (
     <View
       role="button"
       focusable
@@ -144,9 +186,11 @@ export function BoardScreen(props: { route: BoardRoute }) {
       <If when={!mine()?.loading} else={<Spinner size={12} color="foreground-muted" />}>
         <Icon name="refresh-cw" size={12} color="foreground-muted" />
       </If>
-      <UiText size="xs" color="foreground-muted" testID="board-updated">
-        {mine()?.at ? `Updated ${describeTimeAgo(mine()!.at, nowMinute()).label}` : "Updating…"}
-      </UiText>
+      <If when={!short}>
+        <UiText size="xs" color="foreground-muted" testID="board-updated">
+          {mine()?.at ? `Updated ${describeTimeAgo(mine()!.at, nowMinute()).label}` : "Updating…"}
+        </UiText>
+      </If>
     </View>
   );
   const wideItem = () => (!isCompact() && props.route.item ? props.route.item : null);
@@ -178,8 +222,9 @@ export function BoardScreen(props: { route: BoardRoute }) {
                     }
                     right={
                       <>
-                        <If when={!rail()}>{updated()}</If>
-                        <SegmentedControl size="sm" value={view()} onChange={setView} options={viewOptions()} testID="board-view" />
+                        <If when={!rail()}>{updated(narrowHeader())}</If>
+                        <SegmentedControl size="sm" value={view()} onChange={setView} options={viewOptions(narrowHeader())} testID="board-view" />
+                        <BoardSearchButton view={view()} compact={false} />
                         <IconButton icon="sliders-horizontal" accessibilityLabel="Sources" tooltip="Sources" testID="board-sources-button" onPress={() => sourcesOpen.set(true)} />
                         <IconButton icon="external-link" accessibilityLabel="Open on GitHub" tooltip="Open on GitHub" testID="board-github" onPress={() => openRepositoryUrl(githubUrl())} />
                       </>
@@ -193,35 +238,50 @@ export function BoardScreen(props: { route: BoardRoute }) {
                   titleTestID="board-title"
                   subtitle={
                     <UiText size="sm" color="foreground-muted" numberOfLines={1} testID="board-subtitle">
-                      {view() === "mine" ? "My work" : compactProjectTitle()}
+                      {view() === "project" ? compactProjectTitle() : viewLabel(view())}
                     </UiText>
                   }
-                  actions={<IconButton icon="sliders-horizontal" accessibilityLabel="Sources" testID="board-sources-button" onPress={() => sourcesOpen.set(true)} />}
+                  actions={
+                    <>
+                      <BoardSearchButton view={view()} compact />
+                      <IconButton icon="sliders-horizontal" accessibilityLabel="Sources" testID="board-sources-button" onPress={() => sourcesOpen.set(true)} />
+                    </>
+                  }
                 />
                 <View class="flex-row items-center px-3 pb-2" testID="board-chips">
-                  <SegmentedControl size="md" value={view()} onChange={setView} options={viewOptions()} testID="board-view" />
+                  <SegmentedControl size="md" value={view()} onChange={setView} options={viewOptions(true)} testID="board-view" />
                 </View>
               </If>
               <View class="min-h-0 flex-1 flex-row" onLayout={(event) => width.set(event.bounds.size.width)}>
+                {/* The search field opens over the list only: the Today rail keeps its place. */}
                 <View class="min-w-0 flex-1">
-                  <If
-                    when={view() === "mine"}
-                    else={
-                      <ProjectTab
-                        hostId={hostId()}
-                        project={project()}
-                        loading={!sourcesReading(hostId())?.at}
-                        compact={isCompact()}
-                        onOpenItem={openItem}
-                        onOpenSources={() => sourcesOpen.set(true)}
-                      />
-                    }
-                  >
+                  <BoardSearchField view={view()} compact={isCompact()} />
+                  <If when={view() === "mine"}>
                     <MineTab hostId={hostId()} hostName={host()?.name() ?? ""} items={items()} compact={isCompact()} onOpen={openItem} />
+                  </If>
+                  <If when={view() === "project"}>
+                    <ProjectTab
+                      hostId={hostId()}
+                      project={project()}
+                      loading={!sourcesReading(hostId())?.at}
+                      compact={isCompact()}
+                      onOpenItem={openItem}
+                      onOpenSources={() => sourcesOpen.set(true)}
+                    />
+                  </If>
+                  <If when={view() === "sessions"}>
+                    <If when={hostId()} else={<NoHost />}>
+                      {(id) => <SessionsView hostId={id()} compact={isCompact()} />}
+                    </If>
+                  </If>
+                  <If when={view() === "pulls"}>
+                    <If when={hostId()} else={<NoHost />}>
+                      {(id) => <PullsView hostId={id()} compact={isCompact()} />}
+                    </If>
                   </If>
                 </View>
                 <If when={rail()}>
-                  <TodayRail items={items()} updated={updated()} onOpen={openItem} />
+                  <TodayRail items={items()} login={mine()?.value?.login ?? null} updated={updated()} onOpen={openItem} />
                 </If>
               </View>
             </>
@@ -288,6 +348,8 @@ function MineTab(props: { hostId: string | null; hostName: string; items: Return
     if (gh() !== "ok") return "gh" as const;
     return props.items.length ? ("list" as const) : ("empty" as const);
   };
+  // My work's facets come from the items on the device (slice F's chips list them).
+  const facets = computed(() => boardFacets(props.items.map((item) => item.entry.item)));
   const errorText = () => {
     const failure = reading()?.failure;
     return failure && failure.kind !== "outdated" ? failure.message : (reading()?.value?.error ?? "");
@@ -320,7 +382,8 @@ function MineTab(props: { hostId: string | null; hostName: string; items: Return
         </>
       </If>
       <If when={state() === "list"}>
-        <MineList hostId={props.hostId ?? ""} items={props.items} compact={props.compact} onOpen={props.onOpen} />
+        <BoardFilterChips view="mine" facets={facets()} />
+        <MineList hostId={props.hostId ?? ""} items={props.items} login={reading()?.value?.login ?? null} compact={props.compact} onOpen={props.onOpen} />
       </If>
     </View>
   );

@@ -52,6 +52,7 @@ const OUTBOUND_PERMISSION = {
   "daemon.clients.subscribe.response": "daemon.read",
   "daemon.clients.changed": "daemon.read",
   "notifications.completion": "session.read",
+  "notifications.board": "session.read",
   // Native replies and filtered events carry the requesting socket's delivery proof.
   "opencode.call.response": null,
   "opencode.call.cancel.response": null,

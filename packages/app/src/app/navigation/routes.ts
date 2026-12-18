@@ -19,10 +19,22 @@ import { trustme } from "#trustme";
 export type AutomationStatus = "runnable" | "ended";
 
 /** The Board's views. */
-export type BoardView = "mine" | "project";
+export type BoardView = "mine" | "project" | "sessions" | "pulls";
+
+const BOARD_VIEWS: readonly BoardView[] = ["mine", "project", "sessions", "pulls"];
+
+/** Whether `value` is one of the Board's views (a stored or linked view from a newer app is not). */
+export function isBoardView(value: unknown): value is BoardView {
+  return BOARD_VIEWS.includes(value as BoardView);
+}
 
 /** A canonical item ref, `owner/repo#123` (the Board's `item`). */
 const BOARD_ITEM_REF = /^[\w.-]+\/[\w.-]+#\d{1,7}$/;
+
+/** Whether `value` is a canonical item ref the Board's route takes (a push's `board`, a link's `item`). */
+export function isBoardItemRef(value: unknown): value is string {
+  return typeof value === "string" && BOARD_ITEM_REF.test(value);
+}
 /** A project source, `owner/projects/N`. */
 const BOARD_PROJECT = /^[\w.-]+\/projects\/\d{1,7}$/;
 
@@ -279,9 +291,9 @@ export function parseRoute(value: unknown): Route | null {
     case "board": {
       // Invalid params are dropped, not the route: a bad link still opens the Board.
       const route: RouteOf<"board"> = { kind: "board" };
-      if (r.view === "mine" || r.view === "project") route.view = r.view;
+      if (isBoardView(r.view)) route.view = r.view;
       if (typeof r.project === "string" && BOARD_PROJECT.test(r.project)) route.project = r.project;
-      if (typeof r.item === "string" && BOARD_ITEM_REF.test(r.item)) route.item = r.item;
+      if (isBoardItemRef(r.item)) route.item = r.item;
       return route;
     }
     case "settings": {
@@ -342,4 +354,33 @@ export function parseSessionDeepLink(input: string): SessionDeepLinkTarget | nul
   } catch {
     return null;
   }
+}
+/** Board links: Hoorse's and the beta's schemes. Trustme has no Board, so it takes none. */
+const BOARD_LINK_PROTOCOLS = new Set(trustme ? [] : ["hoorse:", "hoorse-beta:"]);
+
+/**
+ * A `hoorse://board?view=&project=&item=` link as the Board's route, with the route's own params
+ * (`routePath`): `hoorse://board?item=owner%2Frepo%23702` opens that item. A bad param is dropped and
+ * the Board still opens; anything after `#` is ignored. Null for a link that isn't a Board link.
+ */
+export function parseBoardDeepLink(input: string): RouteOf<"board"> | null {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return null;
+  }
+  if (
+    !BOARD_LINK_PROTOCOLS.has(url.protocol) ||
+    url.hostname !== "board" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    (url.pathname !== "" && url.pathname !== "/")
+  ) {
+    return null;
+  }
+  const params = url.searchParams;
+  const route = parseRoute({ kind: "board", view: params.get("view"), project: params.get("project"), item: params.get("item") });
+  return route?.kind === "board" ? route : null;
 }

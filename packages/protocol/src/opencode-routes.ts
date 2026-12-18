@@ -9,7 +9,12 @@ export type OpenCodePermission = DaemonPermission;
 // session: OpenCode resolves the folder from the session; `global` forms need a location.
 // file: a location plus a path confined to it, outside OpenCode's and Hoorse's private files.
 type OpenCodeRouteScope = "host" | "location" | "session" | "file";
-type OpenCodeBodyRule = "sessionCreate" | "sessionUpdate" | "sessionPrompt";
+type OpenCodeBodyRule =
+  | "sessionCreate"
+  | "sessionUpdate"
+  | "sessionPrompt"
+  | "worktreeCreate"
+  | "worktreeRemove";
 
 export interface OpenCodeAllowedRoute {
   method: string;
@@ -38,6 +43,8 @@ const dr = ["daemon.read"] as const;
 const dm = ["daemon.manage"] as const;
 const fr = ["files.read"] as const;
 const fw = ["files.write"] as const;
+// Creating a worktree runs the project's start command; removing one deletes its folder.
+const worktreeWrite = ["session.manage", "files.write"] as const;
 
 function allow(
   method: string,
@@ -297,6 +304,15 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
   }),
 
   allow("GET", "/api/worktree", "worktree.list", sr, "host", { query: ["projectID"] }),
+  // New session's New worktree: the call returns after the project's start command (an install, say) ran.
+  allow("POST", "/api/worktree", "worktree.create", worktreeWrite, "host", {
+    body: "worktreeCreate",
+    timeoutMs: 10 * 60_000,
+  }),
+  allow("DELETE", "/api/worktree", "worktree.remove", worktreeWrite, "host", {
+    body: "worktreeRemove",
+    timeoutMs: 180_000,
+  }),
   allow("POST", "/api/worktree/refresh", "worktree.refresh", sm, "host"),
   allow("POST", "/api/vcs/init", "vcs.init", fw, "location", {
     query: ["provider"],

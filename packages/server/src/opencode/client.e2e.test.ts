@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { OpenCode, type OpenCodeEvent } from "@opencode/client";
 import { createHostClient } from "@hoorse/client/node";
 import type { DaemonClient } from "@hoorse/client/internal/daemon-client";
@@ -125,3 +129,62 @@ test("the public tunnel reports a synchronous local send refusal as a typed call
   expect(error).toMatchObject({ code: "bad_request" });
   expect((await tunnel.call({ method: "GET", path: "/api/info" })).status).toBe(200);
 });
+
+// New session's New worktree and the session menu's Remove worktree, through the tunnel on a temp git repo.
+test("a worktree is created, holds a session and is removed through the tunnel", async () => {
+  const sdk = OpenCode.make({ baseUrl: "http://opencode.tunnel", fetch: tunnelFetch(tunnel) });
+  const repo = await realpath(await mkdtemp(join(tmpdir(), "hoorse-worktree-")));
+  try {
+    const git = (...args: string[]) => {
+      const run = Bun.spawnSync(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+        {
+          cwd: repo,
+        },
+      );
+      if (run.exitCode !== 0) throw new Error(run.stderr.toString());
+    };
+    git("init", "-q", "-b", "main");
+    await writeFile(join(repo, "README.md"), "hello\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "init");
+    const location = await sdk.location.get({ location: { directory: repo } });
+    const projectID = location.project.id;
+    // OpenCode names it; the app's optional name goes through as the folder's name.
+    const created = await sdk.worktree.create({ projectID, name: "feature-one" });
+    expect(created.directory.endsWith("/feature-one")).toBe(true);
+    expect(existsSync(join(created.directory, "README.md"))).toBe(true);
+    expect((await sdk.worktree.list({ projectID })).map((row) => row.directory)).toContain(
+      created.directory,
+    );
+    // The daemon refuses a parent folder of the app's choosing: OpenCode's setting owns it.
+    const placed = await tunnel
+      .call({ method: "POST", path: "/api/worktree", body: { projectID, directory: repo } })
+      .catch((error: unknown) => error);
+    expect(placed).toMatchObject({ code: "bad_request" });
+    const session = await sdk.session.create({ location: { directory: created.directory } });
+    expect(session.location.directory).toBe(created.directory);
+    // An untracked file makes git refuse; the answer says force is required.
+    await writeFile(join(created.directory, "scratch.txt"), "x");
+    const dirty = await tunnel.call({
+      method: "DELETE",
+      path: "/api/worktree",
+      body: { projectID, directory: created.directory, force: false },
+    });
+    expect(dirty.status).toBe(400);
+    expect(dirty.body).toMatchObject({
+      encoding: "json",
+      data: { name: "WorktreeError", data: { forceRequired: true } },
+    });
+    expect(existsSync(created.directory)).toBe(true);
+    await sdk.worktree.remove({ projectID, directory: created.directory, force: true });
+    expect(existsSync(created.directory)).toBe(false);
+    expect((await sdk.worktree.list({ projectID })).map((row) => row.directory)).not.toContain(
+      created.directory,
+    );
+    // The session stays, its folder gone.
+    expect((await sdk.session.get({ sessionID: session.id })).id).toBe(session.id);
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
+}, 60_000);

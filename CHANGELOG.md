@@ -2,6 +2,33 @@
 
 What each version changed, newest first.
 
+## 0.1.3 (unreleased)
+
+- **Internal: dependencies are at their latest:** every npm package and Rust crate moved to its latest release the
+  OpenCode 2.6.3, cc-proxy, NSH and Bun pins allow (ArkType and `@ark/aot` 3.0.10, `@noble/*` 2.5, `@lezer/markdown`
+  1.8.3, Knip, `ws`, `tsx`, TypeScript 7.1 with the native `tsc`; x25519-dalek 3 and chacha20poly1305 0.11 in
+  `hoorse-crypto`, with fixtures from other implementations that pin the wire bytes). Nothing a person sees or does
+  changed: Lucide 1.94 stays out because it redraws the Send icon.
+- **An empty Status column on the Board keeps its width:** under Mine, or on a board with nothing in it, a column with no items folded to a thin strip with no name. It is now as wide as the others, with its name and count, and says "No items".
+- **The Board's text follows the Work card size setting:** the Board drew its titles and details at sizes of its own. Its rows, cards, session titles and details are now on the same steps as the Work card, so Settings › Appearance › Work card size moves both together; on a Mac at the default size the titles go from 13 to 14 pt and the details from 12.5 to 13.5 pt.
+- **Board:** a Pull requests view, with open pull requests by repository and stage (Draft, Checks failing, Needs review, Changes requested, Approved), and repositories you can choose in Sources.
+- **Board:** the Today rail lists today's reviews of your pull requests, updates after you approved, and other items updated today.
+- **Board:** an issue page shows the opening of its pull request's description under "From the PR".
+- **Board:** My work marks your pull requests, counts a finished issue's merged pull requests, and shows sizes in green and red.
+- **Board:** a Project column's … menu has "Show all" and "Open on GitHub".
+- **Board:** starting a session from an item says the item is in the composer as a link.
+- **Board:** a device reads the Board from a host that refreshes it in the background, unless you picked one; Sources › Read with marks that host "Keeps the Board fresh every 5 minutes".
+- **Board alerts:** the daemon can push when checks fail on your pull request, changes are requested, or a review is requested from you. On by default per device; it works only from the host that device reads the Board from.
+- **Board alerts on your devices:** failed checks, requested changes and review requests on your pull requests notify the phone or Mac that reads the Board, and a tap or `hoorse://board?item=…` link opens the item. Turn it off in Board sources › This device.
+- **Board:** Search, Label and Assignee filters narrow My work and the Project view; the Project view asks the host, so a filter costs no GitHub call.
+- **Board:** the sidebar has a GitHub section above your sessions that lists up to three items that need you (failing checks, requested changes, review requests, a session's open need) with the reason as text. It shows only while something needs you. Hide it from its header's menu, and turn it back on in Board sources › This device.
+- **Board:** a Sessions view puts your sessions in columns by the state of the issues and pull requests they link, including `#123` in session titles.
+- **Project:** a Table layout beside the columns on wide windows. Rows are grouped by Status, with the linked pull request, checks, review, session and age, your rows tinted, and Done folded. Switch with the two icons at the end of the toolbar.
+- **Board:** people now show their GitHub photo in a rounded square. Your host fetches it, the app never calls GitHub, and the initial stays while it loads or when there is none.
+- **A Work column width you type:** Settings › Appearance › Layout › Work column width is now a percent field, per device, instead of a menu of fixed choices. Type the extra width over Standard's 240 pt as a whole number from −17 to 100 (199 to 480 pt); 0 is Standard, and the column follows each number as you type it. It still shows beside the chat only where it leaves the chat 720 pt and otherwise falls back to the popover. A width saved by an earlier Beta keeps its size, and an older app reads the new value as Standard.
+- **New session can start a session in a new worktree:** in a git project it can start a session in a new worktree (OpenCode's `worktree.create`, with an optional name and the project's start command), and a session in a worktree offers Remove worktree… in its menu.
+- **The Usage modal and the sidebar's Usage card draw their text one weight step lighter.**
+
 ## 0.1.2 (2026-12-18)
 
 - **A turn starts smoother:** the thinking row, its icons and its shimmer were built again by every frame of the reasoning text and by every reply delta below it, so the first second of each turn did about ten times the work it needed. They stay in place now (on the 200-message test chat, a word of reasoning costs 6 mount items instead of 400).

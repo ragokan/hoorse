@@ -203,7 +203,7 @@ function HostUsageItem(props: { host: HostStore }) {
                 </If>
                 <UiText
                   size="xs"
-                  weight="semibold"
+                  weight="medium"
                   color={TONE_TEXT[entry().tone]}
                   numberOfLines={1}
                   leading="xs"

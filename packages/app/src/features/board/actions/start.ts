@@ -1,8 +1,7 @@
 // Start session from a Board item (docs/board.md § Start session, PLAN §1.9 and §1.10): which folder holds the item's
 // repository, then create the session up front, link the item in its Work card, fill its composer without sending, and open it.
-import { signal, untracked, type Signal } from "nsh";
-import type { BoardItem, BoardFoldersResponse } from "@hoorse/protocol/board";
-import { BOARD } from "@hoorse/protocol/board";
+import { untracked } from "nsh";
+import type { BoardItem } from "@hoorse/protocol/board";
 import { navigate, route } from "../../../app";
 import { isCompact } from "../../../app/platform/form-factor";
 import { errorMessage, useCore, worktreeOwner, type Core, type HostStore } from "../../../core";
@@ -11,51 +10,14 @@ import { resolvePermissions } from "../../composer/logic/agent-controls";
 import { prefillSessionDraft } from "../../composer/draft";
 import { loadNewSessionPreferences, rememberedSelection } from "../../new-session/preferences";
 import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
+import { ensureFolders, folderRepos, foldersLoading, repoOfRef } from "../folders";
 import { boardPrefs, startFolderKey, updateBoardPrefs } from "../prefs";
 
-/** How long a host's folder → repository answer is believed before the next ask. */
-export const FOLDERS_CACHE_MS = 5 * 60_000;
-/** A failed ask is tried again after this long. */
-const FOLDERS_RETRY_MS = 30_000;
-/** The newest sessions whose folders are asked about besides the projects'. */
-const NEWEST_SESSIONS = 20;
 const TITLE_MAX = 80;
 
 type StartItem = Pick<BoardItem, "ref" | "kind" | "number" | "title" | "url">;
 
-/** `owner/repo` of a canonical ref (`owner/repo#123`), lower-cased as `board.folders` lists it. */
-export function repoOfRef(ref: string): string {
-  const at = ref.lastIndexOf("#");
-  return (at < 0 ? ref : ref.slice(0, at)).toLowerCase();
-}
-
 // ---- which folder ----
-
-interface AskedProject {
-  id: string;
-  canonical: string;
-  sandboxes: readonly string[];
-}
-
-/**
- * The folders `board.folders` is asked about: the host's visible project folders, then the folders of its newest
- * sessions that are no project's worktree, at most `BOARD.maxFolders`. A worktree is its project's folder already.
- */
-export function askedFolders(input: {
-  projects: readonly AskedProject[];
-  /** The project folders the host lists (hidden and throwaway ones left out). */
-  visible: readonly string[];
-  /** Folders of the newest sessions, newest first. */
-  sessionFolders: readonly string[];
-}): string[] {
-  // The root folder is the "global" project's: nothing to scan for repositories.
-  const out = new Set(input.visible.filter((folder) => folder !== "/"));
-  for (const folder of input.sessionFolders) {
-    if (out.size >= BOARD.maxFolders) break;
-    if (!worktreeOwner(input.projects, folder)) out.add(folder);
-  }
-  return [...out].slice(0, BOARD.maxFolders);
-}
 
 /**
  * The candidates for `repo`, best first: the folder remembered for this host and repo, then the one with the newest
@@ -85,89 +47,6 @@ export function rankStartFolders(input: {
 export function parentLabel(folder: string): string {
   const parent = folder.replace(/[\\/]+$/, "").replace(/[\\/][^\\/]*$/, "") || "/";
   return parent.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
-}
-
-// ---- the host's folder map, believed for 5 minutes ----
-
-type FoldersState =
-  | { phase: "loading" }
-  | { phase: "ready"; repos: Record<string, string[]>; asked: ReadonlySet<string>; at: number }
-  | { phase: "outdated" }
-  | { phase: "failed"; message: string; at: number };
-
-interface FoldersEntry {
-  state: Signal<FoldersState>;
-  inflight: Promise<void> | null;
-}
-
-const folderMaps = new WeakMap<HostStore, FoldersEntry>();
-
-function foldersEntry(host: HostStore): FoldersEntry {
-  let entry = folderMaps.get(host);
-  if (!entry) {
-    entry = { state: signal<FoldersState>({ phase: "loading" }), inflight: null };
-    folderMaps.set(host, entry);
-  }
-  return entry;
-}
-
-function askedFor(host: HostStore): string[] {
-  const projects = host.projects();
-  return askedFolders({
-    projects,
-    visible: host.recommendedProjectPaths(),
-    sessionFolders: host
-      .sessions()
-      .slice(0, NEWEST_SESSIONS)
-      .flatMap((info) => (info.location?.directory ? [info.location.directory] : [])),
-  });
-}
-
-/**
- * Reads the host's folder map unless a fresh answer already covers the folders to ask: one `board.folders` call per
- * host per 5 minutes however many menus ask. The call stays quiet about failures (the menu shows its fallback).
- */
-export function ensureFolders(host: HostStore): void {
-  untracked(() => {
-    const entry = foldersEntry(host);
-    const state = entry.state();
-    if (entry.inflight || state.phase === "outdated") return;
-    const asked = askedFor(host);
-    const now = Date.now();
-    if (state.phase === "ready" && now - state.at < FOLDERS_CACHE_MS && asked.every((folder) => state.asked.has(folder))) return;
-    if (state.phase === "failed" && now - state.at < FOLDERS_RETRY_MS) return;
-    if (asked.length === 0) return;
-    entry.inflight = boardApi(host)
-      .folders({ folders: asked })
-      .then(
-        (answer: BoardFoldersResponse) => {
-          entry.state.set({ phase: "ready", repos: answer.repos ?? {}, asked: new Set(asked), at: Date.now() });
-        },
-        (error: unknown) => {
-          const failure = boardFailure(error);
-          entry.state.set(failure.kind === "outdated" ? { phase: "outdated" } : { phase: "failed", message: errorMessage(error), at: Date.now() });
-        },
-      )
-      .finally(() => {
-        entry.inflight = null;
-      });
-  });
-}
-
-/** Whether this host's plugin answers `board.folders` (false once it has refused it as an older host). */
-export function foldersOutdated(host: HostStore): boolean {
-  return foldersEntry(host).state().phase === "outdated";
-}
-
-/** The folder → repositories the host last answered (tracked); empty until it has. */
-export function folderRepos(host: HostStore): Readonly<Record<string, readonly string[]>> {
-  const state = foldersEntry(host).state();
-  return state.phase === "ready" ? state.repos : {};
-}
-
-/** Whether the first answer is still on its way (tracked). */
-export function foldersLoading(host: HostStore): boolean {
-  return foldersEntry(host).state().phase === "loading";
 }
 
 const newestByFolder = new WeakMap<readonly unknown[], Map<string, number>>();
@@ -262,6 +141,9 @@ export interface StartInput {
   host?: HostStore;
 }
 
+/** How long the "in the composer as a reference" hint shows once the session opens. */
+const START_HINT_MS = 4_000;
+
 /**
  * Creates the session in `folder` up front (no prompt sent), links the item in its Work card, fills the composer with
  * the prompt without sending, and opens the session. A failed link keeps the session: a toast says why. A failed create
@@ -281,6 +163,8 @@ export async function startSession(input: StartInput): Promise<{ sessionId: stri
     ...(selection?.model ? { model: selection.model } : {}),
   });
 
+  // An error toast stays up: the hint below would replace it.
+  let failed = false;
   let linked = false;
   try {
     await boardApi(host).link({ sessionID: session.id, ref: item.ref, kind: item.kind, title: item.title });
@@ -288,12 +172,14 @@ export async function startSession(input: StartInput): Promise<{ sessionId: stri
   } catch (error) {
     const failure = boardFailure(error);
     const reason = failure.kind === "outdated" ? BOARD_OUTDATED : failure.message;
+    failed = true;
     toast.error(`Couldn't link #${item.number} in the Work card: ${reason}`);
   }
 
   try {
     await prefillSessionDraft(hostId, session.id, startPrompt(item));
   } catch (error) {
+    failed = true;
     toast.error(`Couldn't fill the prompt: ${errorMessage(error)}`);
   }
 
@@ -304,5 +190,8 @@ export async function startSession(input: StartInput): Promise<{ sessionId: stri
     navigate(list, { replace: true });
   }
   navigate({ kind: "session", hostId, sessionId: session.id });
+  // The composer holds only "#N (url)": say the agent reads the rest itself.
+  if (!failed)
+    toast.show(`The ${item.kind === "pr" ? "pull request" : "issue"} is in the composer as a reference. The agent reads it with gh.`, { durationMs: START_HINT_MS });
   return { sessionId: session.id, linked };
 }

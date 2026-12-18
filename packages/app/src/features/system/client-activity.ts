@@ -1,5 +1,5 @@
 // The client-activity tracker: what one host's heartbeat
-// reports (focused session, app visibility, last activity, the completion-notifications flag)
+// reports (focused session, app visibility, last activity, the completion- and Board-notifications flags)
 // and when it sends (a focus or visibility change at once, otherwise on the client's 15-second
 // heartbeat tick, throttled after real user activity). The daemon's push routing reads it
 // (docs/notifications.md, Presence); wired per host by `useClientPresence` in notifications.ts.
@@ -12,6 +12,8 @@ export interface HeartbeatPayload {
   lastActivityAt: string;
   appVisible: boolean;
   completionNotifications?: boolean;
+  /** This desktop shows the Board's alerts from this host (its Board reader, with Notify on; board-alerts.ts). */
+  boardNotifications?: boolean;
 }
 
 export interface HeartbeatClient {
@@ -27,6 +29,7 @@ export interface ClientActivityTrackerInput {
   now: () => number;
   readSystemIdleMs?: () => Promise<number | null>;
   completionNotifications?: () => boolean;
+  boardNotifications?: () => boolean;
 }
 
 export interface ClientActivityTracker {
@@ -59,6 +62,7 @@ export function createClientActivityTracker(
       ...(input.completionNotifications
         ? { completionNotifications: input.completionNotifications() }
         : {}),
+      ...(input.boardNotifications ? { boardNotifications: input.boardNotifications() } : {}),
     });
   }
 

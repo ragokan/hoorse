@@ -16,8 +16,8 @@
   },
   "dependencies": {
     "@lezer/common": "1.5.7",
-    "@lezer/markdown": "1.8.2",
-    "@noble/hashes": "2.4.0"
+    "@lezer/markdown": "1.8.3",
+    "@noble/hashes": "2.5.1"
   },
   "devDependencies": {
     "@opencode/client": "2.6.3",

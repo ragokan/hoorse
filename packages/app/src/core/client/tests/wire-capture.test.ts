@@ -909,6 +909,14 @@ test("push tokens", async () => {
     type: "session",
     message: { type: "register_push_token", token: "expo-token-1" },
   });
+  // The Board's alerts flag (board-alerts.ts), when the app gives it.
+  const withAlerts = harness.frames.length;
+  client.registerPushToken("expo-token-1", { boardAlerts: true });
+  const alerts = await harness.waitSession(0, "register_push_token", withAlerts);
+  expect(normalize(alerts.json)).toEqual({
+    type: "session",
+    message: { type: "register_push_token", token: "expo-token-1", boardAlerts: true },
+  });
 
   const unregistered = await rpc(
     harness,

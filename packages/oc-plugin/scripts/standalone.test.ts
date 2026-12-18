@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import ts from "typescript";
 import manifest from "../package.json";
+import { literalModuleSpecifiers, parsing } from "../test-utils/typescript-ast";
 
 // Hoorse depends on this package, never the reverse (AGENTS.md): OpenCode loads it on hosts and in
 // instances without Hoorse. Every import must stay inside the package or name one of its own
@@ -36,21 +36,23 @@ function refusal(file: string, specifier: string) {
   return "is not a declared dependency";
 }
 
-test("the plugin imports nothing outside itself and its declared dependencies", () => {
+test("the plugin imports nothing outside itself and its declared dependencies", async () => {
   const files = [
     ...new Bun.Glob("{src,test-utils,scripts}/**/*.{ts,tsx,js,mjs}").scanSync({ cwd: root }),
     ...new Bun.Glob("*.ts").scanSync({ cwd: root }),
   ];
   expect(files.length).toBeGreaterThan(100);
   const refused: string[] = [];
-  for (const file of files) {
-    // Imports, type imports, re-exports, require calls and dynamic imports; not strings that look like them.
-    const { importedFiles } = ts.preProcessFile(readFileSync(join(root, file), "utf8"), true, true);
-    for (const { fileName: specifier } of importedFiles) {
-      const reason = refusal(file, specifier);
-      if (reason) refused.push(`${file}: "${specifier}" ${reason}`);
+  await parsing(async (parse) => {
+    for (const file of files) {
+      // Imports, type imports, re-exports, require calls and dynamic imports; not strings that look like them.
+      const source = await parse(file, readFileSync(join(root, file), "utf8"));
+      for (const specifier of literalModuleSpecifiers(source)) {
+        const reason = refusal(file, specifier);
+        if (reason) refused.push(`${file}: "${specifier}" ${reason}`);
+      }
     }
-  }
+  });
   expect(refused).toEqual([]);
 });
 

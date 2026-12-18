@@ -13,7 +13,7 @@ describe("hoorse-crypto", () => {
     expect(failedE2eeKnownAnswer(HoorseCrypto)).toBe(null);
     const lines: string[] = [];
     expect(checkNativeE2eeCrypto(HoorseCrypto, (line) => lines.push(line))).toBe(HoorseCrypto);
-    expect(lines).toEqual(["[e2ee] encrypted routes use native crypto (RustCrypto (x25519-dalek 2, chacha20poly1305 0.10))"]);
+    expect(lines).toEqual(["[e2ee] encrypted routes use native crypto (RustCrypto (x25519-dalek 3, chacha20poly1305 0.11))"]);
   });
 
   test("throws for a forged tag and wrong lengths, and leaves its inputs alone", () => {

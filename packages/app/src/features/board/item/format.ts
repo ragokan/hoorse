@@ -13,6 +13,11 @@ export function stateWord(state: BoardItem["state"]): string {
   return { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" }[state];
 }
 
+/** Whether a review request names a team ("org/team") rather than a user: a team has no avatar image. */
+export function isTeam(name: string): boolean {
+  return name.includes("/");
+}
+
 /** The avatar's letter: the first character of a login, upper case. */
 export function initial(login: string): string {
   return (login.trim().charAt(0) || "?").toUpperCase();
@@ -78,7 +83,7 @@ const REVIEW_VERB: Record<BoardReview["state"], string> = {
 };
 
 /**
- * A pull request's review line: its state and who has the next move ("Review required · requested from omernury, platform"), then
+ * A pull request's review line: its state and who has the next move ("Review required · requested from sam, northwind/core-team"), then
  * what reviewers did ("Copilot commented") and the unresolved threads ("2 unresolved").
  */
 export function reviewLine(item: Pick<BoardItem, "review" | "requested" | "unresolved">, reviews: readonly BoardReview[] = []): string {
@@ -102,10 +107,28 @@ export function thousands(count: number): string {
   return String(Math.round(count)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-/** "+1156 −1065", or null when the pull request has no counts. */
+/** "+1,156 −1,065", or null when the pull request has no counts. */
 export function diffWords(item: Pick<BoardItem, "added" | "removed">): { added: string; removed: string } | null {
   if (item.added === undefined && item.removed === undefined) return null;
-  return { added: `+${item.added ?? 0}`, removed: `−${item.removed ?? 0}` };
+  return { added: `+${thousands(item.added ?? 0)}`, removed: `−${thousands(item.removed ?? 0)}` };
+}
+
+/** The most "From the PR" shows of a closing PR's description. */
+const PR_EXCERPT_MAX = 280;
+
+/**
+ * "From the PR": the description's first paragraph that isn't a heading, an image, a list, a quote, a table or code, clipped at
+ * PR_EXCERPT_MAX characters; null with none.
+ */
+export function prExcerpt(body: string | undefined): string | null {
+  const paragraphs = (body ?? "").replace(/\r\n/g, "\n").split(/\n\s*\n/);
+  for (const raw of paragraphs) {
+    const text = raw.trim();
+    if (!text || /^(#{1,6}\s|!\[|[-*+]\s|\d+[.)]\s|>|\||```|<)/.test(text)) continue;
+    const chars = Array.from(text);
+    return chars.length <= PR_EXCERPT_MAX ? text : `${chars.slice(0, PR_EXCERPT_MAX - 1).join("").trimEnd()}…`;
+  }
+  return null;
 }
 
 /** Who the item is with: "assigned to you", "assigned to omernury +1", or who opened it. */

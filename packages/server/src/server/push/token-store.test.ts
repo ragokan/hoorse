@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createLogger } from "../logger.js";
@@ -128,5 +128,67 @@ describe("PushTokenStore owners", () => {
       "ExponentPushToken[sam]",
     ]);
     expect(reloaded.getActiveTokens((principal) => principal === "alex")).toEqual([]);
+  });
+});
+
+describe("PushTokenStore Board alerts", () => {
+  function open(tokenPath: string, now: () => number = () => 1_000) {
+    return new PushTokenStore(createLogger({ level: "silent" }), tokenPath, now, 60_000);
+  }
+
+  test("keeps which tokens asked for Board alerts across restarts", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-board-"));
+    using _removal = removeAfter(home);
+    const tokenPath = path.join(home, "push-tokens.json");
+    const store = open(tokenPath);
+    store.renewToken("ExponentPushToken[alerts]", undefined, true);
+    store.renewToken("ExponentPushToken[plain]", undefined, false);
+    store.renewToken("ExponentPushToken[old-app]");
+
+    expect(store.getBoardAlertTokens()).toEqual(["ExponentPushToken[alerts]"]);
+    expect(store.getActiveTokens().sort()).toEqual([
+      "ExponentPushToken[alerts]",
+      "ExponentPushToken[old-app]",
+      "ExponentPushToken[plain]",
+    ]);
+    const saved = JSON.parse(readFileSync(tokenPath, "utf8")) as {
+      subscriptions: { token: string; boardAlerts?: boolean }[];
+    };
+    expect(saved.subscriptions.map((entry) => [entry.token, entry.boardAlerts])).toEqual([
+      ["ExponentPushToken[alerts]", true],
+      ["ExponentPushToken[plain]", undefined],
+      ["ExponentPushToken[old-app]", undefined],
+    ]);
+    expect(open(tokenPath, () => 2_000).getBoardAlertTokens()).toEqual([
+      "ExponentPushToken[alerts]",
+    ]);
+  });
+
+  test("a change of the flag lands at once, and a plain renewal keeps it", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-board-"));
+    using _removal = removeAfter(home);
+    const tokenPath = path.join(home, "push-tokens.json");
+    const store = open(tokenPath);
+    store.renewToken("ExponentPushToken[phone]", undefined, true);
+    // A heartbeat renews the lease without saying what the device asked for.
+    store.renewToken("ExponentPushToken[phone]");
+    expect(store.getBoardAlertTokens()).toEqual(["ExponentPushToken[phone]"]);
+    // Turned off while the lease is fresh: the early return must not swallow it.
+    store.renewToken("ExponentPushToken[phone]", undefined, false);
+    expect(store.getBoardAlertTokens()).toEqual([]);
+    expect(open(tokenPath).getBoardAlertTokens()).toEqual([]);
+    store.renewToken("ExponentPushToken[phone]", undefined, true);
+    expect(open(tokenPath).getBoardAlertTokens()).toEqual(["ExponentPushToken[phone]"]);
+  });
+
+  test("an expired token gets no Board alerts", () => {
+    let now = 1_000;
+    const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-board-"));
+    using _removal = removeAfter(home);
+    const store = open(path.join(home, "push-tokens.json"), () => now);
+    store.renewToken("ExponentPushToken[owner]", undefined, true);
+    expect(store.getBoardAlertTokens()).toEqual(["ExponentPushToken[owner]"]);
+    now += 61_000;
+    expect(store.getBoardAlertTokens()).toEqual([]);
   });
 });

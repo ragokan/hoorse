@@ -61,6 +61,8 @@ test("pressing the first row starts the session and opens it", async () => {
   await app.press("id:board-start-here");
   await app.waitFor("text:route:session", { timeout: 10_000 });
   expect(app.shows("text:requests:board.folders,board.item,board.link")).toBe(true);
+  // The session opens with a hint about what the composer holds, for 4 s.
+  await app.waitFor("text:The issue is in the composer as a reference. The agent reads it with gh.");
 });
 
 test("Start session in… lists the folders that hold the repository, then every project, and a pick starts there and is remembered", async () => {

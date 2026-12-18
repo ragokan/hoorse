@@ -511,6 +511,8 @@ test("a gh status known before a restart answers at once after it, and is checke
   expect(await knownGhStatus(async () => "ok", storage)()).toBe("ok");
 });
 
+// 71 reads, each starting the fake gh: 3.5 s alone, 8 s at load 70, past Bun's 5 s. A test that times out leaves its
+// loop running, and its reads reach the fake gh of the next test, whose count of reads they spoil.
 test("a kept reading is written again only when it changed, or an hour after it was last written", async () => {
   const gh = await harness.install(data(projectOf(5)));
   const storage = memoryStorage();
@@ -540,7 +542,7 @@ test("a kept reading is written again only when it changed, or an hour after it 
   // Unchanged for an hour: written again, so its age stays within the day it may be shown.
   for (let minute = 0; minute < 60; minute++) await poll();
   expect(keptWrites(storage)).toHaveLength(3);
-});
+}, 60_000);
 
 // ---- only the listed owners' items ----
 
@@ -635,4 +637,229 @@ test("the owners are part of the project's key: a file change reads it again und
   expect(projectKey(OWNED)).toBe("board:project:northwind/projects/1");
   expect(projectKey(OWNED, [])).toBe(projectKey(OWNED));
   expect(projectKey(OWNED, ["northwind"])).not.toBe(projectKey(OWNED, ["harbor"]));
+});
+
+// ---- search and the Label/Assignee filters (PLAN-v2 §1.5) ----
+
+const FILTERED = "northwind/projects/1";
+
+/** A small project: three open columns' items, a draft, and sixty Done issues carrying "perf". */
+function filterable() {
+  const entries = [
+    projectEntry({
+      id: "a",
+      option: "opt_review",
+      content: issueNode({
+        number: 1,
+        repo: "northwind/web",
+        title: "Checkout totals round twice",
+        author: "mira",
+        assignees: ["octo"],
+        labels: ["bug", "checkout"],
+      }),
+    }),
+    projectEntry({
+      id: "b",
+      option: "opt_progress",
+      content: prNode({
+        number: 2,
+        repo: "northwind/web",
+        title: "Refund flow",
+        author: "octo",
+        labels: ["feature"],
+      }),
+    }),
+    projectEntry({
+      id: "c",
+      option: "opt_triage",
+      content: issueNode({
+        number: 3,
+        repo: "northwind/api",
+        title: "Checkout redesign",
+        author: "lena",
+        assignees: ["sam"],
+        labels: ["Bug"],
+      }),
+    }),
+    projectEntry({
+      id: "d",
+      option: "opt_done",
+      content: draftNode({ title: "Plan the checkout launch", assignees: [] }),
+    }),
+    projectEntry({
+      id: "e",
+      option: "opt_done",
+      content: issueNode({ number: 5, repo: "northwind/web", title: "Docs", assignees: ["octo"] }),
+    }),
+    ...Array.from({ length: 60 }, (_, index) =>
+      projectEntry({
+        id: `perf-${index}`,
+        option: "opt_done",
+        content: issueNode({
+          number: 100 + index,
+          repo: "northwind/web",
+          title: `Speed up page ${index}`,
+          author: "lena",
+          assignees: ["sam"],
+          labels: ["perf"],
+        }),
+      }),
+    ),
+  ];
+  return { ...projectOf(0), items: entries };
+}
+
+const filterData = () => ({
+  login: "octo",
+  projects: { [FILTERED]: filterable() },
+});
+
+const filteredCounts = (answer: Awaited<ReturnType<typeof readProject>>) =>
+  answer.columns.map((column) => [column.name, column.count, column.mine]);
+
+test("without a filter the answer carries the facets over the whole reading and no matched", async () => {
+  await harness.install(filterData());
+  const answer = await readProject(boardDeps(), { project: FILTERED });
+  expect(answer.matched).toBeUndefined();
+  expect(answer.facets!.labels).toEqual([
+    { value: "perf", count: 60 },
+    { value: "bug", count: 2 },
+    { value: "checkout", count: 1 },
+    { value: "feature", count: 1 },
+  ]);
+  // "bug" and "Bug" are one label, spelled as first seen. @none: the PR, the draft and nothing else.
+  expect(answer.facets!.assignees).toEqual([
+    { value: "sam", count: 61 },
+    { value: "octo", count: 2 },
+    { value: "@none", count: 2 },
+  ]);
+  // An empty filter is no filter.
+  const empty = await readProject(boardDeps(), {
+    project: FILTERED,
+    filter: { text: " ", labels: [] },
+  });
+  expect(empty.matched).toBeUndefined();
+  expect(filteredCounts(empty)).toEqual(filteredCounts(answer));
+});
+
+test("a text filter keeps the items that match every word; counts, mine and matched follow it, total doesn't", async () => {
+  const gh = await harness.install(filterData());
+  const deps = boardDeps();
+  const all = await readProject(deps, { project: FILTERED });
+  const ops = gh.ops().length;
+  const answer = await readProject(deps, { project: FILTERED, filter: { text: "CHECKOUT" } });
+  // Items 1 and 3 and the draft; #1 is octo's (assigned), #3 isn't.
+  expect(filteredCounts(answer)).toEqual([
+    ["Triage", 1, 0],
+    ["In Progress", 0, 0],
+    ["Code Review", 1, 1],
+    ["Done", 1, 0],
+  ]);
+  expect(answer.items.map((entry) => entry.id).toSorted()).toEqual(["a", "c", "d"]);
+  expect(answer.matched).toBe(3);
+  expect(answer.total).toBe(all.total);
+  expect(answer.truncated).toBe(all.truncated);
+  // The facets are the whole reading's, whatever the filter.
+  expect(answer.facets).toEqual(all.facets);
+  // Every word must match; "#1" matches the number only.
+  expect(
+    (await readProject(deps, { project: FILTERED, filter: { text: "checkout mira" } })).matched,
+  ).toBe(1);
+  expect((await readProject(deps, { project: FILTERED, filter: { text: "#1" } })).matched).toBe(1);
+  expect(
+    (await readProject(deps, { project: FILTERED, filter: { text: "northwind/api" } })).matched,
+  ).toBe(1);
+  // No GitHub call for any of it.
+  expect(gh.ops()).toHaveLength(ops);
+});
+
+test("labels and assignees match any of the values given, @none the unassigned, and the parts combine", async () => {
+  await harness.install(filterData());
+  const deps = boardDeps();
+  const read = (filter: { text?: string; labels?: string[]; assignees?: string[] }) =>
+    readProject(deps, { project: FILTERED, filter });
+  expect((await read({ labels: ["BUG"] })).items.map((entry) => entry.id).toSorted()).toEqual([
+    "a",
+    "c",
+  ]);
+  expect(
+    (await read({ labels: ["feature", "checkout"] })).items.map((entry) => entry.id).toSorted(),
+  ).toEqual(["a", "b"]);
+  expect((await read({ assignees: ["Octo"] })).items.map((entry) => entry.id).toSorted()).toEqual([
+    "a",
+    "e",
+  ]);
+  expect((await read({ assignees: ["@none"] })).items.map((entry) => entry.id).toSorted()).toEqual([
+    "b",
+    "d",
+  ]);
+  expect((await read({ assignees: ["@none", "octo"] })).matched).toBe(4);
+  const both = await read({ text: "checkout", labels: ["bug"], assignees: ["sam"] });
+  expect(both.items.map((entry) => entry.id)).toEqual(["c"]);
+  expect(both.matched).toBe(1);
+  // A filter nothing passes still lists every column, at zero.
+  const none = await read({ text: "nothing like this" });
+  expect(none.matched).toBe(0);
+  expect(none.items).toEqual([]);
+  expect(filteredCounts(none)).toEqual([
+    ["Triage", 0, 0],
+    ["In Progress", 0, 0],
+    ["Code Review", 0, 0],
+    ["Done", 0, 0],
+  ]);
+});
+
+test("each column still shows its newest 50 of the matches, and expand shows all of them", async () => {
+  const gh = await harness.install(filterData());
+  const deps = boardDeps();
+  await readProject(deps, { project: FILTERED });
+  const ops = gh.ops().length;
+  const filter = { labels: ["perf"] };
+  const cut = await readProject(deps, { project: FILTERED, filter });
+  expect(cut.columns.find((column) => column.option === "opt_done")!.count).toBe(60);
+  expect(cut.items).toHaveLength(50);
+  expect(cut.matched).toBe(60);
+  const whole = await readProject(deps, { project: FILTERED, filter, expand: "opt_done" });
+  expect(whole.items).toHaveLength(60);
+  expect(whole.matched).toBe(60);
+  // Expanding another column leaves Done cut, and the filter stays on.
+  const other = await readProject(deps, { project: FILTERED, filter, expand: "opt_triage" });
+  expect(other.items).toHaveLength(50);
+  expect(gh.ops()).toHaveLength(ops);
+});
+
+test("No Status stays listed under a filter that leaves it empty", async () => {
+  await harness.install({
+    login: "octo",
+    projects: {
+      [FILTERED]: {
+        ...filterable(),
+        items: [
+          ...filterable().items,
+          projectEntry({
+            id: "n",
+            option: null,
+            content: issueNode({ number: 9, labels: ["docs"] }),
+          }),
+        ],
+      },
+    },
+  });
+  const answer = await readProject(boardDeps(), { project: FILTERED, filter: { labels: ["bug"] } });
+  expect(answer.columns.at(-1)).toMatchObject({
+    name: "No Status",
+    option: null,
+    count: 0,
+    mine: 0,
+  });
+});
+
+test("no facets and no matched when the project can't be read", async () => {
+  await harness.install({ login: "octo", projects: {} });
+  const answer = await readProject(boardDeps(), {
+    project: "nobody/projects/9",
+    filter: { text: "a" },
+  });
+  expect(answer.facets).toBeUndefined();
+  expect(answer.matched).toBeUndefined();
 });

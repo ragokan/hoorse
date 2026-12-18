@@ -9,10 +9,13 @@ import { openAddHost } from "../hosts/add-host";
 import { ADD_HOST_OPTION, addHostPickerOption, retryOfflineHosts } from "../hosts/host-picker";
 import { HostStatusDot } from "../hosts/HostStatusDot";
 import {
+  BareInput,
   ComboboxPopover,
   cx,
+  editingTextEntry,
   Icon,
   Kbd,
+  lineHeight,
   ListRow,
   ProjectIcon,
   Pressable,
@@ -54,6 +57,71 @@ function FieldTrigger(props: { label: string; icon: JSX.Element; value: string; 
         <Icon name="chevron-down" size={14} color="foreground-muted" />
       </View>
     </View>
+  );
+}
+
+/**
+ * New worktree, for a git project: a chip beside Project on wide layouts (28 pt), a 56 pt row like the fields above it
+ * on compact ones. On, it shows the optional name OpenCode gives the worktree's folder (OpenCode names it otherwise).
+ */
+function WorktreeChoice(props: { form: NewSessionForm; disabled: boolean }) {
+  const f = props.form;
+  return (
+    <>
+      <View class="min-w-0 md:shrink-0">
+        <Pressable
+          class={cx(
+            "flex-row items-center overflow-hidden",
+            "max-md:h-14 max-md:w-full max-md:gap-2 max-md:rounded-(--radius-control) max-md:bg-surface1 max-md:px-3 max-md:active:bg-surface2",
+            "md:h-7 md:gap-1 md:rounded-(--radius-control) md:border md:px-2 md:hover:bg-surface2",
+            f.worktree() ? "md:border-accent md:bg-surface2" : "md:border-border md:bg-surface1",
+            props.disabled && "opacity-60",
+          )}
+          selected={f.worktree()}
+          disabled={props.disabled}
+          accessibilityLabel="New worktree"
+          testID="new-session-worktree-toggle"
+          tooltip={!isCompact() && !isNative ? <TooltipContent label="Start the session in a new worktree of this project" placement="top" offset={8} /> : undefined}
+          onPress={() => {
+            f.worktree.set(!f.worktree());
+            f.setError(null);
+          }}
+        >
+          <View class="h-4 w-4 shrink-0 items-center justify-center">
+            <Icon name="git-branch" size={16} color={f.worktree() ? "accent" : "foreground-muted"} />
+          </View>
+          <UiText size="base" color={isCompact() || f.worktree() ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 shrink max-md:flex-1">
+            New worktree
+          </UiText>
+          <If when={f.worktree()}>
+            <Icon name="check" size={14} color="accent" />
+          </If>
+        </Pressable>
+      </View>
+      <If when={f.worktree()}>
+        <View class="min-w-0 md:w-[180px] md:shrink">
+          <BareInput
+            {...editingTextEntry(isNative)}
+            value={f.worktreeName()}
+            placeholder="Worktree name (optional)"
+            accessibilityLabel="Worktree name"
+            testID="new-session-worktree-name"
+            class={cx(
+              "min-w-0",
+              "max-md:min-h-11 max-md:rounded-(--radius-control) max-md:bg-surface1 max-md:px-3 max-md:focus:bg-surface2",
+              "md:min-h-7 md:rounded-(--radius-control) md:border md:border-border md:px-2 md:focus:bg-surface1",
+              lineHeight.base,
+              props.disabled && "opacity-60",
+            )}
+            readonly={props.disabled}
+            onChange={(event) => {
+              f.worktreeName.set(event.value);
+              f.setError(null);
+            }}
+          />
+        </View>
+      </If>
+    </>
   );
 }
 
@@ -202,6 +270,9 @@ export function NewSessionFields(props: {
           }
         />
       </View>
+      <If when={f.worktreeProject()}>
+        <WorktreeChoice form={f} disabled={disabled()} />
+      </If>
     </View>
   );
 }

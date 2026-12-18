@@ -23,5 +23,5 @@ test("a program Bun runs without ArkType's precompiler fails as it loads", async
   );
   const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
   expect(code).not.toBe(0);
-  expect(stderr).toContain("precompiledForArktype_3_0_5");
+  expect(stderr).toContain("precompiledForArktype_3_0_10");
 });

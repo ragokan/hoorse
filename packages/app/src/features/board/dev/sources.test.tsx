@@ -66,6 +66,17 @@ test("reader host defaults to the local host when connected, else the first conn
   expect(chooseReaderHostId([offlineLocal, offlineRemote], undefined)).toBeUndefined();
 });
 
+test("a host that keeps the Board fresh is read before the local host, after the device's own pick", () => {
+  const local = { id: "local", local: true, connected: true };
+  const fresh = { id: "fresh", local: false, connected: true, refreshing: true };
+  const other = { id: "other", local: false, connected: true };
+  expect(chooseReaderHostId([local, fresh], undefined)).toBe("fresh");
+  expect(chooseReaderHostId([local, other, fresh], undefined)).toBe("fresh");
+  expect(chooseReaderHostId([local, fresh], "local")).toBe("local");
+  expect(chooseReaderHostId([local, { ...fresh, connected: false }], undefined)).toBe("local");
+  expect(chooseReaderHostId([{ ...local, connected: false }, other, fresh], undefined)).toBe("fresh");
+});
+
 test("the Sources model starts with all Your items on and Save saves the suggested project", () => {
   const model = new SourcesModel();
   model.seed({
@@ -219,7 +230,8 @@ test("stale_rev re-reads, shows the message, keeps the draft and saves again wit
   await app.waitUntil(() => app.texts().includes("Changed on another device. Review and save again"));
   expect(app.shows("id:sources-sheet")).toBe(true);
   const gets = () => calls(app).filter((call) => call.method === "board.sources.get").length;
-  expect(gets()).toBe(2);
+  // The Board's probe of the host, the sheet's read and the re-read after stale_rev.
+  expect(gets()).toBe(3);
   expect(app.enabled("id:sources-save")).toBe(true);
   await app.press("id:sources-save");
   await app.waitUntil(() => !app.shows("id:sources-sheet"));
@@ -262,6 +274,39 @@ test("the reader host is chosen per device, switching re-reads its sources, and 
   expect(prefs(app)?.readerHostId).toBe("buildbox");
 });
 
+test("a host that keeps the Board fresh is the default reader and says so; each host is asked once", async () => {
+  using app = await start({ twoHosts: true, refreshing: true });
+  await app.waitFor("id:sources-host-buildbox");
+  await app.waitUntil(() => app.accessibility("id:sources-host-buildbox")?.checked === "true");
+  await app.waitUntil(() => app.texts().includes("Acme roadmap"));
+  expect(app.accessibility("id:sources-host-local")?.checked).toBe("false");
+  expect(app.shows("id:sources-host-fresh-buildbox")).toBe(true);
+  expect(app.texts()).toContain("Keeps the Board fresh every 5 minutes");
+  expect(app.shows("id:sources-host-fresh-local")).toBe(false);
+  // The sheet read buildbox's sources for its form; the probe is the same one call (never a second).
+  expect(calls(app).filter((call) => call.host === "buildbox" && call.method === "board.sources.get").length).toBeLessThanOrEqual(2);
+});
+
+test("the device's own pick wins over a host that keeps the Board fresh; that host is asked once per connection, not per opening", async () => {
+  using app = await start({ twoHosts: true, refreshing: true }, { storage: { [PREFS_KEY]: JSON.stringify({ readerHostId: "local" }) } });
+  await app.waitFor("id:sources-host-buildbox");
+  await app.waitUntil(() => app.shows("id:sources-host-fresh-buildbox"));
+  await app.waitUntil(() => app.accessibility("id:sources-host-local")?.checked === "true");
+  const asked = () => calls(app).filter((call) => call.host === "buildbox" && call.method === "board.sources.get").length;
+  await app.wait(500);
+  const settled = asked();
+  expect(settled).toBeGreaterThanOrEqual(1);
+  // Opening the sheet again reads its reader host, not the others again.
+  await app.press("id:sources-cancel");
+  await app.waitUntil(() => !app.shows("id:sources-sheet"));
+  await app.press("id:sources-open");
+  await app.waitFor("id:sources-host-buildbox");
+  await app.waitUntil(() => app.shows("id:sources-host-fresh-buildbox"));
+  await app.wait(500);
+  expect(app.accessibility("id:sources-host-local")?.checked).toBe("true");
+  expect(asked()).toBe(settled);
+});
+
 test("a saved reader host loads on a fresh launch", async () => {
   using app = await start({ twoHosts: true }, { storage: { [PREFS_KEY]: JSON.stringify({ readerHostId: "buildbox" }) } });
   await app.waitFor("id:sources-host-buildbox");
@@ -286,4 +331,66 @@ test("the outdated host says to update and disables Save", async () => {
   expect(app.texts()).toContain("Update Hoorse on this host to use the Board");
   expect(app.enabled("id:sources-save")).toBe(false);
   expect(app.shows("id:sources-project-row")).toBe(false);
+});
+
+// ---- Repositories (PLAN-v2 §1.6) ----
+
+test("Repositories: the derived ones show as Suggested with the last read's counts; untouched, Save sends no repos", async () => {
+  using app = await start({});
+  await app.waitFor("id:sources-repos-group");
+  await app.waitFor("id:sources-repo-northwind/aurora");
+  expect(app.shows("id:sources-repo-suggested-northwind/aurora")).toBe(true);
+  await app.waitUntil(() => app.texts().includes("all open PRs · 13 open"));
+  expect(app.texts()).toContain("your PRs · 4 open");
+  expect(app.texts()).toContain("all open PRs · 0 open");
+  await app.press("id:sources-save");
+  await app.waitUntil(() => calls(app).some((call) => call.method === "board.sources.set"));
+  expect("repos" in calls(app).find((call) => call.method === "board.sources.set")!.input.sources).toBe(false);
+});
+
+test("Repositories: switch one off, change a scope and add one by URL; Save sends the list", async () => {
+  using app = await start({ sources: { project: "northwind/projects/1" } });
+  await app.waitFor("id:sources-repo-northwind/docs");
+  expect(app.enabled("id:sources-save")).toBe(false);
+  await app.press("id:sources-repo-on-northwind/docs");
+  await app.press("id:sources-repo-scope-northwind/aurora");
+  await app.press("id:sources-repo-scope-northwind/aurora-mine");
+  await app.press("id:sources-repo-add");
+  await app.waitFor("id:sources-repo-input");
+  await app.type("id:sources-repo-input", "harbor");
+  await app.press("id:sources-repo-confirm");
+  await app.waitUntil(() => app.texts().includes("Use owner/name or a GitHub repository URL"));
+  await app.clear("id:sources-repo-input");
+  await app.type("id:sources-repo-input", "https://github.com/northwind/billing");
+  await app.press("id:sources-repo-confirm");
+  await app.waitFor("id:sources-repo-northwind/billing");
+  // A new repository is checked by the next read; its row says so.
+  expect(app.texts()).toContain("all open PRs · checked on the next read");
+  expect(app.shows("id:sources-repo-suggested-northwind/aurora")).toBe(false);
+  await app.press("id:sources-save");
+  await app.waitUntil(() => calls(app).some((call) => call.method === "board.sources.set"));
+  expect(calls(app).find((call) => call.method === "board.sources.set")!.input.sources.repos).toEqual([
+    { repo: "northwind/aurora", prs: "mine" },
+    { repo: "northwind/harbor-api", prs: "mine" },
+    { repo: "northwind/billing", prs: "all" },
+  ]);
+});
+
+test("Repositories: a saved one GitHub doesn't know shows its error as its note", async () => {
+  using app = await start({ sources: { project: "northwind/projects/1", repos: [{ repo: "northwind/gone", prs: "all" }] } });
+  await app.waitFor("id:sources-repo-northwind/gone");
+  await app.waitUntil(() => app.texts().includes("Not found or no access"));
+  expect(app.shows("id:sources-repo-suggested-northwind/gone")).toBe(false);
+});
+
+test("Repositories: an older host answers no repos key, so the group is hidden and Save never sends repos", async () => {
+  using app = await start({ sourcesWithoutRepos: true, sources: { project: "northwind/projects/1" } });
+  await app.waitFor("id:sources-project-row");
+  await app.waitUntil(() => app.texts().includes("Aurora v2"));
+  expect(app.shows("id:sources-repos-group")).toBe(false);
+  expect(calls(app).some((call) => call.method === "board.pulls")).toBe(false);
+  await app.press("id:sources-mine-reviews");
+  await app.press("id:sources-save");
+  await app.waitUntil(() => calls(app).some((call) => call.method === "board.sources.set"));
+  expect("repos" in calls(app).find((call) => call.method === "board.sources.set")!.input.sources).toBe(false);
 });

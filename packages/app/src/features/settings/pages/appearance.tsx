@@ -24,7 +24,7 @@ import {
   parseChatWidth,
   parseClampedFontSize,
   parseTextWeightOffset,
-  parseWorkWidth,
+  parseWorkWidthPercent,
   SegmentedControl,
   SettingsCard,
   SettingsRow,
@@ -34,7 +34,6 @@ import {
   type ThemePreference,
   UiText,
   WEIGHT_OFFSETS,
-  WORK_WIDTH_CHOICES,
   uiFontChoice,
   uiFontOptions,
   updateAppearance,
@@ -143,8 +142,11 @@ function FontChoiceRow(props: {
   );
 }
 
-/** A size field: 64 wide, right-aligned digits (half points: 14.5), "px" after; commits on blur or Return (clamped). */
-function FontSizeRow(props: {
+/**
+ * A number field: 64 wide, right-aligned digits (half points: 14.5), the unit after ("px" unless `unit`); `whole` takes a
+ * whole number, negative too (text after a point is dropped). It commits on blur or Return.
+ */
+function NumberRow(props: {
   title: string;
   hint: string;
   accessibilityLabel: string;
@@ -152,7 +154,14 @@ function FontSizeRow(props: {
   setDraft: (value: string) => void;
   onCommit: () => void;
   testID: string;
+  unit?: string;
+  whole?: boolean;
 }) {
+  const filter = (value: string) => {
+    if (!props.whole) return value.replace(/,/g, ".").replace(/[^\d.]/g, "");
+    const sign = /^[-−]/.test(value) ? "-" : "";
+    return sign + value.replace(/[.,].*/, "").replace(/\D/g, "");
+  };
   return (
     <SettingsRow label={props.title} hint={props.hint} testID={`${props.testID}-row`}>
       <View class="flex-row items-center gap-2">
@@ -160,18 +169,18 @@ function FontSizeRow(props: {
           {...editingTextEntry(isNative)}
           chrome="settings"
           value={props.draft()}
-          keyboardType="decimal-pad"
+          keyboardType={props.whole ? "numbers-and-punctuation" : "decimal-pad"}
           selectTextOnFocus
           align="right"
           accessibilityLabel={props.accessibilityLabel}
           testID={props.testID}
           style={{ width: 64 }}
-          onChange={(value) => props.setDraft(value.replace(/,/g, ".").replace(/[^\d.]/g, ""))}
+          onChange={(value) => props.setDraft(filter(value))}
           onBlur={() => props.onCommit()}
           onSubmit={() => props.onCommit()}
         />
         <UiText size="base" color="foreground-muted">
-          px
+          {props.unit ?? "px"}
         </UiText>
       </View>
     </SettingsRow>
@@ -208,6 +217,13 @@ export function AppearancePage(): JSX.Element {
   const contentSize = linkedSignal(() => String(settings().contentFontSize));
   const codeSize = linkedSignal(() => String(settings().codeFontSize));
   const workSize = linkedSignal(() => String(settings().workFontSize));
+  // The Work column width follows what is typed as soon as it is a number, so the column does not wait for Return.
+  const workWidthDraft = linkedSignal(() => String(workWidth()));
+  const setWorkWidthDraft = (value: string) => {
+    workWidthDraft.set(value);
+    const percent = parseWorkWidthPercent(value);
+    if (percent !== null) updateAppearance({ workWidth: percent });
+  };
 
   const overrides = (): PreviewOverrides => ({
     contentFontSize: sizeDraftToOverride(contentSize()),
@@ -244,7 +260,7 @@ export function AppearancePage(): JSX.Element {
               onSelect={(id) => updateAppearance({ codeFont: id })}
             />
           </If>
-          <FontSizeRow
+          <NumberRow
             title="Interface size"
             hint="Used for navigation, controls, and labels"
             accessibilityLabel="Interface font size"
@@ -253,7 +269,7 @@ export function AppearancePage(): JSX.Element {
             onCommit={() => uiSize.set(String(commitSize("uiBaseFontSize", uiSize())))}
             testID="appearance-ui-size"
           />
-          <FontSizeRow
+          <NumberRow
             title="Content size"
             hint="Used for chat text and rendered Markdown"
             accessibilityLabel="Content font size"
@@ -262,7 +278,7 @@ export function AppearancePage(): JSX.Element {
             onCommit={() => contentSize.set(String(commitSize("contentFontSize", contentSize())))}
             testID="appearance-content-size"
           />
-          <FontSizeRow
+          <NumberRow
             title="Code size"
             hint="Used for code, diffs, and command output"
             accessibilityLabel="Code font size"
@@ -271,7 +287,7 @@ export function AppearancePage(): JSX.Element {
             onCommit={() => codeSize.set(String(commitSize("codeFontSize", codeSize())))}
             testID="appearance-code-size"
           />
-          <FontSizeRow
+          <NumberRow
             title="Work card size"
             hint="Used for the Work card: needs, links and repositories"
             accessibilityLabel="Work card font size"
@@ -303,13 +319,16 @@ export function AppearancePage(): JSX.Element {
               value={() => appearanceSettings().chatWidth}
               onSelect={(id) => updateAppearance({ chatWidth: parseChatWidth(id) })}
             />
-            <FontChoiceRow
+            <NumberRow
               title="Work column width"
-              hint="Width of the Work card and its Tasks beside the chat on this device"
+              hint="Extra width over Standard's 240 pt, −17 to 100; 0 is Standard"
+              accessibilityLabel="Work column width, percent over Standard"
+              draft={() => workWidthDraft()}
+              setDraft={setWorkWidthDraft}
+              onCommit={() => workWidthDraft.set(String(workWidth()))}
               testID="appearance-work-width"
-              options={() => WORK_WIDTH_CHOICES}
-              value={workWidth}
-              onSelect={(id) => updateAppearance({ workWidth: parseWorkWidth(id) })}
+              unit="%"
+              whole
             />
           </SettingsCard>
         </SettingsSection>

@@ -29,6 +29,7 @@ const SESSION_OUTBOUND_TYPES = {
   "file.upload.response": true,
   "daemon.get_status.response": true,
   "notifications.completion": true,
+  "notifications.board": true,
   "machine.icon.response": true,
   "machine.snapshot.response": true,
   "machine.list.response": true,

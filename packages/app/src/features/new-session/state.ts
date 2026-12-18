@@ -1,4 +1,4 @@
-// The launcher owns the folder, optional title and Create state.
+// The launcher owns the folder, optional title, the New worktree choice and Create state.
 // The form opens on the most recently active project. The last Agent/model per host is
 // preferences.ts, applied by the screen under the draft's saved selection. A folder a read proved
 // missing is dropped for a fallback project (dropMissingFolder/fallbackProject).
@@ -31,6 +31,13 @@ export function newSessionForm(host: () => HostStore | undefined, initialFolder?
   });
   const project = computed(() => projects().find((entry) => entry.canonical === folder() || entry.sandboxes?.includes(folder())));
   const title = signal("");
+  // New worktree: OpenCode's worktree.create for a git project before the session; its name is optional.
+  const worktree = signal(false);
+  const worktreeName = signal("");
+  const worktreeProject = computed(() => {
+    const current = project();
+    return current?.vcs === "git" ? current : undefined;
+  });
   const status = signal<"editing" | "pending" | "failed" | "complete">("editing");
   const error = signal<string | null>(null);
 
@@ -39,6 +46,16 @@ export function newSessionForm(host: () => HostStore | undefined, initialFolder?
     folder,
     project,
     title,
+    worktree,
+    worktreeName,
+    worktreeProject,
+    /** What Create sends to `worktree.create`, or undefined when it makes no worktree. */
+    worktreeRequest(): { projectID: string; name?: string } | undefined {
+      const target = worktreeProject();
+      if (!worktree() || !target) return undefined;
+      const name = worktreeName().trim();
+      return { projectID: target.id, ...(name ? { name } : {}) };
+    },
     error: () => error(),
     setError: (message: string | null) => error.set(message),
     setStatus: (next: "editing" | "pending" | "failed" | "complete") => status.set(next),

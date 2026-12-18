@@ -25,3 +25,25 @@ test("the automation routes the schedules screen uses are allowlisted with the m
     "automation.manage",
   ]);
 });
+
+// New session's New worktree and the session menu's Remove worktree. Creating one runs the project's
+// start command and removing one deletes a folder, so both need session.manage and files.write.
+test("worktree create and remove are allowlisted with manage and file-write permissions", () => {
+  const find = (method: string) =>
+    openCodeRoutes.find((route) => route.method === method && route.path === "/api/worktree");
+  expect(find("GET")).toMatchObject({ operation: "worktree.list", permissions: ["session.read"] });
+  expect(find("POST")).toMatchObject({
+    operation: "worktree.create",
+    permissions: ["session.manage", "files.write"],
+    scope: "host",
+    body: "worktreeCreate",
+  });
+  expect(find("DELETE")).toMatchObject({
+    operation: "worktree.remove",
+    permissions: ["session.manage", "files.write"],
+    scope: "host",
+    body: "worktreeRemove",
+  });
+  // The start command (a dependency install, for example) runs inside the create call.
+  expect(find("POST")?.timeoutMs).toBeGreaterThanOrEqual(10 * 60_000);
+});

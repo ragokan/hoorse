@@ -45,6 +45,20 @@ test("group cleanup tolerates EPERM only after every member exited", async () =>
   }
 });
 
+test("group cleanup waits out a member that is still exiting", async () => {
+  // macOS answers EPERM while the last members of a group are exiting; the group is gone a moment later.
+  const child = spawn("/bin/sh", ["-c", "sleep 0.4"], { detached: true, stdio: "ignore" });
+  await new Promise<void>((resolve) => child.once("spawn", resolve));
+  const kill = vi.spyOn(process, "kill").mockImplementation(() => {
+    throw Object.assign(new Error("group still exiting"), { code: "EPERM" });
+  });
+  try {
+    expect(() => signalGroup(child.pid!, "SIGKILL")).not.toThrow();
+  } finally {
+    kill.mockRestore();
+  }
+});
+
 test("group cleanup preserves EPERM for a live group", async () => {
   const child = spawn("/bin/sleep", ["30"], { detached: true, stdio: "ignore" });
   await new Promise<void>((resolve) => child.once("spawn", resolve));

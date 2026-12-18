@@ -5,9 +5,13 @@ import { signal, View, type JSX } from "nsh";
 import type { BoardCheck, BoardItem, BoardPull } from "@hoorse/protocol/board";
 import { MERGE_LABEL } from "@hoorse/protocol/work";
 import { controlSizing, Icon, Pressable, UiText, cx } from "../../../ui";
+import { WorkText } from "../../work/text";
+import { boardLine } from "../line";
 import { openRepositoryUrl } from "../../work/actions";
 import { ChecksDot, ChecksRing } from "../../work/link-row";
-import { checkRows, checksNote, diffWords, duration, reviewLine, thousands } from "./format";
+import { Markdown } from "../../timeline";
+import { DiffFigure } from "../mine/row";
+import { checkRows, checksNote, diffWords, duration, prExcerpt, reviewLine, thousands } from "./format";
 
 /** A card: the mockup's `.card` (`surface1`, its ring the line over the page, 12 pt corners). */
 export function Card(props: { testID?: string; children?: JSX.Element }): JSX.Element {
@@ -19,16 +23,19 @@ export function Card(props: { testID?: string; children?: JSX.Element }): JSX.El
 }
 
 /** A card's head: a glyph and its title (medium) on the left, a quiet note on the right. */
-export function CardHead(props: { title: string; note?: string | null; icon?: JSX.Element; testID?: string }): JSX.Element {
+export function CardHead(props: { title: string; note?: string | null; icon?: JSX.Element; trailing?: JSX.Element | undefined; testID?: string }): JSX.Element {
   return (
     <View class="mb-[6px] flex-row items-center gap-[8px]">
       {props.icon}
       <UiText size="sm" weight="medium" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink" testID={props.testID}>
         {props.title}
       </UiText>
+      <If when={props.trailing}>
+        <View class="ml-auto shrink-0 flex-row items-center gap-[6px]">{props.trailing}</View>
+      </If>
       <If when={props.note}>
         {(note) => (
-          <UiText size="xs" color="foreground-muted" numberOfLines={1} class="ml-auto shrink-0" style={{ fontVariant: ["tabular-nums"] }}>
+          <UiText size="xs" color="foreground-muted" numberOfLines={1} class={cx("shrink-0", !props.trailing && "ml-auto")} style={{ fontVariant: ["tabular-nums"] }}>
             {note()}
           </UiText>
         )}
@@ -94,12 +101,12 @@ function CheckRow(props: { check: BoardCheck }): JSX.Element {
       onPress={check().url ? () => openRepositoryUrl(check().url) : undefined}
     >
       <CheckMark state={check().state} />
-      <UiText size="sm" color={check().state === "fail" ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 flex-1">
+      <WorkText size={boardLine("secondary")} color={check().state === "fail" ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 flex-1">
         {check().name}
-      </UiText>
-      <UiText size="xs" color={check().state === "fail" ? "status-dot-danger" : "foreground-muted"} numberOfLines={1} class="shrink-0" style={{ fontVariant: ["tabular-nums"] }}>
+      </WorkText>
+      <WorkText size={boardLine("secondary")} color={check().state === "fail" ? "status-dot-danger" : "foreground-muted"} numberOfLines={1} class="shrink-0" style={{ fontVariant: ["tabular-nums"] }}>
         {right()}
-      </UiText>
+      </WorkText>
     </CardRow>
   );
 }
@@ -129,9 +136,9 @@ export function ChecksList(props: { runs: readonly BoardCheck[]; compact?: boole
               <ChecksDot state="pass" />
             </If>
           </View>
-          <UiText size="sm" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
+          <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
             {foldText()}
-          </UiText>
+          </WorkText>
         </CardRow>
       </If>
     </>
@@ -174,18 +181,18 @@ export function ReviewRows(props: { pull: BoardPull; merge?: boolean }): JSX.Ele
       <If when={open()}>
         <CardRow testID="board-review">
           <ReviewMark review={item().review} />
-          <UiText size="sm" color="foreground-secondary" numberOfLines={2} class="min-w-0 flex-1">
+          <WorkText size={boardLine("secondary")} color="foreground-secondary" numberOfLines={2} class="min-w-0 flex-1">
             {reviewLine(item(), props.pull.reviews)}
-          </UiText>
+          </WorkText>
         </CardRow>
       </If>
       <If when={open() && props.merge ? item().merge : undefined}>
         {(merge) => (
           <CardRow testID="board-merge">
             <View class="w-[14px] shrink-0" />
-            <UiText size="sm" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
+            <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
               {MERGE_LABEL[merge()]}
-            </UiText>
+            </WorkText>
           </CardRow>
         )}
       </If>
@@ -199,24 +206,23 @@ export function PullCard(props: { pull: BoardPull }): JSX.Element {
   const diff = () => diffWords(item());
   const files = () => props.pull.files;
   const note = () => {
-    const parts: string[] = [];
-    const counts = diff();
-    if (counts) parts.push(`${counts.added} ${counts.removed}`);
-    if (files()) parts.push(`${thousands(files()!)} ${files() === 1 ? "file" : "files"}`);
-    return parts.join(" · ") || null;
+    const count = files();
+    if (!count) return null;
+    return `${diff() ? "· " : ""}${thousands(count)} ${count === 1 ? "file" : "files"}`;
   };
   return (
     <Card testID="board-pull">
       <CardHead
         title={`Pull request #${item().number}`}
         note={note()}
+        trailing={diff() ? <DiffFigure item={item()} /> : undefined}
         icon={<Icon name="git-pull-request" size={14} color={item().state === "merged" ? "status-merged" : "foreground-muted"} />}
         testID="board-pull-title"
       />
       <If when={item().title}>
-        <UiText size="sm" color="foreground" numberOfLines={2} class="pb-[4px]" testID="board-pull-pr-title">
+        <WorkText size={boardLine("primary")} color="foreground" numberOfLines={2} class="pb-[4px]" testID="board-pull-pr-title">
           {item().title}
-        </UiText>
+        </WorkText>
       </If>
       <If when={props.pull.head}>
         {(head) => (
@@ -224,14 +230,31 @@ export function PullCard(props: { pull: BoardPull }): JSX.Element {
             <View class="w-[14px] shrink-0 items-center justify-center">
               <Icon name="git-branch" size={13} color="foreground-muted" />
             </View>
-            <UiText size="sm" color="foreground-secondary" mono numberOfLines={1} class="min-w-0 flex-1">
+            <WorkText size={boardLine("secondary")} color="foreground-secondary" mono numberOfLines={1} class="min-w-0 flex-1">
               {props.pull.base ? `${head()} → ${props.pull.base}` : head()}
-            </UiText>
+            </WorkText>
           </CardRow>
         )}
       </If>
       <ReviewRows pull={props.pull} merge />
+      <FromThePr body={props.pull.body} />
     </Card>
+  );
+}
+
+/** An issue page's "From the PR": the closing PR description's first plain paragraph, at the content size. */
+function FromThePr(props: { body: string | undefined }): JSX.Element {
+  return (
+    <If when={prExcerpt(props.body)}>
+      {(text) => (
+        <View class="mt-[6px] flex-col gap-[4px] border-t border-border-over-page pt-[8px]" testID="board-pull-from">
+          <UiText size="xs" weight="medium" color="foreground-secondary">
+            From the PR
+          </UiText>
+          <Markdown text={text()} selectable testID="board-pull-from-text" />
+        </View>
+      )}
+    </If>
   );
 }
 
@@ -241,6 +264,7 @@ export function PullStatusCard(props: { pull: BoardPull }): JSX.Element {
     <Card testID="board-pull-status">
       <ChecksList runs={props.pull.checkRuns} compact />
       <ReviewRows pull={props.pull} />
+      <FromThePr body={props.pull.body} />
     </Card>
   );
 }

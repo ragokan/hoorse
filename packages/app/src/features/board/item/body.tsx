@@ -4,26 +4,13 @@ import { List, View, type JSX } from "nsh";
 import type { BoardComment, BoardItem, BoardItemDetail } from "@hoorse/protocol/board";
 import { describeTimeAgo, nowMinute } from "../../../core";
 import { Icon, Pressable, UiText, cx } from "../../../ui";
+import { WorkText } from "../../work/text";
+import { boardLine } from "../line";
 import { openRepositoryUrl } from "../../work/actions";
 import { Markdown } from "../../timeline";
-import { diffWords, initial, kindWord, shortDate, stateWord, whoLine } from "./format";
-
-/** An author's mark: an 18 pt square with the login's first letter, or the bot glyph. */
-export function Avatar(props: { login: string; bot?: boolean; size?: number; testID?: string }): JSX.Element {
-  const size = () => props.size ?? 18;
-  return (
-    <View
-      class="shrink-0 items-center justify-center rounded-(--radius-small) bg-surface3"
-      style={{ width: size(), height: size() }}
-      accessibilityLabel={props.login}
-      testID={props.testID}
-    >
-      <If when={props.bot} else={<UiText size="xs" weight="medium" color="foreground-secondary">{initial(props.login)}</UiText>}>
-        <Icon name="bot" size={12} color="foreground-secondary" />
-      </If>
-    </View>
-  );
-}
+import { BoardAvatar } from "../avatar";
+import { DiffFigure } from "../mine/row";
+import { diffWords, kindWord, shortDate, stateWord, whoLine } from "./format";
 
 /** A section's title row: a muted glyph, the label (medium) and a count. */
 export function SectionTitle(props: { label: string; count?: number; icon?: "message-square"; testID?: string }): JSX.Element {
@@ -47,9 +34,9 @@ function GithubLink(props: { url: string; label: string; testID: string }): JSX.
   return (
     <Pressable focusRing="inside" accessibilityLabel={props.label} testID={props.testID} onPress={() => openRepositoryUrl(props.url)} class="self-start py-[6px]">
       <View class="flex-row items-center gap-[4px]">
-        <UiText size="sm" color="foreground-secondary" style={{ textDecorationLine: "underline", textUnderlineOffset: 3 }}>
+        <WorkText size={boardLine("secondary")} color="foreground-secondary" style={{ textDecorationLine: "underline", textUnderlineOffset: 3 }}>
           {props.label}
-        </UiText>
+        </WorkText>
         <Icon name="external-link" size={11} color="foreground-secondary" />
       </View>
     </Pressable>
@@ -61,7 +48,7 @@ export function Description(props: { item: BoardItemDetail }): JSX.Element {
   const text = () => props.item.body.trim();
   return (
     <View class="flex-col gap-[6px]" testID="board-item-body">
-      <If when={text()} else={<UiText size="sm" color="foreground-muted">No description provided.</UiText>}>
+      <If when={text()} else={<WorkText size={boardLine("secondary")} color="foreground-muted">No description provided.</WorkText>}>
         {(value) => <Markdown text={value()} selectable testID="board-item-markdown" />}
       </If>
       <If when={props.item.bodyClipped}>
@@ -76,15 +63,15 @@ function CommentRow(props: { comment: BoardComment }): JSX.Element {
   const comment = () => props.comment;
   return (
     <View class="flex-row gap-[10px] pb-[12px]" testID="board-comment">
-      <Avatar login={comment().author} bot={comment().bot} size={26} />
+      <BoardAvatar login={comment().author} bot={comment().bot} size={26} muted />
       <View class="min-w-0 flex-1 flex-col gap-[2px]">
         <View class="flex-row items-baseline gap-[6px]">
-          <UiText size="sm" weight="medium" color="foreground-secondary" numberOfLines={1} class="shrink">
+          <WorkText size={boardLine("secondary")} weight="medium" color="foreground-secondary" numberOfLines={1} class="shrink">
             {comment().author}
-          </UiText>
-          <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink-0">
+          </WorkText>
+          <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1} class="shrink-0">
             {shortDate(comment().created)}
-          </UiText>
+          </WorkText>
         </View>
         <Markdown text={comment().body} selectable />
       </View>
@@ -181,9 +168,14 @@ export function Headline(props: { item: BoardItemDetail; login: string | null; c
             </If>
           </View>
           <If when={props.compact}>
-            <UiText size="sm" color="foreground-muted" numberOfLines={1} testID="board-item-subtitle">
-              {[`#${item().number}`, repoName(), diff() ? `${diff()!.added} ${diff()!.removed}` : ""].filter(Boolean).join(" · ")}
-            </UiText>
+            <View class="flex-row items-center gap-[6px]" testID="board-item-subtitle">
+              <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1}>
+                {[`#${item().number}`, repoName()].join(" · ") + (diff() ? " ·" : "")}
+              </WorkText>
+              <If when={diff()}>
+                <DiffFigure item={item()} />
+              </If>
+            </View>
           </If>
         </View>
       </View>
@@ -191,17 +183,17 @@ export function Headline(props: { item: BoardItemDetail; login: string | null; c
         <View class="flex-row flex-wrap items-center gap-x-[10px] gap-y-[6px]" testID="board-item-meta">
           <View class="flex-row items-center gap-[5px]">
             <KindGlyph item={item()} size={13} />
-            <UiText size="sm" color="foreground-secondary" testID="board-item-state">
+            <WorkText size={boardLine("secondary")} color="foreground-secondary" testID="board-item-state">
               {stateWord(item().state)}
-            </UiText>
+            </WorkText>
           </View>
           <If when={who()}>
             {(line) => (
               <View class="flex-row items-center gap-[6px]">
-                <Avatar login={line().who} />
-                <UiText size="sm" color="foreground-muted">
+                <BoardAvatar login={line().who} muted />
+                <WorkText size={boardLine("secondary")} color="foreground-muted">
                   {line().text}
-                </UiText>
+                </WorkText>
               </View>
             )}
           </If>
@@ -210,14 +202,14 @@ export function Headline(props: { item: BoardItemDetail; login: string | null; c
           </Each>
           <If when={item().projects[0]?.title}>
             {(title) => (
-              <UiText size="sm" color="foreground-muted" numberOfLines={1}>
+              <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1}>
                 {title()}
-              </UiText>
+              </WorkText>
             )}
           </If>
-          <UiText size="sm" color="foreground-muted">
+          <WorkText size={boardLine("secondary")} color="foreground-muted">
             {whenWords(item())}
-          </UiText>
+          </WorkText>
         </View>
       </If>
     </View>

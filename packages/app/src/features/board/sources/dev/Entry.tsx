@@ -1,6 +1,6 @@
 // Dev entry for the Board Sources sheet: the sheet over the fake Board source (made-up orgs only), open on start.
 //   nsh test src/features/board/dev/sources.test.tsx
-// Storage "@hoorse:dev/board-sources" JSON options: { sources?, owners?, outdated?, scope?, gh?, twoHosts?, stale?, open? }.
+// Storage "@hoorse:dev/board-sources" JSON options: { sources?, sourcesWithoutRepos?, owners?, outdated?, scope?, gh?, twoHosts?, refreshing?, stale?, open? }.
 // Storage "@hoorse:dev/board-sources-calls": every board.* RPC the app sent, JSON [{ host, method, input }].
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
@@ -17,13 +17,17 @@ export const CONFIG_KEY = "@hoorse:dev/board-sources";
 export const CALLS_KEY = "@hoorse:dev/board-sources-calls";
 
 interface DevConfig {
-  sources?: Partial<Pick<BoardSources, "project" | "mine">>;
+  sources?: Partial<Pick<BoardSources, "project" | "mine" | "repos">>;
+  /** The host answers sources as an older plugin: no `repos` key. */
+  sourcesWithoutRepos?: boolean;
   /** The owners the host limits the Board to. */
   owners?: string[];
   outdated?: boolean;
   scope?: "ok" | "missing";
   gh?: GhStatus;
   twoHosts?: boolean;
+  /** With twoHosts: the second host keeps the Board fresh in the background (`refresh: true`). */
+  refreshing?: boolean;
   stale?: boolean;
   open?: boolean;
 }
@@ -135,12 +139,14 @@ void Storage.getItem(CONFIG_KEY)
       gh: config.gh,
       sources: config.sources,
       owners: config.owners,
+      sourcesWithoutRepos: config.sourcesWithoutRepos,
     });
     if (config.twoHosts) {
       const remote = fixtureTransport(core, "buildbox");
       installDevHandlers(remote, "buildbox", calls);
       installBoardFixture(remote, {
         sources: { project: SECOND_PROJECT, mine: { assigned: false, authored: false, reviews: true } },
+        refresh: config.refreshing,
       });
     }
     const localHost = core.host("local")!;

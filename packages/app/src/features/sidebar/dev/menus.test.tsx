@@ -302,3 +302,64 @@ test("Archive drops the row before the inspection answers, and a refusal brings 
   await failing.host.send("dev.sidebar.release-rpc", { method: "sessions.archive" });
   await failing.waitUntil(() => failing.shows("id:sidebar-session-row-ses_fx_idle"));
 });
+
+// Remove worktree: OpenCode's worktree.remove for a session whose folder is one of a project's worktrees.
+test("Remove worktree asks first, says what happens to the folder and its sessions, then removes it", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_worktree");
+  // A session in the project's own folder has no worktree to remove.
+  await app.rightClick("id:sidebar-session-row-ses_fx_idle");
+  await app.waitFor("text:Copy session ID");
+  expect(app.texts()).not.toContain("Remove worktree…");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.texts().includes("Copy session ID"));
+  await app.rightClick("id:sidebar-session-row-ses_fx_worktree");
+  await app.waitFor("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
+  const texts = app.texts();
+  expect(texts.indexOf("Remove worktree…")).toBeLessThan(texts.indexOf("Archive"));
+  await app.press("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts()).toContain("Remove worktree?");
+  const message = app.texts().find((text) => text.includes("/Users/demo/code/aurora-worktrees/feature-retry"));
+  expect(message).toContain("deletes the folder");
+  expect(message).toContain("Its sessions stay");
+  await app.press("role:button[Cancel]");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  expect(calls(app).some((call) => call.method === "DELETE" && call.path === "/api/worktree")).toBe(false);
+  await app.rightClick("id:sidebar-session-row-ses_fx_worktree");
+  await app.press("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("role:button[Remove]");
+  await app.waitUntil(() => calls(app).some((call) => call.method === "DELETE" && call.path === "/api/worktree"));
+  expect(calls(app).find((call) => call.method === "DELETE" && call.path === "/api/worktree")?.body).toEqual({
+    projectID: "prj_aurora",
+    directory: "/Users/demo/code/aurora-worktrees/feature-retry",
+    force: false,
+  });
+  await app.waitFor("text:Worktree removed");
+});
+
+test("a worktree with changes asks again before removing it with force", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { [WORKTREE_DIRTY_KEY]: "true" } });
+  await app.waitFor("id:sidebar-session-row-ses_fx_worktree");
+  await app.rightClick("id:sidebar-session-row-ses_fx_worktree");
+  await app.press("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("role:button[Remove]");
+  await app.waitFor("text:Remove anyway?");
+  expect(app.texts().some((text) => text.includes("modified or untracked files"))).toBe(true);
+  await app.press("role:button[Remove anyway]");
+  await app.waitUntil(() => removals(app).some((body) => body.force === true));
+  expect(removals(app).map((body) => body.force)).toEqual([false, true]);
+  await app.waitFor("text:Worktree removed");
+});
+
+const WORKTREE_DIRTY_KEY = "@hoorse:dev/sidebar-worktree-dirty";
+const CALLS_KEY = "@hoorse:dev/sidebar-calls";
+type Call = { method: string; path: string; body?: Record<string, unknown> };
+function calls(app: { storage(): Record<string, string> }): Call[] {
+  return JSON.parse(app.storage()[CALLS_KEY] ?? "[]") as Call[];
+}
+function removals(app: { storage(): Record<string, string> }) {
+  return calls(app).filter((call) => call.method === "DELETE" && call.path === "/api/worktree").map((call) => call.body ?? {});
+}

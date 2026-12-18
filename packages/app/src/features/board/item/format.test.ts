@@ -2,7 +2,7 @@
 //   nsh test src/features/board/item/format.test.ts
 import { describe, expect, test } from "nsh/test";
 import type { BoardCheck } from "@hoorse/protocol/board";
-import { checkRows, checksNote, duration, initial, newestNeed, reviewLine, shortDate, stateWord, thousands, whoLine, CHECKS_SHOWN } from "./format";
+import { checkRows, checksNote, diffWords, duration, initial, newestNeed, prExcerpt, reviewLine, shortDate, stateWord, thousands, whoLine, CHECKS_SHOWN } from "./format";
 
 const run = (name: string, state: BoardCheck["state"]): BoardCheck => ({ name, state });
 const passes = (count: number) => Array.from({ length: count }, (_, index) => run(`pass ${index}`, "pass"));
@@ -57,13 +57,13 @@ describe("reviewLine", () => {
   test("the state, who has the next move, what reviewers did and the unresolved threads", () => {
     expect(
       reviewLine(
-        { review: "required", requested: ["omernury", "platform"], unresolved: 2 },
+        { review: "required", requested: ["sam", "northwind/core-team"], unresolved: 2 },
         [
           { author: "Copilot", bot: true, state: "commented", submitted: 1 },
           { author: "old", bot: false, state: "dismissed", submitted: 1 },
         ],
       ),
-    ).toBe("Review required · requested from omernury, platform · Copilot commented · 2 unresolved");
+    ).toBe("Review required · requested from sam, northwind/core-team · Copilot commented · 2 unresolved");
   });
 
   test("a pull request nobody reviewed reads Not requested", () => {
@@ -97,4 +97,21 @@ describe("whoLine", () => {
     expect(whoLine({ kind: "pr", assignees: [], author: "omernury" }, "ragokan")).toEqual({ who: "omernury", text: "by omernury" });
     expect(whoLine({ kind: "pr", assignees: [] }, null)).toBeNull();
   });
+});
+
+test("the diff counts carry thousands separators", () => {
+  expect(diffWords({ added: 1840, removed: 1792 })).toEqual({ added: "+1,840", removed: "−1,792" });
+  expect(diffWords({ added: 12 })).toEqual({ added: "+12", removed: "−0" });
+  expect(diffWords({})).toBeNull();
+});
+
+test("From the PR: the description's first paragraph that isn't a heading, image or list, up to 280 characters", () => {
+  expect(prExcerpt("## What\n\n![shot](https://x/y.png)\n\n- one\n- two\n\nMoves the product into apps/web.\nKeeps the deploy.\n\nCloses #691")).toBe(
+    "Moves the product into apps/web.\nKeeps the deploy.",
+  );
+  expect(prExcerpt("")).toBeNull();
+  expect(prExcerpt("# Only a heading\n\n1. a list")).toBeNull();
+  const long = prExcerpt("word ".repeat(100))!;
+  expect(Array.from(long).length <= 280).toBe(true);
+  expect(long.endsWith("…")).toBe(true);
 });

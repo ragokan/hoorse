@@ -1127,6 +1127,35 @@ test("heartbeats preserve the desktop completion recipient capability", async ()
   expect(h.sent.at(-1)?.message).not.toHaveProperty("focusedTerminalId");
 });
 
+test("Board alerts ride the heartbeat and the push token registration only when given", async () => {
+  await using h = connection();
+  await h.establish();
+  const heartbeat = {
+    deviceType: "web" as const,
+    lastActivityAt: new Date().toISOString(),
+    appVisible: true,
+    completionNotifications: true,
+  };
+  h.client.sendHeartbeat({ ...heartbeat, boardNotifications: true });
+  expect(h.sent.at(-1)?.message).toMatchObject({
+    type: "client_heartbeat",
+    completionNotifications: true,
+    boardNotifications: true,
+  });
+  // The frame's type here names only subscriptions: read it as the wire's own.
+  const last = (): unknown => h.sent.at(-1)?.message;
+  h.client.registerPushToken("expo-token-1", { boardAlerts: true });
+  expect(last()).toEqual({ type: "register_push_token", token: "expo-token-1", boardAlerts: true });
+  h.client.registerPushToken("expo-token-1", { boardAlerts: false });
+  expect(last()).toEqual({
+    type: "register_push_token",
+    token: "expo-token-1",
+    boardAlerts: false,
+  });
+  h.client.registerPushToken("expo-token-1");
+  expect(last()).toEqual({ type: "register_push_token", token: "expo-token-1" });
+});
+
 test("local listeners create no demand before or after reconnect", async () => {
   await using h = connection();
   await h.establish();

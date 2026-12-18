@@ -404,11 +404,55 @@ test("touch: the OpenCode and OpenDesign cards' Refresh buttons are 44 pt on pho
   }
 });
 
-test("weights: modal regular text and reset lines are 400; the sidebar strip stays 300", async () => {
-  using app = await open(ENTRY, at(MODAL));
-  await app.waitFor("id:usage-modal-body");
-  await app.waitFor("text:Weekly · average of 2 accounts");
-  expect(app.spanStyle("text:Weekly · average of 2 accounts").fontWeight).toBe(400);
-  expect(app.spanStyle("id:usage-claude-account-claude_a >> text:resets in 1h 59m").fontWeight).toBe(400);
-  expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontWeight).toBe(300);
-});
+// The Usage surfaces draw one weight token (50) lighter than before. The modal sits under BookTextProvider, so its
+// reading text (names, labels, notes, the reset line) drew at book (400) and now draws at regular (350); its figures
+// drew at medium (450) and now draw at book (400). The sidebar pin's figure drew at semibold (500) and now draws at
+// medium (450); its window name is already at the lightest token (normal, 300) and stays.
+const GO = { "@hoorse:dev/usage-opencode": "go", "@hoorse:dev/usage-opendesign": "quota" };
+const CLAUDE_A = "id:usage-claude-account-claude_a";
+const MODAL_TEXTS = {
+  "averages caption": "id:usage-averages >> text:Weekly · average of 2 accounts",
+  "averages figure": "id:usage-averages >> text:48% used",
+  "account label": `${CLAUDE_A} >> text:Claude A`,
+  "account email": `${CLAUDE_A} >> text:claude_a@example.com`,
+  "window label": `${CLAUDE_A} >> id:usage-pin-claude-7d >> text:Weekly`,
+  "window figure": `${CLAUDE_A} >> id:usage-pin-claude-7d >> text:52% used`,
+  "reset line": `${CLAUDE_A} >> text:resets in 1h 59m`,
+  "OpenCode name": "id:usage-opencode >> text:OpenCode",
+  "OpenCode figure": "id:usage-pin-opencode-7d >> text:41% used",
+  "OpenDesign name": "id:usage-opendesign >> text:OpenDesign",
+  "OpenDesign credits": "text:3,379 used · 146,621 left · 150,000 limit",
+};
+// The pin on its own: its window name and figure (one source), then its figures (three sources: marks and figures only).
+const PIN_TEXTS = { "pin window name": "id:sidebar-usage >> text:Weekly", "pin figure": "id:sidebar-usage >> text:48%" };
+const PIN_FIGURES = { "Claude figure": "id:sidebar-usage >> text:48%", "OpenCode figure": "id:sidebar-usage >> text:41%", "OpenDesign figure": "id:sidebar-usage >> text:2%" };
+
+/** The drawn weight of each text, by name. */
+function drawn(app: App, texts: Record<string, string>): Record<string, number> {
+  return Object.fromEntries(Object.entries(texts).map(([name, selector]) => [name, Number(app.spanStyle(selector).fontWeight)]));
+}
+/** The modal's weights: `text` for every text, `figure` for the percentages. */
+const modalWeights = (text: number, figure: number): Record<string, number> =>
+  Object.fromEntries(Object.keys(MODAL_TEXTS).map((name) => [name, /figure/.test(name) ? figure : text]));
+const stepped = (offset: number) => ({ "@hoorse:app-settings": JSON.stringify({ textWeightOffset: offset }) });
+
+for (const offset of [0, 50]) {
+  const step = offset === 0 ? "" : ` at the +${offset} Font weight step`;
+  test(`weights: the modal's text draws at ${350 + offset} and its figures at ${400 + offset}${step}`, async () => {
+    using app = await open(ENTRY, at({ ...MODAL, ...GO, ...stepped(offset) }));
+    await app.waitFor("id:usage-opendesign-604800-credits");
+    expect(drawn(app, MODAL_TEXTS)).toEqual(modalWeights(350 + offset, 400 + offset));
+  });
+
+  test(`weights: the sidebar pin's figure draws at ${450 + offset} and its window name at ${300 + offset}${step}`, async () => {
+    using app = await open(ENTRY, at(stepped(offset)));
+    await app.waitUntil(() => figures(app, ["48%"]));
+    expect(drawn(app, PIN_TEXTS)).toEqual({ "pin window name": 300 + offset, "pin figure": 450 + offset });
+  });
+
+  test(`weights: the three-source pin's figures draw at ${450 + offset}${step}`, async () => {
+    using app = await open(ENTRY, at({ ...GO, ...stepped(offset) }));
+    await app.waitUntil(() => figures(app, ["48%", "41%", "2%"]));
+    expect(drawn(app, PIN_FIGURES)).toEqual({ "Claude figure": 450 + offset, "OpenCode figure": 450 + offset, "OpenDesign figure": 450 + offset });
+  });
+}

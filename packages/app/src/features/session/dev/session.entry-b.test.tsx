@@ -1117,7 +1117,7 @@ describe("session.chat-width.test", () => {
     expect(app.layout("id:work-card")!.width).toBe(264);
     const timings: Record<string, number> = {};
     const before = app.workCounts();
-    for (const [choice, card] of [["narrow", 200], ["plus10", 264], ["plus25", 300], ["plus40", 336], ["standard", 264]] as const) {
+    for (const [choice, card] of [[-17, 199], [10, 264], [25, 300], [40, 336], [0, 264]] as const) {
       const started = performance.now();
       await app.host.send("dev.session-appearance", { workWidth: choice });
       await app.waitUntil(() => app.layout("id:work-card")?.width === card);

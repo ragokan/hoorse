@@ -162,10 +162,10 @@ test("a wide window: the column is 264 pt, and follows a resize back to 240 pt",
 
 // The Work column width setting reaches the column through SessionScreen. A 1280 pt window beside the 220 pt sidebar has 1060 pt of
 // content: Narrow (952), Standard (992), +10% (1016) and +25% (1052) fit as a column, +40% (1088) does not and is the popover.
-const appSettings = (workWidth: string) => ({ "@hoorse:app-settings": JSON.stringify({ workWidth }) });
+const appSettings = (workWidth: unknown) => ({ "@hoorse:app-settings": JSON.stringify({ workWidth }) });
 
-test("the Work column width: Narrow 200, Standard 240, +10% 264, +25% 300 and +40% 336 pt, and a column that does not fit is the popover", async () => {
-  const widthOf = async (workWidth: string, options: Parameters<typeof open>[1] = MAC_1280) => {
+test("the Work column width: -17 is 199 pt, 0 Standard's 240, 10 264, 25 300, 40 336, 60 384, and a column that does not fit is the popover", async () => {
+  const widthOf = async (workWidth: unknown, options: Parameters<typeof open>[1] = MAC_1280) => {
     using app = await openWork({ ...options, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220, ...appSettings(workWidth) } }, "id:header-work-button");
     await app.waitUntil(() => app.count("id:work-column") + app.count("id:header-work-button") > 0);
     if (app.count("id:work-column") === 0) return { column: null, popover: true };
@@ -173,23 +173,31 @@ test("the Work column width: Narrow 200, Standard 240, +10% 264, +25% 300 and +4
     return { column: app.layout("id:work-column")!.width, card: app.layout("id:work-card")!.width, popover: false };
   };
   // 1280 pt window, 220 pt sidebar: 1060 pt of content.
-  expect(await widthOf("narrow")).toEqual({ column: 232, card: 200, popover: false });
-  expect(await widthOf("standard")).toEqual({ column: 272, card: 240, popover: false });
-  expect(await widthOf("plus10")).toEqual({ column: 296, card: 264, popover: false });
-  expect(await widthOf("plus25")).toEqual({ column: 332, card: 300, popover: false });
-  expect(await widthOf("plus40")).toEqual({ column: null, popover: true });
+  expect(await widthOf(-17)).toEqual({ column: 231, card: 199, popover: false });
+  expect(await widthOf(0)).toEqual({ column: 272, card: 240, popover: false });
+  expect(await widthOf(10)).toEqual({ column: 296, card: 264, popover: false });
+  expect(await widthOf(25)).toEqual({ column: 332, card: 300, popover: false });
+  expect(await widthOf(40)).toEqual({ column: null, popover: true });
   // 1272 pt window: 1052 pt of content, +25%'s threshold; 1308 pt: 1088, +40%'s. At each, the column leaves the transcript 720 pt.
-  expect(await widthOf("plus25", { ...MAC_1280, width: 1272 })).toEqual({ column: 332, card: 300, popover: false });
-  expect(await widthOf("plus25", { ...MAC_1280, width: 1271 })).toEqual({ column: null, popover: true });
-  expect(await widthOf("plus40", { ...MAC_1280, width: 1308 })).toEqual({ column: 368, card: 336, popover: false });
-  expect(await widthOf("plus40", { ...MAC_1280, width: 1307 })).toEqual({ column: null, popover: true });
-  // A width saved as "wide" by Beta 34 and 35 is the +40% column, so it is the same popover here and the same 336 pt column there.
+  expect(await widthOf(25, { ...MAC_1280, width: 1272 })).toEqual({ column: 332, card: 300, popover: false });
+  expect(await widthOf(25, { ...MAC_1280, width: 1271 })).toEqual({ column: null, popover: true });
+  expect(await widthOf(40, { ...MAC_1280, width: 1308 })).toEqual({ column: 368, card: 336, popover: false });
+  expect(await widthOf(40, { ...MAC_1280, width: 1307 })).toEqual({ column: null, popover: true });
+  // +60% is 384 pt and needs 384 + 32 + 720 = 1136 pt of content, a 1356 pt window beside the 220 pt sidebar.
+  expect(await widthOf(60)).toEqual({ column: null, popover: true });
+  expect(await widthOf(60, { ...MAC_1280, width: 1356 })).toEqual({ column: 416, card: 384, popover: false });
+  expect(await widthOf(60, { ...MAC_1280, width: 1355 })).toEqual({ column: null, popover: true });
+  // A stored width out of range reads as 0, Standard.
+  expect(await widthOf(101)).toEqual({ column: 272, card: 240, popover: false });
+  // Widths earlier builds saved keep theirs: "narrow" is -17, and "wide" (Beta 34 and 35) and "plus40" are 40, the same popover here and the same 336 pt column there.
+  expect(await widthOf("narrow")).toEqual({ column: 231, card: 199, popover: false });
   expect(await widthOf("wide")).toEqual({ column: null, popover: true });
   expect(await widthOf("wide", { ...MAC_1280, width: 1308 })).toEqual({ column: 368, card: 336, popover: false });
+  expect(await widthOf("custom60", { ...MAC_1280, width: 1356 })).toEqual({ column: 416, card: 384, popover: false });
 }, 180_000);
 
-/** The steps in the order a user walks them, with the card each draws: none of them is Standard's 264 but the first. */
-const WIDTH_STEPS = [["narrow", 200], ["plus10", 264], ["plus25", 300], ["plus40", 336], ["standard", 264]] as const;
+/** The widths in the order a user walks them, with the card each draws: 240 pt plus N percent, fixed, but 0, which is Standard's 264 on a window this wide. */
+const WIDTH_STEPS = [[-17, 199], [10, 264], [25, 300], [40, 336], [60, 384], [100, 480], [1, 242], [0, 264]] as const;
 
 test("changing the Work column width re-lays out the open column at once, with the transcript and the card kept", async () => {
   using app = await openWork({ ...MAC_1280, width: 1500, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
@@ -205,17 +213,17 @@ test("changing the Work column width re-lays out the open column at once, with t
   }
   const after = app.workCounts();
   console.log(`WORK_WIDTH_LIVE ${JSON.stringify({ before, after })}`);
-  // One bound value: five changes cost three commits each at most (the layout, then its settle), no cascade of renders.
-  expect(after.commits - before.commits).toBeLessThanOrEqual(15);
+  // One bound value: each change costs three commits at most (the layout, then its settle), no cascade of renders.
+  expect(after.commits - before.commits).toBeLessThanOrEqual(WIDTH_STEPS.length * 3);
   // A resize across the +40% fit line swaps the column for the popover and back; +25% keeps its column 36 pt longer.
-  await app.host.send("dev.session-appearance", { workWidth: "plus40" });
+  await app.host.send("dev.session-appearance", { workWidth: 40 });
   await app.waitUntil(() => app.layout("id:work-card")?.width === 336);
   await app.setViewport(1307, 800);
   await app.waitUntil(() => app.count("id:work-column") === 0);
   await app.waitFor("id:header-work-button");
   await app.setViewport(1308, 800);
   await app.waitFor("id:work-column");
-  await app.host.send("dev.session-appearance", { workWidth: "plus25" });
+  await app.host.send("dev.session-appearance", { workWidth: 25 });
   await app.setViewport(1307, 800);
   await app.waitUntil(() => app.layout("id:work-card")?.width === 300);
   expect(app.count("id:work-column")).toBe(1);
@@ -654,7 +662,7 @@ test("the Tasks section fills the column at every Work column width, and the com
   const inset = app.layout("id:work-card")!.width - app.layout("id:work-tasks")!.width;
   expect(inset).toBeGreaterThan(0);
   expect(inset).toBeLessThanOrEqual(16);
-  const heights: Record<string, number> = {};
+  const heights: Record<number, number> = {};
   for (const [choice, card] of WIDTH_STEPS) {
     await app.host.send("dev.session-appearance", { workWidth: choice });
     await app.waitUntil(() => app.layout("id:work-card")?.width === card && app.layout("id:work-tasks")?.width === card - inset);
@@ -664,14 +672,14 @@ test("the Tasks section fills the column at every Work column width, and the com
   }
   // The rows use the room: a long title takes fewer lines in the wider column.
   console.log(`WORK_TASKS_HEIGHT ${JSON.stringify(heights)}`);
-  expect(heights.narrow).toBeGreaterThan(heights.plus40!);
-  expect(heights.plus10).toBeGreaterThanOrEqual(heights.plus25!);
-  expect(heights.plus25).toBeGreaterThanOrEqual(heights.plus40!);
+  expect(heights[-17]).toBeGreaterThan(heights[40]!);
+  expect(heights[10]).toBeGreaterThanOrEqual(heights[25]!);
+  expect(heights[25]).toBeGreaterThanOrEqual(heights[40]!);
 }, 120_000);
 
 test("tasks alone: each Work column width keeps its column to its own fit line, and the pill is back where it does not fit", async () => {
   // 1280 pt window, 220 pt sidebar: 1060 pt of content, so +40% (1088) does not fit and has no popover to fall back to.
-  for (const [choice, column] of [["narrow", true], ["standard", true], ["plus10", true], ["plus25", true], ["plus40", false]] as const) {
+  for (const [choice, column] of [[-17, true], [0, true], [10, true], [25, true], [40, false], [20, true], [60, false]] as const) {
     using app = await openWork({ ...MAC_1280, storage: { ...withTasks(WORK_IDS.tasks, SIDEBAR_220), ...appSettings(choice) } });
     if (column) {
       await app.waitFor(SECTION);

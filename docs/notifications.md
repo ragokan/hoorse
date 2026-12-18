@@ -2,8 +2,9 @@
 
 The daemon decides which events notify and who receives them. Desktop notifications use the local
 OS sender; Android remote push uses the Expo Push Service and FCM. Keep senders independent of
-app tap routing. Tap data carries only `{ serverId, sessionID }`. Trim IDs and open
-`/h/:serverId/s/:sessionID` directly, without a folder lookup; host-only data opens the host root.
+app tap routing. Tap data carries only `{ serverId, sessionID }`, or `{ serverId, board }` for a
+[Board alert](#board-alerts). Trim IDs and open `/h/:serverId/s/:sessionID` directly, without a folder
+lookup; host-only data opens the host root.
 
 ## Desktop delivery
 
@@ -164,7 +165,7 @@ without one. That optional preview has a separate 500 ms budget; the final nativ
 follows that read. A release deadline retains the record rather than accepting an unsent completion.
 Permission/form work takes priority in the bounded pending queue.
 
-Tokens have a daemon-wide 48-hour lease. Removing a host saves removal, revokes the token while
+Tokens have a daemon-wide 48-hour lease, and each keeps whether its device asked for Board alerts. Removing a host saves removal, revokes the token while
 the connection is usable, then stops the host. An offline removal leaves the lease to expire.
 See `packages/server/src/server/push/index.ts`.
 
@@ -175,6 +176,41 @@ so receipt-only failures do not revoke tokens.
 
 Enhanced push security uses `daemon.push.expoAccessToken` or `HOORSE_EXPO_ACCESS_TOKEN`.
 Configuration takes effect when the daemon starts; follow [release restart rules](../UPDATE.md#deployment-execution).
+
+## Board alerts
+
+`push/board-alerts.ts` tells a device when a pull request of the owner's newly needs them: checks
+failing, changes requested, or a review requested from them (the `checks-failing`,
+`changes-requested` and `review-requested` reasons of [My work](board.md#my-work)). "Ready to merge" and
+assigned issues stay quiet. It reads the plugin's `board.mine`, not OpenCode's events, so it shares the
+Board's read cache and needs no `gh` setup of its own.
+
+- **Who asks.** A device opts in for its [reader host](board.md#data) only, so two hosts on one `gh`
+  account never alert the same device. A phone sends `register_push_token` with `boardAlerts: true`; a
+  desktop heartbeats `boardNotifications` with `completionNotifications`. A missing key is a no, which is
+  also what an older app sends. A daemon with an audience serves several people and has no Board alerts: the
+  Board is the owner's. Every connection of a single-owner daemon is the principal `owner`, so a principal
+  check cannot tell one person from another there.
+- **When it reads.** Only while a flagged phone token or a fresh desktop exists, every five minutes with
+  each timer set after the previous read ends, and no sooner than five minutes after the last read when
+  devices come and go. A heartbeat or a registration wakes it. It skips a read the plugin answers with `gh` not ready,
+  and stops until the daemon restarts when the plugin has no `board.mine`.
+- **What is new.** `board-alerts.json` under `HOORSE_HOME` keeps the `ref|reason` pairs of the last
+  reading, at most 500. A pair the file lacks alerts; a pair that leaves is forgotten, so the same reason
+  alerts again when it returns. A missing file or another `gh` account records the reading without alerting,
+  so a restart or an account switch does not flood. A reading with errors or a stale one forgets nothing:
+  the pull request it left out may still be failing. At most three alerts go out per read; the rest are
+  recorded and never sent. The file is written before anything is sent, so a crash loses an alert and never
+  repeats one.
+- **Who hears it.** The completion presence rules apply: the desktop in use shows `notifications.board`
+  and a phone stays quiet; an idle desktop shows it alongside the phone; a desktop whose sender refuses is
+  dropped and the phone hears it. The message `id` includes the read time, so a pull request that fails
+  again shows again.
+- **What leaves.** The reason as the title; the body is `#702 <title> · <repo name>`, with the repository's
+  name alone. The pull request's title goes over Expo like a session's name, so it is redacted first and
+  then cut to 80 graphemes. `data` is `{ serverId, board }`, where `board` is the canonical
+  `owner/repo#702` ref the tap opens, so the owner and repository do cross the relay; nothing else about
+  the pull request does. Keep the serialized notification inside the 4 KiB budget above.
 
 ## Attention
 
@@ -187,7 +223,7 @@ notify as above.
 ## Presence
 
 Clients heartbeat to the daemon with `focusedSessionID` and, when they have a live OS sender,
-`completionNotifications`. `focusedSessionID` names the session route
+`completionNotifications` (and `boardNotifications`, when the device asked for [Board alerts](#board-alerts)). `focusedSessionID` names the session route
 shown while the app is visible; a different host, a non-session route, window blur or app
 backgrounding clears it, and a change sends a heartbeat immediately. Presence expires after three
 minutes. On iOS and Android, foreground visibility is the activity signal: visible heartbeats

@@ -40,7 +40,7 @@ function inputs() {
       .update(name)
       .update("\0")
       .update(readFileSync(join(root, name)));
-  for (const name of ["arktype", "@ark/aot", "@types/bun", "@types/node", "typescript"])
+  for (const name of ["arktype", "@ark/aot", "@types/bun", "@types/node", "typescript-6"])
     hash.update(readFileSync(join(packageDir(name), "package.json")));
   return hash.digest("hex");
 }
@@ -57,7 +57,9 @@ function emit(outDir: string) {
     }
     const modules = join(work, "node_modules");
     mkdirSync(join(modules, "@ark"), { recursive: true });
-    for (const name of ["arktype", "@ark/aot", "typescript"])
+    // `ark emit` reads TypeScript 6's compiler API, which TypeScript 7 lacks; `ark declare` then uses that API too (--checker tsjs):
+    // its native checker needs Node's child process handles, which Bun's lack.
+    for (const name of ["arktype", "@ark/aot", "typescript-6"])
       symlinkSync(packageDir(name), join(modules, name));
     const tsconfig = join(scratch, "tsconfig.json");
     writeFileSync(
@@ -77,6 +79,8 @@ function emit(outDir: string) {
         join(packageDir("arktype"), "out/cli.js"),
         "emit",
         "--declare",
+        "--checker",
+        "tsjs",
         "--tsconfig",
         tsconfig,
       ],

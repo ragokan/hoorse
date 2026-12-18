@@ -3,25 +3,32 @@
 // columns; "Show more" expands one column whole. Polls every BOARD.pollMs only while the page is shown, the
 // app is active and the reader host is connected.
 import { cleanup, computed, effect, signal, untracked, View, type JSX } from "nsh";
-import type { BoardProjectResponse } from "@hoorse/protocol/board";
-import { BOARD } from "@hoorse/protocol/board";
+import type { BoardFacets, BoardProjectResponse } from "@hoorse/protocol/board";
+import { BOARD, boardFacets } from "@hoorse/protocol/board";
 import { appDataActive, pollWhileAppDataActive, usePageShown } from "../../../app";
 import { useCore, type HostStore } from "../../../core";
 import { hostLabel } from "../../hosts";
 import { Alert, BookTextProvider, Button, ScrollArea, SegmentedControl, Spinner, UiText } from "../../../ui";
 import { BOARD_OUTDATED, boardApi, boardFailure, boardGhNote, type BoardFailure } from "../api";
+import { filterProject, trimFilter } from "../filters/apply";
+import { BoardFilterChips } from "../filters/chips";
+import { BoardNothingMatches } from "../filters/empty";
+import { boardFilter, debouncedBoardFilter, isEmptyFilter } from "../filters/state";
 import { boardPrefs, updateBoardPrefs } from "../prefs";
 import { boardRefreshes, rereadWhileStale, setProjectInfo } from "../store";
 import { sessionsByRef, type BoardSession } from "../sessions";
 import { ProjectChips } from "./chips";
 import { ProjectColumn } from "./column";
+import { ProjectLayoutSwitch } from "./layout-switch";
 import { expandValue, filterTotal, groupProject, type ProjectColumnModel } from "./model";
+import { ProjectTable } from "./table";
 
 function FilterBar(props: {
   compact: boolean;
   mineOnly: () => boolean;
   mineTotal: () => number;
   teamTotal: () => number;
+  facets: () => BoardFacets | null;
   onChange: (mineOnly: boolean) => void;
 }): JSX.Element {
   const value = () => (props.mineOnly() ? "mine" : "team");
@@ -30,7 +37,10 @@ function FilterBar(props: {
     { value: "team", label: `Team ${props.teamTotal()}`, testID: "project-filter-team" },
   ];
   return (
-    <View class={props.compact ? "px-3 pt-2" : "px-4 pt-3 pb-1 md:px-5"} testID="project-toolbar">
+    <View
+      class={props.compact ? "px-3 pt-2" : "flex-row items-center gap-3 px-4 pt-3 pb-1 md:px-5"}
+      testID="project-toolbar"
+    >
       <SegmentedControl
         size={props.compact ? "md" : "sm"}
         options={options()}
@@ -38,6 +48,11 @@ function FilterBar(props: {
         onChange={(next) => props.onChange(next === "mine")}
         testID="project-filter"
       />
+      {/* The wide toolbar is a row: the filter chips take the room between the Mine/Team control and the layout switch. */}
+      <View class={props.compact ? undefined : "min-w-0 flex-1"}>
+        <BoardFilterChips view="project" facets={props.facets()} />
+      </View>
+      <ProjectLayoutSwitch compact={props.compact} />
     </View>
   );
 }
@@ -51,6 +66,7 @@ function ProjectBoard(props: {
   onMineOnly: (value: boolean) => void;
   mineTotal: () => number;
   teamTotal: () => number;
+  facets: () => BoardFacets | null;
   sessions: () => ReadonlyMap<string, BoardSession[]>;
   selectedOption: () => string | null;
   onSelect: (option: string | null) => void;
@@ -62,6 +78,8 @@ function ProjectBoard(props: {
     const chosen = props.selectedOption();
     return columns.find((column) => column.column.option === chosen) ?? columns[0];
   };
+  // A filter that leaves nothing in the Mine or Team view: say so instead of columns of nothing.
+  const listed = () => isEmptyFilter(boardFilter("project")) || (props.mineOnly() ? props.mineTotal() : props.teamTotal()) > 0;
   return (
     <View class="min-h-0 flex-1 flex-col" testID={props.compact ? "project-phone" : "project-wide"}>
       <FilterBar
@@ -69,31 +87,47 @@ function ProjectBoard(props: {
         mineOnly={props.mineOnly}
         mineTotal={props.mineTotal}
         teamTotal={props.teamTotal}
+        facets={props.facets}
         onChange={props.onMineOnly}
       />
+      <If when={listed()} else={<BoardNothingMatches view="project" />}>
       <If
         when={props.compact}
         else={
-          <ScrollArea
-            horizontal
-            class="min-h-0 flex-1"
-            contentClass="h-full flex-row items-stretch gap-3 px-4 pb-4 md:px-5"
-            testID="project-board"
+          <If
+            when={boardPrefs().projectLayout === "table"}
+            else={
+              <ScrollArea
+                horizontal
+                class="min-h-0 flex-1"
+                contentClass="h-full flex-row items-stretch gap-3 px-4 pb-4 md:px-5"
+                testID="project-board"
+              >
+                <Each of={props.columns()} key={(column) => column.column.option ?? "none"}>
+                  {(column) => (
+                    <ProjectColumn
+                      hostId={props.hostId}
+                      column={column()}
+                      login={props.data().login}
+                      projectUrl={props.data().project?.url}
+                      sessions={props.sessions}
+                      compact={false}
+                      onOpenItem={props.onOpenItem}
+                      onExpand={props.onExpand}
+                    />
+                  )}
+                </Each>
+              </ScrollArea>
+            }
           >
-            <Each of={props.columns()} key={(column) => column.column.option ?? "none"}>
-              {(column) => (
-                <ProjectColumn
-                  hostId={props.hostId}
-                  column={column()}
-                  login={props.data().login}
-                  sessions={props.sessions}
-                  compact={false}
-                  onOpenItem={props.onOpenItem}
-                  onExpand={props.onExpand}
-                />
-              )}
-            </Each>
-          </ScrollArea>
+            <ProjectTable
+              hostId={props.hostId}
+              response={props.data()}
+              mineOnly={props.mineOnly()}
+              onOpenItem={props.onOpenItem}
+              onExpand={props.onExpand}
+            />
+          </If>
         }
       >
         <ProjectChips columns={props.columns()} selected={props.selectedOption()} onSelect={props.onSelect} />
@@ -103,6 +137,7 @@ function ProjectBoard(props: {
               hostId={props.hostId}
               column={column()}
               login={props.data().login}
+              projectUrl={props.data().project?.url}
               sessions={props.sessions}
               compact
               header={false}
@@ -111,6 +146,7 @@ function ProjectBoard(props: {
             />
           )}
         </If>
+      </If>
       </If>
     </View>
   );
@@ -148,7 +184,10 @@ export function ProjectView(props: {
     controller = own;
     const ticket = ++generation;
     const project = props.project;
-    const input = expand === null ? { project } : { project, expand };
+    // A filter only to a host that answered `facets` (an older plugin's input schema refuses the key).
+    const filter = trimFilter(untracked(() => debouncedBoardFilter("project")));
+    const filtered = untracked(response)?.facets !== undefined && !isEmptyFilter(filter);
+    const input = { project, ...(expand === null ? {} : { expand }), ...(filtered ? { filter } : {}) };
     boardApi(host)
       .project(input, own.signal)
       .then((next) => {
@@ -157,6 +196,8 @@ export function ProjectView(props: {
           response.set(next);
           failure.set(null);
           if (next.project) setProjectInfo(props.hostId, project, next.project);
+          // Typed before this answer: it says the host takes a filter, so ask again with it.
+          if (!filtered && next.facets !== undefined && !isEmptyFilter(debouncedBoardFilter("project"))) refresh();
         });
       })
       .catch((error) => {
@@ -197,19 +238,36 @@ export function ProjectView(props: {
     refreshes = next;
     untracked(() => refresh());
   });
+  // A settled filter reads again, from the host's cached reading (no GitHub call), once the host answers `facets`.
+  let filter = untracked(() => debouncedBoardFilter("project"));
+  effect(() => {
+    const next = debouncedBoardFilter("project");
+    if (next === filter) return;
+    filter = next;
+    if (untracked(response)?.facets !== undefined) untracked(() => refresh());
+  });
   cleanup(() => controller?.abort());
 
-  const grouped = computed(() => {
+  // A host that answers `facets` filters itself; an older one's answer is filtered on the device, over the items it sent.
+  const shownAnswer = computed(() => {
     const current = response();
+    return current && current.facets === undefined ? filterProject(current, boardFilter("project")) : current;
+  });
+  const facets = computed(() => {
+    const current = response();
+    return current ? (current.facets ?? boardFacets(current.items.map((entry) => entry.item))) : null;
+  });
+  const grouped = computed(() => {
+    const current = shownAnswer();
     if (!current || current.gh !== "ok" || current.scope !== "ok") return [];
     return groupProject(current, mineOnly(), expanded());
   });
   const mineTotal = computed(() => {
-    const current = response();
+    const current = shownAnswer();
     return current ? filterTotal(current.columns, true) : 0;
   });
   const teamTotal = computed(() => {
-    const current = response();
+    const current = shownAnswer();
     return current ? filterTotal(current.columns, false) : 0;
   });
   const selectedOption = (): string | null => {
@@ -246,7 +304,7 @@ export function ProjectView(props: {
       : null;
   };
   const ready = (): BoardProjectResponse | null => {
-    const current = response();
+    const current = shownAnswer();
     if (!current || current.gh !== "ok" || current.scope !== "ok" || current.project === null) return null;
     return current;
   };
@@ -321,6 +379,7 @@ export function ProjectView(props: {
               onMineOnly={(value) => updateBoardPrefs({ mineOnly: value })}
               mineTotal={() => mineTotal()}
               teamTotal={() => teamTotal()}
+              facets={facets}
               sessions={sessions}
               selectedOption={selectedOption}
               onSelect={(option) => selected.set(option)}

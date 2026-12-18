@@ -689,3 +689,70 @@ test("on a phone the host picker rows are 44 pt tall; on the Mac they stay 36", 
   expect(buildbox.y - local.y).toBe(36);
   expect(local.x).toBe(picker.x);
 });
+
+// New worktree: OpenCode's worktree.create for the chosen project, then the session in the folder it returns.
+test("New worktree creates a worktree for the project first, then starts the session in it", async () => {
+  using app = await openNew();
+  await app.waitFor("id:new-session-worktree-toggle");
+  expect(app.accessibility("id:new-session-worktree-toggle")?.label).toBe("New worktree");
+  expect(app.shows("id:new-session-worktree-name")).toBe(false);
+  await app.press("id:new-session-worktree-toggle");
+  await app.waitFor("id:new-session-worktree-name");
+  // A desktop chip and its name field keep the 28 pt press floor and the 12 pt type floor.
+  expect(app.layout("id:new-session-worktree-toggle")!.height).toBeGreaterThanOrEqual(28);
+  expect(app.layout("id:new-session-worktree-name")!.height).toBeGreaterThanOrEqual(28);
+  await app.type("id:new-session-worktree-name", "retry-budget");
+  await app.type("id:message-input", "Sketch the retry budget");
+  await app.keyboard.press("enter");
+  const worktree = await waitForCall(app, "POST", "/api/worktree");
+  expect(worktree.body).toEqual({ projectID: "prj_aurora", name: "retry-budget" });
+  const create = await waitForCall(app, "POST", "/api/session");
+  expect(JSON.stringify(create.body)).toContain(`${HOME}/code/aurora-worktrees/retry-budget`);
+  const order = calls(app).map((call) => `${call.method} ${call.path}`);
+  expect(order.indexOf("POST /api/worktree")).toBeLessThan(order.indexOf("POST /api/session"));
+  expect((await waitForCall(app, "POST", PROMPT)).body?.text).toBe("Sketch the retry budget");
+  await app.waitFor("id:dev-session-screen");
+});
+
+test("New worktree without a name lets OpenCode name it", async () => {
+  using app = await openNew();
+  await app.press("id:new-session-worktree-toggle");
+  await app.waitFor("id:new-session-worktree-name");
+  await app.press("id:workspace-create-submit");
+  expect((await waitForCall(app, "POST", "/api/worktree")).body).toEqual({ projectID: "prj_aurora" });
+  await waitForCall(app, "POST", "/api/session");
+  await app.waitFor("id:dev-session-screen");
+});
+
+test("a failed worktree create shows OpenCode's error above the editor and creates no session", async () => {
+  using app = await openWith({ "@hoorse:dev/composer-fail-create": "worktree" });
+  await app.press("id:new-session-worktree-toggle");
+  await app.type("id:message-input", "Keep the first prompt");
+  await app.press("id:workspace-create-submit");
+  await app.waitFor("id:new-workspace-error");
+  expect(app.texts()).toContain("Project start command failed: bun install exited with 1");
+  expect(find(app, "POST", "/api/session")).toEqual([]);
+  expect(app.value("id:message-input")).toBe("Keep the first prompt");
+  // The choice stays on for the retry, which goes through.
+  await app.press("id:workspace-create-submit");
+  await waitForCall(app, "POST", "/api/session");
+  expect(find(app, "POST", "/api/worktree").length).toBe(2);
+});
+
+test("a daemon without the worktree route says to update Hoorse on the host", async () => {
+  using app = await openWith({ "@hoorse:dev/composer-fail-create": "worktree-outdated" });
+  await app.press("id:new-session-worktree-toggle");
+  await app.press("id:workspace-create-submit");
+  await app.waitFor("id:new-workspace-error");
+  expect(app.texts()).toContain("Update Hoorse on this host to create worktrees.");
+  expect(find(app, "POST", "/api/session")).toEqual([]);
+});
+
+test("New worktree on a phone is a full-width 44 pt row", async () => {
+  using app = await openPhone(390, 844);
+  await app.waitFor("id:new-session-worktree-toggle");
+  expect(app.layout("id:new-session-worktree-toggle")!.height).toBeGreaterThanOrEqual(44);
+  await app.press("id:new-session-worktree-toggle");
+  await app.waitFor("id:new-session-worktree-name");
+  expect(app.layout("id:new-session-worktree-name")!.height).toBeGreaterThanOrEqual(44);
+});

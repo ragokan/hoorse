@@ -110,12 +110,13 @@ function viewerReview(node: Record<string, unknown>, viewer: string): BoardItem[
   return undefined;
 }
 
+/** A user's login, or a team as "org/team": a login never holds a "/", so a team is never read as the user named like it. */
 function requested(node: Record<string, unknown>): string[] {
   const names: string[] = [];
   for (const request of nodes(node.reviewRequests)) {
     const reviewer = request.requestedReviewer;
     if (!isRecord(reviewer)) continue;
-    const name = text(reviewer.login) ?? text(reviewer.slug);
+    const name = text(reviewer.login) ?? text(reviewer.combinedSlug);
     if (name) names.push(name);
   }
   return names.slice(0, 5);
@@ -198,6 +199,9 @@ function pullFields(item: BoardItem, node: Record<string, unknown>, viewer: stri
   if (unresolved.length > 0) item.unresolved = unresolved.length;
   const closing = closes(node);
   if (closing.length > 0) item.closes = closing;
+  // Already in the fragment, so free: the Today rail's "reviewed #702" and "updated after you approved it".
+  const reviews = parseReviews(node).toSorted((a, b) => a.submitted - b.submitted);
+  if (reviews.length > 0) item.reviews = reviews;
 }
 
 /** An issue or pull request node as a row shows it; null when the node isn't one or lacks what a row needs. */

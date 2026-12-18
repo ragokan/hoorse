@@ -205,6 +205,8 @@ export const ClientHeartbeatMessageSchema = type({
   appVisible: "boolean",
   "completionNotifications?": "boolean",
   "appVisibilityChangedAt?": "string",
+  // The Board's alerts on this device (Sources › This device); old daemons drop the key.
+  "boardNotifications?": "boolean",
 });
 
 // Additive, unsolicited daemon-owned completion delivery; old peers never request it.
@@ -224,6 +226,24 @@ export const CompletionNotificationMessageSchema = type({
 });
 export type CompletionNotificationMessage = typeof CompletionNotificationMessageSchema.infer;
 
+// Additive, unsolicited daemon-owned Board alert (checks failing, changes or a review requested); old peers never
+// request it. `board` is the item's canonical ref, which the app opens on the Board.
+export const BoardNotificationMessageSchema = type({
+  type: "'notifications.board'",
+  payload: {
+    id: "1 <= string <= 512",
+    notification: {
+      title: "string <= 2048",
+      body: "string <= 2048",
+      data: {
+        serverId: "1 <= string <= 256",
+        board: "1 <= string <= 300",
+      },
+    },
+  },
+});
+export type BoardNotificationMessage = typeof BoardNotificationMessageSchema.infer;
+
 export const PingMessageSchema = type({
   type: "'ping'",
   requestId: "string",
@@ -233,6 +253,8 @@ export const PingMessageSchema = type({
 export const RegisterPushTokenMessageSchema = type({
   type: "'register_push_token'",
   token: "string",
+  // Push this token the Board's alerts; old daemons drop the key.
+  "boardAlerts?": "boolean",
 });
 
 export const PushUnregisterRequestSchema = type({
@@ -546,6 +568,7 @@ export const FileUploadResponseSchema = type({
 export const SessionOutboundMessageSchema = type.or(
   ...ConnectedClientsOutboundSchemas,
   CompletionNotificationMessageSchema,
+  BoardNotificationMessageSchema,
   ...OpenCodeOutboundSchemas,
   SubscriptionReleaseResponseSchema,
   StatusMessageSchema,
@@ -727,6 +750,7 @@ const SESSION_OUTBOUND_TAGS = {
   "machine.snapshot.response": true,
   "usage.opendesign.get.response": true,
   "notifications.completion": true,
+  "notifications.board": true,
   "opencode.call.cancel.response": true,
   "opencode.call.response": true,
   "opencode.event": true,

@@ -384,10 +384,14 @@ local plugins. Reproduce slow activation with delayed plugin setup, not with CPU
 
 ## Worktrees
 
-Use OpenCode's worktree APIs or Git to manage checkouts. OpenCode owns its native project start
-command and worktree directory configuration. Hoorse does not edit or approve those settings.
-The daemon tunnel exposes the worktree inventory and refresh only; see
-[New sessions](agent-lifecycle.md#new-sessions).
+OpenCode owns worktrees: its project start command and its worktree folder setting (`worktree.directory`).
+Hoorse adds no settings of its own and does not edit or approve OpenCode's. The tunnel forwards
+`worktree.list` and `worktree.refresh` (`session.read`, `session.manage`), and `worktree.create` and
+`worktree.remove`, which need `session.manage` and `files.write`: create runs the start command and
+remove deletes a folder. The daemon admits a create body of `projectID`, `name` and `branch` only, so a
+client cannot choose the parent folder. Create answers after the start command, so its route waits up to
+ten minutes. A daemon from before 0.1.3 refuses both writes as `not_allowed`; the app says to update
+Hoorse on the host. See [New sessions](agent-lifecycle.md#new-sessions).
 
 ## Agents
 

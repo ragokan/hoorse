@@ -1,10 +1,13 @@
 // Session notifications and the Dock badge over NSH `Notifications`: a session that completes, fails, asks for a
-// permission or asks a question notifies unless it is the one on screen; pressing it opens the session.
+// permission or asks a question notifies unless it is the one on screen; pressing it opens the session. The Board's
+// alerts (`notifications.board`) show from the Board's reader host while Notify is on; pressing one opens its item.
 // The copy is core's (`readSessionAttention`, `host.sessionNotification`: a completion's body is its reply).
 // The Dock shows how many sessions need the user (attention, needs input, usage limited, failed); a session's
 // attention waits while it or a descendant still works.
 import { cleanup, effect, Notifications, type NotificationPermission, signal, Storage, untracked } from "nsh";
-import { isDesktop, isMacOS } from "../../app";
+import { isDesktop, isMacOS, openBoardRoute } from "../../app";
+import { isBoardItemRef } from "../../app/navigation/routes";
+import { boardAlertsOn } from "../push/board-alerts";
 import {
   createClientActivityTracker,
   HEARTBEAT_INTERVAL_MS,
@@ -14,6 +17,7 @@ import {
   dockBadgeCount,
   isParentQuestion,
   readSessionAttention,
+  type BoardNotification,
   type CompletionNotification,
   type ActivityState,
   type Core,
@@ -191,6 +195,44 @@ export function completionNotificationFor(
     body: notification.body,
   };
 }
+
+// ---- the Board's alerts ------------------------------------------------------------------------
+
+const BOARD_PREFIX = "board:";
+
+export function boardNotificationId(hostId: string, item: string, alertId: string): string {
+  return `${BOARD_PREFIX}${JSON.stringify([hostId, item, alertId])}`;
+}
+
+/** The item a pressed Board alert opens, or null for another notification. */
+export function parseBoardNotificationId(id: string): { hostId: string; item: string } | null {
+  if (!id.startsWith(BOARD_PREFIX)) return null;
+  try {
+    const [hostId, item] = JSON.parse(id.slice(BOARD_PREFIX.length)) as unknown[];
+    return typeof hostId === "string" && isBoardItemRef(item) ? { hostId, item } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The desktop notification for one daemon `notifications.board` alert, or null: the device doesn't take this host's
+ * alerts (`alerts`: not its Board reader, or Notify off; a heartbeat the daemon still holds), another host's, a ref
+ * that isn't canonical, or a repeat of the alert's `id`.
+ */
+export function boardNotificationFor(
+  host: HostStore,
+  message: BoardNotification,
+  alerts: boolean,
+): { id: string; title: string; body: string } | null {
+  const { id, notification } = message;
+  if (!alerts) return null;
+  if (notification.data.serverId !== (host.serverId() ?? host.id)) return null;
+  if (!isBoardItemRef(notification.data.board)) return null;
+  if (!remember(JSON.stringify(["board", host.id, id]))) return null;
+  return { id: boardNotificationId(host.id, notification.data.board, id), title: notification.title, body: notification.body };
+}
+
 /**
  * What one event shows, or null: not an attention event, the session on screen (`focused`, read again
  * once the copy is built), a quiet child, already shown, or no copy
@@ -282,9 +324,15 @@ export function useSessionNotifications(input: {
       const stopCompletions =
         host.link.transport.subscribeCompletionNotifications?.((message) => void show(completionNotificationFor(host, message, input.focused))) ??
         (() => {});
+      // The Board's alerts, from this device's Board reader only (board-alerts.ts).
+      const stopBoard =
+        host.link.transport.subscribeBoardNotifications?.(
+          (message) => void show(boardNotificationFor(host, message, untracked(() => boardAlertsOn(input.core, host.id)))),
+        ) ?? (() => {});
       return () => {
         stopEvents();
         stopCompletions();
+        stopBoard();
       };
     });
     return () => stops.forEach((stop) => stop());
@@ -299,6 +347,9 @@ export function useSessionNotifications(input: {
       stop = api.on("press", (press) => {
         const target = parseNotificationId(press.id);
         if (target) input.open(target);
+        const board = parseBoardNotificationId(press.id);
+        // The window comes back on the item's page.
+        if (board) openBoardRoute({ kind: "board", item: board.item });
       });
     } catch {
       stop = undefined;
@@ -315,7 +366,8 @@ export function useSessionNotifications(input: {
  * (`visible`), real user activity and, on the Mac, the system idle time drive the heartbeat the
  * daemon routes completions by (docs/notifications.md, Presence). The completion-notifications
  * flag rides along only on the desktop, whose OS sender delivers them; a client without one
- * advertises false by omission and does not suppress phone push.
+ * advertises false by omission and does not suppress phone push. The desktop's Board-notifications
+ * flag names the host that alerts it about the Board (its Board reader, with Notify on).
  */
 export function useClientPresence(input: {
   core: Core;
@@ -357,7 +409,7 @@ export function useClientPresence(input: {
 
 function startPresence(
   host: HostStore,
-  input: { focused: () => NotificationTarget | null; visible: () => boolean },
+  input: { core: Core; focused: () => NotificationTarget | null; visible: () => boolean },
 ) {
   const transport = host.link.transport;
   const tracker = createClientActivityTracker({
@@ -371,7 +423,9 @@ function startPresence(
     initialFocusedSessionID: untracked(() => focusedOn(input.focused, host.id)),
     initialAppVisible: untracked(input.visible),
     now: () => Date.now(),
-    ...(isDesktop ? { completionNotifications: () => true } : {}),
+    ...(isDesktop
+      ? { completionNotifications: () => true, boardNotifications: () => untracked(() => boardAlertsOn(input.core, host.id)) }
+      : {}),
     readSystemIdleMs: isMacOS ? async () => readSystemIdleMs() : undefined,
   });
   let controller: AbortController | null = null;

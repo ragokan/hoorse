@@ -106,18 +106,19 @@ test("phone 390 x 844: header toggle count, Agent actions Work item, side panel 
 }, 120_000);
 
 // The Work column width setting (Settings › Appearance › Layout) with the Tasks section open, at 1700 pt (every step fits), 1440 and 1280 pt beside
-// the default 304 pt sidebar, and at 1340 pt, where Standard's column fits and +40%'s does not. Saved to artifacts/work-card/width/.
+// the default 304 pt sidebar, and at 1340 pt, where Standard's column (0) fits and +40%'s does not. Saved to artifacts/work-card/width/.
 const widthShot = createShot(500, (name: string) => `artifacts/work-card/width/${name}.png`);
 const WIDTH_FRAMES = [
-  { width: 1700, height: 900, choices: ["standard", "plus10", "plus25", "plus40"] },
-  { width: 1440, height: 900, choices: ["narrow", "standard", "plus40"] },
-  { width: 1340, height: 860, choices: ["standard", "plus40"] },
-  { width: 1280, height: 800, choices: ["narrow", "standard", "plus40"] },
+  { width: 1700, height: 900, choices: [0, 10, 25, 40, 60] },
+  { width: 1600, height: 900, choices: [0, 60] },
+  { width: 1440, height: 900, choices: [-17, 0, 40, 60] },
+  { width: 1340, height: 860, choices: [0, 40] },
+  { width: 1280, height: 800, choices: [-17, 0, 40] },
 ] as const;
 
 for (const frame of WIDTH_FRAMES) {
   for (const choice of frame.choices) {
-    test(`Work column width ${choice} at ${frame.width} x ${frame.height}`, async () => {
+    test(`Work column width ${choice}% at ${frame.width} x ${frame.height}`, async () => {
       const storage = { ...CARD, [WORK_TASKS_KEY]: "open", ...windowAt(frame.width, frame.height), "@hoorse:app-settings": JSON.stringify({ workWidth: choice }) };
       using app = await openWork({ platform: "macos", width: frame.width, height: frame.height, storage }, frame);
       await app.waitFor("id:header-work-button");
@@ -133,18 +134,16 @@ for (const frame of WIDTH_FRAMES) {
   }
 }
 
-// The row's menu, open on its five choices, at the settings page's usual width and at the narrowest window that is not a phone layout.
+// The row's field, at the settings page's usual width and at the narrowest window that is not a phone layout.
 for (const size of [{ width: 1200, height: 800 }, { width: 780, height: 700 }]) {
-  test(`Settings > Appearance > Layout: the Work column width menu at ${size.width} x ${size.height}`, async () => {
+  test(`Settings > Appearance > Layout: the Work column width field at ${size.width} x ${size.height}`, async () => {
     using app = await open("../../settings/dev/Entry.tsx", {
       colorScheme: "dark",
       platform: "macos",
       ...size,
       storage: { "@hoorse:dev/settings-route": JSON.stringify({ kind: "settings", page: "appearance" }) },
     });
-    await app.waitFor("id:appearance-work-width-trigger");
-    await app.press("id:appearance-work-width-trigger");
-    await app.waitFor("id:appearance-work-width-option-plus40");
+    await app.waitFor("id:appearance-work-width");
     await widthShot(app, `settings-work-column-width-${size.width}`);
   }, 120_000);
 }

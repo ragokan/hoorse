@@ -267,7 +267,7 @@ describe("host e2ee", () => {
 });
 
 describe("e2ee primitives", () => {
-  const RUST = "RustCrypto (x25519-dalek 2, chacha20poly1305 0.10)";
+  const RUST = "RustCrypto (x25519-dalek 3, chacha20poly1305 0.11)";
 
   /** `hoorse-crypto`, as an object whose calls a test can change. */
   const asNative = (name: unknown, overrides: Partial<NativeE2eeCrypto> = {}): NativeE2eeCrypto => ({

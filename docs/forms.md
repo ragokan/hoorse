@@ -115,7 +115,7 @@ a row below a non-row element should not have a divider.
 Use `SettingsSelect` for settings choices: show a leading swatch or icon where useful, and
 separate option groups. Bind host or desktop settings on the page that owns their save failures.
 For inline number and text settings, keep edits in the field, commit on blur or submit, then show
-the saved value. Appearance previews follow the draft as the user types.
+the saved value. Appearance previews follow the draft as the user types, and the Work column width saves each number as it is typed ([Work card](work-card.md#where-it-shows)).
 
 A save must stay associated with the edit it carried. A late acknowledgement must not replace
 newer text, and a late failure needs a visible owner. Prefer explicit Save where leaving a

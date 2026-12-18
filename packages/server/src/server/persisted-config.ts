@@ -88,7 +88,7 @@ export const PersistedConfigSchema = type(configDefinition).narrow(({ opencode }
   );
 });
 
-// ArkType 3.0.5 infers a morph in a tuple expression nested in another, like `service.url`, as
+// ArkType 3.0.10 infers a morph in a tuple expression nested in another, like `service.url`, as
 // the morph rather than its output. Drop Distilled once `.infer` gives `url?: string`.
 type Distilled<T> = T extends (input: never) => Out<infer Output>
   ? Output

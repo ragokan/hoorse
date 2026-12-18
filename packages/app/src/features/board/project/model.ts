@@ -111,3 +111,11 @@ export function linkedCloser(item: BoardItem): BoardPrRef | undefined {
 function refNumberOf(ref: string): number {
   return Number(ref.slice(ref.lastIndexOf("#") + 1)) || 0;
 }
+
+/** A column's "…" menu: Show all N (only while some are hidden) and Open on GitHub. No Collapse: no column folds to a strip. */
+export function columnMenu(column: ProjectColumnModel): { id: "show-all" | "github"; label: string }[] {
+  const items: { id: "show-all" | "github"; label: string }[] = [];
+  if (column.hidden > 0 && !column.expanded) items.push({ id: "show-all", label: `Show all ${column.count}` });
+  items.push({ id: "github", label: "Open on GitHub" });
+  return items;
+}

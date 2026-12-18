@@ -16,8 +16,8 @@ PATH, so keep `~/.bun/bin` ahead of any other Bun in a shell that builds, lints 
 would run the script again forever. Install dependencies with `bun install --frozen-lockfile`, then run
 `bun run build:shared`. Installs, builds and test runs share the tool [cache](caching.md) under
 `~/.cache/hoorse`. Run package scripts with `bun run`. Leave Node on PATH for the
-[test runners](testing.md#runners), Knip and the client and protocol TypeScript watchers:
-Node uses less memory for TypeScript watch. The NSH app installs separately in
+[test runners](testing.md#runners) and Knip. TypeScript is the native 7.x: `tsc` emits the client and protocol
+declarations (`bun check` is the typechecker and does not read the package). The NSH app installs separately in
 `packages/app` (`bun install` there) and needs the `nsh` toolchain; see `packages/app/AGENTS.md`.
 
 ### Which Bun runs what

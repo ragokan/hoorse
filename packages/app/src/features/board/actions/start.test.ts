@@ -12,14 +12,11 @@ import { toast } from "../../../ui";
 import { DRAFT_STORAGE_PREFIX, draftKey, resetComposerDrafts, sessionDraft } from "../../composer/draft";
 import { ISSUE, installActionsFixture, PULL, type ActionsFixtureOptions } from "../dev/actions-fixture";
 import { boardPrefs, updateBoardPrefs } from "../prefs";
+import { askedFolders, ensureFolders, foldersLoading, repoOfRef } from "../folders";
 import {
-  askedFolders,
   bindStartCore,
-  ensureFolders,
-  foldersLoading,
   parentLabel,
   rankStartFolders,
-  repoOfRef,
   sessionTitle,
   startPrompt,
   startSession,

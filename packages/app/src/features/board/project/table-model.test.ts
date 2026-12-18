@@ -1,0 +1,222 @@
+// The Table's rules: group order, default folding, the flat rows under Mine and Team, which columns fit, the row
+// height and the pull request, checks and review cells.
+//   nsh test src/features/board/project/table-model.test.ts
+import { expect, test } from "nsh/test";
+import type { BoardColumn, BoardDraft, BoardItem, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
+import {
+  defaultFolded,
+  diffCell,
+  foldKey,
+  pullsByRef,
+  reviewCell,
+  rowPeople,
+  rowPull,
+  tableColumns,
+  tableRowHeight,
+  tableRows,
+  TABLE_COLUMN_IDS,
+  TABLE_COLUMN_WIDTH,
+  TABLE_GAP,
+  TABLE_ROW_PAD,
+  type TableRow,
+} from "./table-model";
+import { groupProject } from "./model";
+
+const NOW = Date.parse("2026-12-18T10:00:00Z");
+
+function item(number: number, overrides: Partial<BoardItem> = {}): BoardItem {
+  return {
+    ref: `northwind/aurora#${number}`,
+    kind: "issue",
+    number,
+    repo: "northwind/aurora",
+    title: `Item ${number}`,
+    url: `https://github.com/northwind/aurora/issues/${number}`,
+    state: "open",
+    assignees: [],
+    labels: [],
+    comments: 0,
+    updated: NOW - 60_000,
+    ...overrides,
+  };
+}
+
+function entry(id: string, option: string | null, value: BoardItem | BoardDraft): BoardProjectItem {
+  return { id, option, item: value };
+}
+
+function response(columns: BoardColumn[], items: BoardProjectItem[]): BoardProjectResponse {
+  return {
+    gh: "ok",
+    login: "mira",
+    fetched: NOW,
+    stale: false,
+    scope: "ok",
+    project: { id: "PVT_1", owner: "northwind", number: 1, title: "Aurora v2", url: "https://github.com/orgs/northwind/projects/1", statusField: "STATUS", canWrite: true },
+    columns,
+    items,
+    total: items.length,
+    truncated: false,
+  };
+}
+
+const COLUMNS: BoardColumn[] = [
+  { option: "triage", name: "Triage", color: "GRAY", count: 2, mine: 1 },
+  { option: "todo", name: "Todo", color: "GRAY", count: 0, mine: 0 },
+  { option: "review", name: "Code Review", color: "PURPLE", count: 2, mine: 1 },
+  { option: "done", name: "Done", color: "GREEN", count: 2, mine: 1 },
+  { option: null, name: "No Status", count: 1, mine: 0 },
+];
+
+const ITEMS = [
+  entry("a", "review", item(691, { assignees: ["mira"] })),
+  entry("b", "triage", item(702, { kind: "pr", author: "omar" })),
+  entry("c", "review", item(688)),
+  entry("d", "triage", item(387, { assignees: ["mira"] })),
+  entry("e", "done", item(300, { state: "closed", assignees: ["mira"] })),
+  entry("f", "done", item(301, { state: "closed" })),
+  entry("g", null, item(12)),
+];
+
+const kinds = (rows: TableRow[]) => rows.map((row) => (row.type === "group" ? `g:${row.name}` : row.type === "more" ? `m:${row.name}` : `i:${row.entry.id}`));
+
+test("groups run in the Status field's order and No Status comes last, even when the answer lists it early", () => {
+  const shuffled = [COLUMNS[4]!, ...COLUMNS.slice(0, 4)];
+  const rows = tableRows(response(shuffled, ITEMS), false, new Map([["done", false]]));
+  const groups = rows.filter((row) => row.type === "group").map((row) => (row as Extract<TableRow, { type: "group" }>).name);
+  expect(groups).toEqual(["Triage", "Todo", "Code Review", "Done", "No Status"]);
+});
+
+test("a No Status group with nothing in it is left out", () => {
+  const columns = COLUMNS.map((column) => (column.option === null ? { ...column, count: 0, mine: 0 } : column));
+  const rows = tableRows(response(columns, ITEMS.slice(0, 6)), false, new Map());
+  expect(rows.some((row) => row.type === "group" && row.option === null)).toBe(false);
+});
+
+test("a group starts folded when it is Done (any case) or every item in it is closed; an empty group stays open", () => {
+  const grouped = groupProject(response(COLUMNS, ITEMS), false, null);
+  const folded = Object.fromEntries(grouped.map((column) => [column.column.name, defaultFolded(column)]));
+  expect(folded).toEqual({ Triage: false, Todo: false, "Code Review": false, Done: true, "No Status": false });
+  const shouting = groupProject(response([{ option: "x", name: "DONE", count: 1, mine: 0 }], [entry("x1", "x", item(1))]), false, null);
+  expect(defaultFolded(shouting[0]!)).toBe(true);
+  const closed = groupProject(
+    response([{ option: "shipped", name: "Shipped", count: 2, mine: 0 }], [entry("s1", "shipped", item(2, { state: "closed" })), entry("s2", "shipped", item(3, { state: "merged", kind: "pr" }))]),
+    false,
+    null,
+  );
+  expect(defaultFolded(closed[0]!)).toBe(true);
+  const mixed = groupProject(
+    response([{ option: "m", name: "Shipping", count: 2, mine: 0 }], [entry("m1", "m", item(4, { state: "closed" })), entry("m2", "m", item(5))]),
+    false,
+    null,
+  );
+  expect(defaultFolded(mixed[0]!)).toBe(false);
+});
+
+test("a folded group is its header alone; the user's fold wins over the default either way", () => {
+  const rows = tableRows(response(COLUMNS, ITEMS), false, new Map());
+  expect(kinds(rows)).toEqual(["g:Triage", "i:b", "i:d", "g:Todo", "g:Code Review", "i:a", "i:c", "g:Done", "g:No Status", "i:g"]);
+  const open = tableRows(response(COLUMNS, ITEMS), false, new Map([[foldKey("done"), false], [foldKey("triage"), true]]));
+  expect(kinds(open)).toEqual(["g:Triage", "g:Todo", "g:Code Review", "i:a", "i:c", "g:Done", "i:e", "i:f", "g:No Status", "i:g"]);
+});
+
+test("a group's count follows Mine and Team, and Show N more asks for the rest of what the answer cut", () => {
+  const cut = [{ option: "review", name: "Code Review", color: "PURPLE", count: 53, mine: 4 }];
+  const items = [entry("a", "review", item(1, { assignees: ["mira"] })), entry("b", "review", item(2))];
+  const team = tableRows(response(cut, items), false, new Map());
+  expect(team[0]).toMatchObject({ type: "group", count: 53, folded: false });
+  expect(team.at(-1)).toMatchObject({ type: "more", hidden: 51, option: "review", name: "Code Review" });
+  const mine = tableRows(response(cut, items), true, new Map());
+  expect(mine[0]).toMatchObject({ type: "group", count: 4 });
+  expect(kinds(mine)).toEqual(["g:Code Review", "i:a", "m:Code Review"]);
+  expect(mine.at(-1)).toMatchObject({ hidden: 3 });
+  // Whole: nothing more to ask for.
+  const whole = tableRows(response([{ ...cut[0]!, count: 2 }], items), false, new Map());
+  expect(whole.some((row) => row.type === "more")).toBe(false);
+});
+
+test("your rows are marked in Team; every item row carries its group's name and colour", () => {
+  const rows = tableRows(response(COLUMNS, ITEMS), false, new Map());
+  const items = rows.filter((row): row is Extract<TableRow, { type: "item" }> => row.type === "item");
+  expect(items.map((row) => [row.entry.id, row.mine])).toEqual([["b", false], ["d", true], ["a", true], ["c", false], ["g", false]]);
+  expect(items.find((row) => row.entry.id === "a")).toMatchObject({ status: "Code Review", color: "PURPLE" });
+  // Under Mine the rows are all yours, and the model says so.
+  const mine = tableRows(response(COLUMNS, ITEMS), true, new Map());
+  expect(mine.filter((row) => row.type === "item").every((row) => (row as Extract<TableRow, { type: "item" }>).mine)).toBe(true);
+});
+
+test("columns drop as the table narrows: Session first, then Pull request, then Review", () => {
+  expect(tableColumns(1100)).toEqual([...TABLE_COLUMN_IDS]);
+  expect(tableColumns(1099)).not.toContain("session");
+  expect(tableColumns(1099)).toContain("pull");
+  // 1000 pt of main width: Session is gone, the rest stay.
+  expect(tableColumns(1000)).toEqual(["status", "assignee", "pull", "checks", "review", "updated"]);
+  // Each drop frees the column's width and its gap.
+  const gone = (id: keyof typeof TABLE_COLUMN_WIDTH) => TABLE_COLUMN_WIDTH[id] + TABLE_GAP;
+  expect(tableColumns(1100 - gone("session"))).toContain("pull");
+  expect(tableColumns(1100 - gone("session") - 1)).not.toContain("pull");
+  expect(tableColumns(1100 - gone("session") - gone("pull"))).toContain("review");
+  expect(tableColumns(1100 - gone("session") - gone("pull") - 1)).toEqual(["status", "assignee", "checks", "updated"]);
+  // Never below the Title, Status, Assignee, Checks and Updated.
+  expect(tableColumns(0)).toEqual(["status", "assignee", "checks", "updated"]);
+  expect(TABLE_ROW_PAD).toBeGreaterThan(0);
+});
+
+test("a row is 36 pt at the default size and grows with the Work card's text; touch never goes under 44", () => {
+  expect(tableRowHeight(20, false)).toBe(36);
+  expect(tableRowHeight(19.6, false)).toBe(36);
+  expect(tableRowHeight(30, false)).toBe(46);
+  expect(tableRowHeight(20, true)).toBe(44);
+  expect(tableRowHeight(30, true)).toBe(46);
+});
+
+test("the pull request cells: a pull request row is its own, an issue's is its open closing pull request, else the first", () => {
+  const own = entry("p", "review", item(702, { kind: "pr", state: "open", checks: { passed: 11, total: 12, state: "fail", failed: ["build"] }, review: "required", added: 1351, removed: 30 }));
+  const all = response(COLUMNS, [own]);
+  expect(rowPull(own, pullsByRef(all))).toMatchObject({ number: null, ref: "northwind/aurora#702", state: "open", review: "required", added: 1351, removed: 30 });
+  const issue = entry(
+    "i",
+    "review",
+    item(691, {
+      closedBy: [
+        { ref: "northwind/aurora#640", state: "merged", checks: { passed: 9, total: 9, state: "pass" }, review: "approved" },
+        { ref: "northwind/aurora#702", state: "open", checks: { passed: 11, total: 12, state: "fail", failed: ["build"] }, review: "required" },
+      ],
+    }),
+  );
+  const pulls = pullsByRef(response(COLUMNS, [own, issue]));
+  expect(rowPull(issue, pulls)).toMatchObject({ number: "#702", ref: "northwind/aurora#702", state: "open", review: "required", added: 1351, removed: 30 });
+  const shipped = entry("s", "done", item(300, { state: "closed", closedBy: [{ ref: "northwind/aurora#640", state: "merged", review: "approved" }] }));
+  expect(rowPull(shipped, pulls)).toMatchObject({ number: "#640", state: "merged" });
+  expect(rowPull(shipped, pulls)?.added).toBeUndefined();
+  expect(rowPull(entry("n", "triage", item(5)), pulls)).toBeNull();
+  const draft: BoardDraft = { kind: "draft", title: "Spike", updated: NOW, assignees: [] };
+  expect(rowPull(entry("d", "triage", draft), pulls)).toBeNull();
+});
+
+test("the review cell: Draft, Approved (by you), Changes requested, Review required, No review; nothing once the pull request is finished", () => {
+  const base = { ref: "northwind/aurora#702", number: null, state: "open" as const };
+  expect(reviewCell({ ...base, state: "draft" })).toEqual({ label: "Draft", variant: "muted" });
+  expect(reviewCell({ ...base, review: "approved" })).toEqual({ label: "Approved", variant: "success" });
+  expect(reviewCell({ ...base, review: "approved", viewerReview: "approved" })).toEqual({ label: "Approved by you", variant: "success" });
+  expect(reviewCell({ ...base, review: "changes" })).toEqual({ label: "Changes requested", variant: "error" });
+  expect(reviewCell({ ...base, review: "required" })).toEqual({ label: "Review required", variant: "muted" });
+  expect(reviewCell({ ...base, review: "none" })).toEqual({ label: "No review", variant: "muted" });
+  expect(reviewCell(base)).toBeNull();
+  expect(reviewCell({ ...base, state: "merged", review: "approved" })).toBeNull();
+  expect(reviewCell({ ...base, state: "closed", review: "required" })).toBeNull();
+});
+
+test("the diff cell has thousands separators and a real minus, and is absent when the counts are unknown", () => {
+  expect(diffCell({ added: 1351, removed: 30 })).toEqual({ added: "+1,351", removed: "−30" });
+  expect(diffCell({ added: 12, removed: 1_234_567 })).toEqual({ added: "+12", removed: "−1,234,567" });
+  expect(diffCell({ added: 5 })).toEqual({ added: "+5", removed: "−0" });
+  expect(diffCell({})).toBeNull();
+});
+
+test("the assignee cell: the assignees, else a pull request's author, else nobody", () => {
+  expect(rowPeople(entry("a", "x", item(1, { assignees: ["mira", "omar"] })))).toEqual(["mira", "omar"]);
+  expect(rowPeople(entry("b", "x", item(2, { kind: "pr", author: "omar" })))).toEqual(["omar"]);
+  expect(rowPeople(entry("c", "x", item(3, { author: "omar" })))).toEqual([]);
+  expect(rowPeople(entry("d", "x", { kind: "draft", title: "Spike", updated: NOW, assignees: ["mira"] }))).toEqual(["mira"]);
+});

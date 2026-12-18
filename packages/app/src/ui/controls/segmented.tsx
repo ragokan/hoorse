@@ -12,6 +12,8 @@ export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
   icon?: IconName;
+  /** Draw only the icon; `label` is then what screen readers say. */
+  iconOnly?: boolean;
   disabled?: boolean;
   testID?: string;
 }
@@ -66,6 +68,7 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
               pressed={selected()}
               disabled={option().disabled}
               testID={option().testID}
+              accessibilityLabel={option().iconOnly ? option().label : undefined}
               hitSlop={segmentHitSlop(size())}
               class={cx(
                 "group shrink-0 flex-row items-center justify-center gap-1 disabled:opacity-50",
@@ -81,9 +84,11 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
               <If when={option().icon}>
                 {(icon) => <Icon name={icon()} size={ICON[size()]} color={selected() ? "foreground" : "foreground-muted"} />}
               </If>
-              <UiText control size={size() === "xs" ? "sm" : "base"} color={selected() ? "foreground" : "foreground-muted"} numberOfLines={1}>
-                {option().label}
-              </UiText>
+              <If when={!option().iconOnly}>
+                <UiText control size={size() === "xs" ? "sm" : "base"} color={selected() ? "foreground" : "foreground-muted"} numberOfLines={1}>
+                  {option().label}
+                </UiText>
+              </If>
             </Toggle>
           );
         }}

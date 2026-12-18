@@ -21,6 +21,16 @@ export function WorkText(props: Omit<UiTextProps, "size"> & { size?: WorkTextSiz
   );
 }
 
+/**
+ * The Work card's line rule: a primary line (a need's title, a task, a repository row) at `sm` on a pointer and `base` on
+ * touch; a secondary line at `xs` and `sm`. The Board draws its lines with it, so the Work card size moves both
+ * (docs/board.md). `touch` is the card's: its sheet, or `controlSizing() === "touch"`.
+ */
+export function workLineSize(line: "primary" | "secondary", touch: boolean): WorkTextSize {
+  if (line === "primary") return touch ? "base" : "sm";
+  return touch ? "sm" : "xs";
+}
+
 /** A Work card row text's desktop tooltip: the full text, wrapped at 320 pt, at the card's size, after the row delay. */
 export function WorkTooltip(props: { label: string; size?: WorkTextSize; mono?: boolean; maxWidth?: number; testID?: string }): JSX.Element {
   return (

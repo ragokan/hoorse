@@ -1,6 +1,6 @@
 // The New session screen: the centered heading, optional title, setup row and composer. Create sends
 // the first prompt, then the route moves to the created session; the session is created with the
-// agent, model and folder. The compact form docks at the bottom; fullscreen keeps the same Input mounted.
+// agent, model and folder (with New worktree on, a worktree OpenCode creates for the project first). The compact form docks at the bottom; fullscreen keeps the same Input mounted.
 import { cleanup, computed, effect, Keyboard, resource, Scroll, signal, untracked, View } from "nsh";
 import { appDataActive, chatColumnSidePadding, composerLaneToken, isCompact, isDesktop, isNative, KeyboardFillView, MenuHeader, navigate, reportComposerLaneHeight, safeInsets, type ScreenProps, usePageShown, usePaneFocus } from "../../app";
 import { errorMessage, type HostStore, isAbsoluteFolder, isFolderMissingError, useCore, worktreeOwner } from "../../core";
@@ -195,6 +195,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
     form.setStatus("pending");
     form.setError(null);
     let created = false;
+    let target = folder;
     try {
       const currentCatalog = current.catalog(folder);
       // If opening the launcher already started verification, use that read instead of making
@@ -208,18 +209,25 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
       // pick would make createSession issue another catalog request before posting the session.
       const model = catalogTimedOut && !isModelVerificationFresh(choice.modelVerifiedAt) ? undefined : choice.model;
       const title = untracked(form.title).trim();
+      // New worktree: OpenCode makes the checkout (and runs the project's start command) before the session.
+      // The new folder's catalog is unread, so createSession checks the model there, which also waits for its
+      // Location to activate.
+      const worktree = untracked(form.worktreeRequest);
+      if (worktree) target = (await current.api.createWorktree(worktree)).directory;
       const creating = current.createSession({
-        directory: folder,
+        directory: target,
         ...choice,
         model,
+        ...(worktree ? { modelVerifiedAt: null } : {}),
         ...(title ? { title } : {}),
       });
       saveSelection({ ...choice, model });
       const session = await creating;
       created = true;
       form.title.set("");
+      form.worktreeName.set("");
       const timeline = submission ? current.openSession(session.id) : undefined;
-      const sent = submission && submitRoutedPrompt(current, folder, { ...submission, sessionID: session.id, delivery: undefined });
+      const sent = submission && submitRoutedPrompt(current, target, { ...submission, sessionID: session.id, delivery: undefined });
       // Open as soon as the first prompt is on its way; the same draft owns any retry.
       drafts.adopt({ hostId, sessionId: session.id });
       if (mounted) navigate({ kind: "session", hostId, sessionId: session.id }, { replace: true });

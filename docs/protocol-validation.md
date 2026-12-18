@@ -34,6 +34,14 @@ annotations to tell a value from a Type, and `tsc` output has none. On `@ark/aot
 `dist` also overflows the precompiler's stack. Reserve `dist` for type declarations and Node
 fixtures. Bun reads workspace packages through the `bun` condition.
 
+`ark emit` reads the compiler API of TypeScript 5.5 to 6, which TypeScript 7 does not export. The plugin's
+`scripts/aot.ts` reads it from `typescript-6` (an alias of TypeScript 6 in the plugin's dependencies) and passes
+`--checker tsjs`: without the flag, `ark declare` picks the native checker when TypeScript 7.1 is installed, and
+its API needs Node's child process handles, which Bun lacks. cc-proxy's install-time `prepare` runs
+`ark emit --declare` the same way, and its pinned commit does not pass the flag, so `bun install` fails with
+TypeScript 7.1. The root `patchedDependencies` entry for cc-proxy (`patches/`) adds `--checker tsjs` to its
+`scripts/aot.ts`; drop the patch with the cc-proxy pin that carries the flag.
+
 A precompiled module embeds checks from imported Types it composes. If you cache precompiled
 output, invalidate dependent modules when a composed Type changes.
 
@@ -79,7 +87,7 @@ ArkType's own summaries are for logs, the CLI and developer diagnostics; list a 
 the CHANGELOG.
 
 `.allows()` checks without morphs and returns no data, so use it only where any morph's result
-doesn't matter. In ArkType 3.0.5, while undeclared keys are deleted, as Hoorse's config does, a
+doesn't matter. In ArkType 3.0.10, while undeclared keys are deleted, as Hoorse's config does, a
 narrow on an object, array or tuple becomes a morph, so `.allows()` skips it even on a containing
 record, array, union or parent object, whatever that parent declares. Calling the Type still runs
 the narrow. In a Type read through `.allows()`, give each narrowed object
@@ -103,7 +111,7 @@ schema compiler at build time and assert precompilation at startup:
 - Call `assertPrecompiled()` (`@hoorse/protocol/precompiled`) at startup in the NSH app, CLI and
   daemon, before validation. Only `arktype/runtime` exports the flag it reads, so a program loaded without the
   precompiler fails as it starts. The flag's name carries the ArkType version
-  (`precompiledForArktype_3_0_5`); on each upgrade, rename it in `precompiled.ts` and its test.
+  (`precompiledForArktype_3_0_10`); on each upgrade, rename it in `precompiled.ts` and its test.
 
 ## Regression tests
 

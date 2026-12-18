@@ -28,7 +28,7 @@ export const WORK_SUBAGENT_INPUT_ROUTE = "card-subagent-input";
 void Storage.setItem("harness.platform", platform.os);
 
 // A test changes appearance as Settings does (`updateAppearance`, applied at once and saved):
-// `app.host.send("dev.session-appearance", { workWidth: "plus40" })`.
+// `app.host.send("dev.session-appearance", { workWidth: 40 })`.
 appHost.on("dev.session-appearance", (payload) => {
   if (payload && typeof payload === "object") updateAppearance(payload as Partial<AppearanceSettings>);
 });

@@ -6,6 +6,8 @@ import { ensurePrivateFile, writePrivateFileAtomicSync } from "../private-files.
 interface Subscription {
   expiresAt: number;
   principal?: string;
+  /** The device asked for the Board's alerts (Sources › This device). */
+  boardAlerts?: true;
 }
 
 /**
@@ -37,21 +39,25 @@ export class PushTokenStore {
     this.loadFromDisk();
   }
 
-  renewToken(token: string, principal?: string): void {
+  /** `boardAlerts`: what the device asked for; left out, a renewal keeps the earlier answer. */
+  renewToken(token: string, principal?: string, boardAlerts?: boolean): void {
     const normalized = token.trim();
     if (!normalized) return;
     const now = this.now();
     const current = this.subscriptions.get(normalized);
+    const alerts = boardAlerts === undefined ? current?.boardAlerts === true : boardAlerts;
     if (
       current !== undefined &&
       current.expiresAt - now > this.leaseMs / 2 &&
-      current.principal === principal
+      current.principal === principal &&
+      (current.boardAlerts === true) === alerts
     )
       return;
     const next = new Map(this.subscriptions);
     next.set(normalized, {
       expiresAt: now + this.leaseMs,
       ...(principal === undefined ? {} : { principal }),
+      ...(alerts ? { boardAlerts: true as const } : {}),
     });
     this.persist(next);
     this.subscriptions = next;
@@ -93,6 +99,13 @@ export class PushTokenStore {
     );
   }
 
+  /** The tokens whose devices asked for the Board's alerts. */
+  getBoardAlertTokens(): string[] {
+    return this.getActiveTokens().filter(
+      (token) => this.subscriptions.get(token)?.boardAlerts === true,
+    );
+  }
+
   private loadFromDisk(): void {
     try {
       if (!existsSync(this.filePath)) {
@@ -105,7 +118,12 @@ export class PushTokenStore {
       const subscriptions = Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [];
       for (const value of subscriptions) {
         if (!value || typeof value !== "object") continue;
-        const candidate = value as { token?: unknown; expiresAt?: unknown; principal?: unknown };
+        const candidate = value as {
+          token?: unknown;
+          expiresAt?: unknown;
+          principal?: unknown;
+          boardAlerts?: unknown;
+        };
         if (typeof candidate.token !== "string" || typeof candidate.expiresAt !== "string")
           continue;
         const token = candidate.token.trim();
@@ -114,6 +132,7 @@ export class PushTokenStore {
           loaded.set(token, {
             expiresAt,
             ...(typeof candidate.principal === "string" ? { principal: candidate.principal } : {}),
+            ...(candidate.boardAlerts === true ? { boardAlerts: true as const } : {}),
           });
         }
       }
@@ -131,11 +150,15 @@ export class PushTokenStore {
       const payload =
         JSON.stringify(
           {
-            subscriptions: Array.from(subscriptions, ([token, { expiresAt, principal }]) => ({
-              token,
-              expiresAt: new Date(expiresAt).toISOString(),
-              ...(principal === undefined ? {} : { principal }),
-            })),
+            subscriptions: Array.from(
+              subscriptions,
+              ([token, { expiresAt, principal, boardAlerts }]) => ({
+                token,
+                expiresAt: new Date(expiresAt).toISOString(),
+                ...(principal === undefined ? {} : { principal }),
+                ...(boardAlerts ? { boardAlerts } : {}),
+              }),
+            ),
           },
           null,
           2,

@@ -5,6 +5,8 @@ import type { BoardItem } from "@hoorse/protocol/board";
 import { navigate } from "../../../app";
 import { describeCompactTimeAgo, folderName, nowMinute, projectColorKey, projectIdentityKey, resolveHostProjectPresentations, useCore } from "../../../core";
 import { Alert, Button, Icon, Pressable, ProjectIcon, StatusGlyph, UiText, controlSizing, cx } from "../../../ui";
+import { WorkText } from "../../work/text";
+import { boardLine } from "../line";
 import { ItemActionsMenu } from "../actions/menu";
 import { startSession, useStartTarget } from "../actions/start";
 import { sessionsByRef, spansFolders, type BoardSession } from "../sessions";
@@ -33,13 +35,13 @@ function SessionChip(props: { session: BoardSession; tile: boolean }): JSX.Eleme
           <ProjectIcon initial={name().charAt(0).toUpperCase() || "?"} identityKey={projectIdentityKey(name())} color={color()} iconDataUri={null} size={CHIP_ICON} />
         </View>
       </If>
-      <UiText size="sm" color="foreground" numberOfLines={1} class="min-w-0 flex-1" testID={`board-session-title-${session().sessionId}`}>
+      <WorkText size={boardLine("primary")} color="foreground" numberOfLines={1} class="min-w-0 flex-1" testID={`board-session-title-${session().sessionId}`}>
         {session().title}
-      </UiText>
+      </WorkText>
       <StatusGlyph bucket={bucket()} size={13} />
-      <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink-0" style={{ fontVariant: ["tabular-nums"] }}>
+      <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1} class="shrink-0" style={{ fontVariant: ["tabular-nums"] }}>
         {describeCompactTimeAgo(session().updated, nowMinute()).label}
-      </UiText>
+      </WorkText>
     </View>
   );
 }
@@ -50,16 +52,16 @@ function NeedLine(props: { session: BoardSession; compact: boolean }): JSX.Eleme
   return (
     <If when={need()}>
       {(value) => (
-        <View class="mt-[4px] flex-row items-start gap-[8px] rounded-(--radius-control) bg-interaction-highlight px-[10px] py-[8px]" testID="board-session-need">
+        <View class="mt-[4px] flex-row items-start gap-[8px] rounded-(--radius-control) bg-status-pill-idle-tint px-[10px] py-[8px]" testID="board-session-need">
           <View class="mt-[6px] size-[6px] shrink-0 rounded-(--radius-round) bg-accent" />
           <View class="min-w-0 flex-1 flex-col">
-            <UiText size={props.compact ? "base" : "sm"} color="foreground" numberOfLines={3}>
+            <WorkText size={boardLine("secondary")} color="foreground" numberOfLines={3}>
               {value().title}
-            </UiText>
+            </WorkText>
             <If when={props.compact}>
-              <UiText size="xs" color="foreground-muted" numberOfLines={1}>
+              <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1}>
                 {`from ${props.session.title}`}
-              </UiText>
+              </WorkText>
             </If>
           </View>
         </View>

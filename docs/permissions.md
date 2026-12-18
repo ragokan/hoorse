@@ -19,7 +19,8 @@ reads and reports. Native login, OpenCode quit/restart and problem deletion use 
 `session.read` covers forms, permissions, projects, automations and edges; `session.write` covers
 forks, archiving, annotations and MCP folder choices. Session deletion, execution-permission
 changes and project/worktree mutations require `session.manage`. File and VCS reads use
-`files.read`; file writes and Git actions use `files.write`.
+`files.read`; file writes and Git actions use `files.write`. Creating or removing a worktree needs both
+`session.manage` and `files.write` ([worktrees](opencode.md#worktrees)).
 
 Pausing, resuming or deleting an Automation requires `automation.manage`; creating or editing one
 through the daemon also requires `session.write`, since either can set the action a session's authority runs. For a native shell action, OpenCode authorizes the stored

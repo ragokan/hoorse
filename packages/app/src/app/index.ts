@@ -1,6 +1,6 @@
 // src/app: the shell. See README.md for the API and how features plug in.
 // Root and window
-export { openRoute, HoorseApp, openSessionTarget } from "./root";
+export { openRoute, HoorseApp, openBoardRoute, openSessionTarget } from "./root";
 export {
   appActive,
   appActivelyVisible,

@@ -26,6 +26,18 @@ const checksSummary = {
   },
 } as const;
 
+const pullReview = {
+  type: "object",
+  additionalProperties: false,
+  required: ["author", "bot", "state", "submitted"],
+  properties: {
+    author: text,
+    bot: { type: "boolean" },
+    state: { enum: ["approved", "changes", "commented", "dismissed"] },
+    submitted: epoch,
+  },
+} as const;
+
 const prRef = {
   type: "object",
   additionalProperties: false,
@@ -61,8 +73,9 @@ const itemProperties = {
     type: "object",
     additionalProperties: false,
     required: ["status"],
-    properties: { status: text, title: text },
+    properties: { status: text, title: text, color: text },
   },
+  reviews: { type: "array", maxItems: 10, items: pullReview },
 } as const;
 const itemRequired = [
   "ref",
@@ -162,18 +175,6 @@ const check = {
   },
 } as const;
 
-const pullReview = {
-  type: "object",
-  additionalProperties: false,
-  required: ["author", "bot", "state", "submitted"],
-  properties: {
-    author: text,
-    bot: { type: "boolean" },
-    state: { enum: ["approved", "changes", "commented", "dismissed"] },
-    submitted: epoch,
-  },
-} as const;
-
 const option = {
   type: "object",
   additionalProperties: false,
@@ -208,6 +209,7 @@ const pull = {
     files: count,
     checkRuns: { type: "array", items: check },
     reviews: { type: "array", items: pullReview },
+    body: { type: "string", maxLength: BOARD.pullBodyMaxBytes },
   },
 } as const;
 
@@ -250,6 +252,20 @@ const minePolicy = {
   },
 } as const;
 
+const repoSource = {
+  type: "object",
+  additionalProperties: false,
+  required: ["repo", "prs"],
+  properties: {
+    repo: { type: "string", minLength: 1, maxLength: 200 },
+    prs: { enum: ["all", "mine"] },
+  },
+} as const;
+// A count or spelling `board.sources.set` refuses is its `invalid_input`, not the schema's (PLAN-v2 §1.2).
+const repoSources = {
+  anyOf: [{ type: "array", maxItems: 100, items: repoSource }, { type: "null" }],
+} as const;
+
 const sources = {
   type: "object",
   additionalProperties: false,
@@ -260,6 +276,7 @@ const sources = {
     project: nullableText,
     suggested: nullableText,
     mine: minePolicy,
+    repos: repoSources,
     owners: { type: "array", maxItems: BOARD.ownersMax, items: name },
     refresh: { type: "boolean" },
   },
@@ -273,6 +290,70 @@ const written = {
 } as const;
 
 const ref = { type: "string", minLength: 1, maxLength: 300 } as const;
+
+const filter = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    text: { type: "string", maxLength: 500 },
+    labels: { type: "array", maxItems: 100, items: text },
+    assignees: { type: "array", maxItems: 100, items: text },
+  },
+} as const;
+
+const facet = {
+  type: "object",
+  additionalProperties: false,
+  required: ["value", "count"],
+  properties: { value: text, count },
+} as const;
+const facets = {
+  type: "object",
+  additionalProperties: false,
+  required: ["labels", "assignees"],
+  properties: {
+    labels: { type: "array", items: facet },
+    assignees: { type: "array", items: facet },
+  },
+} as const;
+
+const pipelinePull = {
+  type: "object",
+  additionalProperties: false,
+  required: ["item", "stage", "requestedFromYou", "reviews"],
+  properties: {
+    item: boardItem,
+    stage: { enum: ["draft", "changes", "failing", "approved", "review"] },
+    requestedFromYou: { type: "boolean" },
+    reviews: { type: "array", maxItems: 5, items: pullReview },
+  },
+} as const;
+
+const pullRepo = {
+  type: "object",
+  additionalProperties: false,
+  required: ["repo", "prs", "open", "mine", "truncated", "pulls"],
+  properties: {
+    repo: name,
+    prs: { enum: ["all", "mine"] },
+    open: count,
+    mine: count,
+    truncated: { type: "boolean" },
+    pulls: { type: "array", maxItems: BOARD.pullsFirst, items: pipelinePull },
+    error: text,
+  },
+} as const;
+
+const avatar = {
+  type: "object",
+  additionalProperties: false,
+  required: ["mime", "data"],
+  properties: {
+    mime: { enum: ["image/png", "image/jpeg", "image/gif", "image/webp"] },
+    // Base64 of at most avatarMaxBytes.
+    data: { type: "string", minLength: 1, maxLength: Math.ceil(BOARD.avatarMaxBytes / 3) * 4 },
+  },
+} as const;
 
 export const boardPolicyErrors = {
   "board.policy": {
@@ -313,7 +394,7 @@ export const boardMethods = {
       type: "object",
       additionalProperties: false,
       required: ["project"],
-      properties: { project: ref, expand: { type: "string", maxLength: 100 } },
+      properties: { project: ref, expand: { type: "string", maxLength: 100 }, filter },
     },
     output: {
       type: "object",
@@ -355,6 +436,8 @@ export const boardMethods = {
         total: count,
         truncated: { type: "boolean" },
         error: text,
+        facets,
+        matched: count,
       },
     },
     errors,
@@ -413,7 +496,7 @@ export const boardMethods = {
           type: "object",
           additionalProperties: false,
           required: ["project", "mine"],
-          properties: { project: nullableText, mine: minePolicy },
+          properties: { project: nullableText, mine: minePolicy, repos: repoSources },
         },
         rev: count,
       },
@@ -454,6 +537,72 @@ export const boardMethods = {
       properties: { sessionID: name, ref, kind, title: text },
     },
     output: written,
+    errors,
+  },
+  // A list over refsMax, or a ref that isn't canonical, is refused `invalid_input` by the method (PLAN-v2 §1.2).
+  "board.items": {
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["refs"],
+      properties: { refs: { type: "array", maxItems: 1000, items: ref } },
+    },
+    output: {
+      type: "object",
+      additionalProperties: false,
+      required: ["gh", "login", "fetched", "stale", "items"],
+      properties: {
+        gh: ghState,
+        login: nullableText,
+        fetched: epoch,
+        stale: { type: "boolean" },
+        items: { type: "object", additionalProperties: { anyOf: [boardItem, { type: "null" }] } },
+        error: text,
+      },
+    },
+    errors,
+  },
+  "board.pulls": {
+    input: { type: "object", additionalProperties: false, properties: {} },
+    output: {
+      type: "object",
+      additionalProperties: false,
+      required: ["gh", "login", "fetched", "stale", "derived", "repos"],
+      properties: {
+        gh: ghState,
+        login: nullableText,
+        fetched: epoch,
+        stale: { type: "boolean" },
+        derived: { type: "boolean" },
+        repos: { type: "array", maxItems: BOARD.maxRepos, items: pullRepo },
+        error: text,
+      },
+    },
+    errors,
+  },
+  // A list over avatarsMax is refused `invalid_input` by the method.
+  "board.avatars": {
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["logins"],
+      properties: {
+        logins: {
+          type: "array",
+          maxItems: 1000,
+          items: { type: "string", minLength: 1, maxLength: 100 },
+        },
+      },
+    },
+    output: {
+      type: "object",
+      additionalProperties: false,
+      required: ["gh", "avatars"],
+      properties: {
+        gh: ghState,
+        avatars: { type: "object", additionalProperties: { anyOf: [avatar, { type: "null" }] } },
+      },
+    },
     errors,
   },
 } as const;

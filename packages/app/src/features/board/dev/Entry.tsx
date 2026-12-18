@@ -15,6 +15,7 @@ import { installBoardFixture, type BoardFixtureOptions } from "./fixture";
 export const BOARD_DEV_KEY = "@hoorse:dev/board";
 export const BOARD_MINE_READS_KEY = "@hoorse:dev/board-mine-reads";
 export const BOARD_PROJECT_READS_KEY = "@hoorse:dev/board-project-reads";
+export const BOARD_ITEMS_READS_KEY = "@hoorse:dev/board-items-reads";
 
 const core = createFixtureCore();
 withExtFixtures(core);
@@ -26,10 +27,12 @@ async function start() {
   const transport = fixtureTransport(core);
   let reads = 0;
   let projectReads = 0;
+  let itemsReads = 0;
   // Counts the reads ahead of the fixture's answer, and lets the call through to it.
   transport.addRpcHandler((method) => {
     if (method === "board.mine") void Storage.setItem(BOARD_MINE_READS_KEY, String(++reads));
     if (method === "board.project") void Storage.setItem(BOARD_PROJECT_READS_KEY, String(++projectReads));
+    if (method === "board.items") void Storage.setItem(BOARD_ITEMS_READS_KEY, String(++itemsReads));
     return undefined;
   });
   installBoardFixture(transport, options);

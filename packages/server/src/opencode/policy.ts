@@ -90,6 +90,19 @@ const SessionCreateSchema = type({
 const SessionUpdateSchema = type({ "+": "reject", title: "string" })
   .or({ "+": "reject", archived: "false" })
   .or({ "+": "reject", permissions: SessionPermissionsSchema });
+// OpenCode's worktree folder setting decides where a worktree goes, so the app names no `directory` or `from`.
+const WorktreeCreateSchema = type({
+  "+": "reject",
+  projectID: "string > 0",
+  "name?": "string",
+  "branch?": "string",
+});
+const WorktreeRemoveSchema = type({
+  "+": "reject",
+  projectID: "string > 0",
+  directory: /^\//,
+  force: "boolean",
+});
 // A client id lets a retry after an uncertain response reconcile instead of duplicating.
 const SessionPromptSchema = type({ id: "string > 0" });
 const RpcBodySchema = type({ "+": "reject", "input?": "unknown" }).narrow(
@@ -270,6 +283,16 @@ export async function prepareCall(
   if (updatesSessionPermissions(route, body)) requirePermissions(held, ["session.manage"]);
   if (route.body === "sessionPrompt" && !SessionPromptSchema.allows(body))
     badRequest("missing_prompt_id", "Prompts need a client-generated id");
+  if (route.body === "worktreeCreate" && !WorktreeCreateSchema.allows(body))
+    badRequest(
+      "invalid_worktree_create",
+      "A new worktree takes a projectID, a name and a branch; OpenCode's worktree setting chooses its folder",
+    );
+  if (route.body === "worktreeRemove" && !WorktreeRemoveSchema.allows(body))
+    badRequest(
+      "invalid_worktree_remove",
+      "Removing a worktree takes a projectID, its folder and force",
+    );
   return {
     route,
     params,

@@ -20,7 +20,7 @@ import { host, mount, Storage } from "nsh";
 import { HoorseApp, showSidebarCallout } from "../../../app";
 import { coreFromStores, HostStore, SidebarPrefs, type Core, type SessionInfo } from "../../../core";
 import { extFixture, fixtureOpenCodeLimits, fixtureOpenDesignQuota, withExtFixtures } from "../../../core/ext/fixtures";
-import { buildFixture, createFixtureCore, FakeCallError, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport } from "../../../core/fixtures";
+import { buildFixture, createFixtureCore, FakeCallError, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport, FOLDERS } from "../../../core/fixtures";
 import { registerAddProjectFeature } from "../../add-project";
 import { registerPaletteFeature } from "../../palette";
 import { registerUsageFeature } from "../../usage";
@@ -32,6 +32,8 @@ import { projectColourCore } from "../../project-colour/dev/fixture";
 export const SCENARIO_KEY = "@hoorse:dev/sidebar-scenario";
 export const OPENDESIGN_KEY = "@hoorse:dev/sidebar-opendesign";
 export const OPENCODE_KEY = "@hoorse:dev/sidebar-opencode";
+const WORKTREE_DIRTY_KEY = "@hoorse:dev/sidebar-worktree-dirty";
+const CALLS_KEY = "@hoorse:dev/sidebar-calls";
 export const DAEMON_VERSION_KEY = "@hoorse:dev/sidebar-daemon-version";
 
 function emptyCore(): Core {
@@ -148,9 +150,30 @@ function showDevCallouts() {
     testID: "dev-native-callout",
   });
 }
-void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY), Storage.getItem(DAEMON_VERSION_KEY), Storage.getItem(OPENCODE_KEY)].map((read) => read.catch(() => null)))
-  .then(([scenario, opendesign, daemonVersion, opencode]) => {
+/**
+ * Remove worktree: the local host's worktree writes go to Storage "@hoorse:dev/sidebar-calls"; with Storage
+ * "@hoorse:dev/sidebar-worktree-dirty" = "true" the fixture's worktree holds changes, so removing it needs force.
+ */
+function recordWorktreeCalls(core: Core, dirty: boolean) {
+  let transport: FakeTransport;
+  try {
+    transport = fixtureTransport(core);
+  } catch {
+    return;
+  }
+  if (dirty) transport.dirtyWorktrees.add(FOLDERS.auroraWorktree);
+  const log: unknown[] = [];
+  transport.addRoute((call) => {
+    if (call.path !== "/api/worktree" || call.method === "GET") return undefined;
+    log.push({ method: call.method, path: call.path, body: call.body });
+    void Storage.setItem(CALLS_KEY, JSON.stringify(log));
+    return undefined;
+  });
+}
+void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY), Storage.getItem(DAEMON_VERSION_KEY), Storage.getItem(OPENCODE_KEY), Storage.getItem(WORKTREE_DIRTY_KEY)].map((read) => read.catch(() => null)))
+  .then(([scenario, opendesign, daemonVersion, opencode, worktreeDirty]) => {
     const core = scenarioCore(scenario, daemonVersion);
+    recordWorktreeCalls(core, worktreeDirty === "true");
     host.on("dev.sidebar.daemon-version", (payload) => {
       const input = payload as { version?: string; hostId?: string };
       if (input.version) fixtureLink(core, input.hostId ?? "local").setVersion(input.version);

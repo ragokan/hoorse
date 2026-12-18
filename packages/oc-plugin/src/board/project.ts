@@ -9,9 +9,12 @@ import { parseDraft, parseItem, projectKeyOf, text } from "./parse";
 import { cardsQuery, projectQuery } from "./query";
 import {
   BOARD,
+  boardFacets,
+  boardItemMatches,
   boardOwnerAllowed,
   type BoardColumn,
   type BoardDraft,
+  type BoardFilter,
   type BoardItem,
   type BoardProjectInfo,
   type BoardProjectItem,
@@ -291,16 +294,32 @@ function isMine(item: BoardItem | BoardDraft, login: string | null): boolean {
 
 const newest = (a: BoardProjectItem, b: BoardProjectItem) => b.item.updated - a.item.updated;
 
-/** The columns, and each column's newest items (all of `expand`'s), from a whole reading. */
+/** Whether `filter` asks for anything: an empty one is no filter. */
+function isFilter(filter: BoardFilter | undefined): filter is BoardFilter {
+  return Boolean(
+    filter && (filter.text?.trim() || filter.labels?.length || filter.assignees?.length),
+  );
+}
+
+/**
+ * The columns, and each column's newest items (all of `expand`'s), from a whole reading. With a filter the
+ * columns are the same and their counts, mine and items are the matches': what's listed doesn't move while typing.
+ */
 function slice(
   reading: Extract<ProjectReading, { kind: "ok" }>,
   expand: string | undefined,
-): Pick<BoardProjectResponse, "columns" | "items"> {
+  filter?: BoardFilter,
+): Pick<BoardProjectResponse, "columns" | "items"> & { matched?: number } {
   const known = new Set(reading.options.map((option) => option.id));
   const groups = new Map<string | null, BoardProjectItem[]>();
+  const present = new Set<string | null>();
+  let matched = 0;
   for (const entry of reading.items) {
     // An option the field no longer has reads as no Status.
     const column = entry.option !== null && known.has(entry.option) ? entry.option : null;
+    present.add(column);
+    if (filter && !boardItemMatches(entry.item, filter)) continue;
+    matched += 1;
     groups.set(column, [...(groups.get(column) ?? []), entry]);
   }
   const columns: BoardColumn[] = [];
@@ -318,8 +337,8 @@ function slice(
     items.push(...(whole ? members : members.slice(0, BOARD.columnFirst)));
   };
   for (const option of reading.options) add(option.id, option.name, option.color);
-  if (groups.has(null) || reading.options.length === 0) add(null, "No Status");
-  return { columns, items };
+  if (present.has(null) || reading.options.length === 0) add(null, "No Status");
+  return { columns, items, ...(filter ? { matched } : {}) };
 }
 
 /** The reading's key: the project and, when set, the owners it was read under. */
@@ -403,7 +422,8 @@ export async function readProject(
     stale: read.stale,
     scope: "ok",
     project: value.info,
-    ...slice(value, request.expand),
+    ...slice(value, request.expand, isFilter(request.filter) ? request.filter : undefined),
+    facets: boardFacets(value.items.map((entry) => entry.item)),
     total: value.total,
     truncated: value.truncated,
     ...(read.failure ? { error: read.failure.message } : {}),

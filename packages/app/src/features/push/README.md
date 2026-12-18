@@ -2,14 +2,18 @@
 
 Remote push is Android only: iOS and the web register nothing. The app gets an Expo push token, registers it with every connected host
 (`client.registerPushToken`, again on each connect) and revokes it with the host
-(`client.unregisterPushToken`). The daemon sends through Expo's push service. A press opens the notification's session.
+(`client.unregisterPushToken`). The daemon sends through Expo's push service. A press opens the notification's session,
+or the Board item a Board alert names. Each registration says whether that host pushes this device the Board's alerts
+(`boardAlerts`: the Board reader with Notify on; [docs/board.md](../../../../../docs/board.md#notifications)).
 
 | File | What |
 |---|---|
 | `index.tsx` | `registerPushFeature(core)` (a background service: subscriptions per connected host, the open router), `revokePushNotifications(core, hostId)` |
-| `subscriptions.ts` | permission, the per-server token cache `@hoorse:expo-push-token:<serverId>`, `startSubscription`, `revokeSubscription`, `PushTokens` (one FCM registration and one Expo request per run; a token FCM changes is posted to Expo again) |
+| `subscriptions.ts` | permission, the per-server token cache `@hoorse:expo-push-token:<serverId>`, `startSubscription`, `hostSubscription` (again on a `boardAlerts` change), `revokeSubscription`, `PushTokens` (one FCM registration and one Expo request per run; a token FCM changes is posted to Expo again) |
 | `expo-token.ts` | `POST https://exp.host/--/api/v2/push/getExpoPushToken` with `{ type: "fcm", deviceId, development: false, appId, deviceToken, projectId }`: `projectId` is Hoorse's Expo project (`EXPO_PROJECT_ID`), `appId` the app's own Android package (`appInfo().id`, so Hoorse Beta's is its own), `EXPO_APP_ID` the fallback |
-| `open.ts` | target parsing, the open router, nsh-extra press payload → tap |
+| `open.ts` | target parsing (session, Board item, host), the open router, nsh-extra press payload → tap |
+| `board-alerts.ts` | which host alerts this device about the Board (the reader, while Notify is on); the desktop heartbeat reads it too |
+| `dev/` | the fixture app with a simulated push tap and desktop Board alert (`alerts.test.tsx`, frames in `alerts.screens.test.tsx`) |
 | `native.ts` | `import("nsh-extra")` on Android only |
 | `push.test.ts` | headless, over a fake `Push` |
 

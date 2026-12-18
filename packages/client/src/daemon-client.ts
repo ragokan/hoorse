@@ -1891,6 +1891,8 @@ export class DaemonClient {
     lastActivityAt: string;
     appVisible: boolean;
     completionNotifications?: boolean;
+    /** This device shows the Board's alerts from this host (a desktop with an OS sender). */
+    boardNotifications?: boolean;
   }): void {
     this.sendSessionMessage({
       type: "client_heartbeat",
@@ -1899,12 +1901,15 @@ export class DaemonClient {
       lastActivityAt: params.lastActivityAt,
       appVisible: params.appVisible,
       completionNotifications: params.completionNotifications,
+      boardNotifications: params.boardNotifications,
     });
   }
-  registerPushToken(token: string): void {
+  /** `boardAlerts`: this host pushes the token the Board's alerts too; omitted, the daemon's default (none). */
+  registerPushToken(token: string, options: { boardAlerts?: boolean } = {}): void {
     this.sendSessionMessage({
       type: "register_push_token",
       token,
+      ...(options.boardAlerts === undefined ? {} : { boardAlerts: options.boardAlerts }),
     });
   }
   async unregisterPushToken(token: string): Promise<void> {

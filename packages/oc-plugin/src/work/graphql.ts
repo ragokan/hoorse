@@ -38,7 +38,7 @@ export interface RepoReading {
 // The item's place on a GitHub Projects (v2) board. Reading it needs the token's `read:project` scope;
 // without it GitHub fails the field, so a read leaves it out once it has seen that (`projectsReadable`).
 export const PROJECT_FIELDS =
-  'projectItems(first: 5) { nodes { project { title } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } }';
+  'projectItems(first: 5) { nodes { project { title } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name color } } } }';
 
 /** The fields of one linked ref, with or without its project Status. */
 export function refFields(projects = true): string {
@@ -292,7 +292,9 @@ export function projectOf(node: Record<string, unknown>): LinkState["project"] {
     const status = boardText(text(item.fieldValueByName.name));
     if (!status) continue;
     const title = isRecord(item.project) ? boardText(text(item.project.title)) : null;
-    return title ? { status, title } : { status };
+    // The option's colour (GRAY … PURPLE) draws the Board's Status dot; the Work card ignores it.
+    const color = text(item.fieldValueByName.color);
+    return { status, ...(title ? { title } : {}), ...(color ? { color } : {}) };
   }
   return undefined;
 }

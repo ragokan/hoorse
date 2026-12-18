@@ -167,6 +167,12 @@ export interface CompletionNotification {
   notification: { title: string; body: string; data: { serverId: string; sessionID: string } };
 }
 
+/** A daemon-built Board alert (notifications.board): checks failing, changes or a review requested on `data.board`. */
+export interface BoardNotification {
+  id: string;
+  notification: { title: string; body: string; data: { serverId: string; board: string } };
+}
+
 export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?: AbortSignal; share?: boolean }): Promise<OpenCodeCallResult>;
   /** Sends one client-activity heartbeat to the daemon (no-op while disconnected). */
   sendHeartbeat?(payload: HeartbeatPayload): void;
@@ -176,6 +182,8 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
   subscribeConnectionStatus?(listener: (connected: boolean) => void): () => void;
   /** Delivers each daemon completion announcement on this connection. */
   subscribeCompletionNotifications?(listener: (message: CompletionNotification) => void): () => void;
+  /** Delivers each daemon Board alert on this connection. */
+  subscribeBoardNotifications?(listener: (message: BoardNotification) => void): () => void;
   /** One resumable listener; `update` changes its demand. */
   events(demand: EventDemand, listener: (frame: EventFrame) => void): EventsHandle;
   listDirectory(cwd: string, path: string): Promise<DirectoryListing>;
@@ -317,6 +325,7 @@ export function daemonTransport(client: DaemonClient): HostTransport {
       client.subscribeConnectionStatus((state) => listener(state.status === "connected")),
     subscribeCompletionNotifications: (listener) =>
       client.on("notifications.completion", (message) => listener(message.payload)),
+    subscribeBoardNotifications: (listener) => client.on("notifications.board", (message) => listener(message.payload)),
     eventsState: () => tunnelState(client.opencode.getState()),
     onEventsState: (listener) => client.opencode.subscribeState((state) => listener(tunnelState(state))),
     retryEvents: () => client.opencode.retryEvents(),

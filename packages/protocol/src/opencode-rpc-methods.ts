@@ -78,4 +78,10 @@ export const openCodeRpcMethods = {
   "board.subscribe": { permissions: ["session.write"], folder: "control", timeoutMs: 20_000 },
   // Links an item in a session's Work record.
   "board.link": { permissions: ["session.write"], folder: "control", timeoutMs: 10_000 },
+  // The Sessions board: summaries of up to 100 linked issues and pull requests.
+  "board.items": { permissions: ["session.read"], folder: "control", timeoutMs: 30_000 },
+  // The pull request pipeline: the open pull requests of the Board's repositories, staged.
+  "board.pulls": { permissions: ["session.read"], folder: "control", timeoutMs: 45_000 },
+  // Avatar images for GitHub logins, fetched by the host so the app never calls GitHub.
+  "board.avatars": { permissions: ["session.read"], folder: "control", timeoutMs: 20_000 },
 } satisfies Readonly<Record<string, OpenCodeRpcMethod>>;

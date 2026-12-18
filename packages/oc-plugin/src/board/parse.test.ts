@@ -29,7 +29,7 @@ test("a pull request node maps to the Board's item, field by field", () => {
       { name: "e2e", conclusion: null, status: "IN_PROGRESS" },
     ],
     threads: [true, false, false],
-    requested: [{ login: "sam" }, { slug: "core-team" }],
+    requested: [{ login: "sam" }, { slug: "core-team", combinedSlug: "northwind/core-team" }],
     latestReviews: [
       { login: "Me", state: "APPROVED" },
       { login: "sam", state: "CHANGES_REQUESTED" },
@@ -57,12 +57,44 @@ test("a pull request node maps to the Board's item, field by field", () => {
     merge: "review",
     added: 120,
     removed: 7,
-    requested: ["sam", "core-team"],
+    requested: ["sam", "northwind/core-team"],
     viewerReview: "approved",
     unresolved: 2,
     closes: ["Acme/Widget#691", "other/repo#2"],
     project: { status: "Code Review", title: "Project 3" },
+    reviews: [
+      { author: "Me", bot: false, state: "approved", submitted: Date.UTC(2026, 11, 2) },
+      { author: "sam", bot: false, state: "changes", submitted: Date.UTC(2026, 11, 2) },
+    ],
   });
+});
+
+test("a pull request carries each reviewer's latest review, newest last, bots marked; an issue has none", () => {
+  const pr = parseItem(
+    prNode({
+      latestReviews: [
+        { login: "sam", state: "CHANGES_REQUESTED", at: "2026-12-03T10:00:00Z" },
+        { login: "mira", state: "APPROVED", at: "2026-12-02T10:00:00Z" },
+        { login: "copilot", state: "COMMENTED", at: "2026-12-04T00:00:00Z", bot: true },
+        { login: "me", state: "PENDING" },
+      ],
+    }),
+    "me",
+  )!;
+  expect(pr.reviews).toEqual([
+    { author: "mira", bot: false, state: "approved", submitted: Date.UTC(2026, 11, 2, 10) },
+    { author: "sam", bot: false, state: "changes", submitted: Date.UTC(2026, 11, 3, 10) },
+    { author: "copilot", bot: true, state: "commented", submitted: Date.UTC(2026, 11, 4) },
+  ]);
+  expect(parseItem(prNode({}), "me")!.reviews).toBeUndefined();
+  expect(parseItem(issueNode(), "me")!.reviews).toBeUndefined();
+});
+
+test("a team's review request is its org/team, so it never reads as the login of a user named like it", () => {
+  const node = prNode({
+    requested: [{ slug: "core", combinedSlug: "northwind/core" }, { login: "core" }],
+  });
+  expect(parseItem(node, "me")?.requested).toEqual(["northwind/core", "core"]);
 });
 
 test("a merged pull request is closed at mergedAt; a closed issue at closedAt; drafts say draft", () => {

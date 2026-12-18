@@ -1,7 +1,7 @@
 // Usage's small pieces: the source mark, the meter (a 6 pt `surface3` track, radius 3, filled by usage tone:
 // `foreground-muted` / `status-warning` / `status-warning-strong` / `status-danger`), the reset line, the
 // window row with its pin, the averages card, a card's Refresh button and the message card.
-import { type JSX, signal, View } from "nsh";
+import { type JSX, signal, type TextStyle, View } from "nsh";
 import { Progress } from "nsh/base";
 import { isCompact, isDesktop, whileAppDataActive } from "../../app";
 import {
@@ -24,6 +24,7 @@ import {
   TOOLTIP_DELAY,
   TooltipContent,
   UiText,
+  weightValue,
   type ColorToken,
   type IconName,
 } from "../../ui";
@@ -47,6 +48,15 @@ export function UsageSourceIcon(props: { sourceId: UsageSourceId; size: number }
 }
 
 export type UsageSourceId = "claude" | "opencode" | "opendesign";
+
+/**
+ * The modal's reading text at regular (350), one step under the book weight (400) its `BookTextProvider` gives unweighted text,
+ * which no `UiText` weight reaches (the figures use `weight="book"`, one under medium). A style so Font weight still applies on top.
+ * Tracked: read it in JSX.
+ */
+export function usageTextStyle(): TextStyle {
+  return { fontWeight: `${weightValue("regular")}` };
+}
 
 /** A window row's accessibility label: its pin label, value and trailing reset facts. */
 export function usageWindowRowLabel(input: {
@@ -90,11 +100,11 @@ export function UsageResetLine(props: { countdown: string | null; exactTime: str
   return (
     <If when={props.countdown}>
       <View class="flex-row items-center" testID={props.testID}>
-        <UiText size="sm" color="foreground-muted" weight="normal" class="shrink-0">
+        <UiText size="sm" color="foreground-muted" style={usageTextStyle()} class="shrink-0">
           {props.countdown ?? ""}
         </UiText>
         <If when={props.exactTime}>
-          <UiText size="sm" color="foreground-muted" weight="normal" numberOfLines={1} class="shrink">
+          <UiText size="sm" color="foreground-muted" style={usageTextStyle()} numberOfLines={1} class="shrink">
             {`\u00a0·\u00a0${props.exactTime}`}
           </UiText>
         </If>
@@ -127,10 +137,10 @@ export function UsageWindowRow(props: {
   const content = (pinnable: boolean) => (
     <>
       <View class="flex-row items-center gap-2">
-        <UiText size="sm" numberOfLines={1} class="flex-1">
+        <UiText size="sm" style={usageTextStyle()} numberOfLines={1} class="flex-1">
           {props.label}
         </UiText>
-        <UiText size="sm" weight="medium" numberOfLines={1} class="shrink-0" color={TONE_TEXT[tone()]}>
+        <UiText size="sm" weight="book" numberOfLines={1} class="shrink-0" color={TONE_TEXT[tone()]}>
           {value()}
         </UiText>
         <If when={pinnable}>
@@ -189,18 +199,18 @@ export function UsageAveragesCard(props: { averages: readonly SourceUsageAverage
           <View class="gap-2" testID={`usage-average-${average().sourceId}`}>
             <View class="flex-row items-center gap-2">
               <UsageSourceIcon sourceId={average().sourceId} size={14} />
-              <UiText size="base" numberOfLines={1} class="shrink">
+              <UiText size="base" style={usageTextStyle()} numberOfLines={1} class="shrink">
                 {average().sourceLabel}
               </UiText>
               <View class="flex-1" />
-              <UiText size="sm" weight="medium" numberOfLines={1} color={TONE_TEXT[average().tone]}>
+              <UiText size="sm" weight="book" numberOfLines={1} color={TONE_TEXT[average().tone]}>
                 {average().valueText}
               </UiText>
             </View>
             <If when={average().percent !== null}>
               <UsageMeter percent={average().percent ?? 0} tone={average().tone} label={`${average().sourceLabel} average`} />
             </If>
-            <UiText size="sm" color="foreground-muted" numberOfLines={1}>
+            <UiText size="sm" color="foreground-muted" style={usageTextStyle()} numberOfLines={1}>
               {caption(average())}
             </UiText>
           </View>
@@ -214,7 +224,7 @@ export function UsageAveragesCard(props: { averages: readonly SourceUsageAverage
 export function UsageMessage(props: { text: string; testID?: string; children?: JSX.Element }) {
   return (
     <View class="items-center overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 p-4" testID={props.testID ?? "usage-message"}>
-      <UiText size="base" color="foreground-muted">
+      <UiText size="base" color="foreground-muted" style={usageTextStyle()}>
         {props.text}
       </UiText>
       {props.children}
@@ -225,7 +235,7 @@ export function UsageMessage(props: { text: string; testID?: string; children?: 
 /** Muted `sm` text (the cards' notes). */
 export function Muted(props: { children?: JSX.Element; color?: ColorToken; testID?: string; selectable?: boolean }) {
   return (
-    <UiText size="sm" color={props.color ?? "foreground-muted"} selectable={props.selectable} testID={props.testID}>
+    <UiText size="sm" color={props.color ?? "foreground-muted"} style={usageTextStyle()} selectable={props.selectable} testID={props.testID}>
       {props.children}
     </UiText>
   );
@@ -274,7 +284,7 @@ export function cardRefresh(options: {
 export function CardRefreshError(props: { message: string | null; testID: string }) {
   return (
     <If when={props.message}>
-      <UiText size="sm" color="status-danger-text" testID={props.testID}>
+      <UiText size="sm" color="status-danger-text" style={usageTextStyle()} testID={props.testID}>
         {props.message ?? ""}
       </UiText>
     </If>
