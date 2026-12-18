@@ -134,6 +134,35 @@ describe("git.repos discovery", () => {
     expect(freshReply.payload.repos!.some((repo) => repo.rel === "gamma")).toBe(true);
   });
 
+  test("lists shallower repositories first, and a linked worktree beside its repository", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "hoorse-repos-order-"));
+    roots.push(parent);
+    await makeRepo(join(parent, "main"));
+    await git(join(parent, "main"), [
+      "worktree",
+      "add",
+      "-q",
+      "-b",
+      "side",
+      join(parent, "main-wt"),
+    ]);
+    await makeRepo(join(parent, "z-one"));
+    // "a" sorts before the others, but its repository is a level deeper.
+    await makeRepo(join(parent, "a", "nested"));
+    await connect();
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.repos.response" }>>({
+      type: "git.repos.request",
+      requestId: "o1",
+      directory: parent,
+    });
+    expect(reply.payload.repos!.map((repo) => repo.rel)).toEqual([
+      "main",
+      "main-wt",
+      "z-one",
+      "a/nested",
+    ]);
+    expect(reply.payload.truncated).toBe(false);
+  });
   test("refuses the home folder and system folders and reports a not-a-folder answer as an error", async () => {
     await connect();
     const home = await ask<Extract<GitOutboundMessage, { type: "git.repos.response" }>>({

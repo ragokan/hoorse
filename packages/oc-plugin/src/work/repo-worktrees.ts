@@ -5,7 +5,7 @@
 // `.git/worktrees/<id>/{gitdir,HEAD}` files, so it costs no git process either.
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import type { ScannedCheckout } from "./repo-scan";
+import type { ScannedCheckout } from "./repo-scan.js";
 
 /** The repository a linked worktree belongs to. */
 export interface WorktreeMain {

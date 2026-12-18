@@ -11,7 +11,7 @@ import {
   readRepoGit,
   workTreeRoot,
 } from "./repo-state";
-import { discoverCheckouts, scanCheckouts } from "./repo-scan";
+import { discoverCheckouts, scanCheckouts, walkCheckouts } from "./repo-scan";
 import { REPO_SCAN, WORKTREE_LIST_MAX } from "./shared";
 import {
   addWorktree,
@@ -362,6 +362,24 @@ test("a scan stops after REPO_SCAN.maxVisited directories even with fewer than m
   const small = await createCheckoutsFixture(root, "small");
   expect((await discoverCheckouts(small.folder)).length).toBeGreaterThan(0);
 }, 60_000);
+test("walkCheckouts says when a bound cut the walk short and keeps what it found when aborted", async () => {
+  const folder = join(root, "walked");
+  for (const name of ["a", "b"]) await mkdir(join(folder, name, ".git"), { recursive: true });
+  const whole = await walkCheckouts(folder);
+  expect(whole.found.map((checkout) => checkout.rel)).toEqual(["a", "b"]);
+  expect(whole).toMatchObject({ truncated: false, visited: 3 });
+  // Past the checkout cap the walk stops and says so.
+  const many = join(root, "walked-many");
+  for (let index = 0; index < REPO_SCAN.maxRepos + 2; index++)
+    await mkdir(join(many, `r${String(index).padStart(2, "0")}`, ".git"), { recursive: true });
+  const capped = await walkCheckouts(many);
+  expect(capped.found).toHaveLength(REPO_SCAN.maxRepos);
+  expect(capped.truncated).toBe(true);
+  // An aborted signal ends the walk with its partial list; discoverCheckouts still rejects.
+  const aborted = await walkCheckouts(folder, AbortSignal.abort());
+  expect(aborted).toEqual({ found: [], truncated: true, visited: 0 });
+  await expect(discoverCheckouts(folder, AbortSignal.abort())).rejects.toThrow();
+});
 test("the 15 s status cache serves a second read without running git again", async () => {
   const fixture = await createWorkTreeFixture(root, "cached");
   const first = await readRepoGit({ folder: fixture.dir, linkedRepos: [] });

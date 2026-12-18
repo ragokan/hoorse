@@ -504,7 +504,14 @@ describe("FilesSession", () => {
     // The policy refuses a missing path before OpenCode sees it; OpenCode answers 404 for a file.
     const replies = [
       { status: 0, error: { code: "bad_request", message: "File does not exist" } },
-      { status: 404, error: null },
+      {
+        status: 404,
+        error: null,
+        body: {
+          encoding: "json" as const,
+          data: { _tag: "FileNotFoundError", path: "notes.txt", message: "Directory not found" },
+        },
+      },
       {
         status: 0,
         error: { code: "permission_denied", message: "OpenCode operation is not authorized" },

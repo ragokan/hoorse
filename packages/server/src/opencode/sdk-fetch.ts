@@ -1,4 +1,4 @@
-import { OpenCode, type OpenCodeClient } from "@opencode/client";
+import { ClientError, OpenCode, type OpenCodeClient } from "@opencode/client";
 import type { OpenCodeCallRequest } from "@hoorse/protocol/opencode";
 import type { OpenCodeConnection, OpenCodeEndpoint } from "./connection.js";
 import type { OpenCodeBridge, OpenCodePermission } from "./index.js";
@@ -16,6 +16,24 @@ export function nativeClient(
     return response;
   };
   return OpenCode.make({ baseUrl: endpoint.url, fetch: fetch as typeof globalThis.fetch });
+}
+
+/** The bridge refused a call, so OpenCode never saw it. `message` keeps the `code: reason` text. */
+export class BridgeRefusal extends Error {
+  constructor(
+    readonly code: string,
+    readonly reason: string,
+  ) {
+    super(`${code}: ${reason}`);
+    this.name = "BridgeRefusal";
+  }
+}
+
+/** The refusal behind an SDK error: the SDK reports a refused fetch as a transport `ClientError`. */
+export function bridgeRefusal(error: unknown): BridgeRefusal | undefined {
+  return error instanceof ClientError && error.cause instanceof BridgeRefusal
+    ? error.cause
+    : undefined;
 }
 
 /**
@@ -51,7 +69,7 @@ export function bridgeClient(
     );
     // Annotated, so ArkType's precompiler can tell no Type is read.
     const failure: { code: string; message: string } | null = payload.error;
-    if (failure) throw new Error(`${failure.code}: ${failure.message}`);
+    if (failure) throw new BridgeRefusal(failure.code, failure.message);
     const { body } = payload;
     if (body.encoding === "empty") return new Response(null, { status: payload.status });
     return new Response(

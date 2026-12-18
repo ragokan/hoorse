@@ -1,14 +1,14 @@
-import "@hoorse/protocol/arktype.config";
 import path from "path";
 import { homedir } from "node:os";
 import { readdir, realpath } from "node:fs/promises";
-import { type } from "arktype";
+import { isFileNotFoundError } from "@opencode/client";
 import type { DaemonPermission } from "@hoorse/protocol/messages";
 import {
   NOT_A_DIRECTORY_CODE,
   PATH_NOT_FOUND_CODE,
 } from "@hoorse/protocol/file-explorer-error-codes";
 import type { OpenCodeBridge } from "../../opencode/index.js";
+import { bridgeClient, bridgeRefusal } from "../../opencode/sdk-fetch.js";
 import { expandUserPath } from "../path-utils.js";
 import { isPathInsideRoot } from "../../utils/path.js";
 import { RequestedPathError, type FileExplorerDirectory } from "./service.js";
@@ -19,36 +19,28 @@ export type ListFolder = (input: {
   path: string;
 }) => Promise<Array<{ path: string; type: "file" | "directory" }>>;
 
-const NativeEntry = type({ path: "string", type: "'file' | 'directory'" });
-export const NativeListSchema = type({ data: [NativeEntry, "[]"] });
-
 export function nativeFolderList(
   bridge: Pick<OpenCodeBridge, "call">,
   permissions: () => readonly DaemonPermission[],
 ): ListFolder {
   return async ({ directory, path: listed }) => {
-    const { payload } = await bridge.call(permissions(), {
-      type: "opencode.call.request",
-      requestId: crypto.randomUUID(),
-      method: "GET",
-      path: "/api/fs/list",
-      query: { "location[directory]": directory, path: listed },
-    });
-    // Annotated, so ArkType's precompiler can tell no Type is read.
-    const failure: { code: string; message: string } | null = payload.error;
-    if (failure) {
-      // The policy resolves the path before OpenCode sees it, so a missing path, or one under a
-      // file, is refused here. The app asks about paths it is unsure of, such as a link target.
-      if (failure.code === "bad_request" && failure.message === "File does not exist")
-        throw new RequestedPathError(PATH_NOT_FOUND_CODE);
-      throw new Error(failure.message);
+    try {
+      const client = bridgeClient(bridge, permissions());
+      return (await client.file.list({ location: { directory }, path: listed })).data;
+    } catch (error) {
+      const refusal = bridgeRefusal(error);
+      if (refusal) {
+        // The policy resolves the path before OpenCode sees it, so a missing path, or one under a
+        // file, is refused here. The app asks about paths it is unsure of, such as a link target.
+        if (refusal.code === "bad_request" && refusal.reason === "File does not exist")
+          throw new RequestedPathError(PATH_NOT_FOUND_CODE);
+        throw new Error(refusal.reason, { cause: error });
+      }
+      // The policy has resolved the path to something that exists, so OpenCode's "Directory not
+      // found" means it is a file.
+      if (isFileNotFoundError(error)) throw new RequestedPathError(NOT_A_DIRECTORY_CODE);
+      throw error;
     }
-    // The policy has resolved the path to something that exists, so OpenCode's "Directory not
-    // found" means it is a file.
-    if (payload.status === 404) throw new RequestedPathError(NOT_A_DIRECTORY_CODE);
-    if (payload.status !== 200 || payload.body.encoding !== "json")
-      throw new Error(`OpenCode listing failed (HTTP ${payload.status})`);
-    return NativeListSchema.assert(payload.body.data).data;
   };
 }
 
