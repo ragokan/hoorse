@@ -1319,8 +1319,6 @@ costs about a second of runner build, so related cases live in one file:
     functions instead of re-exporting them: the dev bundle (`nsh dev`, `nsh run`) resolves an
     import through a re-exporting module to its source module, which skips that module's
     `import "./intl"`. `App.tsx` also imports `intl.ts` first, as an extra guard for the entry.
-    Check the dev bundle's order with `bun scripts/check-dev-bundle-order.mjs [entry]` after
-    bumping nsh or touching `notifications.ts`, `intl.ts` or the core barrel.
   - **The rest.** No other protocol module core imports touches the missing pieces: `localeCompare`
     in `search/text-match.ts` ties and `problem-log.ts` runs but ignores locale, and sorts use
     `compareText`.
