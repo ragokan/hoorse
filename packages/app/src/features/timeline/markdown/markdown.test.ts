@@ -8,7 +8,7 @@ import { matchCommandLink } from "./command-links";
 import type { HostStore } from "../../../core";
 import { classifyAssistantFileLink, classifyForResolution, collectInlineCodePaths, createInlineCodeLinker, linkInlineCode, lookupFileLinkTitles, type FileLinkTitleAsk } from "./file-links";
 import { engineSource, engineSourceCacheStats, ENGINE_SOURCE_CACHE_LIMIT, ENGINE_SOURCE_CACHE_CHARS } from "./engine-source";
-import { dropHtmlBlocks, normalizeMarkdownHtml } from "./normalize-html";
+import { readableHtml } from "./reply-html";
 import { revealHiddenCode, revealMarkdownForCopy } from "./hidden-code";
 import { WEB_STREAM_STRATEGY } from "../logic/stream-strategy";
 import { createMarkdownClipboardContent } from "./html";
@@ -300,7 +300,7 @@ describe("file-link-titles.test", () => {
   });
 });
 describe("engine-source.test", () => {
-  const pipeline = (text: string) => dropHtmlBlocks(normalizeMarkdownHtml(text));
+  const pipeline = (text: string) => revealHiddenCode(readableHtml(text));
 
   const SAMPLES = [
     "Plain text\nacross lines\nwith <b>html</b> and ~one~ and ~~two~~ tildes.",
@@ -407,7 +407,7 @@ describe("engine-source-memory.test", () => {
 });
 
 describe("engine-source-streaming.test", () => {
-  const pipeline = (text: string) => revealHiddenCode(dropHtmlBlocks(normalizeMarkdownHtml(text)));
+  const pipeline = (text: string) => revealHiddenCode(readableHtml(text));
   const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
   const HIDDEN = "\u200B";
 
@@ -441,7 +441,7 @@ describe("engine-source-streaming.test", () => {
       `export const token${i} = "a${HIDDEN}b${i}";`,
       "```",
       "",
-      `Body ${i} with <u>under</u> text.`,
+      `Body ${i} with <u>under</u> text and an <unknown-tag>unknown ${i}</unknown-tag> one.`,
       "</details>",
       "",
       "<div>",
@@ -735,63 +735,64 @@ describe("native-code-blocks.test", () => {
   });
 });
 
-describe("normalize-html.test", () => {
-  const SOURCE_CASES: [string, string][] = [
-    ["Press <kbd>Ctrl</kbd>+<kbd>C</kbd><!-- todo -->", "Press Ctrl+C"],
-    ["<u>under</u> <mark>marked</mark> x<sup>2</sup> H<sub>2</sub>O <small>small</small> <ins>ins</ins> <del>del</del> <s>s</s>", "under marked x2 H2O small ins del s"],
-    ["<span style=\"color: red\">red</span> <font color=\"blue\">blue</font> <abbr title=\"x\">abbr</abbr> <q>q</q> <var>v</var>", "red blue abbr q v"],
-    ["<b>bold</b> <strong>strong</strong> <i>it</i> <em>em</em> <B>BOLD</B>", "**bold** **strong** *it* *em* **BOLD**"],
-    ["Use <code>npm test</code> and <code>a`b</code> and <code>`x`</code> and <code>&lt;div&gt; &amp; &#x41; &copy; &foo;</code>", "Use `npm test` and ``a`b`` and <code>`x` and `<div> & A © &foo;`"],
-    ["<details>\n<summary>Log</summary>\n\nok\n</details>", "\n**Log**\n\n\n\nok\n"],
-    ["<details><summary><h3>Title `code`</h3><p>two</p></summary>\n\nBody **bold**\n\n</details>\n\nAfter", "**Title `code` two**\n\n\n\nBody **bold**\n\n\n\n\n\nAfter"],
-    ["<table><tr><th>A</th><th>B</th></tr><tr><td>a</td><td>b</td></tr></table>", "A B\n\na b"],
-    ["Line one<br>Line two<br/>Line three</br>end", "Line one  \nLine two  \nLine threeend"],
-    ["<a href=\"https://example.com/a?b=1&amp;c=2\">link</a> and <a name=\"x\">anchor</a> and <a href=\"x<y>\">odd</a>", "[link](<https://example.com/a?b=1&c=2>) and anchor and [odd](<x%3Cy%3E>)"],
-    ["<img src=\"https://example.com/i.png\" alt=\"An [image]\"> <img alt=\"no src\">", "![An \\[image\\]](<https://example.com/i.png>) no src"],
-    ["<!-- a comment -->\n\nText <!-- inline --> more", "\n\nText  more"],
-    ["<h2>Heading</h2>\n<p>Para <b>one</b></p>\n<p>Para two</p>", "Heading\n\n\nPara **one**\n\n\nPara two"],
-    ["<div align=\"center\">\n  <img src=\"logo.png\" width=\"100\">\n  <h1>Project</h1>\n</div>\n\n## Real heading", "\n  ![](<logo.png>)\n  \n\nProject\n\n\n## Real heading"],
-    ["`<b>not html</b>` and ```\n<b>fenced</b>\n```", "`<b>not html</b>` and ```\n**fenced**\n```"],
-    ["    <b>indented code</b>\n\ntext", "    <b>indented code</b>\n\ntext"],
-    ["\\<b>escaped\\</b> <https://example.com> <user@example.com> <3 a < b > c", "\\<b>escaped\\</b> <https://example.com> <user@example.com> <3 a < b > c"],
-    ["> quote with <u>u</u>\n> and <b>b</b>", "> quote with u\n> and **b**"],
-    ["<US tech> and <公司名>", " and <公司名>"],
-    ["<?xml version=\"1.0\"?>\n<root>\n  <item>x</item>\n</root>", "<?xml version=\"1.0\"?>\n\n  x\n"],
-    ["text <![CDATA[ x < y ]]> more <?php echo 1; ?> end <!ELEMENT x>", "text <![CDATA[ x < y ]]> more <?php echo 1; ?> end <!ELEMENT x>"],
-    ["<pre>\ncode *not* code\n</pre>", "\ncode *not* code\n"],
-    ["Paragraph\n<div>interrupt</div>\nmore", "Paragraph\n\n\ninterrupt\n\n\nmore"],
-    ["| a | <b>b</b> |\n| - | - |\n| <code>c|d</code> | <br> |", "| a | **b** |\n| - | - |\n| `c|d` |   \n |"],
-    ["x <a href=\"/a\"><code>file.ts</code></a> y", "x [`file.ts`](</a>) y"],
+describe("reply-html.test", () => {
+  // What a reply's HTML shows: TextView reads it (`html: true`), reply-html.ts mends what it would show less of.
+  const shown = (text: string) => TextView.plainText(parseMarkdownDocument(text));
+  const SHOWN: [string, string][] = [
+    // CDATA, processing instructions and declarations go, a block or inline.
+    ["<![CDATA[ raw <data> here ]]>\n\nafter", "after"],
+    ["<![CDATA[\nraw\n]]>\n\nafter", "after"],
+    ["text <![CDATA[ x < y ]]> more <?php echo 1; ?> end", "text  more  end"],
+    ["<!DOCTYPE html>\ntext", "text"],
+    ["<?xml version=\"1.0\"?>\n<root>\n  <item>x</item>\n</root>", "x"],
+    // A tag TextView does not read goes, its text staying.
+    ['An <unknown-tag>unknown tag</unknown-tag> and <custom attr="1">a custom one</custom>.', "An unknown tag and a custom one."],
+    ["<custom>\nblock text\n</custom>", "block text"],
+    ["<marquee>moving</marquee> <xmp>xmp</xmp> <constructor>x</constructor>", "moving xmp x"],
+    // A reply's colours are not the theme's: span and font go too.
+    ['<span style="color: black">dark</span> <font color="white">light</font>', "dark light"],
+    ["Use Vec<String> here and <US tech> there", "Use Vec here and  there"],
+    // Tags TextView drops with their text keep it, as before; script and style go whole.
+    ["<textarea>typed</textarea> <title>titled</title> <svg><text>drawn</text></svg> <video>fallback</video>", "typed titled drawn fallback"],
+    ["<script>alert(1)</script> and <style>b{}</style> inline", "and inline"],
+    // Code is never mended.
+    ["`<custom>x</custom>` and\n\n```\n<custom>\n```", "<custom>x</custom> and\n\n<custom>"],
+    ["\\<custom>escaped\\</custom>", "<custom>escaped</custom>"],
   ];
-
-  for (const [input, output] of SOURCE_CASES) {
-    test(`as the source: ${JSON.stringify(input).slice(0, 60)}`, () => {
-      expect(normalizeMarkdownHtml(input)).toBe(output);
+  for (const [input, output] of SHOWN) {
+    test(`shows: ${JSON.stringify(input).slice(0, 60)}`, () => {
+      expect(shown(input)).toBe(output);
     });
   }
 
-  test("a tag named after an Object.prototype key goes as any other (the engine's text of Object is written out)", () => {
-    expect(normalizeMarkdownHtml("<constructor>x</constructor> <b>y</b>")).toBe("x **y**");
+  test("tags TextView reads draw as their kind, in any case", () => {
+    const [block] = parseMarkdownDocument("<B>bold</B> <kbd>K</kbd> <u>u</u> <mark>m</mark> <sub>2</sub> <sup>2</sup> <small>s</small>").blocks;
+    expect(block?.type === "paragraph" ? block.content.map((inline) => inline.type).filter((type) => type !== "text") : []).toEqual([
+      "strong",
+      "keyboard",
+      "underline",
+      "highlight",
+      "subscript",
+      "superscript",
+      "small",
+    ]);
+    const [details] = parseMarkdownDocument("<details>\n<summary>Log</summary>\n\nok\n\n</details>").blocks;
+    expect(details).toMatchObject({ type: "details", summary: [{ type: "text", text: "Log" }] });
   });
 
-  // MD4CParser.cpp `leaveBlock` drops an HTML block (`tryPromoteHtmlBlock` keeps only `<video src>`); raw HTML in text
-  // stays text (`MD_FLAG_NOHTMLSPANS`).
-  const DROPPED: [string, string][] = [
-    ["<?xml version=\"1.0\"?>\n\n  x\n", "\n\n  x\n"],
-    ["<!DOCTYPE html>\ntext", "\ntext"],
-    ["<![CDATA[\nraw\n]]>\n\nafter", "\n\n\n\nafter"],
-    ["> a\n> <?x\n> y?>\n> b", "> a\n> \n>\n> b"],
-    ["- item\n  <?pi?>\n- next", "- item\n  \n- next"],
-  ];
+  test("a text with no tag to mend is not parsed or copied", () => {
+    for (const text of ["plain", "<b>bold</b> and <kbd>K</kbd>", "```ts\nconst x: Array<Item> = [];\n```", "a <3 and a < b"]) {
+      expect(readableHtml(text)).toBe(text);
+    }
+  });
 
-  for (const [input, output] of DROPPED) {
-    test(`MD4C drops the HTML block: ${JSON.stringify(input)}`, () => {
-      expect(dropHtmlBlocks(input)).toBe(output);
-    });
-  }
-
-  test("HTML in text, code and indented code stays", () => {
-    for (const text of ["a <?php x ?> b", "    <?x?>\n", "```\n<?x?>\n```", "<3 and a < b"]) expect(dropHtmlBlocks(text)).toBe(text);
+  test("hidden characters in HTML code show as markers; a turn's Copy writes them out in <a> tags too", () => {
+    const ZWSP = "\u200b";
+    const [block] = parseMarkdownDocument(`run <code>a${ZWSP}b</code> now`).blocks;
+    expect(block).toMatchObject({ type: "paragraph", content: [{ type: "text" }, { type: "code", code: "a<U+200B>b" }, { type: "text" }] });
+    expect(revealMarkdownForCopy(`<a href="https://x.com/a${ZWSP}b">x</a> and <code>c${ZWSP}</code>`)).toBe(
+      '<a href="https://x.com/a<U+200B>b">x</a> and <code>c<U+200B></code>',
+    );
   });
 });
 

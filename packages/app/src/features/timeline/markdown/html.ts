@@ -224,8 +224,8 @@ export function documentToHtml(document: TextViewDocument): string {
 // CommonMark's autolink: a scheme of 2 to 32 characters, then no space, control or angle bracket; or an email.
 const ANGLE_AUTOLINK =
   /^(?:[a-z][a-z\d+.-]{1,31}:[^\s<>\x00-\x1f]*|[\w.!#$%&'*+/=?^`{|}~-]+@[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)*)>/i;
-/** micromark with raw HTML off (`htmlFlow`, `htmlText`) as lezer reads it (also normalize-html.ts's code). */
-export const WITHOUT_HTML: MarkdownConfig = {
+/** micromark with raw HTML off (`htmlFlow`, `htmlText`) as lezer reads it. */
+const WITHOUT_HTML: MarkdownConfig = {
   // micromark's autolink (`<scheme:…>`, `<a@b.c>`) stays when raw HTML goes; lezer reads both in `HTMLTag`.
   defineNodes: ["AngleAutolink"],
   parseInline: [
