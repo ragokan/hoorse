@@ -2,6 +2,7 @@
 // or a folder that holds checkouts found by repo-scan. Pure parsers are exported for tests.
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
+import { mapBounded } from "../shared/bounded";
 import { branchTotalOf, readBranchNumstat } from "./branch-total";
 import { workCache } from "./cache";
 import { githubRemote, runGit } from "./git";
@@ -112,7 +113,7 @@ export async function countUntrackedLines(
   signal?: AbortSignal,
 ): Promise<number> {
   let budget = UNTRACKED_TOTAL_BYTES;
-  const counts = await mapPool(
+  const counts = await mapBounded(
     paths.slice(0, UNTRACKED_FILES_MAX),
     UNTRACKED_POOL,
     async (path) => {
@@ -202,25 +203,6 @@ async function readSnapshot(root: string, signal?: AbortSignal): Promise<GitSnap
   return snapshot;
 }
 
-/** Run `run` over items with a bounded number in flight. */
-export async function mapPool<T, R>(
-  items: readonly T[],
-  limit: number,
-  run: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results: R[] = [];
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await run(items[index]!);
-    }
-  }
-  const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
-  await Promise.all(workers);
-  return results;
-}
-
 function compareText(a: string, b: string): number {
   if (a < b) return -1;
   if (a > b) return 1;
@@ -244,7 +226,7 @@ export async function readSnapshots(
   const read = await cache.read<GitSnapshot>(
     keys,
     async (missing) => {
-      const loaded = await mapPool(missing, POOL, async (key) => {
+      const loaded = await mapBounded(missing, POOL, async (key) => {
         const root = key.slice("git:".length);
         try {
           return await readSnapshot(root, signal);
@@ -333,7 +315,7 @@ async function readWorktreeStates(
   const read = await cache.read<WorktreeRead>(
     keys,
     async (missing) => {
-      const loaded = await mapPool(missing, POOL, async (key) => {
+      const loaded = await mapBounded(missing, POOL, async (key) => {
         const path = key.slice("wt:".length, -1);
         try {
           const status = await runGit(["status", "--porcelain=v2", "--branch"], {
