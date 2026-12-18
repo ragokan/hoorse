@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { mkdir, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -33,6 +32,6 @@ export async function marksDatabase(version: string) {
   const native = await realpath(resolve(data, "opencode", override ?? "opencode.db"));
   const directory = marksDirectory(controlFolder());
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  const hash = createHash("sha256").update(native).digest("hex");
+  const hash = new Bun.CryptoHasher("sha256").update(native).digest("hex");
   return join(directory, `${hash}.sqlite`);
 }

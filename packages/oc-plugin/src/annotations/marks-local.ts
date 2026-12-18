@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Database } from "bun:sqlite";
@@ -14,7 +13,7 @@ export interface MarkVersion {
   revision: number;
 }
 
-const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+const digest = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
 export function marksDirectory(folder: string) {
   return resolve(folder, "../marks");
