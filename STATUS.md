@@ -6,10 +6,17 @@ history keeps earlier states.
 
 ## 0.1.5 (unreleased)
 
-The 0.1.5 train removes the shims for hosts and saved data from before 0.1.4 (the `cleanup-fallbacks` branch;
-[changelog](CHANGELOG.md)). `MIN_DAEMON_VERSION` is 0.1.4 and the app, daemon and plugin must be the matched 0.1.5 set.
-Two saved-data readers stay by decision: the saved-host rows this build can't read (hidden, written back unchanged:
-[connected hosts](docs/connected-hosts.md)) and the registry's row-embedded passwords from older builds.
+The 0.1.5 train is a cleanup on `beta/0.1.5`: it removes the shims for hosts and saved data from before 0.1.4, moves
+custom code onto Bun, NSH, OpenCode (`@opencode/client` is now a runtime dependency of the plugin) and the plugin's own
+helpers, and deletes tests that could not fail or repeated others. It also adds the sidebar's link line, the Work card
+link menu and the Board's Not assigned ([changelog](CHANGELOG.md)). `MIN_DAEMON_VERSION` is 0.1.4; the wire keeps what
+0.1.4 peers require, so a 0.1.4 app and daemon still work with the 0.1.5 ones. Two saved-data readers stay by decision:
+the saved-host rows this build can't read (hidden, written back unchanged: [connected hosts](docs/connected-hosts.md))
+and the registry's row-embedded passwords from older builds.
+
+At release, remove `-opencode.sidebar.context` from each host's `~/.config/opencode/cli.json` (ask first): the plugin
+no longer draws its own Context section, so the entry leaves the TUI with none. The CI composite actions
+(`.github/actions/`) have passed actionlint but no real CI run yet.
 
 ## 0.1.4 (2026-12-18)
 

@@ -246,7 +246,9 @@ files. Trial-merge, verify the combined tree, then land.
    with the owners' branches: conflict resolutions can silently revert logic and delete tests while
    the remaining checks pass. Run the repo gates and the tests for callers affected by deleted
    exports, changed fakes or new imports. After a removal, grep the tests for the removed test IDs,
-   labels and files. [Testing](docs/testing.md) owns commands and [QA](docs/qa.md) the evidence bar.
+   labels and files. A plugin or protocol type change also needs the app's `nsh check`: a branch whose own checks
+   passed made a field non-nullable and broke the app's fixtures. [Testing](docs/testing.md) owns commands and
+   [QA](docs/qa.md) the evidence bar.
 4. If a trial is red, keep its failure log, back out only the unpublished trial and return the
    failure to the owner. Don't weaken the regression or push the red trial.
 5. Run [CI](docs/testing.md#ci) on the verified head (`bun scripts/ci-local.ts <sha>`) and record its
@@ -489,6 +491,10 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 
 ## Tooling gotchas
 
+- `bun run knip` skips `packages/app` unless `nsh check` has written `.nsh/tsconfig.json`, so an unused app export
+  passes. Run `nsh check` first, in the same `rb.sh` command.
+- `Bun.JSONL.parse` skips a malformed or partial line where `JSON.parse` throws. Keep `JSON.parse` where a corrupt
+  line must fail the test, such as a call log behind a "never called" assertion.
 - `rb.sh --pull <path>` resolves the path from the command's directory, not the worktree root. Run from
   `packages/app` and pull `artifacts/x.png`. A wrong path fails rsync and makes `rb.sh` exit 1 after the
   tests passed.
