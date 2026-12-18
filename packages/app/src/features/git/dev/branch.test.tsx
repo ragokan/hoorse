@@ -63,7 +63,7 @@ test("the branch button shows the selected repository's current branch; the wind
   expect(retry.y).toBeLessThan(timeout.y);
   expect(text(app, "git-branch-name-main")).toBe("main");
   expect(app.accessibility("id:git-branch-row-main")?.label).toBe("main, current branch");
-  expect(app.accessibility("id:git-branch-row-main")?.disabled).toBe(true);
+  expect(app.accessibility("role:option[main]")?.disabled).toBe(true);
   expect(text(app, "git-branch-row-feature/retry")).toBe("feature/retry");
   expect(app.enabled("id:git-branch-row-feature/retry")).toBe(true);
   // The sheet's list is NSH's List over the plain branch array, with one cell per branch.
@@ -77,19 +77,19 @@ test("the branch button shows the selected repository's current branch; the wind
 test("search filters the other branches while the current branch stays pinned; a query with no match says so", async () => {
   using app = await openPage();
   await openSheet(app);
-  await app.type("id:git-branch-search", "fix");
+  await app.type("label:Search branches", "fix");
   await app.waitUntil(() => app.shows("id:git-branch-row-feature/retry") === false);
   // The current branch always stays, the match shows, the non-match is gone.
   expect(app.shows("id:git-branch-row-main")).toBe(true);
   expect(app.shows("id:git-branch-row-fix/timeout")).toBe(true);
   expect(app.shows("id:git-branch-row-feature/retry")).toBe(false);
-  await app.clear("id:git-branch-search");
-  await app.type("id:git-branch-search", "zzz");
+  await app.clear("label:Search branches");
+  await app.type("label:Search branches", "zzz");
   await app.waitUntil(() => app.shows("id:git-branch-empty"));
   expect(text(app, "git-branch-empty")).toBe("No other branches match your search.");
   // The current branch is still pinned and checked so the user can see where they are.
   expect(app.shows("id:git-branch-row-main")).toBe(true);
-  await app.clear("id:git-branch-search");
+  await app.clear("label:Search branches");
   await app.waitUntil(() => app.shows("id:git-branch-row-feature/retry"));
   expect(app.shows("id:git-branch-empty")).toBe(false);
   // Search is local: no branch was requested again for a query.
@@ -114,6 +114,37 @@ test("switching to a clean branch switches and closes; the dirty branch instead 
   expect(app.shows("id:git-branch-toast")).toBe(true);
   // Every call used the selected root, never the session folder.
   for (const call of calls(app)) expect(call.directory).toBe(AU);
+});
+
+test("keys: the sheet opens with the search focused, Down moves the highlight past the current branch, Return switches", async () => {
+  using app = await openPage();
+  await app.host.send("git.patch", { root: AU, patch: { staged: [], working: [] } });
+  await app.waitUntil(() => app.shows("id:git-commit-summary") === false);
+  await openSheet(app);
+  // The first enabled row is highlighted (main is the current branch); Down moves to the next one.
+  await app.keyboard.press("down");
+  await app.keyboard.press("return");
+  await app.waitUntil(() => !app.shows("id:git-branch-sheet"));
+  expect(callsOf(app, "checkoutBranch")).toHaveLength(1);
+  expect(callsOf(app, "checkoutBranch")[0]!.args).toEqual([{ branch: "fix/timeout" }]);
+  await app.waitUntil(() => text(app, "git-branch-button-label") === "fix/timeout");
+});
+
+test("keys: a search then Return switches to the first match; Escape closes the sheet without switching", async () => {
+  using app = await openPage();
+  await app.host.send("git.patch", { root: AU, patch: { staged: [], working: [] } });
+  await app.waitUntil(() => app.shows("id:git-commit-summary") === false);
+  await openSheet(app);
+  await app.type("label:Search branches", "fix");
+  await app.waitUntil(() => app.shows("id:git-branch-row-feature/retry") === false);
+  await app.keyboard.press("return");
+  await app.waitUntil(() => !app.shows("id:git-branch-sheet"));
+  expect(callsOf(app, "checkoutBranch")[0]!.args).toEqual([{ branch: "fix/timeout" }]);
+  await app.waitUntil(() => text(app, "git-branch-button-label") === "fix/timeout");
+  await openSheet(app);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:git-branch-sheet"));
+  expect(callsOf(app, "checkoutBranch")).toHaveLength(1);
 });
 
 test("a dirty switch opens the dirty-branch dialog naming the repository and branch, and Cancel closes it without touching anything", async () => {
@@ -327,7 +358,7 @@ test("Create new branch: validation, existing-name refusal, and a successful cre
   // Cancel returns to the list with the search field.
   await app.press("id:git-branch-create-cancel");
   await app.waitFor("id:git-branch-list");
-  expect(app.shows("id:git-branch-search")).toBe(true);
+  expect(app.shows("label:Search branches")).toBe(true);
   // Create a new branch for real.
   await app.press("id:git-branch-create");
   await app.waitFor("id:git-branch-create-input");
@@ -353,7 +384,7 @@ test("offline: the branch button stays put, the sheet explains the host is disco
   await app.waitFor("id:git-branch-offline");
   expect(app.texts()).toContain("Host is not connected");
   expect(app.enabled("id:git-branch-create")).toBe(false);
-  expect(app.shows("id:git-branch-list")).toBe(false);
+  expect(app.shows("id:git-branch-row-main")).toBe(false);
   await app.press("id:git-branch-close");
   await app.waitUntil(() => !app.shows("id:git-branch-sheet"));
   // Back online reads the repository again.
@@ -367,7 +398,7 @@ test("a failed branch read shows its error with Retry, and Retry re-reads the li
   await app.press("id:git-branch-button");
   await app.waitFor("id:git-branch-error-state");
   expect(text(app, "git-branch-error-state")).toBe("fatal: unable to read HEAD");
-  expect(app.shows("id:git-branch-list")).toBe(false);
+  expect(app.shows("id:git-branch-row-main")).toBe(false);
   // Retry succeeds against the fixture repository.
   await app.press("id:git-branch-retry");
   await app.waitFor("id:git-branch-list");
@@ -382,7 +413,7 @@ test("an empty branch list says so instead of an empty sheet", async () => {
   await app.host.send("git.patch", { root: AU, patch: { branch: { current: undefined, default: "main" }, branches: [] } });
   await app.waitUntil(() => app.shows("id:git-branch-empty"));
   expect(text(app, "git-branch-empty")).toBe("No branches in this repository yet.");
-  expect(app.shows("id:git-branch-list")).toBe(false);
+  expect(app.shows("id:git-branch-row-main")).toBe(false);
 });
 
 test("switching the selected repository re-reads the sheet's repository: harbor-api's release branch and its own branches", async () => {
@@ -397,7 +428,7 @@ test("switching the selected repository re-reads the sheet's repository: harbor-
   expect(app.shows("id:git-branch-row-release")).toBe(true);
   expect(app.shows("id:git-branch-row-feature/retry")).toBe(false);
   expect(app.texts()).toContain("Current: release");
-  expect(app.accessibility("id:git-branch-row-release")?.disabled).toBe(true);
+  expect(app.accessibility("role:option[release]")?.disabled).toBe(true);
   // Switching in harbor-api acts on harbor-api (release has no upstream and one uncommitted file).
   await app.press("id:git-branch-row-main");
   await app.waitFor("id:git-dirty-dialog");
