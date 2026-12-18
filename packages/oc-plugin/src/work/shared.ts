@@ -124,11 +124,6 @@ export type WorkOp =
   /** `by` absent is the agent's resolve; the `annotations.apply` handler sets `"user"`. */
   | { op: "needs.resolve"; id: string; by?: NeedResolver };
 
-export const EMPTY_WORK = Object.freeze({ links: [], needs: [] }) as {
-  readonly links: readonly WorkLink[];
-  readonly needs: readonly WorkNeed[];
-};
-
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

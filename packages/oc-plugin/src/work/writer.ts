@@ -94,11 +94,6 @@ export function currentWork(session: WorkSession): WorkRecord {
   return readWork(session) ?? { v: 1, sessionID: session.id, rev: 0, links: [], needs: [] };
 }
 
-/** The next record for `ops`, without writing. Throws WorkError. */
-export function nextWorkRecord(session: WorkSession, ops: readonly WorkOp[]): WorkRecord {
-  return applyOps(currentWork(session), ops);
-}
-
 /** The work key merged over the session's metadata; every other key is kept as read. */
 export function workMetadata(
   session: Pick<SessionInfo, "metadata">,

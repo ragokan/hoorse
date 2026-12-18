@@ -531,8 +531,6 @@ export function createWatchPoller(deps: WatchPollerDeps) {
   return { tick, run };
 }
 
-export type WatchPoller = ReturnType<typeof createWatchPoller>;
-
 // ---- the process's poller ----
 
 function numberFromEnv(name: string): number | undefined {

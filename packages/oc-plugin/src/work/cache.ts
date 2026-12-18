@@ -29,7 +29,6 @@ interface Entry {
 export interface WorkCacheOptions {
   now?: () => number;
   ttlMs?: () => number;
-  backoffMs?: () => number;
   maxEntries?: number;
 }
 
@@ -58,14 +57,9 @@ type Decision<T> =
  * Whether a key can be answered from the cache: wait for an in-flight load, answer with a fresh or
  * stale value (none for a failed key with no value inside the backoff), or load it again.
  */
-function decide<T>(
-  entry: Entry | undefined,
-  startedAt: number,
-  lifetime: number,
-  backoff: number,
-): Decision<T> {
+function decide<T>(entry: Entry | undefined, startedAt: number, lifetime: number): Decision<T> {
   if (entry?.pending) return { kind: "wait", pending: entry.pending };
-  if (entry?.failedAt !== undefined && startedAt - entry.failedAt < backoff)
+  if (entry?.failedAt !== undefined && startedAt - entry.failedAt < FAILURE_BACKOFF_MS)
     return entry.hasValue
       ? { kind: "answer", cached: { value: entry.value as T, stale: true } }
       : { kind: "answer" };
@@ -78,7 +72,6 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
   // Looked up on each read, so a test that stubs Date.now moves the process-wide cache too.
   const now = options.now ?? (() => Date.now());
   const defaultTtl = options.ttlMs ?? linkCacheMs;
-  const backoffMs = options.backoffMs ?? (() => FAILURE_BACKOFF_MS);
   const maxEntries = options.maxEntries ?? WORK_CACHE_MAX_ENTRIES;
   const entries = new Map<string, Entry>();
   let nextOrder = 0;
@@ -95,12 +88,11 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
     const unique = [...new Set(keys)];
     const startedAt = now();
     const lifetime = ttlMs ?? defaultTtl();
-    const backoff = backoffMs();
     const result = new Map<string, Cached<T>>();
     const waits: Promise<void>[] = [];
     const missing: string[] = [];
     for (const key of unique) {
-      const decision = decide<T>(entries.get(key), startedAt, lifetime, backoff);
+      const decision = decide<T>(entries.get(key), startedAt, lifetime);
       if (decision.kind === "wait") waits.push(decision.pending);
       else if (decision.kind === "due") missing.push(key);
       else if (decision.cached) result.set(key, decision.cached);
