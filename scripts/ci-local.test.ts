@@ -304,6 +304,13 @@ describe("the shared cache", () => {
       [],
     );
   });
+
+  // ensureTools installs only the canary; the GitHub setup-bun action and Trustme read the same file.
+  test("scripts/bun-version.txt names the canary, the only Bun the gate installs", () => {
+    expect(readFileSync(join(import.meta.dirname, "bun-version.txt"), "utf8").trim()).toBe(
+      "canary",
+    );
+  });
 });
 
 const CANARY_REVISION = "1.5.0-canary.1+abcdef123";
