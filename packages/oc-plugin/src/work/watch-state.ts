@@ -91,10 +91,7 @@ function snapshotOf(value: unknown): WatchSnapshot | null {
     checks,
     failed: names(value.failed),
     review,
-    // A snapshot from before this field was kept has none; nothing is compared against it.
-    ...(value.status === null || typeof value.status === "string"
-      ? { status: text(value.status, 60) }
-      : {}),
+    status: text(value.status, 60),
     comments: count(value.comments),
     lastCommentBy: text(value.lastCommentBy, 100),
     passed: count(value.passed),

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A watch's stored snapshot always has a project `status` (text up to 60 characters, else `null`): `WatchSnapshot.status` is no longer optional. A snapshot an older plugin stored without one reads as `null`, which the diff has always treated as nothing to compare, so no change is reported for it; the poller rewrites every snapshot each cycle.
 - A `work.state` checkout's `pr` is absent when the session linked no pull request; the schema and the type no longer accept `pr: null` there (older plugins sent it with the same meaning). This plugin never sends it, so the reply is unchanged. A linked worktree's `pr` keeps its `null` (none or detached) beside absent (unknown).
 - Follow every stored question route, whatever its `route` field holds. A row an older plugin wrote with a nonempty `route` (a remote route, 0.8.11) was dropped on read and is now read as a local route to its `hostID` and `sessionID`; the field is no longer read. A stale route fails the native tree check and discovery replaces it, and the rows are re-observed each pass.
 - `info.get` returns only `controlFolder`: its always-empty `problems` list, kept for older Hoorse daemons, is gone. No 0.1.3 or 0.1.4 daemon reads `info.get` (the app reads `controlFolder` alone), so nothing on the daemon side changes.

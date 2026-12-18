@@ -30,6 +30,7 @@ function snap(over: Partial<WatchSnapshot> = {}): WatchSnapshot {
     checks: "pending",
     failed: [],
     review: "required",
+    status: null,
     comments: 0,
     lastCommentBy: null,
     passed: 3,
