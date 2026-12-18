@@ -10,7 +10,10 @@ import { literalModuleSpecifiers, parsing } from "../test-utils/typescript-ast";
 // dependencies, and no manifest field may name a Hoorse package.
 const root = resolve(import.meta.dir, "..");
 const declared = new Set(
-  [manifest.dependencies, manifest.devDependencies].flatMap((deps) => Object.keys(deps ?? {})),
+  [
+    manifest.dependencies,
+    "devDependencies" in manifest ? manifest.devDependencies : undefined,
+  ].flatMap((deps) => Object.keys(deps ?? {})),
 );
 const hoorse = (name: string) => /^@hoorse\/|^hoorse(\/|$)/.test(name);
 /** OpenCode's TUI hands the plugin its own copy at runtime. */
@@ -59,7 +62,7 @@ test("the plugin imports nothing outside itself and its declared dependencies", 
 test("the manifest names no Hoorse package", () => {
   const fields = [
     manifest.dependencies,
-    manifest.devDependencies,
+    "devDependencies" in manifest ? manifest.devDependencies : undefined,
     "peerDependencies" in manifest ? manifest.peerDependencies : undefined,
     "optionalDependencies" in manifest ? manifest.optionalDependencies : undefined,
   ];

@@ -190,11 +190,11 @@ function mergeDocument(state: State, document: Document, global: string) {
     if (object(server)) state.servers.set(name, { value: server, ...origin });
 }
 
-export async function nativeDocuments(directory: string, signal?: AbortSignal) {
-  return (await ownService()).request<(Document | Directory)[]>("GET", "/api/config", {
-    query: { location: { directory } },
-    signal,
-  });
+export async function nativeDocuments(
+  directory: string,
+  signal?: AbortSignal,
+): Promise<(Document | Directory)[]> {
+  return (await ownService()).config.get({ location: { directory } }, { signal });
 }
 
 export async function expandDocuments(entries: Awaited<ReturnType<typeof nativeDocuments>>) {

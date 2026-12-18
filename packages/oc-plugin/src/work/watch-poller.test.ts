@@ -97,6 +97,9 @@ function harness() {
           if (world.inboxListError) throw world.inboxListError;
           return world.inbox.map((id) => ({ id }));
         },
+        async cancel({ sessionID, inboxID }) {
+          world.requests.push(`DELETE /api/session/${sessionID}/inbox/${inboxID}`);
+        },
       },
       message: {
         async get({ messageID }) {
@@ -104,10 +107,6 @@ function harness() {
           throw notFound("MessageNotFoundError");
         },
       },
-    },
-    async request(method, path) {
-      world.requests.push(`${method} ${path}`);
-      return undefined as never;
     },
   };
 

@@ -53,7 +53,6 @@ const client = {
     subscribe: ({ signal, types }: { signal: AbortSignal; types: readonly string[] }) =>
       nativeEvents.subscribe(signal, types),
   },
-  request: async (_method: string, _path: string) => {},
 };
 mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
 const { watch } = await import("./wake.js");

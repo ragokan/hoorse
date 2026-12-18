@@ -62,6 +62,10 @@ export interface WatchClient {
         input: { sessionID: string },
         options?: { signal?: AbortSignal },
       ): Promise<readonly { id: string }[]>;
+      cancel(
+        input: { sessionID: string; inboxID: string },
+        options?: { signal?: AbortSignal },
+      ): Promise<unknown>;
     };
     message: {
       get(
@@ -70,7 +74,6 @@ export interface WatchClient {
       ): Promise<unknown>;
     };
   };
-  request<T>(method: string, path: string, options?: { signal?: AbortSignal }): Promise<T>;
 }
 
 export interface WatchPollerDeps {
@@ -324,9 +327,8 @@ export function createWatchPoller(deps: WatchPollerDeps) {
 
   /** Take a queued message back out of an inbox (best effort). */
   async function unqueue(client: WatchClient, sessionID: string, id: string, signal?: AbortSignal) {
-    const path = `/api/session/${encodeURIComponent(sessionID)}/inbox/${encodeURIComponent(id)}`;
-    await client
-      .request("DELETE", path, { signal })
+    await client.session.inbox
+      .cancel({ sessionID, inboxID: id }, { signal })
       .catch(() => report("A watch message could not be taken back"));
   }
 

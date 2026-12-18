@@ -240,10 +240,9 @@ export async function createFolderMcp(ctx: Plugin.Context) {
       });
       const client = await ownService();
       try {
-        await client.request(
-          "POST",
-          `/api/experimental/mcp/${encodeURIComponent(server)}/connect`,
-          { query: { location: { directory: ctx.location.directory } }, signal },
+        await client.experimental.mcp.connect(
+          { server, location: { directory: ctx.location.directory } },
+          { signal },
         );
       } catch {
         throw new McpPolicyError("reconnect_failed");
