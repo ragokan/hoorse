@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@opencode/client": "2.6.4",
+    "@opencode/util": "2.6.4",
     "fast-png": "8.0.0",
     "lucide": "1.83.0"
   },
