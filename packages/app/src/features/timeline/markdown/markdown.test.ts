@@ -623,6 +623,8 @@ describe("html.test", () => {
     ["[vs](zed://file/x)", "<p><a href=\"zed://file/x\">vs</a></p>"],
     ["see https://x.com/~user and ~a~", "<p>see <a href=\"https://x.com/~user\">https://x.com/~user</a> and ~a~</p>"],
     ["`~a~` and ~~b~~ and \\~c\\~", "<p><code>~a~</code> and <del>b</del> and ~c~</p>"],
+    // Single tildes are text on both sides (TextView strikes only ~~…~~): no stand-in, nothing struck.
+    ["~old~ new, ~~gone~~ and ~5 min, ~a ~b~ c~", "<p>~old~ new, <del>gone</del> and ~5 min, ~a ~b~ c~</p>"],
     ["[~a~](http://x/~y \"~t~\")", "<p><a href=\"http://x/~y\" title=\"~t~\">~a~</a></p>"],
     ["1 < 2 and ~3~ \\<x", "<p>1 &lt; 2 and ~3~ &lt;x</p>"],
     ["| <b>a</b> | b |\n| - | - |\n| <i>c</i> | ~d~ |", "<table>\n<thead>\n<tr>\n<th>&lt;b&gt;a&lt;/b&gt;</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>&lt;i&gt;c&lt;/i&gt;</td>\n<td>~d~</td>\n</tr>\n</tbody>\n</table>"],
