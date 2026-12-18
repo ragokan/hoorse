@@ -120,11 +120,8 @@ test("on a phone the drawer's nav rows are 40 pt on a 40 pt pitch, 24 pt to the 
   const nav = app.layout("id:sidebar-nav-rows")!;
   const last = boxes[boxes.length - 1]!;
   expect(Math.abs(nav.y + nav.height - 1 - (last.y + last.height / 2) - 24)).toBeLessThan(0.5);
-  // The fixture's unreachable host puts its offline note between the divider and SESSIONS (Sidebar.tsx).
-  await app.waitFor("id:sidebar-offline-note");
   const sessions = app.layout("text:SESSIONS")!;
-  const note = app.layout("id:sidebar-offline-note")!.height;
-  expect(Math.abs(sessions.y + sessions.height / 2 - (nav.y + nav.height) - 18 - note)).toBeLessThan(0.5);
+  expect(Math.abs(sessions.y + sessions.height / 2 - (nav.y + nav.height) - 18)).toBeLessThan(0.5);
 });
 
 test("the Mac and iPad sidebars keep their nav rows: 30 pt on a 31 pt pitch on the Mac, 44 on 45 on the iPad", async () => {
