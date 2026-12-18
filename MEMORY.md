@@ -551,6 +551,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   short job can queue for half an hour on a busy night. `RB_MEMMIN=0` lifts the floor; it protects the other lanes' runs,
   so ask first.
 - `bun run lint` (Bun lint) prints nothing on success.
+- Bun 1.5: `expect(p).rejects`, `.resolves` and `toThrow` on an async function return a promise. `await` each one: an
+  unawaited one can settle after its test ends, and its failure lands in another test or in none. No lint rule sees it (Bun's types return `void`,
+  and `--type-aware` flags the `await` instead), so look for an `expect(` line that starts without `await`.
 - Benchmarking a source start under two Bun versions: Bun keeps one transpile-cache entry per file, so the versions
   replace each other's entry and every start re-transpiles (+100 ms of CPU: the launcher read 180 ms instead of
   80). Give each version its own `BUN_RUNTIME_TRANSPILER_CACHE_PATH` ([process-start.ts](scripts/bench/process-start.ts)).

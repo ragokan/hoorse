@@ -447,9 +447,11 @@ export async function createHoorseDaemon(
     address: { hostname: string; port: number } | { unix: string },
   ): Server<PhysicalSocketData> =>
     Bun.serve<PhysicalSocketData>({
+      // Production mode is Bun 1.5's default; this keeps it under --hot and --watch, so no request
+      // ever gets a development error page.
       development: false,
-      // development: false turns SO_REUSEPORT on by default in Bun 1.4, which lets a second
-      // daemon share this address and take half its connections. Keep the bind exclusive.
+      // Bun 1.4 turned SO_REUSEPORT on with development: false. A second daemon could then share
+      // this address and take half its connections, so the bind stays exclusive.
       ...("unix" in address
         ? address
         : { ...address, idleTimeout: dependencies.httpIdleTimeoutSeconds ?? 60, reusePort: false }),
