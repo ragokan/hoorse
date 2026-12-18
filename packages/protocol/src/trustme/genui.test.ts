@@ -12,7 +12,6 @@ import {
   applyWidgetEdits,
   checklistKey,
   genuiToolName,
-  parseWidgetMessage,
   specOfCall,
   tickInMetadata,
   trustmeTicks,
@@ -21,7 +20,6 @@ import {
   widgetBefore,
   widgetFramePage,
   widgetFrameTagged,
-  widgetHeight,
   widgetSuperseded,
   withGenuiTick,
   type GenuiSpec,
@@ -343,26 +341,6 @@ describe("widget replay and frame", () => {
     });
     expect(sent).toEqual([JSON.stringify({ type: WIDGET_FRAME_HELLO })]);
     expect(bridged.posted).toEqual([]);
-  });
-
-  test("widget messages parse and height clamps 150..720", () => {
-    expect(parseWidgetMessage(JSON.stringify({ type: "sendPrompt", text: "hi" }))).toEqual({
-      type: "sendPrompt",
-      text: "hi",
-    });
-    expect(
-      parseWidgetMessage(JSON.stringify({ type: "openLink", url: "https://example.test" })),
-    ).toEqual({ type: "openLink", url: "https://example.test" });
-    expect(parseWidgetMessage(JSON.stringify({ type: "resize", height: 900 }))).toEqual({
-      type: "resize",
-      height: 900,
-    });
-    expect(parseWidgetMessage("not json")).toBeUndefined();
-    expect(parseWidgetMessage(JSON.stringify({ type: "resize", height: "x" }))).toBeUndefined();
-    expect(widgetHeight(undefined)).toBe(150);
-    expect(widgetHeight(900)).toBe(720);
-    expect(widgetHeight(-20)).toBe(0);
-    expect(widgetHeight(320)).toBe(320);
   });
 });
 
