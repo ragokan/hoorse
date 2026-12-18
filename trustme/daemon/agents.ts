@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { type Activity, type ActivityAgent, type AgentActivity, NO_ACTIVITY } from "./activity";
+import { record } from "./agent-settings-files";
 import type { People, Person } from "./people";
 
 export interface AgentRule {
@@ -90,13 +91,6 @@ const AVATAR_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-
-/** The object itself, or undefined for anything else (arrays included). */
-export function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
 
 export class Agents {
   readonly agentsDir: string;

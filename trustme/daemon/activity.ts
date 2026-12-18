@@ -5,6 +5,7 @@
 // OpenCode's shared read time, so nothing they had already seen turns unread.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { record } from "./agent-settings-files";
 
 export interface LastMessage {
   /** Plain text, at most 140 characters. */
@@ -71,12 +72,6 @@ const ASK_EVENTS = new Set([
   "form.cancelled",
 ]);
 const FOLDERS_KEPT = 2_000;
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
 
 function finite(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
