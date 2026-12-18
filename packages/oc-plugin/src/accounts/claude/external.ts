@@ -6,6 +6,7 @@ import {
   type CheckResult,
   type QuotaResponse,
 } from "cc-proxy/control";
+import { isRecord } from "../../shared/record";
 import { subscribeSwitches } from "./events";
 
 type Started = Awaited<ReturnType<typeof startApp>>["pool"];
@@ -33,9 +34,6 @@ export class ExternalPoolError extends Error {
 /** A read answers at once; a check may renew a login, which takes up to 45 s. */
 const READ_MS = 10_000;
 const CHECK_MS = 120_000;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 /**
  * The pool of a cc-proxy pool host, which runs as its own process (cc-proxy `host/`), read over its
