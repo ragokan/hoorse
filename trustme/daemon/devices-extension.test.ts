@@ -3,14 +3,13 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
-import { DEVICE_WS_PATH, isPrivatePeer, REDEEM_BODY_MAX, REDEEM_PATH } from "./device-http";
-import { REDEEM_LIMITS, WRONG_CODE } from "./devices";
+import { DEVICE_WS_PATH } from "./device-http";
+import { Devices } from "./devices";
 import { createTrustmeExtension } from "./extension";
 
 const HOST = "https://trustme.example.test";
 
 interface Output {
-  code?: string;
   devices?: { id: string; name: string; current: boolean }[];
   ok?: boolean;
 }
@@ -74,39 +73,17 @@ async function signedInHousehold() {
       path: `/api/rpc/opencode-improved/${method}`,
       body: { input },
     }) as Promise<{ status: number; body: { output?: Output; error?: string } }>;
-  const redeem = (body: unknown, peer: string, headers: Record<string, string> = {}) =>
-    extension.http!(
-      new Request(HOST + REDEEM_PATH, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...headers },
-        body: typeof body === "string" ? body : JSON.stringify(body),
-      }),
-      true,
-      peer,
-    ) as Promise<Response>;
-  return { root, agent, extension, rpc, redeem, disconnected };
+  return { root, agent, extension, rpc, disconnected };
 }
 
-test("a person signs a device in with a code; the device connects as them on the device path only, until they sign it out", async () => {
+test("a device token connects as its person on the device path only, until they sign it out", async () => {
   const h = await signedInHousehold();
   try {
-    // Robin, signed in on the web (an Access identity), makes a code.
-    const paired = await h.rpc("robin", "trustme.devices.pair");
-    expect(paired.status).toBe(200);
-    const code = paired.body.output!.code!;
-
-    // Redeemed through the tunnel's connector (loopback), as the phone's address.
-    const reply = await h.redeem(
-      { code, name: "Robin's phone", platform: "android" },
-      "127.0.0.1",
-      {
-        "cf-connecting-ip": "198.51.100.7",
-      },
-    );
-    expect(reply.status).toBe(200);
-    expect(reply.headers.get("cache-control")).toBe("no-store");
-    const { token } = (await reply.json()) as { token: string };
-    expect(Object.keys(await (await h.redeem({ code }, "127.0.0.1")).json())).toEqual(["error"]);
+    // Robin's phone signed in through Access, which issues its device token (Devices.issue, as device-access.ts does).
+    const { token } = new Devices(h.root).issue("robin", {
+      name: "Robin's phone",
+      platform: "android",
+    });
 
     // The device path admits the token and nothing else, on the tunnel host and on the tailnet address.
     expect(h.extension.e2eePaths).toContain(DEVICE_WS_PATH);
@@ -148,40 +125,6 @@ test("a person signs a device in with a code; the device connects as them on the
     expect(h.extension.openCodeScope!(device)!.visibleFolders!().size).toBe(0);
     await Bun.sleep(300);
     expect(h.disconnected).toEqual([device]);
-  } finally {
-    await h.extension.stop!();
-    await rm(h.root, { recursive: true, force: true });
-  }
-});
-
-test("redeem: loopback and the tailnet only, POST, a small JSON body, and failures limited per address", async () => {
-  const h = await signedInHousehold();
-  try {
-    const code = (await h.rpc("alex", "trustme.devices.pair")).body.output!.code!;
-    // A LAN address would carry the token in plain HTTP.
-    expect((await h.redeem({ code }, "172.16.0.20")).status).toBe(403);
-    expect(
-      ((await h.extension.http!(new Request(HOST + REDEEM_PATH), true, "127.0.0.1")) as Response)
-        .status,
-    ).toBe(405);
-    expect((await h.redeem("x".repeat(REDEEM_BODY_MAX + 1), "127.0.0.1")).status).toBe(413);
-    expect((await h.redeem("{", "127.0.0.1")).status).toBe(400);
-    for (let i = 0; i < REDEEM_LIMITS.perAddress; i++) {
-      const wrong = await h.redeem({ code: "0000000000" }, "127.0.0.1", {
-        "cf-connecting-ip": "203.0.113.9",
-      });
-      expect(await wrong.json()).toEqual({ error: WRONG_CODE });
-    }
-    // That address waits; the right code from another works, here over the tailnet.
-    expect(
-      (await h.redeem({ code }, "127.0.0.1", { "cf-connecting-ip": "203.0.113.9" })).status,
-    ).toBe(429);
-    expect((await h.redeem({ code, platform: "macos" }, "100.64.0.7")).status).toBe(200);
-    expect([
-      isPrivatePeer("::1"),
-      isPrivatePeer("100.127.0.1"),
-      isPrivatePeer("100.128.0.1"),
-    ]).toEqual([true, true, false]);
   } finally {
     await h.extension.stop!();
     await rm(h.root, { recursive: true, force: true });

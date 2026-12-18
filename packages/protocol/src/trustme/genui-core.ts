@@ -15,10 +15,9 @@ export const GENUI_UI_TOOLS = ["render_spec", "show_widget", "edit_widget"] as c
 export type GenuiUiToolName = (typeof GENUI_UI_TOOLS)[number];
 
 const TOOL_SET: ReadonlySet<string> = new Set(GENUI_TOOL_NAMES);
-/** A stored tool name as its bare tool name (older Trustme calls may carry the mcp prefix), or undefined. */
+/** The GenUI tool a stored tool name is, or undefined. */
 export function genuiToolName(stored: string): GenuiToolName | undefined {
-  const bare = stored.startsWith("mcp__trustme__") ? stored.slice("mcp__trustme__".length) : stored;
-  return TOOL_SET.has(bare) ? (bare as GenuiToolName) : undefined;
+  return TOOL_SET.has(stored) ? (stored as GenuiToolName) : undefined;
 }
 
 // ---- spec ---------------------------------------------------------------

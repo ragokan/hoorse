@@ -1,11 +1,14 @@
 // Shared helpers for trustme/install scripts (run with Bun from the Hoorse checkout).
 // No repo dependencies: node builtins and Bun APIs only, so the scripts run before bun install too.
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -98,6 +101,53 @@ export function requireSuccess(result: RunResult, what: string): RunResult {
     throw new Error(`${what} failed (exit ${result.code})${detail ? `: ${detail}` : ""}`);
   }
   return result;
+}
+
+/** Copies `file` to `target` as a file of its own, replacing it in one step so a launch or start never sees half of it. */
+export function placeFile(file: string, target: string): void {
+  mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
+  const next = `${target}.new`;
+  copyFileSync(file, next);
+  chmodSync(next, 0o755);
+  renameSync(next, target);
+}
+
+export interface BuildProgramOptions {
+  /** The program's name in scripts/build-binaries.ts. */
+  name: string;
+  bun: string;
+  checkout: string;
+  /** Where the build writes the program. */
+  out: string;
+  timeoutMs: number;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface ProgramBuild {
+  file?: string;
+  problem?: string;
+}
+
+/** Builds one program of scripts/build-binaries.ts alone, ad-hoc signed, with the checkout's Bun; returns its file, or why not. */
+export function buildProgram(options: BuildProgramOptions): ProgramBuild {
+  const built = spawnSync(
+    options.bun,
+    ["scripts/build-binaries.ts", `--only=${options.name}`, "--ad-hoc"],
+    {
+      cwd: options.checkout,
+      encoding: "utf8",
+      timeout: options.timeoutMs,
+      env: { ...(options.env ?? process.env), HOORSE_BINARY_OUT_DIR: options.out },
+    },
+  );
+  const file = join(options.out, `${options.name}-${process.platform}-${process.arch}`);
+  if (built.status === 0 && existsSync(file)) return { file };
+  const tail = `${built.stderr ?? ""}${built.stdout ?? ""}`
+    .trim()
+    .split("\n")
+    .slice(-3)
+    .join(" / ");
+  return { problem: `the build failed (exit ${built.status}): ${tail || String(built.error)}` };
 }
 
 /** Small long-option parser: `--name value`, `--name=value`, and boolean switches. */

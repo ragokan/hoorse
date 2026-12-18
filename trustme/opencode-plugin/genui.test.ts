@@ -319,24 +319,21 @@ test("the guide's example spec is valid against the catalog", () => {
   expect(validateGenuiSpec(parsed.spec)).toEqual([]);
 });
 
-test("every agent is told it can show UI: the tools by name, every chart kind, and read_me first", () => {
-  const text = TRUSTME_AGENT.instructions;
-  for (const name of ["render_spec", "show_widget", "read_me"])
-    expect([name, text.includes(name)]).toEqual([name, true]);
-  // The kinds come from the catalog, so a chart kind added there is named without touching the prompt.
+test("the UI copy names the tools, read_me first, and every chart kind of the catalog", () => {
   const kinds = (
     GENUI_CATALOG.components.Chart.props.properties.variant as { enum: readonly string[] }
   ).enum;
-  for (const kind of kinds) expect([kind, text.includes(kind)]).toEqual([kind, true]);
-  expect(text).toMatch(/read_me[^.]*before/);
-  // One short paragraph, not the catalog: the rest comes from read_me.
-  expect(text.length).toBeLessThan(2400);
-});
-
-test("render_spec names every chart kind of the catalog, so a model knows hbar, scatter and radar exist", async () => {
+  const instructions = TRUSTME_AGENT.instructions;
   const render = tool(createGenuiTools(fakeContext()), "render_spec");
-  const kinds = (
-    GENUI_CATALOG.components.Chart.props.properties.variant as { enum: readonly string[] }
-  ).enum;
-  for (const kind of kinds) expect([kind, render.description.includes(kind)]).toEqual([kind, true]);
+  // The kinds come from the catalog, so a chart kind added there is named without touching the prompt.
+  const copy = [
+    ["instructions", instructions, ["render_spec", "show_widget", "read_me", ...kinds]],
+    ["render_spec", render.description, kinds],
+  ] as const;
+  for (const [where, text, names] of copy)
+    for (const name of names)
+      expect([where, name, text.includes(name)]).toEqual([where, name, true]);
+  expect(instructions).toMatch(/read_me[^.]*before/);
+  // One short paragraph, not the catalog: the rest comes from read_me.
+  expect(instructions.length).toBeLessThan(2400);
 });

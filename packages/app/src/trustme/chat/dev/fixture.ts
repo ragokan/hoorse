@@ -20,6 +20,25 @@ export const GROCERIES_SESSION_ID = "ses_fx_chat_groceries";
 export const PAST_CHAT_ID = fixtureIds.archivedFailed;
 export const EARLIER_HISTORY_ID = fixtureIds.archivedDone;
 
+const svgUri = (width: number, height: number, body: string) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`)}`;
+
+export function avatar(fill: string, letter: string): string {
+  return svgUri(
+    64,
+    64,
+    `<rect width="64" height="64" rx="32" fill="${fill}"/><text x="32" y="42" text-anchor="middle" font-family="sans-serif" font-size="28" font-weight="700" fill="#ffffff">${letter}</text>`,
+  );
+}
+
+export function signalIcon(): string {
+  return svgUri(
+    64,
+    64,
+    '<rect width="64" height="64" rx="16" fill="#4c1d95"/><path d="M10 32h10l6-16 10 32 8-22 6 10h14" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+  );
+}
+
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 

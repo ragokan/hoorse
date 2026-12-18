@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { type } from "arktype";
-import catalogJson from "./genui-catalog.json" with { type: "json" };
 import {
   GENUI_CATALOG,
   GENUI_COMPONENT_TYPES,
@@ -51,8 +50,7 @@ const TRIP: GenuiSpec = {
 };
 
 describe("genui catalog", () => {
-  test("the generated TS catalog is the JSON copy, with the 36 components and the chart kinds", () => {
-    expect(JSON.parse(JSON.stringify(GENUI_CATALOG))).toEqual(catalogJson);
+  test("the catalog lists the 36 components and the chart kinds", () => {
     expect(GENUI_COMPONENT_TYPES).toHaveLength(36);
     for (const name of ["Progress", "Gauge", "Stat"]) expect(GENUI_COMPONENT_TYPES).toContain(name);
     expect(GENUI_COMPONENT_TYPES).toContain("Chart");
@@ -157,9 +155,8 @@ describe("genui catalog", () => {
     ).toEqual(expect.arrayContaining([expect.stringContaining("cycle")]));
   });
 
-  test("tool names accept bare and old prefixed names", () => {
+  test("tool names are the bare GenUI names, and anything else is undefined", () => {
     expect(genuiToolName("render_spec")).toBe("render_spec");
-    expect(genuiToolName("mcp__trustme__show_widget")).toBe("show_widget");
     expect(genuiToolName("read")).toBeUndefined();
   });
 });

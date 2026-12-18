@@ -1,4 +1,4 @@
-// The OpenCode permission rules an agent's tool settings stand for (the same ones trustme/migrate/plan.ts writes for
+// The OpenCode permission rules an agent's tool settings stand for (the same ones the one-time migration wrote for
 // migrated agents; the last matching rule wins). The settings sheet turns Gmail, Calendar, the browser, web search,
 // image generation and messaging on or off; this file rewrites just those rules and leaves every other rule of the
 // entry alone.

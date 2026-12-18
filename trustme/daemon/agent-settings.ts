@@ -7,7 +7,6 @@
 //   - a person without access gets "No such agent" (never a hint it exists).
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { renderLucideIconPng } from "../migrate/icons";
 import { type ProjectBackend, type ProjectIcon } from "./agent-project";
 import { type AgentTrashBackend, trashAgent } from "./agent-trash";
 import {
@@ -31,6 +30,7 @@ import {
 import { defaultPermissions, type Reach, type Rule, webAndImages, withReach } from "./agent-tools";
 import { AgentError } from "./agents";
 import type { People, Person } from "./people";
+import { renderLucideIconPng } from "./icons";
 
 export interface AgentSettingsOptions {
   root: string;
@@ -38,7 +38,7 @@ export interface AgentSettingsOptions {
   projects: ProjectBackend;
   /** Tells every app to refetch the agents list. */
   changed(): void;
-  /** A 256×256 PNG of a glyph on a colour (default: the migration's renderer). */
+  /** A 256×256 PNG of a glyph on a colour (default: renderLucideIconPng). */
   renderIcon?: (glyph: string, color: string) => Buffer;
   /** The instance's chats and schedules, for deleting an agent; without it nothing can be deleted. */
   trash?: AgentTrashBackend;
