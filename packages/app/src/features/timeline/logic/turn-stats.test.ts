@@ -11,7 +11,8 @@ function step(id: string, time: Record<string, number>, tokens: [number, number,
     type: "assistant",
     agent: "build",
     model: { providerID: "p", id: "m", ...(variant ? { variant } : {}) },
-    content: [],
+    // Reasoning that streamed as text; a test for hidden reasoning replaces the content.
+    content: reasoning > 0 ? [{ type: "reasoning", text: "r".repeat(reasoning * 3) }] : [],
     tokens: { input, output, reasoning, cache: { read, write } },
     ...(cost === undefined ? {} : { cost }),
     time,
@@ -71,6 +72,14 @@ describe("deriveTurnStats", () => {
   test("without a first-token time the speed is measured from the step's start, and the turn is marked elapsed", () => {
     const stats = deriveTurnStats([user(1000), step("a1", { created: 1100, streamed: 2100, completed: 2200 }, [5, 10, 0, 0, 0])], 1000, 2500);
     expect([stats.timing, stats.values.speed, stats.values.firstToken]).toEqual(["elapsed", 10, undefined]);
+  });
+
+  test("reasoning the provider did not stream as text, or tokens that arrived faster than a provider decodes, are measured from the request, not the first token", () => {
+    const hidden = { ...step("a1", { created: 1100, firstToken: 1500, streamed: 3500, completed: 3600 }, [100, 40, 10, 0, 0]), content: [] } as unknown as MessageInfo;
+    expect(round(deriveTurnStats([user(1000), hidden, idle(4000)], 1000, 4000).values.speed)).toBe(round(50 / 2.4));
+    // 400 tokens in the 100 ms after the first token is a burst (over 3,000 tokens a second), not a decode rate.
+    const burst = step("a1", { created: 1100, firstToken: 3400, streamed: 3500, completed: 3600 }, [100, 400, 0, 0, 0]);
+    expect(round(deriveTurnStats([user(1000), burst, idle(4000)], 1000, 4000).values.speed)).toBe(round(400 / 2.4));
   });
 
   test("no output, or a step that never streamed, has no speed", () => {

@@ -803,7 +803,7 @@ Reveal in Finder and Open in default app, implemented in `editor-targets/ipc.ts`
 `default-app.ts`, following packages/app/docs/security.md "Desktop file bridge":
 
 - `isLocalHost(hostId)` (reactive) gates the UI: a host whose Core entry is the local daemon.
-- `revealPathInFinder({ hostId, path })` runs `open -R`.
+- `revealPathInFinder({ hostId, path })` calls NSH's `revealPath` (a path nsh.json `fs.read` does not grant is refused).
  - Local hosts only; it does not recheck the daemon.
   - It expands `~` and requires an absolute path.
 - `openPathInDefaultApp({ hostId, path })` hands `<resolved>` to NSH's `openPath` after these checks:

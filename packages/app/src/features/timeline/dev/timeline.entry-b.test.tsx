@@ -166,7 +166,7 @@ describe("timeline.link-menu.test", () => {
     await choose(app, FILE_LINK, "Copy relative path");
     await app.waitUntil(() => app.clipboard() === "src/dispatch/backoff.ts");
     await choose(app, FILE_LINK, "Reveal in Finder");
-    await app.waitUntil(() => launched(app) === `open -R ${BACKOFF}`);
+    await app.waitUntil(() => launched(app) === `reveal ${BACKOFF}`);
     await choose(app, `${span("src/dispatch/backoff.ts:2")} >> nth=0`, "Open in Zed");
     await app.waitUntil(() => launched(app).endsWith(`|zed ${HARBOR} ${BACKOFF}:2`));
     app.dispose();

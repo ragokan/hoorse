@@ -1,5 +1,6 @@
 // A turn's token, speed, duration and cost stats, from the messages of one native execution (trigger to idle), with
 // OpenCode's SessionTurn speed and duration (@opencode/util session-turn.js).
+import { duration, tokensPerSecond } from "@opencode/util/session-turn";
 import { computed } from "nsh";
 import { isForkNotice, startsExecution, type AssistantMessage, type MessageInfo, type SessionTimeline } from "../../../core/index";
 
@@ -81,57 +82,6 @@ function tokenValues(steps: readonly AssistantMessage[], complete: boolean): Sta
   return values;
 }
 
-// OpenCode's SessionTurn (@opencode/util session-turn.js): a turn's speed and duration measured at one of its steps.
-// Not vendored, so it lives here.
-interface SessionTurnOptions {
-  /** `message`'s index in `messages`. */
-  index?: number;
-}
-
-/** The input that started the turn ending before `end`: the first after the previous idle. */
-function turnInputIndex(messages: readonly MessageInfo[], end: number): number {
-  let input = -1;
-  for (let index = end - 1; index >= 0; index--) {
-    const message = messages[index]!;
-    if (message.type === "idle") return input;
-    if (message.type === "user" || message.type === "synthetic") input = index;
-  }
-  return input;
-}
-
-/** `SessionTurn.duration`: milliseconds from the prompt that started the turn until `message` completed, or 0 while it runs. */
-export function sessionTurnDuration(messages: readonly MessageInfo[], message: AssistantMessage, options: SessionTurnOptions = {}): number {
-  if (message.time.completed === undefined) return 0;
-  const index = options.index ?? messages.findIndex((item) => item.id === message.id);
-  const input = messages[turnInputIndex(messages, index === -1 ? messages.length : index)];
-  return Math.max(0, message.time.completed - (input?.time.created ?? message.time.created));
-}
-
-/**
- * `SessionTurn.tokensPerSecond`: output and reasoning tokens per second while the provider streamed them,
- * or undefined until every step has streamed. Each step counts from its first streamed token to the end of
- * the response body (steps from before `time.firstToken` from request dispatch); the steps are aggregated
- * before dividing, so each weighs by its provider-active time.
- */
-export function sessionTurnTokensPerSecond(
-  messages: readonly MessageInfo[],
-  message: AssistantMessage,
-  options: SessionTurnOptions = {},
-): number | undefined {
-  const index = options.index ?? messages.findIndex((item) => item.id === message.id);
-  const end = index === -1 ? messages.length : index + 1;
-  const start = turnInputIndex(messages, end);
-  const steps = messages.slice(start + 1, end).filter((item): item is AssistantMessage => item.type === "assistant");
-  const durations = steps.flatMap((step) =>
-    step.time.streamed === undefined ? [] : [Math.max(0, step.time.streamed - (step.time.firstToken ?? step.time.created))],
-  );
-  if (steps.length === 0 || durations.length !== steps.length) return undefined;
-  const output = steps.reduce((total, step) => total + (step.tokens?.output ?? 0) + (step.tokens?.reasoning ?? 0), 0);
-  const total = durations.reduce((sum, value) => sum + value, 0);
-  if (output <= 0 || total <= 0) return undefined;
-  return output / (total / 1_000);
-}
-
 /** All messages in one native execution (trigger through idle); every assistant step counts, not just
  * the final text. Token accounting: output and reasoning are separate, and total includes cache
  * reads/writes. Repeated context in subsequent steps is deliberately counted again. Speed and duration
@@ -149,12 +99,12 @@ export function deriveTurnStats(
   const starts = steps.map(firstToken);
   const timing = starts.every(known) ? "generation" : "elapsed";
   if (complete) {
-    // The execution holds no earlier idle, so OpenCode's turn starts at its first input.
+    // The execution holds no earlier idle, so OpenCode's turn starts at its first input (not `legacy`).
     const last = steps.at(-1)!;
-    const options = { index: messages.lastIndexOf(last) };
-    const speed = values.output === undefined ? undefined : sessionTurnTokensPerSecond(messages, last, options);
+    const options = { index: messages.lastIndexOf(last), legacy: false };
+    const speed = values.output === undefined ? undefined : tokensPerSecond(messages, last, options);
     if (speed !== undefined) values.speed = speed;
-    if (known(started)) values.duration = sessionTurnDuration(messages, last, options) / 1000;
+    if (known(started)) values.duration = duration(messages, last, options) / 1000;
   }
   const first = starts.findIndex(known);
   if (first !== -1) values.firstToken = (starts[first]! - steps[first]!.time.created) / 1000;
