@@ -1,4 +1,3 @@
-import "@hoorse/protocol/arktype.config";
 import { isAbsolute, join, relative, resolve, sep } from "path";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -14,9 +13,9 @@ import {
   type DirectorySuggestionEntry,
 } from "../../../utils/directory-suggestions.js";
 import type { Logger } from "../../logger.js";
-import { NativeListSchema } from "../../file-explorer/native-list.js";
 import type { DaemonPermission } from "@hoorse/protocol/messages";
 import type { OpenCodeBridge } from "../../../opencode/index.js";
+import { bridgeClient, bridgeRefusal } from "../../../opencode/sdk-fetch.js";
 import { getErrorMessage } from "@hoorse/protocol/error-utils";
 export interface SessionLifecycleIntent {
   type: "restart";
@@ -241,24 +240,13 @@ export function nativeFolderFind(
   permissions: () => readonly DaemonPermission[],
 ): FindInFolder {
   return async ({ directory, query, type, limit }) => {
-    const search: Record<string, string> = {
-      "location[directory]": directory,
-      query,
-      limit: String(limit),
-    };
-    if (type) search.type = type;
-    const { payload } = await bridge.call(permissions(), {
-      type: "opencode.call.request",
-      requestId: crypto.randomUUID(),
-      method: "GET",
-      path: "/api/fs/find",
-      query: search,
-    });
-    // Annotated, so ArkType's precompiler can tell no Type is read.
-    const failure: { message: string } | null = payload.error;
-    if (failure) throw new Error(failure.message);
-    if (payload.status !== 200 || payload.body.encoding !== "json")
-      throw new Error(`OpenCode search failed (HTTP ${payload.status})`);
-    return NativeListSchema.assert(payload.body.data).data;
+    try {
+      const client = bridgeClient(bridge, permissions());
+      return (await client.file.find({ location: { directory }, query, type, limit })).data;
+    } catch (error) {
+      const refusal = bridgeRefusal(error);
+      if (refusal) throw new Error(refusal.reason, { cause: error });
+      throw error;
+    }
   };
 }
