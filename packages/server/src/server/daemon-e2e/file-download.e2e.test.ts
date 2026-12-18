@@ -284,7 +284,7 @@ describe("daemon E2E", () => {
       expect(tokenResponse.error).toBeNull();
       expect(tokenResponse.token).toBeTruthy();
       // The token store compares expiry when the token is used, so a late wake only adds margin.
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await Bun.sleep(150);
       const response = await fetch(
         `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${tokenResponse.token}`,
       );
