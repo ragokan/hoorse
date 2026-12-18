@@ -1,8 +1,8 @@
-// The Project view as a Table (PLAN-v2 §1.7): one virtualized list of Status groups and rows over the same
-// `board.project` answer, under a pinned column header. An issue's pull requests are indented rows under it. A group folds (Done and all-closed groups start folded); Show N
-// more asks for the rest of a group through `expand`, as a column does. Columns drop with the measured width.
-import { computed, List, signal, View, type JSX } from "nsh";
-import { AvatarGroup } from "nsh/base";
+// The Project view as a Table (PLAN-v2 §1.7): NSH's DataTable over one flat list of Status groups and rows made from the same
+// `board.project` answer. An issue's pull requests are indented rows under it. A group folds (Done and all-closed groups start folded); Show N
+// more asks for the rest of a group through `expand`, as a column does. The columns keep their widths and the table scrolls sideways.
+import { computed, signal, View, type JSX } from "nsh";
+import { AvatarGroup, DataTable, type DataTableColumn } from "nsh/base";
 import type { BoardItem, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
 import { checksLabel } from "@hoorse/protocol/work";
 import { describeCompactTimeAgo, folderName, nowMinute, projectIdentityKey, useCore } from "../../../core";
@@ -11,18 +11,15 @@ import {
   cx,
   Icon,
   lineHeightOf,
-  Pressable,
   ProjectIcon,
   StatusBadge,
   StatusDot,
   StatusRing,
   UiText,
-  verticalHitSlop,
   workFontSizes,
 } from "../../../ui";
 import { refNumber } from "../../work/link-row";
 import { TABULAR, workLineSize, WorkText } from "../../work/text";
-import { ItemActionsMenu } from "../actions/menu";
 import { BoardAvatar, isBot, isViewer } from "../avatar";
 import { kindGlyph } from "../figures";
 import { sessionsByRef, type BoardSession } from "../sessions";
@@ -34,21 +31,17 @@ import {
   reviewCell,
   rowPeople,
   rowPull,
-  tableColumns,
   tableRowHeight,
+  tableRowClass,
   tableRows,
+  TABLE_COLUMN_IDS,
   TABLE_COLUMN_TITLES,
   TABLE_COLUMN_WIDTH,
-  TABLE_ROW_PAD,
-  type TableColumnId,
   type TablePull,
   type TableRow,
 } from "./table-model";
 
 type ItemRow = Extract<TableRow, { type: "item" }>;
-type PullRow = Extract<TableRow, { type: "pull" }>;
-type GroupRow = Extract<TableRow, { type: "group" }>;
-type MoreRow = Extract<TableRow, { type: "more" }>;
 
 const AVATAR_SIZE = 18;
 const MAX_PEOPLE = 3;
@@ -66,18 +59,6 @@ function lines() {
     secondary: () => workLineSize("secondary", touch()),
     height: () => tableRowHeight(lineHeightOf(workFontSizes()[workLineSize("primary", touch())], "ui"), touch()),
   };
-}
-
-function Cell(props: { id: TableColumnId; children?: JSX.Element; testID?: string }): JSX.Element {
-  return (
-    <View
-      class={cx("shrink-0 flex-row items-center gap-1.5 overflow-hidden", props.id === "updated" && "justify-end")}
-      style={{ width: TABLE_COLUMN_WIDTH[props.id] }}
-      testID={props.testID}
-    >
-      {props.children}
-    </View>
-  );
 }
 
 function Dash(props: { size: ReturnType<typeof workLineSize> }): JSX.Element {
@@ -205,321 +186,40 @@ function SessionCell(props: { session: BoardSession | undefined; size: ReturnTyp
   );
 }
 
-function RowPress(props: {
-  row: ItemRow;
-  height: number;
-  columns: readonly TableColumnId[];
-  login: string | null;
-  tint: boolean;
-  sessions: () => ReadonlyMap<string, BoardSession[]>;
-  onOpenItem: (ref: string) => void;
-}): JSX.Element {
-  const sizes = lines();
-  const entry = () => props.row.entry;
-  const value = () => boardItem(entry());
-  const pull = () => rowPull(entry());
-  const closed = () => {
-    const item = value();
-    return item !== null && (item.state === "closed" || item.state === "merged");
-  };
-  const glyph = () => {
-    const item = value();
-    return item ? kindGlyph(item) : { name: "circle" as const, color: "foreground-muted" as const };
-  };
-  const has = (id: TableColumnId) => props.columns.includes(id);
-  const review = () => {
-    const current = pull();
-    return current ? reviewCell(current) : null;
-  };
-  const session = () => {
-    const item = value();
-    return item ? props.sessions().get(item.ref.toLowerCase())?.[0] : undefined;
-  };
-  const age = () => describeCompactTimeAgo(entry().item.updated, nowMinute()).label;
-  const number = () => {
-    const item = value();
-    return item ? `#${item.number} ` : "";
-  };
-  return (
-    <Pressable
-      role="button"
-      accessibilityLabel={`${number()}${entry().item.title}`.trim()}
-      testID={value() ? `table-row-${value()!.ref}` : `table-row-draft-${entry().id}`}
-      disabled={!value()}
-      focusRing="inside"
-      class={cx(
-        "flex-row items-center gap-3 rounded-(--radius-container) px-3",
-        props.row.mine && props.tint
-          ? "bg-interaction-highlight hover:bg-surface2 active:bg-surface2"
-          : "hover:bg-interaction-highlight active:bg-interaction-highlight",
-      )}
-      style={{ height: props.height }}
-      onPress={() => {
-        const item = value();
-        if (item) props.onOpenItem(item.ref);
-      }}
-    >
-      <View class="min-w-0 flex-1 flex-row items-center gap-2">
-        <Icon name={glyph().name} size={16} color={glyph().color} />
-        <WorkText
-          size={sizes.primary()}
-          color={closed() ? "foreground-secondary" : "foreground"}
-          numberOfLines={1}
-          class="min-w-0 flex-1"
-        >
-          <WorkText size={sizes.primary()} color="foreground-muted" style={TABULAR}>
-            {number()}
-          </WorkText>
-          {entry().item.title}
-        </WorkText>
-      </View>
-      <If when={has("status")}>
-        <Cell id="status">
-          <StatusDot color={statusColor(props.row.color)} size={7} />
-          <WorkText size={sizes.secondary()} color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink">
-            {props.row.status}
-          </WorkText>
-        </Cell>
-      </If>
-      <If when={has("assignee")}>
-        <Cell id="assignee">
-          <PeopleCell entry={entry()} login={props.login} size={sizes.secondary()} />
-        </Cell>
-      </If>
-      <If when={has("pull")}>
-        <Cell id="pull">
-          <PullCell pull={pull()} dash={props.row.pulls === 0} size={sizes.secondary()} />
-        </Cell>
-      </If>
-      <If when={has("checks")}>
-        <Cell id="checks">
-          <ChecksCell pull={pull()} size={sizes.secondary()} />
-        </Cell>
-      </If>
-      <If when={has("review")}>
-        <Cell id="review">
-          <If when={review()}>{(pill) => <StatusBadge variant={pill().variant} label={pill().label} />}</If>
-        </Cell>
-      </If>
-      <If when={has("session")}>
-        <Cell id="session">
-          <SessionCell session={session()} size={sizes.secondary()} />
-        </Cell>
-      </If>
-      <If when={has("updated")}>
-        <Cell id="updated">
-          <WorkText size={sizes.secondary()} color="foreground-muted" style={TABULAR} numberOfLines={1}>
-            {age()}
-          </WorkText>
-        </Cell>
-      </If>
-    </Pressable>
-  );
+/** The title column grows with the table; the others keep their widths (a cell's own width and the 12 pt before it, which its padding takes; the last has 12 at its end too), and the table scrolls sideways when they do not fit. */
+const COLUMNS: DataTableColumn[] = [
+  { key: "title", title: "Title", width: 360, minWidth: 200, grow: 1, selectable: false },
+  ...TABLE_COLUMN_IDS.map(
+    (id): DataTableColumn => ({ key: id, title: TABLE_COLUMN_TITLES[id], width: TABLE_COLUMN_WIDTH[id] + (id === "updated" ? 24 : 12), align: id === "updated" ? "end" : "start", selectable: false }),
+  ),
+];
+
+/** What a row says in each column, as text: the table's own copy. */
+function rowText(row: TableRow): Record<string, string> {
+  if (row.type === "group") return { title: `${row.name} ${row.count}` };
+  if (row.type === "more") return { title: `Show ${row.hidden} more` };
+  if (row.type === "pull") return { title: `${refNumber(row.pull.ref)} ${row.pull.title ?? ""}` };
+  return { title: row.entry.item.title, status: row.status };
 }
 
-function ItemRowView(props: {
-  row: ItemRow;
-  height: number;
-  columns: readonly TableColumnId[];
-  login: string | null;
-  tint: boolean;
-  sessions: () => ReadonlyMap<string, BoardSession[]>;
-  onOpenItem: (ref: string) => void;
-  hostId: string;
-}): JSX.Element {
-  const value = () => boardItem(props.row.entry);
-  return (
-    <View class="px-5">
-      <If
-        when={value()}
-        else={
-          <RowPress
-            row={props.row}
-            height={props.height}
-            columns={props.columns}
-            login={props.login}
-            tint={props.tint}
-            sessions={props.sessions}
-            onOpenItem={props.onOpenItem}
-          />
-        }
-      >
-        {(item) => (
-          <ItemActionsMenu hostId={props.hostId} item={item()} mode="context">
-            <RowPress
-              row={props.row}
-              height={props.height}
-              columns={props.columns}
-              login={props.login}
-              tint={props.tint}
-              sessions={props.sessions}
-              onOpenItem={props.onOpenItem}
-            />
-          </ItemActionsMenu>
-        )}
-      </If>
-    </View>
-  );
-}
-
-/** One of an issue's pull requests, indented under its row: its own cells, the author for Assignee, no Status of its own. */
-function PullRowView(props: {
-  row: PullRow;
-  height: number;
-  columns: readonly TableColumnId[];
-  login: string | null;
-  tint: boolean;
-  sessions: () => ReadonlyMap<string, BoardSession[]>;
-  onOpenItem: (ref: string) => void;
-}): JSX.Element {
-  const sizes = lines();
-  const ref = () => props.row.pull.ref;
-  const pull = () => childPull(props.row.pull);
-  const glyph = () => kindGlyph({ kind: "pr", state: props.row.pull.state });
-  const open = () => props.row.pull.state === "open" || props.row.pull.state === "draft";
-  const has = (id: TableColumnId) => props.columns.includes(id);
-  const review = () => reviewCell(pull());
-  const author = () => {
-    const login = props.row.pull.author;
-    return login && !isViewer(login, props.login) ? login : null;
-  };
-  const session = () => props.sessions().get(ref().toLowerCase())?.[0];
-  const title = () => props.row.pull.title ?? "";
-  return (
-    <View class="px-5">
-      <Pressable
-        role="button"
-        accessibilityLabel={`${refNumber(ref())} ${title()}`.trim()}
-        testID={`table-pull-${ref()}`}
-        focusRing="inside"
-        class={cx(
-          "flex-row items-center gap-3 rounded-(--radius-container) px-3",
-          props.row.mine && props.tint
-            ? "bg-interaction-highlight hover:bg-surface2 active:bg-surface2"
-            : "hover:bg-interaction-highlight active:bg-interaction-highlight",
-        )}
-        style={{ height: props.height }}
-        onPress={() => props.onOpenItem(ref())}
-      >
-        <View class="min-w-0 flex-1 flex-row items-center gap-2" style={{ paddingLeft: PULL_INDENT }}>
-          <Icon name={glyph().name} size={14} color={glyph().color} />
-          <WorkText size={sizes.secondary()} color={open() ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 flex-1">
-            <WorkText size={sizes.secondary()} color="foreground-muted" style={TABULAR}>
-              {title() ? `${refNumber(ref())} ` : refNumber(ref())}
-            </WorkText>
-            {title()}
-          </WorkText>
-        </View>
-        <If when={has("status")}>
-          <Cell id="status" />
-        </If>
-        <If when={has("assignee")}>
-          <Cell id="assignee">
-            <If when={author()}>{(login) => <BoardAvatar login={login()} size={AVATAR_SIZE} bot={isBot(login())} small testID={`table-avatar-${login()}`} />}</If>
-          </Cell>
-        </If>
-        <If when={has("pull")}>
-          <Cell id="pull">
-            <PullCell pull={pull()} dash size={sizes.secondary()} />
-          </Cell>
-        </If>
-        <If when={has("checks")}>
-          <Cell id="checks">
-            <ChecksCell pull={pull()} size={sizes.secondary()} />
-          </Cell>
-        </If>
-        <If when={has("review")}>
-          <Cell id="review">
-            <If when={review()}>{(pill) => <StatusBadge variant={pill().variant} label={pill().label} />}</If>
-          </Cell>
-        </If>
-        <If when={has("session")}>
-          <Cell id="session">
-            <SessionCell session={session()} size={sizes.secondary()} />
-          </Cell>
-        </If>
-        <If when={has("updated")}>
-          <Cell id="updated" />
-        </If>
-      </Pressable>
-    </View>
-  );
-}
-function GroupRowView(props: { row: GroupRow; onToggle: (row: GroupRow) => void }): JSX.Element {
-  const slug = () => columnSlug(props.row.name);
-  const touch = () => controlSizing() === "touch";
-  return (
-    <View class="px-5">
-      <Pressable
-        role="button"
-        expanded={!props.row.folded}
-        accessibilityLabel={`${props.row.name}, ${props.row.count}`}
-        testID={`table-group-${slug()}`}
-        focusRing="inside"
-        highlight="interaction"
-        class="mt-2 flex-row items-center gap-2 rounded-(--radius-container) px-3"
-        style={{ minHeight: touch() ? 44 : 36 }}
-        onPress={() => props.onToggle(props.row)}
-      >
-        <Icon name={props.row.folded ? "chevron-right" : "chevron-down"} size={14} color="foreground-muted" />
-        <StatusDot color={statusColor(props.row.color)} size={8} />
-        <UiText size="sm" weight="medium" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink">
-          {props.row.name}
-        </UiText>
-        <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1} testID={`table-count-${slug()}`}>
-          {String(props.row.count)}
-        </UiText>
-      </Pressable>
-    </View>
-  );
-}
-
-function MoreRowView(props: { row: MoreRow; onExpand: (expand: readonly string[]) => void }): JSX.Element {
-  const slug = () => columnSlug(props.row.name);
-  const touch = () => controlSizing() === "touch";
-  return (
-    <View class="px-5">
-      <Pressable
-        role="button"
-        accessibilityLabel={`Show ${props.row.hidden} more in ${props.row.name}`}
-        testID={`table-more-${slug()}`}
-        focusRing="inside"
-        highlight="interaction"
-        hitSlop={touch() ? undefined : verticalHitSlop(32, "pointer")}
-        class="flex-row items-center rounded-(--radius-container)"
-        style={{ minHeight: touch() ? 44 : 32, paddingLeft: TABLE_ROW_PAD + 16 + 8 }}
-        onPress={() => props.onExpand(props.row.expand)}
-      >
-        <UiText control size="xs" color="foreground-muted" numberOfLines={1}>
-          {`Show ${props.row.hidden} more`}
-        </UiText>
-      </Pressable>
-    </View>
-  );
-}
-
-function HeaderRow(props: { columns: readonly TableColumnId[] }): JSX.Element {
-  return (
-    <View
-      class="mx-5 h-8 shrink-0 flex-row items-center gap-3 border-b border-border-over-page px-3"
-      testID="project-table-header"
-    >
-      <View class="min-w-0 flex-1">
-        <UiText size="xs" weight="medium" color="foreground-muted" numberOfLines={1}>
-          Title
-        </UiText>
-      </View>
-      <Each of={props.columns} key={(id) => id}>
-        {(id) => (
-          <Cell id={id()} testID={`project-table-head-${id()}`}>
-            <UiText size="xs" weight="medium" color="foreground-muted" numberOfLines={1}>
-              {TABLE_COLUMN_TITLES[id()]}
-            </UiText>
-          </Cell>
-        )}
-      </Each>
-    </View>
-  );
+/** The row's own test id and accessible name, on its Title cell: the rows themselves are the table's. */
+function titleIdentity(row: TableRow): { testID: string; label: string } {
+  switch (row.type) {
+    case "group": {
+      const slug = columnSlug(row.name);
+      return { testID: `table-group-${slug}`, label: `${row.name}, ${row.count}` };
+    }
+    case "more":
+      return { testID: `table-more-${columnSlug(row.name)}`, label: `Show ${row.hidden} more in ${row.name}` };
+    case "pull":
+      return { testID: `table-pull-${row.pull.ref}`, label: `${refNumber(row.pull.ref)} ${row.pull.title ?? ""}`.trim() };
+    case "item": {
+      const item = boardItem(row.entry);
+      return item
+        ? { testID: `table-row-${item.ref}`, label: `#${item.number} ${row.entry.item.title}` }
+        : { testID: `table-row-draft-${row.entry.id}`, label: row.entry.item.title };
+    }
+  }
 }
 
 export function ProjectTable(props: {
@@ -532,74 +232,185 @@ export function ProjectTable(props: {
   const core = useCore();
   const sessions = computed(() => sessionsByRef(core));
   const sizes = lines();
-  // The table's own measured width: the columns that fit are its decision, not the window's.
-  const width = signal(0);
   // Folding the user chose, by group; kept in memory only.
   const folds = signal<ReadonlyMap<string, boolean>>(new Map());
   const rows = computed(() => tableRows(props.response, props.who, folds()));
-  const columns = computed(() => tableColumns(width()));
-  const toggle = (row: GroupRow) => folds.set(new Map(folds()).set(foldKey(row.option), !row.folded));
+  const data = computed(() => rows().map(rowText));
+  const rowClasses = computed(() => rows().map((row) => tableRowClass(row, props.who)));
+  const press = (index: number) => {
+    const row = rows()[index];
+    if (!row) return;
+    if (row.type === "group") folds.set(new Map(folds()).set(foldKey(row.option), !row.folded));
+    else if (row.type === "more") props.onExpand(row.expand);
+    else if (row.type === "pull") props.onOpenItem(row.pull.ref);
+    else {
+      const item = boardItem(row.entry);
+      if (item) props.onOpenItem(item.ref);
+    }
+  };
+  const cell = (index: number, id: string): JSX.Element => {
+    const row = () => rows()[index];
+    const identity = () => {
+      const current = row();
+      return id === "title" && current ? titleIdentity(current) : undefined;
+    };
+    return (
+      <View
+        class={cx("h-full min-w-0 flex-row items-center gap-1.5 overflow-hidden pl-3", id === "updated" && "justify-end pr-3")}
+        testID={identity()?.testID}
+        accessibilityLabel={identity()?.label}
+      >
+        <CellContent row={row()} id={id} login={props.response.login} sessions={sessions} size={sizes} />
+      </View>
+    );
+  };
   return (
-    <View
-      class="min-h-0 flex-1 flex-col"
-      onLayout={(event) => width.set(Math.round(event.bounds.size.width))}
-      testID="project-table"
-    >
-      <If when={width() > 0}>
-        <HeaderRow columns={columns()} />
-        <List
-          each={rows()}
-          keyExtractor={(row) => row.key}
-          estimatedItemSize={sizes.height()}
-          class="min-h-0 flex-1"
-          contentClass="pb-6"
-          testID="project-table-list"
-        >
-          {(row) => (
-            <If
-              when={row().type === "item" ? (row() as ItemRow) : undefined}
-              else={
-                <If
-                  when={row().type === "pull" ? (row() as PullRow) : undefined}
-                  else={
-                    <If
-                      when={row().type === "group" ? (row() as GroupRow) : undefined}
-                      else={<MoreRowView row={row() as MoreRow} onExpand={props.onExpand} />}
-                    >
-                      {(group) => <GroupRowView row={group()} onToggle={toggle} />}
-                    </If>
-                  }
-                >
-                  {(pull) => (
-                    <PullRowView
-                      row={pull()}
-                      height={sizes.height()}
-                      columns={columns()}
-                      login={props.response.login}
-                      tint={props.who !== "mine"}
-                      sessions={sessions}
-                      onOpenItem={props.onOpenItem}
-                    />
-                  )}
-                </If>
-              }
-            >
-              {(item) => (
-                <ItemRowView
-                  row={item()}
-                  height={sizes.height()}
-                  columns={columns()}
-                  login={props.response.login}
-                  tint={props.who !== "mine"}
-                  sessions={sessions}
-                  onOpenItem={props.onOpenItem}
-                  hostId={props.hostId}
-                />
-              )}
-            </If>
-          )}
-        </List>
-      </If>
+    <View class="min-h-0 flex-1" testID="project-table">
+      <DataTable
+        columns={COLUMNS}
+        data={data()}
+        rowClasses={rowClasses()}
+        rowHeight={sizes.height()}
+        rowSelectable
+        cellSelectable={false}
+        columnSelectable={false}
+        renderCell={(value) => cell(value.row, value.key)}
+        onRowPress={({ row }) => press(row)}
+        onRowActivate={({ row }) => press(row)}
+        accessibilityLabel="Project table"
+        classes={{ headerCell: "px-3" }}
+        class="min-h-0 flex-1"
+        testID="project-data-table"
+      />
     </View>
+  );
+}
+
+function CellContent(props: {
+  row: TableRow | undefined;
+  id: string;
+  login: string | null;
+  sessions: () => ReadonlyMap<string, BoardSession[]>;
+  size: ReturnType<typeof lines>;
+}): JSX.Element {
+  const s = props.size;
+  const group = () => (props.row?.type === "group" ? props.row : undefined);
+  const more = () => (props.row?.type === "more" ? props.row : undefined);
+  const item = () => (props.row?.type === "item" ? props.row : undefined);
+  const pull = () => (props.row?.type === "pull" ? props.row : undefined);
+  const tablePull = () => {
+    const i = item();
+    if (i) return rowPull(i.entry);
+    const p = pull();
+    return p ? childPull(p.pull) : null;
+  };
+  const session = () => {
+    const i = item();
+    const ref = i ? boardItem(i.entry)?.ref : pull()?.pull.ref;
+    return ref ? props.sessions().get(ref.toLowerCase())?.[0] : undefined;
+  };
+  const closed = (row: ItemRow) => {
+    const value = boardItem(row.entry);
+    return value !== null && (value.state === "closed" || value.state === "merged");
+  };
+  return (
+    <>
+      <If when={props.id === "title"}>
+        <If when={group()}>
+          {(g) => (
+            <>
+              <Icon name={g().folded ? "chevron-right" : "chevron-down"} size={14} color="foreground-muted" />
+              <StatusDot color={statusColor(g().color)} size={8} />
+              <UiText size="sm" weight="medium" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink">
+                {g().name}
+              </UiText>
+              <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1} testID={`table-count-${columnSlug(g().name)}`}>
+                {String(g().count)}
+              </UiText>
+            </>
+          )}
+        </If>
+        <If when={more()}>
+          {(m) => (
+            <View style={{ paddingLeft: PULL_INDENT }}>
+              <UiText control size="xs" color="foreground-muted" numberOfLines={1}>
+                {`Show ${m().hidden} more`}
+              </UiText>
+            </View>
+          )}
+        </If>
+        <If when={item()}>
+          {(i) => {
+            const glyph = () => {
+              const value = boardItem(i().entry);
+              return value ? kindGlyph(value) : { name: "circle" as const, color: "foreground-muted" as const };
+            };
+            return (
+              <>
+                <Icon name={glyph().name} size={16} color={glyph().color} />
+                <WorkText size={s.primary()} color={closed(i()) ? "foreground-secondary" : "foreground"} numberOfLines={1} class="min-w-0 flex-1">
+                  <WorkText size={s.primary()} color="foreground-muted" style={TABULAR}>
+                    {boardItem(i().entry) ? `#${boardItem(i().entry)!.number} ` : ""}
+                  </WorkText>
+                  {i().entry.item.title}
+                </WorkText>
+              </>
+            );
+          }}
+        </If>
+        <If when={pull()}>
+          {(p) => {
+            const glyph = () => kindGlyph({ kind: "pr", state: p().pull.state });
+            const open = () => p().pull.state === "open" || p().pull.state === "draft";
+            return (
+              <View class="min-w-0 flex-1 flex-row items-center gap-2" style={{ paddingLeft: PULL_INDENT }}>
+                <Icon name={glyph().name} size={14} color={glyph().color} />
+                <WorkText size={s.secondary()} color={open() ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 flex-1">
+                  <WorkText size={s.secondary()} color="foreground-muted" style={TABULAR}>
+                    {p().pull.title ? `${refNumber(p().pull.ref)} ` : refNumber(p().pull.ref)}
+                  </WorkText>
+                  {p().pull.title ?? ""}
+                </WorkText>
+              </View>
+            );
+          }}
+        </If>
+      </If>
+      <If when={props.id === "status" ? item() : undefined}>
+        {(i) => (
+          <>
+            <StatusDot color={statusColor(i().color)} size={7} />
+            <WorkText size={s.secondary()} color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink">
+              {i().status}
+            </WorkText>
+          </>
+        )}
+      </If>
+      <If when={props.id === "assignee"}>
+        <If when={item()}>{(i) => <PeopleCell entry={i().entry} login={props.login} size={s.secondary()} />}</If>
+        <If when={pull()?.pull.author}>
+          {(login) => (isViewer(login(), props.login) ? null : <BoardAvatar login={login()} size={AVATAR_SIZE} bot={isBot(login())} small testID={`table-avatar-${login()}`} />)}
+        </If>
+      </If>
+      <If when={props.id === "pull" && (item() || pull())}>
+        <PullCell pull={tablePull()} dash={item() ? item()!.pulls === 0 : true} size={s.secondary()} />
+      </If>
+      <If when={props.id === "checks" && (item() || pull())}>
+        <ChecksCell pull={tablePull()} size={s.secondary()} />
+      </If>
+      <If when={props.id === "review" ? tablePull() : undefined}>
+        {(p) => <If when={reviewCell(p())}>{(pill) => <StatusBadge variant={pill().variant} label={pill().label} class="self-center" />}</If>}
+      </If>
+      <If when={props.id === "session" && (item() || pull())}>
+        <SessionCell session={session()} size={s.secondary()} />
+      </If>
+      <If when={props.id === "updated" ? item() : undefined}>
+        {(i) => (
+          <WorkText size={s.secondary()} color="foreground-muted" style={TABULAR} numberOfLines={1}>
+            {describeCompactTimeAgo(i().entry.item.updated, nowMinute()).label}
+          </WorkText>
+        )}
+      </If>
+    </>
   );
 }

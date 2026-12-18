@@ -1,5 +1,5 @@
 // Dev entry for the Project view over the Board fixture (northwind/projects/1, Aurora v2). Storage
-// "@hoorse:dev/board-project" holds JSON { variant }: "team" (default) | "mine" | "scope" | "gh" | "two-folders" | "long-todo".
+// "@hoorse:dev/board-project" holds JSON { variant }: "team" (default) | "mine" | "scope" | "gh" | "two-folders" | "long-todo" | "crowd".
 // A card press writes the ref to a probe. The Board header is the screen's (dev/Entry.tsx at view=project).
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
@@ -30,6 +30,7 @@ async function start() {
     ...(variant === "gh" ? { gh: "signed-out" as const } : {}),
     ...(variant === "two-folders" ? { secondFolder: true } : {}),
     ...(variant === "long-todo" ? { longTodo: true } : {}),
+    ...(variant === "crowd" ? { crowd: true } : {}),
   });
   await host.sync();
   ready.set(true);
