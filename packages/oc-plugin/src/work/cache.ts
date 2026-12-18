@@ -1,4 +1,4 @@
-import { LINK_CACHE_MS } from "./shared";
+import { LINK_CACHE_MS } from "./shared.js";
 
 /** A cached value and whether the last refresh failed (the value is then the previous good one). */
 export interface Cached<T> {
