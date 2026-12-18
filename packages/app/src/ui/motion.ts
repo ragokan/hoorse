@@ -34,34 +34,13 @@ export const MOTION = {
   hoverCardCloseGrace: 100,
   /** Hover card fade in/out (`FadeIn.duration(80)`, `FadeOut.duration(80)`). */
   hoverCardFade: 80,
-  /** Command Center: opacity 0 → 1 with `EASE_OUT_CUBIC`. */
-  commandCenterOpen: 250,
   /** Dialog card: translateY -4 → 0, ease-out; overlay opacity on close, `ease`. */
   dialogOpen: 160,
   dialogOffsetY: -4,
   /** Switch thumb and track, ease-in-out. */
   switchToggle: 180,
-  /** Composer border color, ease-in-out. */
-  composerBorder: 200,
-  /** Review comment surface background, ease-in-out. */
-  reviewSurface: 120,
-  /** Chat outline rail: width, height, background, ease-out. */
-  chatOutlineRail: 140,
-  /** File drop backdrop opacity. */
-  fileDropBackdrop: 150,
   /** Sidebar skeleton pulse: up, then down, looping. */
   skeletonPulseHalf: 1000,
-  /** Startup splash shimmer, linear. */
-  splashShimmer: 1800,
-  /** Streaming text reveal horizon / max step. */
-  textRevealHorizon: 150,
-  textRevealMaxStep: 250,
-  /** Delays. */
-  shortcutBadgeDelay: 150,
-  chatOutlineHoverIntent: 150,
-  sidebarResizeHighlightDelay: 100,
-  rowDragArm: 180,
-  longPressMenu: 450,
   /** Timeouts. */
   toast: 2200,
   codeCopied: 1500,
@@ -69,14 +48,8 @@ export const MOTION = {
 
 /** Curves (CSS timing functions NSH accepts in `transitionTimingFunction`). */
 export const EASING = {
-  linear: "linear",
-  ease: "ease",
-  easeOut: "ease-out",
-  easeInOut: "ease-in-out",
   /** `Easing.inOut(Easing.ease)` (Reanimated): the switch. */
   switch: "cubic-bezier(0.42, 0, 0.58, 1)",
-  /** Command Center (`cubic-bezier(0.215, 0.61, 0.355, 1)`). */
-  easeOutCubic: "cubic-bezier(0.215, 0.61, 0.355, 1)",
 } as const;
 
 /** `max(1, min(2.3, 1.25 + chars × 0.008 − (chars ≤ 12 ? 0.25 : 0)))` s: the tool-call shimmer duration. */

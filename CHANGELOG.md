@@ -2,8 +2,18 @@
 
 What each version changed, newest first.
 
+## 0.1.2 (unreleased)
+
+- **The daemon no longer reads four log environment variables:** `HOORSE_LOG`, `HOORSE_LOG_CONSOLE_LEVEL`, `HOORSE_LOG_ROTATE_SIZE` and `HOORSE_LOG_ROTATE_COUNT` are gone; none was documented. `HOORSE_LOG_LEVEL` still sets the log level, and `log.console.level` and `log.file.rotate` in `config.json` set the console level and the log file's rotation size and count (defaults 10m and 3 files). A daemon started with one of the four set now uses its `config.json` value or the default.
+- **A pull that cannot fast-forward says so:** a failed Pull in a diverged branch showed git's first line of output, the fetch's "From /path/to/remote", instead of the refusal. It now shows "Not possible to fast-forward, aborting." Every Git action that fails (stage, commit, switch, stash, fetch, pull, push) shows git's `fatal:` or `error:` line the same way, skipping what git prints before it; a failure with neither reads as its first line that is not a hint, as before.
+- **OpenCode no longer leaves a temporary folder behind at every start:** each OpenCode process made a `oc-cc-proxy-…` folder in the temporary directory for its Claude launch script and nothing removed it (187 piled up on one Mac). The plugin now removes the folder when the process exits, and a start removes the ones left by processes that were killed. Folders from earlier versions stay until the system clears the temporary directory. The plugin carries it; the app and the daemon are unchanged.
+- **A local MCP server that exits is back on the next call, without mcp-supervise:** Hoorse no longer ships `mcp-supervise`, the helper that sat in front of a local MCP server such as `cua-driver mcp`. OpenCode 2.6 reconnects such a server by itself and the next call reaches the new process, which was the helper's job. The one call a server's exit interrupts now fails with OpenCode's "Connection closed: MCP server process exited…" and the server's own error, where it used to say "mcp-supervise is restarting it, retry the request". A config that still starts the server through `mcp-supervise` keeps working with no edit: the plugin starts the server directly. The plugin carries it; the app and the daemon are unchanged, and the app bundle has one less program.
+- **The Board opens with data after a restart:** the host keeps the last reading of the Project view and of My work, and answers with it until a fresh read lands, which the app fetches within seconds. Reading My work also reads the saved project, so switching to the Project view no longer waits on GitHub.
+
 ## 0.1.1 (2026-12-18)
 
+- **A turn starts smoother:** the thinking row, its icons and its shimmer were built again by every frame of the reasoning text and by every reply delta below it, so the first second of each turn did about ten times the work it needed. They stay in place now (on the 200-message test chat, a word of reasoning costs 6 mount items instead of 400).
+- **A chat stops working when its turn is cut short:** when OpenCode ended a turn with a shutdown (it also does after a denied permission or a dismissed question), the chat kept its "working" indicator and showed no footer under the turn until the next turn ended. The indicator goes now and the footer shows; a run that starts again brings the indicator back.
 - **Unchanged lists are not sent again:** when the app reconnects or opens again, it asks for the folder list (and in
   Trustme the agents, people and cards) with a tag of the copy it kept, and a host on this version answers "unchanged"
   instead of sending the list again. An older host answers as before.

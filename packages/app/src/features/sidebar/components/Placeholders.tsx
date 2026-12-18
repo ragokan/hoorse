@@ -65,41 +65,21 @@ export function SidebarListSkeleton() {
 
 // ---- empty states ----------------------------------------------------------------------------
 
-function EmptyStateCard(props: {
-  title: string;
-  description: string;
-  action: string;
-  icon?: "plus";
-  testID: string;
-  onAction: () => void;
-}) {
+export function SidebarProjectEmptyState(props: { onAddProject: () => void }) {
   return (
-    <View class="mt-3 p-4 border border-border rounded-(--radius-legacy-8)" testID={props.testID}>
+    <View class="mt-3 p-4 border border-border rounded-(--radius-legacy-8)" testID="sidebar-project-empty-state">
       <View class="gap-1">
-        <UiText size="sm">{props.title}</UiText>
+        <UiText size="sm">No projects yet</UiText>
         <UiText size="sm" color="foreground-muted">
-          {props.description}
+          Add a project to get started
         </UiText>
       </View>
       <View class="flex-row flex-wrap gap-2 mt-4">
-        <Button variant="secondary" size="xs" leftIcon={props.icon} onPress={() => props.onAction()} testID={`${props.testID}-action`}>
-          {props.action}
+        <Button variant="secondary" size="xs" leftIcon="plus" onPress={() => props.onAddProject()} testID="sidebar-project-empty-state-action">
+          Add project
         </Button>
       </View>
     </View>
-  );
-}
-
-export function SidebarProjectEmptyState(props: { onAddProject: () => void }) {
-  return (
-    <EmptyStateCard
-      title="No projects yet"
-      description="Add a project to get started"
-      action="Add project"
-      icon="plus"
-      testID="sidebar-project-empty-state"
-      onAction={props.onAddProject}
-    />
   );
 }
 

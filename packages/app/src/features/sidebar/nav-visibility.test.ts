@@ -3,13 +3,9 @@
 //   nsh test src/features/sidebar/nav-visibility.test.ts
 import { expect, test } from "nsh/test";
 import { DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings, parseSidebarNavItems } from "../../ui/appearance/settings";
-import { resolveVisibleSidebarNavItems, setSidebarNavItemVisible, SIDEBAR_NAV_IDS } from "./nav-visibility";
+import { resolveVisibleSidebarNavItems, setSidebarNavItemVisible } from "./nav-visibility";
 
 const ALL = ["new-workspace", "history", "automations", "machine-snapshot", "board"];
-
-test("the nav ids are the sidebar's fixed order", () => {
-  expect([...SIDEBAR_NAV_IDS]).toEqual(ALL);
-});
 
 test("no saved preference shows every item", () => {
   expect(resolveVisibleSidebarNavItems([])).toEqual(ALL);

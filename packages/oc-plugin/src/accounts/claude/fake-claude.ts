@@ -33,7 +33,7 @@ const picker = (() => {
   const settings = JSON.parse(value) as {
     modelPicker?: {
       replaceBuiltInOptions?: boolean;
-      options?: { model: string; label: string; behavesAs?: string }[];
+      options?: { model: string; label: string; behavesAs?: string; contextWindow?: number }[];
     };
   };
   return settings.modelPicker?.replaceBuiltInOptions ? settings.modelPicker.options : undefined;
@@ -54,9 +54,12 @@ const models = picker
       },
       { value: "haiku", displayName: "Haiku", description: "fake" },
     ];
-// Picker models stand for the 1M models; built-in aliases keep the conservative window.
-const contextWindow = (model: string) =>
-  picker?.some((option) => option.model === model) ? 1_000_000 : 200_000;
+// Picker models stand for the 1M models unless an option names its own window; built-in aliases keep
+// the conservative one.
+const contextWindow = (model: string) => {
+  const option = picker?.find((entry) => entry.model === model);
+  return option ? (option.contextWindow ?? 1_000_000) : 200_000;
+};
 let currentModel = argument("--model") ?? "default";
 function send(value: unknown) {
   process.stdout.write(JSON.stringify(value) + "\n");
@@ -277,11 +280,6 @@ for await (const line of createInterface({ input: process.stdin })) {
       },
     });
   }
-  // What Claude would be offered: the in-process `opencode` MCP server's own tools/list answer.
-  if (message.type === "control_response" && message.response.request_id === "list-tools") {
-    appendFileSync(log + ".mcp-tools", JSON.stringify(message.response) + "\n");
-    answer();
-  }
   if (message.type === "control_response" && message.response.request_id === "read-result") {
     save({
       type: "user",
@@ -473,18 +471,6 @@ for await (const line of createInterface({ input: process.stdin })) {
       send({
         type: "control_request",
         request_id: "search-catalog",
-        request: {
-          subtype: "mcp_message",
-          server_name: "opencode",
-          message: { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
-        },
-      });
-      continue;
-    }
-    if (JSON.stringify(message.message.content).includes("LIST_TOOLS")) {
-      send({
-        type: "control_request",
-        request_id: "list-tools",
         request: {
           subtype: "mcp_message",
           server_name: "opencode",

@@ -2,9 +2,11 @@
 // the session's execution/inbox/archive/delete events, config changes and reconnects; cancel reads,
 // deletes and reads again; Stop cancels then interrupts.
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
-import { expect, test } from "nsh/test";
+import { afterEach, expect, test } from "nsh/test";
 import { POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "@hoorse/protocol/pool-resume";
-import { fixtureIds, fixtureTransport, type FakeTransport } from "../fixtures";
+import { fixtureIds, fixtureTransport, type FakeTransport, disposeFixtureCores } from "../fixtures";
+
+afterEach(disposeFixtureCores);
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -76,7 +78,6 @@ test("a retained read lists the session's resumes and reads again on its events,
   fake.emit("session.execution.succeeded", { sessionID: SES });
   await tick();
   expect(log.reads).toBe(reads + 2);
-  core.dispose();
 });
 
 test("events of separate ticks read once each", async () => {
@@ -95,7 +96,6 @@ test("events of separate ticks read once each", async () => {
   await tick();
   expect(log.reads).toBe(reads + 2);
   release();
-  core.dispose();
 });
 
 test("a transient server failure reads again by itself while retained", async () => {
@@ -115,7 +115,6 @@ test("a transient server failure reads again by itself while retained", async ()
   await until(() => read.state().phase === "ready", "the retried read", 8000);
   expect(read.rows().map((row) => row.id)).toEqual(["aut_1"]);
   release();
-  core.dispose();
 });
 
 test("cancel reads, deletes and reads again; one left over throws; Stop cancels then interrupts", async () => {
@@ -137,7 +136,6 @@ test("cancel reads, deletes and reads again; one left over throws; Stop cancels 
   expect(after.filter((entry) => entry === "GET /api/experimental/automation").length).toBe(3);
   expect(after.indexOf(`POST /api/session/${SES}/interrupt`)).toBeGreaterThan(after.indexOf("GET /api/experimental/automation"));
   release();
-  core.dispose();
 });
 
 test("automations turned off read as none; a disconnect hides the rows until a resume", async () => {

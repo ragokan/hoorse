@@ -40,7 +40,7 @@ async function openLightbox() {
 }
 
 test("android phone: a tap on the dark margin beside the fitted image closes the viewer", async () => {
-  const app = await openLightbox();
+  using app = await openLightbox();
   // At the fit the 352 x 264 image is centred at (192, 430): a press on it keeps the viewer open.
   await app.press(CANVAS, { position: { x: 192, y: 430 } });
   await app.wait(300);
@@ -48,16 +48,14 @@ test("android phone: a tap on the dark margin beside the fitted image closes the
   // The left margin (4, 400) is outside the image; the tap closes the viewer.
   await app.press(CANVAS, { position: { x: 4, y: 400 } });
   await app.waitUntil(() => !app.shows(OVERLAY), { timeout: 5000 });
-  app.dispose();
 }, 120_000);
 
 test("android phone: a tap on the margin of a zoomed image closes the viewer", async () => {
-  const app = await openLightbox();
+  using app = await openLightbox();
   await app.press("label:Zoom in");
   await app.waitUntil(() => app.accessibility("label:Reset view")?.disabled === false);
   await app.wait(500);
   // At 1.25x the image stays centred and 330 dp tall (top about y 265): (4, 120) is clear margin above it.
   await app.press(CANVAS, { position: { x: 4, y: 120 } });
   await app.waitUntil(() => !app.shows(OVERLAY), { timeout: 5000 });
-  app.dispose();
 }, 120_000);

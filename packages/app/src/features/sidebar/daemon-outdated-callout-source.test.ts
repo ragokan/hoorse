@@ -4,7 +4,6 @@
 import { expect, test } from "nsh/test";
 import { HostStore } from "../../core";
 import { createFixtureCore, FakeLink, FakeTransport, buildRemoteFixture } from "../../core/fixtures";
-import type { LastSessionSelection } from "../../app/navigation/last-session-selection";
 import { resolveDaemonOutdatedHost } from "./daemon-outdated-callout-source";
 
 function remoteStore(version: string): HostStore {

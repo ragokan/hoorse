@@ -1,5 +1,5 @@
 import "@hoorse/protocol/arktype.config";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import { describe, expect, it } from "bun:test";
 import { WSOutboundMessageSchema } from "../../src/messages.js";
 import { validateWSOutboundMessage } from "../../src/validation/ws-outbound.js";
 import type { OpenCodeEventMessage, OpenCodeCallResponse } from "../../src/opencode/index.js";
+import { removeAfter } from "../../../../test-utils/remove-after.js";
 
 const protocolRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -144,25 +145,22 @@ describe("WS outbound ArkType validation", () => {
   it("precompiles every validator into small functions", async () => {
     // A single function for the whole protocol made V8's Maglev tier spend ~800 MB and seconds compiling it.
     const outdir = await mkdtemp(join(tmpdir(), "hoorse-ws-outbound-"));
-    try {
-      const build = await Bun.build({
-        entrypoints: [join(protocolRoot, "src/validation/ws-outbound.ts")],
-        outdir,
-        target: "bun",
-        plugins: [precompile.bun()],
-      });
-      expect(build.logs.map(String)).toEqual([]);
-      expect(build.success).toBe(true);
-      const bundle = await readFile(join(outdir, "ws-outbound.js"), "utf8");
-      // The build writes each compiled unit of a validator behind a comment naming it.
-      const units = bundle.split(/^\/\/ arktype:~arktype\//m).slice(1);
-      const sizes = units.map((unit) => unit.length);
+    using _removal = removeAfter(outdir);
+    const build = await Bun.build({
+      entrypoints: [join(protocolRoot, "src/validation/ws-outbound.ts")],
+      outdir,
+      target: "bun",
+      plugins: [precompile.bun()],
+    });
+    expect(build.logs.map(String)).toEqual([]);
+    expect(build.success).toBe(true);
+    const bundle = await readFile(join(outdir, "ws-outbound.js"), "utf8");
+    // The build writes each compiled unit of a validator behind a comment naming it.
+    const units = bundle.split(/^\/\/ arktype:~arktype\//m).slice(1);
+    const sizes = units.map((unit) => unit.length);
 
-      expect(sizes.length).toBeGreaterThan(1);
-      expect(Math.max(...sizes)).toBeLessThan(1_000_000);
-    } finally {
-      await rm(outdir, { recursive: true, force: true });
-    }
+    expect(sizes.length).toBeGreaterThan(1);
+    expect(Math.max(...sizes)).toBeLessThan(1_000_000);
   }, 60_000);
 
   it("fails every session message type as arktype does", async () => {

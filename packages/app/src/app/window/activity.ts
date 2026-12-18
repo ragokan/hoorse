@@ -2,7 +2,7 @@
 // state. Read them in renders, computeds or effects freely: every read follows the
 // signals it touches. On iOS and Android there are no windows to ask (`windowState()` and
 // `focusedWindow()` are null): the app state alone decides.
-import { computed, effect, lifecycle, untracked } from "nsh";
+import { computed, lifecycle } from "nsh";
 import { focusedWindow, windows, type WindowRef } from "nsh/desktop";
 import { MAIN_WINDOW_ID, mainWindowOpen } from "./AppWindow";
 import { windowless } from "./windowless";

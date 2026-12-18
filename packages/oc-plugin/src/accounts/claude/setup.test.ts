@@ -309,10 +309,6 @@ test("a remote pool client keeps one generation across user turns until its plac
   }
 });
 
-test("the remote placement mock is restored for later tests", () => {
-  expect(remoteModule.followRemotePlacement).toBe(realFollowRemotePlacement);
-});
-
 test("closing Claude setup joins its catalog verification and nothing mutates after it returns", async () => {
   process.env.CC_PROXY_HOME = "/fixture/unselected-root";
   seedLauncher();

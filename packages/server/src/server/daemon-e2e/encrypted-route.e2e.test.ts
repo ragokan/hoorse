@@ -20,6 +20,8 @@ import { hashDaemonPassword } from "../auth.js";
 import { E2EE_KEY_FILENAME } from "../e2ee-key.js";
 import { createTestHoorseDaemon, type TestHoorseDaemon } from "../test-utils/hoorse-daemon.js";
 import { BunWebSocket } from "../test-utils/bun-websocket.js";
+import { removeAfter } from "../../../../../test-utils/remove-after.js";
+import { closing } from "../../../../../test-utils/closing.js";
 
 const PASSWORD = "encrypted-route-test";
 const BACKUP_HOST = "backup.example.test";
@@ -193,16 +195,17 @@ describe("encrypted route on a real daemon", () => {
   });
 
   test("the password is still checked inside the channel", async () => {
-    const client = encryptedClient(daemon, { key, password: "wrong" });
-    try {
-      await expect(client.connect()).rejects.toThrow("Incorrect password");
-    } finally {
-      await client.close();
-    }
+    await using client = closing(encryptedClient(daemon, { key, password: "wrong" }));
+    await expect(client.connect()).rejects.toThrow("Incorrect password");
   });
 
-  test("a client pinned to another key fails the handshake before any frame or hello", async () => {
+  test("a client pinned to another key fails the handshake before any frame or hello, and the daemon logs one line", async () => {
     const events: string[] = [];
+    const rejections = () =>
+      records.filter((record) =>
+        String(record.msg).startsWith("Rejected an encrypted connection whose handshake"),
+      ).length;
+    const before = rejections();
     const transport = createEncryptedTransportFactory(
       bunSocketFactory(),
       generateE2eeKeyPair(nobleE2eePrimitives).publicKey,
@@ -215,11 +218,7 @@ describe("encrypted route on a real daemon", () => {
     });
     expect(await closed).toEqual({ code: E2EE_CLOSE_CODE, reason: E2EE_HANDSHAKE_FAILED });
     expect(events).toEqual([]);
-    expect(
-      records.some((record) =>
-        String(record.msg).startsWith("Rejected an encrypted connection whose handshake"),
-      ),
-    ).toBe(true);
+    expect(rejections() - before).toBe(1);
   });
 
   test("a plaintext hello on /ws/e2ee never reaches admission", async () => {
@@ -298,12 +297,9 @@ describe("encryptedHostnames", () => {
 
   test("a daemon with encrypted hostnames and no password refuses to start", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "hoorse-e2ee-unprotected-"));
-    try {
-      await expect(
-        createTestHoorseDaemon({ encryptedHostnames: [BACKUP_HOST], hoorseHomeRoot: root }),
-      ).rejects.toThrow("Refusing daemon.encryptedHostnames with no daemon password");
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    using _removal = removeAfter(root);
+    await expect(
+      createTestHoorseDaemon({ encryptedHostnames: [BACKUP_HOST], hoorseHomeRoot: root }),
+    ).rejects.toThrow("Refusing daemon.encryptedHostnames with no daemon password");
   });
 });

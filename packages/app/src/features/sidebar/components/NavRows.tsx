@@ -30,29 +30,13 @@ import { keysOf } from "./SessionRow";
 /** The rows in their fixed order and their labels (nav-visibility.ts, shared with Settings > Appearance > Sidebar). */
 const NAV_LABELS = SIDEBAR_NAV_LABELS;
 
-/** The shortcut each row shows (`useShortcutKeys`): New session's. */
-const NAV_SHORTCUT_ACTIONS: Record<SidebarNavId, string | null> = {
-  "new-workspace": "session.new",
-  history: null,
-  automations: null,
-  "machine-snapshot": null,
-  board: null,
-};
-
-const NAV_ICONS: Record<SidebarNavId, IconName> = {
-  "new-workspace": "plus",
-  history: "rotate-ccw-clock",
-  automations: "calendar-clock",
-  "machine-snapshot": "monitor",
-  board: "square-kanban",
-};
-
-const NAV_TEST_IDS: Record<SidebarNavId, string> = {
-  "new-workspace": "sidebar-new-agent",
-  history: "sidebar-history",
-  automations: "sidebar-automations",
-  "machine-snapshot": "sidebar-machine",
-  board: "sidebar-board",
+/** Each row's icon, test id and shown shortcut (`useShortcutKeys`): only New session has one. */
+const NAV_ROWS: Record<SidebarNavId, { icon: IconName; testID: string; shortcut: string | null }> = {
+  "new-workspace": { icon: "plus", testID: "sidebar-new-agent", shortcut: "session.new" },
+  history: { icon: "rotate-ccw-clock", testID: "sidebar-history", shortcut: null },
+  automations: { icon: "calendar-clock", testID: "sidebar-automations", shortcut: null },
+  "machine-snapshot": { icon: "monitor", testID: "sidebar-machine", shortcut: null },
+  board: { icon: "square-kanban", testID: "sidebar-board", shortcut: null },
 };
 
 function navActive(id: SidebarNavId): boolean {
@@ -141,7 +125,7 @@ export function SidebarNavRows(props: {
 }
 
 function shortcutKeys(id: SidebarNavId): string[] | undefined {
-  const action = NAV_SHORTCUT_ACTIONS[id];
+  const action = NAV_ROWS[id].shortcut;
   return action ? keysOf(action) : undefined;
 }
 
@@ -195,7 +179,7 @@ function NavRow(props: { id: SidebarNavId; first: boolean; last: boolean; onPres
         focusable
         accessibilityLabel={label()}
         accessibilityState={{ selected: active() }}
-        testID={NAV_TEST_IDS[props.id]}
+        testID={NAV_ROWS[props.id].testID}
         class={cx(NAV_ROW_CLASS, (hovered() || active()) && "bg-surface-sidebar-hover")}
         hitSlop={navRowHitSlop(props.first, props.last, slop)}
         onMouseEnter={() => hovered.set(true)}
@@ -203,7 +187,7 @@ function NavRow(props: { id: SidebarNavId; first: boolean; last: boolean; onPres
         onPress={() => props.onPress()}
       >
         <View class={NAV_ROW_CONTENT_CLASS}>
-          <Icon name={NAV_ICONS[props.id]} size={densityIconSize("md")} color={strong() ? "foreground" : "foreground-muted"} />
+          <Icon name={NAV_ROWS[props.id].icon} size={densityIconSize("md")} color={strong() ? "foreground" : "foreground-muted"} />
           <UiText
             size="base"
             weight="book"
@@ -246,7 +230,7 @@ function NavStripButton(props: { id: SidebarNavId; first: boolean; last: boolean
       focusable
       accessibilityLabel={label()}
       accessibilityState={{ selected: active() }}
-      testID={NAV_TEST_IDS[props.id]}
+      testID={NAV_ROWS[props.id].testID}
       class={cx(
         "group size-7 shrink-0 items-center justify-center rounded-(--radius-control) hover:bg-surface-sidebar-hover active:bg-surface2",
         PRESSABLE_FOCUS_RING.inside,
@@ -258,7 +242,7 @@ function NavStripButton(props: { id: SidebarNavId; first: boolean; last: boolean
       }
       onPress={() => props.onPress()}
     >
-      <Icon name={NAV_ICONS[props.id]} size="md" color={active() ? "foreground" : "foreground-muted"} hoverColor="foreground" />
+      <Icon name={NAV_ROWS[props.id].icon} size="md" color={active() ? "foreground" : "foreground-muted"} hoverColor="foreground" />
       <If when={props.id === "board"}>
         <BoardNavCount dot />
       </If>

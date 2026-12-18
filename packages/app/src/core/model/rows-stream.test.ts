@@ -1,10 +1,46 @@
-// Differential fuzz of the incremental chat stream (rows.ts) against the projector oracle
-// (rows.oracle.fixture.ts): the same random message mutations must yield the same rows, items,
-// head, running flag and turn id.
+// Differential fuzz of the incremental chat stream (rows.ts) against a full rebuild (createOracle below): the
+// same random message mutations must yield the same rows, items, head, running flag and turn id.
 import { describe, expect, test } from "nsh/test";
-import { createChatStream, liveHeadWork } from "./rows";
-import { createChatStream as createOracle } from "./rows.oracle.fixture";
+import type { MessageInfo } from "../types";
+import type { StreamItem } from "./chat-types";
+import { createChatStream, executionTurns, liveHeadWork, projectChatRows, streamItem, type ChatRow, type MessageRowCache } from "./rows";
 import { POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "@hoorse/protocol/pool-resume";
+
+/**
+ * The oracle: every changed list is projected whole again with rows.ts's own projectChatRows: no front paging, no
+ * turn log, no live-head shortcut. What it keeps matches what the app keeps: an unchanged list returns the last
+ * snapshot, each message's rows and each row's item are reused while unchanged (a restarted step's unchanged tool
+ * rows keep their first timestamp), and after a turn ends the head stays on the turn that was running.
+ */
+function createOracle(sessionID: string, forkedAt?: number) {
+  let messages: readonly MessageInfo[] = [];
+  let rows: ChatRow[] = [];
+  let snapshot = { items: [] as StreamItem[], head: [] as StreamItem[], running: false, turnId: null as string | null };
+  const messageRows: MessageRowCache = new WeakMap();
+  const itemCache = new WeakMap<ChatRow, { turnId: string | undefined; item: StreamItem }>();
+  function update(next: readonly MessageInfo[]) {
+    if (next.length === messages.length && next.every((message, index) => message === messages[index])) return snapshot;
+    messages = next;
+    const { turnId, failed, turns, created } = executionTurns(messages, forkedAt, sessionID);
+    rows = projectChatRows(messages, messageRows);
+    const items = rows.map((row) => {
+      const turn = turns.get(row.messageID);
+      let cached = itemCache.get(row);
+      if (!cached || cached.turnId !== turn) itemCache.set(row, (cached = { turnId: turn, item: streamItem(row, created.get(row.messageID)!, turn) }));
+      return cached.item;
+    });
+    const currentTurn = turnId ?? (snapshot.running ? snapshot.turnId : undefined);
+    // The head starts at the turn's first unfinished reply, else its last reply, else the last message.
+    const rendered = new Set(rows.map((row) => row.messageID));
+    const replies = currentTurn ? messages.filter((m) => m.type === "assistant" && turns.get(m.id) === currentTurn && rendered.has(m.id)) : [];
+    const live = replies.find((m) => m.type === "assistant" && m.time.completed === undefined);
+    const headMessage = (live ?? replies.at(-1))?.id ?? rows.at(-1)?.messageID;
+    const boundary = headMessage ? rows.findIndex((row) => row.messageID === headMessage) : rows.length;
+    snapshot = { items: items.slice(0, boundary), head: items.slice(boundary), running: turnId !== undefined && !failed, turnId: failed ? null : (turnId ?? null) };
+    return snapshot;
+  }
+  return { update, rows: () => rows };
+}
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -157,6 +193,9 @@ function run(seed: number, steps: number, withFork: boolean, allowed?: Set<strin
     },
     truncate: (m) => m.slice(0, Math.floor(r() * (m.length + 1))),
     prepend: (m) => [user(), { ...asst(), time: { created: ++clock, completed: ++clock }, finish: "stop", content: [{ type: "text", text: "old" }] }, idle(), ...m],
+    // Older pages that leave something for the rows after them: a task list to compare with, and a turn still open.
+    prependTodo: (m) => [user(), { ...asst(), time: { created: ++clock, completed: ++clock }, finish: "stop", content: [{ type: "tool", id: tid(), name: "todowrite", time: { created: ++clock }, state: { status: "completed", input: { todos: [{ content: "old", status: "completed" }] }, content: [], metadata: {} } }] }, idle(), ...m],
+    prependOpenTurn: (m) => [user(), { ...asst(), content: [{ type: "text", text: "old" }] }, ...m],
     dropFront: (m) => m.slice(Math.floor(r() * Math.min(m.length, 6))),
     appendMany: (m) => [...m, user(), asst(), { ...asst(), time: { created: ++clock, completed: ++clock }, finish: "stop", content: [{ type: "text", text: "hi" }] }, idle()],
     swapAdjacent: (m) => {

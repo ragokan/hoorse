@@ -175,6 +175,29 @@ describe("promptOf", () => {
     expect(promptOf(old as Extract<MessageInfo, { type: "user" }>).preview).toBe("Automation: Daily · Check the queue");
   });
 
+  test("a prompt is searched by its shown text, attachment names, agents, skills and review comments, but not by what its text already mentions", () => {
+    const message = {
+      ...user("msg_u1", 1, "raw text"),
+      metadata: {
+        displayText: "Look at this",
+        attachments: [{ name: "shot.png" }, { size: 3 }],
+        comments: [{ comment: "rename it" }, { text: "typo" }, { subject: "line 3" }, { path: "a.ts" }, {}],
+      },
+      files: [{ name: "a.ts" }, { name: "b.ts", mention: true }, {}],
+      agents: [{ name: "reviewer" }, { name: "inline", mention: true }],
+      skills: [{ name: "deploy" }, { id: "skill_2" }, { name: "typed", mention: true }, {}],
+    } as unknown as Extract<MessageInfo, { type: "user" }>;
+    expect(promptOf(message).text!.split("\n")).toEqual(["Look at this", "shot.png", "a.ts", "Attachment", "@reviewer", "deploy", "skill_2", "rename it", "typo", "line 3", "a.ts"]);
+  });
+
+  test("a very long prompt is searched by its first 16 KiB and shows 120 characters", () => {
+    const prompt = promptOf(user("msg_u2", 1, `${"word ".repeat(5000)}end`) as Extract<MessageInfo, { type: "user" }>);
+    expect(prompt.text!.length).toBe(16 * 1024);
+    expect(prompt.preview.length).toBe(120);
+    expect(prompt.preview.endsWith("…")).toBe(true);
+    expect(promptOf(user("msg_u3", 1, "short") as Extract<MessageInfo, { type: "user" }>).preview).toBe("short");
+  });
+
   test("the quota-recovery prompt reads as its label alone, as the timeline shows it", () => {
     const recovery = wake("msg_aut_9", 1, POOL_RESUME_PROMPT, POOL_RESUME_NAME) as Extract<MessageInfo, { type: "synthetic" }>;
     expect(promptOf(recovery)).toMatchObject({ preview: "Automatic Claude quota recovery", text: "Automatic Claude quota recovery" });

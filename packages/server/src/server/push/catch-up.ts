@@ -5,8 +5,6 @@ import { isSessionNotFoundError, type OpenCodeClient, type SessionInfo } from "@
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { type } from "arktype";
 
-import { sessionInventory as listSessions } from "../../utils/active-sessions.js";
-
 // Inventory pages and individual message reads retry from the same start if a read times out.
 const READ_TIMEOUT_MS = 10_000;
 const PendingInput = type({ "+": "ignore", id: "string > 0", sessionID: "string > 0" });
@@ -16,9 +14,27 @@ function timeout(signal: AbortSignal): AbortSignal {
   return AbortSignal.any([signal, AbortSignal.timeout(READ_TIMEOUT_MS)]);
 }
 
-// Only push catch-up shortens the bridge deadline, with a fresh timeout for each page.
-export function sessionInventory(opencode: OpenCodeClient, signal: AbortSignal) {
-  return listSessions(opencode, () => timeout(signal));
+/**
+ * Every unarchived session, read page by page with a fresh timeout for each page. A failed,
+ * malformed or looping read throws, so nothing is pruned from a partial inventory: unreachable
+ * is not deleted.
+ */
+export async function sessionInventory(opencode: OpenCodeClient, signal: AbortSignal) {
+  const sessions: SessionInfo[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page = await opencode.session.list(
+      { archived: false, limit: 200, cursor },
+      { signal: timeout(signal) },
+    );
+    if (!Array.isArray(page.data)) throw new Error("OpenCode returned a malformed session page");
+    sessions.push(...page.data);
+    cursor = page.cursor.next ?? undefined;
+    if (cursor && seen.has(cursor)) throw new Error("OpenCode repeated a session page");
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return sessions;
 }
 
 /**

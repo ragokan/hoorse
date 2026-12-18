@@ -91,10 +91,37 @@ export function AutomationDetail(props: {
           </Button>
         </Section>
       </If>
-      <TriggerDetails info={info()} />
+      <Section title="Trigger">
+        <Value label="When" value={describeTrigger(info().trigger, info().tz)} />
+        <If when={info().trigger.type === "cron"}>
+          <Value label="Cron expression" value={(info().trigger as { cron: string }).cron} code />
+        </If>
+        <Value label="Time zone" value={info().tz} />
+        <If when={info().trigger.type === "event"}>
+          <UiText size="sm" color="foreground-muted">
+            Event triggers are created from a tool call in a local session.
+          </UiText>
+          <UiText size="sm" color="foreground-muted" testID="automation-detail-edit-note">
+            {editBlocker(info()) ?? ""}
+          </UiText>
+        </If>
+        <If when={info().trigger.type === "event" && (info().trigger as { args?: unknown }).args !== undefined}>
+          <Value label="Event arguments" value={JSON.stringify((info().trigger as { args?: unknown }).args, null, 2)} code />
+        </If>
+        <Value label="Expires" value={info().expires === undefined ? "Never" : formatRunTime(info().expires!, info().tz)} />
+      </Section>
       <Section title="Action">
         <Value label="Type" value={describeAction(info())} />
-        <ActionValues info={info()} />
+        <If when={info().action.type === "prompt"}>
+          <Value label="Prompt" value={(info().action as { prompt: string }).prompt} />
+        </If>
+        <If when={info().action.type === "shell"}>
+          <Value label="Command" value={(info().action as { command: string }).command} code />
+        </If>
+        <If when={info().action.type === "code"}>
+          <Value label="Code Mode JavaScript" value={(info().action as { code: string }).code} code />
+          <Value label="JSON arguments" value={(info().action as { args?: unknown }).args === undefined ? "—" : JSON.stringify((info().action as { args?: unknown }).args, null, 2)} code />
+        </If>
         <If when={info().action.type !== "prompt"}>
           <Value label="Timeout" value={info().timeout ?? "No limit"} />
         </If>
@@ -152,59 +179,6 @@ export function AutomationDetail(props: {
       )}
     </If>
     </>
-  );
-}
-
-function ActionValues(props: { info: AutomationInfo }) {
-  const action = () => props.info.action;
-  return (
-    <>
-      <If when={action().type === "prompt"}>
-        <Value label="Prompt" value={(action() as { prompt: string }).prompt} />
-      </If>
-      <If when={action().type === "shell"}>
-        <Value label="Command" value={(action() as { command: string }).command} code />
-      </If>
-      <If when={action().type === "code"}>
-        <Value label="Code Mode JavaScript" value={(action() as { code: string }).code} code />
-        <Value
-          label="JSON arguments"
-          value={(() => {
-            const args = (action() as { args?: unknown }).args;
-            return args === undefined ? "—" : JSON.stringify(args, null, 2);
-          })()}
-          code
-        />
-      </If>
-    </>
-  );
-}
-
-function TriggerDetails(props: { info: AutomationInfo }) {
-  const trigger = () => props.info.trigger;
-  return (
-    <Section title="Trigger">
-      <Value label="When" value={describeTrigger(trigger(), props.info.tz)} />
-      <If when={trigger().type === "cron"}>
-        <Value label="Cron expression" value={(trigger() as { cron: string }).cron} code />
-      </If>
-      <Value label="Time zone" value={props.info.tz} />
-      <If when={trigger().type === "event"}>
-        <UiText size="sm" color="foreground-muted">
-          Event triggers are created from a tool call in a local session.
-        </UiText>
-        <UiText size="sm" color="foreground-muted" testID="automation-detail-edit-note">
-          {editBlocker(props.info) ?? ""}
-        </UiText>
-      </If>
-      <If when={trigger().type === "event" && (trigger() as { args?: unknown }).args !== undefined}>
-        <Value label="Event arguments" value={JSON.stringify((trigger() as { args?: unknown }).args, null, 2)} code />
-      </If>
-      <Value
-        label="Expires"
-        value={props.info.expires === undefined ? "Never" : formatRunTime(props.info.expires, props.info.tz)}
-      />
-    </Section>
   );
 }
 

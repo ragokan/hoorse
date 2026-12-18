@@ -4,8 +4,8 @@
 #
 #   trustme-train.sh [--dry-run | --guards-only] <sha> [<n>]
 #
-# <n> is the beta number (--beta-build n, build 1010000nn of version 0.1.0). Omitted: the stable train's
-# version/build from the commit's nsh.json (channel.mjs trustme). A real run takes a lock, builds in own worktrees,
+# <n> is the beta number (--beta-build n: the beta train's version, build 1_00_<minor>_<patch>_<nn>). Omitted: the stable
+# train's version and build. Both come from the commit's own channel.mjs and nsh.json, never from constants. A real run takes a lock, builds in own worktrees,
 # signs on the sign host, verifies, installs, and writes a receipt; --dry-run builds and probes without installing;
 # --guards-only stops after the guards and preflight. Nothing heavy runs on the build host's local machine: Apple and
 # Android builds run on TRUSTME_BUILD_HOST through rb.sh, signing and verification on TRUSTME_SIGN_HOST (this Mac by
@@ -60,13 +60,18 @@ if [ $# -eq 2 ]; then
   case "$2" in ''|*[!0-9]*) usage;; esac
   N=$((10#$2)); [ "$N" -ge 1 ] && [ "$N" -le 99 ] || usage
   LABEL=$N; FLAGS="--beta-build $N"
-  VERSION=${TRUSTME_BETA_VERSION:-0.1.0}; BUILD=$((101000000 + N))
 else
   N=""; LABEL=stable; FLAGS=""
-  VERSION=$(git -C "$REPO" show "$SHA:packages/app/nsh.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(j.version)})') || die "cannot read version from $SHA:packages/app/nsh.json"
-  # channel.mjs trustme --get build works on the committed manifest; read nsh.json's build directly for a detached sha
-  BUILD=$(git -C "$REPO" show "$SHA:packages/app/nsh.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(j.build)})') || die "cannot read build from $SHA:packages/app/nsh.json"
 fi
+# The commit's channel.mjs and nsh.json, out of git into a private directory, say the version and build (channel.mjs
+# runs its main only when argv[1] is its own resolved path, hence pwd -P).
+VT=$(mktemp -d "${TMPDIR:-/tmp}/trustme-train-version.XXXXXX") && VT=$(cd "$VT" && pwd -P) || die "no temp dir"
+git -C "$REPO" archive "$SHA" packages/app/scripts/channel.mjs packages/app/nsh.json | tar -x -C "$VT" \
+  || { rm -rf "$VT"; die "$SHORT has no packages/app/scripts/channel.mjs and packages/app/nsh.json"; }
+VERSION=$(node "$VT/packages/app/scripts/channel.mjs" trustme --get version $FLAGS) && BUILD=$(node "$VT/packages/app/scripts/channel.mjs" trustme --get build $FLAGS)
+VRC=$?; rm -rf "$VT"
+[ $VRC = 0 ] && [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ $BUILD =~ ^[0-9]{9,10}$ ]] \
+  || die "channel.mjs of $SHORT gives no Trustme version and build ($VERSION / $BUILD)"
 SUFFIX=""; [ $DRY = 1 ] && SUFFIX="$SUFFIX-dry"; [ $GUARDS = 1 ] && SUFFIX="$SUFFIX-guards"
 TRAIN=${TRUSTME_TRAIN_DIR:-$ST/$LABEL$SUFFIX}
 echo "== Trustme $LABEL train $SHORT ($(date '+%F %T %z')) version $VERSION build $BUILD $([ $DRY = 1 ] && echo 'DRY RUN' || echo '')"

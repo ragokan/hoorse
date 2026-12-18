@@ -253,7 +253,7 @@ test("local daemon: switched off, the app forgets its daemon, which keeps runnin
   }));
 
 test("notifications: granted; the test notification is sent with the sound setting", async () => {
-  const app = await open(ENTRY, at(NOTIFICATIONS));
+  using app = await open(ENTRY, at(NOTIFICATIONS));
   await app.waitFor("id:desktop-notifications-granted");
   expect(app.texts()).toContain("Granted");
   expect(app.count("id:desktop-notifications-permission-detail")).toBe(0);
@@ -267,44 +267,39 @@ test("notifications: granted; the test notification is sent with the sound setti
   expect(shown(app)).toEqual([
     { id: "hoorse-test-notification", title: "Hoorse notification test", body: "If you can see this, desktop notifications work.", silent: true },
   ]);
-  app.dispose();
 });
 
 test("notifications: not decided yet asks on open", async () => {
-  const app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-notify": "default" }));
+  using app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-notify": "default" }));
   await app.waitFor("id:desktop-notifications-granted");
-  app.dispose();
 });
 
 test("notifications: denied explains and disables the test; Refresh asks again", async () => {
-  const app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-notify": "denied" }));
+  using app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-notify": "denied" }));
   await app.waitFor("id:desktop-notifications-permission-detail");
   expect(app.texts()).toContain("Notifications are turned off for Hoorse in System Settings.");
   expect(app.texts()).toContain("Allow notification access before testing");
   expect(app.enabled("id:desktop-notifications-test")).toBe(false);
   await app.press("id:desktop-notifications-refresh");
   await app.waitFor("id:desktop-notifications-permission-detail");
-  app.dispose();
 });
 
 test("notifications: unsupported says so", async () => {
-  const app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-notify": "unavailable" }));
+  using app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-notify": "unavailable" }));
   await app.waitFor("id:desktop-notifications-permission-detail");
   expect(app.texts()).toContain("Desktop notifications are not supported on this platform.");
-  app.dispose();
 });
 
 test("notifications: an undelivered test shows the error", async () => {
-  const app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-notify": "undelivered" }));
+  using app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-notify": "undelivered" }));
   await app.waitFor("id:desktop-notifications-test");
   await app.press("id:desktop-notifications-test");
   await app.waitFor("id:desktop-notifications-test-error");
   expect(app.texts()).toContain("Notification was not delivered. Check System Settings > Notifications.");
-  app.dispose();
 });
 
 test("services: a session that completes off screen notifies once; the Dock badge counts", async () => {
-  const app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-stream": "ses_fx_idle" }));
+  using app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-stream": "ses_fx_idle" }));
   await app.waitUntil(() => app.storage()["@hoorse:dev/settings-stream-finished"] === "ses_fx_idle");
   await app.waitUntil(() => shown(app).length > 0);
   const list = shown(app);
@@ -314,24 +309,21 @@ test("services: a session that completes off screen notifies once; the Dock badg
   expect(list[0]!.title).toBe("Session completed: Explain the event bus");
   expect(list[0]!.silent).toBe(false);
   expect(Number(app.storage()["@hoorse:dev/badge"] ?? "0") > 0).toBe(true);
-  app.dispose();
 });
 
 test("services: the session on screen does not notify", async () => {
-  const app = await open(
+  using app = await open(
     ENTRY,
     at({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" }, { "@hoorse:dev/settings-stream": "ses_fx_idle" }),
   );
   await app.waitUntil(() => app.storage()["@hoorse:dev/settings-stream-finished"] === "ses_fx_idle");
   expect(shown(app)).toHaveLength(0);
-  app.dispose();
 });
 
 test("services: a sub-agent's completion belongs to its parent: no notification", async () => {
-  const app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-stream": "ses_fx_child_running" }));
+  using app = await open(ENTRY, at(NOTIFICATIONS, { "@hoorse:dev/settings-stream": "ses_fx_child_running" }));
   await app.waitUntil(() => app.storage()["@hoorse:dev/settings-stream-finished"] === "ses_fx_child_running");
   expect(shown(app)).toHaveLength(0);
-  app.dispose();
 });
 
 test("Settings › Notifications Granted badge text meets WCAG AA on its pill in every theme", async () => {
@@ -347,7 +339,7 @@ test("Settings › Notifications Granted badge text meets WCAG AA on its pill in
   const hex = (color: string) => color.slice(0, 7).toLowerCase();
   for (const option of THEME_OPTIONS) {
     const base = at(NOTIFICATIONS);
-    const app = await open(ENTRY, { clock: {},
+    using app = await open(ENTRY, { clock: {},
       ...base,
       width: 1280,
       height: 800,
@@ -357,6 +349,5 @@ test("Settings › Notifications Granted badge text meets WCAG AA on its pill in
     const span = app.spanStyle("id:desktop-notifications-granted >> text:Granted");
     const background = app.viewStyle("id:desktop-notifications-granted")!.backgroundColor!;
     expect([option.name, contrast(hex(span.color), hex(background)) >= 4.5]).toEqual([option.name, true]);
-    app.dispose();
   }
 });

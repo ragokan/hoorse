@@ -5,6 +5,7 @@ import type { TextViewBlock, TextViewDocument, TextViewInline } from "nsh/base";
 import type { HostStore } from "../../../core";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import type { CommandHints } from "./command-links";
+import { mapChildBlocks, mapEach } from "./tree";
 
 export const ASSISTANT_FILE_EXTENSIONS: ReadonlySet<string> = new Set([
   "astro", "bash", "c", "cc", "cjs", "cpp", "cs", "css", "cts", "cxx", "env", "fish", "go", "gql", "gradle",
@@ -495,9 +496,8 @@ export function linkInlineCode(
     const content = inlines(value.content, metadata);
     return content === value.content ? value : { ...value, content };
   };
-  const blocks = (list: TextViewBlock[], metadata: LinkMetadata): TextViewBlock[] => {
-    let changed = false;
-    const out = list.map((block) => {
+  const blocks = (list: TextViewBlock[], metadata: LinkMetadata): TextViewBlock[] =>
+    mapEach(list, (block) => {
       let linked = memo.get(block);
       if (!linked) {
         const links = linkMetadata();
@@ -505,11 +505,8 @@ export function linkInlineCode(
         memo.set(block, linked);
       }
       includeLinks(metadata, linked);
-      if (linked.block !== block) changed = true;
       return linked.block;
     });
-    return changed ? out : list;
-  };
   const transform = (block: TextViewBlock, metadata: LinkMetadata): TextViewBlock => {
     switch (block.type) {
       case "paragraph":
@@ -517,24 +514,10 @@ export function linkInlineCode(
         const content = inlines(block.content, metadata);
         return content === block.content ? block : { ...block, content };
       }
-      case "blockquote": {
-        const children = blocks(block.children, metadata);
-        return children === block.children ? block : { ...block, children };
-      }
       case "details": {
         const summary = inlines(block.summary, metadata);
-        const children = blocks(block.children, metadata);
-        return summary === block.summary && children === block.children ? block : { ...block, summary, children };
-      }
-      case "list": {
-        let changed = false;
-        const items = block.items.map((item) => {
-          const children = blocks(item.children, metadata);
-          if (children === item.children) return item;
-          changed = true;
-          return { ...item, children };
-        });
-        return changed ? { ...block, items } : block;
+        const opened = mapChildBlocks(block, (list) => blocks(list, metadata));
+        return summary === block.summary ? opened : { ...opened, summary };
       }
       case "table": {
         const head = block.head.map((value) => cell(value, metadata));
@@ -545,13 +528,12 @@ export function linkInlineCode(
           : { ...block, head, ...(rows ? { rows } : {}) };
       }
       case "custom": {
-        const children = block.children ? blocks(block.children, metadata) : block.children;
-        const content = block.content ? inlines(block.content, metadata) : block.content;
-        if (children === block.children && content === block.content) return block;
-        return { ...block, ...(children ? { children } : {}), ...(content ? { content } : {}) };
+        const content = block.content && inlines(block.content, metadata);
+        const opened = mapChildBlocks(block, (list) => blocks(list, metadata));
+        return content === block.content ? opened : { ...opened, content };
       }
       default:
-        return block;
+        return mapChildBlocks(block, (list) => blocks(list, metadata));
     }
   };
   const metadata = linkMetadata();

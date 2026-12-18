@@ -16,6 +16,7 @@ import {
   readLocalCredentialForTarget,
   writeLocalCredential,
 } from "./local-credential.js";
+import { removeAfter } from "../../../../test-utils/remove-after.js";
 
 const CORRECT_PASSWORD_HASH = "$2b$12$OLxyuuP9uLK30Uzc4wQX0O6liuU/Q1t5P2b0Ebf36mULvpVK3DRZW";
 
@@ -184,37 +185,31 @@ describe("hello admission", () => {
 
   test("writes a private rotating credential and reads it only for the matching target", async () => {
     const home = await mkdtemp(join(tmpdir(), "hoorse-local-file-"));
-    try {
-      await writeFile(join(home, "hoorse.pid"), JSON.stringify({ listen: "127.0.0.1:3737" }));
-      const first = await writeLocalCredential(home);
+    using _removal = removeAfter(home);
+    await writeFile(join(home, "hoorse.pid"), JSON.stringify({ listen: "127.0.0.1:3737" }));
+    const first = await writeLocalCredential(home);
 
-      expect((await stat(join(home, "local-credential"))).mode & 0o777).toBe(0o600);
+    expect((await stat(join(home, "local-credential"))).mode & 0o777).toBe(0o600);
 
-      expect(readLocalCredentialForTarget(home, "tcp://localhost:3737")).toBe(first);
-      expect(readLocalCredentialForTarget(home, "tcp://remote.example:3737")).toBeNull();
-      const second = await writeLocalCredential(home);
-      expect(second).not.toBe(first);
-      expect((await readFile(join(home, "local-credential"), "utf8")).trim()).toBe(second);
-      await deleteLocalCredential(home);
-      expect(readLocalCredentialForTarget(home, "localhost:3737")).toBeNull();
-    } finally {
-      await rm(home, { recursive: true, force: true });
-    }
+    expect(readLocalCredentialForTarget(home, "tcp://localhost:3737")).toBe(first);
+    expect(readLocalCredentialForTarget(home, "tcp://remote.example:3737")).toBeNull();
+    const second = await writeLocalCredential(home);
+    expect(second).not.toBe(first);
+    expect((await readFile(join(home, "local-credential"), "utf8")).trim()).toBe(second);
+    await deleteLocalCredential(home);
+    expect(readLocalCredentialForTarget(home, "localhost:3737")).toBeNull();
   });
 
   test("a credential path that is a symlink is written through, and no staging file is left", async () => {
     const home = await mkdtemp(join(tmpdir(), "hoorse-local-file-"));
-    try {
-      const target = join(home, "elsewhere");
-      await writeFile(target, "old\n");
-      await symlink(target, join(home, "local-credential"));
-      const token = await writeLocalCredential(home);
-      expect((await lstat(join(home, "local-credential"))).isSymbolicLink()).toBe(true);
-      expect((await readFile(target, "utf8")).trim()).toBe(token);
-      expect((await stat(target)).mode & 0o777).toBe(0o600);
-      expect((await readdir(home)).sort()).toEqual(["elsewhere", "local-credential"]);
-    } finally {
-      await rm(home, { recursive: true, force: true });
-    }
+    using _removal = removeAfter(home);
+    const target = join(home, "elsewhere");
+    await writeFile(target, "old\n");
+    await symlink(target, join(home, "local-credential"));
+    const token = await writeLocalCredential(home);
+    expect((await lstat(join(home, "local-credential"))).isSymbolicLink()).toBe(true);
+    expect((await readFile(target, "utf8")).trim()).toBe(token);
+    expect((await stat(target)).mode & 0o777).toBe(0o600);
+    expect((await readdir(home)).sort()).toEqual(["elsewhere", "local-credential"]);
   });
 });

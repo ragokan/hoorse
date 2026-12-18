@@ -100,7 +100,7 @@ const filters = (age: "custom", ageDays: number) =>
   JSON.stringify({ state: { subagents: "hide", age, ageDays }, version: 0 });
 
 test("idle wakeups: visible and idle for five simulated minutes", async () => {
-  const app = await openFixture(HISTORY);
+  using app = await openFixture(HISTORY);
   await readyHistory(app, "3 of 4 sessions");
   await waitForLocalDaemon(app);
   await settle(app);
@@ -113,11 +113,10 @@ test("idle wakeups: visible and idle for five simulated minutes", async () => {
   // Visible: same branch-read cadence and the row still shows its branch.
   expect(vcsCalls(current)).toBe(20);
   expect(app.layout("id:sidebar-session-row-ses_fx_idle >> id:sidebar-workspace-branch >> text:main")).not.toBeNull();
-  app.dispose();
 }, 240_000);
 
 test("idle wakeups: hidden for five simulated minutes", async () => {
-  const app = await openFixture(HISTORY);
+  using app = await openFixture(HISTORY);
   await readyHistory(app, "3 of 4 sessions");
   await waitForLocalDaemon(app);
   await settle(app);
@@ -129,11 +128,10 @@ test("idle wakeups: hidden for five simulated minutes", async () => {
   expect(timerFires(current, { delay: 300_000 })).toBe(0);
   // Hidden: the minute clock still re-renders the rows, but a stale branch is not read.
   expect(vcsCalls(current)).toBe(0);
-  app.dispose();
 }, 240_000);
 
 test("idle wakeups: visible with a chat open for five simulated minutes", async () => {
-  const app = await openFixture(CHAT);
+  using app = await openFixture(CHAT);
   await app.waitFor("id:background-work-pill");
   await waitForLocalDaemon(app);
   await settle(app);
@@ -148,13 +146,12 @@ test("idle wakeups: visible with a chat open for five simulated minutes", async 
   logMeasure("visible-chat", current);
   // Already fixed on the base: the background-work Elapsed timer runs only while seen.
   expect(timerFires(current, { delay: 1000 })).toBeGreaterThanOrEqual(300);
-  app.dispose();
 }, 240_000);
 
 test("History's age clock stops hidden, is current at once on return, and keeps its visible count", async () => {
   // The fixture's archivedFailed session is three days old at START; the clock starts a minute earlier,
   // so it is not yet older than three days at mount and crosses the line during the hidden five minutes.
-  const app = await openFixture(HISTORY, { [FILTERS_KEY]: filters("custom", 3) }, START - 60_000);
+  using app = await openFixture(HISTORY, { [FILTERS_KEY]: filters("custom", 3) }, START - 60_000);
   await readyHistory(app, "2 of 4 sessions");
   expect(app.shows("id:session-ses_fx_archived_failed")).toBe(false);
   await waitForLocalDaemon(app);
@@ -174,11 +171,10 @@ test("History's age clock stops hidden, is current at once on return, and keeps 
   await runFiveMinutes(app);
   const visible = await snapshot(app);
   expect(timerFires(visible, { delay: 300_000 })).toBe(2);
-  app.dispose();
 }, 240_000);
 
 test("branch labels: a change while hidden is not read until the return, then each shown Git folder is read once", async () => {
-  const app = await openFixture(HISTORY);
+  using app = await openFixture(HISTORY);
   await readyHistory(app, "3 of 4 sessions");
   await waitForLocalDaemon(app);
   const branchShown = (branch: string) =>
@@ -199,11 +195,10 @@ test("branch labels: a change while hidden is not read until the return, then ea
   const back = await snapshot(app);
   // The return invalidates the host: each of the four Git folders the rows show is read once.
   expect(vcsCalls(back)).toBe(4);
-  app.dispose();
 }, 240_000);
 
 test("branch labels: an event while hidden marks the folder stale, reads nothing, and the return reads each shown Git folder once", async () => {
-  const app = await openFixture(HISTORY);
+  using app = await openFixture(HISTORY);
   await readyHistory(app, "3 of 4 sessions");
   await waitForLocalDaemon(app);
   const branchShown = (branch: string) =>
@@ -222,5 +217,4 @@ test("branch labels: an event while hidden marks the folder stale, reads nothing
   await app.waitUntil(() => branchShown("event-change"));
   const back = await snapshot(app);
   expect(vcsCalls(back)).toBe(4);
-  app.dispose();
 }, 240_000);

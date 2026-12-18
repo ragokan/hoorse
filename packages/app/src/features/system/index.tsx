@@ -1,12 +1,11 @@
 // The system feature: the local daemon (local-daemon/: the Mac app runs it while open), session
-// notifications and the Dock badge, open in editor / reveal in Finder, and Settings › Notifications.
+// notifications and the Dock badge, and Settings › Notifications.
 // `registerSystemFeature()` registers the page, the background service (notifications, the Dock badge),
 // the app-wide add host dialogs (an overlay), and, given the Mac's `hoorse-local-daemon` nshm, the local
 // daemon: started or adopted at launch when "Run the local daemon while
 // Hoorse is open" is on, its status pushed to the app (LocalDaemonListener), and the daemon this app
 // started stopped on quit.
-import { signal } from "nsh";
-import { CoreContext, type Core } from "../../core";
+import type { Core } from "../../core";
 import {
   appActivelyVisible,
   appVisible,
@@ -33,7 +32,6 @@ import { NotificationsPage } from "./NotificationsPage";
 
 export * from "./local-daemon";
 export * from "./notifications";
-export * from "./open";
 
 /** The session on screen while the app is actively visible. */
 export function focusedSession(): NotificationTarget | null {
@@ -46,38 +44,16 @@ function openSession(target: NotificationTarget): void {
   openRoute({ kind: "session", hostId: target.hostId, sessionId: target.sessionId });
 }
 
-/** Whether `registerSystemFeature` runs the services (then `SystemServices` adds nothing). */
-const servicesRegistered = signal(false);
-
-function Notifications(props: { core: Core | null | undefined }) {
-  const core = props.core;
-  if (core) useClientPresence({ core, focused: focusedSession, visible: appVisible });
-  if (core) useSessionNotifications({ core, focused: focusedSession, open: openSession });
-  return null;
-}
-
 /**
  * The registered background service: notifications and the Dock badge. The Core is a prop, not
  * the context: services render outside the window content, whose Provider swaps on a reload
  * after the new registrations mount, so a context read here would keep the disposed Core.
  */
 function SystemService(props: { core: Core | undefined }) {
-  return <Notifications core={props.core} />;
-}
-
-/**
- * Back-compat for apps that render it (dev/FixtureApp, test apps): the notifications, the Dock badge
- * and the app-wide add host dialogs, only while `registerSystemFeature` hasn't registered them, so
- * nothing runs twice.
- */
-export function SystemServices() {
-  const core = CoreContext();
-  return (
-    <If when={!servicesRegistered()}>
-      <Notifications core={core} />
-      <AddHostDialogs global />
-    </If>
-  );
+  const core = props.core;
+  if (core) useClientPresence({ core, focused: focusedSession, visible: appVisible });
+  if (core) useSessionNotifications({ core, focused: focusedSession, open: openSession });
+  return null;
 }
 
 /**
@@ -140,12 +116,10 @@ export function registerSystemFeature(options: SystemFeatureOptions = {}): () =>
     registerOverlay(() => <AddHostDialogs global />),
     ...(options.localDaemon ? installLocalDaemon(options.localDaemon, options.core) : []),
   ];
-  servicesRegistered.set(true);
   return uninstallSystem;
 }
 
 export function uninstallSystem(): void {
   for (const remove of (removers ?? []).reverse()) remove();
   removers = null;
-  servicesRegistered.set(false);
 }

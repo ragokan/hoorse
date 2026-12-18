@@ -26,6 +26,31 @@ test("every matching prompt shows, newest first, with no 100-row cap", async () 
   expect(app.count("text:/Showing 100 of/")).toBe(0);
 });
 
+test("Down and Up move the highlight one prompt and stop at the first and the last; Return jumps to it", async () => {
+  const app = await open("./PromptJumpEntry.tsx", { platform: "macos", width: 1100, height: 900 });
+  await app.waitFor("text:/prompt 150 of 150/");
+  await app.keyboard.press("up");
+  await app.keyboard.press("down");
+  await app.keyboard.press("down");
+  await app.keyboard.press("up");
+  await app.keyboard.press("enter");
+  await app.waitFor("text:/jumped msg_000149/");
+  app.dispose();
+
+  // A query of two prompts: Down past the last stays on it.
+  const narrowed = await open("./PromptJumpEntry.tsx", { platform: "macos", width: 1100, height: 900 });
+  await narrowed.waitFor("text:/prompt 150 of 150/");
+  await narrowed.type("label:Search session prompts", "prompt 15");
+  await narrowed.waitUntil(() => narrowed.count("text:/prompt 149 of 150/") === 0);
+  await narrowed.waitFor("text:/prompt 150 of 150/");
+  await narrowed.keyboard.press("down");
+  await narrowed.keyboard.press("down");
+  await narrowed.keyboard.press("down");
+  await narrowed.keyboard.press("enter");
+  await narrowed.waitFor("text:/jumped msg_000015/");
+  narrowed.dispose();
+});
+
 test("a query narrows the list, and Return jumps to the highlighted prompt", async () => {
   const app = await open("./PromptJumpEntry.tsx", { platform: "macos", width: 1100, height: 900 });
   await app.waitFor("text:/prompt 150 of 150/");

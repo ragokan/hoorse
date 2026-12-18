@@ -6,7 +6,6 @@ export interface MessagePayload {
   text: string;
   attachments: readonly ComposerFile[];
   cwd: string;
-  forceSend?: boolean;
 }
 
 interface SendActionContext {

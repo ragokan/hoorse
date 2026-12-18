@@ -1,6 +1,6 @@
 // The screens of the Font weight sweep (weights.device.test.tsx on a device, weights.screens.test.tsx on the web target): the
 // same screens at the Font weight steps, so a frame that does not change between 0 and +100 shows text the offset does not reach
-// (every token crosses a platform weight step there: macOS and iOS draw nine weights, 100 apart).
+// (a 100 step moves every token on every platform: macOS and Android draw the exact weight, iOS is unverified).
 // Frames: <folder>/weights-<screen>-<step>.png, step m100, m50, 0, p50, p100.
 import type { App } from "nsh/test";
 

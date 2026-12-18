@@ -25,7 +25,7 @@ function report(scenario: string, frames: unknown[], flickers: unknown[]) {
 }
 
 test("palette: opened, the query typed and cleared; the results change without a blank or a bounce, the input holds", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   const probe = probeOf(app);
   const rec = recorder(app, probe);
@@ -46,11 +46,10 @@ test("palette: opened, the query typed and cleared; the results change without a
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   report("palette open, type and clear", rec.frames, flickers);
   expect(flickers).toEqual([]);
-  app.dispose();
 }, 180_000);
 
 test("palette: the Files tab's list filtered by a query refined a letter at a time; the file rows do not blank while the search runs", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.keyboard.press("mod+p");
@@ -78,5 +77,4 @@ test("palette: the Files tab's list filtered by a query refined a letter at a ti
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   console.log("SWEEP " + JSON.stringify({ scenario: "palette files query", frames: rec.frames.length, flickers, fileRowsPerFrame: rec.frames.map((f) => f.counts.fileRows).join("") }));
   expect(flickers).toEqual([]);
-  app.dispose();
 }, 180_000);

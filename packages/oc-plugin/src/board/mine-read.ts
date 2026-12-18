@@ -2,6 +2,7 @@ import type { GhFailure, GhOk } from "../work/gh";
 import { errorText, ghOf, graphqlWithProjects } from "./gql";
 import { groupMine, repoCount, type MineLists } from "./mine";
 import { parseItem, text } from "./parse";
+import { readProject } from "./project";
 import { mineQuery, type MineAlias } from "./query";
 import type { BoardDeps } from "./deps";
 import {
@@ -63,6 +64,17 @@ async function loadMine(
   return { ok: true, value: reading };
 }
 
+/** A reading kept in plugin storage that still has the shape this plugin reads. */
+function isMineReading(value: unknown): value is MineReading {
+  return (
+    isRecord(value) &&
+    typeof value.login === "string" &&
+    typeof value.fetched === "number" &&
+    Array.isArray(value.entries) &&
+    typeof value.repos === "number"
+  );
+}
+
 export function mineKey(since: number, rev: number): string {
   return `board:mine:${since}:${rev}`;
 }
@@ -77,11 +89,15 @@ export async function readMine(
   const gh = await deps.ghStatus(signal);
   if (gh !== "ok")
     return { gh, login: null, fetched: deps.now(), stale: false, entries: [], repos: 0 };
+  // The saved project (not a suggested one) is read behind My work, so the Project view opens with it.
+  // The cache keeps that to one read a cache window, and the caller's signal doesn't cut it.
+  if (sources.project !== null)
+    void readProject(deps, { project: sources.project }).catch(() => undefined);
   const read = await deps.reader.read(
     mineKey(request.since, sources.rev),
     BOARD.cacheMs,
     () => loadMine(deps, request.since, sources.mine),
-    { reuse: true },
+    { reuse: true, keep: isMineReading },
   );
   if (!read.ok)
     return {

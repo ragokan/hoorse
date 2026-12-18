@@ -9,7 +9,9 @@ export interface IsolatedOptions {
   /** Exercise Hoorse's authenticated own-service discovery rather than an unregistered stdio server. */
   plain?: boolean;
   /** cc-proxy's models.json; when present the fake `cc-proxy run` injects it as a modelPicker. */
-  models?: { list: { model: string; label: string; behavesAs?: string }[] };
+  models?: {
+    list: { model: string; label: string; behavesAs?: string; contextWindow?: number }[];
+  };
   config?: OpenCodeConfig;
   /** Hold fake model probes until the test releases the private gate file. */
   holdProbes?: boolean;

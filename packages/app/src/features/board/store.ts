@@ -2,7 +2,7 @@
 // app polls; the plugin has no Board timer. My work reads every 60 s while the Board's page shows and the app is
 // active; the nav row's count reads every 5 minutes while the app is in front and the row is visible, and skips a read
 // when My work read more recently. Only the last reading is kept, in memory.
-import { signal, untracked, type Signal } from "nsh";
+import { cleanup, effect, signal, untracked, type Signal } from "nsh";
 import { BOARD, type BoardMineResponse, type BoardSourcesResponse } from "@hoorse/protocol/board";
 import type { Core, HostStore } from "../../core";
 import { boardApi, boardFailure, type BoardFailure } from "./api";
@@ -96,6 +96,48 @@ export function readSources(host: HostStore): Promise<void> {
 export function refreshBoard(host: HostStore): Promise<void> {
   refreshes.set(untracked(refreshes) + 1);
   return Promise.all([readMine(host), readSources(host)]).then(() => undefined);
+}
+
+/** After a stale answer (the host's last reading, given while it reads GitHub again), read again this soon. */
+export const STALE_REREAD_MS = 5_000;
+/** Re-reads in a row while the answers stay stale: a project's first read takes about 5 s, so one can come early. */
+export const STALE_REREADS = 3;
+
+/**
+ * Reads again STALE_REREAD_MS after a stale answer without an error, while `when` holds, up to STALE_REREADS times in a
+ * row; a fresh answer ends the run. So the host's last reading, which it gives at once after a restart, shows for
+ * seconds instead of until the 60 s poll. A stale answer with an error is a failed refresh, which the plugin doesn't
+ * retry for 15 s: the poll reads it again. Call it from a component: the timer ends with it.
+ */
+export function rereadWhileStale(
+  answer: () => { stale: boolean; error?: string } | null | undefined,
+  reread: () => unknown,
+  when: () => boolean,
+): void {
+  let seen: unknown = null;
+  let run = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  effect(() => {
+    const current = answer() ?? null;
+    // A read starting (`loading`) keeps the same answer: only a new one decides.
+    if (current === seen) return;
+    seen = current;
+    clearTimeout(timer);
+    timer = undefined;
+    if (!current) return;
+    if (!current.stale) {
+      run = 0;
+      return;
+    }
+    if (current.error || run >= STALE_REREADS) return;
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (!untracked(when)) return;
+      run++;
+      untracked(reread);
+    }, STALE_REREAD_MS);
+  });
+  cleanup(() => clearTimeout(timer));
 }
 
 /** The nav row's interval (BOARD.navPollMs) and My work's (BOARD.pollMs). */

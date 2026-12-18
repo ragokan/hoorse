@@ -225,6 +225,17 @@ describe("desktop-settings", () => {
     });
   });
 
+  test("a patch writes each key back in its place, the version as 1 and an array level as an object", async () => {
+    const files = createTempUserDataDir();
+    write(files, JSON.stringify({ top: 1, version: 7, settings: { daemon: ["x"], other: "kept", notifications: { volume: 0.5, playSound: "no" } } }));
+    const store = createDesktopSettingsStore({ userDataPath, files });
+    await store.patch({ notifications: { playSound: false } });
+    // Stringified, so the key order counts.
+    expect(JSON.stringify(read(files))).toBe(
+      JSON.stringify({ top: 1, version: 1, settings: { daemon: { runWhileOpen: false }, other: "kept", notifications: { volume: 0.5, playSound: false } } }),
+    );
+  });
+
   test("rejects a file that is not JSON", async () => {
     const files = createTempUserDataDir();
     write(files, "{");

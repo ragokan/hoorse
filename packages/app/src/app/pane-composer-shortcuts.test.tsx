@@ -21,7 +21,7 @@ const SIDE_INPUT = "id:side-chat-session >> id:message-input";
 const MAIN_INPUT = "id:session-screen >> id:message-input";
 
 test("Cmd+E follows the focused pane between the main chat and a Side chat tab", async () => {
-  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { [ROUTE_KEY]: "ses_fx_timeline" } });
+  using app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { [ROUTE_KEY]: "ses_fx_timeline" } });
   await app.waitFor(MAIN);
   await app.waitFor("id:side-chat-availability");
   await app.waitUntil(() => app.enabled("id:side-chat-availability"));
@@ -44,7 +44,6 @@ test("Cmd+E follows the focused pane between the main chat and a Side chat tab",
   await app.keyboard.press("q");
   await app.waitUntil(() => (app.value(MAIN) ?? "").includes("q"));
   expect(app.value(PANEL)).not.toContain("q");
-  app.dispose();
 });
 
 /** Opens a Side chat beside the main chat: the panel takes the folder's focus as it opens. */
@@ -60,7 +59,7 @@ async function withSideChat() {
 const CHAT_PRESS = [{ id: 1, actions: [{ type: "down" as const, target: "id:workspace-chat" }, { type: "up" as const }] }];
 
 test("the composer's mode and effort shortcuts act on the focused pane's composer only", async () => {
-  const app = await withSideChat();
+  using app = await withSideChat();
   // The mode shows in both composers ("Full access"); the effort ("High") only in the main chat's.
   const panelCount = (label: string) => app.count(`id:side-chat-session >> text:${label}`);
   const mainCount = (label: string) => app.count(`text:${label}`) - panelCount(label);
@@ -87,13 +86,12 @@ test("the composer's mode and effort shortcuts act on the focused pane's compose
   expect(panelCount("Full access")).toBe(panelMode);
   await app.keyboard.press("mod+shift+/");
   await app.waitUntil(() => mainCount("High") === 0);
-  app.dispose();
 });
 
 test("Cmd+E reaches the Side chat in a reopened sheet, before any press inside it", async () => {
   // The default's coversChat: the sheet's content is the focused pane
   // unless the focus is "none", so its composer takes shortcuts without a press inside the sheet first.
-  const app = await open(ENTRY, { clock: {}, ...NARROW, storage: { [ROUTE_KEY]: "ses_fx_timeline" } });
+  using app = await open(ENTRY, { clock: {}, ...NARROW, storage: { [ROUTE_KEY]: "ses_fx_timeline" } });
   await app.waitFor(MAIN);
   await app.waitFor("id:side-chat-availability");
   await app.waitUntil(() => app.enabled("id:side-chat-availability"));
@@ -110,5 +108,4 @@ test("Cmd+E reaches the Side chat in a reopened sheet, before any press inside i
   await app.keyboard.press("z");
   await app.waitUntil(() => (app.value(SIDE_INPUT) ?? "").includes("z"));
   expect(app.value(MAIN_INPUT) ?? "").not.toContain("z");
-  app.dispose();
 });

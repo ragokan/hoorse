@@ -82,7 +82,7 @@ test("native failed Claude probes retain uncertainty and observe recovery withou
   expect(JSON.stringify([...data])).not.toContain("SENTINEL_NATIVE_PROBE");
 });
 
-test("a chat catalog with a fallback window is not verified as the first native probe", async () => {
+test("a list that fills while the check waits for the first native probe is recorded without a switch", async () => {
   const data = new Map<string, unknown>();
   let reads = 0;
   let switches = 0;
@@ -95,11 +95,7 @@ test("a chat catalog with a fallback window is not verified as the first native 
             ? []
             : [
                 { providerID: "claude-agent", id: "old", limit: { context: 1_000_000 } },
-                {
-                  providerID: "claude-agent",
-                  id: "new",
-                  limit: { context: switches ? 1_000_000 : 200_000 },
-                },
+                { providerID: "claude-agent", id: "new", limit: { context: 200_000 } },
               ],
       }),
     },
@@ -114,10 +110,12 @@ test("a chat catalog with a fallback window is not verified as the first native 
     },
   } as unknown as Plugin.Context;
   await verifyClaudeCatalog(ctx, new AbortController().signal, { diagnostic: () => {} });
-  expect(switches).toBe(1);
+  // No window value says "not learned" (a model's real window can be 200k or 1M), so a list that
+  // appeared on its own is the probe's: native learns the rest after the next chat.
+  expect(switches).toBe(0);
   expect(data.get("claude.catalog.v1")).toBe(
     JSON.stringify([
-      ["new", 1_000_000],
+      ["new", 200_000],
       ["old", 1_000_000],
     ]),
   );

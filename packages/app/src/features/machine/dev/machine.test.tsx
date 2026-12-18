@@ -8,7 +8,7 @@ const WINDOW = { platform: "macos" as const, width: 1200, height: 800, clock: {}
 const at = (storage: Record<string, string> = {}) => ({ ...WINDOW, storage });
 
 test("a live snapshot: header, metadata, rings and apps", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await app.waitFor("id:machine-metadata");
   const texts = app.texts();
   expect(texts).toContain("Machine");
@@ -29,11 +29,10 @@ test("a live snapshot: header, metadata, rings and apps", async () => {
   expect(cpu.x - content.x).toBe(24);
   expect(memory.x - (cpu.x + cpu.width)).toBe(14);
   expect(app.layout("id:machine-app-g_safari")?.height).toBe(52);
-  app.dispose();
 });
 
 test("sorting, expanding a group and its processes", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await app.waitFor("id:machine-app-g_safari");
   // Memory sort: Safari (3.2 GB) first.
   const firstByMemory = app.layout("id:machine-app-g_safari")!.y < app.layout("id:machine-app-g_opencode")!.y;
@@ -48,11 +47,10 @@ test("sorting, expanding a group and its processes", async () => {
   expect(app.texts()).toContain("And 13 more processes");
   await app.press("id:machine-app-g_code");
   await app.waitUntil(() => !app.shows("id:machine-processes"));
-  app.dispose();
 });
 
 test("Show more reveals the rest and Other; Show fewer folds them", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-groups": "14" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-groups": "14" }));
   await app.waitFor("id:machine-show-more");
   await app.waitUntil(() => app.count("id:machine-app-group") === 15);
   expect(app.texts()).toContain("Show 3 more");
@@ -64,17 +62,15 @@ test("Show more reveals the rest and Other; Show fewer folds them", async () => 
   expect(app.texts()).toContain("Show fewer");
   await app.press("id:machine-show-more");
   await app.waitUntil(() => app.count("id:machine-app-group") === 15);
-  app.dispose();
 });
 
 test("the initial read centers the small spinner across the content", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-mode": "loading" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-mode": "loading" }));
   await app.waitFor("id:machine-loading");
   const loading = app.layout("id:machine-loading")!;
   const spinner = app.layout("role:progressbar[Loading]")!;
   expect(spinner.width).toBe(20);
   expect(spinner.x - loading.x).toBe((loading.width - spinner.width) / 2);
-  app.dispose();
 });
 
 test("alerts: unsupported, error, no host", async () => {
@@ -82,19 +78,17 @@ test("alerts: unsupported, error, no host", async () => {
     ["unsupported", "Machine is available on macOS hosts"],
     ["error", "Could not read Machine data. Retrying…"],
   ] as const) {
-    const app = await open(ENTRY, at({ "@hoorse:dev/machine-mode": mode }));
+    using app = await open(ENTRY, at({ "@hoorse:dev/machine-mode": mode }));
     await app.waitUntil(() => app.texts().includes(text));
     expect(app.texts()).not.toContain("Live · every 3 s");
-    app.dispose();
   }
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "none" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "none" }));
   await app.waitUntil(() => app.texts().includes("Connect a host to see Machine"));
   expect(app.shows("id:machine-host-controls")).toBe(false);
-  app.dispose();
 });
 
 test("polling pauses while the app isn't actively visible and resumes at once on return", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await app.waitFor("id:machine-metadata");
   const reads = () => Number(app.storage()["@hoorse:dev/machine-reads"] ?? 0);
   await app.waitUntil(() => reads() >= 1);
@@ -107,7 +101,6 @@ test("polling pauses while the app isn't actively visible and resumes at once on
   // Back in front: it reads again at once.
   await app.setLifecycle("active");
   await app.waitUntil(() => reads() > paused, { timeout: 1_000 });
-  app.dispose();
 });
 
 test("every return reads at once, as polling restarts on focus: within the 3 s, and after polling stopped", async () => {
@@ -139,7 +132,7 @@ test("every return reads at once, as polling restarts on focus: within the 3 s, 
 });
 
 test("a machine name past 12 characters: the Machines list (Select), with rows machine-option-<key>", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "long" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "long" }));
   await app.waitFor("id:machine-metadata");
   // studio alone fits the segmented control; Build box (staging), online a moment later, doesn't.
   await app.waitUntil(() => !app.shows("id:machine-option-host:local"));
@@ -151,11 +144,10 @@ test("a machine name past 12 characters: the Machines list (Select), with rows m
   await app.press("id:machine-option-host:buildbox");
   await app.waitFor("id:machine-selector >> text:Build box (staging)");
   await app.waitFor("id:machine-metadata");
-  app.dispose();
 });
 
 test("two online hosts: the segmented chooser switches machine", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "two" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "two" }));
   await app.waitFor("id:machine-option-host:buildbox");
   expect(app.texts()).toContain("studio");
   expect(app.texts()).toContain("Build box");
@@ -165,17 +157,15 @@ test("two online hosts: the segmented chooser switches machine", async () => {
   await app.press("id:machine-option-host:buildbox");
   await app.waitUntil(() => app.accessibility("id:machine-option-host:buildbox")?.pressed === "true");
   await app.waitFor("id:machine-metadata");
-  app.dispose();
 });
 
 test("hosts start in saved order (first saved online host is first and selected)", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "saved-order" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "saved-order" }));
   await app.waitFor("id:machine-option-host:buildbox");
   await app.waitFor("id:machine-option-host:local");
   expect(app.layout("id:machine-option-host:buildbox")!.x).toBeLessThan(app.layout("id:machine-option-host:local")!.x);
   expect(app.accessibility("id:machine-option-host:buildbox")?.pressed).toBe("true");
   await app.waitFor("id:machine-metadata");
-  app.dispose();
 });
 
 // Remote Macs: hosts list the Macs they read over SSH.
@@ -185,7 +175,7 @@ const remoteReads = (app: App) => counts(app, "@hoorse:dev/machine-remote-reads"
 const metadata = (app: App) => app.texts().find((text) => text.includes(" cores · ")) ?? "";
 
 test("a Mac two hosts read over SSH shows once, read through the host that reaches it, asked first after", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote" }));
   // Build box comes online a moment after studio, which may list devbox first.
   await app.waitFor(DEVBOX);
   await app.waitFor("id:machine-option-host:buildbox");
@@ -205,11 +195,10 @@ test("a Mac two hosts read over SSH shows once, read through the host that reach
   const before = remoteReads(app);
   await app.waitUntil(() => (remoteReads(app).buildbox ?? 0) > before.buildbox!, { timeout: 4_000 });
   expect(remoteReads(app).local).toBe(before.local);
-  app.dispose();
 });
 
 test("a Mac no host reaches is offline, with each host's reason", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-offline" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-offline" }));
   await app.waitFor(DEVBOX);
   await app.waitFor("id:machine-option-host:buildbox");
   await app.press(DEVBOX);
@@ -223,11 +212,10 @@ test("a Mac no host reaches is offline, with each host's reason", async () => {
   await app.press("id:machine-option-host:local");
   await app.waitUntil(() => metadata(app).startsWith("MacBook Pro (M4 Max) · "));
   expect(app.shows("id:machine-offline")).toBe(false);
-  app.dispose();
 });
 
 test("a Mac that answers with a timeout shows the error in place of the spinner, and keeps retrying", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-timeout" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-timeout" }));
   await app.waitFor(DEVBOX);
   await app.waitFor("id:machine-option-host:buildbox");
   await app.press(DEVBOX);
@@ -240,11 +228,10 @@ test("a Mac that answers with a timeout shows the error in place of the spinner,
   await app.waitUntil(() => reads() > before, { timeout: 8_000 });
   expect(app.shows("id:machine-loading")).toBe(false);
   expect(app.shows("id:machine-offline")).toBe(true);
-  app.dispose();
 });
 
 test("a Mac whose read never answers ends the spinner with the error row", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-hung" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-hung" }));
   await app.waitFor(DEVBOX);
   await app.press(DEVBOX);
   await app.waitFor("id:machine-loading");
@@ -252,11 +239,10 @@ test("a Mac whose read never answers ends the spinner with the error row", async
   await app.waitFor("id:machine-error", { timeout: 30_000 });
   expect(app.shows("id:machine-loading")).toBe(false);
   expect(app.texts()).toContain("Could not read Machine data. Retrying…");
-  app.dispose();
 }, 60_000);
 
 test("a Mac too busy to report footprints says its memory figures are resident sizes", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-resident" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-resident" }));
   await app.waitFor(DEVBOX);
   await app.press(DEVBOX);
   await app.waitUntil(() => metadata(app).startsWith("Mac mini (M6) · "));
@@ -267,11 +253,10 @@ test("a Mac too busy to report footprints says its memory figures are resident s
   await app.press("id:machine-option-host:local");
   await app.waitUntil(() => metadata(app).startsWith("MacBook Pro (M4 Max) · "));
   expect(note("adds the footprint of each process")).toBe(true);
-  app.dispose();
 });
 
 test("before the first machine.list answers, the host shows with the spinner and reads in parallel; the selection is kept when the list arrives", async () => {
-  const app = await open(
+  using app = await open(
     ENTRY,
     at({ "@hoorse:dev/machine-hosts": "remote", "@hoorse:dev/machine-list": "delayed", "@hoorse:dev/machine-mode": "slow" }),
   );
@@ -290,17 +275,15 @@ test("before the first machine.list answers, the host shows with the spinner and
   expect(app.accessibility("id:machine-option-host:buildbox")?.pressed).toBe("true");
   expect(metadata(app).startsWith("MacBook Air (M3)")).toBe(true);
   expect(app.texts()).not.toContain("Connect a host to see Machine");
-  app.dispose();
 });
 
 test("when machine.list fails, the host's own machine still shows and its snapshot reads", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-list": "error" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-list": "error" }));
   await app.waitFor("id:machine-metadata");
   expect(app.shows("id:machine-option-host:local")).toBe(true);
   expect(app.accessibility("id:machine-option-host:local")?.pressed).toBe("true");
   expect(app.texts()).toContain("Live · every 3 s");
   expect(app.texts()).not.toContain("Connect a host to see Machine");
-  app.dispose();
 });
 
 const ANDROID = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
@@ -315,7 +298,7 @@ async function ready(app: App) {
 
 test("compact (Android phone & iPad Split View): CompactHeader, machine row below header, the Machines list, 2×2 72 pt rings, 16 pt inset", async () => {
   for (const viewport of [ANDROID, IPAD_SPLIT]) {
-    const app = await open(ENTRY, { ...viewport, storage: { "@hoorse:dev/machine-hosts": "two" } });
+    using app = await open(ENTRY, { ...viewport, storage: { "@hoorse:dev/machine-hosts": "two" } });
     await ready(app);
     expect(app.shows("id:compact-header")).toBe(true);
     await app.waitFor("id:machine-compact-host-row");
@@ -333,13 +316,12 @@ test("compact (Android phone & iPad Split View): CompactHeader, machine row belo
     expect(app.layout("id:machine-card-disk")!.y).toBeGreaterThan(app.layout("id:machine-card-cpu")!.y);
     // 16 pt side inset on compact.
     expect(app.layout("id:machine-apps")?.x).toBe((app.layout("id:machine-content")?.x ?? 0) + 16);
-    app.dispose();
   }
 });
 
 test("iPad wide (portrait 834 & landscape 1194): desktop header, segmented machine chooser, 4×1 92 pt rings, 24 pt inset", async () => {
   for (const viewport of [IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    const app = await open(ENTRY, { ...viewport, storage: { "@hoorse:dev/machine-hosts": "two" } });
+    using app = await open(ENTRY, { ...viewport, storage: { "@hoorse:dev/machine-hosts": "two" } });
     await ready(app);
     await app.waitFor("id:machine-option-host:buildbox");
     expect(app.shows("id:compact-header")).toBe(false);
@@ -347,12 +329,11 @@ test("iPad wide (portrait 834 & landscape 1194): desktop header, segmented machi
     expect(app.layout("id:machine-ring-cpu")?.width).toBe(92);
     expect(app.layout("id:machine-card-cpu")?.y).toBe(app.layout("id:machine-card-disk")?.y);
     expect(app.layout("id:machine-apps")?.x).toBe((app.layout("id:machine-content")?.x ?? 0) + 24);
-    app.dispose();
   }
 });
 
 test("compact: a Mac read over SSH names the hosts that read it, and reads through the one that reaches it", async () => {
-  const app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/machine-hosts": "remote" } });
+  using app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/machine-hosts": "remote" } });
   await ready(app);
   await app.press("id:machine-selector");
   const devbox = "id:machine-option-id:" + DEVBOX_ID;
@@ -365,7 +346,6 @@ test("compact: a Mac read over SSH names the hosts that read it, and reads throu
   await app.press(devbox);
   await app.waitUntil(() => app.texts().some((text) => text.startsWith("Mac mini (M6) · ")));
   expect(app.texts()).toContain("Live · every 3 s · via Build box");
-  app.dispose();
 });
 
 const GROUPS = { "@hoorse:dev/machine-groups": "196" };
@@ -378,7 +358,7 @@ async function scrollTo(app: App, target: string, step = 1_000) {
 }
 
 test("200 apps: the first view has 15 rows; after Show more only the rows near the screen mount", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: GROUPS });
+  using app = await open(ENTRY, { ...WINDOW, storage: GROUPS });
   await app.waitFor("id:machine-show-more");
   const first = app.count(ROW);
   console.log(`APPS_ROWS first-view mounted=${first} groups=200`);
@@ -392,11 +372,10 @@ test("200 apps: the first view has 15 rows; after Show more only the rows near t
   await scrollTo(app, LAST);
   await app.waitFor(LAST);
   console.log(`APPS_ROWS scrolled-to-last mounted=${app.count(ROW)} groups=200`);
-  app.dispose();
 });
 
 test("an expanded group stays open when its row is recycled, and folds on its own press", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: GROUPS });
+  using app = await open(ENTRY, { ...WINDOW, storage: GROUPS });
   await app.waitFor("id:machine-app-g_code");
   await app.press("id:machine-app-g_code");
   await app.waitFor("id:machine-processes");
@@ -409,12 +388,11 @@ test("an expanded group stays open when its row is recycled, and folds on its ow
   expect(app.shows("id:machine-processes")).toBe(true);
   await app.press("id:machine-app-g_code");
   await app.waitUntil(() => !app.shows("id:machine-processes"));
-  app.dispose();
 });
 
 
 test("weights: machine regular text is 450; the title stays 600 and a button label stays 500", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/machine-groups": "14" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/machine-groups": "14" }));
   await app.waitFor("id:machine-show-more");
   await app.waitUntil(() => app.count("id:machine-app-group") === 15);
   expect(app.spanStyle("id:machine-screen >> text:Machine").fontWeight).toBe(550);
@@ -423,5 +401,4 @@ test("weights: machine regular text is 450; the title stays 600 and a button lab
   await app.press("id:machine-show-more");
   await app.waitFor("id:machine-other");
   expect(app.spanStyle("id:machine-other >> text:Other").fontWeight).toBe(400);
-  app.dispose();
 });

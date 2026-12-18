@@ -3,6 +3,7 @@ import { clearWorkCache } from "../work/cache";
 import { resetProjectScope } from "../work/graphql";
 import {
   boardDeps,
+  memoryStorage,
   draftNode,
   fakeGhHarness,
   issueNode,
@@ -12,7 +13,7 @@ import {
   type BoardGhData,
 } from "./fixtures";
 import { knownGhStatus } from "./gql";
-import { parseProject, readProject } from "./project";
+import { parseProject, projectKey, readProject } from "./project";
 import { BOARD, type BoardItem } from "./shared";
 
 const harness = fakeGhHarness();
@@ -392,4 +393,141 @@ test("gh's status, once known, answers at once while it is checked again behind 
   release("signed-out");
   await Bun.sleep(0);
   expect(await status()).toBe("signed-out");
+});
+
+// ---- readings kept across a restart ----
+
+test("after a restart the kept reading answers at once, stale, while GitHub is read behind it", async () => {
+  const gh = await harness.install(data(projectOf(5)));
+  const storage = memoryStorage();
+  let t = 1_000_000;
+  const first = await readProject(boardDeps({ now: () => t, reuse: REUSE, keep: storage }), {
+    project: PROJECT,
+  });
+  await Bun.sleep(0);
+  gh.set(data(projectOf(6)));
+  t += 3_600_000;
+  // A new process: an empty cache over the same plugin storage.
+  const restarted = boardDeps({ now: () => t, reuse: REUSE, keep: storage });
+  const kept = await readProject(restarted, { project: PROJECT });
+  expect(kept).toMatchObject({ stale: true, total: 5, fetched: first.fetched });
+  expect(kept.columns).toEqual(first.columns);
+  const fresh = await until(
+    () => readProject(restarted, { project: PROJECT }),
+    (answer) => !answer.stale,
+  );
+  expect(fresh).toMatchObject({ stale: false, total: 6, fetched: t });
+  expect(gh.ops().filter((op) => op === "BoardProject")).toHaveLength(2);
+});
+
+test("a kept reading of another project, or a day old, is not shown: the read waits for GitHub", async () => {
+  await harness.install(
+    data(projectOf(5), {
+      projects: { [PROJECT]: projectOf(5), "acme-co/projects/2": projectOf(2) },
+    }),
+  );
+  const storage = memoryStorage();
+  let t = 1_000_000;
+  await readProject(boardDeps({ now: () => t, keep: storage }), { project: PROJECT });
+  await Bun.sleep(0);
+  const other = await readProject(boardDeps({ now: () => t, keep: storage }), {
+    project: "acme-co/projects/2",
+  });
+  expect(other).toMatchObject({ stale: false, total: 2 });
+  await readProject(boardDeps({ now: () => t, keep: storage }), { project: PROJECT });
+  await Bun.sleep(0);
+  t += 86_400_000;
+  const late = await readProject(boardDeps({ now: () => t, keep: storage }), { project: PROJECT });
+  expect(late).toMatchObject({ stale: false, fetched: t });
+});
+
+test("a write forgets the kept reading with the cached one, so the read after it waits for GitHub", async () => {
+  const gh = await harness.install(data(projectOf(5)));
+  const storage = memoryStorage();
+  let t = 1_000_000;
+  const deps = boardDeps({ now: () => t, reuse: REUSE, keep: storage });
+  await readProject(deps, { project: PROJECT });
+  await Bun.sleep(0);
+  expect(storage.values.size).toBe(1);
+  gh.set(data(projectOf(6)));
+  deps.reader.forget(projectKey(PROJECT));
+  await Bun.sleep(0);
+  expect(storage.values.size).toBe(0);
+  t += 1_000;
+  expect(await readProject(deps, { project: PROJECT })).toMatchObject({ stale: false, total: 6 });
+  // After a restart the kept reading is the one read after the write, not the one before it.
+  await Bun.sleep(0);
+  const restarted = boardDeps({ now: () => t, keep: storage });
+  expect(await readProject(restarted, { project: PROJECT })).toMatchObject({
+    stale: true,
+    total: 6,
+  });
+});
+
+test("a damaged kept reading is read past", async () => {
+  await harness.install(data(projectOf(5)));
+  for (const value of [
+    { v: 1, key: projectKey(PROJECT), at: 1_000_000, value: { kind: "ok" } },
+    { v: 1, key: projectKey(PROJECT), at: 1_000_000 },
+    "junk",
+  ]) {
+    const storage = memoryStorage();
+    await storage.set("board/kept/v1/board:project:", value as never);
+    const answer = await readProject(boardDeps({ now: () => 1_000_000, keep: storage }), {
+      project: PROJECT,
+    });
+    expect(answer).toMatchObject({ stale: false, total: 5 });
+  }
+});
+
+test("a gh status known before a restart answers at once after it, and is checked again behind the answer", async () => {
+  const storage = memoryStorage();
+  await knownGhStatus(async () => "ok", storage)();
+  await Bun.sleep(0);
+  let release: (status: "ok" | "signed-out") => void = () => {};
+  const restarted = knownGhStatus(
+    () => new Promise<"ok" | "signed-out">((resolve) => (release = resolve)),
+    storage,
+  );
+  const first = await Promise.race([restarted(), Bun.sleep(200).then(() => "waited")]);
+  expect(first).toBe("ok");
+  release("signed-out");
+  await Bun.sleep(0);
+  expect(await restarted()).toBe("signed-out");
+  // Nothing kept, or a status that isn't "ok": the first call waits for the check.
+  const fresh = knownGhStatus(async () => "missing", memoryStorage());
+  expect(await fresh()).toBe("missing");
+  await Bun.sleep(0);
+  expect(await knownGhStatus(async () => "ok", storage)()).toBe("ok");
+});
+
+test("a kept reading is written again only when it changed, or an hour after it was last written", async () => {
+  const gh = await harness.install(data(projectOf(5)));
+  const storage = memoryStorage();
+  let t = 1_000_000;
+  const deps = boardDeps({ now: () => t, reuse: REUSE, keep: storage });
+  const poll = async () => {
+    t += BOARD.pollMs;
+    const before = await readProject(deps, { project: PROJECT });
+    // The refresh behind the answer lands: a read that isn't the one before it.
+    await until(
+      () => readProject(deps, { project: PROJECT }),
+      (answer) => answer.fetched !== before.fetched,
+    );
+    await Bun.sleep(0);
+  };
+  await readProject(deps, { project: PROJECT });
+  await Bun.sleep(0);
+  expect(storage.writes).toHaveLength(1);
+  // Ten polls of the same project: read ten times, written none.
+  for (let minute = 0; minute < 10; minute++) await poll();
+  expect(gh.ops().filter((op) => op === "BoardProject")).toHaveLength(11);
+  expect(storage.writes).toHaveLength(1);
+  // A change is written at once.
+  gh.set(data(projectOf(6)));
+  await poll();
+  expect(storage.writes).toHaveLength(2);
+  // Unchanged for an hour: written again, so its age stays within the day it may be shown.
+  for (let minute = 0; minute < 60; minute++) await poll();
+  expect(storage.writes).toHaveLength(3);
 });

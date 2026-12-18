@@ -19,7 +19,6 @@ import { fontSizes, lineHeightOf } from "../../../ui/appearance";
 import {
   errorMessage,
   evaluateForm,
-  formFields,
   initialFormDraft,
   setFormText,
   setFormValue,
@@ -333,10 +332,7 @@ function ExternalField(props: { field: Extract<Field, { type: "external" }>; dis
       <Button
         variant="outline"
         disabled={props.disabled || !supported()}
-        onPress={() => {
-          if (!supported()) return;
-          Promise.resolve(openUrl(props.field.url)).catch((error: unknown) => failure.set(error));
-        }}
+        onPress={() => Promise.resolve(openUrl(props.field.url)).catch((error: unknown) => failure.set(error))}
       >
         Open link
       </Button>

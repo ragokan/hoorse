@@ -4,7 +4,7 @@
 import { expect, open, test } from "nsh/test";
 
 test("macOS: the controls take their states, for the cursor trace", async () => {
-  const app = await open("./CursorEntry.tsx", { platform: "macos", width: 900, height: 700 });
+  using app = await open("./CursorEntry.tsx", { platform: "macos", width: 900, height: 700 });
   await app.waitFor("id:pressable");
   // A menu and its submenu.
   await app.press("id:menu-trigger");
@@ -24,6 +24,5 @@ test("macOS: the controls take their states, for the cursor trace", async () => 
   await app.press("id:open-panel");
   await app.waitFor("id:panel-backdrop");
   expect(app.layout("id:panel-backdrop")).toBeTruthy();
-  app.dispose();
 });
 

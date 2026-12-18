@@ -17,6 +17,25 @@ const { calls, find, waitForCall } = callLog();
 
 const PROMPT = /^\/api\/session\/[^/]+\/prompt$/;
 
+/** New session on an Android phone, with the agent drawer that can open over it at launch swiped away. */
+async function openPhone(width = 411, height = 915, timeout?: number) {
+  const app = await open(ENTRY, { platform: "android", width, height, safeArea: { top: 24, bottom: 24 }, storage: { [ROUTE_KEY]: "new" } });
+  await app.waitFor("id:workspace-create-submit", timeout ? { timeout } : undefined);
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
+  const drawer = "id:mobile-panel-agent-list";
+  if (app.count(drawer) > 0) {
+    await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1).catch(() => undefined);
+    if ((app.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
+      await app.drag(drawer, { x: -width * 0.45 });
+      await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
+    }
+  }
+  return app;
+}
+
+/** New session on the Mac with `storage` over the default route. */
+const openWith = (storage: Record<string, string>) => open(ENTRY, { ...WINDOW, storage: { ...WINDOW.storage, ...storage } });
+
 async function openNew() {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:new-workspace-screen");
@@ -25,7 +44,7 @@ async function openNew() {
 }
 
 test("the launcher shows an optional title, Host and Project, and the composer controls", async () => {
-  const app = await openNew();
+  using app = await openNew();
   await app.waitFor("id:new-workspace-title");
   await app.waitFor("id:host-picker-trigger");
   await app.waitFor("text:studio");
@@ -41,11 +60,10 @@ test("the launcher shows an optional title, Host and Project, and the composer c
   await app.waitFor("id:combined-model-selector");
   expect(app.enabled("id:workspace-create-submit")).toBe(true);
   expect(app.accessibility("id:workspace-create-submit")?.label).toBe("Create");
-  app.dispose();
 });
 
 test("a project with an icon shows its image in the Project picker row and in the chip", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     ...WINDOW,
     storage: { [ROUTE_KEY]: "new", "@hoorse:dev/composer-project-icon": "prj_lab" },
   });
@@ -63,11 +81,10 @@ test("a project with an icon shows its image in the Project picker row and in th
   expect(app.count(`${trigger} >> id:project-icon-fallback`)).toBe(0);
   const icon = app.layout(`${trigger} >> id:project-icon-image`)!;
   expect([icon.width, icon.height]).toEqual([16, 16]);
-  app.dispose();
 });
 
 test("project rows in the Project picker have no Hide control, and the chosen project keeps its check", async () => {
-  const app = await openNew();
+  using app = await openNew();
   const option = (id: string) => `id:new-workspace-project-picker-option-srv_fixture:${id}`;
   await app.press("id:new-workspace-project-picker-trigger");
   await app.waitFor(option("prj_aurora"));
@@ -83,11 +100,10 @@ test("project rows in the Project picker have no Hide control, and the chosen pr
   expect(app.accessibility(option("prj_aurora"))?.selected).toBe(true);
   expect(app.accessibility(option("prj_lab"))?.selected).toBe(false);
   expect(app.count(`${option("prj_aurora")} >> id:list-row-check`)).toBe(1);
-  app.dispose();
 });
 
 test("on the Mac the launcher's picker labels take the composer input's content size (15.5 pt), with scaled glyphs, carets and Attach disc", async () => {
-  const app = await openNew();
+  using app = await openNew();
   await app.waitFor("id:agent-thinking-selector");
   await app.waitFor("id:mode-control");
   // The input and its placeholder use the content step (BareInput size="content"); the labels take the same token.
@@ -130,11 +146,10 @@ test("on the Mac the launcher's picker labels take the composer input's content 
     expect(text.x + text.width).toBeLessThanOrEqual(pill.x + pill.width);
     expect(pill.height).toBe(28);
   }
-  app.dispose();
 });
 
 test("at the narrowest desktop composer width (368 pt) the launcher's 15.5 pt labels stay on one line, unclipped, in the 28 pt row", async () => {
-  const app = await open(ENTRY, { ...WINDOW, width: 600, height: 800 });
+  using app = await open(ENTRY, { ...WINDOW, width: 600, height: 800 });
   await app.waitFor("id:workspace-create-submit");
   await app.waitFor("id:combined-model-selector");
   await app.waitFor("id:agent-thinking-selector");
@@ -155,11 +170,10 @@ test("at the narrowest desktop composer width (368 pt) the launcher's 15.5 pt la
   expect(pill.x + pill.width).toBeLessThanOrEqual(toolbar.x + toolbar.width + 1);
   expect(model.x + model.width).toBeLessThanOrEqual(pill.x + pill.width);
   expect(app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5").fontSize).toBe(15.5);
-  app.dispose();
 });
 
 test("the wide launcher's Host and Project triggers rest as quiet boxes: surface1, radius 8, secondary values, 28 tall", async () => {
-  const app = await openNew();
+  using app = await openNew();
   for (const id of ["host-picker-trigger", "new-workspace-project-picker-trigger"]) {
     expect(app.layout(`id:${id}`)!.height).toBe(28);
     expect(app.viewStyle(`id:${id}`)?.backgroundColor).toBe("#202020ff");
@@ -171,18 +185,16 @@ test("the wide launcher's Host and Project triggers rest as quiet boxes: surface
   };
   expect(normalize(app.spanStyle("id:host-picker-trigger >> text:studio").color)).toBe("#b2b2b2");
   expect(normalize(app.spanStyle("id:new-workspace-project-picker-trigger >> text:Aurora").color)).toBe("#b2b2b2");
-  app.dispose();
 });
 
 test("the wide launcher centers the whole form with only the header balance below it", async () => {
-  const app = await openNew();
+  using app = await openNew();
   const form = app.layout("id:new-workspace-form")!;
   const title = app.layout("id:new-workspace-title")!;
   const composer = app.layout("id:message-input-surface")!;
   const center = (title.y + composer.y + composer.height) / 2;
   // ComposerDock centers the group in the space remaining after the 44 pt header balance plus 24 pt.
   expect(Math.abs(center - (form.y + (form.height - 68) / 2))).toBeLessThan(1);
-  app.dispose();
 });
 
 test("the launcher's composer and fields use the session dock column: centred on the Mac, 8 pt inset on the phone", async () => {
@@ -198,23 +210,7 @@ test("the launcher's composer and fields use the session dock column: centred on
   expect(title.x).toBe(fields.x);
   mac.dispose();
 
-  const phone = await open(ENTRY, {
-    platform: "android",
-    width: 411,
-    height: 915,
-    safeArea: { top: 24, bottom: 24 },
-    storage: { [ROUTE_KEY]: "new" },
-  });
-  await phone.waitFor("id:workspace-create-submit");
-  await phone.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
-  const drawer = "id:mobile-panel-agent-list";
-  if (phone.count(drawer) > 0) {
-    await phone.wait(400);
-    if ((phone.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
-      await phone.drag(drawer, { x: -411 * 0.45 });
-      await phone.waitUntil(() => phone.viewStyle(drawer)?.effectiveOpacity === 0);
-    }
-  }
+  using phone = await openPhone();
   const phoneForm = phone.layout("id:new-workspace-form")!;
   const phoneComposer = phone.layout("id:message-input-surface")!;
   const phoneFields = phone.layout("id:new-workspace-ref-picker-row")!;
@@ -222,14 +218,13 @@ test("the launcher's composer and fields use the session dock column: centred on
   expect(phoneComposer.width).toBe(phoneForm.width - 16);
   expect(phoneFields.x).toBe(phoneComposer.x);
   expect(phoneFields.width).toBe(phoneComposer.width);
-  phone.dispose();
 });
 
 test("the launcher's composer and fields follow the chat width setting at every width, Full window included", async () => {
   const choices = [["standard", 900], ["wide", 1040], ["wider", 1240], ["full", null]] as const;
   for (const wide of [700, 900, 1100, 1280, 1600, 2560]) {
     for (const [chatWidth, cap] of choices) {
-      const app = await open(ENTRY, {
+      using app = await open(ENTRY, {
         ...WINDOW,
         width: wide,
         height: 900,
@@ -247,11 +242,10 @@ test("the launcher's composer and fields follow the chat width setting at every 
       expect([composer.x, composer.width]).toEqual([x, width]);
       expect([fields.x, fields.width]).toEqual([x, width]);
       expect(title.x).toBe(composer.x);
-      app.dispose();
     }
   }
   for (const [chatWidth, cap] of choices) {
-    const app = await open(ENTRY, {
+    using app = await open(ENTRY, {
       platform: "ios",
       width: 1194,
       height: 834,
@@ -266,28 +260,11 @@ test("the launcher's composer and fields follow the chat width setting at every 
     const available = form.width - 32;
     const width = cap === null ? available : Math.min(cap, available);
     expect([composer.x - form.x, composer.width]).toEqual([16 + (available - width) / 2, width]);
-    app.dispose();
   }
 });
 
 test("the project picker's rows are 44 tall on the phone", async () => {
-  const app = await open(ENTRY, {
-    platform: "android",
-    width: 411,
-    height: 915,
-    safeArea: { top: 24, bottom: 24 },
-    storage: { [ROUTE_KEY]: "new" },
-  });
-  await app.waitFor("id:workspace-create-submit");
-  await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
-  const drawer = "id:mobile-panel-agent-list";
-  if (app.count(drawer) > 0) {
-    await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1).catch(() => undefined);
-    if ((app.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
-      await app.drag(drawer, { x: -411 * 0.45 });
-      await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
-    }
-  }
+  using app = await openPhone();
   await app.press("id:new-workspace-project-picker-trigger");
   await app.waitFor("id:new-workspace-project-picker-option-srv_fixture:prj_lab");
   const row = app.layout("id:new-workspace-project-picker-option-srv_fixture:prj_lab")!;
@@ -295,22 +272,20 @@ test("the project picker's rows are 44 tall on the phone", async () => {
   // A phone sheet's rows carry no Hide control either.
   expect(app.count("id:new-workspace-project-picker-hide-prj_lab")).toBe(0);
   expect(app.accessibility("id:new-workspace-project-picker-option-srv_fixture:prj_aurora")?.selected).toBe(true);
-  app.dispose();
 });
 
 test("the wide launcher shows the selected project's MCP servers above Create", async () => {
-  const app = await openNew();
+  using app = await openNew();
   await app.waitFor("label:MCP servers, 2 of 3 on");
   const rail = app.layout("id:new-session-mcp-rail")!;
   const composer = app.layout("id:message-input-surface")!;
   expect(composer.y - rail.y - rail.height).toBe(10);
   await app.press("id:composer-mcp-pill");
   await app.waitFor("id:mcp-toggle-github");
-  app.dispose();
 });
 
 test("Create with a first prompt creates the session in the project, sends it and opens the session", async () => {
-  const app = await openNew();
+  using app = await openNew();
   await app.press("id:mode-control");
   await app.press("text:Ask");
   await app.type("id:message-input", "Sketch the retry budget");
@@ -323,17 +298,15 @@ test("Create with a first prompt creates the session in the project, sends it an
   expect(prompt.body?.text).toBe("Sketch the retry budget");
   await app.waitFor("id:dev-session-screen");
   await app.waitFor("text:› Sketch the retry budget");
-  app.dispose();
 });
 
 test("Create with an empty prompt creates the session and sends nothing", async () => {
-  const app = await openNew();
+  using app = await openNew();
   await app.type("id:new-session-title-input", "   ");
   await app.press("id:workspace-create-submit");
   expect((await waitForCall(app, "POST", "/api/session")).body?.title).toBe(undefined);
   await app.waitFor("id:dev-session-screen");
   expect(find(app, "POST", PROMPT).length).toBe(0);
-  app.dispose();
 });
 
 test("the project picker: search, pick another project; Add project opens the flow and sets the chosen folder", async () => {
@@ -352,7 +325,7 @@ test("the project picker: search, pick another project; Add project opens the fl
   app.dispose();
 
   // Add project: the flow opens on this host's methods; the folder chosen there becomes the form's.
-  const again = await openNew();
+  using again = await openNew();
   await again.waitUntil(() => again.texts().includes("Aurora"));
   await again.keyboard.press("mod+n");
   await again.waitFor("id:new-workspace-project-picker-search");
@@ -375,22 +348,20 @@ test("the project picker: search, pick another project; Add project opens the fl
   await again.keyboard.press("enter");
   const created = await waitForCall(again, "POST", "/api/session");
   expect(JSON.stringify(created)).toContain(`${HOME}/code/harbor-api`);
-  again.dispose();
 });
 
 test("the project picker's search takes the focus on opening (autoFocus alone)", async () => {
-  const app = await openNew();
+  using app = await openNew();
   await app.press("id:new-workspace-project-picker-trigger");
   await app.waitFor("id:new-workspace-project-picker-search");
   // No app.type: "h" lands in the search only if the field itself has the focus.
   await app.keyboard.press("h");
   await app.waitUntil(() => app.value("id:new-workspace-project-picker-search") === "h");
   expect(app.value("id:new-workspace-project-picker-search")).toBe("h");
-  app.dispose();
 });
 
 test("a failed inspection of an unlisted folder shows Retry and keeps that folder selected", async () => {
-  const app = await open("../add-project/dev/Entry.tsx", {
+  using app = await open("../add-project/dev/Entry.tsx", {
     ...WINDOW,
     storage: {
       "@hoorse:dev/add-project-route": "new",
@@ -405,11 +376,10 @@ test("a failed inspection of an unlisted folder shows Retry and keeps that folde
   await app.waitFor("id:new-session-project-error", { state: "gone" });
   expect(app.texts()).toContain("notes");
   expect(app.enabled("id:workspace-create-submit")).toBe(true);
-  app.dispose();
 });
 
 test("the optional title is trimmed; Return takes the focus to the composer", async () => {
-  const app = await openNew();
+  using app = await openNew();
   const title = "id:new-session-title-input";
   const row = app.layout("id:new-session-title-row")!;
   const field = app.layout(title)!;
@@ -429,11 +399,10 @@ test("the optional title is trimmed; Return takes the focus to the composer", as
   expect(create.body?.title).toBe("Retry plan");
   await app.waitFor("id:dev-session-screen");
   await app.waitFor("text:Retry plan");
-  app.dispose();
 });
 
 test("the host picker retries offline hosts and switches the screen to another, keeping the typed prompt", async () => {
-  const app = await openNew();
+  using app = await openNew();
   await app.type("id:message-input", "Half-written prompt");
   await app.press("id:host-picker-trigger");
   await app.waitFor("id:new-workspace-host-picker-option-local");
@@ -446,7 +415,6 @@ test("the host picker retries offline hosts and switches the screen to another, 
   await app.waitUntil(() => JSON.parse(app.storage()["@hoorse:app/last-route"] ?? "{}").hostId === "buildbox");
   await app.waitFor("id:new-workspace-screen");
   await app.waitUntil(() => app.value("id:message-input") === "Half-written prompt");
-  app.dispose();
 });
 
 test("the New session draft is kept until it is created", async () => {
@@ -456,11 +424,10 @@ test("the New session draft is kept until it is created", async () => {
   await app.waitUntil(() => Object.entries(app.storage()).some(([key, value]) => key.startsWith("@hoorse:draft:") && value.includes("Draft for later")));
   const storage = app.storage();
   app.dispose();
-  const again = await open(ENTRY, { ...WINDOW, storage: { ...storage, "@hoorse:dev/composer-route": "new" } });
+  using again = await open(ENTRY, { ...WINDOW, storage: { ...storage, "@hoorse:dev/composer-route": "new" } });
   await again.waitFor("id:message-input");
   await again.waitUntil(() => again.value("id:message-input") === "Draft for later");
   expect(again.value("id:new-session-title-input")).toBe("");
-  again.dispose();
 });
 
 test("explicit draft ids restore only their own draft on the same host", async () => {
@@ -471,20 +438,19 @@ test("explicit draft ids restore only their own draft on the same host", async (
     [key("draft-a")]: checkpoint("Draft A"),
     [key("draft-b")]: checkpoint("Draft B"),
   };
-  const app = await open(ENTRY, { ...WINDOW, storage: { ...storage, [ROUTE_KEY]: "new:draft-b" } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { ...storage, [ROUTE_KEY]: "new:draft-b" } });
   await app.waitFor("id:message-input");
   await app.waitUntil(() => app.value("id:message-input") === "Draft B");
   await app.type("id:message-input", " updated");
   await app.waitUntil(() => app.storage()[key("draft-b")]?.includes("Draft B updated") === true);
   expect(app.storage()[key("draft-a")]).toBe(storage[key("draft-a")]);
   expect(JSON.parse(app.storage()[key("")]!).state.text).toBe("General draft");
-  app.dispose();
 });
 
 test("a transcript fork opens a fresh draft with its file, Agent, model, and permissions", async () => {
   const draftKey = '@hoorse:draft:["local","new-workspace:"]';
   const generalDraft = JSON.stringify({ state: { text: "Unrelated default draft", files: [], selection: null }, version: 0 });
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     ...WINDOW,
     storage: {
       [ROUTE_KEY]: "session:ses_fx_timeline",
@@ -517,11 +483,10 @@ test("a transcript fork opens a fresh draft with its file, Agent, model, and per
   expect(files[0]?.uri.startsWith("data:text/plain;base64,")).toBe(true);
   await app.waitFor("id:dev-session-screen");
   expect(app.storage()[draftKey]).toBe(generalDraft);
-  app.dispose();
 });
 
 test("a rejected Create leaves the title and prompt in the launcher and shows the error above the editor", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { ...WINDOW.storage, "@hoorse:dev/composer-fail-create": "session" } });
+  using app = await openWith({ "@hoorse:dev/composer-fail-create": "session" });
   await app.type("id:new-session-title-input", "Retry plan");
   await app.type("id:message-input", "Keep the first prompt");
   await app.press("id:workspace-create-submit");
@@ -537,11 +502,10 @@ test("a rejected Create leaves the title and prompt in the launcher and shows th
   await app.press("id:workspace-create-submit");
   await app.waitFor("text:› Keep the first prompt");
   expect(find(app, "POST", "/api/session").at(-1)?.body?.title).toBe("Retry plan adjusted");
-  app.dispose();
 });
 
 test("a failed first prompt can retry in the created session without creating it again", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { ...WINDOW.storage, "@hoorse:dev/composer-fail-create": "prompt" } });
+  using app = await openWith({ "@hoorse:dev/composer-fail-create": "prompt" });
   await app.type("id:message-input", "Keep the first prompt");
   await app.press("id:workspace-create-submit");
   await app.waitFor("id:dev-session-screen");
@@ -555,7 +519,6 @@ test("a failed first prompt can retry in the created session without creating it
   expect(prompts.length).toBe(2);
   expect(prompts[0]?.path).toBe(prompts[1]?.path);
   expect(prompts[0]?.body?.id).toBe(prompts[1]?.body?.id);
-  app.dispose();
 });
 
 const PREFS_KEY = "@hoorse:new-session-preferences";
@@ -579,26 +542,24 @@ test("the launcher opens on the Agent/model last chosen on this host, and Create
   app.dispose();
 
   // No saved choice: Create saves the resolved defaults for the next launch.
-  const fresh = await openNew();
+  using fresh = await openNew();
   await fresh.press("id:workspace-create-submit");
   await waitForCall(fresh, "POST", "/api/session");
   await fresh.waitUntil(() => savedPrefs(fresh).selections?.local?.model?.id === "claude-sonnet-5-5");
   expect(savedPrefs(fresh).selections?.local?.agent).toBe("build");
-  fresh.dispose();
 });
 
 test("picking a model in the launcher saves it for this host at once", async () => {
-  const app = await openNew();
+  using app = await openNew();
   await app.press("id:combined-model-selector");
   await app.waitFor("id:model-row-anthropic-claude-opus-5-5");
   await app.press("id:model-row-anthropic-claude-opus-5-5");
   await app.waitFor("id:model-picker", { state: "gone" });
   await app.waitUntil(() => savedPrefs(app).selections?.local?.model?.id === "claude-opus-5-5");
-  app.dispose();
 });
 
 test("a remembered Agent the host no longer has is dropped, not sent", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     ...WINDOW,
     storage: {
       ...WINDOW.storage,
@@ -610,31 +571,21 @@ test("a remembered Agent the host no longer has is dropped, not sent", async () 
   const create = await waitForCall(app, "POST", "/api/session");
   expect(create.body?.agent).toBe("build");
   expect((create.body?.model as { id?: string })?.id).toBe("claude-haiku-5-5");
-  app.dispose();
 });
 
 test("a Create that fails after leaving the launcher reports the error as a toast", async () => {
-  const app = await open(ENTRY, {
-    ...WINDOW,
-    storage: {
-      ...WINDOW.storage,
-      "@hoorse:dev/composer-fail-create": "session",
-      "@hoorse:dev/composer-fail-create-delay": "3000",
-    },
-  });
+  using app = await openWith({ "@hoorse:dev/composer-fail-create": "session",
+      "@hoorse:dev/composer-fail-create-delay": "3000" });
   await app.waitFor("id:new-workspace-screen");
   await app.press("id:workspace-create-submit");
   // The dev delay navigates away from the launcher halfway through (Entry.tsx), as a user
   // leaving while Create is pending would: the hidden form's error cannot surface inline.
   await app.waitFor("id:toast", { timeout: 10_000 });
   expect(app.texts()).toContain("Session creation failed.");
-  app.dispose();
 });
 
 test("Create starts with POST /api/session after opening on an old model catalog", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: {
-    ...WINDOW.storage, "@hoorse:dev/composer-stale-catalog": "true",
-  } });
+  using app = await openWith({ "@hoorse:dev/composer-stale-catalog": "true" });
   await app.waitFor("label:Select model (Claude Sonnet 5.5)");
   await app.waitFor("label:MCP servers, 2 of 3 on");
   const before = calls(app);
@@ -643,24 +594,20 @@ test("Create starts with POST /api/session after opening on an old model catalog
   expect(calls(app)[before.length]).toMatchObject({ method: "POST", path: "/api/session" });
   // Warming the cache isn't enough: opening the launcher must refresh the old verification.
   expect(before.filter((call) => call.path.endsWith("/catalog.model.list")).length).toBeGreaterThan(2);
-  app.dispose();
 });
 
 test("a failed preferences save toasts and still creates the session", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: {
-    ...WINDOW.storage, "@hoorse:dev/composer-pref-write": "reject",
-  } });
+  using app = await openWith({ "@hoorse:dev/composer-pref-write": "reject" });
   await app.waitFor("id:workspace-create-submit");
   await app.press("id:workspace-create-submit");
   await app.waitFor("text:Fixture: preferences storage is full.");
   expect(app.shows("id:toast")).toBe(true);
   await waitForCall(app, "POST", "/api/session");
   await app.waitFor("id:dev-session-screen");
-  app.dispose();
 });
 
 test("Create waits for an unread Agent list and falls back when the saved Agent is gone", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: {
+  using app = await open(ENTRY, { ...WINDOW, storage: {
     ...WINDOW.storage,
     "@hoorse:dev/composer-agent-read": "delayed",
     [PREFS_KEY]: seedPrefs({ local: { agent: "removed-agent" } }),
@@ -668,11 +615,10 @@ test("Create waits for an unread Agent list and falls back when the saved Agent 
   await app.waitFor("id:workspace-create-submit");
   await app.press("id:workspace-create-submit");
   expect((await waitForCall(app, "POST", "/api/session")).body?.agent).toBe("build");
-  app.dispose();
 });
 
 test("Create leaves Agent to the host if the Agent catalog is unavailable", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: {
+  using app = await open(ENTRY, { ...WINDOW, storage: {
     ...WINDOW.storage,
     "@hoorse:dev/composer-agent-read": "offline",
     [PREFS_KEY]: seedPrefs({ local: { agent: "removed-agent" } }),
@@ -680,13 +626,10 @@ test("Create leaves Agent to the host if the Agent catalog is unavailable", asyn
   await app.waitFor("id:workspace-create-submit");
   await app.press("id:workspace-create-submit");
   expect((await waitForCall(app, "POST", "/api/session")).body?.agent).toBe(undefined);
-  app.dispose();
 });
 
 test("a typed folder-missing catalog error moves the launcher to a live project", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: {
-    ...WINDOW.storage, "@hoorse:dev/composer-missing-catalog-folder": "true",
-  } });
+  using app = await openWith({ "@hoorse:dev/composer-missing-catalog-folder": "true" });
   const label = "id:new-workspace-project-picker-trigger";
   await app.waitFor(label);
   await app.waitUntil(() => app.shows(`${label} >> text:harbor-api`));
@@ -696,7 +639,6 @@ test("a typed folder-missing catalog error moves the launcher to a live project"
   const create = await waitForCall(app, "POST", "/api/session");
   expect(create.body?.location).toEqual({ directory: `${HOME}/code/harbor-api` });
   expect((await waitForCall(app, "POST", PROMPT)).body?.text).toBe("keep the prompt");
-  app.dispose();
 });
 
 test("Create stops waiting for a stalled catalog after 1.5 seconds", async () => {
@@ -726,31 +668,14 @@ test("Create stops waiting for a stalled catalog after 1.5 seconds", async () =>
 
 test("on a phone the host picker rows are 44 pt tall; on the Mac they stay 36", async () => {
   for (const [width, height] of [[411, 923], [384, 832]] as const) {
-    const app = await open(ENTRY, {
-      platform: "android" as const,
-      width,
-      height,
-      safeArea: { top: 24, bottom: 24 },
-      storage: { [ROUTE_KEY]: "new" },
-    });
-    await app.waitFor("id:workspace-create-submit", { timeout: 40_000 });
-    await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
-    const drawer = "id:mobile-panel-agent-list";
-    if (app.count(drawer) > 0) {
-      await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1).catch(() => undefined);
-      if ((app.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
-        await app.drag(drawer, { x: -width * 0.45 });
-        await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
-      }
-    }
+    using app = await openPhone(width, height, 40_000);
     await app.press("id:host-picker-trigger");
     await app.waitFor("id:new-workspace-host-picker-option-local");
     for (const id of ["new-workspace-host-picker-option-local", "new-workspace-host-picker-option-buildbox"]) {
       expect(app.layout(`id:${id}`)!.height).toBeGreaterThanOrEqual(44);
     }
-    app.dispose();
   }
-  const mac = await open(ENTRY, { ...WINDOW, width: 1280, height: 800 });
+  using mac = await open(ENTRY, { ...WINDOW, width: 1280, height: 800 });
   await mac.waitFor("id:workspace-create-submit");
   await mac.waitFor("id:host-picker-trigger");
   await mac.press("id:host-picker-trigger");
@@ -763,5 +688,4 @@ test("on a phone the host picker rows are 44 pt tall; on the Mac they stay 36", 
   expect(local.height).toBe(36);
   expect(buildbox.y - local.y).toBe(36);
   expect(local.x).toBe(picker.x);
-  mac.dispose();
 });

@@ -59,6 +59,11 @@ export interface BoardFixtureOptions {
   sources?: Partial<Pick<BoardSources, "project" | "mine">>;
   /** What the plugin suggests while no project is saved. Default northwind/projects/1; null: none found. */
   suggested?: string | null;
+  /**
+   * For `forMs` after the fixture starts, board.mine and board.project answer the plugin's last reading while it
+   * reads GitHub again (`stale: true`), with `error` when given (a failed refresh).
+   */
+  stale?: { forMs: number; error?: string };
 }
 
 const STATUS = [
@@ -305,7 +310,15 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
     };
   };
 
+  const started = Date.now();
   const answer = (method: string, input: any): unknown => {
+    const result = fresh(method, input);
+    const stale = opts.stale;
+    if (!stale || Date.now() - started >= stale.forMs || (method !== "board.mine" && method !== "board.project")) return result;
+    return { ...(result as object), stale: true, ...(stale.error ? { error: stale.error } : {}) };
+  };
+
+  const fresh = (method: string, input: any): unknown => {
     switch (method) {
       case "board.mine": {
         if (gh !== "ok") return { gh, login: null, fetched: now, stale: false, entries: [], repos: 0 } satisfies BoardMineResponse;

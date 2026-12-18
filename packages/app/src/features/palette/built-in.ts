@@ -1,5 +1,4 @@
 // The palette's built-in rows: every folder and session on every host, read from the Core.
-import { type Accessor } from "nsh";
 import { navigate } from "../../app";
 import {
   folderName,
@@ -16,7 +15,6 @@ import {
   type ActivityState,
   type CatalogProject,
   type Core,
-  type HostIdentityColorName,
   type HostStore,
   type SessionNode,
   type StatusBucket,

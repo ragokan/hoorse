@@ -51,7 +51,7 @@ async function openPanelOnFiles(app: App): Promise<void> {
 }
 
 test("the tab row shows Files, Git and + in that order; Git is fixed with no close control", async () => {
-  const app = await openSession();
+  using app = await openSession();
   await openPanelOnFiles(app);
   expect(app.shows("role:tab[Files]")).toBe(true);
   expect(app.shows("role:tab[Git]")).toBe(true);
@@ -68,11 +68,10 @@ test("the tab row shows Files, Git and + in that order; Git is fixed with no clo
   expect(app.count("id:side-panel-tab-git-close")).toBe(0);
   expect(app.count("id:side-panel-tab-files-close")).toBe(0);
   expect(app.shows("label:Close Git")).toBe(false);
-  app.dispose();
 });
 
 test("phone: the side sheet shows Files, Git and + in that order, with Git selected from the pill", async () => {
-  const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  using app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
   await app.waitFor("id:session-composer", { timeout: 15000 });
   // The launch cover fades out over the composer; a press before it is gone lands on the cover.
   await app.waitFor("id:launch-cover", { state: "gone" });
@@ -100,11 +99,10 @@ test("phone: the side sheet shows Files, Git and + in that order, with Git selec
   expect(close.width).toBe(28);
   expect(close.y).toBeGreaterThanOrEqual(header.y);
   expect(close.y + close.height).toBeLessThanOrEqual(header.y + header.height);
-  app.dispose();
 });
 
 test("phone: the Git tab in the sheet is compact: a 32 pt toolbar, the 44 pt primary Commit, secondary buttons at 32 on one row", async () => {
-  const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  using app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
@@ -123,11 +121,10 @@ test("phone: the Git tab in the sheet is compact: a 32 pt toolbar, the 44 pt pri
   expect(box("git-commit-stage-all").y).toBe(box("git-commit-push").y);
   // The message field starts at two lines and grows with its text.
   expect(box("git-commit-message").height).toBeLessThan(80);
-  app.dispose();
 });
 
 test("phone: a clean working tree is one line in the sheet, with the commit box right under it", async () => {
-  const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  using app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
@@ -139,11 +136,10 @@ test("phone: a clean working tree is one line in the sheet, with the commit box 
   expect(clean.height).toBeLessThanOrEqual(48);
   const commit = app.layout("id:git-commit-box")!;
   expect(commit.y - (clean.y + clean.height)).toBeLessThanOrEqual(1);
-  app.dispose();
 });
 
 test("the composer changes pill focuses the fixed Git tab instead of opening a duplicate", async () => {
-  const app = await openSession();
+  using app = await openSession();
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:changes-tab");
   await app.waitFor("id:git-file-list");
@@ -157,11 +153,10 @@ test("the composer changes pill focuses the fixed Git tab instead of opening a d
   await app.waitUntil(() => app.accessibility("id:side-panel-tab-git")?.selected === true);
   expect(app.count("role:tab[Git]")).toBe(1);
   expect(app.shows("role:tab[Changes]")).toBe(false);
-  app.dispose();
 });
 
 test("a folder that is not a repository keeps the Git tab and shows its empty state", async () => {
-  const app = await openSession();
+  using app = await openSession();
   await app.host.send("git.no-repo", { directory: FOLDERS.aurora });
   await app.keyboard.press("mod+l");
   await app.waitFor("id:side-panel-tab-git");
@@ -171,11 +166,10 @@ test("a folder that is not a repository keeps the Git tab and shows its empty st
   expect(app.texts().some((text) => text.includes("Not a Git repository"))).toBe(true);
   expect(app.accessibility("id:side-panel-tab-git")?.selected).toBe(true);
   expect(app.shows("role:tab[Git]")).toBe(true);
-  app.dispose();
 });
 
 test("an unselected Git tab triggers no git reads, and a hidden one stops reading", async () => {
-  const app = await openSession({ clock: { time: START } });
+  using app = await openSession({ clock: { time: START } });
   // Let the composer pill's initial discovery settle, then start a clean read window.
   await app.clock!.runFor(15_000);
   await app.host.send("git.reads-reset");
@@ -207,5 +201,4 @@ test("an unselected Git tab triggers no git reads, and a hidden one stops readin
   await app.clock!.runFor(7_000);
   const hidden = await reads(app);
   expect(hidden.counts).toEqual({ repos: 0, status: 0, commits: 0 });
-  app.dispose();
 });

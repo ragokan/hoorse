@@ -19,6 +19,14 @@ async function openPalette(app: App) {
   await app.waitFor("id:command-center-input");
 }
 
+/** The fixture app once the sidebar shows, with the Command Center open. */
+async function openIdlePalette() {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await openPalette(app);
+  return app;
+}
+
 function selectedTab(app: App): string | undefined {
   for (const tab of ["all", "workspaces", "files", "actions"]) {
     if (!app.shows(`id:command-center-tab-${tab}`)) continue;
@@ -28,7 +36,7 @@ function selectedTab(app: App): string | undefined {
 }
 
 test("mod+p opens the Command Center with All, Workspaces and Actions; Escape and mod+p close it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   expect(app.shows("id:command-center-input")).toBe(false);
   await openPalette(app);
@@ -47,35 +55,26 @@ test("mod+p opens the Command Center with All, Workspaces and Actions; Escape an
   await openPalette(app);
   await app.keyboard.press("mod+p");
   await app.waitUntil(() => !app.shows("id:command-center-input"));
-  app.dispose();
 });
 
 test("a workspace row's project letter is 12 pt on its 16 pt icon (size × 0.5 + 2.5, floored at 12), semibold", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await openPalette(app);
+  using app = await openIdlePalette();
   await app.press("id:command-center-tab-workspaces");
   const letter = "id:command-center-results >> id:project-icon-fallback >> text:/^[A-Z]$/ >> nth=0";
   await app.waitFor(letter);
   const style = app.spanStyle(letter);
   expect(style.fontSize).toBe(12);
   expect(style.fontWeight).toBe(500);
-  app.dispose();
 });
 
 test("a press on the backdrop closes it", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await openPalette(app);
+  using app = await openIdlePalette();
   await app.press("id:command-center-backdrop", { position: { x: 20, y: 20 } });
   await app.waitUntil(() => !app.shows("id:command-center-input"));
-  app.dispose();
 });
 
 test("Tab and Shift+Tab cycle the tabs; the placeholder follows; Backspace on an empty query goes back to All", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await openPalette(app);
+  using app = await openIdlePalette();
   expect(app.accessibility("id:command-center-input")?.label).toBe("Search commands, files, folders, and sessions...");
   await app.keyboard.press("tab");
   await app.waitUntil(() => selectedTab(app) === "workspaces");
@@ -98,13 +97,10 @@ test("Tab and Shift+Tab cycle the tabs; the placeholder follows; Backspace on an
   await app.keyboard.press("backspace");
   await app.wait(100);
   expect(selectedTab(app)).toBe("workspaces");
-  app.dispose();
 });
 
 test("Down and Up move the active row; Enter runs it (Keyboard shortcuts opens the help)", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await openPalette(app);
+  using app = await openIdlePalette();
   await app.press("id:command-center-tab-actions");
   await app.waitUntil(() => selectedTab(app) === "actions");
   // Add project, New session, Keyboard shortcuts, ...
@@ -115,26 +111,20 @@ test("Down and Up move the active row; Enter runs it (Keyboard shortcuts opens t
   await app.keyboard.press("enter");
   await app.waitFor("id:keyboard-shortcuts-dialog");
   expect(app.shows("id:command-center-input")).toBe(false);
-  app.dispose();
 });
 
 test("a query ranks matches first and Enter runs the top one (History)", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await openPalette(app);
+  using app = await openIdlePalette();
   await app.type("id:command-center-input", "history");
   await app.waitFor("id:command-center-result-root:history");
   expect(app.texts()).not.toContain("Recent workspaces");
   await app.keyboard.press("enter");
   await app.waitFor("id:history-screen");
   expect(app.shows("id:command-center-input")).toBe(false);
-  app.dispose();
 });
 
 test("archive does not find History: the Command Center's History action keeps its earlier keywords", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await openPalette(app);
+  using app = await openIdlePalette();
   // A positive control first: the History result is there for its own title.
   await app.type("id:command-center-input", "history");
   await app.waitFor("id:command-center-result-root:history");
@@ -145,33 +135,26 @@ test("archive does not find History: the Command Center's History action keeps i
     expect(app.shows("id:command-center-result-root:history")).toBe(false);
     await app.clear("id:command-center-input");
   }
-  app.dispose();
 });
 
 test("a query with no match shows No matches", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await openPalette(app);
+  using app = await openIdlePalette();
   await app.type("id:command-center-input", "zzqqxxjj");
   await app.waitFor("id:command-center-empty");
   expect(app.texts()).toContain("No matches");
-  app.dispose();
 });
 
 test("sessions are searchable; a press opens the session", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await openPalette(app);
+  using app = await openIdlePalette();
   await app.type("id:command-center-input", "event bus");
   await app.waitFor("id:command-center-session-local:ses_fx_idle");
   await app.press("id:command-center-session-local:ses_fx_idle");
   await app.waitUntil(() => !app.shows("id:command-center-input"));
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_idle")?.selected === true);
-  app.dispose();
 });
 
 test("with a session open the Files tab lists its folder's files; Backspace on an empty query goes back to All", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await openPalette(app);
@@ -204,11 +187,10 @@ test("with a session open the Files tab lists its folder's files; Backspace on a
   await app.keyboard.press("backspace");
   await app.waitUntil(() => !app.shows("id:command-center-files-scope"));
   expect(selectedTab(app)).toBe("all");
-  app.dispose();
 });
 
 test("a failing file search shows its error and hides No matches", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { [FILES_SCENARIO_KEY]: "error" } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { [FILES_SCENARIO_KEY]: "error" } });
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await openPalette(app);
@@ -217,7 +199,6 @@ test("a failing file search shows its error and hides No matches", async () => {
   await app.waitFor("id:command-center-file-search-error");
   expect(app.texts()).toContain("Error: File search is not available on this host");
   expect(app.shows("id:command-center-empty")).toBe(false);
-  app.dispose();
 });
 
 // ── The selection: Command owns the highlight; the palette keeps these rules (Enter runs the highlighted row) ──
@@ -236,17 +217,16 @@ async function openActionsWhileLoading(app: App) {
 }
 
 test("selection: while results load it follows the top row, so a row that lands above takes it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await openActionsWhileLoading(app);
   await stage(app);
   await app.waitFor(row("alpha"));
   await app.keyboard.press("enter");
   await app.waitUntil(() => ran(app) === "Alpha");
-  app.dispose();
 });
 
 test("selection: once loading ends it keeps the row, so a row that lands above leaves it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await openActionsWhileLoading(app);
   await stage(app);
   await app.waitFor(row("alpha"));
@@ -255,23 +235,21 @@ test("selection: once loading ends it keeps the row, so a row that lands above l
   await app.waitFor(row("zero"));
   await app.keyboard.press("enter");
   await app.waitUntil(() => ran(app) === "Alpha");
-  app.dispose();
 });
 
 test("selection: a pointer over a row ends the follow", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await openActionsWhileLoading(app);
   await app.hover(row("gamma"));
   await stage(app);
   await app.waitFor(row("alpha"));
   await app.keyboard.press("enter");
   await app.waitUntil(() => ran(app) === "Gamma");
-  app.dispose();
 });
 
 test("selection: Up and Down do nothing while the Files tab loads, and the first file is selected when it arrives", async () => {
   // A manual clock: the file search's 100 ms debounce stays pending until the test moves the clock.
-  const app = await open(ENTRY, { ...WINDOW, clock: {} });
+  using app = await open(ENTRY, { ...WINDOW, clock: {} });
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await openPalette(app);
@@ -286,11 +264,10 @@ test("selection: Up and Down do nothing while the Files tab loads, and the first
   const opened = () => [...String(app.storage()[STORAGE_KEYS.sidePanel] ?? "").matchAll(/"path":"([^"]+)"/g)].map((match) => match[1]);
   await app.waitUntil(() => opened().length > 0);
   expect(opened()).toEqual(["README.md"]);
-  app.dispose();
 });
 
 test("Mark All as Read clears Ready to review", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_review");
   expect(app.accessibility("id:sidebar-session-row-ses_fx_review")?.label).toContain("Ready to review");
   await openPalette(app);
@@ -300,13 +277,32 @@ test("Mark All as Read clears Ready to review", async () => {
   expect(app.shows("id:command-center-action-icon-session-attention:mark-all-read")).toBe(true);
   await app.keyboard.press("enter");
   await app.waitUntil(() => !(app.accessibility("id:sidebar-session-row-ses_fx_review")?.label ?? "").includes("Ready to review"));
-  app.dispose();
+});
+
+test("Mark All as Read that fails on a host says where and why, and Retry failed hosts finishes it", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_review");
+  await app.host.send("dev.palette.fail-call", { call: "POST /api/session/ses_fx_review/view", message: "The host is busy (fixture)" });
+  await openPalette(app);
+  await app.type("id:command-center-input", "mark all as read");
+  await app.waitFor("id:command-center-result-session-attention:mark-all-read");
+  await app.keyboard.press("enter");
+  await app.waitFor("id:mark-all-read-failure");
+  // The toast counts what it cleared and names the host and its error; the refused session stays to review.
+  const texts = app.texts();
+  expect(texts).toContain("Marked 1 session as read. Could not finish on: studio (local)");
+  expect(texts).toContain("The host is busy (fixture)");
+  expect(app.accessibility("id:sidebar-session-row-ses_fx_review")?.label).toContain("Ready to review");
+  // The host answers again: Retry failed hosts clears it.
+  await app.host.send("dev.palette.fail-call", { call: "POST /api/session/ses_fx_review/view" });
+  await app.press("id:mark-all-read-retry");
+  await app.waitFor("id:mark-all-read-success");
+  expect(app.shows("id:mark-all-read-failure")).toBe(false);
+  await app.waitUntil(() => !(app.accessibility("id:sidebar-session-row-ses_fx_review")?.label ?? "").includes("Ready to review"));
 });
 
 test("the panel keeps its desktop geometry: 640 × 560, 48 pt from the top, centered", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await openPalette(app);
+  using app = await openIdlePalette();
   await app.waitFor("id:command-center-panel");
   // The panel styles are width 640, height 560, maxWidth 92 %, maxHeight 80 % under the overlay's
   // paddingTop spacing[12]; 80 % of 800 is 640, so the height stays 560.
@@ -315,18 +311,16 @@ test("the panel keeps its desktop geometry: 640 × 560, 48 pt from the top, cent
   expect(Math.round(panel?.height ?? 0)).toBe(560);
   expect(Math.round(panel?.y ?? 0)).toBe(48);
   expect(Math.round(panel?.x ?? 0)).toBe((WINDOW.width - 640) / 2);
-  app.dispose();
 });
 
 test("on a phone-width web page the Command Center is a bottom sheet, as on the native phones", async () => {
-  const app = await open(ENTRY, { platform: "web", width: 390, height: 844 });
+  using app = await open(ENTRY, { platform: "web", width: 390, height: 844 });
   await app.wait(50);
   await openPalette(app);
   await app.waitFor("id:command-center-input");
   // The panel's top. The sheet stands on the keyboard at its largest snap point while the palette field has focus,
   // so its top clears the top tenth; the panel it replaces started 48 pt (about 6 %) below the top.
   expect(app.layout("id:command-center-panel")!.y).toBeGreaterThan(844 * 0.1);
-  app.dispose();
 });
 
 // Entry.tsx's SESSION_SCENARIO_KEY and UNSUPPORTED_OPENCODE.
@@ -369,7 +363,7 @@ const PASTED = "ses_dc3a145dbffep3gixHZdhNevce";
 const PASTED_ROW = `id:command-center-session-id-local:${PASTED}`;
 
 test("a pasted session ID, mention or link lists the session on each host that has it; Enter opens it", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { [PASTED_SCENARIO_KEY]: "1" } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { [PASTED_SCENARIO_KEY]: "1" } });
   await app.waitFor(`id:sidebar-session-row-${PASTED}`);
   await openPalette(app);
   for (const text of [PASTED, `@session:${PASTED}`, `opencode://session/${PASTED}`, `hoorse://h/local/s/${PASTED}`]) {
@@ -387,13 +381,10 @@ test("a pasted session ID, mention or link lists the session on each host that h
   await app.keyboard.press("enter");
   await app.waitUntil(() => !app.shows("id:command-center-input"));
   await app.waitUntil(() => app.accessibility(`id:sidebar-session-row-${PASTED}`)?.selected === true);
-  app.dispose();
 });
 
 test("a pasted ID no connected host has, or a link to an unsaved host, says so; text around an ID is a search", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await openPalette(app);
+  using app = await openIdlePalette();
   await app.type("id:command-center-input", PASTED);
   await app.waitUntil(() => app.texts().includes("No session with this ID on studio."));
   expect(app.shows("id:command-center-empty")).toBe(false);
@@ -404,11 +395,10 @@ test("a pasted ID no connected host has, or a link to an unsaved host, says so; 
   await app.type("id:command-center-input", `open ${PASTED}`);
   await app.waitFor("id:command-center-empty");
   expect(app.texts()).not.toContain("Session ID");
-  app.dispose();
 });
 
 test("the Command Center lists the session's Model, Thinking and Mode choices and switches them", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { [SESSION_SCENARIO_KEY]: "session" } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { [SESSION_SCENARIO_KEY]: "session" } });
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("id:session-composer");
@@ -433,10 +423,9 @@ test("the Command Center lists the session's Model, Thinking and Mode choices an
   await app.press("id:command-center-mode-local:ses_fx_idle:ask");
   await app.waitUntil(() => !app.shows("id:command-center-input"));
   await app.waitFor("label:Select agent mode (Ask)");
-  app.dispose();
 });
 test("Jump to earlier prompt lists in the Command Center for the open session and opens the picker", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { [SESSION_SCENARIO_KEY]: "session" } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { [SESSION_SCENARIO_KEY]: "session" } });
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("id:session-composer");
@@ -446,7 +435,6 @@ test("Jump to earlier prompt lists in the Command Center for the open session an
   await app.press("id:command-center-result-prompt-jump:ses_fx_idle:jump");
   await app.waitUntil(() => !app.shows("id:command-center-input"));
   await app.waitFor("id:prompt-jump");
-  app.dispose();
 });
 
 

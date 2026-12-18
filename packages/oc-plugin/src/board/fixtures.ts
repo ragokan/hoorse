@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkCache } from "../work/cache";
 import type { BoardDeps } from "./deps";
-import { createReader } from "./reader";
+import { GRAPHQL_URL_ENV, resetGhToken } from "./gql";
+import { createReader, KEPT_SLOTS, type KeptStorage } from "./reader";
 import type { BoardItem } from "./shared";
 
 // ---- BoardItem ----
@@ -330,17 +331,42 @@ export function syntheticProject(count: number, spread = 12, extra: Raw[] = []) 
 // ---- dependencies ----
 
 /** Dependencies over a private cache that keeps time with `over.now`; gh counts as signed in. */
-/** `reuse` turns on the reader's answer-then-refresh, as the plugin runs it (`createBoardRpc`). */
+/** Plugin storage in memory, for readings kept across a restart: a new `boardDeps` on the same one is a restart. */
+export function memoryStorage(): KeptStorage & { values: Map<string, unknown>; writes: string[] } {
+  const values = new Map<string, unknown>();
+  const writes: string[] = [];
+  return {
+    values,
+    /** The key of every `set`, in order. */
+    writes,
+    get: async (key) => structuredClone(values.get(key)) as never,
+    set: async (key, value) => {
+      writes.push(key);
+      values.set(key, structuredClone(value));
+    },
+    remove: async (key) => void values.delete(key),
+  };
+}
+
+/**
+ * `reuse` turns on the reader's answer-then-refresh and `keep` its readings kept in plugin storage, as the
+ * plugin runs them (`createBoardRpc`).
+ */
 export function boardDeps({
   reuse,
+  keep,
   ...over
-}: Partial<BoardDeps> & { reuse?: { reuseMs: number } } = {}): BoardDeps {
+}: Partial<BoardDeps> & { reuse?: { reuseMs: number }; keep?: KeptStorage } = {}): BoardDeps {
   const now = over.now ?? Date.now;
   const cache = createWorkCache({ now, ttlMs: () => 55_000 });
   return {
     ghStatus: async () => "ok",
     now,
-    reader: createReader(cache, new Map(), { now, ...reuse }),
+    reader: createReader(cache, new Map(), {
+      now,
+      ...reuse,
+      ...(keep ? { keep: { storage: keep, slots: KEPT_SLOTS } } : {}),
+    }),
     cache,
     folderRepos: async () => [],
     ...over,
@@ -378,17 +404,29 @@ export interface BoardGhData {
   delayMs?: number;
   /** Every page of project ids reads, but the cards by id fail (HTTP 502). */
   cardsDown?: boolean;
+  /** What `gh auth token` prints, and the one token the fake GitHub accepts (default `gho_fake`). */
+  token?: string;
+  /** What `gh auth token` prints instead, when it isn't `token`: a token GitHub refuses. */
+  printedToken?: string;
 }
 
 export interface BoardGh {
   /** The folder holding the fake `gh`. */
   path: string;
-  env: { PATH: string };
+  /** PATH with the fake `gh` first, and the Board's GraphQL pointed at the fake GitHub. */
+  env: { PATH: string; [GRAPHQL_URL_ENV]: string };
   set(data: BoardGhData): void;
-  /** Every call: its operation name (`BoardMine`, `BoardProject`, `BoardCards`, …, `auth`) and its `-f`/`-F` variables. */
-  calls(): { op: string; vars: Record<string, string>; query: string }[];
+  /**
+   * Every call: its operation name (`BoardMine`, `BoardProject`, `BoardCards`, …, `auth`), its variables, and
+   * whether it came over HTTP to the fake GitHub or as a `gh` run.
+   */
+  calls(): { op: string; vars: Record<string, string>; query: string; via: "http" | "gh" }[];
   /** The operations only, in order. */
   ops(): string[];
+  /** How many times `gh auth token` ran. */
+  tokenReads(): number;
+  /** Stop the fake GitHub. */
+  stop(): void;
 }
 
 const SCRIPT = String.raw`
@@ -406,8 +444,14 @@ for (let i = 0; i < args.length; i++) {
     i++;
   }
 }
+if (args[0] === "auth" && args[1] === "token") {
+  appendFileSync(callsFile + ".tokens", "token\n");
+  if (auth === "signed-out") { process.stderr.write("no oauth token found for github.com\n"); process.exit(1); }
+  process.stdout.write((data.printedToken ?? data.token ?? "gho_fake") + "\n");
+  process.exit(0);
+}
 const op = args[0] === "auth" ? "auth" : (/^(?:query|mutation)\s+(\w+)/.exec(query) ?? [])[1] ?? "other";
-appendFileSync(callsFile, JSON.stringify({ op, vars, query }) + "\n");
+appendFileSync(callsFile, JSON.stringify({ op, vars, query, via: process.env.BOARD_GH_VIA ?? "gh" }) + "\n");
 const out = async (body, code = 0) => { await new Promise((done) => process.stdout.write(JSON.stringify(body), done)); process.exit(code); };
 const fail = (stderr) => { process.stderr.write(stderr + "\n"); process.exit(1); };
 if (op === "auth") { if (auth === "signed-out") fail("You are not logged in to github.com. Run gh auth login"); process.stdout.write("ok\n"); process.exit(0); }
@@ -496,30 +540,71 @@ export function installBoardGh(
     `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(scriptFile)} ${shellQuote(dataFile)} ${shellQuote(callsFile)} ${options.auth ?? "ok"} "$@"\n`,
   );
   chmodSync(gh, 0o755);
+  const auth = options.auth ?? "ok";
+  // The fake GitHub: GraphQL over HTTP, answered by the same script as a `gh api graphql` run would be.
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(request) {
+      const token = (JSON.parse(readFileSync(dataFile, "utf8")) as BoardGhData).token ?? "gho_fake";
+      if (request.headers.get("authorization") !== `bearer ${token}`)
+        return Response.json({ message: "Bad credentials" }, { status: 401 });
+      const body = (await request.json()) as { query: string; variables?: Record<string, unknown> };
+      const args = ["api", "graphql", "-f", `query=${body.query}`];
+      for (const [name, value] of Object.entries(body.variables ?? {}))
+        args.push(typeof value === "number" ? "-F" : "-f", `${name}=${String(value)}`);
+      const run = Bun.spawn([process.execPath, scriptFile, dataFile, callsFile, auth, ...args], {
+        env: { ...process.env, BOARD_GH_VIA: "http" },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [out, err] = await Promise.all([
+        new Response(run.stdout).text(),
+        new Response(run.stderr).text(),
+        run.exited,
+      ]);
+      // GitHub answers GraphQL errors as 200 with `errors`; gh printed them and exited 1.
+      if (out.trim()) return new Response(out, { headers: { "content-type": "application/json" } });
+      const status = /HTTP (\d{3})/.exec(err);
+      return new Response(err, { status: status ? Number(status[1]) : 500 });
+    },
+  });
   const calls = () => {
     try {
       return readFileSync(callsFile, "utf8")
         .split("\n")
         .filter(Boolean)
-        .map(
-          (line) => JSON.parse(line) as { op: string; vars: Record<string, string>; query: string },
-        );
+        .map((line) => JSON.parse(line) as ReturnType<BoardGh["calls"]>[number]);
     } catch {
       return [];
     }
   };
   return {
     path: dir,
-    env: { PATH: `${dir}:${process.env.PATH ?? ""}` },
+    env: {
+      PATH: `${dir}:${process.env.PATH ?? ""}`,
+      [GRAPHQL_URL_ENV]: new URL("/graphql", server.url).href,
+    },
     set: (next) => writeFileSync(dataFile, JSON.stringify(next)),
     calls,
     ops: () => calls().map((call) => call.op),
+    tokenReads: () => {
+      try {
+        return readFileSync(callsFile + ".tokens", "utf8")
+          .split("\n")
+          .filter(Boolean).length;
+      } catch {
+        return 0;
+      }
+    },
+    stop: () => void server.stop(true),
   };
 }
-/** A fake gh on PATH for one test, and the PATH back afterwards. */
+/** A fake gh on PATH and a fake GitHub for one test, and the environment back afterwards. */
 export function fakeGhHarness() {
   let dir: string | undefined;
-  const saved = process.env.PATH;
+  const saved = { PATH: process.env.PATH, [GRAPHQL_URL_ENV]: process.env[GRAPHQL_URL_ENV] };
+  const installed: BoardGh[] = [];
   return {
     async install(
       data: BoardGhData,
@@ -527,11 +612,18 @@ export function fakeGhHarness() {
     ): Promise<BoardGh> {
       dir ??= await mkdtemp(join(tmpdir(), "board-gh-"));
       const gh = installBoardGh(join(dir, "bin"), data, options);
-      process.env.PATH = gh.env.PATH;
+      installed.push(gh);
+      Object.assign(process.env, gh.env);
+      // A token read in an earlier test belongs to another fake GitHub.
+      resetGhToken();
       return gh;
     },
     async cleanup() {
-      process.env.PATH = saved;
+      for (const [name, value] of Object.entries(saved))
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      for (const gh of installed.splice(0)) gh.stop();
+      resetGhToken();
       if (dir) await rm(dir, { recursive: true, force: true });
       dir = undefined;
     },

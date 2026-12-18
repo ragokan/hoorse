@@ -11,43 +11,42 @@ import { getAvailablePort } from "../../../test-utils/ports";
 import { testDaemonEnv } from "./helpers/test-daemon.ts";
 import { isProcessRunning, readCapturedDaemonLogs, waitFor } from "./helpers/process.ts";
 import { spawnTestProcess, testDirectory } from "./helpers/cleanup.ts";
+import { closing } from "../../../test-utils/closing.ts";
 
 const READY_TIMEOUT_MS = 120_000;
 
 /** Asks for a restart the way the app's Settings does, then waits for a daemon with another PID. */
 async function restartLikeTheApp(listen: string): Promise<{ before: number; after: number }> {
-  const client = new DaemonClient({
-    url: `ws://${listen}/ws`,
-    clientId: "daemon-restart-test",
-    connectTimeoutMs: 5000,
-  });
-  try {
-    await client.connect();
-    const before = (await client.getDaemonStatus()).pid;
-    const ack = await client.restartServer("settings_update");
-    assert.strictEqual(ack.status, "restart_requested", "restart request should be acknowledged");
-    let after = before;
-    const deadline = Date.now() + READY_TIMEOUT_MS;
-    await waitFor(
-      async () => {
-        try {
-          const observed = await client.getDaemonStatus({
-            timeout: Math.max(1, deadline - Date.now()),
-          });
-          after = observed.pid;
-          return after !== before && isProcessRunning(after);
-        } catch (error) {
-          if (error instanceof DaemonConnectionError) return false;
-          throw error;
-        }
-      },
-      READY_TIMEOUT_MS,
-      "daemon pid did not change after the restart request",
-    );
-    return { before, after };
-  } finally {
-    await client.close();
-  }
+  await using client = closing(
+    new DaemonClient({
+      url: `ws://${listen}/ws`,
+      clientId: "daemon-restart-test",
+      connectTimeoutMs: 5000,
+    }),
+  );
+  await client.connect();
+  const before = (await client.getDaemonStatus()).pid;
+  const ack = await client.restartServer("settings_update");
+  assert.strictEqual(ack.status, "restart_requested", "restart request should be acknowledged");
+  let after = before;
+  const deadline = Date.now() + READY_TIMEOUT_MS;
+  await waitFor(
+    async () => {
+      try {
+        const observed = await client.getDaemonStatus({
+          timeout: Math.max(1, deadline - Date.now()),
+        });
+        after = observed.pid;
+        return after !== before && isProcessRunning(after);
+      } catch (error) {
+        if (error instanceof DaemonConnectionError) return false;
+        throw error;
+      }
+    },
+    READY_TIMEOUT_MS,
+    "daemon pid did not change after the restart request",
+  );
+  return { before, after };
 }
 
 // A daemon `hoorse daemon start` launched, as the desktop app does, has nothing to relaunch it: it

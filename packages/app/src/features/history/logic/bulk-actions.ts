@@ -180,24 +180,6 @@ export interface DeletePlan {
   groups: Map<string, SessionNode[]>;
 }
 
-/** The selection with every native descendant, and how many selected sessions have children. */
-function selectedSubtree(catalog: HostCatalog, group: readonly SessionNode[]) {
-  const everything = new Set(group.map((node) => node.session.id));
-  let parents = 0;
-  for (const node of group) {
-    const below = descendants(catalog, node.session.id);
-    if (below.size) parents += 1;
-    for (const child of below) everything.add(child);
-  }
-  return { everything, parents };
-}
-
-/** How many of `ids` are running, or null when the host could not say. */
-function activeCount(store: BulkStore, ids: ReadonlySet<string>): number | null {
-  if (!store.connected()) return null;
-  return [...ids].filter((id) => store.sessionStatus(id)?.type === "busy").length;
-}
-
 /** What a fresh host read says a delete takes: every native descendant id, and how many run. */
 export interface NativeDeleteCounts {
   descendants: number;
@@ -286,44 +268,34 @@ export async function planDelete(nodes: readonly SessionNode[], host: BulkHost, 
       continue;
     }
     const catalog = hostCatalog(store);
+    const mine = roots.filter((entry) => entry.serverId === serverId);
     // Fresh counts from the host (inspectNativeDelete): every native descendant, archived ones
     // included, and the running set — never the possibly-unread local replica alone. A failed
     // fresh read falls back to the catalog counts with their unknowns stated.
-    let subtree: { everything: Set<string>; parents: number } | null = null;
-    let freshRunning: number | null = null;
-    if (store.api) {
-      try {
-        const everything = new Set(group.map((node) => node.session.id));
-        let freshParents = 0;
-        let fresh = 0;
-        for (const counts of await inspectRoots(store, roots.filter((entry) => entry.serverId === serverId), signal)) {
-          if (counts.descendants) freshParents += 1;
-          fresh += counts.running;
-          for (const id of counts.ids) everything.add(id);
-        }
-        subtree = { everything, parents: freshParents };
-        freshRunning = fresh;
-      } catch {
-        subtree = null;
+    const fresh = store.api ? await inspectRoots(store, mine, signal).catch(() => null) : null;
+    const everything = new Set(group.map((node) => node.session.id));
+    if (fresh) {
+      for (const counts of fresh) {
+        if (counts.descendants) parents += 1;
+        running += counts.running;
+        for (const id of counts.ids) everything.add(id);
       }
-    }
-    if (!subtree) {
+    } else {
       if (store.archivedSessions() === undefined) archiveUnknown = true;
-      subtree = selectedSubtree(catalog, group);
+      for (const node of group) {
+        const below = descendants(catalog, node.session.id);
+        if (below.size) parents += 1;
+        for (const child of below) everything.add(child);
+      }
+      if (!store.connected()) runningUnknown = true;
+      else running += [...everything].filter((id) => store.sessionStatus(id)?.type === "busy").length;
     }
-    parents += subtree.parents;
-    total += subtree.everything.size;
+    total += everything.size;
     // A selected session under a selected root goes with that root.
-    for (const root of roots.filter((entry) => entry.serverId === serverId)) {
+    for (const root of mine) {
       const below = descendants(catalog, root.session.id);
       for (const node of covered)
         if (node.serverId === serverId && below.has(node.session.id)) groups.get(historySessionKey(root))?.push(node);
-    }
-    if (freshRunning !== null) running += freshRunning;
-    else {
-      const active = activeCount(store, subtree.everything);
-      if (active === null) runningUnknown = true;
-      else running += active;
     }
   }
   return { selected: nodes.length, total, childSessions: total - nodes.length, parents, running, runningUnknown, archiveUnknown, roots, groups };
@@ -448,38 +420,17 @@ function emptyOutcome(action: BulkAction, total: number): BulkOutcome {
 
 /** The native events update the replica; this settles hosts whose events were missed. */
 async function refreshHosts(host: BulkHost, serverIds: ReadonlySet<string>) {
-  await Promise.allSettled([...serverIds].map((serverId) => {
-    const store = host.store(serverId);
-    return store ? refreshStore(store) : undefined;
-  }));
+  await Promise.allSettled([...serverIds].map((serverId) => host.store(serverId)?.sync()));
 }
-
-/**
- * Refreshes the store: `HostStore.sync` reads the catalog and, once something has read the
- * archive, the archive with it, so a session archived since
- * the last read moves from the catalog to the archive in one step and History keeps its row.
- */
-export function refreshStore(store: Pick<BulkStore, "sync">): Promise<void> {
-  return store.sync();
-}
-
-const verbs: Record<BulkAction, [string, string]> = {
-  delete: ["Deleted", "delete"],
-  unarchive: ["Unarchived", "unarchive"],
-};
 
 /** One line for the result, naming what failed so a partial failure is never read as success. */
 export function describeOutcome(outcome: BulkOutcome): string {
-  const [past] = verbs[outcome.action];
+  const past = outcome.action === "delete" ? "Deleted" : "Unarchived";
   const parts = [`${past} ${plural(outcome.succeeded.length, "session", "sessions")}`];
   if (outcome.failed.length) parts.push(`${outcome.failed.length} failed`);
   if (outcome.skipped.length) parts.push(`${outcome.skipped.length} skipped`);
   if (outcome.stopped) parts.push("stopped before the rest");
   return parts.join(", ");
-}
-
-export function bulkVerb(action: BulkAction): string {
-  return verbs[action][1];
 }
 
 /** The single-row delete's confirmation, from a fresh inspection. */

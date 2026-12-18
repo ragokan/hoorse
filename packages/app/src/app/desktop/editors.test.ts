@@ -38,7 +38,10 @@ async function withFake(
   const restore = configureDesktopEditors({
     available: options.available ?? true,
     home: () => "/Users/me",
-    loginPath: () => options.loginPath ?? null,
+    loginPath: () => {
+      fake.log.push("loginPath");
+      return options.loginPath ?? null;
+    },
     ensureEnv: async () => {
       fake.log.push("ensureEnv");
     },
@@ -81,6 +84,26 @@ async function rejection(input: OpenDesktopTargetInput): Promise<string> {
 }
 
 const hexJson = (value: unknown) => Array.from(new TextEncoder().encode(JSON.stringify(value)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+test("a test that stubs the launches but not LaunchServices gets a LaunchServices that knows no app", async () => {
+  // The guard that keeps a test's `open -b` from starting the real editor on the machine running it.
+  const spawned: string[] = [];
+  const restore = configureDesktopEditors({
+    available: true,
+    home: () => "/Users/me",
+    pathExists: async () => true,
+    spawnDetached: ({ command }) => {
+      spawned.push(command);
+      throw Object.assign(new Error(`spawn ${command} ENOENT`), { code: "ENOENT" });
+    },
+  });
+  try {
+    expect(await rejection({ editorId: "zed", workspacePath: "/repo" })).toBe("Zed isn't installed");
+  } finally {
+    restore();
+  }
+  expect(spawned).toEqual(["zed", ZED_TOOL, ZED_TOOL_HOME]);
+});
 
 test("launches only where the desktop app runs", async () => {
   await withFake({ installed: ["zed"], available: false }, async (fake) => {
@@ -287,11 +310,11 @@ describe("finding the editor", () => {
     expect(fake.launches).toEqual([{ command: "/opt/homebrew/bin/zed", args: ["/repo", "/repo/a.ts:3"] }]);
   });
 
-  test("applies the login-shell environment before the first launch attempt", async () => {
+  test("applies the login-shell environment before it reads the login PATH and first launches", async () => {
     const fake = await withFake({ installed: ["zed"] }, async () => {
       await openDesktopTarget({ editorId: "zed", workspacePath: "/repo" });
     });
-    expect(fake.log).toEqual(["ensureEnv", "zed"]);
+    expect(fake.log).toEqual(["ensureEnv", "loginPath", "zed"]);
   });
 
   test("a non-executable PATH entry (EACCES/ENOTDIR/ENOEXEC) falls through like a missing one", async () => {

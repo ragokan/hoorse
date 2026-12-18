@@ -4,7 +4,7 @@
 import { expect, open, test } from "nsh/test";
 
 test("a signal read by a slot component's lazy children doesn't run the component again", async () => {
-  const app = await open("./testing/slot-outlet-app.tsx", { platform: "macos", width: 600, height: 400 });
+  using app = await open("./testing/slot-outlet-app.tsx", { platform: "macos", width: 600, height: 400 });
   await app.waitFor("id:slot-content");
   expect(app.texts()).toContain("runs:1");
   await app.press("id:type");
@@ -16,5 +16,4 @@ test("a signal read by a slot component's lazy children doesn't run the componen
   expect(app.texts()).toContain("runs:1");
   // The component's state survived: it was never made again.
   expect(app.texts()).toContain("typed:x");
-  app.dispose();
 });

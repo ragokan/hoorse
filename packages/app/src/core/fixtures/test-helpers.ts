@@ -41,6 +41,16 @@ export async function until(condition: () => boolean, what: string, timeout = 30
   }
 }
 
+/** The node for session `id` in a tree, at any depth. */
+export function findNode(nodes: readonly SessionNode[], id: string): SessionNode | undefined {
+  for (const node of nodes) {
+    if (node.session.id === id) return node;
+    const found = findNode(node.children, id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** Waits `ms` real milliseconds. */
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 

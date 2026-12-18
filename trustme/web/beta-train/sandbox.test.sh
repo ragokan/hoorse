@@ -52,9 +52,11 @@ cat > "$bin/apksigner" <<'STUB'
 #!/bin/sh
 last=
 for a in "$@"; do last=$a; done
+# build-tools 36 prints "Signer #1 certificate SHA-256 digest: …"; 37 prints "V3.0 Signer: certificate SHA-256 digest: …".
+signer="Signer #1"; [ "${FAKE_APKSIGNER:-36}" = 37 ] && signer="V3.0 Signer:"
 case "$last" in
-  *installed.apk) echo "Signer #1 certificate SHA-256 digest: ${FAKE_INSTALLED_CERT:-newcert}" ;;
-  *) echo "Signer #1 certificate SHA-256 digest: newcert" ;;
+  *installed.apk) echo "$signer certificate SHA-256 digest: ${FAKE_INSTALLED_CERT:-newcert}" ;;
+  *) echo "$signer certificate SHA-256 digest: newcert" ;;
 esac
 STUB
 chmod +x "$bin/adb" "$bin/apksigner"
@@ -84,6 +86,14 @@ expect_contains "android: mismatch names the certificate" "$out" "signing certif
 expect_contains "android: mismatch leaves the old app untouched" "$out" "never uninstalls an app"
 expect_not_contains "android: mismatch never installs" "$out" "ADB: -s emulator-5554 install"
 expect_not_contains "android: mismatch never uninstalls" "$out" "ADB: -s emulator-5554 uninstall"
+# 2b. apksigner 37's digest lines: a matching cert installs, a mismatched one refuses
+run_android FAKE_ADB_ALLOWED=1 FAKE_APKSIGNER=37
+[ "$rc" = 0 ] && ok "android: apksigner 37, matching cert installs" || { bad "android: apksigner 37 matching cert (rc=$rc)"; echo "$out" | tail -4; }
+expect_contains "android: apksigner 37 reads the certificate" "$out" "installed signing certificate matches the APK (newcert)"
+run_android FAKE_ADB_ALLOWED=1 FAKE_APKSIGNER=37 FAKE_INSTALLED_CERT=oldcert
+[ "$rc" != 0 ] && ok "android: apksigner 37, mismatched cert refuses" || bad "android: apksigner 37 mismatch must fail"
+expect_contains "android: apksigner 37 mismatch names both certificates" "$out" "(oldcert) differs from the APK's (newcert)"
+expect_not_contains "android: apksigner 37 mismatch never installs" "$out" "ADB: -s emulator-5554 install"
 # 3. fresh install (nothing installed): installs with no pull
 run_android FAKE_ADB_ALLOWED=1 FAKE_ADB_INSTALLED=0
 [ "$rc" = 0 ] && ok "android: fresh install succeeds" || { bad "android: fresh install (rc=$rc)"; echo "$out" | tail -6; }
@@ -116,6 +126,13 @@ out=$(env PATH="$node_dir:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$sandbox/home" TM
 [ "$rc" = 0 ] && ok "train: --guards-only exits 0" || { bad "train: --guards-only exit (rc=$rc)"; echo "$out" | tail -8; }
 expect_contains "train: refuses without a build host" "$out" "preflight: build host reachable"
 expect_not_contains "train: guards-only never builds" "$out" "== build unsigned"
+# 8. the version and build come from the commit's channel.mjs, for the stable train and for a beta number
+channel() { node "$root/packages/app/scripts/channel.mjs" trustme --get "$@"; }
+expect_contains "train: stable version and build from channel.mjs" "$out" "version $(channel version) build $(channel build)"
+out=$(env PATH="$node_dir:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$sandbox/home" TMPDIR="$sandbox" \
+  TRUSTME_REPO="$sandbox/repo" TRUSTME_STATE="$sandbox/state" TRUSTME_TRAIN_ENV="$sandbox/none.env" \
+  TRUSTME_BUILD_HOST="" RB=/nonexistent/rb.sh bash "$here/trustme-train.sh" --guards-only HEAD 7 2>&1)
+expect_contains "train: beta 7 version and build from channel.mjs" "$out" "version $(channel version --beta-build 7) build $(channel build --beta-build 7)"
 
 if [ "$fail" = 0 ]; then echo "trustme-train sandbox: PASS"; else echo "trustme-train sandbox: FAIL"; fi
 exit "$fail"

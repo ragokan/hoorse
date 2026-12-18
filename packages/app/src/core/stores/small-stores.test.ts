@@ -1,6 +1,6 @@
 import { readyFixtureCore, until, until as waitForCondition } from "../fixtures/test-helpers";
-import { expect, test, describe } from "nsh/test";
-import { fixtureTransport, FOLDERS, buildFixture, createFixtureCore, FakeLink, FakeTransport, fixtureIds } from "../fixtures";
+import { afterEach, expect, test, describe } from "nsh/test";
+import { fixtureTransport, FOLDERS, buildFixture, createFixtureCore, FakeLink, FakeTransport, fixtureIds, disposeFixtureCores } from "../fixtures";
 import { ApiError } from "../api";
 import { Storage } from "nsh";
 import { SidebarPrefs } from "./sidebar";
@@ -9,6 +9,8 @@ import { HostStore } from "./host-store";
 import type { MessageInfo } from "../types";
 import { readScriptJob } from "./script-job";
 import { CREATED_GRACE_MS, createdSessions, readWhileJustCreated } from "./created-session";
+
+afterEach(disposeFixtureCores);
 
 async function ready() {
   const { core, host } = await readyFixtureCore({ offlineHost: false });
@@ -29,7 +31,6 @@ describe("hidden projects", () => {
     expect(host.hiddenProjectIDs()).toContain(project.id);
     expect(host.controlFolder()).toBe("/moved/control");
     remove();
-    core.dispose();
   });
 
   test("un-hiding and opening a folder update both; refreshes read on demand", async () => {
@@ -49,9 +50,8 @@ describe("hidden projects", () => {
     // Opening one of its folders restores it.
     await host.openProject(project.canonical);
     expect(host.hiddenProjectIDs()).not.toContain(project.id);
-    await host.removeProject(project.id);
+    await host.hideProject(project.id);
     expect(host.hiddenProjectIDs()).toContain(project.id);
-    core.dispose();
   });
 });
 
@@ -77,7 +77,6 @@ describe("project errors", () => {
     fake.failures.clear();
     await host.retryProjects();
     expect(host.projectsError()).toBe(null);
-    core.dispose();
   });
 
   test("the hidden list and control folder refreshes set and clear their part", async () => {
@@ -91,7 +90,6 @@ describe("project errors", () => {
     fake.failures.set(`${RPC}info.get`, new Error("info offline"));
     await expect(host.refreshControlFolder()).rejects.toThrow("info offline");
     expect((host.projectsError() as Error).message).toContain("info offline");
-    core.dispose();
   });
 });
 
@@ -157,7 +155,6 @@ describe("retry events", () => {
     fake.setEventsState({ status: "subscribing" });
     expect(host.retryEvents()).toBe(true);
     expect(fake.eventRetries).toBe(1);
-    core.dispose();
   });
 });
 
@@ -180,7 +177,6 @@ describe("files find", () => {
     const folder = home[0]!.path.split("/src/")[0]!;
     await host.files.find(folder, "dispatch");
     expect((inputs[2] as { cwd?: string }).cwd).toBe(folder);
-    core.dispose();
   });
 });
 
@@ -232,7 +228,6 @@ describe("command catalog", () => {
     expect(third.catalog.skills()).toEqual(["frontend-design", "deploy"]);
     await read(8);
     third.release();
-    core.dispose();
   });
 });
 
@@ -436,6 +431,5 @@ describe("created session", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(host.session(session.id)?.id).toBe(session.id);
     expect(host.session(fixtureIds.idle)?.id).toBe(fixtureIds.idle);
-    core.dispose();
   });
 });

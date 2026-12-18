@@ -9,6 +9,7 @@ import {
   extractTransportMessage,
 } from "./daemon-client-transport.js";
 import { defaultWebSocketFactory } from "./daemon-client-websocket-transport.js";
+import { closing } from "../../../test-utils/closing.js";
 
 /** A send into a socket whose 8 MiB buffer only drains when the test shrinks it, on a fake clock. */
 function drainingWrite() {
@@ -101,62 +102,50 @@ describe("daemon-client transport helpers", () => {
   });
 
   test("a WebSocket drain that stops shrinking rejects after 20 seconds without progress", async () => {
-    const drain = drainingWrite();
-    try {
+    await using drain = closing(drainingWrite());
+    for (let tick = 0; tick < 19; tick++) {
+      drain.advance(1_000);
+      await Bun.sleep(15);
+    }
+    expect(drain.result()).toBe("pending");
+    drain.advance(1_000);
+    await Bun.sleep(30);
+    expect(drain.result()).toMatchObject({ code: "transport_write_timeout" });
+  });
+
+  test("a shrinking WebSocket drain keeps a fresh progress deadline across a long upload", async () => {
+    await using drain = closing(drainingWrite());
+    for (let tick = 1; tick <= 60; tick++) {
+      drain.advance(1_000);
+      if (tick % 15 === 0) drain.socket.bufferedAmount -= 1024 * 1024;
+      await Bun.sleep(15);
+      expect(drain.result()).toBe("pending");
+    }
+    drain.socket.bufferedAmount = 1024 * 1024;
+    await drain.write;
+    expect(drain.result()).toBe("drained");
+  });
+
+  test.each([5_000, 22_000, 25_000, 40_000, 30 * 60_000])(
+    "a %i ms gap between drain ticks starts a fresh 20-second progress window",
+    async (gapMs) => {
+      await using drain = closing(drainingWrite());
+      // Almost exhaust the original window, with normal ticks and no byte progress.
+      for (let tick = 0; tick < 19; tick++) {
+        drain.advance(1_000);
+        await Bun.sleep(15);
+      }
+      drain.advance(gapMs);
+      await Bun.sleep(15);
+      expect(drain.result()).toBe("pending");
       for (let tick = 0; tick < 19; tick++) {
         drain.advance(1_000);
         await Bun.sleep(15);
       }
       expect(drain.result()).toBe("pending");
       drain.advance(1_000);
-      await Bun.sleep(30);
-      expect(drain.result()).toMatchObject({ code: "transport_write_timeout" });
-    } finally {
-      await drain.close();
-    }
-  });
-
-  test("a shrinking WebSocket drain keeps a fresh progress deadline across a long upload", async () => {
-    const drain = drainingWrite();
-    try {
-      for (let tick = 1; tick <= 60; tick++) {
-        drain.advance(1_000);
-        if (tick % 15 === 0) drain.socket.bufferedAmount -= 1024 * 1024;
-        await Bun.sleep(15);
-        expect(drain.result()).toBe("pending");
-      }
-      drain.socket.bufferedAmount = 1024 * 1024;
       await drain.write;
-      expect(drain.result()).toBe("drained");
-    } finally {
-      await drain.close();
-    }
-  });
-
-  test.each([5_000, 22_000, 25_000, 40_000, 30 * 60_000])(
-    "a %i ms gap between drain ticks starts a fresh 20-second progress window",
-    async (gapMs) => {
-      const drain = drainingWrite();
-      try {
-        // Almost exhaust the original window, with normal ticks and no byte progress.
-        for (let tick = 0; tick < 19; tick++) {
-          drain.advance(1_000);
-          await Bun.sleep(15);
-        }
-        drain.advance(gapMs);
-        await Bun.sleep(15);
-        expect(drain.result()).toBe("pending");
-        for (let tick = 0; tick < 19; tick++) {
-          drain.advance(1_000);
-          await Bun.sleep(15);
-        }
-        expect(drain.result()).toBe("pending");
-        drain.advance(1_000);
-        await drain.write;
-        expect(drain.result()).toMatchObject({ code: "transport_write_timeout" });
-      } finally {
-        await drain.close();
-      }
+      expect(drain.result()).toMatchObject({ code: "transport_write_timeout" });
     },
   );
 

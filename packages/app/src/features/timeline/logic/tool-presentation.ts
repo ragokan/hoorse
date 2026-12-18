@@ -1,9 +1,7 @@
-import type { AgentMessage } from "./agent-message-contract";
-import { buildAgentMessageDisplay } from "./display/index";
 import { readDelegatedExecute } from "./display/execute";
 import type { ToolCallIcon } from "./tool-call-icon-name";
 import type { ToolCallDetail } from "../../../core/index";
-import type { ToolCallDisplayInput } from "./tool-call-display";
+import type { ToolCallStatus } from "./stream-types";
 import { buildToolCallDisplayModel } from "./tool-call-display";
 import { extractToolCallFilePath } from "./extract-tool-call-file-path";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
@@ -12,12 +10,10 @@ import {
   isPendingToolCallDetail,
 } from "./tool-call-detail-state";
 
-type ToolCallStatus = "executing" | "running" | "completed" | "failed" | "canceled";
 // The port resolves icons to names (`ToolCallIcon`); the row maps them to `src/ui` icons.
 export type ToolCallPresentationIcon = ToolCallIcon;
 
 interface BuildToolCallPresentationInput {
-  agentMessage?: AgentMessage;
   toolName: string;
   status: ToolCallStatus;
   error: unknown;
@@ -45,12 +41,7 @@ export interface ToolCallPresentation {
 type ToolCallIconResolver = (
   toolName: string,
   detail: ToolCallDetail | undefined,
-  agentMessage: AgentMessage | undefined,
 ) => ToolCallPresentationIcon;
-
-function displayStatus(status: ToolCallStatus): ToolCallDisplayInput["status"] {
-  return status === "executing" ? "running" : status;
-}
 
 function displayDetail(detail: ToolCallDetail | undefined): ToolCallDetail {
   return detail ?? { type: "unknown", input: null, output: null };
@@ -67,22 +58,16 @@ function sentPeerTarget(input: BuildToolCallPresentationInput) {
 export function buildToolCallPresentation(
   input: BuildToolCallPresentationInput,
 ): ToolCallPresentation {
-  const recorded = input.agentMessage
-    ? buildAgentMessageDisplay(input.agentMessage).detail
-    : input.detail;
   // A script that reached only delegation or web tools is named and drawn as one of them: the first
   // that failed, else the first. One call opens as that call, with the script after its fields;
   // several keep the script alone, whose code holds every call's arguments.
-  const delegated = input.agentMessage
-    ? undefined
-    : readDelegatedExecute(input.toolName, recorded, input.metadata);
-  const named = delegated?.lead ?? { toolName: input.toolName, detail: recorded };
+  const delegated = readDelegatedExecute(input.toolName, input.detail, input.metadata);
+  const named = delegated?.lead ?? { toolName: input.toolName, detail: input.detail };
   const opened =
-    delegated && delegated.more === 0 ? named : { toolName: input.toolName, detail: recorded };
+    delegated && delegated.more === 0 ? named : { toolName: input.toolName, detail: input.detail };
   const displayModel = buildToolCallDisplayModel({
     name: named.toolName,
-    agentMessage: input.agentMessage,
-    status: displayStatus(input.status),
+    status: input.status,
     error: input.error ?? null,
     detail: displayDetail(named.detail),
     metadata: input.metadata,
@@ -105,7 +90,7 @@ export function buildToolCallPresentation(
     displayName: showHiddenCharacters(displayName),
     summary: displayModel.summary ? showHiddenCharacters(displayModel.summary) : undefined,
     errorText: displayModel.errorText,
-    icon: input.resolveIcon(named.toolName, named.detail, input.agentMessage),
+    icon: input.resolveIcon(named.toolName, named.detail),
     isLoadingDetails,
     hasDetails,
     canOpenDetails: hasDetails || isLoadingDetails,

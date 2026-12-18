@@ -29,3 +29,13 @@ test("a completed edit row shows its +N -M once its group is open", async () => 
   expect(app.count("label:Edit src/dispatch/backoff.ts +2 -1")).toBe(1);
   app.dispose();
 });
+
+test("a denied edit row drops its +N -M and stays", async () => {
+  const app = await openLongSession();
+  await app.waitFor("label:Edit src/dispatch/backoff.ts +3 -1");
+  await app.press("label:Deny >> nth=0");
+  await app.waitUntil(() => app.count("id:permission-request-card") === 0);
+  expect(app.count("label:Edit src/dispatch/backoff.ts +3 -1")).toBe(0);
+  expect(app.count("label:/Edit src.dispatch.backoff.ts/")).toBe(1);
+  app.dispose();
+});

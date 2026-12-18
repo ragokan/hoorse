@@ -3,7 +3,7 @@ import { mergeMachines, type HostListing } from "./machines";
 import { fn, deferred, extReady, sleep, until } from "../test-support";
 import { MachineIconCache } from "./icon-cache";
 import { ownMac } from "./test-support";
-import { MachineMonitor, SNAPSHOT_INTERVAL_MS, type MachineReading } from "./store";
+import { SNAPSHOT_INTERVAL_MS, type MachineReading } from "./store";
 
 describe("machines", () => {
   const devbox = "d".repeat(32);
@@ -136,7 +136,7 @@ describe("driven machine reads", () => {
 
   describe("machine, caller-driven", () => {
     test("start({ poll }) reads only on the caller's ticks; ticks join, follow the sort, and stop with it", async () => {
-      const { core, host, ext } = await extReady();
+      const { core, ext } = await extReady();
       const monitor = ownMac(ext.daemon);
       const driven = { read: null as null | (() => Promise<boolean>), interval: 0, stops: 0 };
       const stop = monitor.start({
@@ -170,7 +170,7 @@ describe("driven machine reads", () => {
     });
 
     test("a refused snapshot read is an error the caller's polling goes on from", async () => {
-      const { core, host, ext } = await extReady();
+      const { core, ext } = await extReady();
       // The read is refused by name (unknown_schema): a thrown error at the daemon, not a
       // reading of its own, so the caller's polling goes on.
       const snapshotRead = ext.daemon.getMachineSnapshot.bind(ext.daemon);

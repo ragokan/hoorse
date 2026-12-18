@@ -100,11 +100,10 @@ light and dark; Tinted and Clear are the system's.
 
 `package-macos.sh --beta` builds the bundled `hoorse-beta` with the latest Bun canary (`~/.bun-canary/bin/bun`, or
 `BUN_CANARY`; it stops when that is missing), AOT with bounds-check hardening, and puts the AOT
-`mcp-supervise` and `claude-launcher` beside it in `Contents/MacOS`. `--sign-only` signs them as
-`com.ragokan.hoorse.mcp-supervise.beta` and `com.ragokan.hoorse.claude-launcher.beta` with the daemon's entitlements.
-The oc-plugin spawns `mcp-supervise` for an MCP server configured as `bun … mcp-supervise.ts`, and runs
-`claude-launcher` as the launcher of every Claude launch. Each falls back to its source when the binary is missing;
-`claude-launcher` also when it was built from other launcher source than the checkout the plugin loads
+`claude-launcher` beside it in `Contents/MacOS`. `--sign-only` signs it as
+`com.ragokan.hoorse.claude-launcher.beta` with the daemon's entitlements.
+The oc-plugin runs `claude-launcher` as the launcher of every Claude launch. It falls back to its source when the
+binary is missing or was built from other launcher source than the checkout the plugin loads
 ([plugin README](packages/oc-plugin/README.md#claude-launcher-binary)).
 
 A host with no signing keys builds with `package-macos.sh --beta --no-sign` (the APK is debug-signed; the
@@ -355,14 +354,14 @@ times out, retry the relevant check below on an idle machine from a normal-prior
 `HOORSE_NORMAL_PRIORITY=1`. That flag skips the wrapper's clamp; it cannot lift a clamp inherited from
 a parent process. Keep the smoke deadlines unchanged.
 
-| Artifact                     | Command / check                                                                                                                                                                                                                                                                   |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64` (AOT with bounds-check hardening on the Bun canary tip, the only release target; `mcp-supervise-darwin-arm64` and `claude-launcher-darwin-arm64` are written beside it); run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64` |
-| Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                                                                                              |
-| ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission                                                                  |
-| Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                                                                                               |
-| oc-plugin source             | Each host loads `packages/oc-plugin` from its own live Hoorse checkout ([plugin checkout](#plugin-checkout))                                                                                                                                                                      |
-| `cc-proxy` CLI               | Build it from its pinned source ([cc-proxy build](#build-cc-proxy))                                                                                                                                                                                                               |
+| Artifact                     | Command / check                                                                                                                                                                                                                                 |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64` (AOT with bounds-check hardening on the Bun canary tip, the only release target; `claude-launcher-darwin-arm64` is written beside it); run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64` |
+| Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                                                            |
+| ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission                                |
+| Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                                                             |
+| oc-plugin source             | Each host loads `packages/oc-plugin` from its own live Hoorse checkout ([plugin checkout](#plugin-checkout))                                                                                                                                    |
+| `cc-proxy` CLI               | Build it from its pinned source ([cc-proxy build](#build-cc-proxy))                                                                                                                                                                             |
 
 The Mac packaging verifies the signature and designated requirement (`codesign --verify --deep
 --strict` in `package-macos.sh`); it does not launch the app. Build each artifact with its own log.

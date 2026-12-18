@@ -1,17 +1,17 @@
 // In the timeline the stream's gaps space the rows, so none of these rows has outer margins.
-import { Image, type JSX, signal, Text, View, type Edges, type ViewRef } from "nsh";
+import { computed, Image, type JSX, signal, Text, View, type Edges, type ViewRef } from "nsh";
 import { isCompact, isNative, UserMessageAuthorSlot } from "../../../app";
 import { Button } from "../../../ui/controls/button";
 import { cx } from "../../../ui/controls/shared";
 import { Spinner, SyncedLoader } from "../../../ui/controls/spinner";
 import { Icon, type IconName } from "../../../ui/icons/Icon";
 import { fontSizes, lineHeightOf } from "../../../ui/appearance";
-import { textClass, textSize, UiText } from "../../../ui/text";
+import { textClass, UiText } from "../../../ui/text";
 import { POINTER_TARGET, TOUCH_TARGET } from "../../../ui/mobile/sizing";
 import { formatDuration, formatMessageTimestamp, nowMinute, type UserMessageAttachment } from "../../../core/index";
 import { capAssistantMessageForRender, getUtf8ByteLength } from "../logic/render-limit";
 import type { TaskActivity, TodoEntry, UserMessageImageSource } from "../logic/stream-types";
-import { createCopyFeedback } from "../markdown/copy";
+import { copyStateLabel, createCopyFeedback } from "../markdown/copy";
 import { Markdown } from "../markdown/markdown";
 import { FIND_MARK_CLASS } from "../markdown/code-block";
 import { writeMarkdownToRichClipboard } from "../markdown/html";
@@ -57,13 +57,7 @@ export interface TurnCopyButtonProps {
  */
 export function TurnCopyButton(props: TurnCopyButtonProps) {
   const copy = createCopyFeedback();
-  const label = () =>
-    ({
-      idle: props.accessibilityLabel ?? "Copy turn",
-      copying: "Copying",
-      copied: "Copied",
-      failed: "Copy failed. Try again",
-    })[copy.state()];
+  const label = () => copyStateLabel(copy.state(), props.accessibilityLabel ?? "Copy turn");
   const press = () =>
     void copy
       .run(async () => {
@@ -257,7 +251,9 @@ export interface UserMessageProps {
 export function UserMessage(props: UserMessageProps) {
   const env = useOptionalTimeline();
   const automation = () => props.automationLabel !== undefined;
-  const hasText = () => props.message.trim().length > 0;
+  // A computed: the bubble and the trailing row stay while there is text, however often the row's props are handed again. It
+  // reads when its input changes, before a cell handed another item drops this row: what it reads then is not a prompt's.
+  const hasText = computed(() => (props.message ?? "").trim().length > 0);
   const images = () => props.images ?? [];
   const attachments = () => props.attachments ?? [];
   // Shown while hovered on a wide desktop window; always on compact and on iOS and Android, which have no hover.
@@ -409,11 +405,11 @@ export function AssistantMessage(props: { itemId: string; message: string; phase
 
 export const taskCompleted = (task: TodoEntry) => task.completed || task.status === "completed";
 
-/** What a task row shows: its state, and its line (the active form while it runs). The composer pill and the Work card draw it. */
+/** What a task row shows: its state and its line. The composer pill and the Work card draw it. */
 export function taskLine(task: TodoEntry): { completed: boolean; running: boolean; text: string } {
   const completed = taskCompleted(task);
   const running = !completed && task.status === "in_progress";
-  return { completed, running, text: running && task.activeForm ? task.activeForm : task.text };
+  return { completed, running, text: task.text };
 }
 
 export function TaskListRow(props: { task: TodoEntry }) {
@@ -543,7 +539,7 @@ const TURN_FOOTER_SLOT = "max-w-full flex-row items-center self-start";
 const TURN_FOOTER_SLOT_STYLE = { height: TURN_FOOTER_CONTENT_HEIGHT + TURN_FOOTER_BOTTOM_SPACING, paddingBottom: TURN_FOOTER_BOTTOM_SPACING };
 
 /** The running turn's footer: the synced loader (14, foreground). */
-export function RunningTurnFooter(props: { turnId: string | null }) {
+export function RunningTurnFooter() {
   return (
     <View class={TURN_FOOTER_SLOT} style={TURN_FOOTER_SLOT_STYLE} testID="turn-working-indicator">
       <View class="h-6 flex-row items-center justify-start gap-3">
@@ -560,8 +556,11 @@ export interface AssistantTurnFooterProps {
   getContent?: () => string;
   completedAt?: Date;
   durationMs?: number;
-  /** The turn stats button (`TurnStatsButton`), when stats are known; takes the press slop for its place in the run. */
-  stats?: (hitSlop: Partial<Edges>) => JSX.Element;
+  /**
+   * The turn stats button (`TurnStatsButton`), when stats are known; takes the press slop for its place in the run, as a getter: the
+   * fork menu beside it comes and goes (while a prompt goes out), and the button stays built through it.
+   */
+  stats?: (hitSlop: () => Partial<Edges>) => JSX.Element;
   /** Forks through the turn's reply (`AssistantForkMenu`); absent hides the menu. */
   onFork?: (mode: AssistantForkMode) => Promise<void> | void;
   isForkPending?: boolean;
@@ -588,7 +587,7 @@ export function AssistantTurnFooter(props: AssistantTurnFooterProps) {
         {props.onFork ? (
           <AssistantForkMenu onFork={props.onFork} isForkPending={props.isForkPending} hitSlop={rowIconRunHitSlop(24, 2, placement(forkIndex()))} />
         ) : null}
-        {props.stats ? props.stats(rowIconRunHitSlop(24, 2, placement(statsIndex()))) : null}
+        {props.stats ? props.stats(() => rowIconRunHitSlop(24, 2, placement(statsIndex()))) : null}
         {time() ? (
           <UiText size="meta" color="foreground-muted" class={cx("shrink-0", hasButtons() && "ml-1.5")} testID="turn-footer-time">
             {time()}

@@ -1,11 +1,10 @@
 # System
 
 The local daemon the Mac app runs while it is open (`local-daemon/`), session notifications and the Dock
-badge, open in editor and reveal in Finder, and Settings › Notifications.
+badge, and Settings › Notifications.
 
 ```ts
 registerSystemFeature(options?: { localDaemon?: LocalDaemonSystem | null; core?: Core }): () => void
-<SystemServices />  // back-compat for the fixture and test apps: notifications and the add host dialogs
 ```
 
 `registerSystemFeature` registers:
@@ -18,9 +17,6 @@ registerSystemFeature(options?: { localDaemon?: LocalDaemonSystem | null; core?:
   headless runs), the local daemon (`installLocalDaemon`, below). App.tsx passes it through
   `registerFeatures(core, { localDaemon })`; the fixture and live dev apps pass none and never start or stop a
   daemon.
-
-`SystemServices` stays for the apps that render it (dev/FixtureApp, test apps): it runs the notifications and
-the dialogs only while `registerSystemFeature` hasn't, so nothing runs twice.
 
 ## The local daemon (`local-daemon/`)
 
@@ -117,13 +113,10 @@ On NSH (no Node, no Electron process):
   asking on open; denied, with Refresh; unsupported; undelivered) and the services (a streamed fixture turn
   notifies once with the right id and title, and the Dock badge is set; the session on screen doesn't
   notify; a sub-agent's completion doesn't notify).
-- `system-logic.test.ts` (11 tests): badge counts, the settled rule (a working child or grandchild holds
+- `system-logic.test.ts`: badge counts, the settled rule (a working child or grandchild holds
   its parent's attention; input and failure never wait; a parent cycle ends), notification ids, which events
-  notify, bodies; the desktop targets' calls (reveal, a launch, a missing editor after every candidate, a
-  failed launch not retried) through `configureDesktopEditors`; open in default app's `open` argument and
-  failure.
-- Tests never run real notifications (`configureNotifications`) or `open` (the desktop targets' runtime and
-  `configureOpenRunner` are stubbed).
+  notify, bodies.
+- Tests never run real notifications (`configureNotifications`).
 - Screenshots (`--target web`, where `settings/dev/web-mac.ts` stands in for the fake Mac):
   `artifacts/system/{local-daemon,notifications}.png`, inspected.
 
@@ -134,8 +127,6 @@ On NSH (no Node, no Electron process):
   MacDockBadgeSync renders nothing). Android's come from the host as push (`src/features/push`).
 - **iOS, Android and the web** have no local daemon (the Mac app only).
 
-- Open in default app (`openWithDefaultApp`) runs `open <path>` on the path it is given. It has no caller here;
-  a caller should use src/app's `openPathInDefaultApp`, which checks the host and the file's type.
 - NSH notifications are `unavailable` in `nsh run`'s unbundled host; they work in a bundled app.
 - The local daemon isn't checked against a real `hoorse` headless (the fake Mac answers): the launch-to-listen
   time, the host connecting once the daemon listens, and a real `hoorse daemon stop` on quit are for a run of

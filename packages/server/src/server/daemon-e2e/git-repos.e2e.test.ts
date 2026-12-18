@@ -1,50 +1,13 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, mkdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createTestHoorseDaemon } from "../test-utils/hoorse-daemon.js";
-import { openSessionSocket } from "../test-utils/websocket-client.js";
-import type { GitInboundRequest, GitOutboundMessage } from "@hoorse/protocol/git-messages";
+import { git, gitDaemonHarness } from "../test-utils/git-daemon.js";
+import type { GitOutboundMessage } from "@hoorse/protocol/git-messages";
 import { clearRepoDiscoveryCache } from "../../git/repos.js";
 
-const GIT_ENV = {
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "Hoorse Test",
-  GIT_AUTHOR_EMAIL: "hoorse-test@example.invalid",
-  GIT_COMMITTER_NAME: "Hoorse Test",
-  GIT_COMMITTER_EMAIL: "hoorse-test@example.invalid",
-};
-const savedEnv: Record<string, string | undefined> = {};
-const CLEARED = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"];
-beforeAll(() => {
-  for (const key of [...Object.keys(GIT_ENV), ...CLEARED]) savedEnv[key] = process.env[key];
-  for (const key of CLEARED) delete process.env[key];
-  Object.assign(process.env, GIT_ENV);
-});
-afterAll(() => {
-  for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-});
-
-async function git(cwd: string, args: string[]): Promise<string> {
-  const proc = Bun.spawn(["git", ...args], {
-    cwd,
-    env: { ...process.env, ...GIT_ENV },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (code !== 0) throw new Error("git " + args.join(" ") + " failed (" + code + "): " + stderr);
-  return stdout;
-}
+const { roots, connect, ask } = gitDaemonHarness();
+afterEach(clearRepoDiscoveryCache);
 
 async function makeRepo(root: string, branch = "main"): Promise<void> {
   await mkdir(root, { recursive: true });
@@ -52,30 +15,6 @@ async function makeRepo(root: string, branch = "main"): Promise<void> {
   await writeFile(join(root, "a.txt"), "one\n");
   await git(root, ["add", "."]);
   await git(root, ["commit", "-q", "-m", "init"]);
-}
-
-const roots: string[] = [];
-const daemons: Awaited<ReturnType<typeof createTestHoorseDaemon>>[] = [];
-const sockets: Awaited<ReturnType<typeof openSessionSocket>>[] = [];
-afterEach(async () => {
-  clearRepoDiscoveryCache();
-  for (const socket of sockets.splice(0)) await socket.close().catch(() => {});
-  for (const daemon of daemons.splice(0)) await daemon.close().catch(() => {});
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
-
-async function connect(): Promise<void> {
-  const daemon = await createTestHoorseDaemon();
-  daemons.push(daemon);
-  sockets.push(
-    await openSessionSocket(daemon.port, crypto.randomUUID(), ["files.read", "files.write"]),
-  );
-}
-async function ask<T extends GitOutboundMessage>(request: GitInboundRequest): Promise<T> {
-  const socket = sockets[sockets.length - 1]!;
-  socket.send(request);
-  const responseType = request.type.replace(/\.request$/, ".response") as T["type"];
-  return (await socket.reply(responseType, request.requestId, { timeout: 30_000 })) as T;
 }
 
 describe("git.repos discovery", () => {
@@ -341,10 +280,7 @@ describe("git.repos discovery", () => {
     const parent = await mkdtemp(join(tmpdir(), "hoorse-repos-perm-"));
     roots.push(parent);
     await makeRepo(join(parent, "one"));
-    const daemon = await createTestHoorseDaemon();
-    daemons.push(daemon);
-    const reader = await openSessionSocket(daemon.port, crypto.randomUUID(), ["files.read"]);
-    sockets.push(reader);
+    const reader = await connect(["files.read"]);
     reader.send({ type: "git.repos.request", requestId: "r1", directory: parent });
     const reply = (await reader.reply("git.repos.response", "r1", { timeout: 10_000 })) as Extract<
       GitOutboundMessage,

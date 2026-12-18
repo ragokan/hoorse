@@ -11,7 +11,7 @@ const DIR = "artifacts/mobile/android";
 const touch44 = (width?: number) => Math.abs((width ?? 0) - 44) < 0.5;
 
 test("the Usage modal has a 44 pt OpenDesign refresh button on Android", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     platform: "android",
     storage: {
       "@hoorse:dev/usage-open": "modal",
@@ -24,7 +24,6 @@ test("the Usage modal has a 44 pt OpenDesign refresh button on Android", async (
   await app.waitFor("id:usage-opendesign-refresh");
   expect(touch44(app.layout("id:usage-opendesign-refresh")?.width)).toBe(true);
   await app.screenshot(`${DIR}/modal.png`);
-  app.dispose();
 });
 
 /** Consecutive rows of the sheet's empty surface (surface0, RGB 30 30 30) at the bottom of the drawn frame. */
@@ -48,7 +47,7 @@ function bottomGapPx(png: Uint8Array): number {
 }
 
 test("a dragged bottom sheet fills to its bottom in every frame, without JS layout churn", async () => {
-  const app = await open(DRAG_ENTRY, { platform: "android" });
+  using app = await open(DRAG_ENTRY, { platform: "android" });
   await app.waitFor("id:probe-row-0", { timeout: 15_000 });
   await app.wait(900);
   const layoutsOf = () => Number((app.texts().find((t) => t.startsWith("layouts:")) ?? "layouts:-1").slice(8));
@@ -88,5 +87,4 @@ test("a dragged bottom sheet fills to its bottom in every frame, without JS layo
   expect(Math.max(...heights) - Math.min(...heights) < 0.5).toBe(true);
   // And no JS/layout pass runs on the sheet's frame during the drags or releases.
   expect(layoutsOf() - baseLayouts).toBe(0);
-  app.dispose();
 }, 120_000);

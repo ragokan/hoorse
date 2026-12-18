@@ -40,7 +40,18 @@ export function toggleCommandCenter(): void {
 
 export const commandCenterRegistry = createCommandCenterRegistry();
 const snapshotSignal = signal<CommandCenterContributionSnapshot>(commandCenterRegistry.getSnapshot());
-commandCenterRegistry.subscribe(() => snapshotSignal.set(commandCenterRegistry.getSnapshot()));
+// Registrations come from effects (useCommandCenterActions). The signal is written after that run, once for all of
+// its registrations: written inside it, each one would run the graph again from within the run. A timer, not a
+// promise: the host runs a promise's callback right after the effect's function returns, still inside the run.
+let publishQueued = false;
+commandCenterRegistry.subscribe(() => {
+  if (publishQueued) return;
+  publishQueued = true;
+  setTimeout(() => {
+    publishQueued = false;
+    snapshotSignal.set(commandCenterRegistry.getSnapshot());
+  }, 0);
+});
 
 /** Every registered contribution, sorted (reactive). */
 export const commandCenterContributions = (): CommandCenterContributionSnapshot => snapshotSignal();

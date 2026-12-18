@@ -18,8 +18,8 @@ import {
   sidebarSessionTargets,
   sidebarShortcutNumber,
   statusGroupAccessibilityLabel,
-  vcsCurrentBranch,
 } from "./logic";
+import { branchOf } from "../../core/model/git";
 
 function node(id: string, children: SessionNode[] = [], serverId = "local"): SessionNode {
   return {
@@ -107,11 +107,11 @@ test("a collapsed group's label says how many sessions it holds; an open one is 
   expect(statusGroupAccessibilityLabel("Pinned", true, 2)).toBe("Pinned group, 2 sessions");
 });
 
-test("branch answers", () => {
-  expect(vcsCurrentBranch({ data: { branch: { current: "main" } } })).toBe("main");
+test("branch answers: the current branch of a 2.5.1 `/api/vcs` answer", () => {
+  expect(branchOf({ data: { branch: { current: "main" } } })).toBe("main");
   // The bare and string-branch shapes are not 2.5.1; both read as no branch.
-  expect(vcsCurrentBranch({ branch: "main" })).toBe("");
-  expect(vcsCurrentBranch(null)).toBe("");
+  expect(branchOf({ branch: "main" })).toBe("");
+  expect(branchOf(null)).toBe("");
 });
 
 // ---- virtualized list lines (displayIndex) -------------------------

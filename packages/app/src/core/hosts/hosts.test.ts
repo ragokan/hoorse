@@ -193,6 +193,22 @@ describe("probe and upsert by serverId", () => {
     await Storage.clear();
   });
 
+  test("an edit to one of two saved hosts changes only it, and removing one keeps the other", async () => {
+    const registry = new HostRegistry({ persist: false });
+    const a = await registry.addRemote({ url: "10.0.0.2:3737", label: "A" });
+    const b = await registry.addRemote({ url: "10.0.0.3:3737", label: "B" });
+    await registry.updateRemote(b.id, { label: "Bee", password: "pw" });
+    await registry.updateRoutes(b.id, (host) => ({ ...host, routes: [host.routes[0]!, createEncryptedRoute({ endpoint: "b.tail.ts.net:3737", useTls: false, e2eePublicKey: "CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY" })] }));
+    expect(registry.entry(a.id)).toMatchObject({ label: "A", url: "ws://10.0.0.2:3737/ws" });
+    expect(registry.entry(a.id)?.password).toBe(undefined);
+    expect(hostRoutes(registry.entry(a.id)!)?.routes).toHaveLength(1);
+    expect(registry.entry(b.id)).toMatchObject({ label: "Bee", password: "pw" });
+    expect(hostRoutes(registry.entry(b.id)!)?.routes).toHaveLength(2);
+    await registry.removeHost(b.id);
+    expect(registry.entries().map((entry) => entry.label)).toContain("A");
+    expect(registry.entry(b.id)).toBe(undefined);
+  });
+
   test("a remote keeps the first serverId it reported", () => {
     const registry = new HostRegistry({ persist: false, includeLocal: false });
     return registry.addRemote({ url: "10.0.0.5:3737" }).then((entry) => {

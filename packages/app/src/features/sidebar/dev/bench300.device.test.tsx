@@ -10,7 +10,7 @@ const row = (id: string) => `id:sidebar-session-row-${id}`;
 
 test("sidebar first render with 300 folders", async () => {
   const started = Date.now();
-  const app = await open(ENTRY, {});
+  using app = await open(ENTRY, {});
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
   const sidebarShows = () => app.shows("id:sidebar-frame") || app.shows("id:sidebar-close");
@@ -30,5 +30,4 @@ test("sidebar first render with 300 folders", async () => {
   console.log(`BENCH300 firstRowMs=${firstRowMs} settleMs=${settleMs}`);
   expect(firstRowMs).toBeGreaterThan(0);
   await app.screenshot("artifacts/mobile/android/bench300-last.png");
-  app.dispose();
 });

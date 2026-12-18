@@ -65,14 +65,13 @@ function hostLoading(host: HostStore): boolean {
 
 export function createHistoryModel(input: { core: Core; hostId: () => string; search: () => string; filters: () => HistoryFilters }) {
   const { core } = input;
-  // One clock for the age filter, renewed every few minutes and on refresh.
+  // One clock for the age filter, renewed every few minutes.
   const now = signal(Date.now());
   whileAppDataActive(() => {
     now.set(Date.now());
     const timer = setInterval(() => now.set(Date.now()), CLOCK_MS);
     return () => clearInterval(timer);
   });
-  const refreshing = signal(false);
 
   // History lists the archive, which a host sends only to a view that asks for it.
   effect(() => {
@@ -192,19 +191,12 @@ export function createHistoryModel(input: { core: Core; hostId: () => string; se
     concealed: () => nodes().length === 0 && candidates().length > 0,
     errors: () => errors(),
     isLoading: () => !historyFiltersReady() || (nodes().length === 0 && (archivedLoading() || loadingHosts() > 0)),
-    isRefreshing: () => refreshing(),
     metadata,
     branchOf,
     retry() {
       // retrySessionRead per host: re-send a refused subscription, or re-read the sessions.
       for (const host of scopeHosts()) void host.retryAvailability().catch(() => {});
       for (const host of archivedFailures(scopeHosts())) void ensureArchived(host, true);
-    },
-    async refresh() {
-      refreshing.set(true);
-      await Promise.allSettled(scopeHosts().map((host) => host.sync()));
-      now.set(Date.now());
-      refreshing.set(false);
     },
   };
 }

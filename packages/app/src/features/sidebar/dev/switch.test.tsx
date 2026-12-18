@@ -43,7 +43,7 @@ async function switchTo(app: App, id: string, first?: () => void) {
 }
 
 test("Android phone: a chat kept on the phone opens with its rows, after the sidebar read them into memory", async () => {
-  const app = await launch();
+  using app = await launch();
   // The idle preload keeps the newest page of the main chats while the phone is left alone.
   await app.wait(30_000);
   // The screen's first frame has the kept rows: no "Loading conversation", no wait for the host or for
@@ -54,11 +54,10 @@ test("Android phone: a chat kept on the phone opens with its rows, after the sid
   });
   // The drawer closes over the drawn chat.
   await app.waitUntil(() => !drawerShown(app));
-  app.dispose();
 });
 
 test("Android phone: a chat left while it runs opens again with its rows; a chat never read loads with the drawer closed", async () => {
-  const app = await launch();
+  using app = await launch();
   // The host's reads only: no idle time for the preload.
   await switchTo(app, "ses_fx_working");
   await app.waitFor(WORKING_PROMPT, { timeout: 10_000 });
@@ -77,5 +76,4 @@ test("Android phone: a chat left while it runs opens again with its rows; a chat
   if (!app.shows(REVIEW_PROMPT)) expect(app.shows(LOADING)).toBe(true);
   await app.waitFor(REVIEW_PROMPT, { timeout: 10_000 });
   await app.waitUntil(() => !drawerShown(app));
-  app.dispose();
 });

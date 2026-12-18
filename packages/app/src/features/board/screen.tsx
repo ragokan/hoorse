@@ -4,6 +4,7 @@
 // app is active (PLAN §1.7), once on open and on Refresh.
 import { computed, effect, signal, untracked, View } from "nsh";
 import {
+  appDataActive,
   back,
   canGoBack,
   CompactHeader,
@@ -38,6 +39,7 @@ import {
   readMine,
   readSources,
   refreshBoard,
+  rereadWhileStale,
   sourcesReading,
 } from "./store";
 
@@ -73,14 +75,14 @@ export function BoardScreen(props: { route: BoardRoute }) {
   });
   // My work's 60 s poll, only while it shows (the Project view and the item page read their own). Coming back after
   // more than 60 s reads at once; a read in flight (the one on open) is joined, not repeated.
-  pollWhileAppDataActive(
-    () => {
-      const reader = untracked(host);
-      return reader ? readMine(reader) : undefined;
-    },
-    BOARD_POLL_MS,
-    { when: () => shown() && host() !== null && view() === "mine" && !(props.route.item && !isCompact()) },
-  );
+  const mineShows = () => shown() && host() !== null && view() === "mine" && !(props.route.item && !isCompact());
+  const rereadMine = () => {
+    const reader = untracked(host);
+    return reader ? readMine(reader) : undefined;
+  };
+  pollWhileAppDataActive(rereadMine, BOARD_POLL_MS, { when: mineShows });
+  // The host's last reading (after a restart) is read again in seconds, not at the next poll.
+  rereadWhileStale(() => mineReading(hostId())?.value, rereadMine, () => appDataActive() && mineShows());
 
   const mine = () => mineReading(hostId());
   const index = computed(() => sessionsByRef(core));

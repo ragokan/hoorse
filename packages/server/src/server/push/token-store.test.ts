@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createLogger } from "../logger.js";
@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { PRIVATE_FILE_MODE } from "../private-files.js";
 import { createPushNotifications } from "./index.js";
 import { PushTokenStore } from "./token-store.js";
+import { removeAfter } from "../../../../../test-utils/remove-after.js";
 
 const MODE_MASK = 0o777;
 const PERMISSIVE_FILE_MODE = 0o644;
@@ -18,50 +19,44 @@ function modeOf(filePath: string): number {
 describe("PushTokenStore file permissions", () => {
   test("persists push tokens with private permissions", () => {
     const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-tokens-"));
+    using _removal = removeAfter(home);
     const tokenPath = path.join(home, "push-tokens.json");
-    try {
-      const pushNotifications = createPushNotifications({
-        logger: createLogger({ level: "silent" }),
-        filePath: tokenPath,
-      });
+    const pushNotifications = createPushNotifications({
+      logger: createLogger({ level: "silent" }),
+      filePath: tokenPath,
+    });
 
-      pushNotifications.renew("ExponentPushToken[test]");
+    pushNotifications.renew("ExponentPushToken[test]");
 
-      expect(modeOf(tokenPath)).toBe(PRIVATE_FILE_MODE);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
+    expect(modeOf(tokenPath)).toBe(PRIVATE_FILE_MODE);
   });
 
   test("repairs existing push token file permissions when loading", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-tokens-"));
+    using _removal = removeAfter(home);
     const tokenPath = path.join(home, "push-tokens.json");
-    try {
-      writeFileSync(
-        tokenPath,
-        JSON.stringify({
-          subscriptions: [
-            { token: "ExponentPushToken[test]", expiresAt: "2099-01-01T00:00:00.000Z" },
-          ],
-        }),
-      );
-      chmodSync(tokenPath, PERMISSIVE_FILE_MODE);
+    writeFileSync(
+      tokenPath,
+      JSON.stringify({
+        subscriptions: [
+          { token: "ExponentPushToken[test]", expiresAt: "2099-01-01T00:00:00.000Z" },
+        ],
+      }),
+    );
+    chmodSync(tokenPath, PERMISSIVE_FILE_MODE);
 
-      const deliveries: string[][] = [];
-      const pushNotifications = createPushNotifications({
-        logger: createLogger({ level: "silent" }),
-        filePath: tokenPath,
-        deliver: async (tokens) => {
-          deliveries.push(tokens);
-        },
-      });
-      await pushNotifications.send({ title: "Agent finished", body: "Done" });
+    const deliveries: string[][] = [];
+    const pushNotifications = createPushNotifications({
+      logger: createLogger({ level: "silent" }),
+      filePath: tokenPath,
+      deliver: async (tokens) => {
+        deliveries.push(tokens);
+      },
+    });
+    await pushNotifications.send({ title: "Agent finished", body: "Done" });
 
-      expect(deliveries).toEqual([["ExponentPushToken[test]"]]);
-      expect(modeOf(tokenPath)).toBe(PRIVATE_FILE_MODE);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
+    expect(deliveries).toEqual([["ExponentPushToken[test]"]]);
+    expect(modeOf(tokenPath)).toBe(PRIVATE_FILE_MODE);
   });
 });
 
@@ -104,37 +99,34 @@ describe("PushTokenStore persistence", () => {
 describe("PushTokenStore owners", () => {
   test("keeps each token's person across restarts and lists tokens by person", () => {
     const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-owners-"));
+    using _removal = removeAfter(home);
     const tokenPath = path.join(home, "push-tokens.json");
-    try {
-      const store = new PushTokenStore(
-        createLogger({ level: "silent" }),
-        tokenPath,
-        () => 1_000,
-        60_000,
-      );
-      store.renewToken("ExponentPushToken[sam]", "sam");
-      store.renewToken("ExponentPushToken[owner]");
-      // A token that changes hands takes its new person at once.
-      store.renewToken("ExponentPushToken[moved]", "alex");
-      store.renewToken("ExponentPushToken[moved]", "sam");
-      const reloaded = new PushTokenStore(
-        createLogger({ level: "silent" }),
-        tokenPath,
-        () => 2_000,
-        60_000,
-      );
-      expect(reloaded.getActiveTokens().sort()).toEqual([
-        "ExponentPushToken[moved]",
-        "ExponentPushToken[owner]",
-        "ExponentPushToken[sam]",
-      ]);
-      expect(reloaded.getActiveTokens((principal) => principal === "sam").sort()).toEqual([
-        "ExponentPushToken[moved]",
-        "ExponentPushToken[sam]",
-      ]);
-      expect(reloaded.getActiveTokens((principal) => principal === "alex")).toEqual([]);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
+    const store = new PushTokenStore(
+      createLogger({ level: "silent" }),
+      tokenPath,
+      () => 1_000,
+      60_000,
+    );
+    store.renewToken("ExponentPushToken[sam]", "sam");
+    store.renewToken("ExponentPushToken[owner]");
+    // A token that changes hands takes its new person at once.
+    store.renewToken("ExponentPushToken[moved]", "alex");
+    store.renewToken("ExponentPushToken[moved]", "sam");
+    const reloaded = new PushTokenStore(
+      createLogger({ level: "silent" }),
+      tokenPath,
+      () => 2_000,
+      60_000,
+    );
+    expect(reloaded.getActiveTokens().sort()).toEqual([
+      "ExponentPushToken[moved]",
+      "ExponentPushToken[owner]",
+      "ExponentPushToken[sam]",
+    ]);
+    expect(reloaded.getActiveTokens((principal) => principal === "sam").sort()).toEqual([
+      "ExponentPushToken[moved]",
+      "ExponentPushToken[sam]",
+    ]);
+    expect(reloaded.getActiveTokens((principal) => principal === "alex")).toEqual([]);
   });
 });

@@ -21,6 +21,7 @@ import {
   type Logger,
 } from "./daemon-client";
 import { createWebSocketTransportFactory } from "./daemon-client-websocket-transport.js";
+import { closing } from "../../../test-utils/closing.js";
 
 function recordTransitions(transitions: object[]): Logger {
   return {
@@ -214,6 +215,7 @@ function connection(
   });
   return {
     client,
+    [Symbol.asyncDispose]: () => client.close(),
     closes,
     sent,
     transports: () => transports,
@@ -257,31 +259,27 @@ function connection(
 
 test("transition debug logs include the transport close code and reset it on reconnect", async () => {
   const transitions: object[] = [];
-  const h = connection({
+  await using h = connection({
     logger: recordTransitions(transitions),
   });
-  try {
-    await h.establish();
-    const admitted = transitions.at(-1);
-    h.disconnect({ code: 1006, reason: "Abnormal closure" });
-    expect(transitions.at(-1)).toMatchObject({
-      from: "connected",
-      to: "disconnected",
-      event: "TRANSPORT_CLOSE",
-      closeCode: 1006,
-    });
-    expect(admitted).toMatchObject({ closeCode: null });
-    const reconnecting = h.client.connect();
-    h.open();
-    await reconnecting;
-    expect(transitions.at(-1)).toMatchObject({ to: "connected", closeCode: null });
-  } finally {
-    await h.client.close();
-  }
+  await h.establish();
+  const admitted = transitions.at(-1);
+  h.disconnect({ code: 1006, reason: "Abnormal closure" });
+  expect(transitions.at(-1)).toMatchObject({
+    from: "connected",
+    to: "disconnected",
+    event: "TRANSPORT_CLOSE",
+    closeCode: 1006,
+  });
+  expect(admitted).toMatchObject({ closeCode: null });
+  const reconnecting = h.client.connect();
+  h.open();
+  await reconnecting;
+  expect(transitions.at(-1)).toMatchObject({ to: "connected", closeCode: null });
 });
 
 test("a stalled write disconnects immediately with its failure code even if the close never arrives", async () => {
-  const h = connection({
+  await using h = connection({
     onSend: (message) =>
       message.type === "ping"
         ? Promise.reject(
@@ -291,21 +289,17 @@ test("a stalled write disconnects immediately with its failure code even if the 
           )
         : undefined,
   });
-  try {
-    await h.establish();
-    const result = await Promise.race([
-      h.client.ping({ timeoutMs: 60_000 }).catch((error: unknown) => error),
-      Bun.sleep(50).then(() => "still connected"),
-    ]);
-    expect(result).toMatchObject({ code: "DAEMON_CONNECTION_LOST" });
-    expect(h.client.getConnectionState()).toMatchObject({
-      status: "disconnected",
-      failureCode: "transport_write_timeout",
-    });
-    expect(h.closes).toContainEqual({ code: 4003, reason: "Transport write stalled" });
-  } finally {
-    await h.client.close();
-  }
+  await h.establish();
+  const result = await Promise.race([
+    h.client.ping({ timeoutMs: 60_000 }).catch((error: unknown) => error),
+    Bun.sleep(50).then(() => "still connected"),
+  ]);
+  expect(result).toMatchObject({ code: "DAEMON_CONNECTION_LOST" });
+  expect(h.client.getConnectionState()).toMatchObject({
+    status: "disconnected",
+    failureCode: "transport_write_timeout",
+  });
+  expect(h.closes).toContainEqual({ code: 4003, reason: "Transport write stalled" });
 });
 
 test("an overdue drain deadline after local suspension keeps the immediate sleep-recovery owner", async () => {
@@ -599,65 +593,56 @@ test("resume verifies a quiet socket before replacing it when the fresh check ex
 
 test("foreground replaces the pending handshake immediately and repeated wake signals share it", async () => {
   let now = 1_000_000;
-  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  using _clock = spyOn(Date, "now").mockImplementation(() => now);
   const transitions: object[] = [];
-  const h = connection({ reconnect: true, logger: recordTransitions(transitions) });
-  try {
-    const pending = h.client.connect();
-    void pending.catch(() => {});
-    now += 2_000;
-    h.client.ensureConnected({ resume: true, restartBackoff: true });
-    expect(h.closes).toHaveLength(1);
-    now += 800;
-    h.client.ensureConnected({ reason: "notification", restartBackoff: true });
-    expect(h.closes).toHaveLength(1);
-    expect(
-      transitions.filter((entry) => Reflect.get(entry, "event") === "CONNECT_REQUEST"),
-    ).toHaveLength(2);
-    h.open();
-    await pending;
-    expect(h.client.isConnected).toBe(true);
-  } finally {
-    await h.client.close();
-    clock.mockRestore();
-  }
+  await using h = connection({ reconnect: true, logger: recordTransitions(transitions) });
+  const pending = h.client.connect();
+  void pending.catch(() => {});
+  now += 2_000;
+  h.client.ensureConnected({ resume: true, restartBackoff: true });
+  expect(h.closes).toHaveLength(1);
+  now += 800;
+  h.client.ensureConnected({ reason: "notification", restartBackoff: true });
+  expect(h.closes).toHaveLength(1);
+  expect(
+    transitions.filter((entry) => Reflect.get(entry, "event") === "CONNECT_REQUEST"),
+  ).toHaveLength(2);
+  h.open();
+  await pending;
+  expect(h.client.isConnected).toBe(true);
 });
 
 test("a retired transport cannot send hello, admit or disconnect the replacement", async () => {
-  const h = connection({ reconnect: true });
+  await using h = connection({ reconnect: true });
   h.client.expectServerId("test");
   const original = h.client.connect();
   void original.catch(() => {});
   const retired = h.captureTransportCallbacks();
-  try {
-    h.client.ensureConnected({ resume: true });
-    retired.open();
-    retired.receive(
-      JSON.stringify({
-        type: "session",
-        message: {
-          type: "status",
-          payload: {
-            status: "server_info",
-            serverId: "retired",
-            permissions: ["daemon.read"],
-            hostname: null,
-            version: null,
-          },
+  h.client.ensureConnected({ resume: true });
+  retired.open();
+  retired.receive(
+    JSON.stringify({
+      type: "session",
+      message: {
+        type: "status",
+        payload: {
+          status: "server_info",
+          serverId: "retired",
+          permissions: ["daemon.read"],
+          hostname: null,
+          version: null,
         },
-      }),
-    );
-    retired.closed({ code: 1006 });
-    expect(h.client.getConnectionState().status).toBe("connecting");
-    expect(h.sent).toHaveLength(0);
-    h.open();
-    await original;
-    retired.closed({ code: 1006 });
-    expect(h.client.isConnected).toBe(true);
-    expect(h.client.serverMismatch).toBe(false);
-  } finally {
-    await h.client.close();
-  }
+      },
+    }),
+  );
+  retired.closed({ code: 1006 });
+  expect(h.client.getConnectionState().status).toBe("connecting");
+  expect(h.sent).toHaveLength(0);
+  h.open();
+  await original;
+  retired.closed({ code: 1006 });
+  expect(h.client.isConnected).toBe(true);
+  expect(h.client.serverMismatch).toBe(false);
 });
 
 test("foreground gets exactly one quick retry, then ordinary backoff even with another trigger", async () => {
@@ -762,36 +747,31 @@ test.each(["focus", "notification"] as const)(
   "brief hello admissions after %s do not rearm focus and host-open interrupts",
   async (trigger) => {
     let now = 0;
-    const elapsed = spyOn(performance, "now").mockImplementation(() => now);
+    using _elapsed = spyOn(performance, "now").mockImplementation(() => now);
     const transitions: object[] = [];
-    const h = connection({ reconnect: true, logger: recordTransitions(transitions) });
+    await using h = connection({ reconnect: true, logger: recordTransitions(transitions) });
     const dials = () =>
       transitions.filter((entry) => Reflect.get(entry, "event") === "CONNECT_REQUEST").length;
-    try {
-      await h.establish();
-      h.disconnect({ code: 1000 });
-      const wake = {};
-      h.client.ensureConnected({ reason: trigger, restartBackoff: true, wake });
-      h.open();
-      expect(h.client.isConnected).toBe(true);
-      h.disconnect({ code: 1000 });
-      for (let burst = 0; burst < 5; burst++) {
-        now += 180;
-        h.client.ensureConnected({ reason: "focus", restartBackoff: true, wake });
-        h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
-        h.client.ensureConnected({ reason: "notification", restartBackoff: true, wake });
-        if (h.client.getConnectionState().status === "connecting") {
-          h.open();
-          h.disconnect({ code: 1000 });
-        }
+    await h.establish();
+    h.disconnect({ code: 1000 });
+    const wake = {};
+    h.client.ensureConnected({ reason: trigger, restartBackoff: true, wake });
+    h.open();
+    expect(h.client.isConnected).toBe(true);
+    h.disconnect({ code: 1000 });
+    for (let burst = 0; burst < 5; burst++) {
+      now += 180;
+      h.client.ensureConnected({ reason: "focus", restartBackoff: true, wake });
+      h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
+      h.client.ensureConnected({ reason: "notification", restartBackoff: true, wake });
+      if (h.client.getConnectionState().status === "connecting") {
+        h.open();
+        h.disconnect({ code: 1000 });
       }
-      expect(dials()).toBe(2);
-      h.client.ensureConnected({ reason: "system_resume", resume: true, wake: {} });
-      expect(dials()).toBe(3);
-    } finally {
-      await h.client.close();
-      elapsed.mockRestore();
     }
+    expect(dials()).toBe(2);
+    h.client.ensureConnected({ reason: "system_resume", resume: true, wake: {} });
+    expect(dials()).toBe(3);
   },
 );
 
@@ -799,10 +779,10 @@ test.each(["cooldown", "earlier dial"])(
   "a new explicit session gets one adopted-client check: %s",
   async (check) => {
     let elapsed = 0;
-    const clock = spyOn(performance, "now").mockImplementation(() => elapsed);
-    const random = spyOn(Math, "random").mockReturnValue(0);
+    using _clock = spyOn(performance, "now").mockImplementation(() => elapsed);
+    using _random = spyOn(Math, "random").mockReturnValue(0);
     const transitions: object[] = [];
-    const h = connection({
+    await using h = connection({
       reconnect: true,
       quickForegroundRetry: true,
       logger: recordTransitions(transitions),
@@ -812,35 +792,29 @@ test.each(["cooldown", "earlier dial"])(
     const wake = {};
     const select = (target: string) =>
       h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake, target });
-    try {
-      await h.establish();
-      h.disconnect({ code: 1000 });
-      select("session:first");
-      h.disconnect({ code: 1013 });
-      await Bun.sleep(20);
-      expect(dials()).toBe(3);
-      h.disconnect({ code: 1013 });
-      elapsed = 500;
-      select("session:first");
-      select("session:second");
-      select("session:third");
-      expect(dials()).toBe(3);
-      if (check === "earlier dial") {
-        h.client.ensureConnected({ reason: "retry" });
-        expect(dials()).toBe(4);
-        h.disconnect({ code: 1013 });
-      }
-      elapsed = 1_000;
-      await Bun.sleep(620);
+    await h.establish();
+    h.disconnect({ code: 1000 });
+    select("session:first");
+    h.disconnect({ code: 1013 });
+    await Bun.sleep(20);
+    expect(dials()).toBe(3);
+    h.disconnect({ code: 1013 });
+    elapsed = 500;
+    select("session:first");
+    select("session:second");
+    select("session:third");
+    expect(dials()).toBe(3);
+    if (check === "earlier dial") {
+      h.client.ensureConnected({ reason: "retry" });
       expect(dials()).toBe(4);
-      if (check === "cooldown") h.disconnect({ code: 1013 });
-      await Bun.sleep(30);
-      expect(dials()).toBe(4);
-    } finally {
-      await h.client.close();
-      random.mockRestore();
-      clock.mockRestore();
+      h.disconnect({ code: 1013 });
     }
+    elapsed = 1_000;
+    await Bun.sleep(620);
+    expect(dials()).toBe(4);
+    if (check === "cooldown") h.disconnect({ code: 1013 });
+    await Bun.sleep(30);
+    expect(dials()).toBe(4);
   },
 );
 
@@ -889,11 +863,11 @@ test("mobile prolonged-offline backoff uses monotonic age across a wall-clock ro
 test("a quick retry that admits and closes cannot rearm the same wake after one second", async () => {
   let now = 10_000;
   let elapsed = 0;
-  const wall = spyOn(Date, "now").mockImplementation(() => now);
-  const monotonic = spyOn(performance, "now").mockImplementation(() => elapsed);
-  const random = spyOn(Math, "random").mockReturnValue(0);
+  using _wall = spyOn(Date, "now").mockImplementation(() => now);
+  using _monotonic = spyOn(performance, "now").mockImplementation(() => elapsed);
+  using _random = spyOn(Math, "random").mockReturnValue(0);
   const quick = Promise.withResolvers<void>();
-  const h = connection({
+  await using h = connection({
     reconnect: true,
     quickForegroundRetry: true,
     logger: {
@@ -907,97 +881,78 @@ test("a quick retry that admits and closes cannot rearm the same wake after one 
       },
     },
   });
-  try {
-    await h.establish();
-    h.disconnect({ code: 1000 });
-    const wake = {};
-    h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
-    h.disconnect({ code: 1006 });
-    await quick.promise;
-    h.open();
-    expect(h.client.isConnected).toBe(true);
-    h.disconnect({ code: 1000 });
-    now += 1_001;
-    elapsed += 1_001;
-    h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
-    expect(h.client.getConnectionState().status).toBe("connecting");
-    h.disconnect({ code: 1006 });
-    const sameWake = h.client.getConnectionState();
-    // The ordinary ladder's third step, not a quick retry, which waits 0 ms at this jitter.
-    expect(sameWake.status === "disconnected" && Date.parse(sameWake.nextRetryAt!) - now).toBe(750);
-    h.client.ensureConnected({ reason: "system_resume", resume: true, wake: {} });
-    h.disconnect({ code: 1006 });
-    const nextWake = h.client.getConnectionState();
-    expect(nextWake.status === "disconnected" && Date.parse(nextWake.nextRetryAt!) - now).toBe(0);
-  } finally {
-    await h.client.close();
-    random.mockRestore();
-    monotonic.mockRestore();
-    wall.mockRestore();
-  }
+  await h.establish();
+  h.disconnect({ code: 1000 });
+  const wake = {};
+  h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
+  h.disconnect({ code: 1006 });
+  await quick.promise;
+  h.open();
+  expect(h.client.isConnected).toBe(true);
+  h.disconnect({ code: 1000 });
+  now += 1_001;
+  elapsed += 1_001;
+  h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
+  expect(h.client.getConnectionState().status).toBe("connecting");
+  h.disconnect({ code: 1006 });
+  const sameWake = h.client.getConnectionState();
+  // The ordinary ladder's third step, not a quick retry, which waits 0 ms at this jitter.
+  expect(sameWake.status === "disconnected" && Date.parse(sameWake.nextRetryAt!) - now).toBe(750);
+  h.client.ensureConnected({ reason: "system_resume", resume: true, wake: {} });
+  h.disconnect({ code: 1006 });
+  const nextWake = h.client.getConnectionState();
+  expect(nextWake.status === "disconnected" && Date.parse(nextWake.nextRetryAt!) - now).toBe(0);
 });
 
 test("host-open joins a pending handshake without starting another dial", async () => {
   const transitions: object[] = [];
-  const h = connection({ reconnect: true, logger: recordTransitions(transitions) });
-  try {
-    const connecting = h.client.connect();
-    h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake: {} });
-    expect(
-      transitions.filter((entry) => Reflect.get(entry, "event") === "CONNECT_REQUEST"),
-    ).toHaveLength(1);
-    h.open();
-    await connecting;
-    expect(h.client.isConnected).toBe(true);
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection({ reconnect: true, logger: recordTransitions(transitions) });
+  const connecting = h.client.connect();
+  h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake: {} });
+  expect(
+    transitions.filter((entry) => Reflect.get(entry, "event") === "CONNECT_REQUEST"),
+  ).toHaveLength(1);
+  h.open();
+  await connecting;
+  expect(h.client.isConnected).toBe(true);
 });
 
 test("the authenticated hello has its own deadline after WebSocket open", async () => {
-  const h = connection({ acknowledgeHello: false, connectTimeoutMs: 2_000, helloTimeoutMs: 10 });
-  try {
-    const pending = h.client.connect().catch((error: unknown) => error);
-    h.open();
-    expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(1);
-    await expect(pending).resolves.toMatchObject({ message: "Hello timed out" });
-    expect(h.closes).toContainEqual({ code: 1001, reason: "Hello timed out" });
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection({
+    acknowledgeHello: false,
+    connectTimeoutMs: 2_000,
+    helloTimeoutMs: 10,
+  });
+  const pending = h.client.connect().catch((error: unknown) => error);
+  h.open();
+  expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(1);
+  await expect(pending).resolves.toMatchObject({ message: "Hello timed out" });
+  expect(h.closes).toContainEqual({ code: 1001, reason: "Hello timed out" });
 });
 
 test("foreground spends none of an armed reconnect backoff", async () => {
-  const h = connection({ reconnect: true });
-  try {
-    await h.establish();
-    h.disconnect({ code: 1006 });
-    expect(h.client.getConnectionState()).toMatchObject({ status: "disconnected" });
-    h.client.ensureConnected({ resume: true, restartBackoff: true });
-    expect(h.client.getConnectionState()).toMatchObject({ status: "connecting", attempt: 0 });
-    h.open();
-    expect(h.client.isConnected).toBe(true);
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection({ reconnect: true });
+  await h.establish();
+  h.disconnect({ code: 1006 });
+  expect(h.client.getConnectionState()).toMatchObject({ status: "disconnected" });
+  h.client.ensureConnected({ resume: true, restartBackoff: true });
+  expect(h.client.getConnectionState()).toMatchObject({ status: "connecting", attempt: 0 });
+  h.open();
+  expect(h.client.isConnected).toBe(true);
 });
 
 test("foreground gets a fresh deadline after an ordinary verification or another suspension", async () => {
-  const h = connection({ reconnect: true });
-  try {
-    await h.establish();
-    h.client.ensureConnected({ verify: true });
-    h.client.ensureConnected({ resume: true });
-    h.client.ensureConnected({ resume: true });
-    expect(h.sent.filter((frame) => frame.message?.type === "ping")).toHaveLength(2);
-    h.client.setSuspendDetection(false, { verifyBeforeReconnect: true });
-    h.client.setSuspendDetection(true, { verifyBeforeReconnect: true });
-    h.client.ensureConnected({ resume: true });
-    expect(h.sent.filter((frame) => frame.message?.type === "ping")).toHaveLength(3);
-    expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(1);
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection({ reconnect: true });
+  await h.establish();
+  h.client.ensureConnected({ verify: true });
+  h.client.ensureConnected({ resume: true });
+  h.client.ensureConnected({ resume: true });
+  expect(h.sent.filter((frame) => frame.message?.type === "ping")).toHaveLength(2);
+  h.client.setSuspendDetection(false, { verifyBeforeReconnect: true });
+  h.client.setSuspendDetection(true, { verifyBeforeReconnect: true });
+  h.client.ensureConnected({ resume: true });
+  expect(h.sent.filter((frame) => frame.message?.type === "ping")).toHaveLength(3);
+  expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(1);
 });
 
 test.each(["reply", "timeout"] as const)(
@@ -1040,54 +995,45 @@ test.each([60_000, 10 * 60_000, 5 * 60 * 60_000])(
   "resume immediately replaces a socket silent for %ims with the suspended reason",
   async (silenceMs) => {
     let now = 1_000_000;
-    const clock = spyOn(Date, "now").mockImplementation(() => now);
+    using _clock = spyOn(Date, "now").mockImplementation(() => now);
     const transitions: object[] = [];
-    const h = connection({
+    await using h = connection({
       reconnect: true,
       logger: recordTransitions(transitions),
     });
-    try {
-      await h.establish();
-      const pending = h.client.ping({ timeoutMs: 60_000 }).catch((error: unknown) => error);
-      h.client.setSuspendDetection(false, { verifyBeforeReconnect: true });
-      now += silenceMs;
-      h.client.ensureConnected({ verify: true, restartBackoff: true, resume: true });
-      expect(h.client.getConnectionState().status).toBe("connecting");
-      expect(transitions).toContainEqual(expect.objectContaining({ reasonCode: "suspended" }));
-      expect(await pending).toMatchObject({ code: "DAEMON_CONNECTION_LOST" });
-      h.open();
-      expect(h.client.isConnected).toBe(true);
-      expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(2);
-    } finally {
-      await h.client.close();
-      clock.mockRestore();
-    }
+    await h.establish();
+    const pending = h.client.ping({ timeoutMs: 60_000 }).catch((error: unknown) => error);
+    h.client.setSuspendDetection(false, { verifyBeforeReconnect: true });
+    now += silenceMs;
+    h.client.ensureConnected({ verify: true, restartBackoff: true, resume: true });
+    expect(h.client.getConnectionState().status).toBe("connecting");
+    expect(transitions).toContainEqual(expect.objectContaining({ reasonCode: "suspended" }));
+    expect(await pending).toMatchObject({ code: "DAEMON_CONNECTION_LOST" });
+    h.open();
+    expect(h.client.isConnected).toBe(true);
+    expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(2);
   },
 );
 
 test("a reset during foreground verification reconnects without the normal backoff", async () => {
   let reset = false;
-  const h = connection({
+  await using h = connection({
     reconnect: true,
     onSend(message) {
       if (reset && message.type === "ping")
         queueMicrotask(() => h.disconnect({ code: 1006, reason: "Daemon reaped the socket" }));
     },
   });
-  try {
-    await h.establish();
-    h.client.setSuspendDetection(false, { verifyBeforeReconnect: true });
-    reset = true;
-    const started = performance.now();
-    h.client.ensureConnected({ verify: true, restartBackoff: true, resume: true });
-    await Bun.sleep(20);
-    expect(h.client.getConnectionState().status).toBe("connecting");
-    h.open();
-    expect(h.client.isConnected).toBe(true);
-    expect(performance.now() - started).toBeLessThan(250);
-  } finally {
-    await h.client.close();
-  }
+  await h.establish();
+  h.client.setSuspendDetection(false, { verifyBeforeReconnect: true });
+  reset = true;
+  const started = performance.now();
+  h.client.ensureConnected({ verify: true, restartBackoff: true, resume: true });
+  await Bun.sleep(20);
+  expect(h.client.getConnectionState().status).toBe("connecting");
+  h.open();
+  expect(h.client.isConnected).toBe(true);
+  expect(performance.now() - started).toBeLessThan(250);
 });
 
 test.each([
@@ -1135,104 +1081,83 @@ test.each([
 
 test("resume probes recently active stable sockets without replacing them, and ignores closed clients", async () => {
   let now = 1_000_000;
-  const clock = spyOn(Date, "now").mockImplementation(() => now);
-  const h = connection({ reconnect: true });
-  try {
-    await h.establish();
-    // Keep receiving after the recovery window; activity tracking must outlive backoff reset.
-    for (let tick = 0; tick < 12; tick++) {
-      now += 10_000;
-      h.pong();
-    }
-    // Native foreground may land anywhere between the healthy 10-second heartbeats.
-    now += 6_000;
-    h.client.ensureConnected({ resume: true });
-    h.client.ensureConnected({ resume: true });
-    expect(h.client.isConnected).toBe(true);
-    expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(1);
-    expect(h.sent.filter((frame) => frame.message?.type === "ping")).toHaveLength(1);
-    h.answerPing(now);
-    await h.client.close();
-    h.client.ensureConnected({ resume: true });
-    expect(h.client.getConnectionState().status).toBe("disposed");
-    expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(1);
-  } finally {
-    await h.client.close();
-    clock.mockRestore();
+  using _clock = spyOn(Date, "now").mockImplementation(() => now);
+  await using h = connection({ reconnect: true });
+  await h.establish();
+  // Keep receiving after the recovery window; activity tracking must outlive backoff reset.
+  for (let tick = 0; tick < 12; tick++) {
+    now += 10_000;
+    h.pong();
   }
+  // Native foreground may land anywhere between the healthy 10-second heartbeats.
+  now += 6_000;
+  h.client.ensureConnected({ resume: true });
+  h.client.ensureConnected({ resume: true });
+  expect(h.client.isConnected).toBe(true);
+  expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(1);
+  expect(h.sent.filter((frame) => frame.message?.type === "ping")).toHaveLength(1);
+  h.answerPing(now);
+  await h.client.close();
+  h.client.ensureConnected({ resume: true });
+  expect(h.client.getConnectionState().status).toBe("disposed");
+  expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(1);
 });
 
 test("a plain client does not negotiate protocol capabilities", async () => {
-  const h = connection();
-  try {
-    await h.establish();
-    expect(h.sent).toHaveLength(1);
-    expect(h.sent[0]).not.toHaveProperty("capabilities");
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection();
+  await h.establish();
+  expect(h.sent).toHaveLength(1);
+  expect(h.sent[0]).not.toHaveProperty("capabilities");
 });
 
 test("heartbeats preserve the desktop completion recipient capability", async () => {
-  const h = connection();
-  try {
-    await h.establish();
-    const heartbeat = {
-      deviceType: "web" as const,
-      lastActivityAt: new Date().toISOString(),
-      appVisible: true,
-      completionNotifications: true,
-    };
-    h.client.sendHeartbeat(heartbeat);
-    expect(h.sent.at(-1)?.message).toMatchObject({
-      type: "client_heartbeat",
-      completionNotifications: true,
-    });
-    expect(h.sent.at(-1)?.message).not.toHaveProperty("focusedTerminalId");
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection();
+  await h.establish();
+  const heartbeat = {
+    deviceType: "web" as const,
+    lastActivityAt: new Date().toISOString(),
+    appVisible: true,
+    completionNotifications: true,
+  };
+  h.client.sendHeartbeat(heartbeat);
+  expect(h.sent.at(-1)?.message).toMatchObject({
+    type: "client_heartbeat",
+    completionNotifications: true,
+  });
+  expect(h.sent.at(-1)?.message).not.toHaveProperty("focusedTerminalId");
 });
 
 test("local listeners create no demand before or after reconnect", async () => {
-  const h = connection();
-  try {
-    await h.establish();
-    const off = h.client.on("status", () => {});
-    h.disconnect();
-    await h.establish();
-    expect(h.sent.filter((frame) => frame.type === "session")).toEqual([]);
-    off();
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection();
+  await h.establish();
+  const off = h.client.on("status", () => {});
+  h.disconnect();
+  await h.establish();
+  expect(h.sent.filter((frame) => frame.type === "session")).toEqual([]);
+  off();
 });
 
 test("failed file bootstrap reports the domain error without reconnecting or retaining a route", async () => {
-  const h = connection();
-  try {
-    await h.establish();
-    const observed = h.client.observeFile({ cwd: "/folder", path: "missing" });
-    const request = h.sent.at(-1)!.message!;
-    h.receive({
-      type: "rpc_error",
-      payload: {
-        requestId: request.requestId,
-        requestType: "fs.file.subscribe.request",
-        code: "access_denied",
-        error: "File not found",
-      },
-    });
-    await expect(observed.ready).rejects.toThrow("File not found");
-    await observed.release();
-    expect(observed.subscriptionId).toBeNull();
-    expect(h.client.isConnected).toBe(true);
-    expect(
-      h.sent.filter((frame) => frame.message?.type === "subscription.release.request"),
-    ).toEqual([]);
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection();
+  await h.establish();
+  const observed = h.client.observeFile({ cwd: "/folder", path: "missing" });
+  const request = h.sent.at(-1)!.message!;
+  h.receive({
+    type: "rpc_error",
+    payload: {
+      requestId: request.requestId,
+      requestType: "fs.file.subscribe.request",
+      code: "access_denied",
+      error: "File not found",
+    },
+  });
+  await expect(observed.ready).rejects.toThrow("File not found");
+  await observed.release();
+  expect(observed.subscriptionId).toBeNull();
+  expect(h.client.isConnected).toBe(true);
+  expect(h.sent.filter((frame) => frame.message?.type === "subscription.release.request")).toEqual(
+    [],
+  );
 });
 
 test("closing a client with a subscription release in flight reports only the disposal", async () => {
@@ -1266,40 +1191,36 @@ test("closing a client with a subscription release in flight reports only the di
 });
 
 test("subscribeFile returns its initial version without calling the change callback", async () => {
-  const h = connection();
-  try {
-    await h.establish();
-    const changes: unknown[] = [];
-    const initial = { status: "missing" as const, cwd: "/repo", path: "file.txt" };
-    const subscribing = h.client.subscribeFile({ cwd: "/repo", path: "file.txt" }, (value) =>
-      changes.push(value),
-    );
-    h.receive({
-      type: "fs.file.subscribe.response",
-      payload: {
-        requestId: h.sent.at(-1)!.message!.requestId,
-        subscriptionId: "file-owner",
-        initial,
-      },
-    });
-    const file = await subscribing;
-    expect(file.initial).toEqual(initial);
-    expect(changes).toEqual([]);
-    const version = {
-      status: "ready",
-      kind: "text",
-      mimeType: "text/plain",
-      cwd: "/repo",
-      path: "file.txt",
-      size: 1,
-      modifiedAt: "2026-09-11T00:00:00Z",
-    };
-    h.receive({ type: "fs.file.update", payload: { subscriptionId: "file-owner", version } });
-    expect(changes).toEqual([version]);
-    await file.unsubscribe();
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection();
+  await h.establish();
+  const changes: unknown[] = [];
+  const initial = { status: "missing" as const, cwd: "/repo", path: "file.txt" };
+  const subscribing = h.client.subscribeFile({ cwd: "/repo", path: "file.txt" }, (value) =>
+    changes.push(value),
+  );
+  h.receive({
+    type: "fs.file.subscribe.response",
+    payload: {
+      requestId: h.sent.at(-1)!.message!.requestId,
+      subscriptionId: "file-owner",
+      initial,
+    },
+  });
+  const file = await subscribing;
+  expect(file.initial).toEqual(initial);
+  expect(changes).toEqual([]);
+  const version = {
+    status: "ready",
+    kind: "text",
+    mimeType: "text/plain",
+    cwd: "/repo",
+    path: "file.txt",
+    size: 1,
+    modifiedAt: "2026-09-11T00:00:00Z",
+  };
+  h.receive({ type: "fs.file.update", payload: { subscriptionId: "file-owner", version } });
+  expect(changes).toEqual([version]);
+  await file.unsubscribe();
 });
 
 test("password admission preserves typed failures for connection probes", async () => {
@@ -1343,7 +1264,7 @@ function endFile(h: ReturnType<typeof connection>, requestId: string) {
 }
 
 test("interleaved binary reads keep bytes and metadata with their request and notify before resolving", async () => {
-  const h = connection();
+  await using h = connection();
   const order: string[] = [];
   h.client.subscribeRawMessages((message) => {
     if (message.type === "file_explorer_response") order.push(`raw:${message.payload.requestId}`);
@@ -1351,133 +1272,115 @@ test("interleaved binary reads keep bytes and metadata with their request and no
   h.client.on("file_explorer_response", (message) =>
     order.push(`typed:${message.payload.requestId}`),
   );
-  try {
-    await h.establish();
-    const first = h.client.readFile("/folder", "a.bin", "file-a").then((result) => {
-      order.push("done:file-a");
-      return result;
-    });
-    const second = h.client.readFile("/folder", "b.bin", "file-b");
-    beginFile(h, "file-a", 3);
-    beginFile(h, "file-b", 2);
-    fileChunk(h, "file-a", [0, 255]);
-    fileChunk(h, "file-b", [128, 13]);
-    fileChunk(h, "file-a", [10]);
-    endFile(h, "file-b");
-    endFile(h, "file-a");
-    expect(await first).toEqual({
-      mime: fileMetadata.mime,
-      modifiedAt: fileMetadata.modifiedAt,
-      revision: fileMetadata.revision,
-      bytes: new Uint8Array([0, 255, 10]),
-      size: 3,
-      path: "a.bin",
-      kind: "binary",
-    });
-    expect(await second).toMatchObject({
-      bytes: new Uint8Array([128, 13]),
-      size: 2,
-      path: "b.bin",
-    });
-    expect(order.indexOf("raw:file-a")).toBeGreaterThanOrEqual(0);
-    expect(order.indexOf("typed:file-a")).toBeGreaterThan(order.indexOf("raw:file-a"));
-    expect(order.indexOf("done:file-a")).toBeGreaterThan(order.indexOf("typed:file-a"));
-  } finally {
-    await h.client.close();
-  }
+  await h.establish();
+  const first = h.client.readFile("/folder", "a.bin", "file-a").then((result) => {
+    order.push("done:file-a");
+    return result;
+  });
+  const second = h.client.readFile("/folder", "b.bin", "file-b");
+  beginFile(h, "file-a", 3);
+  beginFile(h, "file-b", 2);
+  fileChunk(h, "file-a", [0, 255]);
+  fileChunk(h, "file-b", [128, 13]);
+  fileChunk(h, "file-a", [10]);
+  endFile(h, "file-b");
+  endFile(h, "file-a");
+  expect(await first).toEqual({
+    mime: fileMetadata.mime,
+    modifiedAt: fileMetadata.modifiedAt,
+    revision: fileMetadata.revision,
+    bytes: new Uint8Array([0, 255, 10]),
+    size: 3,
+    path: "a.bin",
+    kind: "binary",
+  });
+  expect(await second).toMatchObject({
+    bytes: new Uint8Array([128, 13]),
+    size: 2,
+    path: "b.bin",
+  });
+  expect(order.indexOf("raw:file-a")).toBeGreaterThanOrEqual(0);
+  expect(order.indexOf("typed:file-a")).toBeGreaterThan(order.indexOf("raw:file-a"));
+  expect(order.indexOf("done:file-a")).toBeGreaterThan(order.indexOf("typed:file-a"));
 });
 
 test("a processed file completion survives an immediate disconnect while unfinished reads reject", async () => {
-  const h = connection();
-  try {
-    await h.establish();
-    const completed = h.client.readFile("/folder", "done.bin", "completed");
-    const unfinished = h.client.readFile("/folder", "pending.bin", "unfinished");
-    void unfinished.catch(() => {});
-    beginFile(h, "completed", 1);
-    fileChunk(h, "completed", [42]);
-    endFile(h, "completed");
-    h.disconnect();
-    expect(await completed).toMatchObject({ bytes: new Uint8Array([42]), path: "done.bin" });
-    await expect(unfinished).rejects.toThrow("Transport closed");
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection();
+  await h.establish();
+  const completed = h.client.readFile("/folder", "done.bin", "completed");
+  const unfinished = h.client.readFile("/folder", "pending.bin", "unfinished");
+  void unfinished.catch(() => {});
+  beginFile(h, "completed", 1);
+  fileChunk(h, "completed", [42]);
+  endFile(h, "completed");
+  h.disconnect();
+  expect(await completed).toMatchObject({ bytes: new Uint8Array([42]), path: "done.bin" });
+  await expect(unfinished).rejects.toThrow("Transport closed");
 });
 
 test("incomplete reads reject only their request and dispose state before that ID is reused", async () => {
-  const h = connection();
+  await using h = connection();
   let responses = 0;
   h.client.subscribeRawMessages((message) => {
     if (message.type === "file_explorer_response") responses++;
   });
-  try {
-    await h.establish();
-    const broken = h.client.readFile("/folder", "bad.bin", "bad");
-    void broken.catch(() => {});
-    beginFile(h, "bad", 2);
-    fileChunk(h, "bad", [1]);
-    endFile(h, "bad");
-    await expect(broken).rejects.toThrow("File transfer incomplete: expected 2 bytes, received 1.");
-    fileChunk(h, "bad", [2]);
-    endFile(h, "bad");
-    beginFile(h, "unknown", 0);
-    endFile(h, "unknown");
-    expect(responses).toBe(0);
-    const empty = h.client.readFile("/folder", "empty.bin", "bad");
-    fileChunk(h, "bad", [3]);
-    endFile(h, "bad");
-    expect(responses).toBe(0);
-    beginFile(h, "bad", 0);
-    endFile(h, "bad");
-    expect(await empty).toMatchObject({ bytes: new Uint8Array(), size: 0, path: "empty.bin" });
-    expect(responses).toBe(1);
-  } finally {
-    await h.client.close();
-  }
+  await h.establish();
+  const broken = h.client.readFile("/folder", "bad.bin", "bad");
+  void broken.catch(() => {});
+  beginFile(h, "bad", 2);
+  fileChunk(h, "bad", [1]);
+  endFile(h, "bad");
+  await expect(broken).rejects.toThrow("File transfer incomplete: expected 2 bytes, received 1.");
+  fileChunk(h, "bad", [2]);
+  endFile(h, "bad");
+  beginFile(h, "unknown", 0);
+  endFile(h, "unknown");
+  expect(responses).toBe(0);
+  const empty = h.client.readFile("/folder", "empty.bin", "bad");
+  fileChunk(h, "bad", [3]);
+  endFile(h, "bad");
+  expect(responses).toBe(0);
+  beginFile(h, "bad", 0);
+  endFile(h, "bad");
+  expect(await empty).toMatchObject({ bytes: new Uint8Array(), size: 0, path: "empty.bin" });
+  expect(responses).toBe(1);
 });
 
 test("JSON failures, missing binary results and timeouts clean up pending reads", async () => {
-  const h = connection();
-  try {
-    await h.establish();
-    for (const error of ["File not found", null]) {
-      const pending = h.client.readFile("/folder", "file.bin", "json-result");
-      h.receive({
-        type: "file_explorer_response",
-        payload: {
-          cwd: "/folder",
-          path: "file.bin",
-          mode: "file",
-          directory: null,
-          file: null,
-          error,
-          requestId: "json-result",
-        },
-      });
-      await expect(pending).rejects.toThrow(
-        error ?? "File transfer did not include binary content.",
-      );
-    }
-    const timedOut = h.client.readFile("/folder", "file.bin", "expired", undefined, 10);
-    await expect(timedOut).rejects.toMatchObject({
-      code: "DAEMON_REQUEST_TIMEOUT",
-      message: "No response to file_explorer_request after 10ms",
+  await using h = connection();
+  await h.establish();
+  for (const error of ["File not found", null]) {
+    const pending = h.client.readFile("/folder", "file.bin", "json-result");
+    h.receive({
+      type: "file_explorer_response",
+      payload: {
+        cwd: "/folder",
+        path: "file.bin",
+        mode: "file",
+        directory: null,
+        file: null,
+        error,
+        requestId: "json-result",
+      },
     });
-    beginFile(h, "expired", 1);
-    fileChunk(h, "expired", [1]);
-    endFile(h, "expired");
-    const next = h.client.readFile("/folder", "next.bin", "expired");
-    beginFile(h, "expired", 0);
-    endFile(h, "expired");
-    expect(await next).toMatchObject({ bytes: new Uint8Array(), path: "next.bin" });
-  } finally {
-    await h.client.close();
+    await expect(pending).rejects.toThrow(error ?? "File transfer did not include binary content.");
   }
+  const timedOut = h.client.readFile("/folder", "file.bin", "expired", undefined, 10);
+  await expect(timedOut).rejects.toMatchObject({
+    code: "DAEMON_REQUEST_TIMEOUT",
+    message: "No response to file_explorer_request after 10ms",
+  });
+  beginFile(h, "expired", 1);
+  fileChunk(h, "expired", [1]);
+  endFile(h, "expired");
+  const next = h.client.readFile("/folder", "next.bin", "expired");
+  beginFile(h, "expired", 0);
+  endFile(h, "expired");
+  expect(await next).toMatchObject({ bytes: new Uint8Array(), path: "next.bin" });
 });
 
 test("binary reads are registered before a synchronous response during send", async () => {
-  const h = connection({
+  await using h = connection({
     onSend(request, receive) {
       if (request.type !== "file_explorer_request") return;
       const requestId = String(request.requestId);
@@ -1491,18 +1394,14 @@ test("binary reads are registered before a synchronous response during send", as
       receive(encodeFileTransferFrame({ opcode: FileTransferOpcode.FileEnd, requestId }));
     },
   });
-  try {
-    await h.establish();
-    expect(
-      await h.client.readFile("/folder", "immediate.bin", "immediate", undefined, 50),
-    ).toMatchObject({ bytes: new Uint8Array(), path: "immediate.bin" });
-  } finally {
-    await h.client.close();
-  }
+  await h.establish();
+  expect(
+    await h.client.readFile("/folder", "immediate.bin", "immediate", undefined, 50),
+  ).toMatchObject({ bytes: new Uint8Array(), path: "immediate.bin" });
 });
 
 test("a JSON failure followed by queued binary completion cannot leak bytes into a reused request ID", async () => {
-  const h = connection();
+  await using h = connection();
   const reply = (error: string | null) =>
     h.receive({
       type: "file_explorer_response",
@@ -1516,26 +1415,22 @@ test("a JSON failure followed by queued binary completion cannot leak bytes into
         requestId: "reused",
       },
     });
-  try {
-    await h.establish();
-    const failed = h.client.readFile("/folder", "file.bin", "reused");
-    reply("File revoked");
-    beginFile(h, "reused", 1);
-    fileChunk(h, "reused", [99]);
-    endFile(h, "reused");
-    await expect(failed).rejects.toThrow("File revoked");
-    const next = h.client.readFile("/folder", "new.bin", "reused");
-    reply(null);
-    await expect(next).rejects.toThrow("File transfer did not include binary content.");
-  } finally {
-    await h.client.close();
-  }
+  await h.establish();
+  const failed = h.client.readFile("/folder", "file.bin", "reused");
+  reply("File revoked");
+  beginFile(h, "reused", 1);
+  fileChunk(h, "reused", [99]);
+  endFile(h, "reused");
+  await expect(failed).rejects.toThrow("File revoked");
+  const next = h.client.readFile("/folder", "new.bin", "reused");
+  reply(null);
+  await expect(next).rejects.toThrow("File transfer did not include binary content.");
 });
 
 // Two Devices pages can be mounted on one client, as when the Command Center pushes a second one.
 // The daemon keeps one list per socket, so the client shares one subscription between them.
 test("observers of connected clients share one subscription until the last releases it", async () => {
-  const h = connection({
+  await using h = connection({
     onSend(request, receive) {
       if (request.type !== "daemon.clients.subscribe.request") return;
       receive(
@@ -1577,54 +1472,46 @@ test("observers of connected clients share one subscription until the last relea
     },
   });
   await h.establish();
-  try {
-    const first = h.client.observeConnectedClients();
-    first.subscribe(observer(seen.first));
-    const second = h.client.observeConnectedClients();
-    second.subscribe(observer(seen.second));
-    await second.ready;
-    expect(requests("daemon.clients.subscribe.request")).toHaveLength(1);
+  const first = h.client.observeConnectedClients();
+  first.subscribe(observer(seen.first));
+  const second = h.client.observeConnectedClients();
+  second.subscribe(observer(seen.second));
+  await second.ready;
+  expect(requests("daemon.clients.subscribe.request")).toHaveLength(1);
 
-    changed([phone]);
-    await first.release();
-    expect(requests("subscription.release.request")).toHaveLength(0);
-    changed([phone, { ...phone, id: "tablet" }]);
-    expect(seen).toEqual({ first: [1], second: [1, 2] });
+  changed([phone]);
+  await first.release();
+  expect(requests("subscription.release.request")).toHaveLength(0);
+  changed([phone, { ...phone, id: "tablet" }]);
+  expect(seen).toEqual({ first: [1], second: [1, 2] });
 
-    await second.release();
-    expect(requests("subscription.release.request")).toMatchObject([
-      { message: { subscriptionId: "clients-1" } },
-    ]);
-    // The next page starts a fresh subscription.
-    await h.client.observeConnectedClients().ready;
-    expect(requests("daemon.clients.subscribe.request")).toHaveLength(2);
-  } finally {
-    await h.client.close();
-  }
+  await second.release();
+  expect(requests("subscription.release.request")).toMatchObject([
+    { message: { subscriptionId: "clients-1" } },
+  ]);
+  // The next page starts a fresh subscription.
+  await h.client.observeConnectedClients().ready;
+  expect(requests("daemon.clients.subscribe.request")).toHaveLength(2);
 });
 test("a refused connected-clients subscription is not shared with the next caller", async () => {
-  const h = connection();
+  await using h = connection();
   await h.establish();
-  try {
-    const refused = h.client.observeConnectedClients();
-    h.receive({
-      type: "rpc_error",
-      payload: {
-        requestId: h.sent.at(-1)?.message?.requestId,
-        requestType: "daemon.clients.subscribe.request",
-        code: "access_denied",
-        error: "Missing daemon.read",
-      },
-    });
-    await expect(refused.ready).rejects.toThrow("Missing daemon.read");
-    h.client.observeConnectedClients();
-    expect(
-      h.sent.filter((frame) => frame.message?.type === "daemon.clients.subscribe.request"),
-    ).toHaveLength(2);
-    await refused.release();
-  } finally {
-    await h.client.close();
-  }
+  const refused = h.client.observeConnectedClients();
+  h.receive({
+    type: "rpc_error",
+    payload: {
+      requestId: h.sent.at(-1)?.message?.requestId,
+      requestType: "daemon.clients.subscribe.request",
+      code: "access_denied",
+      error: "Missing daemon.read",
+    },
+  });
+  await expect(refused.ready).rejects.toThrow("Missing daemon.read");
+  h.client.observeConnectedClients();
+  expect(
+    h.sent.filter((frame) => frame.message?.type === "daemon.clients.subscribe.request"),
+  ).toHaveLength(2);
+  await refused.release();
 });
 
 // A Devices page open across a reconnect keeps its list: the shared subscription asks again on the
@@ -1639,7 +1526,7 @@ test("a connected-clients subscription asks again after a reconnect, and a refus
     issued >= count
       ? Promise.resolve()
       : new Promise<void>((resolve) => subscribes.push({ count, resolve }));
-  const h = connection({
+  await using h = connection({
     onSend(request, receive) {
       if (request.type !== "daemon.clients.subscribe.request") return;
       issued += 1;
@@ -1673,50 +1560,46 @@ test("a connected-clients subscription asks again after a reconnect, and a refus
   const lengths: number[] = [];
   const refused = Promise.withResolvers<unknown>();
   await h.establish();
-  try {
-    const devices = h.client.observeConnectedClients();
-    devices.subscribe({
-      snapshot: () => {},
-      update: (message: SessionOutboundMessage) => {
-        if (message.type === "daemon.clients.changed") lengths.push(message.payload.clients.length);
-      },
-      error: (error) => refused.resolve(error),
-    });
-    await devices.ready;
+  const devices = h.client.observeConnectedClients();
+  devices.subscribe({
+    snapshot: () => {},
+    update: (message: SessionOutboundMessage) => {
+      if (message.type === "daemon.clients.changed") lengths.push(message.payload.clients.length);
+    },
+    error: (error) => refused.resolve(error),
+  });
+  await devices.ready;
 
-    h.disconnect();
-    await h.establish();
-    await subscribed(2);
-    expect(requests()).toHaveLength(2);
-    h.receive({
-      type: "daemon.clients.changed",
-      payload: { subscriptionId: "clients-2", clients: [] },
-    });
-    expect(lengths).toEqual([0]);
+  h.disconnect();
+  await h.establish();
+  await subscribed(2);
+  expect(requests()).toHaveLength(2);
+  h.receive({
+    type: "daemon.clients.changed",
+    payload: { subscriptionId: "clients-2", clients: [] },
+  });
+  expect(lengths).toEqual([0]);
 
-    refuse = true;
-    h.disconnect();
-    await h.establish();
-    await subscribed(3);
-    // The client's own observer, registered first, has dropped the shared entry by now.
-    expect(await refused.promise).toMatchObject({
-      message: expect.stringContaining("daemon.read"),
-    });
-    refuse = false;
-    const next = h.client.observeConnectedClients();
-    expect(requests()).toHaveLength(4);
-    await next.ready;
-    await next.release();
-    await devices.release();
-  } finally {
-    await h.client.close();
-  }
+  refuse = true;
+  h.disconnect();
+  await h.establish();
+  await subscribed(3);
+  // The client's own observer, registered first, has dropped the shared entry by now.
+  expect(await refused.promise).toMatchObject({
+    message: expect.stringContaining("daemon.read"),
+  });
+  refuse = false;
+  const next = h.client.observeConnectedClients();
+  expect(requests()).toHaveLength(4);
+  await next.ready;
+  await next.release();
+  await devices.release();
 });
 
 test("native failures carry their request host and only native answers prove recovery", async () => {
   const answers: unknown[] = [];
   let unavailable = true;
-  const h = connection({
+  await using h = connection({
     logger: {
       debug(fields, message) {
         if (message === "Upstream answered") answers.push(fields);
@@ -1747,31 +1630,48 @@ test("native failures carry their request host and only native answers prove rec
     },
   });
   await h.establish();
-  try {
-    const request = { method: "GET", path: "/api/session" } as const;
-    await expect(h.client.opencode.call(request)).rejects.toMatchObject({
-      code: "opencode_unavailable",
-      serverId: "test",
-    });
-    expect(answers).toHaveLength(0);
-    unavailable = false;
-    await expect(h.client.opencode.call(request)).resolves.toMatchObject({ status: 403 });
-    expect(answers).toEqual([{ service: "opencode" }]);
-  } finally {
-    await h.client.close();
-  }
+  const request = { method: "GET", path: "/api/session" } as const;
+  await expect(h.client.opencode.call(request)).rejects.toMatchObject({
+    code: "opencode_unavailable",
+    serverId: "test",
+  });
+  expect(answers).toHaveLength(0);
+  unavailable = false;
+  await expect(h.client.opencode.call(request)).resolves.toMatchObject({ status: 403 });
+  expect(answers).toEqual([{ service: "opencode" }]);
+});
+
+test("a git call sends its request and answers with the payload alone", async () => {
+  await using h = connection({
+    onSend(request, receive) {
+      if (request.type !== "git.sync.request") return;
+      receive(
+        JSON.stringify({
+          type: "session",
+          message: {
+            type: "git.sync.response",
+            payload: { requestId: request.requestId, ok: true, summary: "Already up to date." },
+          },
+        }),
+      );
+    },
+  });
+  await h.establish();
+  await expect(h.client.syncGit("/work/repo", "pull")).resolves.toEqual({
+    ok: true,
+    summary: "Already up to date.",
+  });
+  expect(
+    h.sent.findLast((frame) => frame.message?.type === "git.sync.request")?.message,
+  ).toMatchObject({ directory: "/work/repo", action: "pull" });
 });
 
 test("lost native action replies retain the request host after transport teardown", async () => {
-  const h = connection();
+  await using h = connection();
   await h.establish();
-  try {
-    const action = h.client.opencode.call({ method: "POST", path: "/api/session" });
-    h.disconnect({ code: 1006 });
-    await expect(action).rejects.toMatchObject({ code: "connection_lost", serverId: "test" });
-  } finally {
-    await h.client.close();
-  }
+  const action = h.client.opencode.call({ method: "POST", path: "/api/session" });
+  h.disconnect({ code: 1006 });
+  await expect(action).rejects.toMatchObject({ code: "connection_lost", serverId: "test" });
 });
 
 test("a saved host's client refuses another daemon at its address and sends it nothing queued", async () => {
@@ -1782,181 +1682,147 @@ test("a saved host's client refuses another daemon at its address and sends it n
     drop(): void;
     answer(): void;
   }> = [];
-  const client = new DaemonClient({
-    url: "ws://test",
-    clientId: "test",
-    reconnect: { enabled: true, baseDelayMs: 1, maxDelayMs: 1 },
-    transportFactory: () => {
-      let receive = (_data: string) => {};
-      let open = () => {};
-      let closed = (_event?: unknown) => {};
-      const frames: Array<{ type: string; message?: { type: string } }> = [];
-      transports.push({
-        frames,
-        open: () => open(),
-        drop: () => closed({ code: 1006, reason: "Abnormal closure" }),
-        answer: () =>
-          receive(
-            JSON.stringify({
-              type: "session",
-              message: {
-                type: "status",
-                payload: {
-                  permissions: ["daemon.read"],
-                  status: "server_info",
-                  serverId: answeringServerId,
-                  hostname: null,
-                  version: null,
+  await using client = closing(
+    new DaemonClient({
+      url: "ws://test",
+      clientId: "test",
+      reconnect: { enabled: true, baseDelayMs: 1, maxDelayMs: 1 },
+      transportFactory: () => {
+        let receive = (_data: string) => {};
+        let open = () => {};
+        let closed = (_event?: unknown) => {};
+        const frames: Array<{ type: string; message?: { type: string } }> = [];
+        transports.push({
+          frames,
+          open: () => open(),
+          drop: () => closed({ code: 1006, reason: "Abnormal closure" }),
+          answer: () =>
+            receive(
+              JSON.stringify({
+                type: "session",
+                message: {
+                  type: "status",
+                  payload: {
+                    permissions: ["daemon.read"],
+                    status: "server_info",
+                    serverId: answeringServerId,
+                    hostname: null,
+                    version: null,
+                  },
                 },
-              },
-            }),
-          ),
-      });
-      return {
-        send(data) {
-          frames.push(JSON.parse(String(data)));
-        },
-        close() {},
-        onMessage(handler) {
-          receive = (data) => handler(data, false);
-          return () => {};
-        },
-        onOpen(handler) {
-          open = handler;
-          return () => {};
-        },
-        onClose(handler) {
-          closed = handler;
-          return () => {};
-        },
-        onError() {
-          return () => {};
-        },
-      };
-    },
-  });
+              }),
+            ),
+        });
+        return {
+          send(data) {
+            frames.push(JSON.parse(String(data)));
+          },
+          close() {},
+          onMessage(handler) {
+            receive = (data) => handler(data, false);
+            return () => {};
+          },
+          onOpen(handler) {
+            open = handler;
+            return () => {};
+          },
+          onClose(handler) {
+            closed = handler;
+            return () => {};
+          },
+          onError() {
+            return () => {};
+          },
+        };
+      },
+    }),
+  );
   const attempt = async (index: number) => {
     while (transports.length <= index) await Bun.sleep(2);
     transports[index]!.open();
     return transports[index]!;
   };
   client.expectServerId("srv_saved");
-  try {
-    const connecting = client.connect();
-    (await attempt(0)).answer();
-    await connecting;
-    expect(client.getConnectionState().status).toBe("connected");
+  const connecting = client.connect();
+  (await attempt(0)).answer();
+  await connecting;
+  expect(client.getConnectionState().status).toBe("connected");
 
-    // Another daemon now answers at the saved address.
-    answeringServerId = "srv_other";
-    transports[0]!.drop();
-    const replaced = await attempt(1);
-    expect(client.getConnectionState().status).toBe("connecting");
-    const queued = client.getMachineIcon("a").then(
-      () => "sent",
-      (error: unknown) => error,
-    );
-    replaced.answer();
-    expect(replaced.frames.map((frame) => frame.message?.type ?? frame.type)).toEqual(["hello"]);
-    expect(await queued).toBeInstanceOf(Error);
-    expect(client.getConnectionState().status).toBe("disconnected");
-    expect(client.serverMismatch).toBe(true);
-    expect(client.lastError).toBe("This address reached another daemon (srv_other).");
+  // Another daemon now answers at the saved address.
+  answeringServerId = "srv_other";
+  transports[0]!.drop();
+  const replaced = await attempt(1);
+  expect(client.getConnectionState().status).toBe("connecting");
+  const queued = client.getMachineIcon("a").then(
+    () => "sent",
+    (error: unknown) => error,
+  );
+  replaced.answer();
+  expect(replaced.frames.map((frame) => frame.message?.type ?? frame.type)).toEqual(["hello"]);
+  expect(await queued).toBeInstanceOf(Error);
+  expect(client.getConnectionState().status).toBe("disconnected");
+  expect(client.serverMismatch).toBe(true);
+  expect(client.lastError).toBe("This address reached another daemon (srv_other).");
 
-    // The saved daemon comes back.
-    answeringServerId = "srv_saved";
-    (await attempt(2)).answer();
-    expect(client.getConnectionState().status).toBe("connected");
-    expect(client.serverMismatch).toBe(false);
-  } finally {
-    await client.close();
-  }
+  // The saved daemon comes back.
+  answeringServerId = "srv_saved";
+  (await attempt(2)).answer();
+  expect(client.getConnectionState().status).toBe("connected");
+  expect(client.serverMismatch).toBe(false);
 });
 
 test("a correlated restart acknowledgement settles before disconnect", async () => {
-  const h = connection();
+  await using h = connection();
   await h.establish();
-  try {
-    const request = h.client.restartServer();
-    void request.catch(() => undefined);
-    const requestId = h.sent.at(-1)!.message!.requestId;
-    const status = "restart_requested";
-    h.receive({
-      type: "status",
-      payload: { status, requestId: "another-request", clientId: "test" },
-    });
-    h.receive({ type: "status", payload: { status, requestId, clientId: "test" } });
-    h.disconnect({ code: 1006 });
-    expect(await request).toMatchObject({ status, requestId });
-  } finally {
-    await h.client.close();
-  }
+  const request = h.client.restartServer();
+  void request.catch(() => undefined);
+  const requestId = h.sent.at(-1)!.message!.requestId;
+  const status = "restart_requested";
+  h.receive({
+    type: "status",
+    payload: { status, requestId: "another-request", clientId: "test" },
+  });
+  h.receive({ type: "status", payload: { status, requestId, clientId: "test" } });
+  h.disconnect({ code: 1006 });
+  expect(await request).toMatchObject({ status, requestId });
 });
 
 for (const reader of ["native", "stream"] as const) {
   test(`compressed text frames read in order, and again after a reconnect (${reader})`, async () => {
-    const h = connection({ compression: reader, compressFrames: true, reconnect: true });
-    try {
-      await h.establish();
-      expect(h.sent[0]).toMatchObject({ type: "hello", compression: ["deflate"] });
-      expect(h.client.getConnectionState().status).toBe("connected");
-      expect(h.client.getLastServerInfoMessage()?.serverId).toBe("test");
-      const numbers: unknown[] = [];
-      h.client.subscribeRawMessages((message) => {
-        if (message.type === "status") numbers.push(message.payload.n);
-      });
-      // Repeated deltas refer back into the frames before them.
-      const status = (n: number) => ({
-        type: "status",
-        payload: { status: "probe", n, text: "x".repeat(400) },
-      });
-      for (let n = 0; n < 5; n += 1) h.receive(status(n));
-      await waitFor(() => expect(numbers).toEqual([0, 1, 2, 3, 4]));
-      expect(
-        h.compress(JSON.stringify({ type: "session", message: status(5) })).byteLength,
-      ).toBeLessThan(40);
+    await using h = connection({ compression: reader, compressFrames: true, reconnect: true });
+    await h.establish();
+    expect(h.sent[0]).toMatchObject({ type: "hello", compression: ["deflate"] });
+    expect(h.client.getConnectionState().status).toBe("connected");
+    expect(h.client.getLastServerInfoMessage()?.serverId).toBe("test");
+    const numbers: unknown[] = [];
+    h.client.subscribeRawMessages((message) => {
+      if (message.type === "status") numbers.push(message.payload.n);
+    });
+    // Repeated deltas refer back into the frames before them.
+    const status = (n: number) => ({
+      type: "status",
+      payload: { status: "probe", n, text: "x".repeat(400) },
+    });
+    for (let n = 0; n < 5; n += 1) h.receive(status(n));
+    await waitFor(() => expect(numbers).toEqual([0, 1, 2, 3, 4]));
+    expect(
+      h.compress(JSON.stringify({ type: "session", message: status(5) })).byteLength,
+    ).toBeLessThan(40);
 
-      // The new socket's daemon compresses from an empty window.
-      h.disconnect({ code: 1006 });
-      await h.establish();
-      expect(h.transports()).toBe(2);
-      expect(h.client.getConnectionState().status).toBe("connected");
-      h.receive(status(6));
-      await waitFor(() => expect(numbers.at(-1)).toBe(6));
-    } finally {
-      await h.client.close();
-    }
+    // The new socket's daemon compresses from an empty window.
+    h.disconnect({ code: 1006 });
+    await h.establish();
+    expect(h.transports()).toBe(2);
+    expect(h.client.getConnectionState().status).toBe("connected");
+    h.receive(status(6));
+    await waitFor(() => expect(numbers.at(-1)).toBe(6));
   });
 
   test(`a compressed frame the client cannot read drops the socket and reconnects (${reader})`, async () => {
-    const h = connection({ compression: reader, compressFrames: true, reconnect: true });
-    try {
-      await h.establish();
-      const messages: SessionOutboundMessage[] = [];
-      h.client.subscribeRawMessages((message) => messages.push(message));
-      const frame = h.compress(
-        JSON.stringify({
-          type: "session",
-          message: { type: "status", payload: { status: "probe" } },
-        }),
-      );
-      frame[5] = frame[5]! ^ 0xff;
-      h.raw(frame);
-      await waitFor(() =>
-        expect(h.closes.at(-1)).toEqual({ code: 1007, reason: "Unreadable frame" }),
-      );
-      expect(messages).toEqual([]);
-      expect(h.client.getConnectionState().status).not.toBe("connected");
-    } finally {
-      await h.client.close();
-    }
-  });
-}
-
-test("after a frame it cannot read, the client asks its next sockets for plain text", async () => {
-  const h = connection({ compression: "native", compressFrames: true, reconnect: true });
-  try {
+    await using h = connection({ compression: reader, compressFrames: true, reconnect: true });
     await h.establish();
+    const messages: SessionOutboundMessage[] = [];
+    h.client.subscribeRawMessages((message) => messages.push(message));
     const frame = h.compress(
       JSON.stringify({
         type: "session",
@@ -1968,40 +1834,50 @@ test("after a frame it cannot read, the client asks its next sockets for plain t
     await waitFor(() =>
       expect(h.closes.at(-1)).toEqual({ code: 1007, reason: "Unreadable frame" }),
     );
-    // A daemon or reader bug that repeats would otherwise drop every socket the same way.
-    await h.establish();
-    expect(h.transports()).toBe(2);
-    const hellos = h.sent.filter((sent) => sent.type === "hello");
-    expect(hellos.map((hello) => "compression" in hello)).toEqual([true, false]);
-    expect(h.client.getConnectionState().status).toBe("connected");
-    const messages: SessionOutboundMessage[] = [];
-    h.client.subscribeRawMessages((message) => messages.push(message));
-    h.receive({ type: "status", payload: { status: "probe" } });
-    expect(messages).toHaveLength(1);
-  } finally {
-    await h.client.close();
-  }
+    expect(messages).toEqual([]);
+    expect(h.client.getConnectionState().status).not.toBe("connected");
+  });
+}
+
+test("after a frame it cannot read, the client asks its next sockets for plain text", async () => {
+  await using h = connection({ compression: "native", compressFrames: true, reconnect: true });
+  await h.establish();
+  const frame = h.compress(
+    JSON.stringify({
+      type: "session",
+      message: { type: "status", payload: { status: "probe" } },
+    }),
+  );
+  frame[5] = frame[5]! ^ 0xff;
+  h.raw(frame);
+  await waitFor(() => expect(h.closes.at(-1)).toEqual({ code: 1007, reason: "Unreadable frame" }));
+  // A daemon or reader bug that repeats would otherwise drop every socket the same way.
+  await h.establish();
+  expect(h.transports()).toBe(2);
+  const hellos = h.sent.filter((sent) => sent.type === "hello");
+  expect(hellos.map((hello) => "compression" in hello)).toEqual([true, false]);
+  expect(h.client.getConnectionState().status).toBe("connected");
+  const messages: SessionOutboundMessage[] = [];
+  h.client.subscribeRawMessages((message) => messages.push(message));
+  h.receive({ type: "status", payload: { status: "probe" } });
+  expect(messages).toHaveLength(1);
 });
 
 test("frames and the close behind a compressed frame wait for its text", async () => {
-  const h = connection({ compression: "stream", compressFrames: true, reconnect: true });
-  try {
-    await h.establish();
-    const order: unknown[] = [];
-    h.client.subscribeRawMessages((message) => {
-      if (message.type === "status") order.push(message.payload.status);
-    });
-    const message = (status: string) =>
-      JSON.stringify({ type: "session", message: { type: "status", payload: { status } } });
-    h.raw(h.compress(message("first")));
-    h.raw(message("plain"));
-    h.raw(h.compress(message("third")));
-    h.disconnect({ code: 1006 });
-    expect(order).toEqual([]);
-    expect(h.client.getConnectionState().status).toBe("connected");
-    await waitFor(() => expect(order).toEqual(["first", "plain", "third"]));
-    await waitFor(() => expect(h.client.getConnectionState().status).not.toBe("connected"));
-  } finally {
-    await h.client.close();
-  }
+  await using h = connection({ compression: "stream", compressFrames: true, reconnect: true });
+  await h.establish();
+  const order: unknown[] = [];
+  h.client.subscribeRawMessages((message) => {
+    if (message.type === "status") order.push(message.payload.status);
+  });
+  const message = (status: string) =>
+    JSON.stringify({ type: "session", message: { type: "status", payload: { status } } });
+  h.raw(h.compress(message("first")));
+  h.raw(message("plain"));
+  h.raw(h.compress(message("third")));
+  h.disconnect({ code: 1006 });
+  expect(order).toEqual([]);
+  expect(h.client.getConnectionState().status).toBe("connected");
+  await waitFor(() => expect(order).toEqual(["first", "plain", "third"]));
+  await waitFor(() => expect(h.client.getConnectionState().status).not.toBe("connected"));
 });

@@ -1,9 +1,11 @@
-import { describe, expect, test as it, test } from "nsh/test";
+import { afterEach, describe, expect, test as it, test } from "nsh/test";
 import { each, extReady, until } from "../test-support";
 import { connectionStatus, notRunning } from "./connection-failure";
-import { FOLDERS, FIXTURE_CONTROL, fixtureTransport } from "../../fixtures";
+import { FOLDERS, FIXTURE_CONTROL, fixtureTransport, disposeFixtureCores } from "../../fixtures";
 import { createMcpActions } from "./actions";
 import { hostMcp, mcpProjectOptions } from "./store";
+
+afterEach(disposeFixtureCores);
 
 describe("MCP connection failures", () => {
   const refused = "ECONNREFUSED: Unable to connect. Is the computer able to access the url?";
@@ -131,7 +133,6 @@ describe("MCP store", () => {
       await mcp.remove("docs");
       expect(ext.config.mcp.docs).toBeUndefined();
       release();
-      core.dispose();
     });
 
     test("offers every project but the control folder", async () => {
@@ -145,7 +146,6 @@ describe("MCP store", () => {
       expect(mcpProjectOptions([{ canonical: "/a/b/" }], null)).toEqual([]);
       expect(mcpProjectOptions([{ canonical: "/a/repo" }], "/c")[0]!.label).toBe("repo");
       release();
-      core.dispose();
     });
 
     test("leaves out the projects the user hid and the throwaway ones the host marked", async () => {
@@ -161,7 +161,6 @@ describe("MCP store", () => {
       expect(folders).not.toContain(FOLDERS.harbor);
       expect(folders).not.toContain(FOLDERS.lab);
       release();
-      core.dispose();
     });
   });
 
@@ -178,7 +177,6 @@ describe("MCP store", () => {
       expect(rows.sentry!.hint).toBe("From host default. Disabled");
       expect(host.events.demand().folders).toContain(FOLDERS.aurora);
       releases.forEach((release) => release());
-      core.dispose();
     });
 
     test("sets, inherits and reconnects with the acknowledged policy", async () => {
@@ -199,7 +197,6 @@ describe("MCP store", () => {
       await folder.reconnect("docs");
       await until(() => folder.rows().find((row) => row.name === "docs")!.status.label === "Connected", "the reconnect");
       release();
-      core.dispose();
     });
 
     test("a revision conflict fails; the action tracker's retry re-reads the revision first", async () => {
@@ -216,7 +213,6 @@ describe("MCP store", () => {
       expect(ext.mcpOverrides.get(FOLDERS.lab)).toEqual({ github: false });
       actions.close();
       release();
-      core.dispose();
     });
   });
 });

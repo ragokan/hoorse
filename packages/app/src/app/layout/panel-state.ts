@@ -43,147 +43,12 @@ export const DEFAULT_PANEL_STATE: PanelState = {
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
 };
 
-/** The panel state and everything derived from it. */
-export interface PanelStore {
-  panelState(): PanelState;
-  /** The content width, which the shell reports from layout (reactive). */
-  viewportWidth(): number;
-  setViewportWidth(width: number): void;
-  /** The route shows the app chrome (sidebar and its toggle). */
-  chromeEnabled(): boolean;
-  /** Focus mode holds on this route (session and folder routes only), in the wide layout. */
-  focusModeActive(): boolean;
-  /** The sidebar may show on this route. */
-  sidebarEnabled(): boolean;
-  /** The sidebar is docked beside the main column right now (never in the compact layout). */
-  sidebarDocked(): boolean;
-  /** How the sidebar shows: over the session as a drawer, docked beside it, or not at all. */
-  sidebarPresentation(): "overlay" | "dock" | "hidden";
-  /** The sidebar is open as the layout shows it: the drawer, or the dock. */
-  sidebarOpen(): boolean;
-  /** The sidebar shows; it stays mounted while hidden. */
-  sidebarActive(): boolean;
-  /** The sidebar's width as shown, clamped to the window. */
-  sidebarWidth(): number;
-  setSidebarOpen(open: boolean): void;
-  toggleSidebar(): void;
-  setFocusMode(enabled: boolean): void;
-  toggleFocusMode(): void;
-  setSidebarWidth(width: number): void;
-  /** Reads the saved layout. Idempotent. */
-  load(): Promise<void>;
-}
-
 async function readSidebarWidthMarker(): Promise<string | null> {
   try {
     return await Storage.getItem(SIDEBAR_WIDTH_MIGRATION_KEY);
   } catch {
     return null;
   }
-}
-
-function createPanelStore(): PanelStore {
-  const state = signal<PanelState>(DEFAULT_PANEL_STATE);
-  const loadedFlag = signal(false);
-  const viewport = signal<number>(WINDOW_DEFAULT_SIZE.width);
-
-  function update(patch: Partial<PanelState>) {
-    const next = { ...state(), ...patch };
-    state.set(next);
-    void writeJson(STORAGE_KEYS.panelState, next);
-  }
-
-  const panelState = (): PanelState => state();
-  const viewportWidth = (): number => viewport();
-  const setViewportWidth = (width: number): void => viewport.set(width);
-
-  const chromeEnabled = (): boolean => registryLoaded() && routeShowsAppChrome(route(), hostExists);
-
-  const focusModeActive = (): boolean =>
-    !isCompact() && state().focusModeEnabled && isFocusModeRoute(route());
-
-  const sidebarEnabled = (): boolean => chromeEnabled() && !focusModeActive();
-
-  const sidebarDocked = (): boolean => !isCompact() && sidebarEnabled() && state().agentListOpen;
-
-  const sidebarPresentation = (): "overlay" | "dock" | "hidden" => {
-    if (!chromeEnabled()) return "hidden";
-    if (isCompact()) return "overlay";
-    return sidebarDocked() ? "dock" : "hidden";
-  };
-
-  const sidebarOpen = (): boolean => (isCompact() ? mobilePanel().target === "agent-list" : state().agentListOpen);
-
-  const sidebarActive = (): boolean => sidebarEnabled() && (sidebarDocked() || sidebarOpen());
-
-  const sidebarWidth = (): number =>
-    resolveDesktopSidebarWidth({ requestedWidth: state().sidebarWidth, viewportWidth: viewport() });
-
-  function setSidebarOpen(open: boolean): void {
-    if (state().agentListOpen !== open) update({ agentListOpen: open });
-  }
-
-  function toggleSidebar(): void {
-    if (isCompact()) {
-      if (chromeEnabled()) toggleMobileAgentList();
-      return;
-    }
-    if (!sidebarEnabled()) {
-      update({ focusModeEnabled: false, agentListOpen: true });
-      return;
-    }
-    setSidebarOpen(!state().agentListOpen);
-  }
-
-  function setFocusMode(enabled: boolean): void {
-    if (state().focusModeEnabled !== enabled) update({ focusModeEnabled: enabled });
-  }
-
-  function toggleFocusMode(): void {
-    setFocusMode(!state().focusModeEnabled);
-  }
-
-  function setSidebarWidth(width: number): void {
-    const clamped = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(width)));
-    if (state().sidebarWidth !== clamped) update({ sidebarWidth: clamped });
-  }
-
-  async function load(): Promise<void> {
-    if (loadedFlag()) return;
-    const marker = await readSidebarWidthMarker();
-    const saved = parsePanelState(await readJson(STORAGE_KEYS.panelState), marker);
-    if (marker !== SIDEBAR_WIDTH_MIGRATION_VERSION) {
-      try {
-        await Storage.setItem(SIDEBAR_WIDTH_MIGRATION_KEY, SIDEBAR_WIDTH_MIGRATION_VERSION);
-      } catch {
-        // The next load migrates again.
-      }
-    }
-    batch(() => {
-      state.set(saved);
-      loadedFlag.set(true);
-    });
-  }
-
-  return {
-    panelState,
-    viewportWidth,
-    setViewportWidth,
-    chromeEnabled,
-    focusModeActive,
-    sidebarEnabled,
-    sidebarDocked,
-    sidebarPresentation,
-    sidebarOpen,
-    sidebarActive,
-    sidebarWidth,
-    setSidebarOpen,
-    toggleSidebar,
-    setFocusMode,
-    toggleFocusMode,
-    setSidebarWidth,
-    load,
-  };
 }
 
 export function parsePanelState(value: unknown, widthMarker: string | null): PanelState {
@@ -200,67 +65,75 @@ export function parsePanelState(value: unknown, widthMarker: string | null): Pan
   };
 }
 
-// ── The panel store (module functions) ──────────────────────────────────────────────────────────
+const state = signal<PanelState>(DEFAULT_PANEL_STATE);
+const loadedFlag = signal(false);
+const viewport = signal<number>(WINDOW_DEFAULT_SIZE.width);
 
-const store = createPanelStore();
+function update(patch: Partial<PanelState>) {
+  const next = { ...state(), ...patch };
+  state.set(next);
+  void writeJson(STORAGE_KEYS.panelState, next);
+}
 
 /** The panel state. */
 export function panelState(): PanelState {
-  return store.panelState();
+  return state();
 }
 
 /** The content width, which the shell reports from layout (reactive). */
 export function viewportWidth(): number {
-  return store.viewportWidth();
+  return viewport();
 }
 
 /** Reports the content width from layout. */
 export function setViewportWidth(width: number): void {
-  store.setViewportWidth(width);
+  viewport.set(width);
 }
 
 /** The route shows the app chrome (sidebar and its toggle). */
 export function chromeEnabled(): boolean {
-  return store.chromeEnabled();
+  return registryLoaded() && routeShowsAppChrome(route(), hostExists);
 }
 
-/** Focus mode holds on this route, in the wide layout. */
+/** Focus mode holds on this route (session and folder routes only), in the wide layout. */
 export function focusModeActive(): boolean {
-  return store.focusModeActive();
+  return !isCompact() && state().focusModeEnabled && isFocusModeRoute(route());
 }
 
 /** The sidebar may show on this route. */
 export function sidebarEnabled(): boolean {
-  return store.sidebarEnabled();
+  return chromeEnabled() && !focusModeActive();
 }
 
 /** The sidebar is docked beside the main column right now (never in the compact layout). */
 export function sidebarDocked(): boolean {
-  return store.sidebarDocked();
+  return !isCompact() && sidebarEnabled() && state().agentListOpen;
 }
 
 /** How the sidebar shows: over the session as a drawer, docked beside it, or not at all. */
 export function sidebarPresentation(): "overlay" | "dock" | "hidden" {
-  return store.sidebarPresentation();
+  if (!chromeEnabled()) return "hidden";
+  if (isCompact()) return "overlay";
+  return sidebarDocked() ? "dock" : "hidden";
 }
 
-/** The sidebar is open as the layout shows it. */
+/** The sidebar is open as the layout shows it: the drawer, or the dock. */
 export function sidebarOpen(): boolean {
-  return store.sidebarOpen();
+  return isCompact() ? mobilePanel().target === "agent-list" : state().agentListOpen;
 }
 
 /** The sidebar shows; it stays mounted while hidden. */
 export function sidebarActive(): boolean {
-  return store.sidebarActive();
+  return sidebarEnabled() && (sidebarDocked() || sidebarOpen());
 }
 
 /** The sidebar's width as shown, clamped to the window. */
 export function sidebarWidth(): number {
-  return store.sidebarWidth();
+  return resolveDesktopSidebarWidth({ requestedWidth: state().sidebarWidth, viewportWidth: viewport() });
 }
 
 export function setSidebarOpen(open: boolean): void {
-  store.setSidebarOpen(open);
+  if (state().agentListOpen !== open) update({ agentListOpen: open });
 }
 
 /**
@@ -268,22 +141,48 @@ export function setSidebarOpen(open: boolean): void {
  * leave focus mode and open it; otherwise flip it.
  */
 export function toggleSidebar(): void {
-  store.toggleSidebar();
+  if (isCompact()) {
+    if (chromeEnabled()) toggleMobileAgentList();
+    return;
+  }
+  if (!sidebarEnabled()) {
+    update({ focusModeEnabled: false, agentListOpen: true });
+    return;
+  }
+  setSidebarOpen(!state().agentListOpen);
 }
 
 export function setFocusMode(enabled: boolean): void {
-  store.setFocusMode(enabled);
+  if (state().focusModeEnabled !== enabled) update({ focusModeEnabled: enabled });
 }
 
 export function toggleFocusMode(): void {
-  store.toggleFocusMode();
+  setFocusMode(!state().focusModeEnabled);
 }
 
 export function setSidebarWidth(width: number): void {
-  store.setSidebarWidth(width);
+  const clamped = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(width)));
+  if (state().sidebarWidth !== clamped) update({ sidebarWidth: clamped });
 }
 
 /** Reads the saved layout. Idempotent. */
 export async function loadPanelState(): Promise<void> {
-  return store.load();
+  return load();
+}
+
+async function load(): Promise<void> {
+  if (loadedFlag()) return;
+  const marker = await readSidebarWidthMarker();
+  const saved = parsePanelState(await readJson(STORAGE_KEYS.panelState), marker);
+  if (marker !== SIDEBAR_WIDTH_MIGRATION_VERSION) {
+    try {
+      await Storage.setItem(SIDEBAR_WIDTH_MIGRATION_KEY, SIDEBAR_WIDTH_MIGRATION_VERSION);
+    } catch {
+      // The next load migrates again.
+    }
+  }
+  batch(() => {
+    state.set(saved);
+    loadedFlag.set(true);
+  });
 }

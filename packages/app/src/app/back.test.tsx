@@ -29,7 +29,7 @@ async function switchFromDrawer(app: App, probe: string): Promise<void> {
 }
 
 test("chat, then the root list, then leave: the next Back leaves once, and the list and the route stay", async () => {
-  const app = await launch(SESSION);
+  using app = await launch(SESSION);
   await app.waitFor("id:placeholder-session");
   await app.back();
   await app.waitUntil(() => drawer(app) === OPEN);
@@ -41,11 +41,10 @@ test("chat, then the root list, then leave: the next Back leaves once, and the l
   expect(drawer(app)).toBe(OPEN);
   expect(app.storage()[ROUTE_KEY]).toBe(route);
   expect(app.shows("id:placeholder-session")).toBe(true);
-  app.dispose();
 });
 
 test("a list the user opened takes three Backs from a chat: it closes, the root list opens, the app leaves", async () => {
-  const app = await launch(SESSION);
+  using app = await launch(SESSION);
   await app.waitFor("id:placeholder-session");
   await app.press("id:header-menu-button");
   await app.waitUntil(() => drawer(app) === OPEN);
@@ -56,11 +55,10 @@ test("a list the user opened takes three Backs from a chat: it closes, the root 
   await app.back();
   await app.waitUntil(() => leaves(app) === 1);
   expect(drawer(app)).toBe(OPEN);
-  app.dispose();
 });
 
 test("a list reopened after Back opened one is an overlay again: Back closes it, and the app stays", async () => {
-  const app = await launch(SESSION);
+  using app = await launch(SESSION);
   await app.waitFor("id:placeholder-session");
   await app.back();
   await app.waitUntil(() => drawer(app) === OPEN);
@@ -73,11 +71,10 @@ test("a list reopened after Back opened one is an overlay again: Back closes it,
   await app.waitUntil(() => drawer(app) === CLOSED);
   await app.wait(100);
   expect(leaves(app)).toBe(0);
-  app.dispose();
 });
 
 test("a newer Back listener takes Back from the root list; the app leaves once that listener is gone", async () => {
-  const app = await launch(SESSION);
+  using app = await launch(SESSION);
   await app.waitFor("id:placeholder-session");
   await app.back();
   await app.waitUntil(() => drawer(app) === OPEN);
@@ -89,11 +86,10 @@ test("a newer Back listener takes Back from the root list; the app leaves once t
   await app.press("id:probe-remove-listener");
   await app.back();
   await app.waitUntil(() => leaves(app) === 1);
-  app.dispose();
 });
 
 test("after several sidebar switches, one Back from the root list leaves; the route history is not stepped", async () => {
-  const app = await launch(SESSION);
+  using app = await launch(SESSION);
   await app.waitFor("id:placeholder-session");
   // Idle, then running (held until its chat shows), then done, then running again.
   await switchFromDrawer(app, "id:probe-open-held");
@@ -112,12 +108,11 @@ test("after several sidebar switches, one Back from the root list leaves; the ro
   await app.waitUntil(() => leaves(app) === 1);
   expect(drawer(app)).toBe(OPEN);
   expect(app.storage()[ROUTE_KEY]).toBe(route);
-  app.dispose();
 });
 
 test("Back closes the cold-start drawer, then leaves from the new-session composer", async () => {
   // No stored route: the app starts on New session, a non-session screen at the root of the route history.
-  const app = await open(ENTRY, { clock: {}, ...PHONE, storage: {} });
+  using app = await open(ENTRY, { clock: {}, ...PHONE, storage: {} });
   await app.waitFor("id:launch-cover", { state: "gone" });
   await app.waitUntil(() => drawer(app) === OPEN);
   await app.back();
@@ -126,7 +121,6 @@ test("Back closes the cold-start drawer, then leaves from the new-session compos
   await app.back();
   await app.waitUntil(() => leaves(app) === 1);
   expect(app.texts().includes("New session")).toBe(true);
-  app.dispose();
 });
 
 // The system's own Back at the root of Back (root.tsx, MobilePanels.tsx, screens.tsx), for a task the home app started: its back-to-home animation plays only
@@ -143,7 +137,7 @@ async function launchFromLauncher(route: unknown): Promise<App> {
 }
 
 test("a task the launcher started has no Back listener at the root of Back: the system leaves", async () => {
-  const app = await launchFromLauncher(SESSION);
+  using app = await launchFromLauncher(SESSION);
   await app.waitFor("id:placeholder-session");
   await app.back();
   await app.waitUntil(() => drawer(app) === OPEN);
@@ -152,11 +146,10 @@ test("a task the launcher started has no Back listener at the root of Back: the 
   await expect(app.back()).rejects.toMatchObject(NOTHING_TO_GO_BACK_FROM);
   expect(leaves(app)).toBe(0);
   expect(drawer(app)).toBe(OPEN);
-  app.dispose();
 });
 
 test("a launcher task's Back still works above the root: chat opens the list, a list the user opened closes", async () => {
-  const app = await launchFromLauncher(SESSION);
+  using app = await launchFromLauncher(SESSION);
   await app.waitFor("id:placeholder-session");
   await app.press("id:header-menu-button");
   await app.waitUntil(() => drawer(app) === OPEN);
@@ -166,12 +159,11 @@ test("a launcher task's Back still works above the root: chat opens the list, a 
   await app.waitUntil(() => drawer(app) === OPEN);
   await expect(app.back()).rejects.toMatchObject(NOTHING_TO_GO_BACK_FROM);
   expect(leaves(app)).toBe(0);
-  app.dispose();
 });
 
 test("a task the launcher started pops a Settings page with Back, then nothing listens on the page under it", async () => {
   // No stored route: New session at the root of the route history, the drawer open over it; Settings opens over that.
-  const app = await open(ENTRY, { clock: {}, ...PHONE, storage: { ...STARTED_FROM_HOME } });
+  using app = await open(ENTRY, { clock: {}, ...PHONE, storage: { ...STARTED_FROM_HOME } });
   await app.waitFor("id:launch-cover", { state: "gone" });
   await app.waitUntil(() => drawer(app) === OPEN);
   await app.press("id:probe-open-settings");
@@ -182,15 +174,5 @@ test("a task the launcher started pops a Settings page with Back, then nothing l
   await app.wait(100);
   expect(leaves(app)).toBe(0);
   await expect(app.back()).rejects.toMatchObject(NOTHING_TO_GO_BACK_FROM);
-  app.dispose();
 });
 
-test("any other start keeps the catch-all: Back at the root leaves through leaveApp", async () => {
-  const app = await launch(SESSION);
-  await app.waitFor("id:placeholder-session");
-  await app.back();
-  await app.waitUntil(() => drawer(app) === OPEN);
-  await app.back();
-  await app.waitUntil(() => leaves(app) === 1);
-  app.dispose();
-});

@@ -352,6 +352,10 @@ export class HostRegistry {
     const current = this.appearances[id] ?? defaultHostAppearance();
     const next: StoredAppearance = parseHostAppearance({ ...current, ...patch })!;
     if (current.label) next.label = current.label;
+    await this.putAppearance(id, next);
+  }
+
+  private async putAppearance(id: string, next: StoredAppearance): Promise<void> {
     this.appearances = { ...this.appearances, [id]: next };
     this.applyAppearances();
     await this.saveAppearances();
@@ -366,12 +370,7 @@ export class HostRegistry {
     await this.ready;
     if (id !== LOCAL_HOST_ID) return this.updateRemote(id, { label });
     const current = this.appearances[id] ?? defaultHostAppearance();
-    const next: StoredAppearance = { color: current.color, badgeDisplay: current.badgeDisplay };
-    if (label.trim()) next.label = label.trim();
-    this.appearances = { ...this.appearances, [id]: next };
-    this.applyAppearances();
-    await this.saveAppearances();
-    this.emit();
+    await this.putAppearance(id, { color: current.color, badgeDisplay: current.badgeDisplay, ...(label.trim() ? { label: label.trim() } : {}) });
   }
 
   /** Records the local endpoint discovery found (display only), with the serverId and hostname its pid file names. */
@@ -404,12 +403,7 @@ export class HostRegistry {
     const appearance = this.appearances[id];
     const clientId = this.clientIds[id];
     const alreadyRemoved = this.localRemovedSignal();
-    delete this.clientIds[id];
-    if (this.appearances[id]) {
-      const { [id]: _removed, ...rest } = this.appearances;
-      this.appearances = rest;
-      this.applyAppearances();
-    }
+    if (this.forgetMetadata(id)) this.applyAppearances();
     // Flipped before the write (the saved value is this signal); restored when it fails.
     this.localRemovedSignal.set(true);
     try {
@@ -446,9 +440,7 @@ export class HostRegistry {
     const list = this.remotes();
     const at = list.findIndex((entry) => entry.id === id);
     if (at < 0 || list[at]!.serverId) return;
-    const copy = list.slice();
-    copy[at] = { ...list[at]!, serverId };
-    this.remotes.set(copy);
+    this.remotes.set(list.map((entry, i) => (i === at ? { ...entry, serverId } : entry)));
     void this.save().catch(() => {});
   }
 
@@ -463,10 +455,7 @@ export class HostRegistry {
     await this.ready;
     if (this.appearances[id]?.label) return;
     const current = this.appearances[id] ?? defaultHostAppearance();
-    this.appearances = { ...this.appearances, [id]: { color: current.color, badgeDisplay: current.badgeDisplay, label: name } };
-    this.applyAppearances();
-    await this.saveAppearances();
-    this.emit();
+    await this.putAppearance(id, { color: current.color, badgeDisplay: current.badgeDisplay, label: name });
   }
 
   /**
@@ -652,15 +641,17 @@ export class HostRegistry {
   private async forgetRemotes(ids: readonly string[], dropEntries = true) {
     if (dropEntries) this.remotes.set(this.remotes().filter((entry) => !ids.includes(entry.id)));
     let appearances = false;
-    for (const id of ids) {
-      delete this.clientIds[id];
-      if (this.appearances[id]) {
-        const { [id]: _removed, ...rest } = this.appearances;
-        this.appearances = rest;
-        appearances = true;
-      }
-    }
+    for (const id of ids) if (this.forgetMetadata(id)) appearances = true;
     if (appearances) await this.saveAppearances();
+  }
+
+  /** Forgets a host's clientId and appearance (not saved); true when it had an appearance. */
+  private forgetMetadata(id: string): boolean {
+    delete this.clientIds[id];
+    if (!this.appearances[id]) return false;
+    const { [id]: _removed, ...rest } = this.appearances;
+    this.appearances = rest;
+    return true;
   }
 
   private connectionChanged(before: HostEntry) {
@@ -706,9 +697,7 @@ export class HostRegistry {
       if (patch.password) next.password = patch.password;
       else delete next.password;
     }
-    const copy = list.slice();
-    copy[at] = next;
-    this.remotes.set(copy);
+    this.remotes.set(list.map((entry, i) => (i === at ? next : entry)));
     await this.save();
     if (next.url !== current.url || next.password !== current.password) this.connectionChanged(current);
     this.emit();
@@ -746,9 +735,7 @@ export class HostRegistry {
     const after = change(before);
     if (!hostReachChanged(before, after)) return current;
     const next = withEntryRoutes(current, after);
-    const copy = list.slice();
-    copy[at] = next;
-    this.remotes.set(copy);
+    this.remotes.set(list.map((entry, i) => (i === at ? next : entry)));
     await this.save();
     this.connectionChanged(current);
     this.emit();
@@ -766,11 +753,7 @@ export class HostRegistry {
     this.remotes.set(before.filter((entry) => entry.id !== id));
     // A hidden row under the removed host's serverId goes too, so it can't come back.
     const hidden = removed.serverId ? this.retireHidden(removed.serverId) : undefined;
-    delete this.clientIds[id];
-    if (this.appearances[id]) {
-      const { [id]: _removed, ...rest } = this.appearances;
-      this.appearances = rest;
-    }
+    this.forgetMetadata(id);
     try {
       if (appearance) await this.saveAppearances();
       await this.save();
@@ -846,7 +829,7 @@ export class HostRegistry {
     // A dropped row's password leaves the secure store with this save.
     if (dropped) await this.save().catch((error: unknown) => console.warn("[core] could not save hosts", error));
     try {
-      this.appearances = await this.loadAppearances();
+      this.appearances = parseAppearances((await Storage.getItem(APPEARANCE_KEY)) ?? "{}");
     } catch (error) {
       console.error("[core] could not read host appearances", error);
     }
@@ -869,11 +852,6 @@ export class HostRegistry {
       this.remotes.set(this.remotes().map((entry) => secret.field.apply(entry, read.values[entry.id])));
     }
     if (moved) await this.save().catch((error: unknown) => console.warn("[core] could not save hosts", error));
-  }
-
-  private async loadAppearances(): Promise<Record<string, StoredAppearance>> {
-    const raw = await Storage.getItem(APPEARANCE_KEY);
-    return raw === null || raw === undefined ? {} : parseAppearances(raw);
   }
 
   /** Puts each saved appearance (and the local host's name) on its entry. */

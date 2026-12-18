@@ -49,6 +49,14 @@ async function openFlow(storage: Record<string, string> = {}, page = "method") {
   return app;
 }
 
+/** The flow on its directory-search page. */
+async function openDirectorySearch(storage: Record<string, string> = {}) {
+  const app = await openFlow(storage);
+  await app.press("id:add-project-flow-method-directory-search");
+  await app.waitFor("id:add-project-flow-page-directory-search");
+  return app;
+}
+
 async function waitForRoute(app: App, match: Record<string, unknown>) {
   await app.waitUntil(() => {
     const now = routeNow(app);
@@ -57,7 +65,7 @@ async function waitForRoute(app: App, match: Record<string, unknown>) {
 }
 
 test("the Open project screen: the logo and its tile", async () => {
-  const app = await openScreen();
+  using app = await openScreen();
   await app.waitFor("text:Add a project");
   await app.waitFor("text:Open a folder on your machine");
   expect(app.count("label:Hoorse")).toBe(1);
@@ -65,11 +73,10 @@ test("the Open project screen: the logo and its tile", async () => {
   expect(app.texts()).not.toContain("Setup Agents");
   const add = app.layout("id:open-project-submit")!;
   expect([add.width, add.height]).toEqual([220, 132]);
-  app.dispose();
 });
 
 test("Welcome on desktop opens Direct connection and goes to New session after adding a host", async () => {
-  const app = await open(ENTRY, window({
+  using app = await open(ENTRY, window({
     "@hoorse:dev/add-project-route": "welcome",
     "@hoorse:dev/add-project-hosts": "none",
   }));
@@ -82,11 +89,10 @@ test("Welcome on desktop opens Direct connection and goes to New session after a
   await app.press("id:direct-host-submit");
   await waitForRoute(app, { kind: "new" });
   await app.waitFor("id:add-host-modal", { state: "gone" });
-  app.dispose();
 });
 
 test("the panel: 640 wide, 48 below the window's top over the backdrop; the footer keys in foreground", async () => {
-  const app = await openFlow();
+  using app = await openFlow();
   const panel = app.layout("id:add-project-flow-page-method")!;
   expect(panel.width).toBe(640);
   expect(panel.y).toBe(48);
@@ -101,11 +107,10 @@ test("the panel: 640 wide, 48 below the window's top over the backdrop; the foot
   // The keycap is the `2xs` step (12.5); the hint beside it is `xs` (12.5).
   expect([key.fontSize, app.spanStyle("text:Close").fontSize]).toEqual([12.5, 12.5]);
   expect(app.spanStyle("text:Close").color).not.toBe(title.color);
-  app.dispose();
 });
 
 test("Add a project with one host opens on its methods: no Clone, no Browse without a folder picker, Close, no Back", async () => {
-  const app = await openFlow();
+  using app = await openFlow();
   await app.waitFor("id:add-project-flow-method-directory-search");
   await app.waitFor("id:add-project-flow-method-new-directory");
   expect(app.count("id:add-project-flow-method-clone")).toBe(0);
@@ -121,11 +126,10 @@ test("Add a project with one host opens on its methods: no Clone, no Browse with
   await app.waitFor("text:Select");
   await app.waitFor("text:Close");
   expect(selected(app, "id:add-project-flow-method-directory-search")).toBe(true);
-  app.dispose();
 });
 
 test("⌘O opens the flow; Up / Down move the selection, wrapping; Return picks", async () => {
-  const app = await openScreen();
+  using app = await openScreen();
   await app.wait(50);
   await app.keyboard.press("mod+o");
   await app.waitFor("id:add-project-flow-page-method");
@@ -138,11 +142,10 @@ test("⌘O opens the flow; Up / Down move the selection, wrapping; Return picks"
   await app.keyboard.press("enter");
   await app.waitFor("id:add-project-flow-page-new-directory-parent");
   await app.waitFor("text:Choose parent directory");
-  app.dispose();
 });
 
 test("a long directory list mounts only the rows near the viewport; Down moves the highlight into view past them", async () => {
-  const app = await openFlow({ "@hoorse:dev/add-project-suggestions": "100" });
+  using app = await openFlow({ "@hoorse:dev/add-project-suggestions": "100" });
   await app.press("id:add-project-flow-method-directory-search");
   await app.waitFor("id:add-project-flow-input");
   await app.type("id:add-project-flow-input", "Code/");
@@ -157,11 +160,10 @@ test("a long directory list mounts only the rows near the viewport; Down moves t
   const row = app.layout(pathRow(target))!;
   expect(row.y).toBeGreaterThanOrEqual(list.y - 1);
   expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 1);
-  app.dispose();
 });
 
 test("Escape goes back a page, then closes; a press on the backdrop closes", async () => {
-  const app = await openFlow();
+  using app = await openFlow();
   await app.keyboard.press("enter");
   await app.waitFor("id:add-project-flow-page-directory-search");
   await app.waitFor("id:add-project-flow-back");
@@ -180,25 +182,19 @@ test("Escape goes back a page, then closes; a press on the backdrop closes", asy
   await app.waitFor("id:add-project-flow-page-new-directory-parent");
   await app.press("id:add-project-flow-back");
   await app.waitFor("id:add-project-flow-page-method");
-  app.dispose();
 });
 
 test("Add project keeps shell shortcuts out of the modal except Cmd+O to start over", async () => {
-  const app = await openFlow();
-  await app.press("id:add-project-flow-method-directory-search");
-  await app.waitFor("id:add-project-flow-page-directory-search");
+  using app = await openDirectorySearch();
   await app.keyboard.press("mod+,");
   await app.wait(150);
   expect(routeNow(app)?.kind).toBe("open-project");
   await app.keyboard.press("mod+o");
   await app.waitFor("id:add-project-flow-page-method");
-  app.dispose();
 });
 
 test("Search for directory: the projects first, then the host's matches; choosing opens New session there", async () => {
-  const app = await openFlow();
-  await app.press("id:add-project-flow-method-directory-search");
-  await app.waitFor("id:add-project-flow-page-directory-search");
+  using app = await openDirectorySearch();
   await app.waitFor("text:Search directories or enter a path...");
   // With no query the rows are the host's projects.
   await app.waitFor(pathRow(`${HOME}/code/aurora`));
@@ -214,13 +210,10 @@ test("Search for directory: the projects first, then the host's matches; choosin
   await waitForRoute(app, { kind: "new", hostId: "local", folder: `${HOME}/code/harbor-api` });
   await app.waitUntil(() => !flowOpen(app));
   await app.waitFor("id:new-workspace-screen");
-  app.dispose();
 });
 
 test("going back to an earlier directory search asks the host again", async () => {
-  const app = await openFlow();
-  await app.press("id:add-project-flow-method-directory-search");
-  await app.waitFor("id:add-project-flow-page-directory-search");
+  using app = await openDirectorySearch();
   await app.type("id:add-project-flow-input", "harb");
   // The search has answered (its loading line is gone): while it loads, the rows before it stay in the list.
   await app.waitUntil(() => app.shows(pathRow(`${HOME}/code/harbor-api`)) && !app.shows("id:add-project-flow-loading"));
@@ -230,12 +223,11 @@ test("going back to an earlier directory search asks the host again", async () =
   await app.waitFor("id:add-project-flow-page-directory-search");
   await app.type("id:add-project-flow-input", "harb");
   await app.waitUntil(() => calls(app).filter((call) => call.method === "SUGGEST" && call.body?.query === "harb").length === 2);
-  app.dispose();
 });
 
 test("a typed path is offered as is; a folder that is gone shows the error and keeps the page", async () => {
   const gone = `${HOME}/code/gone`;
-  const app = await openFlow({ "@hoorse:dev/add-project-missing": gone });
+  using app = await openFlow({ "@hoorse:dev/add-project-missing": gone });
   await app.keyboard.press("enter");
   await app.waitFor("id:add-project-flow-page-directory-search");
   await app.type("id:add-project-flow-input", gone);
@@ -246,13 +238,10 @@ test("a typed path is offered as is; a folder that is gone shows the error and k
   await app.waitFor("text:This folder no longer exists.");
   expect(app.count("id:add-project-flow-page-directory-search")).toBe(1);
   expect(routeNow(app)?.kind).toBe("open-project");
-  app.dispose();
 });
 
 test("a typed folder ending in / works for Open this path and Use this parent", async () => {
-  const app = await openFlow();
-  await app.press("id:add-project-flow-method-directory-search");
-  await app.waitFor("id:add-project-flow-page-directory-search");
+  using app = await openDirectorySearch();
   await app.type("id:add-project-flow-input", `${HOME}/custom/`);
   await app.waitFor(pathRow(`${HOME}/custom`));
   await app.waitFor("text:Open this path");
@@ -268,7 +257,6 @@ test("a typed folder ending in / works for Open this path and Use this parent", 
   await app.waitFor("id:add-project-flow-page-new-directory-name");
   await app.type("id:add-project-flow-input", "sub");
   await app.waitFor("text:~/custom/sub");
-  app.dispose();
 });
 
 // A typed home-relative path expands against the HOST's home, which the flow reads off a "~" search
@@ -277,17 +265,13 @@ test("a typed folder ending in / works for Open this path and Use this parent", 
 const homeLookups = (app: App) => calls(app).filter((call) => call.method === "SUGGEST" && call.body?.query === "~").length;
 
 async function typeHomePath(storage: Record<string, string>, typed: string) {
-  const app = await openFlow(storage);
-  await app.press("id:add-project-flow-method-directory-search");
-  await app.waitFor("id:add-project-flow-page-directory-search");
+  const app = await openDirectorySearch(storage);
   await app.type("id:add-project-flow-input", typed);
   return app;
 }
 
 test("a typed ~ path expands against the host's home, which is only looked up once a ~ path is typed", async () => {
-  const app = await openFlow();
-  await app.press("id:add-project-flow-method-directory-search");
-  await app.waitFor("id:add-project-flow-page-directory-search");
+  using app = await openDirectorySearch();
   await app.wait(400);
   expect(calls(app).filter((call) => call.method === "SUGGEST").length).toBeGreaterThan(0);
   expect(homeLookups(app)).toBe(0);
@@ -297,11 +281,10 @@ test("a typed ~ path expands against the host's home, which is only looked up on
   expect(homeLookups(app)).toBe(1);
   await app.keyboard.press("enter");
   await waitForRoute(app, { kind: "new", hostId: "local", folder: `${HOME}/code` });
-  app.dispose();
 });
 
 test("a failed first home lookup does not disable ~: the next keystroke asks again", async () => {
-  const app = await typeHomePath({ "@hoorse:dev/add-project-home": "fail-once" }, "~/code");
+  using app = await typeHomePath({ "@hoorse:dev/add-project-home": "fail-once" }, "~/code");
   await app.waitUntil(() => homeLookups(app) >= 1);
   // The lookup failed, so the row stays as typed for now.
   await app.waitFor(pathRow("~/code"));
@@ -310,34 +293,29 @@ test("a failed first home lookup does not disable ~: the next keystroke asks aga
   expect(homeLookups(app)).toBe(2);
   await app.keyboard.press("enter");
   await waitForRoute(app, { kind: "new", hostId: "local", folder: `${HOME}/code` });
-  app.dispose();
 });
 
 test("Open this path expands a ~ path itself when the home lookup had failed", async () => {
-  const app = await typeHomePath({ "@hoorse:dev/add-project-home": "fail-once" }, "~/code/");
+  using app = await typeHomePath({ "@hoorse:dev/add-project-home": "fail-once" }, "~/code/");
   await app.waitUntil(() => homeLookups(app) >= 1);
   await app.waitFor(pathRow("~/code"));
   await app.keyboard.press("enter");
   await waitForRoute(app, { kind: "new", hostId: "local", folder: `${HOME}/code` });
   expect(homeLookups(app)).toBe(2);
-  app.dispose();
 });
 
 test("a ~ path opens when the host answers every search empty: the daemon expands it", async () => {
-  const app = await typeHomePath({ "@hoorse:dev/add-project-home": "empty" }, "~/code/");
+  using app = await typeHomePath({ "@hoorse:dev/add-project-home": "empty" }, "~/code/");
   await app.waitUntil(() => homeLookups(app) >= 1);
   // No home and no suggestion: the only row is the path as typed.
   await app.waitFor(pathRow("~/code"));
   await app.keyboard.press("enter");
   await waitForRoute(app, { kind: "new", hostId: "local", folder: `${HOME}/code` });
   expect(app.texts()).not.toContain("Folders must be absolute, normalized paths");
-  app.dispose();
 });
 
 test("directory search waits for a reconnecting host instead of failing, and loads once it is back", async () => {
-  const app = await openFlow({ "@hoorse:dev/add-project-reconnect": "connecting" });
-  await app.press("id:add-project-flow-method-directory-search");
-  await app.waitFor("id:add-project-flow-page-directory-search");
+  using app = await openDirectorySearch({ "@hoorse:dev/add-project-reconnect": "connecting" });
   // While connecting, shows Loading... and never "Unable to search directories".
   await app.waitFor("id:add-project-flow-loading");
   expect(app.count("id:add-project-flow-query-error")).toBe(0);
@@ -345,21 +323,17 @@ test("directory search waits for a reconnecting host instead of failing, and loa
   await app.waitFor(pathRow(`${HOME}/code/aurora`), { timeout: 2_000 });
   expect(app.count("id:add-project-flow-query-error")).toBe(0);
   expect(calls(app).filter((call) => call.method === "SUGGEST").length).toBeGreaterThanOrEqual(2);
-  app.dispose();
 });
 
 test("directory search shows Host is not connected when the host goes offline", async () => {
-  const app = await openFlow({ "@hoorse:dev/add-project-reconnect": "offline" });
-  await app.press("id:add-project-flow-method-directory-search");
-  await app.waitFor("id:add-project-flow-page-directory-search");
+  using app = await openDirectorySearch({ "@hoorse:dev/add-project-reconnect": "offline" });
   await app.waitFor("id:add-project-flow-host-offline");
   expect(app.texts()).toContain("Host is not connected");
   expect(app.count("id:add-project-flow-query-error")).toBe(0);
-  app.dispose();
 });
 
 test("New directory: a parent, then a name (validated, previewed), creates it and opens New session in it", async () => {
-  const app = await openFlow();
+  using app = await openFlow();
   await app.press("id:add-project-flow-method-new-directory");
   await app.waitFor("id:add-project-flow-page-new-directory-parent");
   await app.type("id:add-project-flow-input", `${HOME}/code`);
@@ -378,11 +352,10 @@ test("New directory: a parent, then a name (validated, previewed), creates it an
   await waitForRoute(app, { kind: "new", hostId: "local", folder: `${HOME}/code/fresh-app` });
   const create = calls(app).find((call) => call.method === "CREATE_DIRECTORY")!;
   expect(create.body).toMatchObject({ cwd: `${HOME}/code`, parentPath: ".", name: "fresh-app" });
-  app.dispose();
 });
 
 test("two connected hosts: Choose host lists them, filters by name, and goes on with the chosen one", async () => {
-  const app = await openFlow({ "@hoorse:dev/add-project-hosts": "both" }, "host");
+  using app = await openFlow({ "@hoorse:dev/add-project-hosts": "both" }, "host");
   await app.waitFor("text:Choose host");
   await app.waitFor("id:add-project-flow-host-local");
   await app.waitFor("id:add-project-flow-host-buildbox");
@@ -394,26 +367,23 @@ test("two connected hosts: Choose host lists them, filters by name, and goes on 
   await app.waitFor("text:Find a directory on Build box");
   await app.press("id:add-project-flow-back");
   await app.waitFor("id:add-project-flow-page-host");
-  app.dispose();
 });
 
 test("no connected host: the host page offers Add host, which closes the flow and opens Add host", async () => {
-  const app = await openFlow({ "@hoorse:dev/add-project-hosts": "none" }, "host");
+  using app = await openFlow({ "@hoorse:dev/add-project-hosts": "none" }, "host");
   await app.waitFor("id:add-project-flow-add-host");
   await app.waitFor("text:No connected hosts");
   await app.press("id:add-project-flow-add-host");
   await app.waitUntil(() => !flowOpen(app));
   await app.waitUntil(() => app.shows("id:add-host-modal") || app.shows("id:add-host-method-modal"));
-  app.dispose();
 });
 
 test("Browse, with a folder picker configured, opens the picked folder", async () => {
-  const app = await openFlow({ "@hoorse:dev/add-project-browse": `${HOME}/notes` });
+  using app = await openFlow({ "@hoorse:dev/add-project-browse": `${HOME}/notes` });
   await app.waitFor("id:add-project-flow-method-browse");
   await app.waitFor("text:Choose or create a directory in Finder");
   await app.press("id:add-project-flow-method-browse");
   await waitForRoute(app, { kind: "new", hostId: "local", folder: `${HOME}/notes` });
-  app.dispose();
 });
 
 const IPAD_SPLIT = { platform: "ios" as const, width: 375, height: 1194, safeArea: { top: 24, bottom: 20 } };
@@ -427,7 +397,7 @@ async function ready(app: App) {
 }
 
 test("Welcome on native shows the GitHub link and goes to the compact Settings list", async () => {
-  const app = await open(ENTRY, { clock: {},
+  using app = await open(ENTRY, { clock: {},
     ...ANDROID,
     storage: { "@hoorse:dev/add-project-route": "welcome", "@hoorse:dev/add-project-hosts": "none" },
   });
@@ -443,12 +413,11 @@ test("Welcome on native shows the GitHub link and goes to the compact Settings l
     const route = JSON.parse(app.storage()["@hoorse:dev/add-project-route-now"] ?? "null");
     return route?.kind === "settings" && route.page === "";
   });
-  app.dispose();
 });
 
 test("compact (Android phone & iPad Split View): CompactHeader, full-width tile, no Browse/footer hints", async () => {
   for (const viewport of [ANDROID, IPAD_SPLIT]) {
-    const app = await open(ENTRY, { clock: {},
+    using app = await open(ENTRY, { clock: {},
       ...viewport,
       storage: {
         "@hoorse:dev/add-project-hosts": "both",
@@ -481,13 +450,11 @@ test("compact (Android phone & iPad Split View): CompactHeader, full-width tile,
     await app.waitFor("id:add-project-flow-page-host");
     await app.keyboard.press("escape");
     await app.waitUntil(() => app.count("id:add-project-flow-results") === 0);
-
-    app.dispose();
   }
 });
 
 test("Add project on a phone is a bottom sheet over the lower part of the window, not a panel under the top", async () => {
-  const app = await open(ENTRY, { clock: {},
+  using app = await open(ENTRY, { clock: {},
     ...ANDROID,
     storage: { "@hoorse:dev/add-project-hosts": "both", "@hoorse:dev/add-project-browse": `${HOME}/notes` },
   });
@@ -498,12 +465,11 @@ test("Add project on a phone is a bottom sheet over the lower part of the window
   // so its top clears the top tenth; the panel it replaces started 48 pt (about 5 %) below the top.
   const panel = app.layout("id:add-project-flow-page-host")!;
   expect(panel.y).toBeGreaterThan(ANDROID.height * 0.1);
-  app.dispose();
 });
 
 test("iPad wide (portrait 834 & landscape 1194): 220×132 tile, no Browse/footer hints", async () => {
   for (const viewport of [IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    const app = await open(ENTRY, { clock: {},
+    using app = await open(ENTRY, { clock: {},
       ...viewport,
       storage: {
         "@hoorse:dev/add-project-hosts": "both",
@@ -528,19 +494,16 @@ test("iPad wide (portrait 834 & landscape 1194): 220×132 tile, no Browse/footer
     expect(app.count("id:add-project-flow-method-browse")).toBe(0);
     await app.press("id:add-project-flow-backdrop", { position: { x: 10, y: 10 } });
     await app.waitUntil(() => app.count("id:add-project-flow-results") === 0);
-
-    app.dispose();
   }
 });
 
 
 test("weights: regular text in Open project and the flow is 450", async () => {
-  const app = await openScreen();
+  using app = await openScreen();
   await app.waitFor("text:Add a project");
   expect(app.spanStyle("text:Add a project").fontWeight).toBe(400);
   expect(app.spanStyle("text:Open a folder on your machine").fontWeight).toBe(400);
   await app.press("id:open-project-submit");
   await app.waitFor("id:add-project-flow-page-method");
   expect(app.spanStyle("id:add-project-flow-title >> text:Add project").fontWeight).toBe(400);
-  app.dispose();
 });

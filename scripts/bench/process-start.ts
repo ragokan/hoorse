@@ -1,13 +1,11 @@
 #!/usr/bin/env bun
 // What one start of the plugin's own processes costs, as source under bun and as the AOT binary
-// scripts/build-binaries.ts builds: the Claude launcher (per Claude launch) and mcp-supervise (per
-// MCP server). Forms run interleaved, in a rotating order, after one discarded start each, so host
-// load hits every form alike. CPU (user + system) and peak resident size come from the process's own
+// scripts/build-binaries.ts builds: the Claude launcher (per Claude launch). Forms run
+// interleaved, in a rotating order, after one discarded start each, so host load hits every form alike. CPU (user + system) and peak resident size come from the process's own
 // wait4 resource usage, which stays meaningful on a loaded host where wall time does not.
 //
 //   bun scripts/bench/process-start.ts --launcher artifacts/claude-launcher-darwin-arm64 \
-//     --supervise artifacts/mcp-supervise-darwin-arm64 --bun <bun A> --bun <bun B> \
-//     --runs 10 --out start.json
+//     --bun <bun A> --bun <bun B> --runs 10 --out start.json
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { loadavg, tmpdir } from "node:os";
 import path from "node:path";
@@ -16,7 +14,6 @@ import { parseArgs } from "node:util";
 const { values } = parseArgs({
   options: {
     launcher: { type: "string" },
-    supervise: { type: "string" },
     bun: { type: "string", multiple: true },
     runs: { type: "string", default: "10" },
     out: { type: "string" },
@@ -27,7 +24,6 @@ if (!Number.isInteger(runs) || runs < 1) throw new Error("--runs takes a whole n
 const runtimes = values.bun?.length ? values.bun : [process.execPath];
 const root = path.resolve(import.meta.dir, "../..");
 const launcherSource = path.join(root, "packages/oc-plugin/src/accounts/claude/launcher.ts");
-const superviseSource = path.join(root, "packages/oc-plugin/src/mcp-supervise/mcp-supervise.ts");
 
 const version = (bun: string) =>
   Bun.spawnSync([bun, "--version"]).stdout.toString().trim() +
@@ -197,58 +193,6 @@ async function launcherReport() {
   return { launches, peaks };
 }
 
-// mcp-supervise: start it around a one-line shell MCP server, time it to the answer to initialize,
-// then close its input and let it shut the server down. The same server stands under every form.
-async function superviseReport() {
-  const server = path.join(dir, "server.sh");
-  await writeFile(
-    server,
-    `#!/bin/sh
-while IFS= read -r line; do
-  case $line in *'"initialize"'*) printf '%s\\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{}}}' ;; esac
-done
-`,
-  );
-  await chmod(server, 0o755);
-  const request =
-    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) + "\n";
-  const forms = sourceForms((bun) => [
-    bun,
-    "--no-env-file",
-    "--config=/dev/null",
-    superviseSource,
-    server,
-  ]);
-  if (values.supervise)
-    forms.push({
-      name: "AOT binary",
-      command: [values.supervise, server],
-      binary: values.supervise,
-    });
-  return measure(forms, async (form) => {
-    const started = performance.now();
-    const child = Bun.spawn(form.command, {
-      env: { PATH: process.env.PATH!, HOME: dir, ...form.env },
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    child.stdin.write(request);
-    await child.stdin.flush();
-    const reader = child.stdout.getReader();
-    let text = "";
-    while (!text.includes("\n")) {
-      const { done, value } = await reader.read();
-      if (done) throw new Error(`${form.name} closed before answering initialize`);
-      text += new TextDecoder().decode(value);
-    }
-    const wallMs = performance.now() - started;
-    child.stdin.end();
-    await child.exited;
-    return { wallMs, ...usageOf(child.resourceUsage()!) };
-  });
-}
-
 function table(title: string, rows: Awaited<ReturnType<typeof measure>>) {
   // Each form is compared with the first form that has the same kind of start (direct or wrapper).
   const kind = (name: string) => (name.split(": ")[1] === undefined ? "" : name.split(": ")[0]);
@@ -274,23 +218,16 @@ try {
     load: loadavg(),
     platform: `${process.platform}-${process.arch}`,
   };
-  if (values.launcher || !values.supervise) {
-    const launcher = await launcherReport();
-    result.launcher = launcher;
-    table(`Claude launcher, ${runs} starts each, interleaved`, launcher.launches);
+  const launcher = await launcherReport();
+  result.launcher = launcher;
+  table(`Claude launcher, ${runs} starts each, interleaved`, launcher.launches);
+  console.log(
+    "\nPeak resident size of the launcher itself (a launch that stops at a missing cc-proxy):\n",
+  );
+  for (const row of launcher.peaks)
     console.log(
-      "\nPeak resident size of the launcher itself (a launch that stops at a missing cc-proxy):\n",
+      `- ${row.name.replace("direct: ", "")}: ${row.rssMb.median.toFixed(1)} MB (${row.rssMb.min.toFixed(1)}-${row.rssMb.max.toFixed(1)})`,
     );
-    for (const row of launcher.peaks)
-      console.log(
-        `- ${row.name.replace("direct: ", "")}: ${row.rssMb.median.toFixed(1)} MB (${row.rssMb.min.toFixed(1)}-${row.rssMb.max.toFixed(1)})`,
-      );
-  }
-  if (values.supervise) {
-    const supervise = await superviseReport();
-    result.supervise = supervise;
-    table(`mcp-supervise to the answer to initialize, ${runs} starts each, interleaved`, supervise);
-  }
   console.log(
     `\nhost load ${loadavg()
       .map((x) => x.toFixed(1))

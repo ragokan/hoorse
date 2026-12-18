@@ -1,5 +1,4 @@
-import type { AgentMessage } from "./agent-message-contract";
-import type { TaskActivity, TodoEntry, ToolCallDetail, UserMessageAttachment } from "../../../core/index";
+import type { AgentMessage, TaskActivity, TodoEntry, ToolCallDetail, UserMessageAttachment } from "../../../core/index";
 
 export type { TaskActivity, TodoEntry };
 
@@ -25,15 +24,12 @@ interface UserMessageItem {
   sender?: AgentMessage["sender"];
   /** Set with `sender` when the row is an agent message row. */
   agentEvent?: AgentMessageEvent;
-  /** Set with `agentEvent` for a finish group's summary: the group's name. */
-  finishGroup?: string;
   /** Set with `agentEvent` when the daemon wrote what a person reads of the outcome. */
   agentNote?: string;
   /** Native scheduled input: preserve its body without attributing it to the user. */
   automationLabel?: string;
   kind: "user_message";
   id: string;
-  clientMessageId?: string;
   messageId?: string;
   turnId?: string;
   text: string;
@@ -84,32 +80,16 @@ export interface ThoughtItem {
   status: ThoughtStatus;
 }
 
-type OrchestratorToolCallStatus = "executing" | "completed" | "failed";
-
-type AgentToolCallStatus = "running" | "completed" | "failed" | "canceled";
-
-interface OrchestratorToolCallData {
-  toolCallId: string;
-  toolName: string;
-  arguments: unknown;
-  result?: unknown;
-  error?: unknown;
-  status: OrchestratorToolCallStatus;
-}
+export type ToolCallStatus = "running" | "completed" | "failed" | "canceled";
 
 interface AgentToolCallData {
-  agentMessage?: AgentMessage;
   callId: string;
   name: string;
-  status: AgentToolCallStatus;
+  status: ToolCallStatus;
   error: unknown;
   detail: ToolCallDetail;
   metadata?: Record<string, unknown>;
 }
-
-type ToolCallPayload =
-  | { source: "agent"; data: AgentToolCallData }
-  | { source: "orchestrator"; data: OrchestratorToolCallData };
 
 export interface ToolCallItem {
   kind: "tool_call";
@@ -118,12 +98,8 @@ export interface ToolCallItem {
   messageId?: string;
   turnId?: string;
   timestamp: Date;
-  payload: ToolCallPayload;
-}
-
-export type AgentToolCallItem = ToolCallItem & {
   payload: { source: "agent"; data: AgentToolCallData };
-};
+}
 
 type NotificationLevel = "info" | "warning" | "error";
 

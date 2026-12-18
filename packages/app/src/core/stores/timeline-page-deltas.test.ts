@@ -6,12 +6,14 @@
 // then add only what their part lacks, and a start of a part the page holds opens none. Tool input
 // and compaction deltas keep the page-wins rule: their ended event restores the text.
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
-import { expect, test } from "nsh/test";
-import { fixtureIds, fixtureTransport, type FakeTransport } from "../fixtures";
+import { afterEach, expect, test } from "nsh/test";
+import { fixtureIds, fixtureTransport, type FakeTransport, disposeFixtureCores } from "../fixtures";
 import type { AssistantContent, AssistantMessage, MessageInfo } from "../types";
 import type { HostStore } from "./host-store";
 import type { SessionTimeline } from "./session-timeline";
 import { heldTextOnPage, lacking, overlap } from "./inflight-text";
+
+afterEach(disposeFixtureCores);
 
 async function ready() {
   const { core, host } = await readyFixtureCore({ offlineHost: false });
@@ -99,7 +101,6 @@ test("a tail in a chat opened mid-part: the delta the page doesn't show is appli
   hold.release();
   await until(() => timeline.state() === "ready", "the timeline");
   expect(texts(timeline)).toEqual(["Hello"]);
-  core.dispose();
 });
 
 test("reasoning that starts during the read shows its deltas, not an empty part", async () => {
@@ -117,7 +118,6 @@ test("reasoning that starts during the read shows its deltas, not an empty part"
   hold.release();
   await load;
   expect(reasoning(timeline)).toEqual(["king hard"]);
-  core.dispose();
 });
 
 test("an open reasoning part the page reads empty takes the deltas of the read", async () => {
@@ -133,7 +133,6 @@ test("an open reasoning part the page reads empty takes the deltas of the read",
   hold.release();
   await until(() => timeline.state() === "ready", "the timeline");
   expect(reasoning(timeline)).toEqual(["king hard"]);
-  core.dispose();
 });
 
 test("a delta the page already shows isn't applied twice (seen from its start, and a tail)", async () => {
@@ -160,7 +159,6 @@ test("a delta the page already shows isn't applied twice (seen from its start, a
   hold.release();
   await until(() => !timeline.reading(), "the catch-up");
   expect(texts(timeline)).toEqual(["Hello world"]);
-  core.dispose();
 });
 
 test("a tail whose delta the page shows by coincidence: the known limit, fixed by the part's end", async () => {
@@ -182,7 +180,6 @@ test("a tail whose delta the page shows by coincidence: the known limit, fixed b
   expect(texts(timeline)).toEqual(["go go"]);
   fake.emit("session.text.ended", { ...at, ordinal: 0, text: "go go go" });
   expect(texts(timeline)).toEqual(["go go go"]);
-  core.dispose();
 });
 
 test("tool input deltas keep the page-wins rule: the page's input until the input ends", async () => {
@@ -202,7 +199,6 @@ test("tool input deltas keep the page-wins rule: the page's input until the inpu
   expect(tool().state.input).toBe('{"cmd":');
   fake.emit("session.tool.input.ended", { ...at, id: "call_1", text: '{"cmd":"ls"}' });
   expect(tool().state.input).toBe('{"cmd":"ls"}');
-  core.dispose();
 });
 
 test("compaction deltas keep their rule: they name no message, so they apply on top of the page", async () => {
@@ -221,7 +217,6 @@ test("compaction deltas keep their rule: they name no message, so they apply on 
   expect(summary()).toBe("Summary");
   fake.emit("session.compaction.ended", { sessionID: fixtureIds.idle, reason: "auto", text: "Summary." });
   expect(summary()).toBe("Summary.");
-  core.dispose();
 });
 // ---- Edge cases each of the three ports got wrong once (Hoorse c984a80de2, hoorse-mygo) ----
 
@@ -246,7 +241,6 @@ test("a tail the page is ahead of: the rest of it the page shows arrives live an
   expect(texts(timeline)).toEqual(["I like the cat"]);
   fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "!" });
   expect(texts(timeline)).toEqual(["I like the cat!"]);
-  core.dispose();
 });
 
 for (const ordinal of [true, false]) {
@@ -268,7 +262,6 @@ for (const ordinal of [true, false]) {
     expect(texts(timeline)).toEqual(["Hello"]);
     fake.emit("session.text.delta", named({ ...at, delta: "!" }));
     expect(texts(timeline)).toEqual(["Hello!"]);
-    core.dispose();
   });
 
   test(`a start the page already holds, buffered during the read, opens no second part (${how})`, async () => {
@@ -286,7 +279,6 @@ for (const ordinal of [true, false]) {
     expect(texts(timeline)).toEqual(["Hel"]);
     fake.emit("session.text.delta", named({ ...at, delta: "lo" }));
     expect(texts(timeline)).toEqual(["Hello"]);
-    core.dispose();
   });
 
   test(`a start the page already holds, arriving live after it, opens no second part (${how})`, async () => {
@@ -303,7 +295,6 @@ for (const ordinal of [true, false]) {
     expect(texts(timeline)).toEqual(["Hel"]);
     fake.emit("session.text.delta", named({ ...at, delta: "lo" }));
     expect(texts(timeline)).toEqual(["Hello"]);
-    core.dispose();
   });
 
   test(`repeated words: page "go " and "go" received during the read show "go go" (${how})`, async () => {
@@ -323,7 +314,6 @@ for (const ordinal of [true, false]) {
     expect(texts(timeline)).toEqual(["go go"]);
     fake.emit("session.text.delta", named({ ...at, delta: "!" }));
     expect(texts(timeline)).toEqual(["go go!"]);
-    core.dispose();
   });
 }
 
@@ -346,7 +336,6 @@ test("reasoning the page reads empty shows the held text the moment the page lan
   expect(reasoning(timeline)).toEqual(["think more"]);
   fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "!" });
   expect(reasoning(timeline)).toEqual(["think more!"]);
-  core.dispose();
 });
 
 test("reasoning seen from its start, read empty after a resume, shows the held text as the page lands", async () => {
@@ -362,7 +351,6 @@ test("reasoning seen from its start, read empty after a resume, shows the held t
   await until(() => fake.calls.filter((call) => isPage(call.path)).length > before && !timeline.reading(), "the read after the resume");
   empty();
   expect(reasoning(timeline)).toEqual(["think"]);
-  core.dispose();
 });
 
 test("a later part without an ordinal still opens after a page ahead of the stream", async () => {
@@ -379,7 +367,6 @@ test("a later part without an ordinal still opens after a page ahead of the stre
   fake.emit("session.text.started", at);
   fake.emit("session.text.delta", { ...at, delta: "Bye" });
   expect(texts(timeline)).toEqual(["Hello", "Bye"]);
-  core.dispose();
 });
 
 // ---- Store test: "a delta that lands between a page's build and its write",
@@ -401,7 +388,6 @@ test("reasoning seen from its start over an empty page", async () => {
   await load;
   empty();
   expect(reasoning(timeline)).toEqual(["Thinking"]);
-  core.dispose();
 });
 
 test("the delta of text first seen mid-part", async () => {
@@ -424,7 +410,6 @@ test("the delta of text first seen mid-part", async () => {
   expect(texts(timeline)).toEqual(["He wor"]);
   fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "ld" });
   expect(texts(timeline)).toEqual(["He world"]);
-  core.dispose();
 });
 
 test("the delta of text after a stream reset, and the delta after it", async () => {
@@ -443,7 +428,6 @@ test("the delta of text after a stream reset, and the delta after it", async () 
   expect(texts(timeline)).toEqual(["Hello"]);
   fake.emit("session.text.delta", { ...at, ordinal: 0, delta: " there" });
   expect(texts(timeline)).toEqual(["Hello there"]);
-  core.dispose();
 });
 
 test("the deltas of reasoning after a stream reset", async () => {
@@ -465,7 +449,6 @@ test("the deltas of reasoning after a stream reset", async () => {
   expect(reasoning(timeline)).toEqual(["king hard"]);
   fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "!" });
   expect(reasoning(timeline)).toEqual(["king hard!"]);
-  core.dispose();
 });
 
 test("restores the last text part and the last open reasoning part, and no other", async () => {
@@ -515,7 +498,6 @@ test("restores the last text part and the last open reasoning part, and no other
   await load;
   page();
   expect(shown()).toEqual(["Done thinking", "Earlier", "tool", "Thinking", "Hello"]);
-  core.dispose();
 });
 
 test("leaves a finished message as its page reads", async () => {
@@ -535,7 +517,6 @@ test("leaves a finished message as its page reads", async () => {
   await timeline.load();
   done();
   expect(texts(timeline)).toEqual(["Done"]);
-  core.dispose();
 });
 
 // hoorse-mygo inflight_text_test.go `TestHeldTextOnAPage`: a part seen from its start is compared exactly, a tail by containment.

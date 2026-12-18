@@ -5,7 +5,7 @@
 // submodule), git.link (connection status), git.open-changes (open the tab, optionally for one
 // repo root), git.open-repository (openRepository), git.edit (mutate a repository's working files
 // and emit filesystem.changed), git.repo (merge fields into one repository and emit), git.fail (a
-// daemon error field on repos/status/diff), git.truncated (git.repos truncated flag), git.no-track-c
+// daemon error field on repos/status/diff, or a stage refusal), git.truncated (git.repos truncated flag), git.no-track-c
 // (remove Track C's slots and dialogs to see the fallback), git.stats (write the fake's read logs to
 // Storage).
 import { host, mount, platform, Storage } from "nsh";
@@ -117,12 +117,6 @@ host.on<{ directory: string }>("git.no-repo", (data) => {
   transport.emit("vcs.branch.updated", {}, { location: { directory: data.directory } });
 });
 
-// A folder that is a subfolder of a repository: git.repos resolves to the containing root (the
-// session folder then shows the repository's files, read from its root).
-host.on("git.subfolder", () => {
-  transport.git.subfolder(FOLDERS.aurora, FOLDERS.aurora + "/src/deep");
-});
-
 host.on<{ directory: string }>("git.emit", (data) => {
   transport.emit("filesystem.changed", {}, { location: { directory: data.directory } });
 });
@@ -164,7 +158,7 @@ host.on<{ directory: string; patch: Record<string, unknown> }>("git.repo", (data
   transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
 });
 
-host.on<{ key: "repos" | "status" | "diff"; message: string | null }>("git.fail", (data) => {
+host.on<{ key: "repos" | "status" | "diff" | "stage"; message: string | null }>("git.fail", (data) => {
   if (data.message === null) transport.git.failures.delete(data.key);
   else transport.git.failures.set(data.key, data.message);
 });

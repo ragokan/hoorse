@@ -5,9 +5,11 @@
 // once per publish it can observe, so its evaluation count is the publish count (plus the first
 // read). Timings are logged, not asserted: they ride on the host's load.
 import { readyFixtureCore, sleep, testSession, until } from "../fixtures/test-helpers";
-import { describe, expect, test } from "nsh/test";
-import { fixtureTransport } from "../fixtures";
+import { afterEach, describe, expect, test } from "nsh/test";
+import { fixtureTransport, disposeFixtureCores } from "../fixtures";
 import { computed } from "nsh";
+
+afterEach(disposeFixtureCores);
 
 const POOL_REFUSAL = { type: "provider.unknown", message: "cc-proxy: all accounts are spent; retry in 60 seconds" };
 
@@ -57,11 +59,10 @@ describe("folder publish batching", () => {
       console.log(`BENCH folders n=${count} elapsedMs=${elapsedMs} evaluations=${evaluations} publishes=${evaluations - 1}`);
       settled.push({ count, evaluations, dirs });
     }
-    for (const { count, evaluations, dirs } of settled) {
+    for (const { evaluations, dirs } of settled) {
       expect(evaluations).toBeLessThanOrEqual(3);
       for (const dir of dirs) expect(host.folderIdentity(dir)).toEqual({ directory: dir, projectID: `prj${dir}` });
     }
-    core.dispose();
   });
 
   test("a refresh that answers the same identities publishes nothing", async () => {
@@ -82,7 +83,6 @@ describe("folder publish batching", () => {
     await sleep(50);
     answered();
     expect(evaluations).toBe(before);
-    core.dispose();
   });
 });
 
@@ -122,7 +122,6 @@ describe("usage limit publish batching", () => {
     expect(evaluations).toBeLessThanOrEqual(3);
     expect(reads).toBe(ids.length);
     for (const id of ids) expect(host.sessionUsageLimit(id)?.retryAt).toBeGreaterThan(0);
-    core.dispose();
   });
 
   test("a reset during a usage read drops the stale answer (asked again after)", async () => {
@@ -153,6 +152,5 @@ describe("usage limit publish batching", () => {
     // The stale answer never published, so this read asks again (and is answered now).
     await until(() => host.sessionUsageLimit(id) !== undefined, "the re-read limit");
     expect(reads).toBe(2);
-    core.dispose();
   });
 });

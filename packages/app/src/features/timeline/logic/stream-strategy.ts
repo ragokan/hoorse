@@ -2,9 +2,8 @@
 // Rendering and scroll plumbing are not here; the List does that.
 import { revealMarkdownForCopy } from "../markdown/hidden-code";
 import type { StreamItem } from "./stream-types";
-import { continuesResponse } from "./turn-membership";
+import { continuesTurn } from "./turn-membership";
 
-export type StreamFrameChildOrder = "content-then-footer" | "footer-then-content";
 type NeighborRelation = "above" | "below";
 
 export interface StreamStrategy {
@@ -14,7 +13,6 @@ export interface StreamStrategy {
   getHistoryLiveBoundaryIndex: (history: StreamItem[]) => number | null;
   getLiveHeadHistoryBoundaryIndex: (liveHead: StreamItem[]) => number | null;
   getLatestItemIndex: (items: StreamItem[]) => number | null;
-  getFrameChildOrder: () => StreamFrameChildOrder;
 }
 
 /** `assistantTurnTraversalStep: -1`, `historyLiveBoundaryEdge: "last"`, `liveHeadHistoryBoundaryEdge: "first"`. */
@@ -30,7 +28,7 @@ export const WEB_STREAM_STRATEGY: StreamStrategy = {
     let laterItem: StreamItem | null = null;
     for (let index = startIndex; index >= 0 && index < items.length; index -= 1) {
       const currentItem = items[index];
-      if (!currentItem || (laterItem && !continuesResponse(currentItem, laterItem))) break;
+      if (!currentItem || (laterItem && !continuesTurn(currentItem, laterItem))) break;
       // Copy turn reveals hidden characters in code and link destinations.
       if (currentItem.kind === "assistant_message") messages.push(revealMarkdownForCopy(currentItem.text));
       laterItem = currentItem;
@@ -40,5 +38,4 @@ export const WEB_STREAM_STRATEGY: StreamStrategy = {
   getHistoryLiveBoundaryIndex: (history) => (history.length === 0 ? null : history.length - 1),
   getLiveHeadHistoryBoundaryIndex: (liveHead) => (liveHead.length === 0 ? null : 0),
   getLatestItemIndex: (items) => (items.length === 0 ? null : items.length - 1),
-  getFrameChildOrder: () => "content-then-footer",
 };

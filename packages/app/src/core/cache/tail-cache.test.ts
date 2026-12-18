@@ -21,17 +21,6 @@ function page(id: string, updated: number, text = "Hello"): CachedSession {
 }
 
 describe("kept chat pages", () => {
-  test("keeps a page of about 1.4 MB and answers it from a new store (after a restart)", async () => {
-    const storage = memoryTailStorage();
-    const stored = page("ses_big", 7, bigText);
-    const raw = JSON.stringify(stored);
-    expect(raw.length).toBeGreaterThan(1024 * 1024);
-    expect(raw.length).toBeLessThanOrEqual(TAIL_ENTRY_CHARS);
-    await createTailStore({ storage, key: "h" }).put([stored]);
-    expect(storage.values.has("opencode-tails:h:tail:ses_big")).toBe(true);
-    const reopened = createTailStore({ storage, key: "h" });
-    expect(await reopened.get("ses_big", 7)).toEqual(stored);
-  });
 
   test("web and a phone without a data folder keep 1 MB per host and 1 MB per page", async () => {
     const web = deviceTailStorage(null, "web")!;

@@ -1,7 +1,6 @@
 // Merged from several smaller test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/files/logic/logic.test.ts
 import { describe, expect, test } from "nsh/test";
-import { codeFenceLanguage, fencedCode } from "./code-fence";
 import type { HostStore } from "../../../core";
 import { hostFileSession } from "../state/file-session";
 import { FileHandle, type FileContents } from "./file-handle";
@@ -10,63 +9,6 @@ import { MAX_FRONT_MATTER_LENGTH, parseMarkdownPreviewDocument } from "./markdow
 import { imageMimeType, isLocalImageSource } from "./markdown-images";
 import { buildAbsoluteExplorerPath, resolveExplorerActionPaths } from "./paths";
 import { flattenExplorerTree, type ExplorerDirectory, type ExplorerEntry } from "./tree";
-
-describe("code-fence.test", () => {
-  describe("codeFenceLanguage", () => {
-    test("names the web grammar by extension, or by an extensionless file's name", () => {
-      expect(codeFenceLanguage("src/app/index.TS", "web")).toBe("ts");
-      expect(codeFenceLanguage("C:\\repo\\main.rs", "web")).toBe("rs");
-      expect(codeFenceLanguage("docker/Dockerfile", "web")).toBe("dockerfile");
-      expect(codeFenceLanguage(".gitignore", "web")).toBe(".gitignore");
-      expect(codeFenceLanguage("my file", "web")).toBe("myfile");
-      // The web code block resolves the extension itself: no renaming.
-      expect(codeFenceLanguage("lib/index.mjs", "web")).toBe("mjs");
-    });
-
-    test("names the native engine's languages and leaves the rest plain", () => {
-      expect(codeFenceLanguage("index.ts", "native")).toBe("typescript");
-      expect(codeFenceLanguage("view.tsx", "native")).toBe("tsx");
-      expect(codeFenceLanguage("README.md", "native")).toBe("markdown");
-      expect(codeFenceLanguage("Program.cs", "native")).toBe("c-sharp");
-      expect(codeFenceLanguage("main.zig", "native")).toBe("");
-      expect(codeFenceLanguage("Dockerfile", "native")).toBe("");
-    });
-
-    test("native: an extension the engine knows by another name is renamed, the path's case and folders do not matter", () => {
-      const renamed: Record<string, string> = {
-        "lib/index.mjs": "javascript",
-        "config.CJS": "javascript",
-        "src/types.mts": "typescript",
-        "src/types.cts": "typescript",
-        "docs/index.htm": "html",
-        "include/api.h": "c",
-        "include/api.hpp": "cpp",
-        "include/api.hh": "cpp",
-        "C:\\repo\\main.rs": "rust",
-        "deploy.zsh": "bash",
-      };
-      for (const [path, fence] of Object.entries(renamed)) expect(codeFenceLanguage(path, "native")).toBe(fence);
-      // A dotfile has no extension: .bashrc is plain.
-      expect(codeFenceLanguage(".bashrc", "native")).toBe("");
-    });
-
-    test("native: every extension it renames names a fence for the file preview's Markdown block", () => {
-      const paths = ["a.json", "a.html", "a.htm", "a.css", "a.md", "a.markdown", "a.yaml", "a.yml", "a.go", "a.java", "a.js", "a.mjs", "a.cjs", "a.jsx", "a.py", "a.c", "a.h", "a.rs", "a.sh", "a.bash", "a.zsh", "a.ts", "a.mts", "a.cts", "a.tsx", "a.cpp", "a.cc", "a.cxx", "a.hpp", "a.hh", "a.swift", "a.php", "a.rb", "Program.cs"];
-      for (const path of paths) {
-        expect(codeFenceLanguage(path, "native") === "" ? "plain" : "fenced").toBe("fenced");
-      }
-    });
-  });
-
-  describe("fencedCode", () => {
-    test("fences code so a backtick run inside cannot close it", () => {
-      expect(fencedCode("const a = 1;", "ts")).toBe("```ts\nconst a = 1;\n```");
-      expect(fencedCode("```md\n# Title\n```", "md")).toBe("````md\n```md\n# Title\n```\n````");
-      // A plain file has no info string.
-      expect(fencedCode("x", "")).toBe("```\nx\n```");
-    });
-  });
-});
 
 describe("file-handle.image-urls.test", () => {
   const created: string[] = [];

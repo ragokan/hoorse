@@ -15,6 +15,7 @@ import {
 } from "../listen/network-addresses.js";
 import { createTestHoorseDaemon, type TestHoorseDaemon } from "../test-utils/hoorse-daemon.js";
 import { waitFor } from "../../../../../test-utils/bun.js";
+import { closing } from "../../../../../test-utils/closing.js";
 
 // A real daemon with `auto` listen mode binds this machine's real interfaces in a temp home. The
 // password keeps the test daemon closed to the LAN and the tailnet while it runs.
@@ -150,16 +151,12 @@ describe("auto listen mode on this machine's interfaces", () => {
   });
 
   test("status lists loopback, LAN and Tailscale, and nothing else", async () => {
-    const loopback = client("127.0.0.1", daemon.port);
+    await using loopback = closing(client("127.0.0.1", daemon.port));
     await loopback.connect();
-    try {
-      const status = await loopback.getDaemonStatus();
-      expect(status.listen).toBe(`127.0.0.1:${daemon.port}`);
-      expect(status.addresses).toEqual(withPort(expected, daemon.port));
-      expect(status.addresses?.map((entry) => entry.kind)).not.toContain("other");
-    } finally {
-      await loopback.close();
-    }
+    const status = await loopback.getDaemonStatus();
+    expect(status.listen).toBe(`127.0.0.1:${daemon.port}`);
+    expect(status.addresses).toEqual(withPort(expected, daemon.port));
+    expect(status.addresses?.map((entry) => entry.kind)).not.toContain("other");
   });
 
   for (const entry of expected) {
@@ -264,27 +261,19 @@ describe("auto listen mode follows addresses that come and go", () => {
   });
 
   async function statusAddresses(): Promise<string[]> {
-    const loopback = client("127.0.0.1", daemon.port);
+    await using loopback = closing(client("127.0.0.1", daemon.port));
     await loopback.connect();
-    try {
-      const status = await loopback.getDaemonStatus();
-      return (status.addresses ?? []).map(
-        (entry) => `${entry.kind} ${endpoint(entry.address, entry.port)}`,
-      );
-    } finally {
-      await loopback.close();
-    }
+    const status = await loopback.getDaemonStatus();
+    return (status.addresses ?? []).map(
+      (entry) => `${entry.kind} ${endpoint(entry.address, entry.port)}`,
+    );
   }
 
   async function serverIdOver(address: string): Promise<string | undefined> {
-    const remote = client(address, daemon.port);
+    await using remote = closing(client(address, daemon.port));
     await remote.connect();
-    try {
-      await remote.getDaemonStatus();
-      return remote.getLastServerInfoMessage()?.serverId;
-    } finally {
-      await remote.close();
-    }
+    await remote.getDaemonStatus();
+    return remote.getLastServerInfoMessage()?.serverId;
   }
 
   test("binds an address that appears after boot and drops it when it goes away", async () => {
@@ -311,50 +300,41 @@ describe("auto listen mode follows addresses that come and go", () => {
 
   test("the default timer re-reads interfaces without an injected schedule", async () => {
     let interfaces: NetworkInterfaceTable = { lo: [IPV4_LOOPBACK] };
-    const automatic = await createTestHoorseDaemon({
+    await using automatic = await createTestHoorseDaemon({
       listen: "auto",
       auth: { password: PASSWORD_HASH },
       autoListen: { readInterfaces: () => interfaces },
     });
-    try {
-      expect(await tcpConnect("::1", automatic.port)).toBe("ECONNREFUSED");
-      interfaces = { lo: [IPV4_LOOPBACK, IPV6_LOOPBACK] };
-      await waitFor(async () => expect(await tcpConnect("::1", automatic.port)).toBe("connected"), {
-        timeout: 7_000,
-      });
-      expect((await fetch(`http://[::1]:${automatic.port}/api/health`)).status).toBe(200);
+    expect(await tcpConnect("::1", automatic.port)).toBe("ECONNREFUSED");
+    interfaces = { lo: [IPV4_LOOPBACK, IPV6_LOOPBACK] };
+    await waitFor(async () => expect(await tcpConnect("::1", automatic.port)).toBe("connected"), {
+      timeout: 7_000,
+    });
+    expect((await fetch(`http://[::1]:${automatic.port}/api/health`)).status).toBe(200);
 
-      interfaces = { lo: [IPV4_LOOPBACK] };
-      await waitFor(
-        async () => expect(await tcpConnect("::1", automatic.port)).toBe("ECONNREFUSED"),
-        { timeout: 7_000 },
-      );
-    } finally {
-      await automatic.close();
-    }
+    interfaces = { lo: [IPV4_LOOPBACK] };
+    await waitFor(
+      async () => expect(await tcpConnect("::1", automatic.port)).toBe("ECONNREFUSED"),
+      { timeout: 7_000 },
+    );
   }, 20_000);
 });
 
 describe("explicit listen hosts report where they are reachable", () => {
   test("0.0.0.0 lists every IPv4 address, container bridges included", async () => {
-    const daemon = await createTestHoorseDaemon({
+    await using daemon = await createTestHoorseDaemon({
       listen: "0.0.0.0",
       auth: { password: PASSWORD_HASH },
     });
-    const loopback = client("127.0.0.1", daemon.port);
-    try {
-      await loopback.connect();
-      const status = await loopback.getDaemonStatus();
-      expect(status.listen).toBe(`0.0.0.0:${daemon.port}`);
-      expect(status.addresses).toEqual(
-        withPort(
-          reachableAddresses("0.0.0.0", listNetworkAddresses(networkInterfaces())),
-          daemon.port,
-        ),
-      );
-    } finally {
-      await loopback.close();
-      await daemon.close();
-    }
+    await using loopback = closing(client("127.0.0.1", daemon.port));
+    await loopback.connect();
+    const status = await loopback.getDaemonStatus();
+    expect(status.listen).toBe(`0.0.0.0:${daemon.port}`);
+    expect(status.addresses).toEqual(
+      withPort(
+        reachableAddresses("0.0.0.0", listNetworkAddresses(networkInterfaces())),
+        daemon.port,
+      ),
+    );
   });
 });

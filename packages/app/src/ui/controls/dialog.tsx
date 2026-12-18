@@ -93,7 +93,7 @@ export function Dialog(props: DialogProps) {
  * The compact modal: a bottom sheet at
  * `snapPoints` (65 % and 90 % of the window) over the 0.52 black backdrop, gorhom's handle, `surface0` with 28 pt top
  * corners; the card's header, the content scrolling in what shows (padding 24, gap 16, no indicator, taps reach
- * its controls while the keyboard is up) and the footer at the bottom of what shows (`SheetVisibleFrame`).
+ * its controls while the keyboard is up) and the footer at the bottom of what shows (the bottom sheet's visible frame).
  * `fitContent`: one scroller, header included, as tall as its content up to 80 % of the window, the footer under it.
  */
 function SheetDialog(p: { dialog: DialogProps }) {
@@ -402,51 +402,13 @@ interface ConfirmRequest {
 }
 
 /** The app's confirm queue: requests show one at a time in the ConfirmDialogHost. */
-interface ConfirmStore {
-  /** The request showing now (reactive), or null. */
-  current(): ConfirmRequest | null;
-  /** Queues a question (its origin is the route now, unless it is app-wide). */
-  confirm(input: ConfirmDialogInput): Promise<boolean>;
-  answer(id: number, confirmed: boolean): void;
-  /**
-   * Answers "no" to every unanswered request whose page the user left, whether its dialog is up or still
-   * waiting its turn: a late Confirm must not act on a page it no longer belongs to. App-wide requests
-   * (null origin) survive navigation. The host calls it with the route on every navigation.
-   */
-  setRoute(path: string): void;
-}
-
-function createConfirmStore(): ConfirmStore {
-  const queue = signal<ConfirmRequest[]>([]);
-  let nextId = 1;
-  return {
-    current: () => queue()[0] ?? null,
-    confirm(input) {
-      return new Promise((resolve) => {
-        const origin = input.appWide ? null : untracked(currentRoutePath);
-        queue.set([...queue(), { id: nextId++, input, resolve, origin }]);
-      });
-    },
-    answer(id, confirmed) {
-      const request = queue().find((r) => r.id === id);
-      queue.set(queue().filter((r) => r.id !== id));
-      request?.resolve(confirmed);
-    },
-    setRoute(path) {
-      const stale = untracked(() => queue().filter((request) => request.origin !== null && request.origin !== path));
-      if (!stale.length) return;
-      queue.set(untracked(() => queue().filter((request) => !stale.includes(request))));
-      for (const request of stale) request.resolve(false);
-    },
-  };
-}
-
-const confirmStore = createConfirmStore();
+const confirmQueue = signal<ConfirmRequest[]>([]);
+let nextConfirmId = 1;
 let currentRoutePath: () => string = () => "";
 
 /**
  * How a confirm reads the current route (the router registers it): a request asked on one page is
- * answered "no" when the user leaves it (`ConfirmStore.setRoute`). Registered rather than imported, so
+ * answered "no" when the user leaves it (`setConfirmDialogRoute`). Registered rather than imported, so
  * ui/ stays free of app/.
  */
 export function configureConfirmRoute(next: (() => string) | null): void {
@@ -458,15 +420,23 @@ export function configureConfirmRoute(next: (() => string) | null): void {
  * cancel, Escape or the backdrop. Requests queue; the `ConfirmDialogHost` must be mounted.
  */
 export function confirmDialog(input: ConfirmDialogInput): Promise<boolean> {
-  return confirmStore.confirm(input);
+  return new Promise((resolve) => {
+    // The question's origin is the route now, unless it is app-wide.
+    const origin = input.appWide ? null : untracked(currentRoutePath);
+    confirmQueue.set([...confirmQueue(), { id: nextConfirmId++, input, resolve, origin }]);
+  });
 }
 
 /**
- * Answers "no" to every unanswered request whose page the user left (`setRoute`);
- * the ConfirmDialogHost reports the route through it.
+ * Answers "no" to every unanswered request whose page the user left, whether its dialog is up or still
+ * waiting its turn: a late Confirm must not act on a page it no longer belongs to. App-wide requests
+ * (null origin) survive navigation. The ConfirmDialogHost calls it with the route on every navigation.
  */
 export function setConfirmDialogRoute(path: string): void {
-  confirmStore.setRoute(path);
+  const stale = untracked(() => confirmQueue().filter((request) => request.origin !== null && request.origin !== path));
+  if (!stale.length) return;
+  confirmQueue.set(untracked(() => confirmQueue().filter((request) => !stale.includes(request))));
+  for (const request of stale) request.resolve(false);
 }
 
 /**
@@ -474,13 +444,17 @@ export function setConfirmDialogRoute(path: string): void {
  * height, Cancel (secondary, sm, min width 88) and Confirm (default or destructive) at the end.
  */
 export function ConfirmDialogHost() {
-  const answer = (id: number, confirmed: boolean) => confirmStore.answer(id, confirmed);
-  // Leaving a request's page cancels it (ConfirmStore.setRoute).
+  const answer = (id: number, confirmed: boolean) => {
+    const request = confirmQueue().find((r) => r.id === id);
+    confirmQueue.set(confirmQueue().filter((r) => r.id !== id));
+    request?.resolve(confirmed);
+  };
+  // Leaving a request's page cancels it (setConfirmDialogRoute).
   effect(() => {
-    confirmStore.setRoute(currentRoutePath());
+    setConfirmDialogRoute(currentRoutePath());
   });
   return (
-    <If when={confirmStore.current()}>
+    <If when={confirmQueue()[0] ?? null}>
       {(request) => (
         <Dialog
           open

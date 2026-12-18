@@ -34,7 +34,7 @@ import { safeInset, safeInsets } from "../platform/safe-area";
 import { LaunchCover } from "../platform/launch";
 import { desktopDivisionLayout, WindowLayoutDivisionGap } from "../platform/window-layout";
 import { OverlayFocusScope } from "../input/overlay-keys";
-import { OverlayLayer, OverlaySlot, SidebarSlot } from "./slots";
+import { OverlayLayer, SidebarSlot } from "./slots";
 
 /**
  * NSH's split handle takes its own point between two panels (nsh-base `ResizablePanelGroup`: a desktop group
@@ -206,7 +206,6 @@ export function AppShell(props: { children?: JSX.Element }) {
       </ResizablePanelGroup>
       <WindowSidebarMenuToggle />
       <SidePanelSheet />
-      <OverlaySlot.Outlet />
       <OverlayLayer />
       {/* App-shell toast placement: below the header (placement "app-shell"):
           insets.top + the compact header's top padding + the header row. On the compact layout the toast sits at

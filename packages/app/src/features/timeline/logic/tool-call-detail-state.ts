@@ -1,4 +1,5 @@
 import type { ToolCallDetail } from "../../../core/index";
+import type { ToolCallStatus } from "./stream-types";
 
 function hasMeaningfulUnknownValue(value: unknown): boolean {
   if (value === null || value === undefined) {
@@ -6,9 +7,6 @@ function hasMeaningfulUnknownValue(value: unknown): boolean {
   }
   if (typeof value === "string") {
     return value.trim().length > 0;
-  }
-  if (typeof value === "number" || typeof value === "boolean") {
-    return true;
   }
   if (Array.isArray(value)) {
     return value.some(hasMeaningfulUnknownValue);
@@ -22,9 +20,6 @@ function hasMeaningfulUnknownValue(value: unknown): boolean {
 function hasMeaningfulSearchDetail(detail: Extract<ToolCallDetail, { type: "search" }>): boolean {
   if (detail.query.trim().length > 0) return true;
   if (detail.content) return true;
-  if (detail.filePaths && detail.filePaths.length > 0) return true;
-  if (detail.webResults && detail.webResults.length > 0) return true;
-  if (detail.annotations && detail.annotations.length > 0) return true;
   return false;
 }
 
@@ -37,7 +32,7 @@ function hasMeaningfulEditDetail(detail: Extract<ToolCallDetail, { type: "edit" 
 }
 
 function hasMeaningfulFetchDetail(detail: Extract<ToolCallDetail, { type: "fetch" }>): boolean {
-  return Boolean(detail.url || detail.result || detail.codeText);
+  return Boolean(detail.url || detail.result);
 }
 
 function hasMeaningfulPlainTextDetail(
@@ -86,10 +81,9 @@ export function hasMeaningfulToolCallDetail(detail: ToolCallDetail | undefined):
 
 export function isPendingToolCallDetail(params: {
   detail: ToolCallDetail | undefined;
-  status: "executing" | "running" | "completed" | "failed" | "canceled";
+  status: ToolCallStatus;
   error: unknown;
 }): boolean {
   if (params.detail?.type === "sub_agent") return false;
-  const isRunning = params.status === "running" || params.status === "executing";
-  return isRunning && params.error == null && !hasMeaningfulToolCallDetail(params.detail);
+  return params.status === "running" && params.error == null && !hasMeaningfulToolCallDetail(params.detail);
 }

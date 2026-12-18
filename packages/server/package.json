@@ -23,9 +23,7 @@
     "start": "bun src/server/daemon-process.ts",
     "typecheck": "bun check -i -p tsconfig.server.json",
     "test": "bun run test:unit",
-    "test:unit": "bun test --isolate --path-ignore-patterns='**/dist/**' --path-ignore-patterns='**/*.e2e.test.ts'",
-    "test:watch": "bun test --watch",
-    "dev:watch": "HOORSE_NODE_ENV=development bun --watch scripts/dev-runner.ts"
+    "test:unit": "bun test --isolate --path-ignore-patterns='**/dist/**' --path-ignore-patterns='**/*.e2e.test.ts'"
   },
   "dependencies": {
     "@hoorse/client": "0.1.1",

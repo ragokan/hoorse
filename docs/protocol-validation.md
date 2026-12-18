@@ -74,9 +74,9 @@ bundle: don't add one without review. Pin `arktype` and `@ark/aot` to the same e
 upgrade them together.
 
 Text a person reads keeps its words. Where a refusal reaches the app's UI, give the node its message
-(for example, `IsoDateTimeWithOffset` keeps Zod 4.6's `Invalid ISO datetime`) or map the failure
-where it is shown. Pin the text in a test. ArkType's own summaries are for
-logs, the CLI and developer diagnostics; list a change there in the CHANGELOG.
+(`.configure({ message })`) or map the failure where it is shown. Pin the text in a test.
+ArkType's own summaries are for logs, the CLI and developer diagnostics; list a change there in
+the CHANGELOG.
 
 `.allows()` checks without morphs and returns no data, so use it only where any morph's result
 doesn't matter. In ArkType 3.0.5, while undeclared keys are deleted, as Hoorse's config does, a
@@ -86,8 +86,7 @@ the narrow. In a Type read through `.allows()`, give each narrowed object
 `"+": "ignore"` (or `"reject"` where it was strict), and call the Type instead where an array or
 tuple carries the narrow.
 
-Reuse the shared definitions in `packages/protocol/src/arktype.ts`: `JsonValue`,
-`IsoDateTimeWithOffset` (a calendar-valid date with seconds and `Z` or a numeric offset), and
+Reuse the shared definitions in `packages/protocol/src/arktype.ts`: `JsonValue` and
 `codePointLength` for limits in code points rather than ArkType's UTF-16 units. Outside wire
 schemas, `orElse` returns the same fallback instance on each validation failure. To also handle
 a missing key, declare `.default(fallback)` (or `.default(() => fallback)` for objects and arrays).

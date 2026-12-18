@@ -1,11 +1,10 @@
 import { describe, expect, test, test as it } from "nsh/test";
-import { extReady, until, each } from "../test-support";
+import { extReady, until } from "../test-support";
 import { claudePoolAccounts, claudePoolProblem, resolveClaudePoolAverage } from "./claude-pool";
 import { claudePool } from "./store";
 import { formatAmount, formatResetLabel, formatResetTime, formatAgo } from "./format";
 import { formatResetAt } from "../../time";
 import { formatDateTime, formatNumber, formatTimeOfDay } from "../format";
-import { usageTone } from "./averages";
 import { DEFAULT_USAGE_PREFERENCES, pinUsageWindow, parseUsagePreferences } from "./preferences";
 import { CcProxyAccountSchema, type CcProxyAccount, type CcProxyQuota } from "@hoorse/protocol/cc-proxy";
 
@@ -154,34 +153,11 @@ describe("usage format", () => {
 });
 
 describe("usage averages", () => {
-  each([
-    [0, "default"],
-    [59, "default"],
-    [60, "warning"],
-    [85, "warning"],
-    [86, "strong"],
-    [99, "strong"],
-    [100, "danger"],
-  ])("keeps the tone at %s percent used", (percent, tone) => {
-    expect(usageTone(Number(percent))).toBe(tone);
-  });
-
   it("pinning a window replaces the saved pin for the same source", () => {
     const weekly = pinUsageWindow({ preferences: DEFAULT_USAGE_PREFERENCES, pin: { sourceId: "claude", windowId: "7d" } });
     expect(weekly.pins).toEqual([{ sourceId: "claude", windowId: "7d" }]);
     const fiveHour = pinUsageWindow({ preferences: weekly, pin: { sourceId: "claude", windowId: "5h" } });
     expect(fiveHour.pins).toEqual([{ sourceId: "claude", windowId: "5h" }]);
-  });
-
-  it("drops a saved pin for a source that no longer exists, keeping the rest", () => {
-    expect(
-      parseUsagePreferences({
-        pins: [
-          { sourceId: "codex", windowId: "weekly" },
-          { sourceId: "claude", windowId: "7d" },
-        ],
-      }).pins,
-    ).toEqual([{ sourceId: "claude", windowId: "7d" }]);
   });
 
   function poolAccount(

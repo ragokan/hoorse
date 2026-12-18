@@ -1,11 +1,13 @@
-import { describe, expect, test } from "nsh/test";
+import { afterEach, describe, expect, test } from "nsh/test";
 import { extReady, sleep, until } from "../test-support";
 import { machineBytes, machineUptime } from "./format";
 import { ownMac } from "./test-support";
 import { MachineMonitor, visibleIconKeys, listHostMachines, machineListings, resetMachineListings, type MachineReading } from "./store";
-import { createFixtureCore, fixtureLink } from "../../fixtures";
+import { createFixtureCore, fixtureLink, disposeFixtureCores } from "../../fixtures";
 import { fixtureMachineSnapshot, withExtFixtures } from "../fixtures";
 import { mergeMachines, type MachineRoute } from "./machines";
+
+afterEach(disposeFixtureCores);
 
 describe("machine store", () => {
   // A caller that reads once, when the monitor starts.
@@ -13,7 +15,7 @@ describe("machine store", () => {
 
   describe("machine", () => {
     test("reads while started, loads the group icons, and re-reads on a sort change", async () => {
-      const { core, host, ext } = await extReady();
+      const { core, ext } = await extReady();
       const monitor = ownMac(ext.daemon);
       const stop = monitor.start(once);
       await until(() => monitor.reading().kind === "live", "the first snapshot");
@@ -32,11 +34,10 @@ describe("machine store", () => {
       const calls = ext.daemon.machineCalls;
       await sleep(50);
       expect(ext.daemon.machineCalls).toBe(calls);
-      core.dispose();
     });
 
     test("a refused snapshot read is an error reading; a failed read keeps the last snapshot", async () => {
-      const { core, host, ext } = await extReady();
+      const { core, ext } = await extReady();
       // The read is refused by name (unknown_schema, thrown at the live boundary): an error
       // reading with no snapshot, the ordinary read-failure path.
       const snapshotRead = ext.daemon.getMachineSnapshot.bind(ext.daemon);
@@ -61,7 +62,6 @@ describe("machine store", () => {
       await until(() => monitor.reading().kind === "error", "the failed read");
       expect((monitor.reading() as { snapshot: unknown }).snapshot).not.toBeNull();
       stop();
-      core.dispose();
     });
 
     test("formats sizes, uptime and icon keys", () => {
@@ -120,7 +120,6 @@ describe("machine routes", () => {
       // No own machine.snapshot reads: neither route is a host's own Mac.
       expect([local.machineCalls, box.machineCalls]).toEqual([0, 0]);
       stop();
-      core.dispose();
     });
 
     test("is offline only when every connected route says why, each host's reason in the order asked", async () => {
@@ -143,7 +142,6 @@ describe("machine routes", () => {
       await monitor.tick();
       expect(monitor.reading()).toEqual({ kind: "offline", reasons: [{ route: LOCAL_ROUTE, reason: TIMED_OUT }] });
       stop();
-      core.dispose();
     });
 
     test("a failed read shows the error with its route and keeps the last snapshot", async () => {
@@ -159,7 +157,6 @@ describe("machine routes", () => {
       expect(reading.kind === "error" && reading.route).toEqual(BOX_ROUTE);
       expect(reading.kind === "error" && reading.snapshot?.model).toBe("Mac mini (M6)");
       stop();
-      core.dispose();
     });
 
     test("a read that never answers ends as an error reading, not a spinner, and the next read goes on", async () => {
@@ -174,7 +171,6 @@ describe("machine routes", () => {
       expect(await monitor.tick()).toBe(true);
       expect(monitor.reading().kind).toBe("offline");
       stop();
-      core.dispose();
     });
 
     test("new routes start again from the first", async () => {
@@ -190,7 +186,6 @@ describe("machine routes", () => {
       await until(() => box.remoteCalls.length === 2, "the read on the new routes");
       expect(local.remoteCalls.length).toBe(2);
       stop();
-      core.dispose();
     });
 
     test("each connected host lists its Macs; a host whose list fails lists null (its own machine still shows)", async () => {
@@ -212,7 +207,6 @@ describe("machine routes", () => {
       expect(box.listCalls).toBe(1);
       expect(machineListings().get("buildbox")).toBeNull();
       resetMachineListings();
-      core.dispose();
     });
   });
 });

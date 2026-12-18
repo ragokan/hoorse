@@ -104,12 +104,20 @@ async function readCapped(
   return { text: new TextDecoder().decode(bytes), truncated };
 }
 
-/** git's own message without the "fatal: " prefix, trimmed. */
+/**
+ * git's refusal without its "fatal: " prefix: the first fatal or error line, which follows the
+ * preamble a fetch prints ("From <remote>") and precedes the hints. Output with neither reads as its
+ * first line that is not a hint.
+ */
 export function gitErrorText(result: GitResult, fallback: string): string {
-  const text = result.stderr.trim() || result.stdout.trim();
-  if (!text) return fallback;
-  const line = text.split("\n").find((entry) => entry.trim().length > 0) ?? text;
-  return line.replace(/^(fatal|error|warning):\s*/i, "").trim() || fallback;
+  const lines = (result.stderr.trim() || result.stdout.trim())
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const line =
+    lines.find((entry) => /^(fatal|error):/i.test(entry)) ??
+    lines.find((entry) => !/^hint:/i.test(entry));
+  return line?.replace(/^(fatal|error|warning):\s*/i, "").trim() || fallback;
 }
 
 /** The folder's repository root (symlinks resolved), or null when it is not inside a work tree. */

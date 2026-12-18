@@ -52,9 +52,22 @@ describe("file explorer service", () => {
     await writeFile(path.join(root, "blob.dat"), Buffer.from([0x00, 0x01, 0x02]));
     // A multi-byte character split by the sample boundary is still text.
     await writeFile(path.join(root, "wide.txt"), `${"a".repeat(8191)}é tail`, "utf8");
+    // Bytes that are not UTF-8, mostly control bytes, and colour codes in a log: only the colour codes are text.
+    await writeFile(path.join(root, "latin1.txt"), Buffer.from("caf\xe9 au lait", "latin1"));
+    await writeFile(path.join(root, "control.txt"), `${"\x01".repeat(4)}${"a".repeat(6)}`);
+    await writeFile(path.join(root, "ansi.log"), "\x1b[31merror\x1b[0m: something failed\n");
 
     const kinds = await Promise.all(
-      ["notes.md", "pixel.png", "report.pdf", "blob.dat", "wide.txt"].map(async (relativePath) => {
+      [
+        "notes.md",
+        "pixel.png",
+        "report.pdf",
+        "blob.dat",
+        "wide.txt",
+        "latin1.txt",
+        "control.txt",
+        "ansi.log",
+      ].map(async (relativePath) => {
         const version = await getExplorerFileVersion({ root, relativePath });
         return version.status === "ready" ? [version.kind, version.mimeType] : version.status;
       }),
@@ -64,6 +77,9 @@ describe("file explorer service", () => {
       ["text", "text/plain"],
       ["image", "image/png"],
       ["binary", "application/pdf"],
+      ["binary", "application/octet-stream"],
+      ["text", "text/plain"],
+      ["binary", "application/octet-stream"],
       ["binary", "application/octet-stream"],
       ["text", "text/plain"],
     ]);

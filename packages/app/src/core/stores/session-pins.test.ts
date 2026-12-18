@@ -2,23 +2,17 @@
 // grouping and sort, newest pin first, with the rest keeping their order; an archived chat is never pinned;
 // Pin shows only once a pins snapshot has arrived, and a subscription error keeps the last pins; a reconnect
 // re-subscribes and a removed host takes its pins with it. Runs the real HostStore over the in-memory FakeTransport.
-import { describe, expect, test } from "nsh/test";
+import { afterEach, describe, expect, test } from "nsh/test";
 import type { SessionNode } from "../model/tree";
-import { buildFixture, createFixtureCore, FakeCallError, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport } from "../fixtures";
-import { testNode } from "../fixtures/test-helpers";
+import { buildFixture, createFixtureCore, FakeCallError, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport, disposeFixtureCores } from "../fixtures";
+import { testNode, until } from "../fixtures/test-helpers";
 import { MAX_PINS } from "../fixtures/fake-transport";
 import { buildSidebarProjects, buildStatusGroups, createSidebarModel, SidebarPrefs, splitPinned, type SidebarModel } from "./sidebar";
 import { coreFromStores, type Core } from "../core";
 import { HostStore } from "./host-store";
 import { sessionDoneStay } from "../model/status";
 
-async function until(condition: () => boolean, what: string, timeout = 3000) {
-  const start = Date.now();
-  while (!condition()) {
-    if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
+afterEach(disposeFixtureCores);
 
 const NOW = Date.now();
 const ids = (nodes: readonly SessionNode[]) => nodes.map((node) => node.session.id);
@@ -88,7 +82,6 @@ describe("session pins", () => {
     const split = splitPinned([archived, live], (entry) => host.sessionPinnedAt(entry.session.id));
     expect(ids(split.pinned)).toEqual([fixtureIds.idle]);
     expect(ids(split.rest)).toEqual([fixtureIds.archived]);
-    core.dispose();
   });
 
   test("pinned rows lead the status groups and the project rows, and the unpinned order is unchanged", async () => {
@@ -130,7 +123,6 @@ describe("session pins", () => {
     // Host grouping: the buildbox host's daemon keeps no pins here, and its rows stay where they were.
     const hosts = model_.pinned().map((node) => node.serverId);
     expect(hosts).toEqual(["local", "local"]);
-    core.dispose();
   });
 
   test("pinning and unpinning go through the daemon, which publishes the change", async () => {
@@ -145,7 +137,6 @@ describe("session pins", () => {
     expect(host.sessionPinnedAt(fixtureIds.needsAnswer)).toBeNull();
     expect(fixtureTransport(core).pinRequests.at(-1)).toEqual([fixtureIds.needsAnswer, false]);
     await until(() => model_.pinned().length === 0, "the row to leave");
-    core.dispose();
   });
 
   test("pinning a pinned chat keeps its place, and the daemon refuses a pin past its bound (45d49541c5)", async () => {
@@ -166,7 +157,6 @@ describe("session pins", () => {
     await expect(host.setPin(fixtureIds.needsAnswer, true)).rejects.toThrow("Pin at most 20 chats");
     await host.setPin("ses_bound_3", true);
     expect(transport.pins.length).toBe(MAX_PINS);
-    core.dispose();
   });
 
   test("Move uses the merged order, even with tied pins on separate hosts and one legacy neighbour", async () => {
@@ -205,7 +195,6 @@ describe("session pins", () => {
     await sidebar.movePin(sidebar.pinned()[2]!, "above");
     expect(fixtureTransport(core).moveRequests).toEqual([[fixtureIds.idle, 25]]);
     expect(ids(sidebar.pinned())).toEqual([fixtureIds.needsAnswer, fixtureIds.idle, fixtureIds.working]);
-    core.dispose();
   });
 
   test("a host still subscribes to pins and offers Pin once the snapshot lands", async () => {
@@ -236,7 +225,6 @@ describe("session pins", () => {
     // A pin set from elsewhere changes the list itself.
     fixtureTransport(core).setPins([{ sessionID: fixtureIds.working, pinnedAt: 6 }]);
     await until(() => ids(model_.pinned()).join() === fixtureIds.working, "the new pinned row");
-    core.dispose();
   });
 
   test("a refused snapshot leaves the native catalog ready and reconnect retries once", async () => {
@@ -266,7 +254,6 @@ describe("session pins", () => {
     await until(() => !host.doneSupported(), "the refused refresh");
     expect(host.pinsSupported()).toBe(true);
     expect(host.sessionPinnedAt(fixtureIds.idle)).toBe(11);
-    core.dispose();
   });
 
   test("a 0.1.0-beta.1 daemon without marks.snapshot keeps the catalog ready, hides Pin and Done, and reads out of date", async () => {
@@ -284,7 +271,6 @@ describe("session pins", () => {
     ]);
     await expect(host.setPin(fixtureIds.idle, true)).rejects.toThrow("This host does not support pins.");
     await expect(host.markDone(fixtureIds.idle)).rejects.toThrow("This host does not support Mark as done.");
-    core.dispose();
   });
 
   test("a one-row delta never refetches; a revision gap and an epoch change recover with a snapshot", async () => {
@@ -313,7 +299,6 @@ describe("session pins", () => {
     });
     await until(() => host.sessionPinnedAt(sessionID) === null, "marks from the re-read store");
     expect(fake.marksSnapshotReads).toBe(count + 2);
-    core.dispose();
   });
 
   test("a snapshot overtaken by a delta cannot overwrite it", async () => {
@@ -339,7 +324,6 @@ describe("session pins", () => {
     release();
     await until(() => host.sessionPinnedAt(fixtureIds.idle) === 17, "the new snapshot");
     expect(fake.marksSnapshotReads).toBe(count + 2);
-    core.dispose();
   });
 });
 
@@ -392,7 +376,6 @@ describe("optimistic Mark as done", () => {
     });
     expect(host.sessionIsDone(fixtureIds.idle)).toBe(false);
     expect(sidebar.bucket(node)).toBe("idle");
-    core.dispose();
   });
 
   test("a refused marks.apply rolls the row back to Idle", async () => {
@@ -412,7 +395,6 @@ describe("optimistic Mark as done", () => {
     expect(host.sessionIsDone(fixtureIds.idle)).toBe(false);
     expect(sidebar.bucket(node)).toBe("idle");
     expect(host.canMarkDone(fixtureIds.idle)).toBe(true);
-    core.dispose();
   });
 });
 
@@ -430,7 +412,6 @@ describe("Mark as done unpins a pinned chat", () => {
     expect(fake.pins).toEqual([]);
     expect(sidebar.statusGroups().some((group) => group.key === "pinned")).toBe(false);
     expect(sidebar.statusGroups().some((group) => group.key === "done" && group.nodes.some((entry) => entry.session.id === fixtureIds.idle))).toBe(true);
-    core.dispose();
   });
 
   test("undoing Done does not re-pin the chat", async () => {
@@ -446,7 +427,6 @@ describe("Mark as done unpins a pinned chat", () => {
     await until(() => !host.sessionIsDone(fixtureIds.idle), "the cleared Done mark");
     expect(host.sessionPinnedAt(fixtureIds.idle)).toBeNull();
     expect(fake.pinRequests.filter(([, pinned]) => pinned)).toEqual([]);
-    core.dispose();
   });
 
   test("an unpinned chat marked done sends no pin request", async () => {
@@ -457,7 +437,6 @@ describe("Mark as done unpins a pinned chat", () => {
     expect(host.sessionPinnedAt(fixtureIds.idle)).toBeNull();
     expect(fake.pinRequests).toEqual([]);
     expect(fake.pins).toEqual([]);
-    core.dispose();
   });
 
   test("a refused Mark as done leaves the pin alone", async () => {
@@ -470,6 +449,5 @@ describe("Mark as done unpins a pinned chat", () => {
     await expect(host.markDone(fixtureIds.idle)).rejects.toThrow("The session changed");
     expect(fake.pinRequests).toEqual([]);
     expect(host.sessionPinnedAt(fixtureIds.idle)).toBe(5);
-    core.dispose();
   });
 });

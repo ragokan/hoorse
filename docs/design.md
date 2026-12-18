@@ -62,7 +62,7 @@ Give a pill, chip or row around text a `minHeight`, not a fixed `height`, so it 
 
 ## Pickers and tasks
 
-Use `DropdownMenu` for a small fixed action/value set, `Combobox` for searchable options and `ContextMenu` for actions on a target ([menus](menus.md)). Use `AdaptiveModalSheet` for a focused task, `FormSheet` for a form with a submit action and `confirmDialog` for imperative confirmation. Do not add a custom modal for these jobs.
+Use `DropdownMenu` for a small fixed action/value set, `ComboboxPopover` for searchable options and `ContextMenu` for actions on a target ([menus](menus.md)). Use `AdaptiveModalSheet` for a focused task, `FormSheet` for a form with a submit action and `confirmDialog` for imperative confirmation. Do not add a custom modal for these jobs.
 
 A confirmation belongs to the page that asked. It owns the keyboard while open ([overlay ownership](keyboard-shortcuts.md#overlay-ownership)). The store stamps the route when the request is made, not when its turn comes, and answers "no" to every request of a page the user leaves, shown or still queued, so a late Confirm never acts on another page. Pass `appWide: true` only when the question is about the app, as the desktop quit warning is.
 

@@ -16,7 +16,7 @@ async function openHelp(app: App) {
 const rowName = (app: App, id: string) => app.accessibility(`id:shortcut-help-row-${id}`)?.name ?? "";
 
 test("Shift+/ opens the dialog with every section and the keys that fire each action", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await openHelp(app);
   const texts = app.texts();
   for (const title of ["Shortcuts", "General", "Folders & Sessions", "Side panel", "Layout", "Agent Input"]) {
@@ -32,11 +32,10 @@ test("Shift+/ opens the dialog with every section and the keys that fire each ac
   expect(rowName(app, "new-agent")).toContain("Add project");
   // An action with no keys says so.
   expect(rowName(app, "command-center-files")).toContain("Not set");
-  app.dispose();
 });
 
 test("Escape and the close button close it; Shift+/ types into the focused search", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await openHelp(app);
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:keyboard-shortcuts-dialog-content"));
@@ -50,11 +49,10 @@ test("Escape and the close button close it; Shift+/ types into the focused searc
   await app.keyboard.press("shift+/");
   await app.waitUntil(() => app.value("id:keyboard-shortcuts-search") === "?");
   expect(app.shows("id:keyboard-shortcuts-dialog-content")).toBe(true);
-  app.dispose();
 });
 
 test("search filters rows by label and by key spelling; no match says No results found", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await openHelp(app);
   await app.type("id:keyboard-shortcuts-search", "command center");
   await app.waitUntil(() => !app.shows("id:shortcut-help-row-toggle-settings"));
@@ -69,11 +67,10 @@ test("search filters rows by label and by key spelling; no match says No results
   await app.waitFor("id:keyboard-shortcuts-empty");
   expect(app.texts()).toContain("No results found");
   expect(app.shows("id:shortcut-help-row-command-center-toggle")).toBe(false);
-  app.dispose();
 });
 
 test("closing clears the search", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await openHelp(app);
   await app.type("id:keyboard-shortcuts-search", "zzzz");
   await app.waitFor("id:keyboard-shortcuts-empty");
@@ -83,11 +80,10 @@ test("closing clears the search", async () => {
   await app.waitFor("id:keyboard-shortcuts-dialog-content");
   expect(app.value("id:keyboard-shortcuts-search")).toBe("");
   expect(app.shows("id:shortcut-help-row-command-center-toggle")).toBe(true);
-  app.dispose();
 });
 
 test("on Settings, Escape closes the dialog first (the overlay owns it) and Settings only after", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.keyboard.press("mod+,");
   await app.waitFor("id:settings-hosts");
@@ -98,11 +94,10 @@ test("on Settings, Escape closes the dialog first (the overlay owns it) and Sett
   expect(app.shows("id:settings-hosts")).toBe(true);
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:settings-hosts"));
-  app.dispose();
 });
 
 test("the header search row keeps the sheet geometry", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await openHelp(app);
   // The search row and the content share the sheet's horizontal padding (spacing[6]); in the row the field
   // starts after the 16 pt Search glyph and the spacing[2] gap, and runs to the same right edge.
@@ -114,5 +109,4 @@ test("the header search row keeps the sheet geometry", async () => {
   expect(Math.round((field?.x ?? 0) + (field?.width ?? 0))).toBe(Math.round((content?.x ?? 0) + (content?.width ?? 0)));
   // The field sits above the content (searchRow's paddingBottom spacing[3] between them and the body).
   expect((field?.y ?? 0) + (field?.height ?? 0)).toBeLessThan(content?.y ?? 0);
-  app.dispose();
 });

@@ -6,15 +6,17 @@ import { unrefTimers } from "cc-proxy/control";
 import { takeMissedLaunch } from "./wrapper";
 import { problemTransition, type Diagnostic } from "../../runtime/diagnostics";
 
-// OpenCode's claude-agent provider (2.2.6, still on 2.4.4) learns context windows only from its full
-// probe, which runs when its saved model list is empty at startup or when the claude-agent credential
-// switches. A chat's own startup report replaces the list but keeps only windows learned for the same
-// ID. A list saved before every probe went through cc-proxy (Claude Code's built-in aliases), or a
-// model that cc-proxy added later, would keep OpenCode's 200k default until something switches the
-// credential. Checked on 2.4.4 in the isolated harness: without this check a restart with a new
-// cc-proxy picker kept the saved 200k aliases for 70 s and never listed the new model.
+// OpenCode's claude-agent provider (as of 2.2.6, unchanged through 2.6.3) runs its full probe only when its saved
+// model list is empty at startup or when the claude-agent credential switches. A chat's own startup
+// report replaces the list but keeps only what was learned for the same ID. A list saved before every
+// probe went through cc-proxy (Claude Code's built-in aliases), or a model that cc-proxy added later,
+// would stay as it is until something switches the credential. Checked on 2.4.4 in the isolated
+// harness: without this check a restart with a new cc-proxy picker kept the saved aliases for 70 s and
+// never listed the new model; on 2.6.1 four of models.test.ts's cases fail without it.
+// Since 2.6.0 a model whose window is not learned lists 1M, and the provider learns it after the next
+// chat on its own. That is also a real window, so no window value says "not learned": the list's
+// fingerprint and the probe's failure are what this check goes by.
 const VERIFIED = "claude.catalog.v1";
-const DEFAULT_CONTEXT = 200_000;
 const SETTLE_MS = 60_000;
 const SETTLE_POLL_MS = 250;
 
@@ -161,13 +163,10 @@ async function inspect(
     if (!(await failed(ctx))) return { outcome: "catalog_unverified" };
     if (!takeMissedLaunch()) return { outcome: "native_probe_failed" };
   } else if (!first.length) {
-    // A chat can populate the list before this observer sees the first probe. Native fills
-    // missing windows with the default; a nonempty list alone does not prove a probe ran.
-    if (before.every(([, context]) => context !== DEFAULT_CONTEXT)) {
-      signal.throwIfAborted();
-      await ctx.storage.set(VERIFIED, fingerprint(before));
-      return { outcome: true };
-    }
+    // Native's probe, or a chat's report that it then completes, filled the empty list.
+    signal.throwIfAborted();
+    await ctx.storage.set(VERIFIED, fingerprint(before));
+    return { outcome: true };
   } else if ((await ctx.storage.get(VERIFIED)) === fingerprint(before)) return { outcome: true };
   return { baseline: fingerprint(before) };
 }
@@ -194,11 +193,8 @@ async function verify(
     signal,
     (catalog) => catalog.length > 0 && fingerprint(catalog) !== baseline,
   );
-  // An unchanged list is recorded only when every window is learned, so a failed check retries.
-  if (
-    after.length > 0 &&
-    (fingerprint(after) !== baseline || after.every(([, context]) => context !== DEFAULT_CONTEXT))
-  ) {
+  // An unchanged list is recorded only when the probe behind it did not fail, so a failed check retries.
+  if (after.length > 0 && (fingerprint(after) !== baseline || !(await failed(ctx)))) {
     signal.throwIfAborted();
     await ctx.storage.set(VERIFIED, fingerprint(after));
     return true;
@@ -293,12 +289,7 @@ export function verifyClaudeCatalog(
       let outcome: true | Unverified;
       if (state.observation) {
         const catalog = await listed(ctx);
-        outcome =
-          catalog.length > 0 &&
-          catalog.every(([, context]) => context !== DEFAULT_CONTEXT) &&
-          !(await failed(ctx))
-            ? true
-            : state.observation;
+        outcome = catalog.length > 0 && !(await failed(ctx)) ? true : state.observation;
       } else outcome = await verify(ctx, signal, state);
       signal.throwIfAborted();
       if (outcome === true) {

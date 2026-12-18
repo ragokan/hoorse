@@ -1,5 +1,4 @@
 import { BlockList, isIP } from "node:net";
-import type { ProcessEnvRecord } from "../hoorse-env.js";
 
 // Upstream installs undici's EnvHttpProxyAgent. Under Bun it doesn't apply: fetch reads the proxy
 // variables itself but proxies loopback too. So the daemon resolves one policy here and names the
@@ -33,7 +32,7 @@ const DIRECT_NO_PROXY = [
 let policy = createPolicy(readEnvironment(process.env).environment);
 let fetchWrapped = false;
 
-function readEnvironment(env: ProcessEnvRecord): {
+function readEnvironment(env: NodeJS.ProcessEnv): {
   environment: ProxyEnvironment;
   ignored: string[];
 } {
@@ -138,7 +137,7 @@ function requestUrl(input: FetchInput): URL | null {
  * Install once at daemon startup: the daemon's fetch follows the policy.
  * Returns ignored variable names for logging without exposing credentials.
  */
-export function initializeEnvironmentProxy(env: ProcessEnvRecord = process.env): string[] {
+export function initializeEnvironmentProxy(env: NodeJS.ProcessEnv = process.env): string[] {
   const resolved = readEnvironment(env);
   policy = createPolicy(resolved.environment);
   if (!fetchWrapped) {

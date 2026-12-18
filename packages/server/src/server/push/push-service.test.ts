@@ -8,6 +8,7 @@ import { createPushNotifications } from "./index.js";
 import { PushService } from "./push-service.js";
 import { createRootLogger } from "../logger.js";
 import { DaemonProblemStore } from "../problem-log/store.js";
+import { removeAfter } from "../../../../../test-utils/remove-after.js";
 
 interface ExpoMessage {
   to: string;
@@ -283,20 +284,16 @@ describe("PushService", () => {
 
 describe("PushService default endpoint", () => {
   test("posts to Expo's push API when no base URL is configured", async () => {
-    const fetch = spyOn(globalThis, "fetch").mockResolvedValue(
+    using fetch = spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({ data: [{ status: "ok", id: "ticket" }] }),
     );
-    try {
-      await new PushService(createLogger({ level: "silent" }), () => undefined).sendPush(
-        tokensFor("a", 1),
-        PAYLOAD,
-      );
-      expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
-        ["https://exp.host/--/api/v2/push/send", "POST"],
-      ]);
-    } finally {
-      fetch.mockRestore();
-    }
+    await new PushService(createLogger({ level: "silent" }), () => undefined).sendPush(
+      tokensFor("a", 1),
+      PAYLOAD,
+    );
+    expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+      ["https://exp.host/--/api/v2/push/send", "POST"],
+    ]);
   });
 });
 
@@ -340,28 +337,25 @@ describe("push notifications through Expo", () => {
 
   test("drops a stale token from the store and authenticates with the configured access token", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-expo-"));
+    using _removal = removeAfter(home);
     const filePath = path.join(home, "push-tokens.json");
     const stale = tokenFor("a", 0);
     const live = tokenFor("a", 1);
     const expo = startFakeExpo(expoLike(ticketsByToken({ [stale]: STALE_TICKET })));
-    try {
-      const pushNotifications = createPushNotifications({
-        logger: createLogger({ level: "silent" }),
-        filePath,
-        expo: { baseUrl: expo.baseUrl, accessToken: "expo-secret" },
-      });
-      pushNotifications.renew(stale);
-      pushNotifications.renew(live);
+    const pushNotifications = createPushNotifications({
+      logger: createLogger({ level: "silent" }),
+      filePath,
+      expo: { baseUrl: expo.baseUrl, accessToken: "expo-secret" },
+    });
+    pushNotifications.renew(stale);
+    pushNotifications.renew(live);
 
-      await pushNotifications.send(PAYLOAD);
+    await pushNotifications.send(PAYLOAD);
 
-      expect(expo.requests.map((request) => request.authorization)).toEqual(["Bearer expo-secret"]);
-      const stored = JSON.parse(readFileSync(filePath, "utf8")) as {
-        subscriptions: Array<{ token: string }>;
-      };
-      expect(stored.subscriptions.map((subscription) => subscription.token)).toEqual([live]);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
+    expect(expo.requests.map((request) => request.authorization)).toEqual(["Bearer expo-secret"]);
+    const stored = JSON.parse(readFileSync(filePath, "utf8")) as {
+      subscriptions: Array<{ token: string }>;
+    };
+    expect(stored.subscriptions.map((subscription) => subscription.token)).toEqual([live]);
   });
 });

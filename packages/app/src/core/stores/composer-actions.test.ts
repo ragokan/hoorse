@@ -3,13 +3,15 @@
 // and folder-file attachments, worktrees, and the Add project flow (folder search, New directory,
 // open / restore a project).
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
-import { describe, expect, test } from "nsh/test";
-import { createFixtureCore, FakeCallError, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL } from "../fixtures";
+import { afterEach, describe, expect, test } from "nsh/test";
+import { createFixtureCore, FakeCallError, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL, disposeFixtureCores } from "../fixtures";
 import { FIXTURE_HOME } from "../fixtures/data";
 import { ApiError, UnsupportedPluginMethodError } from "../api";
 import type { Core } from "../core";
 import type { HostStore } from "./host-store";
 import { buildProjectPickerOptions } from "../model/add-project";
+
+afterEach(disposeFixtureCores);
 
 const NOW = Date.now();
 
@@ -31,7 +33,6 @@ describe("composer reads", () => {
     expect((await host.findFiles(FOLDERS.harbor, "fix", { type: "directory" })).map((entry) => entry.path)).toEqual(["test/fixtures"]);
     const call = fake.calls.findLast((entry) => entry.path === "/api/fs/find")!;
     expect(call.query).toMatchObject({ query: "fix", limit: "30", type: "directory", "location[directory]": FOLDERS.harbor });
-    core.dispose();
   });
 });
 
@@ -47,7 +48,6 @@ describe("composer actions", () => {
     const refused = await host.runCommand(fixtureIds.idle, { name: "nope", text: "" }).catch((error) => error);
     expect(refused instanceof ApiError && refused.status === 404).toBe(true);
     timeline.release();
-    core.dispose();
   });
 
   test("a prompt carries its skill and agent mentions", async () => {
@@ -58,7 +58,6 @@ describe("composer actions", () => {
     const body = fake.calls.findLast((call) => call.path === `/api/session/${fixtureIds.idle}/prompt`)!.body as Record<string, unknown>;
     expect(body.skills).toEqual([{ id: "frontend-design", mention }]);
     expect("agents" in body).toBe(false);
-    core.dispose();
   });
 
   test("Send queued message now steers it into the running turn; a queued prompt can be dropped", async () => {
@@ -89,7 +88,6 @@ describe("composer actions", () => {
     await host.cancelQueued(fixtureIds.working, item.id);
     await until(() => !timeline.inbox().some((entry) => entry.id === item.id), "the cancel");
     timeline.release();
-    core.dispose();
   });
 
   test("/btw asks session.generate and resolves its text, outside the session's history", async () => {
@@ -98,7 +96,6 @@ describe("composer actions", () => {
     expect(await host.generate(fixtureIds.idle, "Why is the sky blue?")).toBe("(fixture) An answer to: Why is the sky blue?");
     expect(fake.generations).toEqual([{ sessionID: fixtureIds.idle, prompt: "Why is the sky blue?" }]);
     expect(fake.calls.at(-1)).toMatchObject({ method: "POST", path: `/api/session/${fixtureIds.idle}/generate`, body: { prompt: "Why is the sky blue?" } });
-    core.dispose();
   });
 
   test("permission rules apply at once and the host keeps them", async () => {
@@ -112,7 +109,6 @@ describe("composer actions", () => {
     // The re-read (queueRefresh) keeps them.
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(host.session(fixtureIds.idle)?.permissions).toEqual(rules);
-    core.dispose();
   });
 });
 
@@ -138,7 +134,6 @@ describe("attachments", () => {
     await expect(host.preparePromptFiles([{ fileName: "x.log", mimeType: "text/plain", readBytes: async () => large }])).rejects.toThrow(
       "Upload folder is full",
     );
-    core.dispose();
   });
 
   test("an @-mentioned folder file, whole or a line range; an oversized one is refused", async () => {
@@ -153,7 +148,6 @@ describe("attachments", () => {
     await expect(host.attachFolderFile(FOLDERS.harbor, "big.log")).rejects.toThrow("Attachments are limited to 4 MiB per prompt");
     const folder = host.attachDirectory(FOLDERS.harbor, "test/");
     expect(folder.part).toEqual({ uri: `file://${FOLDERS.harbor}/test/`, name: "test/" });
-    core.dispose();
   });
 });
 
@@ -172,7 +166,6 @@ describe("Add project", () => {
     expect(recommended).not.toContain(FIXTURE_CONTROL);
     const rows = buildProjectPickerOptions({ recommendedPaths: recommended, serverPaths: await host.suggestDirectories("aur"), query: "aur" });
     expect(rows[0]).toEqual({ kind: "suggestion", path: FOLDERS.aurora });
-    core.dispose();
   });
 
   // The daemon lists a home folder's children only for an explicit `~` (a blank search lists
@@ -202,14 +195,12 @@ describe("Add project", () => {
       expect(await host.homeDirectory()).toBe(FIXTURE_HOME);
       expect(await host.homeDirectory()).toBe(FIXTURE_HOME);
       expect(asked).toEqual(["~"]);
-      core.dispose();
     });
 
     test("callers at the same moment share one search", async () => {
       const { core, host, asked } = await counted(() => "answer");
       expect(await Promise.all([host.homeDirectory(), host.homeDirectory()])).toEqual([FIXTURE_HOME, FIXTURE_HOME]);
       expect(asked).toEqual(["~"]);
-      core.dispose();
     });
 
     test("a first lookup that failed, or found nothing, does not disable ~ for good", async () => {
@@ -218,7 +209,6 @@ describe("Add project", () => {
       expect(await host.homeDirectory()).toBeUndefined();
       expect(await host.homeDirectory()).toBe(FIXTURE_HOME);
       expect(asked).toEqual(["~", "~", "~"]);
-      core.dispose();
     });
 
     test("opening a ~ path expands it; if the lookup finds nothing the host gets it as typed and expands it", async () => {
@@ -230,7 +220,6 @@ describe("Add project", () => {
       expect(located()).toBe(FOLDERS.harbor);
       expect(await host.openProject("~/code/harbor-api/")).toEqual({ directory: FOLDERS.harbor, projectID: "prj_harbor" });
       await expect(host.openProject("~/code/nowhere")).rejects.toThrow("This folder no longer exists.");
-      core.dispose();
     });
 
     test("a daemon that refuses a ~ path (one older than the expansion) gets a message that names the way out", async () => {
@@ -244,7 +233,6 @@ describe("Add project", () => {
       };
       await expect(host.openProject("~/code/harbor-api")).rejects.toThrow("Could not read this host's home folder. Type the full path.");
       expect(await host.openProject(FOLDERS.harbor)).toEqual({ directory: FOLDERS.harbor, projectID: "prj_harbor" });
-      core.dispose();
     });
   });
 
@@ -262,7 +250,6 @@ describe("Add project", () => {
     // The new folder opens as a project folder (OpenCode makes the project on its first session).
     expect(await host.openProject(`${parent}/fresh-app`)).toEqual({ directory: `${parent}/fresh-app`, projectID: "global" });
     expect(fake.calls.filter((call) => call.path.endsWith("projects.hide")).length).toBe(0);
-    core.dispose();
   });
 
   test("an older plugin's work.search refusal is typed and remembered until the host reconnects", async () => {
@@ -289,7 +276,6 @@ describe("Add project", () => {
     const retried = await host.searchHash(fixtureIds.idle, "").catch((error) => error);
     expect(retried instanceof UnsupportedPluginMethodError).toBe(true);
     expect(calls).toBe(2);
-    core.dispose();
   });
 
   test("an older plugin without hidden projects still lists projects and keeps no hidden ones", async () => {
@@ -307,7 +293,6 @@ describe("Add project", () => {
     expect(host.projectsError()).toBeNull();
     expect(host.hiddenProjectIDs()).toEqual([]);
     expect(host.projects().length).toBeGreaterThan(0);
-    core.dispose();
   });
 
   test("opening a hidden project's folder restores it; a missing folder or an offline host is refused", async () => {
@@ -320,6 +305,5 @@ describe("Add project", () => {
     await expect(host.openProject(`${FIXTURE_HOME}/missing`)).rejects.toThrow("This folder no longer exists.");
     fixtureLink(core).setStatus("offline");
     await expect(host.openProject(FOLDERS.aurora)).rejects.toThrow("Host is disconnected.");
-    core.dispose();
   });
 });

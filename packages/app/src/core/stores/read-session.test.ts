@@ -1,9 +1,11 @@
 // The open chat acknowledged while it shows, over the fixture host.
-import { describe, expect, test } from "nsh/test";
-import { createFixtureCore, fixtureIds, fixtureTransport } from "../fixtures";
+import { afterEach, describe, expect, test } from "nsh/test";
+import { createFixtureCore, fixtureIds, fixtureTransport, disposeFixtureCores } from "../fixtures";
 import { sleep, until } from "../ext/test-support";
 import { startReadingSession, type RouteEntry } from "./read-session";
 import type { SessionInfo } from "../types";
+
+afterEach(disposeFixtureCores);
 
 async function ready() {
   const core = createFixtureCore({ offlineHost: false });
@@ -59,7 +61,6 @@ describe("the open chat", () => {
     await until(() => views(from).length === 2, "the root's later view");
     expect(views(from)[1]).toBe(`POST ${fixtureIds.parent}/view ${later}`);
     stop();
-    core.dispose();
   });
 
   test("a resumed entry reads nothing for a settled root and views a newer completion from the replica", async () => {
@@ -107,7 +108,6 @@ describe("the open chat", () => {
     await until(() => reads(from).length >= 2, "the walk to the root");
     expect(reads(from).slice(0, 2)).toEqual([`GET ${fixtureIds.childDone}`, `GET ${fixtureIds.parent}`]);
     stop();
-    core.dispose();
   });
 
   test("an orphaned child is acknowledged without a warning or a second read of its removed parent", async () => {
@@ -126,7 +126,6 @@ describe("the open chat", () => {
     } finally {
       warnings.restore();
     }
-    core.dispose();
   });
 
   test("views each later completion while it shows", async () => {
@@ -139,7 +138,6 @@ describe("the open chat", () => {
     await until(() => views(from).length === 2, "the later view");
     expect(views(from)[1]).toBe(`POST ${fixtureIds.readyToReview}/view ${later}`);
     stop();
-    core.dispose();
   });
 
   test("clears the manual unread mark it found, once", async () => {
@@ -160,7 +158,6 @@ describe("the open chat", () => {
     await sleep(50);
     expect(fake.annotationCalls.length).toBe(calls + 2);
     stop();
-    core.dispose();
   });
 
   test("a recovery requested while the first read is still failing reads again", async () => {
@@ -190,7 +187,6 @@ describe("the open chat", () => {
       warnings.restore();
       remove();
     }
-    core.dispose();
   });
 
   test("a genuine failure is reported once, not retried, and read again after a reset", async () => {
@@ -212,7 +208,6 @@ describe("the open chat", () => {
     } finally {
       warnings.restore();
     }
-    core.dispose();
   });
 
   test("a stream reset after a lost read activates it again", async () => {
@@ -228,6 +223,5 @@ describe("the open chat", () => {
     fake.frame({ type: "reset", reason: "reconnect" });
     await until(() => views(from).length === 1, "the view after the reset");
     stop();
-    core.dispose();
   });
 });

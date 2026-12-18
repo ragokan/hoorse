@@ -5,7 +5,7 @@ import { open, test } from "nsh/test";
 const ENTRY = "../../../dev/MobileFixtureApp.tsx";
 
 test("project picker search: one tap on a result picks it (keyboard up)", async () => {
-  const app = await open(ENTRY, { storage: { "@hoorse:app/last-route": JSON.stringify({ kind: "new", hostId: "local" }) }, colorScheme: "dark" });
+  using app = await open(ENTRY, { storage: { "@hoorse:app/last-route": JSON.stringify({ kind: "new", hostId: "local" }) }, colorScheme: "dark" });
   await app.waitFor("id:message-input", { timeout: 10000 });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 10000 });
   await app.waitUntil(() => Boolean(app.storage()["harness.platform"]));
@@ -28,5 +28,4 @@ test("project picker search: one tap on a result picks it (keyboard up)", async 
   await app.waitUntil(() => !app.shows("id:new-workspace-project-picker-search"), { timeout: 10000 });
   await app.wait(450);
   await app.screenshot("artifacts/mobile/android/project-picker-search-after.png");
-  app.dispose();
 }, 120000);

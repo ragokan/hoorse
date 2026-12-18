@@ -5,7 +5,7 @@ import { OpenCodeConnection } from "./connection.js";
 test("1386 event-stream failures retain two ongoing warnings and one complete recovery, then rearm", async () => {
   const warnings: Record<string, unknown>[] = [];
   let now = 0;
-  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  using _clock = spyOn(Date, "now").mockImplementation(() => now);
   const diagnostics = new EventStreamDiagnostics(
     new OpenCodeConnection({
       logger: {
@@ -18,36 +18,32 @@ test("1386 event-stream failures retain two ongoing warnings and one complete re
       },
     }),
   );
-  try {
-    for (let attempt = 1; attempt <= 1386; attempt++) {
-      await diagnostics.failed("opencode_unavailable");
-      now += 3000;
-    }
-    expect(warnings).toHaveLength(2);
-    diagnostics.recovered();
-    expect(warnings).toHaveLength(3);
-    expect(warnings[2]).toMatchObject({
-      attempts: 1386,
-      downtimeMs: 4_158_000,
-      status: "recovered",
-    });
-    const incident = warnings[0]!.incidentId;
+  for (let attempt = 1; attempt <= 1386; attempt++) {
     await diagnostics.failed("opencode_unavailable");
-    now += 61_000;
-    await diagnostics.failed("opencode_unavailable");
-    expect(warnings).toHaveLength(4);
-    expect(warnings[3]!.incidentId).not.toBe(incident);
-    expect(warnings[3]).toMatchObject({ attempts: 2, downtimeMs: 61_000 });
-  } finally {
-    clock.mockRestore();
+    now += 3000;
   }
+  expect(warnings).toHaveLength(2);
+  diagnostics.recovered();
+  expect(warnings).toHaveLength(3);
+  expect(warnings[2]).toMatchObject({
+    attempts: 1386,
+    downtimeMs: 4_158_000,
+    status: "recovered",
+  });
+  const incident = warnings[0]!.incidentId;
+  await diagnostics.failed("opencode_unavailable");
+  now += 61_000;
+  await diagnostics.failed("opencode_unavailable");
+  expect(warnings).toHaveLength(4);
+  expect(warnings[3]!.incidentId).not.toBe(incident);
+  expect(warnings[3]).toMatchObject({ attempts: 2, downtimeMs: 61_000 });
 });
 
 test("OpenCode stopped from Settings raises no outage warning, and its outage clock starts at Start", async () => {
   const warnings: Record<string, unknown>[] = [];
   const outcomes: string[] = [];
   let now = 0;
-  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  using _clock = spyOn(Date, "now").mockImplementation(() => now);
   const logger = {
     debug() {},
     info() {},
@@ -57,32 +53,28 @@ test("OpenCode stopped from Settings raises no outage warning, and its outage cl
     },
   };
   const diagnostics = new EventStreamDiagnostics(new OpenCodeConnection({ logger }));
-  try {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      await diagnostics.failed("opencode_stopped");
-      now += 3000;
-    }
-    // Start lifts the hold; a brief gap before the new server answers is not a 20-minute outage.
-    await diagnostics.failed("opencode_unavailable");
-    expect(warnings).toEqual([]);
-    const calls = new NativeCallDiagnostics(
-      { ...logger, warn: (fields) => outcomes.push(String(fields.errorCode)) },
-      () => now,
-    );
-    calls.record({
-      requestId: "stopped",
-      operation: "session.list",
-      route: "/api/session",
-      status: 0,
-      errorCode: "opencode_stopped",
-      durationMs: 900,
-      activationWaitMs: 0,
-      nativeCallMs: 0,
-    });
-    expect(outcomes).toEqual([]);
-  } finally {
-    clock.mockRestore();
+  for (let attempt = 0; attempt < 400; attempt++) {
+    await diagnostics.failed("opencode_stopped");
+    now += 3000;
   }
+  // Start lifts the hold; a brief gap before the new server answers is not a 20-minute outage.
+  await diagnostics.failed("opencode_unavailable");
+  expect(warnings).toEqual([]);
+  const calls = new NativeCallDiagnostics(
+    { ...logger, warn: (fields) => outcomes.push(String(fields.errorCode)) },
+    () => now,
+  );
+  calls.record({
+    requestId: "stopped",
+    operation: "session.list",
+    route: "/api/session",
+    status: 0,
+    errorCode: "opencode_stopped",
+    durationMs: 900,
+    activationWaitMs: 0,
+    nativeCallMs: 0,
+  });
+  expect(outcomes).toEqual([]);
 });
 
 test("attributes cold activation separately and aggregates repeated latency by native operation", () => {

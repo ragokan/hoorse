@@ -23,12 +23,11 @@ export function toolCallIdMatches(callId: string, messageID: string, callID: str
   return callId === callID || callId === `${messageID}:tool:${callID}` || callId.endsWith(`:tool:${callID}`);
 }
 
-/** Whether a stream item is the tool call `callID` of `messageID` (agent- or orchestrator-source). */
+/** Whether a stream item is the tool call `callID` of `messageID`. */
 export function isJumpToolCall(item: StreamItem, messageID: string, callID: string): item is ToolCallItem {
   if (item.kind !== "tool_call") return false;
   if (item.messageId !== undefined && item.messageId !== messageID) return false;
-  const callId = item.payload.source === "agent" ? item.payload.data.callId : item.payload.data.toolCallId;
-  return toolCallIdMatches(callId, messageID, callID);
+  return toolCallIdMatches(item.payload.data.callId, messageID, callID);
 }
 
 /** Whether a stream item is the first row of `messageID` (its prompt, reply, notice or tool call). */

@@ -3,23 +3,18 @@
 // not only a background shell, still works and holds its folder's attention as running. And the palette
 // context's focused tab.
 //   nsh test src/features/palette/palette-logic.test.ts
-import { expect, test } from "nsh/test";
+import { afterEach, expect, test } from "nsh/test";
 import { computed, effect, mount, signal } from "nsh";
 import { openInSidePanel, registerSidePanelScopeResolver, setSidePanelFocus, type SidePanelScope } from "../../app";
 import { resetNavigation } from "../../app";
-import { createFixtureCore, FOLDERS, fixtureTransport } from "../../core/fixtures";
+import { createFixtureCore, FOLDERS, fixtureTransport, disposeFixtureCores } from "../../core/fixtures";
+import { until } from "../../core/fixtures/test-helpers";
 import { folderActivity } from "./built-in";
 import { commandContext } from "./context";
 
-const AURORA = "/Users/demo/code/aurora";
+afterEach(disposeFixtureCores);
 
-async function until(condition: () => boolean, what: string, timeout = 3000) {
-  const start = Date.now();
-  while (!condition()) {
-    if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
+const AURORA = "/Users/demo/code/aurora";
 
 test("a folder's attention waits as running while a session there owns a running job of any kind", async () => {
   const core = createFixtureCore({ now: Date.now(), streamDelayMs: 1 });
@@ -65,7 +60,6 @@ test("a folder's activity keeps following the host after the effect that first r
   finishAurora(fake);
   await until(() => folderActivity(host, AURORA) === "attention", "Aurora to settle at attention");
   stop();
-  core.dispose();
 });
 
 test("a folder's activity keeps following the host after the row that first read it is gone", async () => {
@@ -88,7 +82,6 @@ test("a folder's activity keeps following the host after the row that first read
   });
   await until(() => seen === "attention", "the reopened palette to show Aurora at attention");
   reopened();
-  core.dispose();
 });
 
 test("a row's own computed settles once per change, however often the row reads it", async () => {
@@ -117,7 +110,6 @@ test("a row's own computed settles once per change, however often the row reads 
   await until(() => aurora !== undefined && harbor !== undefined, "both rows to read");
   expect(settledCalls).toBe(2);
   stop();
-  core.dispose();
 });
 
 const core = createFixtureCore();

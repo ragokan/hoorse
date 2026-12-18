@@ -378,6 +378,8 @@ type CallPayload<T extends CallType> = CorrelatedResponsePayload<
   Extract<ReplyType<T>, CorrelatedResponseType>
 >;
 
+type WithoutRequestId<P> = P extends unknown ? Omit<P, "requestId"> : never;
+
 export class DaemonConnectionError extends Error {
   readonly serverId?: string;
   readonly outcome?: "unknown";
@@ -1796,19 +1798,10 @@ export class DaemonClient {
     return { kind: "quota", quota } as const;
   }
   async getRemoteMachineSnapshot(remote: string, sort: MachineSort) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "machine.remote.snapshot.request",
-      remote,
-      sort,
-    });
-    return result;
+    return this.callPayload({ type: "machine.remote.snapshot.request", remote, sort });
   }
   async getMachineIcon(key: string) {
-    const { requestId: _requestId, ...icon } = await this.call({
-      type: "machine.icon.request",
-      key,
-    });
-    return icon;
+    return this.callPayload({ type: "machine.icon.request", key });
   }
   /**
    * The host's connected clients, live.
@@ -1878,6 +1871,13 @@ export class DaemonClient {
       message,
       responseType: replyType(message.type) as Extract<ReplyType<T>, CorrelatedResponseType>,
     });
+  }
+  /** A call answered by its payload alone: the request id is this client's, not the caller's. */
+  private async callPayload<T extends CallType>(
+    message: CallMessage<T>,
+  ): Promise<WithoutRequestId<CallPayload<T>>> {
+    const { requestId: _requestId, ...payload } = await this.call(message);
+    return payload as WithoutRequestId<CallPayload<T>>;
   }
   private unavailableError(): DaemonConnectionError {
     return new DaemonConnectionError("Transport not connected", "DAEMON_CONNECTION_LOST", {
@@ -2476,20 +2476,11 @@ export class DaemonClient {
 
   /** The repositories in or around one folder (the containing repository and nested repositories, bounded). */
   async listGitRepos(directory: string, options: { refresh?: boolean } = {}) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.repos.request",
-      directory,
-      ...options,
-    });
-    return result;
+    return this.callPayload({ type: "git.repos.request", directory, ...options });
   }
   /** One folder's git state: branch, upstream, ahead/behind and per-file counts (no patches). */
   async getGitStatus(directory: string): Promise<Omit<GitStatusResponse["payload"], "requestId">> {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.status.request",
-      directory,
-    });
-    return result;
+    return this.callPayload({ type: "git.status.request", directory });
   }
   /** One file's bounded patch against the index (`staged`) or the working tree. */
   async getGitDiff(input: {
@@ -2500,95 +2491,41 @@ export class DaemonClient {
     context?: number;
     ignoreWhitespace?: boolean;
   }): Promise<Omit<GitDiffResponse["payload"], "requestId">> {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.diff.request",
-      ...input,
-    });
-    return result;
+    return this.callPayload({ type: "git.diff.request", ...input });
   }
   async listGitBranches(directory: string, options: { search?: string; limit?: number } = {}) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.branches.request",
-      directory,
-      ...options,
-    });
-    return result;
+    return this.callPayload({ type: "git.branches.request", directory, ...options });
   }
   async listGitCommits(directory: string, options: { base?: string; limit?: number } = {}) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.commits.request",
-      directory,
-      ...options,
-    });
-    return result;
+    return this.callPayload({ type: "git.commits.request", directory, ...options });
   }
   async getGitCommitDiff(directory: string, sha: string) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.commitDiff.request",
-      directory,
-      sha,
-    });
-    return result;
+    return this.callPayload({ type: "git.commitDiff.request", directory, sha });
   }
   async stageGitPaths(directory: string, input: { paths?: string[]; all?: boolean }) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.stage.request",
-      directory,
-      ...input,
-    });
-    return result;
+    return this.callPayload({ type: "git.stage.request", directory, ...input });
   }
   async unstageGitPaths(directory: string, input: { paths?: string[]; all?: boolean }) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.unstage.request",
-      directory,
-      ...input,
-    });
-    return result;
+    return this.callPayload({ type: "git.unstage.request", directory, ...input });
   }
   /** The app confirms first; paths are required and stay inside the repository. */
   async discardGitPaths(directory: string, input: { paths: string[]; untracked?: boolean }) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.discard.request",
-      directory,
-      ...input,
-    });
-    return result;
+    return this.callPayload({ type: "git.discard.request", directory, ...input });
   }
   async commitGitChanges(directory: string, input: { message: string; amend?: boolean }) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.commit.request",
-      directory,
-      ...input,
-    });
-    return result;
+    return this.callPayload({ type: "git.commit.request", directory, ...input });
   }
   async checkoutGitBranch(
     directory: string,
     input: { branch: string; create?: boolean; startPoint?: string },
   ) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.branch.checkout.request",
-      directory,
-      ...input,
-    });
-    return result;
+    return this.callPayload({ type: "git.branch.checkout.request", directory, ...input });
   }
   async stashGitChanges(directory: string, input: { action: "push" | "pop"; message?: string }) {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.stash.request",
-      directory,
-      ...input,
-    });
-    return result;
+    return this.callPayload({ type: "git.stash.request", directory, ...input });
   }
   async syncGit(directory: string, action: "fetch" | "pull" | "push") {
-    const { requestId: _requestId, ...result } = await this.call({
-      type: "git.sync.request",
-      directory,
-      action,
-    });
-    return result;
+    return this.callPayload({ type: "git.sync.request", directory, action });
   }
   private createRequestId(requestId?: string): string {
     return requestId ?? crypto.randomUUID();

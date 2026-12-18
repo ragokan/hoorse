@@ -1,5 +1,5 @@
 // Native baseline scenarios with start/end markers (measurement only; not committed). See native-baseline.sh.
-import { open, test, type App } from "nsh/test";
+import { open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
 
 const ROUTE_KEY = "@hoorse:dev/session-route";

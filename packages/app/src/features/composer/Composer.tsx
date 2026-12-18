@@ -273,15 +273,17 @@ function SessionComposer(props: ComposerProps) {
     }));
   });
 
+  /** A refused send goes out again as it was (the draft keeps its message id) before anything new does. */
+  function retryFailedSend() {
+    clearSessionActionError(session);
+    commandError.set(undefined);
+    void draft.retry();
+  }
+
   function onSend(action: "send" | "queue", dismissKeyboard: boolean) {
     if (!untracked(writable) || untracked(attachments.busy)) return;
     const snapshot = draft.getSnapshot();
-    if (snapshot.canRetry) {
-      clearSessionActionError(session);
-      commandError.set(undefined);
-      void draft.retry();
-      return;
-    }
+    if (snapshot.canRetry) return retryFailedSend();
     if (!snapshot.canSend || untracked(clientCommandPending)) return;
     clearSessionActionError(session);
     commandError.set(undefined);
@@ -329,12 +331,7 @@ function SessionComposer(props: ComposerProps) {
     const current = untracked(host);
     if (!current || !untracked(writable) || untracked(clientCommandPending) || untracked(attachments.busy)) return;
     const snapshot = draft.getSnapshot();
-    if (snapshot.canRetry) {
-      clearSessionActionError(session);
-      commandError.set(undefined);
-      void draft.retry();
-      return;
-    }
+    if (snapshot.canRetry) return retryFailedSend();
     if (!snapshot.canSend) return;
     if (untracked(info)?.revert) {
       commandError.set("Finish the staged rewind before queueing first.");

@@ -9,7 +9,7 @@ const WIDE = { platform: "macos" as const, width: 900, height: 1000 };
 const FIELDS = ["field", "field-xs", "field-sm", "settings", "sheet", "search"] as const;
 
 test("a press on any field's box focuses its input, on every chrome and on the search field", async () => {
-  const app = await open(ENTRY, WIDE);
+  using app = await open(ENTRY, WIDE);
   await app.waitFor("id:neutral");
   const failing: string[] = [];
   for (const [index, field] of FIELDS.entries()) {
@@ -22,5 +22,4 @@ test("a press on any field's box focuses its input, on every chrome and on the s
     await app.clear("id:input-" + field);
   }
   expect(failing).toEqual([]);
-  app.dispose();
 }, 300_000);

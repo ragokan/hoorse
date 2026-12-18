@@ -35,17 +35,16 @@ test("a tab's state is typed, saved with its tab and read back at launch", async
 
   // A saved value the kind cannot parse reads as its fallback.
   const corrupt = saved.replace('"state":{"count":2}', '"state":{"count":"two"}');
-  const third = await open(ENTRY, {
+  using third = await open(ENTRY, {
     ...WINDOW,
     storage: { "@hoorse:app/last-route": SESSION_ROUTE, [SIDE_PANEL_KEY]: corrupt },
   });
   await third.waitFor("text:count:0");
   expect(text(third, "raw:")).toBe('raw:{"count":"two"}');
-  third.dispose();
 });
 
 test("Reveal in Files hands the folder-relative path to the handler and shows the Files tab", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
   await app.waitFor("id:placeholder-session");
   await app.press("id:open-probe");
   await app.waitFor("id:probe-count");
@@ -54,11 +53,10 @@ test("Reveal in Files hands the folder-relative path to the handler and shows th
   await app.waitUntil(() => text(app, "results:") === "results:reveal inside:true outside:false");
   expect(text(app, "reveals:")).toBe("reveals:src/a.ts expand:true");
   expect(text(app, "active:")).toBe("active:files");
-  app.dispose();
 });
 
 test("Add to chat goes to the session showing the folder, once the composer handles it", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
   await app.waitFor("id:placeholder-session");
   await app.waitFor("text:can-add:false");
   await app.press("id:add-to-chat");
@@ -68,5 +66,4 @@ test("Add to chat goes to the session showing the folder, once the composer hand
   await app.press("id:add-to-chat");
   await app.waitUntil(() => text(app, "results:") === "results:chat whole:true lines:true outside:false");
   expect(text(app, "chats:")).toBe("chats:local/ses_fx_idle src/a.ts whole in:true|local/ses_fx_idle src/b.ts 3-9 in:true");
-  app.dispose();
 });

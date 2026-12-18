@@ -12,7 +12,7 @@
 // (`renderToolImages`) and the image lightbox.
 import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, reduceMotion, signal, untracked, View } from "nsh";
 import { appLifecycle, chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, usePageShown, usePaneFocus } from "../../../app";
-import { createChatStream, sameElements, type SessionTimeline } from "../../../core/index";
+import { sameElements, type SessionTimeline } from "../../../core/index";
 import { frontChange } from "../../../core/model/prepend";
 import { appearanceSettings, chatWidthMax } from "../../../ui/appearance";
 import { CHROMIUM_WHEEL_LINE, SCROLLBAR_THEME } from "../../../ui/controls/layout";
@@ -191,36 +191,20 @@ function SingleToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: num
   );
 }
 
-/** A tool call's generic row: an agent call's `ToolCall`, or an orchestrator call's. */
+/** A tool call's generic row. */
 function GenericToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: number; standalone?: boolean; model: StreamModel }) {
-  const source = untracked(() => props.item().payload.source);
-  if (source === "agent") {
-    const data = () => (props.item().payload as Extract<ToolCallItem["payload"], { source: "agent" }>).data;
-    return (
-      <ToolCall
-        itemId={props.item().id}
-        messageId={props.item().messageId}
-        toolName={data().name}
-        error={data().error}
-        status={data().status}
-        detail={data().detail}
-        cwd={props.model.env.cwd()}
-        metadata={data().metadata}
-        images={props.item().images}
-        agentMessage={data().agentMessage}
-        standalone={props.standalone}
-        maxDetailHeight={props.maxDetailHeight}
-      />
-    );
-  }
-  const data = () => (props.item().payload as Extract<ToolCallItem["payload"], { source: "orchestrator" }>).data;
+  const data = () => props.item().payload.data;
   return (
     <ToolCall
       itemId={props.item().id}
-      toolName={data().toolName}
-      args={data().arguments}
-      result={data().result}
+      messageId={props.item().messageId}
+      toolName={data().name}
+      error={data().error}
       status={data().status}
+      detail={data().detail}
+      cwd={props.model.env.cwd()}
+      metadata={data().metadata}
+      images={props.item().images}
       standalone={props.standalone}
       maxDetailHeight={props.maxDetailHeight}
     />
@@ -230,24 +214,19 @@ function GenericToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: nu
 /** The tool call sheet's call for a stream item: a tool call or a reasoning block. */
 function sheetCallOf(item: StreamItem | undefined, cwd: string | undefined): ToolCallProps | null {
   if (item?.kind === "thought") {
-    return { itemId: item.id, toolName: "thinking", args: item.text, status: item.status === "ready" ? "completed" : "executing" };
+    return { itemId: item.id, toolName: "thinking", args: item.text, status: item.status === "ready" ? "completed" : "running" };
   }
   if (item?.kind !== "tool_call" || isQuestionCard(item) || needsUserOfItem(item)) return null;
-  if (item.payload.source === "agent") {
-    const data = item.payload.data;
-    return {
-      itemId: item.id,
-      toolName: data.name,
-      error: data.error,
-      status: data.status,
-      detail: data.detail,
-      cwd,
-      metadata: data.metadata,
-      agentMessage: data.agentMessage,
-    };
-  }
   const data = item.payload.data;
-  return { itemId: item.id, toolName: data.toolName, args: data.arguments, result: data.result, status: data.status };
+  return {
+    itemId: item.id,
+    toolName: data.name,
+    error: data.error,
+    status: data.status,
+    detail: data.detail,
+    cwd,
+    metadata: data.metadata,
+  };
 }
 
 /** A call in an opened group. A list recycles its cells, so a call is keyed by its kind and id: a cell gets a new row when handed another kind. */
@@ -283,7 +262,6 @@ function GroupMemberRow(props: { call: () => GroupableItem; model: StreamModel }
         event={row().agentEvent}
         sender={row().sender}
         text={row().text}
-        group={row().finishGroup}
         note={row().agentNote}
         timestamp={row().timestamp}
         nested
@@ -385,7 +363,6 @@ function StreamRowContent(props: { layout: () => StreamLayoutItem; model: Stream
                   event={user().agentEvent!}
                   sender={user().sender!}
                   text={user().text}
-                  group={user().finishGroup}
                   note={user().agentNote}
                   timestamp={user().timestamp}
                 />
@@ -488,7 +465,6 @@ function CompletedTurnFooterRow(props: { host: () => TurnFooterHost; model: Stre
 /** One cell's row: its content in the wrapper, with the turn footer it ends (if any). */
 function StreamRow(props: { layout: () => StreamLayoutItem; model: StreamModel }) {
   const footer = () => props.layout().completedFooter;
-  const footerFirst = () => props.layout().frameOrder === "footer-then-content";
   return (
     <View
       testID="stream-row"
@@ -497,13 +473,10 @@ function StreamRow(props: { layout: () => StreamLayoutItem; model: StreamModel }
         if (height > 0) props.model.onRowLayout?.(props.layout().item.id, height);
       }}
     >
-      <If when={footer() && footerFirst()}>
-        <CompletedTurnFooterRow host={() => footer()!} model={props.model} />
-      </If>
       <StreamItemWrapper layout={props.layout}>
         <StreamRowContent layout={props.layout} model={props.model} />
       </StreamItemWrapper>
-      <If when={footer() && !footerFirst()}>
+      <If when={footer()}>
         <CompletedTurnFooterRow host={() => footer()!} model={props.model} />
       </If>
     </View>
@@ -1521,7 +1494,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
             <View class={COLUMN}>
               <If when={running()}>
                 <View class="mt-5 px-2">
-                  <RunningTurnFooter turnId={snapshot().turnId} />
+                  <RunningTurnFooter />
                 </View>
               </If>
               <If when={!running() && layout().auxiliaryTurnFooter}>

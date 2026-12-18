@@ -100,9 +100,13 @@ describe("controls.test", () => {
     await app.waitFor("id:model-row-anthropic-claude-opus-5-5");
     await app.compose("id:model-search-input", "o");
     await app.keyboard.press("enter");
-    // The picker is still open: Enter went to the IME, no model was selected.
+    // The picker is still open: Enter went to the IME, which committed the candidate into the field (the headless runner
+    // does that since NSH #6437, as the hosts do), and no model was selected.
     expect(app.shows("id:model-picker")).toBe(true);
-    await app.compose("id:model-search-input", "");
+    expect(app.value("id:model-search-input")).toBe("opuso");
+    await app.clear("id:model-search-input");
+    await app.type("id:model-search-input", "opus");
+    await app.waitFor("id:model-row-anthropic-claude-opus-5-5");
     await app.keyboard.press("enter");
     await app.waitFor("id:model-picker", { state: "gone" });
     await app.waitFor("text:Claude Opus 5.5");

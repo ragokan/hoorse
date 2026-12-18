@@ -1,6 +1,6 @@
 import { describe, expect, test } from "nsh/test";
 import type { AutomationInfo } from "@opencode/client";
-import { AutomationEditModel, editBlocker } from "./edit-model";
+import { AutomationEditModel } from "./edit-model";
 
 const prompt: AutomationInfo = {
   id: "aut_edit",
@@ -117,9 +117,4 @@ describe("automation edit model", () => {
     expect(sent).toEqual([{ timeout: "1 minute" }]);
   });
 
-  test("an MCP event watch has no Edit", () => {
-    expect(editBlocker(prompt)).toBeNull();
-    const watch: AutomationInfo = { ...prompt, trigger: { type: "event", server: "forge", event: "merge" } };
-    expect(editBlocker(watch)).toContain("automation_update");
-  });
 });

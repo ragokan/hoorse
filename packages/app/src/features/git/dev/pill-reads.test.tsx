@@ -56,7 +56,7 @@ async function reads(app: App): Promise<Reads> {
 }
 
 test("a folder of 30 repositories: 40 file writes in one burst cost one sweep, no commits, no discovery", async () => {
-  const app = await openMany();
+  using app = await openMany();
   await app.host.send("git.write", { count: 40 });
   await app.clock!.runFor(2_500);
   const burst = await reads(app);
@@ -64,11 +64,10 @@ test("a folder of 30 repositories: 40 file writes in one burst cost one sweep, n
   expect(burst.counts.repos).toBe(0);
   expect(burst.counts.status).toBeGreaterThanOrEqual(DIRTY);
   expect(burst.counts.status).toBeLessThanOrEqual(SWEEP_READS);
-  app.dispose();
 });
 
 test("a minute of file writes (one every 1.5 s) costs a sweep every 10 s: bounded status reads, no commits, no discovery", async () => {
-  const app = await openMany();
+  using app = await openMany();
   for (let index = 0; index < 40; index += 1) {
     await app.host.send("git.write", { count: 1 });
     await app.clock!.runFor(1_500);
@@ -83,22 +82,20 @@ test("a minute of file writes (one every 1.5 s) costs a sweep every 10 s: bounde
   expect(minute.counts.status).toBeGreaterThanOrEqual(DIRTY * 5);
   // The pill still shows the three dirty repositories' lines.
   expect(app.count("text:+3")).toBeGreaterThan(0);
-  app.dispose();
 });
 
 test("discovery runs again only after a branch or plugin event, never for file writes", async () => {
-  const app = await openMany();
+  using app = await openMany();
   await app.host.send("git.write", { count: 5 });
   await app.clock!.runFor(3_000);
   expect((await reads(app)).counts.repos).toBe(0);
   await app.host.send("git.branch-moved");
   await app.clock!.runFor(3_000);
   expect((await reads(app)).counts.repos).toBe(1);
-  app.dispose();
 });
 
 test("nothing is read while the app is hidden, and one fresh read runs on return", async () => {
-  const app = await openMany();
+  using app = await openMany();
   await app.setLifecycle("background");
   await app.host.send("git.write", { count: 20 });
   await app.host.send("git.branch-moved");
@@ -111,11 +108,10 @@ test("nothing is read while the app is hidden, and one fresh read runs on return
   expect(back.counts.repos).toBe(1);
   expect(back.counts.status).toBeGreaterThanOrEqual(DIRTY);
   expect(back.counts.commits).toBe(0);
-  app.dispose();
 });
 
 test("the open Changes tab reads the commits once per slow burst of file writes, a branch event or an action, never once per write", async () => {
-  const app = await openMany();
+  using app = await openMany();
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:changes-tab");
   // The file list can be squeezed to nothing beside the commit box and 5 commits of history in a 900 pt
@@ -135,11 +131,10 @@ test("the open Changes tab reads the commits once per slow burst of file writes,
   await app.host.send("git.branch-moved");
   await app.clock!.runFor(3_000);
   expect((await reads(app)).counts.commits).toBeGreaterThanOrEqual(1);
-  app.dispose();
 });
 
 test("the open Changes tab reads nothing while the app is hidden and reads again on return", async () => {
-  const app = await openMany();
+  using app = await openMany();
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:changes-tab");
   // The file list can be squeezed to nothing beside the commit box and 5 commits of history in a 900 pt
@@ -157,11 +152,10 @@ test("the open Changes tab reads nothing while the app is hidden and reads again
   await app.clock!.runFor(1_500);
   const back = await reads(app);
   expect(back.counts.status).toBeGreaterThan(0);
-  app.dispose();
 });
 
 test("a session folder that is itself a repository: 20 file writes cost a few coalesced reads, not one per write", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     platform: "macos",
     width: 1440,
     height: 900,
@@ -189,7 +183,6 @@ test("a session folder that is itself a repository: 20 file writes cost a few co
   // About 16 s of writes: a status read per surface (tab, commit box, sync) for each coalesced burst,
   // not one per write.
   expect(writes.counts.status).toBeLessThanOrEqual(12);
-  app.dispose();
 });
 
 /** Steps the clock and fails the moment the pill is not on screen. */
@@ -201,7 +194,7 @@ async function stayVisible(app: App, steps: number, stepMs: number, when: string
 }
 
 test("the pill keeps its last value while the app is hidden and across the fresh read on return (a folder of repositories)", async () => {
-  const app = await openMany();
+  using app = await openMany();
   const label = () => app.accessibility("id:composer-diff-stat-pill")?.name;
   expect(label()).toBe("Changes: +3 −0");
   await app.setLifecycle("background");
@@ -210,11 +203,10 @@ test("the pill keeps its last value while the app is hidden and across the fresh
   await app.setLifecycle("active");
   await stayVisible(app, 60, 50, "on return");
   expect(label()).toBe("Changes: +3 −0");
-  app.dispose();
 });
 
 test("the pill keeps its last value while the app is hidden and across the fresh read on return (a folder that is one repository)", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     platform: "macos",
     width: 1440,
     height: 900,
@@ -231,5 +223,4 @@ test("the pill keeps its last value while the app is hidden and across the fresh
   await app.setLifecycle("active");
   await stayVisible(app, 60, 50, "on return");
   expect(app.accessibility("id:composer-diff-stat-pill")?.name).toBe(label);
-  app.dispose();
 });

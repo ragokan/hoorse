@@ -96,7 +96,7 @@ component body is `createSidebarModel`.
 | `stores/background-jobs.ts` | `SessionBackgroundJobs`, `JobInfo`, `JobState`, `applyJobUpdate`, `jobUpdate`, `ShellDetails`, `readShellDetails`, live output (`readLiveShellOutput`, `readShellOutputPage`, `LiveShellOutput`, `ShellOutputPage`, `LIVE_SHELL_OUTPUT_WINDOW`, `LIVE_SHELL_OUTPUT_POLL_MS`) (the app's `background-work/jobs.ts`, `host.ts`, `tool-calls/live-shell-output.ts`) |
 | `stores/session-todos.ts` | `SessionTodos`, `readSessionTodos`, `todoScanSlot`, `TODO_SCANS_KEY`, `todoScanWrites` (the app's `composer/task-list/native-todos.ts`) |
 | `stores/sidebar.ts` | `SidebarPrefs` (persisted), `createSidebarModel(core)`, and the pure `buildSidebarProjects`, `buildSidebarFolders`, `sessionTree`, `rollupBuckets`, `buildStatusGroups`, `SidebarFolders`, `nodeQuietness`, `canMarkNodeDone`, `hostBadges` |
-| `stores/usage.ts` | **Not in the barrel.** The sidebar footer's Usage row: `sidebarUsageAverages`, `retainSidebarUsage`, `hostClaudePool` (composes `ext/usage`, see Usage) |
+| `stores/usage.ts` | **Not in the barrel.** The sidebar footer's Usage row: `sidebarUsageAverages`, `hostClaudePool` (composes `ext/usage`, see Usage) |
 | `fixtures/` | `createFixtureCore()`, `FakeTransport`, `FakeLink`, synthetic data, `fixtureIds` |
 | `fixtures/fake-git.ts` | `FakeGit` (the fixture host's repositories and native VCS routes), `FakeRepo`, `FakeVcsFile`, `defaultFakeRepo`, `fakeVcsFile`, `FakeGitError` |
 | `native/` | The app's nshms in core (`native/README.md`): `loadNativeModules()` (App.tsx), the encrypted routes' crypto (`e2ee-primitives.ts`, re-exported by `hosts/e2ee.ts`), the secure store (`secure-token-store.ts`: `secureStoreFor`, `secureTokenStore`, `storageTokenStore`, `HOST_PASSWORDS_ITEM`, `ROUTE_HEADERS_ITEM`) |
@@ -443,7 +443,7 @@ class HostStore {
   replyForm(form, answer); cancelForm(form, message?);
   markRead(id);                                  // clears a manual unread mark, then POST /view if it completed since
   markUnread(id);                                // annotations.apply unread.set true
-  hideProject(projectID): Promise<HiddenProjectList>; removeProject(projectID);   // projects.hide; "Remove project" is a hide
+  hideProject(projectID): Promise<HiddenProjectList>;   // projects.hide
   unhideProject({ projectID, directory });       // before opening a hidden project's folder
   //   both update hiddenProjectIDs() and read controlFolder() again
   markDone(id);                                  // "Mark as done" at the current execution boundary
@@ -886,8 +886,8 @@ Project rules (the app's `sidebar-model.tsx`):
 `src/core/ext/usage` and is **not exported from the barrel**, so the barrel does not depend on `ext`:
 
 ```ts
-import { retainSidebarUsage, sidebarUsageAverages } from "src/core/stores/usage";
-cleanup(retainSidebarUsage(host));               // keeps the Claude pool live
+import { sidebarUsageAverages } from "src/core/stores/usage";
+cleanup(claudePool(host).retain());              // keeps the Claude pool live (src/core/ext/usage/store)
 const averages = sidebarUsageAverages(host, deviceSettings().usage);  // tracked; [] → show nothing
 // each: { sourceId: "claude", label, percentText, valueText, windowLabel, tone, … }
 hostClaudePool(host);                            // ReadState<CcProxyQuota>
@@ -909,7 +909,7 @@ hostClaudePool(host);                            // ReadState<CcProxyQuota>
 class FolderCatalog {
   state(): "idle" | "loading" | "ready" | "error"; error();
   agents(); visibleAgents();                     // visible = !hidden && mode !== "subagent"
-  models(); selectableModels(); modelGroups();   // selectable = enabled && not deprecated
+  models(); selectableModels();   // selectable = enabled && not deprecated
   providers(); defaultModel(): ModelRef | null | undefined; model(ref);
   refresh(): Promise<void>;                      // also on agent/model/provider.updated events
 }
@@ -1425,7 +1425,7 @@ costs about a second of runner build, so related cases live in one file:
 
 `src/core/ext/` holds the Settings, Hosts and other screens' data, using the same calls and semantics as the app logic. Import from `src/core/ext` (barrel).
 
-- **Shape.** Each store is shared per `HostStore` (`hostConfig(host)`, `hostMcp(host)`, `claudePool(host)`, `hostAutomations(host)`, `hostLogs(host)`, `hostOverview(host)`, `hostProjects(host)`, `modelsSettings(host)`; `new MachineMonitor(key, routes, daemons)` per Mac). A screen `retain()`s what it shows and reads the tracked accessors. Reads are `ExtResource`s bound to the host's link and events by `HostResources`.
+- **Shape.** Each store is shared per `HostStore` (`hostMcp(host)`, `claudePool(host)`, `hostAutomations(host)`, `hostLogs(host)`, `hostOverview(host)`, `hostProjects(host)`, `modelsSettings(host)`; `new MachineMonitor(key, routes, daemons)` per Mac). A screen `retain()`s what it shows and reads the tracked accessors. Reads are `ExtResource`s bound to the host's link and events by `HostResources`.
 - **Machine (Macs, not hosts).** `listHostMachines(serverIds, daemons)` asks each connected host for
   its Macs (`machine.list`) into `machineListings()` (tracked, kept across views; `null` from a host that does not support it); `mergeMachines` (`ext/machine/machines.ts`) lists each Mac once with its routes (a host's own, or a
   host reading it over SSH). `new MachineMonitor(key, routes, daemons)` reads one Mac through the first route that

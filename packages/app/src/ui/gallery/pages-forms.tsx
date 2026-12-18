@@ -1,5 +1,5 @@
 import { signal, View } from "nsh";
-import { DropdownTrigger, Combobox, Select, type SelectOption } from "../controls/select";
+import { DropdownTrigger, Select, type SelectOption } from "../controls/select";
 import { FormField, SearchField, TextField } from "../controls/fields";
 import { IconButton } from "../controls/icon-button";
 import { SegmentedControl } from "../controls/segmented";
@@ -81,17 +81,9 @@ const MODELS: SelectOption[] = [
   { value: "gemini", label: "Gemini Pro", group: "Google", disabled: true },
 ];
 
-const DIRS: SelectOption[] = [
-  { value: "src", label: "src", icon: "folder" },
-  { value: "docs", label: "docs", icon: "folder" },
-  { value: "readme", label: "README.md", icon: "file" },
-  { value: "pkg", label: "package.json", icon: "file" },
-];
-
 export function SelectsPage() {
   const model = signal<string | null>("sonnet");
   const empty = signal<string | null>(null);
-  const dirs = signal<string[]>([]);
   const branch = signal("main");
   return (
     <View class="gap-6">
@@ -104,12 +96,6 @@ export function SelectsPage() {
           <Select options={MODELS} value={null} onChange={() => {}} placeholder="Loading…" loading accessibilityLabel="Loading" />
           <Select options={MODELS} value="opus" onChange={() => {}} disabled accessibilityLabel="Disabled" />
           <Caption testID="select-value">{`model: ${model() ?? "none"} · sm: ${empty() ?? "none"}`}</Caption>
-        </View>
-      </Section>
-      <Section title="Combobox (multiple)">
-        <View class="w-[360px] gap-3">
-          <Combobox options={DIRS} value={dirs()} onChange={dirs.set} multiple placeholder="Add paths…" accessibilityLabel="Paths" testID="combo" inputTestID="combo-input" />
-          <Caption testID="combo-value">{`paths: ${dirs().join(", ") || "none"}`}</Caption>
         </View>
       </Section>
       <Section title="DropdownTrigger">

@@ -1,10 +1,10 @@
-// The integrated app (dev/FixtureApp.tsx: every feature on the fixture Core, SystemServices) plus
+// The integrated app (dev/FixtureApp.tsx: every feature on the fixture Core) plus
 // probes in the overlay layer: a ui Menu, Popover and Dialog, a `confirmDialog`, a screen-style
 // Escape binding of its own, and a button that registers an action (the shell re-binds its keys).
 // For src/app/escape.test.tsx: Escape closes overlays before a shell shortcut takes it.
 import { keymap, mount, signal, Text, View } from "nsh";
 import { createFixtureCore } from "../../core/fixtures";
-import { registerFeatures, SystemServices } from "../../features";
+import { registerFeatures } from "../../features";
 import { Button, confirmDialog, Dialog, Menu, MenuItem, Popover } from "../../ui";
 import { registerAction } from "../actions/registry";
 import { registerOverlay } from "../layout/slots";
@@ -74,8 +74,4 @@ registerOverlay(() => (
   </View>
 ));
 
-mount(() => (
-  <HoorseApp core={core}>
-    <SystemServices />
-  </HoorseApp>
-));
+mount(() => <HoorseApp core={core} />);

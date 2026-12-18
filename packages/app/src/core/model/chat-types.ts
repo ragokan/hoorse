@@ -12,9 +12,7 @@ export interface AgentMessage {
     | "usage-limited"
     | "canceled"
     | "permission-required"
-    | "question-required"
-    | "closed";
-  group?: string;
+    | "question-required";
   note?: string;
   sender: { id: string; serverId?: string; title?: string };
   text: string;
@@ -66,25 +64,11 @@ export type ToolCallDetail = {
       query: string;
       toolName?: "search" | "grep" | "glob" | "web_search";
       content?: string;
-      filePaths?: string[];
-      webResults?: Array<{ title: string; url: string }>;
-      annotations?: string[];
-      numFiles?: number;
-      numMatches?: number;
-      durationMs?: number;
-      durationSeconds?: number;
-      truncated?: boolean;
-      mode?: "content" | "files_with_matches" | "count";
     }
   | {
       type: "fetch";
       url: string;
-      prompt?: string;
       result?: string;
-      code?: number;
-      codeText?: string;
-      bytes?: number;
-      durationMs?: number;
     }
   | {
       type: "sub_agent";
@@ -95,7 +79,6 @@ export type ToolCallDetail = {
       host?: string;
       childSessionId?: string;
       log?: string;
-      actions?: Array<{ index: number; toolName: string; summary?: string }>;
     }
   | { type: "plain_text"; label?: string; text?: string; icon?: ToolCallIconName }
   | {
@@ -127,7 +110,6 @@ export interface TodoEntry {
   completed: boolean;
   id?: string;
   status?: "pending" | "in_progress" | "completed" | "cancelled";
-  activeForm?: string;
 }
 
 export type TaskActivity =

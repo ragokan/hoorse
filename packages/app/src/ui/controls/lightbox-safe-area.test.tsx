@@ -133,13 +133,9 @@ test("the backdrop is solid black on a phone and 90% black on the Mac", async ()
   } finally {
     phone.dispose();
   }
-  const mac = await open(ENTRY, { platform: "macos", width: 1100, height: 900 });
-  try {
-    await mac.press("id:open-lightbox");
-    await mac.waitFor("id:attachment-lightbox-overlay");
-    expect(mac.viewStyle("id:attachment-lightbox-backdrop")?.backgroundColor).toBe("#000000e6");
-  } finally {
-    mac.dispose();
-  }
+  using mac = await open(ENTRY, { platform: "macos", width: 1100, height: 900 });
+  await mac.press("id:open-lightbox");
+  await mac.waitFor("id:attachment-lightbox-overlay");
+  expect(mac.viewStyle("id:attachment-lightbox-backdrop")?.backgroundColor).toBe("#000000e6");
 });
 

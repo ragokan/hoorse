@@ -1,11 +1,13 @@
 // Side chat: open forks, names and lists the fork on the
 // scope session; a retry resumes the acknowledged fork; close archives and unlists it.
 import { readyFixtureCore, until as waitForCondition } from "../fixtures/test-helpers";
-import { describe, expect, test } from "nsh/test";
-import { fixtureIds, fixtureTransport } from "../fixtures";
+import { afterEach, describe, expect, test } from "nsh/test";
+import { fixtureIds, fixtureTransport, disposeFixtureCores } from "../fixtures";
 import { readSideChats } from "../model/side-chat";
 import type { SessionInfo } from "../types";
 import { ANNOTATION_HOLD_MS } from "./host-store";
+
+afterEach(disposeFixtureCores);
 
 const until = (condition: () => boolean, what: string, timeout = 5000) => waitForCondition(condition, what, timeout);
 
@@ -80,7 +82,6 @@ describe("side chat", () => {
     expect(fake.annotationCalls.at(-1)).toEqual({ sessionID: scope, ops: [{ op: "side-chat.close", sessionID: id }] });
     await until(() => !host.sideChats(scope).data?.sessionIDs.length, "the closed side chat");
     await expect(host.closeSideChat(scope, scope, () => true)).rejects.toThrow("The parent session is not a Side chat");
-    core.dispose();
   });
 
   test("on a slow host the owner's list has the Side chat when the open resolves, and an older record does not unlist it", async () => {
@@ -100,7 +101,6 @@ describe("side chat", () => {
     const held = host.session(scope);
     await until(() => host.session(scope) !== held, "the owner's re-read");
     expect(host.sideChats(scope)).toEqual({ phase: "ready", data: { rev: 1, sessionIDs: [id] } });
-    core.dispose();
   });
 
   test("a reply without the annotation lists the Side chat from the known edit, and the re-read confirms it", async () => {
@@ -118,7 +118,6 @@ describe("side chat", () => {
     const held = host.session(scope);
     await until(() => host.session(scope) !== held, "the owner's re-read");
     expect(host.sideChats(scope)).toEqual({ phase: "ready", data: { rev: 1, sessionIDs: [id] } });
-    core.dispose();
   });
 
   test("an older read of the owner landing after the queued re-read cannot unlist the Side chat while it is held", async () => {
@@ -146,7 +145,6 @@ describe("side chat", () => {
     gate.reads[0]!();
     await until(() => host.session(scope) !== confirmed, "the old read");
     expect(host.sideChats(scope)).toEqual(listed);
-    core.dispose();
   });
 
   test("a catalog read begun before the edit landing after the owner's re-read cannot unlist the Side chat while it is held", async () => {
@@ -174,7 +172,6 @@ describe("side chat", () => {
     await until(() => host.session(scope) !== confirmed, "the catalog to land");
     expect(host.sideChats(scope)).toEqual(listed);
     for (const release of gate.reads) release();
-    core.dispose();
   });
 
   test("a session.metadata.updated event with the record from before the edit cannot unlist the Side chat while it is held", async () => {
@@ -186,7 +183,6 @@ describe("side chat", () => {
     // The event's copy has no annotation (the record as it was before the edit).
     host.handleEvent({ type: "session.metadata.updated", data: { sessionID: scope, metadata: {} } } as never);
     expect(host.sideChats(scope)).toEqual(listed);
-    core.dispose();
   });
 
   test("another client's close, a higher revision, is accepted while the Side chat is held, and an older record cannot bring it back", async () => {
@@ -203,7 +199,6 @@ describe("side chat", () => {
     // The adopted record, read late, is older than what the cache holds now.
     host.upsertSession(adopted);
     expect(host.sideChats(scope)).toEqual({ phase: "ready", data: { rev: 2, sessionIDs: [] } });
-    core.dispose();
   });
 
   test("a second Side chat's edit holds the owner's record for another full period", async () => {
@@ -235,7 +230,6 @@ describe("side chat", () => {
     } finally {
       Date.now = now;
     }
-    core.dispose();
   });
 
   test("once the hold has run out a record without the key is adopted, and the next Side chat stays listed", async () => {
@@ -268,7 +262,6 @@ describe("side chat", () => {
     const adopted = host.session(scope);
     await until(() => host.session(scope) !== adopted, "the owner's re-read");
     expect(host.sideChats(scope)).toEqual(listed);
-    core.dispose();
   });
 
   test("an older plugin's reply lists the Side chat at the revision the plugin writes, so a record from before the edit cannot unlist it", async () => {
@@ -294,7 +287,6 @@ describe("side chat", () => {
     const held = host.session(scope);
     await until(() => host.session(scope) !== held, "the owner's re-read");
     expect(host.sideChats(scope)).toEqual(listed);
-    core.dispose();
   });
 
   test("a retry after a failed step resumes the same fork and keeps another client's title", async () => {
@@ -343,7 +335,6 @@ describe("side chat", () => {
     fake.archived.set(third, { ...info, time: { ...info.time, archived: Date.now() } });
     const fresh = await host.openSideChat({ sessionID: scope, key: "panel-c" });
     expect(fresh).not.toBe(third);
-    core.dispose();
   });
 
   test("an owned annotation that is invalid reads as an error; a copied one as none", () => {

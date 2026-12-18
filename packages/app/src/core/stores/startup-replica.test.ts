@@ -62,6 +62,20 @@ function sidebarProjects(host: HostStore) {
   return buildSidebarProjects([host], tree, buildSidebarFolders([host], tree)).projects;
 }
 
+/** Each distinct value `read` takes, in order: an effect records it whenever it changes. */
+function track<T>(read: () => T): T[] {
+  const seen: T[] = [];
+  let last: string | undefined;
+  effect(() => {
+    const value = read();
+    const key = JSON.stringify(value) ?? "undefined";
+    if (key === last) return;
+    last = key;
+    seen.push(value);
+  });
+  return seen;
+}
+
 async function waitGone(storage: ReturnType<typeof memoryTailStorage>, key: string) {
   for (let attempt = 0; attempt < 200; attempt++) {
     if (!(await storage.getAllKeys()).includes(key)) return;
@@ -293,31 +307,14 @@ describe("replica v3 sidebar seed", () => {
       if (call.method === "GET" && call.path === "/api/location") await locationGate.promise;
       return undefined;
     });
-    const identities: unknown[] = [];
-    const rowSnapshots: string[][] = [];
-    let lastIdentity = "unset";
-    let lastRows = "unset";
     try {
       await until(() => host.sessions().length > 0 && host.projects().length > 0, "the replica seed");
       expect(host.folderIdentity(FOLDERS.notes)).toBe(null);
       link.setStatus("online");
       await until(() => host.phase() === "ready", "the session list while location.get is held");
       expect(host.folderIdentity(FOLDERS.notes)).toBe(null);
-      effect(() => {
-        const identity = host.folderIdentity(FOLDERS.notes);
-        const projects = sidebarProjects(host);
-        const rowIDs = projects.flatMap((project) => project.nodes.map((node) => node.session.id)).sort();
-        const identityKey = JSON.stringify(identity);
-        if (identityKey !== lastIdentity) {
-          lastIdentity = identityKey;
-          identities.push(identity);
-        }
-        const rowsKey = rowIDs.join(",");
-        if (rowsKey !== lastRows) {
-          lastRows = rowsKey;
-          rowSnapshots.push(rowIDs);
-        }
-      });
+      const identities = track(() => host.folderIdentity(FOLDERS.notes));
+      const rowSnapshots = track(() => sidebarProjects(host).flatMap((project) => project.nodes.map((node) => node.session.id)).sort());
       expect(identities).toEqual([null]);
       expect(rowSnapshots.length).toBe(1);
       expect(rowSnapshots[0]!.length).toBeGreaterThan(0);
@@ -352,30 +349,9 @@ describe("replica v3 sidebar seed", () => {
       expect(host.projects().map((project) => project.id)).not.toContain("prj_lab");
       expect(host.hiddenProjectIDs()).toEqual(["prj_seed_hidden"]);
       expect(host.controlFolder()).toBe("/seed/control");
-      const projectCounts: number[] = [];
-      const hiddenSnapshots: string[][] = [];
-      const controls: (string | null)[] = [];
-      let lastCount = -1;
-      let lastHidden = "unset";
-      let lastControl: string | null | undefined = undefined;
-      effect(() => {
-        const count = host.projects().length;
-        if (count !== lastCount) {
-          lastCount = count;
-          projectCounts.push(count);
-        }
-        const hidden = host.hiddenProjectIDs();
-        const hiddenKey = hidden.join(",");
-        if (hiddenKey !== lastHidden) {
-          lastHidden = hiddenKey;
-          hiddenSnapshots.push([...hidden]);
-        }
-        const control = host.controlFolder();
-        if (control !== lastControl) {
-          lastControl = control;
-          controls.push(control);
-        }
-      });
+      const projectCounts = track(() => host.projects().length);
+      const hiddenSnapshots = track(() => [...host.hiddenProjectIDs()]);
+      const controls = track(() => host.controlFolder());
       expect(projectCounts).toEqual([seededProjects.length]);
       expect(hiddenSnapshots).toEqual([["prj_seed_hidden"]]);
       expect(controls).toEqual(["/seed/control"]);

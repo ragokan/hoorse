@@ -114,15 +114,36 @@ export function AutomationsScreen(props: AutomationsScreenProps) {
     <BookTextProvider>
     <View class="flex-1 bg-surface0" testID="automations-screen">
       <MenuHeader title="Automations" />
-      <Toolbar
-        hosts={hosts()}
-        selected={selected()}
-        listHosts={listHosts()}
-        filter={filter()}
-        onSelectHost={chooseHost}
-        onFilter={(next) => filter.set(next)}
-        onRefresh={() => void refreshLists(listStores(), sessionID())}
-      />
+      <View class="flex-row flex-wrap items-center gap-2 px-3 py-3 md:px-6" testID="automations-toolbar">
+        <If when={hosts().length > 1}>
+          <HostFilter
+            hosts={hosts().map((host) => host.store)}
+            label={hostLabel}
+            selectedHost={selected()}
+            onSelectHost={chooseHost}
+            retryOnOpen
+            triggerTestID="automations-host-filter-trigger"
+            // Refresh sits 8 pt under the wrapped filter: each takes half the gap (C3), so the filter is 42 on touch.
+            hitSlop={AUTOMATIONS_FILTER_HIT_SLOP}
+            testID="automations-host-filter"
+          />
+        </If>
+        <SegmentedControl size="sm" value={filter()} onChange={(next) => filter.set(next)} options={STATUSES} testID="automations-filter" />
+        <View class="ml-auto flex-row flex-wrap gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            leftIcon="refresh-cw"
+            disabled={!listHosts().some((host) => host.connected)}
+            testID="automations-refresh"
+            // The wrapped host filter sits 8 pt above: each side takes half of the gap (C3), so Refresh reaches 42 on touch.
+            hitSlop={REFRESH_HIT_SLOP}
+            onPress={() => void refreshLists(listStores(), sessionID())}
+          >
+            Refresh
+          </Button>
+        </View>
+      </View>
       <If when={props.serverId && sessionID()}>
         <View class="flex-row flex-wrap items-center gap-2 px-3 md:px-6" testID="automations-scope">
           <UiText size="sm" color="foreground-muted">
@@ -168,49 +189,6 @@ export function AutomationsScreen(props: AutomationsScreenProps) {
 function detailRow(row: AutomationRow, hosts: readonly AutomationHost[]): AutomationRow {
   const host = hosts.find((candidate) => candidate.serverId === row.host.serverId);
   return { ...row, host: host ?? { ...row.host, connected: false } };
-}
-
-function Toolbar(props: {
-  hosts: readonly AutomationHost[];
-  selected: string;
-  listHosts: readonly AutomationHost[];
-  filter: StatusFilter;
-  onSelectHost: (id: string) => void;
-  onFilter: (status: StatusFilter) => void;
-  onRefresh: () => void;
-}) {
-  return (
-    <View class="flex-row flex-wrap items-center gap-2 px-3 py-3 md:px-6" testID="automations-toolbar">
-      <If when={props.hosts.length > 1}>
-        <HostFilter
-          hosts={props.hosts.map((host) => host.store)}
-          label={hostLabel}
-          selectedHost={props.selected}
-          onSelectHost={props.onSelectHost}
-          retryOnOpen
-          triggerTestID="automations-host-filter-trigger"
-          // Refresh sits 8 pt under the wrapped filter: each takes half the gap (C3), so the filter is 42 on touch.
-          hitSlop={AUTOMATIONS_FILTER_HIT_SLOP}
-          testID="automations-host-filter"
-        />
-      </If>
-      <SegmentedControl size="sm" value={props.filter} onChange={props.onFilter} options={STATUSES} testID="automations-filter" />
-      <View class="ml-auto flex-row flex-wrap gap-1">
-        <Button
-          size="sm"
-          variant="ghost"
-          leftIcon="refresh-cw"
-          disabled={!props.listHosts.some((host) => host.connected)}
-          testID="automations-refresh"
-          // The wrapped host filter sits 8 pt above: each side takes half of the gap (C3), so Refresh reaches 42 on touch.
-          hitSlop={REFRESH_HIT_SLOP}
-          onPress={props.onRefresh}
-        >
-          Refresh
-        </Button>
-      </View>
-    </View>
-  );
 }
 
 function AutomationList(props: {

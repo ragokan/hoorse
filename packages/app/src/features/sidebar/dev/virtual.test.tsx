@@ -32,7 +32,7 @@ async function openLarge(): Promise<App> {
 }
 
 test("only the rows near the viewport are laid out, of 500+", async () => {
-  const app = await openLarge();
+  using app = await openLarge();
   const shown = tasks(app);
   expect(shown).toBeGreaterThan(2);
   expect(shown).toBeLessThan(40);
@@ -42,21 +42,19 @@ test("only the rows near the viewport are laid out, of 500+", async () => {
   // Status headers lay out with their rows; one Sessions header leads the list.
   expect(app.shows("label:Needs You group")).toBe(true);
   expect(app.shows("id:sidebar-sessions-header")).toBe(true);
-  app.dispose();
 });
 
 test("scrolling binds the rows that come into view and lets the ones that leave go", async () => {
-  const app = await openLarge();
+  using app = await openLarge();
   expect(app.count(row(aurora(60)))).toBe(0);
   await app.scroll("id:sidebar-scroll", 1200);
   await app.waitUntil(() => inView(app, row(aurora(5))));
   await app.waitUntil(() => app.count(row("ses_fx_permission")) === 0);
   expect(tasks(app)).toBeLessThan(40);
-  app.dispose();
 });
 
 test("Cmd+] and Cmd+1 bring the selected row into view", async () => {
-  const app = await openLarge();
+  using app = await openLarge();
   await app.keyboard.press("mod+1");
   await app.waitUntil(() => app.accessibility(row("ses_fx_timeline"))?.selected === true);
   // Fifteen rows down is well below the viewport; each step reveals the row it selects.
@@ -68,22 +66,20 @@ test("Cmd+] and Cmd+1 bring the selected row into view", async () => {
   await app.keyboard.press("mod+1");
   await app.waitUntil(() => app.accessibility(row("ses_fx_timeline"))?.selected === true);
   await app.waitUntil(() => inView(app, row("ses_fx_timeline")));
-  app.dispose();
 });
 
 test("a row opened while the list is scrolled away from it comes back into view", async () => {
-  const app = await openLarge();
+  using app = await openLarge();
   await app.scroll("id:sidebar-scroll", 1200);
   await app.waitUntil(() => app.count(row("ses_fx_permission")) === 0);
   // Cmd+2 opens the second target (the permission request), far above.
   await app.keyboard.press("mod+2");
   await app.waitUntil(() => inView(app, row("ses_fx_permission")));
-  app.dispose();
 });
 
 // The driver scrolls 10 pt a frame over 500+ rows: 34-38 s on a busy host, past the 30 s default.
 test("Show more lists a big group's 80 done rows, laying out only those in reach", async () => {
-  const app = await openLarge();
+  using app = await openLarge();
   // Fold the Idle group's 440 rows away: the Done group's header is next, collapsed with its count.
   await app.scroll("id:sidebar-scroll", 600);
   await app.waitUntil(() => inView(app, "id:sidebar-status-group-idle"));
@@ -105,11 +101,10 @@ test("Show more lists a big group's 80 done rows, laying out only those in reach
   for (let step = 0; step < 3 && app.count(row(labDone(0))) > 0; step++) await app.scroll("id:sidebar-scroll", 1200);
   await app.waitUntil(() => app.count(row(labDone(0))) === 0);
   expect(rendered(app, "Lab experiment")).toBeLessThan(40);
-  app.dispose();
 }, 120_000);
 
 test("a session created above the viewport keeps the visible rows in place", async () => {
-  const app = await openLarge();
+  using app = await openLarge();
   // The keyboard walks 40 rows down (each step reveals its row); a driver scroll that far would outlast the test.
   await app.keyboard.press("mod+1");
   for (let i = 0; i < 40; i++) await app.keyboard.press("mod+]");
@@ -124,5 +119,4 @@ test("a session created above the viewport keeps the visible rows in place", asy
   expect(app.texts()).not.toContain("Inserted above");
   await app.keyboard.press("mod+1");
   await app.waitUntil(() => app.texts().includes("Inserted above"));
-  app.dispose();
 });

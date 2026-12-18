@@ -8,6 +8,8 @@ import { flattenColorOver, oklabLightness, parseHexColor } from "./color";
 import { STATUS_PRESENTATION } from "./controls/status";
 import { FOCUS_RING_COLOR, isThemePreference, SHADOW_CLASS, SHADOW_ELEVATION, SHADOWS, THEME_OPTIONS, type ThemePreference } from "./tokens";
 
+/** Every theme with its colour tokens read as a string record. */
+const THEMES = THEME_OPTIONS.map((option) => [option, option.colors as unknown as Record<string, string>] as const);
 const byName = (name: string) => THEME_OPTIONS.find((option) => option.name === name)!.colors as unknown as Record<string, string>;
 
 /** OKLab lightness and chroma of a hex colour, for comparing two colours' strength. */
@@ -93,6 +95,15 @@ const NEUTRAL_TOKENS = [
 
 const NEUTRAL_SURFACES = ["surface0", "surface1", "surface2", "surface3", "surfaceWell"] as const;
 
+// Start-up mixed all six themes' colors while the app loads (about 3 ms on a desktop, more on a phone); a preset mixes
+// its own the first time something reads them, and keeps them.
+test("a preset's colors are mixed on first read, once", () => {
+  for (const option of THEME_OPTIONS) {
+    expect(typeof Object.getOwnPropertyDescriptor(option, "colors")?.get).toBe("function");
+    expect(option.colors).toBe(option.colors);
+  }
+});
+
 test("the six dark theme choices, in their order, with their labels", () => {
   expect(THEME_OPTIONS.map((option) => option.name)).toEqual([
     "dark",
@@ -161,8 +172,7 @@ test("Ink & Signal: surfaces and text levels are the text mixed into the page, w
     expect(oklabLightness(darkerTheme.surface1!)).toBeLessThan(oklabLightness(lighter.surface1!));
   }
   expect(contrastRatio(darkest.background!, "#000000")).toBeGreaterThanOrEqual(1.1);
-  for (const option of THEME_OPTIONS) {
-    const c = option.colors as unknown as Record<string, string>;
+  for (const [option, c] of THEMES) {
     // The chat page is the sidebar's colour; the code well is a recess under it (at least the 0.013 OKLab step Dark's
     // well had under its old page), and the raised surfaces step up from it.
     expect(c.surfaceSidebar).toBe(c.surface0);
@@ -240,36 +250,6 @@ test("Monokai Pro Dark's neutral chrome: neutral text, lines and selected-option
   expect(byName("dark").choiceTint).toBe("rgba(32, 116, 74, 0.06)");
 });
 
-test("Monokai Pro Dark has no warm neutral fill, text or border (chroma <= 2)", () => {
-  const c = byName("monokaiProDark");
-  for (const token of NEUTRAL_TOKENS) {
-    const spread = chroma(c[token]!);
-    expect([token, spread, spread <= 2]).toEqual([token, spread, true]);
-  }
-  // Neutral option fills stay neutral once painted on every surface they sit on.
-  for (const surface of NEUTRAL_SURFACES) {
-    for (const token of ["selectionTint", "selectionBorder", "choiceTint"]) {
-      const spread = chroma(paintOver(c[surface]!, c[token]!));
-      expect([surface, token, spread, spread <= 2]).toEqual([surface, token, spread, true]);
-    }
-  }
-  // The accent itself stays the warm Monokai yellow (153 is #ffd866's channel spread).
-  expect(chroma(c.accent!)).toBe(153);
-});
-
-test("Monokai Pro Dark's chrome keeps body, muted and idle-pill text at WCAG AA", () => {
-  const c = byName("monokaiProDark");
-  for (const surface of ["surface0", "surface1", "surface2", "surfaceSidebar", "surfaceSidebarHover", "surfaceSidebarSelected", "surfaceWell"]) {
-    expect([surface, "foreground", contrastRatio(c.foreground!, c[surface]!) >= 4.5]).toEqual([surface, "foreground", true]);
-    expect([surface, "foregroundMuted", contrastRatio(c.foregroundMuted!, c[surface]!) >= 4.5]).toEqual([surface, "foregroundMuted", true]);
-    const pill = paintOver(c[surface]!, c.statusPillIdleTint!);
-    expect([surface, "statusPillIdle", contrastRatio(c.statusPillIdle!, pill) >= 4.5]).toEqual([surface, "statusPillIdle", true]);
-  }
-  expect(contrastRatio(c.foreground!, c.surface0!)).toBeGreaterThan(13);
-  expect(contrastRatio(c.foregroundMuted!, c.surface2!)).toBeGreaterThanOrEqual(4.5);
-  expect(contrastRatio(c.statusPillIdle!, paintOver(c.surface2!, c.statusPillIdleTint!))).toBeGreaterThanOrEqual(4.5);
-});
-
 test("Monokai Pro Darker's neutral chrome: neutral text, surfaces, lines and selected-option tokens; idle is a soft yellow and the accent stays the full yellow", () => {
   const option = THEME_OPTIONS.find((o) => o.name === "monokaiDarker")!;
   const c = option.colors as unknown as Record<string, string>;
@@ -331,35 +311,37 @@ test("Monokai Pro Darker's neutral chrome: neutral text, surfaces, lines and sel
   expect(byName("monokaiDarkest").surface0).toBe("#131313");
 });
 
-test("Monokai Pro Darker has no warm neutral fill, text or border (chroma <= 2)", () => {
-  const c = byName("monokaiDarker");
-  for (const token of NEUTRAL_TOKENS) {
-    const spread = chroma(c[token]!);
-    expect([token, spread, spread <= 2]).toEqual([token, spread, true]);
-  }
-  // Neutral option fills stay neutral once painted on every surface they sit on.
-  for (const surface of NEUTRAL_SURFACES) {
-    for (const token of ["selectionTint", "selectionBorder", "choiceTint"]) {
-      const spread = chroma(paintOver(c[surface]!, c[token]!));
-      expect([surface, token, spread, spread <= 2]).toEqual([surface, token, spread, true]);
+// The accent stays the warm Monokai yellow: 153 is #ffd866's channel spread, 150 #fce566's.
+for (const [name, label, accentSpread] of [["monokaiProDark", "Monokai Pro Dark", 153], ["monokaiDarker", "Monokai Pro Darker", 150]] as const) {
+  test(`${label} has no warm neutral fill, text or border (chroma <= 2)`, () => {
+    const c = byName(name);
+    for (const token of NEUTRAL_TOKENS) {
+      const spread = chroma(c[token]!);
+      expect([token, spread, spread <= 2]).toEqual([token, spread, true]);
     }
-  }
-  // The accent itself stays the warm Monokai yellow (150 is #fce566's channel spread).
-  expect(chroma(c.accent!)).toBe(150);
-});
+    // Neutral option fills stay neutral once painted on every surface they sit on.
+    for (const surface of NEUTRAL_SURFACES) {
+      for (const token of ["selectionTint", "selectionBorder", "choiceTint"]) {
+        const spread = chroma(paintOver(c[surface]!, c[token]!));
+        expect([surface, token, spread, spread <= 2]).toEqual([surface, token, spread, true]);
+      }
+    }
+    expect(chroma(c.accent!)).toBe(accentSpread);
+  });
 
-test("Monokai Pro Darker's chrome keeps body, muted and idle-pill text at WCAG AA", () => {
-  const c = byName("monokaiDarker");
-  for (const surface of ["surface0", "surface1", "surface2", "surfaceSidebar", "surfaceSidebarHover", "surfaceSidebarSelected", "surfaceWell"]) {
-    expect([surface, "foreground", contrastRatio(c.foreground!, c[surface]!) >= 4.5]).toEqual([surface, "foreground", true]);
-    expect([surface, "foregroundMuted", contrastRatio(c.foregroundMuted!, c[surface]!) >= 4.5]).toEqual([surface, "foregroundMuted", true]);
-    const pill = paintOver(c[surface]!, c.statusPillIdleTint!);
-    expect([surface, "statusPillIdle", contrastRatio(c.statusPillIdle!, pill) >= 4.5]).toEqual([surface, "statusPillIdle", true]);
-  }
-  expect(contrastRatio(c.foreground!, c.surface0!)).toBeGreaterThan(13);
-  expect(contrastRatio(c.foregroundMuted!, c.surface2!)).toBeGreaterThanOrEqual(4.5);
-  expect(contrastRatio(c.statusPillIdle!, paintOver(c.surface2!, c.statusPillIdleTint!))).toBeGreaterThanOrEqual(4.5);
-});
+  test(`${label}'s chrome keeps body, muted and idle-pill text at WCAG AA`, () => {
+    const c = byName(name);
+    for (const surface of ["surface0", "surface1", "surface2", "surfaceSidebar", "surfaceSidebarHover", "surfaceSidebarSelected", "surfaceWell"]) {
+      expect([surface, "foreground", contrastRatio(c.foreground!, c[surface]!) >= 4.5]).toEqual([surface, "foreground", true]);
+      expect([surface, "foregroundMuted", contrastRatio(c.foregroundMuted!, c[surface]!) >= 4.5]).toEqual([surface, "foregroundMuted", true]);
+      const pill = paintOver(c[surface]!, c.statusPillIdleTint!);
+      expect([surface, "statusPillIdle", contrastRatio(c.statusPillIdle!, pill) >= 4.5]).toEqual([surface, "statusPillIdle", true]);
+    }
+    expect(contrastRatio(c.foreground!, c.surface0!)).toBeGreaterThan(13);
+    expect(contrastRatio(c.foregroundMuted!, c.surface2!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(c.statusPillIdle!, paintOver(c.surface2!, c.statusPillIdleTint!))).toBeGreaterThanOrEqual(4.5);
+  });
+}
 
 test("Monokai Pro, Even Darker and Darkest take a soft-yellow idle and selection chrome from their own text colour, not the yellow accent", () => {
   const cases = [
@@ -488,8 +470,7 @@ test("Idle and Done resolve to different colours in every theme: the glyph, the 
   const done = STATUS_PRESENTATION.done;
   // The badge variants map to these tokens (status.tsx `PILL_TEXT` / `PILL_FILL`): idle's own, muted for Done.
   expect([idle.badge, done.badge]).toEqual(["idle", "muted"]);
-  for (const option of THEME_OPTIONS) {
-    const c = option.colors as unknown as Record<string, string>;
+  for (const [option, c] of THEMES) {
     const pairs = [
       [c[key(idle.glyphColor)], c[key(done.glyphColor)]],
       [c.statusPillIdle, c.foregroundSecondary],
@@ -515,15 +496,13 @@ test("the Work count, the Attention row and the machine Swap ring keep the colou
     monokaiEvenDarker: ["#b3afb9", "#9d9aa2"],
     monokaiDarkest: ["#bdb9c3", "#a4a1a9"],
   };
-  for (const option of THEME_OPTIONS) {
-    const c = option.colors as unknown as Record<string, string>;
+  for (const [option, c] of THEMES) {
     expect([option.name, c.statusNeutral, c.statusPillNeutral]).toEqual([option.name, ...expected[option.name]!]);
   }
 });
 
 test("text levels meet WCAG AA (4.5 : 1) on every surface text sits on, in every theme", () => {
-  for (const option of THEME_OPTIONS) {
-    const c = option.colors as unknown as Record<string, string>;
+  for (const [option, c] of THEMES) {
     for (const surface of [c.surface0, c.surface1, c.surface2, c.surfaceSidebar, c.surfaceSidebarSelected, c.surfaceWell]) {
       for (const text of [c.foreground, c.foregroundUnselected, c.foregroundSecondary, c.foregroundMuted]) {
         expect(contrastRatio(text!, surface!)).toBeGreaterThanOrEqual(4.5);
@@ -533,8 +512,7 @@ test("text levels meet WCAG AA (4.5 : 1) on every surface text sits on, in every
 });
 
 test("every theme's lines are its text at 7.5 % (border) and 13 % (borderAccent)", () => {
-  for (const option of THEME_OPTIONS) {
-    const colors = option.colors as unknown as Record<string, string>;
+  for (const [option, colors] of THEMES) {
     expect(colors.border).toMatch(/^rgba\(\d+, \d+, \d+, 0\.075\)$/);
     expect(colors.borderAccent).toMatch(/^rgba\(\d+, \d+, \d+, 0\.13\)$/);
   }
@@ -542,8 +520,7 @@ test("every theme's lines are its text at 7.5 % (border) and 13 % (borderAccent)
 });
 
 test("a filled box's ring is the line flattened over what the box sits on, where mockup 01's outside ring lands", () => {
-  for (const option of THEME_OPTIONS) {
-    const colors = option.colors as unknown as Record<string, string>;
+  for (const [option, colors] of THEMES) {
     expect(colors.borderOverPage).toBe(flattenColorOver(colors.surface0!, colors.border!));
     expect(colors.borderAccentOverPage).toBe(flattenColorOver(colors.surface0!, colors.borderAccent!));
     expect(colors.borderOverSidebar).toBe(flattenColorOver(colors.surfaceSidebar!, colors.border!));
@@ -594,8 +571,7 @@ test("status pill text is the dimmed signal, and meets WCAG AA on the pill in ev
     monokaiEvenDarker: ["#6dbc7e", "#fb6791", "#dc8a59", "#52b8c8", "#52b8c8", "#cbbb6d"],
     monokaiDarkest: ["#6dbc7e", "#fc638f", "#dc8855", "#51b8c7", "#51b8c7", "#cabb6d"],
   };
-  for (const option of THEME_OPTIONS) {
-    const colors = option.colors as unknown as Record<string, string>;
+  for (const [option, colors] of THEMES) {
     expect(variants.slice(0, 6).map(([text]) => colors[text])).toEqual(expected[option.name]);
     for (const [textKey, tintKey] of variants) {
       for (const surface of [
@@ -616,8 +592,7 @@ test("status pill text is the dimmed signal, and meets WCAG AA on the pill in ev
 test("the Markdown table grid is opaque and a visible step off every row", () => {
   const darker = byName("monokaiDarker");
   const visibleStep = oklabLightness(darker.surface1!) - oklabLightness(darker.background!);
-  for (const option of THEME_OPTIONS) {
-    const colors = option.colors as unknown as Record<string, string>;
+  for (const [option, colors] of THEMES) {
     expect(colors.tableGrid).toMatch(/^#[0-9a-f]{6}$/i);
     for (const row of [colors.surface0, colors.surface1, colors.surface2]) {
       expect(Math.abs(oklabLightness(colors.tableGrid!) - oklabLightness(row!))).toBeGreaterThanOrEqual(visibleStep / 2);
@@ -715,8 +690,7 @@ test("destructive text is a lighter text-only red meeting AA on every surface er
     monokaiEvenDarker: "#d8847b",
     monokaiDarkest: "#d8847b",
   };
-  for (const option of THEME_OPTIONS) {
-    const c = option.colors as unknown as Record<string, string>;
+  for (const [option, c] of THEMES) {
     expect([option.name, c.destructiveText]).toEqual([option.name, expected[option.name]]);
     expect(c.destructive).toBe(option.name === "dark" ? "#c64f43" : "#d8847b");
     for (const surface of [c.surface0, c.surface1, c.surface2, c.surface3, c.surfaceSidebar, c.surfaceWell]) {
@@ -728,8 +702,7 @@ test("destructive text is a lighter text-only red meeting AA on every surface er
 test("danger text (diff deletions, diff counts and error rows) meets AA on surface1/surface2 in every theme; the palette red stays for syntax and dots", () => {
   // Lifted from the palette red toward the foreground just enough for surface2 (the lightest of the surfaces the
   // diff stat, the composer pill and the error row sit on): on the sidebar-dark page no Monokai red needs a lift.
-  for (const option of THEME_OPTIONS) {
-    const c = option.colors as unknown as Record<string, string>;
+  for (const [option, c] of THEMES) {
     for (const surface of [c.surface0, c.surface1, c.surface2]) {
       expect([option.name, "statusDangerText", surface, contrastRatio(c.statusDangerText!, surface!) >= 4.5]).toEqual([option.name, "statusDangerText", surface, true]);
       expect([option.name, "diffDeletion", surface, contrastRatio(c.diffDeletion!, surface!) >= 4.5]).toEqual([option.name, "diffDeletion", surface, true]);
@@ -757,8 +730,7 @@ test("the bolder usage orange is a deeper, more saturated orange than the warnin
     monokaiEvenDarker: ["#fe761d", "#fe9510"],
     monokaiDarkest: ["#fe761d", "#fe9510"],
   };
-  for (const option of THEME_OPTIONS) {
-    const c = option.colors as unknown as Record<string, string>;
+  for (const [option, c] of THEMES) {
     expect([option.name, c.statusWarningStrong, c.statusWarningStrongText]).toEqual([option.name, ...expected[option.name]!]);
     // The fill is stronger: more chroma and lower lightness than the warning orange.
     const warning = c.statusWarning!;
@@ -776,8 +748,7 @@ test("the bolder usage orange is a deeper, more saturated orange than the warnin
 test("the keyboard focus ring meets 3 : 1 on the dialog surface, the page, menus and the code well in every theme", () => {
   // #25855a was 2.76 : 1 on Monokai Pro's dialog (surface1) and 2.45 on its surface2; #2a9768 keeps the hue and clears 3 on all of them.
   expect(FOCUS_RING_COLOR).toBe("#2a9768");
-  for (const option of THEME_OPTIONS) {
-    const c = option.colors as unknown as Record<string, string>;
+  for (const [option, c] of THEMES) {
     for (const surface of [c.surface0, c.surface1, c.surface2, c.surfaceSidebar, c.surfaceWell]) {
       expect([option.name, surface, contrastRatio(FOCUS_RING_COLOR, surface!) >= 3]).toEqual([option.name, surface, true]);
     }

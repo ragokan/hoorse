@@ -18,42 +18,38 @@ async function launch(): Promise<App> {
 }
 
 test("Escape closes the lightbox", async () => {
-  const app = await launch();
+  using app = await launch();
   await app.keyboard.press("escape");
   await app.waitUntil(() => app.count(overlay) === 0);
-  app.dispose();
 });
 
 test("the close button closes it", async () => {
-  const app = await launch();
+  using app = await launch();
   await app.press("label:Close image");
   await app.waitUntil(() => app.count(overlay) === 0);
-  app.dispose();
 });
 
 test("a press on the image keeps it open; a press beside the image closes it", async () => {
-  const app = await launch();
+  using app = await launch();
   await app.press("id:attachment-lightbox-canvas", { position: { x: 550, y: 450 } });
   expect(app.count(overlay)).toBe(1);
   await app.wait(DOUBLE_PRESS_WINDOW);
   await app.press("id:attachment-lightbox-canvas", { position: { x: 4, y: 4 } });
   await app.waitUntil(() => app.count(overlay) === 0);
-  app.dispose();
 });
 
 test("the Mac's fitted frame keeps the base lightbox fit size and is centred", async () => {
-  const app = await launch();
+  using app = await launch();
   const canvas = app.layout("id:attachment-lightbox-canvas")!;
   const image = app.layout("id:attachment-lightbox-image")!;
   // Base f2629b0268 fitted frame: 853 × 640 in the 1100 × 900 lightbox (trace/height unchanged; 1 pt is pixel rounding); centred.
   expect(Math.abs(image.width - 853)).toBeLessThanOrEqual(1);
   expect(image.height).toBe(640);
   expect(Math.abs(image.x + image.width / 2 - (canvas.x + canvas.width / 2))).toBeLessThanOrEqual(1);
-  app.dispose();
 });
 
 test("the arrow keys and the toolbar's previous / next page the gallery", async () => {
-  const app = await launch();
+  using app = await launch();
   expect(app.count(overlay)).toBe(1);
   // The toolbar and the counter show under the pointer, as on the desktop: hover the lightbox first.
   await app.hover("id:attachment-lightbox");
@@ -65,11 +61,10 @@ test("the arrow keys and the toolbar's previous / next page the gallery", async 
   await app.waitUntil(() => counter(app) === "2 / 3");
   await app.press("label:Previous image");
   await app.waitUntil(() => counter(app) === "1 / 3");
-  app.dispose();
 });
 
 test("the Mac's 1280 lightbox toolbar controls are 40 pt with 22 pt glyphs, 12 pt apart and 16 pt in from the top right", async () => {
-  const app = await open("./LightboxEntry.tsx", { platform: "macos", width: 1280, height: 800 });
+  using app = await open("./LightboxEntry.tsx", { platform: "macos", width: 1280, height: 800 });
   await app.press("id:open-lightbox");
   await app.waitFor("id:attachment-lightbox-canvas");
   await app.hover("id:attachment-lightbox");
@@ -93,5 +88,4 @@ test("the Mac's 1280 lightbox toolbar controls are 40 pt with 22 pt glyphs, 12 p
   expect(app.accessibility("id:attachment-lightbox-reset")?.disabled).toBe(true);
   expect(app.accessibility("id:attachment-lightbox-next")?.disabled).toBe(false);
   expect(app.count("id:attachment-lightbox-previous")).toBe(0);
-  app.dispose();
 });

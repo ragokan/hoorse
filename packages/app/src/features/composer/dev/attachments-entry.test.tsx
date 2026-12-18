@@ -3,21 +3,14 @@
 import { Storage } from "nsh";
 import { describe, expect, test } from "nsh/test";
 import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS } from "../../../core/fixtures";
-import { attachmentController, readClipboardImage } from "../attachments";
+import { until } from "../../../core/fixtures/test-helpers";
+import { attachFolderPath, attachmentController, readClipboardImage } from "../attachments";
 import { DRAFT_STORAGE_PREFIX, draftKey, resetComposerDrafts, sessionDraft, draftForAttachment } from "../draft";
 import { addToChatCommand } from "../../../app";
 import { addToChat, registerAddToChat } from "../add-to-chat";
-import { editingTextEntry } from "../../../ui";
+import { editingTextEntry, toast } from "../../../ui";
 
 describe("attachments.test", () => {
-  async function until(condition: () => boolean, what: string, timeout = 3000) {
-    const start = Date.now();
-    while (!condition()) {
-      if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-  }
-
   async function ready() {
     const core = createFixtureCore({ streamDelayMs: 1, offlineHost: false });
     const host = core.host("local")!;
@@ -107,6 +100,43 @@ describe("attachments.test", () => {
     await until(() => draft.files().length === beforeCount + 1, "the dropped file", 10_000);
     expect(draft.files()[0]!.part.uri.startsWith("data:")).toBe(true);
     expect(draft.files()[0]!.name).toBe("note.txt");
+    resetComposerDrafts();
+    core.dispose();
+  });
+
+  test("a file the system reports as too large is refused, dropped or pasted, with nothing attached", async () => {
+    const { core, host } = await ready();
+    const draft = sessionDraft("local", fixtureIds.idle, async () => undefined);
+    await draft.ready;
+    const attachments = attachmentController({ draft, host: () => host, disabled: () => false });
+    const message = () => String((draft.attachmentError() as Error | undefined)?.message);
+    const before = draft.files().length;
+    attachments.drop({ uris: [], files: [{ file: null, name: "movie.mov", type: "video/quicktime", size: 900 * 1024 * 1024, status: "tooLarge" }] });
+    expect(message()).toBe("movie.mov is too large. Attachments are limited to 4 MiB per prompt. Choose smaller files or add fewer attachments.");
+    draft.setAttachmentError(undefined);
+    attachments.paste({ ...paste([]), tooLarge: [{ name: "scan.pdf", type: "application/pdf", size: 50 * 1024 * 1024 }] }, "desktop");
+    expect(message()).toContain("scan.pdf is too large");
+    expect(draft.files().length).toBe(before);
+    expect(fixtureTransport(core).uploads.length).toBe(0);
+    resetComposerDrafts();
+    core.dispose();
+  });
+
+  test("on a phone a pasted image the editor cannot take is a toast, not the draft's error", async () => {
+    const { core, host } = await ready();
+    const draft = sessionDraft("local", fixtureIds.idle, async () => undefined);
+    await draft.ready;
+    const attachments = attachmentController({ draft, host: () => host, disabled: () => false });
+    toast.dismiss();
+    const before = draft.files().length;
+    attachments.paste(paste([new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" })]), "native");
+    expect(toast.current()?.message).toBe("Unsupported pasted image 'logo.svg'.");
+    expect(draft.attachmentError()).toBeUndefined();
+    expect(draft.files().length).toBe(before);
+    attachments.paste({ ...paste([]), tooLarge: [{ name: "raw.tiff", type: "image/tiff", size: 30 * 1024 * 1024 }] }, "native");
+    expect(String(toast.current()?.message)).toContain("raw.tiff is too large");
+    expect(draft.attachmentError()).toBeUndefined();
+    toast.dismiss();
     resetComposerDrafts();
     core.dispose();
   });
@@ -212,14 +242,6 @@ describe("attachments.test", () => {
 });
 
 describe("add-to-chat.test", () => {
-  async function until(condition: () => boolean, what: string, timeout = 3000) {
-    const start = Date.now();
-    while (!condition()) {
-      if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-  }
-
   async function ready() {
     const core = createFixtureCore({ streamDelayMs: 1, offlineHost: false });
     const host = core.host("local")!;
@@ -271,6 +293,41 @@ describe("add-to-chat.test", () => {
     expect(String((draft.attachmentError() as Error).message)).toContain("does not exist");
     expect(draft.files().length).toBe(0);
     expect(addToChat(core, { session: { hostId: "elsewhere", sessionId: "x" }, folder: FOLDERS.harbor, path: "README.md", selection: { kind: "whole_file" } })).toBe(false);
+    resetComposerDrafts();
+    core.dispose();
+  });
+});
+
+describe("attach-path.test", () => {
+  test("a path from the completion list attaches a folder by its path and a file by its content; no folder, nothing; a missing file is the draft's error", async () => {
+    const core = createFixtureCore({ streamDelayMs: 1, offlineHost: false });
+    const host = core.host("local")!;
+    await until(() => host.phase() === "ready", "the fixture host to sync");
+    resetComposerDrafts();
+    await Storage.removeItem(DRAFT_STORAGE_PREFIX + draftKey("local", fixtureIds.readyToReview));
+    const draft = draftForAttachment("local", fixtureIds.readyToReview);
+    let directory: string | null = FOLDERS.harbor;
+    const attach = attachFolderPath({ draft, host: () => host, directory: () => directory });
+
+    attach("src/dispatch", "directory");
+    expect(draft.files().map((file) => [file.name, file.part.name])).toEqual([["src/dispatch", "src/dispatch"]]);
+    expect(draft.files()[0]!.part.uri).toBe(`file://${FOLDERS.harbor}/src/dispatch`);
+
+    attach("src/dispatch/backoff.ts", "file");
+    await until(() => draft.files().length === 2, "the file");
+    expect(draft.files()[1]!.name).toBe("backoff.ts");
+
+    attach("nope.ts", "file");
+    await until(() => draft.attachmentError() !== undefined, "the attachment error");
+    expect(String((draft.attachmentError() as Error).message)).toContain("does not exist");
+    expect(draft.files().length).toBe(2);
+
+    draft.setAttachmentError(undefined);
+    directory = null;
+    attach("src/dispatch/other", "directory");
+    attach("src/dispatch/other.ts", "file");
+    expect(draft.files().length).toBe(2);
+    expect(draft.attachmentError()).toBeUndefined();
     resetComposerDrafts();
     core.dispose();
   });

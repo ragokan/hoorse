@@ -1,8 +1,8 @@
 // The phone preload on a manual clock, then on the fixture
 // host: the newest main chats' pages, never subagents or a running chat.
-import { describe, expect, test } from "nsh/test";
+import { afterEach, describe, expect, test } from "nsh/test";
 import { ApiError, type Page } from "../api";
-import { createFixtureCore, fixtureIds, fixtureTransport } from "../fixtures";
+import { createFixtureCore, fixtureIds, fixtureTransport, disposeFixtureCores } from "../fixtures";
 import type { MessageInfo, SessionInfo } from "../types";
 import {
   createRootPreload,
@@ -18,6 +18,8 @@ import {
 import { until } from "../fixtures/test-helpers";
 import { memoryTailStorage } from "./tail-storage";
 import { createTailStore, TAIL_ENTRIES } from "./tail-store";
+
+afterEach(disposeFixtureCores);
 
 // A manual clock: timers run when `advance` passes them, idle turns when `frame` runs.
 function environment() {
@@ -81,6 +83,11 @@ function environment() {
       }
       now = until;
       await flush();
+    },
+    /** Advances `ms`, then runs the idle frame. */
+    async settle(ms: number) {
+      await this.advance(ms);
+      await this.frame();
     },
   };
 }
@@ -229,17 +236,14 @@ describe("root chat preload", () => {
     await target.notify();
     await clock.frame();
     expect(target.reads).toEqual([]);
-    await clock.advance(PRELOAD_QUIET_MS - 1);
-    await clock.frame();
+    await clock.settle(PRELOAD_QUIET_MS - 1);
     expect(target.reads).toEqual([]);
     // The host started a read of its own: the quiet starts again from it.
     target.state.busy = true;
-    await clock.advance(1);
-    await clock.frame();
+    await clock.settle(1);
     expect(target.reads).toEqual([]);
     target.state.busy = false;
-    await clock.advance(PRELOAD_QUIET_MS);
-    await clock.frame();
+    await clock.settle(PRELOAD_QUIET_MS);
     expect(target.reads).toEqual(["a"]);
   });
 
@@ -253,11 +257,9 @@ describe("root chat preload", () => {
     // It changed again: the read waits from this change.
     target.state.roots = [root("a", 3)];
     await target.notify();
-    await clock.advance(PRELOAD_CHANGE_MS - 1);
-    await clock.frame();
+    await clock.settle(PRELOAD_CHANGE_MS - 1);
     expect(target.reads).toEqual(["a"]);
-    await clock.advance(1);
-    await clock.frame();
+    await clock.settle(1);
     expect(target.reads).toEqual(["a", "a"]);
     await target.answer("a");
     expect(target.stored.get("a")).toBe(3);
@@ -267,14 +269,12 @@ describe("root chat preload", () => {
     const { clock, target } = await start([root("a", 1)]);
     target.running.add("a");
     await target.notify();
-    await clock.advance(60_000);
-    await clock.frame();
+    await clock.settle(60_000);
     expect(target.reads).toEqual([]);
     target.running.delete("a");
     target.state.roots = [root("a", 2)];
     await target.notify();
-    await clock.advance(PRELOAD_CHANGE_MS);
-    await clock.frame();
+    await clock.settle(PRELOAD_CHANGE_MS);
     expect(target.reads).toEqual(["a"]);
   });
 
@@ -283,12 +283,10 @@ describe("root chat preload", () => {
     clock.setReduced(true);
     target.state.roots = [root("a", 1)];
     await target.notify();
-    await clock.advance(60_000);
-    await clock.frame();
+    await clock.settle(60_000);
     expect(target.reads).toEqual([]);
     clock.setReduced(false);
-    await clock.advance(30_000);
-    await clock.frame();
+    await clock.settle(30_000);
     expect(target.reads).toEqual(["a"]);
   });
 
@@ -300,8 +298,7 @@ describe("root chat preload", () => {
     await clock.frame();
     expect(clock.timers()).toBe(0);
     clock.setReduced(false);
-    await clock.advance(PRELOAD_QUIET_MS);
-    await clock.frame();
+    await clock.settle(PRELOAD_QUIET_MS);
     expect(target.reads).toEqual(["a"]);
   });
 
@@ -323,14 +320,12 @@ describe("root chat preload", () => {
     target.state.keeps = false;
     await clock.frame();
     await target.answer("a");
-    await clock.advance(60_000);
-    await clock.frame();
+    await clock.settle(60_000);
     expect(target.reads).toEqual(["a"]);
     target.state.keeps = true;
     target.state.roots = [root("a", 2)];
     await target.notify();
-    await clock.advance(PRELOAD_CHANGE_MS);
-    await clock.frame();
+    await clock.settle(PRELOAD_CHANGE_MS);
     expect(target.reads).toEqual(["a", "a"]);
   });
 
@@ -340,12 +335,10 @@ describe("root chat preload", () => {
     await target.fail("a", new Error("Upstream answered 502"));
     await clock.frame();
     await target.fail("gone", new ApiError("Session not found", 404));
-    await clock.advance(30_000);
-    await clock.frame();
+    await clock.settle(30_000);
     expect(target.reads).toEqual(["a", "gone", "a"]);
     await target.answer("a");
-    await clock.advance(10 * 60_000);
-    await clock.frame();
+    await clock.settle(10 * 60_000);
     expect(target.reads).toEqual(["a", "gone", "a"]);
   });
 
@@ -387,11 +380,9 @@ describe("root chat preload", () => {
     // The older ones wait for the pull to end and the touches to be quiet, as before it.
     await clock.advance(PULL_MS - 100);
     clock.touch();
-    await clock.advance(100);
-    await clock.frame();
+    await clock.settle(100);
     expect(target.reads).toHaveLength(PULL_ROOTS);
-    await clock.advance(PRELOAD_QUIET_MS);
-    await clock.frame();
+    await clock.settle(PRELOAD_QUIET_MS);
     expect(target.reads.at(-1)).toBe("r1");
   });
 
@@ -415,8 +406,7 @@ describe("root chat preload", () => {
     await clock.frame();
     expect(target.reads).toEqual(["r2"]);
     target.state.busy = false;
-    await clock.advance(300);
-    await clock.frame();
+    await clock.settle(300);
     expect(target.reads).toEqual(["r2", "r2"]);
     await target.answer("r2");
     // The pull goes on to the older ones that changed while its window lasts.
@@ -436,8 +426,7 @@ describe("root chat preload", () => {
     await target.notify();
     await clock.frame();
     expect(target.reads).toHaveLength(4);
-    await clock.advance(PRELOAD_CHANGE_MS);
-    await clock.frame();
+    await clock.settle(PRELOAD_CHANGE_MS);
     expect(target.reads.at(-1)).toBe("r1");
   });
 
@@ -446,13 +435,11 @@ describe("root chat preload", () => {
     await clock.frame();
     await target.startRead();
     expect(target.signals[0]!.aborted).toBe(true);
-    await clock.advance(60_000);
-    await clock.frame();
+    await clock.settle(60_000);
     expect(target.reads).toEqual(["a"]);
     target.state.busy = false;
     await target.notify();
-    await clock.advance(PRELOAD_QUIET_MS);
-    await clock.frame();
+    await clock.settle(PRELOAD_QUIET_MS);
     expect(target.reads).toEqual(["a", "a"]);
   });
 
@@ -479,16 +466,11 @@ test("the fixture host keeps its newest main chats' pages, never a subagent or a
   const host = core.host("local")!;
   const kept = () => [...tails.values.keys()].filter((key) => key.includes(":tail:")).map((key) => key.split(":tail:")[1]!);
   host.startPreload({ ...preloadEnvironment, lastInteraction: () => -Infinity, reducedData: () => false });
-  const start = Date.now();
-  while (!kept().includes(fixtureIds.idle)) {
-    if (Date.now() - start > 5000) throw new Error(`timed out; kept ${kept().join(", ")}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  await until(() => kept().includes(fixtureIds.idle), "the idle chat kept", 5000);
   const sessions = host.sessions();
   const child = (id: string) => !!sessions.find((info) => info.id === id)?.parentID;
   expect(kept().some(child)).toBe(false);
   expect(kept()).not.toContain(fixtureIds.working);
-  core.dispose();
 });
 
 test("the fixture host never keeps a Side chat's page (preloadTargets)", async () => {
@@ -496,23 +478,15 @@ test("the fixture host never keeps a Side chat's page (preloadTargets)", async (
   const core = createFixtureCore({ offlineHost: false, tails });
   const host = core.host("local")!;
   const kept = () => [...tails.values.keys()].filter((key) => key.includes(":tail:")).map((key) => key.split(":tail:")[1]!);
-  const until = async (condition: () => boolean, what: string) => {
-    const start = Date.now();
-    while (!condition()) {
-      if (Date.now() - start > 5000) throw new Error(`timed out waiting for ${what}; kept ${kept().join(", ")}`);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-  };
-  await until(() => host.phase() === "ready", "the host");
+  await until(() => host.phase() === "ready", "the host", 5000);
   // The newest main chat in the catalog, which the sidebar lists under its owner, not on its own.
   const side = await host.openSideChat({ sessionID: fixtureIds.idle });
-  await until(() => !!host.sideChats(fixtureIds.idle).data?.sessionIDs.includes(side), "the listed Side chat");
+  await until(() => !!host.sideChats(fixtureIds.idle).data?.sessionIDs.includes(side), "the listed Side chat", 5000);
   expect(host.session(side)?.parentID).toBeFalsy();
   host.startPreload({ ...preloadEnvironment, lastInteraction: () => -Infinity, reducedData: () => false });
   // Newest first, one at a time: by the time an older chat is kept, the Side chat was passed over.
-  await until(() => kept().includes(fixtureIds.readyToReview), "the older chat kept");
+  await until(() => kept().includes(fixtureIds.readyToReview), "the older chat kept", 5000);
   expect(kept()).not.toContain(side);
-  core.dispose();
 });
 
 /** The fixture host with `opened` chats whose pages were kept when they were opened, and its preload on a manual clock. */
@@ -551,25 +525,21 @@ test("the fixture host's preload stores its pages as preloaded ones, and an open
   const index = () => JSON.parse(tails.values.get("opencode-tails:local:index") ?? '{"entries":{}}').entries as Record<string, { preloaded?: true }>;
   const preloaded = () => Object.keys(index()).filter((id) => index()[id]!.preloaded);
   for (let round = 0; round < 10 && !preloaded().length; round++) {
-    await clock.advance(PRELOAD_QUIET_MS + PRELOAD_CHANGE_MS);
-    await clock.frame();
+    await clock.settle(PRELOAD_QUIET_MS + PRELOAD_CHANGE_MS);
     await host.tails!.drop([]);
   }
   expect(preloaded().length).toBeGreaterThan(0);
   expect(preloaded().some((id) => ids.includes(id))).toBe(false);
   expect(ids.every((id) => id in index())).toBe(true);
-  core.dispose();
 });
 
 test("the fixture host's preload reads no chat while opened chats hold every slot", async () => {
   const { core, host, clock, ids, reads } = await withOpened(TAIL_ENTRIES);
   await clock.frame();
-  await clock.advance(PRELOAD_QUIET_MS + PRELOAD_CHANGE_MS);
-  await clock.frame();
+  await clock.settle(PRELOAD_QUIET_MS + PRELOAD_CHANGE_MS);
   await host.tails!.drop([]);
   expect(reads()).toEqual([]);
   expect(ids.map((id) => host.tails!.stored(id) !== undefined)).toEqual(ids.map(() => true));
-  core.dispose();
 });
 
 test("the fixture host's preload keeps a 1.4 MB chat, and opening it shows rows before the host's read answers", async () => {
@@ -615,5 +585,4 @@ test("the fixture host's preload keeps a 1.4 MB chat, and opening it shows rows 
   await until(() => timeline.state() === "ready", "the host's read");
   expect(fullPageReads()).toBe(1);
   timeline.release();
-  core.dispose();
 });

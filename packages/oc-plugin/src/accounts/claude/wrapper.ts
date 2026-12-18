@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeFileAtomicSync } from "cc-proxy/control";
 import { chooseLauncher } from "./launcher-binary";
+import { vanished } from "./replay";
 import { closeTransport } from "./transport";
 
 // OpenCode imports every plugin module before it starts any plugin, and its claude-agent provider
@@ -34,8 +35,39 @@ function script(options: string, choice = chooseLauncher()) {
   };
 }
 
+// The folder's name carries the PID of the process that made it, as replay.ts's files do.
+const OWNED = /^oc-cc-proxy-(\d+)-/;
+
+/**
+ * Remove this user's wrapper folders whose process is provably gone: it was killed, so its own exit
+ * did not remove the folder. A folder from before names no PID, so nothing says whose it is and it
+ * stays. A reused PID only keeps a stale folder, never removes a live one.
+ */
+export function sweepStaleWrappers(root: string) {
+  let names: string[];
+  try {
+    names = readdirSync(root);
+  } catch {
+    return;
+  }
+  const uid = process.getuid?.();
+  for (const name of names) {
+    const owner = OWNED.exec(name)?.[1];
+    if (!owner || !vanished(Number(owner))) continue;
+    const path = join(root, name);
+    try {
+      const stat = lstatSync(path);
+      if (stat.isDirectory() && stat.uid === uid) rmSync(path, { recursive: true, force: true });
+    } catch {
+      // Another start removed it, or it is not ours to remove.
+    }
+  }
+}
+
 function create() {
-  const directory = mkdtempSync(join(tmpdir(), "oc-cc-proxy-"));
+  const directory = mkdtempSync(join(tmpdir(), `oc-cc-proxy-${process.pid}-`));
+  // Launches and transport records are this process's own: nothing reads the folder once it is gone.
+  process.once("exit", () => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, "claude");
   const options = join(directory, "cc-proxy-path");
   const { binary, text } = script(options);
@@ -53,6 +85,7 @@ function wrapper() {
   return created;
 }
 const existing = globals[key];
+if (!existing) sweepStaleWrappers(tmpdir());
 process.env.OPENCODE_CLAUDE_PATH = wrapper().path;
 // A reload may follow an edit of the launcher's source: the kept wrapper then stops using a binary
 // built from the old one (and starts using a rebuilt one), as a launcher run from source follows the edit.

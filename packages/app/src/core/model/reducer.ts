@@ -104,8 +104,7 @@ function replaceAt<T>(list: readonly T[], index: number, value: T): T[] {
 }
 
 function indexOf(messages: readonly MessageInfo[], id: string): number {
-  for (let i = messages.length - 1; i >= 0; i--) if (messages[i]!.id === id) return i;
-  return -1;
+  return messages.findLastIndex((message) => message.id === id);
 }
 
 function append(messages: readonly MessageInfo[], item: MessageInfo): readonly MessageInfo[] {
@@ -143,51 +142,18 @@ function editContent(
   return assistant;
 }
 
-function editTool(
+/** The assistant message's last content part `find` matches, through `fn`. */
+function editPart(
   messages: readonly MessageInfo[],
   messageID: string,
-  toolID: string,
-  fn: (tool: AssistantTool) => AssistantTool,
+  find: (part: AssistantContent) => boolean,
+  fn: (part: AssistantContent) => AssistantContent,
 ) {
-  return editAssistant(messages, messageID, (assistant) =>
-    editContent(
-      assistant,
-      (part) => part.type === "tool" && part.id === toolID,
-      (part) => fn(part as AssistantTool),
-    ),
-  );
-}
-
-function editText(messages: readonly MessageInfo[], messageID: string, fn: (text: string) => string) {
-  return editAssistant(messages, messageID, (assistant) =>
-    editContent(
-      assistant,
-      (part) => part.type === "text",
-      (part) => ({ ...part, text: fn((part as { text: string }).text) }) as AssistantContent,
-    ),
-  );
-}
-
-function editReasoning(
-  messages: readonly MessageInfo[],
-  messageID: string,
-  fn: (part: Extract<AssistantContent, { type: "reasoning" }>) => AssistantContent,
-) {
-  return editAssistant(messages, messageID, (assistant) =>
-    editContent(
-      assistant,
-      (part) => part.type === "reasoning" && !part.time?.completed,
-      (part) => fn(part as Extract<AssistantContent, { type: "reasoning" }>),
-    ),
-  );
+  return editAssistant(messages, messageID, (assistant) => editContent(assistant, find, fn));
 }
 
 function activeAssistantIndex(messages: readonly MessageInfo[]): number {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const item = messages[i]!;
-    if (item.type === "assistant" && !item.time.completed) return i;
-  }
-  return -1;
+  return messages.findLastIndex((item) => item.type === "assistant" && !item.time.completed);
 }
 
 function clearActiveRetry(messages: readonly MessageInfo[], completedAt?: number): readonly MessageInfo[] {
@@ -243,36 +209,36 @@ export function applySessionEvent(state: TimelineState, event: OpenCodeEvent, se
   if (eventSessionID(event) !== sessionID) return state;
   const created = event.created ?? Date.now();
   const messages = state.messages;
+  type Reasoning = Extract<AssistantContent, { type: "reasoning" }>;
+  const onAssistant = (fn: (assistant: AssistantMessage) => AssistantMessage) =>
+    withMessages(state, editAssistant(messages, data.assistantMessageID, fn));
+  const onTool = (fn: (tool: AssistantTool) => AssistantTool) =>
+    withMessages(state, editPart(messages, data.assistantMessageID, (part) => part.type === "tool" && part.id === data.id, (part) => fn(part as AssistantTool)));
+  const onText = (fn: (text: string) => string) =>
+    withMessages(state, editPart(messages, data.assistantMessageID, (part) => part.type === "text", (part) => ({ ...part, text: fn((part as { text: string }).text) }) as AssistantContent));
+  const onReasoning = (fn: (part: Reasoning) => AssistantContent) =>
+    withMessages(state, editPart(messages, data.assistantMessageID, (part) => part.type === "reasoning" && !part.time?.completed, (part) => fn(part as Reasoning)));
+  /** Appends a row made from the event: its id, `fields`, then its time. */
+  const note = (base: TimelineState, fields: Record<string, unknown>) =>
+    withMessages(base, append(base.messages, { id: messageIDFromEvent(event.id), ...fields, time: { created } } as MessageInfo));
+  /** A closed tool call: `state`, the executed flag and native fields merged, its completion time. */
+  const closeTool = (tool: AssistantTool, toolState: AssistantTool["state"]): AssistantTool => ({
+    ...tool,
+    state: toolState,
+    executed: data.executed || tool.executed === true,
+    ...(data.native ? { native: { ...tool.native, ...data.native } } : {}),
+    time: { ...tool.time, completed: created },
+  });
   switch (event.type) {
     case "session.usage.updated":
       return withInfo(state, { cost: data.cost, tokens: data.tokens });
     case "session.agent.selected": {
       const previous = state.info?.agent;
-      const next = withInfo(state, { agent: data.agent });
-      return withMessages(
-        next,
-        append(next.messages, {
-          id: messageIDFromEvent(event.id),
-          type: "agent-switched",
-          agent: data.agent,
-          previous,
-          time: { created },
-        }),
-      );
+      return note(withInfo(state, { agent: data.agent }), { type: "agent-switched", agent: data.agent, previous });
     }
     case "session.model.selected": {
       const previous = data.previous ?? state.info?.model;
-      const next = withInfo(state, { model: data.model });
-      return withMessages(
-        next,
-        append(next.messages, {
-          id: messageIDFromEvent(event.id),
-          type: "model-switched",
-          model: data.model,
-          previous,
-          time: { created },
-        }),
-      );
+      return note(withInfo(state, { model: data.model }), { type: "model-switched", model: data.model, previous });
     }
     case "session.renamed":
       return withInfo(state, { title: data.title });
@@ -292,18 +258,7 @@ export function applySessionEvent(state: TimelineState, event: OpenCodeEvent, se
       if (!current) return state;
       const previous = { location: { ...current.location }, projectID: current.projectID, subpath: current.subpath };
       const next = withInfo(state, { location: data.location, projectID: data.projectID, subpath: data.subpath });
-      return withMessages(
-        next,
-        append(next.messages, {
-          id: messageIDFromEvent(event.id),
-          type: "location-switched",
-          location: data.location,
-          projectID: data.projectID,
-          subpath: data.subpath,
-          previous,
-          time: { created },
-        }),
-      );
+      return note(next, { type: "location-switched", location: data.location, projectID: data.projectID, subpath: data.subpath, previous });
     }
     case "session.inbox.delivered": {
       const admitted = state.pending.some((entry) => entry.id === data.inboxID);
@@ -342,61 +297,30 @@ export function applySessionEvent(state: TimelineState, event: OpenCodeEvent, se
     }
     case "session.instructions.updated": {
       if (data.text === undefined) return state;
-      return withMessages(
-        state,
-        append(messages, {
-          id: messageIDFromEvent(event.id),
-          type: "system",
-          text: data.text,
-          description: `Instructions updated: ${Object.keys(data.delta ?? {}).join(", ")}`,
-          metadata: event.metadata,
-          time: { created },
-        }),
-      );
+      return note(state, {
+        type: "system",
+        text: data.text,
+        description: `Instructions updated: ${Object.keys(data.delta ?? {}).join(", ")}`,
+        metadata: event.metadata,
+      });
     }
     case "session.synthetic":
-      return withMessages(
-        state,
-        append(messages, {
-          id: messageIDFromEvent(event.id),
-          type: "synthetic",
-          text: data.text,
-          description: data.description,
-          metadata: data.metadata,
-          time: { created },
-        }),
-      );
+      return note(state, { type: "synthetic", text: data.text, description: data.description, metadata: data.metadata });
     case "session.shell.started":
-      return withMessages(
-        state,
-        append(messages, {
-          id: messageIDFromEvent(event.id),
-          type: "shell",
-          shellID: data.shell.id,
-          command: data.shell.command,
-          status: data.shell.status,
-          exit: data.shell.exit,
-          metadata:
-            data.shell.metadata?.background === true ? { ...event.metadata, background: true } : event.metadata,
-          time: { created },
-        }),
-      );
+      return note(state, {
+        type: "shell",
+        shellID: data.shell.id,
+        command: data.shell.command,
+        status: data.shell.status,
+        exit: data.shell.exit,
+        metadata: data.shell.metadata?.background === true ? { ...event.metadata, background: true } : event.metadata,
+      });
     case "session.shell.ended": {
-      for (let i = messages.length - 1; i >= 0; i--) {
-        const item = messages[i]!;
-        if (item.type !== "shell" || item.shellID !== data.shell.id) continue;
-        return withMessages(
-          state,
-          replaceAt(messages, i, {
-            ...item,
-            status: data.shell.status,
-            exit: data.shell.exit,
-            output: data.output,
-            time: { ...item.time, completed: created },
-          }),
-        );
-      }
-      return state;
+      const at = messages.findLastIndex((item) => item.type === "shell" && item.shellID === data.shell.id);
+      const item = messages[at];
+      if (item?.type !== "shell") return state;
+      const ended = { ...item, status: data.shell.status, exit: data.shell.exit, output: data.output, time: { ...item.time, completed: created } };
+      return withMessages(state, replaceAt(messages, at, ended));
     }
     case "session.step.started": {
       const at = indexOf(messages, data.assistantMessageID);
@@ -432,170 +356,79 @@ export function applySessionEvent(state: TimelineState, event: OpenCodeEvent, se
       );
     }
     case "session.step.streamed":
-      return withMessages(
-        state,
-        editAssistant(messages, data.assistantMessageID, (a) => ({ ...a, time: { ...a.time, streamed: created } })),
-      );
+      return onAssistant((a) => ({ ...a, time: { ...a.time, streamed: created } }));
     case "session.step.first-token":
-      return withMessages(
-        state,
-        editAssistant(messages, data.assistantMessageID, (a) => ({ ...a, time: { ...a.time, firstToken: created } })),
-      );
+      return onAssistant((a) => ({ ...a, time: { ...a.time, firstToken: created } }));
     case "session.step.ended":
-      return withMessages(
-        state,
-        editAssistant(messages, data.assistantMessageID, (a) => ({
-          ...a,
-          time: { ...a.time, completed: created },
-          finish: data.finish,
-          rawFinish: data.rawFinish,
-          native: data.native,
-          cost: data.cost,
-          tokens: tokensOf(data),
-          ...(data.snapshot ? { snapshot: { ...a.snapshot, end: data.snapshot } } : {}),
-        })),
-      );
+      return onAssistant((a) => ({
+        ...a,
+        time: { ...a.time, completed: created },
+        finish: data.finish,
+        rawFinish: data.rawFinish,
+        native: data.native,
+        cost: data.cost,
+        tokens: tokensOf(data),
+        ...(data.snapshot ? { snapshot: { ...a.snapshot, end: data.snapshot } } : {}),
+      }));
     case "session.step.failed":
-      return withMessages(
-        state,
-        editAssistant(messages, data.assistantMessageID, (a) => ({
-          ...a,
-          time: { ...a.time, completed: created },
-          finish: data.finish ?? "error",
-          rawFinish: data.rawFinish,
-          native: data.native,
-          error: data.error,
-          retry: undefined,
-          ...(data.cost !== undefined && data.tokens !== undefined ? { cost: data.cost, tokens: data.tokens } : {}),
-        })),
-      );
+      return onAssistant((a) => ({
+        ...a,
+        time: { ...a.time, completed: created },
+        finish: data.finish ?? "error",
+        rawFinish: data.rawFinish,
+        native: data.native,
+        error: data.error,
+        retry: undefined,
+        ...(data.cost !== undefined && data.tokens !== undefined ? { cost: data.cost, tokens: data.tokens } : {}),
+      }));
     case "session.text.started":
-      return withMessages(
-        state,
-        editAssistant(messages, data.assistantMessageID, (a) => ({
-          ...a,
-          content: [...a.content, { type: "text", text: "" }],
-        })),
-      );
+      return onAssistant((a) => ({ ...a, content: [...a.content, { type: "text", text: "" }] }));
     case "session.text.delta":
-      return withMessages(state, editText(messages, data.assistantMessageID, (text) => text + data.delta));
+      return onText((text) => text + data.delta);
     case "session.text.ended":
-      return withMessages(state, editText(messages, data.assistantMessageID, () => data.text));
-    case "session.tool.input.started":
-      return withMessages(
-        state,
-        editAssistant(messages, data.assistantMessageID, (a) => ({
-          ...a,
-          content: [
-            ...a.content,
-            { type: "tool", id: data.id, name: data.name, time: { created }, state: { status: "streaming", input: "" } },
-          ],
-        })),
-      );
+      return onText(() => data.text);
+    case "session.tool.input.started": {
+      const tool: AssistantTool = { type: "tool", id: data.id, name: data.name, time: { created }, state: { status: "streaming", input: "" } };
+      return onAssistant((a) => ({ ...a, content: [...a.content, tool] }));
+    }
     case "session.tool.input.delta":
-      return withMessages(
-        state,
-        editTool(messages, data.assistantMessageID, data.id, (tool) =>
-          tool.state.status === "streaming"
-            ? { ...tool, state: { status: "streaming", input: tool.state.input + data.delta } }
-            : tool,
-        ),
-      );
+      return onTool((tool) => (tool.state.status === "streaming" ? { ...tool, state: { status: "streaming", input: tool.state.input + data.delta } } : tool));
     case "session.tool.input.ended":
-      return withMessages(
-        state,
-        editTool(messages, data.assistantMessageID, data.id, (tool) =>
-          tool.state.status === "streaming" ? { ...tool, state: { status: "streaming", input: data.text } } : tool,
-        ),
-      );
+      return onTool((tool) => (tool.state.status === "streaming" ? { ...tool, state: { status: "streaming", input: data.text } } : tool));
     case "session.tool.called":
-      return withMessages(
-        state,
-        editTool(messages, data.assistantMessageID, data.id, (tool) => ({
-          ...tool,
-          time: { ...tool.time, ran: created },
-          executed: data.executed,
-          native: data.native,
-          state: { status: "running", input: data.input, metadata: {} },
-        })),
-      );
+      return onTool((tool) => ({
+        ...tool,
+        time: { ...tool.time, ran: created },
+        executed: data.executed,
+        native: data.native,
+        state: { status: "running", input: data.input, metadata: {} },
+      }));
     case "session.tool.progress":
-      return withMessages(
-        state,
-        editTool(messages, data.assistantMessageID, data.id, (tool) =>
-          tool.state.status === "running" ? { ...tool, state: { ...tool.state, metadata: data.metadata } } : tool,
-        ),
-      );
+      return onTool((tool) => (tool.state.status === "running" ? { ...tool, state: { ...tool.state, metadata: data.metadata } } : tool));
     case "session.tool.success":
-      return withMessages(
-        state,
-        editTool(messages, data.assistantMessageID, data.id, (tool) => {
-          if (tool.state.status !== "running") return tool;
-          return {
-            ...tool,
-            state: {
-              status: "completed",
-              input: tool.state.input,
-              metadata: data.metadata,
-              content: [...(data.content ?? [])],
-            },
-            executed: data.executed || tool.executed === true,
-            ...(data.native ? { native: { ...tool.native, ...data.native } } : {}),
-            time: { ...tool.time, completed: created },
-          };
-        }),
-      );
+      return onTool((tool) => {
+        if (tool.state.status !== "running") return tool;
+        return closeTool(tool, { status: "completed", input: tool.state.input, metadata: data.metadata, content: [...(data.content ?? [])] });
+      });
     case "session.tool.failed":
-      return withMessages(
-        state,
-        editTool(messages, data.assistantMessageID, data.id, (tool) => {
-          if (tool.state.status !== "streaming" && tool.state.status !== "running") return tool;
-          return {
-            ...tool,
-            state: {
-              status: "error",
-              error: data.error,
-              input: typeof tool.state.input === "string" ? {} : tool.state.input,
-              metadata: data.metadata,
-              content: data.content,
-            },
-            executed: data.executed || tool.executed === true,
-            ...(data.native ? { native: { ...tool.native, ...data.native } } : {}),
-            time: { ...tool.time, completed: created },
-          };
-        }),
-      );
+      return onTool((tool) => {
+        if (tool.state.status !== "streaming" && tool.state.status !== "running") return tool;
+        const input = typeof tool.state.input === "string" ? {} : tool.state.input;
+        return closeTool(tool, { status: "error", error: data.error, input, metadata: data.metadata, content: data.content });
+      });
     case "session.reasoning.started":
-      return withMessages(
-        state,
-        editAssistant(messages, data.assistantMessageID, (a) => ({
-          ...a,
-          content: [...a.content, { type: "reasoning", text: "", native: data.native, time: { created } }],
-        })),
-      );
+      return onAssistant((a) => ({ ...a, content: [...a.content, { type: "reasoning", text: "", native: data.native, time: { created } }] }));
     case "session.reasoning.delta":
-      return withMessages(
-        state,
-        editReasoning(messages, data.assistantMessageID, (part) => ({ ...part, text: part.text + data.delta })),
-      );
+      return onReasoning((part) => ({ ...part, text: part.text + data.delta }));
     case "session.reasoning.ended":
-      return withMessages(
-        state,
-        editReasoning(messages, data.assistantMessageID, (part) => ({
-          ...part,
-          text: data.text,
-          time: { created: part.time?.created ?? created, completed: created },
-          ...(data.native !== undefined ? { native: data.native } : {}),
-        })),
-      );
+      return onReasoning((part) => ({
+        ...part,
+        text: data.text,
+        time: { created: part.time?.created ?? created, completed: created },
+        ...(data.native !== undefined ? { native: data.native } : {}),
+      }));
     case "session.retry.scheduled":
-      return withMessages(
-        state,
-        editAssistant(messages, data.assistantMessageID, (a) => ({
-          ...a,
-          retry: { attempt: data.attempt, at: data.at, error: data.error },
-        })),
-      );
+      return onAssistant((a) => ({ ...a, retry: { attempt: data.attempt, at: data.at, error: data.error } }));
     case "session.compaction.started": {
       const next = data.inputID ? removePending(state, data.inputID) : state;
       return withMessages(
@@ -616,22 +449,8 @@ export function applySessionEvent(state: TimelineState, event: OpenCodeEvent, se
       const cleared = clearActiveRetry(messages);
       if (event.type === "session.execution.interrupted" && data.reason === "shutdown")
         return withMessages(state, cleared);
-      const outcome =
-        event.type === "session.execution.succeeded"
-          ? "succeeded"
-          : event.type === "session.execution.failed"
-            ? "failed"
-            : "interrupted";
-      return withMessages(
-        state,
-        append(cleared, {
-          id: messageIDFromEvent(event.id),
-          type: "idle",
-          outcome,
-          ...(event.type === "session.execution.failed" ? { error: data.error } : {}),
-          time: { created },
-        }),
-      );
+      const outcome = event.type.slice("session.execution.".length);
+      return note(withMessages(state, cleared), { type: "idle", outcome, ...(event.type === "session.execution.failed" ? { error: data.error } : {}) });
     }
     case "session.revert.staged":
       return withInfo(state, { revert: data.revert });
@@ -645,12 +464,10 @@ export function applySessionEvent(state: TimelineState, event: OpenCodeEvent, se
       // the not-yet-removed messages are never observed inconsistently.
       return state;
     case "session.compaction.delta": {
-      for (let i = messages.length - 1; i >= 0; i--) {
-        const item = messages[i]!;
-        if (item.type !== "compaction" || item.status !== "running") continue;
-        return withMessages(state, replaceAt(messages, i, { ...item, summary: item.summary + data.text }));
-      }
-      return state;
+      const at = messages.findLastIndex((item) => item.type === "compaction" && item.status === "running");
+      const item = messages[at];
+      if (item?.type !== "compaction" || item.status !== "running") return state;
+      return withMessages(state, replaceAt(messages, at, { ...item, summary: item.summary + data.text }));
     }
     case "session.compaction.ended": {
       const at = messages.findLastIndex((item) => item.type === "compaction" && item.status === "running");
@@ -666,10 +483,7 @@ export function applySessionEvent(state: TimelineState, event: OpenCodeEvent, se
       };
       if (current?.type === "compaction")
         return withMessages(state, replaceAt(messages, at, { ...current, ...completed } as CompactionMessage));
-      return withMessages(
-        state,
-        append(messages, { id: messageIDFromEvent(event.id), type: "compaction", ...completed, time: { created } }),
-      );
+      return note(state, { type: "compaction", ...completed });
     }
     case "session.compaction.failed": {
       const next = data.inputID ? removePending(state, data.inputID) : state;

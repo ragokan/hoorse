@@ -172,3 +172,16 @@ export function nowMinute(): number {
   }
   return minute();
 }
+
+/** Runs `run` once in the next microtask, however often the returned function is called before then. */
+export function coalesced(run: () => void): () => void {
+  let queued = false;
+  return () => {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      run();
+    });
+  };
+}

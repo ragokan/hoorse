@@ -28,7 +28,7 @@ function expectSidebarToggle(app: App, at: { x: number; y: number }) {
 }
 
 test("shell geometry: docked, handle hover, resize, collapsed", async () => {
-  const app = await open(FIXTURE_APP, WINDOW);
+  using app = await open(FIXTURE_APP, WINDOW);
   await app.waitFor("id:placeholder-new");
   // Sidebar 304 (DEFAULT_SIDEBAR_WIDTH) with its right border: the panel is 303 and the border is the 1 pt
   // NSH's split handle takes at 303..304, so the header starts at 304. Its chrome row
@@ -55,11 +55,10 @@ test("shell geometry: docked, handle hover, resize, collapsed", async () => {
   expectSidebarToggle(app, { x: 82, y: 8.5 });
   expect(box(app, "screen-header")).toEqual({ x: 0, y: 0, width: 1200, height: 44 });
   await shot(app, "03-collapsed");
-  app.dispose();
 });
 
 test("shell geometry: session with the side panel, settings", async () => {
-  const app = await open(FIXTURE_APP, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
+  using app = await open(FIXTURE_APP, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
   await app.waitFor("id:placeholder-session");
   await app.keyboard.press("mod+l");
   await app.waitFor("id:side-panel");
@@ -76,12 +75,10 @@ test("shell geometry: session with the side panel, settings", async () => {
   await app.waitFor("id:settings-hosts");
   expect(app.shows("id:sidebar-frame")).toBe(false);
   await shot(app, "06-settings");
-  app.dispose();
 });
 
 test("shell geometry: welcome", async () => {
-  const app = await open(WELCOME_APP, WINDOW);
+  using app = await open(WELCOME_APP, WINDOW);
   await app.waitFor("id:welcome-screen");
   await shot(app, "07-welcome");
-  app.dispose();
 });

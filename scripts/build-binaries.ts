@@ -77,15 +77,6 @@ const PROGRAMS = [
     unconditionalTrimOnAot: false,
   },
   {
-    // The MCP supervisor is spawned as its own process by OpenCode; AOT+trim is smaller and uses
-    // less idle memory than Bun JIT (bun15/aot/RESULTS.md).
-    name: "mcp-supervise",
-    entry: "packages/oc-plugin/src/mcp-supervise/mcp-supervise.ts",
-    signIdentifier: "com.ragokan.hoorse.mcp-supervise",
-    precompile: false,
-    unconditionalTrimOnAot: true,
-  },
-  {
     // The plugin's Claude launcher is spawned as its own process on every Claude launch: about 80 ms
     // of CPU as bun + source, 12 ms as AOT (scripts/bench/process-start.ts). The stamp names the source it is built from; the plugin
     // runs the launcher from source when the binary's stamp is not its checkout's (launcher-binary.ts).

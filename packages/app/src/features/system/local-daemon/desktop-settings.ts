@@ -34,66 +34,29 @@ interface PersistedDesktopSettingsDocument {
   settings: StoredDesktopSettings;
 }
 
-// What the file holds before the runtime default fills `runWhileOpen`: a schema is built once, so
-// the default, which differs by build, is applied to what it read. Each value falls back alone,
-// each object falls back whole when it isn't an object, and keys this build doesn't know stay.
-interface ReadDocument {
-  [key: string]: unknown;
-  version: 1;
-  settings: {
-    [key: string]: unknown;
-    notifications: { [key: string]: unknown; playSound: boolean };
-    daemon: { [key: string]: unknown; runWhileOpen?: boolean };
-  };
-}
-
 /** An object that isn't an array (the schemas' `.narrow`). */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** NotificationsObject: `playSound` a boolean, else (or missing) true. */
-function readNotifications(value: unknown): ReadDocument["settings"]["notifications"] {
-  if (!isPlainObject(value)) return { playSound: true };
-  return { ...value, playSound: typeof value.playSound === "boolean" ? value.playSound : true };
-}
-
-/** DaemonObject: `runWhileOpen` a boolean, else undefined. */
-function readDaemon(value: unknown): ReadDocument["settings"]["daemon"] {
-  if (!isPlainObject(value)) return {};
-  if (!("runWhileOpen" in value)) return { ...value };
-  return { ...value, runWhileOpen: typeof value.runWhileOpen === "boolean" ? value.runWhileOpen : undefined };
-}
-
-/** SettingsObject. */
-function readSettings(value: unknown): ReadDocument["settings"] {
-  if (!isPlainObject(value)) return { notifications: { playSound: true }, daemon: {} };
-  return {
-    ...value,
-    notifications: "notifications" in value ? readNotifications(value.notifications) : { playSound: true },
-    daemon: "daemon" in value ? readDaemon(value.daemon) : {},
-  };
-}
-
-/** ReadDocumentSchema. */
-function readDocumentObject(value: unknown): ReadDocument {
-  if (!isPlainObject(value)) return { version: 1, settings: { notifications: { playSound: true }, daemon: {} } };
-  return {
-    ...value,
-    // The version reads as 1, whatever the file holds.
-    version: 1,
-    settings: "settings" in value ? readSettings(value.settings) : { notifications: { playSound: true }, daemon: {} },
-  };
-}
-
+/**
+ * The document with the schemas' rules: a level that isn't an object reads as an empty one, `playSound` falls
+ * back to true and `runWhileOpen` to the runtime default (which differs by build), and other keys stay in place.
+ */
 function readDocument(value: unknown, runWhileOpen: boolean): PersistedDesktopSettingsDocument {
-  const document = readDocumentObject(value);
-  const { daemon } = document.settings;
+  const plain = (candidate: unknown): Record<string, unknown> => (isPlainObject(candidate) ? candidate : {});
+  const document = plain(value);
+  const settings = plain(document.settings);
+  const notifications = plain(settings.notifications);
+  const daemon = plain(settings.daemon);
   return {
     ...document,
+    // The version reads as 1, whatever the file holds.
+    version: 1,
     settings: {
-      ...document.settings,
-      daemon: { ...daemon, runWhileOpen: daemon.runWhileOpen ?? runWhileOpen },
+      ...settings,
+      notifications: { ...notifications, playSound: typeof notifications.playSound === "boolean" ? notifications.playSound : true },
+      daemon: { ...daemon, runWhileOpen: typeof daemon.runWhileOpen === "boolean" ? daemon.runWhileOpen : runWhileOpen },
     },
   };
 }

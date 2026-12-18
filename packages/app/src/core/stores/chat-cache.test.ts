@@ -3,14 +3,16 @@
 // reply streams and run at once when the app goes to the background; a deleted chat, a removed host
 // and a changed password lose their pages.
 import { readyFixtureCore, sleep, until } from "../fixtures/test-helpers";
-import { expect, test } from "nsh/test";
+import { afterEach, expect, test } from "nsh/test";
 import { createCore } from "../core";
-import { createFixtureCore, fixtureIds, fixtureTransport } from "../fixtures";
+import { createFixtureCore, fixtureIds, fixtureTransport, disposeFixtureCores } from "../fixtures";
 import process from "process";
 import { createTailStore, TAIL_CHARS, type CachedSession } from "../cache/tail-store";
 import { deviceTailStorage, fileTails, memoryTailStorage, PHONE_TAIL_CHARS, STORAGE_REPLICA_CHARS, type TailFiles } from "../cache/tail-storage";
 import type { InboxItem, MessageInfo, SessionInfo } from "../types";
 import { AWAY_CHARS, MESSAGE_PAGE_SIZE, type SessionTimeline } from "./session-timeline";
+
+afterEach(disposeFixtureCores);
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const PAGE = /\/session\/[^/]+\/message$/;
@@ -73,7 +75,6 @@ test("a chat opened before shows its kept page while the host reads it, after a 
   await until(() => timeline.state() === "ready", "the host's read");
   expect(timeline.messages().map((message) => message.id)).toEqual(ids);
   timeline.release();
-  core.dispose();
 });
 
 test("a chat changed on the host since shows no kept page, and the page goes", async () => {
@@ -93,7 +94,6 @@ test("a chat changed on the host since shows no kept page, and the page goes", a
   release();
   await until(() => timeline.state() === "ready", "the host's read");
   timeline.release();
-  core.dispose();
 });
 
 test("a changing chat saves at most every 10 s, and at once when the app goes to the background", async () => {
@@ -112,7 +112,6 @@ test("a changing chat saves at most every 10 s, and at once when the app goes to
   const kept = JSON.parse(storage.values.get(tailKey(fixtureIds.idle))!) as CachedSession;
   expect(kept.inbox.map((item) => item.id)).toEqual(["msg_zz_queued"]);
   timeline.release();
-  core.dispose();
 });
 
 /** The fixture host on `storage`, with the chat `id` of `turns` settled turns of `output` characters (the ids, oldest first). */
@@ -162,7 +161,6 @@ test("a chat reopened unchanged after a restart reads only a one-message check, 
   for (let rounds = 0; rounds < 30 && timeline.hasOlder(); rounds++) await timeline.loadOlder();
   expect(idsOf(timeline)).toEqual(ids);
   timeline.release();
-  core.dispose();
 });
 
 test("a chat reopened changed on the host reads its newest page, though its time.updated did not move", async () => {
@@ -181,7 +179,6 @@ test("a chat reopened changed on the host reads its newest page, though its time
   // The page lands over the kept one.
   expect(idsOf(timeline).slice(-MESSAGE_PAGE_SIZE)).toEqual([...ids, added.id].slice(-MESSAGE_PAGE_SIZE));
   timeline.release();
-  core.dispose();
 });
 
 test("a chat of big replies keeps its newest messages within 512 KB, and says there are older ones", async () => {
@@ -199,7 +196,6 @@ test("a chat of big replies keeps its newest messages within 512 KB, and says th
   expect(idsOf(timeline)).toEqual(ids.slice(-kept.messages.length));
   expect(pageLimits(fake, "ses_kept_big")).toEqual(["1"]);
   timeline.release();
-  core.dispose();
 });
 
 test("a run's end saves the chat's page at once, with the record the run left, not after the 10 s spacing", async () => {
@@ -218,7 +214,6 @@ test("a run's end saves the chat's page at once, with the record the run left, n
   expect(kept.info.time.updated).toBeGreaterThan(before);
   expect(kept.info.time.updated).toBe(host.session(fixtureIds.idle)!.time.updated);
   timeline.release();
-  core.dispose();
 });
 
 test("a deleted chat loses its kept page", async () => {
@@ -228,7 +223,6 @@ test("a deleted chat loses its kept page", async () => {
   await until(() => core.host("local")!.phase() === "ready", "the host");
   fixtureTransport(core).emit("session.deleted", { sessionID: fixtureIds.idle });
   await until(() => !storage.values.has(tailKey(fixtureIds.idle)), "the page dropped");
-  core.dispose();
 });
 
 test("changing a host's password or removing it deletes its kept pages", async () => {

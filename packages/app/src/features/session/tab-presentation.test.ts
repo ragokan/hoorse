@@ -2,15 +2,8 @@
 //   nsh test src/features/session/tab-presentation.test.ts
 import { expect, test } from "nsh/test";
 import { createFixtureCore, fixtureIds, fixtureTransport } from "../../core/fixtures";
+import { until } from "../../core/fixtures/test-helpers";
 import { sessionTabStatus, sideChatUnread } from "./tab-presentation";
-
-async function until(condition: () => boolean, what: string, timeout = 3000) {
-  const start = Date.now();
-  while (!condition()) {
-    if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
 
 async function readyCore() {
   const core = createFixtureCore({ streamDelayMs: 5, offlineHost: false });

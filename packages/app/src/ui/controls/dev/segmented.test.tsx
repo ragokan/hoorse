@@ -6,7 +6,7 @@ import { type SegmentedSize, segmentHitSlop } from "../segmented";
 const WINDOW = { platform: "macos" as const, width: 900, height: 700 };
 
 test("one Tab stop per control, arrows move between segments and skip disabled ones, Space picks", async () => {
-  const app = await open("./OverlaysEntry.tsx", WINDOW);
+  using app = await open("./OverlaysEntry.tsx", WINDOW);
   await app.waitFor("text:build list grid list build list");
   // The dialog and panel buttons, then the first control's selected segment.
   await app.keyboard.press("tab");
@@ -27,11 +27,10 @@ test("one Tab stop per control, arrows move between segments and skip disabled o
   await app.keyboard.press("right");
   await app.keyboard.press("space");
   await app.waitFor("text:plan grid grid list ask list");
-  app.dispose();
 });
 
 test("a segment is a toggle button: pressed when selected, disabled ones take no presses", async () => {
-  const app = await open("./OverlaysEntry.tsx", WINDOW);
+  using app = await open("./OverlaysEntry.tsx", WINDOW);
   await app.waitFor("id:seg-md");
   expect(app.accessibility("id:md-build")).toMatchObject({ role: "button", pressed: "true" });
   expect(app.accessibility("id:md-plan")).toMatchObject({ role: "button", pressed: "false" });
@@ -43,7 +42,6 @@ test("a segment is a toggle button: pressed when selected, disabled ones take no
   expect(app.accessibility("id:md-build")?.pressed).toBe("false");
   await app.press("id:off-ask");
   await app.waitFor("text:ask list grid list ask list");
-  app.dispose();
 });
 
 // Press areas: a segment's frame (its pill, as drawn) plus its hit slop reaches 44 pt on touch and 28 pt on the pointer.
@@ -72,7 +70,7 @@ for (const [sizing, window, floor] of [
   ["pointer", WINDOW, 28],
 ] as const) {
   test(`every segment's press area reaches ${floor} pt on ${sizing} sizing, with its pill frame unchanged`, async () => {
-    const app = await open("./OverlaysEntry.tsx", window);
+    using app = await open("./OverlaysEntry.tsx", window);
     await app.waitFor("id:seg-md");
     for (const { size, ids } of SEGMENTS) {
       for (const id of ids) {
@@ -83,6 +81,5 @@ for (const [sizing, window, floor] of [
         expect({ id, reaches: press >= floor }).toEqual({ id, reaches: true });
       }
     }
-    app.dispose();
   });
 }

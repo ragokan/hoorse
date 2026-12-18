@@ -45,6 +45,20 @@ type ProjectReading =
 
 type Loaded = GhOk<ProjectReading> | GhFailure;
 
+/** A reading kept in plugin storage that still has the shape this plugin reads. */
+function isProjectReading(value: unknown): value is ProjectReading {
+  if (!isRecord(value) || typeof value.fetched !== "number") return false;
+  if (value.kind === "scope" || value.kind === "missing") return true;
+  return (
+    value.kind === "ok" &&
+    isRecord(value.info) &&
+    Array.isArray(value.options) &&
+    Array.isArray(value.items) &&
+    typeof value.total === "number" &&
+    typeof value.truncated === "boolean"
+  );
+}
+
 /** A project read bounds its pages together: the RPC allows a minute. */
 const READ_BUDGET_MS = 55_000;
 
@@ -329,7 +343,7 @@ export async function readProject(
     projectKey(request.project),
     BOARD.cacheMs,
     () => loadProject(deps, parsed),
-    { reuse: true },
+    { reuse: true, keep: isProjectReading },
   );
   if (!read.ok) return { gh: ghOf(read.failure), ...base, ...empty(), error: read.failure.message };
   const { value } = read;

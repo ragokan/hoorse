@@ -36,6 +36,11 @@ function Probes() {
   );
 }
 
+// Two questions at once: they show one at a time, in the order asked.
+host.on("dev.modal.ask-two", () => {
+  void confirmDialog({ title: "First question" });
+  void confirmDialog({ title: "Second question" });
+});
 host.on("dev.modal.leave-page", () => navigate({ kind: "session", hostId: "local", sessionId: "ses_two" }));
 
 mount(() => <Probes />);

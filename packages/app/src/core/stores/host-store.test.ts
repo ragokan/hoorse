@@ -2,14 +2,16 @@
 // live events (a streamed turn), actions (prompt with a msg_ id, permission and form replies,
 // rename, archive) and message paging. Runs the real HostStore on the in-memory FakeTransport.
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
-import { describe, expect, test } from "nsh/test";
+import { afterEach, describe, expect, test } from "nsh/test";
 import { computed, effect } from "nsh";
-import { createFixtureCore, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL } from "../fixtures";
+import { createFixtureCore, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL, disposeFixtureCores } from "../fixtures";
 import { buildSidebarProjects, buildStatusGroups, rollupBuckets, sessionTree } from "./sidebar";
 import { sidebarRowSource, type SessionNode } from "../model/tree";
 import type { Core } from "../core";
 import type { OpenCodeCallResult } from "../transport";
 import { hostReadState, type HostStore } from "./host-store";
+
+afterEach(disposeFixtureCores);
 
 const NOW = Date.now();
 
@@ -29,7 +31,6 @@ describe("fixture host", () => {
       expect(host.readState()).toBe(read);
     }
     expect([hostReadState(undefined), hostReadState(null)]).toEqual(["offline", "offline"]);
-    core.dispose();
   });
 
   test("syncs sessions, projects and the control folder; retained edges read on demand", async () => {
@@ -46,7 +47,6 @@ describe("fixture host", () => {
     expect(host.sessions().map((session) => session.time.updated)).toEqual(
       [...host.sessions()].map((session) => session.time.updated).sort((a, b) => b - a),
     );
-    core.dispose();
   });
 
   test("an older plugin's edges carrying the retired archive flag load and are ignored", async () => {
@@ -103,7 +103,6 @@ describe("fixture host", () => {
     retained();
     await until(() => host.sessionPermissions(fixtureIds.needsPermission).length > 0, "pending inputs after the read lands");
     await until(() => host.sessionForms(fixtureIds.needsAnswer).length > 0, "the discovered form after the read lands");
-    core.dispose();
   });
   test("permission events and native reads during a stalled pending read survive its late answer", async () => {
     const { core, host } = await ready({ autoReply: false });
@@ -142,7 +141,6 @@ describe("fixture host", () => {
     expect(host.sessionPermissions(fixtureIds.idle).map((request) => request.id)).toContain("per_during_stall");
     expect(host.sessionPermissions(fixtureIds.needsPermission).map((request) => request.id)).not.toContain(held.id);
     expect(host.sessionPermissions(fixtureIds.longTimeline)).toHaveLength(0);
-    core.dispose();
   });
   describe("an execution ending reconciles held permissions with what OpenCode still lists", () => {
     const PERMISSION_ROUTE = /^\/api\/session\/[^/]+\/permission$/;
@@ -169,7 +167,6 @@ describe("fixture host", () => {
       fake.emit("session.execution.interrupted", { sessionID: fixtureIds.needsPermission });
       await until(() => host.sessionPermissions(fixtureIds.needsPermission).length === 0, "the dropped permission to settle");
       expect(host.sessionBucket(fixtureIds.needsPermission)).not.toBe("needs_input");
-      core.dispose();
     });
 
     test("a permission the server still lists stays held", async () => {
@@ -180,7 +177,6 @@ describe("fixture host", () => {
       await settleWindow();
       expect(host.sessionPermissions(fixtureIds.needsPermission).map((request) => request.id)).toEqual(["per_fx_migration"]);
       expect(host.sessionBucket(fixtureIds.needsPermission)).toBe("needs_input");
-      core.dispose();
     });
 
     test("a permission asked after the read began stays while the dropped one settles", async () => {
@@ -204,7 +200,6 @@ describe("fixture host", () => {
       release();
       await until(() => !host.sessionPermissions(fixtureIds.needsPermission).some((request) => request.id === "per_fx_migration"), "the dropped permission to settle");
       expect(host.sessionPermissions(fixtureIds.needsPermission).map((request) => request.id)).toEqual(["per_after_read"]);
-      core.dispose();
     });
 
     // A reply that is not a permission list (a success without one, or a failure) is not "the server
@@ -229,7 +224,6 @@ describe("fixture host", () => {
         await settleWindow();
         expect(host.sessionPermissions(fixtureIds.needsPermission).map((request) => request.id)).toEqual(["per_fx_migration"]);
         expect(host.sessionBucket(fixtureIds.needsPermission)).toBe("needs_input");
-        core.dispose();
       });
     }
 
@@ -239,7 +233,6 @@ describe("fixture host", () => {
       fixtureTransport(core).emit("session.execution.interrupted", { sessionID: fixtureIds.needsPermission });
       await until(() => read.reads() === 1, "the permission list read");
       await until(() => host.sessionPermissions(fixtureIds.needsPermission).length === 0, "the held permission to settle");
-      core.dispose();
     });
   });
   test("derives every status the fixtures stand for", async () => {
@@ -269,7 +262,6 @@ describe("fixture host", () => {
     // Left while it runs, it stays live (opencode/index.ts `lingerLeft`; instant-switch.test.ts).
     expect(host.heldSessions()).toEqual([fixtureIds.waitingRetry]);
     expect(bucket(fixtureIds.waitingRetry)).toBe("waiting");
-    core.dispose();
   });
 
   test("reads Unknown for every session of the offline host", async () => {
@@ -279,7 +271,6 @@ describe("fixture host", () => {
     expect(remote.sessions().length).toBe(2);
     expect(remote.sessionBucket(fixtureIds.remoteA)).toBe("unknown");
     expect(remote.sessionStatusModel(fixtureIds.remoteB).label).toBe("Unknown");
-    core.dispose();
   });
 });
 
@@ -307,7 +298,6 @@ describe("sidebar model", () => {
     expect(aurora.nodes.some((node) => node.session.id === fixtureIds.worktree)).toBe(true);
     // The offline host keeps its last-known project.
     expect(projects.filter((project) => project.serverId === "buildbox").map((project) => project.name)).toEqual(["ingest"]);
-    core.dispose();
   });
 
   test("rolls a working child up into its idle parent and builds status groups", async () => {
@@ -334,7 +324,6 @@ describe("sidebar model", () => {
       return bucket(node);
     });
     expect(reads).toBe(roots.length);
-    core.dispose();
   });
 });
 
@@ -360,7 +349,6 @@ describe("timeline", () => {
     expect([timeline.olderError(), timeline.loadingOlder()]).toEqual([null, false]);
     expect(timeline.messages()).toHaveLength(40);
     timeline.release();
-    core.dispose();
   });
 
   test("loads the latest 20 messages, then older pages", async () => {
@@ -383,7 +371,6 @@ describe("timeline", () => {
     expect(timeline.permissions().map((request) => request.id)).toEqual(["per_fx_edit"]);
     expect(timeline.stream().running).toBe(true);
     timeline.release();
-    core.dispose();
   });
 
   test("shows a queued prompt from the inbox at the end", async () => {
@@ -393,7 +380,6 @@ describe("timeline", () => {
     expect(timeline.inbox().map((item) => item.delivery)).toEqual(["queue"]);
     expect(timeline.messages().at(-1)).toMatchObject({ type: "user", text: "Also add a test for the 30 s cap." });
     timeline.release();
-    core.dispose();
   });
 
   test("shares one timeline between holders until the last release, then keeps it resident", async () => {
@@ -411,7 +397,6 @@ describe("timeline", () => {
     const reopened = host.openSession(fixtureIds.idle);
     expect(reopened).toBe(first);
     reopened.release();
-    core.dispose();
   });
 
   test("streams a turn live: running, deltas, then idle and unread", async () => {
@@ -434,7 +419,6 @@ describe("timeline", () => {
     expect(assistant.content[2]).toEqual({ type: "text", text: "All good." });
     expect(timeline.stream().running).toBe(false);
     timeline.release();
-    core.dispose();
   });
 
   test("a streamed delta leaves the chat's status alone, so the lists that read it don't run again", async () => {
@@ -454,7 +438,6 @@ describe("timeline", () => {
     // Busy as the turn starts and idle as it ends, not once per delta.
     expect(runs).toBeLessThanOrEqual(5);
     timeline.release();
-    core.dispose();
   });
 
   test("an unchanged chat is probe-verified on a stream reset instead of fully re-read", async () => {
@@ -473,7 +456,6 @@ describe("timeline", () => {
     expect(timeline.state()).toBe("ready");
     expect(timeline.messages().length).toBeGreaterThan(0);
     timeline.release();
-    core.dispose();
   });
 
   test("a reset re-reads a chat whose catalog advanced before the probe, even at the same newest message", async () => {
@@ -520,7 +502,6 @@ describe("actions", () => {
     await host.sendPrompt(fixtureIds.notes, { text: "Shorten it.", id: item.id });
     expect(timeline.messages().filter((message) => message.id === item.id)).toHaveLength(1);
     timeline.release();
-    core.dispose();
   });
 
   test("answers a permission and a form, which clears Needs You", async () => {
@@ -533,7 +514,6 @@ describe("actions", () => {
     await host.replyForm(form!, { q0: "redis", q1: ["ttl"], q2: true } as never);
     await until(() => host.sessionForms(fixtureIds.needsAnswer).length === 0, "the form to clear");
     expect(host.sessionBucket(fixtureIds.needsAnswer)).toBe("running");
-    core.dispose();
   });
 
   test("a read receipt newer than the held catalog record does not invalidate the reset probe", async () => {
@@ -579,7 +559,6 @@ describe("actions", () => {
     expect(host.archivedSessions()!.map((session) => session.id)).not.toContain(fixtureIds.idle);
     await host.deleteSession(fixtureIds.untitled);
     await until(() => !host.session(fixtureIds.untitled), "the delete");
-    core.dispose();
   });
 
   test("creates a session in a folder and sends its first prompt", async () => {
@@ -588,7 +567,6 @@ describe("actions", () => {
     expect(host.session(session.id)?.projectID).toBe("prj_lab");
     const prompt = fixtureTransport(core).calls.find((entry) => entry.path === `/api/session/${session.id}/prompt`);
     expect(prompt).toBeDefined();
-    core.dispose();
   });
 
   test("Create re-reads a stale model against the catalog and sends Mode's permissions", async () => {
@@ -616,7 +594,6 @@ describe("actions", () => {
     });
     expect(catalogReads()).toBe(1);
     expect(stale.model).not.toEqual({ providerID: "openai", id: "gpt-legacy" });
-    core.dispose();
   });
 
   test("Create ignores a verification older than the latest catalog read, and sends no model the catalog lacks", async () => {
@@ -659,7 +636,6 @@ describe("actions", () => {
       ?.body as Record<string, unknown>;
     expect(body.model).toBeUndefined();
     expect(unresolved.model).not.toEqual({ providerID: "openai", id: "gpt-legacy" });
-    core.dispose();
   });
 
   test("reads files, git and the catalog through the host", async () => {
@@ -675,7 +651,6 @@ describe("actions", () => {
     expect(catalog.visibleAgents().map((agent) => agent.id)).toEqual(["build", "plan"]);
     expect(catalog.defaultModel()).toEqual({ providerID: "anthropic", id: "claude-sonnet-5-5" });
     expect(catalog.selectableModels().some((model) => model.id === "gpt-legacy")).toBe(false);
-    core.dispose();
   });
 
   test("catalog events refresh only folders still in projects or sessions", async () => {
@@ -704,7 +679,6 @@ describe("actions", () => {
     await until(() => catalogReads(FOLDERS.harbor) > knownBefore + 1, "the known folder's reconnect refresh");
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(catalogReads(abandonedDirectory)).toBe(abandonedBefore);
-    core.dispose();
   });
 
   // An external model/agent switch patches the session from the event payload at once,
@@ -724,7 +698,6 @@ describe("actions", () => {
     const before = reads();
     fake.emit("session.model.selected", { sessionID: fixtureIds.idle, model: { providerID: "q", id: "gamma" } });
     await until(() => reads() > before, "the re-read after an external switch");
-    core.dispose();
   });
 
   test("a session's status does not recompute when another session's timeline opens", async () => {
@@ -750,7 +723,6 @@ describe("actions", () => {
     expect(status()).not.toBeUndefined();
     expect(evaluations).toBe(before + 1);
     own.release();
-    core.dispose();
   });
 
   test("a host that reconnects re-syncs", async () => {
@@ -762,7 +734,6 @@ describe("actions", () => {
     link.setStatus("online");
     await until(() => fixtureTransport(core).calls.length > reads && host.phase() === "ready", "the re-sync");
     expect(host.sessionBucket(fixtureIds.working)).toBe("running");
-    core.dispose();
   });
 });
 
@@ -787,7 +758,6 @@ describe("pending discovery", () => {
     expect(count(fixtureIds.needsAnswer)).toEqual([1, 1]);
     expect(count(fixtureIds.working)).toEqual([1, 1]);
     open.release();
-    core.dispose();
   });
 });
 
@@ -805,7 +775,6 @@ describe("transient OpenCode-unavailable reads", () => {
     await until(() => timeline.state() === "ready", "the automatic retry", 8000);
     expect(host.availability()).toBe("ready");
     timeline.release();
-    core.dispose();
   });
 
   test("an unrelated successful chat and a catalog sync do not clear another chat's failure; leaving it does", async () => {

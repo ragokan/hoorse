@@ -44,10 +44,7 @@ export function queuedPromptIDs(pending: readonly InboxItem[]): ReadonlySet<stri
 
 /** `messageIDs` of a state: every loaded message but the queued prompts. */
 function visibleIDs(state: TimelineState): string[] {
-  if (state.pending.length === 0) return state.messages.map((message) => message.id);
-  const queued = queuedPromptIDs(state.pending);
-  if (!queued.size) return state.messages.map((message) => message.id);
-  return state.messages.filter((message) => !queued.has(message.id)).map((message) => message.id);
+  return withoutQueued(state.messages, state.pending).map((message) => message.id);
 }
 
 /** Messages without the queued prompts core materializes at the end; the same array when none are. */
@@ -61,19 +58,6 @@ function withoutQueued(messages: readonly MessageInfo[], pending: readonly Inbox
 
 export type TimelinePhase = "loading" | "ready" | "error";
 
-/** An assistant message's last open reasoning part: its place among the message's reasoning parts, and its text. */
-function openReasoning(message: MessageInfo | undefined): { ordinal: number; text: string } | null {
-  if (message?.type !== "assistant") return null;
-  let ordinal = -1;
-  let open: { ordinal: number; text: string } | null = null;
-  for (const part of message.content) {
-    if (part.type !== "reasoning") continue;
-    ordinal++;
-    if (!part.time?.completed) open = { ordinal, text: part.text };
-  }
-  return open;
-}
-
 /**
  * OpenCode reads a started reasoning part as "" until its end persists it (docs/timeline-sync.md,
  * "Snapshot recovery"), so a page holds none of an open part's text. A part read empty takes the
@@ -84,14 +68,11 @@ function openReasoning(message: MessageInfo | undefined): { ordinal: number; tex
 function restoreOpenReasoning(page: readonly MessageInfo[], held: readonly MessageInfo[]): readonly MessageInfo[] {
   const before = new Map(held.map((message) => [message.id, message] as const));
   return page.map((message): MessageInfo => {
-    const open = openReasoning(message);
+    const open = streamTarget(message, "reasoning");
     if (!open || open.text !== "" || message.type !== "assistant") return message;
-    const kept = openReasoning(before.get(message.id));
+    const kept = streamTarget(before.get(message.id), "reasoning");
     if (!kept?.text || kept.ordinal !== open.ordinal) return message;
-    let ordinal = -1;
-    const content = message.content.map((part) =>
-      part.type === "reasoning" && ++ordinal === open.ordinal ? { ...part, text: kept.text } : part,
-    );
+    const content = message.content.map((part, at) => (at === open.at && part.type === "reasoning" ? { ...part, text: kept.text } : part));
     return { ...message, content };
   });
 }
@@ -294,6 +275,14 @@ export class SessionTimeline {
   private chat: ReturnType<typeof createNativeHistoryStream> | null = null;
   /** What `chat` was made for: the fork time and the Side chat's creation time. */
   private chatKey: { forkedAt: number | undefined; sideChatCreatedAt: number | undefined } | null = null;
+  /**
+   * A shutdown interrupted the turn that is open (OpenCode records no idle for it, so the messages still read open): nothing runs until
+   * the next execution starts, so the stream says it is not running. Set and cleared by `apply`.
+   */
+  private readonly stalled = signal(false);
+  /** `stream()`'s last snapshot and the stalled one made from it (stream() runs often; the same snapshot keeps the same view). */
+  private stalledFrom: ChatStreamSnapshot | null = null;
+  private stalledView: ChatStreamSnapshot | null = null;
   /** The last `withoutQueued` input and output (stream() runs often). */
   private visible: { messages: readonly MessageInfo[]; pending: readonly InboxItem[]; out: readonly MessageInfo[] } | null = null;
   /** The history epoch: bumped when a message id leaves `messageIDs`. */
@@ -617,7 +606,13 @@ export class SessionTimeline {
       this.chat = createNativeHistoryStream(this.sessionID, forkedAt, sideChatCreatedAt);
       this.chatKey = { forkedAt, sideChatCreatedAt };
     }
-    return this.chat.update(messages);
+    const snapshot = this.chat.update(messages);
+    if (!snapshot.running || !this.stalled()) return snapshot;
+    if (this.stalledFrom !== snapshot) {
+      this.stalledFrom = snapshot;
+      this.stalledView = { ...snapshot, running: false };
+    }
+    return this.stalledView!;
   };
 
   /**
@@ -960,6 +955,8 @@ export class SessionTimeline {
     // Reducer edits keep the message array's ids; only their content/time fields change.
     const sameIDs = next.messages.length === current.messages.length && next.pending === current.pending;
     if (next !== current) this.setState(next, sameIDs);
+    if (event.type === "session.execution.started") this.stalled.set(false);
+    else if (event.type === "session.execution.interrupted" && (event.data as { reason?: unknown } | undefined)?.reason === "shutdown") this.stalled.set(true);
     const ended =
       event.type === "session.execution.succeeded" || event.type === "session.execution.failed" || event.type === "session.execution.interrupted";
     if (ended) this.host.noteTailChange(this, true);

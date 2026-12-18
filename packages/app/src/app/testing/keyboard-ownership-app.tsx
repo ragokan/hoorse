@@ -1,13 +1,12 @@
-// The fixture app plus probes for overlay key ownership (a modal claim, its allowed actions), the
-// multi OverlaySlot and a focus region whose Cmd+A works only while the focus is inside it (History's
-// list). For src/app/keyboard-ownership.test.tsx.
+// The fixture app plus probes for overlay key ownership (a modal claim, its allowed actions) and a focus
+// region whose Cmd+A works only while the focus is inside it (History's list). For
+// src/app/keyboard-ownership.test.tsx.
 import { mount, signal, Text, View, type ViewRef } from "nsh";
 import { createFixtureCore } from "../../core/fixtures";
 import { Button, Dialog } from "../../ui";
 import { registerAction } from "../actions/registry";
 import { createFocusRegion, FocusRegionView } from "../input/focus-region";
 import { overlayOwnsKey } from "../input/overlay-keys";
-import { OverlaySlot } from "../layout/slots";
 import { route } from "../navigation/router";
 import { HoorseApp } from "../root";
 
@@ -18,8 +17,6 @@ const selectAlls = signal(0);
 const region = createFocusRegion();
 let elsewhere: ViewRef | null = null;
 
-OverlaySlot.register(() => <Text testID="slot-a">slot a</Text>);
-OverlaySlot.register(() => <Text testID="slot-b">slot b</Text>);
 
 // History's Select all: bound only while the focus is inside the list.
 registerAction({ id: "history.select-all", when: () => region.owns(), run: () => selectAlls.set(selectAlls() + 1) });

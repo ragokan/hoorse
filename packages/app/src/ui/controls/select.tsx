@@ -1,7 +1,7 @@
 import { computed, type Edges, type JSX, signal, untracked, View } from "nsh";
-import { Combobox as BaseCombobox, Select as BaseSelect, type SelectEntry } from "nsh/base";
+import { Select as BaseSelect, type SelectEntry } from "nsh/base";
 import { Icon, type IconName } from "../icons/Icon";
-import { lineHeight, textSize, UiText } from "../text";
+import { textSize, UiText } from "../text";
 import { BUTTON_HEIGHT, type ButtonSize } from "./button";
 import { verticalHitSlop } from "./hit-slop";
 import { controlSizing, type ControlSizing } from "../mobile/sizing";
@@ -40,7 +40,6 @@ export interface SelectOption {
  * once placed.
  */
 export const LIST_POPUP_CLASS = "bg-surface0 border border-border rounded-(--radius-legacy-8) shadow-md max-h-[400px] overflow-hidden";
-export const POPUP_STARTING_CLASS = "opacity-0 scale-[0.97]";
 
 /**
  * Rows (`comboboxItem`): min 36, padding 12×8, `surface1` when hovered, pressed or highlighted. `nsh/base`
@@ -373,60 +372,5 @@ export function DropdownTrigger(props: DropdownTriggerProps) {
         <Icon name="chevron-down" size={iconSize[size()]} color="foreground-muted" />
       </View>
     </View>
-  );
-}
-
-export interface ComboboxProps {
-  options: readonly SelectOption[];
-  /** Selected values (one unless `multiple`). */
-  value: string[];
-  onChange: (value: string[]) => void;
-  multiple?: boolean;
-  placeholder?: string;
-  accessibilityLabel: string;
-  testID?: string;
-  inputTestID?: string;
-}
-
-/**
- * A searchable list in the combobox look: typing filters the rows; the input sits in a
- * field chrome; rows, popup and check are `Select`'s.
- */
-export function Combobox(props: ComboboxProps) {
-  const byValue = computed(() => new Map(props.options.map((o) => [o.value, o])));
-  const items = computed(() => props.options.map((o) => ({ value: o.value, title: o.label, disabled: o.disabled, group: o.group })));
-  return (
-    <BaseCombobox
-      items={items()}
-      value={props.value}
-      multiple={props.multiple}
-      onChange={(e) => props.onChange(e.value)}
-      placeholder={props.placeholder}
-      accessibilityLabel={props.accessibilityLabel}
-      testID={props.testID}
-      inputTestID={props.inputTestID}
-      offset={4}
-      class={cx(
-        "flex-row items-center gap-2 bg-surface2 border border-transparent hover:bg-surface3",
-        "focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-1",
-        "min-h-11 px-4 rounded-(--radius-control)",
-      )}
-      inputClass={cx("min-w-0 flex-1 p-0 text-foreground placeholder:text-foreground-muted", textSize.base, lineHeight.base)}
-      popupClass={listPopupClass(LIST_POPUP_CLASS)}
-      popupStyle={selectPresentsAsPopup() ? undefined : { maxHeight: pickerSheetMaxHeight() }}
-      backdropClass={SHEET_BACKDROP_CLASS}
-      listClass="py-1"
-      itemClass={LIST_ITEM_CLASS}
-      triggerButton={<Icon name="chevron-down" size={16} color="foreground-muted" />}
-      empty={
-        <UiText size="base" color="foreground-muted" class="px-3 py-2">
-          No results
-        </UiText>
-      }
-      renderItem={(entry: SelectEntry) => {
-        const o = byValue().get(entry.value);
-        return <ListRow label={entry.title} description={o?.description} descriptionBelow={o?.descriptionBelow} icon={o?.icon} />;
-      }}
-    />
   );
 }

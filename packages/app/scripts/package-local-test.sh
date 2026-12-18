@@ -115,7 +115,6 @@ case " $* " in
     for a in "$@"; do target=$a; done
     mkdir -p "$HOORSE_BINARY_OUT_DIR"
     printf 'stub' > "$HOORSE_BINARY_OUT_DIR/hoorse-$target"
-    printf 'stub' > "$HOORSE_BINARY_OUT_DIR/mcp-supervise-$target"
     printf 'stub' > "$HOORSE_BINARY_OUT_DIR/claude-launcher-$target"
     exit 0 ;;
   *" prepare:protocol "*) exit 0 ;;

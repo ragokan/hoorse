@@ -103,8 +103,17 @@ export function readE2eeRouteSupport(serverInfo: unknown): string | null {
   return typeof key === "string" && isDaemonPublicKeyText(key) ? key : null;
 }
 
-function directTcpConnectionId(endpoint: string, e2eePublicKey: string | undefined): string {
-  return e2eePublicKey ? `e2ee:${endpoint}` : `direct:${endpoint}`;
+/** A direct route: `e2ee:<endpoint>` with a daemon key, else `direct:<endpoint>`; an encrypted one keeps a `path` other than `E2EE_WS_PATH`. */
+function tcpRoute(endpoint: string, useTls: boolean, e2eePublicKey: string | undefined, path: unknown): DirectTcpRoute {
+  const id = e2eePublicKey ? `e2ee:${endpoint}` : `direct:${endpoint}`;
+  return {
+    id,
+    type: "directTcp",
+    endpoint,
+    useTls,
+    ...(e2eePublicKey ? { e2eePublicKey } : {}),
+    ...(e2eePublicKey && isRoutePath(path) && path !== E2EE_WS_PATH ? { path } : {}),
+  };
 }
 
 /** A path a route may dial: absolute, with no query, fragment or dot segments. */
@@ -116,14 +125,7 @@ export function isRoutePath(value: unknown): value is string {
 export function createEncryptedRoute(input: { endpoint: string; useTls: boolean; e2eePublicKey: string; path?: string }): DirectTcpRoute {
   const endpoint = normalizeLoopbackToLocalhost(normalizeHostPort(input.endpoint));
   if (!isDaemonPublicKeyText(input.e2eePublicKey)) throw new Error("Invalid daemon key");
-  return {
-    id: directTcpConnectionId(endpoint, input.e2eePublicKey),
-    type: "directTcp",
-    endpoint,
-    useTls: input.useTls,
-    e2eePublicKey: input.e2eePublicKey,
-    ...(isRoutePath(input.path) && input.path !== E2EE_WS_PATH ? { path: input.path } : {}),
-  };
+  return tcpRoute(endpoint, input.useTls, input.e2eePublicKey, input.path);
 }
 
 /**
@@ -340,14 +342,7 @@ export function normalizeStoredRoute(value: unknown): DirectTcpRoute | null {
     if (!isUsableEndpoint(endpoint)) return null;
     const key = raw.e2eePublicKey;
     if (key !== undefined && (typeof key !== "string" || !isDaemonPublicKeyText(key))) return null;
-    return {
-      id: directTcpConnectionId(endpoint, key as string | undefined),
-      type: "directTcp",
-      endpoint,
-      useTls: raw.useTls === true,
-      ...(key ? { e2eePublicKey: key as string } : {}),
-      ...(key && isRoutePath(raw.path) && raw.path !== E2EE_WS_PATH ? { path: raw.path } : {}),
-    };
+    return tcpRoute(endpoint, raw.useTls === true, key as string | undefined, raw.path);
   } catch {
     return null;
   }
@@ -426,14 +421,7 @@ export function routeOfUrl(url: string, e2eePublicKey?: string, path?: string): 
   const port = parsed.port || (useTls ? "443" : "80");
   const endpoint = normalizeLoopbackToLocalhost(normalizeHostPort(`${parsed.hostname}:${port}`));
   const key = e2eePublicKey && isDaemonPublicKeyText(e2eePublicKey) ? e2eePublicKey : undefined;
-  return {
-    id: directTcpConnectionId(endpoint, key),
-    type: "directTcp",
-    endpoint,
-    useTls,
-    ...(key ? { e2eePublicKey: key } : {}),
-    ...(key && isRoutePath(path) && path !== E2EE_WS_PATH ? { path } : {}),
-  };
+  return tcpRoute(endpoint, useTls, key, path);
 }
 
 /** The plain `ws(s)://endpoint/ws` URL of a route (encrypted routes dial `E2EE_WS_PATH` instead). */

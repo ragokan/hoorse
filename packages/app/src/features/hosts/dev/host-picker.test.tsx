@@ -24,7 +24,7 @@ async function onHostPage(app: App, label: string) {
 }
 
 test("the Hosts button opens the picker above it, start-aligned: local first, each host's connection, Add host", async () => {
-  const app = await open(FIXTURE_APP, WINDOW);
+  using app = await open(FIXTURE_APP, WINDOW);
   await openPicker(app);
   // desktopPlacement "top-start", the combobox's 4 pt gap, min width 240 (the rows are wider here).
   const button = app.layout("id:sidebar-hosts-trigger")!;
@@ -47,17 +47,15 @@ test("the Hosts button opens the picker above it, start-aligned: local first, ea
   expect(app.count("text:Search hosts")).toBe(0);
   expect(app.accessibility("id:sidebar-host-settings-buildbox")?.label).toBe("Open Build box settings");
   expect(app.accessibility("id:sidebar-host-settings-local")?.label).toBe("Open studio settings");
-  app.dispose();
 });
 
 test("the picker opens with its first row highlighted: Down and Return choose the second host", async () => {
-  const app = await open(FIXTURE_APP, WINDOW);
+  using app = await open(FIXTURE_APP, WINDOW);
   await openPicker(app);
   await app.keyboard.press("down");
   await app.keyboard.press("enter");
   await onHostPage(app, "Build box");
   expect(app.count("id:sidebar-host-picker")).toBe(0);
-  app.dispose();
 });
 
 test("choosing a host opens its host settings; so does its settings button", async () => {
@@ -68,25 +66,23 @@ test("choosing a host opens its host settings; so does its settings button", asy
   expect(app.count("id:sidebar-host-picker")).toBe(0);
   app.dispose();
 
-  const again = await open(FIXTURE_APP, WINDOW);
+  using again = await open(FIXTURE_APP, WINDOW);
   await openPicker(again);
   await again.press("id:sidebar-host-settings-local");
   await onHostPage(again, "studio");
   expect(again.count("id:sidebar-host-picker")).toBe(0);
-  again.dispose();
 });
 
 test("Add host closes the picker and opens the add host dialog", async () => {
-  const app = await open(FIXTURE_APP, WINDOW);
+  using app = await open(FIXTURE_APP, WINDOW);
   await openPicker(app);
   await app.press("id:sidebar-host-add");
   await app.waitFor("id:direct-host-submit");
   expect(app.count("id:sidebar-host-picker")).toBe(0);
-  app.dispose();
 });
 
 test("the Hosts button toggles the picker; Escape closes it and the button can reopen it immediately", async () => {
-  const app = await open(FIXTURE_APP, WINDOW);
+  using app = await open(FIXTURE_APP, WINDOW);
   await openPicker(app);
   await app.press("id:sidebar-hosts-trigger");
   await app.waitFor("id:sidebar-host-picker", { state: "gone" });
@@ -94,11 +90,10 @@ test("the Hosts button toggles the picker; Escape closes it and the button can r
   await app.keyboard.press("escape");
   await app.waitFor("id:sidebar-host-picker", { state: "gone" });
   await openPicker(app);
-  app.dispose();
 });
 
 test("the Command Center's Hosts opens the Hosts sheet: each host with its serverId, then Add host", async () => {
-  const app = await open(FIXTURE_APP, WINDOW);
+  using app = await open(FIXTURE_APP, WINDOW);
   await app.waitFor("id:sidebar-hosts-trigger");
   await app.keyboard.press("mod+p");
   await app.waitFor("id:command-center-input");
@@ -115,11 +110,10 @@ test("the Command Center's Hosts opens the Hosts sheet: each host with its serve
   expect(remote.y - (local.y + local.height)).toBe(8);
   await app.press("id:navigation-host-buildbox");
   await onHostPage(app, "Build box");
-  app.dispose();
 });
 
 test("the sheet's Add host opens the add host dialog once the sheet has gone", async () => {
-  const app = await open(FIXTURE_APP, WINDOW);
+  using app = await open(FIXTURE_APP, WINDOW);
   await app.waitFor("id:sidebar-hosts-trigger");
   await app.keyboard.press("mod+p");
   await app.waitFor("id:command-center-input");
@@ -129,7 +123,6 @@ test("the sheet's Add host opens the add host dialog once the sheet has gone", a
   await app.waitFor("id:navigation-hosts-add");
   await app.press("id:navigation-hosts-add");
   await app.waitFor("id:direct-host-submit");
-  app.dispose();
 });
 
 
@@ -149,7 +142,7 @@ test("at Mac 1280 the Hosts picker is 309x116 at x71 on a 36 pitch; on a phone i
   mac.dispose();
 
   for (const [width, height] of [[411, 923], [384, 832]] as const) {
-    const app = await open(FIXTURE_APP, { platform: "android" as const, width, height, safeArea: { top: 24, bottom: 24 } });
+    using app = await open(FIXTURE_APP, { platform: "android" as const, width, height, safeArea: { top: 24, bottom: 24 } });
     await app.waitFor("id:launch-cover", { state: "gone" }).catch(() => {});
     const drawerOpen = () =>
       app.count("id:sidebar-history") > 0 &&
@@ -166,14 +159,12 @@ test("at Mac 1280 the Hosts picker is 309x116 at x71 on a 36 pitch; on a phone i
     for (const id of ["id:sidebar-host-row-local", "id:sidebar-host-add"]) {
       expect(app.layout(id)!.height).toBeGreaterThanOrEqual(44);
     }
-    app.dispose();
   }
 });
 
 test("weights: the host picker rows are 450", async () => {
-  const app = await open(FIXTURE_APP, WINDOW);
+  using app = await open(FIXTURE_APP, WINDOW);
   await openPicker(app);
   expect(app.spanStyle("id:sidebar-host-row-local >> text:studio").fontWeight).toBe(400);
   expect(app.spanStyle("id:sidebar-host-row-local >> text:127.0.0.1:3737").fontWeight).toBe(400);
-  app.dispose();
 });

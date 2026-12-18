@@ -107,7 +107,7 @@ function TurnStatsContent(props: { snapshot: TurnStatsSnapshot; compact: boolean
 /** `SPACING[4]`: the hover card keeps this far from the window's edge. */
 const HOVER_EDGE = 16;
 
-export function TurnStatsButton(props: { stats: TurnStatsSource; messageId: string; hitSlop?: Partial<Edges> }) {
+export function TurnStatsButton(props: { stats: TurnStatsSource; messageId: string; hitSlop?: () => Partial<Edges> }) {
   const open = signal(false);
   // Keep the tall details off their trigger (`measureHoverSpace`): the card is at most as tall as the
   // room above or below the pointer, so edge clamping never lays it over the trigger.
@@ -134,7 +134,7 @@ export function TurnStatsButton(props: { stats: TurnStatsSource; messageId: stri
                 accessibilityLabel="Turn stats"
                 expanded={open()}
                 testID="turn-stats-trigger"
-                hitSlop={props.hitSlop ?? rowIconHitSlop(24, 2)}
+                hitSlop={props.hitSlop?.() ?? rowIconHitSlop(24, 2)}
               >
                 <Icon name="info" size={14} color={open() ? "foreground" : "foreground-muted"} hoverColor="foreground" />
               </Pressable>

@@ -1,9 +1,12 @@
-import { expect, test as it, describe, test } from "nsh/test";
+import { afterEach, expect, test as it, describe, test } from "nsh/test";
 import type { AutomationInfo } from "@opencode/client";
 import { describeAction, describeCron, describeTrigger, formatRunTime, latestRunChild } from "./format";
 import { ApiError } from "../../api";
 import { extReady, until } from "../test-support";
 import { automationListView, canEditAutomation, canManageAutomation, hostAutomations, isAutomationsDisabled } from "./store";
+import { disposeFixtureCores } from "../../fixtures";
+
+afterEach(disposeFixtureCores);
 
 describe("automations format", () => {
   const base: AutomationInfo = {
@@ -112,11 +115,10 @@ describe("automations store", () => {
       expect(session.data()!.map((automation) => automation.id).sort()).toEqual(["aut_fx_release", "aut_fx_standup"]);
       releaseSession();
       release();
-      core.dispose();
     });
 
     test("pauses, resumes, deletes and creates, re-reading the lists", async () => {
-      const { core, host, ext } = await extReady();
+      const { core, host } = await extReady();
       const automations = hostAutomations(host);
       const list = automations.list();
       const release = list.retain();
@@ -128,7 +130,6 @@ describe("automations store", () => {
       await automations.remove("aut_fx_release");
       await until(() => !list.data()!.some((entry) => entry.id === "aut_fx_release"), "the deleted row");
       release();
-      core.dispose();
     });
 
     test("edits in place with only the fields it carries, and needs manage and write", async () => {
@@ -150,7 +151,6 @@ describe("automations store", () => {
         await expect(automations.update("aut_fx_standup", { name: "No" })).rejects.toThrow("Cannot edit automations on this host");
       }
       release();
-      core.dispose();
     });
 
     test("permissions gate writes; a disabled-automations refusal is recognized", async () => {
@@ -165,7 +165,6 @@ describe("automations store", () => {
       });
       expect(isAutomationsDisabled(refusal)).toBe(true);
       expect(isAutomationsDisabled(new Error("other"))).toBe(false);
-      core.dispose();
     });
 
     test("combines hosts into one load state", () => {

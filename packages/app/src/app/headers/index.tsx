@@ -9,7 +9,6 @@ import { shortcutOf } from "../actions/registry";
 import {
   Button,
   cx,
-  Icon,
   IconButton,
   IconButtonChromeProvider,
   type IconName,

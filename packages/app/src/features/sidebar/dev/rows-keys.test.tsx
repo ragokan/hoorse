@@ -8,7 +8,7 @@ const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800
 const idle = "id:sidebar-session-row-ses_fx_idle";
 
 test("marking one session unread updates its row; the other rows keep their cells", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor(idle);
   await app.wait(300);
   const before = app.workCounts();
@@ -23,5 +23,4 @@ test("marking one session unread updates its row; the other rows keep their cell
   // Pinned at the mounts of this update on the base commit (94) plus the 5 of the fake daemon's
   // session.metadata.updated event after annotations.apply (as the real daemon emits on session.update).
   expect(after.mountItems - menu.mountItems).toBeLessThanOrEqual(99);
-  app.dispose();
 });

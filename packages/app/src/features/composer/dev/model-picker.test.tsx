@@ -10,7 +10,6 @@ import {
   type PickerModel,
   projectModelPicker,
   providerRailKey,
-  reduceModelPicker,
   resolveModelPickerKey,
   resolveModelPickerHeight,
   resolveModelPickerLayout,
@@ -129,6 +128,21 @@ test("Enter on the fold toggles it; Escape clears the search, then closes", asyn
   app.dispose();
 });
 
+test("a search that matches no model says so, Enter picks nothing and clearing the search brings the models back", async () => {
+  const app = await open(ENTRY, EXTENDED);
+  await openPicker(app);
+  await app.type("id:model-search-input", "zzzz");
+  await app.waitFor('text:No models match "zzzz"');
+  expect(app.count(row("claude-opus-5-5"))).toBe(0);
+  await app.keyboard.press("enter");
+  expect(modelCalls(app).length).toBe(0);
+  expect(app.count("id:model-picker")).toBe(1);
+  await app.keyboard.press("escape");
+  await app.waitFor(row("claude-opus-5-5"));
+  expect(app.texts()).not.toContain('No models match "zzzz"');
+  app.dispose();
+});
+
 test("a narrow pane opens one settings dialog with Thinking, Speed, Mode and a Model page", async () => {
   const app = await open(ENTRY, {
     ...EXTENDED,
@@ -217,6 +231,18 @@ test("the Speed control lists a model's tiers with their price; the choice is re
   await app.press(row("claude-sonnet-5-5"));
   await app.waitUntil(() => chosen(app) === "claude-sonnet-5-5");
   await app.waitFor("id:agent-speed-selector", { state: "gone" });
+  await openPicker(app);
+  await app.press(row("claude-opus-5-5"));
+  await app.waitUntil(() => chosen(app) === "claude-opus-5-5-fast");
+  app.dispose();
+});
+
+const SPEEDS_KEY = "@hoorse:composer-model-speeds";
+
+test("the speed remembered for a model comes back after a restart", async () => {
+  const saved = JSON.stringify({ state: { "anthropic/claude-opus-5-5": "claude-opus-5-5-fast" }, version: 0 });
+  const app = await open(ENTRY, { ...EXTENDED, storage: { ...EXTENDED.storage, [SPEEDS_KEY]: saved } });
+  await app.waitFor("text:Claude Sonnet 5.5");
   await openPicker(app);
   await app.press(row("claude-opus-5-5"));
   await app.waitUntil(() => chosen(app) === "claude-opus-5-5-fast");

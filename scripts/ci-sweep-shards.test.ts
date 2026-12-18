@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +22,7 @@ import {
   twinTree,
 } from "./ci-sweep-shards";
 import { cpuTotals, remoteCpu, shardHeadlessSweep, sweepHosts } from "./ci-local";
+import { removeAfter } from "../test-utils/remove-after";
 
 describe("three-host sweep shards", () => {
   test("parses cached lines and the summary of one shard", () => {
@@ -67,21 +67,18 @@ describe("three-host sweep shards", () => {
 
   test("only the Macs rb.sh would give a slot to now take a shard (asleep, on battery, loaded or full say no)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hoorse-rb-"));
-    try {
-      const rb = join(dir, "rb.sh");
-      // rb.sh --host <host> -- true, with RB_PLAN=2: one line per candidate; an unreachable host prints none.
-      writeFileSync(
-        rb,
-        '#!/bin/sh\n[ "$RB_PLAN" = 2 ] || exit 9\ncase "$2" in busy) echo "$2 ok=0 slot=- warm=0";; down) ;; *) echo "$2 ok=1 slot=3 warm=1";; esac\n',
-      );
-      chmodSync(rb, 0o755);
-      expect(await freeHosts(["free", "busy", "down", "free2"], rb, {}, dir)).toEqual([
-        "free",
-        "free2",
-      ]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    using _removal = removeAfter(dir);
+    const rb = join(dir, "rb.sh");
+    // rb.sh --host <host> -- true, with RB_PLAN=2: one line per candidate; an unreachable host prints none.
+    writeFileSync(
+      rb,
+      '#!/bin/sh\n[ "$RB_PLAN" = 2 ] || exit 9\ncase "$2" in busy) echo "$2 ok=0 slot=- warm=0";; down) ;; *) echo "$2 ok=1 slot=3 warm=1";; esac\n',
+    );
+    chmodSync(rb, 0o755);
+    expect(await freeHosts(["free", "busy", "down", "free2"], rb, {}, dir)).toEqual([
+      "free",
+      "free2",
+    ]);
   });
 
   test("a remote shard that never started starts again, then runs here; a failed sweep is not rerun", async () => {
@@ -231,29 +228,26 @@ describe("three-host sweep shards", () => {
 
   test("the twin of the gate tree keeps the commit's files while jobs write in the tree itself", () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "twin-tree-")));
-    try {
-      const git = (cwd: string, ...args: string[]) =>
-        spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], {
-          cwd,
-          stdio: "ignore",
-        });
-      mkdirSync(join(root, "main"));
-      git(join(root, "main"), "init", "-q");
-      writeFileSync(join(root, "main", "nsh.json"), "Hoorse\n");
-      git(join(root, "main"), "add", ".");
-      git(join(root, "main"), "commit", "-q", "-m", "one");
-      git(join(root, "main"), "worktree", "add", "--detach", "-q", join(root, "gate"));
-      const twin = twinTree(join(root, "gate"), "gate-sweep");
-      expect(twin).toBe(join(root, "gate-sweep"));
-      // Jobs write in the gate tree (here, a manifest rewritten) while a shard mirrors; the twin is what rb.sh mirrors.
-      writeFileSync(join(root, "gate", "nsh.json"), "Trustme\n");
-      expect(readFileSync(join(twin!, "nsh.json"), "utf8")).toBe("Hoorse\n");
-      // A second call finds the twin and a different name makes a different one.
-      expect(twinTree(join(root, "gate"), "gate-sweep")).toBe(twin);
-      expect(twinTree(join(root, "gate"), "gate-plugin")).toBe(join(root, "gate-plugin"));
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    using _removal = removeAfter(root);
+    const git = (cwd: string, ...args: string[]) =>
+      spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], {
+        cwd,
+        stdio: "ignore",
+      });
+    mkdirSync(join(root, "main"));
+    git(join(root, "main"), "init", "-q");
+    writeFileSync(join(root, "main", "nsh.json"), "Hoorse\n");
+    git(join(root, "main"), "add", ".");
+    git(join(root, "main"), "commit", "-q", "-m", "one");
+    git(join(root, "main"), "worktree", "add", "--detach", "-q", join(root, "gate"));
+    const twin = twinTree(join(root, "gate"), "gate-sweep");
+    expect(twin).toBe(join(root, "gate-sweep"));
+    // Jobs write in the gate tree (here, a manifest rewritten) while a shard mirrors; the twin is what rb.sh mirrors.
+    writeFileSync(join(root, "gate", "nsh.json"), "Trustme\n");
+    expect(readFileSync(join(twin!, "nsh.json"), "utf8")).toBe("Hoorse\n");
+    // A second call finds the twin and a different name makes a different one.
+    expect(twinTree(join(root, "gate"), "gate-sweep")).toBe(twin);
+    expect(twinTree(join(root, "gate"), "gate-plugin")).toBe(join(root, "gate-plugin"));
   });
 
   test("hosts and opt-outs", () => {

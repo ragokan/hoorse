@@ -10,7 +10,7 @@ function readRuns(app: App): number {
 }
 
 test("isCompact flips at 600 pt, and its readers run only on a flip", async () => {
-  const app = await open("../testing/form-factor-app.tsx", WINDOW);
+  using app = await open("../testing/form-factor-app.tsx", WINDOW);
   await app.waitFor("id:form-factor");
   expect(app.texts()).toContain("compact:false");
   const start = readRuns(app);
@@ -28,5 +28,4 @@ test("isCompact flips at 600 pt, and its readers run only on a flip", async () =
   await app.setViewport(600, 700);
   expect(app.texts()).toContain("compact:false");
   expect(readRuns(app)).toBe(start + 2);
-  app.dispose();
 });

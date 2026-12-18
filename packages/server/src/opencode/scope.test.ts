@@ -14,6 +14,7 @@ import {
   withoutHidden,
   type OpenCodeScope,
 } from "./scope.js";
+import { closing } from "../../../../test-utils/closing.js";
 
 const OWNER: readonly OpenCodePermission[] = [
   "daemon.read",
@@ -144,14 +145,11 @@ async function withBridge(
     bridge?: Partial<ConstructorParameters<typeof OpenCodeBridge>[0]>;
   } = {},
 ) {
-  const native = nativeService(options.extra);
-  const bridge = new OpenCodeBridge({ endpoint: native.endpoint, ...options.bridge });
-  try {
-    await run(bridge, native);
-  } finally {
-    await bridge.close();
-    await native.close();
-  }
+  await using native = closing(nativeService(options.extra));
+  await using bridge = closing(
+    new OpenCodeBridge({ endpoint: native.endpoint, ...options.bridge }),
+  );
+  await run(bridge, native);
 }
 
 test("the scope's helpers find folders, names and rows", () => {
@@ -597,4 +595,52 @@ test("a scope that names the folders it shows gets no events from any other, but
     },
     { bridge: { controlFolder: control } },
   );
+});
+
+test("a scoped subscription gets no event that names only a session in a hidden folder", async () => {
+  await withBridge(async (bridge, native) => {
+    const hiddenOnly = scope(() => new Set([hidden]));
+    // After a list read the bridge knows each session's folder.
+    await bridge.call(
+      OWNER,
+      { type: "opencode.call.request", requestId: "list", method: "GET", path: "/api/session" },
+      undefined,
+      undefined,
+      hiddenOnly,
+    );
+    const messages: OpenCodeOutbound[] = [];
+    await bridge.handle({
+      connectionID: "phone",
+      permissions: OWNER,
+      scope: hiddenOnly,
+      message: {
+        type: "opencode.events.subscribe.request",
+        requestId: "sub",
+        discovery: true,
+        folders: [],
+        sessions: [],
+      },
+      send: (message) => {
+        messages.push(message);
+      },
+    });
+    await waitFor(() => expect(native.connected()).toBe(true));
+    await Bun.sleep(50);
+    // No `location`: only the session says which folder the event belongs to.
+    native.emit(
+      { type: "session.created", data: { sessionID: "ses_private1" } },
+      { type: "session.created", data: { sessionID: "ses_shared1" } },
+    );
+    bridge.publish({ type: "extension.changed", data: {} });
+    const events = () =>
+      messages.flatMap((message) =>
+        message.type === "opencode.event" ? message.payload.events : [],
+      );
+    await waitFor(() => expect(events().length).toBeGreaterThanOrEqual(2), { timeout: 5_000 });
+    expect(
+      events()
+        .map((event) => `${event.type} ${(event.data as { sessionID?: string }).sessionID ?? ""}`)
+        .sort(),
+    ).toEqual(["extension.changed ", "session.created ses_shared1"]);
+  });
 });

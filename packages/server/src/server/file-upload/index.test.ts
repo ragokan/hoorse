@@ -157,6 +157,60 @@ describe("file uploads", () => {
     expect(existsSync(uploadDir)).toBe(false);
   });
 
+  it("answers an upload that ends short as a size mismatch and leaves no file", async () => {
+    const hoorseHome = makeHoorseHome();
+    const uploads = new FileUploadStore({ hoorseHome });
+
+    uploads.beginUpload({
+      type: "file.upload.request",
+      fileName: "notes.txt",
+      mimeType: "text/plain",
+      size: 11,
+      modifiedAt: "2026-05-02T00:00:00.000Z",
+      requestId: "req-short",
+    });
+    await expect(uploads.receiveFrame(uploadBegins("req-short"))).resolves.toBeNull();
+    await expect(uploads.receiveFrame(uploadChunk("req-short", "hello"))).resolves.toBeNull();
+
+    const path = uploadedPath(hoorseHome, "notes.txt");
+    await expect(uploads.receiveFrame(uploadEnds("req-short"))).resolves.toEqual({
+      type: "file.upload.response",
+      payload: {
+        requestId: "req-short",
+        file: null,
+        error: "Upload size mismatch: expected 11, received 5.",
+      },
+    });
+    expect(existsSync(dirname(path))).toBe(false);
+    // The upload is over: a late frame for it is ignored.
+    await expect(uploads.receiveFrame(uploadChunk("req-short", " world"))).resolves.toBeNull();
+  });
+
+  it("refuses a chunk that arrives before the file begins and leaves nothing on disk", async () => {
+    const hoorseHome = makeHoorseHome();
+    const uploads = new FileUploadStore({ hoorseHome });
+
+    uploads.beginUpload({
+      type: "file.upload.request",
+      fileName: "notes.txt",
+      mimeType: "text/plain",
+      size: 5,
+      modifiedAt: "2026-05-02T00:00:00.000Z",
+      requestId: "req-early",
+    });
+    await expect(uploads.receiveFrame(uploadChunk("req-early", "hello"))).resolves.toEqual({
+      type: "file.upload.response",
+      payload: {
+        requestId: "req-early",
+        file: null,
+        error: "Upload chunks arrived before file begin.",
+      },
+    });
+    expect(existsSync(join(hoorseHome, "uploads"))).toBe(false);
+    // Frames for a request nobody began are ignored, not answered.
+    await expect(uploads.receiveFrame(uploadChunk("req-unknown", "hello"))).resolves.toBeNull();
+  });
+
   it("preserves chunk order when frames arrive before earlier disk writes finish", async () => {
     const hoorseHome = makeHoorseHome();
     const uploads = new FileUploadStore({ hoorseHome });

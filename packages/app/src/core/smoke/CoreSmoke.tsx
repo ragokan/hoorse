@@ -6,7 +6,8 @@ import { SmokeLine, mountSmoke, smokeSkip } from "./harness";
 import { createSidebarModel, sessionTree } from "../stores/sidebar";
 import { describeCompactTimeAgo } from "../time";
 import { DEFAULT_USAGE_PREFERENCES } from "../ext/usage/preferences";
-import { hostClaudePool, retainSidebarUsage, sidebarUsageAverages } from "../stores/usage";
+import { claudePool } from "../ext/usage/store";
+import { hostClaudePool, sidebarUsageAverages } from "../stores/usage";
 
 const TIMEOUT_MS = 20_000;
 
@@ -54,7 +55,7 @@ function Report() {
       ];
       files.set(parts.join("/"));
       // The sidebar Usage row's read (the cc-proxy pool): read-only.
-      const release = retainSidebarUsage(host);
+      const release = claudePool(host).retain();
       for (let waited = 0; waited < 6000 && hostClaudePool(host).phase === "loading"; waited += 100)
         await new Promise((resolve) => setTimeout(resolve, 100));
       const averages = sidebarUsageAverages(host, DEFAULT_USAGE_PREFERENCES);

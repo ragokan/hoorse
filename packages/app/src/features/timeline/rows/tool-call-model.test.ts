@@ -14,7 +14,6 @@ test("a tool call's presentation is built once for repeated reads", () => {
     },
     status: "completed",
     args: { command: "true" },
-    result: "ok",
   };
   const env = { cwd: () => "/fixture", timeline: { permissions: () => [], sessionID: "ses_test" } } as unknown as TimelineEnvironment;
   const model = createToolCallModel(props, env);

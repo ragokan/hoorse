@@ -219,30 +219,26 @@ function RepoStateMessage(props: { online: () => boolean; reposLoading: () => bo
   );
 }
 
-function FileActions(props: {
-  file: () => GitListFile | null;
-  section: () => GitFileSection;
-  busy: () => boolean;
-  stage: (input: { paths?: string[]; all?: boolean }) => Promise<void>;
-  unstage: (input: { paths?: string[]; all?: boolean }) => Promise<void>;
-  discard: (file: GitListFile) => Promise<void>;
-  openFile: () => void;
-}) {
-  const file = () => props.file();
-  const canStage = () => !!file() && props.section() !== "staged";
-  const canUnstage = () => props.section() === "staged";
+/** The selected file's Stage / Unstage, Discard and Open file, from the body's own props. */
+function FileActions(props: { body: ChangesBodyProps }) {
+  const body = props.body;
+  const file = () => body.selectedFile();
+  const canStage = () => !!file() && body.selectedSection() !== "staged";
+  const canUnstage = () => body.selectedSection() === "staged";
   const buttonSize = (): "md" | "sm" => (controlSizing() === "touch" ? "md" : "sm");
+  /** Runs `act` on the selected file, if there is one. */
+  const onFile = (act: (current: GitListFile) => Promise<void>) => () => {
+    const current = file();
+    if (current) void act(current);
+  };
   return (
     <View class="shrink-0 flex-row flex-wrap items-center gap-1.5 border-t border-border bg-surface0 px-3 py-2" testID="git-file-actions">
       <If when={canStage()}>
         <Button
           size={buttonSize()}
           variant="secondary"
-          disabled={props.busy()}
-          onPress={() => {
-            const current = file();
-            if (current) void props.stage({ paths: [current.path] });
-          }}
+          disabled={body.busy()}
+          onPress={onFile((current) => body.stage({ paths: [current.path] }))}
           testID="git-stage-file"
         >
           {"Stage"}
@@ -252,11 +248,8 @@ function FileActions(props: {
         <Button
           size={buttonSize()}
           variant="secondary"
-          disabled={props.busy()}
-          onPress={() => {
-            const current = file();
-            if (current) void props.unstage({ paths: [current.path] });
-          }}
+          disabled={body.busy()}
+          onPress={onFile((current) => body.unstage({ paths: [current.path] }))}
           testID="git-unstage-file"
         >
           {"Unstage"}
@@ -265,19 +258,16 @@ function FileActions(props: {
       <Button
         size={buttonSize()}
         variant="outline"
-        disabled={props.busy()}
-        onPress={() => {
-          const current = file();
-          if (current) void props.discard(current);
-        }}
+        disabled={body.busy()}
+        onPress={onFile((current) => body.discard(current))}
         testID="git-discard-file"
       >
-        {() => (props.section() === "untracked" ? "Delete file" : "Discard changes")}
+        {() => (body.selectedSection() === "untracked" ? "Delete file" : "Discard changes")}
       </Button>
-      <Button size={buttonSize()} variant="ghost" onPress={() => props.openFile()} testID="git-open-file">
+      <Button size={buttonSize()} variant="ghost" onPress={() => body.openFile()} testID="git-open-file">
         {"Open file"}
       </Button>
-      <If when={props.busy()}>
+      <If when={body.busy()}>
         <Spinner size={14} color="foreground-muted" />
       </If>
     </View>
@@ -344,15 +334,7 @@ export function ChangesBody(props: ChangesBodyProps) {
       </If>
       <If when={wide()}>
         <If when={props.selectedFile()}>
-        <FileActions
-          file={props.selectedFile}
-          section={props.selectedSection}
-          busy={props.busy}
-          stage={props.stage}
-          unstage={props.unstage}
-          discard={props.discard}
-          openFile={props.openFile}
-        />
+        <FileActions body={props} />
         </If>
       </If>
       <If when={props.commitBox()}>
@@ -411,15 +393,7 @@ export function ChangesBody(props: ChangesBodyProps) {
         </If>
       </If>
       <If when={!wide()}>
-        <FileActions
-          file={props.selectedFile}
-          section={props.selectedSection}
-          busy={props.busy}
-          stage={props.stage}
-          unstage={props.unstage}
-          discard={props.discard}
-          openFile={props.openFile}
-        />
+        <FileActions body={props} />
       </If>
     </View>
   );

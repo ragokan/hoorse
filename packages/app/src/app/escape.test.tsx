@@ -21,7 +21,7 @@ async function openApp(where: "session" | "settings") {
 
 for (const where of ["session", "settings"] as const) {
   test(`Escape closes a ui Menu, Popover, Dialog and confirm dialog on ${where}, and only then leaves the page`, async () => {
-    const app = await openApp(where);
+    using app = await openApp(where);
     const cases = [
       { open: "id:open-menu", opened: "menu:true", closed: "menu:false" },
       { open: "id:open-popover", opened: "popover:true", closed: "popover:false" },
@@ -41,12 +41,11 @@ for (const where of ["session", "settings"] as const) {
       await app.keyboard.press("escape");
       await app.waitUntil(() => state(app).startsWith("route:session"));
     }
-    app.dispose();
   });
 }
 
 test("a screen's own Escape binding keeps the key when the shell re-binds its shortcuts", async () => {
-  const app = await openApp("settings");
+  using app = await openApp("settings");
   await app.press("id:own-escape");
   await app.keyboard.press("escape");
   await app.waitUntil(() => state(app).includes("own:1"));
@@ -62,5 +61,4 @@ test("a screen's own Escape binding keeps the key when the shell re-binds its sh
   await app.press("id:own-escape");
   await app.keyboard.press("escape");
   await app.waitUntil(() => state(app).startsWith("route:session"));
-  app.dispose();
 });

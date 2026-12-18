@@ -29,8 +29,10 @@ import type {
 const roots: string[] = [];
 const services: OpenCodeService[] = [];
 const models: ReturnType<typeof startFakeModel>[] = [];
+const ghs: BoardGh[] = [];
 
 afterEach(async () => {
+  for (const gh of ghs.splice(0)) gh.stop();
   for (const service of services.splice(0)) await service.stop();
   for (const model of models.splice(0)) await model.stop();
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
@@ -42,13 +44,13 @@ async function scratch(prefix: string) {
   return root;
 }
 
-async function serviceWith(path: string): Promise<OpenCodeService> {
+async function serviceWith(env: Record<string, string>): Promise<OpenCodeService> {
   const model = startFakeModel({ turns: [{ text: "ok" }] });
   models.push(model);
   const service = await startOpenCode({
     config: model.config,
     plugins: [improvedPlugin],
-    plain: { env: { PATH: path } },
+    plain: { env },
   });
   services.push(service);
   return service;
@@ -227,7 +229,8 @@ function data(over: Partial<BoardGhData> = {}): BoardGhData {
 async function rig(prefix: string, board: BoardGhData = data(), auth: "ok" | "signed-out" = "ok") {
   const root = await scratch(prefix);
   const gh = installBoardGh(join(root, "bin"), board, { auth });
-  const service = await serviceWith(gh.env.PATH);
+  ghs.push(gh);
+  const service = await serviceWith(gh.env);
   const folder = join(service.root, "acme");
   await createFixtureRepo(folder, "next", { origin: `https://github.com/${REPO}.git` });
   await createFixtureRepo(folder, "api", { origin: "git@github.com:acme-co/acme-api.git" });
@@ -475,7 +478,7 @@ test("gh signed out or missing answers its status on every read", async () => {
   const git = Bun.which("git");
   if (git) await symlink(git, join(bin, "git"));
   await symlink(process.execPath, join(bin, "bun"));
-  const service = await serviceWith(bin);
+  const service = await serviceWith({ PATH: bin });
   const folder = join(service.root, "plain");
   await mkdir(folder, { recursive: true });
   const api = requests(service);

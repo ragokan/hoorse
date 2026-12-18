@@ -92,6 +92,10 @@ export type ChatRow =
       subagentSessionID?: string;
     };
 
+function notice(key: string, messageID: string, level: "info" | "warning" | "error", message: string): ChatRow {
+  return { key, messageID, kind: "notification", props: { level, message } };
+}
+
 function executionNotice(messageID: string, error: StructuredError, recordedAt: number): ChatRow {
   const limit = poolUsageLimitFromError(error);
   if (limit)
@@ -102,15 +106,8 @@ function executionNotice(messageID: string, error: StructuredError, recordedAt: 
       props: { level: "warning", message: poolUsageLimitMessage(limit, recordedAt) },
       poolRetryAt: poolUsageLimitRetryAt(limit, recordedAt),
     };
-  return {
-    key: `${messageID}:error`,
-    messageID,
-    kind: "notification",
-    props: {
-      level: error.type === "aborted" ? "info" : "error",
-      message: error.message || (error.type === "aborted" ? "Execution interrupted" : "Execution failed"),
-    },
-  };
+  const aborted = error.type === "aborted";
+  return notice(`${messageID}:error`, messageID, aborted ? "info" : "error", error.message || (aborted ? "Execution interrupted" : "Execution failed"));
 }
 
 const failedExecution: StructuredError = { type: "execution.failed", message: "Execution failed" };
@@ -404,15 +401,7 @@ function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
   if (message.type === "user" || message.type === "synthetic") {
     const automation = automationMarker(message);
     const files = message.type === "user" ? message.files : undefined;
-    if (automation?.compact)
-      return [
-        {
-          key: message.id,
-          messageID: message.id,
-          kind: "notification",
-          props: { level: "info", message: automation.label },
-        },
-      ];
+    if (automation?.compact) return [notice(message.id, message.id, "info", automation.label)];
     rows.push({
       key: message.id,
       messageID: message.id,
@@ -507,29 +496,16 @@ function assistantRows(message: AssistantMessage, ending?: IdleMessage): ChatRow
 }
 
 function assistantFailureRow(message: AssistantMessage, ending?: IdleMessage): ChatRow | undefined {
-  if (message.retry)
-    return {
-      key: `${message.id}:retry`,
-      messageID: message.id,
-      kind: "notification",
-      props: {
-        level: "warning",
-        message: `Retrying (attempt ${message.retry.attempt}): ${message.retry.error.message || "Provider request failed"}`,
-      },
-    };
-  else if (message.error || message.finish === "error")
+  if (message.retry) {
+    const { attempt, error } = message.retry;
+    return notice(`${message.id}:retry`, message.id, "warning", `Retrying (attempt ${attempt}): ${error.message || "Provider request failed"}`);
+  } else if (message.error || message.finish === "error")
     return executionNotice(
       message.id,
       message.error ?? failedExecution,
       ending?.time.created ?? message.time.completed ?? message.time.created,
     );
-  else if (message.finish === "content-filter")
-    return {
-      key: `${message.id}:error`,
-      messageID: message.id,
-      kind: "notification",
-      props: { level: "error", message: "Provider blocked the response" },
-    };
+  else if (message.finish === "content-filter") return notice(`${message.id}:error`, message.id, "error", "Provider blocked the response");
   return undefined;
 }
 
@@ -733,7 +709,8 @@ export interface ChatStreamSnapshot {
   turnId: string | null;
 }
 
-function streamItem(row: ChatRow, created: number, turnId: string | undefined): StreamItem {
+/** The timeline item for `row` (`created`: its message's creation time). */
+export function streamItem(row: ChatRow, created: number, turnId: string | undefined): StreamItem {
   const common = { id: row.key, messageId: row.messageID, timestamp: new Date(created), turnId };
   switch (row.kind) {
     case "notification":
@@ -860,35 +837,17 @@ function liveHeadMessage(
 
 /** Each message's turn, and the turn still open at the end. */
 export function executionTurns(messages: readonly MessageInfo[], forkedAt: number | undefined, sessionID: string) {
-  let turnId: string | undefined;
-  let turnCreated = 0;
-  let failed = false;
-  const inherited = () => !!turnId && forkedAt !== undefined && turnCreated < forkedAt;
+  const state: TurnState = { ...START };
   const turns = new Map<string, string | undefined>();
   const created = new Map<string, number>();
   for (const message of messages) {
     if (isForkNotice(message, sessionID)) continue;
-    // The fork's own messages start after any execution it copied open.
-    if (inherited() && message.time.created >= forkedAt!) {
-      turnId = undefined;
-      failed = false;
-    }
-    if (!turnId && startsExecution(message, sessionID)) {
-      turnId = message.id;
-      turnCreated = message.time.created;
-    }
-    turns.set(message.id, turnId);
+    turns.set(message.id, advanceTurn(state, message, sessionID, forkedAt));
     created.set(message.id, message.time.created);
-    if (message.type === "assistant")
-      failed =
-        !message.retry && (!!message.error || message.finish === "error" || message.finish === "content-filter");
-    if (message.type === "idle") {
-      turnId = undefined;
-      failed = false;
-    }
   }
-  if (inherited()) turnId = undefined;
-  return { turnId, failed, turns, created };
+  // A turn the fork copied open, with no idle record of its own, is not running.
+  const inherited = !!state.turnId && forkedAt !== undefined && state.turnCreated < forkedAt;
+  return { turnId: inherited ? undefined : state.turnId, failed: state.failed, turns, created };
 }
 
 /**
@@ -916,6 +875,29 @@ interface TurnLog {
 
 const START: TurnState = { turnId: undefined, turnCreated: 0, failed: false };
 
+/** The turn `message` is in; `state` moves on to the message after it. */
+function advanceTurn(state: TurnState, message: MessageInfo, sessionID: string, forkedAt: number | undefined): string | undefined {
+  if (isForkNotice(message, sessionID)) return state.turnId;
+  // The fork's own messages start after any execution it copied open.
+  if (state.turnId && forkedAt !== undefined && state.turnCreated < forkedAt && message.time.created >= forkedAt) {
+    state.turnId = undefined;
+    state.failed = false;
+  }
+  if (!state.turnId && startsExecution(message, sessionID)) {
+    state.turnId = message.id;
+    state.turnCreated = message.time.created;
+  }
+  const turn = state.turnId;
+  if (message.type === "assistant")
+    state.failed =
+      !message.retry && (!!message.error || message.finish === "error" || message.finish === "content-filter");
+  if (message.type === "idle") {
+    state.turnId = undefined;
+    state.failed = false;
+  }
+  return turn;
+}
+
 function emptyTurnLog(): TurnLog {
   return { turnOf: [], after: [] };
 }
@@ -938,30 +920,8 @@ export function createChatStream(sessionID: string, forkedAt?: number) {
   // Per-message turn bookkeeping, kept incrementally for the changed suffix of a streamed reply.
   let log = emptyTurnLog();
 
-  /** The turn `message` is in; `state` moves on to the message after it. */
-  function advance(state: TurnState, message: MessageInfo): string | undefined {
-    if (isForkNotice(message, sessionID)) return state.turnId;
-    if (state.turnId && forkedAt !== undefined && state.turnCreated < forkedAt && message.time.created >= forkedAt) {
-      state.turnId = undefined;
-      state.failed = false;
-    }
-    if (!state.turnId && startsExecution(message, sessionID)) {
-      state.turnId = message.id;
-      state.turnCreated = message.time.created;
-    }
-    const turn = state.turnId;
-    if (message.type === "assistant")
-      state.failed =
-        !message.retry && (!!message.error || message.finish === "error" || message.finish === "content-filter");
-    if (message.type === "idle") {
-      state.turnId = undefined;
-      state.failed = false;
-    }
-    return turn;
-  }
-
   function record(into: TurnLog, index: number, message: MessageInfo, state: TurnState) {
-    into.turnOf[index] = advance(state, message);
+    into.turnOf[index] = advanceTurn(state, message, sessionID, forkedAt);
     const last = index > 0 ? into.after[index - 1]! : START;
     into.after[index] =
       last.turnId === state.turnId && last.turnCreated === state.turnCreated && last.failed === state.failed ? last : { ...state };

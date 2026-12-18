@@ -107,13 +107,16 @@ fake.sessions.set(info.id, info);
 fake.timelines.set(info.id, { messages, pending: [], info });
 
 let streamTurnCount = 0;
+// A session that is running takes no second prompt: a turn sent while another streams waits for it.
+let streaming: Promise<void> = Promise.resolve();
 host.on("stream-turn", (prompt) => {
   streamTurnCount++;
-  void fake.streamTurn(RAIL_SESSION_ID, {
+  const options = {
     prompt: typeof prompt === "string" ? prompt : `Follow-up prompt ${streamTurnCount}: add the missing test.`,
     text: "Done: added the missing test.",
     tool: false,
-  });
+  };
+  streaming = streaming.then(() => fake.streamTurn(RAIL_SESSION_ID, options));
 });
 
 function RailPage() {

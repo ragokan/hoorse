@@ -28,8 +28,7 @@ function resolveEnvironmentOverrides(env: DaemonConfigEnvironment) {
       cliIdentity().channel === "beta" ? `127.0.0.1:${BETA_DAEMON_PORT}` : env.HOORSE_LISTEN,
     "daemon.auth.password": nonEmptyEnv(env.HOORSE_PASSWORD),
     "daemon.push.expoAccessToken": nonEmptyEnv(env.HOORSE_EXPO_ACCESS_TOKEN),
-    "log.level": parseLogLevelEnv(env.HOORSE_LOG_LEVEL ?? env.HOORSE_LOG),
-    "log.console.level": parseLogLevelEnv(env.HOORSE_LOG_CONSOLE_LEVEL),
+    "log.level": parseLogLevelEnv(env.HOORSE_LOG_LEVEL),
   };
 }
 
@@ -47,15 +46,7 @@ function resolveLogConfig(
   persisted: PersistedConfig["log"],
 ): PersistedConfig["log"] {
   const level = overrides["log.level"];
-  const consoleLevel = overrides["log.console.level"];
-  if (level === undefined && consoleLevel === undefined) return persisted;
-  return {
-    ...persisted,
-    ...(level !== undefined ? { level } : {}),
-    ...(consoleLevel !== undefined
-      ? { console: { ...persisted?.console, level: consoleLevel } }
-      : {}),
-  };
+  return level === undefined ? persisted : { ...persisted, level };
 }
 
 function resolveCorsAllowedOrigins(

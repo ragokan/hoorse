@@ -10,6 +10,7 @@ import { DaemonAuthenticationError, DaemonClient } from "@hoorse/client/internal
 import { encodeFileTransferFrame, FileTransferOpcode } from "@hoorse/protocol/binary-frames/index";
 import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@hoorse/protocol/websocket-message-limit";
 import { readLocalCredentialForTarget } from "./local-credential.js";
+import { closing } from "../../../../test-utils/closing.js";
 
 const CORRECT_PASSWORD_HASH = "$2b$12$OLxyuuP9uLK30Uzc4wQX0O6liuU/Q1t5P2b0Ebf36mULvpVK3DRZW";
 
@@ -30,31 +31,23 @@ function connectWebSocket(params: {
 
 describe("daemon bearer auth", () => {
   test("leaves HTTP and WebSocket open when no password is configured", async () => {
-    const daemonHandle = await createTestHoorseDaemon();
-    try {
-      const response = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`);
-      expect(response.status).toBe(200);
+    await using daemonHandle = await createTestHoorseDaemon();
+    const response = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`);
+    expect(response.status).toBe(200);
 
-      const { ws, protocol } = await connectWebSocket({ port: daemonHandle.port });
-      expect(protocol).toBe("");
-      ws.close();
-    } finally {
-      await daemonHandle.close();
-    }
+    const { ws, protocol } = await connectWebSocket({ port: daemonHandle.port });
+    expect(protocol).toBe("");
+    ws.close();
   });
 
   test("echoes the bearer subprotocol in the upgrade", async () => {
-    const daemon = await createTestHoorseDaemon();
-    try {
-      const { ws, protocol } = await connectWebSocket({
-        port: daemon.port,
-        protocol: "hoorse.bearer.test-token",
-      });
-      expect(protocol).toBe("hoorse.bearer.test-token");
-      ws.close();
-    } finally {
-      await daemon.close();
-    }
+    await using daemon = await createTestHoorseDaemon();
+    const { ws, protocol } = await connectWebSocket({
+      port: daemon.port,
+      protocol: "hoorse.bearer.test-token",
+    });
+    expect(protocol).toBe("hoorse.bearer.test-token");
+    ws.close();
   });
 
   test("closes an oversized inbound WebSocket message with 1009", async () => {
@@ -74,33 +67,29 @@ describe("daemon bearer auth", () => {
   }, 20_000);
 
   test("requires Authorization bearer on protected HTTP routes when password is configured", async () => {
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
     });
-    try {
-      const missing = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`);
-      expect(missing.status).toBe(401);
+    const missing = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`);
+    expect(missing.status).toBe(401);
 
-      const wrong = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`, {
-        headers: { Authorization: "Bearer wrong-password" },
-      });
-      expect(wrong.status).toBe(401);
+    const wrong = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`, {
+      headers: { Authorization: "Bearer wrong-password" },
+    });
+    expect(wrong.status).toBe(401);
 
-      const correct = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`, {
-        headers: { Authorization: "Bearer correct-password" },
-      });
-      expect(correct.status).toBe(200);
+    const correct = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`, {
+      headers: { Authorization: "Bearer correct-password" },
+    });
+    expect(correct.status).toBe(200);
 
-      const localToken = (
-        await readFile(join(daemonHandle.hoorseHome, "local-credential"), "utf8")
-      ).trim();
-      const local = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`, {
-        headers: { Authorization: `Bearer ${localToken}` },
-      });
-      expect(local.status).toBe(200);
-    } finally {
-      await daemonHandle.close();
-    }
+    const localToken = (
+      await readFile(join(daemonHandle.hoorseHome, "local-credential"), "utf8")
+    ).trim();
+    const local = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`, {
+      headers: { Authorization: `Bearer ${localToken}` },
+    });
+    expect(local.status).toBe(200);
   });
 
   test("logs a request without credentials below warn and a request with a wrong password at warn", async () => {
@@ -109,71 +98,59 @@ describe("daemon bearer auth", () => {
       { level: "info" },
       { write: (chunk: string) => lines.push(JSON.parse(chunk)) },
     );
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
       logger,
     });
-    try {
-      const url = `http://127.0.0.1:${daemonHandle.port}/api/status`;
-      expect((await fetch(url)).status).toBe(401);
-      expect(
-        (await fetch(url, { headers: { Authorization: "Bearer wrong-password" } })).status,
-      ).toBe(401);
-      expect((await fetch(url, { headers: { Authorization: "Basic dXNlcjpwYXNz" } })).status).toBe(
-        401,
-      );
+    const url = `http://127.0.0.1:${daemonHandle.port}/api/status`;
+    expect((await fetch(url)).status).toBe(401);
+    expect((await fetch(url, { headers: { Authorization: "Bearer wrong-password" } })).status).toBe(
+      401,
+    );
+    expect((await fetch(url, { headers: { Authorization: "Basic dXNlcjpwYXNz" } })).status).toBe(
+      401,
+    );
 
-      const rejections = lines.filter(({ msg }) => msg.startsWith("Rejected HTTP request"));
-      expect(rejections.map(({ level, hasCredentials }) => ({ level, hasCredentials }))).toEqual([
-        { level: 30, hasCredentials: false },
-        { level: 40, hasCredentials: true },
-        { level: 40, hasCredentials: true },
-      ]);
-    } finally {
-      await daemonHandle.close();
-    }
+    const rejections = lines.filter(({ msg }) => msg.startsWith("Rejected HTTP request"));
+    expect(rejections.map(({ level, hasCredentials }) => ({ level, hasCredentials }))).toEqual([
+      { level: 30, hasCredentials: false },
+      { level: 40, hasCredentials: true },
+      { level: 40, hasCredentials: true },
+    ]);
   });
 
   test("allows file downloads with only a capability token when password is configured", async () => {
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
     });
-    try {
-      // No bearer at all: the route is reachable, but the download token store
-      // rejects the request because no token was supplied (400, not 401).
-      const missingToken = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/files/download`);
-      expect(missingToken.status).toBe(400);
+    // No bearer at all: the route is reachable, but the download token store
+    // rejects the request because no token was supplied (400, not 401).
+    const missingToken = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/files/download`);
+    expect(missingToken.status).toBe(400);
 
-      // An invalid token is rejected by the token store (403, not 401) — proving
-      // the token, not the daemon password, is what guards this route.
-      const invalidToken = await fetch(
-        `http://127.0.0.1:${daemonHandle.port}/api/files/download?token=invalid-token`,
-      );
-      expect(invalidToken.status).toBe(403);
-    } finally {
-      await daemonHandle.close();
-    }
+    // An invalid token is rejected by the token store (403, not 401) — proving
+    // the token, not the daemon password, is what guards this route.
+    const invalidToken = await fetch(
+      `http://127.0.0.1:${daemonHandle.port}/api/files/download?token=invalid-token`,
+    );
+    expect(invalidToken.status).toBe(403);
   });
 
   test("bypasses bearer auth for preflight and liveness endpoints", async () => {
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
     });
-    try {
-      const preflight = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`, {
-        method: "OPTIONS",
-        headers: { Origin: "https://app.example.com" },
-      });
-      expect(preflight.status).toBe(204);
+    const preflight = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://app.example.com" },
+    });
+    expect(preflight.status).toBe(204);
 
-      const health = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/health`);
-      expect(health.status).toBe(200);
+    const health = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/health`);
+    expect(health.status).toBe(200);
 
-      const status = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`);
-      expect(status.status).toBe(401);
-    } finally {
-      await daemonHandle.close();
-    }
+    const status = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/status`);
+    expect(status.status).toBe(401);
   });
 
   test("accepts hello password and local credential", async () => {
@@ -239,40 +216,36 @@ describe("daemon bearer auth", () => {
   });
 
   test("uses the per-run credential in memory after the file changes", async () => {
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
     });
-    try {
-      const path = join(daemonHandle.hoorseHome, "local-credential");
-      const token = (await readFile(path, "utf8")).trim();
-      await writeFile(path, "stale-on-disk\n");
-      const { ws } = await connectWebSocket({ port: daemonHandle.port });
-      const serverInfo = new Promise<unknown>((resolve) => {
-        ws.addEventListener("message", ({ data }) => resolve(JSON.parse(data.toString())), {
-          once: true,
-        });
+    const path = join(daemonHandle.hoorseHome, "local-credential");
+    const token = (await readFile(path, "utf8")).trim();
+    await writeFile(path, "stale-on-disk\n");
+    const { ws } = await connectWebSocket({ port: daemonHandle.port });
+    const serverInfo = new Promise<unknown>((resolve) => {
+      ws.addEventListener("message", ({ data }) => resolve(JSON.parse(data.toString())), {
+        once: true,
       });
-      ws.send(
-        JSON.stringify({
-          type: "hello",
-          clientId: "local-after-file-change",
-          clientType: "cli",
-          protocolVersion: 2,
-          auth: { kind: "localCredential", token },
-        }),
-      );
-      await expect(serverInfo).resolves.toMatchObject({
-        type: "session",
-        message: { payload: { status: "server_info" } },
-      });
-      ws.close();
-    } finally {
-      await daemonHandle.close();
-    }
+    });
+    ws.send(
+      JSON.stringify({
+        type: "hello",
+        clientId: "local-after-file-change",
+        clientType: "cli",
+        protocolVersion: 2,
+        auth: { kind: "localCredential", token },
+      }),
+    );
+    await expect(serverInfo).resolves.toMatchObject({
+      type: "session",
+      message: { payload: { status: "server_info" } },
+    });
+    ws.close();
   });
 
   test("a desktop-style client connects to its password-protected local daemon without a saved password", async () => {
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
     });
     const target = `127.0.0.1:${daemonHandle.port}`;
@@ -280,162 +253,137 @@ describe("daemon bearer auth", () => {
       join(daemonHandle.hoorseHome, "hoorse.pid"),
       JSON.stringify({ listen: target }),
     );
-    const client = new DaemonClient({
-      url: `ws://${target}/ws`,
-      clientId: "local-credential-test",
-      clientType: "browser",
-      localCredential: async () =>
-        readLocalCredentialForTarget(daemonHandle.hoorseHome, target) ?? undefined,
-      webSocketFactory: (url, options) =>
-        new BunWebSocket(url, {
-          protocols: options?.protocols,
-          headers: options?.headers,
-        }),
-      reconnect: { enabled: false },
-    });
-    try {
-      await client.connect();
-      expect(client.getLastServerInfoMessage()?.serverId).toBe(daemonHandle.daemon.getServerId());
-    } finally {
-      await client.close();
-      await daemonHandle.close();
-    }
+    await using client = closing(
+      new DaemonClient({
+        url: `ws://${target}/ws`,
+        clientId: "local-credential-test",
+        clientType: "browser",
+        localCredential: async () =>
+          readLocalCredentialForTarget(daemonHandle.hoorseHome, target) ?? undefined,
+        webSocketFactory: (url, options) =>
+          new BunWebSocket(url, {
+            protocols: options?.protocols,
+            headers: options?.headers,
+          }),
+        reconnect: { enabled: false },
+      }),
+    );
+    await client.connect();
+    expect(client.getLastServerInfoMessage()?.serverId).toBe(daemonHandle.daemon.getServerId());
   });
 
   test("rejects a wrong hello password with a protocol frame before close", async () => {
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
     });
-    try {
-      const socket = await openRawSocket(daemonHandle.port);
-      socket.ws.send(hello({ clientId: "wrong", auth: { kind: "password", password: "wrong" } }));
-      expect(await socket.closed).toEqual({ code: 4401, reason: "Incorrect password" });
-      expect(socket.frames).toEqual([
-        { type: "hello.rejected", reason: "incorrect_password", accepts: ["password"] },
-      ]);
-    } finally {
-      await daemonHandle.close();
-    }
+    const socket = await openRawSocket(daemonHandle.port);
+    socket.ws.send(hello({ clientId: "wrong", auth: { kind: "password", password: "wrong" } }));
+    expect(await socket.closed).toEqual({ code: 4401, reason: "Incorrect password" });
+    expect(socket.frames).toEqual([
+      { type: "hello.rejected", reason: "incorrect_password", accepts: ["password"] },
+    ]);
   });
 
   test("surfaces a typed auth reason from a real client with the wrong password", async () => {
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
     });
-    const client = new DaemonClient({
-      url: `ws://127.0.0.1:${daemonHandle.port}/ws`,
-      clientId: "typed-wrong-password",
-      clientType: "browser",
-      password: "wrong password",
-      webSocketFactory: (url, options) =>
-        new BunWebSocket(url, {
-          protocols: options?.protocols,
-          headers: options?.headers,
-        }),
-      reconnect: { enabled: false },
-    });
-    try {
-      await expect(client.connect()).rejects.toMatchObject({
-        name: "DaemonAuthenticationError",
-        reason: "incorrect_password",
-      } satisfies Partial<DaemonAuthenticationError>);
-    } finally {
-      await client.close();
-      await daemonHandle.close();
-    }
+    await using client = closing(
+      new DaemonClient({
+        url: `ws://127.0.0.1:${daemonHandle.port}/ws`,
+        clientId: "typed-wrong-password",
+        clientType: "browser",
+        password: "wrong password",
+        webSocketFactory: (url, options) =>
+          new BunWebSocket(url, {
+            protocols: options?.protocols,
+            headers: options?.headers,
+          }),
+        reconnect: { enabled: false },
+      }),
+    );
+    await expect(client.connect()).rejects.toMatchObject({
+      name: "DaemonAuthenticationError",
+      reason: "incorrect_password",
+    } satisfies Partial<DaemonAuthenticationError>);
   });
 
   test("authenticates a real browser client when its password is invalid as a WebSocket subprotocol", async () => {
     const password = "two words";
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: await Bun.password.hash(password, { algorithm: "bcrypt", cost: 4 }) },
     });
-    const client = new DaemonClient({
-      url: `ws://127.0.0.1:${daemonHandle.port}/ws`,
-      clientId: "browser-password-with-spaces",
-      clientType: "browser",
-      password,
-      webSocketFactory: (url, options) =>
-        new BunWebSocket(url, {
-          protocols: options?.protocols,
-          headers: options?.headers,
-        }),
-      reconnect: { enabled: false },
-    });
-    try {
-      await client.connect();
-      expect(client.getLastServerInfoMessage()?.serverId).toBeTruthy();
-    } finally {
-      await client.close();
-      await daemonHandle.close();
-    }
+    await using client = closing(
+      new DaemonClient({
+        url: `ws://127.0.0.1:${daemonHandle.port}/ws`,
+        clientId: "browser-password-with-spaces",
+        clientType: "browser",
+        password,
+        webSocketFactory: (url, options) =>
+          new BunWebSocket(url, {
+            protocols: options?.protocols,
+            headers: options?.headers,
+          }),
+        reconnect: { enabled: false },
+      }),
+    );
+    await client.connect();
+    expect(client.getLastServerInfoMessage()?.serverId).toBeTruthy();
   });
 
   test("ignores a proxy Basic header and admits the hello password", async () => {
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
     });
-    try {
-      const ws = new BunWebSocket(`ws://127.0.0.1:${daemonHandle.port}/ws`, {
-        headers: { Authorization: "Basic proxy-credential" },
+    const ws = new BunWebSocket(`ws://127.0.0.1:${daemonHandle.port}/ws`, {
+      headers: { Authorization: "Basic proxy-credential" },
+    });
+    ws.binaryType = "arraybuffer";
+    await new Promise<void>((resolve, reject) => {
+      ws.addEventListener("open", () => resolve(), { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+    const info = new Promise<unknown>((resolve) => {
+      ws.addEventListener("message", ({ data }) => resolve(JSON.parse(String(data))), {
+        once: true,
       });
-      ws.binaryType = "arraybuffer";
-      await new Promise<void>((resolve, reject) => {
-        ws.addEventListener("open", () => resolve(), { once: true });
-        ws.addEventListener("error", reject, { once: true });
-      });
-      const info = new Promise<unknown>((resolve) => {
-        ws.addEventListener("message", ({ data }) => resolve(JSON.parse(String(data))), {
-          once: true,
-        });
-      });
-      ws.send(
-        JSON.stringify({
-          type: "hello",
-          clientId: "behind-basic-proxy",
-          clientType: "cli",
-          protocolVersion: 2,
-          auth: { kind: "password", password: "correct-password" },
-        }),
-      );
-      await expect(info).resolves.toMatchObject({
-        type: "session",
-        message: { payload: { status: "server_info" } },
-      });
-      ws.close();
-    } finally {
-      await daemonHandle.close();
-    }
+    });
+    ws.send(
+      JSON.stringify({
+        type: "hello",
+        clientId: "behind-basic-proxy",
+        clientType: "cli",
+        protocolVersion: 2,
+        auth: { kind: "password", password: "correct-password" },
+      }),
+    );
+    await expect(info).resolves.toMatchObject({
+      type: "session",
+      message: { payload: { status: "server_info" } },
+    });
+    ws.close();
   });
 
   test("sends password_required to a capable client without a credential", async () => {
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
     });
-    try {
-      const socket = await openRawSocket(daemonHandle.port);
-      socket.ws.send(hello({ clientId: "capable" }));
-      expect((await socket.closed).code).toBe(4401);
-      expect(socket.frames).toEqual([
-        { type: "hello.rejected", reason: "password_required", accepts: ["password"] },
-      ]);
-    } finally {
-      await daemonHandle.close();
-    }
+    const socket = await openRawSocket(daemonHandle.port);
+    socket.ws.send(hello({ clientId: "capable" }));
+    expect((await socket.closed).code).toBe(4401);
+    expect(socket.frames).toEqual([
+      { type: "hello.rejected", reason: "password_required", accepts: ["password"] },
+    ]);
   });
 
   test("closes a pre-hello ping without sending server data", async () => {
-    const daemonHandle = await createTestHoorseDaemon({
+    await using daemonHandle = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
     });
-    try {
-      const socket = await openRawSocket(daemonHandle.port);
-      socket.ws.send(JSON.stringify({ type: "ping" }));
-      expect((await socket.closed).code).toBe(4002);
-      expect(socket.frames).toEqual([]);
-    } finally {
-      await daemonHandle.close();
-    }
+    const socket = await openRawSocket(daemonHandle.port);
+    socket.ws.send(JSON.stringify({ type: "ping" }));
+    expect((await socket.closed).code).toBe(4002);
+    expect(socket.frames).toEqual([]);
   });
 });
 
@@ -511,74 +459,62 @@ describe("hello admission rejections on a real daemon", () => {
       }),
     ],
   ])("closes %s sent before hello without session data", async (_label, frame) => {
-    const daemon = await createTestHoorseDaemon();
-    try {
-      const socket = await openRawSocket(daemon.port);
-      socket.ws.send(frame);
-      expect(await closeWithin(socket)).toEqual({
-        code: 4002,
-        reason: "Session message before hello",
-      });
-      expect(socket.frames).toEqual([]);
-    } finally {
-      await daemon.close();
-    }
+    await using daemon = await createTestHoorseDaemon();
+    const socket = await openRawSocket(daemon.port);
+    socket.ws.send(frame);
+    expect(await closeWithin(socket)).toEqual({
+      code: 4002,
+      reason: "Session message before hello",
+    });
+    expect(socket.frames).toEqual([]);
   });
 
   test("closes a second hello sent while the first is still checking its password", async () => {
     // bcrypt cost 12 keeps the first hello in its password check while the second one arrives.
-    const daemon = await createTestHoorseDaemon({ auth: { password: CORRECT_PASSWORD_HASH } });
-    try {
-      const socket = await openRawSocket(daemon.port);
-      const auth = { kind: "password", password: "correct-password" };
-      socket.ws.send(hello({ clientId: "double-hello", auth }));
-      socket.ws.send(hello({ clientId: "double-hello", auth }));
-      expect(await closeWithin(socket)).toEqual({
-        code: 4002,
-        reason: "Session message before hello",
-      });
-      expect(socket.frames).toEqual([]);
-    } finally {
-      await daemon.close();
-    }
+    await using daemon = await createTestHoorseDaemon({
+      auth: { password: CORRECT_PASSWORD_HASH },
+    });
+    const socket = await openRawSocket(daemon.port);
+    const auth = { kind: "password", password: "correct-password" };
+    socket.ws.send(hello({ clientId: "double-hello", auth }));
+    socket.ws.send(hello({ clientId: "double-hello", auth }));
+    expect(await closeWithin(socket)).toEqual({
+      code: 4002,
+      reason: "Session message before hello",
+    });
+    expect(socket.frames).toEqual([]);
   });
 
   test("closes a hello on an admitted socket and sends nothing after the server info", async () => {
-    const daemon = await createTestHoorseDaemon();
-    try {
-      const socket = await openRawSocket(daemon.port);
-      socket.ws.send(hello({ clientId: "hello-twice" }));
-      await waitFor(() => expect(socket.frames.some(isServerInfo)).toBe(true));
-      const framesWhenAdmitted = socket.frames.length;
+    await using daemon = await createTestHoorseDaemon();
+    const socket = await openRawSocket(daemon.port);
+    socket.ws.send(hello({ clientId: "hello-twice" }));
+    await waitFor(() => expect(socket.frames.some(isServerInfo)).toBe(true));
+    const framesWhenAdmitted = socket.frames.length;
 
-      socket.ws.send(hello({ clientId: "hello-twice" }));
-      expect(await closeWithin(socket)).toEqual({ code: 4002, reason: "Unexpected hello" });
-      expect(socket.frames).toHaveLength(framesWhenAdmitted);
-    } finally {
-      await daemon.close();
-    }
+    socket.ws.send(hello({ clientId: "hello-twice" }));
+    expect(await closeWithin(socket)).toEqual({ code: 4002, reason: "Unexpected hello" });
+    expect(socket.frames).toHaveLength(framesWhenAdmitted);
   });
 
   test("rejects protocol version 0 as incompatible even with a valid password", async () => {
-    const daemon = await createTestHoorseDaemon({ auth: { password: CORRECT_PASSWORD_HASH } });
-    try {
-      const socket = await openRawSocket(daemon.port);
-      socket.ws.send(
-        hello({
-          protocolVersion: 0,
-          auth: { kind: "password", password: "correct-password" },
-        }),
-      );
-      expect(await closeWithin(socket)).toEqual({
-        code: 4003,
-        reason: "Incompatible protocol version",
-      });
-      expect(socket.frames).toEqual([
-        { type: "hello.rejected", reason: "incompatible_protocol", accepts: ["password"] },
-      ]);
-    } finally {
-      await daemon.close();
-    }
+    await using daemon = await createTestHoorseDaemon({
+      auth: { password: CORRECT_PASSWORD_HASH },
+    });
+    const socket = await openRawSocket(daemon.port);
+    socket.ws.send(
+      hello({
+        protocolVersion: 0,
+        auth: { kind: "password", password: "correct-password" },
+      }),
+    );
+    expect(await closeWithin(socket)).toEqual({
+      code: 4003,
+      reason: "Incompatible protocol version",
+    });
+    expect(socket.frames).toEqual([
+      { type: "hello.rejected", reason: "incompatible_protocol", accepts: ["password"] },
+    ]);
   });
 });
 
@@ -608,190 +544,162 @@ describe("hello timeout", () => {
     // A client that opens a socket and goes quiet is a phone whose path died mid-connect or a
     // probe the app abandoned: the app already gave up on it, and nothing on this side is wrong.
     const { logger, lines } = captureLogLines();
-    const daemon = await createTestHoorseDaemon({ logger, helloTimeoutMs: 200 });
-    try {
-      const socket = await openRawSocket(daemon.port);
+    await using daemon = await createTestHoorseDaemon({ logger, helloTimeoutMs: 200 });
+    const socket = await openRawSocket(daemon.port);
 
-      expect(await closeWithin(socket)).toEqual({ code: 4001, reason: "Hello timeout" });
-      expect(socket.frames).toEqual([]);
-      expect(
-        lines
-          .filter(
-            ({ msg }) => msg.endsWith("missing hello") || msg === "Client connected via hello",
-          )
-          .map(({ level, msg }) => ({ level, msg })),
-      ).toEqual([{ level: 30, msg: "Closing connection due to missing hello" }]);
-    } finally {
-      await daemon.close();
-    }
+    expect(await closeWithin(socket)).toEqual({ code: 4001, reason: "Hello timeout" });
+    expect(socket.frames).toEqual([]);
+    expect(
+      lines
+        .filter(({ msg }) => msg.endsWith("missing hello") || msg === "Client connected via hello")
+        .map(({ level, msg }) => ({ level, msg })),
+    ).toEqual([{ level: 30, msg: "Closing connection due to missing hello" }]);
   });
 
   test("leaves a socket that said hello and passed a slow password check open past the window", async () => {
     // bcrypt cost 12 takes about 200 ms; the window is ten times that.
-    const daemon = await createTestHoorseDaemon({
+    await using daemon = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
       helloTimeoutMs: 2_000,
     });
-    try {
-      const admitted = await openRawSocket(daemon.port);
-      let admittedClosed = false;
-      void admitted.closed.then(() => (admittedClosed = true));
-      admitted.ws.send(
-        hello({
-          clientId: "slow-password-check",
-          auth: { kind: "password", password: "correct-password" },
-        }),
-      );
-      const silent = await openRawSocket(daemon.port);
+    const admitted = await openRawSocket(daemon.port);
+    let admittedClosed = false;
+    void admitted.closed.then(() => (admittedClosed = true));
+    admitted.ws.send(
+      hello({
+        clientId: "slow-password-check",
+        auth: { kind: "password", password: "correct-password" },
+      }),
+    );
+    const silent = await openRawSocket(daemon.port);
 
-      // The silent socket attached after the admitted one, so its 4001 means the admitted
-      // socket's window has already passed.
-      expect(await closeWithin(silent)).toEqual({ code: 4001, reason: "Hello timeout" });
-      expect(admittedClosed).toBe(false);
-      // The window bounds the wait for hello, not bcrypt: on a loaded runner the check can still
-      // be running here, so wait for the admission itself instead of the window's end.
-      const outcome = await Promise.race([
-        admitted.closed,
-        waitFor(() => expect(admitted.frames.filter(isServerInfo)).toHaveLength(1), {
-          timeout: 20_000,
-        }).then(() => "admitted"),
-      ]);
-      expect(outcome).toBe("admitted");
+    // The silent socket attached after the admitted one, so its 4001 means the admitted
+    // socket's window has already passed.
+    expect(await closeWithin(silent)).toEqual({ code: 4001, reason: "Hello timeout" });
+    expect(admittedClosed).toBe(false);
+    // The window bounds the wait for hello, not bcrypt: on a loaded runner the check can still
+    // be running here, so wait for the admission itself instead of the window's end.
+    const outcome = await Promise.race([
+      admitted.closed,
+      waitFor(() => expect(admitted.frames.filter(isServerInfo)).toHaveLength(1), {
+        timeout: 20_000,
+      }).then(() => "admitted"),
+    ]);
+    expect(outcome).toBe("admitted");
 
-      admitted.ws.send(JSON.stringify({ type: "ping" }));
-      await waitFor(() => expect(admitted.frames).toContainEqual({ type: "pong" }));
-      admitted.ws.close();
-    } finally {
-      await daemon.close();
-    }
+    admitted.ws.send(JSON.stringify({ type: "ping" }));
+    await waitFor(() => expect(admitted.frames).toContainEqual({ type: "pong" }));
+    admitted.ws.close();
   });
 
   test("admits a correct password whose check runs past the hello window", async () => {
     // The check waits out its peer's backoff, which two failed guesses make two seconds, so it runs
     // past the window by a fixed margin however fast bcrypt is. The hello itself arrives well inside
     // the window.
-    const daemon = await createTestHoorseDaemon({
+    await using daemon = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
       helloTimeoutMs: 800,
     });
-    try {
-      for (let guess = 0; guess < 2; guess++) {
-        const wrong = await fetch(`http://127.0.0.1:${daemon.port}/api/status`, {
-          headers: { Authorization: "Bearer wrong-password" },
-        });
-        expect(wrong.status).toBe(401);
-      }
-      const socket = await openRawSocket(daemon.port);
-      socket.ws.send(
-        hello({
-          clientId: "password-check-past-window",
-          auth: { kind: "password", password: "correct-password" },
-        }),
-      );
-      const outcome = await Promise.race([
-        socket.closed,
-        waitFor(() => expect(socket.frames.filter(isServerInfo)).toHaveLength(1), {
-          timeout: 20_000,
-        }).then(() => "admitted"),
-      ]);
-      expect(outcome).toBe("admitted");
-      socket.ws.send(JSON.stringify({ type: "ping" }));
-      await waitFor(() => expect(socket.frames).toContainEqual({ type: "pong" }));
-      socket.ws.close();
-    } finally {
-      await daemon.close();
+    for (let guess = 0; guess < 2; guess++) {
+      const wrong = await fetch(`http://127.0.0.1:${daemon.port}/api/status`, {
+        headers: { Authorization: "Bearer wrong-password" },
+      });
+      expect(wrong.status).toBe(401);
     }
+    const socket = await openRawSocket(daemon.port);
+    socket.ws.send(
+      hello({
+        clientId: "password-check-past-window",
+        auth: { kind: "password", password: "correct-password" },
+      }),
+    );
+    const outcome = await Promise.race([
+      socket.closed,
+      waitFor(() => expect(socket.frames.filter(isServerInfo)).toHaveLength(1), {
+        timeout: 20_000,
+      }).then(() => "admitted"),
+    ]);
+    expect(outcome).toBe("admitted");
+    socket.ws.send(JSON.stringify({ type: "ping" }));
+    await waitFor(() => expect(socket.frames).toContainEqual({ type: "pong" }));
+    socket.ws.close();
   }, 30_000);
 });
 
 describe("version skew in inbound messages", () => {
   test("a request this daemon does not know is info, a known request with a bad payload warns", async () => {
     const { logger, lines } = captureLogLines();
-    const daemon = await createTestHoorseDaemon({ logger });
-    try {
-      const socket = await openRawSocket(daemon.port);
-      socket.ws.send(hello({ clientId: "version-skew" }));
-      await waitFor(() => expect(socket.frames.some(isServerInfo)).toBe(true));
-      // A newer app asking an older daemon for a request added in the newer version.
-      socket.ws.send(
-        JSON.stringify({
-          type: "session",
-          message: { type: "sessions.not-yet-added.request", requestId: "unknown" },
-        }),
-      );
-      socket.ws.send(
-        JSON.stringify({
-          type: "session",
-          message: {
-            type: "opencode.call.request",
-            requestId: "known-bad",
-            method: "GET",
-            path: "/api/session",
-            query: { limit: 10 },
-          },
-        }),
-      );
-      const validationFailures = () =>
-        lines.filter(({ msg }) => msg === "WS inbound message validation failed");
-      await waitFor(() => expect(validationFailures()).toHaveLength(2));
-      expect(
-        validationFailures().map(({ requestType, level }) => ({ requestType, level })),
-      ).toEqual([
-        { requestType: "sessions.not-yet-added.request", level: 30 },
-        { requestType: "opencode.call.request", level: 40 },
-      ]);
-      socket.ws.close();
-    } finally {
-      await daemon.close();
-    }
+    await using daemon = await createTestHoorseDaemon({ logger });
+    const socket = await openRawSocket(daemon.port);
+    socket.ws.send(hello({ clientId: "version-skew" }));
+    await waitFor(() => expect(socket.frames.some(isServerInfo)).toBe(true));
+    // A newer app asking an older daemon for a request added in the newer version.
+    socket.ws.send(
+      JSON.stringify({
+        type: "session",
+        message: { type: "sessions.not-yet-added.request", requestId: "unknown" },
+      }),
+    );
+    socket.ws.send(
+      JSON.stringify({
+        type: "session",
+        message: {
+          type: "opencode.call.request",
+          requestId: "known-bad",
+          method: "GET",
+          path: "/api/session",
+          query: { limit: 10 },
+        },
+      }),
+    );
+    const validationFailures = () =>
+      lines.filter(({ msg }) => msg === "WS inbound message validation failed");
+    await waitFor(() => expect(validationFailures()).toHaveLength(2));
+    expect(validationFailures().map(({ requestType, level }) => ({ requestType, level }))).toEqual([
+      { requestType: "sessions.not-yet-added.request", level: 30 },
+      { requestType: "opencode.call.request", level: 40 },
+    ]);
+    socket.ws.close();
   });
 });
 
 describe("frames before admission", () => {
   test("closes a frame over 64 KiB sent before hello without parsing it", async () => {
     const { logger, lines } = captureLogLines();
-    const daemon = await createTestHoorseDaemon({
+    await using daemon = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
       logger,
     });
-    try {
-      const socket = await openRawSocket(daemon.port);
-      // A valid ping once parsed: only the size can reject it before JSON.parse runs.
-      const frame = JSON.stringify({ type: "ping", pad: "0".repeat(64 * 1024) });
-      socket.ws.send(frame);
-      expect(await closeWithin(socket)).toEqual({ code: 1009, reason: "Message too big" });
-      expect(socket.frames).toEqual([]);
-      expect(
-        lines
-          .filter(({ msg }) => msg === "Rejected oversized message before hello")
-          .map(({ level, bytes }) => ({ level, bytes })),
-      ).toEqual([{ level: 40, bytes: frame.length }]);
-    } finally {
-      await daemon.close();
-    }
+    const socket = await openRawSocket(daemon.port);
+    // A valid ping once parsed: only the size can reject it before JSON.parse runs.
+    const frame = JSON.stringify({ type: "ping", pad: "0".repeat(64 * 1024) });
+    socket.ws.send(frame);
+    expect(await closeWithin(socket)).toEqual({ code: 1009, reason: "Message too big" });
+    expect(socket.frames).toEqual([]);
+    expect(
+      lines
+        .filter(({ msg }) => msg === "Rejected oversized message before hello")
+        .map(({ level, bytes }) => ({ level, bytes })),
+    ).toEqual([{ level: 40, bytes: frame.length }]);
   });
 
   test("logs an invalid hello's issue count and paths, not its issues", async () => {
     // Every bad item used to become a Zod issue, and the warn line carried all of them: 20,000
     // items made a 12 MB line before the password was ever looked at.
     const { logger, lines, longestLine } = captureLogLines();
-    const daemon = await createTestHoorseDaemon({
+    await using daemon = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
       logger,
     });
-    try {
-      const socket = await openRawSocket(daemon.port);
-      socket.ws.send(hello({ sessionPermissions: Array.from({ length: 20_000 }, () => 1) }));
-      expect(await closeWithin(socket)).toEqual({ code: 4002, reason: "Invalid hello" });
-      expect(
-        lines
-          .filter(({ msg }) => msg === "Rejected invalid hello")
-          .map(({ level, issueCount, issuePaths }) => ({ level, issueCount, issuePaths })),
-      ).toEqual([{ level: 40, issueCount: 1, issuePaths: ["sessionPermissions"] }]);
-      expect(longestLine()).toBeLessThan(2_000);
-    } finally {
-      await daemon.close();
-    }
+    const socket = await openRawSocket(daemon.port);
+    socket.ws.send(hello({ sessionPermissions: Array.from({ length: 20_000 }, () => 1) }));
+    expect(await closeWithin(socket)).toEqual({ code: 4002, reason: "Invalid hello" });
+    expect(
+      lines
+        .filter(({ msg }) => msg === "Rejected invalid hello")
+        .map(({ level, issueCount, issuePaths }) => ({ level, issueCount, issuePaths })),
+    ).toEqual([{ level: 40, issueCount: 1, issuePaths: ["sessionPermissions"] }]);
+    expect(longestLine()).toBeLessThan(2_000);
   });
 
   test.each([
@@ -812,62 +720,54 @@ describe("frames before admission", () => {
       { auth: { kind: "localCredential", token: "t".repeat(1_025) } },
     ],
   ])("closes a hello with %s before admitting it", async (_label, overrides) => {
-    const daemon = await createTestHoorseDaemon();
-    try {
-      const socket = await openRawSocket(daemon.port);
-      socket.ws.send(hello(overrides));
-      expect(await closeWithin(socket)).toEqual({ code: 4002, reason: "Invalid hello" });
-      expect(socket.frames).toEqual([]);
-    } finally {
-      await daemon.close();
-    }
+    await using daemon = await createTestHoorseDaemon();
+    const socket = await openRawSocket(daemon.port);
+    socket.ws.send(hello(overrides));
+    expect(await closeWithin(socket)).toEqual({ code: 4002, reason: "Invalid hello" });
+    expect(socket.frames).toEqual([]);
   });
 
   test("logs an admitted client's invalid message by issue count and paths", async () => {
     const { logger, lines, longestLine } = captureLogLines();
-    const daemon = await createTestHoorseDaemon({ logger });
-    try {
-      const socket = await openRawSocket(daemon.port);
-      socket.ws.send(hello({ clientId: "invalid-session-message" }));
-      await waitFor(() => expect(socket.frames.some(isServerInfo)).toBe(true));
-      socket.ws.send(
-        JSON.stringify({
-          type: "session",
-          message: {
-            type: "opencode.call.request",
-            requestId: "many-issues",
-            method: "GET",
-            path: "/api/session",
-            query: Object.fromEntries(Array.from({ length: 5000 }, (_, index) => [`k${index}`, 1])),
-          },
+    await using daemon = await createTestHoorseDaemon({ logger });
+    const socket = await openRawSocket(daemon.port);
+    socket.ws.send(hello({ clientId: "invalid-session-message" }));
+    await waitFor(() => expect(socket.frames.some(isServerInfo)).toBe(true));
+    socket.ws.send(
+      JSON.stringify({
+        type: "session",
+        message: {
+          type: "opencode.call.request",
+          requestId: "many-issues",
+          method: "GET",
+          path: "/api/session",
+          query: Object.fromEntries(Array.from({ length: 5000 }, (_, index) => [`k${index}`, 1])),
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(socket.frames).toContainEqual(
+        expect.objectContaining({
+          message: expect.objectContaining({ type: "rpc_error" }),
         }),
-      );
-      await waitFor(() =>
-        expect(socket.frames).toContainEqual(
-          expect.objectContaining({
-            message: expect.objectContaining({ type: "rpc_error" }),
-          }),
-        ),
-      );
-      const failure = lines.find(({ msg }) => msg === "WS inbound message validation failed");
-      expect({
-        issueCount: failure?.issueCount,
-        firstPath: (failure?.issuePaths as string[] | undefined)?.[0],
-        pathCount: (failure?.issuePaths as string[] | undefined)?.length,
-      }).toEqual({
-        issueCount: 5_000,
-        firstPath: "message.query.k0",
-        pathCount: 5,
-      });
-      expect(longestLine()).toBeLessThan(2_000);
-      const rpcError = socket.frames.find(
-        (frame) => (frame as { message?: { type?: string } }).message?.type === "rpc_error",
-      ) as { message: { payload: { error: string } } };
-      expect(rpcError.message.payload.error.length).toBeLessThan(1_000);
-      socket.ws.close();
-    } finally {
-      await daemon.close();
-    }
+      ),
+    );
+    const failure = lines.find(({ msg }) => msg === "WS inbound message validation failed");
+    expect({
+      issueCount: failure?.issueCount,
+      firstPath: (failure?.issuePaths as string[] | undefined)?.[0],
+      pathCount: (failure?.issuePaths as string[] | undefined)?.length,
+    }).toEqual({
+      issueCount: 5_000,
+      firstPath: "message.query.k0",
+      pathCount: 5,
+    });
+    expect(longestLine()).toBeLessThan(2_000);
+    const rpcError = socket.frames.find(
+      (frame) => (frame as { message?: { type?: string } }).message?.type === "rpc_error",
+    ) as { message: { payload: { error: string } } };
+    expect(rpcError.message.payload.error.length).toBeLessThan(1_000);
+    socket.ws.close();
   });
 });
 

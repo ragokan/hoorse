@@ -43,27 +43,25 @@ import { killGroups, runGroup, track } from "../test-utils/process-groups";
 import { junitCauses, junitFailures, junitPasses } from "./test-reports";
 import { output as commandOutput } from "./heavy-slots";
 import { readStage, recordStage, stageKey } from "./test-cache";
+import { removeAfter } from "../test-utils/remove-after";
 
 test("same-second CI runs keep separate IDs and bind their inputs", () => {
   const root = mkdtempSync(join(tmpdir(), "hoorse-ci-inputs-"));
-  try {
-    const sha = "a".repeat(40);
-    const state = join(root, sha);
-    const now = new Date("2026-11-28T04:00:01.000Z");
-    const [current, next] = [reserveRunDirectory(state, now), reserveRunDirectory(state, now)];
-    const [currentId, nextId] = [basename(current), basename(next)];
-    expect(currentId).toMatch(/^20261128T040001000Z-\d+-[0-9a-f]{16}$/);
-    expect(currentId).not.toBe(nextId);
-    recordRunInputs(current, sha);
-    const record = (out: string) => JSON.parse(readFileSync(join(out, "inputs.json"), "utf8"));
-    expect(record(current)).toEqual({ sha, runId: currentId });
-    recordRunInputs(next, sha);
-    expect(record(next)).toEqual({ sha, runId: nextId });
-    // A record is written once.
-    expect(() => recordRunInputs(current, sha)).toThrow();
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(root);
+  const sha = "a".repeat(40);
+  const state = join(root, sha);
+  const now = new Date("2026-11-28T04:00:01.000Z");
+  const [current, next] = [reserveRunDirectory(state, now), reserveRunDirectory(state, now)];
+  const [currentId, nextId] = [basename(current), basename(next)];
+  expect(currentId).toMatch(/^20261128T040001000Z-\d+-[0-9a-f]{16}$/);
+  expect(currentId).not.toBe(nextId);
+  recordRunInputs(current, sha);
+  const record = (out: string) => JSON.parse(readFileSync(join(out, "inputs.json"), "utf8"));
+  expect(record(current)).toEqual({ sha, runId: currentId });
+  recordRunInputs(next, sha);
+  expect(record(next)).toEqual({ sha, runId: nextId });
+  // A record is written once.
+  expect(() => recordRunInputs(current, sha)).toThrow();
 });
 
 test("--jobs lists every job", () => {
@@ -446,51 +444,48 @@ function layoutOf(cwd: string, into: string) {
  */
 function bunTestFiles(cwd: string, args: string[]): string[] {
   const out = mkdtempSync(join(tmpdir(), "hoorse-bun-list-"));
-  try {
-    const layout = join(out, "layout");
-    mkdirSync(layout);
-    layoutOf(cwd, layout);
-    const report = join(out, "report.xml");
-    const listing = Bun.spawnSync(
-      [
-        process.execPath,
-        "test",
-        ...args,
-        "-t",
-        "(?!)",
-        "--reporter=junit",
-        `--reporter-outfile=${report}`,
-      ],
-      {
-        cwd: layout,
-        env: { ...process.env, NO_COLOR: "1" },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
+  using _removal = removeAfter(out);
+  const layout = join(out, "layout");
+  mkdirSync(layout);
+  layoutOf(cwd, layout);
+  const report = join(out, "report.xml");
+  const listing = Bun.spawnSync(
+    [
+      process.execPath,
+      "test",
+      ...args,
+      "-t",
+      "(?!)",
+      "--reporter=junit",
+      `--reporter-outfile=${report}`,
+    ],
+    {
+      cwd: layout,
+      env: { ...process.env, NO_COLOR: "1" },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  const lines = (output: Buffer) =>
+    output
+      .toString()
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const [stdout, stderr] = [lines(listing.stdout), lines(listing.stderr)];
+  const files = [...readFileSync(report, "utf8").matchAll(/ file="([^"]+)"/g)];
+  const listed = [...new Set(files.map(([, file]) => join(cwd, file!)))];
+  const loaded = new Set(files.map(([, file]) => `${file}:`));
+  const searched = stderr.flatMap((line) => MATCHED_NONE.exec(line)?.[1] ?? []);
+  const other = [
+    ...stdout.filter((line) => !BUN_BANNER.test(line)),
+    ...stderr.filter((line) => !loaded.has(line) && !MATCHED_NONE.test(line)),
+  ];
+  if (other.length > 0 || searched.length !== 1 || Number(searched[0]) !== listed.length)
+    throw new Error(
+      `bun test ${args.join(" ")} in ${cwd} did more than list ${listed.length} files:\n${listing.stdout}${listing.stderr}`,
     );
-    const lines = (output: Buffer) =>
-      output
-        .toString()
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean);
-    const [stdout, stderr] = [lines(listing.stdout), lines(listing.stderr)];
-    const files = [...readFileSync(report, "utf8").matchAll(/ file="([^"]+)"/g)];
-    const listed = [...new Set(files.map(([, file]) => join(cwd, file!)))];
-    const loaded = new Set(files.map(([, file]) => `${file}:`));
-    const searched = stderr.flatMap((line) => MATCHED_NONE.exec(line)?.[1] ?? []);
-    const other = [
-      ...stdout.filter((line) => !BUN_BANNER.test(line)),
-      ...stderr.filter((line) => !loaded.has(line) && !MATCHED_NONE.test(line)),
-    ];
-    if (other.length > 0 || searched.length !== 1 || Number(searched[0]) !== listed.length)
-      throw new Error(
-        `bun test ${args.join(" ")} in ${cwd} did more than list ${listed.length} files:\n${listing.stdout}${listing.stderr}`,
-      );
-    return listed;
-  } finally {
-    rmSync(out, { recursive: true, force: true });
-  }
+  return listed;
 }
 
 /** Whether `path` is `directory` or lies in it, both from the repository root. */
@@ -654,13 +649,9 @@ test("a process group that has emptied is never signalled: its ID may be another
     stdio: ["ignore", "ignore", "ignore"],
   });
   await track(child);
-  const kill = spyOn(process, "kill");
-  try {
-    expect(await killGroups()).toEqual([]);
-    expect(kill.mock.calls.filter(([pid]) => pid === -child.pid!)).toEqual([]);
-  } finally {
-    kill.mockRestore();
-  }
+  using kill = spyOn(process, "kill");
+  expect(await killGroups()).toEqual([]);
+  expect(kill.mock.calls.filter(([pid]) => pid === -child.pid!)).toEqual([]);
 }, 60_000);
 
 describe("input keys", () => {
@@ -985,22 +976,18 @@ describe("reruns of failed files", () => {
 test("the runner gives a job the time limit it sets, and ten minutes otherwise", async () => {
   const app = JOBS.find((job) => job.name === "app")!;
   const dir = mkdtempSync(join(tmpdir(), "hoorse-ci-limit-"));
-  const timer = spyOn(globalThis, "setTimeout");
-  try {
-    // Only what runJob reads of a run: where it logs and records the job's temp directory.
-    const run = { out: dir, record: dir, tree: dir, full: false, opencode: {} };
-    const limits = async (job: typeof app) => {
-      timer.mockClear();
-      await runJob(run as unknown as Parameters<typeof runJob>[0], job, async () => {});
-      // The job's deadline is the one timer of a minute or more that runJob arms.
-      return timer.mock.calls.map(([, ms]) => Number(ms)).filter((ms) => ms >= 60_000);
-    };
-    expect(await limits(app)).toEqual([60 * 60_000]);
-    expect(await limits({ ...app, minutes: undefined })).toEqual([10 * 60_000]);
-  } finally {
-    timer.mockRestore();
-    rmSync(dir, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(dir);
+  using timer = spyOn(globalThis, "setTimeout");
+  // Only what runJob reads of a run: where it logs and records the job's temp directory.
+  const run = { out: dir, record: dir, tree: dir, full: false, opencode: {} };
+  const limits = async (job: typeof app) => {
+    timer.mockClear();
+    await runJob(run as unknown as Parameters<typeof runJob>[0], job, async () => {});
+    // The job's deadline is the one timer of a minute or more that runJob arms.
+    return timer.mock.calls.map(([, ms]) => Number(ms)).filter((ms) => ms >= 60_000);
+  };
+  expect(await limits(app)).toEqual([60 * 60_000]);
+  expect(await limits({ ...app, minutes: undefined })).toEqual([10 * 60_000]);
 });
 
 test("a rerun repeats only the steps that did not pass", async () => {

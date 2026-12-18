@@ -202,7 +202,12 @@ function Shimmer(props: {
 
 export function ExpandableBadge(props: ExpandableBadgeProps) {
   const env = useOptionalTimeline();
-  const discloses = () => Boolean(props.onToggle && !props.onOpenTarget);
+  // The row's conditions are computeds: each reads a prop the row's presentation rebuilds (a new object or closure) whenever
+  // anything under it changes, and a condition that is a plain function builds its branch again with every change.
+  const discloses = computed(() => Boolean(props.onToggle && !props.onOpenTarget));
+  const hasSecondary = computed(() => !!props.secondaryLabel);
+  const hasDiff = computed(() => !!props.diffCounts);
+  const hasOpenFile = computed(() => !!props.onOpenFile);
   const onPrimary = () => props.onOpenTarget ?? props.onToggle;
   // A disclosure toggle holds its header in place through the change (agent-stream-disclosure.md);
   // outside a timeline it applies directly.
@@ -330,13 +335,13 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
           <Text class={labelClass()} style={lines()?.style ?? { numberOfLines: 1 }} onLayout={measure((box) => labelBox.set(box))}>
             {props.label}
           </Text>
-          {props.secondaryLabel ? (
+          {hasSecondary() ? (
             <Text class={secondaryClass()} style={secondaryStyle()} onLayout={measure((box) => secondaryBox.set(box))}>
               {props.secondaryLabel}
             </Text>
           ) : null}
-          {props.diffCounts ? <DiffCounts counts={props.diffCounts} onLayout={(box) => diffBox.set(box)} /> : null}
-          {props.onOpenFile ? <View class="w-0 shrink-0 group-hover:w-[26px]" style={{ height: 1 }} /> : null}
+          {hasDiff() ? <DiffCounts counts={props.diffCounts!} onLayout={(box) => diffBox.set(box)} /> : null}
+          {hasOpenFile() ? <View class="w-0 shrink-0 group-hover:w-[26px]" style={{ height: 1 }} /> : null}
           {props.result ? <ResultMark result={props.result} /> : null}
           <If when={(props.isLoading || props.isLive) && rowWidth() > 0 && labelBox().width > 0}>
             <Shimmer
@@ -376,7 +381,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
       ) : (
         header
       )}
-      {props.onOpenFile ? (
+      {hasOpenFile() ? (
         // Laid over the header with its border and padding; the button sits after the measured labels.
         <View class="pointer-events-none absolute left-0 right-0 top-0 rounded-(--radius-legacy-7) border border-transparent pl-0 pr-2.5">
           <View class={cx("flex-row items-center", TOOL_HEIGHT)}>

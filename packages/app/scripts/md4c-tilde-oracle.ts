@@ -241,6 +241,15 @@ function escapeInvisibles(text: string): string {
   return out;
 }
 
+/** One case per line (two where an `nsh` override or `md4cInput` follows), ranges inline: the fixture stays reviewable. */
+function compact(json: string): string {
+  return json
+    .replace(/\[\s*(-?\d+),\s*(-?\d+)\s*\]/g, "[$1, $2]")
+    .replace(/\[\s*((?:\[[^\[\]]*\],?\s*)+)\]/g, (_, inner: string) => "[" + inner.replace(/\s*\n\s*/g, " ").trim() + "]")
+    .replace(/\{\n  ("input": "[^\n]*"),\n  "md4c": \{\n   ("visible": "[^\n]*"),\n   ("struck": \[[^\n]*\])\n  \}\n \}/g, '{ $1, "md4c": { $2, $3 } }')
+    .replace(/"md4c": \{\n   ("visible": "[^\n]*"),\n   ("struck": \[[^\n]*\])\n  \}/g, '"md4c": { $1, $2 }');
+}
+
 async function main() {
   const binary = compileProbe(patchedMd4cDir(md4cDir()));
   const mod = await import(fixturePath);
@@ -255,7 +264,7 @@ async function main() {
     "  nsh?: { visible: string; struck: [number, number][]; reason: string };\n" +
     "}\n\n" +
     "export const TILDE_ORACLE_CASES: OracleCase[] = " +
-    escapeInvisibles(JSON.stringify(cases, null, 1)) +
+    escapeInvisibles(compact(JSON.stringify(cases, null, 1))) +
     ";\n";
   writeFileSync(fixturePath, body);
   console.log("wrote " + cases.length + " cases to " + fixturePath);

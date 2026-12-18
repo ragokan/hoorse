@@ -1,6 +1,6 @@
 # AOT benchmark harness
 
-Measures Bun builds of the long-lived programs (daemon, Trustme daemon, mcp-supervise) under the
+Measures Bun builds of the long-lived programs (daemon, Trustme daemon) under the
 same conditions: startup to ready, idle RSS after 60 s, idle CPU over 120 s, and peak RSS plus
 latency percentiles under a small load. Uses only Bun APIs; runs on 1.4.5 or 1.5.
 
@@ -9,8 +9,6 @@ bun scripts/bench/aot.ts daemon --config bench-daemon.json \
   --runs 5 --startup 10 --idle 60 --cpu 120 --clients 8 --lists 4 --burst 20 --out daemon-result.json
 bun scripts/bench/aot.ts trustme --config bench-trustme.json \
   --runs 5 --startup 10 --idle 60 --cpu 120 --clients 8 --requests 80 --out trustme-result.json
-bun scripts/bench/aot.ts mcp-supervise --config bench-mcp-supervise.json \
-  --runs 5 --startup 10 --idle 60 --cpu 120 --clients 8 --requests 80 --out mcp-result.json
 ```
 
 The config is a JSON `{ "builds": [{ "label", "command", "cwd?", "env?", "binary?" }] }`; command is
@@ -22,19 +20,15 @@ column when command[0] is an interpreter.
   list+burst workload N times per load run for a longer, steadier CPU sample.
 - **trustme**: scratch Trustme root (people.json, tunnel hostname, web shell); HTTP checks on
   loopback and on the tunnel host without an Access assertion (403), 8 concurrent clients.
-- **mcp-supervise**: supervisor wrapping `mcp-fixture.ts` (compile it with the Bun the bench runs under:
-  `bun build --compile scripts/bench/mcp-fixture.ts --outfile fixture`); initialize is ready,
-  pipelined tools/call echo is load. Do not pass an interpreter as the supervised command: each
-  call would spawn it and measure spawn time.
 
-`process-start.ts` measures a different thing: what one start of the plugin's own short-lived processes costs (the
-Claude launcher per Claude launch, `mcp-supervise` per MCP server) as source under each Bun and as the AOT
+`process-start.ts` measures a different thing: what one start of the plugin's own short-lived process costs (the
+Claude launcher, per Claude launch) as source under each Bun and as the AOT
 binary, with CPU, wall time and peak RSS per start. Each Bun keeps its own transpile cache, as a host that
 runs one Bun does; two versions sharing one cache replace each other's entry and re-transpile every start.
 
 ```sh
 bun scripts/bench/process-start.ts --launcher artifacts/claude-launcher-darwin-arm64 \
-  --supervise artifacts/mcp-supervise-darwin-arm64 --bun <bun A> --bun <bun B> --runs 10
+  --bun <bun A> --bun <bun B> --runs 10
 ```
 
 Results are printed as Markdown tables and written as JSON (samples, medians, host, Bun version,

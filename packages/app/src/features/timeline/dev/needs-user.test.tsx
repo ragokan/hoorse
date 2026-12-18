@@ -125,7 +125,6 @@ test("jumpToMessage loads older pages to a callID's tool row (the Attention bloc
     await jump(app, { messageID: DEEP_NEED_MESSAGE_ID, callID: DEEP_NEED_CALL_ID });
     expect(inView(app, deepBlock)).toBe(true);
     // The older page loaded (the jump loaded until the row was found), and the block landed near the top.
-    const list = app.layout("id:agent-stream-list")!;
     const row = app.layout(deepBlock)!;
     // 8 pt top inset; here the row starts 2 pt in because the stream row's own gap adds to it.
     expect(row.y).toBeGreaterThanOrEqual(0);

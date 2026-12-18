@@ -186,6 +186,38 @@ describe("composer.test", () => {
     app.dispose();
   });
 
+  test("a refused send keeps the text and says why; sending again retries the same message", async () => {
+    const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-fail-create": "prompt" } });
+    await app.waitFor("id:message-input");
+    await app.type("id:message-input", "Hello again");
+    await app.keyboard.press("enter");
+    await app.waitFor("id:composer-send-error");
+    expect(app.texts()).toContain("First prompt was refused.");
+    expect(app.value("id:message-input")).toBe("Hello again");
+    await app.keyboard.press("enter");
+    await waitForCall(app, "POST", "/api/session/ses_fx_idle/prompt", 2);
+    await app.waitUntil(() => app.value("id:message-input") === "");
+    const [first, second] = find(app, "POST", "/api/session/ses_fx_idle/prompt");
+    expect(second!.body).toEqual(first!.body);
+    expect(first!.body?.id).toMatch(/^msg_/);
+    app.dispose();
+  });
+
+  test("Alt+Enter on a refused send retries it rather than queueing a copy", async () => {
+    const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_working", "@hoorse:dev/composer-fail-create": "prompt" } });
+    await app.waitFor("id:message-input-stop-button");
+    await app.type("id:message-input", "Also cover the zero case");
+    await app.keyboard.press("enter");
+    await app.waitFor("id:composer-send-error");
+    await app.keyboard.press("alt+enter");
+    await waitForCall(app, "POST", "/api/session/ses_fx_working/prompt", 2);
+    await app.waitUntil(() => app.value("id:message-input") === "");
+    const [first, second] = find(app, "POST", "/api/session/ses_fx_working/prompt");
+    expect(second!.body).toEqual(first!.body);
+    expect(first!.body?.delivery).toBe("steer");
+    app.dispose();
+  });
+
   test("while running, Enter steers and Mod+Enter queues", async () => {
     const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_working" } });
     await app.waitFor("id:message-input-stop-button");

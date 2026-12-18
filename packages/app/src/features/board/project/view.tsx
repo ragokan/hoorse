@@ -11,7 +11,7 @@ import { hostLabel } from "../../hosts";
 import { Alert, BookTextProvider, Button, ScrollArea, SegmentedControl, Spinner, UiText } from "../../../ui";
 import { BOARD_OUTDATED, boardApi, boardFailure, boardGhNote, type BoardFailure } from "../api";
 import { boardPrefs, updateBoardPrefs } from "../prefs";
-import { boardRefreshes } from "../store";
+import { boardRefreshes, rereadWhileStale } from "../store";
 import { sessionsByRef, type BoardSession } from "../sessions";
 import { ProjectChips } from "./chips";
 import { ProjectColumn } from "./column";
@@ -186,6 +186,8 @@ export function ProjectView(props: {
   });
   // As My work: once on open, every BOARD.pollMs while it shows, and at once when it shows again after longer.
   pollWhileAppDataActive(() => refresh(), BOARD.pollMs, { when: active });
+  // The host's last reading of the project (after a restart) is read again in seconds, not at the next poll.
+  rereadWhileStale(response, () => refresh(), active);
   // The Board header's Refresh reads the project again too.
   let refreshes = untracked(boardRefreshes);
   effect(() => {

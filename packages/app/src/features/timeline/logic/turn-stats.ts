@@ -86,32 +86,24 @@ function tokenValues(steps: readonly AssistantMessage[], complete: boolean): Sta
 interface SessionTurnOptions {
   /** `message`'s index in `messages`. */
   index?: number;
-  /** A session without idle markers: the turn starts at the nearest input. */
-  legacy?: boolean;
 }
 
-/** The input that started the turn ending before `end`: the first after the previous idle (the nearest in a legacy session). */
-function turnInputIndex(messages: readonly MessageInfo[], end: number, legacy: boolean): number {
+/** The input that started the turn ending before `end`: the first after the previous idle. */
+function turnInputIndex(messages: readonly MessageInfo[], end: number): number {
   let input = -1;
   for (let index = end - 1; index >= 0; index--) {
     const message = messages[index]!;
     if (message.type === "idle") return input;
-    if (message.type !== "user" && message.type !== "synthetic") continue;
-    if (legacy) return index;
-    input = index;
+    if (message.type === "user" || message.type === "synthetic") input = index;
   }
   return input;
-}
-
-function isLegacyTurn(messages: readonly MessageInfo[]): boolean {
-  return !messages.some((message) => message.type === "idle");
 }
 
 /** `SessionTurn.duration`: milliseconds from the prompt that started the turn until `message` completed, or 0 while it runs. */
 export function sessionTurnDuration(messages: readonly MessageInfo[], message: AssistantMessage, options: SessionTurnOptions = {}): number {
   if (message.time.completed === undefined) return 0;
   const index = options.index ?? messages.findIndex((item) => item.id === message.id);
-  const input = messages[turnInputIndex(messages, index === -1 ? messages.length : index, options.legacy ?? isLegacyTurn(messages))];
+  const input = messages[turnInputIndex(messages, index === -1 ? messages.length : index)];
   return Math.max(0, message.time.completed - (input?.time.created ?? message.time.created));
 }
 
@@ -128,7 +120,7 @@ export function sessionTurnTokensPerSecond(
 ): number | undefined {
   const index = options.index ?? messages.findIndex((item) => item.id === message.id);
   const end = index === -1 ? messages.length : index + 1;
-  const start = turnInputIndex(messages, end, options.legacy ?? isLegacyTurn(messages));
+  const start = turnInputIndex(messages, end);
   const steps = messages.slice(start + 1, end).filter((item): item is AssistantMessage => item.type === "assistant");
   const durations = steps.flatMap((step) =>
     step.time.streamed === undefined ? [] : [Math.max(0, step.time.streamed - (step.time.firstToken ?? step.time.created))],
@@ -159,7 +151,7 @@ export function deriveTurnStats(
   if (complete) {
     // The execution holds no earlier idle, so OpenCode's turn starts at its first input.
     const last = steps.at(-1)!;
-    const options = { index: messages.lastIndexOf(last), legacy: false };
+    const options = { index: messages.lastIndexOf(last) };
     const speed = values.output === undefined ? undefined : sessionTurnTokensPerSecond(messages, last, options);
     if (speed !== undefined) values.speed = speed;
     if (known(started)) values.duration = sessionTurnDuration(messages, last, options) / 1000;

@@ -8,13 +8,14 @@ import {
   type AgentMessageRowItem,
   type StreamItem,
   type ToolCallItem,
+  type ToolCallStatus,
   type ThoughtItem,
 } from "./stream-types";
 
 export interface ToolCallDescriptor {
   detail: ToolCallDetail;
   name: string;
-  status: "executing" | "running" | "completed" | "failed" | "canceled";
+  status: ToolCallStatus;
   error: unknown;
   metadata?: Record<string, unknown>;
 }
@@ -51,28 +52,8 @@ interface ToolCallGroupLookup<TGroup> {
 const EMPTY_GROUPS = new Map<string, never>();
 
 export function describeToolCall(item: ToolCallItem): ToolCallDescriptor {
-  if (item.payload.source === "agent") {
-    const { data } = item.payload;
-    return {
-      detail: data.detail,
-      name: data.name,
-      status: data.status,
-      error: data.error,
-      metadata: data.metadata,
-    };
-  }
-
   const { data } = item.payload;
-  return {
-    detail: {
-      type: "unknown",
-      input: data.arguments ?? null,
-      output: data.result ?? null,
-    },
-    name: data.toolName,
-    status: data.status,
-    error: data.error,
-  };
+  return { detail: data.detail, name: data.name, status: data.status, error: data.error, metadata: data.metadata };
 }
 
 function isGroupable(item: StreamItem): item is GroupableItem {
@@ -116,8 +97,7 @@ function createHost(run: ToolCallRun): GroupableItem {
 export function isRunning(call: GroupableItem): boolean {
   if (call.kind === "user_message") return false;
   if (call.kind === "thought") return call.status !== "ready";
-  const status = describeToolCall(call).status;
-  return status === "running" || status === "executing";
+  return describeToolCall(call).status === "running";
 }
 
 /**

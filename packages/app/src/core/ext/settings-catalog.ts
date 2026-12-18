@@ -1,6 +1,6 @@
 // Settings → Models: the control folder's model/provider catalogs.
 import type { OpenCodeApi } from "../api";
-import { compareModelOrder, groupModels, selectableModels } from "../model/catalog";
+import { groupModels, type ModelGroup } from "../model/catalog";
 import type { HostStore } from "../stores/host-store";
 import type { CatalogModel, Provider } from "../types";
 import { pluginRpc } from "./config";
@@ -10,13 +10,8 @@ import { SettingsResource } from "./settings-resource";
 
 // ---- Models ---------------------------------------------------------------------------------
 
-export interface ModelGroup {
-  id: string;
-  name: string;
-  models: CatalogModel[];
-}
+export type { ModelGroup };
 
-/** Selectable models grouped by provider, in provider-name then model-name order. */
 export const MODEL_EVENTS = ["rpc.opencode-improved.config.changed", "model.updated", "provider.updated"] as const;
 
 /** A control-folder catalog model (`ModelCatalog` requires `enabled`). */

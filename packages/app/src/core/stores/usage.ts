@@ -22,7 +22,7 @@ export function hostClaudePool(host: HostStore): ReadState<CcProxyQuota> {
 
 /**
  * The Usage row's figures for `host` (tracked): the Claude pool's average, where the host has one.
- * Empty means the row shows nothing (not "–%"). Call `retainSidebarUsage(host)` while the row is shown
+ * Empty means the row shows nothing (not "–%"). Retain `claudePool(host)` while the row is shown
  * so the read runs.
  */
 export function sidebarUsageAverages(
@@ -34,13 +34,3 @@ export function sidebarUsageAverages(
   return claude ? [claude] : [];
 }
 
-/**
- * Keeps the host's Claude pool read live (on its events) until the returned release runs.
- * In a component: `cleanup(retainSidebarUsage(host))`.
- */
-export function retainSidebarUsage(host: HostStore): () => void {
-  const releases = [claudePool(host).retain()];
-  return () => {
-    for (const release of releases.splice(0)) release();
-  };
-}

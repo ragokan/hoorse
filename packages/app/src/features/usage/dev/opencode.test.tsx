@@ -25,7 +25,7 @@ function figures(app: App, expected: readonly string[]): boolean {
 }
 
 test("the card shows each Go window's share used and its reset time", async () => {
-  const app = await open(ENTRY, at(GO));
+  using app = await open(ENTRY, at(GO));
   await app.waitFor("id:usage-opencode-5h-reset");
   const card = "id:usage-opencode";
   expect(has(app, card, "OpenCode")).toBe(true);
@@ -40,11 +40,10 @@ test("the card shows each Go window's share used and its reset time", async () =
   const pool = app.layout("id:usage-claude-pool")!;
   const oc = app.layout("id:usage-opencode")!;
   expect(oc.y).toBeGreaterThanOrEqual(pool.y + pool.height);
-  app.dispose();
 });
 
 test("pressing the 5h pin changes the strip to the rolling window", async () => {
-  const app = await open(ENTRY, at(GO));
+  using app = await open(ENTRY, at(GO));
   await app.waitFor("id:usage-opencode-5h-reset");
   // No stored pin: OpenCode's Weekly is pinned, as Claude's is.
   await app.waitUntil(() => figures(app, ["48%", "41%"]));
@@ -55,11 +54,10 @@ test("pressing the 5h pin changes the strip to the rolling window", async () => 
   expect(app.shows("id:usage-pin-opencode-5h >> id:usage-pin-glyph-pinned")).toBe(true);
   const pins = JSON.parse(app.storage()["@hoorse:app/device-settings"] ?? "{}").usage?.pins ?? [];
   expect(pins).toContainEqual({ sourceId: "opencode", windowId: "5h" });
-  app.dispose();
 });
 
 test("the last-known note shows after a failed read keeps an earlier reading", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opencode": "failafter" }));
+  using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opencode": "failafter" }));
   await app.waitFor("id:usage-opencode-5h-reset");
   await app.wait(300);
   await app.press("id:usage-refresh-all");
@@ -67,11 +65,10 @@ test("the last-known note shows after a failed read keeps an earlier reading", a
   await app.waitUntil(() => app.shows("id:usage-opencode-retained"));
   expect(reads(app, "usage-opencode-retained", "Showing last known quota")).toBe(true);
   expect(has(app, "id:usage-opencode", "23% used")).toBe(true);
-  app.dispose();
 });
 
 test("a failed refresh of the card shows on the card, not as the modal's failure", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opencode": "failafter" }));
+  using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opencode": "failafter" }));
   await app.waitFor("id:usage-opencode-5h-reset");
   await app.waitUntil(() => app.enabled("id:usage-opencode-refresh"));
   await app.press("id:usage-opencode-refresh");
@@ -80,22 +77,20 @@ test("a failed refresh of the card shows on the card, not as the modal's failure
   expect(has(app, "id:usage-opencode", "23% used")).toBe(true);
   expect(reads(app, "usage-opencode-retained", "Showing last known quota")).toBe(true);
   expect(app.shows("id:usage-error")).toBe(false);
-  app.dispose();
 });
 
 test("hidden cases: no workspace, no Go, and a failed first read show no card", async () => {
   for (const mode of ["hidden", "nogo", "error"]) {
-    const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opencode": mode }));
+    using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opencode": mode }));
     await app.waitFor("id:usage-claude-account-claude_a");
     await app.wait(400);
     expect(app.shows("id:usage-opencode")).toBe(false);
     expect(app.texts().some((text) => text === "OpenCode")).toBe(false);
-    app.dispose();
   }
 });
 
 test("the strip runs Claude, OpenCode, OpenDesign", async () => {
-  const app = await open(STRIP, {
+  using app = await open(STRIP, {
     ...WINDOW,
     storage: {
       "@hoorse:dev/strip-opencode": "go",
@@ -111,15 +106,13 @@ test("the strip runs Claude, OpenCode, OpenDesign", async () => {
   expect(app.accessibility("id:sidebar-usage")?.label).toBe(
     "Usage: Claude Weekly: 48% used (average of 2 accounts), OpenCode Weekly: 41% used, OpenDesign Weekly: 2% used",
   );
-  app.dispose();
 });
 
 test("OpenCode stays out of the strip without a Go reading", async () => {
-  const app = await open(STRIP, { ...WINDOW, storage: { "@hoorse:dev/strip-opendesign": "quota" } });
+  using app = await open(STRIP, { ...WINDOW, storage: { "@hoorse:dev/strip-opendesign": "quota" } });
   await app.waitFor("id:sidebar-usage");
   await app.waitUntil(() => figures(app, ["48%", "2%"]));
   await app.wait(300);
   expect(figures(app, ["48%", "2%"])).toBe(true);
   expect(app.accessibility("id:sidebar-usage")?.label).not.toContain("OpenCode");
-  app.dispose();
 });

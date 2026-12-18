@@ -7,6 +7,7 @@ import type { ChildProcess } from "child_process";
 import { readDaemonInstance } from "@hoorse/server/daemon-control";
 import { ciCommand } from "hoorse-oc-plugin/test-utils/ci-registry";
 import { daemonHome, spawnTestProcess, testDirectory } from "./cleanup.ts";
+import { isProcessRunning, readDaemonStatus, waitFor } from "./process.ts";
 import { assertSafeDaemonPort, assertSafeListenEnv } from "../../../../test-utils/ports";
 
 export interface TestDaemonContext {
@@ -203,6 +204,38 @@ async function waitForDaemonReady(
   }
 
   return poll();
+}
+
+/**
+ * Runs the daemon's entry point (`daemon-process.ts`) for a home and port in a process group of its
+ * own and waits until it reports running. `logs()` is the tail of what it has printed.
+ */
+export async function startDaemonProcess(hoorseHome: string, port: number) {
+  const daemonProcess = spawnTestProcess(
+    process.execPath,
+    ["../server/src/server/daemon-process.ts"],
+    {
+      cwd: join(import.meta.dirname, "..", ".."),
+      env: testDaemonEnv(hoorseHome, port),
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  let logs = "";
+  for (const stream of [daemonProcess.stdout, daemonProcess.stderr])
+    stream?.on("data", (chunk) => {
+      logs = (logs + chunk.toString()).slice(-8000);
+    });
+  await waitFor(
+    async () => {
+      const status = await readDaemonStatus(hoorseHome);
+      return (
+        status.localDaemon === "running" && status.pid !== null && isProcessRunning(status.pid)
+      );
+    },
+    120000,
+    "daemon did not become running in time",
+  );
+  return { daemonProcess, logs: () => logs };
 }
 
 /** Runs `hoorse daemon run` in its own process group with an isolated home and listener. */

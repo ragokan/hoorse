@@ -8,6 +8,7 @@
 // daemon opens in about 10 ms, so preloading its chats would only copy them.
 import { isConnectionEnded, isNotFound, type Page } from "../api";
 import { onReducedDataChange, reducedData } from "../hosts/reduced-data";
+import { coalesced } from "../time";
 import type { MessageInfo, SessionInfo } from "../types";
 import { CACHE_MESSAGES } from "./tail-store";
 import { lastInteraction, onInteraction } from "./interaction";
@@ -130,7 +131,7 @@ export function createRootPreload(host: PreloadHost, env: PreloadEnvironment = p
   let cancelIdle: (() => void) | null = null;
   let timer: unknown;
   let timerAt = Infinity;
-  let woken = false;
+  const wakeSoon = coalesced(() => pump());
   let busyAt = -Infinity;
   let pullUntil = -Infinity;
   // The update time each listed root was seen with, and when it was first seen with it.
@@ -265,12 +266,7 @@ export function createRootPreload(host: PreloadHost, env: PreloadEnvironment = p
   }
 
   function wake() {
-    if (woken || disposed) return;
-    woken = true;
-    queueMicrotask(() => {
-      woken = false;
-      pump();
-    });
+    if (!disposed) wakeSoon();
   }
   // The user touched the app or the host started a read for the screen: the read in flight stops
   // (an abort is not a failure) and waits for quiet again.

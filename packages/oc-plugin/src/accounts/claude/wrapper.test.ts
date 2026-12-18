@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { launcherStamp } from "./launcher-binary";
 
 // No compiled launcher on the machine running the tests answers for the plugin: the override names a
@@ -93,30 +93,94 @@ test("a reload follows the launcher: a current binary is used, a stale or missin
   rmSync(dirname(wrapper), { recursive: true, force: true });
 });
 
+// A process of its own that imports the wrapper in a private TMPDIR; `hold` keeps it running until stdin closes.
+async function startProcess(scratch: string, env: Record<string, string> = {}, hold = false) {
+  const code = `await import(${JSON.stringify(join(import.meta.dir, "wrapper.ts"))});
+    process.stdout.write(process.env.OPENCODE_CLAUDE_PATH);
+    if (process.env.HOLD) for await (const _ of Bun.stdin.stream()) {}`;
+  const run = Bun.spawn([process.execPath, "-e", code], {
+    env: { PATH: process.env.PATH, TMPDIR: scratch, HOLD: hold ? "1" : "", ...env },
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const first = await run.stdout.getReader().read();
+  const path = new TextDecoder().decode(first.value);
+  return {
+    run,
+    path,
+    folder: dirname(path),
+    async end() {
+      run.stdin.end();
+      const [exit, error] = await Promise.all([run.exited, new Response(run.stderr).text()]);
+      expect({ exit, error }).toEqual({ exit: 0, error: "" });
+    },
+  };
+}
+
+async function scratchDirectory() {
+  const dir = await mkdtemp(join(tmpdir(), "wrapper-scratch-"));
+  directories.push(dir);
+  return dir;
+}
+
 test("a wrapper made while a current binary is installed runs it, whatever the launches pass", async () => {
   const current = await fakeLauncher(launcherStamp());
-  const run = Bun.spawn(
+  const scratch = await scratchDirectory();
+  const started = await startProcess(scratch, { [override]: current }, true);
+  const text = readFileSync(started.path, "utf8");
+  expect(text).toContain(`exec '${current}' "$@"`);
+  expect(text).not.toContain("launcher.ts");
+  // The launch itself: the script hands its arguments to the launcher, with the options file in the environment.
+  const launched = Bun.spawnSync([started.path, "one", "two"]);
+  expect(launched.exitCode).toBe(0);
+  expect(launched.stdout.toString()).toBe(launcherStamp());
+  await started.end();
+});
+
+test("a process removes its wrapper folder when it exits", async () => {
+  const scratch = await scratchDirectory();
+  const started = await startProcess(scratch, { [override]: "/nonexistent/claude-launcher" }, true);
+  // The name carries the process's PID: the next start's sweep goes by it.
+  expect(started.folder).toStartWith(join(scratch, `oc-cc-proxy-${started.run.pid}-`));
+  expect(existsSync(started.path)).toBe(true);
+  await started.end();
+  expect(await readdir(scratch)).toEqual([]);
+});
+
+test("a start removes the wrapper folders of processes that were killed, and nothing else", async () => {
+  const scratch = await scratchDirectory();
+  const env = { [override]: "/nonexistent/claude-launcher" };
+  const live = await startProcess(scratch, env, true);
+  const killed = await startProcess(scratch, env, true);
+  killed.run.kill("SIGKILL");
+  await killed.run.exited;
+  // A killed process cannot remove its own folder.
+  expect(existsSync(killed.folder)).toBe(true);
+  // What a sweep must leave: a folder from before the name carried a PID (its owner is unknown), a
+  // file and a link that carry the dead PID, a folder that is not a wrapper's, and the target of the link.
+  const dead = `oc-cc-proxy-${killed.run.pid}`;
+  const victim = join(scratch, "victim");
+  await mkdir(victim);
+  await writeFile(join(victim, "keep"), "");
+  await mkdir(join(scratch, "oc-cc-proxy-Abc123"));
+  await writeFile(join(scratch, `${dead}-file`), "");
+  await symlink(victim, join(scratch, `${dead}-link`));
+  await mkdir(join(scratch, "other-folder"));
+
+  await (await startProcess(scratch, env)).end();
+
+  expect((await readdir(scratch)).sort()).toEqual(
     [
-      process.execPath,
-      "-e",
-      `await import(${JSON.stringify(join(import.meta.dir, "wrapper.ts"))}); process.stdout.write(process.env.OPENCODE_CLAUDE_PATH)`,
-    ],
-    { env: { PATH: process.env.PATH, [override]: current }, stdout: "pipe", stderr: "pipe" },
+      "oc-cc-proxy-Abc123",
+      "other-folder",
+      "victim",
+      `${dead}-file`,
+      `${dead}-link`,
+      basename(live.folder),
+    ].sort(),
   );
-  const [path, error] = await Promise.all([
-    new Response(run.stdout).text(),
-    new Response(run.stderr).text(),
-  ]);
-  expect({ exit: await run.exited, error }).toEqual({ exit: 0, error: "" });
-  try {
-    const text = readFileSync(path, "utf8");
-    expect(text).toContain(`exec '${current}' "$@"`);
-    expect(text).not.toContain("launcher.ts");
-    // The launch itself: the script hands its arguments to the launcher, with the options file in the environment.
-    const launched = Bun.spawnSync([path, "one", "two"]);
-    expect(launched.exitCode).toBe(0);
-    expect(launched.stdout.toString()).toBe(launcherStamp());
-  } finally {
-    rmSync(dirname(path), { recursive: true, force: true });
-  }
+  expect(existsSync(join(victim, "keep"))).toBe(true);
+  await live.end();
+  expect(await readdir(scratch)).not.toContain(basename(live.folder));
 });

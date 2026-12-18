@@ -130,6 +130,64 @@ test("the Project view reads every 60 s while it shows, again on Refresh, and st
   app.dispose();
 });
 
+test("a stale My work answer (the host's last reading) reads again about 5 s later; a fresh one waits for the poll", async () => {
+  const app = await openBoard(BOARD_ROUTE, { stale: { forMs: 3_000 } });
+  await app.waitFor("id:board-mine-list");
+  await app.waitUntil(() => reads(app) >= 1);
+  await app.wait(50);
+  const first = reads(app);
+  await app.clock!.fastForward(4_000);
+  await app.wait(50);
+  expect(reads(app)).toBe(first);
+  await app.clock!.fastForward(1_500);
+  await app.waitUntil(() => reads(app) > first);
+  await app.wait(100);
+  expect(reads(app)).toBe(first + 1);
+  // That answer is fresh: nothing more until the 60 s poll.
+  await app.clock!.fastForward(20_000);
+  await app.wait(100);
+  expect(reads(app)).toBe(first + 1);
+  app.dispose();
+});
+
+test("stale answers read again at most three times in a row; a failed refresh's stale answer waits for the poll", async () => {
+  const app = await openBoard(BOARD_ROUTE, { stale: { forMs: 3_600_000 } });
+  await app.waitFor("id:board-mine-list");
+  await app.waitUntil(() => reads(app) >= 1);
+  await app.wait(50);
+  const first = reads(app);
+  for (let step = 1; step <= 3; step++) {
+    await app.clock!.fastForward(5_500);
+    await app.waitUntil(() => reads(app) === first + step);
+  }
+  await app.clock!.fastForward(20_000);
+  await app.wait(100);
+  expect(reads(app)).toBe(first + 3);
+  app.dispose();
+  const failed = await openBoard(BOARD_ROUTE, { stale: { forMs: 3_600_000, error: "HTTP 502: Bad Gateway" } });
+  await failed.waitFor("id:board-mine-list");
+  await failed.waitUntil(() => reads(failed) >= 1);
+  await failed.wait(50);
+  const before = reads(failed);
+  await failed.clock!.fastForward(20_000);
+  await failed.wait(100);
+  expect(reads(failed)).toBe(before);
+  failed.dispose();
+});
+
+test("a stale Project view answer reads the project again about 5 s later", async () => {
+  const app = await openBoard({ "@hoorse:app/last-route": JSON.stringify({ kind: "board", view: "project" }) }, { stale: { forMs: 3_000 } });
+  await app.waitUntil(() => projectReads(app) >= 1);
+  await app.wait(50);
+  const first = projectReads(app);
+  await app.clock!.fastForward(5_500);
+  await app.waitUntil(() => projectReads(app) === first + 1);
+  await app.clock!.fastForward(20_000);
+  await app.wait(100);
+  expect(projectReads(app)).toBe(first + 1);
+  app.dispose();
+});
+
 test("the Sources button opens the Sources sheet, and so does the Project view's Choose a project… with nothing to show", async () => {
   const app = await openBoard();
   await app.waitFor("id:board-sources-button");

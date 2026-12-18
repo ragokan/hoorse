@@ -237,7 +237,15 @@ test.each([
         expect(root.direct).toContain(name);
 
       const child = await service.client.session.create({ parentID: parent.id });
+      const before = modelRequests(service, "scripted");
       const sent = await ask(service, child.id, [{ text: "Nothing to run" }]);
+      // The child finishing wakes its parent for one more scripted request, a moment after the child's own wait
+      // returns. Take that turn first: the forced call below is staged at the index of the next request, and a
+      // parent turn still to come would use it (Beta 36's CI run: the child got the plain text and no call).
+      await eventually(async () =>
+        expect(modelRequests(service, "scripted")).toBeGreaterThan(before + 1),
+      );
+      await service.client.experimental.session.wait({ sessionID: parent.id });
       expect(sent.direct.includes("subagent")).toBe(keeps);
       expect(sent.direct.includes("subagent_send")).toBe(keeps);
       // However it is hidden, the way back to its parent stays: the question tool, the final reply,

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createServer, type Socket } from "node:net";
 import { OpenCodeConnection, type OpenCodeEndpoint } from "./connection.js";
+import { closing } from "../../../../test-utils/closing.js";
 
 const ENDPOINT: OpenCodeEndpoint = { url: "http://127.0.0.1:49999", password: "fixture" };
 
@@ -81,40 +82,36 @@ test("a POST never rides a pooled connection OpenCode may be closing", async () 
   // OpenCode closes a connection 6 s after its last response; under load that close can cross the
   // next request on the pooled connection. This server makes the cross certain: it answers the
   // first request on a connection and closes the connection when another arrives.
-  const server = await rawServer((socket, request) => {
-    if (request === 0) socket.write("HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n");
-    else socket.destroy();
-  });
-  try {
-    const connection = new OpenCodeConnection({ endpoint: server.endpoint });
-    for (let index = 0; index < 3; index++) {
-      const response = await connection.fetch(server.endpoint, "/api/rpc/opencode-improved/x", {
-        method: "POST",
-        body: "{}",
-        signal: AbortSignal.timeout(5_000),
-      });
-      expect(response.status).toBe(204);
-    }
-    expect(server.connections()).toBe(3);
-  } finally {
-    server.close();
+  await using server = closing(
+    await rawServer((socket, request) => {
+      if (request === 0) socket.write("HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n");
+      else socket.destroy();
+    }),
+  );
+  const connection = new OpenCodeConnection({ endpoint: server.endpoint });
+  for (let index = 0; index < 3; index++) {
+    const response = await connection.fetch(server.endpoint, "/api/rpc/opencode-improved/x", {
+      method: "POST",
+      body: "{}",
+      signal: AbortSignal.timeout(5_000),
+    });
+    expect(response.status).toBe(204);
   }
+  expect(server.connections()).toBe(3);
 });
 
 test("reads keep their pooled connection", async () => {
-  const server = await rawServer((socket) => {
-    socket.write("HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n");
-  });
-  try {
-    const connection = new OpenCodeConnection({ endpoint: server.endpoint });
-    for (let index = 0; index < 3; index++) {
-      const response = await connection.fetch(server.endpoint, "/api/session", {
-        signal: AbortSignal.timeout(5_000),
-      });
-      expect(response.status).toBe(204);
-    }
-    expect(server.connections()).toBe(1);
-  } finally {
-    server.close();
+  await using server = closing(
+    await rawServer((socket) => {
+      socket.write("HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n");
+    }),
+  );
+  const connection = new OpenCodeConnection({ endpoint: server.endpoint });
+  for (let index = 0; index < 3; index++) {
+    const response = await connection.fetch(server.endpoint, "/api/session", {
+      signal: AbortSignal.timeout(5_000),
+    });
+    expect(response.status).toBe(204);
   }
+  expect(server.connections()).toBe(1);
 });

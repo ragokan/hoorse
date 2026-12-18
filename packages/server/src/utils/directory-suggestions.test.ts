@@ -21,6 +21,7 @@ import {
   type DirectorySuggestionEntry,
   type SearchDirectoryEntriesOptions,
 } from "./directory-suggestions.js";
+import { removeAfter } from "../../../../test-utils/remove-after.js";
 
 // The search returns absolute paths; most cases read shorter relative to their root.
 async function searchDirectoryEntries(
@@ -1002,13 +1003,10 @@ describe("home-tree scan cost", () => {
 
   it("excludes matching descendants outside the root behind a symlink", async () => {
     const outside = realpathSync.native(mkdtempSync(path.join(tmpdir(), "directory-scan-away-")));
-    try {
-      mkdirSync(path.join(outside, "escape-match"));
-      symlinkSync(outside, path.join(scanRoot, "escape"), "dir");
-      expect(await scanWholeTree("escape-match")).toEqual([]);
-    } finally {
-      rmSync(outside, { recursive: true, force: true });
-    }
+    using _removal = removeAfter(outside);
+    mkdirSync(path.join(outside, "escape-match"));
+    symlinkSync(outside, path.join(scanRoot, "escape"), "dir");
+    expect(await scanWholeTree("escape-match")).toEqual([]);
   });
 });
 

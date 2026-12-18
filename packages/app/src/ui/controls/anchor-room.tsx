@@ -5,7 +5,7 @@
 // translate by layout, and only its height comes from the measurement. NSH's `measure()` leaves transforms out,
 // so a translated anchor (the Android composer's `KeyboardFillView`) measures where it rests; an anchor
 // lifted by layout (the iOS composer's offset) measures where the keyboard put it, which is where it rests then.
-import { cleanup, effect, type JSX, keyboardFrame, safeArea, signal, untracked, View, type ViewRef, windowSize } from "nsh";
+import { cleanup, computed, effect, type JSX, keyboardFrame, linkedSignal, safeArea, signal, untracked, View, type ViewRef, windowSize } from "nsh";
 import { keyboardAnchor, reserveKeyboardLayoutShift } from "../../app/platform/keyboard-shift";
 
 /** Gap kept between an overlay and its anchor (`SPACING[3]`). */
@@ -32,7 +32,13 @@ export interface AnchorRoom {
  */
 export function anchorRoom(active: () => boolean): AnchorRoom {
   const { reservedLift } = keyboardAnchor();
-  const anchorTop = signal<number | null>(null);
+  // Whether the room is wanted, as a value: a change of what `active` reads that leaves it true restarts nothing.
+  const wanted = computed(() => active());
+  // The anchor's top: null until measured, and again each time the room stops or starts being wanted.
+  const anchorTop = linkedSignal<number | null>(() => {
+    wanted();
+    return null;
+  });
   const lift = signal(untracked(reservedLift));
   let anchor: ViewRef | undefined;
   let generation = 0;
@@ -44,10 +50,9 @@ export function anchorRoom(active: () => boolean): AnchorRoom {
       if (current === generation && measured) anchorTop.set(measured.pagePosition.y);
     });
   };
+  // A measurement still on its way when the room stops being wanted is dropped.
   effect(() => {
-    if (active()) return;
-    generation++;
-    anchorTop.set(null);
+    if (!wanted()) generation++;
   });
   effect(() => {
     const target = reservedLift();

@@ -3,21 +3,7 @@
 // without adding a duplicate closable tab.
 //   nsh test src/app/panels/git-tab.test.ts
 import { expect, test } from "nsh/test";
-import {
-  closeSidePanelTabs,
-  fixedTabIdFor,
-  fixedTabsShown,
-  FILES_TAB_ID,
-  isFixedTabId,
-  openInSidePanel,
-  orderedTabIds,
-  selectRelativeSidePanelTab,
-  selectSidePanelTab,
-  setFixedTabShown,
-  sidePanel,
-  WORK_TAB_ID,
-  type SidePanelScope,
-} from "./side-panel-store";
+import { closeSidePanelTabs, fixedTabIdFor, fixedTabsShown, FILES_TAB_ID, isFixedTabId, openInSidePanel, orderedTabIds, selectSidePanelTab, setFixedTabShown, sidePanel, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";
 
 const GIT = "git";
 
@@ -67,22 +53,3 @@ test("opening the Changes target focuses the fixed Git tab and never adds a dupl
   expect(sidePanel(s).tabs).toEqual([]);
 });
 
-test("relative navigation goes Files, Git, Work, then the closable tabs", () => {
-  const s = scope("/work/git-relative", "ses_a");
-  const t1 = openInSidePanel({ scope: s, target: { kind: "file", path: "src/1.ts" } });
-  selectSidePanelTab(s, FILES_TAB_ID);
-  selectRelativeSidePanelTab(s, 1);
-  expect(sidePanel(s).activeTabId).toBe(GIT);
-  selectRelativeSidePanelTab(s, 1);
-  expect(sidePanel(s).activeTabId).toBe(t1);
-  selectRelativeSidePanelTab(s, 1);
-  expect(sidePanel(s).activeTabId).toBe(FILES_TAB_ID);
-  setFixedTabShown(s, WORK_TAB_ID, true);
-  selectSidePanelTab(s, FILES_TAB_ID);
-  selectRelativeSidePanelTab(s, 1);
-  expect(sidePanel(s).activeTabId).toBe(GIT);
-  selectRelativeSidePanelTab(s, 1);
-  expect(sidePanel(s).activeTabId).toBe(WORK_TAB_ID);
-  selectRelativeSidePanelTab(s, 1);
-  expect(sidePanel(s).activeTabId).toBe(t1);
-});

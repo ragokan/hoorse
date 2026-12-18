@@ -13,7 +13,7 @@ async function shot(app: App, name: string) {
 }
 
 test("directory search: one tap on Open this path opens it (keyboard up)", async () => {
-  const app = await open(ENTRY, { storage: { [ROUTE]: JSON.stringify({ kind: "new", hostId: "local" }) }, colorScheme: "dark" });
+  using app = await open(ENTRY, { storage: { [ROUTE]: JSON.stringify({ kind: "new", hostId: "local" }) }, colorScheme: "dark" });
   await app.waitFor("id:message-input", { timeout: 10000 });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 10000 });
   await app.waitUntil(() => Boolean(app.storage()["harness.platform"]));
@@ -41,5 +41,4 @@ test("directory search: one tap on Open this path opens it (keyboard up)", async
   await app.waitFor("id:new-workspace-screen", { timeout: 10000 });
   await app.waitUntil(() => app.count("id:add-project-flow-results") === 0);
   await shot(app, "openpath-after");
-  app.dispose();
 }, 120000);

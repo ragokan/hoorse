@@ -11,10 +11,11 @@
 // (PASTED_SESSION_ID) on studio, which the fixture's own `ses_fx_*` IDs are too short to be.
 // Build box (the fixture's second host) stays offline: History's host filter retries offline hosts as it
 // opens (`retryOnOpen`), and the fixture link would connect on a retry.
-import { keymap, mount, Storage } from "nsh";
+import { host, keymap, mount, Storage } from "nsh";
 import { HoorseApp, runAction } from "../../../app";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { createFixtureCore, fixtureLink } from "../../../core/fixtures";
+import { FakeCallError } from "../../../core/fixtures/fake-transport";
 import { registerAddProjectFeature } from "../../add-project";
 import { registerHistoryFeature } from "../../history";
 import { registerNewSessionFeature } from "../../new-session";
@@ -89,6 +90,27 @@ const core = createFixtureCore();
 // its rewind, only while the service is ready and connected.
 const ext = withExtFixtures(core);
 fixtureLink(core, "buildbox").retry = () => {};
+// `app.host.send("dev.history.refuse-unarchive", { sessionID, message })`: the local host refuses to unarchive that session
+// with `message` (no message: it accepts again).
+const refusedUnarchive = new Map<string, string>();
+fixtureLink(core, "local").transport.addRpcHandler((method, input) => {
+  const message = method === "sessions.unarchive" ? refusedUnarchive.get(input?.sessionID) : undefined;
+  if (message) throw new FakeCallError(409, { message });
+  return undefined;
+});
+// `app.host.send("dev.palette.fail-call", { call: "POST /api/…", message })`: the local host's calls to that route fail with
+// `message` (no message: they answer again).
+host.on("dev.palette.fail-call", (payload) => {
+  const input = payload as { call: string; message?: string };
+  const failures = fixtureLink(core, "local").transport.failures;
+  if (input.message) failures.set(input.call, new Error(input.message));
+  else failures.delete(input.call);
+});
+host.on("dev.history.refuse-unarchive", (payload) => {
+  const input = payload as { sessionID: string; message?: string };
+  if (input.message) refusedUnarchive.set(input.sessionID, input.message);
+  else refusedUnarchive.delete(input.sessionID);
+});
 // The session screens (and their rewind, for the Rewind latest turn rows) only on request, read before mounting.
 const read = (key: string) => Storage.getItem(key).catch(() => null);
 void Promise.all([read(SESSION_SCENARIO_KEY), read(PASTED_SCENARIO_KEY)]).then(async ([scenario, pasted]) => {

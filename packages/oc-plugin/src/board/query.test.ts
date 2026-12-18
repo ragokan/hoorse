@@ -1,8 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { clearWorkCache } from "../work/cache";
 import { PROJECT_DENIED_MS, REF_FIELDS, resetProjectScope } from "../work/graphql";
-import { boardDeps, fakeGhHarness, issueNode, prNode } from "./fixtures";
+import {
+  boardDeps,
+  fakeGhHarness,
+  issueNode,
+  memoryStorage,
+  prNode,
+  syntheticProject,
+} from "./fixtures";
+import { GRAPHQL_URL_ENV } from "./gql";
 import { readMine } from "./mine-read";
+import { readProject } from "./project";
 import {
   itemFields,
   itemQuery,
@@ -263,4 +272,103 @@ test("My work past its minute answers at once and reads again behind the answer"
   expect(second).toMatchObject({ stale: false, fetched: first.fetched });
   for (let tries = 0; tries < 200 && gh.ops().length < 2; tries++) await Bun.sleep(10);
   expect(gh.ops()).toEqual(["BoardMine", "BoardMine"]);
+});
+
+test("after a restart My work answers its kept groups, stale, for the same day and sources only", async () => {
+  const gh = await harness.install({ mine });
+  const storage = memoryStorage();
+  let t = 1_000_000;
+  const first = await readMine(
+    boardDeps({ now: () => t, keep: storage }),
+    { since: MIDNIGHT },
+    DEFAULT_BOARD_SOURCES,
+  );
+  await Bun.sleep(0);
+  t += 600_000;
+  const restarted = boardDeps({ now: () => t, keep: storage });
+  const kept = await readMine(restarted, { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  expect(kept).toMatchObject({ stale: true, fetched: first.fetched });
+  expect(kept.entries).toEqual(first.entries);
+  // Other sources are another reading: it waits for GitHub.
+  const other = await readMine(
+    boardDeps({ now: () => t, keep: storage }),
+    { since: MIDNIGHT },
+    { ...DEFAULT_BOARD_SOURCES, rev: 1 },
+  );
+  expect(other).toMatchObject({ stale: false, fetched: t });
+  for (let tries = 0; tries < 200 && gh.ops().length < 3; tries++) await Bun.sleep(10);
+  expect(gh.ops()).toEqual(["BoardMine", "BoardMine", "BoardMine"]);
+});
+
+const SAVED = "acme-co/projects/1";
+
+test("reading My work reads the saved project behind it, once a cache window; a suggested one isn't read", async () => {
+  const gh = await harness.install({
+    mine,
+    login: "octo",
+    projects: { [SAVED]: syntheticProject(3) },
+  });
+  let t = 1_000_000;
+  const deps = boardDeps({ now: () => t, reuse: { reuseMs: BOARD.pollMs } });
+  await readMine(deps, { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  await Bun.sleep(50);
+  expect(gh.ops()).toEqual(["BoardMine"]);
+  const saved = { ...DEFAULT_BOARD_SOURCES, project: SAVED };
+  await readMine(deps, { since: MIDNIGHT }, saved);
+  for (let tries = 0; tries < 200 && !gh.ops().includes("BoardCards"); tries++) await Bun.sleep(10);
+  expect(gh.ops()).toEqual(["BoardMine", "BoardProject", "BoardCards"]);
+  t += 30_000;
+  await readMine(deps, { since: MIDNIGHT }, saved);
+  await Bun.sleep(50);
+  expect(gh.ops()).toHaveLength(3);
+});
+
+// ---- GraphQL over HTTP with gh's token ----
+
+const AURORA = { login: "octo", mine, projects: { [SAVED]: syntheticProject(238) } };
+
+test("the Board's GraphQL goes to GitHub over HTTP with gh's token, read once for the process", async () => {
+  const gh = await harness.install(AURORA);
+  const project = await readProject(boardDeps(), { project: SAVED });
+  expect(project).toMatchObject({ gh: "ok", total: 238 });
+  await readMine(boardDeps(), { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  expect(gh.calls().map((call) => call.via)).toEqual(Array(14).fill("http"));
+  expect(gh.tokenReads()).toBe(1);
+});
+
+test("a token GitHub refuses is read again once; refused again, the read says gh is signed out, without the token", async () => {
+  const gh = await harness.install(AURORA);
+  await readMine(boardDeps(), { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  // The token changed (gh auth refresh): the old one is refused, the new one read and used.
+  gh.set({ ...AURORA, token: "gho_refreshed" });
+  expect(await readMine(boardDeps(), { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES)).toMatchObject({
+    gh: "ok",
+  });
+  expect(gh.tokenReads()).toBe(2);
+  // gh prints a token GitHub refuses (revoked): one more read, then signed out.
+  gh.set({ ...AURORA, token: "gho_server", printedToken: "gho_revoked" });
+  const out = await readMine(boardDeps(), { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  expect(out).toMatchObject({ gh: "signed-out", entries: [] });
+  expect(out.error).not.toContain("gho_");
+  expect(gh.tokenReads()).toBe(3);
+  expect(gh.calls().every((call) => call.via === "http")).toBe(true);
+});
+
+test("GitHub unreachable over HTTP, or GH_HOST naming another host: gh carries the call", async () => {
+  const gh = await harness.install(AURORA);
+  process.env[GRAPHQL_URL_ENV] = "http://127.0.0.1:9/graphql";
+  expect(await readMine(boardDeps(), { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES)).toMatchObject({
+    gh: "ok",
+  });
+  expect(gh.calls().map((call) => call.via)).toEqual(["gh"]);
+  process.env[GRAPHQL_URL_ENV] = gh.env[GRAPHQL_URL_ENV];
+  const saved = process.env.GH_HOST;
+  process.env.GH_HOST = "ghe.example.com";
+  try {
+    await readMine(boardDeps(), { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  } finally {
+    if (saved === undefined) delete process.env.GH_HOST;
+    else process.env.GH_HOST = saved;
+  }
+  expect(gh.calls().map((call) => call.via)).toEqual(["gh", "gh"]);
 });

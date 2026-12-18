@@ -289,11 +289,8 @@ export function attachFolderPath({ draft, host, directory }: {
     const store = untracked(host);
     if (!folder || !store) return;
     if (kind === "directory") {
-      try {
-        draft.addFiles([store.attachDirectory(folder, path)]);
-      } catch (error) {
-        draft.setAttachmentError(error);
-      }
+      // A folder has no size, so it cannot go over the attachment budget.
+      draft.addFiles([store.attachDirectory(folder, path)]);
       return;
     }
     const used = untracked(draft.files).reduce((total, file) => total + file.size, 0);

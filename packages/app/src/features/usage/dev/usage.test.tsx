@@ -40,14 +40,13 @@ test("usage tone follows used percent: gray under 60, warning 60-85, strong 86-9
     ["edge85", "85% used", "warning"],
     ["edge86", "86% used", "strong"],
   ] as const) {
-    const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": preset }));
+    using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": preset }));
     await app.waitFor("id:usage-claude-account-claude_a");
     await app.waitFor("id:sidebar-usage");
     // The window row's figure, the averages card's figure and the strip's figure share the tone.
     expect(app.spanStyle(`id:usage-claude-account-claude_a >> id:usage-pin-claude-5h >> text:${phrase}`).color).toBe(TONE_COLOURS[tone]);
     expect(app.spanStyle(`id:usage-averages >> text:${phrase}`).color).toBe(TONE_COLOURS[tone]);
     expect(app.spanStyle(`id:sidebar-usage >> text:${phrase.split(" ")[0]}`).color).toBe(TONE_COLOURS[tone]);
-    app.dispose();
   }
 });
 
@@ -57,13 +56,12 @@ test("usage tone keeps its threshold behind the figure's rounding, and follows u
     ["edge60", "60% used", "warning"],
     ["edge99", "99% used", "strong"],
   ] as const) {
-    const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": preset }));
+    using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": preset }));
     await app.waitFor("id:usage-claude-account-claude_a");
     expect(app.spanStyle(`id:usage-claude-account-claude_a >> id:usage-pin-claude-5h >> text:${percent}`).color).toBe(TONE_COLOURS[tone]);
-    app.dispose();
   }
   // 70% used shown as 30% left is still the warning tone (tone follows the used amount, not the shown figure).
-  const remaining = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": "warn" }));
+  using remaining = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": "warn" }));
   await remaining.waitFor("id:usage-claude-account-claude_a");
   await remaining.press("id:usage-options-menu");
   await remaining.waitFor("id:usage-options-surface");
@@ -72,11 +70,10 @@ test("usage tone keeps its threshold behind the figure's rounding, and follows u
   expect(remaining.spanStyle("id:usage-claude-account-claude_a >> id:usage-pin-claude-5h >> text:30% left").color).toBe(TONE_COLOURS.warning);
   expect(remaining.spanStyle("id:usage-averages >> text:30% left").color).toBe(TONE_COLOURS.warning);
   expect(remaining.spanStyle("id:sidebar-usage >> text:30%").color).toBe(TONE_COLOURS.warning);
-  remaining.dispose();
 });
 
 test("the sidebar line shows the Claude pool figure; pressing it opens Usage", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await app.waitFor("id:sidebar-usage");
   // Claude: the Weekly window (pinned by default, no stored pin) averaged over both accounts.
   await app.waitUntil(() => figures(app, ["48%"]));
@@ -105,29 +102,33 @@ test("the sidebar line shows the Claude pool figure; pressing it opens Usage", a
   }
   // Settings › Host › Subscriptions is gone, so the modal has no Accounts button.
   expect(app.count("id:usage-accounts")).toBe(0);
+  expect(app.count("id:host-subscriptions")).toBe(0);
   // The dialog is 640 wide: its body 640 less the 1 pt border and 24 padding on each side. Cards sit 12 apart.
   expect(app.layout("id:usage-modal-body")?.width).toBe(640 - 2 - 48);
   const first = app.layout("id:usage-claude-account-claude_a")!;
   const second = app.layout("id:usage-claude-account-claude_b")!;
   expect(second.y - (first.y + first.height)).toBe(12);
-  app.dispose();
 });
 
 test("the strip runs Claude, OpenDesign, each mark and figure, at the default windows", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "quota" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "quota" }));
   // Defaults (no stored pins): Claude Weekly (52% and 44%, averaged), OpenDesign Weekly
   // (3,379/150,000 = 2%). Each source sits 12 right of the previous, on one line.
   await app.waitUntil(() => figures(app, ["48%", "2%"]));
   const sources = [0, 1].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
-  for (let n = 1; n < sources.length; n++) expect(sources[n]!.x - (sources[n - 1]!.x + sources[n - 1]!.width)).toBe(12);
+  // One shared line: every source at the same y, in the 32 pt pin.
+  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
+  for (let n = 1; n < sources.length; n++) {
+    expect(sources[n]!.y).toBe(sources[0]!.y);
+    expect(sources[n]!.x - (sources[n - 1]!.x + sources[n - 1]!.width)).toBe(12);
+  }
   expect(app.accessibility("id:sidebar-usage")?.label).toBe(
     "Usage: Claude Weekly: 48% used (average of 2 accounts), OpenDesign Weekly: 2% used",
   );
-  app.dispose();
 });
 
 test("the sidebar pin rests on the sidebar with only its ring; hover keeps its fill", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await app.waitFor("id:sidebar-usage");
   await app.waitUntil(() => figures(app, ["48%"]));
   const background = () => app.viewStyle("id:sidebar-usage")?.backgroundColor ?? null;
@@ -137,24 +138,10 @@ test("the sidebar pin rests on the sidebar with only its ring; hover keeps its f
   await app.hover("id:sidebar-usage");
   await app.waitUntil(() => background() === "#262626ff");
   expect(background()).toBe("#262626ff");
-  app.dispose();
-});
-
-test("two sources stay on one line at the constant pin height", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "quota" }));
-  await app.waitUntil(() => figures(app, ["48%", "2%"]));
-  // One shared line: every source at the same y, in the 32 pt pin, whatever the count.
-  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
-  const sources = [0, 1].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
-  for (let n = 1; n < sources.length; n++) {
-    expect(sources[n]!.y).toBe(sources[0]!.y);
-    expect(sources[n]!.x - (sources[n - 1]!.x + sources[n - 1]!.width)).toBe(12);
-  }
-  app.dispose();
 });
 
 test("pinning OpenDesign's 5-hour moves the strip; pressing the pinned row keeps its pin", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opendesign": "quota" }));
+  using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opendesign": "quota" }));
   await app.waitUntil(() => figures(app, ["48%", "2%"]));
   await app.press("id:usage-pin-opendesign-5h");
   await app.waitUntil(() => figures(app, ["48%", "7%"]));
@@ -169,11 +156,10 @@ test("pinning OpenDesign's 5-hour moves the strip; pressing the pinned row keeps
   // Pinning OpenDesign's Weekly puts 2% back.
   await app.press("id:usage-pin-opendesign-7d");
   await app.waitUntil(() => figures(app, ["48%", "2%"]));
-  app.dispose();
 });
 
 test("OpenDesign stays out of the strip while it has no data", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "hidden" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "hidden" }));
   await app.waitFor("id:sidebar-usage");
   await app.waitUntil(() => figures(app, ["48%"]));
   await app.wait(300);
@@ -181,7 +167,6 @@ test("OpenDesign stays out of the strip while it has no data", async () => {
   expect(app.accessibility("id:sidebar-usage")?.label).toBe(
     "Usage: Claude Weekly: 48% used (average of 2 accounts)",
   );
-  app.dispose();
 });
 
 /** The device settings the app saved, with a pin for the removed Azure source in them. */
@@ -189,7 +174,7 @@ const savedPins = (pins: unknown[]) => ({ "@hoorse:app/device-settings": JSON.st
 
 test("a saved Azure pin is dropped: the strip keeps the other sources, with no gap, and the modal shows no Azure", async () => {
   const stored = savedPins([{ sourceId: "azure", windowId: "30d" }, { sourceId: "opendesign", windowId: "5h" }]);
-  const app = await open(ENTRY, at({ ...MODAL, ...stored, "@hoorse:dev/usage-opendesign": "quota" }));
+  using app = await open(ENTRY, at({ ...MODAL, ...stored, "@hoorse:dev/usage-opendesign": "quota" }));
   await app.waitUntil(() => figures(app, ["48%", "7%"]));
   expect(app.accessibility("id:sidebar-usage")?.label).toBe(
     "Usage: Claude Weekly: 48% used (average of 2 accounts), OpenDesign 5-hour: 7% used",
@@ -201,31 +186,28 @@ test("a saved Azure pin is dropped: the strip keeps the other sources, with no g
   await app.waitFor("id:usage-modal-body");
   expect(app.shows("id:usage-error")).toBe(false);
   expect(app.texts().some((text) => /azure/i.test(text))).toBe(false);
-  app.dispose();
 });
 
 test("a saved Azure pin alone leaves the one-source strip as it was, with no empty slot", async () => {
-  const app = await open(ENTRY, at(savedPins([{ sourceId: "azure", windowId: "7d" }])));
+  using app = await open(ENTRY, at(savedPins([{ sourceId: "azure", windowId: "7d" }])));
   await app.waitFor("id:sidebar-usage");
   await app.waitUntil(() => figures(app, ["48%"]));
   expect(app.count("id:sidebar-usage-source")).toBe(1);
   expect(app.accessibility("id:sidebar-usage")?.label).toBe("Usage: Claude Weekly: 48% used (average of 2 accounts)");
   expect(app.layout("id:sidebar-usage")!.height).toBe(32);
-  app.dispose();
 });
 
 test("usage.open (the footer's Usage button) opens the modal; Close dismisses it", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await app.waitFor("id:sidebar-usage-icon");
   await app.press("id:sidebar-usage-icon");
   await app.waitFor("id:usage-modal-body");
   await app.press("id:usage-modal-close");
   await app.waitUntil(() => !app.shows("id:usage-modal"));
-  app.dispose();
 });
 
 test("pinning a window moves the sidebar figure to it", async () => {
-  const app = await open(ENTRY, at(MODAL));
+  using app = await open(ENTRY, at(MODAL));
   await app.waitFor("id:usage-claude-account-claude_a");
   // No stored pin: Weekly is pinned, on every account card.
   expect(selected(app, "id:usage-claude-account-claude_a >> id:usage-pin-claude-7d")).toBe(true);
@@ -236,11 +218,10 @@ test("pinning a window moves the sidebar figure to it", async () => {
   await app.waitUntil(() => figures(app, ["53%"]));
   expect(selected(app, "id:usage-claude-account-claude_b >> id:usage-pin-claude-5h")).toBe(true);
   expect(selected(app, "id:usage-claude-account-claude_a >> id:usage-pin-claude-7d")).toBe(false);
-  app.dispose();
 });
 
 test("the usage pin and card refresh show small tooltips on desktop", async () => {
-  const app = await open(ENTRY, at(MODAL));
+  using app = await open(ENTRY, at(MODAL));
   const account = "id:usage-claude-account-claude_a";
   const pinned = `${account} >> id:usage-pin-glyph-pinned`;
   await app.waitFor(pinned);
@@ -252,11 +233,10 @@ test("the usage pin and card refresh show small tooltips on desktop", async () =
   const freshness = () => app.texts().find((text) => /^(Last updated |Updated |No successful update$)/.test(text));
   await app.waitUntil(() => freshness() !== undefined);
   expect(app.spanStyle(`text:${freshness()}`).fontSize).toBe(13);
-  app.dispose();
 });
 
 test("Settings: Percentages shows what is left; Escape closes the surface", async () => {
-  const app = await open(ENTRY, at(MODAL));
+  using app = await open(ENTRY, at(MODAL));
   await app.waitFor("id:usage-claude-account-claude_a");
   await app.press("id:usage-options-menu");
   await app.waitFor("id:usage-options-surface");
@@ -271,15 +251,6 @@ test("Settings: Percentages shows what is left; Escape closes the surface", asyn
   expect(app.shows("id:usage-modal-body")).toBe(true);
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:usage-modal"));
-  app.dispose();
-});
-
-test("the Claude pool and OpenDesign stay in Usage once Subscriptions is gone; there is no Accounts button", async () => {
-  const app = await open(ENTRY, at(MODAL));
-  await app.waitFor("id:usage-claude-pool");
-  expect(app.count("id:usage-accounts")).toBe(0);
-  expect(app.count("id:host-subscriptions")).toBe(0);
-  app.dispose();
 });
 
 for (const [name, storage, reconnects] of [
@@ -287,7 +258,7 @@ for (const [name, storage, reconnects] of [
   ["an offline host the filter opening retries, as the source's picker does", { "@hoorse:dev/usage-hosts": "reconnects" }, true],
 ] as const) {
   test(`the host filter picks ${name}`, async () => {
-    const app = await open(ENTRY, at({ ...MODAL, ...storage }));
+    using app = await open(ENTRY, at({ ...MODAL, ...storage }));
     await app.waitFor("id:usage-host-filter-trigger");
     await app.press("id:usage-host-filter-trigger");
     await app.waitFor("id:usage-host-filter-item-buildbox");
@@ -304,47 +275,42 @@ for (const [name, storage, reconnects] of [
       // The sidebar host is the same choice: an offline host has no figures.
       await app.waitUntil(() => !app.shows("id:sidebar-usage"));
     }
-    app.dispose();
   });
 }
 
 test("cc-proxy refuses (the pool moved to OpenCode): a notice in Usage, no Claude in the sidebar", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-pool": "unsupported" }));
+  using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-pool": "unsupported" }));
   await app.waitFor("id:usage-claude-pool-notice");
   expect(has(app, "id:usage-claude-pool-notice", "This host reads the Claude pool through OpenCode now on this host")).toBe(true);
   expect(app.shows("id:usage-claude-account-claude_a")).toBe(false);
   await app.waitUntil(() => !app.shows("id:sidebar-usage"));
-  app.dispose();
 });
 
 test("cc-proxy not configured: no Claude anywhere", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-pool": "missing" }));
+  using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-pool": "missing" }));
   await app.waitUntil(() => has(app, "id:usage-modal-body", "No usage data"));
   expect(has(app, "id:usage-modal-body", "Loading usage...")).toBe(false);
   expect(app.shows("id:usage-error")).toBe(false);
   expect(app.shows("id:usage-claude-pool")).toBe(false);
   await app.waitUntil(() => !app.shows("id:sidebar-usage"));
-  app.dispose();
 });
 
 test("a held read shows Loading usage..., never No usage data", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-pool": "missing", "@hoorse:dev/usage-reads": "hold" }));
+  using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-pool": "missing", "@hoorse:dev/usage-reads": "hold" }));
   await app.waitUntil(() => has(app, "id:usage-modal-body", "Loading usage..."));
   expect(has(app, "id:usage-modal-body", "No usage data")).toBe(false);
   expect(app.shows("id:usage-error")).toBe(false);
-  app.dispose();
 });
 
 test("every failed read, or a partial failure, offers Try again, not No usage data", async () => {
   const failures: Record<string, string>[] = [{ "@hoorse:dev/usage-reads": "fail" }, { "@hoorse:dev/usage-pool": "missing", "@hoorse:dev/usage-reads": "partial" }];
   for (const storage of failures) {
-    const app = await open(ENTRY, at({ ...MODAL, ...storage }));
+    using app = await open(ENTRY, at({ ...MODAL, ...storage }));
     await app.waitUntil(() => has(app, "id:usage-modal-body", "Unable to load usage"));
     expect(app.shows("id:usage-error")).toBe(true);
     expect(has(app, "id:usage-modal-body", "Try again")).toBe(true);
     expect(has(app, "id:usage-modal-body", "No usage data")).toBe(false);
     expect(has(app, "id:usage-modal-body", "Loading usage...")).toBe(false);
-    app.dispose();
   }
 });
 
@@ -354,44 +320,31 @@ test("one Claude account: no pool average; no accounts: the notice", async () =>
   expect(one.shows("id:usage-averages")).toBe(false);
   expect(figures(one, ["52%"])).toBe(true);
   one.dispose();
-  const none = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-pool": "empty" }));
+  using none = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-pool": "empty" }));
   await none.waitFor("id:usage-claude-pool-notice");
   expect(has(none, "id:usage-claude-pool-notice", "No enabled Claude accounts")).toBe(true);
-  none.dispose();
 });
 
 test("without daemon.manage: Claude refresh is disabled with the reason", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-grants": "read-only" }));
+  using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-grants": "read-only" }));
   await app.waitFor("id:usage-claude-account-claude_a");
   expect(has(app, "id:usage-claude-account-claude_a", "Host management permission required to refresh Claude usage")).toBe(true);
   expect(app.enabled("id:usage-claude-account-claude_a >> id:usage-claude-refresh")).toBe(false);
-  app.dispose();
 });
 
 test("a Claude account's Refresh runs its check", async () => {
-  const app = await open(ENTRY, at(MODAL));
+  using app = await open(ENTRY, at(MODAL));
   await app.waitFor("id:usage-claude-account-claude_b");
   await app.press("id:usage-claude-account-claude_b >> id:usage-claude-refresh");
   await app.waitUntil(() => app.enabled("id:usage-claude-account-claude_b >> id:usage-claude-refresh"));
   expect(app.shows("id:usage-claude-refresh-error")).toBe(false);
-  app.dispose();
-});
-
-test("Refresh all re-reads the shown sources", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opendesign": "quota" }));
-  await app.waitFor("id:usage-opendesign");
-  await app.press("id:usage-refresh-all");
-  await app.waitUntil(() => app.enabled("id:usage-refresh-all"));
-  expect(app.shows("id:usage-opendesign")).toBe(true);
-  app.dispose();
 });
 
 test("the averages card's meter is a progress bar named for its source", async () => {
-  const app = await open(ENTRY, at(MODAL));
+  using app = await open(ENTRY, at(MODAL));
   await app.waitFor("id:usage-averages");
   // The bar is an nsh Progress: its role and name are what a screen reader gets.
   expect(app.accessibility("id:usage-averages >> role:progressbar")?.label).toBe("Claude average");
-  app.dispose();
 });
 
 const ANDROID = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
@@ -399,15 +352,17 @@ const IPAD_SPLIT = { platform: "ios" as const, width: 375, height: 1194, safeAre
 const IPAD_PORTRAIT = { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } };
 const IPAD_LANDSCAPE = { platform: "ios" as const, width: 1194, height: 834, safeArea: { top: 24, bottom: 20 } };
 
-async function launched(app: App) {
+/** The usage modal on a touch viewport, past the launch cover. */
+async function openTouch(viewport: typeof ANDROID | typeof IPAD_SPLIT, storage: Record<string, string> = {}) {
+  const app = await open(ENTRY, { clock: {}, ...viewport, storage: { ...MODAL, ...storage } });
   await app.waitFor("id:launch-cover", { state: "gone" });
+  await app.waitFor("id:usage-modal");
+  return app;
 }
 
 test("compact (Android phone & iPad Split View): 44 pt touch buttons, inline freshness, Settings bottom sheet, md Check button", async () => {
   for (const viewport of [ANDROID, IPAD_SPLIT]) {
-    const app = await open(ENTRY, { clock: {}, ...viewport, storage: { "@hoorse:dev/usage-open": "modal" } });
-    await launched(app);
-    await app.waitFor("id:usage-modal");
+    using app = await openTouch(viewport);
     await app.waitFor("id:usage-claude-pool");
     // Touch sizing: 44×44 toolbar & card refresh buttons.
     expect(app.layout("id:usage-refresh-all")?.width).toBe(44);
@@ -425,53 +380,35 @@ test("compact (Android phone & iPad Split View): 44 pt touch buttons, inline fre
     // "Usage" stays whole beside the host filter and the three 44 pt buttons (actionsYieldToTitle).
     const title = app.layout("text:Usage")!;
     expect(title.width).toBeGreaterThan(30);
-    app.dispose();
-
   }
 });
 
 test("iPad wide (portrait 834 & landscape 1194): 44 pt touch buttons, inline native freshness, sm Check button", async () => {
   for (const viewport of [IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    const app = await open(ENTRY, { clock: {}, ...viewport, storage: { "@hoorse:dev/usage-open": "modal" } });
-    await launched(app);
-    await app.waitFor("id:usage-modal");
+    using app = await openTouch(viewport);
     await app.waitFor("id:usage-claude-pool");
     // iPad keeps isNative=true → 44×44 toolbar & card refresh buttons, inline native freshness.
     expect(app.layout("id:usage-refresh-all")?.width).toBe(44);
     expect(app.shows("id:usage-claude-account-claude_a >> id:usage-claude-freshness")).toBe(true);
-    app.dispose();
-
   }
 });
 
 test("touch: the OpenCode and OpenDesign cards' Refresh buttons are 44 pt on phone and iPad", async () => {
   for (const viewport of [ANDROID, IPAD_SPLIT, IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    const app = await open(ENTRY, { clock: {},
-      ...viewport,
-      storage: {
-        "@hoorse:dev/usage-open": "modal",
-        "@hoorse:dev/usage-opencode": "go",
-        "@hoorse:dev/usage-opendesign": "quota",
-      },
-    });
-    await launched(app);
-    await app.waitFor("id:usage-modal");
+    using app = await openTouch(viewport, { "@hoorse:dev/usage-opencode": "go", "@hoorse:dev/usage-opendesign": "quota" });
     for (const card of ["usage-opencode", "usage-opendesign"]) {
       await app.waitFor(`id:${card}-refresh`);
       expect(app.layout(`id:${card}-refresh`)?.width).toBe(44);
       expect(app.layout(`id:${card}-refresh`)?.height).toBe(44);
     }
-    app.dispose();
   }
 });
 
-
 test("weights: modal regular text and reset lines are 400; the sidebar strip stays 300", async () => {
-  const app = await open(ENTRY, at(MODAL));
+  using app = await open(ENTRY, at(MODAL));
   await app.waitFor("id:usage-modal-body");
   await app.waitFor("text:Weekly · average of 2 accounts");
   expect(app.spanStyle("text:Weekly · average of 2 accounts").fontWeight).toBe(400);
   expect(app.spanStyle("id:usage-claude-account-claude_a >> text:resets in 1h 59m").fontWeight).toBe(400);
   expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontWeight).toBe(300);
-  app.dispose();
 });

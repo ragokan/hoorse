@@ -8,7 +8,7 @@ import { expect, open, test } from "nsh/test";
 const probe = (app: { texts(): string[] }) => app.texts().find((t) => t.startsWith("visible:")) ?? "";
 
 test("in a browser the main window's content fills the page with the window's layout", async () => {
-  const app = await open("./testing/web-app.tsx", { platform: "web", width: 1200, height: 800 });
+  using app = await open("./testing/web-app.tsx", { platform: "web", width: 1200, height: 800 });
   await app.waitFor("id:placeholder-new");
   // 304 with the right border, which is the 1 pt NSH's split handle takes at 303..304.
   expect(box(app, "sidebar")).toEqual({ x: 0, y: 0, width: 303, height: 800 });
@@ -16,7 +16,6 @@ test("in a browser the main window's content fills the page with the window's la
   // The window's chrome stays, so screenshots match the AppKit window's: the sidebar toggle at the right end of the
   // sidebar's chrome row under the lights (303 − 12 − 28).
   expect(box(app, "menu-button")?.x).toBe(263);
-  app.dispose();
 });
 
 test("in a browser the page's lifecycle makes the app visible; no folder picker", async () => {

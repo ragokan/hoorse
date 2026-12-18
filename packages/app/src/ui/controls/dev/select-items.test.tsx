@@ -17,7 +17,7 @@ async function choose(app: App, n: number) {
 }
 
 test("a choice in a 300-option Select does not read every option again", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:items-select");
   await choose(app, 1);
   const marks = [readsCount(app)];
@@ -29,5 +29,4 @@ test("a choice in a 300-option Select does not read every option again", async (
   console.log(`SELECT_ITEMS reads per open and choice: ${deltas.join(", ")}`);
   // Before the memo: 8,747 per cycle (each open rebuilt the items and the lookup map over 300 options).
   expect(Math.max(...deltas)).toBeLessThan(500);
-  app.dispose();
 });

@@ -8,7 +8,6 @@ import type {
   FormInfo as ClientFormInfo,
   JsonValue,
   LocationRef,
-  ModelRef,
   PermissionRule,
   Project,
   PromptMention,
@@ -19,7 +18,6 @@ import type {
   SessionMessageAssistantText,
   SessionMessageAssistantTool,
   SessionMessageInfo,
-  SessionStructuredError,
   ToolFileContent as ClientToolFileContent,
   ToolTextContent,
 } from "@opencode/client";

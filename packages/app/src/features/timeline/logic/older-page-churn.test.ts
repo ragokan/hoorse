@@ -73,7 +73,7 @@ function layoutOf(laid: StreamLayout): string {
       gap: row.gapBelow,
       footer: footer(row.completedFooter),
       sequence: row.toolSequence,
-      flags: [row.isFirstInUserGroup, row.isLastInUserGroup, row.isLastInToolSequence, row.frameOrder, row.phase],
+      flags: [row.isFirstInUserGroup, row.isLastInUserGroup, row.isLastInToolSequence, row.phase],
     })),
     auxiliary: footer(laid.auxiliaryTurnFooter),
   });

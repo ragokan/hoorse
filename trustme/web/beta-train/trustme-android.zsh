@@ -54,7 +54,9 @@ pk() { A shell dumpsys package "$ID" 2>/dev/null | tr -d '\r'; }
 codeof() { pk | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2; }
 nameof() { pk | grep -m1 -o 'versionName=[^ ]*' | cut -d= -f2; }
 first_of() { pk | grep -m1 -o 'firstInstallTime=.*' | cut -d= -f2; }
-cert_digests() { "$APKSIGNER" verify --print-certs "$1" 2>/dev/null | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' | tr 'A-F' 'a-f' | sort | tr '\n' ' ' | sed 's/ *$//'; }
+# The signers' SHA-256 digests, one each: build-tools 36 prints "Signer #1 certificate SHA-256 digest: …", 37 prints
+# "V3.0 Signer: certificate SHA-256 digest: …".
+cert_digests() { "$APKSIGNER" verify --print-certs "$1" 2>/dev/null | sed -n -E 's/^(V[0-9.]+ )?Signer( #[0-9]+)?:? certificate SHA-256 digest: //p' | tr 'A-F' 'a-f' | sort -u | tr '\n' ' ' | sed 's/ *$//'; }
 
 prior=$(codeof); first0=$(first_of)
 if [ -n "$prior" ]; then

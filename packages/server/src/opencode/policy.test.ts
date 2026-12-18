@@ -3,6 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { OPENCODE_FOLDER_MISSING_MESSAGE } from "@hoorse/protocol/opencode";
+import { removeAfter } from "../../../../test-utils/remove-after.js";
 
 const actualFs = await import("node:fs/promises");
 const actualRealpath = actualFs.realpath;
@@ -36,64 +37,55 @@ test.each([".hoorse/config.json", ".hoorse-beta/config.json", ".hoorse-beta/e2ee
 
 test("withholds old patches when a protected directory is gone under an alias", async () => {
   const root = await mkdtemp(join(tmpdir(), "private-diff-"));
+  using _removal = removeAfter(root);
   const folder = join(root, "folder");
   const alias = join(root, "folder-link");
-  try {
-    await mkdir(folder);
-    await symlink(folder, alias);
-    const rows = [
-      { file: "vault/state/hosts.json", patch: "private host diff" },
-      { file: "vault/state/config.json", patch: "private config diff" },
-      { file: "notes.md", patch: "public diff" },
-    ];
-    await withholdPrivatePatches(
-      { ...policy, protectedPaths: [join(alias, "vault/state")] },
-      folder,
-      rows,
-    );
-    expect(rows.map((row) => row.patch)).toEqual(["", "", "public diff"]);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  await mkdir(folder);
+  await symlink(folder, alias);
+  const rows = [
+    { file: "vault/state/hosts.json", patch: "private host diff" },
+    { file: "vault/state/config.json", patch: "private config diff" },
+    { file: "notes.md", patch: "public diff" },
+  ];
+  await withholdPrivatePatches(
+    { ...policy, protectedPaths: [join(alias, "vault/state")] },
+    folder,
+    rows,
+  );
+  expect(rows.map((row) => row.patch)).toEqual(["", "", "public diff"]);
 });
 
 test("checks each changed path against one base when the folder is the repo root", async () => {
   const root = await mkdtemp(join(tmpdir(), "private-diff-root-"));
-  try {
-    await mkdir(join(root, ".git"));
-    const resolvedRoot = await actualRealpath(root);
-    const rows = [
-      { file: "public/one.md", patch: "one" },
-      { file: "public/two.md", patch: "two" },
-      { file: "public/three.md", patch: "three" },
-    ];
-    realpathArgs = [];
-    await withholdPrivatePatches(policy, root, rows);
-    expect(rows.map((row) => row.patch)).toEqual(["one", "two", "three"]);
-    expect(realpathArgs.filter((arg) => arg.startsWith(resolvedRoot + "/"))).toHaveLength(
-      rows.length,
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(root);
+  await mkdir(join(root, ".git"));
+  const resolvedRoot = await actualRealpath(root);
+  const rows = [
+    { file: "public/one.md", patch: "one" },
+    { file: "public/two.md", patch: "two" },
+    { file: "public/three.md", patch: "three" },
+  ];
+  realpathArgs = [];
+  await withholdPrivatePatches(policy, root, rows);
+  expect(rows.map((row) => row.patch)).toEqual(["one", "two", "three"]);
+  expect(realpathArgs.filter((arg) => arg.startsWith(resolvedRoot + "/"))).toHaveLength(
+    rows.length,
+  );
 });
 
 test("missing folder keeps the compatible bad request wire code", async () => {
   const root = await mkdtemp(join(tmpdir(), "folder-policy-"));
-  try {
-    expect(await checkFolder(root)).toBe(root);
-    await expect(checkFolder(join(root, "missing"))).rejects.toMatchObject({
-      code: "bad_request",
-      message: OPENCODE_FOLDER_MISSING_MESSAGE,
-    });
-    await writeFile(join(root, "file"), "");
-    await expect(checkFolder(join(root, "file"))).rejects.toMatchObject({
-      code: "bad_request",
-      message: OPENCODE_FOLDER_MISSING_MESSAGE,
-    });
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(root);
+  expect(await checkFolder(root)).toBe(root);
+  await expect(checkFolder(join(root, "missing"))).rejects.toMatchObject({
+    code: "bad_request",
+    message: OPENCODE_FOLDER_MISSING_MESSAGE,
+  });
+  await writeFile(join(root, "file"), "");
+  await expect(checkFolder(join(root, "file"))).rejects.toMatchObject({
+    code: "bad_request",
+    message: OPENCODE_FOLDER_MISSING_MESSAGE,
+  });
 });
 
 test.skipIf(process.getuid?.() === 0)(

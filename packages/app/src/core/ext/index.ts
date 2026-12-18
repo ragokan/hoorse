@@ -1,5 +1,5 @@
 // The data layer's extensions for the Settings, Hosts and other screens. Each store is shared per
-// HostStore (`hostConfig(host)`, `hostMcp(host)`…) and
+// HostStore (`hostMcp(host)`, `claudePool(host)`…) and
 // lives outside components: a screen retains what it shows (`retainWhileMounted(store)`) and reads
 // the tracked accessors. Fixtures: `withExtFixtures(core)` from "./fixtures".
 export * from "./resource";

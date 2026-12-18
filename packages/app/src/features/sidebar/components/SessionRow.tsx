@@ -6,6 +6,7 @@ import { describeCompactTimeAgo, folderName, nowMinute, projectIdentityKey, type
 import {
   ContextMenu,
   Icon,
+  type IconName,
   Menu,
   MenuItem,
   PRESSABLE_FOCUS_RING,
@@ -19,7 +20,6 @@ import {
   sizingRadius,
   stepLineHeight,
   slopAtLeast,
-  verticalHitSlop,
   type ControlSizing,
 } from "../../../ui";
 import { touchLayout } from "../touch";
@@ -101,7 +101,6 @@ export function keysOf(actionId: string): string[] | undefined {
 /** A session's row. */
 export function SessionRow(props: { node: SessionNode }) {
   const state = useSidebar();
-  const prefs = state.core.sidebar;
   const node = () => props.node;
   const actions = sessionActions(state, node);
   const hovered = signal(false);
@@ -502,98 +501,68 @@ function SessionMenuItems(props: {
 }) {
   const a = props.actions;
   const id = () => props.node().session.id;
-  const leading = (name: "copy" | "circle-check" | "circle" | "pencil" | "palette" | "folder-open" | "archive" | "pin" | "pin-off" | "arrow-up" | "arrow-down") => (
-    <Icon name={name} size={14} color="foreground-muted" />
+  const keys = (actionId: string) => (props.selected() ? keysOf(actionId) : undefined);
+  /** One menu row: its icon, its test id's `test` part, and the MenuItem props it passes on. */
+  const Item = (item: { icon: IconName; test: string; label: string; onSelect: () => void; pending?: boolean; shortcut?: string[]; disabled?: boolean }) => (
+    <MenuItem
+      label={item.label}
+      leading={<Icon name={item.icon} size={14} color="foreground-muted" />}
+      pending={item.pending}
+      disabled={item.disabled}
+      shortcut={item.shortcut}
+      testID={`sidebar-workspace-menu-${item.test}-${id()}`}
+      onSelect={item.onSelect}
+    />
   );
   return (
     <>
-      <MenuItem
-        label="Copy session ID"
-        leading={leading("copy")}
-        testID={`sidebar-workspace-menu-copy-id-${id()}`}
-        onSelect={a.copyId}
-      />
+      <Item label="Copy session ID" icon="copy" test="copy-id" onSelect={a.copyId} />
       <If when={a.canMarkRead()}>
-        <MenuItem
-          label="Mark as read"
-          leading={leading("circle-check")}
-          testID={`sidebar-workspace-menu-mark-as-read-${id()}`}
-          onSelect={a.markRead}
-        />
+        <Item label="Mark as read" icon="circle-check" test="mark-as-read" onSelect={a.markRead} />
       </If>
       <If when={a.canMarkUnread()}>
-        <MenuItem
-          label="Mark as unread"
-          leading={leading("circle")}
-          testID={`sidebar-workspace-menu-mark-as-unread-${id()}`}
-          onSelect={a.markUnread}
-        />
+        <Item label="Mark as unread" icon="circle" test="mark-as-unread" onSelect={a.markUnread} />
       </If>
       <If when={a.canMarkDone()}>
-        <MenuItem
+        <Item
           label={a.markingDone() ? "Marking as done..." : "Mark as done"}
-          leading={leading("circle-check")}
+          icon="circle-check"
+          test="mark-as-done"
           pending={a.markingDone()}
-          shortcut={props.selected() ? keysOf("session.mark-done") : undefined}
-          testID={`sidebar-workspace-menu-mark-as-done-${id()}`}
+          shortcut={keys("session.mark-done")}
           onSelect={a.markDone}
         />
       </If>
       <If when={a.canRename()}>
-        <MenuItem
-          label="Rename"
-          leading={leading("pencil")}
-          testID={`sidebar-workspace-menu-rename-${id()}`}
-          onSelect={a.beginRename}
-        />
+        <Item label="Rename" icon="pencil" test="rename" onSelect={a.beginRename} />
       </If>
-      <MenuItem
-        label="Project colour…"
-        leading={leading("palette")}
-        testID={`sidebar-workspace-menu-project-colour-${id()}`}
-        onSelect={props.onProjectColour}
-      />
+      <Item label="Project colour…" icon="palette" test="project-colour" onSelect={props.onProjectColour} />
       <If when={props.withFolder && a.canOpenFolder()}>
-        <MenuItem
-          label="Open in file manager"
-          leading={leading("folder-open")}
-          testID={`sidebar-workspace-menu-open-folder-${id()}`}
-          onSelect={a.openFolder}
-        />
+        <Item label="Open in file manager" icon="folder-open" test="open-folder" onSelect={a.openFolder} />
       </If>
       <If when={a.canPin()}>
-        <MenuItem
+        <Item
           label={a.pinned() ? "Unpin" : "Pin"}
-          leading={leading(a.pinned() ? "pin-off" : "pin")}
+          icon={a.pinned() ? "pin-off" : "pin"}
+          test={a.pinned() ? "unpin" : "pin"}
           pending={a.pinPending()}
-          shortcut={props.selected() ? keysOf("session.pin") : undefined}
-          testID={`sidebar-workspace-menu-${a.pinned() ? "unpin" : "pin"}-${id()}`}
+          shortcut={keys("session.pin")}
           onSelect={a.togglePin}
         />
       </If>
       <If when={a.canMovePin("above")}>
-        <MenuItem
-          label="Move above"
-          leading={leading("arrow-up")}
-          testID={`sidebar-workspace-menu-move-above-${id()}`}
-          onSelect={() => a.movePin("above")}
-        />
+        <Item label="Move above" icon="arrow-up" test="move-above" onSelect={() => a.movePin("above")} />
       </If>
       <If when={a.canMovePin("below")}>
-        <MenuItem
-          label="Move below"
-          leading={leading("arrow-down")}
-          testID={`sidebar-workspace-menu-move-below-${id()}`}
-          onSelect={() => a.movePin("below")}
-        />
+        <Item label="Move below" icon="arrow-down" test="move-below" onSelect={() => a.movePin("below")} />
       </If>
-      <MenuItem
+      <Item
         label={a.archiving() ? "Archiving..." : "Archive"}
-        leading={leading("archive")}
+        icon="archive"
+        test="archive"
         pending={a.archiving()}
         disabled={!a.online()}
-        shortcut={props.selected() ? keysOf("session.archive") : undefined}
-        testID={`sidebar-workspace-menu-archive-${id()}`}
+        shortcut={keys("session.archive")}
         onSelect={a.archive}
       />
     </>

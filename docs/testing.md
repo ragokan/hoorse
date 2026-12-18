@@ -34,6 +34,13 @@ with fixed dates.
 Create temporary roots with `mkdtemp`. Cleanup may remove only that run's exact created directory,
 never `/`, `/tmp`, `$TMPDIR`, `$HOME` or a symlink. A shared temp-root value is not an owned fixture.
 
+Tie cleanup to the scope with a `using` declaration: `using _removal = removeAfter(dir)`
+(`test-utils/remove-after.ts`), `await using x = closing(x)` for anything with `close()`, and
+`await using server = stopping(server)` for a `Bun.serve` server (`test-utils/closing.ts`). Spies
+are `using` too. Disposal runs in reverse declaration order, also when an assertion throws, so
+declare what must close last first. Keep a `try/finally` only for cleanup that is more than a close
+or a removal.
+
 ## Test doubles
 
 Do not mock away the transport, native runtime or persistence whose behavior you need to prove.
@@ -373,8 +380,9 @@ limit of a shard's first files, after which every file in it timed out (50136310
 An entry is immutable once saved, so a saver must hold the whole state. The app check builds the app's runner, then the
 harness's, and runs the four `native/harness` files itself (the sweep shards set `HOORSE_SWEEP_EXCLUDE=native/harness/`).
 A cold run took 43 minutes (50177511908: 5 minutes of checks, the app's crates 4.5 minutes and runner 14, the harness's
-crates 5 minutes and runner 14), and a job cancelled by its limit saves nothing, so the limit is 90 minutes. Until a branch has a Cargo state, the jobs restore the three earlier entries at their exact keys; delete that
-fallback once `main` has its own.
+crates 5 minutes and runner 14), and a job cancelled by its limit saves nothing, so the limit is 90 minutes. A branch with no Cargo state of its own
+restores `main`'s; one that has neither runs cold, and a cold sweep shard builds its runner for 12-15 minutes (50196434452,
+shards 1-4) while the app check is still saving the state.
 
 **A job that GitHub never gives a runner** ends `cancelled` after 15-70 minutes, with no runner and no steps ("The job was
 not acquired by Runner of type hosted even after multiple attempts", macOS arm64 capacity; `runner_id` is 0 on the job).

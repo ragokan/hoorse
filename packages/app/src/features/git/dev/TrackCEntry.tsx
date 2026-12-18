@@ -28,7 +28,7 @@
 import { effect, host, mount, signal, Storage, untracked, View } from "nsh";
 import { OverlayLayer } from "../../../app";
 import { AppearanceProvider } from "../../../ui/appearance";
-import { createFixtureCore, fixtureLink, fixtureTransport, FOLDERS, type FakeTransport } from "../../../core/fixtures";
+import { createFixtureCore, fixtureLink, fixtureTransport, type FakeTransport } from "../../../core/fixtures";
 import { ConfirmDialogHost, Pressable, ToastHost, UiText } from "../../../ui";
 import { BranchButtonSlot, CommitBoxSlot, CommitDiffSlot, HistorySectionSlot, SyncActionsSlot, type GitChangesContext } from "../contracts";
 import { registerGitComponents as registerTrackC } from "../register-c";

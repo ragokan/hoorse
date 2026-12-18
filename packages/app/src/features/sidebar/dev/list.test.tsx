@@ -9,7 +9,7 @@ const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
 const lastRoute = (app: { storage(): Record<string, string> }) => app.storage()["@hoorse:app/last-route"] ?? "";
 
 test("the sidebar lists the fixture's sessions under the nav rows and Sessions header", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   expect(app.shows("id:sidebar-nav-rows")).toBe(true);
   expect(app.shows("id:sidebar-sessions-header")).toBe(true);
@@ -25,31 +25,28 @@ test("the sidebar lists the fixture's sessions under the nav rows and Sessions h
   expect(texts).toContain("Build box");
   expect(app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label).toBe("Aurora, Explain the event bus, Idle");
   expect(app.accessibility("id:sidebar-session-row-ses_fx_idle")?.role).toBe("link");
-  app.dispose();
 });
 
 test("a generated project icon takes the colour its project name alone derives", async () => {
   // core/model/projects.ts projectIdentityKey(name) = JSON.stringify(["project", name.trim().toLowerCase()]): the
   // same colour on every host, folder, pin and grouping. harbor-api hashes over the original ten colours
   // (emerald); the 14 added palette colours are picked only. Ink & Signal fills the icon with the light tone.
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_permission");
   expect(
     app.viewStyle("id:sidebar-row-project-icon-ses_fx_permission >> id:project-icon-fallback")?.backgroundColor,
   ).toBe("#6cae96ff");
-  app.dispose();
 });
 
 test("a generated initial scales from its badge: 13.5 pt on the 22 pt pointer badge, 15.5 on the 26 pt touch one, semibold", async () => {
   for (const [platform, width, tile, font] of [["macos", 1200, 22, 13.5], ["android", 384, 26, 15.5]] as const) {
-    const app = await open(ENTRY, { platform, width, height: 850 });
+    using app = await open(ENTRY, { platform, width, height: 850 });
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     const selector = "id:sidebar-row-project-icon-ses_fx_idle >> id:project-icon-fallback";
     expect(app.layout(selector)?.width).toBe(tile);
     const letter = app.spanStyle(`${selector} >> text:/^A$/ >> nth=0`);
     expect(letter.fontSize).toBe(font);
     expect(letter.fontWeight).toBe(500);
-    app.dispose();
   }
 });
 
@@ -57,17 +54,16 @@ test("a row is 11.5 + two lines of the base step's line height + 11.5: 65 at the
   // The mockup's `.srow` padded 7 (54 at 14.5); the user asked for more room between sessions, so 11.5: the lines follow
   // the Interface size, and rows sit edge to edge.
   for (const [size, line, height] of [[15, 21, 65], [14.5, 20, 63], [18, 25, 73]] as const) {
-    const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: size }), "@hoorse:type-scale": "4" } });
+    using app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: size }), "@hoorse:type-scale": "4" } });
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     const row = app.layout("id:sidebar-session-row-ses_fx_idle");
     const meta = app.layout("id:sidebar-session-row-ses_fx_idle >> id:sidebar-workspace-meta-line");
     expect([size, Math.round(meta?.height ?? 0), Math.round(row?.height ?? 0)]).toEqual([size, line, height]);
-    app.dispose();
   }
 });
 
 test("rows in a group follow each other at their own height (the 65 pitch), the lines centred in the row", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_permission");
   const ids = ["ses_fx_timeline", "ses_fx_permission", "ses_fx_question"];
   const rows = ids.map((id) => app.layout(`id:sidebar-session-row-${id}`)!).sort((a, b) => a.y - b.y);
@@ -80,11 +76,10 @@ test("rows in a group follow each other at their own height (the 65 pitch), the 
   expect(Math.round(title.y - row.y)).toBe(12);
   expect(Math.abs(title.y - row.y - 11.5)).toBeLessThan(1);
   expect(Math.abs(row.y + row.height - (meta.y + meta.height) - 11.5)).toBeLessThan(1);
-  app.dispose();
 });
 
 test("pressing a row opens its session and marks it selected", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   expect(app.accessibility("id:sidebar-session-row-ses_fx_idle")?.selected).toBe(false);
   await app.press("id:sidebar-session-row-ses_fx_idle");
@@ -94,18 +89,16 @@ test("pressing a row opens its session and marks it selected", async () => {
   const other = app.viewStyle("id:sidebar-session-row-ses_fx_working")?.backgroundColor;
   expect(selected).toBeDefined();
   expect(selected === other).toBe(false);
-  app.dispose();
 });
 
 test("only top-level sessions are rows: a parent has no disclosure chip, and its running subagent shows on its row", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_parent");
   expect(app.count("id:sidebar-workspace-expand-ses_fx_parent")).toBe(0);
   expect(app.count("id:sidebar-session-row-ses_fx_child_running")).toBe(0);
   expect(app.count("id:sidebar-session-row-ses_fx_child_done")).toBe(0);
   // The parent itself is idle while ses_fx_child_running works: it waits on it (rollupSessionStatus).
   expect(app.accessibility("id:session-row-status-ses_fx_parent")?.label).toBe("Session status: Waiting");
-  app.dispose();
 });
 
 // The host badge draws the host's colour from the identity table's foreground tone (identity-fg-<name>,
@@ -114,7 +107,7 @@ test("only top-level sessions are rows: a parent has no disclosure chip, and its
 // the colour drawn at the sidebar badge, the host page and the header.
 test("every host colour draws one hex: picker swatch, sidebar badge and host page match", async () => {
   for (const theme of ["monokaiDarker", "dark"]) {
-    const app = await open("./host-badge-entry.tsx", {
+    using app = await open("./host-badge-entry.tsx", {
       platform: "macos",
       width: 1000,
       height: 1000,
@@ -130,12 +123,11 @@ test("every host colour draws one hex: picker swatch, sidebar badge and host pag
         `${theme} ${color}: swatch ${IDENTITY_FOREGROUND_DARK[color]}ff`,
       );
     }
-    app.dispose();
   }
 });
 
 test("the selected row's edge takes the session's status colour, and changes with it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_working");
   const edge = (id: string) => app.viewStyle(`id:sidebar-session-selected-edge-${id}`)?.backgroundColor;
   // Working: the running dot's cyan (Monokai Pro Darker: ink.cyan #5ad4e6), not the accent yellow.
@@ -161,11 +153,10 @@ test("the selected row's edge takes the session's status colour, and changes wit
   await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_idle"));
   await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
   await app.waitUntil(() => edge("ses_fx_idle") === "#8e8e8eff");
-  app.dispose();
 });
 
 test("in the Dark theme the selected Idle edge is its yellow, not the theme's green accent", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     ...WINDOW,
     storage: { "@hoorse:app-settings": JSON.stringify({ theme: "dark" }) },
   });
@@ -174,11 +165,10 @@ test("in the Dark theme the selected Idle edge is its yellow, not the theme's gr
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_idle")?.selected === true);
   // Dark: accent is #20744a, idle's dot is yellow #fbbf24.
   expect(app.viewStyle("id:sidebar-session-selected-edge-ses_fx_idle")?.backgroundColor).toBe("#fbbf24ff");
-  app.dispose();
 });
 
 test("selecting a row does not shorten its title: the resting kebab overlays the timestamp, it is not reserved in flow", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   const row = "id:sidebar-session-row-ses_fx_idle";
   const title = `${row} >> id:sidebar-session-title-ses_fx_idle`;
@@ -196,11 +186,10 @@ test("selecting a row does not shorten its title: the resting kebab overlays the
   expect(resting.x + resting.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
   expect(Math.abs(resting.x + resting.width - (stamp.x + stamp.width))).toBeLessThan(24);
   expect(app.count("id:sidebar-session-resting-kebab-ses_fx_working")).toBe(0);
-  app.dispose();
 });
 
 test("hovering a row shows its kebab; leaving hides it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   expect(app.shows("id:sidebar-session-kebab-ses_fx_idle")).toBe(false);
   await app.hover("id:sidebar-session-row-ses_fx_idle");
@@ -208,11 +197,10 @@ test("hovering a row shows its kebab; leaving hides it", async () => {
   await app.hover("id:sidebar-session-row-ses_fx_working");
   await app.waitUntil(() => !app.shows("id:sidebar-session-kebab-ses_fx_idle"));
   expect(app.shows("id:sidebar-session-kebab-ses_fx_working")).toBe(true);
-  app.dispose();
 });
 
 test("meta line: beside a status pill the branch stays whole and only the folder shrinks", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_permission");
   await app.waitFor("id:sidebar-session-row-ses_fx_review");
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
@@ -233,11 +221,10 @@ test("meta line: beside a status pill the branch stays whole and only the folder
     // own growth.
     expect(pill.width).toBeLessThanOrEqual(pillMax);
   }
-  app.dispose();
 });
 
 test("the resting kebab's scrim is opaque over the whole age slot: no digit ghosts through it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   const row = "id:sidebar-session-row-ses_fx_idle";
   await app.press(row);
@@ -253,11 +240,10 @@ test("the resting kebab's scrim is opaque over the whole age slot: no digit ghos
   const stop = /black (\d+(?:\.\d+)?)%/.exec(TRAILING_SCRIM_MASK);
   expect(stop).not.toBeNull();
   expect(Number(stop![1])).toBeLessThanOrEqual(25);
-  app.dispose();
 });
 
 test("Done starts collapsed with its row count; one tap opens it, a second closes it, and only a collapsed group counts", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   const done = "id:sidebar-status-group-done";
   const count = "id:sidebar-status-group-count-done";
@@ -283,11 +269,10 @@ test("Done starts collapsed with its row count; one tap opens it, a second close
   expect(app.accessibility(done)).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
   expect(app.accessibility(count)?.name).toBe("2");
   expect(app.count(count)).toBe(1);
-  app.dispose();
 });
 
 test("a collapsed Done group keeps the selected chat's row in view: selecting another chat drops it, and a tap lists every row", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   const done = "id:sidebar-status-group-done";
   const count = "id:sidebar-status-group-count-done";
@@ -313,11 +298,10 @@ test("a collapsed Done group keeps the selected chat's row in view: selecting an
   await app.waitFor(agedRow);
   expect(app.shows(doneRow)).toBe(true);
   expect(app.count(count)).toBe(0);
-  app.dispose();
 });
 
 test("History with a Done chat remembered: the collapsed Done group keeps that chat's row", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     ...WINDOW,
     storage: {
       "@hoorse:app/last-route": JSON.stringify({ kind: "history" }),
@@ -328,13 +312,12 @@ test("History with a Done chat remembered: the collapsed Done group keeps that c
   await app.waitFor("id:sidebar-session-row-ses_fx_done");
   expect(app.count("id:sidebar-session-row-ses_fx_aged")).toBe(0);
   expect(app.accessibility("id:sidebar-status-group-done")).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
-  app.dispose();
 });
 
 test("a collapsed status group shows its row count at the right end of the header, muted, tabular, same size as the label and never under 12 pt", async () => {
   // At the default UI size the label is sm (13 on both inputs); the count's meta step is 13 on a pointer and 12.5 on touch.
   for (const [platform, width, height, countSize] of [["macos", 1200, 800, 13], ["android", 412, 915, 12.5]] as const) {
-    const app = await open(ENTRY, { platform, width, height, storage: { "@hoorse:dev/sidebar-scenario": "many" } });
+    using app = await open(ENTRY, { platform, width, height, storage: { "@hoorse:dev/sidebar-scenario": "many" } });
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     const done = "id:sidebar-status-group-done";
     const count = "id:sidebar-status-group-count-done";
@@ -357,11 +340,9 @@ test("a collapsed status group shows its row count at the right end of the heade
     const labelStyle = app.spanStyle(`${done} >> text:Done`);
     expect(style.fontSize).toBeLessThanOrEqual(labelStyle.fontSize);
     expect(style.fontSize).toBeGreaterThanOrEqual(12);
-    app.dispose();
   }
   // At a small Interface size the meta step shrinks below 12; the count stays at the 12 pt floor.
-  const small = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: 10 }), "@hoorse:type-scale": "4" } });
+  using small = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: 10 }), "@hoorse:type-scale": "4" } });
   await small.waitFor("id:sidebar-status-group-count-done");
   expect(small.spanStyle("id:sidebar-status-group-count-done >> text:2").fontSize).toBe(12);
-  small.dispose();
 });

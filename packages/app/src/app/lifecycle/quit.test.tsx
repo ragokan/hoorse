@@ -9,7 +9,7 @@ const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
 const QUIT_DEADLINE_MS = 22_000;
 
 test("a cleanup that never settles: the app quits at the deadline, not before", async () => {
-  const app = await open(ENTRY, { ...WINDOW, clock: {}, storage: { "probe:quit-mode": "hang" } });
+  using app = await open(ENTRY, { ...WINDOW, clock: {}, storage: { "probe:quit-mode": "hang" } });
   await app.waitFor("id:quit-app");
   await app.quitRequest();
   await app.clock!.runFor(QUIT_DEADLINE_MS - 1);
@@ -17,24 +17,21 @@ test("a cleanup that never settles: the app quits at the deadline, not before", 
   await app.clock!.runFor(1);
   await app.waitUntil(() => app.quit());
   expect(app.storage()["probe:quit-b"]).toBe("cleaned");
-  app.dispose();
 });
 
 test("a cleanup that throws is logged; the others still run and the app still quits", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "probe:quit-mode": "throw" } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { "probe:quit-mode": "throw" } });
   await app.waitFor("id:quit-app");
   await app.quitRequest();
   await app.waitUntil(() => app.quit());
   expect(app.storage()["probe:quit-b"]).toBe("cleaned");
-  app.dispose();
 });
 
 test("a repeated request while the cleanups run starts them once and quits once", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "probe:quit-mode": "slow" } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { "probe:quit-mode": "slow" } });
   await app.waitFor("id:quit-app");
   await app.quitRequest();
   await app.quitRequest();
   await app.waitUntil(() => app.quit());
   expect(app.storage()["probe:quit-runs"]).toBe("1");
-  app.dispose();
 });

@@ -39,15 +39,9 @@ describe("daemon log", () => {
     expect(parseDaemonLogMaxSize("100b")).toBe(100);
     expect(parseDaemonLogMaxSize("1G")).toBe(1024 ** 3);
     expect(parseDaemonLogMaxSize("nonsense")).toBe(10 * 1024 * 1024);
-    expect(
-      resolveDaemonLogFile(
-        "/home/owner",
-        {},
-        { HOORSE_LOG_ROTATE_SIZE: "4K", HOORSE_LOG_ROTATE_COUNT: "5" },
-      ),
-    ).toEqual({
+    expect(resolveDaemonLogFile("/home/owner", {})).toEqual({
       path: path.resolve("/home/owner", "daemon.log"),
-      rotate: { maxSize: "4K", maxFiles: 5 },
+      rotate: { maxSize: "10m", maxFiles: 3 },
     });
   });
 

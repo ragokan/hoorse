@@ -19,12 +19,15 @@ import { bridgeClient } from "./sdk-fetch.js";
 import { ClientError, isSessionNotFoundError } from "@opencode/client";
 import type { OpenCodeFault } from "./connection.js";
 import { isolatedOpenCode } from "./test-utils/isolated.js";
+import { createFixtureRepo } from "hoorse-oc-plugin/src/work/repo-fixtures.js";
+import { installSearchGh } from "hoorse-oc-plugin/src/work/search-fixtures.js";
 import { OWNER, eventsOf, json } from "./test-utils/bridge-calls.js";
 import { openCodeRoutes } from "@hoorse/protocol/opencode-routes";
 import { createTestHoorseDaemon } from "../server/test-utils/hoorse-daemon.js";
 import { nativeFolderFind } from "../server/session/server-control/server-control-session.js";
 import { openSessionSocket } from "../server/test-utils/websocket-client.js";
 import { listFolderDirectory, nativeFolderList } from "../server/file-explorer/native-list.js";
+import { closing } from "../../../../test-utils/closing.js";
 
 let service: Awaited<ReturnType<typeof isolatedOpenCode>>;
 let bridge: OpenCodeBridge;
@@ -463,52 +466,50 @@ test("a demand widened under a live subscription replays the demand it had and d
 });
 
 test("an app away longer than the retained suffix gets a reset and its snapshots match native", async () => {
-  const short = new OpenCodeBridge({
-    serviceFile: service.serviceFile,
-    controlFolder: join(service.root, "control"),
-    replayEvents: 5,
+  await using short = closing(
+    new OpenCodeBridge({
+      serviceFile: service.serviceFile,
+      controlFolder: join(service.root, "control"),
+      replayEvents: 5,
+    }),
+  );
+  const sessionID = await createSession("past the window");
+  // The new bridge's own stream connects on its own schedule.
+  let warm: Message[] = [];
+  await waitFor(async () => {
+    warm = await subscribe("warm", { discovery: true }, short);
+    expect(started(warm).stream?.cursor).not.toBeNull();
   });
-  try {
-    const sessionID = await createSession("past the window");
-    // The new bridge's own stream connects on its own schedule.
-    let warm: Message[] = [];
-    await waitFor(async () => {
-      warm = await subscribe("warm", { discovery: true }, short);
-      expect(started(warm).stream?.cursor).not.toBeNull();
-    });
-    const cursor = started(warm).stream!.cursor!;
-    short.detach("warm");
-    const steady = await subscribe("steady", { sessions: [sessionID] });
-    const prompted = await call({
-      method: "POST",
-      path: `/api/session/${sessionID}/prompt`,
-      body: { id: messageID(), text: "Reply with the fixture text" },
-    });
-    expect(prompted.payload.error).toBeNull();
-    await waitFor(
-      () =>
-        expect(eventsOf(steady).some((event) => event.type === "session.execution.succeeded")).toBe(
-          true,
-        ),
-      { timeout: 20_000 },
-    );
-    expect(eventsOf(steady).length).toBeGreaterThan(5);
-    const back = await subscribe("warm", { sessions: [sessionID], resume: cursor }, short);
-    expect(started(back)).toMatchObject({
-      replayed: false,
-      stream: { cursor: { epoch: cursor.epoch } },
-    });
-    expect(started(back).stream!.cursor!.lastEventId).toBeGreaterThan(cursor.lastEventId + 5);
-    // The repair: the session's messages through the daemon match native.
-    const snapshot = await call({ method: "GET", path: `/api/session/${sessionID}/message` });
-    const direct = await native(`/api/session/${sessionID}/message`).then((response) =>
-      response.json(),
-    );
-    expect(json(snapshot)).toEqual(direct);
-    bridge.detach("steady");
-  } finally {
-    await short.close();
-  }
+  const cursor = started(warm).stream!.cursor!;
+  short.detach("warm");
+  const steady = await subscribe("steady", { sessions: [sessionID] });
+  const prompted = await call({
+    method: "POST",
+    path: `/api/session/${sessionID}/prompt`,
+    body: { id: messageID(), text: "Reply with the fixture text" },
+  });
+  expect(prompted.payload.error).toBeNull();
+  await waitFor(
+    () =>
+      expect(eventsOf(steady).some((event) => event.type === "session.execution.succeeded")).toBe(
+        true,
+      ),
+    { timeout: 20_000 },
+  );
+  expect(eventsOf(steady).length).toBeGreaterThan(5);
+  const back = await subscribe("warm", { sessions: [sessionID], resume: cursor }, short);
+  expect(started(back)).toMatchObject({
+    replayed: false,
+    stream: { cursor: { epoch: cursor.epoch } },
+  });
+  expect(started(back).stream!.cursor!.lastEventId).toBeGreaterThan(cursor.lastEventId + 5);
+  // The repair: the session's messages through the daemon match native.
+  const snapshot = await call({ method: "GET", path: `/api/session/${sessionID}/message` });
+  const direct = await native(`/api/session/${sessionID}/message`).then((response) =>
+    response.json(),
+  );
+  expect(json(snapshot)).toEqual(direct);
+  bridge.detach("steady");
 }, 40_000);
 
 test("a typed form answer reaches the session's viewer; discovery only learns it settled", async () => {
@@ -853,6 +854,81 @@ test("a working-copy diff withholds the patch of a changed opencode.jsonc", asyn
   expect(JSON.stringify(reply)).not.toContain(key);
 });
 
+// log-audit: 35 `vcs.diff` 503s on one host, OpenCode's "No merge base available for origin/master" for a
+// repository whose remote default branch has nothing in common with the checked-out one. The app gets
+// OpenCode's own refusal; the daemon neither calls OpenCode unavailable nor retains a problem for it.
+test("a branch diff against a default branch with no merge base passes OpenCode's refusal through", async () => {
+  const root = join(service.directory, "no-merge-base");
+  await mkdir(root, { recursive: true });
+  await git(root, "init", "-q", "--bare", "-b", "master", "remote.git");
+  await git(root, "init", "-q", "-b", "master", "seed");
+  await writeFile(join(root, "seed/a.txt"), "seed\n");
+  await git(join(root, "seed"), "add", ".");
+  await git(join(root, "seed"), "commit", "-q", "-m", "seed");
+  await git(join(root, "seed"), "remote", "add", "origin", "../remote.git");
+  await git(join(root, "seed"), "push", "-q", "origin", "master");
+  // The work shares no history with origin/master, so `git merge-base` finds nothing.
+  const repo = join(root, "repo");
+  await git(root, "init", "-q", "-b", "main", "repo");
+  await writeFile(join(repo, "b.txt"), "work\n");
+  await git(repo, "add", ".");
+  await git(repo, "commit", "-q", "-m", "work");
+  await git(repo, "remote", "add", "origin", "../remote.git");
+  await git(repo, "fetch", "-q", "origin");
+  await git(repo, "remote", "set-head", "origin", "master");
+  const query = { "location[directory]": repo, mode: "branch", base: "origin/master" };
+  const refusal = {
+    _tag: "ServiceUnavailableError",
+    message: "No merge base available for origin/master",
+    service: "vcs",
+  };
+  await waitFor(
+    async () => {
+      const direct = await native(`/api/vcs/diff?${new URLSearchParams(query).toString()}`);
+      expect([direct.status, await direct.json()]).toEqual([503, refusal]);
+    },
+    { timeout: 10_000, interval: 100 },
+  );
+  const lines: { level: string; fields: Record<string, unknown>; message: string }[] = [];
+  const record = (level: string) => (fields: object, message: string) =>
+    lines.push({ level, fields: fields as Record<string, unknown>, message });
+  await using logged = closing(
+    new OpenCodeBridge({
+      serviceFile: service.serviceFile,
+      controlFolder: join(service.root, "control"),
+      logger: {
+        info: record("info"),
+        debug: record("debug"),
+        warn: record("warn"),
+        error: record("error"),
+      },
+    }),
+  );
+  const request = (q: typeof query) =>
+    logged.call(OWNER, {
+      type: "opencode.call.request",
+      requestId: randomUUID(),
+      method: "GET",
+      path: "/api/vcs/diff",
+      query: q,
+    });
+  const reply = await request(query);
+  expect(reply.payload).toMatchObject({
+    status: 503,
+    error: null,
+    body: { encoding: "json", data: refusal },
+  });
+  // OpenCode is healthy: the next diff, of the working copy, is answered.
+  await writeFile(join(repo, "b.txt"), "work 2\n");
+  expect((await request({ ...query, mode: "working" })).payload.status).toBe(200);
+  // One transition line for the refusal; nothing at warn or error, so Settings › Logs stays quiet.
+  expect(
+    lines
+      .filter((line) => line.level !== "debug")
+      .map((line) => [line.level, line.fields.code, line.message]),
+  ).toEqual([["info", "opencode.call.vcs.diff.503", "OpenCode transport transition"]]);
+});
+
 test("an encoded well-known integration ID reaches OpenCode's integration lookup", async () => {
   const id = "https://example.invalid";
   const path = `/api/integration/${encodeURIComponent(id)}`;
@@ -1170,17 +1246,19 @@ test("the daemon UI registry exactly matches the composed plugin UI methods", as
 const PLUGIN = OC_PLUGIN_ROOT;
 
 test("UI archive admits readers and writers", async () => {
-  const scoped = await isolatedOpenCode({ plugins: [PLUGIN] });
+  await using scoped = closing(await isolatedOpenCode({ plugins: [PLUGIN] }));
   const control = join(scoped.root, "data/opencode-improved/control");
   await mkdir(control, { recursive: true });
   const controlAlias = join(scoped.root, "control-link");
   await symlink(control, controlAlias);
   const { openCodeRpcMethods } = await import("@hoorse/protocol/opencode-rpc-methods");
-  const archiveBridge = new OpenCodeBridge({
-    serviceFile: scoped.serviceFile,
-    controlFolder: controlAlias,
-    rpcMethods: openCodeRpcMethods,
-  });
+  await using archiveBridge = closing(
+    new OpenCodeBridge({
+      serviceFile: scoped.serviceFile,
+      controlFolder: controlAlias,
+      rpcMethods: openCodeRpcMethods,
+    }),
+  );
   const archiveCall = (
     permissions: readonly OpenCodePermission[],
     method: string,
@@ -1193,56 +1271,136 @@ test("UI archive admits readers and writers", async () => {
       path: `/api/rpc/opencode-improved/${method}`,
       body: { input },
     });
+  const created = await archiveBridge.call(OWNER, {
+    type: "opencode.call.request",
+    requestId: randomUUID(),
+    method: "POST",
+    path: "/api/session",
+    body: { location: { directory: scoped.directory } },
+  });
+  const sessionID = json<{ data: { id: string } }>(created).data.id;
+  const inspected = json<{ output: { status: string; expectedTreeRevision: string } }>(
+    await archiveCall(["session.read"], "sessions.inspect_archive", { sessionID }),
+  ).output;
+  expect(inspected.status).toBe("confirmation-required");
+  const input = { sessionID, expectedTreeRevision: inspected.expectedTreeRevision };
+  await archiveCall(["session.read"], "sessions.inspect_archive", input);
+  const denied = await archiveCall(["session.read"], "sessions.archive", input);
+  expect(denied.payload.error?.code).toBe("permission_denied");
+  const nativeSessionResponse = await fetch(new URL(`/api/session/${sessionID}`, scoped.url), {
+    headers: scoped.headers,
+  });
+  expect((await nativeSessionResponse.json()).data.time.archived).toBeUndefined();
+  const archived = await archiveCall(["session.write"], "sessions.archive", input);
+  expect(json<{ output: unknown }>(archived).output).toEqual({
+    status: "archived",
+    sessionIDs: [sessionID],
+  });
+  const deniedUnarchive = await archiveCall(["session.read"], "sessions.unarchive", {
+    sessionID,
+  });
+  expect(deniedUnarchive.payload.error?.code).toBe("permission_denied");
+  const stillArchived = await fetch(new URL(`/api/session/${sessionID}`, scoped.url), {
+    headers: scoped.headers,
+  });
+  expect(typeof (await stillArchived.json()).data.time.archived).toBe("number");
+  const unarchived = await archiveCall(["session.write"], "sessions.unarchive", { sessionID });
+  expect(json<{ output: unknown }>(unarchived).output).toEqual({
+    status: "unarchived",
+    sessionID,
+  });
+  const nonexistent = sessionID.slice(0, -1) + (sessionID.endsWith("a") ? "b" : "a");
+  const missing = await archiveCall(["session.read"], "sessions.inspect_archive", {
+    sessionID: nonexistent,
+  });
+  expect(json<{ type: string; data: { code: string } }>(missing)).toMatchObject({
+    type: "sessions.policy",
+    data: { code: "not_found" },
+  });
+}, 60_000);
+
+test("the composer's # search runs through the hashBridge for a reader, a write-only app is refused, and a method the plugin lacks answers the typed refusal", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hoorse-hash-search-"));
+  const gh = installSearchGh(join(root, "bin"), [
+    {
+      name: "acme/api",
+      items: [
+        {
+          number: 671,
+          kind: "issue",
+          title: "Composer hash menu",
+          createdAt: "2026-12-02T10:00:00Z",
+        },
+        { number: 672, kind: "pr", title: "Open the list", createdAt: "2026-12-03T10:00:00Z" },
+      ],
+    },
+  ]);
+  // The harness gives the service this process's PATH: the fake gh leads it for the start only.
+  const path = process.env.PATH;
+  process.env.PATH = gh.env.PATH;
+  const scoped = await isolatedOpenCode({ plugins: [PLUGIN] }).finally(() => {
+    process.env.PATH = path;
+  });
+  const control = join(scoped.root, "data/opencode-improved/control");
+  await mkdir(control, { recursive: true });
+  const { openCodeRpcMethods } = await import("@hoorse/protocol/opencode-rpc-methods");
+  const hashBridge = new OpenCodeBridge({
+    serviceFile: scoped.serviceFile,
+    controlFolder: control,
+    // A method the allowlist admits and this plugin never registered, as an older plugin lacks work.search.
+    rpcMethods: {
+      ...openCodeRpcMethods,
+      "work.not_there": { permissions: ["session.read"], folder: "control", timeoutMs: 5_000 },
+    },
+  });
+  const rpc = (permissions: readonly OpenCodePermission[], method: string, input: unknown) =>
+    hashBridge.call(permissions, {
+      type: "opencode.call.request",
+      requestId: randomUUID(),
+      method: "POST",
+      path: `/api/rpc/opencode-improved/${method}`,
+      body: { input },
+    });
   try {
-    const created = await archiveBridge.call(OWNER, {
+    const folder = join(scoped.root, "acme");
+    await createFixtureRepo(folder, "api", { origin: "https://github.com/acme/api.git" });
+    const created = await hashBridge.call(OWNER, {
       type: "opencode.call.request",
       requestId: randomUUID(),
       method: "POST",
       path: "/api/session",
-      body: { location: { directory: scoped.directory } },
+      body: { location: { directory: folder } },
     });
     const sessionID = json<{ data: { id: string } }>(created).data.id;
-    const inspected = json<{ output: { status: string; expectedTreeRevision: string } }>(
-      await archiveCall(["session.read"], "sessions.inspect_archive", { sessionID }),
+    const found = json<{ output: { gh: string; items: { number: number; url: string }[] } }>(
+      await rpc(["session.read"], "work.search", { sessionID, query: "67" }),
     ).output;
-    expect(inspected.status).toBe("confirmation-required");
-    const input = { sessionID, expectedTreeRevision: inspected.expectedTreeRevision };
-    await archiveCall(["session.read"], "sessions.inspect_archive", input);
-    const denied = await archiveCall(["session.read"], "sessions.archive", input);
-    expect(denied.payload.error?.code).toBe("permission_denied");
-    const nativeSessionResponse = await fetch(new URL(`/api/session/${sessionID}`, scoped.url), {
-      headers: scoped.headers,
-    });
-    expect((await nativeSessionResponse.json()).data.time.archived).toBeUndefined();
-    const archived = await archiveCall(["session.write"], "sessions.archive", input);
-    expect(json<{ output: unknown }>(archived).output).toEqual({
-      status: "archived",
-      sessionIDs: [sessionID],
-    });
-    const deniedUnarchive = await archiveCall(["session.read"], "sessions.unarchive", {
-      sessionID,
-    });
-    expect(deniedUnarchive.payload.error?.code).toBe("permission_denied");
-    const stillArchived = await fetch(new URL(`/api/session/${sessionID}`, scoped.url), {
-      headers: scoped.headers,
-    });
-    expect(typeof (await stillArchived.json()).data.time.archived).toBe("number");
-    const unarchived = await archiveCall(["session.write"], "sessions.unarchive", { sessionID });
-    expect(json<{ output: unknown }>(unarchived).output).toEqual({
-      status: "unarchived",
-      sessionID,
-    });
-    const nonexistent = sessionID.slice(0, -1) + (sessionID.endsWith("a") ? "b" : "a");
-    const missing = await archiveCall(["session.read"], "sessions.inspect_archive", {
-      sessionID: nonexistent,
-    });
-    expect(json<{ type: string; data: { code: string } }>(missing)).toMatchObject({
-      type: "sessions.policy",
-      data: { code: "not_found" },
+    expect(found.gh).toBe("ok");
+    expect(found.items.map((item) => item.number)).toEqual([672, 671]);
+    expect(found.items[0]!.url).toBe("https://github.com/acme/api/pull/672");
+    const resolved = json<{ output: { refs: Record<string, unknown[]> } }>(
+      await rpc(["session.read"], "work.resolve", { sessionID, numbers: [671, 5] }),
+    ).output;
+    expect(Object.keys(resolved.refs)).toEqual(["671"]);
+    expect(
+      (await rpc(["session.write"], "work.search", { sessionID, query: "" })).payload.error?.code,
+    ).toBe("permission_denied");
+    // The app tells an older plugin by this body (packages/app/src/core/api.ts, isUnsupportedMethod).
+    const missing = await rpc(["session.read"], "work.not_there", {});
+    expect(missing.payload).toMatchObject({
+      status: 400,
+      error: null,
+      body: {
+        data: {
+          type: "rpc.method_not_found",
+          message: "Unknown RPC method: opencode-improved.work.not_there",
+        },
+      },
     });
   } finally {
-    await archiveBridge.close();
+    await hashBridge.close();
     await scoped.close();
+    await rm(root, { recursive: true, force: true });
   }
 }, 60_000);
 
@@ -1320,32 +1478,27 @@ test("native session.remove recursively deletes archived descendants, not indepe
 });
 
 test("an authorized daemon session delete does not need a plugin", async () => {
-  const scoped = await isolatedOpenCode({ plugins: [] });
-  const pluginlessBridge = new OpenCodeBridge({ serviceFile: scoped.serviceFile });
-  try {
-    const { id: sessionID } = await scoped.client.session.create({
-      location: { directory: scoped.directory },
+  await using scoped = closing(await isolatedOpenCode({ plugins: [] }));
+  await using pluginlessBridge = closing(new OpenCodeBridge({ serviceFile: scoped.serviceFile }));
+  const { id: sessionID } = await scoped.client.session.create({
+    location: { directory: scoped.directory },
+  });
+  const remove = (permissions: readonly OpenCodePermission[]) =>
+    pluginlessBridge.call(permissions, {
+      type: "opencode.call.request",
+      requestId: randomUUID(),
+      method: "DELETE",
+      path: `/api/session/${sessionID}`,
     });
-    const remove = (permissions: readonly OpenCodePermission[]) =>
-      pluginlessBridge.call(permissions, {
-        type: "opencode.call.request",
-        requestId: randomUUID(),
-        method: "DELETE",
-        path: `/api/session/${sessionID}`,
-      });
-    const denied = await remove(["session.write"]);
-    expect(denied.payload.error?.code).toBe("permission_denied");
-    const deleted = await remove(OWNER);
-    expect(deleted.payload.error).toBeNull();
-    expect(deleted.payload.status).toBeLessThan(300);
-    expect(
-      (await fetch(new URL(`/api/session/${sessionID}`, scoped.url), { headers: scoped.headers }))
-        .status,
-    ).toBe(404);
-  } finally {
-    await pluginlessBridge.close();
-    await scoped.close();
-  }
+  const denied = await remove(["session.write"]);
+  expect(denied.payload.error?.code).toBe("permission_denied");
+  const deleted = await remove(OWNER);
+  expect(deleted.payload.error).toBeNull();
+  expect(deleted.payload.status).toBeLessThan(300);
+  expect(
+    (await fetch(new URL(`/api/session/${sessionID}`, scoped.url), { headers: scoped.headers }))
+      .status,
+  ).toBe(404);
 }, 60_000);
 
 test("opencode-improved's config.changed reaches discovery from any folder; terminals.changed no longer does", async () => {

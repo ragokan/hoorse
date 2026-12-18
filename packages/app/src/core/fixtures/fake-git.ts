@@ -76,6 +76,8 @@ export interface FakeRepo {
   syncs?: string[];
   /** `/api/vcs/diff` refuses as too large (the daemon's `too_large`). */
   tooLarge?: boolean;
+  /** `/api/vcs/diff` answers 503 with this message, as OpenCode does when its VCS provider fails ("No merge base…"). */
+  diffRefusal?: string;
 }
 
 /** A refusal with the daemon's JSON body. */
@@ -236,12 +238,6 @@ export class FakeGit {
     return child;
   }
 
-  /** Makes `directory` a subfolder of the repository at `root`: reads resolve upward like plain git. */
-  subfolder(root: string, directory: string): void {
-    const repo = this.repo(root);
-    this.repoMap.set(directory, repo);
-  }
-
   /** Changes a repository and emits `filesystem.changed` at the folder. */
   update(directory: string, change: (repo: FakeRepo) => void) {
     change(this.repo(directory));
@@ -372,6 +368,8 @@ export class FakeGit {
   stage(directory: string, input: { paths?: string[]; all?: boolean }): GitMutationPayload {
     const repo = this.repo(directory);
     if (repo.provider !== "git") return { error: "Not a Git repository." };
+    const failure = this.failures.get("stage");
+    if (failure !== undefined) return { error: failure };
     const paths = input.all ? repo.working.map((file) => file.file) : (input.paths ?? []);
     if (paths.length === 0) return { error: "No paths were given." };
     repo.staged = [...new Set([...(repo.staged ?? []), ...paths])];
@@ -525,6 +523,7 @@ export class FakeGit {
     if (context !== undefined && !/^\d+$/.test(context))
       throw new FakeGitError(400, { name: "BadRequest", data: { message: `Expected a number of context lines, got ${context}` } });
     if (repo.provider !== "git") return { location, data: [] };
+    if (repo.diffRefusal) throw new FakeGitError(503, { name: "VcsError", data: { message: repo.diffRefusal } });
     if (repo.tooLarge) throw Object.assign(new Error("The diff is too large"), { code: "too_large" });
     const rows = mode === "working" ? repo.working : mode === "committed" ? repo.committed : [...repo.committed, ...repo.working];
     return { location, data: rows.map((row) => ({ ...row })) };

@@ -135,6 +135,13 @@ export interface FixtureCoreOptions extends FakeTransportOptions {
   deleteMovesToTrash?: boolean;
 }
 
+const fixtureCores: Core[] = [];
+
+/** Disposes every fixture Core made since the last call: a test file's afterEach. */
+export function disposeFixtureCores(): void {
+  for (const core of fixtureCores.splice(0)) core.dispose();
+}
+
 /** A Core with a local fixture host (and an offline second host) over fake transports. */
 export function createFixtureCore(options: FixtureCoreOptions = {}): Core {
   const now = options.now ?? Date.now();
@@ -157,7 +164,9 @@ export function createFixtureCore(options: FixtureCoreOptions = {}): Core {
     // Show it with last-known data and "Unknown" statuses, like a host that dropped.
     void store.sync().then(() => link.setStatus("offline"));
   }
-  return coreFromStores({ stores, sidebar: new SidebarPrefs(false), fixture: true });
+  const core = coreFromStores({ stores, sidebar: new SidebarPrefs(false), fixture: true });
+  fixtureCores.push(core);
+  return core;
 }
 
 /** The fake transport behind a fixture host (default "local"). */

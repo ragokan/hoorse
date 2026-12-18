@@ -8,7 +8,7 @@ import { useStoreSignal } from "../../../core/ext";
 import { Button, StatusBadge, UiText } from "../../../ui";
 import { canDownloadFiles, type SidePanelScope } from "../../../app";
 import { resolveFilePanel, type FilePanel } from "../logic/catalog";
-import { FileHandle, type FileHandleSnapshot, type PanelFile } from "../logic/file-handle";
+import { FileHandle, type FileHandleSnapshot } from "../logic/file-handle";
 import { formatFileSize } from "../../../core/ext/format";
 import { buildAbsoluteExplorerPath, resolveFilePreviewReadTarget } from "../logic/paths";
 import { hostFileSession } from "../state/file-session";
@@ -193,15 +193,17 @@ function HandleBody(props: {
               </View>
             );
           }
+          // One panel mount: the image preview, or the text panel (Markdown previews).
+          if (current.id === "builtin:image") return <ImagePreview file={props.handle.file} />;
           return (
-            <MountedFilePanel
-              panel={current}
-              file={props.handle.file}
+            <TextFilePanel
               scope={props.scope}
+              file={props.handle.file}
               absolutePath={props.absolutePath}
               location={props.location}
               revision={props.revision}
               active={props.active}
+              preview={current.id === "builtin:markdown" ? "markdown" : undefined}
             />
           );
         }}
@@ -219,30 +221,5 @@ function ReconnectingBadge() {
     <View class="pointer-events-none absolute bottom-3 right-3" testID="file-pane-reconnecting">
       <StatusBadge label="Reconnecting…" />
     </View>
-  );
-}
-
-/** One panel mount (MountedFilePanel / BuiltinFilePanelView). */
-function MountedFilePanel(props: {
-  panel: FilePanel;
-  file: PanelFile;
-  scope: SidePanelScope;
-  absolutePath: string;
-  location: () => FileLocation;
-  revision: () => number;
-  active: () => boolean;
-}) {
-  const id = props.panel.id;
-  if (id === "builtin:image") return <ImagePreview file={props.file} />;
-  return (
-    <TextFilePanel
-      scope={props.scope}
-      file={props.file}
-      absolutePath={props.absolutePath}
-      location={props.location}
-      revision={props.revision}
-      active={props.active}
-      preview={id === "builtin:markdown" ? "markdown" : undefined}
-    />
   );
 }

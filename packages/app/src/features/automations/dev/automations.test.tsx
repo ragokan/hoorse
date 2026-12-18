@@ -16,7 +16,7 @@ const routeNow = (app: App) => JSON.parse(app.storage()["@hoorse:dev/automations
 const routeIs = (app: App, expected: Record<string, unknown>) => JSON.stringify(routeNow(app)) === JSON.stringify(expected);
 
 test("lists active and done automations, newest first, with the toolbar (no New automation)", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await app.waitFor("id:automation-row-aut_fx_standup");
   const texts = app.texts();
   for (const label of ["Automations", "Active", "Done", "Refresh", "All hosts"]) expect(texts).toContain(label);
@@ -39,11 +39,10 @@ test("lists active and done automations, newest first, with the toolbar (no New 
   await app.waitFor("id:automation-row-aut_fx_release");
   expect(app.shows("id:automation-row-aut_fx_standup")).toBe(false);
   expect(app.texts()).toContain("Prompt a new general subagent · studio");
-  app.dispose();
 });
 
 test("the host filter narrows to one host; an offline host shows Host offline", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await app.waitFor("id:automation-row-aut_fx_standup");
   await app.press("id:automations-host-filter-trigger");
   await app.waitFor("id:automations-host-filter-item-buildbox");
@@ -56,11 +55,10 @@ test("the host filter narrows to one host; an offline host shows Host offline", 
   await app.waitFor("id:automation-row-aut_fx_standup");
   // One host chosen: rows drop the " · host" suffix.
   expect(app.texts()).toContain("Prompt the creating session");
-  app.dispose();
 });
 
 test("opening the host filter retries an offline host", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/automations-hosts": "reconnects" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/automations-hosts": "reconnects" }));
   await app.waitFor("id:automation-row-aut_fx_standup");
   await app.press("id:automations-host-filter-trigger");
   await app.waitFor("id:automations-host-filter-item-buildbox");
@@ -70,14 +68,21 @@ test("opening the host filter retries an offline host", async () => {
   await app.waitFor("id:automation-row-aut_fx_standup");
   expect(app.enabled("id:automations-refresh")).toBe(true);
   expect(app.texts()).not.toContain("Host offline");
-  app.dispose();
+});
+
+test("Refresh reads the automations again", async () => {
+  using app = await open(ENTRY, at());
+  await app.waitFor("id:automation-row-aut_fx_standup");
+  await app.waitUntil(() => app.enabled("id:automations-refresh"));
+  const reads = () => Number(app.storage()["@hoorse:dev/automations-list-reads"] ?? 0);
+  const before = reads();
+  await app.press("id:automations-refresh");
+  await app.waitUntil(() => reads() > before);
 });
 
 test("details read the automation and its sessions; Close dismisses", async () => {
-  const app = await open(ENTRY, at());
-  await app.waitFor("id:automation-row-aut_fx_standup");
-  await app.press("id:automation-row-aut_fx_standup");
-  await app.waitFor("id:automation-detail-sheet");
+  using app = await open(ENTRY, at());
+  await openDetails(app, "aut_fx_standup");
   for (const label of ["Automation details", "Trigger", "Action", "Runs", "Location", "Cron expression", "0 9 * * 1-5", "Summarize yesterday's commits", "Creating and target session", "Automation ID", "aut_fx_standup"]) {
     expect(app.texts()).toContain(label);
   }
@@ -85,20 +90,29 @@ test("details read the automation and its sessions; Close dismisses", async () =
   expect(app.texts()).toContain("Go to session");
   await app.press("id:automation-detail-close");
   await app.waitUntil(() => !app.shows("id:automation-detail-sheet"));
-  app.dispose();
+});
+
+test("details show each trigger and action value under its label", async () => {
+  using app = await open(ENTRY, at());
+  /** The text under a detail's label. */
+  const value = (label: string) => app.texts()[app.texts().indexOf(label) + 1];
+  await openDetails(app, "aut_fx_standup");
+  expect(["When", "Cron expression", "Time zone", "Expires", "Prompt"].map(value)).toEqual(["Weekdays at 09:00 UTC", "0 9 * * 1-5", "UTC", "Never", "Summarize yesterday's commits"]);
+  await app.press("id:automation-detail-close");
+  await app.waitUntil(() => !app.shows("id:automation-detail-sheet"));
+  await openDetails(app, "aut_fx_deps");
+  expect(["When", "Code Mode JavaScript", "JSON arguments"].map(value)).toEqual(["Every 6 hours", "await tools.shell({ command: 'bun outdated' })", "—"]);
 });
 
 test("the detail read error offers a full-width Retry details action", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "detail-error" }));
-  await app.waitFor("id:automation-row-aut_fx_standup");
-  await app.press("id:automation-row-aut_fx_standup");
+  using app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "detail-error" }));
+  await openDetails(app, "aut_fx_standup");
   const retry = "role:button[Retry details]";
   await app.waitFor(retry);
   // The default 520 pt desktop card has a 1 pt border and a 24 pt content inset on each side.
   expect(app.layout(retry)!.width).toBe(470);
   await app.press(retry);
   await app.waitFor(retry, { state: "gone" });
-  app.dispose();
 });
 
 const DETAIL = "@hoorse:dev/automations-detail";
@@ -107,15 +121,9 @@ const SESSION_READS = "@hoorse:dev/automations-session-reads";
 const STEP = "@hoorse:dev/automations-detail-step";
 const LINK = "Add jittered retries to the webhook dispatcher (ses_fx_working)";
 
-async function openStandup(app: App) {
-  await app.waitFor("id:automation-row-aut_fx_standup");
-  await app.press("id:automation-row-aut_fx_standup");
-  await app.waitFor("id:automation-detail-sheet");
-}
-
 test("the details are read once on opening; another host's connection changing reads nothing again", async () => {
-  const app = await open(ENTRY, at({ [DETAIL]: "churn" }));
-  await openStandup(app);
+  using app = await open(ENTRY, at({ [DETAIL]: "churn" }));
+  await openDetails(app, "aut_fx_standup");
   await app.waitUntil(() => app.texts().includes(LINK));
   expect(app.storage()[DETAIL_READS]).toBe("1");
   const sessionReads = app.storage()[SESSION_READS];
@@ -123,20 +131,18 @@ test("the details are read once on opening; another host's connection changing r
   await app.wait(300);
   expect(app.storage()[DETAIL_READS]).toBe("1");
   expect(app.storage()[SESSION_READS]).toBe(sessionReads);
-  app.dispose();
 });
 
 test("the details are read again when the host reconnects", async () => {
-  const app = await open(ENTRY, at({ [DETAIL]: "reconnect" }));
-  await openStandup(app);
+  using app = await open(ENTRY, at({ [DETAIL]: "reconnect" }));
+  await openDetails(app, "aut_fx_standup");
   await app.waitUntil(() => app.storage()[STEP] === "reconnected");
   await app.waitUntil(() => app.storage()[DETAIL_READS] === "2");
-  app.dispose();
 });
 
 test("the detail error stays up while Retry details reads again", async () => {
-  const app = await open(ENTRY, at({ [DETAIL]: "slow-retry" }));
-  await openStandup(app);
+  using app = await open(ENTRY, at({ [DETAIL]: "slow-retry" }));
+  await openDetails(app, "aut_fx_standup");
   const retry = "role:button[Retry details]";
   await app.waitFor(retry);
   expect(app.texts()).toContain("Could not read details");
@@ -146,12 +152,11 @@ test("the detail error stays up while Retry details reads again", async () => {
   expect(app.texts()).toContain("Could not read details");
   await app.waitFor(retry, { state: "gone" });
   expect(app.texts()).not.toContain("Could not read details");
-  app.dispose();
 });
 
 test("Retry details does nothing while the host is offline", async () => {
-  const app = await open(ENTRY, at({ [DETAIL]: "offline-error" }));
-  await openStandup(app);
+  using app = await open(ENTRY, at({ [DETAIL]: "offline-error" }));
+  await openDetails(app, "aut_fx_standup");
   const retry = "role:button[Retry details]";
   await app.waitFor(retry);
   await app.waitUntil(() => app.storage()[STEP] === "offline");
@@ -159,35 +164,30 @@ test("Retry details does nothing while the host is offline", async () => {
   await app.wait(300);
   expect(app.storage()[DETAIL_READS]).toBe("1");
   expect(app.shows(retry)).toBe(true);
-  app.dispose();
 });
 
 test("Go to session closes the sheet and opens the session", async () => {
-  const app = await open(ENTRY, at());
-  await app.waitFor("id:automation-row-aut_fx_standup");
-  await app.press("id:automation-row-aut_fx_standup");
+  using app = await open(ENTRY, at());
+  await openDetails(app, "aut_fx_standup");
   await app.waitFor("role:button[Go to session: Creating and target session]");
   await app.press("role:button[Go to session: Creating and target session]");
   await app.waitFor("id:route-session");
   expect(app.shows("id:automation-detail-sheet")).toBe(false);
   expect(routeNow(app)).toEqual({ kind: "session", hostId: "local", sessionId: "ses_fx_working" });
-  app.dispose();
 });
 
 test("an archived session opens on its archived route", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "archived" }));
-  await app.waitFor("id:automation-row-aut_fx_standup");
-  await app.press("id:automation-row-aut_fx_standup");
+  using app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "archived" }));
+  await openDetails(app, "aut_fx_standup");
   await app.waitFor("role:button[Go to session: Target session]");
   await app.press("role:button[Go to session: Target session]");
   await app.waitUntil(() => routeNow(app)?.kind === "session");
   expect(routeNow(app)).toEqual({ kind: "session", hostId: "local", sessionId: "ses_fx_archived", archived: true });
   expect(app.shows("id:automation-detail-sheet")).toBe(false);
-  app.dispose();
 });
 
 test("pause, resume and delete from the row menu", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await app.waitFor("id:automation-menu-aut_fx_standup");
   await app.press("id:automation-menu-aut_fx_standup");
   await app.waitFor("id:automation-pause-aut_fx_standup");
@@ -206,11 +206,10 @@ test("pause, resume and delete from the row menu", async () => {
   expect(app.texts()).toContain('Delete "Check dependency updates"? This cannot be undone.');
   await app.press("id:confirm-dialog-confirm");
   await app.waitUntil(() => !app.shows("id:automation-row-aut_fx_deps"));
-  app.dispose();
 });
 
 test("an automation change reads its session's automatic Claude resumes again", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/automations-pool-resume": "on" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/automations-pool-resume": "on" }));
   const rows = () => app.storage()["@hoorse:dev/automations-pool-resume-rows"];
   await app.waitFor("id:automation-menu-aut_fx_pool_resume");
   await app.waitUntil(() => rows() === "1");
@@ -229,29 +228,26 @@ test("an automation change reads its session's automatic Claude resumes again", 
   await app.waitFor("id:confirm-dialog");
   await app.press("id:confirm-dialog-confirm");
   await app.waitUntil(() => rows() === "0", { timeout: 1_000 });
-  app.dispose();
 });
 
 test("without automation.manage: no row menu", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/automations-grants": "read-only" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/automations-grants": "read-only" }));
   await app.waitFor("id:automation-row-aut_fx_standup");
   expect(app.shows("id:automation-menu-aut_fx_standup")).toBe(false);
-  app.dispose();
 });
 
 test("empty lists", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "empty" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "empty" }));
   await app.waitFor("id:automations-empty");
   expect(app.texts()).toContain("No active automations");
   expect(app.texts()).toContain("Ask an agent to send a prompt or run Code Mode on a timer.");
   await app.press("id:automations-filter-ended");
   await app.waitUntil(() => app.texts().includes("No completed automations"));
   expect(app.texts()).not.toContain("Ask an agent to send a prompt or run Code Mode on a timer.");
-  app.dispose();
 });
 
 test("a session's automations on its host (the route's params), then Show all on this host", async () => {
-  const app = await open(
+  using app = await open(
     ENTRY,
     at({ [ROUTE]: JSON.stringify({ kind: "host-automations", hostId: "local", sessionId: "ses_fx_working", status: "ended" }) }),
   );
@@ -269,11 +265,10 @@ test("a session's automations on its host (the route's params), then Show all on
   await app.waitUntil(() => !app.shows("id:automations-scope"));
   await app.waitFor("id:automation-row-aut_fx_deps");
   await app.waitUntil(() => routeIs(app, { kind: "host-automations", hostId: "local", status: "runnable" }));
-  app.dispose();
 });
 
 test("switching hosts from a host's automations keeps the status", async () => {
-  const app = await open(ENTRY, at({ [ROUTE]: JSON.stringify({ kind: "host-automations", hostId: "local" }) }));
+  using app = await open(ENTRY, at({ [ROUTE]: JSON.stringify({ kind: "host-automations", hostId: "local" }) }));
   await app.waitFor("id:automation-row-aut_fx_standup");
   await app.press("id:automations-filter-ended");
   await app.waitFor("id:automation-row-aut_fx_release");
@@ -287,7 +282,6 @@ test("switching hosts from a host's automations keeps the status", async () => {
   await app.waitUntil(() => routeIs(app, { kind: "automations", status: "ended" }));
   await app.waitFor("id:automation-row-aut_fx_release");
   expect(app.accessibility("id:automations-filter-ended")?.pressed).toBe("true");
-  app.dispose();
 });
 
 const ANDROID = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
@@ -302,7 +296,7 @@ async function ready(app: App) {
 
 test("compact (Android phone & iPad Split View): CompactHeader, 12 pt side inset, 44 pt row menu, detail sheet", async () => {
   for (const viewport of [ANDROID, IPAD_SPLIT]) {
-    const app = await open(ENTRY, viewport);
+    using app = await open(ENTRY, viewport);
     await ready(app);
     expect(app.shows("id:compact-header")).toBe(true);
     expect(app.layout("id:automations-card")?.x).toBe((app.layout("id:automations-list")?.x ?? 0) + 12);
@@ -315,33 +309,30 @@ test("compact (Android phone & iPad Split View): CompactHeader, 12 pt side inset
     expect(app.texts()).toContain("Automation details");
     await app.press("id:automation-detail-close");
     await app.waitUntil(() => !app.shows("id:automation-detail-sheet"));
-    app.dispose();
   }
 });
 
 test("iPad wide (portrait 834 & landscape 1194): ScreenHeader, 24 pt side inset, 32 pt row menu", async () => {
   for (const viewport of [IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    const app = await open(ENTRY, viewport);
+    using app = await open(ENTRY, viewport);
     await ready(app);
     expect(app.shows("id:compact-header")).toBe(false);
     expect(app.layout("id:automations-card")?.x).toBe((app.layout("id:automations-list")?.x ?? 0) + 24);
     const menu = app.layout("id:automation-menu-aut_fx_standup")!;
     expect(menu.width).toBe(32);
     expect(menu.height).toBe(32);
-    app.dispose();
   }
 });
 
 
 test("weights: automation regular lines are 400; the name stays 500", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:automation-row-aut_fx_standup");
   expect(app.spanStyle("id:automation-row-aut_fx_standup >> text:Prompt the creating session · studio").fontWeight).toBe(400);
   expect(app.spanStyle("id:automation-row-aut_fx_standup >> text:Morning standup notes").fontWeight).toBe(500);
   // Control labels keep their weight inside the wrapped view: the status segmented control's labels stay 300.
   expect(app.spanStyle("id:automations-filter >> text:Active").fontWeight).toBe(300);
   expect(app.spanStyle("id:automations-filter >> text:Done").fontWeight).toBe(300);
-  app.dispose();
 });
 
 const UPDATES = "@hoorse:dev/automations-updates";
@@ -360,7 +351,7 @@ async function replaceText(app: App, id: string, text: string) {
 }
 
 test("the details show the timeout; Edit changes the name and timeout, sends only those and the details show them", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await openDetails(app, "aut_fx_deps");
   expect(app.texts()).toContain("Timeout");
   expect(app.texts()).toContain("5 minutes");
@@ -379,11 +370,10 @@ test("the details show the timeout; Edit changes the name and timeout, sends onl
   await app.waitUntil(() => !app.shows("id:automation-edit"));
   expect(updatesSent(app)).toEqual([{ name: "Check outdated packages", timeout: "15 minutes" }]);
   await app.waitUntil(() => app.texts().includes("15 minutes") && app.texts().includes("Check outdated packages"));
-  app.dispose();
 });
 
 test("Edit changes the trigger, the prompt and the expiry; a prompt has no timeout field", async () => {
-  const app = await open(ENTRY, at());
+  using app = await open(ENTRY, at());
   await openDetails(app, "aut_fx_standup");
   expect(app.texts()).not.toContain("Timeout");
   await app.press("id:automation-detail-edit");
@@ -405,11 +395,10 @@ test("Edit changes the trigger, the prompt and the expiry; a prompt has no timeo
     },
   ]);
   await app.waitUntil(() => app.texts().includes("Every 2 hours") && app.texts().includes("Summarize the week"));
-  app.dispose();
 });
 
 test("an incomplete form shows what is missing on Save; a refused save keeps the form and says why", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "update-error" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "update-error" }));
   await openDetails(app, "aut_fx_deps");
   await app.press("id:automation-detail-edit");
   await app.waitFor("id:automation-edit");
@@ -429,27 +418,24 @@ test("an incomplete form shows what is missing on Save; a refused save keeps the
   await app.press("id:automation-edit-cancel");
   await app.waitUntil(() => !app.shows("id:automation-edit"));
   expect(app.texts()).toContain("Check dependency updates");
-  app.dispose();
 });
 
 test("Edit is left out without manage and write, and for an MCP event watch with its reason", async () => {
   for (const grants of ["read-only", "no-write"]) {
-    const app = await open(ENTRY, at({ "@hoorse:dev/automations-grants": grants }));
+    using app = await open(ENTRY, at({ "@hoorse:dev/automations-grants": grants }));
     await openDetails(app, "aut_fx_standup");
     expect(app.shows("id:automation-detail-edit")).toBe(false);
-    app.dispose();
   }
-  const app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "event" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "event" }));
   await openDetails(app, "aut_fx_standup");
   expect(app.shows("id:automation-detail-edit")).toBe(false);
   expect(app.texts().some((text) => text.includes("automation_update"))).toBe(true);
-  app.dispose();
 });
 
 // The compact layout shows the form as a bottom sheet; its fields and actions are the shared controls, so touch sizing
 // (44 pt press areas) comes from them and is not asserted again here.
 test("on a phone the edit form is a sheet with Save and Cancel in its footer", async () => {
-  const app = await open(ENTRY, { ...PHONE, storage: {} });
+  using app = await open(ENTRY, { ...PHONE, storage: {} });
   await openDetails(app, "aut_fx_deps");
   await app.press("id:automation-detail-edit");
   await app.waitFor("id:automation-edit");
@@ -458,5 +444,4 @@ test("on a phone the edit form is a sheet with Save and Cancel in its footer", a
   await app.waitUntil(() => !app.shows("id:automation-edit"));
   expect(updatesSent(app)).toEqual([{ timeout: "20 minutes" }]);
   await app.waitUntil(() => app.texts().includes("20 minutes"));
-  app.dispose();
 });

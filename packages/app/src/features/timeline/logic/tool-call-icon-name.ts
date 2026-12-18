@@ -1,4 +1,3 @@
-import type { AgentMessage } from "./agent-message-contract";
 import type { ToolCallDetail, ToolCallIconName } from "../../../core/index";
 import { isHoorseToolName } from "./tool-name";
 
@@ -18,15 +17,7 @@ const TOOL_DETAIL_ICON_NAMES: Record<ToolCallDetail["type"], ToolCallIcon> = {
   unknown: "wrench",
 };
 
-export function resolveToolCallIconName(
-  toolName: string,
-  detail?: ToolCallDetail,
-  agentMessage?: AgentMessage,
-): ToolCallIcon {
-  // Agent messages are Hoorse deliveries; the wire detail's legacy "bot" icon is for old clients.
-  if (agentMessage) {
-    return "hoorse";
-  }
+export function resolveToolCallIconName(toolName: string, detail?: ToolCallDetail): ToolCallIcon {
   const lowerName = toolName.trim().toLowerCase();
 
   if (detail?.type === "plain_text" && detail.icon) {

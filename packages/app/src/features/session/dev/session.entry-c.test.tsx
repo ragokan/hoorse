@@ -289,6 +289,18 @@ describe("session.outline.test", () => {
     await app.waitUntil(() => inView(app, `text:${FIRST_PROMPT}`));
   });
 
+  test("when the prompts cannot be read the picker says so, and Retry reads them again", async () => {
+    // The first read of the prompt list (the rail's, at load) is refused; the picker shows that failure.
+    const app = await session({ "@hoorse:dev/session-prompt-index-fail": "1" });
+    await app.keyboard.press("mod+alt+g");
+    await app.waitFor("id:prompt-jump");
+    await app.waitFor("text:Could not load prompts · Retry");
+    expect(app.count(`id:prompt-jump >> text:${FIRST_PROMPT}`)).toBe(0);
+    await app.press("text:Could not load prompts · Retry");
+    await app.waitFor(`id:prompt-jump >> text:${FIRST_PROMPT}`);
+    expect(app.count("text:Could not load prompts · Retry")).toBe(0);
+  });
+
   test("a query with no prompt says so; Escape closes the picker", async () => {
     const app = await session();
     await app.keyboard.press("mod+alt+g");

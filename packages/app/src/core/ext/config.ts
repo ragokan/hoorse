@@ -4,9 +4,6 @@
 import type { JsonValue } from "@opencode/client";
 import { ApiError, type OpenCodeApi } from "../api";
 import { APP_NAME } from "../native/app-channel";
-import type { HostStore } from "../stores/host-store";
-import { perHost } from "./resource";
-import { SettingsResource } from "./settings-resource";
 
 export type { JsonValue };
 
@@ -118,9 +115,6 @@ export function settingsError(error: unknown): string {
   }
 }
 
-/** Events after which the host config is stale (SettingsResource adds `config.updated`). */
-export const CONFIG_EVENTS = ["rpc.opencode-improved.config.changed"] as const;
-
 /** An ApiError whose body carries a plugin policy code (`{ data: { code } }`) gets it as `code`. */
 export function withRefusalCode(error: unknown): unknown {
   if (error instanceof ApiError && error.code === undefined) {
@@ -157,8 +151,3 @@ export function writeConfig(api: OpenCodeApi, write: ConfigWrite): Promise<unkno
   return pluginRpc<unknown>(api, "config.write", { ...write });
 }
 
-/** The host-wide config the Settings pages share (`useSettingsResource(serverId, "config", …)`). */
-export const hostConfig = perHost(
-  (host: HostStore) =>
-    new SettingsResource<HostConfig>(host, "config", (api, signal) => readConfig(api, { signal }), CONFIG_EVENTS),
-);

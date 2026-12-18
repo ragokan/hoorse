@@ -369,6 +369,16 @@ describe("timeline.reply-images.test", () => {
     expect(app.requests().some(({ url }) => url.startsWith("https://stream.example.com/"))).toBe(false);
   });
 
+  test("an image inside a link opens the link, not the image", async () => {
+    const app = await images();
+    await app.press("id:dev-stream-linked-image");
+    await app.waitFor("id:streaming-image-reply >> id:markdown-image");
+    await app.press("label:Open Linked chart");
+    await app.waitUntil(() => app.openedUrls().length > 0);
+    expect(app.openedUrls()).toEqual(["https://linked.example.com/chart"]);
+    expect(app.count("id:attachment-lightbox-image")).toBe(0);
+  });
+
   test("an image arriving in a block of its own mid-stream uses the thumbnail box", async () => {
     const app = await images();
     await app.press("id:dev-stream-local-image");

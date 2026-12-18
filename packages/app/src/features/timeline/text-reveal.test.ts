@@ -74,6 +74,8 @@ describe("grapheme-safe reveal boundaries", () => {
     "🇹🇷🇬🇧🇺🇸🇯🇵🇺🇸",
     "\r\nwindows\r\nline",
     "한국어 조합 각 ᄀᄀ ᅡᆨ ᅡᅡ",
+    "\u1112\u1161\u11ab \u1100\u1161\u1161\u11a8\u11a8 \u1100\u1100\u1161\u11a8 \u1161\u11a8\u11a8 \u11a8\u1161",
+    "\u1100\u1161\u{1f3fb} \u1100\u1161\u11a8\u{1f3fb} \u1100\u1161\u11a8\u11a8\u{1f3fb} \u1100\u1161\u1161\u{1f3fb} \u1161\u{1f3fb} \u11a8\u{1f3fb} \u1100\u1161\u0301\u{1f3fb}",
     "a\u200db z\u200d👩‍👩‍👧‍👦 x👩‍👩\u200d",
     "a\u200d👩 x\u200d👩‍👩 y👩‍👩\u200d\u200d EP",
     "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",

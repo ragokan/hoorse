@@ -18,7 +18,7 @@ import { linkItem, type WriteWork } from "./link";
 import { readMine } from "./mine-read";
 import { readProject } from "./project";
 import { boardMethods } from "./rpc";
-import { createReader } from "./reader";
+import { createReader, KEPT_SLOTS } from "./reader";
 import { getSources, setSources, storedSources } from "./sources";
 import { BOARD } from "./shared";
 import type {
@@ -60,11 +60,16 @@ export function createBoardRpc(
   // Every Location registers this area; the reason a read failed is remembered for all of them.
   const failures = (globals[failuresKey] ??= new Map());
   const deps: BoardDeps = {
-    // Known once it has answered: a poll doesn't wait on `gh auth status` (0.7 s) every minute.
-    ghStatus: options.ghStatus ?? knownGhStatus(ghStatus),
+    // Known once it has answered, and across a restart: a read doesn't wait on `gh auth status` (0.7 s).
+    ghStatus: options.ghStatus ?? knownGhStatus(ghStatus, ctx.storage),
     now: options.now ?? Date.now,
     // A view polling once a minute gets the last reading at once and a new one behind it.
-    reader: createReader(cache, failures, { now: options.now, reuseMs: BOARD.pollMs }),
+    // The last reading of the project and of My work outlives a restart, in plugin storage.
+    reader: createReader(cache, failures, {
+      now: options.now,
+      reuseMs: BOARD.pollMs,
+      keep: { storage: ctx.storage, slots: KEPT_SLOTS },
+    }),
     cache,
     folderRepos: options.folderRepos ?? folderRepos(),
   };

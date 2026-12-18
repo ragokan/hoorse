@@ -25,7 +25,7 @@ function report(scenario: string, frames: unknown[], flickers: unknown[]) {
 }
 
 test("host settings: Logs refreshed by hand: the rows never blank while the list reads, the section holds", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage });
+  using app = await open(ENTRY, { ...WINDOW, storage });
   await app.waitFor("id:logs-section");
   await app.waitFor("id:problem-row-prb_daemon_1");
   const probe = probeOf(app);
@@ -41,11 +41,10 @@ test("host settings: Logs refreshed by hand: the rows never blank while the list
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   report("host settings logs refresh", rec.frames, flickers);
   expect(flickers).toEqual([]);
-  app.dispose();
 }, 180_000);
 
 test("host settings: a project removed from the list; the rows that stay hold and nothing blanks", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/host-settings-route": JSON.stringify({ kind: "settings", page: "projects", hostId: "local" }) } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/host-settings-route": JSON.stringify({ kind: "settings", page: "projects", hostId: "local" }) } });
   await app.waitFor("id:projects-list");
   await app.waitFor("id:project-hide-prj_lab");
   const rows = ["prj_harbor", "prj_lab"].map((id) => "id:project-open-" + id);
@@ -65,5 +64,4 @@ test("host settings: a project removed from the list; the rows that stay hold an
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   report("host settings projects remove", rec.frames, flickers);
   expect(flickers).toEqual([]);
-  app.dispose();
 }, 180_000);

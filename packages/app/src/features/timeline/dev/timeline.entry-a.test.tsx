@@ -183,6 +183,35 @@ describe("timeline.cards.test", () => {
     await app.waitUntil(() => app.texts().includes("reply attempts: 2"));
   });
 
+  test("a link step shows only where the link goes, opens it, and sends once it is confirmed", async () => {
+    const app = await cards();
+    await app.press("id:dev-ask-link-step");
+    await app.waitUntil(() => app.count("id:question-form-card") === 2);
+    // The cards follow the session order: the long chat's link step comes before the answer card.
+    const card = "id:question-form-card >> nth=0";
+    expect(app.texts()).toContain("https://auth.example");
+    expect(app.texts().some((text) => text.includes("next=%2Fhome"))).toBe(false);
+    expect(app.enabled(`${card} >> id:question-form-primary-action`)).toBe(false);
+    await app.press(`${card} >> text:Open link`);
+    await app.waitUntil(() => app.openedUrls().length > 0);
+    expect(app.openedUrls()).toEqual(["https://auth.example/login?next=%2Fhome"]);
+    expect(app.enabled(`${card} >> id:question-form-primary-action`)).toBe(false);
+    await app.press(`${card} >> label:I completed this step`);
+    await app.waitUntil(() => app.enabled(`${card} >> id:question-form-primary-action`));
+    await app.press(`${card} >> id:question-form-primary-action`);
+    await app.waitUntil(() => replied(app).includes("frm_fx_link"));
+    expect(replied(app)).toContain('"auth":true');
+  });
+
+  test("a link step that is not http(s) says so and cannot be opened", async () => {
+    const app = await cards();
+    await app.press("id:dev-ask-bad-link-step");
+    await app.waitUntil(() => app.count("id:question-form-card") === 2);
+    await app.waitFor("text:Unsupported link. Only HTTP and HTTPS links can be opened.");
+    expect(app.enabled("id:question-form-card >> nth=0 >> text:Open link")).toBe(false);
+    expect(app.openedUrls()).toEqual([]);
+  });
+
   test("a failed submit keeps the answers and says so", async () => {
     const app = await cards();
     await app.press("label:In-process LRU");
@@ -212,6 +241,20 @@ describe("timeline.controls.test", () => {
     await app.waitUntil(() => app.count("id:tool-call-group-details") === before + 1);
     await app.press("text:Edited 2 files and ran 2 commands");
     await app.waitUntil(() => app.count("id:tool-call-group-details") === before);
+  });
+
+  test("a task list in the stream says what it did: created N tasks, then which task started or completed", async () => {
+    const app = await timeline();
+    const said = new Set<string>();
+    for (let step = 0; step < 25; step++) {
+      const texts = app.texts();
+      texts.forEach((text, index) => {
+        if (/^Created \d+ tasks$/.test(text)) said.add(text);
+        else if (text === "Started" || text === "Completed" || text === "Added") said.add(`${text}: ${texts[index + 1]}`);
+      });
+      if (!(await scrollBy(app, -600))) break;
+    }
+    expect([...said].sort()).toEqual(["Completed: Add full jitter to backoff()", "Completed: Write tests for the jitter range", "Created 3 tasks", "Started: Cap dispatcher attempts"]);
   });
 
   test("a tool call opens its details, and its file opens", async () => {

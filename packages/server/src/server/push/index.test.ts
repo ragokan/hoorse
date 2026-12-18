@@ -266,6 +266,7 @@ describe("push notifications", () => {
     if (session.tokens !== false) notifications.renew("ExponentPushToken[queue-device]");
     return {
       notifications,
+      [Symbol.asyncDispose]: () => notifications.close(),
       home,
       desktop: desktopDeliveries,
       desktopSource: {},
@@ -299,7 +300,7 @@ describe("push notifications", () => {
 
   test("with an audience, only its people's phones hear about a session, and others' presence suppresses nothing", async () => {
     // Sam hears about "root"; Alex is focused on it in a browser, which would suppress the phone for a single owner.
-    const push = slowPush(undefined, {
+    await using push = slowPush(undefined, {
       tokens: false,
       audience: async (sessionID) => (principal) =>
         principal === (sessionID === "root" ? "sam" : "alex"),
@@ -320,38 +321,30 @@ describe("push notifications", () => {
       "alex",
     );
     push.release();
-    try {
-      push.emit("permission.asked", "root");
-      await waitFor(() => expect(push.deliveries).toHaveLength(1));
-      expect(push.deliveredTokens).toEqual([["ExponentPushToken[sam]"]]);
-      push.emit("permission.asked", "other");
-      await Bun.sleep(100);
-      // Alex is present for "other", so it waits for the browser instead of paging a phone.
-      expect(push.deliveredTokens).toEqual([["ExponentPushToken[sam]"]]);
-    } finally {
-      await push.notifications.close();
-    }
+    push.emit("permission.asked", "root");
+    await waitFor(() => expect(push.deliveries).toHaveLength(1));
+    expect(push.deliveredTokens).toEqual([["ExponentPushToken[sam]"]]);
+    push.emit("permission.asked", "other");
+    await Bun.sleep(100);
+    // Alex is present for "other", so it waits for the browser instead of paging a phone.
+    expect(push.deliveredTokens).toEqual([["ExponentPushToken[sam]"]]);
   });
 
   test("events after notification restore do no promise work per native event", async () => {
-    const push = slowPush();
+    await using push = slowPush();
+    push.emit("session.execution.failed", "root");
+    await push.started;
+    push.release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const then = spyOn(Promise.prototype, "then");
+    let calls = 0;
     try {
-      push.emit("session.execution.failed", "root");
-      await push.started;
-      push.release();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      const then = spyOn(Promise.prototype, "then");
-      let calls = 0;
-      try {
-        for (let n = 0; n < 1_000; n++) push.emit("session.text.delta", "root");
-      } finally {
-        calls = then.mock.calls.length;
-        then.mockRestore();
-      }
-      expect(calls).toBe(0);
+      for (let n = 0; n < 1_000; n++) push.emit("session.text.delta", "root");
     } finally {
-      await push.notifications.close();
+      calls = then.mock.calls.length;
+      then.mockRestore();
     }
+    expect(calls).toBe(0);
   });
 
   test.each(["new execution", "shutdown", "unexpected abort"])(
@@ -389,18 +382,14 @@ describe("push notifications", () => {
     { type: "provider.unknown", message: "cc-proxy: all accounts are spent; retry in 120 seconds" },
     { type: "provider.unknown", message: "A newly worded provider failure" },
   ])("suppresses failure delivery for native owned recovery even with error %j", async (error) => {
-    const push = slowPush(undefined, { schedules: { rows: [poolRecovery] } });
+    await using push = slowPush(undefined, { schedules: { rows: [poolRecovery] } });
     push.release();
-    try {
-      push.emit("session.execution.failed", "root", { error });
-      push.emit("permission.asked", "input");
-      await waitFor(() => expect(push.deliveredIDs()).toContain("input"));
-      await push.notifications.close();
-      expect(push.deliveredIDs()).toEqual(["input"]);
-      expect(push.scheduleReads).toEqual(["root"]);
-    } finally {
-      await push.notifications.close();
-    }
+    push.emit("session.execution.failed", "root", { error });
+    push.emit("permission.asked", "input");
+    await waitFor(() => expect(push.deliveredIDs()).toContain("input"));
+    await push.notifications.close();
+    expect(push.deliveredIDs()).toEqual(["input"]);
+    expect(push.scheduleReads).toEqual(["root"]);
   });
 
   test.each([
@@ -426,51 +415,43 @@ describe("push notifications", () => {
     { name: "failed read", rows: [poolRecovery], throws: true },
   ])("preserves usage-limited and generic failure fallback for $name", async (schedules) => {
     for (const usageLimited of [false, true]) {
-      const push = slowPush(undefined, { schedules });
+      await using push = slowPush(undefined, { schedules });
       push.release();
-      try {
-        push.emit("session.execution.failed", "root", {
-          error: {
-            type: "provider.unknown",
-            message: usageLimited
-              ? "cc-proxy: all accounts are spent; retry in 120 seconds"
-              : "Provider error password=error-secret",
-          },
-        });
-        await push.started;
-        await push.notifications.close();
-        expect(push.deliveries).toEqual([
-          {
-            title: usageLimited
-              ? "Usage limited: Untitled session"
-              : "Session failed: Untitled session",
-            body: usageLimited
-              ? "Usage limit reached. Try again after capacity resets."
-              : "Encountered an error.",
-            data: { serverId: "queue-host", sessionID: "root" },
-          },
-        ]);
-        expect(push.scheduleReads).toEqual(["root"]);
-      } finally {
-        await push.notifications.close();
-      }
+      push.emit("session.execution.failed", "root", {
+        error: {
+          type: "provider.unknown",
+          message: usageLimited
+            ? "cc-proxy: all accounts are spent; retry in 120 seconds"
+            : "Provider error password=error-secret",
+        },
+      });
+      await push.started;
+      await push.notifications.close();
+      expect(push.deliveries).toEqual([
+        {
+          title: usageLimited
+            ? "Usage limited: Untitled session"
+            : "Session failed: Untitled session",
+          body: usageLimited
+            ? "Usage limit reached. Try again after capacity resets."
+            : "Encountered an error.",
+          data: { serverId: "queue-host", sessionID: "root" },
+        },
+      ]);
+      expect(push.scheduleReads).toEqual(["root"]);
     }
   });
 
   test.each(["session.execution.succeeded", "permission.asked", "form.created"])(
     "an owned recovery never suppresses %s or adds schedule reads to it",
     async (type) => {
-      const push = slowPush(undefined, { schedules: { rows: [poolRecovery] } });
+      await using push = slowPush(undefined, { schedules: { rows: [poolRecovery] } });
       push.release();
-      try {
-        push.emit(type, "root");
-        await push.started;
-        await push.notifications.close();
-        expect(push.deliveredIDs()).toEqual(["root"]);
-        expect(push.scheduleReads).toEqual([]);
-      } finally {
-        await push.notifications.close();
-      }
+      push.emit(type, "root");
+      await push.started;
+      await push.notifications.close();
+      expect(push.deliveredIDs()).toEqual(["root"]);
+      expect(push.scheduleReads).toEqual([]);
     },
   );
 
@@ -495,7 +476,7 @@ describe("push notifications", () => {
     async (recipient) => {
       let idle = 0;
       let viewed: number | undefined;
-      const push = slowPush(undefined, { idle: () => idle, viewed: () => viewed });
+      await using push = slowPush(undefined, { idle: () => idle, viewed: () => viewed });
       push.release();
       if (recipient === "desktop") desktop(push);
       const deliveries = recipient === "desktop" ? push.desktop : push.deliveries;
@@ -511,30 +492,26 @@ describe("push notifications", () => {
           ).toEqual([]);
         });
       }
-      try {
-        await finish(10);
-        expect(deliveries).toHaveLength(1);
-        await finish(20);
-        expect(deliveries).toHaveLength(1);
-        viewed = 9;
-        await finish(30);
-        expect(deliveries).toHaveLength(1);
-        // No viewed event is needed. Reading the notified finish rearms delivery, even when
-        // subsequent, unnotified finishes are newer than the watermark.
-        viewed = 10;
-        await finish(40);
-        expect(deliveries).toHaveLength(2);
-        await finish(50);
-        expect(deliveries).toHaveLength(2);
-      } finally {
-        await push.notifications.close();
-      }
+      await finish(10);
+      expect(deliveries).toHaveLength(1);
+      await finish(20);
+      expect(deliveries).toHaveLength(1);
+      viewed = 9;
+      await finish(30);
+      expect(deliveries).toHaveLength(1);
+      // No viewed event is needed. Reading the notified finish rearms delivery, even when
+      // subsequent, unnotified finishes are newer than the watermark.
+      viewed = 10;
+      await finish(40);
+      expect(deliveries).toHaveLength(2);
+      await finish(50);
+      expect(deliveries).toHaveLength(2);
     },
   );
 
   test("a finish suppressed by focus does not spend the notification", async () => {
     let idle = 10;
-    const push = slowPush(undefined, { idle: () => idle });
+    await using push = slowPush(undefined, { idle: () => idle });
     const source = {};
     push.release();
     push.notifications.heartbeat(source, {
@@ -543,22 +520,18 @@ describe("push notifications", () => {
       appVisible: true,
       lastActivityAt: new Date().toISOString(),
     });
-    try {
-      // Delivered before the focused finish, so the harness is proven to deliver finishes.
-      push.emit("session.execution.succeeded", "other");
-      await waitFor(() => expect(push.deliveredIDs()).toEqual(["other"]));
-      // No event after this: a later event aborts its attempt, and its retry waits a second.
-      push.emit("session.execution.succeeded", "root");
-      // Long enough for a finish that focus lets through to land.
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      expect(push.deliveredIDs()).toEqual(["other"]);
-      push.notifications.detach(source);
-      idle = 20;
-      push.emit("session.execution.succeeded", "root");
-      await waitFor(() => expect(push.deliveredIDs()).toEqual(["other", "root"]));
-    } finally {
-      await push.notifications.close();
-    }
+    // Delivered before the focused finish, so the harness is proven to deliver finishes.
+    push.emit("session.execution.succeeded", "other");
+    await waitFor(() => expect(push.deliveredIDs()).toEqual(["other"]));
+    // No event after this: a later event aborts its attempt, and its retry waits a second.
+    push.emit("session.execution.succeeded", "root");
+    // Long enough for a finish that focus lets through to land.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(push.deliveredIDs()).toEqual(["other"]);
+    push.notifications.detach(source);
+    idle = 20;
+    push.emit("session.execution.succeeded", "root");
+    await waitFor(() => expect(push.deliveredIDs()).toEqual(["other", "root"]));
   });
 
   test("a finish only spends the phone notification when Expo accepts it", async () => {
@@ -603,43 +576,35 @@ describe("push notifications", () => {
   });
 
   test("an unread completion never suppresses a failure, permission, or form", async () => {
-    const push = slowPush();
+    await using push = slowPush();
     push.release();
-    try {
-      push.emit("session.execution.succeeded", "root");
-      await push.started;
-      for (const [type, count] of [
-        ["session.execution.failed", 2],
-        ["permission.asked", 3],
-        ["form.created", 4],
-      ] as const) {
-        push.emit(type, "root");
-        await waitFor(() => expect(push.deliveries).toHaveLength(count));
-      }
-      expect(push.deliveries.map(({ body }) => body)).toEqual([
-        "Session completed.",
-        "Encountered an error.",
-        "Permission requested.",
-        "Question asked.",
-      ]);
-    } finally {
-      await push.notifications.close();
+    push.emit("session.execution.succeeded", "root");
+    await push.started;
+    for (const [type, count] of [
+      ["session.execution.failed", 2],
+      ["permission.asked", 3],
+      ["form.created", 4],
+    ] as const) {
+      push.emit(type, "root");
+      await waitFor(() => expect(push.deliveries).toHaveLength(count));
     }
+    expect(push.deliveries.map(({ body }) => body)).toEqual([
+      "Session completed.",
+      "Encountered an error.",
+      "Permission requested.",
+      "Question asked.",
+    ]);
   });
 
   test.each([false, true])(
     "N1: an idle connected desktop remains a recipient (phone: %s)",
     async (tokens) => {
-      const push = slowPush(undefined, { tokens });
+      await using push = slowPush(undefined, { tokens });
       push.release();
       desktop(push, new Date(Date.now() - 240_000).toISOString());
-      try {
-        push.emit("session.execution.succeeded", "root");
-        await waitFor(() => expect(push.desktop).toHaveLength(1), { timeout: 1_500 });
-        await waitFor(() => expect(push.deliveries).toHaveLength(tokens ? 1 : 0));
-      } finally {
-        await push.notifications.close();
-      }
+      push.emit("session.execution.succeeded", "root");
+      await waitFor(() => expect(push.desktop).toHaveLength(1), { timeout: 1_500 });
+      await waitFor(() => expect(push.deliveries).toHaveLength(tokens ? 1 : 0));
     },
   );
 
@@ -759,7 +724,7 @@ describe("push notifications", () => {
   });
 
   test("N3: a refused desktop send retains the completion until an eligible phone arrives", async () => {
-    const push = slowPush(undefined, { tokens: false });
+    await using push = slowPush(undefined, { tokens: false });
     let refusals = 0;
     push.release();
     push.notifications.heartbeat(
@@ -775,24 +740,20 @@ describe("push notifications", () => {
         return false;
       },
     );
-    try {
-      push.emit("session.execution.succeeded", "root");
-      await waitFor(() => expect(refusals).toBe(1));
+    push.emit("session.execution.succeeded", "root");
+    await waitFor(() => expect(refusals).toBe(1));
+    expect(
+      JSON.parse(readFileSync(path.join(push.home, "pending-completions.json"), "utf8")),
+    ).toHaveLength(1);
+    push.notifications.renew("ExponentPushToken[queue-device]");
+    await waitFor(() => expect(push.deliveries).toHaveLength(1), { timeout: 2_000 });
+    expect(push.desktop).toEqual([]);
+    expect(refusals).toBe(1);
+    await waitFor(() =>
       expect(
         JSON.parse(readFileSync(path.join(push.home, "pending-completions.json"), "utf8")),
-      ).toHaveLength(1);
-      push.notifications.renew("ExponentPushToken[queue-device]");
-      await waitFor(() => expect(push.deliveries).toHaveLength(1), { timeout: 2_000 });
-      expect(push.desktop).toEqual([]);
-      expect(refusals).toBe(1);
-      await waitFor(() =>
-        expect(
-          JSON.parse(readFileSync(path.join(push.home, "pending-completions.json"), "utf8")),
-        ).toEqual([]),
-      );
-    } finally {
-      await push.notifications.close();
-    }
+      ).toEqual([]),
+    );
   });
 
   test("N4: a stalled optional preview falls back within its own budget", async () => {
@@ -896,26 +857,22 @@ describe("push notifications", () => {
     },
   );
   test("a new browser without an OS sender does not suppress phone completion", async () => {
-    const push = slowPush();
+    await using push = slowPush();
     push.release();
-    try {
-      push.notifications.heartbeat(
-        {},
-        {
-          deviceType: "web",
-          appVisible: true,
-          lastActivityAt: new Date().toISOString(),
-          completionNotifications: false,
-        },
-      );
-      push.emit("session.execution.succeeded", "root");
-      await waitFor(() => expect(push.deliveries).toHaveLength(1));
-    } finally {
-      await push.notifications.close();
-    }
+    push.notifications.heartbeat(
+      {},
+      {
+        deviceType: "web",
+        appVisible: true,
+        lastActivityAt: new Date().toISOString(),
+        completionNotifications: false,
+      },
+    );
+    push.emit("session.execution.succeeded", "root");
+    await waitFor(() => expect(push.deliveries).toHaveLength(1));
   });
   test("daemon desktop delivery reads the bounded native message preview on the session route", async () => {
-    const push = slowPush(undefined, {
+    await using push = slowPush(undefined, {
       messages: {
         data: [
           { id: "msg_test-0", type: "idle" },
@@ -929,59 +886,47 @@ describe("push notifications", () => {
     });
     push.release();
     desktop(push);
-    try {
-      push.emit("session.execution.succeeded", "root");
-      await waitFor(() => expect(push.desktop).toHaveLength(1));
-      expect(push.desktop[0]?.body).toBe("A bounded local preview");
-      expect(push.paths).toContain("/api/session/root/message");
-      expect(push.deliveries).toEqual([]);
-    } finally {
-      await push.notifications.close();
-    }
+    push.emit("session.execution.succeeded", "root");
+    await waitFor(() => expect(push.desktop).toHaveLength(1));
+    expect(push.desktop[0]?.body).toBe("A bounded local preview");
+    expect(push.paths).toContain("/api/session/root/message");
+    expect(push.deliveries).toEqual([]);
   });
   test.each(["connects", "leaves"])(
     "daemon retains completion when desktop %s before settlement",
     async (handoff) => {
       let settled = false;
-      const push = slowPush(undefined, { settled: () => settled });
+      await using push = slowPush(undefined, { settled: () => settled });
       push.release();
-      try {
-        if (handoff === "leaves") desktop(push);
-        push.emit("session.execution.succeeded", "root");
-        await waitFor(() => expect(push.proofs()).toBeGreaterThan(0));
-        if (handoff === "connects") desktop(push);
-        else push.notifications.detach(push.desktopSource);
-        settled = true;
-        push.emit("session.execution.succeeded", "child");
-        await waitFor(() => expect(push.deliveries.length + push.desktop.length).toBe(1), {
-          timeout: 2_000,
-        });
-        expect(push.desktop).toHaveLength(handoff === "connects" ? 1 : 0);
-        expect(push.deliveries).toHaveLength(handoff === "leaves" ? 1 : 0);
-      } finally {
-        await push.notifications.close();
-      }
+      if (handoff === "leaves") desktop(push);
+      push.emit("session.execution.succeeded", "root");
+      await waitFor(() => expect(push.proofs()).toBeGreaterThan(0));
+      if (handoff === "connects") desktop(push);
+      else push.notifications.detach(push.desktopSource);
+      settled = true;
+      push.emit("session.execution.succeeded", "child");
+      await waitFor(() => expect(push.deliveries.length + push.desktop.length).toBe(1), {
+        timeout: 2_000,
+      });
+      expect(push.desktop).toHaveLength(handoff === "connects" ? 1 : 0);
+      expect(push.deliveries).toHaveLength(handoff === "leaves" ? 1 : 0);
     },
   );
   test("a missed viewed event is reconciled before releasing retained completion", async () => {
     let settled = false;
     let viewed: number | undefined;
-    const push = slowPush(undefined, { settled: () => settled, viewed: () => viewed });
+    await using push = slowPush(undefined, { settled: () => settled, viewed: () => viewed });
     push.release();
-    try {
-      push.emit("session.execution.succeeded", "root");
-      await waitFor(() => expect(push.proofs()).toBe(1));
-      viewed = 10;
-      settled = true;
-      push.emit("session.execution.succeeded", "child");
-      await waitFor(() => expect(push.reads.lastIndexOf("root")).toBeGreaterThan(0), {
-        timeout: 2_000,
-      });
-      await push.notifications.close();
-      expect(push.deliveries).toEqual([]);
-    } finally {
-      await push.notifications.close();
-    }
+    push.emit("session.execution.succeeded", "root");
+    await waitFor(() => expect(push.proofs()).toBe(1));
+    viewed = 10;
+    settled = true;
+    push.emit("session.execution.succeeded", "child");
+    await waitFor(() => expect(push.reads.lastIndexOf("root")).toBeGreaterThan(0), {
+      timeout: 2_000,
+    });
+    await push.notifications.close();
+    expect(push.deliveries).toEqual([]);
   });
 
   test("a native viewed watermark advancing during proof prevents the ready send", async () => {
@@ -1025,44 +970,36 @@ describe("push notifications", () => {
     ["a thrown transport failure", { throws: true }],
   ] as const)("%s retains completion and retries without another event", async (_name, failure) => {
     let recovered = false;
-    const push = slowPush(undefined, { proof: () => (recovered ? {} : failure) });
+    await using push = slowPush(undefined, { proof: () => (recovered ? {} : failure) });
     push.release();
-    try {
-      push.emit("session.execution.succeeded", "root");
-      await waitFor(() => expect(push.proofs()).toBe(1));
-      expect(push.deliveries).toEqual([]);
+    push.emit("session.execution.succeeded", "root");
+    await waitFor(() => expect(push.proofs()).toBe(1));
+    expect(push.deliveries).toEqual([]);
+    expect(
+      JSON.parse(readFileSync(path.join(push.home, "pending-completions.json"), "utf8")),
+    ).toEqual([{ sessionID: "root", turn: "[1,10]", createdAt: expect.any(Number) }]);
+    recovered = true;
+    await waitFor(() => expect(push.deliveries).toHaveLength(1), { timeout: 3_000 });
+    expect(push.proofs()).toBeGreaterThan(1);
+    await waitFor(() =>
       expect(
         JSON.parse(readFileSync(path.join(push.home, "pending-completions.json"), "utf8")),
-      ).toEqual([{ sessionID: "root", turn: "[1,10]", createdAt: expect.any(Number) }]);
-      recovered = true;
-      await waitFor(() => expect(push.deliveries).toHaveLength(1), { timeout: 3_000 });
-      expect(push.proofs()).toBeGreaterThan(1);
-      await waitFor(() =>
-        expect(
-          JSON.parse(readFileSync(path.join(push.home, "pending-completions.json"), "utf8")),
-        ).toEqual([]),
-      );
-      expect(push.deliveredIDs()).toEqual(["root"]);
-    } finally {
-      await push.notifications.close();
-    }
+      ).toEqual([]),
+    );
+    expect(push.deliveredIDs()).toEqual(["root"]);
   });
 
   test("a new parent turn cancels a saved completion instead of delivering it on child settlement", async () => {
     let settled = false;
-    const push = slowPush(undefined, { settled: () => settled });
+    await using push = slowPush(undefined, { settled: () => settled });
     push.release();
-    try {
-      push.emit("session.execution.succeeded", "root");
-      await waitFor(() => expect(push.proofs()).toBe(1));
-      push.emit("session.execution.started", "root");
-      settled = true;
-      push.emit("session.execution.succeeded", "child");
-      await push.notifications.close();
-      expect(push.deliveries).toEqual([]);
-    } finally {
-      await push.notifications.close();
-    }
+    push.emit("session.execution.succeeded", "root");
+    await waitFor(() => expect(push.proofs()).toBe(1));
+    push.emit("session.execution.started", "root");
+    settled = true;
+    push.emit("session.execution.succeeded", "child");
+    await push.notifications.close();
+    expect(push.deliveries).toEqual([]);
   });
 
   test("a slow proof does not delay input notifications", async () => {
@@ -1206,43 +1143,35 @@ describe("push notifications", () => {
     push.deliveries.map(({ body, data }) => [data?.sessionID, body]);
 
   test("subagent attention: a native child's failure and completion stay quiet while a root's failure does not", async () => {
-    const push = slowPush();
+    await using push = slowPush();
     push.release();
-    try {
-      push.emit("session.execution.failed", "child");
-      push.emit("session.execution.succeeded", "child");
-      push.emit("session.execution.failed", "root");
-      await waitFor(() => expect(push.reads).toContain("root"));
-      await waitFor(() => expect(push.deliveries).toHaveLength(1));
-      await push.notifications.close();
-      expect(told(push)).toEqual([["root", "Encountered an error."]]);
-    } finally {
-      await push.notifications.close();
-    }
+    push.emit("session.execution.failed", "child");
+    push.emit("session.execution.succeeded", "child");
+    push.emit("session.execution.failed", "root");
+    await waitFor(() => expect(push.reads).toContain("root"));
+    await waitFor(() => expect(push.deliveries).toHaveLength(1));
+    await push.notifications.close();
+    expect(told(push)).toEqual([["root", "Encountered an error."]]);
   });
 
   test("subagent attention: a form with no question kind on a child still pages the human, once, under its root's name", async () => {
-    const push = slowPush(undefined, { titles: { root: "Root task", child: "Child task" } });
+    await using push = slowPush(undefined, { titles: { root: "Root task", child: "Child task" } });
     push.release();
-    try {
-      push.emit("form.created", "child", { metadata: { kind: "approval" } });
-      push.emit("form.created", "root");
-      await waitFor(() => expect(push.deliveries).toHaveLength(2));
-      await push.notifications.close();
-      // The child's form and the root's own read the same: the child's name never leaves.
-      const root = {
-        title: "Needs You: Root task",
-        body: "Question asked.",
-        data: { serverId: "queue-host", sessionID: "root" },
-      };
-      expect(push.deliveries).toEqual([root, root]);
-    } finally {
-      await push.notifications.close();
-    }
+    push.emit("form.created", "child", { metadata: { kind: "approval" } });
+    push.emit("form.created", "root");
+    await waitFor(() => expect(push.deliveries).toHaveLength(2));
+    await push.notifications.close();
+    // The child's form and the root's own read the same: the child's name never leaves.
+    const root = {
+      title: "Needs You: Root task",
+      body: "Question asked.",
+      data: { serverId: "queue-host", sessionID: "root" },
+    };
+    expect(push.deliveries).toEqual([root, root]);
   });
 
   test("subagent attention: a child's or grandchild's permission pages the human under its root's name; a root's is unchanged", async () => {
-    const push = slowPush(undefined, {
+    await using push = slowPush(undefined, {
       titles: {
         root: "Root task",
         child: "Child task",
@@ -1252,97 +1181,81 @@ describe("push notifications", () => {
       parents: { grandchild: "child" },
     });
     push.release();
-    try {
-      push.emit("permission.asked", "child", { action: "shell" });
-      await waitFor(() => expect(push.deliveries).toHaveLength(1));
-      push.emit("permission.asked", "grandchild", { action: "shell" });
-      await waitFor(() => expect(push.deliveries).toHaveLength(2));
-      push.emit("permission.asked", "solo", { action: "shell" });
-      await waitFor(() => expect(push.deliveries).toHaveLength(3));
-      await push.notifications.close();
-      expect(push.deliveries).toEqual([
-        {
-          title: "Permission requested: Root task",
-          body: "Permission requested: shell",
-          data: { serverId: "queue-host", sessionID: "root" },
-        },
-        {
-          title: "Permission requested: Root task",
-          body: "Permission requested: shell",
-          data: { serverId: "queue-host", sessionID: "root" },
-        },
-        {
-          title: "Permission requested: Solo",
-          body: "Permission requested: shell",
-          data: { serverId: "queue-host", sessionID: "solo" },
-        },
-      ]);
-    } finally {
-      await push.notifications.close();
-    }
+    push.emit("permission.asked", "child", { action: "shell" });
+    await waitFor(() => expect(push.deliveries).toHaveLength(1));
+    push.emit("permission.asked", "grandchild", { action: "shell" });
+    await waitFor(() => expect(push.deliveries).toHaveLength(2));
+    push.emit("permission.asked", "solo", { action: "shell" });
+    await waitFor(() => expect(push.deliveries).toHaveLength(3));
+    await push.notifications.close();
+    expect(push.deliveries).toEqual([
+      {
+        title: "Permission requested: Root task",
+        body: "Permission requested: shell",
+        data: { serverId: "queue-host", sessionID: "root" },
+      },
+      {
+        title: "Permission requested: Root task",
+        body: "Permission requested: shell",
+        data: { serverId: "queue-host", sessionID: "root" },
+      },
+      {
+        title: "Permission requested: Solo",
+        body: "Permission requested: shell",
+        data: { serverId: "queue-host", sessionID: "solo" },
+      },
+    ]);
   });
 
   test("subagent attention: a child whose parent is missing is its own root for a permission", async () => {
-    const push = slowPush(undefined, { titles: { child: "Child task" }, missing: ["root"] });
+    await using push = slowPush(undefined, { titles: { child: "Child task" }, missing: ["root"] });
     push.release();
-    try {
-      push.emit("permission.asked", "child", { action: "shell" });
-      await waitFor(() => expect(push.deliveries).toHaveLength(1));
-      await push.notifications.close();
-      expect(push.deliveries).toEqual([
-        {
-          title: "Permission requested: Child task",
-          body: "Permission requested: shell",
-          data: { serverId: "queue-host", sessionID: "child" },
-        },
-      ]);
-    } finally {
-      await push.notifications.close();
-    }
+    push.emit("permission.asked", "child", { action: "shell" });
+    await waitFor(() => expect(push.deliveries).toHaveLength(1));
+    await push.notifications.close();
+    expect(push.deliveries).toEqual([
+      {
+        title: "Permission requested: Child task",
+        body: "Permission requested: shell",
+        data: { serverId: "queue-host", sessionID: "child" },
+      },
+    ]);
   });
 
   test("subagent attention: a viewer focused on the root silences its child's permission, and only while it is", async () => {
-    const push = slowPush();
+    await using push = slowPush();
     push.release();
     const viewer = {};
-    try {
-      push.notifications.heartbeat(viewer, {
-        deviceType: "mobile",
-        appVisible: true,
-        focusedSessionID: "root",
-        lastActivityAt: new Date().toISOString(),
-      });
-      push.emit("permission.asked", "child", { action: "shell" });
-      await waitFor(() => expect(push.reads).toContain("root"));
-      await Bun.sleep(100);
-      expect(push.deliveries).toEqual([]);
-      push.notifications.detach(viewer);
-      push.emit("permission.asked", "child", { action: "shell" });
-      await waitFor(() => expect(push.deliveries).toHaveLength(1));
-    } finally {
-      await push.notifications.close();
-    }
+    push.notifications.heartbeat(viewer, {
+      deviceType: "mobile",
+      appVisible: true,
+      focusedSessionID: "root",
+      lastActivityAt: new Date().toISOString(),
+    });
+    push.emit("permission.asked", "child", { action: "shell" });
+    await waitFor(() => expect(push.reads).toContain("root"));
+    await Bun.sleep(100);
+    expect(push.deliveries).toEqual([]);
+    push.notifications.detach(viewer);
+    push.emit("permission.asked", "child", { action: "shell" });
+    await waitFor(() => expect(push.deliveries).toHaveLength(1));
   });
 
   // The plugin routes a native child's question to its parent agent, so native ancestry decides
   // without asking the plugin. A root with the retired background annotation is a root.
   test("subagent attention: a child's routed question stays quiet while a root's pages the human", async () => {
-    const push = slowPush(undefined, { legacyHelpers: ["legacy"] });
+    await using push = slowPush(undefined, { legacyHelpers: ["legacy"] });
     push.release();
-    try {
-      push.emit("form.created", "child", question);
-      push.emit("form.created", "root", question);
-      push.emit("form.created", "legacy", question);
-      await waitFor(() => expect(push.deliveries).toHaveLength(2));
-      await push.notifications.close();
-      expect(told(push).sort()).toEqual([
-        ["legacy", "Question asked."],
-        ["root", "Question asked."],
-      ]);
-      expect(push.paths.filter((route) => route.startsWith("/api/rpc/"))).toEqual([]);
-    } finally {
-      await push.notifications.close();
-    }
+    push.emit("form.created", "child", question);
+    push.emit("form.created", "root", question);
+    push.emit("form.created", "legacy", question);
+    await waitFor(() => expect(push.deliveries).toHaveLength(2));
+    await push.notifications.close();
+    expect(told(push).sort()).toEqual([
+      ["legacy", "Question asked."],
+      ["root", "Question asked."],
+    ]);
+    expect(push.paths.filter((route) => route.startsWith("/api/rpc/"))).toEqual([]);
   });
 
   test.each([
@@ -1404,16 +1317,12 @@ describe("push notifications", () => {
   ])(
     "subagent attention: a root with legacy background metadata still reports its %s",
     async (type, body) => {
-      const push = slowPush(undefined, { legacyHelpers: ["legacy"] });
+      await using push = slowPush(undefined, { legacyHelpers: ["legacy"] });
       push.release();
-      try {
-        push.emit(type, "legacy");
-        await waitFor(() => expect(push.deliveries).toHaveLength(1));
-        await push.notifications.close();
-        expect(told(push)).toEqual([["legacy", body]]);
-      } finally {
-        await push.notifications.close();
-      }
+      push.emit(type, "legacy");
+      await waitFor(() => expect(push.deliveries).toHaveLength(1));
+      await push.notifications.close();
+      expect(told(push)).toEqual([["legacy", body]]);
     },
   );
 
@@ -1699,6 +1608,7 @@ describe("notification catch-up", () => {
       home,
       delivered,
       notifications,
+      [Symbol.asyncDispose]: () => notifications.close(),
       pendingReads: () => pendingReads,
       pendingPages: () => pendingPages,
       lists: () => lists,
@@ -2137,7 +2047,7 @@ describe("notification catch-up", () => {
       finished("boom", base - 1_000, { time: { updated: base + 10 } as FakeSession["time"] }),
     );
     for (let n = 0; n < 6; n++) sessions.set("held-" + n, finished("held-" + n, base - 2_000 - n));
-    const push = host(sessions, {
+    await using push = host(sessions, {
       clock,
       pending,
       home,
@@ -2160,14 +2070,10 @@ describe("notification catch-up", () => {
         });
       },
     });
-    try {
-      push.connect();
-      await waitFor(() => expect(aborted.length).toBeGreaterThanOrEqual(3), { timeout: 1_000 });
-      expect(maxInFlight).toBe(4);
-      expect(aborted.length).toBeLessThanOrEqual(3);
-    } finally {
-      await push.notifications.close();
-    }
+    push.connect();
+    await waitFor(() => expect(aborted.length).toBeGreaterThanOrEqual(3), { timeout: 1_000 });
+    expect(maxInFlight).toBe(4);
+    expect(aborted.length).toBeLessThanOrEqual(3);
   });
 
   test("a turn the catch-up read yields to the session's newer live turn", async () => {

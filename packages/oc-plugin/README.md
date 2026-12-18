@@ -255,58 +255,21 @@ It is not part of `./tui`, so it loads only where `cli.json` lists it after disa
 
 Without the disable directive, the open session alerts twice. It copies OpenCode's plugin, unchanged from 2.5.0 through 2.6.0.
 
-## MCP supervisor
+## A local MCP server that exits
 
-OpenCode treats a local MCP server's exit as final: its tools stay gone until the server is
-reconnected by hand. On macOS `cua-driver mcp` relays to the CuaDriver.app daemon and exits with
-code 1 ("daemon control session closed; reconnect the MCP client") whenever that daemon goes away,
-although a new `cua-driver mcp` starts the daemon again. `src/mcp-supervise/mcp-supervise.ts` is a
-standalone stdio supervisor, not part of the plugin; put it in front of the server's command:
+OpenCode 2.6 reconnects a local MCP server that exited, with backoff or on the next call, and the call
+reaches the new process. The call the exit interrupted fails with OpenCode's "Connection closed: MCP
+server process exited with code 1: <the server's stderr>". On macOS `cua-driver mcp` relays to the
+CuaDriver.app daemon and exits with code 1 ("daemon control session closed; reconnect the MCP client")
+whenever that daemon goes away; a new `cua-driver mcp` starts the daemon again, so a plain
+`["cua-driver", "mcp"]` command needs nothing in front of it.
 
-```json
-{
-  "mcp": {
-    "servers": {
-      "cua": {
-        "type": "local",
-        "command": [
-          "/path/to/bun",
-          "--no-env-file",
-          "--config=/dev/null",
-          "/path/to/hoorse/packages/oc-plugin/src/mcp-supervise/mcp-supervise.ts",
-          "cua-driver",
-          "mcp"
-        ]
-      }
-    }
-  }
-}
-```
-
-OpenCode starts a local server in the session's folder, where plain `bun` would load that folder's
-`.env` into the server's environment and run its `bunfig.toml` preload; the two flags prevent both.
-
-The plugin's folder MCP transform rewrites such a local command to the compiled `mcp-supervise`
-binary when one is installed (the [Claude launcher binary](#claude-launcher-binary) is found the same way): `HOORSE_MCP_SUPERVISE_BINARY` if set (authoritative; a missing
-file falls back to source), else `~/.local/bin/mcp-supervise`, the `Hoorse Beta.app` / `Hoorse.app`
-bundle's `Contents/MacOS/mcp-supervise` (or `mcp-supervise-<platform>-<arch>`), or the checkout's
-`artifacts/mcp-supervise-<platform>-<arch>`. The spawned command becomes
-`[binary, ...args after mcp-supervise.ts]`; the choice is logged once per server as
-`[mcp-supervise] <name>: using binary <path>` or `using source fallback <source> (binary missing)`.
-Only when no binary exists does it leave the original `bun ... mcp-supervise.ts` command in place.
-
-When the server exits while OpenCode is connected, the supervisor answers every request the server
-left unanswered with an error asking for a retry (a GUI action may already have happened, so none
-is resent). It restarts the server after 250 ms, doubling up to 10 s (the delay resets once a
-server has stayed up for 30 s), resends OpenCode's `initialize` and `notifications/initialized`, and
-sends `notifications/<kind>/list_changed` for each list the server says can change. Requests that
-arrive during a restart wait and go to the new server; once no server has been ready for 15 s they
-fail at once until one is. A reply to a request from an exited server is dropped. OpenCode's
-connection stays open throughout; closing stdin or sending SIGTERM stops the server and the
-supervisor. `MCP_SUPERVISE_MIN_DELAY_MS`, `MCP_SUPERVISE_MAX_DELAY_MS`, `MCP_SUPERVISE_FAIL_FAST_MS`
-and `MCP_SUPERVISE_INIT_TIMEOUT_MS` (30 s for a restarted server to answer `initialize`) override
-the times. A server's own state does not survive a restart: cua-driver's snapshots and element
-tokens are gone, as after a manual reconnect.
+Hoorse used to put `mcp-supervise` in front of such a server (`bun … mcp-supervise.ts <server…>`, or the
+compiled `mcp-supervise <server…>`). It is gone, and a config that still names it keeps working: the
+plugin's folder MCP transform starts `<server…>` directly and logs
+`[mcp] <name>: mcp-supervise is gone; starting <command> directly` once per server
+(`src/mcp/legacy-wrapper.e2e.test.ts` runs a config that names a missing `mcp-supervise.ts`). Edit the
+config to drop the wrapper when convenient.
 
 ## Model fallback
 
@@ -579,10 +542,11 @@ has none of them.
 
 ## Board
 
-The Board reads the user's GitHub work through the host's `gh` and writes three things back. Its RPCs are all
+The Board reads the user's GitHub work with the host's `gh` and writes three things back. Its RPCs are all
 `opencode-improved` methods on the control folder; the code is `src/board/` and its types, shared with the app, are
-`hoorse-oc-plugin/board` (`board/shared.ts`). It reuses the Work card's `gh` runner, query text and cache and
-imports nothing from Hoorse. See [the Board](../../docs/board.md#data) for what is read, cached and stored.
+`hoorse-oc-plugin/board` (`board/shared.ts`). Its GraphQL goes over HTTP with `gh auth token`'s token, held in memory
+only, and through `gh api graphql` when that can't carry it. It reuses the Work card's `gh` runner, query text and
+cache and imports nothing from Hoorse. See [the Board](../../docs/board.md#data) for what is read, cached and stored.
 
 | Method              | Permission       | Answers                                                                                                                                      |
 | ------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -597,7 +561,8 @@ imports nothing from Hoorse. See [the Board](../../docs/board.md#data) for what 
 | `board.link`        | `session.write`  | Adds the item to a session's Work record as a link with no agent and no message, which the Work card shows as "Linked".                      |
 
 Reads answer `{ gh, login, error?, stale }`: `gh` is `"missing"` or `"signed-out"` when it can't run, a failed
-read keeps the last good value with `stale: true` and the error, and an item or project that isn't there is
+read keeps the last good value with `stale: true` and the error, `board.mine` and `board.project` answer their last
+reading (kept in plugin storage across restarts) with `stale: true` while a fresh one is read, and an item or project that isn't there is
 `error: "Not found or no access"`. Nothing a GitHub failure causes throws. A write or a link that can't be done is a
 `board.policy` refusal with a `code`: `scope` (the token lacks `project`), `forbidden`, `not_found`, `failed`, or
 the Work card's own `session_not_found`, `work_limit`, `work_invalid`, `service_unavailable`, `service_owner_mismatch`,
@@ -734,7 +699,7 @@ script (`wrapper.ts`) that `OPENCODE_CLAUDE_PATH` names. As source that is a Bun
 (about 80 ms of CPU and 57 ms of wall time with a warm transpile cache on a quiet host); the AOT
 `claude-launcher` that `scripts/build-binaries.ts` builds from the same file takes 12 ms and 15 ms
 (`scripts/bench/process-start.ts` measures both). The script runs the binary when one is installed and current,
-else the source as before. The lookup is `mcp-supervise`'s (`src/shared/installed-binary.ts`):
+else the source as before. The lookup is `src/shared/installed-binary.ts`'s:
 `HOORSE_CLAUDE_LAUNCHER_BINARY` if set (authoritative; a missing file means source), else
 `~/.local/bin/claude-launcher`, the `Hoorse Beta.app` / `Hoorse.app` bundle's `Contents/MacOS/claude-launcher`
 (or `claude-launcher-<platform>-<arch>`), or the checkout's `artifacts/claude-launcher-<platform>-<arch>`.

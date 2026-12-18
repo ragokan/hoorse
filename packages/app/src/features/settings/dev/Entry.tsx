@@ -26,7 +26,7 @@ import { withExtFixtures } from "../../../core/ext/fixtures";
 import { createFixtureCore, fixtureLink, fixtureTransport } from "../../../core/fixtures";
 import { loadLocalDaemonNativeModule } from "../../../core/native";
 import { configureHostProber, registerHostsFeature } from "../../hosts";
-import { configureNotifications, registerSystemFeature, SystemServices } from "../../system";
+import { configureNotifications, registerSystemFeature } from "../../system";
 import { familiesToProbe, DEFAULT_MONO_FONT_STACK, DEFAULT_UI_FONT_STACK } from "../../../ui/appearance/fonts";
 import { reportProbe } from "../../../ui/appearance/store";
 import { bundledFontRegistry } from "../../../ui/appearance/bundled-fonts";
@@ -197,7 +197,6 @@ void Promise.all([
     }
     mount(() => (
       <HoorseApp core={core}>
-        <SystemServices />
         <DevRouter target={target} />
         <FontRegistryProbe />
       </HoorseApp>

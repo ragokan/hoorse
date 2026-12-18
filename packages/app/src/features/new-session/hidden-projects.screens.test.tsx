@@ -50,7 +50,7 @@ for (const [name, window] of Object.entries(WINDOWS)) {
     await before.screenshot(`${OUT}/${name}-1b-picker-before-scrolled.png`);
     before.dispose();
 
-    const after = await launch(window, "after", { kind: "new", hostId: "local" });
+    using after = await launch(window, "after", { kind: "new", hostId: "local" });
     await openPicker(after, option("prj_verify"));
     // The throwaway folders are gone; b20 and verify (under ~/.local/state) stay, with no Hide control in the picker.
     for (const id of ["prj_hard", "prj_imgtest", "prj_smoke", "prj_scratch_1", "prj_session_dir"]) expect(after.count(option(id))).toBe(0);
@@ -59,12 +59,11 @@ for (const [name, window] of Object.entries(WINDOWS)) {
     await after.scroll(option("prj_b20"), 600);
     await after.wait(400);
     await after.screenshot(`${OUT}/${name}-2b-picker-after-scrolled.png`);
-    after.dispose();
   }, 120000);
 
   test(`${name}: Settings › Projects lists what is hidden, and Show brings it back`, async () => {
     const route = { kind: "settings", page: "projects", hostId: "local" };
-    const app = await launch(window, "after:prj_b20,prj_verify", route);
+    using app = await launch(window, "after:prj_b20,prj_verify", route);
     await app.waitFor("id:projects-hidden", { timeout: 15_000 });
     await app.waitFor("id:project-show-prj_b20");
     await app.wait(300);
@@ -79,6 +78,5 @@ for (const [name, window] of Object.entries(WINDOWS)) {
     await app.waitFor("id:project-hide-prj_b20");
     await app.wait(300);
     await app.screenshot(`${OUT}/${name}-6-settings-after-show.png`);
-    app.dispose();
   }, 120000);
 }

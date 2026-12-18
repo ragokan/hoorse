@@ -1,10 +1,12 @@
-import { describe, expect, test } from "nsh/test";
+import { afterEach, describe, expect, test } from "nsh/test";
 import { extReady, until, sleep } from "../test-support";
-import { createFixtureCore, fixtureTransport, FIXTURE_CONTROL } from "../../fixtures";
+import { createFixtureCore, fixtureTransport, FIXTURE_CONTROL, disposeFixtureCores } from "../../fixtures";
 import { openCodeMeterUsed, openCodePinnedWindowId, openCodeShownPercent, openCodeUsage, parseOpenCodeUsage, pinnedOpenCodeWindow } from "./opencode";
 import { usageTone } from "./averages";
 import { DEFAULT_USAGE_PREFERENCES, parseUsagePreferences, type UsagePreferences } from "./preferences";
 import { openDesignPinnedWindowId, openDesignUsage, openDesignWindowId, pinnedOpenDesignWindow } from "./opendesign";
+
+afterEach(disposeFixtureCores);
 
 describe("OpenCode usage", () => {
   function meter(percent: number, limited = false, resetsAt = 1) {
@@ -109,7 +111,6 @@ describe("OpenCode usage", () => {
       expect(call?.method).toBe("GET");
       expect(call?.query?.["location[directory]"]).toBe(FIXTURE_CONTROL);
       release();
-      core.dispose();
     });
 
     test("data null and no go answer hidden", async () => {
@@ -122,7 +123,6 @@ describe("OpenCode usage", () => {
       await source.refresh();
       expect(source.state().data).toEqual({ kind: "hidden" });
       release();
-      core.dispose();
     });
 
     test("one retain with the control folder known reads once", async () => {
@@ -134,7 +134,6 @@ describe("OpenCode usage", () => {
       await sleep(100);
       expect(ext.transport.openCodeUsageReads).toBe(1);
       release();
-      core.dispose();
     });
 
     test("a card's Refresh asks the daemon to refresh; the first read and a plain refresh do not", async () => {
@@ -152,7 +151,6 @@ describe("OpenCode usage", () => {
         .map((call) => call.refresh === true);
       expect(asked).toEqual([false, false, true, false]);
       release();
-      core.dispose();
     });
 
     test("one consumer leaving keeps the value live for the other", async () => {
@@ -165,7 +163,6 @@ describe("OpenCode usage", () => {
       first();
       expect(source.state().phase).toBe("ready");
       second();
-      core.dispose();
     });
 
     test("a reset of the event stream reads again", async () => {
@@ -178,7 +175,6 @@ describe("OpenCode usage", () => {
       ext.transport.frame({ type: "reset", reason: "reconnect" });
       await until(() => ext.transport.openCodeUsageReads === reads + 1, "the read after a reset");
       release();
-      core.dispose();
     });
 
     test("an older daemon that answers 404 leaves the source hidden, with no reading", async () => {
@@ -193,7 +189,6 @@ describe("OpenCode usage", () => {
       await until(() => source.state().phase === "error", "the refused read");
       expect(source.state().data?.kind === "go").toBe(false);
       release();
-      core.dispose();
     });
 
     test("location_not_ready keeps the last reading", async () => {
@@ -208,7 +203,6 @@ describe("OpenCode usage", () => {
       expect(source.state().phase).toBe("error");
       expect(source.state().data).toEqual(good);
       release();
-      core.dispose();
     });
 
     test("no read while controlFolder() is null; reads once it is known", async () => {
@@ -234,7 +228,6 @@ describe("OpenCode usage", () => {
       expect(fake.openCodeUsageReads).toBeGreaterThan(0);
       expect(source.state().data?.kind).toBe("go");
       release();
-      core.dispose();
     });
   });
 });
@@ -254,7 +247,6 @@ describe("OpenDesign usage", () => {
       expect(source.state()).toEqual({ phase: "ready", data: { kind: "hidden" } });
       expect(ext.daemon.openDesignReads).toBe(2);
       release();
-      core.dispose();
     });
 
     test("a card's Refresh asks the daemon to refresh; the first read and a plain refresh do not", async () => {
@@ -272,7 +264,6 @@ describe("OpenDesign usage", () => {
       expect(ext.daemon.openDesignReads).toBe(4);
       expect(ext.daemon.openDesignRefreshes).toBe(1);
       release();
-      core.dispose();
     });
 
     test("reads again when the card is reopened, after the last consumer left", async () => {
@@ -290,7 +281,6 @@ describe("OpenDesign usage", () => {
       expect(source.state()).toEqual({ phase: "ready", data: { kind: "hidden" } });
       again();
       expect(ext.daemon.openDesignReads).toBe(2);
-      core.dispose();
     });
 
     test("answers hidden for a host without an account; a refused read is an error keeping the last reading", async () => {
@@ -313,7 +303,6 @@ describe("OpenDesign usage", () => {
       expect(source.state().phase).toBe("error");
       expect(source.state().data).toEqual({ kind: "hidden" });
       release();
-      core.dispose();
     });
 
     test("keeps the last reading through a failed read, and reads once more when a consumer leaves", async () => {
@@ -329,7 +318,6 @@ describe("OpenDesign usage", () => {
       expect(source.state().data).toEqual({ kind: "quota", quota: fixtureQuota() });
       expect(ext.daemon.openDesignReads).toBe(2);
       release();
-      core.dispose();
     });
   });
 

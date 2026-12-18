@@ -2,7 +2,10 @@
 // input reads, a title in a complete JSON object; a call still streaming its JSON keeps its generic row.
 //   nsh test src/features/timeline/rows/needs-user.test.ts
 import { describe, expect, test } from "nsh/test";
+import type { ToolCallDetail } from "../../../core/index";
 import { needsUserContent, resolvedLine } from "./needs-user";
+
+const unknownInput = (input: unknown): ToolCallDetail => ({ type: "unknown", input, output: null });
 
 describe("needs_user input", () => {
   test("a call still streaming its JSON has no title to read until the object is complete", () => {
@@ -13,21 +16,21 @@ describe("needs_user input", () => {
     });
   });
 
-  test("the title and detail come from the agent's input or the orchestrator's arguments", () => {
+  test("the title and detail come from the call's input", () => {
     expect(needsUserContent("needs_user", { type: "unknown", input: { title: " Approve the deploy ", detail: "Run it." }, output: null })).toEqual({
       title: "Approve the deploy",
       detail: "Run it.",
     });
-    expect(needsUserContent("needs_user", undefined, { title: "Confirm the release branch", detail: "   " })).toEqual({
+    expect(needsUserContent("needs_user", unknownInput({ title: "Confirm the release branch", detail: "   " }))).toEqual({
       title: "Confirm the release branch",
     });
   });
 
   test("a call that is not needs_user, or has no title, is not a block", () => {
-    expect(needsUserContent("edit_work_items", undefined, { title: "Not a need" })).toBeUndefined();
-    expect(needsUserContent("NEEDS_USER", undefined, { title: "Case-insensitive name" })).toEqual({ title: "Case-insensitive name" });
-    expect(needsUserContent("needs_user", undefined, { title: "   " })).toBeUndefined();
-    expect(needsUserContent("needs_user", undefined, { detail: "No title" })).toBeUndefined();
+    expect(needsUserContent("edit_work_items", unknownInput({ title: "Not a need" }))).toBeUndefined();
+    expect(needsUserContent("NEEDS_USER", unknownInput({ title: "Case-insensitive name" }))).toEqual({ title: "Case-insensitive name" });
+    expect(needsUserContent("needs_user", unknownInput({ title: "   " }))).toBeUndefined();
+    expect(needsUserContent("needs_user", unknownInput({ detail: "No title" }))).toBeUndefined();
   });
 });
 

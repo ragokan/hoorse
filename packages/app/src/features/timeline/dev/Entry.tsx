@@ -14,6 +14,7 @@ import { AssistantMessage } from "../rows/messages";
 import { TimelineLightbox } from "../rows/lightbox";
 import { createTimelineViewState, TimelineContext, type TimelineEnvironment } from "../view-state";
 import { ToastHost } from "../../../ui/controls/toast";
+import type { FormInfo } from "../../../core";
 import { configureDesktopEditors, configureDesktopFileBridge, configureDownloads, configureHosts, isMacOS } from "../../../app";
 import { BOLD_CODE_SAMPLE, FILE_LINKS_SAMPLE, HTML_SAMPLE, KNOWN_SESSION_MENTION, MARKDOWN_SAMPLE, REPLY_IMAGE_ROW_SAMPLE, REPLY_IMAGES_SAMPLE } from "./samples";
 import { createTimelineFixture, LIVE_SHELL, TIMELINE_FIXTURE_IDS } from "./fixture";
@@ -70,6 +71,14 @@ const launched = signal<string[]>([]);
     if (reply) replied.set(`replied: ${input.method} ${input.path} ${JSON.stringify(input.body ?? null)}`);
     return result;
   };
+}
+
+/** A form with one link step (type "external") on the long chat, as OpenCode's form tool asks it. */
+function askLinkStep(url: string) {
+  const transport = fixtureTransport(core);
+  const form = { id: "frm_fx_link", sessionID: fixtureIds.longTimeline, title: "Sign in", fields: [{ key: "auth", type: "external", url }] } as FormInfo;
+  transport.forms = [...transport.forms, form];
+  transport.emit("form.created", { form });
 }
 
 function Nav() {
@@ -296,6 +305,9 @@ function ImagesPage() {
             <Text testID="dev-stream-local-image" onPress={() => streamedImage.set("![Streamed logo](test/fixtures/logo.png)")}>
               Stream local image
             </Text>
+            <Text testID="dev-stream-linked-image" onPress={() => streamedImage.set("[![Linked chart](test/fixtures/logo.png)](https://linked.example.com/chart)")}>
+              Stream linked image
+            </Text>
             <Text testID="dev-stream-image-burst" onPress={imageBurst}>Stream image burst</Text>
           </View>
           <Markdown text={`Image report…\n\n${streamedImage()}`} streaming testID="streaming-image-reply" />
@@ -326,6 +338,11 @@ function CardsPage() {
         <View testID="dev-fail-replies" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => failReplies.set(!failReplies())}>
           <Text class="text-foreground">{failReplies() ? "Replies fail" : "Replies succeed"}</Text>
         </View>
+        {[["dev-ask-link-step", "https://auth.example/login?next=%2Fhome"], ["dev-ask-bad-link-step", "ftp://files.example/key"]].map(([testID, url]) => (
+          <View testID={testID} class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => askLinkStep(url!)}>
+            <Text class="text-foreground">{testID === "dev-ask-link-step" ? "Ask a link step" : "Ask a bad link"}</Text>
+          </View>
+        ))}
         <Text class="text-foreground-muted" testID="dev-replied" style={{ numberOfLines: 1 }}>
           {replied()}
         </Text>

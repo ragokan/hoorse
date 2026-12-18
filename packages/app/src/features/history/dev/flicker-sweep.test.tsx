@@ -33,7 +33,7 @@ function report(scenario: string, rec: { frames: unknown[] }, flickers: unknown[
 }
 
 test("History: a filter typed and cleared never blanks the list or bounces the search field", async () => {
-  const app = await openHistory();
+  using app = await openHistory();
   const probe = probeOf(app, false);
   const rec = recorder(app, probe);
   rec.mark();
@@ -54,11 +54,10 @@ test("History: a filter typed and cleared never blanks the list or bounces the s
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   report("History filter typed and cleared", rec, flickers);
   expect(flickers).toEqual([]);
-  app.dispose();
 }, 180_000);
 
 test("History: a bulk unarchive removes its rows; the rows above and the search field do not bounce", async () => {
-  const app = await openHistory();
+  using app = await openHistory();
   const probe = probeOf(app);
   const rec = recorder(app, probe);
   rec.mark();
@@ -75,11 +74,10 @@ test("History: a bulk unarchive removes its rows; the rows above and the search 
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   report("History bulk unarchive", rec, flickers);
   expect(flickers).toEqual([]);
-  app.dispose();
 }, 180_000);
 
 test("History: the age clock's minute tick changes ages in place; the rows keep their places", async () => {
-  const app = await openHistory();
+  using app = await openHistory();
   const probe = probeOf(app);
   const rec = recorder(app, probe);
   rec.mark();
@@ -90,7 +88,6 @@ test("History: the age clock's minute tick changes ages in place; the rows keep 
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   report("History minute tick", rec, flickers);
   expect(flickers).toEqual([]);
-  app.dispose();
 }, 180_000);
 
 /**
@@ -99,7 +96,7 @@ test("History: the age clock's minute tick changes ages in place; the rows keep 
  * covers the list: nothing may bounce back).
  */
 test("History: typing in the search field keeps the field's width, y and height in place", async () => {
-  const app = await openHistory();
+  using app = await openHistory();
   const probe: SweepProbe = { anchors: { field: "id:sessions-search-input", list: "id:sessions-content" } };
   const rec = recorder(app, probe);
   rec.mark();
@@ -118,5 +115,4 @@ test("History: typing in the search field keeps the field's width, y and height 
     heights: [rec.frames[0]!.layouts.field?.height],
   });
   expect(flickers).toEqual([]);
-  app.dispose();
 }, 180_000);

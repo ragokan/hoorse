@@ -109,6 +109,24 @@ describe("form-model.test", () => {
     return { model: createFormModel(form, host, () => true, slot), host };
   }
 
+  test("a link step must be confirmed before the form can be sent, and the answer says it was", async () => {
+    const signIn: FormInfo = {
+      id: "frm_3",
+      sessionID: "ses_a",
+      title: "Sign in",
+      fields: [{ key: "auth", type: "external", url: "https://auth.example/login" }],
+    } as FormInfo;
+    const { model, host } = open(signIn, createFormDrafts().slot("host", signIn));
+    expect(model.state().canSubmit).toBe(false);
+    model.setValue("auth", true);
+    expect(model.state().canSubmit).toBe(true);
+    model.setValue("auth", false);
+    expect(model.state().canSubmit).toBe(false);
+    model.setValue("auth", true);
+    await model.submit();
+    expect(host.sent).toEqual([{ action: "reply", answer: { auth: true } }]);
+  });
+
   test("hands an answer in progress to the next model of the same form, page included", () => {
     const drafts = createFormDrafts();
     const first = open(paged, drafts.slot("host", paged)).model;

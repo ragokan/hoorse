@@ -50,14 +50,13 @@ function formatError(error: Error, seenErrors: WeakSet<Error>): string {
     sections.push(`Stack:\n${stack}`);
   }
 
-  const errorCause = getErrorCause(error);
-  if (errorCause.hasCause) {
-    sections.push(`Cause:\n${formatCaughtValueWithSeenErrors(errorCause.value, seenErrors)}`);
+  if (Reflect.has(error, "cause")) {
+    sections.push(`Cause:\n${formatCaughtValueWithSeenErrors(Reflect.get(error, "cause"), seenErrors)}`);
   }
 
-  const aggregateErrors = getAggregateErrors(error);
-  if (aggregateErrors.hasErrors) {
-    sections.push(`Errors:\n${formatCaughtValueWithSeenErrors(aggregateErrors.value, seenErrors)}`);
+  // An AggregateError's errors.
+  if (Reflect.has(error, "errors")) {
+    sections.push(`Errors:\n${formatCaughtValueWithSeenErrors(Reflect.get(error, "errors"), seenErrors)}`);
   }
 
   const fields = getErrorFields(error);
@@ -78,20 +77,6 @@ function formatErrorTextProperty(value: unknown, seenErrors: WeakSet<Error>): st
     return null;
   }
   return stringifyJson(value, seenErrors) ?? safeString(value);
-}
-
-function getErrorCause(error: Error): { hasCause: boolean; value: unknown } {
-  if (!Reflect.has(error, "cause")) {
-    return { hasCause: false, value: null };
-  }
-  return { hasCause: true, value: Reflect.get(error, "cause") };
-}
-
-function getAggregateErrors(error: Error): { hasErrors: boolean; value: unknown } {
-  if (!Reflect.has(error, "errors")) {
-    return { hasErrors: false, value: null };
-  }
-  return { hasErrors: true, value: Reflect.get(error, "errors") };
 }
 
 function getErrorFields(error: Error): Record<string, unknown> | null {

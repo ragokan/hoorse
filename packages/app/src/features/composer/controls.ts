@@ -37,6 +37,56 @@ function catalogReads(catalog: () => FolderCatalog | null) {
   };
 }
 
+/** What both kinds of controls show the same way: the labels, the level, the mode and the picker's open state. */
+function shownControls(
+  input: { disabled: () => boolean; onPickerClose?: () => void },
+  catalog: () => FolderCatalog | null,
+  reads: ReturnType<typeof catalogReads>,
+  selection: () => ReturnType<typeof composerSelection>,
+) {
+  const modelPickerOpen = signal(false);
+  return {
+    ...reads,
+    defaultModel: () => catalog()?.defaultModel() ?? null,
+    modelLabel: () => selection().modelLabel,
+    thinking: () => {
+      const current = selection();
+      return current.model && current.effort && current.thinkingLabel
+        ? { model: current.model, value: current.effort, label: current.thinkingLabel }
+        : null;
+    },
+    permission: () => selection().permission,
+    disabled: input.disabled,
+    showMode: () => true,
+    refocusOnClose: input.onPickerClose,
+    modelPickerOpen: () => modelPickerOpen(),
+    setModelPickerOpen: (open: boolean) => {
+      if (!open || !untracked(input.disabled)) modelPickerOpen.set(open);
+    },
+  };
+}
+
+/** message-input.effort-cycle and message-input.mode-cycle: the next level, the next mode. */
+function cycles(
+  model: AgentControlsModel,
+  selection: () => ReturnType<typeof composerSelection>,
+  selectedModel: () => ModelRef | null,
+) {
+  return {
+    cycleEffort() {
+      const current = untracked(selection);
+      const ref = untracked(selectedModel);
+      if (!current.model || !ref) return;
+      const next = nextEffort(current.model, ref);
+      if (next?.variant) model.selectEffort(next.variant);
+    },
+    cycleMode() {
+      const next = resolveNextAgentModeId({ modeOptions: permissionModes, selectedMode: untracked(selection).permission.id });
+      if (next) model.selectMode(next);
+    },
+  };
+}
+
 /** A session's controls: each choice goes to the host at once (session.switchAgent / switchModel / update). */
 export function sessionAgentControls(input: {
   host: () => HostStore | undefined;
@@ -69,10 +119,17 @@ export function sessionAgentControls(input: {
     const session = sessionSelection();
     return shownSelection(session, pending && !pendingSelectionSettled(session, pending) ? pending : undefined);
   };
-  const holdPick = (pick: PendingSelection, task: () => Promise<unknown>) => {
+  // The session is re-read inside the held action: setModel/setAgent only POST, so clearing the hold on the
+  // response alone flickers new -> old -> new when the response beats the selected event.
+  const holdPick = (pick: PendingSelection, apply: (host: HostStore) => Promise<unknown>) => {
     if (untracked(input.disabled)) return;
     pendingPick.set(pick);
-    task()
+    (async () => {
+      const host = input.host();
+      if (!host) return;
+      await apply(host);
+      await host.refreshSessionNow(input.sessionId);
+    })()
       .then(() => {
         if (untracked(pendingPick) === pick) pendingPick.set(undefined);
       })
@@ -94,64 +151,25 @@ export function sessionAgentControls(input: {
       permissions: info()?.permissions,
     }),
   );
-  const modelPickerOpen = signal(false);
   const run = (task: () => Promise<unknown>) => {
     if (untracked(input.disabled)) return;
     task().catch((error) => input.onError(composerErrorMessage(error)));
   };
 
   const model: AgentControlsModel = {
-    ...reads,
+    ...shownControls(input, catalog, reads, selection),
     selectedModel,
-    defaultModel: () => catalog()?.defaultModel() ?? null,
     selectedAgent: () => shown().agent ?? agent()?.id,
-    modelLabel: () => selection().modelLabel,
-    thinking: () => {
-      const current = selection();
-      return current.model && current.effort && current.thinkingLabel
-        ? { model: current.model, value: current.effort, label: current.thinkingLabel }
-        : null;
-    },
-    permission: () => selection().permission,
-    disabled: input.disabled,
-    showMode: () => true,
-    refocusOnClose: input.onPickerClose,
-    modelPickerOpen: () => modelPickerOpen(),
-    setModelPickerOpen: (open) => {
-      if (!open || !untracked(input.disabled)) modelPickerOpen.set(open);
-    },
-    // The session is re-read inside the held action: setModel/setAgent
-    // only POST, so clearing the hold on the response alone flickers new -> old -> new when
-    // the response beats the selected event.
     selectModel: (ref) => {
       const pick = resolveModelChoice(ref, untracked(reads.models));
-      holdPick({ model: pick }, async () => {
-        const host = input.host();
-        if (host) {
-          await host.setModel(input.sessionId, pick);
-          await host.refreshSessionNow(input.sessionId);
-        }
-      });
+      holdPick({ model: pick }, (host) => host.setModel(input.sessionId, pick));
     },
-    selectAgent: (id) =>
-      holdPick({ agent: id }, async () => {
-        const host = input.host();
-        if (host) {
-          await host.setAgent(input.sessionId, id);
-          await host.refreshSessionNow(input.sessionId);
-        }
-      }),
+    selectAgent: (id) => holdPick({ agent: id }, (host) => host.setAgent(input.sessionId, id)),
     selectEffort: (variant) => {
       const current = untracked(selectedModel);
       if (!current) return;
       const pick = { ...current, variant };
-      holdPick({ model: pick }, async () => {
-        const host = input.host();
-        if (host) {
-          await host.setModel(input.sessionId, pick);
-          await host.refreshSessionNow(input.sessionId);
-        }
-      });
+      holdPick({ model: pick }, (host) => host.setModel(input.sessionId, pick));
     },
     selectMode: (modeId) =>
       run(async () => {
@@ -164,19 +182,7 @@ export function sessionAgentControls(input: {
   return {
     model,
     selectedPermissions: () => info()?.permissions ?? agent()?.permissions,
-    /** message-input.effort-cycle. */
-    cycleEffort() {
-      const current = untracked(selection);
-      const ref = untracked(selectedModel);
-      if (!current.model || !ref) return;
-      const next = nextEffort(current.model, ref);
-      if (next?.variant) model.selectEffort(next.variant);
-    },
-    /** message-input.mode-cycle. */
-    cycleMode() {
-      const next = resolveNextAgentModeId({ modeOptions: permissionModes, selectedMode: untracked(selection).permission.id });
-      if (next) model.selectMode(next);
-    },
+    ...cycles(model, selection, selectedModel),
     /**
      * The composer shows an unset level as its resolved level and unset rules as Full access:
      * apply them before a send, so the run matches what is shown.
@@ -262,27 +268,10 @@ export function newSessionAgentControls(input: {
       permissions: permissions(),
     }),
   );
-  const modelPickerOpen = signal(false);
   const model: AgentControlsModel = {
-    ...reads,
+    ...shownControls(input, catalog, reads, selection),
     selectedModel,
-    defaultModel: () => catalog()?.defaultModel() ?? null,
     selectedAgent: () => agentID() ?? agent()?.id,
-    modelLabel: () => selection().modelLabel,
-    thinking: () => {
-      const current = selection();
-      return current.model && current.effort && current.thinkingLabel
-        ? { model: current.model, value: current.effort, label: current.thinkingLabel }
-        : null;
-    },
-    permission: () => selection().permission,
-    disabled: input.disabled,
-    showMode: () => true,
-    refocusOnClose: input.onPickerClose,
-    modelPickerOpen: () => modelPickerOpen(),
-    setModelPickerOpen: (open) => {
-      if (!open || !untracked(input.disabled)) modelPickerOpen.set(open);
-    },
     selectModel: (ref) => chooseModel(resolveModelChoice(ref, untracked(reads.models))),
     selectAgent: (id) => chooseModel(null, id),
     selectEffort: (variant) => {
@@ -310,16 +299,6 @@ export function newSessionAgentControls(input: {
         permissions: untracked(permissions),
       };
     },
-    cycleEffort() {
-      const current = untracked(selection);
-      const ref = untracked(selectedModel);
-      if (!current.model || !ref) return;
-      const next = nextEffort(current.model, ref);
-      if (next?.variant) model.selectEffort(next.variant);
-    },
-    cycleMode() {
-      const next = resolveNextAgentModeId({ modeOptions: permissionModes, selectedMode: untracked(selection).permission.id });
-      if (next) model.selectMode(next);
-    },
+    ...cycles(model, selection, selectedModel),
   };
 }

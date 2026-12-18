@@ -28,18 +28,6 @@ export function archivedSessions(hosts: readonly SessionTreeHost[]): SessionNode
   return projectSessionTree(hosts, { archived: true });
 }
 
-function hiddenFromTree(session: SessionInfo, archived: boolean | undefined, sideChats: ReadonlySet<string>) {
-  return (!archived && Boolean(session.time.archived)) || sideChats.has(session.id);
-}
-
-function sideChatsToHide(host: SessionTreeHost, keep: boolean | undefined): ReadonlySet<string> {
-  return new Set(keep ? [] : host.catalog.flatMap(ownedSideChats));
-}
-
-function placeUnder(node: SessionNode, parent: SessionNode) {
-  node.parentServerId = parent.serverId;
-}
-
 const nodeKey = (serverId: string, sessionID: string | undefined) => `${serverId}\u0000${sessionID ?? ""}`;
 
 /** Every session's native parent, and whether a session is hidden (a cycle's newest member roots it). */
@@ -47,11 +35,11 @@ function relate(hosts: readonly SessionTreeHost[], options: { archived?: boolean
   const nodes = new Map<string, SessionNode>();
   const directHidden = new Set<SessionNode>();
   for (const host of hosts) {
-    const sideChats = sideChatsToHide(host, options.keepSideChats);
+    const sideChats = new Set(options.keepSideChats ? [] : host.catalog.flatMap(ownedSideChats));
     for (const session of host.catalog) {
       const id = nodeKey(host.serverId, session.id);
       const node: SessionNode = { serverId: host.serverId, session, children: [] };
-      if (hiddenFromTree(session, options.archived, sideChats)) directHidden.add(node);
+      if ((!options.archived && Boolean(session.time.archived)) || sideChats.has(session.id)) directHidden.add(node);
       nodes.set(id, node);
     }
   }
@@ -118,7 +106,7 @@ export function projectSessionTree(
   options: { archived?: boolean; keepSideChats?: boolean } = {},
 ): SessionNode[] {
   const { nodes, parents, isHidden } = relate(hosts, options);
-  for (const [node, parent] of parents) placeUnder(node, parent);
+  for (const [node, parent] of parents) node.parentServerId = parent.serverId;
   const visible = [...nodes.values()].filter(
     (node) => !isHidden(node) && (!options.archived || Boolean(node.session.time.archived)),
   );

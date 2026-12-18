@@ -6,7 +6,7 @@
 // own stream hides the history it inherited (`sideChatCreatedAt`). The panel scope is the
 // session's (`{ hostId, folder, sessionId }`): each session's panel holds only its own tabs, and
 // the sync below still drops tabs the owner's list no longer holds (archived elsewhere).
-import { cleanup, Clipboard, computed, effect, type JSX, signal, untracked, View } from "nsh";
+import { cleanup, computed, effect, type JSX, signal, untracked, View } from "nsh";
 import {
   addSidePanelTabs,
   appActivelyVisible,
@@ -29,8 +29,8 @@ import {
 } from "../../app";
 import { type Core, type HostStore, type MessageInfo, SIDE_CHAT_TITLE, useCore } from "../../core";
 import type { ChatStreamSnapshot } from "../../core/model/rows";
-import { Button, confirmDialog, IconButton, toast, TOOLTIP_DELAY, UiText } from "../../ui";
-import { draftForAttachment } from "../composer/draft";
+import { confirmDialog, IconButton, toast, TOOLTIP_DELAY, UiText } from "../../ui";
+import { SideAnswerActions } from "../composer/side-question";
 import { inspectionArchiveQuestion, type ArchiveInspectionLike } from "../history/logic/archive-question";
 import { SessionView } from "./SessionScreen";
 import { sessionTabStatus, sideChatUnread } from "./tab-presentation";
@@ -422,66 +422,20 @@ export function ManagedSideChatActions(props: {
       snapshot: props.snapshot(),
     }),
   );
-  const pending = signal(false);
-  const error = signal<string | null>(null);
-  const act = async (kind: "copy" | "insert") => {
-    const current = untracked(found);
-    pending.set(true);
-    error.set(null);
-    try {
-      if (!current?.answer) return;
-      if (kind === "insert" && !current.parentAvailable) {
-        error.set("The main chat is archived or unavailable");
-        return;
-      }
-      if (kind === "copy") await Clipboard.writeText(current.answer);
-      else {
-        const draft = draftForAttachment(props.hostId, current.parentSessionID);
-        const previous = draft.text().trimEnd();
-        const text = "From " + current.source + "\n\n" + current.question + "\n\n" + current.answer;
-        draft.replaceText(previous ? previous + "\n\n" + text : text);
-        toast.show("Added to main chat composer", { variant: "info" });
-      }
-    } catch (failure) {
-      error.set(failure instanceof Error ? failure.message : String(failure));
-    } finally {
-      pending.set(false);
-    }
-  };
   return (
     <If when={found()}>
-      {() => (
+      {(current) => (
         <View class="px-4" testID="managed-side-chat-actions">
-          <If when={found()?.answer}>
-            {() => (
-              <View>
-                <View class="flex-row flex-wrap gap-2 py-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={pending() || !found()?.parentAvailable}
-                    onPress={() => void act("insert")}
-                    testID="side-send-to-main"
-                  >
-                    Send to main chat
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={pending()} onPress={() => void act("copy")} testID="side-copy">
-                    Copy
-                  </Button>
-                </View>
-                <If when={found() && !found()!.parentAvailable}>
-                <UiText size="base" color="destructive-text">
-                  The main chat is archived or unavailable
-                </UiText>
-              </If>
-              <If when={error()}>
-                {(message) => (
-                  <UiText size="base" color="destructive-text" role="alert">
-                    {message()}
-                  </UiText>
-                )}
-              </If>
-              </View>
+          <If when={current().answer}>
+            {(answer) => (
+              <SideAnswerActions
+                hostId={props.hostId}
+                parentSessionID={current().parentSessionID}
+                source={current().source}
+                question={current().question}
+                text={answer()}
+                parentAvailable={current().parentAvailable}
+              />
             )}
           </If>
         </View>

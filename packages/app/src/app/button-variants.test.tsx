@@ -27,7 +27,7 @@ function expectTileLabel(app: App, tile: string, label: string) {
 }
 
 test("welcome's action: 420 × 52 (py 16, an 18 pt glyph), accent; Remote SSH is gone", async () => {
-  const app = await open("./testing/welcome-app.tsx", WINDOW);
+  using app = await open("./testing/welcome-app.tsx", WINDOW);
   await app.waitFor("id:welcome-screen");
   // One action (no Remote SSH), so the centered column sits 32 pt lower than with two.
   expect(box(app, "id:welcome-direct-connection")).toEqual({ x: 390, y: 420, width: 420, height: 52 });
@@ -45,11 +45,10 @@ test("welcome's action: 420 × 52 (py 16, an 18 pt glyph), accent; Remote SSH is
   // No add-host action registered: a press opens Settings › Saved hosts.
   await app.press("id:welcome-direct-connection");
   await app.waitUntil(() => !app.shows("id:welcome-screen"));
-  app.dispose();
 });
 
 test("BackHeader's back button: 36 × 36 (p 8 around a 20 pt arrow), no fill, labelled Back", async () => {
-  const app = await open("./testing/back-header-app.tsx", { ...WINDOW, storage: { "@hoorse:app/last-route": HISTORY_ROUTE } });
+  using app = await open("./testing/back-header-app.tsx", { ...WINDOW, storage: { "@hoorse:app/last-route": HISTORY_ROUTE } });
   await app.waitFor("id:back-header-screen");
   // In the 44 pt header (43 above its border), after its 20 pt padding; the title 8 pt after it.
   expect(box(app, "id:screen-header")).toEqual({ x: 304, y: 0, width: 896, height: 44 });
@@ -62,5 +61,4 @@ test("BackHeader's back button: 36 × 36 (p 8 around a 20 pt arrow), no fill, la
   await shot(app, "button-back-header");
   await app.press("id:back-button");
   await app.waitFor("text:backs:1");
-  app.dispose();
 });

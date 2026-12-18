@@ -27,6 +27,8 @@ import {
   USAGE_REFRESH_AFTER_MS,
   USAGE_UNAVAILABLE_BACKOFF_MS,
 } from "../utils/usage-cache.js";
+import { closing, stopping } from "../../../../test-utils/closing.js";
+import { removeAfter } from "../../../../test-utils/remove-after.js";
 
 const OWNER: readonly OpenCodePermission[] = [
   "daemon.read",
@@ -46,31 +48,29 @@ const onePixel = Buffer.from(
 const digest = (bytes: Buffer) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 
 test("the retired tool image preview route is refused without reaching OpenCode", async () => {
-  const native = nativeService();
-  const bridge = new OpenCodeBridge({ endpoint: native.endpoint });
-  try {
-    const { payload } = await bridge.call(["session.read"], {
-      type: "opencode.call.request",
-      requestId: "retired-preview",
-      method: "GET",
-      path: "/api/hoorse/session/ses_image/message/msg_image/tool/read_image/image/0",
-    });
-    expect(payload.error?.code).toBe("not_allowed");
-    expect(native.seen).toEqual([]);
-  } finally {
-    await bridge.close();
-    await native.close();
-  }
+  await using native = closing(nativeService());
+  await using bridge = closing(new OpenCodeBridge({ endpoint: native.endpoint }));
+  const { payload } = await bridge.call(["session.read"], {
+    type: "opencode.call.request",
+    requestId: "retired-preview",
+    method: "GET",
+    path: "/api/hoorse/session/ses_image/message/msg_image/tool/read_image/image/0",
+  });
+  expect(payload.error?.code).toBe("not_allowed");
+  expect(native.seen).toEqual([]);
 });
 
 test("a stored image's bytes need session.read, as its message does", async () => {
   const hash = digest(onePixel);
-  const native = nativeService({
-    script(path) {
-      if (path === `/api/experimental/media/${hash}`) return new Response(new Uint8Array(onePixel));
-    },
-  });
-  const bridge = new OpenCodeBridge({ endpoint: native.endpoint });
+  await using native = closing(
+    nativeService({
+      script(path) {
+        if (path === `/api/experimental/media/${hash}`)
+          return new Response(new Uint8Array(onePixel));
+      },
+    }),
+  );
+  await using bridge = closing(new OpenCodeBridge({ endpoint: native.endpoint }));
   const read = (permissions: readonly OpenCodePermission[]) =>
     bridge.call(permissions, {
       type: "opencode.call.request",
@@ -78,88 +78,76 @@ test("a stored image's bytes need session.read, as its message does", async () =
       method: "GET",
       path: `/api/experimental/media/${hash}`,
     });
-  try {
-    expect((await read(["files.read"])).payload.error?.code).toBe("permission_denied");
-    expect(native.seen).toEqual([]);
-    expect((await read(["session.read"])).payload).toMatchObject({
-      status: 200,
-      error: null,
-      body: { encoding: "base64", data: onePixel.toString("base64") },
-    });
-  } finally {
-    await bridge.close();
-    await native.close();
-  }
+  expect((await read(["files.read"])).payload.error?.code).toBe("permission_denied");
+  expect(native.seen).toEqual([]);
+  expect((await read(["session.read"])).payload).toMatchObject({
+    status: 200,
+    error: null,
+    body: { encoding: "base64", data: onePixel.toString("base64") },
+  });
 });
 
 test("policy refusals identify the fixed route and reason without request data", async () => {
-  const native = nativeService();
+  await using native = closing(nativeService());
   const records: Record<string, unknown>[] = [];
-  const bridge = new OpenCodeBridge({
-    endpoint: native.endpoint,
-    logger: {
-      debug() {},
-      info: (fields) => records.push(fields),
-      warn() {},
-      error() {},
-    },
-  });
+  await using bridge = closing(
+    new OpenCodeBridge({
+      endpoint: native.endpoint,
+      logger: {
+        debug() {},
+        info: (fields) => records.push(fields),
+        warn() {},
+        error() {},
+      },
+    }),
+  );
   const request = {
     type: "opencode.call.request" as const,
     requestId: "unlogged-request-id",
     method: "GET" as const,
     path: "/api/fs/read/not-for-logs-private.txt",
   };
-  try {
-    for (const query of [undefined, { "unlogged-key": "unlogged-value" }]) {
-      const { payload } = await bridge.call(OWNER, { ...request, query });
-      expect(payload.error?.code).toBe("bad_request");
-    }
-    expect(records).toMatchObject([
-      { operation: "fs.read", route: "/api/fs/read/*", refusalReason: "folder_required" },
-      { operation: "fs.read", route: "/api/fs/read/*", refusalReason: "query_not_allowlisted" },
-    ]);
-    expect(JSON.stringify(records)).not.toMatch(/unlogged|not-for-logs-private/);
-  } finally {
-    await bridge.close();
-    await native.close();
+  for (const query of [undefined, { "unlogged-key": "unlogged-value" }]) {
+    const { payload } = await bridge.call(OWNER, { ...request, query });
+    expect(payload.error?.code).toBe("bad_request");
   }
+  expect(records).toMatchObject([
+    { operation: "fs.read", route: "/api/fs/read/*", refusalReason: "folder_required" },
+    { operation: "fs.read", route: "/api/fs/read/*", refusalReason: "query_not_allowlisted" },
+  ]);
+  expect(JSON.stringify(records)).not.toMatch(/unlogged|not-for-logs-private/);
 });
 
 test("upstream SSE loss and recovery are bounded reason transitions without native error text", async () => {
-  const native = nativeService();
+  await using native = closing(nativeService());
   const records: Array<{ fields: Record<string, unknown>; message: string }> = [];
   let warnings = 0;
   const log = (fields: Record<string, unknown>, message: string) =>
     records.push({ fields, message });
-  const bridge = new OpenCodeBridge({
-    endpoint: native.endpoint,
-    logger: {
-      debug: log,
-      info: log,
-      warn: (fields, message) => {
-        warnings++;
-        log(fields, message);
+  await using bridge = closing(
+    new OpenCodeBridge({
+      endpoint: native.endpoint,
+      logger: {
+        debug: log,
+        info: log,
+        warn: (fields, message) => {
+          warnings++;
+          log(fields, message);
+        },
+        error: log,
       },
-      error: log,
-    },
-  });
-  const stop = bridge.observeEvents(() => {});
-  try {
-    await waitFor(() => expect(native.connections).toBe(1));
-    native.drop();
-    await waitFor(() =>
-      expect(records.some(({ fields }) => fields.code === "opencode.events.recovered")).toBe(true),
-    );
-    expect(records.filter(({ fields }) => fields.code === "opencode.events.down")).toHaveLength(1);
-    expect(warnings).toBe(0);
-    expect(JSON.stringify(records)).not.toContain(native.endpoint.password);
-    expect(JSON.stringify(records)).not.toContain(native.endpoint.url);
-  } finally {
-    stop();
-    await bridge.close();
-    await native.close();
-  }
+    }),
+  );
+  using _stop = { [Symbol.dispose]: bridge.observeEvents(() => {}) };
+  await waitFor(() => expect(native.connections).toBe(1));
+  native.drop();
+  await waitFor(() =>
+    expect(records.some(({ fields }) => fields.code === "opencode.events.recovered")).toBe(true),
+  );
+  expect(records.filter(({ fields }) => fields.code === "opencode.events.down")).toHaveLength(1);
+  expect(warnings).toBe(0);
+  expect(JSON.stringify(records)).not.toContain(native.endpoint.password);
+  expect(JSON.stringify(records)).not.toContain(native.endpoint.url);
 });
 
 test("a long SSE outage retains bounded ongoing milestones and its total duration on recovery", async () => {
@@ -227,22 +215,18 @@ test("a long SSE outage retains bounded ongoing milestones and its total duratio
       incidentId: retained()[0]!.fields.incidentId,
     });
     store.flushSync();
-    const reloaded = new DaemonProblemStore({ hoorseHome: home });
-    try {
-      const stored = reloaded.list().daemon;
-      expect(stored.entries).toHaveLength(3);
-      expect(
-        stored.entries.find((entry) => entry.message.includes("recovered"))?.contexts[0]?.fields,
-      ).toMatchObject({
-        status: "recovered",
-        downtimeMs: "4150950",
-        attempts: String(recoveryAttempts),
-        listenerPID: "456",
-      });
-      expect(JSON.stringify(stored)).not.toContain(native.endpoint.password);
-    } finally {
-      reloaded.close();
-    }
+    await using reloaded = closing(new DaemonProblemStore({ hoorseHome: home }));
+    const stored = reloaded.list().daemon;
+    expect(stored.entries).toHaveLength(3);
+    expect(
+      stored.entries.find((entry) => entry.message.includes("recovered"))?.contexts[0]?.fields,
+    ).toMatchObject({
+      status: "recovered",
+      downtimeMs: "4150950",
+      attempts: String(recoveryAttempts),
+      listenerPID: "456",
+    });
+    expect(JSON.stringify(stored)).not.toContain(native.endpoint.password);
   } finally {
     stop();
     await bridge.close();
@@ -254,45 +238,40 @@ test("a long SSE outage retains bounded ongoing milestones and its total duratio
 }, 20000);
 
 test("an SSE-only outage does not blame an authenticated endpoint's listener", async () => {
-  const native = nativeService();
+  await using native = closing(nativeService());
   const records: Record<string, unknown>[] = [];
   let diagnoses = 0;
   let now = Date.now();
-  const clock = spyOn(Date, "now").mockImplementation(() => now);
-  const bridge = new OpenCodeBridge({
-    endpoint: native.endpoint,
-    unavailableContext: async () => {
-      diagnoses++;
-      return { reason: "unverified_listener" };
-    },
-    logger: {
-      debug() {},
-      info() {},
-      error() {},
-      warn(fields) {
-        records.push(fields);
+  using _clock = spyOn(Date, "now").mockImplementation(() => now);
+  await using bridge = closing(
+    new OpenCodeBridge({
+      endpoint: native.endpoint,
+      unavailableContext: async () => {
+        diagnoses++;
+        return { reason: "unverified_listener" };
       },
-    },
-  });
-  const stop = bridge.observeEvents(() => {});
-  try {
-    await waitFor(() => expect(native.connections).toBe(1));
-    native.setEventsAvailable(false);
-    await waitFor(() => expect(native.connections).toBeGreaterThan(1));
-    now += 61_000;
-    await waitFor(() => expect(records).toHaveLength(1), { timeout: 5000 });
-    expect(records[0]).toMatchObject({ reason: "http", status: "ongoing" });
-    expect(diagnoses).toBe(0);
-  } finally {
-    stop();
-    await bridge.close();
-    clock.mockRestore();
-    await native.close();
-  }
+      logger: {
+        debug() {},
+        info() {},
+        error() {},
+        warn(fields) {
+          records.push(fields);
+        },
+      },
+    }),
+  );
+  using _stop = { [Symbol.dispose]: bridge.observeEvents(() => {}) };
+  await waitFor(() => expect(native.connections).toBe(1));
+  native.setEventsAvailable(false);
+  await waitFor(() => expect(native.connections).toBeGreaterThan(1));
+  now += 61_000;
+  await waitFor(() => expect(records).toHaveLength(1), { timeout: 5000 });
+  expect(records[0]).toMatchObject({ reason: "http", status: "ongoing" });
+  expect(diagnoses).toBe(0);
 });
 
 test("slow bridge diagnostics expose only validated operation templates and outcome, never native values", async () => {
-  const native = nativeService();
+  await using native = closing(nativeService());
   const lines: Array<Record<string, unknown>> = [];
   const logger = {
     debug(fields: Record<string, unknown>) {
@@ -306,34 +285,28 @@ test("slow bridge diagnostics expose only validated operation templates and outc
     },
     error() {},
   };
-  const bridge = new OpenCodeBridge({ endpoint: native.endpoint, logger });
-  const clock = spyOn(performance, "now").mockImplementation(() => (ticks += 600));
+  await using bridge = closing(new OpenCodeBridge({ endpoint: native.endpoint, logger }));
+  using _clock = spyOn(performance, "now").mockImplementation(() => (ticks += 600));
   let ticks = 0;
-  try {
-    await bridge.call(OWNER, {
-      type: "opencode.call.request",
+  await bridge.call(OWNER, {
+    type: "opencode.call.request",
+    requestId: "trace",
+    method: "GET",
+    path: "/api/session/private-session",
+    query: {},
+  });
+  expect(lines).toContainEqual(
+    expect.objectContaining({
       requestId: "trace",
-      method: "GET",
-      path: "/api/session/private-session",
-      query: {},
-    });
-    expect(lines).toContainEqual(
-      expect.objectContaining({
-        requestId: "trace",
-        operation: "session.get",
-        route: "/api/session/{sessionID}",
-        status: 200,
-        errorCode: null,
-        activationWaitMs: 0,
-        nativeCallMs: expect.any(Number),
-      }),
-    );
-    expect(JSON.stringify(lines)).not.toContain("private-session");
-  } finally {
-    clock.mockRestore();
-    await bridge.close();
-    await native.close();
-  }
+      operation: "session.get",
+      route: "/api/session/{sessionID}",
+      status: 200,
+      errorCode: null,
+      activationWaitMs: 0,
+      nativeCallMs: expect.any(Number),
+    }),
+  );
+  expect(JSON.stringify(lines)).not.toContain("private-session");
 });
 
 test.each([
@@ -363,26 +336,22 @@ test.each([
     await withBridge(
       async ({ bridge, folder }) => {
         let ticks = 0;
-        const clock = spyOn(performance, "now").mockImplementation(
+        using _clock = spyOn(performance, "now").mockImplementation(
           () => (ticks += operation === "session.message.list" ? 4_000 : 600),
         );
-        try {
-          const result = await bridge.call(
-            OWNER,
-            call({
-              method,
-              path,
-              requestId: "native-response",
-              query: path === "/api/session/global/form" ? { "location[directory]": folder } : {},
-            }),
-          );
-          expect(result.payload).toMatchObject({ status, error: null });
-          expect(lines).toEqual([{ level, durationMs: expect.any(Number) }]);
-          if (operation === "session.message.list")
-            expect(Number(lines[0]!.durationMs)).toBeGreaterThanOrEqual(10_000);
-        } finally {
-          clock.mockRestore();
-        }
+        const result = await bridge.call(
+          OWNER,
+          call({
+            method,
+            path,
+            requestId: "native-response",
+            query: path === "/api/session/global/form" ? { "location[directory]": folder } : {},
+          }),
+        );
+        expect(result.payload).toMatchObject({ status, error: null });
+        expect(lines).toEqual([{ level, durationMs: expect.any(Number) }]);
+        if (operation === "session.message.list")
+          expect(Number(lines[0]!.durationMs)).toBeGreaterThanOrEqual(10_000);
       },
       { logger, script: () => new Response(null, { status }) },
     );
@@ -585,35 +554,33 @@ async function withBridge(
   } = {},
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "s3-pass-")));
+  using _removal = removeAfter(root);
   const folder = join(root, "project");
   await mkdir(folder);
-  const native = nativeService({ ...options, replies: options.replies?.(folder) });
-  const bridge = new OpenCodeBridge({
-    endpoint: native.endpoint,
-    controlFolder: join(root, "control"),
-    batchWindowMs: options.batchWindowMs,
-    replayEvents: options.replayEvents,
-    replayBytes: options.replayBytes,
-    protectedPaths: options.protectedPaths?.(folder),
-    logger: options.logger,
-    activationWaitMs: options.activationWaitMs,
-    rpcMethods: options.rpcMethods ?? {
-      "info.get": { permissions: ["daemon.read"], folder: "control" },
-      "git.commit": { permissions: ["files.write"], folder: "target" },
-    },
-  });
+  await using native = closing(nativeService({ ...options, replies: options.replies?.(folder) }));
+  await using bridge = closing(
+    new OpenCodeBridge({
+      endpoint: native.endpoint,
+      controlFolder: join(root, "control"),
+      batchWindowMs: options.batchWindowMs,
+      replayEvents: options.replayEvents,
+      replayBytes: options.replayBytes,
+      protectedPaths: options.protectedPaths?.(folder),
+      logger: options.logger,
+      activationWaitMs: options.activationWaitMs,
+      rpcMethods: options.rpcMethods ?? {
+        "info.get": { permissions: ["daemon.read"], folder: "control" },
+        "git.commit": { permissions: ["files.write"], folder: "target" },
+      },
+    }),
+  );
   bridge.usageCache = options.usageCache;
-  try {
-    await run({ native, bridge, folder });
-  } finally {
-    await bridge.close();
-    await native.close();
-    await rm(root, { recursive: true, force: true });
-  }
+  await run({ native, bridge, folder });
 }
 
 test("both project list paths leave a project whose folders are gone to OpenCode's own sweep", async () => {
   const root = await mkdtemp(join(tmpdir(), "project-projection-"));
+  using _removal = removeAfter(root);
   const existing = join(root, "existing");
   const missing = join(root, "missing");
   const file = join(root, "file");
@@ -631,37 +598,35 @@ test("both project list paths leave a project whose folders are gone to OpenCode
   ];
   // The rows live in this host's temp folder, so both list paths mark them.
   const expected = rows.map((row) => Object.assign({}, row, { temporary: true }));
-  const native = nativeService({
-    replies: {
-      "/api/project": rows,
-      "/api/rpc/opencode-improved/projects.list": { output: rows },
-    },
-  });
-  const bridge = new OpenCodeBridge({
-    endpoint: native.endpoint,
-    controlFolder: join(root, "control"),
-    rpcMethods: { "projects.list": { permissions: ["session.read"], folder: "control" } },
-  });
-  try {
-    const direct = await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }));
-    expect(direct.payload.error).toBeNull();
-    expect(direct.payload.body).toEqual({ encoding: "json", data: expected });
-    const plugin = await bridge.call(
-      VIEWER,
-      call({
-        method: "POST",
-        path: "/api/rpc/opencode-improved/projects.list",
-        body: { input: null },
-      }),
-    );
-    expect(plugin.payload.error).toBeNull();
-    expect(plugin.payload.body).toEqual({ encoding: "json", data: { output: expected } });
-    expect(native.seen.some((entry) => entry.path === "/api/worktree")).toBe(false);
-  } finally {
-    await bridge.close();
-    await native.close();
-    await rm(root, { recursive: true, force: true });
-  }
+  await using native = closing(
+    nativeService({
+      replies: {
+        "/api/project": rows,
+        "/api/rpc/opencode-improved/projects.list": { output: rows },
+      },
+    }),
+  );
+  await using bridge = closing(
+    new OpenCodeBridge({
+      endpoint: native.endpoint,
+      controlFolder: join(root, "control"),
+      rpcMethods: { "projects.list": { permissions: ["session.read"], folder: "control" } },
+    }),
+  );
+  const direct = await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }));
+  expect(direct.payload.error).toBeNull();
+  expect(direct.payload.body).toEqual({ encoding: "json", data: expected });
+  const plugin = await bridge.call(
+    VIEWER,
+    call({
+      method: "POST",
+      path: "/api/rpc/opencode-improved/projects.list",
+      body: { input: null },
+    }),
+  );
+  expect(plugin.payload.error).toBeNull();
+  expect(plugin.payload.body).toEqual({ encoding: "json", data: { output: expected } });
+  expect(native.seen.some((entry) => entry.path === "/api/worktree")).toBe(false);
 });
 
 test("both project list paths mark throwaway folders temporary and nothing else", async () => {
@@ -773,40 +738,37 @@ test("readiness timeouts stay distinct from missing registration and allow fresh
 
 test("non-timeout discovery failures keep generic redacted wording", async () => {
   const root = await mkdtemp(join(tmpdir(), "readiness-refused-"));
+  using _removal = removeAfter(root);
   const file = join(root, "service.json");
-  const server = Bun.serve({
-    development: true,
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => new Response("private-auth-body", { status: 401 }),
-  });
-  const bridge = new OpenCodeBridge({ serviceFile: file });
+  await using server = stopping(
+    Bun.serve({
+      development: true,
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response("private-auth-body", { status: 401 }),
+    }),
+  );
+  await using bridge = closing(new OpenCodeBridge({ serviceFile: file }));
   const expected = {
     code: "opencode_unavailable",
     message: "OpenCode is unavailable",
   };
-  try {
-    expect(
-      (await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }))).payload.error,
-    ).toEqual(expected);
-    await writeFile(
-      file,
-      JSON.stringify({
-        id: "private",
-        pid: process.pid,
-        version: TESTED_OPENCODE_VERSION,
-        url: server.url.origin,
-        password: "private-fixture",
-      }),
-    );
-    expect(
-      (await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }))).payload.error,
-    ).toEqual(expected);
-  } finally {
-    await bridge.close();
-    await server.stop(true);
-    await rm(root, { recursive: true, force: true });
-  }
+  expect(
+    (await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }))).payload.error,
+  ).toEqual(expected);
+  await writeFile(
+    file,
+    JSON.stringify({
+      id: "private",
+      pid: process.pid,
+      version: TESTED_OPENCODE_VERSION,
+      url: server.url.origin,
+      password: "private-fixture",
+    }),
+  );
+  expect(
+    (await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }))).payload.error,
+  ).toEqual(expected);
 });
 
 test("an OpenCode that is not answering reports what is down, for reads and for changes", async () => {
@@ -819,27 +781,25 @@ test("an OpenCode that is not answering reports what is down, for reads and for 
   });
   const url = closed.url.origin;
   await closed.stop(true);
-  const bridge = new OpenCodeBridge({ endpoint: { url, password: "private-fixture" } });
-  try {
-    const requests = [
-      call({ method: "GET", path: "/api/session", requestId: "read" }),
-      call({
-        method: "PATCH",
-        path: "/api/session/ses_1",
-        body: { title: "t" },
-        requestId: "change",
-      }),
-    ];
-    for (const request of requests) {
-      const { payload } = await bridge.call(OWNER, request);
-      expect(payload.error).toEqual({
-        code: "opencode_unavailable",
-        message: "OpenCode is unavailable",
-      });
-      expect(JSON.stringify(payload)).not.toContain(url);
-    }
-  } finally {
-    await bridge.close();
+  await using bridge = closing(
+    new OpenCodeBridge({ endpoint: { url, password: "private-fixture" } }),
+  );
+  const requests = [
+    call({ method: "GET", path: "/api/session", requestId: "read" }),
+    call({
+      method: "PATCH",
+      path: "/api/session/ses_1",
+      body: { title: "t" },
+      requestId: "change",
+    }),
+  ];
+  for (const request of requests) {
+    const { payload } = await bridge.call(OWNER, request);
+    expect(payload.error).toEqual({
+      code: "opencode_unavailable",
+      message: "OpenCode is unavailable",
+    });
+    expect(JSON.stringify(payload)).not.toContain(url);
   }
 });
 
@@ -2149,42 +2109,40 @@ function steppedClock() {
 test("readiness asks are paced and concurrent waiters share them per Location", async () => {
   const clock = steppedClock();
   const asked = new Map<string, number[]>();
-  const native = nativeService({
-    script: (path, _count, _signal, search) => {
-      if (path !== READY) return;
-      const folder = search.get("location[directory]")!;
-      const times = asked.get(folder) ?? [];
-      times.push(clock.now());
-      asked.set(folder, times);
-      return times.length < 3 ? activating() : activePlugins();
-    },
-  });
-  try {
-    const connection = new OpenCodeConnection({ endpoint: native.endpoint });
-    const wait = (folder: string) =>
-      awaitLocationReady(connection, native.endpoint, folder, {
-        pluginID: "opencode-improved",
-        clock,
-      });
-    const waiting = Promise.all([
-      ...Array.from({ length: 8 }, () => wait("/project")),
-      wait("/other"),
-    ]);
-    // Two empty inventories per folder: advance once both folder loops are asleep.
-    for (let step = 0; step < 2; step++) {
-      await waitFor(() => expect(clock.sleeping()).toBe(2), { timeout: 5_000, interval: 1 });
-      clock.advance();
-    }
-    const ready = await waiting;
-    expect(ready.every((answer) => answer === true)).toBe(true);
-    expect(ready).toHaveLength(9);
-    // Eight waiters for one folder share its asks; another folder paces its own.
-    expect(asked.get("/project")).toEqual([0, 50, 100]);
-    expect(asked.get("/other")).toEqual([0, 50, 100]);
-    expect(paths(native)).toHaveLength(6);
-  } finally {
-    await native.close();
+  await using native = closing(
+    nativeService({
+      script: (path, _count, _signal, search) => {
+        if (path !== READY) return;
+        const folder = search.get("location[directory]")!;
+        const times = asked.get(folder) ?? [];
+        times.push(clock.now());
+        asked.set(folder, times);
+        return times.length < 3 ? activating() : activePlugins();
+      },
+    }),
+  );
+  const connection = new OpenCodeConnection({ endpoint: native.endpoint });
+  const wait = (folder: string) =>
+    awaitLocationReady(connection, native.endpoint, folder, {
+      pluginID: "opencode-improved",
+      clock,
+    });
+  const waiting = Promise.all([
+    ...Array.from({ length: 8 }, () => wait("/project")),
+    wait("/other"),
+  ]);
+  // Two empty inventories per folder: advance once both folder loops are asleep.
+  for (let step = 0; step < 2; step++) {
+    await waitFor(() => expect(clock.sleeping()).toBe(2), { timeout: 5_000, interval: 1 });
+    clock.advance();
   }
+  const ready = await waiting;
+  expect(ready.every((answer) => answer === true)).toBe(true);
+  expect(ready).toHaveLength(9);
+  // Eight waiters for one folder share its asks; another folder paces its own.
+  expect(asked.get("/project")).toEqual([0, 50, 100]);
+  expect(asked.get("/other")).toEqual([0, 50, 100]);
+  expect(paths(native)).toHaveLength(6);
 });
 
 test("a socket opening starts the control folder's activation before any call or hello, once for sockets close together", async () => {
@@ -2241,50 +2199,46 @@ test("a control-folder call that follows the warm-up joins its wait instead of p
 test("a bound with no room for another poll ends with a named error", async () => {
   const clock = controlledClock();
   const asked: number[] = [];
-  const native = nativeService({
-    script: (path) => {
-      if (path !== READY) return;
-      asked.push(clock.now());
-      return activating();
-    },
+  await using native = closing(
+    nativeService({
+      script: (path) => {
+        if (path !== READY) return;
+        asked.push(clock.now());
+        return activating();
+      },
+    }),
+  );
+  const connection = new OpenCodeConnection({ endpoint: native.endpoint });
+  await expect(
+    awaitLocationReady(connection, native.endpoint, "/project", { waitMs: 500, clock }),
+  ).rejects.toMatchObject({
+    code: "location_not_ready",
+    message: "OpenCode is still activating this folder's plugins. Try again in a moment.",
   });
-  try {
-    const connection = new OpenCodeConnection({ endpoint: native.endpoint });
-    await expect(
-      awaitLocationReady(connection, native.endpoint, "/project", { waitMs: 500, clock }),
-    ).rejects.toMatchObject({
-      code: "location_not_ready",
-      message: "OpenCode is still activating this folder's plugins. Try again in a moment.",
-    });
-    // Fifty milliseconds apart through the bound; the poll at 500 would leave no room.
-    expect(asked).toEqual(Array.from({ length: 10 }, (_, index) => index * 50));
-  } finally {
-    await native.close();
-  }
+  // Fifty milliseconds apart through the bound; the poll at 500 would leave no room.
+  expect(asked).toEqual(Array.from({ length: 10 }, (_, index) => index * 50));
 });
 
 test("readiness is read every 50 ms for two seconds, then every 250 ms", async () => {
   const clock = controlledClock();
   const asked: number[] = [];
-  const native = nativeService({
-    script: (path) => {
-      if (path !== READY) return;
-      asked.push(clock.now());
-      return activating();
-    },
-  });
-  try {
-    const connection = new OpenCodeConnection({ endpoint: native.endpoint });
-    await expect(
-      awaitLocationReady(connection, native.endpoint, "/project", { waitMs: 3_000, clock }),
-    ).rejects.toMatchObject({ code: "location_not_ready" });
-    expect(asked.filter((at) => at < 2_000)).toEqual(
-      Array.from({ length: 40 }, (_, index) => index * 50),
-    );
-    expect(asked.filter((at) => at >= 2_000)).toEqual([2_000, 2_250, 2_500, 2_750]);
-  } finally {
-    await native.close();
-  }
+  await using native = closing(
+    nativeService({
+      script: (path) => {
+        if (path !== READY) return;
+        asked.push(clock.now());
+        return activating();
+      },
+    }),
+  );
+  const connection = new OpenCodeConnection({ endpoint: native.endpoint });
+  await expect(
+    awaitLocationReady(connection, native.endpoint, "/project", { waitMs: 3_000, clock }),
+  ).rejects.toMatchObject({ code: "location_not_ready" });
+  expect(asked.filter((at) => at < 2_000)).toEqual(
+    Array.from({ length: 40 }, (_, index) => index * 50),
+  );
+  expect(asked.filter((at) => at >= 2_000)).toEqual([2_000, 2_250, 2_500, 2_750]);
 });
 
 test("a readiness response whose body stalls past the bound ends with a named error, and the call is not sent", async () => {
@@ -3292,25 +3246,22 @@ test("SSE loss keeps the app connection: upstream_down, then upstream_reconnect,
 });
 
 test("a silent stream past the idle timeout is reconnected the same way", async () => {
-  const native = nativeService();
-  const bridge = new OpenCodeBridge({ endpoint: native.endpoint, eventIdleTimeoutMs: 80 });
-  try {
-    const messages: Message[] = [];
-    await waitFor(() => expect(native.connections).toBe(1));
-    await subscribe(bridge, "phone", { discovery: true }, messages);
-    await waitFor(() => expect(native.connections).toBeGreaterThan(1), { timeout: 5_000 });
-    await waitFor(() =>
-      expect(gapsOf(messages).map((gap) => gap.reason)).toContain("upstream_reconnect"),
-    );
-    expect(gapsOf(messages).map((gap) => gap.reason)).toContain("upstream_down");
-  } finally {
-    await bridge.close();
-    await native.close();
-  }
+  await using native = closing(nativeService());
+  await using bridge = closing(
+    new OpenCodeBridge({ endpoint: native.endpoint, eventIdleTimeoutMs: 80 }),
+  );
+  const messages: Message[] = [];
+  await waitFor(() => expect(native.connections).toBe(1));
+  await subscribe(bridge, "phone", { discovery: true }, messages);
+  await waitFor(() => expect(native.connections).toBeGreaterThan(1), { timeout: 5_000 });
+  await waitFor(() =>
+    expect(gapsOf(messages).map((gap) => gap.reason)).toContain("upstream_reconnect"),
+  );
+  expect(gapsOf(messages).map((gap) => gap.reason)).toContain("upstream_down");
 });
 
 test("a sleeping SSE reader gets one awake idle window to receive buffered traffic", async () => {
-  const native = nativeService();
+  await using native = closing(nativeService());
   const timer: { wake?: () => void; wall: number; awake: number } = { wall: 0, awake: 0 };
   const expire = (wall: number, awake: number) => {
     timer.wall += wall;
@@ -3320,46 +3271,43 @@ test("a sleeping SSE reader gets one awake idle window to receive buffered traff
     timer.wake = undefined;
     callback();
   };
-  const bridge = new OpenCodeBridge({
-    endpoint: native.endpoint,
-    eventIdleClock: {
-      wallNow: () => timer.wall,
-      awakeNow: () => timer.awake,
-      schedule(callback) {
-        timer.wake = callback;
-        return () => {
-          if (timer.wake === callback) timer.wake = undefined;
-        };
+  await using bridge = closing(
+    new OpenCodeBridge({
+      endpoint: native.endpoint,
+      eventIdleClock: {
+        wallNow: () => timer.wall,
+        awakeNow: () => timer.awake,
+        schedule(callback) {
+          timer.wake = callback;
+          return () => {
+            if (timer.wake === callback) timer.wake = undefined;
+          };
+        },
       },
-    },
-  });
-  try {
-    await connected(native, bridge);
-    const messages: Message[] = [];
-    await subscribe(bridge, "phone", { discovery: true }, messages);
-    expire(120_000, 1_000);
-    expect(timer.wake).toBeDefined();
-    native.emit({ type: "session.created", data: { sessionID: "ses_wake" } });
-    await waitFor(() => expect(eventsOf(messages)).toHaveLength(1));
-    expect(reasonsOf(messages)).toEqual([]);
-    expect(native.connections).toBe(1);
+    }),
+  );
+  await connected(native, bridge);
+  const messages: Message[] = [];
+  await subscribe(bridge, "phone", { discovery: true }, messages);
+  expire(120_000, 1_000);
+  expect(timer.wake).toBeDefined();
+  native.emit({ type: "session.created", data: { sessionID: "ses_wake" } });
+  await waitFor(() => expect(eventsOf(messages)).toHaveLength(1));
+  expect(reasonsOf(messages)).toEqual([]);
+  expect(native.connections).toBe(1);
 
-    // The byte received after wake rearms grace for a later sleep. Without further bytes,
-    // even a second clock gap cannot grant another grace to the same silent stream.
-    expire(120_000, 1_000);
-    expect(timer.wake).toBeDefined();
-    expire(120_000, 1_000);
-    await waitFor(() => expect(reasonsOf(messages)).toContain("upstream_down"));
+  // The byte received after wake rearms grace for a later sleep. Without further bytes,
+  // even a second clock gap cannot grant another grace to the same silent stream.
+  expire(120_000, 1_000);
+  expect(timer.wake).toBeDefined();
+  expire(120_000, 1_000);
+  await waitFor(() => expect(reasonsOf(messages)).toContain("upstream_down"));
 
-    await waitFor(() => expect(reasonsOf(messages)).toContain("upstream_reconnect"));
-    messages.length = 0;
-    // Even with a wall-clock gap, an awake deadline that has really elapsed is a real stall.
-    expire(120_000, 45_000);
-    await waitFor(() => expect(reasonsOf(messages)).toContain("upstream_down"));
-  } finally {
-    await bridge.close();
-    await native.close();
-  }
+  await waitFor(() => expect(reasonsOf(messages)).toContain("upstream_reconnect"));
+  messages.length = 0;
+  // Even with a wall-clock gap, an awake deadline that has really elapsed is a real stall.
+  expire(120_000, 45_000);
+  await waitFor(() => expect(reasonsOf(messages)).toContain("upstream_down"));
 });
 
 test("an event stream whose headers never come is retried; a talking stream stays open", async () => {
@@ -4256,20 +4204,16 @@ test("input goes on only for a session OpenCode reads as live, or after its own 
   await withBridge(
     async ({ native, bridge }) => {
       const deadlines: AbortController[] = [];
-      const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      using _timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
         const controller = new AbortController();
         if (ms === 30_000) deadlines.push(controller);
         return controller.signal;
       });
-      try {
-        const pending = bridge.call(OWNER, promptCall("ses_hung"));
-        await entered.promise;
-        deadlines.at(-1)!.abort();
-        expect((await pending).payload.error).toEqual(UNREAD);
-        expect(native.seen.filter((entry) => entry.method === "POST")).toEqual([]);
-      } finally {
-        timeout.mockRestore();
-      }
+      const pending = bridge.call(OWNER, promptCall("ses_hung"));
+      await entered.promise;
+      deadlines.at(-1)!.abort();
+      expect((await pending).payload.error).toEqual(UNREAD);
+      expect(native.seen.filter((entry) => entry.method === "POST")).toEqual([]);
     },
     {
       script(path, _count, signal) {

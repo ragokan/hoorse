@@ -1,63 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { describe, expect, test } from "bun:test";
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createTestHoorseDaemon } from "../test-utils/hoorse-daemon.js";
-import { openSessionSocket } from "../test-utils/websocket-client.js";
-import type { GitInboundRequest, GitOutboundMessage } from "@hoorse/protocol/git-messages";
+import { git, gitDaemonHarness } from "../test-utils/git-daemon.js";
+import type { GitOutboundMessage } from "@hoorse/protocol/git-messages";
 
-/** Git isolation: never read the user's config, never find a parent repository by accident. */
-const GIT_ENV = {
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "Hoorse Test",
-  GIT_AUTHOR_EMAIL: "hoorse-test@example.invalid",
-  GIT_COMMITTER_NAME: "Hoorse Test",
-  GIT_COMMITTER_EMAIL: "hoorse-test@example.invalid",
-};
-
-async function git(cwd: string, args: string[], env: Record<string, string> = {}): Promise<string> {
-  const proc = Bun.spawn(["git", ...args], {
-    cwd,
-    env: { ...process.env, ...GIT_ENV, ...env },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (code !== 0) throw new Error(`git ${args.join(" ")} failed (${code}): ${stderr}`);
-  return stdout;
-}
-
-// The daemon's git children inherit this process's environment: isolate them from the user's config
-// and make sure no GIT_DIR/GIT_WORK_TREE leaks in, then restore everything when the file finishes.
-const savedEnv: Record<string, string | undefined> = {};
-const CLEARED = [
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-];
-beforeAll(() => {
-  for (const key of [...Object.keys(GIT_ENV), ...CLEARED]) savedEnv[key] = process.env[key];
-  for (const key of CLEARED) delete process.env[key];
-  Object.assign(process.env, GIT_ENV);
-});
-afterAll(() => {
-  for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-});
-
-const roots: string[] = [];
-const daemons: Awaited<ReturnType<typeof createTestHoorseDaemon>>[] = [];
-const sockets: Awaited<ReturnType<typeof openSessionSocket>>[] = [];
+const { roots, connect, ask } = gitDaemonHarness();
 
 /** A temp repository on `main` with one committed file and a synthetic remote. */
 async function makeRepo(): Promise<{ root: string; remote: string; baseSha: string }> {
@@ -75,28 +23,6 @@ async function makeRepo(): Promise<{ root: string; remote: string; baseSha: stri
   await git(root, ["remote", "add", "origin", remote]);
   await git(root, ["push", "-q", "-u", "origin", "main"]);
   return { root, remote, baseSha };
-}
-
-async function ask<T extends GitOutboundMessage>(request: GitInboundRequest): Promise<T> {
-  const socket = sockets[sockets.length - 1]!;
-  socket.send(request);
-  const responseType = request.type.replace(/\.request$/, ".response") as T["type"];
-  const reply = await socket.reply(responseType, request.requestId, { timeout: 30_000 });
-  return reply as T;
-}
-
-afterEach(async () => {
-  for (const socket of sockets.splice(0)) await socket.close().catch(() => {});
-  for (const daemon of daemons.splice(0)) await daemon.close().catch(() => {});
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
-
-async function connect(): Promise<void> {
-  const daemon = await createTestHoorseDaemon();
-  daemons.push(daemon);
-  sockets.push(
-    await openSessionSocket(daemon.port, crypto.randomUUID(), ["files.read", "files.write"]),
-  );
 }
 
 describe("git daemon RPCs", () => {
@@ -296,6 +222,71 @@ describe("git daemon RPCs", () => {
     expect(empty.payload.error).toContain("No paths");
   });
 
+  test("stage all and unstage change only the index, also before the first commit", async () => {
+    type Status = Extract<GitOutboundMessage, { type: "git.status.response" }>;
+    type Done = Extract<
+      GitOutboundMessage,
+      { type: "git.stage.response" | "git.unstage.response" }
+    >;
+    const staged = async (directory: string) =>
+      (
+        await ask<Status>({ type: "git.status.request", requestId: crypto.randomUUID(), directory })
+      ).payload
+        .files!.filter((file) => file.staged)
+        .map((file) => file.path)
+        .sort();
+    const change = async (
+      type: "git.stage.request" | "git.unstage.request",
+      directory: string,
+      input: { paths?: string[]; all?: boolean },
+    ) => {
+      const done = await ask<Done>({ type, requestId: crypto.randomUUID(), directory, ...input });
+      expect(done.payload.error).toBeNull();
+    };
+
+    // With a HEAD: unstaging one path leaves the other staged, and the files keep their content.
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "hello.txt"), "one\nTWO\n");
+    await writeFile(join(root, "new.txt"), "added\n");
+    await change("git.stage.request", root, { all: true });
+    expect(await staged(root)).toEqual(["hello.txt", "new.txt"]);
+    await change("git.unstage.request", root, { paths: ["hello.txt"] });
+    expect(await staged(root)).toEqual(["new.txt"]);
+    await change("git.unstage.request", root, { all: true });
+    expect(await staged(root)).toEqual([]);
+    expect(await Bun.file(join(root, "hello.txt")).text()).toBe("one\nTWO\n");
+    expect(await Bun.file(join(root, "new.txt")).text()).toBe("added\n");
+
+    // Without one, git reset has no commit to reset to; the index is still emptied.
+    const fresh = join(root, "..", "fresh");
+    await mkdir(fresh);
+    await git(fresh, ["init", "-q", "-b", "main"]);
+    await writeFile(join(fresh, "a.txt"), "a\n");
+    await writeFile(join(fresh, "b.txt"), "b\n");
+    await change("git.stage.request", fresh, { paths: ["a.txt"] });
+    expect(await staged(fresh)).toEqual(["a.txt"]);
+    await change("git.unstage.request", fresh, { paths: ["a.txt"] });
+    expect(await staged(fresh)).toEqual([]);
+    await change("git.stage.request", fresh, { all: true });
+    expect(await staged(fresh)).toEqual(["a.txt", "b.txt"]);
+    await change("git.unstage.request", fresh, { all: true });
+    expect(await staged(fresh)).toEqual([]);
+    expect(await Bun.file(join(fresh, "a.txt")).text()).toBe("a\n");
+
+    // The first commit takes what is staged and leaves the rest untracked.
+    await change("git.stage.request", fresh, { paths: ["a.txt"] });
+    const first = await ask<Extract<GitOutboundMessage, { type: "git.commit.response" }>>({
+      type: "git.commit.request",
+      requestId: "first",
+      directory: fresh,
+      message: "first commit",
+    });
+    expect(first.payload.error).toBeNull();
+    expect(first.payload.sha).toBe((await git(fresh, ["rev-parse", "HEAD"])).trim());
+    expect(await git(fresh, ["ls-tree", "-r", "--name-only", "HEAD"])).toBe("a.txt\n");
+  });
+
   test("branches, commits, commit diff, checkout, stash and sync against a temp remote", async () => {
     const { root } = await makeRepo();
     await connect();
@@ -478,7 +469,208 @@ describe("git daemon RPCs", () => {
     void aheadCommit;
   });
 
-  test("refuses the home folder as a repository and answers a folder outside git as isRepo:false", async () => {
+  test("a refused push, a pull that cannot fast-forward, no remote, a detached HEAD and a missing start point each say so", async () => {
+    type Sync = Extract<GitOutboundMessage, { type: "git.sync.response" }>;
+    type Checkout = Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>;
+    const sync = (directory: string, action: "pull" | "push") =>
+      ask<Sync>({ type: "git.sync.request", requestId: crypto.randomUUID(), directory, action });
+    const { root, remote, baseSha } = await makeRepo();
+    await connect();
+
+    // The remote moves on while this clone commits too: a push is refused, and a pull neither
+    // merges nor moves HEAD.
+    const other = join(root, "..", "other");
+    await git(root, ["clone", "-q", remote, other]);
+    await writeFile(join(other, "remote.txt"), "remote\n");
+    await git(other, ["add", "remote.txt"]);
+    await git(other, ["commit", "-q", "-m", "remote change"]);
+    await git(other, ["push", "-q", "origin", "main"]);
+    await writeFile(join(root, "local.txt"), "local\n");
+    await git(root, ["add", "local.txt"]);
+    await git(root, ["commit", "-q", "-m", "local change"]);
+    const local = (await git(root, ["rev-parse", "HEAD"])).trim();
+    expect((await sync(root, "push")).payload).toMatchObject({
+      ok: false,
+      error: "Push rejected: the remote has commits you do not have. Pull first.",
+    });
+    // Git prints fetch's "From <remote>" line and hints before the refusal; the refusal is what shows.
+    const pulled = await sync(root, "pull");
+    expect(pulled.payload).toMatchObject({
+      ok: false,
+      error: "Not possible to fast-forward, aborting.",
+    });
+    expect((await git(root, ["rev-parse", "HEAD"])).trim()).toBe(local);
+    expect(await git(root, ["rev-list", "--merges", "HEAD"])).toBe("");
+
+    // A detached HEAD has no branch to push.
+    await git(root, ["checkout", "-q", "--detach"]);
+    expect((await sync(root, "push")).payload).toMatchObject({
+      ok: false,
+      error: "Cannot push a detached HEAD.",
+    });
+    await git(root, ["checkout", "-q", "main"]);
+
+    // A repository that never had a remote says so.
+    const lonely = join(root, "..", "lonely");
+    await mkdir(lonely);
+    await git(lonely, ["init", "-q", "-b", "main"]);
+    await writeFile(join(lonely, "a.txt"), "a\n");
+    await git(lonely, ["add", "a.txt"]);
+    await git(lonely, ["commit", "-q", "-m", "first"]);
+    expect((await sync(lonely, "push")).payload).toMatchObject({
+      ok: false,
+      error: "No remote is configured for this repository.",
+    });
+
+    // A new branch can start at any commit; one that does not exist is refused by name and
+    // creates nothing.
+    const fromBase = await ask<Checkout>({
+      type: "git.branch.checkout.request",
+      requestId: "from-base",
+      directory: root,
+      branch: "from-base",
+      create: true,
+      startPoint: baseSha,
+    });
+    expect(fromBase.payload).toMatchObject({ error: null, branch: "from-base", reason: null });
+    expect((await git(root, ["rev-parse", "HEAD"])).trim()).toBe(baseSha);
+    const missing = await ask<Checkout>({
+      type: "git.branch.checkout.request",
+      requestId: "ghost",
+      directory: root,
+      branch: "ghost",
+      create: true,
+      startPoint: "no-such-ref",
+    });
+    expect(missing.payload).toMatchObject({
+      error: "Start point no-such-ref was not found.",
+      reason: "not_found",
+    });
+    expect(await git(root, ["branch", "--list", "ghost"])).toBe("");
+  });
+
+  test("a diff says why it has no patch: binary, too large, empty, deleted and renamed", async () => {
+    type Diff = Extract<GitOutboundMessage, { type: "git.diff.response" }>;
+    const diff = async (
+      directory: string,
+      path: string,
+      options: { staged?: boolean; originalPath?: string } = {},
+    ) => {
+      const reply = await ask<Diff>({
+        type: "git.diff.request",
+        requestId: crypto.randomUUID(),
+        directory,
+        path,
+        staged: options.staged ?? false,
+        ...(options.originalPath ? { originalPath: options.originalPath } : {}),
+      });
+      expect(reply.payload.error).toBeNull();
+      return reply.payload.file!;
+    };
+    const { root } = await makeRepo();
+    await connect();
+    const lines = (text: string) => Array.from({ length: 12_000 }, () => text + "\n").join("");
+
+    // Files git does not track yet get a synthetic patch, or none, for what a patch cannot show.
+    await writeFile(join(root, "empty.txt"), "");
+    await writeFile(join(root, "no-newline.txt"), "x");
+    await writeFile(join(root, "bin.dat"), new Uint8Array([1, 0, 2]));
+    await writeFile(join(root, "huge.txt"), lines("a".repeat(48)));
+    expect(await diff(root, "empty.txt")).toMatchObject({
+      additions: 0,
+      patch: "",
+      tooLarge: false,
+    });
+    const noNewline = await diff(root, "no-newline.txt");
+    expect(noNewline).toMatchObject({ status: "untracked", additions: 1 });
+    expect(noNewline.patch).toContain("+x\n\\ No newline at end of file");
+    expect(await diff(root, "bin.dat")).toMatchObject({ binary: true, additions: 0, patch: "" });
+    expect(await diff(root, "huge.txt")).toMatchObject({ tooLarge: true, patch: "" });
+
+    // Tracked files: a changed binary has no patch, and a rewrite past the cap keeps its counts.
+    await writeFile(join(root, "tracked.bin"), new Uint8Array([1, 0, 2]));
+    await writeFile(join(root, "big.txt"), lines("old ".repeat(12)));
+    await git(root, ["add", "tracked.bin", "big.txt"]);
+    await git(root, ["commit", "-q", "-m", "binary and big"]);
+    await writeFile(join(root, "tracked.bin"), new Uint8Array([1, 0, 3]));
+    await writeFile(join(root, "big.txt"), lines("new ".repeat(12)));
+    expect(await diff(root, "tracked.bin")).toMatchObject({
+      status: "modified",
+      binary: true,
+      patch: "",
+    });
+    expect(await diff(root, "big.txt")).toMatchObject({
+      additions: 12_000,
+      deletions: 12_000,
+      patch: "",
+      tooLarge: true,
+    });
+
+    // A staged delete and a staged rename name their kind and the old path.
+    await git(root, ["checkout", "-q", "--", "tracked.bin", "big.txt"]);
+    await git(root, ["rm", "-q", "tracked.bin"]);
+    await git(root, ["mv", "hello.txt", "renamed.txt"]);
+    expect(await diff(root, "tracked.bin", { staged: true })).toMatchObject({ status: "deleted" });
+    expect(
+      await diff(root, "renamed.txt", { staged: true, originalPath: "hello.txt" }),
+    ).toMatchObject({ status: "renamed", originalPath: "hello.txt", additions: 0, deletions: 0 });
+
+    // A commit that is not a hash, or not in this repository, is refused with its own words.
+    for (const [sha, error] of [
+      ["not-a-hash", "Invalid commit."],
+      ["deadbeef", "Commit not found."],
+    ] as const) {
+      const reply = await ask<Extract<GitOutboundMessage, { type: "git.commitDiff.response" }>>({
+        type: "git.commitDiff.request",
+        requestId: crypto.randomUUID(),
+        directory: root,
+        sha,
+      });
+      expect(reply.payload).toMatchObject({ files: [], error });
+    }
+  });
+
+  test("status lists a rename with its old path and a conflicted merge as unmerged", async () => {
+    type Status = Extract<GitOutboundMessage, { type: "git.status.response" }>;
+    const status = async (directory: string) =>
+      (
+        await ask<Status>({
+          type: "git.status.request",
+          requestId: crypto.randomUUID(),
+          directory,
+        })
+      ).payload;
+    const { root } = await makeRepo();
+    await connect();
+
+    await git(root, ["mv", "hello.txt", "renamed.txt"]);
+    const renamed = await status(root);
+    expect(renamed.operation).toBeNull();
+    expect(renamed.files).toMatchObject([
+      { path: "renamed.txt", originalPath: "hello.txt", index: "R", staged: true },
+    ]);
+    await git(root, ["reset", "-q", "--hard"]);
+
+    // Both branches change the same line; the merge stops with the file unmerged.
+    await git(root, ["switch", "-q", "-c", "side"]);
+    await writeFile(join(root, "hello.txt"), "one\nside\n");
+    await git(root, ["commit", "-q", "-am", "side change"]);
+    await git(root, ["switch", "-q", "main"]);
+    await writeFile(join(root, "hello.txt"), "one\nmain\n");
+    await git(root, ["commit", "-q", "-am", "main change"]);
+    await git(root, ["merge", "side"]).catch(() => undefined);
+    const merging = await status(root);
+    expect(merging.operation).toBe("merge");
+    expect(merging.files).toMatchObject([{ path: "hello.txt", index: "U", worktree: "U" }]);
+    expect(await Bun.file(join(root, "hello.txt")).text()).toContain("<<<<<<<");
+
+    await git(root, ["merge", "--abort"]);
+    const aborted = await status(root);
+    expect(aborted.operation).toBeNull();
+    expect(aborted.files).toEqual([]);
+  });
+
+  test("answers a folder outside git as isRepo:false, also under a repository", async () => {
     await connect();
     const outside = await mkdtemp(join(tmpdir(), "hoorse-no-git-"));
     roots.push(outside);
@@ -510,10 +702,7 @@ describe("git daemon RPCs", () => {
 
   test("requires files.read for git reads and files.write for mutations", async () => {
     const { root } = await makeRepo();
-    const daemon = await createTestHoorseDaemon();
-    daemons.push(daemon);
-    const reader = await openSessionSocket(daemon.port, crypto.randomUUID(), ["files.read"]);
-    sockets.push(reader);
+    const reader = await connect(["files.read"]);
     // Reads succeed with files.read only.
     const status = await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
       type: "git.status.request",

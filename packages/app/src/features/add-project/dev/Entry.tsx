@@ -24,7 +24,7 @@ import { withExtFixtures } from "../../../core/ext/fixtures";
 import { createFixtureCore, FIXTURE_HOME, fixtureLink, fixtureTransport } from "../../../core/fixtures";
 import { configureHostProber, registerHostsFeature } from "../../hosts";
 import { registerNewSessionFeature } from "../../new-session";
-import { SystemServices } from "../../system";
+import { registerSystemFeature } from "../../system";
 import { configureAddProjectBrowse, registerAddProjectFeature } from "..";
 
 const ROUTE_KEY = "@hoorse:dev/add-project-route";
@@ -115,6 +115,7 @@ const core: Core = {
   host: (id) => (singleHost() && id !== "local" ? undefined : fixture.host(id)),
 };
 registerNewSessionFeature(core);
+registerSystemFeature({ core });
 
 function applyHosts(hosts: string | null) {
   if (hosts === "single") singleHost.set(true);
@@ -167,7 +168,6 @@ function RouteProbe() {
 
 mount(() => (
   <HoorseApp core={core}>
-    <SystemServices />
     <RouteProbe />
     <If when={!ready()}>
       <View />

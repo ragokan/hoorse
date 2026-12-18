@@ -86,7 +86,7 @@ if [ -n "$BT" ] && [ -x "$BT/aapt2" ]; then
   chk apk.label "$(print -r -- "$B" | sed -n "s/^application-label:'\(.*\)'$/\1/p")" "Trustme"
   "$BT/zipalign" -c -P 16 4 "$APK" && ok "apk: 16 KB aligned" || fail "apk: alignment"
   [ "$(unzip -l "$APK" | grep -ci 'google-services')" = 0 ] && ok "apk: no google-services resource file" || fail "apk: google-services file in APK"
-  got=$("$BT/apksigner" verify --print-certs "$APK" 2>&1 | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')
+  got=$("$BT/apksigner" verify --print-certs "$APK" 2>&1 | sed -n -E 's/^(V[0-9.]+ )?Signer( #1)?:? certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')
   [ -n "$got" ] && ok "apk: signer SHA-256 $got" || fail "apk: no signer"
   if [ -n "${TRUSTME_ANDROID_CERT:-}" ]; then chk apk.signer.expected "$got" "${TRUSTME_ANDROID_CERT:l}"; fi
   V=$("$BT/apksigner" verify --verbose "$APK" 2>&1)

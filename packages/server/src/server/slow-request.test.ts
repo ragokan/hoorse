@@ -51,24 +51,20 @@ test.each([
   "a thrown handler keeps the elapsed-time policy: %o",
   async ({ requestType, level }) => {
     let now = 0;
-    const clock = spyOn(performance, "now").mockImplementation(() => now);
+    using _clock = spyOn(performance, "now").mockImplementation(() => now);
     const reports: SlowRequestReport[] = [];
     const failure = new Error("Handler failed");
-    try {
-      await expect(
-        trackSlowRequest({
-          requestType,
-          run: async () => {
-            now = 700;
-            throw failure;
-          },
-          report: (slow) => reports.push(slow),
-        }),
-      ).rejects.toBe(failure);
-      expect(reports).toEqual([{ level, fields: { requestType, durationMs: 700 } }]);
-    } finally {
-      clock.mockRestore();
-    }
+    await expect(
+      trackSlowRequest({
+        requestType,
+        run: async () => {
+          now = 700;
+          throw failure;
+        },
+        report: (slow) => reports.push(slow),
+      }),
+    ).rejects.toBe(failure);
+    expect(reports).toEqual([{ level, fields: { requestType, durationMs: 700 } }]);
   },
 );
 
@@ -89,34 +85,30 @@ test("only the daemon's own slow admission warns", () => {
 
 test("tracks response bytes only for the correlated reply and escalates at ten seconds", async () => {
   let now = 0;
-  const clock = spyOn(performance, "now").mockImplementation(() => now);
+  using _clock = spyOn(performance, "now").mockImplementation(() => now);
   const reports: SlowRequestReport[] = [];
-  try {
-    await trackSlowRequest({
-      requestType: "daemon.get_status.request",
-      requestId: "fixture",
-      run: async () => {
-        recordResponseBytes({ requestId: "another-request" }, 120);
-        recordResponseBytes({ requestId: "fixture", body: "private-response" }, 300);
-        now = 10000;
+  await trackSlowRequest({
+    requestType: "daemon.get_status.request",
+    requestId: "fixture",
+    run: async () => {
+      recordResponseBytes({ requestId: "another-request" }, 120);
+      recordResponseBytes({ requestId: "fixture", body: "private-response" }, 300);
+      now = 10000;
+    },
+    report: (record) => reports.push(record),
+  });
+  expect(reports).toEqual([
+    {
+      level: "error",
+      fields: {
+        requestType: "daemon.get_status.request",
+        durationMs: 10000,
+        daemonMs: 10000,
+        downstreamMs: 0,
+        responseBytes: 300,
       },
-      report: (record) => reports.push(record),
-    });
-    expect(reports).toEqual([
-      {
-        level: "error",
-        fields: {
-          requestType: "daemon.get_status.request",
-          durationMs: 10000,
-          daemonMs: 10000,
-          downstreamMs: 0,
-          responseBytes: 300,
-        },
-      },
-    ]);
-  } finally {
-    clock.mockRestore();
-  }
+    },
+  ]);
 });
 
 test("operation budget survives distinct supplied client IDs and reports suppression on renewal", () => {

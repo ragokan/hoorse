@@ -1,10 +1,11 @@
 // The route store's stack operations (`dismiss`, `dismissTo`, `dismissAll`): the Settings
 // stack is the run of settings entries ending at the current route, and popped entries leave history.
 //   nsh test src/app/navigation/stack.test.ts
+import { effect } from "nsh";
 import { expect, test } from "nsh/test";
 import type { Route } from "./routes";
 import { configureHosts, type ShellHosts } from "../hosts";
-import { landingRoute, back, closeSettings, configureStartupHostIds, dismiss, dismissAll, dismissTo, history, navigate, resetNavigation, route, settingsCloseAction, stack, startNavigation, startupRestoredRoute } from "./router";
+import { landingRoute, back, closeSettings, configureStartupHostIds, dismiss, dismissAll, dismissTo, history, navigate, persistLastRoute, resetNavigation, route, settingsCloseAction, stack, startNavigation, startupRestoredRoute } from "./router";
 import { isCompact } from "../platform/form-factor";
 import { lastSessionSelection } from "./last-session-selection";
 import { STORAGE_KEYS, writeJson } from "../storage";
@@ -133,4 +134,29 @@ test("landing opens New session on the host involved, else the first online host
   configureHosts(hostsOnline([]));
   expect(landingRoute()).toEqual({ kind: "welcome" });
   expect(landingRoute("buildbox")).toEqual({ kind: "new", hostId: "buildbox" });
+});
+
+test("a navigation remembers its session in the same pass as the route, with the window's saving effect mounted", () => {
+  lastSessionSelectionStore.remember(null);
+  resetNavigation({ kind: "history" });
+  const seen: string[] = [];
+  effect(() => void seen.push(`${route().kind}:${lastSessionSelection()?.serverId ?? "-"}`));
+  effect(() => persistLastRoute());
+  navigate({ kind: "session", hostId: "local", sessionId: "ses_nav" });
+  expect(lastSessionSelection()).toEqual({ serverId: "local", sessionID: "ses_nav" });
+  // One pass for both: a reader of the route and the selection never sees the new route with the old selection.
+  expect(seen).toEqual(["history:-", "session:local"]);
+  // Leaving for a route with no selection keeps it.
+  navigate({ kind: "history" });
+  expect(lastSessionSelection()).toEqual({ serverId: "local", sessionID: "ses_nav" });
+  expect(seen).toEqual(["history:-", "session:local", "history:local"]);
+  // Back to a session is one pass as well, and remembers that session.
+  navigate({ kind: "session", hostId: "local", sessionId: "ses_a" });
+  navigate({ kind: "session", hostId: "local", sessionId: "ses_b" });
+  expect(lastSessionSelection()).toEqual({ serverId: "local", sessionID: "ses_b" });
+  seen.length = 0;
+  back();
+  expect(seen).toEqual(["session:local"]);
+  expect(lastSessionSelection()).toEqual({ serverId: "local", sessionID: "ses_a" });
+  lastSessionSelectionStore.remember(null);
 });

@@ -95,8 +95,6 @@ export function createCompletions(input: {
   const skillEntries = signal<Catalog<SkillEntry> | null>(null);
   const fileEntries = signal<{ key: string; entries: { path: string; type: "file" | "directory" }[] } | null>(null);
   const failure = signal<string | null>(null);
-  // The `#` search's answer for the query it names, or the error it ended with.
-  const hashAnswer = signal<{ key: string; response?: WorkSearchResponse; error?: unknown } | null>(null);
 
   const target = computed<ActiveTrigger | null>(() => {
     const found = input.focused() ? activeTrigger(input.text(), input.caret()) : null;
@@ -109,6 +107,14 @@ export function createCompletions(input: {
   // The mention the caret types, unless Escape dismissed it: what the lists are read for.
   const requested = computed(() => target() !== null && dismissedAt() !== targetKey());
   const requestedKind = computed(() => (requested() ? (target()?.kind ?? null) : null));
+  // Whether a `#` search is going: the list is open on a hash with a host and a session to ask.
+  const hashSearching = computed(() => requested() && target()?.kind === "hash" && !!input.host() && !!input.sessionId);
+  // The `#` search's answer for the query it names, or the error it ended with. It starts over when the search ends,
+  // so a `#` typed again asks again (the plugin answers from its cache).
+  const hashAnswer = linkedSignal<{ key: string; response?: WorkSearchResponse; error?: unknown } | null>(() => {
+    hashSearching();
+    return null;
+  });
   const catalogKey = (kind: "command" | "skill") => `${input.directory()}:${kind}`;
 
   // The folder's catalog for the open `/` or `$` list: commands for one, skills for the other. A list that opens again
@@ -174,15 +180,12 @@ export function createCompletions(input: {
   });
 
   // The GitHub search for the #query, 180 ms after the last keystroke, cancelled by the next. The answer is kept while the
-  // list is open and dropped when it closes, so a `#` typed again asks again (the plugin answers from its cache).
+  // list is open (hashAnswer).
   effect(() => {
     const current = target();
     const host = input.host();
     const sessionId = input.sessionId;
-    if (!requested() || current?.kind !== "hash" || !host || !sessionId) {
-      hashAnswer.set(null);
-      return;
-    }
+    if (!hashSearching() || current?.kind !== "hash" || !host || !sessionId) return;
     const query = current.range.query;
     const key = `${sessionId}:${query}`;
     if (untracked(hashAnswer)?.key === key) return;
@@ -331,7 +334,6 @@ export function createCompletions(input: {
     /** The `#` list's line when it has no rows (no `gh`, no repository, no match, a failed read); null for any other list. */
     emptyText: () => hashView()?.note ?? null,
     activeIndex: () => activeIndex(),
-    setActiveIndex: (index: number) => activeIndex.set(index),
     move(delta: 1 | -1) {
       const count = untracked(options).length;
       if (!count) return;

@@ -245,7 +245,7 @@ test("a committed revert's re-read resets the known length and holds the stage u
 });
 
 test("the page load's resets: the next delta compares in full once, then not again", async () => {
-  const { core, timeline, fake, delta, text } = await grown("text", 40);
+  const { core, timeline, delta, text } = await grown("text", 40);
   try {
     await timeline.load();
     expect(shownKind(timeline, "text")).toEqual([text]);

@@ -308,7 +308,7 @@ in-process code stays source. It costs about 110 ms of CPU once per load (a mini
 45 ms, and could not be edited in the checkout), and the per-turn work is thin glue.
 
 What the plugin starts as a process of its own gets an AOT binary, built by `scripts/build-binaries.ts` and
-found through `src/shared/installed-binary.ts`: `mcp-supervise` and `claude-launcher`, each with a source
+found through `src/shared/installed-binary.ts`: `claude-launcher`, with a source
 fallback. The pollers and helpers it spawns that are not ours (`gh`, `git`, `ps`, `open`) stay plain child
 processes.
 

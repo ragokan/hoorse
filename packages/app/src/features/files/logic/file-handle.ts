@@ -87,11 +87,6 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Decodes UTF-8 without a byte order mark. */
-function decodeUtf8(bytes: Uint8Array): string {
-  return new TextDecoder().decode(bytes);
-}
-
 /**
  * One file tab target's file: its stat for choosing a panel, and the read-only `PanelFile` every
  * panel reads through. Changes on disk reach `watch` listeners once per version; versions this
@@ -139,8 +134,9 @@ export class FileHandle {
       get mimeType() {
         return stat()?.mimeType ?? "application/octet-stream";
       },
-      readText: () => this.readText(),
-      readBytes: () => this.readBytes(),
+      // UTF-8, without a byte order mark.
+      readText: async () => new TextDecoder().decode((await this.readContents()).bytes),
+      readBytes: async () => (await this.readContents()).bytes,
       url: () => this.url(),
       watch: (listener) => {
         this.watchers.add(listener);
@@ -272,14 +268,6 @@ export class FileHandle {
     this.assertOpen();
     this.adopt(contents);
     return contents;
-  }
-
-  private async readText(): Promise<string> {
-    return decodeUtf8((await this.readContents()).bytes);
-  }
-
-  private async readBytes(): Promise<Uint8Array> {
-    return (await this.readContents()).bytes;
   }
 
   private url(): Promise<string> {

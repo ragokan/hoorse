@@ -6,7 +6,7 @@
 // → Search for directory | Choose parent directory → Name directory.
 // Up / Down move the selection (wrapping, past disabled rows), Return picks, Escape goes
 // back a page (closes on the first), a press on the backdrop closes.
-import { cleanup, computed, effect, keymap, List, type ListRef, signal, untracked, View } from "nsh";
+import { computed, effect, keymap, List, type ListRef, signal, untracked, View } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { isAndroid, isCompact, isDesktop, isNative, useOverlayKeys, usePageShown } from "../../app";
 import {
@@ -69,8 +69,6 @@ interface FlowRowOption {
   select: () => void;
 }
 
-type AddProjectInputPage = Exclude<AddProjectPage, { kind: "method" }>;
-
 const EMPTY_PATHS: string[] = [];
 /** A folder row is 53 pt; the list shows at most 440 pt of rows (the panel is content-sized, and shrinks in a short window). */
 const ROW_ESTIMATE = 53;
@@ -83,16 +81,6 @@ function methodIcon(method: AddProjectMethodId): IconName {
   if (method === "browse") return "folder-open";
   if (method === "new-directory") return "folder-plus";
   return "search";
-}
-
-function progressText(page: AddProjectPage): string {
-  if (page.kind === "new-directory-name") return "Creating directory...";
-  return "Adding project...";
-}
-
-function emptyText(page: AddProjectPage): string {
-  if (page.kind === "host") return "No connected hosts";
-  return "No matching options";
 }
 
 function pageHostId(page: AddProjectPage): string | null {
@@ -114,10 +102,6 @@ const PAGE_PLACEHOLDERS: Record<AddProjectPage["kind"], string> = {
   "new-directory-parent": "Search parent directories or enter a path...",
   "new-directory-name": "Directory name",
 };
-
-function pageInput(page: AddProjectInputPage): string {
-  return page.kind === "new-directory-name" ? page.name : page.query;
-}
 
 function pathTestId(path: string): string {
   return `add-project-flow-path-${encodeURIComponent(path)}`;
@@ -301,7 +285,7 @@ export function AddProjectFlow(props: AddProjectFlowProps) {
   });
   const inputValue = computed(() => {
     const current = page();
-    return current.kind === "method" ? "" : pageInput(current);
+    return current.kind === "new-directory-name" ? current.name : query();
   });
   const debouncedQuery = signal(untracked(query));
   effect(() => {
@@ -664,7 +648,7 @@ export function AddProjectFlow(props: AddProjectFlowProps) {
           </If>
           <If when={isSubmitting()}>
             <UiText size="base" color="foreground-muted" class="p-4" testID="add-project-flow-progress">
-              {progressText(page())}
+              {page().kind === "new-directory-name" ? "Creating directory..." : "Adding project..."}
             </UiText>
           </If>
           <If when={!isSubmitting() && pageError()}>
@@ -689,7 +673,7 @@ export function AddProjectFlow(props: AddProjectFlowProps) {
           </If>
           <If when={showRows() && rows().length === 0 && pageKind() !== "new-directory-name"}>
             <UiText size="base" color="foreground-muted" class="p-4" testID="add-project-flow-empty">
-              {emptyText(page())}
+              {page().kind === "host" ? "No connected hosts" : "No matching options"}
             </UiText>
           </If>
       </View>

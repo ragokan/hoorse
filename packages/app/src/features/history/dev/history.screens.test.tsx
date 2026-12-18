@@ -5,7 +5,7 @@ import { open, test } from "nsh/test";
 const ENTRY = "../../../../dev/MobileFixtureApp.tsx";
 
 test("history search: one tap on a result opens it (keyboard up)", async () => {
-  const app = await open(ENTRY, { storage: { "@hoorse:app/last-route": JSON.stringify({ kind: "session", sessionId: "ses_fx_idle", hostId: "local" }) }, colorScheme: "dark" });
+  using app = await open(ENTRY, { storage: { "@hoorse:app/last-route": JSON.stringify({ kind: "session", sessionId: "ses_fx_idle", hostId: "local" }) }, colorScheme: "dark" });
   await app.waitFor("id:message-input", { timeout: 10000 });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 10000 });
   await app.press("id:header-menu-button");
@@ -22,5 +22,4 @@ test("history search: one tap on a result opens it (keyboard up)", async () => {
   await app.waitFor("id:session-header", { timeout: 10000 });
   await app.wait(450);
   await app.screenshot("artifacts/mobile/android/history-search-after.png");
-  app.dispose();
 }, 120000);

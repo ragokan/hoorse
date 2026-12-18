@@ -3,15 +3,17 @@
 // stored pages of its newest chats into memory, so a switch to one shows its rows as it opens. A
 // chat no screen shows keeps its newest page (from its reading place, about 512 KB at most).
 import { readyFixtureCore, sleep, until } from "../fixtures/test-helpers";
-import { expect, test } from "nsh/test";
+import { afterEach, expect, test } from "nsh/test";
 import { preloadEnvironment, WARM_CHARS } from "../cache/preload";
 import { isSettledPage } from "../cache/tail-store";
 import { memoryTailStorage } from "../cache/tail-storage";
 import type { Core } from "../core";
-import { createFixtureCore, FakeCallError, fixtureIds, fixtureLink, fixtureTransport } from "../fixtures";
+import { createFixtureCore, FakeCallError, fixtureIds, fixtureLink, fixtureTransport, disposeFixtureCores } from "../fixtures";
 import { LINGERING_SESSIONS, type HostStore } from "./host-store";
 import { AWAY_CHARS, MESSAGE_PAGE_SIZE, type SessionTimeline } from "./session-timeline";
 import type { MessageInfo, SessionInfo } from "../types";
+
+afterEach(disposeFixtureCores);
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const PAGE = /\/session\/[^/]+\/message$/;
@@ -61,7 +63,6 @@ test("a chat left while it runs stays live until the first change of the screens
   expect(host.heldSessions()).toEqual([]);
   expect(host.timeline(fixtureIds.working)).toBeUndefined();
   next.release();
-  core.dispose();
 });
 
 test("a screen that opens a held chat takes it back with its rows, without a second read", async () => {
@@ -80,7 +81,6 @@ test("a screen that opens a held chat takes it back with its rows, without a sec
   // Left again while it still runs, it is held again.
   again.release();
   expect(host.heldSessions()).toEqual([fixtureIds.working]);
-  core.dispose();
 });
 
 test("at most six chats left while they run stay live, and the oldest leaves first", async () => {
@@ -98,7 +98,6 @@ test("at most six chats left while they run stay live, and the oldest leaves fir
   // Leaving the seventh while it runs pushes out the first.
   expect(host.heldSessions()).toEqual(running.slice(1));
   expect(host.timeline(running[0]!)).toBeUndefined();
-  core.dispose();
 });
 
 test("a phone keeps its running root chats live, never subagents, at most six", async () => {
@@ -129,7 +128,6 @@ test("a phone keeps its running root chats live, never subagents, at most six", 
   host.openSession(fixtureIds.readyToReview).release();
   await sleep(20);
   expect([...host.heldSessions()].sort()).toEqual([...newest].sort());
-  core.dispose();
 });
 
 test("a phone under Low Data Mode or Data Saver keeps no running chat live until it is off", async () => {
@@ -145,7 +143,6 @@ test("a phone under Low Data Mode or Data Saver keeps no running chat live until
   reduced = false;
   start(core, fixtureIds.idle);
   await until(() => host.heldSessions().length === RUNNING_ROOTS.length + 1, "the running chats held");
-  core.dispose();
 });
 
 test("a held chat whose read fails is let go, and not held again until its run ends", async () => {
@@ -171,7 +168,6 @@ test("a held chat whose read fails is let go, and not held again until its run e
   await sleep(10);
   start(core, fixtureIds.working);
   await until(() => host.heldSessions().includes(fixtureIds.working), "the chat held again");
-  core.dispose();
 });
 
 test("a chat that starts running while the host is away is held once it is back", async () => {
@@ -185,7 +181,6 @@ test("a chat that starts running while the host is away is held once it is back"
   expect(host.heldSessions()).toHaveLength(RUNNING_ROOTS.length);
   fixtureLink(core).setStatus("online");
   await until(() => host.heldSessions().includes(fixtureIds.idle), "the chat that started meanwhile");
-  core.dispose();
 });
 
 /** Opens the idle chat once, so its page is kept, and closes the app. */
@@ -230,7 +225,6 @@ test("opening the sidebar reads the newest chats' kept pages into memory: a swit
   release();
   await until(() => timeline.state() === "ready", "the host's read");
   timeline.release();
-  core.dispose();
 });
 
 test("a running chat no one holds, or one never kept, does not show rows at once", async () => {
@@ -241,7 +235,6 @@ test("a running chat no one holds, or one never kept, does not show rows at once
   await until(() => open.state() === "ready", "the chat");
   expect(host.showsAtOnce(fixtureIds.readyToReview)).toBe(true);
   open.release();
-  core.dispose();
 });
 
 test("a kept page shows only when it ends at a finished reply", () => {
@@ -330,7 +323,6 @@ test("a chat left with no screen keeps its newest page: it reopens without a rea
   await toStart(second);
   expect(idsOf(second)).toEqual(all);
   second.release();
-  core.dispose();
 });
 
 test("a chat left read in its older history keeps it from a page above there down, and reopens there without a read", async () => {
@@ -353,7 +345,6 @@ test("a chat left read in its older history keeps it from a page above there dow
   second.release();
   await sleep(10);
   expect(idsOf(second)).toEqual(all.slice(-MESSAGE_PAGE_SIZE));
-  core.dispose();
 });
 
 test("a chat left with no screen keeps at most about 512 KB of messages, but always its newest one and a running turn whole", async () => {
@@ -397,7 +388,6 @@ test("a chat left with no screen keeps at most about 512 KB of messages, but alw
   await sleep(10);
   expect(host.heldSessions()).toContain("ses_away_run");
   expect(idsOf(run)).toEqual(running.map((message) => message.id));
-  core.dispose();
 });
 test("the pages read into memory take at most WARM_CHARS together, newest first, and leave when a chat opens", async () => {
   const storage = memoryTailStorage();
@@ -434,5 +424,4 @@ test("the pages read into memory take at most WARM_CHARS together, newest first,
   host.warmStored(ids.slice(fit));
   await sleep(60);
   expect(ids.slice(fit).filter((id) => host.takeWarmed(id, updated(id)) !== null)).toEqual(ids.slice(fit, fit + fit));
-  core.dispose();
 });

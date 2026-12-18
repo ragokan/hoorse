@@ -38,48 +38,25 @@ export function errorText(error: unknown): string {
   return "Something went wrong.";
 }
 
-/** The word a file's status shows to assistive tech and in a commit-diff header. */
+/** Each file change's word (assistive tech, commit-diff headers) and the letter a diff header shows. */
+const FILE_CHANGE: Record<GitFileChangeKind, readonly [label: string, letter: string]> = {
+  added: ["Added", "A"],
+  modified: ["Modified", "M"],
+  deleted: ["Deleted", "D"],
+  renamed: ["Renamed", "R"],
+  copied: ["Copied", "C"],
+  typechange: ["Type changed", "T"],
+  unmerged: ["Unmerged", "U"],
+  untracked: ["Untracked", "?"],
+};
+
+// A kind this app doesn't know (from a newer daemon) reads as undefined.
 export function fileChangeLabel(status: GitFileChangeKind): string {
-  switch (status) {
-    case "added":
-      return "Added";
-    case "modified":
-      return "Modified";
-    case "deleted":
-      return "Deleted";
-    case "renamed":
-      return "Renamed";
-    case "copied":
-      return "Copied";
-    case "typechange":
-      return "Type changed";
-    case "unmerged":
-      return "Unmerged";
-    case "untracked":
-      return "Untracked";
-  }
+  return FILE_CHANGE[status]?.[0];
 }
 
-/** The letter a diff header shows for a file's change. */
 export function fileChangeLetter(status: GitFileChangeKind): string {
-  switch (status) {
-    case "added":
-      return "A";
-    case "modified":
-      return "M";
-    case "deleted":
-      return "D";
-    case "renamed":
-      return "R";
-    case "copied":
-      return "C";
-    case "typechange":
-      return "T";
-    case "unmerged":
-      return "U";
-    case "untracked":
-      return "?";
-  }
+  return FILE_CHANGE[status]?.[1];
 }
 
 /** A size for shared Buttons: 44 pt on touch, 32 pt on a pointer. */

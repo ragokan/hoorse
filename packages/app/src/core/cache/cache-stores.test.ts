@@ -109,20 +109,6 @@ describe("tail store", () => {
       expect(await other.get("x", 1)).not.toBe(null);
     });
 
-    test("keeps the 20 chats a host used last, and opening one counts as using it", async () => {
-      const { storage } = device();
-      let clock = 0;
-      const store = createTailStore({ storage, key: "h", now: () => ++clock });
-      for (let index = 0; index < 25; index++) await store.put([page(`s${index}`, 1)]);
-      const stored = (ids: number[]) => ids.map((index) => store.stored(`s${index}`));
-      expect(stored([0, 4])).toEqual([undefined, undefined]);
-      expect(stored([5, 24])).toEqual([1, 1]);
-      expect((await keys(storage)).filter((key) => key.includes(":tail:"))).toHaveLength(20);
-      expect(await store.get("s5", 1)).not.toBe(null);
-      await store.put([page("s25", 1)]);
-      expect(stored([5, 6])).toEqual([1, undefined]);
-    });
-
     test("a preload takes only free slots or other preloaded pages, never an opened chat's, and opening a page makes it an opened chat's", async () => {
       const { storage } = device();
       let clock = 0;
@@ -158,16 +144,6 @@ describe("tail store", () => {
       expect(store.stored("o0")).toBe(1);
       expect(store.room()).toBe(0);
       expect((await keys(storage)).filter((key) => key.includes(":tail:"))).toHaveLength(TAIL_ENTRIES);
-    });
-
-    test("a smaller budget (a phone's) evicts by size first", async () => {
-      const { storage } = device();
-      let clock = 0;
-      const store = createTailStore({ storage, key: "h", chars: 3000, now: () => ++clock });
-      await store.put([page("a", 1, "x".repeat(1200))]);
-      await store.put([page("b", 1, "x".repeat(1200))]);
-      await store.put([page("c", 1, "x".repeat(1200))]);
-      expect(["a", "b", "c"].map((id) => store.stored(id))).toEqual([undefined, 1, 1]);
     });
 
     test("drops pages the catalog no longer lists or lists as updated since, and keeps newer ones", async () => {

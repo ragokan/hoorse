@@ -6,18 +6,18 @@ import { TextView, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { skillMentionPattern } from "../../composer/logic/skill-mention";
 import { matchCommandLink } from "./command-links";
 import type { HostStore } from "../../../core";
-import { classifyForResolution, collectInlineCodePaths, createInlineCodeLinker, linkInlineCode, lookupFileLinkTitles, type FileLinkTitleAsk } from "./file-links";
+import { classifyAssistantFileLink, classifyForResolution, collectInlineCodePaths, createInlineCodeLinker, linkInlineCode, lookupFileLinkTitles, type FileLinkTitleAsk } from "./file-links";
 import { engineSource, engineSourceCacheStats, ENGINE_SOURCE_CACHE_LIMIT, ENGINE_SOURCE_CACHE_CHARS } from "./engine-source";
 import { dropHtmlBlocks, normalizeMarkdownHtml } from "./normalize-html";
 import { doubleSingleTildeStrikethrough } from "./tilde";
 import { revealHiddenCode, revealMarkdownForCopy } from "./hidden-code";
 import { WEB_STREAM_STRATEGY } from "../logic/stream-strategy";
 import { createMarkdownClipboardContent } from "./html";
+import { classifyLinkTarget, isBlockedLinkTarget, shouldConfirmExternalLink, withReplyImageGalleries } from "./source";
 import type { TextViewBlock } from "nsh/base";
 import { hasFencedCodeBlock, prepareCodeBlocks } from "./code-block";
-import { NATIVE_HIGHLIGHT_MAX_BYTES, NATIVE_HIGHLIGHT_MAX_LINES } from "./native-highlight";
 import { mayHaveProseLinks, PROSE_FILE_PATTERN, proseTextPattern, sessionMentionPattern } from "./prose-links";
-import { TILDE_ORACLE_CASES, type OracleCase } from "./tilde-oracle.fixture";
+import { TILDE_ORACLE_CASES } from "./tilde-oracle.fixture";
 
 describe("alert-blocks.test", () => {
   test("an alert is a native blockquote with its kind, and a quote inside it stays a quote node", () => {
@@ -520,6 +520,29 @@ describe("hidden-code.test", () => {
     ]) expect(revealMarkdownForCopy(text)).toBe(text);
   });
 
+  test("Copy turn reveals a definition however a link names it (shortcut, collapsed, other case or spacing, escaped brackets), and not one nothing names", () => {
+    const definition = `\n\n[d]: https://example.com/a${ZWSP}b`;
+    const shown = `\n\n[d]: https://example.com/a${MARKER}b`;
+    for (const use of ["see [d] now", "see [d][] now", "[Docs][D]"]) expect(revealMarkdownForCopy(use + definition)).toBe(use + shown);
+    for (const [use, label] of [["[a \\] b]", "[a \\] b]"], ["[a \\[ b]", "[a \\[ b]"], ["[a  B]", "[A b]"]]) {
+      const text = `${use}\n\n${label}: https://example.com/a`;
+      expect(revealMarkdownForCopy(`${text}${ZWSP}b`)).toBe(`${text}${MARKER}b`);
+    }
+    const unnamed = `[x][nope]${definition}`;
+    expect(revealMarkdownForCopy(unnamed)).toBe(unnamed);
+  });
+
+  test("Copy turn: a backslash before a hidden character in a destination is kept as one; a bang before an autolink stays text, whoever escapes it", () => {
+    expect(revealMarkdownForCopy(`[x](https://example.com/a\\${ZWSP}b)`)).toBe(`[x](https://example.com/a\\\\${MARKER}b)`);
+    // Two backslashes are an escaped backslash already: nothing more is added before the marker.
+    expect(revealMarkdownForCopy(`[x](https://example.com/a\\\\${ZWSP}b)`)).toBe(`[x](https://example.com/a\\\\${MARKER}b)`);
+    const link = `[https://example.com/a\\<U+200B\\>b](<https://example.com/a\\<U+200B\\>b>)`;
+    const url = `<https://example.com/a${ZWSP}b>`;
+    expect(revealMarkdownForCopy(`!${url}`)).toBe(`\\!${link}`);
+    expect(revealMarkdownForCopy(`\\!${url}`)).toBe(`\\!${link}`);
+    expect(revealMarkdownForCopy(`\\\\!${url}`)).toBe(`\\\\\\!${link}`);
+  });
+
   test("the timeline's Copy turn collects the revealed Markdown", () => {
     const text = `run \`a${ZWSP}b\` and see [docs](https://example.com/a${ZWSP}b)`;
     const copied = WEB_STREAM_STRATEGY.collectAssistantResponseContent([
@@ -546,6 +569,11 @@ describe("html.test", () => {
       ["typography untouched", '"x" -- (c) ...', "<p>&quot;x&quot; -- (c) ...</p>"],
       ["a fence's language", "```ts\nconst a = 1;\n```", '<pre><code class="language-ts">const a = 1;\n</code></pre>'],
       ["an inline image", "![dot](data:image/png;base64,AAAA)", '<img src="data:image/png;base64,AAAA" alt="dot" />'],
+      ["a footnote reference as its text", "word[^1]\n\n[^1]: the note", "<p>word[^1]</p>"],
+      ["a footnote's text after the body", "word[^1]\n\n[^1]: the note", "<p>[^1]: the note</p>"],
+      ["an astral character in a destination", "[x](a/😀.md)", 'href="a/%F0%9F%98%80.md"'],
+      ["a destination's own percent escapes, kept once", "[x](a%20b/%E6%8A%A5.md)", 'href="a%20b/%E6%8A%A5.md"'],
+      ["a percent that starts no escape, encoded", "[x](a%2/b%.md)", 'href="a%252/b%25.md"'],
     ];
     for (const [name, source, expected] of cases) {
       test(`renders ${name}`, () => {
@@ -643,6 +671,8 @@ describe("native-code-blocks.test", () => {
       expect((many.blocks[0] as Extract<TextViewBlock, { type: "codeBlock" }>).language).toBe(undefined);
       const edge = prepareCodeBlocks(doc(codeBlock({ code: "\u00e9".repeat(25 * 1024) })));
       expect((edge.blocks[0] as Extract<TextViewBlock, { type: "codeBlock" }>).language).toBe("ts");
+      const full = prepareCodeBlocks(doc(codeBlock({ code: Array(2000).fill("x").join("\n") })));
+      expect((full.blocks[0] as Extract<TextViewBlock, { type: "codeBlock" }>).language).toBe("ts");
     });
 
     test("a Find mark becomes annotated content spelling the code", () => {
@@ -701,15 +731,6 @@ describe("native-code-blocks.test", () => {
       expect(hasFencedCodeBlock("a ``` b inline")).toBe(false);
       expect(hasFencedCodeBlock("    ```ts\ncode")).toBe(true);
       expect(hasFencedCodeBlock("no fences at all")).toBe(false);
-    });
-  });
-});
-
-describe("native-highlight.test", () => {
-  describe("native code-block limits", () => {
-    test("past 50 KiB of UTF-8 or 2,000 lines a block stays plain", () => {
-      expect(NATIVE_HIGHLIGHT_MAX_BYTES).toBe(50 * 1024);
-      expect(NATIVE_HIGHLIGHT_MAX_LINES).toBe(2000);
     });
   });
 });
@@ -1022,6 +1043,14 @@ describe("standalone image parse reuse", () => {
     expect([...parsed.standaloneImages]).toEqual(["test/fixtures/logo.png"]);
   });
 
+  test("an image alone in a quote, a list item, a table cell (head or body) or a link is standalone; one in a line of text is not", () => {
+    const found = (text: string) => [...parseSettledMarkdown(text).standaloneImages].sort();
+    expect(found("> ![quoted](quote.png)")).toEqual(["quote.png"]);
+    expect(found("- ![item](item.png)\n- text ![inline](inline.png) here")).toEqual(["item.png"]);
+    expect(found("| ![head](head.png) | b |\n| - | - |\n| ![cell](cell.png) | words ![inline](inline.png) |")).toEqual(["cell.png", "head.png"]);
+    expect(found("[![badge](badge.png)](https://example.com/build)")).toEqual(["badge.png"]);
+  });
+
   test("a linked document hands over its standalone images without parsing again", () => {
     const before = markdownWork.parses;
     const linked = { standaloneImages: new Set(["chart.png"]) };
@@ -1058,5 +1087,104 @@ describe("settled document reuse", () => {
     before = markdownWork.parses;
     parseSettledMarkdown(big);
     expect(markdownWork.parses - before).toBe(1);
+  });
+});
+
+describe("link-confirm.test", () => {
+  // Native asks before a web link opens unless every link to it shows its own address.
+  const confirm = (source: string, url: string) => shouldConfirmExternalLink(parseMarkdownDocument(source), url);
+
+  test("a label that hides the address asks, a link that shows its own address does not", () => {
+    expect(confirm("[Click here](https://evil.example/a)", "https://evil.example/a")).toBe(true);
+    expect(confirm("[https://good.example](https://evil.example)", "https://evil.example")).toBe(true);
+    expect(confirm("see https://good.example/x for details", "https://good.example/x")).toBe(false);
+    expect(confirm("[https://good.example/x](https://good.example/x)", "https://good.example/x")).toBe(false);
+  });
+
+  test("one link that hides the address is enough to ask, and an address the document does not link asks", () => {
+    expect(confirm("https://good.example/x and [docs](https://good.example/x)", "https://good.example/x")).toBe(true);
+    expect(confirm("[**bold** label](https://a.example)", "https://a.example")).toBe(true);
+    expect(confirm("no links here", "https://a.example")).toBe(true);
+  });
+});
+
+describe("file-link-classify.test", () => {
+  const root = "/repo";
+  const explicit = { folderRoot: root, decodeHref: true, explicitLink: true };
+  const target = (value: string, options: Parameters<typeof classifyAssistantFileLink>[1] = explicit) => {
+    const found = classifyAssistantFileLink(value, options);
+    return found?.kind === "directFile" || found?.kind === "ambiguousFileCandidate" ? { kind: found.kind, path: found.target.path, from: found.target.lineStart, to: found.target.lineEnd } : (found?.kind ?? null);
+  };
+
+  test("a file: URL, a Windows path and a plain path name the file and the lines a link asks for", () => {
+    expect(target("file:///repo/src/a.ts#L10-L20")).toEqual({ kind: "directFile", path: "/repo/src/a.ts", from: 10, to: 20 });
+    expect(target("file:///C:/Users/x/a.ts#L7")).toEqual({ kind: "directFile", path: "C:/Users/x/a.ts", from: 7, to: undefined });
+    expect(target("file:///repo/my%20file.ts")).toMatchObject({ path: "/repo/my file.ts" });
+    expect(target("C:\\proj\\src\\a.ts#L3", { explicitLink: true })).toMatchObject({ path: "C:/proj/src/a.ts", from: 3 });
+    expect(target("src/a.ts:12:3", { folderRoot: root, explicitLink: true })).toEqual({ kind: "directFile", path: "/repo/src/a.ts", from: 12, to: undefined });
+    expect(target("/repo/src/a.ts#L5")).toMatchObject({ path: "/repo/src/a.ts", from: 5 });
+  });
+
+  test("a link into the folder resolves under its root; one that climbs out of it, or asks for impossible lines, opens nothing", () => {
+    expect(target("./src/../lib/b.ts")).toMatchObject({ path: "/repo/lib/b.ts" });
+    expect(target("../outside.ts")).toBeNull();
+    expect(target("../../etc/passwd")).toBeNull();
+    expect(target("file:///repo/a.ts#L0")).toBeNull();
+    expect(target("file:///repo/a.ts#L9-L3")).toBeNull();
+  });
+
+  test("a bare file name in text is only a candidate, in a written link it is the file; addresses and other schemes are external", () => {
+    expect(target("a.ts", { folderRoot: root })).toEqual({ kind: "ambiguousFileCandidate", path: "/repo/a.ts", from: undefined, to: undefined });
+    expect(target("a.ts")).toMatchObject({ kind: "directFile", path: "/repo/a.ts" });
+    expect(target("https://example.com/a.ts", { folderRoot: root })).toBe("external");
+    expect(target("mailto:a@b.c", { folderRoot: root })).toBe("external");
+    expect(target("example.com/a.ts", { folderRoot: root })).toBeNull();
+    expect(target("two words.ts", { folderRoot: root })).toBeNull();
+  });
+});
+
+describe("link-target.test", () => {
+  test("a script, data or unknown scheme is blocked whatever its case or hidden characters; web, mail, file, drive and line targets are not", () => {
+    for (const url of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", " java\tscript:x", "data:text/html,x", "vbscript:x", "abc:def"]) expect([url, isBlockedLinkTarget(url)]).toEqual([url, true]);
+    for (const url of ["https://a.example", "HTTP://A", "mailto:a@b.c", "file:///tmp/a.ts", "C:\\a\\b.ts", "a.ts:12", "a.ts:12:3-14:2", "#top", "./src/a.ts", "src/a.ts"]) expect([url, isBlockedLinkTarget(url)]).toEqual([url, false]);
+  });
+
+  test("a pressed link opens a web page, a file of the folder (file:// dropped), a heading, or nothing", () => {
+    expect(classifyLinkTarget("https://a.example/x")).toEqual({ kind: "web", url: "https://a.example/x" });
+    expect(classifyLinkTarget("mailto:a@b.c")).toEqual({ kind: "web", url: "mailto:a@b.c" });
+    expect(classifyLinkTarget("file:///tmp/a.ts")).toEqual({ kind: "file", path: "/tmp/a.ts" });
+    expect(classifyLinkTarget("src/a.ts")).toEqual({ kind: "file", path: "src/a.ts" });
+    expect(classifyLinkTarget("#top")).toEqual({ kind: "anchor" });
+    expect(classifyLinkTarget("javascript:alert(1)")).toEqual({ kind: "blocked" });
+  });
+});
+
+describe("reply-gallery.test", () => {
+  type Shape = string | { gallery: string[] } | { quote: Shape[] } | { alert: Shape[] } | { list: Shape[][] };
+  const shape = (block: TextViewBlock): Shape => {
+    if (block.type === "custom" && block.name === "reply-image-gallery") {
+      return { gallery: (block.data as { image: { src: string }; link?: { url: string } | null }[]).map((item) => item.image.src + (item.link ? " -> " + item.link.url : "")) };
+    }
+    if (block.type === "custom" && block.name === "quote") return { quote: (block.children ?? []).map(shape) };
+    if (block.type === "blockquote") return { alert: block.children.map(shape) };
+    if (block.type === "list") return { list: block.items.map((item) => item.children.map(shape)) };
+    return block.type === "paragraph" ? "p:" + block.content.map((part) => (part.type === "text" ? part.text : part.type)).join("") : block.type;
+  };
+  const galleries = (text: string) => withReplyImageGalleries(parseMarkdownDocument(text)).blocks.map(shape);
+
+  test("paragraphs of standalone images become one thumbnail row; a paragraph of text ends it", () => {
+    expect(galleries("![a](x.png)\n\n![b](y.png)\n\ntext\n\n![c](z.png)")).toEqual([{ gallery: ["x.png", "y.png"] }, "p:text", { gallery: ["z.png"] }]);
+    expect(galleries("![a](x.png) ![b](y.png)")).toEqual([{ gallery: ["x.png", "y.png"] }]);
+  });
+
+  test("an image in a link keeps its link in the row, and an image inside a line of text stays in the text", () => {
+    expect(galleries("[![a](x.png)](https://l.example)\n\n![b](y.png)")).toEqual([{ gallery: ["x.png -> https://l.example", "y.png"] }]);
+    expect(galleries("text ![inline](x.png) more")).toEqual(["p:text image more"]);
+  });
+
+  test("a quote, an alert and a list item group their own images", () => {
+    expect(galleries("> ![a](x.png)\n>\n> ![b](y.png)")).toEqual([{ quote: [{ gallery: ["x.png", "y.png"] }] }]);
+    expect(galleries("> [!NOTE]\n> ![a](x.png)\n>\n> ![b](y.png)")).toEqual([{ alert: [{ gallery: ["x.png", "y.png"] }] }]);
+    expect(galleries("- ![c](z.png)\n\n  ![d](w.png)")).toEqual([{ list: [[{ gallery: ["z.png", "w.png"] }]] }]);
   });
 });

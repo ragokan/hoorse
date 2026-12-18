@@ -7,7 +7,7 @@ const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800
 const SCENARIO_KEY = "@hoorse:dev/sidebar-scenario";
 
 test("the kebab opens the session menu; Copy session ID copies it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.hover("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-kebab-ses_fx_idle");
@@ -18,13 +18,12 @@ test("the kebab opens the session menu; Copy session ID copies it", async () => 
   expect(texts).not.toContain("Mark as read");
   await app.press("role:menuitem[Copy session ID]");
   await app.waitUntil(() => app.clipboard() === "ses_fx_idle");
-  app.dispose();
 });
 
 test("the context menu offers Open in file manager; the kebab does not", async () => {
   // The ContextMenuContent passes openInFileManagerPath always, the kebab
   // (SessionRowRightGroup) only when the rows are grouped by project, which the sidebar no longer offers.
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("text:Copy session ID");
@@ -35,22 +34,20 @@ test("the context menu offers Open in file manager; the kebab does not", async (
   await app.press("id:sidebar-session-kebab-ses_fx_idle");
   await app.waitFor("text:Copy session ID");
   expect(app.texts()).not.toContain("Open in file manager");
-  app.dispose();
 });
 
 test("right click opens the same menu; Mark as read clears Ready to review", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_review");
   expect(app.accessibility("id:sidebar-session-row-ses_fx_review")?.label).toContain("Ready to review");
   await app.rightClick("id:sidebar-session-row-ses_fx_review");
   await app.waitFor("text:Mark as read");
   await app.press("role:menuitem[Mark as read]");
   await app.waitUntil(() => !(app.accessibility("id:sidebar-session-row-ses_fx_review")?.label ?? "").includes("Ready to review"));
-  app.dispose();
 });
 
 test("Mark as done moves an idle session into the collapsed Done group, which counts it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   const done = "id:sidebar-status-group-done";
   expect(app.accessibility(done)).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
@@ -66,13 +63,12 @@ test("Mark as done moves an idle session into the collapsed Done group, which co
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
   expect(app.accessibility(done)).toMatchObject({ label: "Done group", expanded: true });
-  app.dispose();
 });
 
 test("a session that never ran is not offered Mark as done: its row says Idle but it has no boundary", async () => {
   // The session was created and never ran: OpenCode has no idle record to mark, so the host would
   // refuse the action. The row still reads Idle, as it always did.
-  const app = await open(ENTRY, { ...WINDOW, storage: { [SCENARIO_KEY]: "never-run" } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { [SCENARIO_KEY]: "never-run" } });
   await app.waitFor("id:sidebar-session-row-ses_fx_never_run");
   expect(app.accessibility("id:sidebar-session-row-ses_fx_never_run")?.label ?? "").toContain("Idle");
   await app.rightClick("id:sidebar-session-row-ses_fx_never_run");
@@ -81,11 +77,10 @@ test("a session that never ran is not offered Mark as done: its row says Idle bu
   expect(app.shows("id:sidebar-workspace-menu-mark-as-done-ses_fx_never_run")).toBe(false);
   // Its other actions stay.
   expect(app.texts()).toContain("Rename");
-  app.dispose();
 });
 
 test("Rename edits the title in place; Enter saves it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
   await app.press("role:menuitem[Rename]");
@@ -96,11 +91,34 @@ test("Rename edits the title in place; Enter saves it", async () => {
   await app.submit("id:sidebar-session-rename-ses_fx_idle");
   await app.waitUntil(() => app.texts().includes("Event bus tour"));
   expect(app.shows("id:sidebar-session-rename-ses_fx_idle")).toBe(false);
-  app.dispose();
+});
+
+test("a rename the host refuses keeps the old title and says why; the next one goes through", async () => {
+  using app = await open(ENTRY, WINDOW);
+  const FIELD = "id:sidebar-session-rename-ses_fx_idle";
+  const rename = async (title: string) => {
+    await app.rightClick("id:sidebar-session-row-ses_fx_idle");
+    await app.press("role:menuitem[Rename]");
+    await app.waitFor(FIELD);
+    await app.clear(FIELD);
+    await app.type(FIELD, title);
+    await app.submit(FIELD);
+  };
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await app.host.send("dev.sidebar.fail-call", { call: "PATCH /api/session/ses_fx_idle", message: "The title was refused (fixture)" });
+  await rename("Event bus tour");
+  await app.waitUntil(() => app.texts().includes("The title was refused (fixture)"));
+  expect(app.shows(FIELD)).toBe(false);
+  expect(app.texts()).toContain("Explain the event bus");
+  expect(app.texts()).not.toContain("Event bus tour");
+  await app.host.send("dev.sidebar.fail-call", { call: "PATCH /api/session/ses_fx_idle" });
+  await rename("Event bus tour");
+  await app.waitUntil(() => app.texts().includes("Event bus tour"));
+  expect(app.texts()).not.toContain("Explain the event bus");
 });
 
 test("Rename takes the focus with the title selected: a key replaces it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.hover("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-kebab-ses_fx_idle");
@@ -119,11 +137,10 @@ test("Rename takes the focus with the title selected: a key replaces it", async 
   await app.waitUntil(() => app.value("id:sidebar-session-rename-ses_fx_idle") === "y");
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:sidebar-session-rename-ses_fx_idle"));
-  app.dispose();
 });
 
 test("Escape cancels a rename", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
   await app.press("role:menuitem[Rename]");
@@ -132,20 +149,10 @@ test("Escape cancels a rename", async () => {
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:sidebar-session-rename-ses_fx_idle"));
   expect(app.texts()).toContain("Explain the event bus");
-  app.dispose();
-});
-
-test("archiving an idle session with no subagents asks nothing", async () => {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await app.rightClick("id:sidebar-session-row-ses_fx_idle");
-  await app.press("role:menuitem[Archive]");
-  await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_idle"));
-  app.dispose();
 });
 
 test("archiving a session with subagents and nothing running asks nothing and archives its descendants", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_parent");
   // The fixture's running child is what the question is for; with it finished, the tree archives quietly.
   await app.host.send("dev.sidebar.finish-running", null);
@@ -154,11 +161,10 @@ test("archiving a session with subagents and nothing running asks nothing and ar
   await app.press("role:menuitem[Archive]");
   await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_parent"));
   expect(app.shows("id:confirm-dialog")).toBe(false);
-  app.dispose();
 });
 
 test("archiving a session whose descendant is running asks about the running work; Cancel keeps it, Archive removes the tree", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_parent");
   await app.rightClick("id:sidebar-session-row-ses_fx_parent");
   await app.press("role:menuitem[Archive]");
@@ -174,11 +180,10 @@ test("archiving a session whose descendant is running asks about the running wor
   await app.waitFor("id:confirm-dialog");
   await app.press("role:button[Archive]");
   await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_parent"));
-  app.dispose();
 });
 
 test("Mark as unread puts a read idle session back in Ready to review", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   expect(app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").not.toContain("Ready to review");
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
@@ -192,33 +197,30 @@ test("Mark as unread puts a read idle session back in Ready to review", async ()
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("text:Mark as read");
   expect(app.shows("id:sidebar-workspace-menu-mark-as-unread-ses_fx_idle")).toBe(false);
-  app.dispose();
 });
 test("a right click on another session opens its menu in one click while a row's menu is open", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("id:sidebar-workspace-menu-mark-as-done-ses_fx_idle");
   await app.rightClick("id:sidebar-session-row-ses_fx_review");
   await app.waitFor("id:sidebar-workspace-menu-mark-as-read-ses_fx_review");
   expect(app.shows("id:sidebar-workspace-menu-mark-as-done-ses_fx_idle")).toBe(false);
-  app.dispose();
 });
 
 test("a right click on a session opens its menu over an open kebab menu in one click", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.hover("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-kebab-ses_fx_idle");
   await app.waitFor("id:sidebar-workspace-menu-mark-as-done-ses_fx_idle");
   await app.rightClick("id:sidebar-session-row-ses_fx_review");
   await app.waitFor("id:sidebar-workspace-menu-mark-as-read-ses_fx_review");
-  app.dispose();
 });
 
 test("a left click on another row, History or Automations closes an open session menu; Escape after it stays closed", async () => {
   for (const target of ["id:sidebar-session-row-ses_fx_review", "id:sidebar-history", "id:sidebar-automations"]) {
-    const app = await open(ENTRY, WINDOW);
+    using app = await open(ENTRY, WINDOW);
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     await app.rightClick("id:sidebar-session-row-ses_fx_idle");
     await app.waitFor("id:sidebar-workspace-menu-mark-as-done-ses_fx_idle");
@@ -227,19 +229,17 @@ test("a left click on another row, History or Automations closes an open session
     await app.keyboard.press("escape");
     await app.wait(200);
     expect(app.shows("id:sidebar-workspace-menu-mark-as-done-ses_fx_idle")).toBe(false);
-    app.dispose();
   }
 });
 
 test("a left click elsewhere closes an open kebab menu", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.hover("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-kebab-ses_fx_idle");
   await app.waitFor("id:sidebar-workspace-menu-mark-as-done-ses_fx_idle");
   await app.press("id:sidebar-history");
   await app.waitUntil(() => !app.shows("id:sidebar-workspace-menu-mark-as-done-ses_fx_idle"));
-  app.dispose();
 });
 
 test("Mark as done shows Done before the host answers, and a refusal restores Idle", async () => {
@@ -263,7 +263,7 @@ test("Mark as done shows Done before the host answers, and a refusal restores Id
   expect((app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done")).toBe(true);
   app.dispose();
 
-  const failing = await open(ENTRY, WINDOW);
+  using failing = await open(ENTRY, WINDOW);
   await failing.waitFor("id:sidebar-session-row-ses_fx_idle");
   await failing.host.send("dev.sidebar.hold-rpc", { method: "marks.apply", fail: "The session changed; try again when it is Idle" });
   await failing.press(DONE);
@@ -277,7 +277,6 @@ test("Mark as done shows Done before the host answers, and a refusal restores Id
   await failing.host.send("dev.sidebar.release-rpc", { method: "marks.apply" });
   // Refused: the row goes back to Idle, in the Idle group.
   await failing.waitUntil(() => (failing.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Idle"));
-  failing.dispose();
 });
 
 test("Archive drops the row before the inspection answers, and a refusal brings it back", async () => {
@@ -293,7 +292,7 @@ test("Archive drops the row before the inspection answers, and a refusal brings 
   expect(app.shows("id:sidebar-session-row-ses_fx_idle")).toBe(false);
   app.dispose();
 
-  const failing = await open(ENTRY, WINDOW);
+  using failing = await open(ENTRY, WINDOW);
   await failing.waitFor("id:sidebar-session-row-ses_fx_idle");
   await failing.host.send("dev.sidebar.hold-rpc", { method: "sessions.archive", fail: "The sessions changed. Inspect them again before archiving." });
   await failing.rightClick("id:sidebar-session-row-ses_fx_idle");
@@ -302,5 +301,4 @@ test("Archive drops the row before the inspection answers, and a refusal brings 
   await failing.waitUntil(() => !failing.shows("id:sidebar-session-row-ses_fx_idle"));
   await failing.host.send("dev.sidebar.release-rpc", { method: "sessions.archive" });
   await failing.waitUntil(() => failing.shows("id:sidebar-session-row-ses_fx_idle"));
-  failing.dispose();
 });

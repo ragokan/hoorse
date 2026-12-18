@@ -35,7 +35,7 @@ async function openDone(app: App) {
 }
 
 test("Pin in the row menu pins the chat: it leads the list under a Pinned group, with the pin on its row", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor(row(IDLE));
   await openDone(app);
   // Before any pin, status grouping orders by status: Working above Idle above Done, and no Pinned group.
@@ -68,11 +68,10 @@ test("Pin in the row menu pins the chat: it leads the list under a Pinned group,
   // Idle is back below Working with no pin on its row; Working keeps its pin.
   await app.waitUntil(() => app.count(PINS) === 1);
   await app.waitUntil(() => rowOrder(app).join() === [WORKING, IDLE, DONE].join());
-  app.dispose();
 });
 
 test("the Pinned group collapses like any other group", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor(row(IDLE));
   await pinFromMenu(app, IDLE);
   await app.waitFor(GROUP);
@@ -86,11 +85,10 @@ test("the Pinned group collapses like any other group", async () => {
   await app.waitFor(row(IDLE));
   expect(app.accessibility(GROUP)).toMatchObject({ label: "Pinned group", expanded: true });
   expect(app.count("id:sidebar-status-group-count-pinned")).toBe(0);
-  app.dispose();
 });
 
 test("the pinned row leads the Cmd+1 numbering and is listed once (cb7863397c)", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor(row(IDLE));
   expect(app.shows(GROUP)).toBe(false);
   await pinFromMenu(app, IDLE);
@@ -102,11 +100,10 @@ test("the pinned row leads the Cmd+1 numbering and is listed once (cb7863397c)",
   // The pinned row leads the numbering: Cmd+1 opens it, whatever group it would be in.
   await app.keyboard.press("mod+1");
   await app.waitUntil(() => app.accessibility(row(IDLE))?.selected === true);
-  app.dispose();
 });
 
 test("the Pin shortcut (Cmd+Ctrl+Shift+P) toggles the selected chat", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor(row(IDLE));
   await app.press(row(IDLE));
   // Nothing is pinned before the shortcut.
@@ -117,13 +114,12 @@ test("the Pin shortcut (Cmd+Ctrl+Shift+P) toggles the selected chat", async () =
   await app.keyboard.press("mod+ctrl+shift+p");
   await app.waitUntil(() => !app.shows(GROUP));
   await app.waitUntil(() => app.count(PINS) === 0);
-  app.dispose();
 });
 
 test("a daemon whose pins subscribe errors offers no Pin, and the list is as without pins", async () => {
   // Scenario "no-pins": the local host's daemon has no pins service, so the subscribe errors and
   // no snapshot arrives.
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/sidebar-scenario": "no-pins" } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/sidebar-scenario": "no-pins" } });
   await app.waitFor(row(DONE));
   expect(rowOrder(app)).toEqual([WORKING, IDLE, DONE]);
   await app.rightClick(row(IDLE));
@@ -144,11 +140,10 @@ test("a daemon whose pins subscribe errors offers no Pin, and the list is as wit
   await app.waitUntil(() => !app.shows(GROUP) && app.count(PINS) === 0);
   expect(app.shows(GROUP)).toBe(false);
   expect(app.count(PINS)).toBe(0);
-  app.dispose();
 });
 
 test("a 0.1.0-beta.1 daemon with no marks service hides Pin and Done, keeps the catalog, and shows the outdated callout", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     ...WINDOW,
     storage: { "@hoorse:dev/sidebar-scenario": "no-pins", "@hoorse:dev/sidebar-daemon-version": "0.1.0-beta.1" },
   });
@@ -169,20 +164,18 @@ test("a 0.1.0-beta.1 daemon with no marks service hides Pin and Done, keeps the 
   expect(app.shows(`id:sidebar-workspace-menu-mark-as-done-${IDLE}`)).toBe(false);
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("role:menuitem[Copy session ID]"));
-  app.dispose();
 });
 
 test("a Pinned group past the preview folds no row into Show more, and the list still opens", async () => {
   // Scenario "many-pinned": eleven pinned chats, four more than a status group shows before "Show more"
   // (a pin is the user's own choice to keep the chat on top, so the group folds none).
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/sidebar-scenario": "many-pinned" } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/sidebar-scenario": "many-pinned" } });
   await app.waitFor(GROUP);
   const pinned = ["ses_fx_done", ...Array.from({ length: 10 }, (_, i) => `ses_fx_more_${i}`)];
   for (const id of pinned) await app.waitFor(row(id));
   expect(app.count(PINS)).toBe(pinned.length);
   // Nothing is folded behind a toggle: the only chats past a preview would be in another group.
   expect(app.shows("label:Show more")).toBe(false);
-  app.dispose();
 });
 
 // Move above and Move below need a daemon that keeps the order (0.1.0); the dev entry's daemon says its version here.
@@ -190,7 +183,7 @@ const DAEMON = (version: string) => ({ ...WINDOW, storage: { "@hoorse:dev/sideba
 const menuItem = (label: string) => `role:menuitem[${label}]`;
 
 test("Move above and Move below in a pinned row's menu reorder the pinned group, omitting directions past the ends", async () => {
-  const app = await open(ENTRY, DAEMON("0.1.0"));
+  using app = await open(ENTRY, DAEMON("0.1.0"));
   await app.waitFor(row(IDLE));
   await openDone(app);
   // Pins, oldest first: the newest leads.
@@ -227,7 +220,6 @@ test("Move above and Move below in a pinned row's menu reorder the pinned group,
   await app.waitFor(menuItem("Move below"));
   await app.press(menuItem("Move below"));
   await app.waitUntil(() => rowOrder(app).join() === [WORKING, DONE, IDLE].join());
-  app.dispose();
 });
 
 test("a lone pinned chat has nothing to move past, and a daemon older than 0.1.0 offers no Move at all", async () => {
@@ -239,7 +231,7 @@ test("a lone pinned chat has nothing to move past, and a daemon older than 0.1.0
   await lone.waitFor(menuItem("Unpin"));
   expect(lone.texts().some((text) => text.startsWith("Move"))).toBe(false);
   lone.dispose();
-  const older = await open(ENTRY, DAEMON("0.1.0-beta.1"));
+  using older = await open(ENTRY, DAEMON("0.1.0-beta.1"));
   await older.waitFor(row(IDLE));
   await pinFromMenu(older, IDLE);
   await pinFromMenu(older, WORKING);
@@ -247,11 +239,10 @@ test("a lone pinned chat has nothing to move past, and a daemon older than 0.1.0
   await older.rightClick(row(IDLE));
   await older.waitFor(menuItem("Unpin"));
   expect(older.texts().some((text) => text.startsWith("Move"))).toBe(false);
-  older.dispose();
 });
 
 test("Mark as done in a pinned row's menu unpins the chat: it leaves the Pinned group for Done", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor(row(IDLE));
   await pinFromMenu(app, IDLE);
   await app.waitFor(GROUP);
@@ -262,11 +253,10 @@ test("Mark as done in a pinned row's menu unpins the chat: it leaves the Pinned 
   // Done starts collapsed and this chat is not the selected one, so its row shows once Done is opened.
   await openDone(app);
   await app.waitUntil(() => (app.accessibility(row(IDLE))?.label ?? "").endsWith("Done"));
-  app.dispose();
 });
 
 test("Cmd+Shift+D on a pinned chat marks it done and unpins it", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor(row(IDLE));
   await pinFromMenu(app, IDLE);
   await app.waitUntil(() => app.count(PINS) === 1);
@@ -275,5 +265,4 @@ test("Cmd+Shift+D on a pinned chat marks it done and unpins it", async () => {
   await app.keyboard.press("mod+shift+d");
   await app.waitUntil(() => app.count(PINS) === 0 && !app.shows(GROUP));
   await app.waitUntil(() => (app.accessibility(row(IDLE))?.label ?? "").endsWith("Done"));
-  app.dispose();
 });

@@ -46,8 +46,6 @@ export interface AgentControlsModel {
   selectAgent: (id: string) => void;
   selectEffort: (variant: string) => void;
   selectMode: (modeId: string) => void;
-  /** The mode cycle shortcut shown in the mode tooltip while this composer is the active one. */
-  modeCycleKeys?: Accessor<string[] | undefined>;
   /** A picker/select/sheet just closed: the composer refocuses its editor (desktop), as the
    * `onDropdownClose` focus handling does, so typing continues where it left off. */
   refocusOnClose?: () => void;
@@ -62,17 +60,14 @@ export interface AgentControlsModel {
 export function AgentControls(props: { model: AgentControlsModel; labelSize?: ToolbarLabelSize }) {
   const m = props.model;
   const availableWidth = signal(0);
-  const density = signal<ControlDensity>(untracked(isCompact) ? "compact" : "full");
   const speed = computed(() => speedChoice(m));
-  const compact = () => foldedControls(density());
-  const full = () => density() === "full";
-  const geometry = () => composerToolbarGeometry(touchComposerControls(), isCompact(), props.labelSize);
-  effect(() => {
+  // The density follows the width with hysteresis: from the one it holds, so it is derived with its previous value.
+  const density = computed((previous: ControlDensity | undefined): ControlDensity => {
     const width = availableWidth();
     const compactLayout = isCompact();
-    if (!width) return;
-    const current = untracked(density);
-    const next = controlDensity(width, current, {
+    const current = previous ?? (compactLayout ? "compact" : "full");
+    if (!width) return current;
+    return controlDensity(width, current, {
       thinking: Boolean(m.thinking()),
       mode: householdChrome().codingTools && m.showMode(),
       speed: speed()?.label,
@@ -83,8 +78,17 @@ export function AgentControls(props: { model: AgentControlsModel; labelSize?: To
       compact: compactLayout,
       touch: touchComposerControls(),
     });
-    if (foldedControls(next) !== foldedControls(current)) m.setModelPickerOpen(false);
-    density.set(next);
+  });
+  const compact = () => foldedControls(density());
+  const full = () => density() === "full";
+  const geometry = () => composerToolbarGeometry(touchComposerControls(), isCompact(), props.labelSize);
+  // Folding the controls closes the model picker, which no longer fits where it was.
+  let folded = foldedControls(untracked(density));
+  effect(() => {
+    const next = foldedControls(density());
+    if (next === folded) return;
+    folded = next;
+    m.setModelPickerOpen(false);
   });
   return (
     <BookTextProvider>
@@ -140,7 +144,6 @@ export function AgentControls(props: { model: AgentControlsModel; labelSize?: To
                 showCaret={full()}
                 labelSize={props.labelSize}
                 tooltip={getAgentControlHint("mode")}
-                tooltipKeys={m.modeCycleKeys?.()}
                 disabled={m.disabled()}
               />
             }

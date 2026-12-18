@@ -29,7 +29,9 @@ and reconciles native snapshots when it can't; see
 
 OpenCode also emits session interruptions with reason `shutdown` after a denied permission or
 dismissed question. Use stream lifecycle signals for host connectivity; that session reason does
-not establish service loss.
+not establish service loss. OpenCode records no idle for such a turn, so its messages still read open;
+the timeline (`SessionTimeline.stalled`) reports the stream as not running from that event until the
+next `session.execution.started`.
 
 OpenCode drops changed-file metadata from its step-ended reducer. The completion read repairs
 assistant snapshot metadata only: replacing the transcript there would overwrite a queued

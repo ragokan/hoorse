@@ -11,7 +11,7 @@ export const REPLAY_FILE =
   /^cc-proxy-(\d+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.init$/;
 
 /** True only when no process has this PID; a process we may not signal still exists. */
-function vanished(pid: number) {
+export function vanished(pid: number) {
   try {
     process.kill(pid, 0);
     return false;

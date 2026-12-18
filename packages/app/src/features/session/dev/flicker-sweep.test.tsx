@@ -19,7 +19,6 @@ const SIDEBAR_KEY = "@hoorse:dev/session-sidebar";
 const STREAMED_KEY = "@hoorse:dev/session-streamed";
 const LAST_MESSAGE = "Finish the loop conversion and run the whole suite.";
 const SIDEBAR_ROWS = [fixtureIds.idle, fixtureIds.needsPermission, fixtureIds.working];
-const BIG_KEY = "@hoorse:dev/session-big";
 const OLDER_TURNS = 80;
 const PICKER_RAIL = ["openai", "anthropic", "opendesign"].map((p) => "id:model-picker-rail-provider-" + p);
 const REPLY = Array.from({ length: 40 }, (_, i) => "Paragraph " + (i + 1) + ": the dispatcher now applies full jitter to each retry, so deliveries that failed together no longer wake at the same instant.\n\n").join("") + "```ts\nexport function backoff(attempt: number): number {\n  return attempt;\n}\n```\n";

@@ -1,5 +1,6 @@
 // Source adaptation for the timeline's Markdown (source.ts), reduced to what NSH's TextView needs.
 import type { TextViewBlock, TextViewDocument, TextViewImage, TextViewImageLink } from "nsh/base";
+import { mapChildBlocks, mapEach } from "./tree";
 
 // Schemes a Markdown link may carry. `file:` is a folder file link the file-link resolver opens.
 const LINK_SCHEMES = new Set(["http", "https", "mailto", "file"]);
@@ -79,18 +80,11 @@ function transformBlock(block: TextViewBlock): TextViewBlock {
 }
 
 function transformQuote(block: TextViewBlock): TextViewBlock {
-  switch (block.type) {
-    case "blockquote":
-      // An alert stays TextView's blockquote: its alert parts draw the box, glyph and title (markdown.tsx `partClasses`).
-      if (block.alert) return { ...block, children: block.children.map(transformBlock) };
-      return { type: "custom", name: "quote", attributes: {}, children: block.children.map(transformBlock) };
-    case "list":
-      return { ...block, items: block.items.map((item) => ({ ...item, children: item.children.map(transformBlock) })) };
-    case "details":
-      return { ...block, children: block.children.map(transformBlock) };
-    default:
-      return block;
+  // An alert stays TextView's blockquote: its alert parts draw the box, glyph and title (markdown.tsx `partClasses`).
+  if (block.type === "blockquote" && !block.alert) {
+    return { type: "custom", name: "quote", attributes: {}, children: block.children.map(transformBlock) };
   }
+  return mapChildBlocks(block, (list) => mapEach(list, transformBlock));
 }
 
 /**
@@ -140,11 +134,7 @@ function groupReplyImageBlocks(blocks: readonly TextViewBlock[]): TextViewBlock[
       continue;
     }
     flush();
-    if (block.type === "blockquote") out.push({ ...block, children: groupReplyImageBlocks(block.children) });
-    else if (block.type === "details") out.push({ ...block, children: groupReplyImageBlocks(block.children) });
-    else if (block.type === "list") out.push({ ...block, items: block.items.map((item) => ({ ...item, children: groupReplyImageBlocks(item.children) })) });
-    else if (block.type === "custom" && block.children) out.push({ ...block, children: groupReplyImageBlocks(block.children) });
-    else out.push(block);
+    out.push(mapChildBlocks(block, groupReplyImageBlocks));
   }
   flush();
   return out;

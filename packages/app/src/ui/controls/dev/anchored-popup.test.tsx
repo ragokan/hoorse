@@ -36,18 +36,17 @@ async function openEntry(): Promise<App> {
 }
 
 test("an already-open combobox mounts once inside a keyed branch and can select a row", async () => {
-  const app = await openEntry();
+  using app = await openEntry();
   await app.press("id:open-keyed-popup");
   await app.waitFor("id:keyed-popup");
   expect(app.count("id:keyed-popup")).toBe(1);
   await app.press("id:keyed-option-o2");
   await app.waitFor("text:kept closed · flipping closed · box closed · chose o2");
   await app.waitUntil(() => !app.shows("id:keyed-popup"));
-  app.dispose();
 });
 
 test("flip={false}: above the view anchor whatever the room, start-aligned, its height capped to the room", async () => {
-  const app = await openEntry();
+  using app = await openEntry();
   const anchor = app.layout("id:anchor-a")!;
   expect(anchor).toMatchObject({ x: ANCHOR.x, y: ANCHOR.y });
   await app.press("id:anchor-a");
@@ -67,11 +66,10 @@ test("flip={false}: above the view anchor whatever the room, start-aligned, its 
   await app.keyboard.press("enter");
   await app.waitFor("text:kept closed · flipping closed · box closed · chose o7");
   await app.waitUntil(() => !app.shows("id:kept-popup"));
-  app.dispose();
 });
 
 test("a press on the anchor view is not a press outside: its own handler closes it; outside and Escape close it", async () => {
-  const app = await openEntry();
+  using app = await openEntry();
   await app.press("id:anchor-a");
   await app.waitFor("id:kept-popup");
   await app.press("id:anchor-a");
@@ -86,11 +84,10 @@ test("a press on the anchor view is not a press outside: its own handler closes 
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:kept-popup"));
   expect(app.texts()).toContain("kept closed · flipping closed · box closed · chose none");
-  app.dispose();
 });
 
 test("flip (default): room for it on neither side, it goes below (more room) capped to the room, off its anchor", async () => {
-  const app = await openEntry();
+  using app = await openEntry();
   await app.press("id:open-flipping");
   await app.waitFor("id:flipping-popup");
   const anchor = app.layout("id:anchor-a")!;
@@ -103,11 +100,10 @@ test("flip (default): room for it on neither side, it goes below (more room) cap
   expect(near(popup.x, anchor.x, 1.5)).toBe(true);
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:flipping-popup"));
-  app.dispose();
 });
 
 test("a Popover against a box in the root view: below it, start-aligned", async () => {
-  const app = await openEntry();
+  using app = await openEntry();
   await app.press("id:open-box");
   await app.waitFor("id:box-popup");
   const popup = app.layout("id:box-popup")!;
@@ -117,11 +113,10 @@ test("a Popover against a box in the root view: below it, start-aligned", async 
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:box-popup"));
   expect(app.texts()).toContain("kept closed · flipping closed · box closed · chose none");
-  app.dispose();
 });
 
 test("the anchored picker's search takes the focus on each opening (autoFocus alone)", async () => {
-  const app = await openEntry();
+  using app = await openEntry();
   // No app.type: the key lands in the search only if the field itself has the focus, on each opening.
   for (const key of ["o", "p"]) {
     await app.press("id:anchor-a");
@@ -132,5 +127,4 @@ test("the anchored picker's search takes the focus on each opening (autoFocus al
     await app.keyboard.press("escape");
     await app.waitUntil(() => !app.shows("id:kept-popup"));
   }
-  app.dispose();
 });

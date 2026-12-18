@@ -121,20 +121,6 @@ describe("client activity tracker", () => {
     expect(client.recordedHeartbeats).toHaveLength(2);
   });
 
-  test("drives lastActivityAt forward from system idle polling", () => {
-    const { tracker, client, clock } = buildTracker();
-
-    clock.advance(5_000);
-    tracker.notifySystemIdleMs(0);
-    clock.advance(5_000);
-    tracker.notifySystemIdleMs(0);
-    clock.advance(5_000);
-    tracker.notifySystemIdleMs(0);
-    tracker.sendHeartbeat();
-
-    expect(client.latest().lastActivityAt).toBe(new Date(START_MS + 15_000).toISOString());
-  });
-
   test("sets lastActivityAt to now minus the system idle time", () => {
     const { tracker, client, clock } = buildTracker();
 

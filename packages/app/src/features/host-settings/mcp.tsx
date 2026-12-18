@@ -266,6 +266,7 @@ function FolderRow(props: { folder: McpFolder; name: string; first: boolean; wri
     const current = state().reconnect;
     return row().enabled && current?.status === "failed" ? current.error.message : undefined;
   };
+  const notice = () => (row().status.endpoint && row().status.detail ? "not_running" : row().status.detail ? "error" : "plain");
   const menuTrigger = (
     <View accessibilityLabel={`${row().displayName}: Project actions`} testID={`mcp-project-actions-${props.name}`}>
       <DropdownTrigger label="Actions" disabled={pending()} />
@@ -295,14 +296,43 @@ function FolderRow(props: { folder: McpFolder; name: string; first: boolean; wri
           </If>
         </View>
       </SettingsRow>
-      <ConnectionNotice
-        name={row().displayName}
-        status={row().status}
-        reconnectFailure={reconnectFailure()}
-        canReconnect={row().canReconnect}
-        disabled={disabled()}
-        onReconnect={reconnect}
-      />
+      <If
+        when={notice() === "not_running"}
+        else={
+          <If when={notice() === "error" || reconnectFailure()}>
+            <Alert variant="error" description={notice() === "error" ? row().status.detail : reconnectFailure()}>
+              <View class="min-w-0 flex-1 gap-2">
+                <If when={row().canReconnect}>
+                  <View class="flex-row gap-2">
+                    <Button
+                      disabled={disabled()}
+                      accessibilityLabel={reconnectFailure() ? "Retry reconnect" : `${row().displayName}: Reconnect`}
+                      onPress={reconnect}
+                    >
+                      {reconnectFailure() ? "Retry reconnect" : "Reconnect"}
+                    </Button>
+                  </View>
+                </If>
+                <If when={notice() === "error" && reconnectFailure()}>
+                  <UiText size="base" color="foreground-muted">
+                    {reconnectFailure() ?? ""}
+                  </UiText>
+                </If>
+              </View>
+            </Alert>
+          </If>
+        }
+      >
+        <NotRunningNotice
+          name={row().displayName}
+          endpoint={row().status.endpoint ?? ""}
+          detail={row().status.detail ?? ""}
+          failure={reconnectFailure()}
+          canReconnect={row().canReconnect}
+          disabled={disabled()}
+          onReconnect={reconnect}
+        />
+      </If>
       <If when={state().save?.status === "failed"}>
         <Alert variant="error" description={(state().save as { error: Error }).error.message}>
           <Button onPress={() => void actions.retry("save")}>
@@ -311,56 +341,6 @@ function FolderRow(props: { folder: McpFolder; name: string; first: boolean; wri
         </Alert>
       </If>
     </View>
-  );
-}
-
-function ConnectionNotice(props: {
-  name: string;
-  status: McpFolderRow["status"];
-  reconnectFailure?: string;
-  canReconnect: boolean;
-  disabled: boolean;
-  onReconnect: () => void;
-}) {
-  const kind = () => (props.status.endpoint && props.status.detail ? "not_running" : props.status.detail ? "error" : "plain");
-  return (
-    <If
-      when={kind() === "not_running"}
-      else={
-        <If when={kind() === "error" || props.reconnectFailure}>
-          <Alert variant="error" description={kind() === "error" ? props.status.detail : props.reconnectFailure}>
-            <View class="min-w-0 flex-1 gap-2">
-              <If when={props.canReconnect}>
-                <View class="flex-row gap-2">
-                  <Button
-                    disabled={props.disabled}
-                    accessibilityLabel={props.reconnectFailure ? "Retry reconnect" : `${props.name}: Reconnect`}
-                    onPress={props.onReconnect}
-                  >
-                    {props.reconnectFailure ? "Retry reconnect" : "Reconnect"}
-                  </Button>
-                </View>
-              </If>
-              <If when={kind() === "error" && props.reconnectFailure}>
-                <UiText size="base" color="foreground-muted">
-                  {props.reconnectFailure ?? ""}
-                </UiText>
-              </If>
-            </View>
-          </Alert>
-        </If>
-      }
-    >
-      <NotRunningNotice
-        name={props.name}
-        endpoint={props.status.endpoint ?? ""}
-        detail={props.status.detail ?? ""}
-        failure={props.reconnectFailure}
-        canReconnect={props.canReconnect}
-        disabled={props.disabled}
-        onReconnect={props.onReconnect}
-      />
-    </If>
   );
 }
 

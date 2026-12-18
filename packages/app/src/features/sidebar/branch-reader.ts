@@ -1,9 +1,9 @@
 // The sidebar's branch labels: a folder's current branch,
 // read only for Git projects, kept fresh for five seconds, re-read when a row asks again after that or the folder
 // is invalidated (vcs.branch.updated / plugin.updated / worktree.updated / worktree.resolved, or a gap in the
-// event stream). An answer without a branch may be the VCS plugin still activating: it is
-// asked again one second later, when the row next reads it (an invalidation does that at once).
-import { signal, untracked } from "nsh";
+// event stream), or the app returns from hidden. An answer without a branch may be the VCS plugin still activating:
+// it is asked again one second later, when the row next reads it (an invalidation does that at once).
+import { computed, signal, untracked } from "nsh";
 import { appDataActive } from "../../app/window/data-demand";
 import { branchOf, worktreeOwner, type Core } from "../../core";
 
@@ -24,8 +24,8 @@ export interface BranchReaderDeps {
    */
   isGit(hostId: string, directory: string, projectID: string | undefined): boolean;
   /**
-   * Whether the app can show the labels (data demand): while false, `branch()` keeps its last known value
-   * and starts no read. Defaults to true.
+   * Whether the app can show the labels (data demand), tracked: while false, `branch()` keeps its last known value
+   * and starts no read; when it turns true again every folder is stale, and the rows read at once. Defaults to true.
    */
   active?: () => boolean;
 }
@@ -86,7 +86,20 @@ export function createBranchReader(deps: BranchReaderDeps): BranchReader {
   const branches = signal<Readonly<Record<string, string>>>({});
   /** Bumped by an invalidation: every branch() reads it, so the rows ask again. */
   const epoch = signal(0);
+  /**
+   * How many times the app has returned from hidden, which leaves every folder stale: a derived count, so the rows
+   * that read it ask again when it changes, with nothing written for it.
+   */
+  let wasActive = untracked(active);
+  const returns = computed((previous: number | undefined): number => {
+    const now = active();
+    const returned = now && !wasActive;
+    wasActive = now;
+    return (previous ?? 0) + (returned ? 1 : 0);
+  });
   const askedAt = new Map<string, number>();
+  /** The returns counted when a folder was last asked: a later return makes the answer stale. */
+  const askedReturns = new Map<string, number>();
   /** The latest read per folder: an older one that lands after it is dropped. */
   const latest = new Map<string, number>();
   let sequence = 0;
@@ -95,6 +108,7 @@ export function createBranchReader(deps: BranchReaderDeps): BranchReader {
     const mine = ++sequence;
     latest.set(key, mine);
     askedAt.set(key, now());
+    askedReturns.set(key, untracked(returns));
     deps.read(hostId, directory).then(
       (value) => {
         if (latest.get(key) !== mine) return;
@@ -113,6 +127,7 @@ export function createBranchReader(deps: BranchReaderDeps): BranchReader {
   return {
     branch(hostId, directory, projectID) {
       epoch();
+      const returned = returns();
       const key = keyOf(hostId, directory);
       const known = branches()[key] ?? "";
       if (!directory || !deps.isGit(hostId, directory, projectID)) return known;
@@ -120,7 +135,9 @@ export function createBranchReader(deps: BranchReaderDeps): BranchReader {
       if (!untracked(active)) return known;
       const at = askedAt.get(key);
       const staleMs = known ? BRANCH_FRESH_MS : BRANCH_RETRY_MS;
-      if (at === undefined || now() - at > staleMs) untracked(() => read(key, hostId, directory));
+      if (at === undefined || now() - at > staleMs || askedReturns.get(key) !== returned) {
+        untracked(() => read(key, hostId, directory));
+      }
       return known;
     },
     invalidate(hostId, directory) {

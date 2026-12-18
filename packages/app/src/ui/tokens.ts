@@ -1,11 +1,11 @@
 // Raw color data of the app's theme: the only TS file allowed to hold hex values (AGENTS.md).
 //
 // Ink & Signal (mockup 01): every surface, line, text level and status colour of a theme is mixed from its
-// palette (`InkPalette`), once, when this module loads (`THEME_OPTIONS`): nothing is computed while rendering.
+// palette (`InkPalette`), once, the first time a preset's colors are read (`THEME_OPTIONS`): nothing is computed while rendering.
 // The Monokai palettes are the filters' own; Hoorse Dark has no Monokai palette, so its inputs are its own surface,
 // text and status-dot colours. The colour maths is src/ui/color.ts.
 
-import { IDENTITY_COLOR_NAMES, type IdentityColorName } from "../core/model/identity-colors";
+import { type IdentityColorName } from "../core/model/identity-colors";
 import { contrastRatio, flattenColorOver, hexColorWithAlpha, opaqueStep, translucentStep } from "./color";
 import { trustme } from "#trustme";
 
@@ -464,13 +464,22 @@ export interface ThemeOption {
   colors: SemanticColors;
 }
 
-const preset = (name: ThemePreference, label: string, group: ThemeOption["group"], ink: InkPalette): ThemeOption => ({
-  name,
-  label,
-  group,
-  scheme: ink.scheme ?? "dark",
-  colors: buildInkColors(ink),
-});
+/**
+ * One preset. Its colors are mixed from `ink` the first time they are read and kept: the app draws one theme, so the
+ * other presets cost nothing until Settings › Appearance lists them.
+ */
+function preset(name: ThemePreference, label: string, group: ThemeOption["group"], ink: InkPalette): ThemeOption {
+  let colors: SemanticColors | undefined;
+  return {
+    name,
+    label,
+    group,
+    scheme: ink.scheme ?? "dark",
+    get colors() {
+      return (colors ??= buildInkColors(ink));
+    },
+  };
+}
 
 /**
  * The theme presets, in the picker's order (`THEME_OPTIONS`); labels are shown in the appearance settings. A Trustme build

@@ -37,7 +37,6 @@ export function ToolbarPill(props: {
   value: string;
   accessibilityLabel?: string;
   tooltip?: string;
-  tooltipKeys?: string[];
   open?: boolean;
   disabled?: boolean;
   iconOnly?: boolean;
@@ -75,7 +74,7 @@ export function ToolbarPill(props: {
       onPress={props.onPress}
       tooltip={
         props.tooltip && !isNative ? (
-          <TooltipContent label={props.tooltip} keys={props.tooltipKeys} placement="top" offset={8} />
+          <TooltipContent label={props.tooltip} placement="top" offset={8} />
         ) : undefined
       }
     >

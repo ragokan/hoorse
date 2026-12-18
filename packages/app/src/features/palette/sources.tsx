@@ -68,60 +68,37 @@ export function startNewSession(core: Core): void {
   startSession(core, commandContext(core));
 }
 
+/** A root row in Actions for the action `actionId`: its title, icon and shortcut. */
+function actionRow(
+  id: string,
+  rank: number,
+  keywords: string[],
+  visibility: CommandCenterContribution["visibility"],
+  actionId: string,
+  run: () => void,
+  icon: Extract<CommandCenterContribution["presentation"], { kind: "action" }>["icon"] = actionIcon(actionId),
+): CommandCenterContribution {
+  return {
+    id,
+    group: "actions",
+    groupRank: 0,
+    rank,
+    keywords,
+    visibility,
+    run,
+    presentation: { kind: "action", title: actionTitle(actionId), sectionTitle: "Actions", icon, shortcutKeys: keys(actionId) },
+  };
+}
+
 export function buildRootContributions(core: Core, context: CommandContext): CommandCenterContribution[] {
   const availableActions: CommandCenterContribution[] = [
-    {
-      id: "add-project",
-      group: "actions",
-      groupRank: 0,
-      rank: 0,
-      keywords: ["open", "project", "folder", "workspace", "repo"],
-      visibility: "query",
-      run: () => {
-        if (!runAction("agent.new", { source: "palette" })) navigate({ kind: "open-project" });
-      },
-      presentation: {
-        kind: "action",
-        title: actionTitle("agent.new"),
-        sectionTitle: "Actions",
-        icon: { name: "folder-plus", strokeWidth: 2.2 },
-        shortcutKeys: keys("agent.new"),
-      },
-    },
-    {
-      id: "new-session",
-      group: "actions",
-      groupRank: 0,
-      rank: 1,
-      keywords: ["new", "session", "agent", "folder"],
-      visibility: "always",
-      run: () => startSession(core, context),
-      presentation: {
-        kind: "action",
-        title: actionTitle("session.new"),
-        sectionTitle: "Actions",
-        icon: actionIcon("session.new"),
-        shortcutKeys: keys("session.new"),
-      },
-    },
-    {
-      id: "toggle-left-sidebar",
-      group: "actions",
-      groupRank: 0,
-      rank: 8,
-      keywords: ["toggle", "sidebar", "left", "panel", "workspaces"],
-      visibility: "query",
-      run: () => {
-        runAction("sidebar.toggle.left", { source: "palette" });
-      },
-      presentation: {
-        kind: "action",
-        title: actionTitle("sidebar.toggle.left"),
-        sectionTitle: "Actions",
-        icon: actionIcon("sidebar.toggle.left"),
-        shortcutKeys: keys("sidebar.toggle.left"),
-      },
-    },
+    actionRow("add-project", 0, ["open", "project", "folder", "workspace", "repo"], "query", "agent.new", () => {
+      if (!runAction("agent.new", { source: "palette" })) navigate({ kind: "open-project" });
+    }, { name: "folder-plus", strokeWidth: 2.2 }),
+    actionRow("new-session", 1, ["new", "session", "agent", "folder"], "always", "session.new", () => startSession(core, context)),
+    actionRow("toggle-left-sidebar", 8, ["toggle", "sidebar", "left", "panel", "workspaces"], "query", "sidebar.toggle.left", () => {
+      runAction("sidebar.toggle.left", { source: "palette" });
+    }),
   ];
 
   const project = context.projectID ? { serverId: context.serverId, projectId: context.projectID } : null;
@@ -156,22 +133,9 @@ export function buildRootContributions(core: Core, context: CommandContext): Com
   // Listed where a hardware keyboard can be told present (useHardwareKeyboardPresent): never on iOS and Android,
   // whose presence is always false.
   if (!isNative)
-    availableActions.push({
-    id: "keyboard-shortcuts",
-    group: "actions",
-    groupRank: 0,
-    rank: 7,
-    keywords: ["keyboard", "shortcuts", "keys", "hotkeys"],
-    visibility: "always",
-    run: () => openShortcutsDialog(),
-    presentation: {
-      kind: "action",
-      title: actionTitle("shortcuts.dialog.toggle"),
-      sectionTitle: "Actions",
-      icon: actionIcon("shortcuts.dialog.toggle"),
-      shortcutKeys: keys("shortcuts.dialog.toggle"),
-    },
-  });
+    availableActions.push(
+      actionRow("keyboard-shortcuts", 7, ["keyboard", "shortcuts", "keys", "hotkeys"], "always", "shortcuts.dialog.toggle", () => openShortcutsDialog()),
+    );
   return availableActions;
 }
 

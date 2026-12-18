@@ -1,7 +1,7 @@
 import "@hoorse/protocol/arktype.config";
 import { describe, expect, test } from "bun:test";
 import { type } from "arktype";
-import { codePointLength, IsoDateTimeWithOffset, JsonValue, orElse } from "./arktype.js";
+import { codePointLength, JsonValue, orElse } from "./arktype.js";
 
 const Theme = type("'light' | 'dark'");
 const Tags = type("string[]");
@@ -66,33 +66,6 @@ describe("JsonValue", () => {
     ]) {
       expect(JsonValue(value) instanceof type.errors).toBe(true);
     }
-  });
-});
-
-describe("IsoDateTimeWithOffset", () => {
-  test("matches z.string().datetime({ offset: true })", () => {
-    for (const value of [
-      "2026-12-06T10:00:00Z",
-      "2026-12-06T10:00:00.123+02:00",
-      "2024-02-29T00:00:00-05:00",
-    ]) {
-      expect(IsoDateTimeWithOffset(value)).toBe(value);
-    }
-    for (const value of [
-      "2026-02-30T10:00:00Z",
-      "2026-12-06T10:00Z",
-      "2026-12-06T10:00:00+0200",
-      "2026-12-06T10:00:00",
-    ]) {
-      expect(IsoDateTimeWithOffset(value) instanceof type.errors).toBe(true);
-    }
-  });
-
-  test("refuses with zod's words, alone and at a key", () => {
-    expect(String(IsoDateTimeWithOffset("2026-02-30T10:00:00Z"))).toBe("Invalid ISO datetime");
-    expect(String(type({ at: IsoDateTimeWithOffset })({ at: "soon" }))).toBe(
-      "at: Invalid ISO datetime",
-    );
   });
 });
 

@@ -188,7 +188,7 @@ export async function createHoorseDaemon(
   }
   const logger = rootLogger.child({ module: "bootstrap" });
   const extension = dependencies.extension;
-  const daemonVersion = config.daemonVersion ?? resolveDaemonVersion(import.meta.url);
+  const daemonVersion = config.daemonVersion ?? resolveDaemonVersion();
   const problemLog =
     dependencies.problemLog ?? new DaemonProblemStore({ hoorseHome: config.hoorseHome });
   const daemonConfigStore = new DaemonConfigStore(

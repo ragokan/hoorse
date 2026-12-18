@@ -3,7 +3,6 @@
 //   nsh test src/features/system/system-logic.test.ts
 import { afterEach, describe, expect, test } from "nsh/test";
 import { mount, signal } from "nsh";
-import { configureDesktopEditors } from "../../app";
 import { createFixtureCore, fixtureIds, fixtureTransport } from "../../core/fixtures";
 import { type Core, type HostStore } from "../../core";
 import {
@@ -14,9 +13,9 @@ import {
   notificationFor,
   notificationId,
   parseNotificationId,
+  sessionNotificationsBadgeOwner,
   useSessionNotifications,
 } from "./notifications";
-import { configureOpenRunner, openInEditor, openWithDefaultApp, revealInFinder } from "./open";
 import { createSidebarState } from "../sidebar/state";
 
 const fixtures: Core[] = [];
@@ -88,7 +87,8 @@ describe("session notifications", () => {
       },
     };
     expect(completionNotificationFor(host, completion, { hostId: "local", sessionId: fixtureIds.idle })).toBeNull();
-    const shown = completionNotificationFor(host, completion, null);
+    // The same session id on screen on another host does not hide this host's.
+    const shown = completionNotificationFor(host, completion, { hostId: "buildbox", sessionId: fixtureIds.idle });
     expect(shown?.id).toBe(notificationId({ hostId: "local", sessionId: fixtureIds.idle }, "session.execution.succeeded"));
     expect(shown?.title).toBe("Session completed: Idle fixture");
     expect(shown?.body).toBe("Done.");
@@ -209,6 +209,30 @@ describe("session notifications", () => {
       restore();
     }
   });
+  test("the Dock badge is the notifications service's from its mount to its unmount", () => {
+    const restore = configureNotifications({
+      permission: async () => "granted",
+      requestPermission: async () => "granted",
+      show: async () => true,
+      setBadge: async () => {},
+      on: () => () => {},
+    });
+    expect(sessionNotificationsBadgeOwner()).toBe(false);
+    const unmount = mount(() => {
+      useSessionNotifications({ core: makeCore(), focused: () => null, open: () => {}, enabled: true });
+      // Known as the service's body ends, before any effect: a sidebar's effect finds it on its first run.
+      expect(sessionNotificationsBadgeOwner()).toBe(true);
+      return null;
+    });
+    try {
+      expect(sessionNotificationsBadgeOwner()).toBe(true);
+    } finally {
+      unmount();
+      restore();
+    }
+    expect(sessionNotificationsBadgeOwner()).toBe(false);
+  });
+
   test("desktop runs one Dock-badge owner across the notifications service and the mounted sidebar", async () => {
     const core = makeCore();
     await readyHost(core);
@@ -301,95 +325,5 @@ describe("session notifications", () => {
     expect((await notificationFor(host, failed(), null))?.title.startsWith("Session failed")).toBe(true);
     resumeRow = null;
     expect((await notificationFor(host, failed(), null))?.title.startsWith("Session failed")).toBe(true);
-  });
-});
-
-describe("open in editor / reveal in Finder", () => {
-  // src/app's desktop targets launch commands themselves: their runtime is stubbed here, so nothing runs.
-  function stubEditors(spawnError?: (command: string) => Error | null) {
-    const calls: { call: "reveal" | "spawn"; args: unknown }[] = [];
-    const restore = configureDesktopEditors({
-      available: true,
-      home: () => "/Users/demo",
-      pathExists: async () => true,
-      revealPath: async (path) => void calls.push({ call: "reveal", args: path }),
-      spawnDetached: (input) => {
-        calls.push({ call: "spawn", args: input });
-        const error = spawnError?.(input.command);
-        if (error) throw error;
-      },
-    });
-    return { calls, restore };
-  }
-
-  const coded = (message: string, code: string) => Object.assign(new Error(message), { code });
-
-  test("reveal in Finder shows the path; an editor opens the folder", async () => {
-    const { calls, restore } = stubEditors();
-    try {
-      await revealInFinder("/Users/demo/a.ts");
-      await openInEditor("/Users/demo/project");
-    } finally {
-      restore();
-    }
-    expect(calls).toEqual([
-      { call: "reveal", args: "/Users/demo/a.ts" },
-      { call: "spawn", args: { command: "zed", args: ["/Users/demo/project"] } },
-    ]);
-  });
-
-  test("an editor that isn't installed: every candidate misses, then its message", async () => {
-    const { calls, restore } = stubEditors(() => coded("spawn ENOENT", "ENOENT"));
-    let error: unknown = null;
-    try {
-      await openInEditor("/Users/demo/project");
-    } catch (e) {
-      error = e;
-    } finally {
-      restore();
-    }
-    expect(calls.map((c) => (c.args as { command: string }).command)).toEqual([
-      "zed",
-      "/Applications/Zed.app/Contents/MacOS/cli",
-      "/Users/demo/Applications/Zed.app/Contents/MacOS/cli",
-    ]);
-    expect(String(error)).toContain("Zed isn't installed");
-  });
-
-  test("a failed launch rejects with its reason and isn't retried", async () => {
-    // EACCES falls through like a missing command (editors.test.ts); EPERM is a real failure.
-    const { calls, restore } = stubEditors(() => coded("spawn EPERM", "EPERM"));
-    let error: unknown = null;
-    try {
-      await openInEditor("/tmp/x");
-    } catch (e) {
-      error = e;
-    } finally {
-      restore();
-    }
-    expect(calls.length).toBe(1);
-    expect(String(error)).toContain("EPERM");
-  });
-
-  test("open in default app runs `open <path>`; a failure rejects with its stderr", async () => {
-    const calls: [string, string[]][] = [];
-    const restore = configureOpenRunner(async (command, args) => {
-      calls.push([command, args]);
-      return calls.length === 1 ? { code: 0, stderr: "" } : { code: 1, stderr: "No application knows how to open the file" };
-    });
-    let error: unknown = null;
-    try {
-      await openWithDefaultApp("/Users/demo/notes.md");
-      await openWithDefaultApp("/Users/demo/unknown.bin");
-    } catch (e) {
-      error = e;
-    } finally {
-      restore();
-    }
-    expect(calls).toEqual([
-      ["open", ["/Users/demo/notes.md"]],
-      ["open", ["/Users/demo/unknown.bin"]],
-    ]);
-    expect(String(error)).toContain("No application knows how to open");
   });
 });

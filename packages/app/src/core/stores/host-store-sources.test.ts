@@ -2,14 +2,16 @@
 // delegated child's question reads Working, a root's Needs You), pool usage limits, background
 // shells, Mark as done, and folder identities (missing folders hide quiet rows; another spelling
 // stays its own folder).
-import { readyFixtureCore, until } from "../fixtures/test-helpers";
-import { describe, expect, test } from "nsh/test";
-import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS } from "../fixtures";
+import { findNode, readyFixtureCore, until } from "../fixtures/test-helpers";
+import { afterEach, describe, expect, test } from "nsh/test";
+import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS, disposeFixtureCores } from "../fixtures";
 import { buildSidebarFolders, buildSidebarProjects, createSidebarModel, rollupBuckets, sessionTree } from "./sidebar";
 import { folderIdentityKey, sidebarRowSource, type SessionNode } from "../model/tree";
 import type { Core } from "../core";
 import type { HostStore } from "./host-store";
 import { dockBadgeCount, withDescendants } from "../model/status";
+
+afterEach(disposeFixtureCores);
 
 const NOW = Date.now();
 const POOL_REFUSAL = { type: "provider.unknown", message: "cc-proxy: all accounts are spent; retry in 60 seconds" };
@@ -17,15 +19,6 @@ const POOL_REFUSAL = { type: "provider.unknown", message: "cc-proxy: all account
 async function ready(options: Parameters<typeof createFixtureCore>[0] = {}): Promise<{ core: Core; host: HostStore }> {
   const { core, host } = await readyFixtureCore({ now: NOW, streamDelayMs: 1, ...options }, "the fixture host to sync");
   return { core, host };
-}
-
-function findNode(nodes: readonly SessionNode[], id: string): SessionNode | undefined {
-  for (const node of nodes) {
-    if (node.session.id === id) return node;
-    const found = findNode(node.children, id);
-    if (found) return found;
-  }
-  return undefined;
 }
 
 function rowIds(nodes: readonly SessionNode[]): string[] {
@@ -40,7 +33,6 @@ describe("isLocal", () => {
     expect(host.serverId()).toBe(fixtureTransport(core).serverId);
     expect(host.isLocal()).toBe(true);
     expect(remote.isLocal()).toBe(false);
-    core.dispose();
   });
 });
 
@@ -69,7 +61,6 @@ describe("question audience (native ancestry)", () => {
 
     // A session the catalog doesn't hold keeps its questions as human input.
     expect(host.questionAudience("ses_unknown")).toBe(undefined);
-    core.dispose();
   });
 });
 
@@ -83,7 +74,6 @@ describe("usage limits", () => {
     await until(() => host.sessionUsageLimit(fixtureIds.idle) !== undefined, "the limit read");
     expect(host.sessionUsageLimit(fixtureIds.idle)?.retryAt).toBe(Date.parse(resetAt));
     expect(host.sessionBucket(fixtureIds.idle)).toBe("usage_limited");
-    core.dispose();
   });
 
   test("a pool refusal without a readable response reads Usage limited until the next execution", async () => {
@@ -108,7 +98,6 @@ describe("usage limits", () => {
     await until(() => host.session(fixtureIds.idle)?.outcome === "succeeded", "the success");
     expect(host.sessionUsageLimit(fixtureIds.idle)).toBe(null);
     expect(host.sessionBucket(fixtureIds.idle)).toBe("attention");
-    core.dispose();
   });
 });
 
@@ -130,7 +119,6 @@ describe("background shells", () => {
     fake.stopBackgroundShell(job);
     await until(() => host.runningJobs().length === 0, "the shell to stop");
     expect(host.sessionBucket(fixtureIds.idle)).toBe("idle");
-    core.dispose();
   });
 });
 
@@ -156,7 +144,6 @@ describe("running jobs of any kind", () => {
     await until(() => host.sessionRunningJobs(review).length === 0, "the job to end");
     expect(host.settledActivities()[at]).toBe("attention");
     expect(host.subtreeWorking(review)).toBe(false);
-    core.dispose();
   });
 
   test("sessionRunningJobs indexes the jobs snapshot once instead of filtering it per session", async () => {
@@ -187,7 +174,6 @@ describe("running jobs of any kind", () => {
     }
     // One pass groups the snapshot; the rest look the session up without reading the jobs again.
     expect(sessionIDReads).toBeLessThanOrEqual(1);
-    core.dispose();
   });
 
   test("the catalog index is built once per sessions snapshot for subtreeWorking and settledActivities", async () => {
@@ -219,7 +205,6 @@ describe("running jobs of any kind", () => {
     expect(parentReads).toBe(0);
     for (let index = 0; index < 20; index++) expect(host.settledActivities([])).toEqual([]);
     expect(idReads).toBe(0);
-    core.dispose();
   });
 
   test("a parent works while a descendant does, through withDescendants for a folder", async () => {
@@ -230,7 +215,6 @@ describe("running jobs of any kind", () => {
     const members = withDescendants(catalog, [parent]);
     expect(members.map((session) => session.id)).toContain(fixtureIds.childRunning);
     expect(host.settledActivities(members)).toHaveLength(members.length);
-    core.dispose();
   });
 });
 
@@ -251,7 +235,6 @@ describe("Mark as done", () => {
     // The finished child is quiet: the parent's subtree minus the working child would be.
     const childDone = findNode(tree, fixtureIds.childDone)!;
     expect(rollupBuckets(core.hosts(), [childDone], "quietness").get(childDone)).toBe("idle");
-    core.dispose();
   });
 });
 
@@ -273,7 +256,6 @@ describe("sidebar model", () => {
     fixtureTransport(core).frame({ type: "reset", reason: "reconnect" });
     await until(() => row(fixtureIds.notes) === undefined, "the notes row to go");
     expect(model.folders().identities.get(folderIdentityKey("local", FOLDERS.notes))).toBe(null);
-    core.dispose();
   });
 });
 
@@ -316,7 +298,6 @@ describe("folders", () => {
     await until(() => host.folderIdentity(FOLDERS.notes) !== null, "the folder to return");
     const back = buildSidebarFolders(core.hosts(), sessionTree(core.hosts()), memory);
     expect(rowIds(buildSidebarProjects(core.hosts(), sessionTree(core.hosts()), back).projects.flatMap((project) => project.nodes))).toContain(fixtureIds.notes);
-    core.dispose();
   });
 
   test("caches folder keys across passes and flags whether any folder is missing", async () => {
@@ -345,7 +326,6 @@ describe("folders", () => {
     fixtureTransport(core).frame({ type: "reset", reason: "reconnect" });
     await until(() => host.folderIdentity(FOLDERS.notes) === null, "the missing folder");
     expect(buildSidebarFolders(core.hosts(), tree, memory).hasMissing).toBe(true);
-    core.dispose();
   });
 
   // Folders keep the path exactly as opened. Another spelling (a symlink) is its own folder
@@ -373,7 +353,6 @@ describe("folders", () => {
     expect(sidebarRowSource(after).children.map((node) => node.session.id)).toContain(fixtureIds.childRunning);
     // Read through OpenCode's own Location, not the plugin.
     expect(fake.calls.some((call) => call.path === "/api/location")).toBe(true);
-    core.dispose();
   });
 
   test("holds rows until their folder is answered", async () => {
@@ -385,6 +364,5 @@ describe("folders", () => {
     await until(() => host.folderIdentity(FOLDERS.lab) !== undefined, "the lab folder");
     const shown = buildSidebarFolders(core.hosts(), sessionTree(core.hosts()));
     expect(shown.pending.has(folderIdentityKey("local", FOLDERS.lab))).toBe(false);
-    core.dispose();
   });
 });

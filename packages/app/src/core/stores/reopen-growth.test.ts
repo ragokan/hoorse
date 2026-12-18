@@ -5,13 +5,15 @@
 // never a failure. `missed` delivers events to the fake's own state only, as a stream that dropped them.
 import { readyFixtureCore, sleep, until } from "../fixtures/test-helpers";
 import { effect } from "nsh";
-import { expect, test } from "nsh/test";
+import { afterEach, expect, test } from "nsh/test";
 import { preloadEnvironment } from "../cache/preload";
 import { memoryTailStorage } from "../cache/tail-storage";
-import { createFixtureCore, fixtureIds, fixtureTransport, type FakeTransport } from "../fixtures";
+import { createFixtureCore, fixtureIds, fixtureTransport, type FakeTransport, disposeFixtureCores } from "../fixtures";
 import type { EventFrame } from "../transport";
 import { RESIDENT_SESSIONS, type HostStore } from "./host-store";
 import type { SessionTimeline } from "./session-timeline";
+
+afterEach(disposeFixtureCores);
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const PAGE = /\/session\/[^/]+\/message$/;
@@ -140,7 +142,6 @@ test("reopening a long chat reads its newest page twice, the superseded read abo
   expect(readsPerCycle).toEqual([2, 2, 2, 2, 2]);
   expect(firstAbortedPerCycle).toEqual([true, true, true, true, true]);
   expect(lastAbortedPerCycle).toEqual([false, false, false, false, false]);
-  core.dispose();
 });
 
 test("[abort] a superseded read's snapshot is never applied, and its abort is no failure", async () => {
@@ -173,7 +174,6 @@ test("[abort] a superseded read's snapshot is never applied, and its abort is no
   const signals = pageSignals(fake, id).slice(beforeSignals);
   expect(signals[0]?.aborted).toBe(true);
   expect(signals.at(-1)?.aborted).toBe(false);
-  core.dispose();
 });
 
 // ---- guards: a genuine break reads again (pass before and after) ----
@@ -185,7 +185,6 @@ test("[guard] a lost stream's reset reads again", async () => {
   missed(fake, fixtureIds.idle, "down");
   fake.frame({ type: "reset", reason: "reconnect" });
   await until(() => hasMissed(timeline, "down"), "the catch-up");
-  core.dispose();
 });
 
 for (const reason of ["overflow", "restart"] as const) {
@@ -195,7 +194,6 @@ for (const reason of ["overflow", "restart"] as const) {
     missed(fake, fixtureIds.idle, reason);
     fake.frame({ type: "reset", reason });
     await until(() => hasMissed(timeline, reason), "the read");
-    core.dispose();
   });
 }
 
@@ -206,7 +204,6 @@ test("[guard] a reset after an event applied since the load reads again", async 
   missed(fake, fixtureIds.idle, "afterevent");
   fake.frame({ type: "reset", reason: "reconnect" });
   await until(() => hasMissed(timeline, "afterevent"), "the read");
-  core.dispose();
 });
 
 test("[guard] an open read that fails is superseded by the reset's read", async () => {
@@ -225,7 +222,6 @@ test("[guard] an open read that fails is superseded by the reset's read", async 
   await until(() => timeline.state() === "ready", "the reset's read");
   expect(pageReads(fake, id)).toBe(2);
   expect(timeline.error()).toBeNull();
-  core.dispose();
 });
 
 // ---- the risk window: an echo whose stream missed events the page does not hold ----
@@ -238,7 +234,6 @@ test("[LOSS] reset reconnect with no disconnected before it (the daemon's replay
   fake.frame({ type: "reset", reason: "reconnect" });
   await sleep(150);
   expect(hasMissed(timeline, "reset")).toBe(true);
-  core.dispose();
 });
 
 test("[LOSS] a resumed naming the chat reads it again after its read landed (the response position follows the page)", async () => {
@@ -249,7 +244,6 @@ test("[LOSS] a resumed naming the chat reads it again after its read landed (the
   fake.frame({ type: "resumed", added: added(fixtureIds.idle) });
   await sleep(150);
   expect(hasMissed(timeline, "resumed")).toBe(true);
-  core.dispose();
 });
 
 for (const echo of ["resumed", "reset"] as const) {
@@ -276,7 +270,6 @@ for (const echo of ["resumed", "reset"] as const) {
     await until(() => timeline.state() === "ready", "the open read");
     await sleep(150);
     expect(hasMissed(timeline, `inflight${echo}`)).toBe(true);
-    core.dispose();
   });
 }
 
@@ -295,7 +288,6 @@ test("[dispose] a disposed timeline is empty, keeps no page and ignores events",
   fake.emit("session.renamed", { sessionID: id, title: "late" });
   timeline.apply({ id: "evt_late", type: "session.text.started", data: { sessionID: id, assistantMessageID: "msg_late" }, created: Date.now() } as never);
   expect(timeline.messages()).toEqual([]);
-  core.dispose();
 });
 
 test("[dispose] the saved page survives the release and a late flush", async () => {
@@ -313,7 +305,6 @@ test("[dispose] the saved page survives the release and a late flush", async () 
   await host.flushTails();
   await sleep(50);
   expect(storage.values.get(key)).toBe(kept);
-  core.dispose();
 });
 
 test("[dispose] loadOlder on a removed timeline reads nothing", async () => {
@@ -328,7 +319,6 @@ test("[dispose] loadOlder on a removed timeline reads nothing", async () => {
   const before = pageReads(fake, id);
   await timeline.loadOlder();
   expect(pageReads(fake, id) - before).toBe(0);
-  core.dispose();
 });
 
 test("[dispose] an observer's re-run during dispose does not rebuild the stream", async () => {
@@ -343,7 +333,6 @@ test("[dispose] an observer's re-run during dispose does not rebuild the stream"
   expect(timeline.rows()).toEqual([]);
   expect((timeline as any).chat).toBeNull();
   expect((timeline as any).visible).toBeNull();
-  core.dispose();
 });
 const SIDE = /\/session\/[^/]+\/(inbox|permission|form)$/;
 const signalOf = (fake: FakeTransport, call: object) => fake.callSignals[fake.calls.indexOf(call as never)]?.signal;
@@ -381,7 +370,6 @@ test("[abort] the superseded read's abort never shows as an error, even for a mo
   await until(() => timeline.state() === "ready" && !timeline.reading(), "the superseding read");
   expect(phases).not.toContain("error");
   expect(timeline.error()).toBeNull();
-  core.dispose();
 });
 
 test("[abort] events that arrive while the superseding read is in flight are replayed on its page", async () => {
@@ -410,5 +398,4 @@ test("[abort] events that arrive while the superseding read is in flight are rep
   open();
   await until(() => timeline.state() === "ready" && !timeline.reading(), "the superseding read");
   expect(timeline.messages().some((message) => message.id === "msg_during")).toBe(true);
-  core.dispose();
 });

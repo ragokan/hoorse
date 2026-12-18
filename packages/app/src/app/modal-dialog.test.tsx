@@ -9,7 +9,7 @@ const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
 const state = (app: { texts(): string[] }) => app.texts().find((t) => t.startsWith("modal:")) ?? "";
 
 test("an open Dialog blocks shell shortcuts until it closes", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:modal-state");
   expect(state(app)).toContain("modal:false mod-b-allowed:true");
   await app.press("id:open-dialog");
@@ -18,28 +18,33 @@ test("an open Dialog blocks shell shortcuts until it closes", async () => {
   await app.keyboard.press("escape");
   await app.waitUntil(() => state(app).includes("modal:false"));
   expect(state(app)).toContain("mod-b-allowed:true");
-  app.dispose();
 });
 
 test("the open lightbox blocks shell shortcuts", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:modal-state");
   await app.press("id:open-lightbox");
   await app.waitUntil(() => state(app).includes("modal:true"));
   expect(state(app)).toContain("mod-b-allowed:false");
-  app.dispose();
 });
 
 test("the mounted confirmation host answers no when navigation leaves the request's page", async () => {
-  const app = await open(ENTRY, WINDOW);
-  try {
-    await app.press("id:ask-confirmation");
-    await app.waitFor("id:confirm-dialog");
-    expect(app.texts()).toContain("answer:null");
-    await app.host.send("dev.modal.leave-page", null);
-    await app.waitFor("text:answer:false");
-    await app.waitFor("id:confirm-dialog", { state: "gone" });
-  } finally {
-    app.dispose();
-  }
+  using app = await open(ENTRY, WINDOW);
+  await app.press("id:ask-confirmation");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts()).toContain("answer:null");
+  await app.host.send("dev.modal.leave-page", null);
+  await app.waitFor("text:answer:false");
+  await app.waitFor("id:confirm-dialog", { state: "gone" });
+});
+
+test("queued confirmations show one at a time, in the order they were asked", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:modal-state");
+  await app.host.send("dev.modal.ask-two", null);
+  await app.waitFor("text:First question");
+  expect(app.texts()).not.toContain("Second question");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitFor("text:Second question");
+  expect(app.texts()).not.toContain("First question");
 });

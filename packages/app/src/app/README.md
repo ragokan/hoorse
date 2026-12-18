@@ -11,9 +11,7 @@ pages and this device's settings. Features plug in through the registries below;
 const core = createCore();
 registerFeatures(core);            // src/features/index.ts
 mount(() => (
-  <HoorseApp core={core}>
-    <SystemServices />
-  </HoorseApp>
+  <HoorseApp core={core} />
 ));
 ```
 
@@ -166,13 +164,12 @@ retainWhileAppDataActive(store.daemonStatus, { when: () => sectionOpen() });
 | `SidePanelTabRowSlot` | `{ scope }` | the side panel's tab rail; default: the ui `Tabs` over the folder's tabs |
 | `SidePanelHeaderActionSlot` | `{ scope }` | right of the tab rail, before the column's own toggle |
 | `WorkspaceHeaderEditorSlot` | `WorkspaceHeaderSlotProps` | the session and folder headers' editor buttons; default: the shell's Open in Zed button (`FolderEditorButtons`, see Open in editor), which a registration replaces |
-| `OverlaySlot` | none | over the whole window: every registration, in order (`current()` is the newest) |
 
 `registerOverlay(component)` adds to an app-wide layer that renders every registration, in order,
-above the columns and `OverlaySlot`. Use it for surfaces that must stay reachable while the sidebar
+above the columns. Use it for surfaces that must stay reachable while the sidebar
 is hidden (the host picker) and for services that host dialogs. It returns a remover.
 
-Each registration of both, the confirm dialog host and HoorseApp's children sit in an
+Each registration, the confirm dialog host and HoorseApp's children sit in an
 `OverlayFocusScope`: while the keyboard focus is inside one, Escape is the overlay's (see
 [Overlay keys](#overlay-keys-and-focus-regions)).
 
@@ -497,8 +494,7 @@ The sidebar toggle's tooltip shows ⌃B, the real binding.
   session's route instead where the panel can't take it: no scope, another host, the route's own session, or no
   `session` kind registered (`SESSION_TAB_KIND`; the session feature registers it, see Requests).
 - Store functions: `sidePanel(scope)`, `selectSidePanelTab`, `closeSidePanelTabs`,
-  `selectRelativeSidePanelTab`, `setSidePanelOpen`, `toggleSidePanel`, `setSidePanelWidth`,
-  `purgeSidePanel`.
+  `selectRelativeSidePanelTab`, `setSidePanelOpen`, `setSidePanelWidth`, `purgeSidePanel`.
 - Per-tab state (`FolderTab.state`, `fixedTabStates` and `setTabState`):
   - Each tab has its own JSON state for its kind: collapsed files, a tree rail's visibility, a sort.
     Closable tabs keep it on the tab. Files keeps its own on the panel (`fixedTabStates.files`).
@@ -649,7 +645,7 @@ Claims (`input/overlay-keys.tsx`, `useOverlayRegistration`):
 - `OverlayFocusScope` claims Escape (or its `claim`) while the keyboard focus is inside it.
   - A dialog takes the focus as it opens, and its content counts as inside the view it is declared
     in.
-  - The shell wraps `registerOverlay`, `OverlaySlot`, `ConfirmDialogHost` and HoorseApp's
+  - The shell wraps `registerOverlay`, `ConfirmDialogHost` and HoorseApp's
     children, so their dialogs, `confirmDialog` among them, need nothing more.
   - It renders `absolute inset-0` and lets presses through.
 - A dialog a page declares does not sit in any of those, so it needs one of these:
@@ -995,9 +991,10 @@ One icon button, Open in Zed, at the right of the session and folder headers, an
   - a screen's own Escape binding keeps the key when the shell re-binds.
 
   Run it with `--target macos` too.
+- `nsh test src/app/answer-elsewhere.test.tsx` uses `testing/answer-elsewhere-app.tsx` (every feature on the fixture
+  Core): a question answered on another device closes its card on screen and its row leaves Needs You.
 - `nsh test src/app/keyboard-ownership.test.tsx` uses `testing/keyboard-ownership-app.tsx`:
   - a modal claim blocks ⌘, except when it allows `settings.toggle`;
-  - `OverlaySlot` renders every registration;
   - a focus region's ⌘A fires only while the focus is inside it.
 - `nsh test src/app/workspace.test.tsx` uses `testing/workspace-app.tsx`. It checks:
   - the side panel toggle's owner (header or column), with focus mode;

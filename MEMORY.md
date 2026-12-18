@@ -124,6 +124,17 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   `jsonc-parser` 4 ms, `eventsource-parser` 1 ms. Bun 1.5's `node:crypto` has no chacha20-poly1305 ("Unknown
   cipher"), so noble stays (280 MB/s, 17 µs per 4 KB). Keep Bun's transpiler cache on for the plugin (off: 25 to
   50% more CPU at load). Report: `~/.local/state/hoorse/deps-runtime/REPORT.md`.
+- Start-up, streaming and switch cost, measured 2026-12-18 (release Mac host on the GUI build host, headless QuickJS, isolated
+  OpenCode; evidence in `~/.local/state/hoorse/night/perf-app/`). Don't lazy-load features to speed up start-up: the
+  top-level code of every module, the protocol and the client together runs in 3.5 ms (653 app modules), and natives,
+  core, fonts and mount take 0 to 2 ms each, on the Android emulator too. A cold `open()` of 1 s (Mac) or 1.5 s
+  (emulator) is the test host, not the app. A session that streams without being shown makes no commit and costs no
+  measurable CPU: one run read 2.4% of a core with nothing streaming, 17% with the shown session streaming and
+  12.5 to 12.8% with five more. Compare phases of one run: the same six streams read 41% in a run with other builds on
+  the host. Thirty minutes of six streaming sessions: footprint 128 MB, 174 MB after six minutes, then flat (181 to
+  182 MB, 0.05 MB a minute); the JS heap grows 0.08 MB a minute. A switch to a 2,000-message chat is two frames (worst
+  JS commit 33 ms). Six streams through the daemon cost it 5 ms of CPU a second. The plugin adds about 17 MB of JS heap
+  (240 modules of code) and 40 MB of RSS to OpenCode; `effect` is the host's there (imports in 1 ms).
 - Archive and Mark as done latency in the isolated harness was mostly the event arriving after the
   RPC reply (archive ~48 ms of ~58 ms; done ~37 ms of ~45 ms), not the RPCs themselves (~10 ms and
   ~8 ms). Optimistic app state removes the wait; keep the server round-trip counts unchanged unless

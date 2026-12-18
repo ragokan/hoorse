@@ -1,6 +1,6 @@
 import { test } from "bun:test";
 import assert from "node:assert";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runLocalHoorse } from "./helpers/local-cli.ts";
@@ -29,16 +29,11 @@ test("41-daemon-auth-command-errors", async () => {
     };
   }
 
-  try {
-    {
-      const error = await authError("wrong-secret");
-      assert.strictEqual(error.code, "AUTH_FAILED");
-      assert.match(error.message, /Incorrect password/);
-      assert.match(error.details, /HOORSE_PASSWORD/);
-      assert.doesNotMatch(error.details, /daemon start/);
-    }
-  } finally {
-    await daemon.stop();
-    rmSync(clientCwd, { recursive: true, force: true });
+  {
+    const error = await authError("wrong-secret");
+    assert.strictEqual(error.code, "AUTH_FAILED");
+    assert.match(error.message, /Incorrect password/);
+    assert.match(error.details, /HOORSE_PASSWORD/);
+    assert.doesNotMatch(error.details, /daemon start/);
   }
 }, 120_000);

@@ -1,8 +1,7 @@
 import { householdChrome } from "../../../app/layout/household-chrome";
 import type { ToolCallDetail } from "../../../core/index";
-import type { AgentMessage } from "./agent-message-contract";
 
-import { buildAgentMessageDisplay, buildHoorseToolDisplay } from "./display/index";
+import { buildHoorseToolDisplay } from "./display/index";
 import { stripCwdPrefix } from "@hoorse/protocol/path-utils";
 import { isRecord } from "@hoorse/protocol/guards";
 import { readReasoningHeading } from "./reasoning-heading";
@@ -13,7 +12,6 @@ export interface ToolCallDisplayInput {
   error: unknown;
   metadata?: Record<string, unknown>;
   detail: ToolCallDetail;
-  agentMessage?: AgentMessage;
   cwd?: string;
 }
 
@@ -212,14 +210,12 @@ function buildUnknownDetailOverride(input: ToolCallDisplayInput): DetailDisplay 
 
 export function buildToolCallDisplayModel(input: ToolCallDisplayInput): ToolCallDisplayModel {
   const errorText = input.status === "failed" ? formatErrorText(input.error) : undefined;
-  const hoorseDisplay = input.agentMessage
-    ? buildAgentMessageDisplay(input.agentMessage)
-    : buildHoorseToolDisplay({
-        toolName: input.name,
-        detail: input.detail,
-        completed: input.status === "completed",
-        metadata: input.metadata,
-      });
+  const hoorseDisplay = buildHoorseToolDisplay({
+    toolName: input.name,
+    detail: input.detail,
+    completed: input.status === "completed",
+    metadata: input.metadata,
+  });
   if (hoorseDisplay) {
     return {
       displayName: hoorseDisplay.displayName,

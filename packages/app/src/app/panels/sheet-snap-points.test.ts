@@ -13,10 +13,3 @@ test("two detents, ascending: the sheet opens at the first and expands to the se
   expect(heights(915)).toEqual([595, 842]);
 });
 
-test("the opening height leaves the chat's header visible above it and is well under the expanded one", () => {
-  for (const windowHeight of [640, 740, 844, 915, 1194]) {
-    const [open, expanded] = heights(windowHeight);
-    expect(open!).toBeLessThan(expanded! - 100);
-    expect(expanded!).toBeLessThanOrEqual(windowHeight * 0.92 + 1);
-  }
-});

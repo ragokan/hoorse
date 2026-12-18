@@ -21,6 +21,8 @@ import { createTestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
 import { waitFor } from "../../../../test-utils/bun.js";
 import { createIsolatedService } from "../opencode-service/test-instance.js";
 import * as listenerLookup from "../opencode-service/listener.js";
+import { removeAfter } from "../../../../test-utils/remove-after.js";
+import { closing } from "../../../../test-utils/closing.js";
 
 test("external daemon outage milestones inspect only the injected native port", async () => {
   const fixture = await createIsolatedService();
@@ -68,7 +70,7 @@ test("loopback origins stay forbidden without becoming retained warnings", async
     { level: "debug" },
     { write: (line: string) => lines.push(JSON.parse(line)) },
   );
-  const daemon = await createTestHoorseDaemon({ logger });
+  await using daemon = await createTestHoorseDaemon({ logger });
   const reject = (origin: string) =>
     fetch(`http://127.0.0.1:${daemon.port}/ws`, {
       headers: {
@@ -79,59 +81,49 @@ test("loopback origins stay forbidden without becoming retained warnings", async
         "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
       },
     });
-  try {
-    expect((await reject("http://127.0.0.1:1")).status).toBe(403);
-    expect(lines.filter((line) => line.msg === "Rejected connection from origin")).toMatchObject([
-      { level: 20 },
-    ]);
-    expect((await reject("https://unapproved.example.invalid")).status).toBe(403);
-    expect(lines.findLast((line) => line.msg === "Rejected connection from origin")?.level).toBe(
-      40,
-    );
-  } finally {
-    await daemon.close();
-  }
+  expect((await reject("http://127.0.0.1:1")).status).toBe(403);
+  expect(lines.filter((line) => line.msg === "Rejected connection from origin")).toMatchObject([
+    { level: 20 },
+  ]);
+  expect((await reject("https://unapproved.example.invalid")).status).toBe(403);
+  expect(lines.findLast((line) => line.msg === "Rejected connection from origin")?.level).toBe(40);
 });
 
 test("only localhost, 127.0.0.1 and [::1] stand in for each other as the socket's own origin", async () => {
-  const daemon = await createTestHoorseDaemon();
+  await using daemon = await createTestHoorseDaemon();
   const url = `ws://127.0.0.1:${daemon.port}/ws`;
   const at = (name: string) => `${name}:${daemon.port}`;
-  try {
-    // Another page on loopback: a *.localhost name or a sibling 127.x address on the same port.
-    const refused = [
-      { host: at("localhost"), origin: `http://${at("evil.localhost")}` },
-      { host: at("127.0.0.1"), origin: `http://${at("evil.localhost")}` },
-      { host: at("[::1]"), origin: `http://${at("evil.localhost")}` },
-      { host: at("localhost"), origin: `http://${at("127.0.0.2")}` },
-      { host: at("127.0.0.1"), origin: `http://${at("127.0.0.2")}` },
-      { host: at("evil.localhost"), origin: `http://${at("localhost")}` },
-      { host: at("127.0.0.2"), origin: `http://${at("127.0.0.1")}` },
-    ];
-    for (const headers of refused) {
-      expect({ headers, result: await probeWebSocketConnection(url, headers) }).toEqual({
-        headers,
-        result: { status: "rejected", statusCode: 403 },
-      });
-    }
+  // Another page on loopback: a *.localhost name or a sibling 127.x address on the same port.
+  const refused = [
+    { host: at("localhost"), origin: `http://${at("evil.localhost")}` },
+    { host: at("127.0.0.1"), origin: `http://${at("evil.localhost")}` },
+    { host: at("[::1]"), origin: `http://${at("evil.localhost")}` },
+    { host: at("localhost"), origin: `http://${at("127.0.0.2")}` },
+    { host: at("127.0.0.1"), origin: `http://${at("127.0.0.2")}` },
+    { host: at("evil.localhost"), origin: `http://${at("localhost")}` },
+    { host: at("127.0.0.2"), origin: `http://${at("127.0.0.1")}` },
+  ];
+  for (const headers of refused) {
+    expect({ headers, result: await probeWebSocketConnection(url, headers) }).toEqual({
+      headers,
+      result: { status: "rejected", statusCode: 403 },
+    });
+  }
 
-    const admitted = [
-      { host: at("localhost"), origin: `http://${at("127.0.0.1")}` },
-      { host: at("127.0.0.1"), origin: `http://${at("localhost")}` },
-      { host: at("localhost"), origin: `http://${at("[::1]")}` },
-      { host: at("[::1]"), origin: `http://${at("127.0.0.1")}` },
-      // The exact origin of the Host the page asked for is still its own.
-      { host: at("evil.localhost"), origin: `http://${at("evil.localhost")}` },
-      { host: at("127.0.0.2"), origin: `http://${at("127.0.0.2")}` },
-    ];
-    for (const headers of admitted) {
-      expect({ headers, result: await probeWebSocketConnection(url, headers) }).toEqual({
-        headers,
-        result: { status: "connected" },
-      });
-    }
-  } finally {
-    await daemon.close();
+  const admitted = [
+    { host: at("localhost"), origin: `http://${at("127.0.0.1")}` },
+    { host: at("127.0.0.1"), origin: `http://${at("localhost")}` },
+    { host: at("localhost"), origin: `http://${at("[::1]")}` },
+    { host: at("[::1]"), origin: `http://${at("127.0.0.1")}` },
+    // The exact origin of the Host the page asked for is still its own.
+    { host: at("evil.localhost"), origin: `http://${at("evil.localhost")}` },
+    { host: at("127.0.0.2"), origin: `http://${at("127.0.0.2")}` },
+  ];
+  for (const headers of admitted) {
+    expect({ headers, result: await probeWebSocketConnection(url, headers) }).toEqual({
+      headers,
+      result: { status: "connected" },
+    });
   }
 });
 
@@ -139,16 +131,13 @@ test.each(["3737", "127.0.0.1:3737", "[::1]:3737", "auto:3737"])(
   "test mode refuses the default daemon port before binding %s",
   async (listen) => {
     const home = await mkdtemp(path.join(os.tmpdir(), "hoorse-default-port-guard-"));
-    try {
-      await expect(
-        createHoorseDaemon(
-          { hoorseHome: home, listen, corsAllowedOrigins: [], allowNetworkWithoutPassword: true },
-          createLogger({ level: "silent" }),
-        ),
-      ).rejects.toThrow("Refusing to listen on the default daemon port 3737 in a test");
-    } finally {
-      await rm(home, { recursive: true, force: true });
-    }
+    using _removal = removeAfter(home);
+    await expect(
+      createHoorseDaemon(
+        { hoorseHome: home, listen, corsAllowedOrigins: [], allowNetworkWithoutPassword: true },
+        createLogger({ level: "silent" }),
+      ),
+    ).rejects.toThrow("Refusing to listen on the default daemon port 3737 in a test");
   },
 );
 
@@ -191,23 +180,19 @@ function probeWebSocketConnection(
 
 describe("hoorse daemon bootstrap", () => {
   test("starts and serves health endpoint", async () => {
-    const daemonHandle = await createTestHoorseDaemon();
-    try {
-      const response = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/health`, {});
-      expect(response.ok).toBe(true);
-      const payload = await response.json();
-      expect(payload.status).toBe("ok");
-      expect(typeof payload.timestamp).toBe("string");
-      const malformedJson = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/health`, {
-        method: "POST",
-        headers: { "Content-Type": "Application/JSON" },
-        body: "{",
-      });
-      expect(malformedJson.status).toBe(400);
-      expect(await malformedJson.json()).toEqual({ error: "Invalid JSON" });
-    } finally {
-      await daemonHandle.close();
-    }
+    await using daemonHandle = await createTestHoorseDaemon();
+    const response = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/health`, {});
+    expect(response.ok).toBe(true);
+    const payload = await response.json();
+    expect(payload.status).toBe("ok");
+    expect(typeof payload.timestamp).toBe("string");
+    const malformedJson = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/health`, {
+      method: "POST",
+      headers: { "Content-Type": "Application/JSON" },
+      body: "{",
+    });
+    expect(malformedJson.status).toBe(400);
+    expect(await malformedJson.json()).toEqual({ error: "Invalid JSON" });
   });
 
   test("escaping HTTP errors never return a development stack page", async () => {
@@ -267,15 +252,11 @@ describe("hoorse daemon bootstrap", () => {
   }, 90_000);
 
   test("has no browser app or history fallback", async () => {
-    const daemonHandle = await createTestHoorseDaemon();
-    try {
-      for (const route of ["/", "/index.html", "/h/test/workspace/test"]) {
-        const response = await fetch(`http://127.0.0.1:${daemonHandle.port}${route}`);
-        expect(response.status).toBe(404);
-        expect(await response.text()).not.toContain("__HOORSE_INITIAL_DAEMON_CONNECTION__");
-      }
-    } finally {
-      await daemonHandle.close();
+    await using daemonHandle = await createTestHoorseDaemon();
+    for (const route of ["/", "/index.html", "/h/test/workspace/test"]) {
+      const response = await fetch(`http://127.0.0.1:${daemonHandle.port}${route}`);
+      expect(response.status).toBe(404);
+      expect(await response.text()).not.toContain("__HOORSE_INITIAL_DAEMON_CONNECTION__");
     }
   });
 
@@ -383,6 +364,7 @@ describe("hoorse daemon bootstrap", () => {
     // log in would control the beta.
     test("a beta config seeded from production's tunnel config starts on loopback with no password", async () => {
       const root = await mkdtemp(path.join(os.tmpdir(), "hoorse-beta-seeded-"));
+      using _removal = removeAfter(root);
       const betaHome = path.join(root, ".hoorse-beta");
       const tunnel = "hoorse.example.test";
       const configured = "https://my-own-app.example.test";
@@ -435,27 +417,23 @@ describe("hoorse daemon bootstrap", () => {
         },
       });
       try {
-        try {
-          await daemon.start();
-          const target = daemon.getListenTarget();
-          if (target?.type !== "tcp") throw new Error("Expected a TCP listener");
-          expect(target.host).toBe("127.0.0.1");
-          expect(config.auth?.password).toBeUndefined();
-          expect(config.allowNetworkWithoutPassword).toBe(false);
-          expect(config.encryptedHostnames ?? []).toEqual([]);
-          expect(config.corsAllowedOrigins).toEqual([]);
-          // The beta app connects with no password and no Origin; a page at production's origin is refused.
-          await expect(
-            probeWebSocketConnection(`ws://127.0.0.1:${target.port}/ws`),
-          ).resolves.toEqual({ status: "connected" });
-          await expect(
-            probeWebSocketConnection(`ws://127.0.0.1:${target.port}/ws`, { origin: configured }),
-          ).resolves.toEqual({ status: "rejected", statusCode: 403 });
-        } finally {
-          await daemon.stop();
-        }
+        await daemon.start();
+        const target = daemon.getListenTarget();
+        if (target?.type !== "tcp") throw new Error("Expected a TCP listener");
+        expect(target.host).toBe("127.0.0.1");
+        expect(config.auth?.password).toBeUndefined();
+        expect(config.allowNetworkWithoutPassword).toBe(false);
+        expect(config.encryptedHostnames ?? []).toEqual([]);
+        expect(config.corsAllowedOrigins).toEqual([]);
+        // The beta app connects with no password and no Origin; a page at production's origin is refused.
+        await expect(probeWebSocketConnection(`ws://127.0.0.1:${target.port}/ws`)).resolves.toEqual(
+          { status: "connected" },
+        );
+        await expect(
+          probeWebSocketConnection(`ws://127.0.0.1:${target.port}/ws`, { origin: configured }),
+        ).resolves.toEqual({ status: "rejected", statusCode: 403 });
       } finally {
-        await rm(root, { recursive: true, force: true });
+        await daemon.stop();
       }
     });
   });
@@ -521,8 +499,8 @@ describe("hoorse daemon bootstrap", () => {
         payload?: { requestId?: string; status?: string; error?: string };
       };
     }
-    const daemonHandle = await createTestHoorseDaemon();
-    const ws = new WebSocket(`ws://127.0.0.1:${daemonHandle.port}/ws`);
+    await using daemonHandle = await createTestHoorseDaemon();
+    await using ws = closing(new WebSocket(`ws://127.0.0.1:${daemonHandle.port}/ws`));
     const frames: Frame[] = [];
     ws.addEventListener("message", (event) => {
       if (typeof event.data === "string") frames.push(JSON.parse(event.data));
@@ -531,97 +509,88 @@ describe("hoorse daemon bootstrap", () => {
     const replyTo = (requestId: string) =>
       frames.find((frame) => frame.message?.payload?.requestId === requestId)?.message;
     const hasStatus = () => frames.some((frame) => frame.message?.type === "status");
-    try {
-      await new Promise<void>((resolve, reject) => {
-        ws.addEventListener("open", () => resolve(), { once: true });
-        ws.addEventListener("error", () => reject(new Error("socket error")), { once: true });
-      });
-      ws.send(
-        JSON.stringify({
-          type: "hello",
-          clientType: "browser",
-          clientId: "removed-client-requests",
-          protocolVersion: 2,
-          appVersion: "0.9.0",
-        }),
-      );
-      await waitFor(() => expect(hasStatus()).toBe(true));
+    await new Promise<void>((resolve, reject) => {
+      ws.addEventListener("open", () => resolve(), { once: true });
+      ws.addEventListener("error", () => reject(new Error("socket error")), { once: true });
+    });
+    ws.send(
+      JSON.stringify({
+        type: "hello",
+        clientType: "browser",
+        clientId: "removed-client-requests",
+        protocolVersion: 2,
+        appVersion: "0.9.0",
+      }),
+    );
+    await waitFor(() => expect(hasStatus()).toBe(true));
 
-      // Terminal input and resize frames from before terminals were removed take the malformed path.
-      for (const opcode of [0x01, 0x02, 0x03, 0x06, 0x07, 0x08])
-        ws.send(new Uint8Array([opcode, 0, ...new TextEncoder().encode("ls\n")]));
-      send({ type: "get_daemon_config_request", requestId: "after-opcodes" });
-      await waitFor(() =>
-        expect(replyTo("after-opcodes")).toMatchObject({
-          type: "get_daemon_config_response",
-          payload: { requestId: "after-opcodes" },
-        }),
-      );
-      expect(ws.readyState).toBe(WebSocket.OPEN);
+    // Terminal input and resize frames from before terminals were removed take the malformed path.
+    for (const opcode of [0x01, 0x02, 0x03, 0x06, 0x07, 0x08])
+      ws.send(new Uint8Array([opcode, 0, ...new TextEncoder().encode("ls\n")]));
+    send({ type: "get_daemon_config_request", requestId: "after-opcodes" });
+    await waitFor(() =>
+      expect(replyTo("after-opcodes")).toMatchObject({
+        type: "get_daemon_config_response",
+        payload: { requestId: "after-opcodes" },
+      }),
+    );
+    expect(ws.readyState).toBe(WebSocket.OPEN);
 
-      // A removed machine request is refused as unknown, and the connection stays open.
-      send({ type: "machine.get_metrics.request", requestId: "machine-1" });
-      await waitFor(() =>
-        expect(replyTo("machine-1")).toMatchObject({
-          type: "rpc_error",
-          payload: { requestType: "machine.get_metrics.request", code: "unknown_schema" },
-        }),
-      );
-      // The daemon cannot tell which side is older, and here it is the app. The message names the
-      // mismatch and leaves the choice of what to update to the reader.
-      const refusal = replyTo("machine-1")?.payload as { error?: string };
-      expect(refusal.error).toMatch(
-        /^Version mismatch: this daemon \(v\d+\.\d+\.\d+\S*\) does not know this request\./,
-      );
-      expect(refusal.error).not.toContain("try upgrading the daemon");
-      send({
-        type: "opencode.call.request",
-        requestId: "bad-known",
-        method: "GET",
-        path: "/api/session",
-        query: { limit: 10 },
-      });
-      await waitFor(() =>
-        expect(replyTo("bad-known")).toMatchObject({
-          payload: { requestType: "opencode.call.request", code: "invalid_message" },
-        }),
-      );
-      expect(ws.readyState).toBe(WebSocket.OPEN);
+    // A removed machine request is refused as unknown, and the connection stays open.
+    send({ type: "machine.get_metrics.request", requestId: "machine-1" });
+    await waitFor(() =>
+      expect(replyTo("machine-1")).toMatchObject({
+        type: "rpc_error",
+        payload: { requestType: "machine.get_metrics.request", code: "unknown_schema" },
+      }),
+    );
+    // The daemon cannot tell which side is older, and here it is the app. The message names the
+    // mismatch and leaves the choice of what to update to the reader.
+    const refusal = replyTo("machine-1")?.payload as { error?: string };
+    expect(refusal.error).toMatch(
+      /^Version mismatch: this daemon \(v\d+\.\d+\.\d+\S*\) does not know this request\./,
+    );
+    expect(refusal.error).not.toContain("try upgrading the daemon");
+    send({
+      type: "opencode.call.request",
+      requestId: "bad-known",
+      method: "GET",
+      path: "/api/session",
+      query: { limit: 10 },
+    });
+    await waitFor(() =>
+      expect(replyTo("bad-known")).toMatchObject({
+        payload: { requestType: "opencode.call.request", code: "invalid_message" },
+      }),
+    );
+    expect(ws.readyState).toBe(WebSocket.OPEN);
 
-      // A client from before the shutdown RPC was removed. Nothing stops: the daemon refuses it.
-      send({ type: "shutdown_server_request", requestId: "shutdown" });
-      await waitFor(() =>
-        expect(replyTo("shutdown")).toMatchObject({
-          type: "rpc_error",
-          payload: { requestType: "shutdown_server_request", code: "unknown_schema" },
-        }),
-      );
-      expect(frames.some((frame) => frame.message?.payload?.status === "shutdown_requested")).toBe(
-        false,
-      );
-      send({ type: "get_daemon_config_request", requestId: "after-shutdown" });
-      await waitFor(() =>
-        expect(replyTo("after-shutdown")).toMatchObject({
-          payload: { requestId: "after-shutdown" },
-        }),
-      );
-      expect(ws.readyState).toBe(WebSocket.OPEN);
-    } finally {
-      ws.close();
-      await daemonHandle.close();
-    }
+    // A client from before the shutdown RPC was removed. Nothing stops: the daemon refuses it.
+    send({ type: "shutdown_server_request", requestId: "shutdown" });
+    await waitFor(() =>
+      expect(replyTo("shutdown")).toMatchObject({
+        type: "rpc_error",
+        payload: { requestType: "shutdown_server_request", code: "unknown_schema" },
+      }),
+    );
+    expect(frames.some((frame) => frame.message?.payload?.status === "shutdown_requested")).toBe(
+      false,
+    );
+    send({ type: "get_daemon_config_request", requestId: "after-shutdown" });
+    await waitFor(() =>
+      expect(replyTo("after-shutdown")).toMatchObject({
+        payload: { requestId: "after-shutdown" },
+      }),
+    );
+    expect(ws.readyState).toBe(WebSocket.OPEN);
   });
 
   test("refuses an address another daemon already serves", async () => {
-    const occupant = await createTestHoorseDaemon({});
-    try {
-      await expect(createTestHoorseDaemon({ listenPort: occupant.port })).rejects.toMatchObject({
-        code: "EADDRINUSE",
-      });
-      expect((await fetch(`http://127.0.0.1:${occupant.port}/api/health`)).status).toBe(200);
-    } finally {
-      await occupant.close();
-    }
+    await using occupant = await createTestHoorseDaemon({});
+    await expect(createTestHoorseDaemon({ listenPort: occupant.port })).rejects.toMatchObject({
+      code: "EADDRINUSE",
+    });
+    expect((await fetch(`http://127.0.0.1:${occupant.port}/api/health`)).status).toBe(200);
   });
 
   test("parses whitespace-padded numeric port strings", () => {
@@ -647,6 +616,7 @@ describe("hoorse daemon bootstrap", () => {
 
   test("refuses to listen beyond loopback with no password unless config.json opts in", async () => {
     const hoorseHome = await mkdtemp(path.join(os.tmpdir(), "hoorse-unprotected-listen-"));
+    using _removal = removeAfter(hoorseHome);
     // Nothing here starts listening: the refusal comes before any listener exists.
     const create = (listen: string, extra: Partial<HoorseDaemonConfig> = {}) =>
       createHoorseDaemon(
@@ -658,26 +628,22 @@ describe("hoorse daemon bootstrap", () => {
         },
         createLogger({ level: "silent" }),
       );
-    try {
-      for (const listen of ["0.0.0.0:0", "[::]:0", "192.0.2.10:0", "auto:0"]) {
-        await expect(create(listen)).rejects.toThrow(
-          `Refusing to listen on ${listen} with no daemon password`,
-        );
-      }
-      const accepted: Array<[string, Partial<HoorseDaemonConfig>]> = [
-        ["127.0.0.1:0", {}],
-        ["[::1]:0", {}],
-        ["0", {}],
-        ["LOCALHOST:0", {}],
-        [path.join(hoorseHome, "hoorse.sock"), {}],
-        ["0.0.0.0:0", { auth: { password: hashDaemonPassword("fake-password") } }],
-        ["0.0.0.0:0", { allowNetworkWithoutPassword: true }],
-      ];
-      for (const [listen, extra] of accepted) {
-        await (await create(listen, extra)).stop();
-      }
-    } finally {
-      await rm(hoorseHome, { recursive: true, force: true });
+    for (const listen of ["0.0.0.0:0", "[::]:0", "192.0.2.10:0", "auto:0"]) {
+      await expect(create(listen)).rejects.toThrow(
+        `Refusing to listen on ${listen} with no daemon password`,
+      );
+    }
+    const accepted: Array<[string, Partial<HoorseDaemonConfig>]> = [
+      ["127.0.0.1:0", {}],
+      ["[::1]:0", {}],
+      ["0", {}],
+      ["LOCALHOST:0", {}],
+      [path.join(hoorseHome, "hoorse.sock"), {}],
+      ["0.0.0.0:0", { auth: { password: hashDaemonPassword("fake-password") } }],
+      ["0.0.0.0:0", { allowNetworkWithoutPassword: true }],
+    ];
+    for (const [listen, extra] of accepted) {
+      await (await create(listen, extra)).stop();
     }
   });
 
@@ -685,59 +651,56 @@ describe("hoorse daemon bootstrap", () => {
   // need a password: `allowNetworkWithoutPassword` doesn't cover them.
   test("refuses encrypted hostnames with no password, even with allowNetworkWithoutPassword", async () => {
     const hoorseHome = await mkdtemp(path.join(os.tmpdir(), "hoorse-unprotected-tunnel-"));
+    using _removal = removeAfter(hoorseHome);
     const tunnel = { encryptedHostnames: ["hoorse.example.test"] };
     const create = (listen: string, extra: Partial<HoorseDaemonConfig> = {}) =>
       createHoorseDaemon(
         { listen, hoorseHome, corsAllowedOrigins: [], ...extra },
         createLogger({ level: "silent" }),
       );
-    try {
-      const refused: Array<[string, Partial<HoorseDaemonConfig>]> = [
-        ["127.0.0.1:0", tunnel],
-        ["127.0.0.1:0", { ...tunnel, allowNetworkWithoutPassword: true }],
-        ["0.0.0.0:0", { ...tunnel, allowNetworkWithoutPassword: true }],
-        // The tunnel refusal comes first: the listen refusal would suggest the opt-in.
-        ["0.0.0.0:0", tunnel],
-        ["auto:0", tunnel],
-      ];
-      const refusals: unknown[] = [];
-      for (const [listen, extra] of refused) {
-        refusals.push(
-          await create(listen, extra).then(
-            async (daemon) => {
-              await daemon.stop();
-              return null;
-            },
-            (error: unknown) => error,
-          ),
-        );
-      }
-      expect(
-        refused.map(([listen, extra], index) => [listen, extra, refusals[index] instanceof Error]),
-      ).toEqual(refused.map(([listen, extra]) => [listen, extra, true]));
-      // The error names the tunnel and says what to change: a password, or no tunnel.
-      for (const refusal of refusals) {
-        const message = (refusal as Error).message;
-        for (const part of [
-          "Refusing daemon.encryptedHostnames with no daemon password: anyone who reaches the tunnel for hoorse.example.test would control the daemon",
-          "daemon.allowNetworkWithoutPassword doesn't cover them",
-          `Set one with \`hoorse daemon set-password --home ${hoorseHome}\`, or remove them from daemon.encryptedHostnames in ${path.join(hoorseHome, "config.json")}.`,
-        ])
-          expect(message.includes(part) ? part : message).toBe(part);
-      }
-      const password = { auth: { password: hashDaemonPassword("fake-password") } };
-      const accepted: Array<[string, Partial<HoorseDaemonConfig>]> = [
-        // Loopback with no tunnel stays as it was, with or without the LAN opt-in.
-        ["127.0.0.1:0", {}],
-        ["127.0.0.1:0", { allowNetworkWithoutPassword: true }],
-        ["127.0.0.1:0", { ...tunnel, ...password }],
-        ["0.0.0.0:0", { ...tunnel, ...password }],
-      ];
-      for (const [listen, extra] of accepted) {
-        await (await create(listen, extra)).stop();
-      }
-    } finally {
-      await rm(hoorseHome, { recursive: true, force: true });
+    const refused: Array<[string, Partial<HoorseDaemonConfig>]> = [
+      ["127.0.0.1:0", tunnel],
+      ["127.0.0.1:0", { ...tunnel, allowNetworkWithoutPassword: true }],
+      ["0.0.0.0:0", { ...tunnel, allowNetworkWithoutPassword: true }],
+      // The tunnel refusal comes first: the listen refusal would suggest the opt-in.
+      ["0.0.0.0:0", tunnel],
+      ["auto:0", tunnel],
+    ];
+    const refusals: unknown[] = [];
+    for (const [listen, extra] of refused) {
+      refusals.push(
+        await create(listen, extra).then(
+          async (daemon) => {
+            await daemon.stop();
+            return null;
+          },
+          (error: unknown) => error,
+        ),
+      );
+    }
+    expect(
+      refused.map(([listen, extra], index) => [listen, extra, refusals[index] instanceof Error]),
+    ).toEqual(refused.map(([listen, extra]) => [listen, extra, true]));
+    // The error names the tunnel and says what to change: a password, or no tunnel.
+    for (const refusal of refusals) {
+      const message = (refusal as Error).message;
+      for (const part of [
+        "Refusing daemon.encryptedHostnames with no daemon password: anyone who reaches the tunnel for hoorse.example.test would control the daemon",
+        "daemon.allowNetworkWithoutPassword doesn't cover them",
+        `Set one with \`hoorse daemon set-password --home ${hoorseHome}\`, or remove them from daemon.encryptedHostnames in ${path.join(hoorseHome, "config.json")}.`,
+      ])
+        expect(message.includes(part) ? part : message).toBe(part);
+    }
+    const password = { auth: { password: hashDaemonPassword("fake-password") } };
+    const accepted: Array<[string, Partial<HoorseDaemonConfig>]> = [
+      // Loopback with no tunnel stays as it was, with or without the LAN opt-in.
+      ["127.0.0.1:0", {}],
+      ["127.0.0.1:0", { allowNetworkWithoutPassword: true }],
+      ["127.0.0.1:0", { ...tunnel, ...password }],
+      ["0.0.0.0:0", { ...tunnel, ...password }],
+    ];
+    for (const [listen, extra] of accepted) {
+      await (await create(listen, extra)).stop();
     }
   });
 
@@ -745,6 +708,7 @@ describe("hoorse daemon bootstrap", () => {
   // network listener would. Any Host the daemon accepts beyond loopback names one it could serve.
   test("refuses hostnames a proxy could serve with no password, unless config.json opts in", async () => {
     const hoorseHome = await mkdtemp(path.join(os.tmpdir(), "hoorse-unprotected-hostnames-"));
+    using _removal = removeAfter(hoorseHome);
     const configPath = path.join(hoorseHome, "config.json");
     const create = (hostnames: HostnamesConfig, extra: Partial<HoorseDaemonConfig> = {}) =>
       createHoorseDaemon(
@@ -757,63 +721,47 @@ describe("hoorse daemon bootstrap", () => {
         },
         (error: unknown) => (error as Error).message,
       );
-    try {
-      expect(await create(["localhost", "hoorse.example.test", "other.example.test"])).toBe(
-        `Refusing daemon.hostnames hoorse.example.test, other.example.test with no daemon password: a tunnel or proxy serving them would make anyone who reaches it the daemon's owner. Set one with \`hoorse daemon set-password --home ${hoorseHome}\`, or set daemon.allowNetworkWithoutPassword to true in ${configPath}, which makes anyone who reaches the proxy the owner unless the proxy authenticates them.`,
-      );
-      expect(await create(true)).toBe(
-        `Refusing daemon.hostnames true, which accepts any Host, with no daemon password: a tunnel or proxy serving them would make anyone who reaches it the daemon's owner. Set one with \`hoorse daemon set-password --home ${hoorseHome}\`, or set daemon.allowNetworkWithoutPassword to true in ${configPath}, which makes anyone who reaches the proxy the owner unless the proxy authenticates them.`,
-      );
-      // Only loopback names stay local: a suffix pattern, an IP or a name that merely contains
-      // "localhost" or "127." can belong to a proxy.
-      const proxied: HostnamesConfig[] = [
-        [".example.test"],
-        [".127.0.0.1"],
-        ["xn--bcher-kva.example"],
-        ["localhost.example.test"],
-        ["127.0.0.1.example.test"],
-      ];
-      const refusals = await Promise.all(proxied.map((hostnames) => create(hostnames)));
-      expect(refusals.map((message) => message?.split(" with no daemon password:")[0])).toEqual(
-        proxied.map((hostnames) => `Refusing daemon.hostnames ${(hostnames as string[])[0]}`),
-      );
-      // The listen refusal comes first, as it did before hostnames were checked.
-      expect(await create(["hoorse.example.test"], { listen: "0.0.0.0:0" })).toStartWith(
-        "Refusing to listen on 0.0.0.0:0 with no daemon password:",
-      );
-      const password = { auth: { password: hashDaemonPassword("fake-password") } };
-      const optIn = { allowNetworkWithoutPassword: true };
-      const accepted: Array<[HostnamesConfig, Partial<HoorseDaemonConfig>]> = [
-        [undefined, {}],
-        [[], {}],
-        [
-          [
-            "localhost",
-            "LOCALHOST.",
-            "app.localhost",
-            ".localhost",
-            "127.0.0.1",
-            "127.9.0.1",
-            "::1",
-          ],
-          {},
-        ],
-        // Every IP address is accepted with no entry, so listing one serves no proxy.
-        [["192.0.2.10", "0.0.0.0", "2001:db8::1"], {}],
-        [true, optIn],
-        [["hoorse.example.test"], optIn],
-        [true, password],
-        [["hoorse.example.test"], password],
-      ];
-      for (const [hostnames, extra] of accepted) {
-        expect([hostnames, extra, await create(hostnames, extra)]).toEqual([
-          hostnames,
-          extra,
-          null,
-        ]);
-      }
-    } finally {
-      await rm(hoorseHome, { recursive: true, force: true });
+    expect(await create(["localhost", "hoorse.example.test", "other.example.test"])).toBe(
+      `Refusing daemon.hostnames hoorse.example.test, other.example.test with no daemon password: a tunnel or proxy serving them would make anyone who reaches it the daemon's owner. Set one with \`hoorse daemon set-password --home ${hoorseHome}\`, or set daemon.allowNetworkWithoutPassword to true in ${configPath}, which makes anyone who reaches the proxy the owner unless the proxy authenticates them.`,
+    );
+    expect(await create(true)).toBe(
+      `Refusing daemon.hostnames true, which accepts any Host, with no daemon password: a tunnel or proxy serving them would make anyone who reaches it the daemon's owner. Set one with \`hoorse daemon set-password --home ${hoorseHome}\`, or set daemon.allowNetworkWithoutPassword to true in ${configPath}, which makes anyone who reaches the proxy the owner unless the proxy authenticates them.`,
+    );
+    // Only loopback names stay local: a suffix pattern, an IP or a name that merely contains
+    // "localhost" or "127." can belong to a proxy.
+    const proxied: HostnamesConfig[] = [
+      [".example.test"],
+      [".127.0.0.1"],
+      ["xn--bcher-kva.example"],
+      ["localhost.example.test"],
+      ["127.0.0.1.example.test"],
+    ];
+    const refusals = await Promise.all(proxied.map((hostnames) => create(hostnames)));
+    expect(refusals.map((message) => message?.split(" with no daemon password:")[0])).toEqual(
+      proxied.map((hostnames) => `Refusing daemon.hostnames ${(hostnames as string[])[0]}`),
+    );
+    // The listen refusal comes first, as it did before hostnames were checked.
+    expect(await create(["hoorse.example.test"], { listen: "0.0.0.0:0" })).toStartWith(
+      "Refusing to listen on 0.0.0.0:0 with no daemon password:",
+    );
+    const password = { auth: { password: hashDaemonPassword("fake-password") } };
+    const optIn = { allowNetworkWithoutPassword: true };
+    const accepted: Array<[HostnamesConfig, Partial<HoorseDaemonConfig>]> = [
+      [undefined, {}],
+      [[], {}],
+      [
+        ["localhost", "LOCALHOST.", "app.localhost", ".localhost", "127.0.0.1", "127.9.0.1", "::1"],
+        {},
+      ],
+      // Every IP address is accepted with no entry, so listing one serves no proxy.
+      [["192.0.2.10", "0.0.0.0", "2001:db8::1"], {}],
+      [true, optIn],
+      [["hoorse.example.test"], optIn],
+      [true, password],
+      [["hoorse.example.test"], password],
+    ];
+    for (const [hostnames, extra] of accepted) {
+      expect([hostnames, extra, await create(hostnames, extra)]).toEqual([hostnames, extra, null]);
     }
   });
 
@@ -821,51 +769,49 @@ describe("hoorse daemon bootstrap", () => {
   // tunnel name in config.json and takes its password only from the launchd plist's environment.
   test("refuses tunnel configs from config.json or the environment, and starts studio's shape", async () => {
     const hoorseHome = await mkdtemp(path.join(os.tmpdir(), "hoorse-tunnel-shapes-"));
+    using _removal = removeAfter(hoorseHome);
     const name = "hoorse.example.test";
     const boot = (persisted: object, env: NodeJS.ProcessEnv) =>
       createHoorseDaemon(
         resolveConfigFromPersisted(hoorseHome, persisted as PersistedConfig, { env }),
         createLogger({ level: "silent" }),
       );
-    try {
-      for (const [persisted, env] of [
-        [
-          {
-            version: 1,
-            daemon: {
-              listen: "127.0.0.1:0",
-              encryptedHostnames: [name],
-              allowNetworkWithoutPassword: true,
-            },
+    for (const [persisted, env] of [
+      [
+        {
+          version: 1,
+          daemon: {
+            listen: "127.0.0.1:0",
+            encryptedHostnames: [name],
+            allowNetworkWithoutPassword: true,
           },
-          {},
-        ],
-        [
-          { version: 1, daemon: { listen: "127.0.0.1:0", allowNetworkWithoutPassword: true } },
-          { HOORSE_ENCRYPTED_HOSTNAMES: name },
-        ],
-      ] as const) {
-        await expect(boot(persisted, env)).rejects.toThrow(
-          "Refusing daemon.encryptedHostnames with no daemon password:",
-        );
-      }
-      await expect(
-        boot({ version: 1, daemon: { listen: "127.0.0.1:0" } }, { HOORSE_HOSTNAMES: name }),
-      ).rejects.toThrow(`Refusing daemon.hostnames ${name} with no daemon password:`);
-      const studio = {
-        version: 1,
-        daemon: { listen: "auto:0", hostnames: [name], encryptedHostnames: [name] },
-      };
-      await (await boot(studio, { HOORSE_PASSWORD: "from-the-launchd-plist" })).stop();
-    } finally {
-      await rm(hoorseHome, { recursive: true, force: true });
+        },
+        {},
+      ],
+      [
+        { version: 1, daemon: { listen: "127.0.0.1:0", allowNetworkWithoutPassword: true } },
+        { HOORSE_ENCRYPTED_HOSTNAMES: name },
+      ],
+    ] as const) {
+      await expect(boot(persisted, env)).rejects.toThrow(
+        "Refusing daemon.encryptedHostnames with no daemon password:",
+      );
     }
+    await expect(
+      boot({ version: 1, daemon: { listen: "127.0.0.1:0" } }, { HOORSE_HOSTNAMES: name }),
+    ).rejects.toThrow(`Refusing daemon.hostnames ${name} with no daemon password:`);
+    const studio = {
+      version: 1,
+      daemon: { listen: "auto:0", hostnames: [name], encryptedHostnames: [name] },
+    };
+    await (await boot(studio, { HOORSE_PASSWORD: "from-the-launchd-plist" })).stop();
   });
 
   // A tunnel entry with a port or scheme can match no Host, so the encrypted-only route it asks for
   // would never apply. Refusing it whole keeps such a tunnel from being served plain.
   test("refuses an entry no Host can match from config.json or the environment, password or not", async () => {
     const hoorseHome = await mkdtemp(path.join(os.tmpdir(), "hoorse-invalid-entries-"));
+    using _removal = removeAfter(hoorseHome);
     const open = {
       auth: { password: hashDaemonPassword("fake-password") },
       allowNetworkWithoutPassword: true,
@@ -887,31 +833,27 @@ describe("hoorse daemon bootstrap", () => {
         return (error as Error).message.split(". ")[0];
       }
     };
-    try {
-      for (const daemon of [{}, open]) {
-        const hostnames = ["hoorse.example.test"];
-        expect(
-          await start({ ...daemon, hostnames, encryptedHostnames: [`${hostnames[0]}:443`] }),
-        ).toBe("Refusing daemon.encryptedHostnames entries hoorse.example.test:443");
-        expect(
-          await start({
-            ...daemon,
-            hostnames: [...hostnames, "*.example.test", "bücher.example", "[2001:db8::1]"],
-          }),
-        ).toBe("Refusing daemon.hostnames entries *.example.test, bücher.example, [2001:db8::1]");
-      }
-      expect(await start(open, { HOORSE_ENCRYPTED_HOSTNAMES: "hoorse.example.test:443" })).toBe(
-        "Refusing daemon.encryptedHostnames entries hoorse.example.test:443",
-      );
-      expect(await start(open, { HOORSE_HOSTNAMES: "a.example.test,https://b.example.test" })).toBe(
-        "Refusing daemon.hostnames entries https://b.example.test",
-      );
-      expect(await start(open, { HOORSE_LISTEN: "bücher.local:0" })).toStartWith(
-        "Refusing daemon.listen bücher.local:0:",
-      );
-    } finally {
-      await rm(hoorseHome, { recursive: true, force: true });
+    for (const daemon of [{}, open]) {
+      const hostnames = ["hoorse.example.test"];
+      expect(
+        await start({ ...daemon, hostnames, encryptedHostnames: [`${hostnames[0]}:443`] }),
+      ).toBe("Refusing daemon.encryptedHostnames entries hoorse.example.test:443");
+      expect(
+        await start({
+          ...daemon,
+          hostnames: [...hostnames, "*.example.test", "bücher.example", "[2001:db8::1]"],
+        }),
+      ).toBe("Refusing daemon.hostnames entries *.example.test, bücher.example, [2001:db8::1]");
     }
+    expect(await start(open, { HOORSE_ENCRYPTED_HOSTNAMES: "hoorse.example.test:443" })).toBe(
+      "Refusing daemon.encryptedHostnames entries hoorse.example.test:443",
+    );
+    expect(await start(open, { HOORSE_HOSTNAMES: "a.example.test,https://b.example.test" })).toBe(
+      "Refusing daemon.hostnames entries https://b.example.test",
+    );
+    expect(await start(open, { HOORSE_LISTEN: "bücher.local:0" })).toStartWith(
+      "Refusing daemon.listen bücher.local:0:",
+    );
   });
 
   test("starts on a unix socket listener", async () => {
@@ -938,6 +880,14 @@ describe("hoorse daemon bootstrap", () => {
       expect(await probeWebSocketConnection("ws://localhost/ws", undefined, socketPath)).toEqual({
         status: "connected",
       });
+      // A socket listener skips the HTTP host check, so the upgrade is its only one.
+      expect(
+        await probeWebSocketConnection(
+          "ws://localhost/ws",
+          { host: "elsewhere.invalid" },
+          socketPath,
+        ),
+      ).toEqual({ status: "rejected", statusCode: 403 });
     } finally {
       await daemon.stop().catch(() => undefined);
       await rm(hoorseHomeRoot, { recursive: true, force: true });

@@ -128,7 +128,6 @@ export const OVERLAY_TOOLBAR_INSET: SizingValue = { touch: 8, pointer: 16 };
 
 /** The height of a dense toolbar row, such as the composer's. Touch-sized it is one touch target. */
 export const TOOLBAR_CONTROL_SIZES: SizingValue = { touch: TOUCH_TARGET, pointer: TIGHT_CONTROL_HEIGHT };
-export const TOOLBAR_CONTROL_HEIGHT: LayoutValue = bySizing(TOOLBAR_CONTROL_SIZES);
 
 /** The disc of a filled toolbar control (Send, Create) and the frame of the other toolbar controls (Attach has its own table): 32 touch, 28 pointer. */
 export const TOOLBAR_DISC_SIZES: SizingValue = { touch: 32, pointer: TOOLBAR_CONTROL_SIZES.pointer };
@@ -264,10 +263,6 @@ export const density = {
   rowHeight: bySizing({ touch: TOUCH_TARGET, pointer: 36 }),
   /** A row in a tight group (the sidebar's navigation rows, a menu row). Touch-sized it is a full row. */
   tightRowHeight: bySizing({ touch: TOUCH_TARGET, pointer: 28 }),
-  /** A square icon-only button that sits in a row or toolbar. */
-  iconButton: TOOLBAR_CONTROL_HEIGHT,
-  /** The space between two blocks of rich text: reading rhythm, not a touch target, so it follows the layout alone. */
-  blockGap: { xs: 12, md: 16 } as LayoutValue,
 };
 
 /** The width or height of a slot that holds an icon of `size`. */

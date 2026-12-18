@@ -478,14 +478,10 @@ function applyPatchToUnifiedDiff(patchText: string): string {
 
 function searchToolDetail(tool: AssistantTool, output: string | undefined): ToolCallDetail {
   const input = record(stateInput(tool));
-  const metadata = stateMetadata(tool);
   return {
     type: "search",
     toolName: tool.name === "glob" ? "glob" : "grep",
     query: text(input.pattern) ?? "",
     content: output,
-    ...(typeof metadata?.matches === "number" ? { numMatches: metadata.matches } : {}),
-    ...(typeof metadata?.count === "number" ? { numFiles: metadata.count } : {}),
-    ...(typeof metadata?.truncated === "boolean" ? { truncated: metadata.truncated } : {}),
   };
 }

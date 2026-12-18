@@ -38,6 +38,13 @@ function annotated(id: string, sideChats: string[], changes: Partial<SessionInfo
 }
 
 describe("session tree", () => {
+  test("a nested session names its parent's host; a root names none", () => {
+    const parent = session("parent", { time: { created: 1, updated: 1 } });
+    const child = session("child", { parentID: parent.id, time: { created: 2, updated: 2 } });
+    const [root] = projectSessionTree([{ serverId: "a", catalog: [parent, child] }]);
+    expect([root!.parentServerId, root!.children[0]!.parentServerId]).toEqual([undefined, "a"]);
+  });
+
   for (const archived of [false, true])
     test(`promotes surviving orphans and their descendants (archived: ${archived})`, () => {
       const orphan = session("orphan", { parentID: "removed", time: { created: 1, updated: 1, archived: archived ? 2 : undefined } });

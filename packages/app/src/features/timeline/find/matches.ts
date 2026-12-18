@@ -2,6 +2,7 @@
 // one block's text; `searchableBlocks`: paragraphs, headings, cells and code, not image labels or link
 // destinations). The parsed TextView document is what renders, so counting and marking walk it in render order.
 import type { TextViewBlock, TextViewDocument, TextViewInline } from "nsh/base";
+import { mapChildBlocks } from "../markdown/tree";
 
 /** The query as matched in the timeline, or null for a blank query. */
 export function findPattern(query: string): RegExp | null {
@@ -140,14 +141,10 @@ function walkBlock(walk: Walk, block: TextViewBlock): TextViewBlock {
     case "paragraph":
     case "heading":
       return { ...block, content: walkInlines(walk, block.content) };
-    case "blockquote":
-      return { ...block, children: walkBlocks(walk, block.children) };
     case "details": {
       const summary = walkInlines(walk, block.summary);
-      return { ...block, summary, children: walkBlocks(walk, block.children) };
+      return { ...mapChildBlocks(block, (children) => walkBlocks(walk, children)), summary };
     }
-    case "list":
-      return { ...block, items: block.items.map((item) => ({ ...item, children: walkBlocks(walk, item.children) })) };
     case "codeBlock": {
       let id = block.id;
       markGroup(walk, block.code, (start, end) => (id = `${CODE_MARK_PREFIX}${start}:${end}`));
@@ -158,10 +155,8 @@ function walkBlock(walk: Walk, block: TextViewBlock): TextViewBlock {
       const rows = block.rows?.map((row) => row.map((cell) => ({ ...cell, content: walkInlines(walk, cell.content) })));
       return { ...block, head, ...(rows ? { rows } : {}) };
     }
-    case "custom":
-      return block.children ? { ...block, children: walkBlocks(walk, block.children) } : block;
     default:
-      return block;
+      return mapChildBlocks(block, (children) => walkBlocks(walk, children));
   }
 }
 

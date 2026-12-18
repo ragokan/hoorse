@@ -39,16 +39,11 @@ function record(value: unknown): Record<string, unknown> | undefined {
 /**
  * The needs_user block's title and detail from a tool call's input, or undefined when the call is not a
  * `needs_user` call, its input is still streaming (a JSON string) or it has no title yet.
- * `args` is the orchestrator-source call's arguments; an agent-source call carries the input in its
- * `unknown` detail (core/model/tool-detail.ts).
+ * The call carries its input in its `unknown` detail (core/model/tool-detail.ts).
  */
-export function needsUserContent(
-  toolName: string,
-  detail: ToolCallDetail | undefined,
-  args?: unknown,
-): NeedsUserContent | undefined {
+export function needsUserContent(toolName: string, detail: ToolCallDetail | undefined): NeedsUserContent | undefined {
   if (toolName.trim().toLowerCase() !== "needs_user") return undefined;
-  const value = detail?.type === "unknown" ? detail.input : args;
+  const value = detail?.type === "unknown" ? detail.input : undefined;
   let input: Record<string, unknown> | undefined;
   if (typeof value === "string") {
     // Input still streaming: readable once the JSON text is complete (a partial object never parses).
@@ -71,19 +66,14 @@ export function needsUserContent(
 /** Whether the item is a `needs_user` call by its tool name alone (true while its input still streams). */
 export function isNeedsUserItem(item: StreamItem): boolean {
   if (item.kind !== "tool_call") return false;
-  const name = item.payload.source === "agent" ? item.payload.data.name : item.payload.data.toolName;
-  return name.trim().toLowerCase() === "needs_user";
+  return item.payload.data.name.trim().toLowerCase() === "needs_user";
 }
 
 /** The block of a stream item, when it is a `needs_user` call with readable input (else undefined: a generic tool row). */
 export function needsUserOfItem(item: StreamItem): NeedsUserContent | undefined {
   if (item.kind !== "tool_call") return undefined;
-  if (item.payload.source === "agent") {
-    const data = item.payload.data;
-    return needsUserContent(data.name, data.detail);
-  }
   const data = item.payload.data;
-  return needsUserContent(data.toolName, undefined, data.arguments);
+  return needsUserContent(data.name, data.detail);
 }
 
 export interface NeedsUserDetailPart {

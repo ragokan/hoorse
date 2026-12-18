@@ -3,7 +3,7 @@
 //   nsh test src/features/history/logic/bulk-actions.test.ts
 import { expect, test } from "nsh/test";
 import type { SessionInfo, SessionNode } from "../../../core";
-import { BULK_CONCURRENCY, inspectNativeDelete, planDelete, singleDeleteConfirmation, type BulkHost, type BulkStore } from "./bulk-actions";
+import { BULK_CONCURRENCY, describeOutcome, inspectNativeDelete, planDelete, singleDeleteConfirmation, type BulkHost, type BulkStore } from "./bulk-actions";
 
 function session(id: string, parentID?: string): SessionInfo {
   return {
@@ -96,6 +96,24 @@ test("planDelete falls back to the catalog counts, stating what it could not rea
   expect(plan.running).toBe(0);
 });
 
+test("the catalog fallback counts the replica's tree and its busy sessions, and a selected child goes with its root", async () => {
+  // No api: the replica's own tree (an archived grandchild included) is what the plan counts.
+  const replica = (connected: boolean) =>
+    ({
+      connected: () => connected,
+      sessions: () => [parent, child],
+      archivedSessions: () => [grandchild],
+      sessionStatus: (id: string) => (id === grandchild.id ? { type: "busy" } : { type: "idle" }),
+    }) as unknown as BulkStore;
+  const plan = await planDelete([nodeOf(parent), nodeOf(child)], hostOf(replica(true)));
+  expect([plan.selected, plan.total, plan.parents, plan.running]).toEqual([2, 3, 2, 1]);
+  expect([plan.runningUnknown, plan.archiveUnknown]).toEqual([false, false]);
+  expect(plan.roots.map((node) => node.session.id)).toEqual([parent.id]);
+  expect([...plan.groups.values()].map((group) => group.map((node) => node.session.id))).toEqual([[parent.id, child.id]]);
+  const offline = await planDelete([nodeOf(parent)], hostOf(replica(false)));
+  expect([offline.running, offline.runningUnknown]).toEqual([0, true]);
+});
+
 /** A host with `count` roots whose child reads wait on `gate`; records how many reads are open at once. */
 function slowRoots(count: number, gate: Promise<void>, signalAt?: () => void) {
   const roots = Array.from({ length: count }, (_, i) => session(`ses_root_${i}`));
@@ -160,4 +178,11 @@ test("planDelete starts nothing when its signal is already aborted", async () =>
   const { roots, stats, slow } = slowRoots(3, Promise.resolve());
   await planDelete(roots.map(nodeOf), hostOf(slow), controller.signal);
   expect(stats.calls).toBe(0);
+});
+
+test("describeOutcome names the action in the past and every part that did not succeed", () => {
+  const done = (action: "delete" | "unarchive", succeeded: number, failed = 0, skipped = 0, stopped = false) =>
+    describeOutcome({ action, total: succeeded + failed + skipped, succeeded: Array(succeeded).fill("k"), failed: Array(failed).fill({}), skipped: Array(skipped).fill("k"), stopped } as never);
+  expect(done("delete", 1)).toBe("Deleted 1 session");
+  expect(done("unarchive", 2, 1, 1, true)).toBe("Unarchived 2 sessions, 1 failed, 1 skipped, stopped before the rest");
 });

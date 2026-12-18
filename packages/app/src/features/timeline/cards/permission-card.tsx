@@ -56,7 +56,6 @@ export function toHumanReadablePermissionTitle(permission: string): string {
   if (mapped) return mapped;
   const normalized = permission
     .split(/[.\s_-]+/)
-    .map((part) => part.trim())
     .filter((part) => part.length > 0)
     .map((part) => `${part[0]?.toUpperCase() ?? ""}${part.slice(1)}`)
     .join(" ");

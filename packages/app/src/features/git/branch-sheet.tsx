@@ -195,14 +195,8 @@ export function BranchSheet(props: BranchSheetProps) {
     create: boolean,
   ) => {
     const first = await attemptCheckout(host, root, branch, create);
-    if (first.done) {
-      finish(`Switched to ${first.branch}`);
-      return;
-    }
-    if (!first.dirty) {
-      setError(first.error);
-      return;
-    }
+    if (first.done) return finish(`Switched to ${first.branch}`);
+    if (!first.dirty) return setError(first.error);
     // Dirty tree: Ask Commit & switch / Stash & switch / Cancel, then carry out the answer.
     const answer = await askDirtySwitch({
       scope: props.scope,
@@ -210,31 +204,14 @@ export function BranchSheet(props: BranchSheetProps) {
       branch,
       reason: first.reason,
     });
-    if (answer.choice === "cancel") {
-      setError(null);
-      return;
-    }
-    let via: string;
-    if (answer.choice === "commit") {
-      const staged = await host.git.stage(root, { all: true });
-      if (staged.error) {
-        setError(staged.error);
-        return;
-      }
-      const committed = await host.git.commit(root, { message: answer.message });
-      if (committed.error) {
-        setError(committed.error);
-        return;
-      }
-      via = "Committed and switched to";
-    } else {
-      const stashed = await host.git.stash(root, { action: "push", message: `hoorse: switch to ${branch}` });
-      if (stashed.error) {
-        setError(stashed.error);
-        return;
-      }
-      via = "Stashed changes and switched to";
-    }
+    if (answer.choice === "cancel") return setError(null);
+    // Commit (stage all, then commit) or stash; the first refusal stops the switch.
+    const failure =
+      answer.choice === "commit"
+        ? (await host.git.stage(root, { all: true })).error || (await host.git.commit(root, { message: answer.message })).error
+        : (await host.git.stash(root, { action: "push", message: `hoorse: switch to ${branch}` })).error;
+    if (failure) return setError(failure);
+    const via = answer.choice === "commit" ? "Committed and switched to" : "Stashed changes and switched to";
     // The repository changed: refresh every Track C read before the retry so the branch list and
     // status are current even if the retry refuses.
     bumpGitRevision();

@@ -94,11 +94,8 @@ async function fakeAccountApi(
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as { port: number };
-  return {
-    seen,
-    origin: `http://127.0.0.1:${port}`,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
-  };
+  const close = () => new Promise<void>((resolve) => server.close(() => resolve()));
+  return { seen, origin: `http://127.0.0.1:${port}`, close, [Symbol.asyncDispose]: close };
 }
 
 function okApi() {
@@ -207,52 +204,44 @@ describe("OpenDesign config", () => {
 
 describe("fetchOpenDesignQuota against a fake account API", () => {
   it("returns the plan and the two windows as credits and epoch reset times", async () => {
-    const api = await okApi();
-    try {
-      const quota = await fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin });
-      expect(quota.windows).toEqual([
-        {
-          durationSeconds: 18000,
-          used: 3379,
-          limit: 50000,
-          remaining: 46621,
-          resetsAt: Date.parse("2026-12-08T17:57:39.000Z"),
-        },
-        {
-          durationSeconds: 604800,
-          used: 3379,
-          limit: 150000,
-          remaining: 146621,
-          resetsAt: Date.parse("2026-12-15T12:57:39.000Z"),
-        },
-      ]);
-    } finally {
-      await api.close();
-    }
+    await using api = await okApi();
+    const quota = await fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin });
+    expect(quota.windows).toEqual([
+      {
+        durationSeconds: 18000,
+        used: 3379,
+        limit: 50000,
+        remaining: 46621,
+        resetsAt: Date.parse("2026-12-08T17:57:39.000Z"),
+      },
+      {
+        durationSeconds: 604800,
+        used: 3379,
+        limit: 150000,
+        remaining: 146621,
+        resetsAt: Date.parse("2026-12-15T12:57:39.000Z"),
+      },
+    ]);
   });
 
   it("sends only GETs, with the key as a bearer, and a User-Agent", async () => {
-    const api = await okApi();
-    try {
-      await fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin });
-      expect(api.seen.map(({ method, url }) => [method, url])).toEqual([
-        ["GET", "/api/v1/workspaces/current"],
-        ["GET", WORKSPACE],
-      ]);
-      expect(api.seen.every(({ authorization }) => authorization === `Bearer ${KEY}`)).toBe(true);
-      expect(
-        api.seen.every(({ userAgent }) => typeof userAgent === "string" && userAgent.length > 0),
-      ).toBe(true);
-    } finally {
-      await api.close();
-    }
+    await using api = await okApi();
+    await fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin });
+    expect(api.seen.map(({ method, url }) => [method, url])).toEqual([
+      ["GET", "/api/v1/workspaces/current"],
+      ["GET", WORKSPACE],
+    ]);
+    expect(api.seen.every(({ authorization }) => authorization === `Bearer ${KEY}`)).toBe(true);
+    expect(
+      api.seen.every(({ userAgent }) => typeof userAgent === "string" && userAgent.length > 0),
+    ).toBe(true);
   });
 
   it("leaves out a window it cannot read, and shows one window per duration", async () => {
     const window = WINDOWS[0]!;
     // The card keeps the first window it sees for a duration, so an unreadable 5-hour window hides the later one.
     const windows = [{ ...window, usedCredits: "abc" }, { ...window, policyId: "a" }, WINDOWS[1]!];
-    const api = await fakeAccountApi((seen, reply) =>
+    await using api = await fakeAccountApi((seen, reply) =>
       reply(
         200,
         seen.url.endsWith("/workspaces/current")
@@ -260,12 +249,8 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
           : { ...PREFLIGHT, codingPlan: { ...PREFLIGHT.codingPlan, windows } },
       ),
     );
-    try {
-      const quota = await fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin });
-      expect(quota.windows.map((entry) => entry.durationSeconds)).toEqual([604800]);
-    } finally {
-      await api.close();
-    }
+    const quota = await fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin });
+    expect(quota.windows.map((entry) => entry.durationSeconds)).toEqual([604800]);
   });
 
   it.each([
@@ -273,7 +258,7 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
     ["reset time", { resetsAt: undefined }],
   ])("leaves out a card window with no %s, and keeps the other duration", async (_, gap) => {
     const windows = [{ ...WINDOWS[0]!, ...gap }, WINDOWS[1]!];
-    const api = await fakeAccountApi((seen, reply) =>
+    await using api = await fakeAccountApi((seen, reply) =>
       reply(
         200,
         seen.url.endsWith("/workspaces/current")
@@ -281,36 +266,24 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
           : { ...PREFLIGHT, codingPlan: { ...PREFLIGHT.codingPlan, windows } },
       ),
     );
-    try {
-      const quota = await fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin });
-      expect(quota.windows.map((entry) => entry.durationSeconds)).toEqual([604800]);
-    } finally {
-      await api.close();
-    }
+    const quota = await fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin });
+    expect(quota.windows.map((entry) => entry.durationSeconds)).toEqual([604800]);
   });
 
   it("fails on a non-2xx reply", async () => {
-    const api = await fakeAccountApi((_seen, reply) => reply(503, { error: "down" }));
-    try {
-      await expect(fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin })).rejects.toThrow(
-        /answered 503/,
-      );
-    } finally {
-      await api.close();
-    }
+    await using api = await fakeAccountApi((_seen, reply) => reply(503, { error: "down" }));
+    await expect(fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin })).rejects.toThrow(
+      /answered 503/,
+    );
   });
 
   it("fails when the current-workspace reply has no workspace", async () => {
-    const api = await fakeAccountApi((_seen, reply) => reply(200, { planId: "go" }));
-    try {
-      await expect(fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin })).rejects.toThrow(
-        /no current workspace/,
-      );
-      // The key was sent to one path only, and never on to a billing read.
-      expect(api.seen).toHaveLength(1);
-    } finally {
-      await api.close();
-    }
+    await using api = await fakeAccountApi((_seen, reply) => reply(200, { planId: "go" }));
+    await expect(fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin })).rejects.toThrow(
+      /no current workspace/,
+    );
+    // The key was sent to one path only, and never on to a billing read.
+    expect(api.seen).toHaveLength(1);
   });
 });
 
@@ -394,35 +367,27 @@ describe("the real chain: config file, host check and request", () => {
 });
 
 it("times out a server that never answers, without logging the key", async () => {
-  const api = await fakeAccountApi(() => {});
+  await using api = await fakeAccountApi(() => {});
   const lines: string[] = [];
   const logger = { warn: (line: string) => lines.push(line) } as unknown as Logger;
   const service = new OpenDesignQuotaService(logger, cacheIn(), fetchOpenDesignQuota, async () => ({
     controlKey: KEY,
     apiUrl: api.origin,
   }));
-  try {
-    const started = Date.now();
-    expect(await service.read()).toEqual({ kind: "hidden" });
-    expect(Date.now() - started).toBeLessThan(15_000);
-    expect(lines).toEqual(["opendesign quota read failed (request failed)"]);
-    expect(lines.join()).not.toContain(KEY);
-  } finally {
-    await api.close();
-  }
+  const started = Date.now();
+  expect(await service.read()).toEqual({ kind: "hidden" });
+  expect(Date.now() - started).toBeLessThan(15_000);
+  expect(lines).toEqual(["opendesign quota read failed (request failed)"]);
+  expect(lines.join()).not.toContain(KEY);
 });
 
 it("refuses a body over the size cap", async () => {
-  const api = await fakeAccountApi((_seen, reply) =>
+  await using api = await fakeAccountApi((_seen, reply) =>
     reply(200, { workspaceId: "ws_1", planId: "go", padding: "x".repeat(300_000) }),
   );
-  try {
-    await expect(fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin })).rejects.toThrow(
-      /too large/,
-    );
-  } finally {
-    await api.close();
-  }
+  await expect(fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin })).rejects.toThrow(
+    /too large/,
+  );
 });
 
 it("refuses a body that lies about its size: no content-length, over the cap", async () => {
@@ -569,26 +534,22 @@ describe("OpenDesignQuotaService", () => {
       async () => account,
     );
     let offset = 0;
-    const clock = spyOn(Date, "now").mockImplementation(() => realNow() + offset);
-    try {
-      await service.read();
-      offset = 59_000;
-      await service.read(true);
-      await service.read(true);
-      expect(fetches).toBe(1);
-      offset = 61_000;
-      await service.read(true);
-      expect(fetches).toBe(2);
-      // The modal opening is a plain read: it waits for the stored reading to be five minutes old.
-      offset = 61_000 + 4 * 60_000;
-      await service.read();
-      expect(fetches).toBe(2);
-      offset = 61_000 + 5 * 60_000;
-      await service.read();
-      expect(fetches).toBe(3);
-    } finally {
-      clock.mockRestore();
-    }
+    using _clock = spyOn(Date, "now").mockImplementation(() => realNow() + offset);
+    await service.read();
+    offset = 59_000;
+    await service.read(true);
+    await service.read(true);
+    expect(fetches).toBe(1);
+    offset = 61_000;
+    await service.read(true);
+    expect(fetches).toBe(2);
+    // The modal opening is a plain read: it waits for the stored reading to be five minutes old.
+    offset = 61_000 + 4 * 60_000;
+    await service.read();
+    expect(fetches).toBe(2);
+    offset = 61_000 + 5 * 60_000;
+    await service.read();
+    expect(fetches).toBe(3);
   });
 
   it("answers from the store after a daemon restart, and keeps the control key out of the file", async () => {

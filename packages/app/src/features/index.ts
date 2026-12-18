@@ -24,7 +24,6 @@ import { registerBoardFeature } from "./board";
 import { registerUsageFeature } from "./usage";
 import { registerPushFeature } from "./push";
 import { registerGitFeature } from "./git";
-export { SystemServices } from "./system";
 
 // Features that need the Core outside the component tree (actions, effects) take it as an argument.
 // `localDaemon`: the Mac app's `hoorse-local-daemon` nshm (`loadNativeModules()`), for the local daemon it

@@ -183,6 +183,20 @@ void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY)
       held.delete(input.method);
       release();
     });
+    // `app.host.send("dev.sidebar.diff-refusal", { directory, message })`: the folder's diff reads answer 503 with
+    // `message` (no message: they answer again).
+    // `app.host.send("dev.sidebar.fail-call", { call: "PATCH /api/…", message })`: the local host's calls to that route
+    // fail with `message` (no message: they answer again).
+    host.on("dev.sidebar.fail-call", (payload) => {
+      const input = payload as { call: string; message?: string };
+      const failures = fixtureTransport(core).failures;
+      if (input.message) failures.set(input.call, new Error(input.message));
+      else failures.delete(input.call);
+    });
+    host.on("dev.sidebar.diff-refusal", (payload) => {
+      const input = payload as { directory: string; message?: string };
+      fixtureTransport(core).git.repo(input.directory).diffRefusal = input.message;
+    });
     host.on("dev.sidebar.branch", (payload) => {
       const input = payload as { directory: string; branch: string; event?: boolean };
       const transport = fixtureTransport(core);

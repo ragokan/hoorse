@@ -2,7 +2,7 @@
 // with side-by-side buttons taking at most half the gap between them.
 //   nsh test src/ui/controls/dev/hit-slop.test.tsx
 import { expect, test } from "nsh/test";
-import { clearButtonHitSlop, rowIconHitSlop, rowIconRunHitSlop, slopAtLeast, verticalHitSlop } from "../../../ui";
+import { clearButtonHitSlop, rowIconHitSlop, rowIconRunHitSlop, slopAtLeast } from "../../../ui";
 
 test("row icon buttons reach the press floor, keeping half their gap between neighbours", () => {
   // Mac pointer: a 24 pt frame takes 2 a side (28); a 22 pt frame 3 a side (28).
@@ -30,11 +30,6 @@ test("row icon runs give each free outer side the floor and cap only the sides t
   // The pointer keeps the 28 pt floor on the free sides and half the gap inside.
   expect(rowIconRunHitSlop(24, 2, "first", "pointer")).toEqual({ top: 2, bottom: 2, left: 2, right: 1 });
   expect(rowIconRunHitSlop(24, 2, "last", "pointer")).toEqual({ top: 2, bottom: 2, left: 1, right: 2 });
-});
-
-test("a small 32 pt button lifts to 44 on touch by its vertical sides alone", () => {
-  expect(verticalHitSlop(32, "touch")).toEqual({ top: 6, bottom: 6 });
-  expect(verticalHitSlop(32, "pointer")).toEqual({ top: 0, bottom: 0 });
 });
 
 test("info tips and search clear buttons reach 44 on touch without losing their pointer slop or the input's text", () => {

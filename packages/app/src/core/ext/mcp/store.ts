@@ -288,33 +288,20 @@ export class McpFolder implements Retainable {
   }
 
   /** Project on/off; `retry` re-reads the revision first (a retry after a refusal). */
-  async setEnabled(server: string, enabled: boolean, retry = false) {
-    const seen = this.current();
-    const observed = await this.observed(retry);
-    const result = parseFolderPolicy(
-      await pluginRpc<unknown>(
-        this.host.api,
-        "mcp.folder.set",
-        { server, enabled, expectedRevision: observed.revision },
-        { directory: this.directory },
-      ),
-    );
-    this.acknowledge(result, seen, observed.revision);
-    void this.policy.refresh();
+  setEnabled(server: string, enabled: boolean, retry = false): Promise<void> {
+    return this.write("mcp.folder.set", { server, enabled }, retry);
   }
 
   /** Back to the host default. */
-  async inherit(server: string, retry = false) {
+  inherit(server: string, retry = false): Promise<void> {
+    return this.write("mcp.folder.reset", { server }, retry);
+  }
+
+  private async write(method: string, input: { server: string; enabled?: boolean }, retry: boolean) {
     const seen = this.current();
     const observed = await this.observed(retry);
-    const result = parseFolderPolicy(
-      await pluginRpc<unknown>(
-        this.host.api,
-        "mcp.folder.reset",
-        { server, expectedRevision: observed.revision },
-        { directory: this.directory },
-      ),
-    );
+    const options = { directory: this.directory };
+    const result = parseFolderPolicy(await pluginRpc<unknown>(this.host.api, method, { ...input, expectedRevision: observed.revision }, options));
     this.acknowledge(result, seen, observed.revision);
     void this.policy.refresh();
   }

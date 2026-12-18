@@ -1,7 +1,7 @@
 // The sidebar's branch labels (historyBranchQuery): the Git gate by project id, event invalidation that re-reads at
 // once, the retry wait after an empty or failed answer, and reads that land out of order.
 //   nsh test src/features/sidebar/branch-reader.test.ts
-import { effect } from "nsh";
+import { effect, signal } from "nsh";
 import { expect, test } from "nsh/test";
 import type { Core } from "../../core";
 import { BRANCH_FRESH_MS, BRANCH_RETRY_MS, branchReaderFor, createBranchReader, isGitProject, type GitGateProject } from "./branch-reader";
@@ -169,14 +169,14 @@ test("a failed read keeps the branch shown and is asked again after the wait, no
 });
 
 test("hidden: a stale branch is not read, an event marks it stale without a read, and the return reads once", async () => {
-  let active = true;
-  const { reader, reads, advance } = setup(["main", "feature"], true, () => active);
+  const active = signal(true);
+  const { reader, reads, advance } = setup(["main", "feature"], true, active);
   const shown: string[] = [];
   effect(() => void shown.push(reader.branch("local", "/work/app")));
   await flush();
   expect(shown.at(-1)).toBe("main");
   expect(reads).toHaveLength(1);
-  active = false;
+  active.set(false);
   advance(BRANCH_FRESH_MS + 1);
   // A row asking again while hidden gets the last known branch and starts no read.
   expect(reader.branch("local", "/work/app")).toBe("main");
@@ -186,15 +186,37 @@ test("hidden: a stale branch is not read, an event marks it stale without a read
   await flush();
   expect(reads).toHaveLength(1);
   expect(shown.at(-1)).toBe("main");
-  // Back on screen, the caller invalidates the host: the row re-reads once, at once.
-  active = true;
-  reader.invalidate("local");
+  // Back on screen the row re-reads once, at once, with no call to the reader.
+  active.set(true);
   await flush();
   expect(reads).toHaveLength(2);
   expect(shown.at(-1)).toBe("feature");
   // Visible again, the five-second freshness holds.
   reader.branch("local", "/work/app");
   expect(reads).toHaveLength(2);
+});
+
+test("a return from hidden within the freshness wait still reads again, once", async () => {
+  const active = signal(true);
+  const { reader, reads } = setup(["main", "feature"], true, active);
+  const shown: string[] = [];
+  effect(() => void shown.push(reader.branch("local", "/work/app")));
+  await flush();
+  expect(reads).toHaveLength(1);
+  active.set(false);
+  await flush();
+  expect(reads).toHaveLength(1);
+  // Fresh by the clock (no time passed), yet the app was away: every folder is stale on return.
+  active.set(true);
+  await flush();
+  expect(reads).toHaveLength(2);
+  expect(shown.at(-1)).toBe("feature");
+  // A second return reads again, once.
+  active.set(false);
+  active.set(true);
+  active.set(true);
+  await flush();
+  expect(reads).toHaveLength(3);
 });
 
 test("a read that lands after a newer one is dropped", async () => {

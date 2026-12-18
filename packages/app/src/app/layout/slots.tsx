@@ -1,6 +1,5 @@
 // Content slots: places in the shell that features fill. A slot shows the newest registered
-// component, else its fallback (`OverlaySlot` shows every registration). Registering returns a
-// function that removes the registration.
+// component, else its fallback. Registering returns a function that removes the registration.
 import { signal, untracked, View, type JSX } from "nsh";
 import type { HostStore, SessionInfo } from "../../core";
 import type { SidePanelScope } from "../panels/side-panel-store";
@@ -111,28 +110,6 @@ export const ComposerDockSlot = createSlot<ComposerDockSlotProps>("composer-dock
 /** Above a user message's bubble: Trustme's author line, from `metadata.trustme.author` (empty in Hoorse). */
 export const UserMessageAuthorSlot = createSlot<{ metadata?: Record<string, unknown> }>("user-message-author");
 
-// ── OverlaySlot ─────────────────────────────────────────────────────────────────────────────────
-
-const slotOverlays = createRegistry<(props: Record<string, never>) => JSX.Element>();
-
-/**
- * App-wide overlays rendered above the shell (dialogs, the Command Center, toasts). Every
- * registration renders, in registration order, below `registerOverlay`'s; `current()` is the newest.
- * Each holds Escape while the keyboard focus is inside it (`OverlayFocusScope`).
- */
-export const OverlaySlot: Slot<Record<string, never>> = {
-  name: "overlay",
-  register: slotOverlays.register,
-  current: () => newest(slotOverlays.list()),
-  Outlet() {
-    return (
-      <Each of={slotOverlays.list()} key={(entry) => entry.token}>
-        {(entry) => <OverlayFocusScope>{untracked(() => entry().component({}))}</OverlayFocusScope>}
-      </Each>
-    );
-  },
-};
-
 // ── Overlay layer ───────────────────────────────────────────────────────────────────────────────
 
 const overlays = createRegistry<() => JSX.Element>();
@@ -140,7 +117,7 @@ const overlays = createRegistry<() => JSX.Element>();
 /**
  * Adds an app-wide overlay that renders alongside every other one: surfaces that must stay reachable
  * while the sidebar is hidden (the host picker), background services that host dialogs. Each
- * renders once, in registration order, above the columns and `OverlaySlot`, and holds Escape while
+ * renders once, in registration order, above the columns, and holds Escape while
  * the keyboard focus is inside it (`OverlayFocusScope`). Returns a function that removes it.
  */
 export const registerOverlay = overlays.register;

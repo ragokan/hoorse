@@ -7,6 +7,7 @@ import { isOpenCodeAutomationsDisabled } from "@hoorse/protocol/opencode/index";
 import { activePoolResumeRows, type PoolResumeRow } from "@hoorse/protocol/pool-resume";
 import { ApiError } from "../api";
 import { ExtResource, bindToHost, type ReadState } from "../ext/resource";
+import { coalesced } from "../time";
 import type { OpenCodeEvent } from "../types";
 import type { HostStore } from "./host-store";
 
@@ -47,15 +48,10 @@ export interface PoolResumeRead {
  * arrive together, and a burst must not read the automations twice (a read in flight still follows).
  */
 class CoalescedResource<Value> extends ExtResource<Value> {
-  private queued = false;
+  private readonly invalidateSoon = coalesced(() => super.invalidate());
 
   override invalidate() {
-    if (this.queued) return;
-    this.queued = true;
-    queueMicrotask(() => {
-      this.queued = false;
-      super.invalidate();
-    });
+    this.invalidateSoon();
   }
 }
 

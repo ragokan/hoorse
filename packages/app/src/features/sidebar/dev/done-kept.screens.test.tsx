@@ -10,7 +10,7 @@ const LAST_ROUTE = "@hoorse:app/last-route";
 const DONE_CHAT = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_done" });
 
 test("desktop: the Done group collapsed while a Done chat is selected", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     platform: "macos" as const,
     width: 1200,
     height: 800,
@@ -20,12 +20,11 @@ test("desktop: the Done group collapsed while a Done chat is selected", async ()
   await app.scroll("id:sidebar-scroll", 2000);
   await app.wait(600);
   await app.screenshot("artifacts/sidebar-done-desktop.png");
-  app.dispose();
 }, 120_000);
 
 test("phone width: the drawer with Done collapsed while a Done chat is selected", async () => {
   // The web target takes a desktop platform only; a 390 pt viewport is the phone layout (isCompact is width-based).
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     platform: "macos" as const,
     width: 390,
     height: 844,
@@ -36,5 +35,4 @@ test("phone width: the drawer with Done collapsed while a Done chat is selected"
   await app.scroll("id:sidebar-scroll", 2000);
   await app.wait(600);
   await app.screenshot("artifacts/sidebar-done-phone.png");
-  app.dispose();
 }, 120_000);

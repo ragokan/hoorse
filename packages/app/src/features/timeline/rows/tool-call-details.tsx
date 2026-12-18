@@ -278,14 +278,6 @@ function ReasoningSection(props: { text: string; streaming: boolean }) {
   );
 }
 
-function CodeTextSection(props: { text: string }) {
-  return (
-    <View class="gap-2">
-      <Text class={SCROLL_TEXT} style={codeFontStyle()}>{showHiddenCharacters(props.text)}</Text>
-    </View>
-  );
-}
-
 function SearchSections(props: { detail: Extract<ToolCallDetail, { type: "search" }>; boxed: boolean }) {
   const d = () => props.detail;
   return (
@@ -299,9 +291,6 @@ function SearchSections(props: { detail: Extract<ToolCallDetail, { type: "search
           </View>
         </View>
       ) : null}
-      {d().filePaths?.length ? <CodeTextSection text={d().filePaths!.join("\n")} /> : null}
-      {d().webResults?.length ? <CodeTextSection text={d().webResults!.map((entry) => `${entry.title}\n${entry.url}`).join("\n\n")} /> : null}
-      {d().annotations?.length ? <CodeTextSection text={d().annotations!.join("\n\n")} /> : null}
     </>
   );
 }
@@ -643,7 +632,7 @@ export function hasDetailSections(input: { toolName?: string; detail?: ToolCallD
     case "write":
     case "search":
     case "fetch":
-      return d.type !== "search" || Boolean(d.content || d.filePaths?.length || d.webResults?.length || d.annotations?.length);
+      return d.type !== "search" || Boolean(d.content);
     case "read":
       return Boolean(d.content);
     case "plain_text":

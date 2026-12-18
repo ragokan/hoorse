@@ -15,7 +15,6 @@ export {
   flushComposerDrafts,
   newSessionDraft,
   prepareNewSessionDraft,
-  draftForAttachment,
 } from "./draft";
 export { messagePlaceholder } from "./logic/labels";
 export { composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance } from "./tracks/bar";

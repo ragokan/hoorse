@@ -91,6 +91,18 @@ export function history(): readonly Route[] {
   return entries();
 }
 
+/**
+ * Makes `list` the history. The route it ends at, a live session or New session, is the selection to reopen
+ * (last-session-selection.ts): remembered here with the history, not by an effect that follows the route.
+ */
+function setEntries(list: readonly Route[]): void {
+  batch(() => {
+    entries.set(list);
+    const shown = list[list.length - 1];
+    if (shown) rememberSelectionForRoute(shown);
+  });
+}
+
 /** Shows `to`. Pushes a history entry unless `replace`; going to the current route does nothing. */
 export function navigate(target: Route, options: NavigateOptions = {}): void {
   // An old Settings link still opens the page its section moved to.
@@ -103,14 +115,14 @@ export function navigate(target: Route, options: NavigateOptions = {}): void {
   batch(() => {
     if (restored && to !== restored) restoredRoute.set(null);
     const list = entries();
-    entries.set(options.replace ? [...list.slice(0, -1), to] : [...list, to].slice(-HISTORY_LIMIT));
+    setEntries(options.replace ? [...list.slice(0, -1), to] : [...list, to].slice(-HISTORY_LIMIT));
   });
 }
 
 export function back(): boolean {
   const list = entries();
   if (list.length < 2) return false;
-  entries.set(list.slice(0, -1));
+  setEntries(list.slice(0, -1));
   return true;
 }
 
@@ -131,7 +143,7 @@ export function stack(): readonly Route[] {
 /** Pops `count` entries off the current stack (never past its first). */
 export function dismiss(count = 1): void {
   const list = entries();
-  entries.set(list.slice(0, Math.max(stackStart(list) + 1, list.length - Math.max(0, count))));
+  setEntries(list.slice(0, Math.max(stackStart(list) + 1, list.length - Math.max(0, count))));
 }
 
 /** Pops to the first entry of the current stack. */
@@ -145,7 +157,7 @@ export function dismissTo(target: Route): void {
   const list = entries();
   for (let i = list.length - 2; i >= stackStart(list); i--) {
     if (sameRoute(list[i]!, to)) {
-      entries.set(list.slice(0, i + 1));
+      setEntries(list.slice(0, i + 1));
       return;
     }
   }
@@ -275,12 +287,9 @@ export function persistLastRoute(): void {
   cleanup(() => (persisting = false));
   effect(() => {
     const shown = route();
-    if (isRestorableRoute(shown)) {
-      // An archived open is not restorable, so this only drops the Board's open item.
-      const saved = lastRouteForm(shown);
-      void writeJson(STORAGE_KEYS.lastRoute, saved);
-      rememberSelectionForRoute(saved);
-    }
+    // An archived open is not restorable, so this only drops the Board's open item. The selection to reopen is
+    // remembered where the history changes (`setEntries`), not here.
+    if (isRestorableRoute(shown)) void writeJson(STORAGE_KEYS.lastRoute, lastRouteForm(shown));
   });
 }
 

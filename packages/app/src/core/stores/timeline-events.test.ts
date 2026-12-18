@@ -1,10 +1,12 @@
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
-import { expect, test, describe } from "nsh/test";
+import { afterEach, expect, test, describe } from "nsh/test";
 import { computed } from "nsh";
-import { fixtureIds, fixtureTransport, type FakeTransport, fixtureLink } from "../fixtures";
+import { fixtureIds, fixtureTransport, type FakeTransport, fixtureLink, disposeFixtureCores } from "../fixtures";
 import { chatStreamWork, createChatStream } from "../model/rows";
 import type { AssistantMessage, InboxItem, MessageInfo } from "../types";
 import type { SessionTimeline } from "./session-timeline";
+
+afterEach(disposeFixtureCores);
 
 async function ready() {
   const { core, host } = await readyFixtureCore({ offlineHost: false });
@@ -53,7 +55,6 @@ describe("reasoning in a timeline", () => {
     // No open part: a stray delta is dropped, not opened as a new part.
     fake.emit("session.reasoning.delta", { ...at, delta: " again" });
     expect(reasoning(timeline)).toEqual([{ text: "Check the loop bounds", done: true }]);
-    core.dispose();
   });
 
   test("a read the chat starts again keeps the reasoning it shows; one after a lost stream starts from the next chunk", async () => {
@@ -76,7 +77,6 @@ describe("reasoning in a timeline", () => {
     await until(() => reasoning(timeline)?.[0]?.text === "", "the read after the reset");
     fake.emit("session.reasoning.delta", { ...at, delta: ", then" });
     expect(reasoning(timeline)).toEqual([{ text: ", then", done: false }]);
-    core.dispose();
   });
 });
 
@@ -111,7 +111,6 @@ describe("timeline stream", () => {
     expect(timeline.messageIDs()).not.toContain("msg_zz_queued");
     expect(streamTexts(timeline)).toContain("Also check the docs.");
     expect(streamTexts(timeline)).not.toContain("Later: update the changelog.");
-    core.dispose();
   });
 
   test("the history epoch holds for new messages and prompts, and moves when a message leaves", async () => {
@@ -129,7 +128,6 @@ describe("timeline stream", () => {
     expect(timeline.historyEpoch()).toBe(`${id}:1`);
     await timeline.load();
     expect(timeline.historyEpoch()).toBe(`${id}:1`);
-    core.dispose();
   });
 
   test("older pages keep the epoch", async () => {
@@ -141,7 +139,6 @@ describe("timeline stream", () => {
     expect(timeline.messageIDs().length).toBeGreaterThan(before);
     expect(timeline.historyEpoch()).toBe(epoch);
     expect(epoch).toBe(`${id}:0`);
-    core.dispose();
   });
 
   test("messageIDs follows the messages when a chat left away trims its history", async () => {
@@ -152,7 +149,6 @@ describe("timeline stream", () => {
     timeline.setAway(true);
     await until(() => timeline.messages().length < loaded, "the away trim");
     expect(timeline.messageIDs()).toEqual(timeline.messages().map((message) => message.id));
-    core.dispose();
   });
 
   function retryNotices(timeline: SessionTimeline) {
@@ -177,7 +173,6 @@ describe("timeline stream", () => {
     expect([retryNotices(timeline), retryNoticeRows(timeline)]).toEqual([1, 1]);
     fake.emit("session.step.started", { ...at, agent: "build", model: { providerID: "anthropic", id: "claude" }, started: Date.now() });
     expect([retryNotices(timeline), retryNoticeRows(timeline)]).toEqual([0, 0]);
-    core.dispose();
   });
 
   test("a retry notice leaves the stream and rows when the user interrupts the waiting retry", async () => {
@@ -186,7 +181,6 @@ describe("timeline stream", () => {
     expect([retryNotices(timeline), retryNoticeRows(timeline)]).toEqual([1, 1]);
     fake.emit("session.execution.interrupted", { sessionID: fixtureIds.idle });
     expect([retryNotices(timeline), retryNoticeRows(timeline)]).toEqual([0, 0]);
-    core.dispose();
   });
 });
 
@@ -199,7 +193,6 @@ describe("timeline sync", () => {
     expect(timeline.syncState(false)).toBeNull();
     await until(() => timeline.state() === "ready", "the timeline");
     expect(timeline.syncState()).toBeNull();
-    core.dispose();
   });
 
   test("a lost stream reads Reconnecting through the catch-up after it; a repair is quiet", async () => {
@@ -217,7 +210,6 @@ describe("timeline sync", () => {
     void timeline.load();
     expect(timeline.syncState()).toEqual({ status: "catching_up", ui: "status", quiet: true });
     await until(() => timeline.syncState() === null, "the repair");
-    core.dispose();
   });
 
   test("a chat this client created never reads Loading conversation", async () => {
@@ -231,7 +223,6 @@ describe("timeline sync", () => {
     expect(timeline.syncState()).toEqual({ status: "catching_up", ui: "status", quiet: true });
     await until(() => timeline.state() === "ready", "the timeline");
     expect(timeline.syncState()).toBeNull();
-    core.dispose();
   });
 
   test("a read the connection ends stays loading, and reads again once the host is back", async () => {
@@ -253,7 +244,6 @@ describe("timeline sync", () => {
     link.setStatus("online");
     await until(() => timeline.state() === "ready", "the read once the host is back");
     expect(timeline.error()).toBe(null);
-    core.dispose();
   });
 
   test("a read a lost stream ended goes again on the stream's accepted resume", async () => {
@@ -275,7 +265,6 @@ describe("timeline sync", () => {
     fake.frame({ type: "resumed" });
     await until(() => fake.calls.filter((call) => /\/session\/[^/]+\/message$/.test(call.path)).length > reads, "the read again");
     await until(() => timeline.syncState() === null, "the catch-up");
-    core.dispose();
   });
 
   test("a stream lost while the app is hidden comes back as a resume: quiet unless slow", async () => {
@@ -299,7 +288,6 @@ describe("timeline sync", () => {
     fake.frame({ type: "disconnected" });
     expect(timeline.syncCause()).toBe("reconnect");
     expect(timeline.syncState()).toEqual({ status: "reconnecting" });
-    core.dispose();
   });
 });
 
@@ -334,7 +322,6 @@ describe("timeline per-delta work", () => {
     expect(idRuns).toBe(baseIdRuns);
     expect(inboxRuns).toBe(baseInboxRuns);
     expect(timeline.messages().some((message) => message.id === "msg_zz_perf")).toBe(true);
-    core.dispose();
   });
 
   test("a streamed delta reprojects only the changed suffix, not the whole chat", () => {

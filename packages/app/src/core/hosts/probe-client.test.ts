@@ -5,6 +5,7 @@
 // never answered with a short probe deadline, and never answered under the client's own 4 s hello deadline.
 // Timers are faked, and advancing past every deadline after a failure pins that no second socket opens.
 import { describe, expect, test } from "nsh/test";
+import nshJson from "../../../nsh.json";
 import { fakeTime, flushMicrotasks } from "../client/tests/fake-time";
 import { HostProbeError, probeHost } from "./probe";
 import { HostConnection } from "./connection";
@@ -170,8 +171,9 @@ function expectedHello() {
     clientType: "mobile",
     protocolVersion: 2,
     auth: { kind: "password", password: PASSWORD },
-    // APP_VERSION's value (hosts/connection.ts:106), pinned, not imported.
-    appVersion: "nsh-0.1.1",
+    // APP_VERSION's value (hosts/connection.ts:106) from nsh.json, as app-version.test.ts reads it:
+    // a literal here went stale with every version bump.
+    appVersion: `nsh-${nshJson.version}`,
     check: true,
   };
 }

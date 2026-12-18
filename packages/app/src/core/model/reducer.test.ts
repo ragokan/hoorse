@@ -195,6 +195,45 @@ describe("applySessionEvent", () => {
     expect(reverted).toBe(state);
   });
 
+  test("each edit lands on the part, message or row its event names, and a closed call merges what the host adds", () => {
+    const step = (id: string) => ev("session.step.started", { assistantMessageID: id, agent: "build", model: { providerID: "p", id: "m" }, started: 1 });
+    const B = "msg_000000000002assistant0002";
+    const state = run(EMPTY_TIMELINE, [
+      step(A),
+      // The later thought ends first: the delta still reaches the open one.
+      ev("session.reasoning.started", { assistantMessageID: A }),
+      ev("session.reasoning.started", { assistantMessageID: A }),
+      ev("session.reasoning.ended", { assistantMessageID: A, text: "Second." }),
+      ev("session.reasoning.delta", { assistantMessageID: A, delta: "First" }),
+      ev("session.tool.input.started", { assistantMessageID: A, id: "call_1", name: "shell" }),
+      ev("session.tool.input.started", { assistantMessageID: A, id: "call_2", name: "read" }),
+      ev("session.tool.called", { assistantMessageID: A, id: "call_1", input: { n: 1 }, native: { a: 1 } }),
+      ev("session.tool.called", { assistantMessageID: A, id: "call_2", input: { n: 2 }, executed: true }),
+      ev("session.tool.progress", { assistantMessageID: A, id: "call_1", metadata: { output: "one" } }),
+      ev("session.tool.success", { assistantMessageID: A, id: "call_1", metadata: {}, native: { b: 2 } }),
+      ev("session.tool.failed", { assistantMessageID: A, id: "call_2", error: "boom", metadata: {} }),
+      step(B),
+      ev("session.text.started", { assistantMessageID: B }),
+      ev("session.step.first-token", { assistantMessageID: A }, 7),
+      ev("session.shell.started", { shell: { id: "sh_1", command: "a", status: "running" } }),
+      ev("session.shell.started", { shell: { id: "sh_2", command: "b", status: "running" } }),
+      ev("session.shell.ended", { shell: { id: "sh_1", status: "exited", exit: 0 }, output: "done" }),
+      ev("session.compaction.started", { reason: "auto" }),
+      ev("session.compaction.ended", { text: "S" }),
+      ev("session.compaction.started", { reason: "manual" }),
+      ev("session.compaction.delta", { text: "sum" }),
+    ]);
+    const [a, b] = state.messages.filter((m): m is AssistantMessage => m.type === "assistant");
+    expect(a!.content.map((part) => ("text" in part ? part.text : part.type === "tool" ? part.id : ""))).toEqual(["First", "Second.", "call_1", "call_2"]);
+    expect(a!.content[2]).toMatchObject({ state: { status: "completed", metadata: {} }, executed: false, native: { a: 1, b: 2 } });
+    expect(a!.content[3]).toMatchObject({ state: { status: "error", error: "boom", input: { n: 2 } }, executed: true });
+    expect([a!.time.firstToken, b!.time.firstToken, b!.content]).toEqual([7, undefined, [{ type: "text", text: "" }]]);
+    const shells = state.messages.filter((m) => m.type === "shell");
+    expect(shells.map((m) => [m.shellID, m.status, m.output])).toEqual([["sh_1", "exited", "done"], ["sh_2", "running", undefined]]);
+    const compactions = state.messages.filter((m) => m.type === "compaction");
+    expect(compactions.map((m) => [m.status, "summary" in m ? m.summary : null])).toEqual([["completed", "S"], ["running", "sum"]]);
+  });
+
   test("names the session of an event from data.sessionID or data.form", () => {
     expect(eventSessionID({ id: "e", type: "form.created", data: { form: { sessionID: "ses_f" } } })).toBe("ses_f");
     expect(eventSessionID({ id: "e", type: "permission.replied", data: { sessionID: "ses_p" } })).toBe("ses_p");
@@ -626,4 +665,23 @@ describe("opencode 2.5.1 pool refusals typed provider.quota", () => {
     expect(rows).toMatchObject([{ kind: "notification", props: { level: "error", message: "Insufficient account funds" } }]);
     expect("poolRetryAt" in rows[0]!).toBe(false);
   });
+});
+
+test("a failure, an interruption and a retry each project one notice under its own key", () => {
+  const idle = (id: string, error: unknown) => ({ type: "idle", id, outcome: "failed", error, time: { created: 1 } }) as unknown as MessageInfo;
+  const retrying = {
+    type: "assistant",
+    id: "msg_retrying",
+    agent: "build",
+    model: { providerID: "p", id: "m" },
+    content: [],
+    retry: { attempt: 2, at: 9, error: { type: "rate", message: "" } },
+    time: { created: 2 },
+  } as unknown as MessageInfo;
+  const notices = projectChatRows([idle("msg_aborted", { type: "aborted", message: "" }), idle("msg_failed", { type: "execution.failed", message: "" }), retrying]);
+  expect(notices.filter((row) => row.kind === "notification")).toEqual([
+    { key: "msg_aborted:error", messageID: "msg_aborted", kind: "notification", props: { level: "info", message: "Execution interrupted" } },
+    { key: "msg_failed:error", messageID: "msg_failed", kind: "notification", props: { level: "error", message: "Execution failed" } },
+    { key: "msg_retrying:retry", messageID: "msg_retrying", kind: "notification", props: { level: "warning", message: "Retrying (attempt 2): Provider request failed" } },
+  ]);
 });

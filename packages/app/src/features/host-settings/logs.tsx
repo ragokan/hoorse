@@ -92,17 +92,7 @@ function LogsSection(props: { hosts: readonly HostStore[] }) {
     const host = props.hosts.find((candidate) => hostKey(candidate) === serverId);
     return host ? { logs: logsOf(host), label: hostLabel(host) } : undefined;
   };
-  const copyAll = async () => {
-    actionError.set(null);
-    copied.set(false);
-    try {
-      await Clipboard.writeText(formatGroupsAsText(shownGroups()));
-      copied.set(true);
-      setTimeout(() => copied.set(false), COPIED_LABEL_MS);
-    } catch (error) {
-      actionError.set(`Unable to copy: ${errorMessage(error)}`);
-    }
-  };
+  const copyAll = () => attempt(actionError, null, "copy", () => copyText(copied, formatGroupsAsText(shownGroups())));
   const targets = () =>
     clearTargets(
       shownHosts().map((host) => ({ serverId: hostKey(host), group: logsOf(host).fresh() ? groupFor(host) : null })),
@@ -127,31 +117,15 @@ function LogsSection(props: { hosts: readonly HostStore[] }) {
       confirmLabel: "Clear",
       destructive: true,
     });
-    if (!confirmed) return;
-    actionError.set(null);
-    clearing.set(true);
-    try {
-      await clearProblems(shown, resolve);
-    } catch (error) {
-      actionError.set(`Unable to clear: ${errorMessage(error)}`);
-    } finally {
-      clearing.set(false);
-    }
+    if (confirmed) await attempt(actionError, clearing, "clear", () => clearProblems(shown, resolve));
   };
-  const refreshAll = async () => {
-    actionError.set(null);
-    refreshing.set(true);
-    try {
+  const refreshAll = () =>
+    attempt(actionError, refreshing, "refresh", async () => {
       const connected = shownHosts().filter((host) => host.connected());
       const results = await Promise.allSettled(connected.map((host) => logsOf(host).reload()));
       const failed = results.find((result) => result.status === "rejected");
       if (failed) throw (failed as PromiseRejectedResult).reason;
-    } catch (error) {
-      actionError.set(`Unable to refresh: ${errorMessage(error)}`);
-    } finally {
-      refreshing.set(false);
-    }
-  };
+    });
   const sourceOptions = (): { value: SourceFilter; label: string }[] => [
     { value: "all", label: "All hosts" },
     ...props.hosts.map((host) => ({ value: `host:${hostKey(host)}` as const, label: hostLabel(host) })),
@@ -271,16 +245,10 @@ function ProblemGroupSection(props: { logs: HostLogs; group: ProblemGroup; level
       destructive: true,
     });
     if (!confirmed) return;
-    error.set(null);
-    clearing.set(true);
-    try {
+    await attempt(error, clearing, "clear", async () => {
       for (const target of clearTargets([{ serverId: props.group.serverId, group: props.group }], props.level))
         await props.logs.clear(target);
-    } catch (cause) {
-      error.set(`Unable to clear: ${errorMessage(cause)}`);
-    } finally {
-      clearing.set(false);
-    }
+    });
   };
   const trailing = () =>
     props.group.entries.length > 0 ? (
@@ -311,15 +279,30 @@ function ProblemGroupSection(props: { logs: HostLogs; group: ProblemGroup; level
         <SettingsCard>
           <List viewport="parent" each={entries()} keyExtractor={(entry) => entry.id} estimatedItemSize={76}>
             {(entry, index) => (
-              <ProblemRow
-                entry={entry()}
-                first={index() === 0}
-                now={props.now}
-                canDelete={fresh()}
+            <View class={index() === 0 ? undefined : "border-t border-border"} testID={`problem-row-${entry().id}`}>
+              <Pressable
                 expanded={expandedIds().has(entry().id)}
-                onToggle={() => toggle(entry().id)}
-                onDelete={(problem) => props.logs.delete([problem.id])}
-              />
+                accessibilityLabel={entry().message}
+                onPress={() => toggle(entry().id)}
+                highlight="surface2"
+                class="flex-row items-start gap-3 p-4"
+                testID="problem-toggle"
+              >
+                <StatusBadge label={entry().level === "error" ? "Error" : "Warning"} variant={entry().level === "error" ? "error" : "warning"} />
+                <View class="min-w-0 flex-1">
+                  <UiText size="base" numberOfLines={expandedIds().has(entry().id) ? undefined : 2}>
+                    {entry().message}
+                  </UiText>
+                  <UiText size="sm" color="foreground-muted" class="mt-1">
+                    {describeOccurrences(entry(), props.now)}
+                  </UiText>
+                </View>
+                <Icon name={expandedIds().has(entry().id) ? "chevron-down" : "chevron-right"} size={16} color="foreground-muted" />
+              </Pressable>
+              <Each of={expandedIds().has(entry().id) ? [entry().id] : []}>
+                {() => <ProblemDetails entry={entry()} canDelete={fresh()} onDelete={(problem) => props.logs.delete([problem.id])} />}
+              </Each>
+            </View>
             )}
           </List>
         </SettingsCard>
@@ -360,46 +343,6 @@ function Notice(props: { text: string; error?: string; testID?: string; onRetry?
   );
 }
 
-// ---- problem row -----------------------------------------------------------------------------
-
-/** One kept problem: level, message and counts; pressing it shows the stack and contexts. */
-function ProblemRow(props: {
-  entry: ProblemEntry;
-  first: boolean;
-  now: Date;
-  canDelete: boolean;
-  expanded: boolean;
-  onToggle: () => void;
-  onDelete: (entry: ProblemEntry) => Promise<void>;
-}) {
-  return (
-    <View class={props.first ? undefined : "border-t border-border"} testID={`problem-row-${props.entry.id}`}>
-      <Pressable
-        expanded={props.expanded}
-        accessibilityLabel={props.entry.message}
-        onPress={props.onToggle}
-        highlight="surface2"
-        class="flex-row items-start gap-3 p-4"
-        testID="problem-toggle"
-      >
-        <StatusBadge label={props.entry.level === "error" ? "Error" : "Warning"} variant={props.entry.level === "error" ? "error" : "warning"} />
-        <View class="min-w-0 flex-1">
-          <UiText size="base" numberOfLines={props.expanded ? undefined : 2}>
-            {props.entry.message}
-          </UiText>
-          <UiText size="sm" color="foreground-muted" class="mt-1">
-            {describeOccurrences(props.entry, props.now)}
-          </UiText>
-        </View>
-        <Icon name={props.expanded ? "chevron-down" : "chevron-right"} size={16} color="foreground-muted" />
-      </Pressable>
-      <Each of={props.expanded ? [props.entry.id] : []}>
-        {() => <ProblemDetails entry={props.entry} canDelete={props.canDelete} onDelete={props.onDelete} />}
-      </Each>
-    </View>
-  );
-}
-
 function CodeSurface(props: { text: string; testID: string }) {
   return (
     <View class="overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1" testID={props.testID}>
@@ -421,23 +364,39 @@ function formatContext(context: ProblemEntry["contexts"][number]): string {
   return lines.join("\n");
 }
 
+/** Runs `work` with `error` cleared and `busy` on; a failure shows as "Unable to <verb>: <why>". */
+async function attempt(
+  error: { set(value: string | null): void },
+  busy: { set(value: boolean): void } | null,
+  verb: string,
+  work: () => Promise<unknown>,
+): Promise<void> {
+  error.set(null);
+  busy?.set(true);
+  try {
+    await work();
+  } catch (cause) {
+    error.set(`Unable to ${verb}: ${errorMessage(cause)}`);
+  } finally {
+    busy?.set(false);
+  }
+}
+
+/** Copies `text`, showing Copied for a moment once it is on the clipboard. */
+async function copyText(copied: { set(value: boolean): void }, text: string): Promise<void> {
+  copied.set(false);
+  await Clipboard.writeText(text);
+  copied.set(true);
+  setTimeout(() => copied.set(false), COPIED_LABEL_MS);
+}
+
 function ProblemDetails(props: { entry: ProblemEntry; canDelete: boolean; onDelete: (entry: ProblemEntry) => Promise<void> }) {
   const copied = signal(false);
   const deleting = signal(false);
   const error = signal<string | null>(null);
   const contexts = [...props.entry.contexts].reverse();
   const check = contexts.find((context) => context.fields.check)?.fields.check;
-  const copy = async () => {
-    error.set(null);
-    copied.set(false);
-    try {
-      await Clipboard.writeText(formatProblemAsText(props.entry));
-      copied.set(true);
-      setTimeout(() => copied.set(false), COPIED_LABEL_MS);
-    } catch (cause) {
-      error.set(`Unable to copy: ${errorMessage(cause)}`);
-    }
-  };
+  const copy = () => attempt(error, null, "copy", () => copyText(copied, formatProblemAsText(props.entry)));
   const remove = async () => {
     error.set(null);
     deleting.set(true);

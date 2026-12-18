@@ -1,0 +1,97 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gitErrorText, type GitResult } from "./run.js";
+
+const roots: string[] = [];
+afterEach(async () => {
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+});
+
+/** Bun reads $HOME once at start, so the guard is exercised in a process that starts with a fake one. */
+const PROBE = `
+  import { resolveRepository } from "./src/git/run.ts";
+  const directories = process.argv.slice(1);
+  console.log(JSON.stringify(await Promise.all(directories.map((directory) => resolveRepository(directory)))));
+`;
+
+async function git(cwd: string, args: string[]) {
+  const proc = Bun.spawn(["git", ...args], {
+    cwd,
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+  const [error, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+  if (code !== 0) throw new Error(`git ${args.join(" ")} failed: ${error}`);
+}
+
+test("a repository rooted at the home folder or above it is refused, one inside it is not", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "hoorse-git-home-")));
+  roots.push(parent);
+  const home = join(parent, "home");
+  const project = join(home, "project");
+  await mkdir(project, { recursive: true });
+  // A repository above home, one at home, and one inside it.
+  for (const directory of [parent, home, project]) await git(directory, ["init", "-q"]);
+
+  const child = Bun.spawn([process.execPath, "-e", PROBE, parent, home, project], {
+    cwd: join(import.meta.dir, "../.."),
+    env: { ...process.env, HOME: home },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  expect(code, stderr).toBe(0);
+  expect(JSON.parse(stdout)).toEqual([
+    { error: "Refusing to run Git in a folder that contains the home folder." },
+    { error: "Refusing to run Git in the home or system folder." },
+    { root: project },
+  ]);
+});
+
+test("a git failure reads as its fatal or error line, not the fetch preamble or a hint", () => {
+  const failed = (stderr: string, stdout = ""): GitResult => ({
+    code: 1,
+    stdout,
+    stderr,
+    truncated: false,
+  });
+  const text = (result: GitResult) => gitErrorText(result, "fallback");
+  // What a diverged `git pull --ff-only` prints.
+  expect(
+    text(
+      failed(
+        "From /srv/remote\n   a1b2c3d..e4f5a6b  main -> origin/main\nhint: Diverging branches can't be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n",
+      ),
+    ),
+  ).toBe("Not possible to fast-forward, aborting.");
+  // The first of several: the specific one comes before "Could not read from remote repository".
+  expect(
+    text(
+      failed(
+        "fatal: '/nowhere' does not appear to be a git repository\nfatal: Could not read from remote repository.\n",
+      ),
+    ),
+  ).toBe("'/nowhere' does not appear to be a git repository");
+  expect(
+    text(failed("remote: hook output\nERROR: Repository not found.\nfatal: Could not read\n")),
+  ).toBe("Repository not found.");
+  // No fatal or error line: the first line that is not a hint, as before.
+  expect(
+    text(
+      failed(
+        "The following paths are ignored by one of your .gitignore files:\na.log\nhint: Use -f\n",
+      ),
+    ),
+  ).toBe("The following paths are ignored by one of your .gitignore files:");
+  expect(text(failed("", "nothing to commit, working tree clean\n"))).toBe(
+    "nothing to commit, working tree clean",
+  );
+  expect(text(failed(""))).toBe("fallback");
+});

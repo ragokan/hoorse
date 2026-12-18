@@ -32,7 +32,7 @@ async function openDirectorySearch(): Promise<App> {
 // and 101). It waits on the user's choice of loading line: options 2 and 4 pass this sweep (see
 // ~/.local/state/hoorse/instant/t5-loading/README.md). Un-skip with that choice.
 test.skip("add project: the folder search typed through three result sets; the result list does not blank between them", async () => {
-  const app = await openDirectorySearch();
+  using app = await openDirectorySearch();
   const probe: SweepProbe = {
     counts: { folderRows: () => PATHS.filter((p) => app.count(pathRow(p)) > 0).length },
     anchors: { input: "id:add-project-flow-input", results: "id:add-project-flow-results" },
@@ -56,5 +56,4 @@ test.skip("add project: the folder search typed through three result sets; the r
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   console.log("SWEEP " + JSON.stringify({ scenario: "add project folder search", frames: rec.frames.length, flickers, resultsShown: rec.frames.map((f) => (f.layouts.results ? 1 : 0)).join(""), rowsPerFrame: rec.frames.map((f) => f.counts.folderRows).join("") }));
   expect(flickers).toEqual([]);
-  app.dispose();
 }, 180_000);

@@ -3,7 +3,6 @@
 // The settled-activity rule and the Dock badge's count are the Core's:
 // `HostStore.settledActivities`, `withDescendants`, `dockBadgeCount`.
 import type { SessionNode, SidebarStatusGroup, StatusBucket } from "../../core";
-import { branchOf } from "../../core/model/git";
 
 /** A row's identity across hosts: `JSON.stringify([serverId, sessionID])` (the app's expanded keys). */
 export function sessionRowKey(node: Pick<SessionNode, "serverId"> & { session: { id: string } }): string {
@@ -206,13 +205,6 @@ export function getSidebarRowBackdrop(input: { selected?: boolean; isHovered?: b
   if (input.selected) return "surface-sidebar-selected";
   if (input.isHovered) return "surface-sidebar-hover";
   return "surface-sidebar";
-}
-
-// ---- Session metadata -------------------------------------------------------------------------
-
-/** The current branch out of a `/api/vcs` answer (2.5.1: `{ location, data: { branch: { current } } }`). */
-export function vcsCurrentBranch(answer: unknown): string {
-  return branchOf(answer);
 }
 
 // ---- Row window (displayIndex) ----------------------------------------------------------------

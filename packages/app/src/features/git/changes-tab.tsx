@@ -13,7 +13,7 @@ import {
   type SidePanelScope,
   sidePanelPresentation,
 } from "../../app";
-import { hostReadState, useCore, type HostStore } from "../../core";
+import { hostReadState, useCore } from "../../core";
 import { toast } from "../../ui";
 import type { GitChangesContext } from "./contracts";
 import { ChangesBody } from "./changes-body";
@@ -272,53 +272,21 @@ export function ChangesTab(props: ChangesTabProps) {
   });
 
   // ---- actions ----
-  const stage = async (input: { paths?: string[]; all?: boolean }) => {
+  type GitHost = NonNullable<ReturnType<typeof host>>;
+  /** The host to act through, or null while there is none, no repository or an action runs. */
+  const actor = (): GitHost | null => {
     const current = host();
-    if (!current || !root() || busy()) return;
-    busy.set(true);
-    actionError.set(null);
-    try {
-      const reply = await current.git.stage(root(), input);
-      if (reply.error) actionError.set(reply.error);
-      else onRepoChanged();
-    } catch (error) {
-      actionError.set(error instanceof Error ? error.message : String(error));
-    } finally {
-      busy.set(false);
-    }
+    return current && root() && !busy() ? current : null;
   };
-  const unstage = async (input: { paths?: string[]; all?: boolean }) => {
-    const current = host();
-    if (!current || !root() || busy()) return;
+  /** Runs one git action: busy while it runs, its refusal or failure shown, `done` and a refresh after it. */
+  const act = async (current: GitHost, call: (git: GitHost["git"], repo: string) => Promise<{ error?: string | null }>, done?: () => void) => {
     busy.set(true);
     actionError.set(null);
     try {
-      const reply = await current.git.unstage(root(), input);
-      if (reply.error) actionError.set(reply.error);
-      else onRepoChanged();
-    } catch (error) {
-      actionError.set(error instanceof Error ? error.message : String(error));
-    } finally {
-      busy.set(false);
-    }
-  };
-  const discard = async (file: GitListFile) => {
-    const current = host();
-    if (!current || !root() || busy()) return;
-    const confirmed = await gitDialogs().confirmDiscard({
-      scope,
-      repoRoot: root(),
-      paths: [file.path],
-      ...(file.untracked ? { untracked: true } : {}),
-    });
-    if (!confirmed) return;
-    busy.set(true);
-    actionError.set(null);
-    try {
-      const reply = await current.git.discard(root(), { paths: [file.path], ...(file.untracked ? { untracked: true } : {}) });
+      const reply = await call(current.git, root());
       if (reply.error) actionError.set(reply.error);
       else {
-        toast.show(file.untracked ? `Removed ${file.path}` : `Discarded changes to ${file.path}`);
+        done?.();
         onRepoChanged();
       }
     } catch (error) {
@@ -326,6 +294,25 @@ export function ChangesTab(props: ChangesTabProps) {
     } finally {
       busy.set(false);
     }
+  };
+  const stage = async (input: { paths?: string[]; all?: boolean }) => {
+    const current = actor();
+    if (current) await act(current, (git, repo) => git.stage(repo, input));
+  };
+  const unstage = async (input: { paths?: string[]; all?: boolean }) => {
+    const current = actor();
+    if (current) await act(current, (git, repo) => git.unstage(repo, input));
+  };
+  const discard = async (file: GitListFile) => {
+    const current = actor();
+    if (!current) return;
+    const extra = file.untracked ? { untracked: true } : {};
+    if (!(await gitDialogs().confirmDiscard({ scope, repoRoot: root(), paths: [file.path], ...extra }))) return;
+    await act(
+      current,
+      (git, repo) => git.discard(repo, { paths: [file.path], ...extra }),
+      () => toast.show(file.untracked ? `Removed ${file.path}` : `Discarded changes to ${file.path}`),
+    );
   };
   const openFile = () => {
     const file = currentFile();

@@ -24,7 +24,7 @@ async function launch(): Promise<App> {
 }
 
 test("android phone: a document's relative image and an image tab draw from blob: URLs", async () => {
-  const app = await launch();
+  using app = await launch();
   await app.host.send("files.openLine", { path: "docs/with-image.md" });
   await app.waitFor("id:markdown-preview-image");
   expect(app.layout("id:markdown-preview-image")?.width).toBeGreaterThan(0);
@@ -34,5 +34,4 @@ test("android phone: a document's relative image and an image tab draw from blob
   await app.waitFor("id:image-file-preview");
   expect(app.layout("id:image-file-preview")?.width).toBeGreaterThan(0);
   await app.screenshot("artifacts/mobile/android/n04-image-tab.png");
-  app.dispose();
 });

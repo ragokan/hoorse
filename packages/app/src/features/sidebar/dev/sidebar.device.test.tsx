@@ -81,57 +81,52 @@ test("the row menu, the rename sheet and the Command Center, drawn", async () =>
 // boxes with 2 dp of vertical slop, so both take a press in their outer 6 dp. Phone only: the Mac and the iPad keep
 // their own press areas.
 test("the touch floor: a press 6 dp inside the Settings icon's right edge opens Settings", async () => {
-  const app = await open(FIXTURE_APP, { platform: "android" });
+  using app = await open(FIXTURE_APP, { platform: "android" });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
   await showSidebar(app);
   const settings = app.layout("id:sidebar-settings")!;
   await app.press("id:sidebar-settings", { position: { x: settings.width - 6, y: settings.height / 2 } });
   await app.waitFor("text:Saved hosts", { timeout: 10_000 });
-  app.dispose();
 });
 
 test("the touch floor: a press 6 dp inside the Machine row's bottom edge opens Machine", async () => {
-  const app = await open(FIXTURE_APP, { platform: "android" });
+  using app = await open(FIXTURE_APP, { platform: "android" });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
   await showSidebar(app);
   const machine = app.layout("id:sidebar-machine")!;
   await app.press("id:sidebar-machine", { position: { x: machine.width / 2, y: machine.height - 6 } });
   await app.waitUntil(() => /"kind"\s*:\s*"machine"/.test(route(app)), { timeout: 10_000 });
-  app.dispose();
 });
 
 // The touch floor must not steal from a neighbour (goodie 04B fix): the 44 dp footer boxes stay clear of every other
 // pressable, and a press in a nav row's own 40 dp box opens that row (its 2 dp slop overlaps the next row's by 4 dp,
 // each tap landing on one). A press at Add project's right edge opens Add project, not Usage.
 test("the touch floor: a press in the History row's bottom 4 dp opens History, not Automations", async () => {
-  const app = await open(FIXTURE_APP, { platform: "android" });
+  using app = await open(FIXTURE_APP, { platform: "android" });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
   await showSidebar(app);
   const history = app.layout("id:sidebar-history")!;
   await app.press("id:sidebar-history", { position: { x: history.width / 2, y: history.height - 4 } });
   await app.waitUntil(() => /"kind"\s*:\s*"history"/.test(route(app)), { timeout: 10_000 });
-  app.dispose();
 });
 
 test("the touch floor: a press 6 dp inside the Usage icon's top edge opens Usage", async () => {
-  const app = await open(FIXTURE_APP, { platform: "android" });
+  using app = await open(FIXTURE_APP, { platform: "android" });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
   await showSidebar(app);
   const usage = app.layout("id:sidebar-usage-icon")!;
   await app.press("id:sidebar-usage-icon", { position: { x: usage.width / 2, y: 6 } });
   await app.waitFor("id:usage-modal-body", { timeout: 10_000 });
-  app.dispose();
 });
 
 test("the touch floor: a press 2 dp inside the Add project icon's right edge opens Add project, not Usage", async () => {
-  const app = await open(FIXTURE_APP, { platform: "android" });
+  using app = await open(FIXTURE_APP, { platform: "android" });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
   await showSidebar(app);
   const add = app.layout("id:sidebar-add-project")!;
   await app.press("id:sidebar-add-project", { position: { x: add.width - 2, y: add.height / 2 } });
   await app.waitUntil(() => /"kind"\s*:\s*"new"/.test(route(app)), { timeout: 10_000 });
   expect(app.shows("id:usage-modal-body")).toBe(false);
-  app.dispose();
 });
 
 // Strip mode (a window under 600 dp tall) shows the nav as a horizontal strip of icon buttons: contiguous
@@ -170,7 +165,7 @@ test("the touch floor: a press 6 dp above the History strip button opens History
 // to the 44 pt touch floor (drawer-compact): a press 1 dp below the Machine row's frame, and one 1 dp above New
 // session's, still press them.
 test("the touch floor: presses 1 dp outside the drawer's 40 pt nav rows still press them", async () => {
-  const app = await open(FIXTURE_APP, { platform: "android" });
+  using app = await open(FIXTURE_APP, { platform: "android" });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
   await showSidebar(app);
   const machine = app.layout("id:sidebar-machine")!;
@@ -183,5 +178,4 @@ test("the touch floor: presses 1 dp outside the drawer's 40 pt nav rows still pr
   expect(Math.abs(fresh.height - 40)).toBeLessThan(0.5);
   await app.press("id:sidebar-new-agent", { position: { x: fresh.width / 2, y: -1 } });
   await app.waitUntil(() => /"kind"\s*:\s*"new"/.test(route(app)), { timeout: 10_000 });
-  app.dispose();
 });

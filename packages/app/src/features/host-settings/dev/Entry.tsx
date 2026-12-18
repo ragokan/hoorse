@@ -143,6 +143,9 @@ void Promise.all([
       const ms = Number((payload as { ms?: number } | null)?.ms ?? 0);
       for (const target of core.hosts()) extFixture(core, target.id).projectUpdateDelayMs = ms;
     });
+    host.on("dev.mcp-reconnect-refuse", (message) => {
+      extFixture(core).refuseMcpReconnect = typeof message === "string" ? message : null;
+    });
     if (service === "version-error") fixtureTransport(core).openCodeVersion = "2.0.1";
     mount(() => (
       <HoorseApp core={core}>

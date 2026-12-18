@@ -115,7 +115,8 @@ function bodyMessage(result: OpenCodeCallResult): { message?: string; data?: unk
 }
 
 export interface CallOptions {
-  query?: Record<string, string | string[] | undefined>;
+  /** Numbers and booleans are sent as their strings. */
+  query?: Record<string, string | number | boolean | string[] | undefined>;
   body?: unknown;
   /** Adds `location[directory]`. */
   dir?: string;
@@ -209,7 +210,7 @@ export class OpenCodeApi {
   /** A native route. Throws ApiError on non-2xx; returns parsed JSON or undefined (204). */
   async native<T = unknown>(method: HttpMethod, path: string, options: CallOptions = {}): Promise<T> {
     const query: Record<string, string | string[]> = {};
-    for (const [key, value] of Object.entries(options.query ?? {})) if (value !== undefined) query[key] = value;
+    for (const [key, value] of Object.entries(options.query ?? {})) if (value !== undefined) query[key] = Array.isArray(value) ? value : String(value);
     if (options.dir) query["location[directory]"] = options.dir;
     const answers = options.revalidate ? this.keptAnswers : null;
     const name = answers ? answerName(method, path, query, options.body) : "";
@@ -249,7 +250,7 @@ export class OpenCodeApi {
    */
   async binary(method: HttpMethod, path: string, options: CallOptions = {}): Promise<BinaryReply> {
     const query: Record<string, string | string[]> = {};
-    for (const [key, value] of Object.entries(options.query ?? {})) if (value !== undefined) query[key] = value;
+    for (const [key, value] of Object.entries(options.query ?? {})) if (value !== undefined) query[key] = Array.isArray(value) ? value : String(value);
     if (options.dir) query["location[directory]"] = options.dir;
     let result: OpenCodeCallResult;
     try {
@@ -318,16 +319,7 @@ export class OpenCodeApi {
     parentID?: string | null; search?: string; project?: string;
   } = {}, signal?: AbortSignal) {
     return this.native<Page<SessionInfo>>("GET", "/api/session", {
-      query: {
-        directory: query.directory,
-        limit: query.limit === undefined ? undefined : String(query.limit),
-        order: query.order,
-        cursor: query.cursor,
-        archived: query.archived === undefined ? undefined : String(query.archived),
-        parentID: query.parentID === undefined ? undefined : (query.parentID ?? "null"),
-        search: query.search,
-        project: query.project,
-      },
+      query: { ...query, parentID: query.parentID === null ? "null" : query.parentID },
       signal,
     });
   }
@@ -379,12 +371,7 @@ export class OpenCodeApi {
     signal?: AbortSignal,
   ) {
     return this.native<Page<MessageInfo>>("GET", `/api/session/${sessionID}/message`, {
-      query: {
-        limit: query.limit === undefined ? undefined : String(query.limit),
-        order: query.order,
-        cursor: query.cursor,
-        type: query.type,
-      },
+      query,
       signal,
     });
   }
@@ -445,9 +432,6 @@ export class OpenCodeApi {
   }
   interrupt(sessionID: string) {
     return this.native<{ interrupted: boolean } | undefined>("POST", `/api/session/${sessionID}/interrupt`).then((r) => r ?? { interrupted: true });
-  }
-  rename(sessionID: string, title: string) {
-    return this.native<void>("PATCH", `/api/session/${sessionID}`, { body: { title } });
   }
   /**
    * `session.fork`: a new session holding the messages before `before` (exclusive), or all of
@@ -555,11 +539,7 @@ export class OpenCodeApi {
   ): Promise<FsEntry[]> {
     return this.native<{ data: FsEntry[] }>("GET", "/api/fs/find", {
       dir: directory,
-      query: {
-        query,
-        ...(options.limit !== undefined ? { limit: String(options.limit) } : {}),
-        ...(options.type ? { type: options.type } : {}),
-      },
+      query: { query, limit: options.limit, type: options.type },
       signal,
     })
       .then((reply) => reply.data)
@@ -634,12 +614,7 @@ export class OpenCodeApi {
     return this.native<VcsDiffOutput>("GET", "/api/vcs/diff", {
       dir,
       signal,
-      query: {
-        mode: query.mode ?? "working",
-        ...(query.base ? { base: query.base } : {}),
-        ...(query.context === undefined ? {} : { context: String(query.context) }),
-        ...(untracked ? { untracked } : {}),
-      },
+      query: { mode: query.mode ?? "working", base: query.base || undefined, context: query.context, untracked },
     });
   }
   /**

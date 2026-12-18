@@ -2,11 +2,11 @@ import { computed } from "nsh";
 import { isCompact } from "../../../app";
 import type { IconName } from "../../../ui/icons/Icon";
 import { openCodePermissionToolDetail, type ToolCallDetail, type ToolImage } from "../../../core/index";
-import type { AgentMessage } from "../logic/agent-message-contract";
 import { resolveToolCallIconName, type ToolCallIcon } from "../logic/tool-call-icon-name";
 import { countEditLines, type EditLineCounts } from "../logic/diff";
 import { genuiBuild } from "../logic/genui-registry";
 import { buildToolCallPresentation } from "../logic/tool-presentation";
+import type { ToolCallStatus } from "../logic/stream-types";
 import { createRevealedText } from "../text-reveal";
 import { type TimelineEnvironment, useTimeline } from "../view-state";
 import { ExpandableBadge, type ExpandableBadgeProps } from "./expandable-badge";
@@ -31,14 +31,12 @@ export const GROUPED_TOOL_CALL_DETAIL_MAX_HEIGHT = 200;
 
 export interface ToolCallProps {
   itemId: string;
-  agentMessage?: AgentMessage;
   toolName: string;
   args?: unknown;
-  result?: unknown;
   /** The assistant message holding the tool part (GenUI ticks live on its metadata). */
   messageId?: string;
   error?: unknown;
-  status: "executing" | "running" | "completed" | "failed" | "canceled";
+  status: ToolCallStatus;
   detail?: ToolCallDetail;
   cwd?: string;
   metadata?: Record<string, unknown>;
@@ -53,10 +51,10 @@ export interface ToolCallProps {
 export function createToolCallModel(props: ToolCallProps, env: TimelineEnvironment) {
   const effectiveDetail = (): ToolCallDetail | undefined => {
     if (props.detail) return props.detail;
-    if (props.args !== undefined || props.result !== undefined) return { type: "unknown", input: props.args ?? null, output: props.result ?? null };
+    if (props.args !== undefined) return { type: "unknown", input: props.args, output: null };
     return undefined;
   };
-  const running = () => props.status === "running" || props.status === "executing";
+  const running = () => props.status === "running";
   /**
    * A running edit waiting on approval has no result metadata, and its input need not carry the replaced
    * text: its proposed diff is the one the permission dock shows, from the request's own metadata.
@@ -77,7 +75,6 @@ export function createToolCallModel(props: ToolCallProps, env: TimelineEnvironme
   // A row reads its presentation many times (label, target, icon, details); build it once per change.
   const presentation = computed(() =>
     buildToolCallPresentation({
-      agentMessage: props.agentMessage,
       toolName: props.toolName,
       status: props.status,
       error: props.error ?? null,
@@ -163,7 +160,7 @@ export function ToolCall(props: ToolCallProps) {
     return path && open ? () => open(path) : undefined;
   };
   // Native reasoning parts count in groups but render no empty rows.
-  const hidden = () => props.toolName === "thinking" && (typeof props.args !== "string" || !props.args.trim());
+  const hidden = computed(() => props.toolName === "thinking" && (typeof props.args !== "string" || !props.args.trim()));
   return (
     <>
       {hidden() ? null : (
@@ -207,7 +204,9 @@ export function ToolCall(props: ToolCallProps) {
 export function ThoughtRow(props: { itemId: string; text: string; status: "loading" | "ready"; standalone?: boolean; maxDetailHeight?: number }) {
   const revealed = createRevealedText({
     key: () => props.itemId,
-    text: () => props.text,
+    // A cell handed another item reads this row's props once more before the row goes, and the row's "hidden" check (a
+    // computed) reads them when the reveal moves: what it reads then is not a thought's, and has no text.
+    text: () => props.text ?? "",
     phase: () => (props.status === "ready" ? "complete" : "streaming"),
   });
   return (
@@ -215,7 +214,7 @@ export function ThoughtRow(props: { itemId: string; text: string; status: "loadi
       itemId={props.itemId}
       toolName="thinking"
       args={revealed()}
-      status={props.status === "ready" ? "completed" : "executing"}
+      status={props.status === "ready" ? "completed" : "running"}
       standalone={props.standalone}
       maxDetailHeight={props.maxDetailHeight}
     />

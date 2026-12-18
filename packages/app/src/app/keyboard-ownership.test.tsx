@@ -1,4 +1,4 @@
-// Overlay key ownership, the multi OverlaySlot and focus regions (testing/keyboard-ownership-app.tsx).
+// Overlay key ownership and focus regions (testing/keyboard-ownership-app.tsx).
 import { expect, open, test } from "nsh/test";
 
 const ENTRY = "./testing/keyboard-ownership-app.tsx";
@@ -14,7 +14,7 @@ async function openApp() {
 }
 
 test("a modal overlay owns every key: shell shortcuts stand down except the actions it allows", async () => {
-  const app = await openApp();
+  using app = await openApp();
   expect(state(app)).toContain("owns-escape:false owns-mod-n:false");
   await app.press("id:open-modal");
   await app.waitUntil(() => state(app).includes("modal:true owns-escape:true owns-mod-n:true"));
@@ -33,18 +33,10 @@ test("a modal overlay owns every key: shell shortcuts stand down except the acti
   await app.waitUntil(() => state(app).includes("modal:true"));
   await app.keyboard.press("mod+,");
   await app.waitUntil(() => state(app).startsWith("route:settings"));
-  app.dispose();
-});
-
-test("OverlaySlot renders every registration", async () => {
-  const app = await openApp();
-  expect(app.shows("id:slot-a")).toBe(true);
-  expect(app.shows("id:slot-b")).toBe(true);
-  app.dispose();
 });
 
 test("a focus region's Cmd+A fires only while the focus is inside it", async () => {
-  const app = await openApp();
+  using app = await openApp();
   await app.press("id:show-region");
   // It takes the focus as it mounts: nothing else claims it.
   await app.waitUntil(() => state(app).includes("region:true"));
@@ -59,5 +51,4 @@ test("a focus region's Cmd+A fires only while the focus is inside it", async () 
   await app.waitUntil(() => state(app).includes("region:true"));
   await app.keyboard.press("mod+a");
   await app.waitUntil(() => state(app).includes("select-all:2"));
-  app.dispose();
 });

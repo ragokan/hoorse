@@ -115,44 +115,19 @@ export interface FixtureSnapshot {
 export function buildFixture(now = Date.now()): FixtureSnapshot {
   seq = 0;
   const t = (ago: number) => now - ago;
+  const project = (id: string, canonical: string, created: number, updated: number, extra: Partial<Project> = {}, sandboxes: string[] = []): Project => ({
+    id,
+    canonical,
+    ...extra,
+    time: { created: t(created), updated: t(updated), active: t(updated) },
+    sandboxes,
+  });
   const projects: Project[] = [
-    {
-      id: "prj_aurora",
-      canonical: FOLDERS.aurora,
-      vcs: "git",
-      name: "Aurora",
-      icon: { color: "#7c5cff" },
-      time: { created: t(40 * DAY), updated: t(2 * MIN), active: t(2 * MIN) },
-      sandboxes: [FOLDERS.auroraWorktree],
-    },
-    {
-      id: "prj_harbor",
-      canonical: FOLDERS.harbor,
-      vcs: "git",
-      name: "",
-      time: { created: t(90 * DAY), updated: t(20 * MIN), active: t(20 * MIN) },
-      sandboxes: [],
-    },
-    {
-      id: "prj_lab",
-      canonical: FOLDERS.lab,
-      vcs: "git",
-      name: "Signal Lab",
-      time: { created: t(10 * DAY), updated: t(3 * DAY), active: t(3 * DAY) },
-      sandboxes: [],
-    },
-    {
-      id: "global",
-      canonical: "/",
-      time: { created: t(120 * DAY), updated: t(4 * HOUR), active: t(4 * HOUR) },
-      sandboxes: [],
-    },
-    {
-      id: "prj_control",
-      canonical: FIXTURE_CONTROL,
-      time: { created: t(120 * DAY), updated: t(1 * DAY), active: t(1 * DAY) },
-      sandboxes: [],
-    },
+    project("prj_aurora", FOLDERS.aurora, 40 * DAY, 2 * MIN, { vcs: "git", name: "Aurora", icon: { color: "#7c5cff" } }, [FOLDERS.auroraWorktree]),
+    project("prj_harbor", FOLDERS.harbor, 90 * DAY, 20 * MIN, { vcs: "git", name: "" }),
+    project("prj_lab", FOLDERS.lab, 10 * DAY, 3 * DAY, { vcs: "git", name: "Signal Lab" }),
+    project("global", "/", 120 * DAY, 4 * HOUR),
+    project("prj_control", FIXTURE_CONTROL, 120 * DAY, 1 * DAY),
   ];
 
   const ids = fixtureIds;
@@ -576,6 +551,11 @@ export function backoff(attempt: number): number {
 
 > Jitter trades a little average latency for far fewer thundering herds.`;
 
+/** The fixture's plan of three todos, each with its status. */
+function plan(...status: ("pending" | "in_progress" | "completed")[]) {
+  return ["Add full jitter to backoff()", "Cap dispatcher attempts", "Write tests for the jitter range"].map((content, i) => ({ content, status: status[i]! }));
+}
+
 function longTimeline(now: number): MessageInfo[] {
   const start = now - 7 * 60 * MIN;
   const at = (minutes: number) => start + minutes * MIN;
@@ -639,16 +619,7 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_todo1",
         "todowrite",
-        fixtureCompleted(
-          {
-            todos: [
-              { content: "Add full jitter to backoff()", status: "in_progress" },
-              { content: "Cap dispatcher attempts", status: "pending" },
-              { content: "Write tests for the jitter range", status: "pending" },
-            ],
-          },
-          "3 todos",
-        ),
+        fixtureCompleted({ todos: plan("in_progress", "pending", "pending") }, "3 todos"),
         at(1.5),
       ),
       text(MARKDOWN),
@@ -701,16 +672,7 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_todo2",
         "todowrite",
-        fixtureCompleted(
-          {
-            todos: [
-              { content: "Add full jitter to backoff()", status: "completed" },
-              { content: "Cap dispatcher attempts", status: "in_progress" },
-              { content: "Write tests for the jitter range", status: "completed" },
-            ],
-          },
-          "3 todos",
-        ),
+        fixtureCompleted({ todos: plan("completed", "in_progress", "completed") }, "3 todos"),
         at(3.8),
       ),
       tool(

@@ -2,23 +2,17 @@
 // once each host has read its catalog and its archive: nothing shows while they load, a session archived elsewhere
 // appears once the host's archive has it, and a session restored leaves the list at once.
 //   nsh test src/features/history/model.test.ts
-import { expect, test } from "nsh/test";
-import { createFixtureCore, fixtureIds, fixtureTransport } from "../../core/fixtures";
-import { testNode } from "../../core/fixtures/test-helpers";
+import { afterEach, expect, test } from "nsh/test";
+import { createFixtureCore, fixtureIds, fixtureTransport, disposeFixtureCores } from "../../core/fixtures";
+import { testNode, until } from "../../core/fixtures/test-helpers";
 import { ALL_HOSTS } from "../../ui";
 import { historyFilters, historyFiltersReady } from "./logic/filters";
 import { createHistoryModel } from "./model";
 import { historyListItems } from "./ui/rows";
 
-const ARCHIVED = [fixtureIds.archived, fixtureIds.archivedDone, fixtureIds.archivedFailed].sort();
+afterEach(disposeFixtureCores);
 
-async function until(condition: () => boolean, what: string, timeout = 3000) {
-  const start = Date.now();
-  while (!condition()) {
-    if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
+const ARCHIVED = [fixtureIds.archived, fixtureIds.archivedDone, fixtureIds.archivedFailed].sort();
 
 function openHistory() {
   const core = createFixtureCore({ streamDelayMs: 1, offlineHost: false });
@@ -56,7 +50,8 @@ test("historyListItems buckets by section in order and reuses the items for the 
   const first = historyListItems(list);
   expect(updatedReads).toBe(1);
   const second = historyListItems(list);
-  expect(second).toBe(first);
+  // Not `expect(second).toBe(first)`: the matcher reads the operands' getters to describe them (NSH #6468), which counts.
+  expect(second === first).toBe(true);
   expect(updatedReads).toBe(1);
 });
 
@@ -73,7 +68,6 @@ test("History lists only archived sessions: nothing while loading, then the arch
   await host.api.archive(fixtureIds.done, check.expectedTreeRevision);
   await host.sync();
   expect(listed()).toEqual([...ARCHIVED, fixtureIds.done].sort());
-  core.dispose();
 });
 
 test("a session restored from History leaves the list at once, before the next catalog read", async () => {
@@ -86,7 +80,6 @@ test("a session restored from History leaves the list at once, before the next c
   expect(listed()).not.toContain(fixtureIds.idle);
   await host.unarchive(fixtureIds.archivedDone);
   expect(listed()).toEqual([fixtureIds.archived, fixtureIds.archivedFailed].sort());
-  core.dispose();
 });
 
 test("History still lists the archived sessions of a hidden project and of a throwaway one", async () => {
@@ -102,5 +95,4 @@ test("History still lists the archived sessions of a hidden project and of a thr
   // Restoring one from History still works.
   await host.unarchive(fixtureIds.archivedDone);
   expect(listed()).toEqual([fixtureIds.archived, fixtureIds.archivedFailed].sort());
-  core.dispose();
 });

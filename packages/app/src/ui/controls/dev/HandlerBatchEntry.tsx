@@ -1,6 +1,6 @@
-// One effect that reads two signals, and four ways to write both of them (handler-batch.test.tsx): a plain View's press,
-// a TextField's change, a Pressable's press, and a Pressable's press inside `batch`. The effect's runs are counted.
-import { batch, effect, mount, signal, untracked, View } from "nsh";
+// One effect that reads two signals, and three ways to write both of them (handler-batch.test.tsx): a plain View's press,
+// a TextField's change and a Pressable's press. The effect's runs are counted.
+import { effect, mount, signal, untracked, View } from "nsh";
 import { TextField } from "../fields";
 import { Pressable } from "../pressable";
 import { UiText } from "../../text";
@@ -26,9 +26,6 @@ function Demo() {
       <TextField testID="field" boxTestID="field-box" onChange={write} />
       <Pressable testID="pressable" onPress={write}>
         <UiText>Pressable</UiText>
-      </Pressable>
-      <Pressable testID="batched" onPress={() => batch(write)}>
-        <UiText>Batched</UiText>
       </Pressable>
       <UiText>{"runs:" + runs()}</UiText>
     </View>

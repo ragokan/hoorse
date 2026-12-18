@@ -38,7 +38,7 @@ const OPEN = "agent-list";
 const CLOSED = "agent";
 
 test("phone: the compact header sits below the status bar, and the drawer opens and closes", async () => {
-  const app = await launch(PHONE, { [ROUTE_KEY]: SESSION_ROUTE });
+  using app = await launch(PHONE, { [ROUTE_KEY]: SESSION_ROUTE });
   await app.waitFor("id:placeholder-session");
   await app.waitFor("id:launch-cover", { state: "gone" });
   const header = box(app, "compact-header");
@@ -73,11 +73,10 @@ test("phone: the compact header sits below the status bar, and the drawer opens 
   await app.drag("id:mobile-panel-agent", { x: 8, y: 200 });
   await app.wait(400);
   expect(drawer(app)).toBe(CLOSED);
-  app.dispose();
 });
 
 test("phone: Android back on a session opens the drawer, not the session before it", async () => {
-  const app = await launch(PHONE, { [ROUTE_KEY]: SESSION_ROUTE });
+  using app = await launch(PHONE, { [ROUTE_KEY]: SESSION_ROUTE });
   await app.waitFor("id:placeholder-session");
   // A second session after the first: history holds both.
   await app.press("id:header-menu-button");
@@ -105,11 +104,10 @@ test("phone: Android back on a session opens the drawer, not the session before 
   await app.waitFor("id:settings-hosts");
   await app.back();
   await app.waitUntil(() => app.storage()[ROUTE_KEY] === second);
-  app.dispose();
 });
 
 test("phone: opening a route from the drawer closes it", async () => {
-  const app = await launch(PHONE, { [ROUTE_KEY]: SESSION_ROUTE });
+  using app = await launch(PHONE, { [ROUTE_KEY]: SESSION_ROUTE });
   await app.waitFor("id:placeholder-session");
   await app.press("id:header-menu-button");
   await app.waitUntil(() => drawer(app) === OPEN);
@@ -119,7 +117,6 @@ test("phone: opening a route from the drawer closes it", async () => {
   await app.waitFor("id:mobile-panel-overlay", { state: "gone" });
   // Settings pages have the back header on compact.
   expect(app.shows("id:header-back-button")).toBe(true);
-  app.dispose();
 });
 
 test("phone: a startup replacement keeps the drawer open; ordinary navigation still closes it", async () => {
@@ -137,7 +134,7 @@ test("phone: a startup replacement keeps the drawer open; ordinary navigation st
 
 test("phone: a held switch keeps the drawer until its chat shows its rows, or 100 ms pass", async () => {
   // A manual clock: headless presses take real time, which would run the 100 ms cap out under the test.
-  const app = await launch({ ...PHONE, clock: {} }, { [ROUTE_KEY]: SESSION_ROUTE });
+  using app = await launch({ ...PHONE, clock: {} }, { [ROUTE_KEY]: SESSION_ROUTE });
   await app.waitFor("id:placeholder-session");
   await app.press("id:header-menu-button");
   await app.waitUntil(() => drawer(app) === OPEN);
@@ -160,12 +157,11 @@ test("phone: a held switch keeps the drawer until its chat shows its rows, or 10
   // its 220 ms slide ends.
   await app.wait(300);
   expect(drawer(app)).toBe(CLOSED);
-  app.dispose();
 });
 
 for (const size of [IPAD, IPAD_LANDSCAPE]) {
   test(`iPad ${size.width}×${size.height}: docked sidebar, touch-sized header below the safe area, no traffic lights`, async () => {
-    const app = await launch(size, { [ROUTE_KEY]: SESSION_ROUTE });
+    using app = await launch(size, { [ROUTE_KEY]: SESSION_ROUTE });
     await app.waitFor("id:placeholder-session");
     expect(app.shows("id:compact-header")).toBe(false);
     expect(app.shows("id:mobile-panel-overlay")).toBe(false);
@@ -175,7 +171,6 @@ for (const size of [IPAD, IPAD_LANDSCAPE]) {
     expect(header?.height).toBe(24 + 44);
     // No traffic lights on iOS: no window toggle beside them.
     expect(app.shows("id:window-sidebar-toggle")).toBe(false);
-    app.dispose();
   });
 }
 
@@ -183,7 +178,7 @@ for (const size of [IPAD, IPAD_LANDSCAPE]) {
 // sidebar has no footer, so the bottom safe area alone); the wide layout keeps it below the header.
 test("phone and a narrow Mac window: a compact toast sits 8 pt above the bottom safe area", async () => {
   for (const size of [PHONE, { platform: "macos" as const, width: 500, height: 800 }]) {
-    const app = await launch(size, { [ROUTE_KEY]: SESSION_ROUTE });
+    using app = await launch(size, { [ROUTE_KEY]: SESSION_ROUTE });
     await app.waitFor("id:compact-header");
     await app.press("id:header-menu-button");
     await app.waitUntil(() => drawer(app) === OPEN);
@@ -193,22 +188,20 @@ test("phone and a narrow Mac window: a compact toast sits 8 pt above the bottom 
     // The bottom inset is the numeric safeArea one (safeInsets()), as on a device.
     const inset = size.platform === "android" ? PHONE.safeArea.bottom : 0;
     expect({ platform: size.platform, bottom: size.height - (toast.y + toast.height) }).toEqual({ platform: size.platform, bottom: inset + 8 });
-    app.dispose();
   }
 });
 
 test("a narrow Mac window: the compact header keeps the traffic lights' inset and drags the window", async () => {
-  const app = await launch({ platform: "macos", width: 500, height: 800 }, { [ROUTE_KEY]: SESSION_ROUTE });
+  using app = await launch({ platform: "macos", width: 500, height: 800 }, { [ROUTE_KEY]: SESSION_ROUTE });
   await app.waitFor("id:compact-header");
   // WindowChromeSafeArea "inline": the drawer leaves the top-left corner to the column, so 78 pt for the lights.
   expect(box(app, "compact-header")?.x).toBe(78);
   // SidebarMenuToggle on compact: the hamburger, after the inset.
   expect((box(app, "header-menu-button")?.x ?? 0) >= 78 + 12).toBe(true);
-  app.dispose();
 });
 
 test("iPad Split View narrower than 600 pt switches to the compact layout and back", async () => {
-  const app = await launch(IPAD, { [ROUTE_KEY]: SESSION_ROUTE });
+  using app = await launch(IPAD, { [ROUTE_KEY]: SESSION_ROUTE });
   await app.waitFor("id:placeholder-session");
   expect(app.shows("id:sidebar-frame")).toBe(true);
   await app.setViewport(375, 1194);
@@ -218,14 +211,6 @@ test("iPad Split View narrower than 600 pt switches to the compact layout and ba
   await app.setViewport(834, 1194);
   await app.waitFor("id:sidebar-frame");
   expect(app.shows("id:compact-header")).toBe(false);
-  app.dispose();
-});
-test("phone: the side panel opens as a bottom sheet, with the active tab's header", async () => {
-  const app = await launch(PHONE, { [ROUTE_KEY]: SESSION_ROUTE });
-  await app.waitFor("id:placeholder-session");
-  // A side panel scope comes from the workspace feature; this app has none, so the sheet stays shut.
-  expect(app.shows("id:side-panel-sheet")).toBe(false);
-  app.dispose();
 });
 
 test("phone (workspace app): the side panel toggle opens the sheet; its X and Android back close it", async () => {
@@ -251,16 +236,15 @@ test("phone (workspace app): the side panel toggle opens the sheet; its X and An
 });
 
 test("the Mac draws no launch cover", async () => {
-  const app = await open(ENTRY, { platform: "macos", width: 1200, height: 800, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  using app = await open(ENTRY, { platform: "macos", width: 1200, height: 800, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
   await app.waitFor("id:placeholder-session");
   expect(app.shows("id:launch-cover")).toBe(false);
   expect(app.shows("id:compact-header")).toBe(false);
   expect(app.shows("id:mobile-panel-overlay")).toBe(false);
-  app.dispose();
 });
 
 test("iOS: the app is visible while active, so data demand runs (no window state there)", async () => {
-  const app = await open("./testing/platform-hooks-app.tsx", { ...IPAD });
+  using app = await open("./testing/platform-hooks-app.tsx", { ...IPAD });
   await app.waitFor("id:activity");
   const life = () => app.texts().find((t) => t.startsWith("life:")) ?? "";
   expect(life()).toBe("life:active active:true visible:true focused:true actively:true");
@@ -270,5 +254,4 @@ test("iOS: the app is visible while active, so data demand runs (no window state
   await app.waitUntil(() => life() === "life:background active:false visible:false focused:false actively:false");
   await app.setLifecycle("active");
   await app.waitUntil(() => life() === "life:active active:true visible:true focused:true actively:true");
-  app.dispose();
 });

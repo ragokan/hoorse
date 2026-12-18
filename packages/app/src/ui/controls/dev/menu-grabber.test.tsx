@@ -17,7 +17,7 @@ const ANDROID_TABLET_COMPACT = { platform: "android" as const, width: 500, heigh
 await warmUp("./MenuGrabberEntry.tsx", PHONE);
 
 test("phone: the short menu sheet's grabber is the 40 pt bar, centred, 5pt tall", async () => {
-  const app = await open("./MenuGrabberEntry.tsx", PHONE);
+  using app = await open("./MenuGrabberEntry.tsx", PHONE);
   await app.waitFor("id:short-menu-trigger");
   await app.press("id:short-menu-trigger");
   await app.waitFor("id:short-item-rename");
@@ -29,11 +29,10 @@ test("phone: the short menu sheet's grabber is the 40 pt bar, centred, 5pt tall"
   expect(Math.round(grabber!.height)).toBe(5);
   expect(Math.abs(grabber!.width - 40)).toBeLessThan(2);
   expect(Math.abs(grabber!.x + grabber!.width / 2 - 412 / 2)).toBeLessThan(2);
-  app.dispose();
 });
 
 test("phone: in a long menu sheet the grabber stays pinned while the items scroll", async () => {
-  const app = await open("./MenuGrabberEntry.tsx", PHONE);
+  using app = await open("./MenuGrabberEntry.tsx", PHONE);
   await app.waitFor("id:long-menu-trigger");
   await app.press("id:long-menu-trigger");
   await app.waitFor("id:long-item-0");
@@ -57,11 +56,10 @@ test("phone: in a long menu sheet the grabber stays pinned while the items scrol
   expect(app.shows(GRABBER)).toBe(true);
   expect(Math.round(after!.y)).toBe(Math.round(before!.y));
   expect(Math.round(after!.x)).toBe(Math.round(before!.x));
-  app.dispose();
 });
 
 test("phone: in a long menu sheet the title scrolls with the items while the grabber stays pinned", async () => {
-  const app = await open("./MenuGrabberEntry.tsx", PHONE);
+  using app = await open("./MenuGrabberEntry.tsx", PHONE);
   await app.waitFor("id:long-menu-trigger");
   await app.press("id:long-menu-trigger");
   await app.waitFor("id:long-item-0");
@@ -85,11 +83,10 @@ test("phone: in a long menu sheet the title scrolls with the items while the gra
   expect(app.shows(GRABBER)).toBe(true);
   expect(Math.round(grabberAfter!.y)).toBe(Math.round(grabberBefore.y));
   expect(Math.round(grabberAfter!.x)).toBe(Math.round(grabberBefore.x));
-  app.dispose();
 });
 
 test("phone: a ContextMenu sheet shows the pinned grabber above its title", async () => {
-  const app = await open("./MenuGrabberEntry.tsx", PHONE);
+  using app = await open("./MenuGrabberEntry.tsx", PHONE);
   await app.waitFor("id:ctx-area");
   await app.longPress("id:ctx-area");
   await app.waitFor("id:ctx-item-open");
@@ -99,19 +96,6 @@ test("phone: a ContextMenu sheet shows the pinned grabber above its title", asyn
   expect(app.shows(GRABBER)).toBe(true);
   expect(Math.round(grabber!.height)).toBe(5);
   expect(app.shows("id:ctx-menu-title")).toBe(true);
-  app.dispose();
-});
-
-test("popover: a desktop menu has no grabber and no sheet title", async () => {
-  const app = await open("./MenuGrabberEntry.tsx", DESKTOP);
-  await app.waitFor("id:short-menu-trigger");
-  await app.press("id:short-menu-trigger");
-  await app.waitFor("id:short-item-rename");
-  await app.wait(300);
-  expect(app.layout(GRABBER)).toBeNull();
-  expect(app.shows(GRABBER)).toBe(false);
-  expect(app.shows("id:short-menu-title")).toBe(false);
-  app.dispose();
 });
 
 // The presentation follows a width rule (a sheet only in a compact window,
@@ -127,7 +111,7 @@ const PRESENTATIONS = [
 
 for (const presentation of PRESENTATIONS) {
   test(`presentation: ${presentation.name} shows a ${presentation.popup ? "popover" : "sheet"}`, async () => {
-    const app = await open("./MenuGrabberEntry.tsx", presentation.size);
+    using app = await open("./MenuGrabberEntry.tsx", presentation.size);
     await app.waitFor("id:short-menu-trigger");
     await app.press("id:short-menu-trigger");
     await app.waitFor("id:short-item-rename");
@@ -140,12 +124,11 @@ for (const presentation of PRESENTATIONS) {
     const rename = app.layout("id:short-item-rename")!;
     if (presentation.popup) expect(rename.y).toBeLessThan(presentation.size.height / 2);
     else expect(rename.y).toBeGreaterThan(presentation.size.height / 2);
-    app.dispose();
   });
 }
 
 test("phone: a default Menu (no compactMode) stays an anchored popover, no grabber, no sheet title", async () => {
-  const app = await open("./MenuGrabberEntry.tsx", PHONE);
+  using app = await open("./MenuGrabberEntry.tsx", PHONE);
   await app.waitFor("id:plain-menu-trigger");
   await app.press("id:plain-menu-trigger");
   await app.waitFor("id:plain-item-rename");
@@ -155,5 +138,4 @@ test("phone: a default Menu (no compactMode) stays an anchored popover, no grabb
   expect(app.shows(GRABBER)).toBe(false);
   expect(app.shows("id:plain-menu-title")).toBe(false);
   expect(app.layout("id:plain-item-rename")!.y).toBeLessThan(PHONE.height / 2);
-  app.dispose();
 });

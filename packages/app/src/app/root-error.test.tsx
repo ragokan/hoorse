@@ -8,7 +8,7 @@ const ENTRY = "./testing/root-error-app.tsx";
 const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
 
 test("a render crash shows the problem screen with details and Reload recovers", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("text:Core generation 0");
   await app.press("id:crash-now");
   await app.waitFor("id:root-error-boundary");
@@ -22,7 +22,6 @@ test("a render crash shows the problem screen with details and Reload recovers",
   expect([details.fontSize, details.lineHeight]).toEqual([15, 24]);
   await app.press("id:root-error-boundary-reload");
   await app.waitFor("text:Core generation 1");
-  app.dispose();
 });
 
 test("formatCaughtValue lays out an error's name, message, stack and cause", () => {
@@ -32,6 +31,11 @@ test("formatCaughtValue lays out an error's name, message, stack and cause", () 
   expect(text).toContain("Message: outer");
   expect(text).toContain("Cause:");
   expect(text).toContain("root cause");
+  // An AggregateError lists its errors; an error without a cause shows no Cause section.
+  const aggregate = formatCaughtValue(new AggregateError([new Error("first inner")], "both failed"));
+  expect(aggregate).toContain("Errors:");
+  expect(aggregate).toContain("first inner");
+  expect(aggregate).not.toContain("Cause:");
   expect(formatCaughtValue("plain")).toBe("plain");
   expect(formatCaughtValue(null)).toBe("null");
 });

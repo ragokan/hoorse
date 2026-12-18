@@ -1,6 +1,6 @@
 import { readyFixtureCore, until, until as waitForCondition } from "../fixtures/test-helpers";
-import { describe, expect, test } from "nsh/test";
-import { fixtureIds, fixtureTransport, FOLDERS, createFixtureCore, FakeCallError, fixtureLink } from "../fixtures";
+import { afterEach, describe, expect, test } from "nsh/test";
+import { fixtureIds, fixtureTransport, FOLDERS, createFixtureCore, FakeCallError, fixtureLink, disposeFixtureCores } from "../fixtures";
 import { FakeTransport } from "../fixtures/fake-transport";
 import { buildFixture } from "../fixtures/data";
 import { createFilesApi, parentExplorerPath, type FileTreeChange } from "./services";
@@ -12,6 +12,8 @@ import type { ServerInfo } from "../types";
 import { createDevicesApi, devicesListable } from "./devices";
 import { sessionTree } from "./sidebar";
 import type { SessionNode } from "../model/tree";
+
+afterEach(disposeFixtureCores);
 
 const treeIds = (nodes: readonly SessionNode[]): string[] =>
   nodes.flatMap((node) => [node.session.id, ...treeIds(node.children)]);
@@ -46,7 +48,6 @@ describe("archive", () => {
       await host.sync();
       expect(host.session(fixtureIds.idle)).toBe(undefined);
       expect(archivedIds(host)).toEqual([...FIXTURE_ARCHIVED, fixtureIds.idle].sort());
-      core.dispose();
     });
 
     test("archive and unarchive read it again; without a loaded archive nothing extra is read", async () => {
@@ -58,7 +59,6 @@ describe("archive", () => {
       expect(archivedIds(host)).toEqual([...FIXTURE_ARCHIVED, fixtureIds.done, fixtureIds.idle].sort());
       await host.unarchive(fixtureIds.idle);
       expect(archivedIds(host)).toEqual([...FIXTURE_ARCHIVED, fixtureIds.done].sort());
-      core.dispose();
     });
   });
 
@@ -75,7 +75,6 @@ describe("archive", () => {
         ["sessions.archive", null],
       ]);
       expect(host.session(fixtureIds.idle)?.time.archived).toBeGreaterThan(0);
-      core.dispose();
     });
 
     test("a folder that cannot be inspected previews and archives locally", async () => {
@@ -94,7 +93,6 @@ describe("archive", () => {
       // Recovery offered, but the host does not answer locally.
       fake.archiveInspectionExtra[fixtureIds.done] = { recovery: { available: true, pendingInputUnknownSessionIDs: [] } };
       await expect(host.archiveBranch(fixtureIds.done, () => true)).rejects.toThrow("Local archive recovery is unavailable.");
-      core.dispose();
     });
 
     test("an inspection with legacy worktree/remote lists archives what used to be refused", async () => {
@@ -113,7 +111,6 @@ describe("archive", () => {
       // An older plugin's empty legacy lists archive too.
       fake.archiveInspectionExtra[fixtureIds.failed] = { worktrees: [], remote: [], recovery: { available: false, pendingInputUnknownSessionIDs: [], unverifiedRemoteRoots: [] } };
       expect(await host.archiveBranch(fixtureIds.failed, () => true)).toBe(true);
-      core.dispose();
     });
   });
 
@@ -148,7 +145,6 @@ describe("archive", () => {
       expect(host.session(fixtureIds.idle)?.time.archived).toBeGreaterThan(0);
       expect(treeIds(sessionTree(core.hosts()))).not.toContain(fixtureIds.idle);
       expect(archiveCalls().filter(([method]) => method === "sessions.archive")).toHaveLength(1);
-      core.dispose();
     });
 
     test("a declined confirmation or a refused inspection or archive restores the row exactly", async () => {
@@ -188,7 +184,6 @@ describe("archive", () => {
       refuseArchive();
       // The failed archive path never loaded the archive on its own.
       expect(archiveReads()).toBe(0);
-      core.dispose();
     });
   });
 });
@@ -220,7 +215,6 @@ describe("git", () => {
       expect(lastCall("/api/vcs/diff")!.query).toMatchObject({ mode: "committed", base: "refs/heads/main", untracked: "files" });
       await expect(host.git.diff(dir, { mode: "everything" })).rejects.toThrow('Expected "working" | "branch" | "committed"');
       expect(await host.git.diff(FOLDERS.harbor, { mode: "committed" })).toEqual([]);
-      core.dispose();
     });
 
     test("outside a repository: no provider and no rows", async () => {
@@ -231,7 +225,6 @@ describe("git", () => {
       });
       expect(await host.git.info(dir)).toEqual({ branch: {} });
       expect(await host.git.diff(dir)).toEqual([]);
-      core.dispose();
     });
   });
 
@@ -250,7 +243,6 @@ describe("git", () => {
         repo.working = repo.working.slice(0, 1);
       });
       expect(await host.git.statusProbe(dir)).not.toBe(first);
-      core.dispose();
     });
 
 
@@ -259,7 +251,6 @@ describe("git", () => {
       expect(await host.git.diffStat(dir)).toEqual({ additions: 7, deletions: 1 });
       expect(lastCall("/api/vcs/diff")!.query).toMatchObject({ mode: "branch", untracked: "files", context: "0" });
       expect(await host.git.folderDiffStat(dir)).toEqual({ additions: 7, deletions: 1 });
-      core.dispose();
     });
 
     test("a cold empty read waits for plugin.updated once before reading again; a clean folder shows none", async () => {
@@ -279,7 +270,6 @@ describe("git", () => {
       expect(reads()).toBe(before + 2);
       expect(Date.now() - started).toBeLessThan(900);
       expect(await host.git.folderDiffStat(dir)).toBe(null);
-      core.dispose();
     });
 
     test("outside a repository the pill reads nothing after the activation wait", async () => {
@@ -295,7 +285,6 @@ describe("git", () => {
       // The info read waited (one second without plugin.updated) and read again; no diff read.
       expect(vcsReads()).toBe(before + 2);
       expect(fake.calls.filter((call) => call.path === "/api/vcs/diff").length).toBe(diffs);
-      core.dispose();
     });
   });
 
@@ -330,7 +319,6 @@ describe("git", () => {
       expect(committed.sha).toBeTruthy();
       expect(fake.git.repo(dir).commitMessages).toEqual(["fix backoff"]);
       expect((await host.git.status(dir)).files).toEqual([]);
-      core.dispose();
     });
 
     test("branches, commits, commit diff, checkout refusal, stash and sync", async () => {
@@ -359,7 +347,6 @@ describe("git", () => {
       expect(fake.git.repo(dir).syncs).toEqual(["fetch", "push"]);
       // History: empty until a commit exists; a created branch has no diff yet.
       expect((await host.git.commits(dir)).commits).toEqual([]);
-      core.dispose();
     });
   });
 });
@@ -465,7 +452,6 @@ describe("host reads", () => {
     link.setStatus("error");
     link.setStatus("online");
     expect(host.connectionEpoch()).toBe(3);
-    core.dispose();
   });
 
   test("folders load until a connected host's projects and control folder first answer, not again after a reconnect", async () => {
@@ -487,7 +473,6 @@ describe("host reads", () => {
     link.setStatus("online");
     // The answers stay through the reconnect.
     expect(host.foldersLoading()).toBe(false);
-    core.dispose();
   });
 
   test("a first read that fails answers too, and a host that isn't connected loads nothing", async () => {
@@ -501,7 +486,6 @@ describe("host reads", () => {
     release();
     await until(() => !host.foldersLoading(), "the failed control folder read");
     expect(host.controlFolder()).toBe(null);
-    core.dispose();
   });
 
   test("findSession: the session, null for none, and null for a deletion the stream reported before or during the read", async () => {
@@ -531,7 +515,6 @@ describe("host reads", () => {
     const reads = fake.calls.filter((call) => call.path === path).length;
     expect(await host.findSession(fixtureIds.notes)).toBe(null);
     expect(fake.calls.filter((call) => call.path === path).length).toBe(reads);
-    core.dispose();
   });
 });
 
@@ -662,7 +645,6 @@ describe("devices", () => {
       expect(next.status === "ready" ? next.clients.map((client) => client.sockets) : next).toEqual([2]);
       release();
       expect([fake.connectedClientSubscriptions, host.devices.clients()]).toEqual([0, { status: "loading" }]);
-      core.dispose();
     });
   });
 });

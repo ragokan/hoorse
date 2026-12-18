@@ -1,9 +1,9 @@
 // Bottom sheets: the isolated bottom sheet modal (IsolatedBottomSheetModal, useIsolatedBottomSheetVisibility,
-// SheetVisibleFrame, the Back and Escape handling), with the compact sheet's look (`SheetBackground`,
+// its visible frame, the Back and Escape handling), with the compact sheet's look (`SheetBackground`,
 // `SheetHandle`, the 0.52 backdrop). Built on
 // `nsh/base`'s Sheet, which brings the slide, the backdrop's fade, detents, the drag down to close, the
 // keyboard lift, Escape and Android Back natively.
-import { computed, context, effect, Keyboard, keyboardFrame, PanResponder, type JSX, type PanResponderInstance, safeArea, Scroll, signal, untracked, View, windowSize } from "nsh";
+import { computed, context, effect, Keyboard, keyboardFrame, PanResponder, type JSX, safeArea, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { Sheet as BaseSheet, type SheetDetent } from "nsh/base";
 import { isNative } from "../../app/platform/form-factor";
 import { useOverlayKeys, type OverlayKeyClaim } from "../../app/input/overlay-keys";
@@ -138,7 +138,7 @@ export function useSheetHiddenBottom(): () => number {
  * while `open` and out when it goes false, rests at `snapPoints` (or fits its content), and closes on a backdrop
  * press, a drag down, Escape and Android Back, telling the owner through `onClose`.
  * With snap points NSH's panel is as tall as the largest detent and rests lower for a smaller one, so the content
- * frame fills the whole panel (`SheetVisibleFrame`): it follows a drag natively, with no JS height state to lag
+ * frame fills the whole panel (the visible frame): it follows a drag natively, with no JS height state to lag
  * behind the panel, and the part below the visible bottom at a smaller detent is hidden there. The footer goes to
  * NSH's footer slot, which stays at the bottom of what shows at every detent and while a drag moves the panel.
  * The look is the compact sheet's: `surface0`, 12 pt top corners, the 40 × 5 handle, the 0.52 black backdrop when
@@ -253,35 +253,18 @@ export function BottomSheet(props: BottomSheetProps) {
         }
       >
         <SheetHiddenBottom.Provider value={hiddenBottom}>
-          <SheetVisibleFrame
-            padBottom={props.padBottom !== false && !footer()}
+          {/* The visible frame: the header and body fill NSH's panel, whose bottom edge is the visible sheet's bottom. */}
+          <View
             testID={props.testID}
-            panHandlers={contentClaim?.panHandlers}
-            header={props.header}
+            class="min-h-0 flex-1 overflow-hidden"
+            style={{ paddingBottom: props.padBottom !== false && !footer() ? Math.max(0, safeArea().bottom - keyboardFrame().height) : 0 }}
           >
-            {props.children}
-          </SheetVisibleFrame>
+            {props.header}
+            <View class="min-h-0 flex-1" {...contentClaim?.panHandlers}>{props.children}</View>
+          </View>
         </SheetHiddenBottom.Provider>
       </If>
     </BaseSheet>
-  );
-}
-
-/** `SheetVisibleFrame`: the sheet's header and body filling NSH's panel, whose bottom edge is the visible sheet's bottom. */
-function SheetVisibleFrame(props: {
-  padBottom: boolean;
-  testID?: string;
-  /** The content-pan claim (see BottomSheetProps.contentPan); absent: no claim. */
-  panHandlers?: PanResponderInstance["panHandlers"];
-  header?: JSX.Element;
-  children?: JSX.Element;
-}) {
-  const paddingBottom = () => (props.padBottom ? Math.max(0, safeArea().bottom - keyboardFrame().height) : 0);
-  return (
-    <View testID={props.testID} class="min-h-0 flex-1 overflow-hidden" style={{ paddingBottom: paddingBottom() }}>
-      {props.header}
-      <View class="min-h-0 flex-1" {...props.panHandlers}>{props.children}</View>
-    </View>
   );
 }
 

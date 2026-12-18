@@ -2,9 +2,9 @@
 // mark unread / read, the host callouts (unsupported version, refused subscription, OpenCode
 // unavailable, unreadable sessions) with their Retry, the daemon-outdated callout, the quietness
 // helpers for rows without a sidebar model, host badges, and the sidebar Usage row's figures.
-import { readyFixtureCore, until } from "../fixtures/test-helpers";
-import { describe, expect, test } from "nsh/test";
-import { createFixtureCore, FakeLink, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL } from "../fixtures";
+import { findNode, readyFixtureCore, until } from "../fixtures/test-helpers";
+import { afterEach, describe, expect, test } from "nsh/test";
+import { createFixtureCore, FakeCallError, FakeLink, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL, disposeFixtureCores } from "../fixtures";
 import { buildSidebarProjects, canMarkNodeDone, hostBadges, nodeQuietness, sessionTree } from "./sidebar";
 import { projectOptions } from "../model/projects";
 import type { SessionNode } from "../model/tree";
@@ -12,7 +12,10 @@ import type { Core } from "../core";
 import type { HostStore } from "./host-store";
 import { extFixture, fixtureCcProxyQuota, withExtFixtures } from "../ext/fixtures";
 import { DEFAULT_USAGE_PREFERENCES } from "../ext/usage/preferences";
-import { hostClaudePool, retainSidebarUsage, sidebarUsageAverages } from "./usage";
+import { claudePool } from "../ext/usage/store";
+import { hostClaudePool, sidebarUsageAverages } from "./usage";
+
+afterEach(disposeFixtureCores);
 
 const NOW = Date.now();
 
@@ -26,22 +29,13 @@ function rows(core: Core): SessionNode[] {
   return walk(buildSidebarProjects(core.hosts()).projects.flatMap((project) => project.nodes));
 }
 
-function findNode(nodes: readonly SessionNode[], id: string): SessionNode | undefined {
-  for (const node of nodes) {
-    if (node.session.id === id) return node;
-    const found = findNode(node.children, id);
-    if (found) return found;
-  }
-  return undefined;
-}
-
 describe("projects", () => {
   test("Remove project hides it (sessions and files stay); opening its folder restores it", async () => {
     const { core, host } = await ready();
     const fake = fixtureTransport(core);
     const names = () => buildSidebarProjects(core.hosts()).projects.map((project) => project.name);
     expect(names()).toContain("harbor-api");
-    await host.removeProject("prj_harbor");
+    await host.hideProject("prj_harbor");
     expect(host.hiddenProjectIDs()).toEqual(["prj_harbor"]);
     expect(fake.hiddenProjectIDs).toEqual(["prj_harbor"]);
     expect(names()).not.toContain("harbor-api");
@@ -62,7 +56,6 @@ describe("projects", () => {
     const writes = fake.calls.filter((c) => c.path.endsWith("projects.hide")).length;
     await host.unhideProject({ projectID: "prj_aurora", directory: FOLDERS.aurora });
     expect(fake.calls.filter((c) => c.path.endsWith("projects.hide")).length).toBe(writes);
-    core.dispose();
   });
 
   test("a project the host marks temporary leaves every project list, with its sessions and folder untouched", async () => {
@@ -86,7 +79,6 @@ describe("projects", () => {
     expect(host.hiddenProjectIDs()).toEqual([]);
     await host.unhideProject({ projectID: "prj_harbor", directory: FOLDERS.harbor });
     expect(fake.calls.filter((c) => c.path.endsWith("projects.hide")).length).toBe(0);
-    core.dispose();
   });
 
   test("restores by folder too, and says so when the flag will not clear", async () => {
@@ -106,7 +98,6 @@ describe("projects", () => {
     await expect(host.unhideProject({ projectID: "prj_lab", directory: FOLDERS.lab })).rejects.toThrow(
       "Project is still hidden. Try opening it again to restore it.",
     );
-    core.dispose();
   });
 });
 
@@ -126,7 +117,6 @@ describe("read state", () => {
     await until(() => host.sessionBucket(fixtureIds.idle) === "idle", "the mark to clear");
     // It completed before it was last viewed: nothing to view.
     expect(views()).toBe(0);
-    core.dispose();
   });
 
   test("Mark as read views a session that completed since; unread applies only to quiet roots", async () => {
@@ -139,7 +129,38 @@ describe("read state", () => {
     expect(fake.calls.some((call) => call.path === `/api/session/${fixtureIds.readyToReview}/view`)).toBe(true);
     await until(() => host.sessionBucket(fixtureIds.readyToReview) === "idle", "the view");
     for (const id of [fixtureIds.working, fixtureIds.needsPermission, fixtureIds.childDone]) expect(host.canMarkUnread(id)).toBe(false);
-    core.dispose();
+  });
+});
+
+describe("archive and reads", () => {
+  test("an archive is pending only until the host answers: committed, declined or refused, nothing stays pending", async () => {
+    const { core, host } = await ready();
+    const id = fixtureIds.idle;
+    const pendingWhileAsked: boolean[] = [];
+    const ask = (answer: boolean) => () => (pendingWhileAsked.push(host.archivePending(id)), answer);
+    expect(await host.archiveBranch(id, ask(false))).toBe(false);
+    expect([host.archivePending(id), host.session(id)?.time.archived]).toEqual([false, undefined]);
+    let refuse = true;
+    const stop = fixtureTransport(core).addRpcHandler(async (method) => {
+      if (method === "sessions.archive" && refuse) throw new FakeCallError(409, { message: "The tree changed" });
+      return undefined;
+    });
+    expect(await host.archiveBranch(id, ask(true)).catch((error: unknown) => String(error))).toContain("The tree changed");
+    expect([host.archivePending(id), host.session(id)?.time.archived]).toEqual([false, undefined]);
+    refuse = false;
+    expect(await host.archiveBranch(id, ask(true))).toBe(true);
+    expect(host.archivePending(id)).toBe(false);
+    expect(typeof host.session(id)?.time.archived).toBe("number");
+    expect(pendingWhileAsked).toEqual([true, true, true]);
+    stop();
+  });
+
+  test("findSession reads a missing session as null and passes any other failure on", async () => {
+    const { core, host } = await ready();
+    const fake = fixtureTransport(core);
+    expect(await host.findSession("ses_missing")).toBe(null);
+    fake.failures.set(`GET /api/session/${fixtureIds.idle}`, new Error("The host broke"));
+    expect(await host.findSession(fixtureIds.idle).catch((error: unknown) => String(error))).toContain("The host broke");
   });
 });
 
@@ -175,7 +196,6 @@ describe("host callouts", () => {
     expect(host.eventStatus()).toEqual({ status: "upstream_down" });
     fake.setEventsState({ status: "live" });
     expect(host.availability()).toBe("ready");
-    core.dispose();
   });
 
   test("an unreadable session list reads unavailable or error; Retry reads it again", async () => {
@@ -194,7 +214,6 @@ describe("host callouts", () => {
     // A host that is away needs no callout.
     fixtureLink(core).setStatus("offline");
     expect([host.availability(), host.availabilityMessage()]).toEqual(["disconnected", null]);
-    core.dispose();
   });
 
   test("the daemon-outdated callout compares the daemon's version with MIN_DAEMON_VERSION (0.1.0)", async () => {
@@ -213,7 +232,6 @@ describe("host callouts", () => {
     expect(store.daemonOutdated("0.0.18")).toBe(null);
     expect(core.host("local")!.daemonOutdated("0.1.0")).toBe(null); // "fixture" is not a version
     store.dispose();
-    core.dispose();
   });
 });
 
@@ -233,7 +251,6 @@ describe("rows without a sidebar model", () => {
     await until(() => host.sessionRunningJobs(fixtureIds.idle).length === 1, "the shell");
     expect(host.canMarkDone(fixtureIds.idle)).toBe(true);
     expect(canMarkNodeDone(core.hosts(), idle)).toBe(false);
-    core.dispose();
   });
 });
 
@@ -244,7 +261,6 @@ describe("host badges", () => {
     expect(badges.has("local")).toBe(false);
     expect(badges.get("buildbox")).toEqual({ hostId: "buildbox", label: "Build box", color: "none", showLabel: true });
     expect(hostBadges(core.hosts(), false).size).toBe(0);
-    core.dispose();
   });
 });
 
@@ -256,7 +272,7 @@ describe("sidebar Usage row", () => {
     const daemon = extFixture(core).daemon;
     daemon.quotaError = { code: "unsupported", message: "This host reads the Claude pool through OpenCode now. Update the app." };
     fake.ccProxyQuota = fixtureCcProxyQuota(NOW);
-    const release = retainSidebarUsage(host);
+    const release = claudePool(host).retain();
     await until(() => sidebarUsageAverages(host, DEFAULT_USAGE_PREFERENCES).length === 1, "the usage reads");
     expect(sidebarUsageAverages(host, DEFAULT_USAGE_PREFERENCES).map((average) => average.sourceId)).toEqual(["claude"]);
     expect([fake.ccProxyQuotaReads, daemon.quotaReads]).toEqual([1, 0]);
@@ -267,18 +283,16 @@ describe("sidebar Usage row", () => {
     fake.emit("rpc.opencode-improved.ccproxy.event", { type: "quota" });
     await until(() => sidebarUsageAverages(host, DEFAULT_USAGE_PREFERENCES)[0]?.label === "Claude: cc-proxy not running", "the failure");
     release();
-    core.dispose();
   });
 
   test("lists the Claude pool from the host's usage reports (older host: daemon pool)", async () => {
     const { core, host } = await ready();
     withExtFixtures(core, { now: NOW });
-    const release = retainSidebarUsage(host);
+    const release = claudePool(host).retain();
     await until(() => sidebarUsageAverages(host, DEFAULT_USAGE_PREFERENCES).length === 1, "the usage reads");
     const averages = sidebarUsageAverages(host, DEFAULT_USAGE_PREFERENCES);
     expect(averages.map((average) => average.sourceId)).toEqual(["claude"]);
     for (const average of averages) expect(average.percentText).toMatch(/%$/);
     release();
-    core.dispose();
   });
 });

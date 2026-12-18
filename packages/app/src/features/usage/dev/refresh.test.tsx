@@ -55,7 +55,7 @@ for (const card of CARDS) {
   const scope = `id:usage-${card.key}`;
   const refresh = `id:usage-${card.key}-refresh`;
   test(`the ${card.name} card's Refresh re-reads ${card.name} alone, and only its figure moves`, async () => {
-    const app = await open(PROBE, WINDOW);
+    using app = await open(PROBE, WINDOW);
     await cardsReady(app);
     expect(has(app, scope, card.before)).toBe(true);
     expect(app.accessibility(refresh)?.label).toBe(`Refresh ${card.name}`);
@@ -68,12 +68,11 @@ for (const card of CARDS) {
     expectOnlyKeyRead(card.key, before, reads(app));
     for (const [otherScope, figure] of card.others) expect(has(app, otherScope, figure)).toBe(true);
     expect(app.shows(`id:usage-${card.key}-refresh-error`)).toBe(false);
-    app.dispose();
   });
 }
 
 test("a failed refresh shows on its own card; the other cards keep their figures and refresh on", async () => {
-  const app = await open(PROBE, WINDOW);
+  using app = await open(PROBE, WINDOW);
   await cardsReady(app);
   await app.press("id:probe-opendesign-fail");
   await app.press("id:usage-opendesign-refresh");
@@ -96,11 +95,10 @@ test("a failed refresh shows on its own card; the other cards keep their figures
   await app.press("id:usage-opendesign-refresh");
   await app.waitUntil(() => !app.shows("id:usage-opendesign-refresh-error") && app.enabled("id:usage-opendesign-refresh"));
   expect(app.shows("id:usage-opendesign-retained")).toBe(false);
-  app.dispose();
 });
 
 test("the card's Refresh spins while its read runs, and keeps the figure until the new one arrives", async () => {
-  const app = await open(PROBE, WINDOW);
+  using app = await open(PROBE, WINDOW);
   await cardsReady(app);
   await app.press("id:probe-opendesign-change");
   await app.press("id:probe-opendesign-hold");
@@ -113,11 +111,10 @@ test("the card's Refresh spins while its read runs, and keeps the figure until t
   await app.waitUntil(() => has(app, "id:usage-opendesign", "20% used"));
   await app.waitUntil(() => app.enabled("id:usage-opendesign-refresh"));
   expect(app.shows("id:usage-opendesign-refresh >> role:progressbar[Loading]")).toBe(false);
-  app.dispose();
 });
 
 test("a dropped read shows on its card, and the line clears once the source reads again, with no press", async () => {
-  const app = await open(PROBE, { ...WINDOW, clock: {} });
+  using app = await open(PROBE, { ...WINDOW, clock: {} });
   await cardsReady(app);
   await app.press("id:probe-opencode-drop");
   await app.press("id:usage-opencode-refresh");
@@ -127,11 +124,10 @@ test("a dropped read shows on its card, and the line clears once the source read
   await app.clock!.runFor(2_000);
   await app.waitUntil(() => !app.shows("id:usage-opencode-refresh-error"));
   expect(has(app, "id:usage-opencode", "23% used")).toBe(true);
-  app.dispose();
 });
 
 test("a read that times out shows on its card, and clears once the held read answers", async () => {
-  const app = await open(PROBE, { ...WINDOW, clock: {} });
+  using app = await open(PROBE, { ...WINDOW, clock: {} });
   await cardsReady(app);
   await app.press("id:probe-opencode-hold");
   await app.press("id:usage-opencode-refresh");
@@ -143,11 +139,10 @@ test("a read that times out shows on its card, and clears once the held read ans
   await app.press("id:probe-release");
   await app.waitUntil(() => !app.shows("id:usage-opencode-refresh-error"));
   expect(has(app, "id:usage-opencode", "23% used")).toBe(true);
-  app.dispose();
 });
 
 test("a press while a card's read runs starts no second read", async () => {
-  const app = await open(PROBE, WINDOW);
+  using app = await open(PROBE, WINDOW);
   await cardsReady(app);
   const before = reads(app);
   await app.press("id:probe-opendesign-hold");
@@ -158,11 +153,10 @@ test("a press while a card's read runs starts no second read", async () => {
   await app.press("id:probe-release");
   await app.waitUntil(() => app.enabled("id:usage-opendesign-refresh"));
   expect(reads(app).opendesign).toBe(before.opendesign + 1);
-  app.dispose();
 });
 
 test("the host offline disables each card's Refresh; it is available again when the host is", async () => {
-  const app = await open(PROBE, WINDOW);
+  using app = await open(PROBE, WINDOW);
   await cardsReady(app);
   await app.press("id:probe-offline");
   // Each card's figure stays through the offline host; its Refresh is unavailable.
@@ -176,5 +170,4 @@ test("the host offline disables each card's Refresh; it is available again when 
   }
   await app.press("id:probe-online");
   for (const card of cards) await app.waitUntil(() => app.enabled(card.refresh));
-  app.dispose();
 });

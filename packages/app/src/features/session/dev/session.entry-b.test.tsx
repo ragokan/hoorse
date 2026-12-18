@@ -627,7 +627,6 @@ describe("session.tree-drag.test", () => {
 
 describe("session.tracks.test", () => {
   const ROUTE_KEY = "@hoorse:dev/session-route";
-  const DEVICE_SETTINGS_KEY = "@hoorse:app/device-settings";
   const MEDIA = "ses_tl_media";
   /** The tail clearance (20 + a 29.4 pt pill + 8) and the control clearance (8 + 29.4 + 8), each to the point. */
   const TAIL_CLEARANCE = 57;

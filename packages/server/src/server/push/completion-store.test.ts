@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "../logger.js";
 import { expect, test } from "bun:test";
 import { ObservedCompletions } from "./observed-completions.js";
 import { PendingCompletions } from "./pending-completions.js";
+import { removeAfter } from "../../../../../test-utils/remove-after.js";
 
 function captureLogger() {
   const lines: Array<{ level: number; msg: string }> = [];
@@ -17,11 +18,8 @@ function captureLogger() {
 
 async function withTempDir(run: (dir: string) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "completion-store-"));
-  try {
-    await run(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(dir);
+  await run(dir);
 }
 
 test("missing and corrupt completion files load as empty and warn only on corrupt", async () => {

@@ -27,7 +27,7 @@ function localClock(timestamp: number): string {
 }
 
 test("the card shows each window's share used, its credits and its reset time in local time", async () => {
-  const app = await open(ENTRY, at(QUOTA));
+  using app = await open(ENTRY, at(QUOTA));
   await app.waitFor("id:usage-opendesign-18000-credits");
   const card = "id:usage-opendesign";
   expect(has(app, card, "OpenDesign")).toBe(true);
@@ -52,29 +52,35 @@ test("the card shows each window's share used, its credits and its reset time in
   expect(quota.y).toBeGreaterThanOrEqual(pool.y + pool.height);
   // The settings card's 1 pt border, then the section's 16 padding (settingsStyles.card + padding spacing[4]).
   expect(quota.x - app.layout("id:usage-host-local")!.x).toBe(1 + 16);
-  app.dispose();
+});
+
+test("a window's pin names its window, and the window's gap spaces its credits from its row", async () => {
+  using app = await open(ENTRY, at(QUOTA));
+  await app.waitFor("id:usage-opendesign-18000-credits");
+  expect(app.accessibility("id:usage-pin-opendesign-5h")?.label?.startsWith("Pin OpenDesign 5-hour, ")).toBe(true);
+  const reset = app.layout("id:usage-opendesign-18000-reset")!;
+  // 9 with the window's gap-[3px]; without it the credits sit closer.
+  expect(app.layout("id:usage-opendesign-18000-credits")!.y - (reset.y + reset.height)).toBe(9);
 });
 
 test("follows the Remaining preference", async () => {
-  const app = await open(ENTRY, at(QUOTA));
+  using app = await open(ENTRY, at(QUOTA));
   await app.waitFor("id:usage-opendesign-18000-credits");
   await app.press("id:usage-options-menu");
   await app.waitFor("id:usage-options-surface");
   await app.press("id:usage-display-remaining");
   await app.waitUntil(() => has(app, "id:usage-opendesign", "93% left"));
   expect(has(app, "id:usage-opendesign", "98% left")).toBe(true);
-  app.dispose();
 });
 
 test("a reading the daemon marks stale shows the last-known note (2911ccf1fa)", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opendesign": "stale" }));
+  using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opendesign": "stale" }));
   await app.waitFor("id:usage-opendesign-18000-credits");
   expect(reads(app, "usage-opendesign-retained", "Showing last known quota")).toBe(true);
-  app.dispose();
 });
 
 test("Usage reads the quota again when it is reopened (3b5f8b0c12)", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opendesign": "reopen" }));
+  using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opendesign": "reopen" }));
   await app.waitFor("id:usage-opendesign-18000-credits");
   await app.press("id:usage-modal-close");
   await app.waitUntil(() => !app.shows("id:usage-modal"));
@@ -83,12 +89,11 @@ test("Usage reads the quota again when it is reopened (3b5f8b0c12)", async () =>
   await app.waitFor("id:usage-modal-body");
   await app.waitFor("id:usage-claude-account-claude_a");
   await app.waitUntil(() => !app.shows("id:usage-opendesign"));
-  app.dispose();
 });
 
 test("the card reads again on mount when the strip already read the quota (a706443216)", async () => {
   // No modal at start: the strip reads the quota (the daemon's first read), then the account is gone.
-  const app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "reopen" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "reopen" }));
   await app.waitFor("id:sidebar-usage");
   await app.waitUntil(() => has(app, "id:sidebar-usage", "2%"));
   // Opening Usage mounts the card: it refreshes the strip-read source instead of keeping its figure.
@@ -96,24 +101,21 @@ test("the card reads again on mount when the strip already read the quota (a7064
   await app.waitFor("id:usage-modal-body");
   await app.wait(500);
   expect(app.shows("id:usage-opendesign")).toBe(false);
-  app.dispose();
 });
 test("nothing on a host without an OpenDesign account, nor on a failed first read", async () => {
   for (const mode of ["hidden", "error"]) {
-    const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opendesign": mode }));
+    using app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opendesign": mode }));
     await app.waitFor("id:usage-claude-account-claude_a");
     await app.wait(200);
     expect(app.shows("id:usage-opendesign")).toBe(false);
     expect(app.texts().some((text) => /OpenDesign/.test(text))).toBe(false);
-    app.dispose();
   }
 });
 
 test("the strip shows a no-reading mark when the pinned OpenDesign window has no reading", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "noreading" }));
+  using app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "noreading" }));
   await app.waitFor("id:sidebar-usage");
   await app.wait(500);
   expect(has(app, "id:sidebar-usage", "\u2013%")).toBe(true);
   expect(app.accessibility("id:sidebar-usage")?.label).toContain("OpenDesign: no usage reading");
-  app.dispose();
 });

@@ -23,7 +23,7 @@ function magenta(pixels: ReturnType<typeof readPng>, footerBandTopDp: number, px
 }
 
 test("the compact combobox picker's footer is opaque at the visible bottom and its last row is reachable at 60 %", async () => {
-  const app = await open(ENTRY, { platform: "android" });
+  using app = await open(ENTRY, { platform: "android" });
   await app.waitFor("id:probe-option-0", { timeout: 15_000 });
   await app.waitFor("id:probe-footer");
   await app.wait(900);
@@ -100,5 +100,4 @@ test("the compact combobox picker's footer is opaque at the visible bottom and i
   const marker = magenta(after, heightDp - safeBottom - 44, pxPerDp);
   console.log(`combobox picker magenta marker pixels above footer after scroll-end: ${marker}`);
   expect(marker > 50).toBe(true);
-  app.dispose();
 }, 120_000);

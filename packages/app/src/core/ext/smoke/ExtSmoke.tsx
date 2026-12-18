@@ -6,7 +6,7 @@ import { useCore } from "../../core";
 import { SmokeLine, mountSmoke, smokeSkip } from "../../smoke/harness";
 import type { HostStore } from "../../stores/host-store";
 import { hostAutomations, isAutomationsDisabled } from "../automations/store";
-import { hostConfig } from "../config";
+import { readConfig } from "../config";
 import { extDaemon } from "../daemon";
 import { hostOverview } from "../host-overview";
 import { hostLogs } from "../logs/store";
@@ -48,7 +48,7 @@ async function readAll(host: HostStore): Promise<string> {
     }
   };
   await step("config", async () => {
-    const config = await hostConfig(host).load();
+    const config = await readConfig(host.api);
     return `agents:${Object.keys(config.agents).length}/mcp:${Object.keys(config.mcp).length}`;
   });
   await step("models", async () => {

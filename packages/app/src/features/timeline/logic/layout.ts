@@ -2,8 +2,8 @@ import { frontChange, madeInFront } from "../../../core/model/prepend";
 import type { TurnTiming } from "./turn-time";
 import type { StreamItem } from "./stream-types";
 import { getGapBetweenStreamItems } from "./spacing";
-import type { StreamFrameChildOrder, StreamStrategy } from "./stream-strategy";
-import { continuesResponse, continuesTurn, isResponseBoundary } from "./turn-membership";
+import type { StreamStrategy } from "./stream-strategy";
+import { continuesTurn, isTurnBoundary } from "./turn-membership";
 
 type StreamToolSequence = "single" | "first" | "middle" | "last" | "none";
 
@@ -28,7 +28,6 @@ export interface StreamLayoutItem {
   isFirstInUserGroup: boolean;
   isLastInUserGroup: boolean;
   isLastInToolSequence: boolean;
-  frameOrder: StreamFrameChildOrder;
   phase: "streaming" | "complete";
 }
 
@@ -52,7 +51,6 @@ interface LayoutSegmentInput {
   timingByItemId: Map<string, TurnTiming>;
   auxiliaryTurnFooter: TurnFooterHost | null;
   hasAuxiliaryFooter: boolean;
-  frameOrder: StreamFrameChildOrder;
   boundaryIndex: number | null;
   boundaryAboveItem: StreamItem | null;
   boundaryBelowItem: StreamItem | null;
@@ -77,7 +75,7 @@ function createTurnFooterHost(input: {
   // The rows the footer's content is read from: up the response from the reply, as far as it goes.
   const response = [input.items[input.index]!];
   let above = input.strategy.getNeighborIndex(input.index, "above");
-  while (above >= 0 && above < input.items.length && continuesResponse(input.items[above]!, response[0]!)) {
+  while (above >= 0 && above < input.items.length && continuesTurn(input.items[above]!, response[0]!)) {
     response.unshift(input.items[above]!);
     above = input.strategy.getNeighborIndex(above, "above");
   }
@@ -111,7 +109,7 @@ function findTurnFooterSource(input: {
       index = input.strategy.getNeighborIndex(index, "above")
     ) {
       const item = items[index];
-      if (!item || (laterItem && !continuesResponse(item, laterItem))) {
+      if (!item || (laterItem && !continuesTurn(item, laterItem))) {
         return toolFallback;
       }
       if (item.kind === "assistant_message") {
@@ -175,7 +173,7 @@ function resolveCompletedFooter(input: {
   boundaryAboveItems: StreamItem[] | null;
   boundaryAboveIndex: number | null;
 }): TurnFooterHost | null {
-  if (input.item.kind === "user_message" || !isResponseBoundary(input.item, input.belowItem)) {
+  if (input.item.kind === "user_message" || !isTurnBoundary(input.item, input.belowItem)) {
     return null;
   }
 
@@ -277,7 +275,6 @@ function areLayoutItemsEquivalent(previous: StreamLayoutItem, next: StreamLayout
     previous.isFirstInUserGroup === next.isFirstInUserGroup &&
     previous.isLastInUserGroup === next.isLastInUserGroup &&
     previous.isLastInToolSequence === next.isLastInToolSequence &&
-    previous.frameOrder === next.frameOrder &&
     previous.phase === next.phase
   );
 }
@@ -347,7 +344,6 @@ function layoutSegmentItem(
     isLastInToolSequence:
       isToolSequenceItem(item) &&
       !(isToolSequenceItem(belowItem) && continuesTurn(item, belowItem)),
-    frameOrder: input.frameOrder,
     phase: input.phase,
   });
 }
@@ -370,7 +366,7 @@ function layoutHistoryInFront(
   if (!front) return undefined;
   const { items } = input;
   let settled = front.nextFront + 1;
-  while (settled < items.length && !isResponseBoundary(items[settled - 1]!, items[settled]!)) settled++;
+  while (settled < items.length && !isTurnBoundary(items[settled - 1]!, items[settled]!)) settled++;
   if (settled >= items.length) return undefined;
   const kept = previous.history.length - (items.length - settled);
   return madeInFront(layoutSegment(input, 0, settled).concat(previous.layout.slice(kept)), previous.layout, kept, settled);
@@ -388,7 +384,6 @@ export function createStreamLayout(): (input: StreamLayoutInput) => StreamLayout
       historyBoundaryIndex === null ? null : (input.history[historyBoundaryIndex] ?? null);
     const liveHeadBoundaryItem =
       liveHeadBoundaryIndex === null ? null : (input.liveHead[liveHeadBoundaryIndex] ?? null);
-    const frameOrder = input.strategy.getFrameChildOrder();
 
     let history: StreamLayoutItem[];
     if (input.history.length > 0) {
@@ -396,7 +391,6 @@ export function createStreamLayout(): (input: StreamLayoutInput) => StreamLayout
       // is membership, so changing it must not reuse a layout from the adjacent turn. The boundary is
       // counted from the end, which a page of older history in front does not move.
       const historyCacheKey = [
-        frameOrder,
         historyBoundaryIndex === null ? "null" : input.history.length - historyBoundaryIndex,
         liveHeadBoundaryItem?.id ?? "null",
         liveHeadBoundaryItem?.kind ?? "null",
@@ -419,7 +413,6 @@ export function createStreamLayout(): (input: StreamLayoutInput) => StreamLayout
           timingByItemId: input.timingByItemId,
           auxiliaryTurnFooter,
           hasAuxiliaryFooter,
-          frameOrder,
           boundaryIndex: historyBoundaryIndex,
           boundaryAboveItem: null,
           boundaryBelowItem: liveHeadBoundaryItem,
@@ -441,7 +434,6 @@ export function createStreamLayout(): (input: StreamLayoutInput) => StreamLayout
       timingByItemId: input.timingByItemId,
       auxiliaryTurnFooter,
       hasAuxiliaryFooter,
-      frameOrder,
       boundaryIndex: liveHeadBoundaryIndex,
       boundaryAboveItem: historyBoundaryItem,
       boundaryBelowItem: null,

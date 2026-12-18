@@ -7,7 +7,6 @@
 import { batch, signal, untracked, type Accessor } from "nsh";
 import type { FormCancelled, FormReplied } from "@opencode/client";
 import { poolUsageLimitRetryAt } from "@hoorse/protocol/usage-limit";
-import { isRecord } from "@hoorse/protocol/guards";
 import type { WorkResolveResponse, WorkSearchResponse } from "@hoorse/protocol/work";
 import { poolUsageLimitFromError } from "../model/usage-limit";
 import { ApiError, OpenCodeApi, UnsupportedPluginMethodError, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type KeptAnswer, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
@@ -16,7 +15,7 @@ import { PoolResumeReads, type PoolResumeRead } from "./pool-resume";
 import { createdSessions, readWhileJustCreated, type CreatedSessions } from "./created-session";
 import { createDevicesApi, type DevicesApi } from "./devices";
 import { createMessageID } from "../ids";
-import { nowMinute } from "../time";
+import { coalesced, nowMinute } from "../time";
 import type { HostLink } from "../hosts/connection";
 import { activeConnection, hostName, type ActiveConnection, type HostEntry } from "../hosts/registry";
 import type { EventFrame, EventsTunnelState } from "../transport";
@@ -83,7 +82,6 @@ import {
   type StatusSources,
 } from "../model/status";
 import { chooseProject, projectOptions, retainProjectIcons } from "../model/projects";
-import { compareText } from "../collate";
 import {
   PROMPT_FILES_MAX_BYTES,
   directoryPromptFile,
@@ -209,7 +207,6 @@ export class HostStore {
   readonly api: OpenCodeApi;
   readonly events: EventHub;
   private readonly poolResumes: PoolResumeReads;
-  private poolResumeRefreshQueued = false;
   readonly files: FilesApi;
   /** Native VCS reads: branch labels (`git.info`) and the composer's +N −M pill (`git.diffStat`). */
   readonly git: GitApi;
@@ -258,16 +255,13 @@ export class HostStore {
   private readonly usageInflight = new Map<string, string>();
   /** Usage answers read but not yet published: one burst publishes once (see flushUsageLimits). */
   private readonly usagePending = new Map<string, { boundary: string; value: SessionUsageLimit | null | undefined }>();
-  private usageFlushQueued = false;
   /** Every running job of the host (`experimental.job.list { status: "running" }`), null until read. */
   private readonly runningJobsSignal = signal<readonly RunningJob[] | null>(null);
-  private runningJobsQueued = false;
   private runningJobsSeq = 0;
   private readonly foldersSignal = signal<ReadonlyMap<string, FolderEntry>>(emptyMap());
   private readonly folderInflight = new Set<string>();
   /** Folder answers read but not yet published: one burst publishes once (see flushFolders). */
   private readonly folderStaged = new Map<string, FolderEntry>();
-  private folderFlushQueued = false;
   private readonly folderRequestedAt = new Map<string, number>();
   /** The sync sequence that last requested each folder, so refreshFolders skips a read already in flight. */
   private readonly folderRequestedSeq = new Map<string, number>();
@@ -391,8 +385,6 @@ export class HostStore {
   private readonly resident = new Map<string, SessionTimeline>();
   /** Running root chats let go because their read failed: not held again until their run ends. */
   private readonly refusedRunning = new Set<string>();
-  private lingerQueued = false;
-  private runningQueued = false;
   /** What `holdRunning` last looked at, so a frame that changed neither skips it. */
   private runningSeen: { sessions: unknown; active: unknown; reduced: boolean; ready: boolean } | null = null;
   /** The stored pages of the chats a switch is likely to open next, read into memory (`warmStored`). */
@@ -643,14 +635,9 @@ export class HostStore {
   }
 
   /** A change of what the screens hold (`select`): the held sessions are looked at again after it. */
-  private queueLingerLeft() {
-    if (this.lingerQueued || this.disposed) return;
-    this.lingerQueued = true;
-    queueMicrotask(() => {
-      this.lingerQueued = false;
-      if (!this.disposed) untracked(() => this.lingerLeft());
-    });
-  }
+  private readonly queueLingerLeft = coalesced(() => {
+    if (!this.disposed) untracked(() => this.lingerLeft());
+  });
 
   /**
    * index.ts `lingerLeft`, at a change of what the screens hold: a held session leaves once a screen
@@ -679,13 +666,11 @@ export class HostStore {
   }
 
   private queueHoldRunning() {
-    if (!this.preload || this.runningQueued || this.disposed) return;
-    this.runningQueued = true;
-    queueMicrotask(() => {
-      this.runningQueued = false;
-      if (!this.disposed) untracked(() => this.holdRunning());
-    });
+    if (this.preload && !this.disposed) this.holdRunningSoon();
   }
+  private readonly holdRunningSoon = coalesced(() => {
+    if (!this.disposed) untracked(() => this.holdRunning());
+  });
 
   /**
    * index.ts `holdRunning`: a root chat that starts running joins at once, and one that ends leaves
@@ -1745,24 +1730,14 @@ export class HostStore {
    */
   async findSession(sessionID: string, signal?: AbortSignal): Promise<SessionInfo | null> {
     if (this.events.isSessionRemoved(sessionID)) return null;
-    try {
-      const info = await this.api.getSession(sessionID, signal);
-      return this.events.isSessionRemoved(sessionID) ? null : info;
-    } catch (error) {
-      if (isNotFound(error)) return null;
-      throw error;
-    }
+    const info = await this.api.getSession(sessionID, signal).catch(nullIfNotFound);
+    return this.events.isSessionRemoved(sessionID) ? null : info;
   }
 
   /** A fork Side chat's retry can reuse: null when it is archived or gone. */
   private async readAvailableFork(sessionID: string): Promise<SessionInfo | null> {
-    try {
-      const info = await this.api.getSession(sessionID);
-      return info.time.archived ? null : info;
-    } catch (error) {
-      if (isNotFound(error)) return null;
-      throw error;
-    }
+    const info = await this.api.getSession(sessionID).catch(nullIfNotFound);
+    return info?.time.archived ? null : info;
   }
 
   /**
@@ -1812,12 +1787,7 @@ export class HostStore {
    * (`retainWhileMounted(host.backgroundJobs(id))`), read `state()`.
    */
   backgroundJobs(sessionID: string): SessionBackgroundJobs {
-    let jobs = this.jobReads.get(sessionID);
-    if (!jobs) {
-      jobs = new SessionBackgroundJobs(this, sessionID);
-      this.jobReads.set(sessionID, jobs);
-    }
-    return jobs;
+    return perSession(this.jobReads, sessionID, () => new SessionBackgroundJobs(this, sessionID));
   }
 
   /** Reads a session's jobs again (the app's `refreshBackgroundJobs`; Retry). */
@@ -1892,12 +1862,7 @@ export class HostStore {
    * are kept across launches (`@hoorse:todo-scans`).
    */
   sessionTodos(sessionID: string): SessionTodos {
-    let todos = this.todoReads.get(sessionID);
-    if (!todos) {
-      todos = new SessionTodos(this, sessionID, todoScanSlot(this.todoSlots, this.id, sessionID));
-      this.todoReads.set(sessionID, todos);
-    }
-    return todos;
+    return perSession(this.todoReads, sessionID, () => new SessionTodos(this, sessionID, todoScanSlot(this.todoSlots, this.id, sessionID)));
   }
 
   /**
@@ -1905,12 +1870,7 @@ export class HostStore {
    * runs; retain it while it shows (`retainWhileMounted(host.contextWindow(id))`), read `state()`.
    */
   contextWindow(sessionID: string): SessionContextWindow {
-    let usage = this.windowReads.get(sessionID);
-    if (!usage) {
-      usage = new SessionContextWindow(this, sessionID);
-      this.windowReads.set(sessionID, usage);
-    }
-    return usage;
+    return perSession(this.windowReads, sessionID, () => new SessionContextWindow(this, sessionID));
   }
 
   /** The page budget an open session learned (`messagePageLimit`); undefined before any refusal. */
@@ -2261,20 +2221,10 @@ export class HostStore {
       this.createdSessionIDs.delete(id);
       this.sideChatReads.delete(id);
       // A session that is gone leaves no per-session reads behind (its next visit, if any, reads afresh).
-      const jobs = this.jobReads.get(id);
-      if (jobs) {
-        this.jobReads.delete(id);
-        jobs.dispose();
-      }
-      const todos = this.todoReads.get(id);
-      if (todos) {
-        this.todoReads.delete(id);
-        todos.dispose();
-      }
-      const usage = this.windowReads.get(id);
-      if (usage) {
-        this.windowReads.delete(id);
-        usage.dispose();
+      for (const reads of [this.jobReads, this.todoReads, this.windowReads] as Map<string, { dispose(): void }>[]) {
+        const read = reads.get(id);
+        reads.delete(id);
+        read?.dispose();
       }
     }
     const drop = <V>(signalMap: { (): ReadonlyMap<string, V>; set(v: ReadonlyMap<string, V>): void }) => {
@@ -2672,15 +2622,9 @@ export class HostStore {
         this.setList(this.permissionsSignal, request.sessionID, [...list, request]);
         return;
       }
-      case "permission.replied": {
-        const list = this.sessionPermissions(data.sessionID);
-        this.setList(
-          this.permissionsSignal,
-          data.sessionID,
-          list.filter((entry) => entry.id !== data.requestID),
-        );
+      case "permission.replied":
+        this.dropInput(this.permissionsSignal, data.sessionID, data.requestID);
         return;
-      }
       case "form.created": {
         // The guard stays: `data` is unvalidated, and a malformed event must not throw in the subscriber.
         const form = data.form as FormInfo | undefined;
@@ -2695,11 +2639,7 @@ export class HostStore {
       case "form.cancelled": {
         // Both 2.5.1 events carry a required top-level id and sessionID; no older shape is read.
         const { sessionID, id } = data as FormReplied["data"] | FormCancelled["data"];
-        this.setList(
-          this.formsSignal,
-          sessionID,
-          this.sessionForms(sessionID).filter((entry) => entry.id !== id),
-        );
+        this.dropInput(this.formsSignal, sessionID, id);
         return;
       }
       case "project.updated":
@@ -2772,10 +2712,7 @@ export class HostStore {
       }
       if (this.disposed || this.usageInflight.get(id) !== boundary) return;
       this.usagePending.set(id, { boundary, value });
-      if (!this.usageFlushQueued) {
-        this.usageFlushQueued = true;
-        queueMicrotask(() => this.flushUsageLimits());
-      }
+      this.flushUsageLimits();
     });
   }
 
@@ -2785,8 +2722,7 @@ export class HostStore {
    * whose read a reset has since cleared from `usageInflight` is dropped, never resurrected; a
    * replaced boundary keeps its newer read in flight.
    */
-  private flushUsageLimits() {
-    this.usageFlushQueued = false;
+  private readonly flushUsageLimits = coalesced(() => {
     if (this.disposed || !this.usagePending.size) {
       this.usagePending.clear();
       return;
@@ -2801,17 +2737,10 @@ export class HostStore {
     }
     this.usagePending.clear();
     if (changed) this.usageSignal.set(map);
-  }
+  });
 
   /** Re-reads the running jobs after the current frame (one read per burst). */
-  private scheduleRunningJobs() {
-    if (this.runningJobsQueued) return;
-    this.runningJobsQueued = true;
-    queueMicrotask(() => {
-      this.runningJobsQueued = false;
-      void this.readRunningJobs();
-    });
-  }
+  private readonly scheduleRunningJobs = coalesced(() => void this.readRunningJobs());
 
   private async readRunningJobs() {
     if (this.disposed || !this.connected()) return;
@@ -2857,10 +2786,7 @@ export class HostStore {
       if (refresh && current && identity === undefined) return;
       if (current && sameIdentity(current.identity, identity)) return;
       this.folderStaged.set(directory, { identity });
-      if (!this.folderFlushQueued) {
-        this.folderFlushQueued = true;
-        queueMicrotask(() => this.flushFolders());
-      }
+      this.flushFolders();
     });
   }
 
@@ -2869,8 +2795,7 @@ export class HostStore {
    * turn the first answer read in (never a timer: rows appear no later than before). Answers are
    * already deduped and unchanged-checked against the pending burst when staged.
    */
-  private flushFolders() {
-    this.folderFlushQueued = false;
+  private readonly flushFolders = coalesced(() => {
     if (this.disposed || !this.folderStaged.size) {
       this.folderStaged.clear();
       return;
@@ -2880,7 +2805,7 @@ export class HostStore {
     this.folderStaged.clear();
     this.foldersSignal.set(map);
     this.saveReplica();
-  }
+  });
 
   /** Re-resolves every known folder after a reset (answers stay until the new ones land). */
   private refreshFolders() {
@@ -3043,14 +2968,7 @@ export class HostStore {
   }
 
   /** The app came back to the foreground (`refreshPoolResumes`): reads every shown session's again, once. */
-  refreshPoolResumes(): void {
-    if (this.poolResumeRefreshQueued) return;
-    this.poolResumeRefreshQueued = true;
-    queueMicrotask(() => {
-      this.poolResumeRefreshQueued = false;
-      this.poolResumes.refreshOnResume();
-    });
-  }
+  readonly refreshPoolResumes = coalesced(() => this.poolResumes.refreshOnResume());
 
   /**
    * "Cancel automatic resume": deletes the session's resumes and checks none is left; throws
@@ -3079,7 +2997,7 @@ export class HostStore {
   async rename(sessionID: string, title: string): Promise<void> {
     const next = title.trim();
     if (!next) throw new ApiError("A session needs a title.", 400);
-    await this.api.rename(sessionID, next);
+    await this.api.updateSession(sessionID, { title: next });
     this.patchSession(sessionID, (info) => ({ ...info, title: next }));
   }
 
@@ -3121,6 +3039,10 @@ export class HostStore {
     return this.optimisticArchives().has(sessionID);
   }
 
+  private dropOptimisticArchive(sessionID: string): void {
+    if (this.optimisticArchives().has(sessionID)) this.optimisticArchives.update((ids) => new Set([...ids].filter((id) => id !== sessionID)));
+  }
+
   private rollbackOptimisticArchive(sessionID: string | null): void {
     if (sessionID === null) return;
     batch(() => {
@@ -3129,13 +3051,7 @@ export class HostStore {
         const { archived: _archived, ...time } = info.time;
         return { ...info, time };
       });
-      if (this.optimisticArchives().has(sessionID)) {
-        this.optimisticArchives.update((ids) => {
-          const next = new Set(ids);
-          next.delete(sessionID);
-          return next;
-        });
-      }
+      this.dropOptimisticArchive(sessionID);
     });
   }
 
@@ -3146,13 +3062,7 @@ export class HostStore {
     const now = Date.now();
     batch(() => {
       this.patchSession(sessionID, (info) => ({ ...info, time: { ...info.time, archived: info.time.archived ?? now } }));
-      if (this.optimisticArchives().has(sessionID)) {
-        this.optimisticArchives.update((ids) => {
-          const next = new Set(ids);
-          next.delete(sessionID);
-          return next;
-        });
-      }
+      this.dropOptimisticArchive(sessionID);
     });
     await this.reloadArchive();
   }
@@ -3411,16 +3321,8 @@ export class HostStore {
 
   /** Answers a permission request. A request someone else answered first just goes away. */
   async replyPermission(request: PermissionRequest, decision: PermissionDecision, message?: string): Promise<void> {
-    try {
-      await this.api.replyPermission(request.sessionID, request.id, decision, message);
-    } catch (error) {
-      if (!isNotFound(error)) throw error;
-    }
-    this.setList(
-      this.permissionsSignal,
-      request.sessionID,
-      this.sessionPermissions(request.sessionID).filter((entry) => entry.id !== request.id),
-    );
+    await this.api.replyPermission(request.sessionID, request.id, decision, message).catch(nullIfNotFound);
+    this.dropInput(this.permissionsSignal, request.sessionID, request.id);
   }
 
   async replyForm(form: FormInfo, answer: FormAnswer): Promise<void> {
@@ -3429,20 +3331,21 @@ export class HostStore {
   }
 
   async cancelForm(form: FormInfo, message?: string): Promise<void> {
-    try {
-      await this.api.cancelForm(form, message);
-    } catch (error) {
-      if (!isNotFound(error)) throw error;
-    }
+    await this.api.cancelForm(form, message).catch(nullIfNotFound);
     this.dropForm(form);
   }
 
   private dropForm(form: FormInfo) {
-    this.setList(
-      this.formsSignal,
-      form.sessionID,
-      this.sessionForms(form.sessionID).filter((entry) => entry.id !== form.id),
-    );
+    this.dropInput(this.formsSignal, form.sessionID, form.id);
+  }
+
+  /** Drops one pending permission or form from its session's list. */
+  private dropInput<V extends { id: string }>(
+    target: { (): ReadonlyMap<string, readonly V[]>; set(v: ReadonlyMap<string, readonly V[]>): void },
+    sessionID: string,
+    id: string,
+  ) {
+    this.setList(target, sessionID, (target().get(sessionID) ?? EMPTY).filter((entry) => entry.id !== id));
   }
 
   /** Records that the user viewed the session (clears unread). Only call when the user opens it. */
@@ -3565,11 +3468,6 @@ export class HostStore {
     this.saveReplica();
     await this.refreshControlFolder().catch(() => {});
     return hidden;
-  }
-
-  /** The sidebar's "Remove project": hides it. Files on disk are unchanged. */
-  async removeProject(projectID: string): Promise<void> {
-    await this.hideProject(projectID);
   }
 
   /**
@@ -4031,11 +3929,7 @@ export class HostStore {
     if (!this.doneSupported()) throw new ApiError("This host does not support Mark as done.", 400);
     if (this.pendingDone().has(sessionID)) return;
     const stay = sessionDoneStay(session);
-    this.pendingDone.update((map) => {
-      const next = new Map(map);
-      next.set(sessionID, { stay, accepted: false, acceptedAt: null });
-      return next;
-    });
+    this.pendingDone.update((map) => new Map(map).set(sessionID, { stay, accepted: false, acceptedAt: null }));
     try {
       await this.api.applyMark(sessionID, { op: "done.set", stay });
     } catch (error) {
@@ -4043,18 +3937,25 @@ export class HostStore {
       throw error;
     }
     const entry = this.pendingDone().get(sessionID);
-    if (entry?.stay === stay) {
-      this.pendingDone.update((map) => {
-        const next = new Map(map);
-        next.set(sessionID, { ...entry, accepted: true, acceptedAt: Date.now() });
-        return next;
-      });
-    }
+    if (entry?.stay === stay) this.pendingDone.update((map) => new Map(map).set(sessionID, { ...entry, accepted: true, acceptedAt: Date.now() }));
     if (this.sessionPinnedAt(sessionID) !== null) await this.setPin(sessionID, false);
   }
 }
 
 const EMPTY: readonly never[] = Object.freeze([]) as readonly never[];
+
+/** The value `map` holds for `key`, created and kept on first use. */
+function perSession<V>(map: Map<string, V>, key: string, create: () => V): V {
+  let value = map.get(key);
+  if (value === undefined) map.set(key, (value = create()));
+  return value;
+}
+
+/** A host's not-found answer reads as null; any other failure still throws. */
+function nullIfNotFound(error: unknown): null {
+  if (isNotFound(error)) return null;
+  throw error;
+}
 const EMPTY_SET: ReadonlySet<never> = new Set<never>();
 
 function sameIdentity(a: SidebarFolderIdentity | null | undefined, b: SidebarFolderIdentity | null | undefined) {

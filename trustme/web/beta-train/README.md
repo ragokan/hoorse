@@ -25,8 +25,8 @@ would refuse.
 trustme-train.sh [--dry-run | --guards-only] <sha> [<n>]
 ```
 
-- `<n>`: beta number (`--beta-build n`, version `0.1.0`, build `1010000nn`). Omitted: the stable train's version
-  and build from the commit's `packages/app/nsh.json`.
+- `<n>`: beta number (`--beta-build n`, the beta train's version and build). Omitted: the stable train's. Both come from
+  the commit's `packages/app/scripts/channel.mjs` and `packages/app/nsh.json`.
 - `--dry-run`: builds, signs and verifies, then probes the Mac installer (`PROBE=1`: checks everything, quits and
   replaces nothing); installs nothing on Android, never touches the iPad.
 - `--guards-only`: prints what a real run would refuse and exits 0 (no lock, no build).

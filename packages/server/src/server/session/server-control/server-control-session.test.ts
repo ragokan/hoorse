@@ -9,6 +9,7 @@ import {
   type FindInFolder,
   type SessionLifecycleIntent,
 } from "./server-control-session.js";
+import { removeAfter } from "../../../../../../test-utils/remove-after.js";
 
 test("accepted administrative lifecycle phases are debug, missing handlers still warn", async () => {
   const lines: Array<{ level: number; requestId: string }> = [];
@@ -109,21 +110,18 @@ test("a typed folder is normalized before OpenCode searches it, and ~ names the 
 // Add project sends a typed absolute path as `cwd` plus its last name, asking for folders only.
 test("a folders-only search under a typed folder walks it without OpenCode and answers relative rows", async () => {
   const parent = realpathSync.native(mkdtempSync(join(tmpdir(), "add-project-search-")));
-  try {
-    for (const name of ["acme-web", "acme-api", "other"]) mkdirSync(join(parent, name));
-    writeFileSync(join(parent, "acme-notes.md"), "");
-    const search = folderSearch(async () => {
-      throw new Error("OpenCode was asked");
-    });
-    const folders = { includeFiles: false, includeDirectories: true, limit: 30 };
-    const typed = await search({ cwd: `${parent}/`, query: "acme", ...folders });
-    expect(typed.error).toBeNull();
-    expect(typed.directories.toSorted()).toEqual(["acme-api", "acme-web"]);
-    const children = await search({ cwd: `${parent}/`, query: "", ...folders });
-    expect(children.directories.toSorted()).toEqual(["acme-api", "acme-web", "other"]);
-  } finally {
-    rmSync(parent, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(parent);
+  for (const name of ["acme-web", "acme-api", "other"]) mkdirSync(join(parent, name));
+  writeFileSync(join(parent, "acme-notes.md"), "");
+  const search = folderSearch(async () => {
+    throw new Error("OpenCode was asked");
+  });
+  const folders = { includeFiles: false, includeDirectories: true, limit: 30 };
+  const typed = await search({ cwd: `${parent}/`, query: "acme", ...folders });
+  expect(typed.error).toBeNull();
+  expect(typed.directories.toSorted()).toEqual(["acme-api", "acme-web"]);
+  const children = await search({ cwd: `${parent}/`, query: "", ...folders });
+  expect(children.directories.toSorted()).toEqual(["acme-api", "acme-web", "other"]);
 });
 
 test("file links keep only whole trailing segments of OpenCode's fuzzy rows", async () => {
@@ -146,27 +144,24 @@ test("file links keep only whole trailing segments of OpenCode's fuzzy rows", as
 
 test("a file link naming an exact path opens it even where native search skips it, never outside the folder", async () => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "folder-search-")));
-  try {
-    mkdirSync(join(root, "repo", "dist"), { recursive: true });
-    writeFileSync(join(root, "repo", "dist", "out.js"), "");
-    writeFileSync(join(root, "secret.txt"), "");
-    symlinkSync(join(root, "secret.txt"), join(root, "repo", "escape.txt"));
-    const search = folderSearch(async () => []);
-    const request = {
-      cwd: join(root, "repo"),
-      matchMode: "suffix" as const,
-      includeFiles: true,
-      includeDirectories: false,
-      limit: 1,
-    };
-    expect((await search({ ...request, query: "dist/out.js" })).entries).toEqual([
-      { path: "dist/out.js", kind: "file" },
-    ]);
-    expect((await search({ ...request, query: "escape.txt" })).entries).toEqual([]);
-    expect((await search({ ...request, query: "../secret.txt" })).entries).toEqual([]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(root);
+  mkdirSync(join(root, "repo", "dist"), { recursive: true });
+  writeFileSync(join(root, "repo", "dist", "out.js"), "");
+  writeFileSync(join(root, "secret.txt"), "");
+  symlinkSync(join(root, "secret.txt"), join(root, "repo", "escape.txt"));
+  const search = folderSearch(async () => []);
+  const request = {
+    cwd: join(root, "repo"),
+    matchMode: "suffix" as const,
+    includeFiles: true,
+    includeDirectories: false,
+    limit: 1,
+  };
+  expect((await search({ ...request, query: "dist/out.js" })).entries).toEqual([
+    { path: "dist/out.js", kind: "file" },
+  ]);
+  expect((await search({ ...request, query: "escape.txt" })).entries).toEqual([]);
+  expect((await search({ ...request, query: "../secret.txt" })).entries).toEqual([]);
 });
 
 test("a failed native search answers with its error, not an empty success", async () => {
@@ -183,59 +178,53 @@ test.each(["..", "..."])(
   "exact link paths starting with %s resolve as typed, relative or absolute",
   async (prefix) => {
     const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), "folder-search-")));
-    try {
-      mkdirSync(join(cwd, `${prefix}docs`));
-      writeFileSync(join(cwd, `${prefix}docs`, "notes.md"), "");
-      writeFileSync(join(cwd, `${prefix}notes.md`), "");
-      const search = folderSearch(async () => []);
-      const entries = [
-        { path: `${prefix}docs/notes.md`, kind: "file" as const },
-        { path: `${prefix}docs`, kind: "directory" as const },
-        { path: `${prefix}notes.md`, kind: "file" as const },
-      ];
-      for (const entry of entries)
-        for (const query of [entry.path, `./${entry.path}`, join(cwd, entry.path)]) {
-          const payload = await search({
-            cwd,
-            query,
-            matchMode: "suffix",
-            includeFiles: true,
-            includeDirectories: true,
-            limit: 1,
-          });
-          expect(payload.entries).toEqual([entry]);
-        }
-    } finally {
-      rmSync(cwd, { recursive: true, force: true });
-    }
+    using _removal = removeAfter(cwd);
+    mkdirSync(join(cwd, `${prefix}docs`));
+    writeFileSync(join(cwd, `${prefix}docs`, "notes.md"), "");
+    writeFileSync(join(cwd, `${prefix}notes.md`), "");
+    const search = folderSearch(async () => []);
+    const entries = [
+      { path: `${prefix}docs/notes.md`, kind: "file" as const },
+      { path: `${prefix}docs`, kind: "directory" as const },
+      { path: `${prefix}notes.md`, kind: "file" as const },
+    ];
+    for (const entry of entries)
+      for (const query of [entry.path, `./${entry.path}`, join(cwd, entry.path)]) {
+        const payload = await search({
+          cwd,
+          query,
+          matchMode: "suffix",
+          includeFiles: true,
+          includeDirectories: true,
+          limit: 1,
+        });
+        expect(payload.entries).toEqual([entry]);
+      }
   },
 );
 
 test("exact link paths outside the folder, including its parent and a sibling, resolve to nothing", async () => {
   const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "folder-search-")));
-  try {
-    const cwd = join(directory, "workspace");
-    mkdirSync(cwd);
-    mkdirSync(join(directory, "workspace-other"));
-    writeFileSync(join(directory, "workspace-other", "outside.txt"), "");
-    const search = folderSearch(async () => []);
-    for (const query of [
-      "./..",
-      "../workspace-other/outside.txt",
-      join(directory, "workspace-other", "outside.txt"),
-    ]) {
-      const payload = await search({
-        cwd,
-        query,
-        matchMode: "suffix",
-        includeFiles: true,
-        includeDirectories: true,
-        limit: 1,
-      });
-      expect(payload.entries).toEqual([]);
-    }
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
+  using _removal = removeAfter(directory);
+  const cwd = join(directory, "workspace");
+  mkdirSync(cwd);
+  mkdirSync(join(directory, "workspace-other"));
+  writeFileSync(join(directory, "workspace-other", "outside.txt"), "");
+  const search = folderSearch(async () => []);
+  for (const query of [
+    "./..",
+    "../workspace-other/outside.txt",
+    join(directory, "workspace-other", "outside.txt"),
+  ]) {
+    const payload = await search({
+      cwd,
+      query,
+      matchMode: "suffix",
+      includeFiles: true,
+      includeDirectories: true,
+      limit: 1,
+    });
+    expect(payload.entries).toEqual([]);
   }
 });
 

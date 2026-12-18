@@ -2,7 +2,6 @@
 //   scripts/device-test.sh android src/features/git/dev/changes-phone.screens.test.tsx   (frames in artifacts/mobile/android/)
 // Headless runs draw nothing: there the test only walks the screens.
 import { type App, expect, open, test } from "nsh/test";
-import { FOLDERS } from "../../../core/fixtures";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";

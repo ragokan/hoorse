@@ -462,6 +462,25 @@ test("binary: a GIT binary patch with spaced or quoted paths still gets its diff
   expect(binarySectionsOf(octal).lines).toEqual(["Binary files a/caf\u00e9.png and b/caf\u00e9.png differ"]);
 });
 
+test("binary: the paths git quotes decode their escapes (UTF-8 bytes of one to four, tab, newline, quote, backslash); an unprefixed header keeps its paths", () => {
+  const differ = (header: string) =>
+    binarySectionsOf([header, "index 1111111..2222222 100644", "GIT binary patch", "literal 4", "KcmZQzU|?7w;#`yK", ""].join("\n")).lines;
+  const quoted = (escaped: string) => differ(`diff --git "a/${escaped}" "b/${escaped}"`);
+  const named = (name: string) => [`Binary files a/${name} and b/${name} differ`];
+  expect(quoted("caf\\303\\251.png")).toEqual(named("caf\u00e9.png"));
+  expect(quoted("\\302\\200.png")).toEqual(named("\u0080.png"));
+  expect(quoted("\\337\\277.png")).toEqual(named("\u07ff.png"));
+  expect(quoted("\\340\\240\\200.png")).toEqual(named("\u0800.png"));
+  expect(quoted("\\342\\202\\254.png")).toEqual(named("\u20ac.png"));
+  expect(quoted("\\357\\277\\277.png")).toEqual(named("\uffff.png"));
+  expect(quoted("\\360\\237\\230\\200.png")).toEqual(named("\u{1f600}.png"));
+  expect(quoted("\\361\\200\\200\\200.png")).toEqual(named("\u{40000}.png"));
+  expect(quoted("\\364\\200\\200\\200.png")).toEqual(named("\u{100000}.png"));
+  expect(quoted("x\\ty\\nz.png")).toEqual(named("x\ty\nz.png"));
+  expect(quoted('q\\"uo\\\\te.png')).toEqual(named('q"uo\\te.png'));
+  expect(differ("diff --git x.bin y.bin")).toEqual(["Binary files x.bin and y.bin differ"]);
+});
+
 test("binary: a non-git Binary line after a hunk ends the hunk (not a context row, not duplicated)", () => {
   const patch = ["@@ -1,1 +1,1 @@", "-ax", "+ay", "Binary files img.bin and img2.bin differ", "@@ -1,1 +1,1 @@", "-bx", "+by", ""].join("\n");
   const prepared = preparePatchForDiffView(patch)!;

@@ -1,6 +1,6 @@
 // The settings page registry: the pages Settings lists and routes to.
 // The settings feature registers each page's content (`render`); pages without one show a placeholder.
-import { computed, signal, type JSX } from "nsh";
+import { signal, type JSX } from "nsh";
 import type { IconName } from "../ui";
 
 export type SettingsPageScope = "device" | "host";

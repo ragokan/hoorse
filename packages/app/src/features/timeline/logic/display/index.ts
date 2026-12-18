@@ -5,7 +5,6 @@ import { getHoorseToolEntry } from "./catalog";
 import { toSummaryText } from "./summary-text";
 import { isRecord } from "@hoorse/protocol/guards";
 
-export { buildAgentMessageDisplay } from "./agent-message";
 export { buildHoorseToolDetailSections, type HoorseToolDetailSection } from "./detail-sections";
 
 export interface HoorseToolDisplayInput {

@@ -83,6 +83,13 @@ function buildQueryAction(source: FolderCommandCenterSource, input: QueryActionI
   return buildFolderAction({ ...input, source, visibility: "query" });
 }
 
+/** Query actions that show their shortcut and dispatch their own action id, from [id, rank, action id, keywords] rows. */
+function buildShortcutActions(source: FolderCommandCenterSource, rows: readonly (readonly [string, number, string, readonly string[]])[]) {
+  return rows.map(([id, rank, actionId, keywords]) =>
+    buildQueryAction(source, { id, rank, actionId, shortcut: true, keywords, action: { id: actionId, scope: "folder" } }),
+  );
+}
+
 function buildPanelContributions(source: FolderCommandCenterSource): CommandCenterContribution[] {
   return [
     buildQueryAction(source, {
@@ -97,32 +104,11 @@ function buildPanelContributions(source: FolderCommandCenterSource): CommandCent
 }
 
 function buildActiveTabContributions(source: FolderCommandCenterSource): CommandCenterContribution[] {
-  const contributions: CommandCenterContribution[] = [
-    buildQueryAction(source, {
-      id: "tab:previous",
-      rank: 30,
-      actionId: "folder.tab.navigate.previous",
-      shortcut: true,
-      keywords: ["tab", "previous", "switch", "navigate"],
-      action: { id: "folder.tab.navigate.previous", scope: "folder" },
-    }),
-    buildQueryAction(source, {
-      id: "tab:next",
-      rank: 31,
-      actionId: "folder.tab.navigate.next",
-      shortcut: true,
-      keywords: ["tab", "next", "switch", "navigate"],
-      action: { id: "folder.tab.navigate.next", scope: "folder" },
-    }),
-    buildQueryAction(source, {
-      id: "tab:close-current",
-      rank: 32,
-      actionId: "folder.tab.close.current",
-      shortcut: true,
-      keywords: ["tab", "close", "current", "panel"],
-      action: { id: "folder.tab.close.current", scope: "folder" },
-    }),
-  ];
+  const contributions: CommandCenterContribution[] = buildShortcutActions(source, [
+    ["tab:previous", 30, "folder.tab.navigate.previous", ["tab", "previous", "switch", "navigate"]],
+    ["tab:next", 31, "folder.tab.navigate.next", ["tab", "next", "switch", "navigate"]],
+    ["tab:close-current", 32, "folder.tab.close.current", ["tab", "close", "current", "panel"]],
+  ]);
   if (source.activeTabKind === "session" || source.activeTabKind === "side-chat") {
     contributions.push(
       buildQueryAction(source, {
@@ -207,22 +193,10 @@ export function buildFolderCommandCenterContributions(source: FolderCommandCente
 
   if (source.sessionActive)
     contributions.push(
-      buildQueryAction(source, {
-        id: "session:rename",
-        rank: 21,
-        actionId: "session.rename",
-        shortcut: true,
-        keywords: ["rename", "title", "name", "label"],
-        action: { id: "session.rename", scope: "folder" },
-      }),
-      buildQueryAction(source, {
-        id: "session:archive",
-        rank: 20,
-        actionId: "session.archive",
-        shortcut: true,
-        keywords: ["archive", "hide", "session"],
-        action: { id: "session.archive", scope: "folder" },
-      }),
+      ...buildShortcutActions(source, [
+        ["session:rename", 21, "session.rename", ["rename", "title", "name", "label"]],
+        ["session:archive", 20, "session.archive", ["archive", "hide", "session"]],
+      ]),
     );
   contributions.push(
     buildFolderCallback({

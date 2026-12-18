@@ -4,7 +4,7 @@
 import { describe, expect, test } from "nsh/test";
 import { WORK_KEY, type WorkNeed } from "@hoorse/protocol/work";
 import { fixtureIds, fixtureTransport } from "../fixtures";
-import { readyFixtureCore, until } from "../fixtures/test-helpers";
+import { findNode, readyFixtureCore, until } from "../fixtures/test-helpers";
 import { createSidebarModel, rollupBuckets, sessionTree } from "./sidebar";
 import { sidebarRowSource, type SessionNode } from "../model/tree";
 import type { Core } from "../core";
@@ -24,15 +24,6 @@ function need(id: string, title = "Pick the admin route slug"): WorkNeed {
 
 function metadata(sessionID: string, needs: WorkNeed[]) {
   return { [WORK_KEY]: { v: 1, sessionID, rev: 1, links: [], needs } };
-}
-
-function findNode(nodes: readonly SessionNode[], id: string): SessionNode | undefined {
-  for (const node of nodes) {
-    if (node.session.id === id) return node;
-    const found = findNode(node.children, id);
-    if (found) return found;
-  }
-  return undefined;
 }
 
 function row(model: ReturnType<typeof createSidebarModel>, id: string): SessionNode | undefined {

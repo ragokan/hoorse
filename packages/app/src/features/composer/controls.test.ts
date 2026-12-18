@@ -4,6 +4,8 @@
 import { effect, signal } from "nsh";
 import { expect, test } from "nsh/test";
 import { newSessionAgentControls, sessionAgentControls } from "./controls";
+import type { DraftSelection } from "./draft";
+import { DEFAULT_PERMISSION_RULES } from "./logic/agent-controls";
 
 async function until(condition: () => boolean, what: string, timeout = 3000) {
   const start = Date.now();
@@ -77,6 +79,41 @@ test("an in-flight agent pick stays shown over an external switch", async () => 
   expect(controls.model.selectedAgent()).toBe("reviewer");
   settle();
 });
+test("a pick asks the host for exactly that model, agent or effort, and nothing while the controls are disabled", async () => {
+  const info = signal<Record<string, unknown>>({ id: "ses_x", agent: "build", model: { providerID: "p", id: "alpha" }, location: { directory: "/repo" } });
+  const sent: unknown[][] = [];
+  const disabled = signal(false);
+  const host = {
+    session: () => info(),
+    catalog: () => null,
+    setModel: async (...args: unknown[]) => void sent.push(["model", ...args]),
+    setAgent: async (...args: unknown[]) => void sent.push(["agent", ...args]),
+    setPermissions: async () => {},
+    refreshSessionNow: async (...args: unknown[]) => void sent.push(["refresh", ...args]),
+  } as never;
+  const { model } = sessionAgentControls({ host: () => host, sessionId: "ses_x", disabled, onError: (message) => { throw new Error(message); } });
+  model.selectAgent("planner");
+  await until(() => sent.length === 2, "the agent switch and its re-read");
+  model.selectModel({ providerID: "p", id: "gamma" } as never);
+  await until(() => sent.length === 4, "the model switch and its re-read");
+  model.selectEffort("high");
+  await until(() => sent.length === 6, "the effort switch and its re-read");
+  expect(sent).toEqual([
+    ["agent", "ses_x", "planner"],
+    ["refresh", "ses_x"],
+    ["model", "ses_x", { providerID: "p", id: "gamma" }],
+    ["refresh", "ses_x"],
+    // The effort goes to the model the session shows (the gamma pick has settled and the session still shows alpha).
+    ["model", "ses_x", { providerID: "p", id: "alpha", variant: "high" }],
+    ["refresh", "ses_x"],
+  ]);
+  disabled.set(true);
+  model.selectAgent("reviewer");
+  model.selectModel({ providerID: "p", id: "delta" } as never);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(sent.length).toBe(6);
+});
+
 // A held pick clears when its switch settles without the session showing it: the hold
 // ends when the switch settles, even if the session never shows the pick — the session's
 // own selection is the truth from then on.
@@ -255,6 +292,83 @@ test("the launcher drops a remembered model absent from the catalog, whatever th
     expect(controls.choice().model).toEqual({ providerID: "opendesign", id: "deepseek-v4.1-flash" });
   }
 });
+test("the effort and mode shortcuts step to the next level and the next mode, in a session and in a new session", () => {
+  const opus = { providerID: "anthropic", id: "claude-opus-5-5", variant: "high" };
+  const catalog = {
+    agents: () => [{ id: "build", name: "build", mode: "primary" }],
+    models: () => [{ ...opus, name: "Claude Opus 5.5", enabled: true, variants: [{ id: "low" }, { id: "high" }, { id: "max" }] }],
+    providers: () => [{ id: "anthropic", name: "Anthropic" }],
+    state: () => "ready" as const,
+    error: () => null,
+    defaultModel: () => opus,
+    modelsVerifiedAt: () => Date.now(),
+    refresh: async () => {},
+  };
+  const ask = [{ action: "*", resource: "*", effect: "ask" }];
+
+  const choice = signal<DraftSelection>({ hostId: "h", agent: "build", model: opus as never });
+  const fresh = newSessionAgentControls({
+    host: () => ({ catalog: () => catalog }) as never,
+    directory: () => "/repo",
+    disabled: () => false,
+    selection: () => choice(),
+    onSelectionChange: (next) => choice.set({ hostId: "h", ...next }),
+  });
+  const levels: Array<string | undefined> = [];
+  for (let step = 0; step < 3; step++) {
+    fresh.cycleEffort();
+    levels.push(choice().model?.variant);
+  }
+  expect(levels).toEqual(["max", "low", "high"]);
+  fresh.cycleMode();
+  expect(choice().permissions).toEqual(ask);
+  fresh.cycleMode();
+  expect(choice().permissions).toEqual(DEFAULT_PERMISSION_RULES);
+
+  const calls: unknown[][] = [];
+  const session = signal<Record<string, unknown>>({ id: "ses_x", agent: "build", model: opus, location: { directory: "/repo" } });
+  const live = sessionAgentControls({
+    host: () =>
+      ({
+        session: () => session(),
+        catalog: () => catalog,
+        setModel: async (_id: string, model: unknown) => void calls.push(["model", model]),
+        setAgent: async () => {},
+        setPermissions: async (_id: string, rules: unknown) => void calls.push(["rules", rules]),
+        refreshSessionNow: async () => {},
+      }) as never,
+    sessionId: "ses_x",
+    disabled: () => false,
+    onError: (message) => {
+      throw new Error(message);
+    },
+  });
+  live.cycleEffort();
+  live.cycleMode();
+  expect(calls).toEqual([
+    ["model", { ...opus, variant: "max" }],
+    ["rules", ask],
+  ]);
+});
+
+test("the model picker opens unless the controls are disabled, and always closes", () => {
+  const disabled = signal(false);
+  const controls = newSessionAgentControls({
+    host: () => undefined,
+    directory: () => null,
+    disabled: () => disabled(),
+    selection: () => undefined,
+    onSelectionChange: () => {},
+  });
+  controls.model.setModelPickerOpen(true);
+  expect(controls.model.modelPickerOpen()).toBe(true);
+  disabled.set(true);
+  controls.model.setModelPickerOpen(false);
+  expect(controls.model.modelPickerOpen()).toBe(false);
+  controls.model.setModelPickerOpen(true);
+  expect(controls.model.modelPickerOpen()).toBe(false);
+});
+
 // The host's catalog is one signal that every session's event writes. A toolbar that reads its session through a plain
 // function starts over, and rebuilds its pills and its menus' options, for every one of them, whichever session it
 // came from.

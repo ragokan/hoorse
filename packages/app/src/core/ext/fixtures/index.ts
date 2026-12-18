@@ -427,6 +427,8 @@ export class ExtFixtureHost {
   readonly projectUpdated = new Map<string, number>();
   /** Makes `projects.update` refuse for these project ids, or all when true. */
   refuseProjectUpdate: boolean | ((projectID: string) => boolean) = false;
+  /** A refusal text for every `mcp.folder.reconnect`; null reconnects. */
+  refuseMcpReconnect: string | null = null;
   /** Delays `projects.update` answers (for in-flight UI tests). */
   projectUpdateDelayMs = 0;
   readonly daemon: FakeExtDaemon;
@@ -538,6 +540,7 @@ export class ExtFixtureHost {
       case "mcp.folder.reset":
         return { output: this.setMcp(directory ?? FIXTURE_CONTROL, input, true) };
       case "mcp.folder.reconnect":
+        if (this.refuseMcpReconnect !== null) throw new Error(this.refuseMcpReconnect);
         this.mcpConnections[input.server] = { status: "connected" };
         this.emit("mcp.status.changed", { server: input.server });
         return { output: {} };

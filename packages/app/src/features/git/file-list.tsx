@@ -34,17 +34,6 @@ function letterColor(letter: string, untracked: boolean): ColorToken {
   return "foreground-secondary";
 }
 
-function Counts(props: { additions: number; deletions: number; binary?: boolean }) {
-  return (
-    <View class="shrink-0 flex-row items-center gap-1.5">
-      <If when={!props.binary} else={<UiText mono size="xs" color="foreground-muted">Binary</UiText>}>
-        <UiText mono size="xs" color="diff-addition">{`+${props.additions}`}</UiText>
-        <UiText mono size="xs" color="diff-deletion">{`−${props.deletions}`}</UiText>
-      </If>
-    </View>
-  );
-}
-
 function SectionHeader(props: {
   section: GitFileSection;
   title: string;
@@ -92,45 +81,6 @@ function SectionHeader(props: {
         </If>
       </View>
     </View>
-  );
-}
-
-function FileRow(props: {
-  testID: string;
-  path: string;
-  name: string;
-  statusLabel: string;
-  letter: string;
-  additions: number;
-  deletions: number;
-  binary?: boolean;
-  depth: number;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      highlight="surface2"
-      role="button"
-      accessibilityLabel={`${props.path}, ${props.statusLabel}`}
-      accessibilityState={{ selected: props.selected }}
-      class={cx(sizingClass("min-h", { touch: 44, pointer: 36 }), "flex-row items-center gap-2 pr-2", props.selected && "bg-surface2")}
-      style={{ paddingLeft: 8 + props.depth * 14 }}
-      onPress={() => props.onPress()}
-      testID={props.testID}
-    >
-      <View class="w-4 shrink-0 items-center">
-        <UiText mono size="sm" weight="semibold" color={letterColor(props.letter, props.letter === "?" || props.statusLabel === "Untracked")} accessibilityLabel={props.statusLabel}>
-          {props.letter === "?" ? "U" : props.letter}
-        </UiText>
-      </View>
-      <View class="min-w-0 flex-1">
-        <UiText size="sm" color={props.selected ? "foreground" : "foreground-secondary"} numberOfLines={1} ellipsizeMode="head">
-          {props.name}
-        </UiText>
-      </View>
-      <Counts additions={props.additions} deletions={props.deletions} binary={props.binary} />
-    </Pressable>
   );
 }
 
@@ -208,19 +158,33 @@ function FileListRow(props: {
           else={
             <If when={file()}>
               {(f) => (
-                <FileRow
-                  testID={"git-file-" + group().section + "-" + f().path}
-                  path={f().path}
-                  name={fileName()}
-                  statusLabel={f().statusLabel}
-                  letter={f().letter}
-                  additions={f().additions}
-                  deletions={f().deletions}
-                  binary={f().binary}
-                  depth={fileDepth()}
-                  selected={selected()}
+                <Pressable
+                  highlight="surface2"
+                  role="button"
+                  accessibilityLabel={`${f().path}, ${f().statusLabel}`}
+                  accessibilityState={{ selected: selected() }}
+                  class={cx(sizingClass("min-h", { touch: 44, pointer: 36 }), "flex-row items-center gap-2 pr-2", selected() && "bg-surface2")}
+                  style={{ paddingLeft: 8 + fileDepth() * 14 }}
                   onPress={() => props.onSelect(group().section, f())}
-                />
+                  testID={"git-file-" + group().section + "-" + f().path}
+                >
+                  <View class="w-4 shrink-0 items-center">
+                    <UiText mono size="sm" weight="semibold" color={letterColor(f().letter, f().letter === "?" || f().statusLabel === "Untracked")} accessibilityLabel={f().statusLabel}>
+                      {f().letter === "?" ? "U" : f().letter}
+                    </UiText>
+                  </View>
+                  <View class="min-w-0 flex-1">
+                    <UiText size="sm" color={selected() ? "foreground" : "foreground-secondary"} numberOfLines={1} ellipsizeMode="head">
+                      {fileName()}
+                    </UiText>
+                  </View>
+                  <View class="shrink-0 flex-row items-center gap-1.5">
+                    <If when={!f().binary} else={<UiText mono size="xs" color="foreground-muted">Binary</UiText>}>
+                      <UiText mono size="xs" color="diff-addition">{`+${f().additions}`}</UiText>
+                      <UiText mono size="xs" color="diff-deletion">{`−${f().deletions}`}</UiText>
+                    </If>
+                  </View>
+                </Pressable>
               )}
             </If>
           }

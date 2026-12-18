@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { COUNT_TO, HARD_KEEP, imageCut, MAX_IMAGES, TRIM_ABOVE, TRIM_TO } from "./budget";
+import { COUNT_TO, imageCut, MAX_IMAGES } from "./budget";
 
 const MB = 1024 * 1024;
 const slots = (count: number, protectedFrom = count) =>
@@ -7,12 +7,10 @@ const slots = (count: number, protectedFrom = count) =>
 const range = (end: number) => Array.from({ length: end }, (_, index) => index);
 
 test("images up to TRIM_ABOVE all stay", () => {
-  expect(TRIM_ABOVE).toBe(8 * MB);
   expect(imageCut(slots(8)).size).toBe(0);
 });
 
 test("passing TRIM_ABOVE trims the oldest back to TRIM_TO", () => {
-  expect(TRIM_TO).toBe(4 * MB);
   expect([...imageCut(slots(9))]).toEqual(range(5));
 });
 
@@ -26,7 +24,6 @@ test("protected images behind the cut stay in the request", () => {
 });
 
 test("a hard cut keeps the newest images and the protected ones", () => {
-  expect(HARD_KEEP).toBe(2);
   expect([...imageCut(slots(4), true)]).toEqual([0, 1]);
   // Index 1 is protected; the newest two stay on their own.
   expect([...imageCut(slots(5, 1), true)]).toEqual([0]);

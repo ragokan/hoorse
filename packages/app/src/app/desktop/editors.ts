@@ -196,20 +196,11 @@ function encodeUrlPath(path: string): string {
  *
  * Every way failing means the editor isn't installed.
  */
-async function launchEditor(
-  rt: DesktopEditorRuntime,
-  input: {
-    commands: () => readonly string[];
-    args: readonly string[];
-    /** The arguments after `open`: `-b`, the bundle id, then paths or one editor link. */
-    launchServicesArgs: readonly string[];
-    notInstalled: string;
-  },
-): Promise<void> {
+async function launchEditor(rt: DesktopEditorRuntime, args: readonly string[], launchServicesArgs: readonly string[]): Promise<void> {
   await rt.ensureEnv();
-  for (const command of input.commands()) {
+  for (const command of commandCandidates(ZED_COMMAND, ZED_BUNDLED_TOOL, rt.home(), rt.loginPath())) {
     try {
-      await rt.spawnDetached({ command, args: input.args });
+      await rt.spawnDetached({ command, args });
       return;
     } catch (error) {
       const code = errorCode(error);
@@ -218,12 +209,12 @@ async function launchEditor(
   }
   let exitCode: number | null;
   try {
-    exitCode = await rt.runToExit({ command: OPEN_COMMAND, args: input.launchServicesArgs });
+    exitCode = await rt.runToExit({ command: OPEN_COMMAND, args: launchServicesArgs });
   } catch (error) {
     if (errorCode(error) !== "ENOENT") throw error;
-    throw new Error(input.notInstalled, { cause: error });
+    throw new Error(ZED_NOT_INSTALLED, { cause: error });
   }
-  if (exitCode !== null && exitCode !== 0) throw new Error(input.notInstalled);
+  if (exitCode !== null && exitCode !== 0) throw new Error(ZED_NOT_INSTALLED);
 }
 
 // ── Zed ──────────────────────────────────────────────────────────────────────
@@ -233,10 +224,6 @@ interface LaunchInput {
   filePath?: string;
   line?: number;
   column?: number;
-}
-
-interface SshLaunchInput extends LaunchInput {
-  sshHost: string;
 }
 
 /** `path:line[:column]`, or the bare path when there is no line. */
@@ -263,11 +250,14 @@ function zedSshLink(sshHost: string, remotePath: string): string {
 }
 
 /**
- * `open -b <bundle id> <workspace> [<file>]`. LaunchServices carries paths, not a position, so a file
- * opens without its line.
+ * `<folder> [<file>[:<line>[:<column>]]]`, each path through `map`. LaunchServices carries paths,
+ * not a position, so its file goes without the line (`positioned` false).
  */
-function launchServicesPaths(bundleId: string, input: LaunchInput): string[] {
-  return ["-b", bundleId, input.workspacePath, ...(input.filePath ? [input.filePath] : [])];
+function zedTargets(input: LaunchInput, map: (path: string) => string, positioned = true): string[] {
+  const folder = map(input.workspacePath);
+  if (!input.filePath) return [folder];
+  const file = map(input.filePath);
+  return [folder, positioned ? withPosition(file, input) : file];
 }
 
 /**
@@ -290,36 +280,6 @@ const ZED_COMMAND = "zed";
 const ZED_BUNDLED_TOOL = "Zed.app/Contents/MacOS/cli";
 const ZED_BUNDLE_ID = "dev.zed.Zed";
 const ZED_NOT_INSTALLED = "Zed isn't installed";
-
-/** `zed <workspace> [<file>[:<line>[:<column>]]]`. */
-function zedLaunchArgs(input: LaunchInput): string[] {
-  if (!input.filePath) return [input.workspacePath];
-  return [input.workspacePath, withPosition(input.filePath, input)];
-}
-
-/** `open -b dev.zed.Zed <workspace> [<file>]` (no line: LaunchServices carries paths only). */
-function zedLaunchServicesArgs(input: LaunchInput): string[] {
-  return launchServicesPaths(ZED_BUNDLE_ID, input);
-}
-
-/**
- * `zed ssh://<host>/<folder> [ssh://<host>/<file>[:<line>[:<column>]]]`. Zed takes every URL of one
- * connection as one request and finds out whether a path is a folder once it is connected. The user
- * and port come from `~/.ssh/config`, which Zed's own `ssh` reads; Zed installs its server on a host
- * that has none and asks for host keys and passwords in its window.
- */
-function zedSshLaunchArgs(input: SshLaunchInput): string[] {
-  const folder = zedSshUrl(input.sshHost, input.workspacePath);
-  if (!input.filePath) return [folder];
-  return [folder, withPosition(zedSshUrl(input.sshHost, input.filePath), input)];
-}
-
-/** `open -b dev.zed.Zed zed://ssh/<host>/<folder> [zed://ssh/<host>/<file>[:<line>[:<column>]]]`. */
-function zedSshLaunchServicesArgs(input: SshLaunchInput): string[] {
-  const folder = zedSshLink(input.sshHost, input.workspacePath);
-  if (!input.filePath) return ["-b", ZED_BUNDLE_ID, folder];
-  return ["-b", ZED_BUNDLE_ID, folder, withPosition(zedSshLink(input.sshHost, input.filePath), input)];
-}
 
 // ── registry.ts ─────────────────────────────────────────────────────────────────────────────────
 
@@ -382,13 +342,15 @@ export async function openDesktopTarget(request: OpenDesktopTargetInput): Promis
       if (targetPath !== undefined && !isSshPath(targetPath)) throw new Error(`This path can't open over SSH: ${targetPath}`);
     }
     if (request.editorId === FINDER_TARGET.id) throw new Error("This target opens only paths on this Mac");
-    const sshInput = { ...request, sshHost };
-    await launchEditor(rt, {
-      commands: () => commandCandidates(ZED_COMMAND, ZED_BUNDLED_TOOL, rt.home(), rt.loginPath()),
-      args: zedSshLaunchArgs(sshInput),
-      launchServicesArgs: zedSshLaunchServicesArgs(sshInput),
-      notInstalled: ZED_NOT_INSTALLED,
-    });
+    // `zed ssh://<host>/<folder> [ssh://<host>/<file>…]`: Zed takes every URL of one connection as one
+    // request and finds out whether a path is a folder once connected. The user and port come from
+    // `~/.ssh/config`, which Zed's own `ssh` reads; Zed installs its server on a host that has none
+    // and asks for host keys and passwords in its window. LaunchServices gets the zed://ssh links.
+    await launchEditor(
+      rt,
+      zedTargets(request, (path) => zedSshUrl(sshHost, path)),
+      ["-b", ZED_BUNDLE_ID, ...zedTargets(request, (path) => zedSshLink(sshHost, path))],
+    );
     return;
   }
   // Assistant replies name folders like `~/Downloads/x`; expand them before the absolute-path guard.
@@ -408,10 +370,5 @@ export async function openDesktopTarget(request: OpenDesktopTargetInput): Promis
     await rt.revealPath(input.workspacePath);
     return;
   }
-  await launchEditor(rt, {
-    commands: () => commandCandidates(ZED_COMMAND, ZED_BUNDLED_TOOL, rt.home(), rt.loginPath()),
-    args: zedLaunchArgs(input),
-    launchServicesArgs: zedLaunchServicesArgs(input),
-    notInstalled: ZED_NOT_INSTALLED,
-  });
+  await launchEditor(rt, zedTargets(input, (path) => path), ["-b", ZED_BUNDLE_ID, ...zedTargets(input, (path) => path, false)]);
 }

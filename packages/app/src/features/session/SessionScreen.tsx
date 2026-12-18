@@ -52,7 +52,7 @@ import {
 import { hostOverview } from "../../core/ext/host-overview";
 import { settingsWritesAllowed } from "../../core/ext/settings/version";
 import { Alert, AnchoredPopup, cx, HeavierTextProvider, Icon, UiText, weightClass, workWidth } from "../../ui";
-import { Composer, composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance, createSessionTasks, draftForAttachment, sessionAgentControls, useComposerDock } from "../composer";
+import { Composer, composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance, createSessionTasks, sessionAgentControls, useComposerDock } from "../composer";
 import type { FileDropSink } from "../composer/attachments";
 import { resolveFolderFileDrop, type FolderFileDragPayload } from "../composer/folder-drag";
 import { showArchiveToast } from "../history/archive-undo";

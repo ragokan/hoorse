@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "nsh/test";
+import { afterEach, beforeEach, describe, expect, test } from "nsh/test";
 import { Storage } from "nsh";
 import { HOST_PASSWORDS_ITEM, ROUTE_HEADERS_ITEM, SECURE_SERVICE, type SecureStoreModule, channelSecureStore, secureStoreFor, secureTokenStore, type PlatformSecureStoreModule } from "../native/secure-token-store";
 import { HostRegistry } from "./registry";
@@ -31,6 +31,14 @@ function standIn(backend = "keychain") {
   return { module, items, calls, item };
 }
 
+// Every test starts and ends with empty Storage and no native crypto module.
+async function reset() {
+  useNativeE2eeCrypto(null);
+  await Storage.clear();
+}
+beforeEach(reset);
+afterEach(reset);
+
 describe("host secrets", () => {
   const HOSTS_KEY = "core.hosts.v1";
   const PASSWORDS = `${SECURE_SERVICE}/${HOST_PASSWORDS_ITEM.account}`;
@@ -57,10 +65,6 @@ describe("host secrets", () => {
   }
 
   describe("host passwords", () => {
-    beforeEach(async () => {
-      await Storage.clear();
-    });
-
     test("go to the secure store, never to Storage, and read back after a restart", async () => {
       const store = standIn();
       const hosts = await registry(store.module);
@@ -121,10 +125,6 @@ describe("host secrets", () => {
   });
 
   describe("route headers", () => {
-    beforeEach(async () => {
-      await Storage.clear();
-    });
-
     test("go to the secure store as the password does, and read back after a restart", async () => {
       const store = standIn();
       const hosts = await registry(store.module);
@@ -173,7 +173,6 @@ describe("host secrets", () => {
   });
 
   test("without a module each secret keeps its own Storage key, which a later module takes over", async () => {
-    await Storage.clear();
     const hosts = await registry(null);
     const id = await hostWithSecrets(hosts);
     expect(JSON.parse((await Storage.getItem(HOST_PASSWORDS_ITEM.storageKey))!)).toEqual({ [id]: "daemon-secret" });
@@ -187,7 +186,6 @@ describe("host secrets", () => {
     expect(store.item(PASSWORDS)).toEqual({ [id]: "daemon-secret" });
     expect(store.item(HEADERS)).toEqual({ [id]: JSON.stringify({ [tunnel.id]: ACCESS }) });
     expect([await Storage.getItem(HOST_PASSWORDS_ITEM.storageKey), await Storage.getItem(ROUTE_HEADERS_ITEM.storageKey)]).toEqual([null, null]);
-    await Storage.clear();
   });
 });
 
@@ -208,23 +206,18 @@ describe("host e2ee", () => {
   describe("the encrypted routes' crypto", () => {
     test("encrypted routes use the module the app handed over", () => {
       const { seen, encrypt } = recorder();
-      try {
-        useNativeE2eeCrypto(HoorseCrypto);
-        expect(platformE2eePrimitives()).toBe(HoorseCrypto);
-        planHostRoutes({ routes: [route] }, { encrypt });
-        // A route platform's own primitives still win.
-        const injected = { name: "injected" } as unknown as E2eePrimitives;
-        planHostRoutes({ routes: [route] }, { encrypt, e2eePrimitives: injected });
-        expect(seen.length).toBe(2);
-        expect(seen[0]).toBe(HoorseCrypto);
-        expect(seen[1]).toBe(injected);
-      } finally {
-        useNativeE2eeCrypto(null);
-      }
+      useNativeE2eeCrypto(HoorseCrypto);
+      expect(platformE2eePrimitives()).toBe(HoorseCrypto);
+      planHostRoutes({ routes: [route] }, { encrypt });
+      // A route platform's own primitives still win.
+      const injected = { name: "injected" } as unknown as E2eePrimitives;
+      planHostRoutes({ routes: [route] }, { encrypt, e2eePrimitives: injected });
+      expect(seen.length).toBe(2);
+      expect(seen[0]).toBe(HoorseCrypto);
+      expect(seen[1]).toBe(injected);
     });
 
     test("without the module an encrypted route is left out and says why; a plain one still dials", () => {
-      useNativeE2eeCrypto(null);
       const { seen, encrypt } = recorder();
       const plan = planHostRoutes({ routes: [plain, route] }, { encrypt });
       // Its place keeps its id: the plain primary, and no backup-1.
@@ -236,7 +229,6 @@ describe("host e2ee", () => {
     });
 
     test("a host with only encrypted addresses can't plan: the reason is its connection error", () => {
-      useNativeE2eeCrypto(null);
       const { encrypt } = recorder();
       let error: unknown = null;
       try {
@@ -250,8 +242,6 @@ describe("host e2ee", () => {
     });
 
     test("a saved host with only encrypted addresses shows the reason as its error and doesn't dial", async () => {
-      useNativeE2eeCrypto(null);
-      await Storage.clear();
       await Storage.setItem(
         "core.hosts.v1",
         JSON.stringify({ remotes: [{ id: "host_e", kind: "remote", label: "mini", url: "ws://192.168.0.211:3737/ws", e2eePublicKey: KEY }] }),
@@ -266,17 +256,12 @@ describe("host e2ee", () => {
         expect(link.daemonClient()).toBe(null);
       } finally {
         await link.close();
-        await Storage.clear();
       }
     });
 
     test("with the module, nothing is said beside an encrypted address", () => {
-      try {
-        useNativeE2eeCrypto(HoorseCrypto);
-        expect(e2eeUnavailableIssue()).toBe(null);
-      } finally {
-        useNativeE2eeCrypto(null);
-      }
+      useNativeE2eeCrypto(HoorseCrypto);
+      expect(e2eeUnavailableIssue()).toBe(null);
     });
   });
 });
@@ -369,19 +354,15 @@ describe("e2ee primitives", () => {
           return HoorseCrypto.x25519PublicKey(secret);
         },
       });
-      try {
-        useNativeE2eeCrypto(module);
-        expect(platformE2eePrimitives()).toBe(module);
-        const after = checks;
-        expect(platformE2eePrimitives()).toBe(module);
-        expect(checks).toBe(after);
-        useNativeE2eeCrypto(null);
-        const missing = e2eePrimitivesOrError();
-        expect(missing instanceof E2eeUnavailableError && missing.reason).toBe("module_missing");
-        expect(thrown(() => platformE2eePrimitives())).toBe(missing);
-      } finally {
-        useNativeE2eeCrypto(null);
-      }
+      useNativeE2eeCrypto(module);
+      expect(platformE2eePrimitives()).toBe(module);
+      const after = checks;
+      expect(platformE2eePrimitives()).toBe(module);
+      expect(checks).toBe(after);
+      useNativeE2eeCrypto(null);
+      const missing = e2eePrimitivesOrError();
+      expect(missing instanceof E2eeUnavailableError && missing.reason).toBe("module_missing");
+      expect(thrown(() => platformE2eePrimitives())).toBe(missing);
     });
   });
 });
@@ -393,7 +374,6 @@ describe("secure token store", () => {
 
   describe("secureTokenStore", () => {
     test("the first read moves Storage's map into the secure store, then Storage's copy goes", async () => {
-      await Storage.clear();
       await Storage.setItem(KEY, JSON.stringify({ host_a: "secret-a", host_b: "secret-b" }));
       const store = standIn();
       expect(await secureTokenStore(store.module, ITEM).read()).toEqual({
@@ -411,7 +391,6 @@ describe("secure token store", () => {
     });
 
     test("a write goes to the secure store; Storage never sees a secret", async () => {
-      await Storage.clear();
       const store = standIn();
       const secrets = secureTokenStore(store.module, ITEM);
       await secrets.write({ host_a: "secret-a" });
@@ -422,7 +401,6 @@ describe("secure token store", () => {
     });
 
     test("a failed move keeps Storage's copy, so nothing is lost", async () => {
-      await Storage.clear();
       await Storage.setItem(KEY, JSON.stringify({ host_a: "t" }));
       const store = standIn();
       store.module.set = async () => {
@@ -436,11 +414,9 @@ describe("secure token store", () => {
         );
       expect(failed?.message).toBe("Keychain error -25308: User interaction is not allowed.");
       expect(await Storage.getItem(KEY)).toBe(JSON.stringify({ host_a: "t" }));
-      await Storage.clear();
     });
 
     test("a build without the Keychain entitlement (-34018) keeps the map in Storage, saying so once", async () => {
-      await Storage.clear();
       await Storage.setItem(KEY, JSON.stringify({ host_a: "t" }));
       const store = standIn();
       store.module.get = async () => {
@@ -457,23 +433,19 @@ describe("secure token store", () => {
       expect(lines).toEqual([
         "[tokens] this build has no Keychain entitlement (Error: Keychain error -34018: A required entitlement is not present.): tokens stay in Storage",
       ]);
-      await Storage.clear();
     });
 
     test("no backend on this platform: Storage, as before", async () => {
-      await Storage.clear();
       const store = standIn("none");
       const secrets = secureTokenStore(store.module, ITEM);
       await secrets.write({ host_a: "t" });
       expect(store.calls).toEqual([]);
       expect(await Storage.getItem(KEY)).toBe(JSON.stringify({ host_a: "t" }));
-      await Storage.clear();
     });
   });
 
   describe("channelSecureStore", () => {
     test("the beta's services are its own: a host saved there is not Hoorse's, nor read from it", async () => {
-      await Storage.clear();
       const store = standIn();
       // Hoorse (stable) saved a host's password and a route's headers.
       const hoorse = secureTokenStore(channelSecureStore(store.module, "stable"), HOST_PASSWORDS_ITEM);

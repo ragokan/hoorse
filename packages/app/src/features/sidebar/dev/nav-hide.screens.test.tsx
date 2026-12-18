@@ -25,7 +25,7 @@ test("Mac sidebar: before, and after hiding History", async () => {
   await before.screenshot("artifacts/navhide-mac-before.png");
   before.dispose();
 
-  const after = await open(SIDEBAR_ENTRY, {
+  using after = await open(SIDEBAR_ENTRY, {
     platform: "macos" as const,
     width: 1200,
     height: 800,
@@ -35,7 +35,6 @@ test("Mac sidebar: before, and after hiding History", async () => {
   expect(after.count("id:sidebar-history")).toBe(0);
   await after.wait(400);
   await after.screenshot("artifacts/navhide-mac-after.png");
-  after.dispose();
 }, 120000);
 
 test("Mac Settings > Appearance > Sidebar: the toggles", async () => {

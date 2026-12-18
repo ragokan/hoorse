@@ -34,7 +34,7 @@ async function openDrawer(app: App) {
 const drawerOpen = (app: App) => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
 
 test("Android phone: the drawer's first row ends in the close button; a row press opens the session and closes it", async () => {
-  const app = await open(ENTRY, ANDROID);
+  using app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   expect(drawerOpen(app)).toBe(true);
   // MobileSidebar: the round X at the end of the first nav row (New session), 44 pt.
@@ -50,11 +50,10 @@ test("Android phone: the drawer's first row ends in the close button; a row pres
   await openDrawer(app);
   await app.press("id:sidebar-close");
   await app.waitUntil(() => !drawerOpen(app));
-  app.dispose();
 });
 
 test("Android phone: pressing the session already open closes the drawer too", async () => {
-  const app = await open(ENTRY, ANDROID);
+  using app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   await app.press(row("ses_fx_idle"));
   await app.waitUntil(() => route(app).includes('"sessionId":"ses_fx_idle"'));
@@ -63,11 +62,10 @@ test("Android phone: pressing the session already open closes the drawer too", a
   await app.press(row("ses_fx_idle"));
   await app.waitUntil(() => !drawerOpen(app));
   expect(route(app)).toContain('"sessionId":"ses_fx_idle"');
-  app.dispose();
 });
 
 test("Android phone: archiving another session from the drawer keeps the drawer open, the route and the list's place", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     ...ANDROID,
     storage: {
       [ROUTE_KEY]: JSON.stringify({ kind: "new", hostId: "local" }),
@@ -104,14 +102,13 @@ test("Android phone: archiving another session from the drawer keeps the drawer 
   await app.press("id:toast-action");
   await app.waitFor(archived);
   expect(drawerOpen(app)).toBe(true);
-  app.dispose();
 });
 
 // A drawer swiped open, or swiped closed, shows the chats it shows at rest. An inactive drawer used to be drawn
 // without its status groups and the live rows past a group's preview; here the sidebar computes them whether the
 // drawer is open or not.
 test("Android phone: a swipe shows the drawer's chats as it opens, grouped by status", async () => {
-  const app = await open(ENTRY, ANDROID);
+  using app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   await app.waitFor("id:sidebar-status-list");
   await app.press("id:sidebar-close");
@@ -128,11 +125,10 @@ test("Android phone: a swipe shows the drawer's chats as it opens, grouped by st
   } finally {
     await app.drop();
   }
-  app.dispose();
 });
 
 test("Android phone: a group past its preview keeps its running row while the drawer is swiped closed and open", async () => {
-  const app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/sidebar-scenario": "many-running" } });
+  using app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/sidebar-scenario": "many-running" } });
   await openDrawer(app);
   // Done starts collapsed: open it so its preview (11 rows, the running chat's group is elsewhere) and Show more exist.
   await app.press("id:sidebar-status-group-done");
@@ -166,11 +162,10 @@ test("Android phone: a group past its preview keeps its running row while the dr
   } finally {
     await app.drop();
   }
-  app.dispose();
 });
 
 test("Android phone: no hover, so every row shows its 32 pt kebab; rows are the drawer's 65, a grouped row keeps its pill, and the age ends the meta line", async () => {
-  const app = await open(ENTRY, ANDROID);
+  using app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   const row = "id:sidebar-session-row-ses_fx_idle";
   const kebab = app.layout("id:sidebar-session-kebab-ses_fx_idle")!;
@@ -193,11 +188,10 @@ test("Android phone: no hover, so every row shows its 32 pt kebab; rows are the 
   const stamp = app.spanStyle(`${row} >> text:3h`);
   expect(stamp.fontSize).toBe(13);
   expect(stamp.color).toBe("#8e8e8eff");
-  app.dispose();
 });
 
 test("Android phone: a pinned row keeps its status pill, with the age after it", async () => {
-  const app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/sidebar-daemon-version": "0.1.0" } });
+  using app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/sidebar-daemon-version": "0.1.0" } });
   await openDrawer(app);
   await app.press("id:sidebar-session-kebab-ses_fx_idle");
   await app.waitFor("id:sidebar-workspace-menu-pin-ses_fx_idle");
@@ -209,11 +203,10 @@ test("Android phone: a pinned row keeps its status pill, with the age after it",
   const age = app.layout(`${row} >> id:sidebar-workspace-timestamp`)!;
   expect(pill.height).toBe(22);
   expect(age.x).toBeGreaterThanOrEqual(pill.x + pill.width);
-  app.dispose();
 });
 
 test("Android phone: Rename from the row's menu opens the rename sheet; Rename saves the title", async () => {
-  const app = await open(ENTRY, ANDROID);
+  using app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   await app.press("id:sidebar-session-kebab-ses_fx_idle");
   await app.waitFor("id:sidebar-workspace-menu-rename-ses_fx_idle");
@@ -228,11 +221,10 @@ test("Android phone: Rename from the row's menu opens the rename sheet; Rename s
   await app.press(`${sheet}-submit`);
   await app.waitUntil(() => !app.shows(`${sheet}-input`));
   await app.waitUntil(() => app.accessibility("id:sidebar-session-title-ses_fx_idle")?.name === "Explain the bus");
-  app.dispose();
 });
 
 test("Android phone: a pinned row's sheet offers only Move above on the last row, and Move reorders the pinned group", async () => {
-  const app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/sidebar-daemon-version": "0.1.0" } });
+  using app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/sidebar-daemon-version": "0.1.0" } });
   await openDrawer(app);
   for (const id of ["ses_fx_idle", "ses_fx_working"]) {
     await app.press(`id:sidebar-session-kebab-${id}`);
@@ -249,12 +241,11 @@ test("Android phone: a pinned row's sheet offers only Move above on the last row
   expect(app.shows("id:sidebar-workspace-menu-move-below-ses_fx_idle")).toBe(false);
   await app.press("id:sidebar-workspace-menu-move-above-ses_fx_idle");
   await app.waitUntil(() => above("ses_fx_idle", "ses_fx_working"));
-  app.dispose();
 });
 
 test("iPad, portrait and landscape: the docked sidebar keeps touch rows (kebab and age); Split View is the drawer", async () => {
   for (const size of [IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    const app = await open(ENTRY, size);
+    using app = await open(ENTRY, size);
     await launched(app);
     await app.waitFor(row("ses_fx_idle"));
     expect(app.shows("id:sidebar-frame")).toBe(true);
@@ -265,16 +256,14 @@ test("iPad, portrait and landscape: the docked sidebar keeps touch rows (kebab a
     expect(app.count(`${row("ses_fx_idle")} >> id:sidebar-workspace-status-chip`)).toBe(1);
     await app.press(row("ses_fx_review"));
     await app.waitUntil(() => route(app).includes('"sessionId":"ses_fx_review"'));
-    app.dispose();
   }
-  const split = await open(ENTRY, IPAD_SPLIT);
+  using split = await open(ENTRY, IPAD_SPLIT);
   await openDrawer(split);
   expect(split.shows("id:sidebar-close")).toBe(true);
-  split.dispose();
 });
 
 test("iPad (wide, touch): Rename from the row's menu opens the rename sheet too", async () => {
-  const app = await open(ENTRY, IPAD_PORTRAIT);
+  using app = await open(ENTRY, IPAD_PORTRAIT);
   await launched(app);
   await app.waitFor(row("ses_fx_idle"));
   await app.press("id:sidebar-session-kebab-ses_fx_idle");
@@ -282,17 +271,15 @@ test("iPad (wide, touch): Rename from the row's menu opens the rename sheet too"
   await app.press("id:sidebar-workspace-menu-rename-ses_fx_idle");
   await app.waitFor("id:sidebar-session-rename-modal-ses_fx_idle-input");
   expect(app.count("id:sidebar-session-rename-ses_fx_idle")).toBe(0);
-  app.dispose();
 });
 
 test("Android phone: a cold start into the new-session composer opens the drawer once hosts are ready", async () => {
-  const app = await open(ENTRY, ANDROID);
+  using app = await open(ENTRY, ANDROID);
   await launched(app);
   // revealColdSidebar: a compact cold launch with no launch target lands on
   // the composer with the session list open over it.
   await app.waitUntil(() => drawerOpen(app));
   await app.waitFor(row("ses_fx_idle"));
-  app.dispose();
 });
 
 test("compact Mac window: a cold start into the composer opens the drawer", async () => {
@@ -302,7 +289,7 @@ test("compact Mac window: a cold start into the composer opens the drawer", asyn
 });
 
 test("Android phone: a cold start into a remembered chat keeps the drawer closed", async () => {
-  const app = await open(ENTRY, {
+  using app = await open(ENTRY, {
     ...ANDROID,
     storage: { "@hoorse:app/last-route": JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" }) },
   });
@@ -310,5 +297,4 @@ test("Android phone: a cold start into a remembered chat keeps the drawer closed
   await app.waitFor("id:mobile-panel-agent");
   await app.wait(300);
   expect(drawerOpen(app)).toBe(false);
-  app.dispose();
 });

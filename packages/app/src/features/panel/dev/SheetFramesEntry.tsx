@@ -3,7 +3,7 @@
 // and "sheet.git" to make that session's repository clean.
 import { host, mount, platform, Storage } from "nsh";
 import { HoorseApp, navigate } from "../../../app";
-import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS, seedWorkFixture, WORK_IDS } from "../../../core/fixtures";
+import { createFixtureCore, fixtureTransport, FOLDERS, seedWorkFixture, WORK_IDS } from "../../../core/fixtures";
 import { until } from "../../../core/fixtures/test-helpers";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerFeatures } from "../..";

@@ -1,22 +1,8 @@
-import { PackageVersionResolutionError, resolvePackageVersion } from "./package-version.js";
+import packageJson from "../../package.json" with { type: "json" };
 
-const SERVER_PACKAGE_NAME = "@hoorse/server";
+declare const HOORSE_VERSION: string;
 
-export class DaemonVersionResolutionError extends PackageVersionResolutionError {}
-
-export function resolveDaemonVersion(moduleUrl: string = import.meta.url): string {
-  try {
-    return resolvePackageVersion({
-      moduleUrl,
-      packageName: SERVER_PACKAGE_NAME,
-    });
-  } catch (error) {
-    if (error instanceof PackageVersionResolutionError) {
-      throw new DaemonVersionResolutionError({
-        moduleUrl,
-        packageName: SERVER_PACKAGE_NAME,
-      });
-    }
-    throw error;
-  }
+/** A compiled binary carries its release version; a run from source reads this package's. */
+export function resolveDaemonVersion(): string {
+  return typeof HOORSE_VERSION !== "undefined" ? HOORSE_VERSION : packageJson.version;
 }

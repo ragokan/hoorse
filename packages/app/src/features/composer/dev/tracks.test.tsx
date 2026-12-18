@@ -15,6 +15,8 @@ const SHELLS_KEY = "@hoorse:dev/composer-shells";
 const BLOCKING_SHELL_KEY = "@hoorse:dev/composer-blocking-shell";
 const FAIL_BACKGROUND_KEY = "@hoorse:dev/composer-background-fail";
 const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
+const FAIL_STOP_KEY = "@hoorse:dev/composer-job-stop-fail";
+const REFUSE_ONCE_KEY = "@hoorse:dev/composer-refuse-once";
 
 const { find } = callLog();
 const has = (app: App, selector: string) => app.count(selector) > 0;
@@ -230,6 +232,50 @@ test("subagents: Archive finished subagents archives the finished ones and keeps
   app.dispose();
 });
 
+test("subagents: a refused archive says why and keeps the child; Archive finished offers Retry for what failed", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_parent", [REFUSE_ONCE_KEY]: "sessions.archive" } });
+  await app.waitFor("id:subagents-track-header");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-archive-finished");
+  await app.press("id:subagents-track-archive-finished");
+  await app.waitFor("id:subagents-track-archive-failed");
+  expect(labels(app)).toContain("Retry (1/1)");
+  expect(labels(app).some((text) => text.includes("The host refused this request."))).toBe(true);
+  expect(has(app, "id:subagents-track-row-ses_fx_child_done")).toBe(true);
+  await app.press("id:subagents-track-archive-finished");
+  await app.waitUntil(() => !has(app, "id:subagents-track-row-ses_fx_child_done"));
+  expect(rpc(app, "sessions.archive").length).toBe(2);
+  expect(has(app, "id:subagents-track-archive-failed")).toBe(false);
+});
+
+test("subagents: a child's own archive action says why when the host refuses, and works on the next press", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_parent", [REFUSE_ONCE_KEY]: "sessions.archive" } });
+  await app.waitFor("id:subagents-track-header");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-row-ses_fx_child_done");
+  await app.hover("id:subagents-track-row-ses_fx_child_done");
+  await app.press("id:subagents-track-archive-ses_fx_child_done");
+  await app.waitUntil(() => labels(app).some((text) => text.includes("The host refused this request.")));
+  expect(has(app, "id:subagents-track-row-ses_fx_child_done")).toBe(true);
+  await app.hover("id:subagents-track-row-ses_fx_child_done");
+  await app.press("id:subagents-track-archive-ses_fx_child_done");
+  await app.waitUntil(() => !has(app, "id:subagents-track-row-ses_fx_child_done"));
+});
+
+test("subagents: Archive finished when the host cannot inspect says why and offers Retry", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_parent", [REFUSE_ONCE_KEY]: "sessions.inspect_archive" } });
+  await app.waitFor("id:subagents-track-header");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-archive-finished");
+  await app.press("id:subagents-track-archive-finished");
+  await app.waitFor("id:subagents-track-archive-failed");
+  expect(labels(app)).toContain("Retry (1/1)");
+  expect(labels(app).some((text) => text.includes("The host refused this request."))).toBe(true);
+  expect(rpc(app, "sessions.archive").length).toBe(0);
+  await app.press("id:subagents-track-archive-finished");
+  await app.waitUntil(() => !has(app, "id:subagents-track-row-ses_fx_child_done"));
+});
+
 test("subagents: a running Code Mode job keeps an idle child working and out of Archive finished", async () => {
   using app = await open(ENTRY, {
     ...WINDOW,
@@ -426,6 +472,25 @@ test("background work: details, output, stop, dismiss", async () => {
   app.dispose();
 });
 
+test("background work: a stop the host refuses says why, keeps the work running and can be tried again", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_idle", [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_idle", title: "bun run dev" }]), [FAIL_STOP_KEY]: "true" },
+  });
+  await app.waitFor("id:background-work-pill");
+  await app.press("id:background-work-pill");
+  await app.waitFor("text:bun run dev");
+  const cancels = () => find(app, "POST", /^\/api\/experimental\/job\/[^/]+\/cancel$/).length;
+  await app.press("label:Stop bun run dev");
+  await app.waitFor("text:Could not stop: The job refused to stop.");
+  expect(cancels()).toBe(1);
+  expect(has(app, "label:Stop bun run dev")).toBe(true);
+  expect(has(app, "text:Stopping…")).toBe(false);
+  await app.press("label:Stop bun run dev");
+  await app.waitUntil(() => cancels() === 2);
+  app.dispose();
+});
+
 test("diff stat: Git branch totals are read-only and refresh on events and a probe of the working tree", async () => {
   const app = await open(ENTRY, { ...WINDOW, clock: {}, storage: { "@hoorse:dev/composer-diff": "events" } });
   await app.waitFor("id:composer-diff-stat-pill");
@@ -601,6 +666,18 @@ test("move to background: a refusal keeps the offer and shows the composer's err
   await app.waitFor("id:composer-send-error");
   expect(has(app, "text:Backgrounding was refused.")).toBe(true);
   expect(has(app, "id:move-to-background")).toBe(true);
+  app.dispose();
+});
+
+test("interrupt: Escape twice stops the running session (once does not), and the Stop button goes", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_working" } });
+  const interrupts = () => find(app, "POST", "/api/session/ses_fx_working/interrupt").length;
+  await app.waitFor("id:message-input-stop-button");
+  await app.keyboard.press("escape");
+  expect(interrupts()).toBe(0);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => interrupts() === 1);
+  await app.waitFor("id:message-input-stop-button", { state: "gone" });
   app.dispose();
 });
 

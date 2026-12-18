@@ -24,7 +24,7 @@ import {
 import type { HostStore } from "../../core";
 import { SettingsCard, StatusBadge, UiText } from "../../ui";
 import { readFailure } from "../../core/ext/resource";
-import { cardRefresh, CardRefreshButton, CardRefreshError, REFRESH_OFFLINE_REASON, UsageSourceIcon, UsageWindowRow, useMinuteClock } from "./parts";
+import { cardRefresh, CardRefreshButton, CardRefreshError, REFRESH_OFFLINE_REASON, UsageSourceIcon, UsageWindowRow } from "./parts";
 import { updateUsagePreferences, usagePreferences } from "./state";
 
 const WINDOW_NAMES: Record<number, string> = { 18000: "5-hour", 604800: "Weekly" };
@@ -85,17 +85,25 @@ export function OpenDesignQuotaCard(props: {
         {(window) => {
           const id = openDesignWindowId(window().durationSeconds);
           return (
-            <OpenDesignWindowRow
-              window={window()}
-              displayAs={displayAs()}
-              pinnable={id !== null}
-              pinned={pinnedOpenDesignWindow(props.quota, usagePreferences())?.window === window()}
-              onPin={() => {
-                if (id) updateUsagePreferences((current) => pinUsageWindow({ preferences: current, pin: { sourceId: "opendesign", windowId: id } }));
-              }}
-              pinLabel={`Pin OpenDesign ${windowLabel(window())}`}
-              pinTestID={id ? `usage-pin-opendesign-${id}` : ""}
-            />
+            <View class="gap-[3px]">
+              <UsageWindowRow
+                label={windowLabel(window())}
+                used={windowPercent(window())}
+                resetsAt={window().resetsAt}
+                displayAs={displayAs()}
+                pinned={pinnedOpenDesignWindow(props.quota, usagePreferences())?.window === window()}
+                pinnable={id !== null}
+                onPin={() => {
+                  if (id) updateUsagePreferences((current) => pinUsageWindow({ preferences: current, pin: { sourceId: "opendesign", windowId: id } }));
+                }}
+                pinLabel={`Pin OpenDesign ${windowLabel(window())}`}
+                pinTestID={id ? `usage-pin-opendesign-${id}` : ""}
+                resetTestID={`usage-opendesign-${window().durationSeconds}-reset`}
+              />
+              <UiText size="sm" color="foreground-muted" testID={`usage-opendesign-${window().durationSeconds}-credits`}>
+                {creditsLine(window())}
+              </UiText>
+            </View>
           );
         }}
       </Each>
@@ -104,36 +112,6 @@ export function OpenDesignQuotaCard(props: {
           Showing last known quota
         </UiText>
       </If>
-    </View>
-  );
-}
-
-function OpenDesignWindowRow(props: {
-  window: OpenDesignWindow;
-  displayAs: UsagePreferences["displayAs"];
-  pinned: boolean;
-  pinnable: boolean;
-  onPin: () => void;
-  pinLabel: string;
-  pinTestID: string;
-}) {
-  return (
-    <View class="gap-[3px]">
-      <UsageWindowRow
-        label={windowLabel(props.window)}
-        used={windowPercent(props.window)}
-        resetsAt={props.window.resetsAt}
-        displayAs={props.displayAs}
-        pinned={props.pinned}
-        pinnable={props.pinnable}
-        onPin={props.onPin}
-        pinLabel={props.pinLabel}
-        pinTestID={props.pinTestID}
-        resetTestID={`usage-opendesign-${props.window.durationSeconds}-reset`}
-      />
-      <UiText size="sm" color="foreground-muted" testID={`usage-opendesign-${props.window.durationSeconds}-credits`}>
-        {creditsLine(props.window)}
-      </UiText>
     </View>
   );
 }

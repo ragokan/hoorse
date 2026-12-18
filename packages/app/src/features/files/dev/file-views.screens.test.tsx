@@ -81,7 +81,7 @@ test("default themes at a phone width", async () => {
 });
 
 test("the file view's code opens its context menu at the pointer", async () => {
-  const app = await open("./FileViewsEntry.tsx", {
+  using app = await open("./FileViewsEntry.tsx", {
     platform: "macos",
     width: 1100,
     height: 2300,
@@ -98,5 +98,4 @@ test("the file view's code opens its context menu at the pointer", async () => {
   } catch (error) {
     if (!/real platform/.test(String(error))) throw error;
   }
-  app.dispose();
 });

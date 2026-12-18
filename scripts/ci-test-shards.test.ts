@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRetry } from "./ci-local";
 import { mergeShards, shardCommand, splitFiles } from "./ci-test-shards";
 import { junitFiles } from "./test-reports";
+import { removeAfter } from "../test-utils/remove-after";
 
 const suite = (file: string, failures = 0) =>
   `<testsuite name="${file}" file="${file}" tests="1" failures="${failures}" skipped="0" time="0">`;
@@ -73,32 +74,29 @@ describe("shardCommand", () => {
 
   test("shards run every file once, each reporting its own", () => {
     const dir = mkdtempSync(join(tmpdir(), "hoorse-shards-"));
-    try {
-      const files = ["a", "b", "c", "d", "e"].map((name) => {
-        writeFileSync(
-          join(dir, `${name}.test.ts`),
-          `import {test} from "bun:test"; test("${name}", () => {});\n`,
-        );
-        return `./${name}.test.ts`;
+    using _removal = removeAfter(dir);
+    const files = ["a", "b", "c", "d", "e"].map((name) => {
+      writeFileSync(
+        join(dir, `${name}.test.ts`),
+        `import {test} from "bun:test"; test("${name}", () => {});\n`,
+      );
+      return `./${name}.test.ts`;
+    });
+    const command = ["bun", "test", ...files, "--reporter=junit", "--reporter-outfile=x"];
+    const ran = splitFiles(command, {}, 2).map((list, index) => {
+      const report = join(dir, `${index}.xml`);
+      const words = shardCommand(command, list, report, "timings.json").slice(1);
+      const run = Bun.spawnSync([process.execPath, ...words], {
+        cwd: dir,
+        stdout: "ignore",
+        stderr: "ignore",
       });
-      const command = ["bun", "test", ...files, "--reporter=junit", "--reporter-outfile=x"];
-      const ran = splitFiles(command, {}, 2).map((list, index) => {
-        const report = join(dir, `${index}.xml`);
-        const words = shardCommand(command, list, report, "timings.json").slice(1);
-        const run = Bun.spawnSync([process.execPath, ...words], {
-          cwd: dir,
-          stdout: "ignore",
-          stderr: "ignore",
-        });
-        expect(run.exitCode).toBe(0);
-        return junitFiles(readFileSync(report, "utf8")).sort();
-      });
-      expect(ran[0]!.length).toBeGreaterThan(0);
-      expect(ran[1]!.length).toBeGreaterThan(0);
-      expect([...ran[0]!, ...ran[1]!].sort()).toEqual(files.map((file) => file.slice(2)));
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+      expect(run.exitCode).toBe(0);
+      return junitFiles(readFileSync(report, "utf8")).sort();
+    });
+    expect(ran[0]!.length).toBeGreaterThan(0);
+    expect(ran[1]!.length).toBeGreaterThan(0);
+    expect([...ran[0]!, ...ran[1]!].sort()).toEqual(files.map((file) => file.slice(2)));
   });
 });
 
@@ -133,39 +131,33 @@ describe("mergeShards", () => {
 describe("the command, without another Mac to share it", () => {
   const run = (env: Record<string, string>) => {
     const dir = mkdtempSync(join(tmpdir(), "hoorse-alone-"));
+    using _removal = removeAfter(dir);
+    writeFileSync(join(dir, "a.test.ts"), 'import {test} from "bun:test"; test("a", () => {});\n');
+    const report = join(dir, "report.xml");
+    const result = Bun.spawnSync(
+      [
+        process.execPath,
+        join(import.meta.dirname, "ci-test-shards.ts"),
+        "--timings=timings.json",
+        "--",
+        "bun",
+        "test",
+        "./a.test.ts",
+        "--reporter=junit",
+        `--reporter-outfile=${report}`,
+      ],
+      {
+        cwd: dir,
+        env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    let xml = "";
     try {
-      writeFileSync(
-        join(dir, "a.test.ts"),
-        'import {test} from "bun:test"; test("a", () => {});\n',
-      );
-      const report = join(dir, "report.xml");
-      const result = Bun.spawnSync(
-        [
-          process.execPath,
-          join(import.meta.dirname, "ci-test-shards.ts"),
-          "--timings=timings.json",
-          "--",
-          "bun",
-          "test",
-          "./a.test.ts",
-          "--reporter=junit",
-          `--reporter-outfile=${report}`,
-        ],
-        {
-          cwd: dir,
-          env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env },
-          stdout: "pipe",
-          stderr: "pipe",
-        },
-      );
-      let xml = "";
-      try {
-        xml = readFileSync(report, "utf8");
-      } catch {}
-      return { code: result.exitCode, files: junitFiles(xml) };
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+      xml = readFileSync(report, "utf8");
+    } catch {}
+    return { code: result.exitCode, files: junitFiles(xml) };
   };
 
   test("runs whole, here, when rb.sh is absent, or when the owner asks for one Mac", () => {

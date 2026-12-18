@@ -157,23 +157,14 @@ describe("jump target matching", () => {
     },
   });
 
-  test("the recorded callID matches the stream's tool call id (agent and orchestrator)", () => {
+  test("the recorded callID matches the stream's tool call id ", () => {
     // A needs_user record stores the tool part's id (context.id); the app's AgentToolCallData.callId is the
-    // row id <messageID>:tool:<part id> (core/model/rows.ts), while an orchestrator call is the bare id.
+    // row id <messageID>:tool:<part id> (core/model/rows.ts).
     const call = agentCall("msg_1:tool:call_abc", "msg_1", "msg_1:tool:call_abc");
     expect(isJumpToolCall(call, "msg_1", "call_abc")).toBe(true);
     expect(isJumpToolCall(call, "msg_1", "msg_1:tool:call_abc")).toBe(true);
     expect(isJumpToolCall(call, "msg_2", "call_abc")).toBe(false);
     expect(isJumpToolCall(call, "msg_1", "call_other")).toBe(false);
-    const orchestrator: StreamItem = {
-      kind: "tool_call",
-      id: "msg_1:tool:call_abc",
-      messageId: "msg_1",
-      timestamp: new Date(0),
-      payload: { source: "orchestrator", data: { toolCallId: "call_abc", toolName: "needs_user", arguments: {}, status: "completed" } },
-    };
-    expect(isJumpToolCall(orchestrator, "msg_1", "call_abc")).toBe(true);
-    expect(isJumpToolCall(orchestrator, "msg_2", "call_abc")).toBe(false);
     expect(toolCallIdMatches("msg_1:tool:call_abc", "msg_1", "call_abc")).toBe(true);
     expect(toolCallIdMatches("call_abc", "msg_1", "call_abc")).toBe(true);
     expect(toolCallIdMatches("msg_1:tool:call_abcd", "msg_1", "call_abc")).toBe(false);

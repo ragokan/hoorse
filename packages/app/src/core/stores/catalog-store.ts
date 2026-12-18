@@ -4,7 +4,7 @@
 import { batch, signal, type Accessor } from "nsh";
 import { errorMessage, isFolderMissingError, type OpenCodeApi } from "../api";
 import type { Agent, CatalogModel, ModelRef, Provider } from "../types";
-import { groupModels, selectableModels, visibleAgents, type ModelGroup } from "../model/catalog";
+import { selectableModels, visibleAgents } from "../model/catalog";
 
 export type CatalogState = "idle" | "loading" | "ready" | "error";
 
@@ -36,9 +36,6 @@ export class FolderCatalog {
   readonly visibleAgents: Accessor<Agent[]> = () => visibleAgents(this.agentsSignal() ?? []);
   readonly models: Accessor<readonly CatalogModel[] | undefined> = () => this.modelsSignal();
   readonly selectableModels: Accessor<CatalogModel[]> = () => selectableModels(this.modelsSignal() ?? []);
-  /** The model picker's provider groups. */
-  readonly modelGroups: Accessor<ModelGroup[]> = () =>
-    groupModels(this.modelsSignal() ?? [], this.providersSignal() ?? []);
   readonly providers: Accessor<readonly Provider[] | undefined> = () => this.providersSignal();
   /** The folder's default model: `undefined` until read, `null` when it has none. */
   readonly defaultModel: Accessor<ModelRef | null | undefined> = () => this.defaultSignal();

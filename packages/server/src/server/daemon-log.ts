@@ -20,26 +20,16 @@ export interface DaemonLogFile {
 export function resolveDaemonLogFile(
   hoorseHome: string,
   persistedConfig: LogFileSettings,
-  env: NodeJS.ProcessEnv = process.env,
 ): DaemonLogFile {
   const configuredFile = persistedConfig.log?.file;
   const configuredPath = configuredFile?.path;
-  const envRotateSize = env.HOORSE_LOG_ROTATE_SIZE?.trim();
-  const envRotateMaxFiles = parseOptionalPositiveInteger(env.HOORSE_LOG_ROTATE_COUNT);
   return {
     path: path.resolve(hoorseHome, configuredPath ?? DEFAULT_DAEMON_LOG_FILENAME),
     rotate: {
-      maxSize: configuredFile?.rotate?.maxSize ?? envRotateSize ?? DEFAULT_LOG_ROTATE_SIZE,
-      maxFiles:
-        configuredFile?.rotate?.maxFiles ?? envRotateMaxFiles ?? DEFAULT_LOG_ROTATE_MAX_FILES,
+      maxSize: configuredFile?.rotate?.maxSize ?? DEFAULT_LOG_ROTATE_SIZE,
+      maxFiles: configuredFile?.rotate?.maxFiles ?? DEFAULT_LOG_ROTATE_MAX_FILES,
     },
   };
-}
-
-function parseOptionalPositiveInteger(value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const parsed = Number.parseInt(value.trim(), 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 /** Parses the same <number>[B|K|M|G] sizes the old rotating-file-stream accepted (unit defaults to M). */

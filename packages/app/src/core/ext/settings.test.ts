@@ -1,13 +1,15 @@
-import { expect, test, test as it, describe } from "nsh/test";
+import { afterEach, expect, test, test as it, describe } from "nsh/test";
 import { openCodeVersion, serviceVersionMessage, settingsWritesAllowed } from "./settings/version";
 import { isModeAgent } from "./settings/agent-modes";
-import { FOLDERS, fixtureModel, fixtureProvider } from "../fixtures";
+import { FOLDERS, fixtureModel, fixtureProvider, disposeFixtureCores } from "../fixtures";
 import { extReady, rpcCalls, sleep, until } from "./test-support";
 import { hostMcp } from "./mcp/store";
 import { groupModels } from "../model/catalog";
 import { modelLimits, modelsSettings } from "./settings-catalog";
-import { hostConfig, settingsError } from "./config";
+import { settingsError } from "./config";
 import { HostOverview } from "./host-overview";
+
+afterEach(disposeFixtureCores);
 
 describe("settings version", () => {
   test("the OpenCode version comparison keeps the Settings warnings and allows newer versions", () => {
@@ -65,7 +67,6 @@ describe("settings resource", () => {
     expect(rpcCalls(ext, "mcp.folder.get")).toBe(1);
     open();
     release();
-    core.dispose();
   });
 });
 
@@ -87,7 +88,6 @@ describe("settings catalog", () => {
       ext.emit("provider.updated");
       await until(() => rpcCalls(ext, "catalog.model.list") > before, "a re-read on provider.updated");
       release();
-      core.dispose();
     });
 
     test("drops deprecated, disabled and redundant fast variants", () => {
@@ -107,7 +107,7 @@ describe("settings catalog", () => {
   describe("config", () => {
     test("the shared config re-reads on config events and keeps its value offline", async () => {
       const { core, host, ext, link } = await extReady();
-      const config = hostConfig(host);
+      const config = hostMcp(host).catalog;
       const release = config.retain();
       await until(() => config.state().phase === "ready", "the config read");
       ext.config.model = { value: "openai/gpt-5", source: "host", editable: true };
@@ -117,7 +117,6 @@ describe("settings catalog", () => {
       expect(config.state().phase).toBe("disconnected");
       expect(config.data()?.model?.value).toBe("openai/gpt-5");
       release();
-      core.dispose();
     });
 
     test("names refusal codes", () => {

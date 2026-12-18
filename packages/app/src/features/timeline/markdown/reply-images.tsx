@@ -469,48 +469,37 @@ export function ReplyImage(props: {
         </If>
       }
     >
-      {(url) =>
-        unavailable() ? (
+      {(url) => {
+        const image = () => (
+          <Image
+            src={url() as string}
+            accessibilityLabel={alt || undefined}
+            class={boxClass()}
+            style={boxStyle()}
+            onError={onError}
+            testID="markdown-image"
+          />
+        );
+        return unavailable() ? (
           <UnavailableImage alt={alt} />
         ) : (
           <ImageContextMenu url={url() as string}>
             {linked || !env?.view ? (
               linked && !props.context.inline && props.context.link && props.onLinkPress ? (
                 <Pressable accessibilityLabel={alt ? `Open ${alt}` : "Open link"} onPress={() => openLink(props.context.link!.url)}>
-                  <Image
-                    src={url() as string}
-                    accessibilityLabel={alt || undefined}
-                    class={boxClass()}
-                    style={boxStyle()}
-                    onError={onError}
-                    testID="markdown-image"
-                  />
+                  {image()}
                 </Pressable>
               ) : (
-                <Image
-                  src={url() as string}
-                  accessibilityLabel={alt || undefined}
-                  class={boxClass()}
-                  style={boxStyle()}
-                  onError={onError}
-                  testID="markdown-image"
-                />
+                image()
               )
             ) : (
               <Pressable accessibilityLabel={alt ? `Open ${alt}` : "Open image"} onPress={() => open(url() as string)}>
-                <Image
-                  src={url() as string}
-                  accessibilityLabel={alt || undefined}
-                  class={boxClass()}
-                  style={boxStyle()}
-                  onError={onError}
-                  testID="markdown-image"
-                />
+                {image()}
               </Pressable>
             )}
           </ImageContextMenu>
-        )
-      }
+        );
+      }}
     </If>
   );
 }

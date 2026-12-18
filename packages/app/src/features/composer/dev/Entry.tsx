@@ -69,6 +69,9 @@ const HASH_KEY = "@hoorse:dev/composer-hash";
 const FAIL_CREATE_DELAY_KEY = "@hoorse:dev/composer-fail-create-delay";
 const BLOCKING_SHELL_KEY = "@hoorse:dev/composer-blocking-shell";
 const FAIL_BACKGROUND_KEY = "@hoorse:dev/composer-background-fail";
+const FAIL_STOP_KEY = "@hoorse:dev/composer-job-stop-fail";
+/** The first call of the plugin method (or, from a "/", the GET path) named here is refused (the failure states). */
+const REFUSE_ONCE_KEY = "@hoorse:dev/composer-refuse-once";
 const SCRIPT_JOB_KEY = "@hoorse:dev/composer-script-job";
 /** A fixture project id whose icon becomes a square data URI (the project icon picker tests). */
 const PROJECT_ICON_KEY = "@hoorse:dev/composer-project-icon";
@@ -740,6 +743,35 @@ const flags = Promise.all([
         throw new FakeCallError(409, { error: { code: "busy", message: "Backgrounding was refused." } });
       return undefined;
     });
+  }),
+  Storage.getItem(FAIL_STOP_KEY).then((value) => {
+    if (value !== "true") return;
+    fixtureTransport(core).addRoute((call) => {
+      if (call.method === "POST" && /^\/api\/experimental\/job\/[^/]+\/cancel$/.test(call.path))
+        throw new FakeCallError(409, { error: { code: "busy", message: "The job refused to stop." } });
+      return undefined;
+    });
+  }),
+  Storage.getItem(REFUSE_ONCE_KEY).then((refuse) => {
+    if (!refuse) return;
+    let refused = false;
+    const refusal = () => {
+      if (refused) return false;
+      refused = true;
+      return true;
+    };
+    const refuseOnce = () => new FakeCallError(409, { error: { code: "busy", message: "The host refused this request." } });
+    if (refuse.startsWith("/")) {
+      fixtureTransport(core).addRoute((call) => {
+        if (call.method === "GET" && call.path === refuse && refusal()) throw refuseOnce();
+        return undefined;
+      });
+    } else {
+      fixtureTransport(core).addRpcHandler((method) => {
+        if (method === refuse && refusal()) throw refuseOnce();
+        return undefined;
+      });
+    }
   }),
   Storage.getItem(JOBS_KEY).then((value) => {
     const jobs = value ? (JSON.parse(value) as (FakeJob & { ageMs?: number })[]) : [];

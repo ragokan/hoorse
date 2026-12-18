@@ -26,7 +26,7 @@ const rowInView = (app: App, n: number) => {
 };
 
 test("re-read: the reader's scroll away from the line target survives a change on disk", async () => {
-  const app = await openFiles();
+  using app = await openFiles();
   await app.host.send("files.openLine", { path: "docs/paged.ts", lineStart: 1500 });
   await app.waitFor("id:file-code-editor");
   await app.waitUntil(() => rowInView(app, 1500));
@@ -46,11 +46,10 @@ test("re-read: the reader's scroll away from the line target survives a change o
     yanked = false;
   }
   expect(yanked).toBe(false);
-  app.dispose();
 });
 
 test("new target on same page reveals again after the reader scrolled away", async () => {
-  const app = await openFiles();
+  using app = await openFiles();
   await app.host.send("files.openLine", { path: "docs/paged.ts", lineStart: 1500 });
   await app.waitFor("id:file-code-editor");
   await app.waitUntil(() => rowInView(app, 1500));
@@ -61,5 +60,4 @@ test("new target on same page reveals again after the reader scrolled away", asy
   await app.host.send("files.openLine", { path: "docs/paged.ts", lineStart: 1800 });
   await app.waitUntil(() => rowInView(app, 1800));
   expect(rowInView(app, 1800)).toBe(true);
-  app.dispose();
 });

@@ -7,12 +7,10 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir, hostname, loadavg } from "node:os";
 import path from "node:path";
-import { createInterface } from "node:readline";
-import { Readable } from "node:stream";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 
-type Program = "daemon" | "trustme" | "mcp-supervise";
-const PROGRAMS: ReadonlySet<string> = new Set<Program>(["daemon", "trustme", "mcp-supervise"]);
+type Program = "daemon" | "trustme";
+const PROGRAMS: ReadonlySet<string> = new Set<Program>(["daemon", "trustme"]);
 
 interface BuildSpec {
   label: string;
@@ -53,17 +51,16 @@ const NUMBER_OPTIONS = {
 function usage(): never {
   console.error(
     [
-      "usage: bun scripts/bench/aot.ts <daemon|trustme|mcp-supervise> --config <spec.json> [options]",
+      "usage: bun scripts/bench/aot.ts <daemon|trustme> --config <spec.json> [options]",
       "  --runs N          measured runs per build (default 5)",
       "  --idle N          seconds after ready before idle RSS (default 60)",
       "  --cpu N           seconds over which idle CPU is measured (default 120)",
       "  --startup N       startup repetitions per build (default 10)",
-      "  --clients N       daemon: concurrent WebSocket clients; trustme: concurrent HTTP clients;",
-      "                    mcp-supervise: in-flight requests (default 8)",
+      "  --clients N       daemon: concurrent WebSocket clients; trustme: concurrent HTTP clients (default 8)",
       "  --lists N         daemon: session list calls per client (default 4)",
       "  --burst N         daemon: message calls per client in the burst (default 20)",
       "  --rounds N        daemon: repeat each list+burst workload N times per load run (default 1)",
-      "  --requests N      trustme: HTTP requests per load run; mcp-supervise: calls per load run (default 80)",
+      "  --requests N      trustme: HTTP requests per load run (default 80)",
       "  --out FILE        write the JSON result here",
     ].join("\n"),
   );
@@ -865,210 +862,6 @@ function trustmeDriver(): Driver<TrustmeInstance> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// mcp-supervise: the stdio supervisor wrapping a minimal MCP server (a compiled fixture from
-// scripts/bench/mcp-fixture.ts). initialize over stdin/stdout is readiness; pipelined
-// tools/call echo is load.
-
-interface McpReply {
-  jsonrpc?: string;
-  id?: unknown;
-  method?: string;
-  result?: { content?: { text?: unknown }[]; [key: string]: unknown };
-  error?: { code?: number; message?: string };
-}
-
-class McpSupervisor implements Instance {
-  readyMs = 0;
-  private pending = new Map<
-    number,
-    {
-      resolve: (value: { reply: McpReply; latencyMs: number }) => void;
-      reject: (error: Error) => void;
-      startedAt: number;
-      timer: ReturnType<typeof setTimeout>;
-    }
-  >();
-  private nextId = 2;
-  private exitCode: number | null = null;
-  private stderr: () => string;
-
-  private constructor(readonly proc: Bun.Subprocess<"pipe", "pipe", "pipe">) {
-    this.stderr = drainStderr(proc.stderr as ReadableStream<Uint8Array> | undefined);
-  }
-
-  static async launch(build: BuildSpec): Promise<McpSupervisor> {
-    const startedAt = performance.now();
-    const proc = Bun.spawn(build.command, {
-      cwd: build.cwd,
-      env: isolatedEnv("/tmp", "/tmp", build.env),
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const sup = new McpSupervisor(proc);
-    const lines = createInterface({
-      input: Readable.fromWeb(proc.stdout as never),
-      crlfDelay: Infinity,
-    });
-    lines.on("line", (line) => sup.onLine(line));
-    void proc.exited.then((code) => sup.onExit(code));
-    try {
-      const { reply } = await sup.requestWithId(1, "initialize", {
-        protocolVersion: "2025-06-18",
-        capabilities: {},
-        clientInfo: { name: "aot-bench", version: "1" },
-      });
-      if (reply.error || !reply.result) {
-        throw new Error(`initialize failed: ${JSON.stringify(reply)}`);
-      }
-      sup.readyMs = performance.now() - startedAt;
-      sup.notify("notifications/initialized", {});
-    } catch (error) {
-      await sup.stop();
-      throw new Error(
-        `${build.label}: mcp-supervise did not become ready: ${errorText(error)} ${sup.stderr()}`,
-        { cause: error },
-      );
-    }
-    return sup;
-  }
-
-  get pid(): number {
-    return this.proc.pid;
-  }
-
-  private write(message: object) {
-    const text = `${JSON.stringify(message)}\n`;
-    void (async () => {
-      try {
-        await this.proc.stdin.write(text);
-        await this.proc.stdin.flush();
-      } catch {}
-    })();
-  }
-
-  private notify(method: string, params: object) {
-    this.write({ jsonrpc: "2.0", method, params });
-  }
-
-  private requestWithId(
-    id: number,
-    method: string,
-    params: object,
-  ): Promise<{ reply: McpReply; latencyMs: number }> {
-    return new Promise((resolve, reject) => {
-      if (this.exitCode !== null) {
-        reject(new Error(`supervisor exited (${this.exitCode})`));
-        return;
-      }
-      const startedAt = performance.now();
-      const timer = setTimeout(() => {
-        if (this.pending.delete(id)) reject(new Error(`${method} timed out`));
-      }, 10000);
-      this.pending.set(id, { resolve, reject, startedAt, timer });
-      this.write({ jsonrpc: "2.0", id, method, params });
-    });
-  }
-
-  call(method: string, params: object): Promise<{ reply: McpReply; latencyMs: number }> {
-    return this.requestWithId(this.nextId++, method, params);
-  }
-
-  private onLine(line: string) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      return;
-    }
-    if (typeof parsed !== "object" || parsed === null) return;
-    const message = parsed as McpReply;
-    if (typeof message.id !== "number") return;
-    if (!("result" in message) && !("error" in message)) return;
-    const pending = this.pending.get(message.id);
-    if (!pending) return;
-    this.pending.delete(message.id);
-    clearTimeout(pending.timer);
-    pending.resolve({ reply: message, latencyMs: performance.now() - pending.startedAt });
-  }
-
-  private onExit(code: number | null) {
-    this.exitCode = code ?? -1;
-    for (const [id, pending] of this.pending) {
-      clearTimeout(pending.timer);
-      this.pending.delete(id);
-      pending.reject(new Error(`supervisor exited (${code})`));
-    }
-  }
-
-  async stop(): Promise<void> {
-    if (this.exitCode !== null) return;
-    try {
-      this.proc.stdin.end();
-    } catch {}
-    const exited = await Promise.race([
-      this.proc.exited.then(() => true),
-      Bun.sleep(4000).then(() => false),
-    ]);
-    if (!exited) {
-      try {
-        this.proc.kill("SIGKILL");
-      } catch {}
-      await this.proc.exited;
-    }
-  }
-}
-
-async function loadMcpSupervisor(instance: McpSupervisor, options: Options): Promise<RawLoad> {
-  const started = performance.now();
-  const total = options.requests;
-  const window = Math.max(1, Math.min(options.clients, Math.max(1, total)));
-  const echo = newGroup();
-  let next = 0;
-  let attempted = 0;
-  const peakRssKb = await withPeakRss(instance.pid, async () => {
-    await Promise.all(
-      Array.from({ length: window }, async () => {
-        for (;;) {
-          const index = next++;
-          if (index >= total) return;
-          attempted++;
-          try {
-            const { reply, latencyMs } = await instance.call("tools/call", {
-              name: "echo",
-              arguments: {},
-            });
-            const text = reply.result?.content?.[0]?.text;
-            if (reply.error || typeof text !== "string" || !/^\d+$/.test(text)) {
-              throw new Error("unexpected tool result");
-            }
-            echo.latencies.push(latencyMs);
-          } catch (error) {
-            noteFailure(echo, error);
-          }
-        }
-      }),
-    );
-  });
-  return {
-    requests: attempted,
-    failures: echo.failures,
-    errors: [],
-    latencies: echo.latencies,
-    groups: { "tools/call echo": echo },
-    peakRssKb,
-    elapsedMs: performance.now() - started,
-  };
-}
-
-function mcpSupervisorDriver(): Driver<McpSupervisor> {
-  return {
-    launch: (build) => McpSupervisor.launch(build),
-    load: (instance) => loadMcpSupervisor(instance, CURRENT_OPTIONS),
-  };
-}
-
-// ---------------------------------------------------------------------------------------------
 // Shared measurement flow.
 
 let CURRENT_OPTIONS: Options;
@@ -1397,5 +1190,4 @@ const spec = JSON.parse(await Bun.file(options.config).text()) as {
 };
 if (!Array.isArray(spec.builds) || !spec.builds.length) usage();
 if (options.program === "daemon") await bench(options, spec.builds, daemonDriver());
-else if (options.program === "trustme") await bench(options, spec.builds, trustmeDriver());
-else await bench(options, spec.builds, mcpSupervisorDriver());
+else await bench(options, spec.builds, trustmeDriver());

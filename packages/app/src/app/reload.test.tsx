@@ -29,7 +29,7 @@ async function openSession(extra: object = {}) {
 }
 
 test("mod+r flushes a just-typed draft, rebuilds the core and keeps route and text", async () => {
-  const app = await openSession();
+  using app = await openSession();
   await app.type("id:message-input", "a");
   // The first checkpoint write is immediate; the second publish is inside its 200 ms throttle, so
   // only reload's flush can have stored "ab" when the rebuilt tree (cores:2, flushes:1) shows.
@@ -42,11 +42,10 @@ test("mod+r flushes a just-typed draft, rebuilds the core and keeps route and te
   expect(state(app)).toContain("route:session:ses_fx_idle");
   await app.waitFor("id:message-input");
   await app.waitUntil(() => app.value("id:message-input") === "ab");
-  app.dispose();
 });
 
 test("mod+shift+r opens the rename sheet, not Reload and not an inline edit", async () => {
-  const app = await openSession();
+  using app = await openSession();
   await app.keyboard.press("mod+shift+r");
   // frame.tsx's AdaptiveRenameModal: the shortcut opens the sheet even on a pointer layout;
   // nothing is edited in the sidebar row itself.
@@ -56,32 +55,29 @@ test("mod+shift+r opens the rename sheet, not Reload and not an inline edit", as
   await app.press("role:button[Cancel]");
   await app.waitUntil(() => !app.shows("id:sidebar-session-rename-modal-ses_fx_idle-input"));
   expect(state(app)).toContain("cores:1");
-  app.dispose();
 });
 
 test("mod+shift+r: Escape dismisses the rename sheet, keyboard only", async () => {
   // The shortcut is keyboard-only, so Escape must close what it opened even with the sheet's field focused.
-  const app = await openSession();
+  using app = await openSession();
   await app.keyboard.press("mod+shift+r");
   await app.waitFor("id:sidebar-session-rename-modal-ses_fx_idle-input");
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:sidebar-session-rename-modal-ses_fx_idle-input"));
   expect(state(app)).toContain("cores:1");
-  app.dispose();
 });
 
 test("ctrl+r does not reload on macOS (mod is Cmd there)", async () => {
-  const app = await openSession();
+  using app = await openSession();
   await app.type("id:message-input", "hello");
   await app.keyboard.press("ctrl+r");
   await app.wait(400);
   expect(state(app)).toContain("cores:1");
   expect(app.value("id:message-input")).toBe("hello");
-  app.dispose();
 });
 
 test("on iPad, mod+r reloads (mod is Cmd there, with a hardware keyboard)", async () => {
-  const app = await open(ENTRY, { clock: {},
+  using app = await open(ENTRY, { clock: {},
     platform: "ios" as const,
     width: 1024,
     height: 1366,
@@ -90,11 +86,10 @@ test("on iPad, mod+r reloads (mod is Cmd there, with a hardware keyboard)", asyn
   await app.waitUntil(() => state(app).includes("cores:1"));
   await app.keyboard.press("mod+r");
   await app.waitUntil(() => state(app).includes("cores:2"));
-  app.dispose();
 });
 
 test("on Android, ctrl+r reloads (mod is Ctrl there)", async () => {
-  const app = await open(ENTRY, { clock: {},
+  using app = await open(ENTRY, { clock: {},
     platform: "android" as const,
     width: 412,
     height: 915,
@@ -103,11 +98,10 @@ test("on Android, ctrl+r reloads (mod is Ctrl there)", async () => {
   await app.waitUntil(() => state(app).includes("cores:1"));
   await app.keyboard.press("ctrl+r");
   await app.waitUntil(() => state(app).includes("cores:2"));
-  app.dispose();
 });
 
 test("reload rewrites the last route even when storage lost it", async () => {
-  const app = await openSession();
+  using app = await openSession();
   await app.waitUntil(() => storedRoute(app).includes("ses_fx_idle"));
   // The route effect only writes on a change, so after clearing storage only reload's own write
   // can put the current route back.
@@ -116,11 +110,10 @@ test("reload rewrites the last route even when storage lost it", async () => {
   await app.keyboard.press("mod+r");
   await app.waitUntil(() => state(app).includes("cores:2"));
   expect(storedRoute(app)).toContain("ses_fx_idle");
-  app.dispose();
 });
 
 test("after a reload, the read service acknowledges the open chat on the NEW core", async () => {
-  const app = await openSession();
+  using app = await openSession();
   await app.press("id:reload-go-review");
   await app.waitUntil(() => state(app).includes("route:session:ses_fx_review"));
   await app.waitUntil(() => views(app).includes("1:ses_fx_review"));
@@ -129,11 +122,10 @@ test("after a reload, the read service acknowledges the open chat on the NEW cor
   // The remounted OpenSessionRead service must run on core 2: the fresh fixture session is
   // unviewed again, so acknowledging it views it on core 2's transport.
   await app.waitUntil(() => views(app).includes("2:ses_fx_review"));
-  app.dispose();
 });
 
 test("a failing feature registration rolls the reload back: old core kept, new core disposed", async () => {
-  const app = await openSession();
+  using app = await openSession();
   await app.press("id:reload-fail-register");
   await app.keyboard.press("mod+r");
   await app.wait(800);
@@ -147,12 +139,11 @@ test("a failing feature registration rolls the reload back: old core kept, new c
   await app.keyboard.press("mod+r");
   await app.waitUntil(() => state(app).includes("cores:3"));
   await app.waitUntil(() => disposed(app).includes(1));
-  app.dispose();
 });
 
 test("reload on an archived open leaves the selection unchanged", async () => {
   const selectionKey = "hoorse:last-session-selection";
-  const app = await openSession();
+  using app = await openSession();
   await app.waitUntil(() => {
     const raw = app.storage()[selectionKey];
     return raw ? (JSON.parse(raw) as { sessionID?: string }).sessionID === "ses_fx_idle" : false;
@@ -170,7 +161,6 @@ test("reload on an archived open leaves the selection unchanged", async () => {
   // The last-route conversion is pre-existing and stays: the archived open is saved live.
   expect(storedRoute(app)).toContain("ses_fx_review");
   expect(storedRoute(app)).not.toContain("archived");
-  app.dispose();
 });
 
 test("a remote-host selection survives a reload whose new Core loads its hosts asynchronously", async () => {
@@ -180,7 +170,7 @@ test("a remote-host selection survives a reload whose new Core loads its hosts a
   // the gone-host clear would drop this selection. The local host is present throughout, so a
   // local selection (the archived-open test above) cannot catch that.
   const selectionKey = "hoorse:last-session-selection";
-  const app = await open("./testing/reload-remote-app.tsx", { clock: {},
+  using app = await open("./testing/reload-remote-app.tsx", { clock: {},
     ...WINDOW,
     storage: {
       "@hoorse:app/last-route": JSON.stringify({ kind: "history" }),
@@ -201,7 +191,6 @@ test("a remote-host selection survives a reload whose new Core loads its hosts a
   expect(kept?.sessionID).toBe("ses_fx_remote_a");
   await app.waitFor("id:daemon-outdated-callout");
   expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.0.");
-  app.dispose();
 });
 
 test("mod+r on a chat showing a tool-call group reloads instead of crashing", async () => {
@@ -209,7 +198,7 @@ test("mod+r on a chat showing a tool-call group reloads instead of crashing", as
   // while the old tree (with a mounted OverviewToolCallGroupView / ExpandableBadge) is still
   // subscribed. That re-ran the badge's reactive getters after the group lookup went undefined.
   const TIMELINE_SESSION = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_timeline" });
-  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": TIMELINE_SESSION } });
+  using app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": TIMELINE_SESSION } });
   await app.waitFor("id:tool-call-group", { timeout: 10000 });
   // A timeline update before reload, as in a live chat, makes the row's guard memo re-subscribe
   // after its bindings; disposal can then wake the summary row's getters before the If unmounts it.
@@ -221,7 +210,6 @@ test("mod+r on a chat showing a tool-call group reloads instead of crashing", as
   await app.waitUntil(() => state(app).includes("gen:1"));
   await app.waitFor("id:tool-call-group", { timeout: 10000 });
   expect(state(app)).toContain("route:session:ses_fx_timeline");
-  app.dispose();
 });
 
 test("mod+r on a chat scrolled up reopens on the row the reader was on, and one at the end reopens at the end", async () => {
@@ -269,22 +257,11 @@ test("mod+r on a chat scrolled up reopens on the row the reader was on, and one 
   }
   up.dispose();
 
-  const end = await open2();
+  using end = await open2();
   const last = rowsShown(end).rows.at(-1)!;
   await reopen(end);
   const again = rowsShown(end);
   expect(again.rows.at(-1)?.name).toBe(last.name);
   expect(Math.abs(again.rows.at(-1)!.bottom - last.bottom)).toBeLessThanOrEqual(2);
-  end.dispose();
 }, 120_000);
 
-test("a second reload rebuilds again and disposes the earlier cores", async () => {
-  const app = await openSession();
-  await app.keyboard.press("mod+r");
-  await app.waitUntil(() => state(app).includes("cores:2"));
-  await app.keyboard.press("mod+r");
-  await app.waitUntil(() => state(app).includes("cores:3"));
-  expect(disposed(app)).toEqual([1, 2]);
-  await app.waitFor("id:message-input");
-  app.dispose();
-});

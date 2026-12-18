@@ -34,15 +34,14 @@ function cold(scenario: string, stored: string) {
 }
 
 test("cold launch on History: the callout shows for the remembered remote host, not this Mac", async () => {
-  const app = await open(ENTRY, cold("outdated-remote", selection(REMOTE_A)));
+  using app = await open(ENTRY, cold("outdated-remote", selection(REMOTE_A)));
   await app.waitFor("id:daemon-outdated-callout");
   expect(app.texts()).toContain("Daemon out of date");
   expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.0.");
-  app.dispose();
 });
 
 test("the remembered session archived: the selection moves to its live parent", async () => {
-  const app = await open(ENTRY, cold("outdated-remote-child", selection(REMOTE_A, REMOTE_B)));
+  using app = await open(ENTRY, cold("outdated-remote-child", selection(REMOTE_A, REMOTE_B)));
   await app.waitFor("id:daemon-outdated-callout");
   expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.0.");
   await app.waitUntil(
@@ -51,26 +50,23 @@ test("the remembered session archived: the selection moves to its live parent", 
   // The parent is the remembered chat now: Done stays collapsed, and its row is the one kept in view.
   await app.waitFor(`id:sidebar-session-row-${REMOTE_B}`);
   expect(app.accessibility("id:sidebar-status-group-done")).toMatchObject({ expanded: false });
-  app.dispose();
 });
 
 test("the remembered session archived with no parent: the selection clears and the callout leaves", async () => {
-  const app = await open(ENTRY, cold("outdated-remote-archived", selection(REMOTE_A)));
+  using app = await open(ENTRY, cold("outdated-remote-archived", selection(REMOTE_A)));
   // Done starts collapsed and the selection clears (no parent), so open Done to list the chat left.
   await app.waitFor("id:sidebar-status-group-done");
   await app.press("id:sidebar-status-group-done");
   await app.waitFor("id:sidebar-session-row-ses_fx_remote_b");
   await app.waitUntil(() => app.storage()[SELECTION_KEY] === undefined);
   expect(app.shows("id:daemon-outdated-callout")).toBe(false);
-  app.dispose();
 });
 
 test("a new-session selection drives the callout's host", async () => {
   const stored = JSON.stringify({ serverId: "remote", newSession: { folder: "/work", draftId: "d1" } });
-  const app = await open(ENTRY, cold("outdated-remote", stored));
+  using app = await open(ENTRY, cold("outdated-remote", stored));
   await app.waitFor("id:daemon-outdated-callout");
   expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.0.");
-  app.dispose();
 });
 
 for (const { kind, stored } of [
@@ -78,17 +74,16 @@ for (const { kind, stored } of [
   { kind: "a new-session", stored: JSON.stringify({ serverId: "remote", newSession: { folder: "/work", draftId: "d1" } }) },
 ]) {
   test(`the remote host removed while mounted clears ${kind} selection`, async () => {
-    const app = await open(ROOT_ENTRY, cold("outdated-remote", stored));
+    using app = await open(ROOT_ENTRY, cold("outdated-remote", stored));
     await app.waitFor("id:daemon-outdated-callout");
     expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.0.");
     await app.press("id:root-remove-remote");
     await app.waitUntil(() => app.storage()[SELECTION_KEY] === undefined);
-    app.dispose();
   });
 }
 
 test("a session archived while compact Settings is open moves the selection to its parent", async () => {
-  const app = await open(ROOT_ENTRY, {
+  using app = await open(ROOT_ENTRY, {
     platform: "macos" as const,
     width: 412,
     height: 915,
@@ -104,11 +99,10 @@ test("a session archived while compact Settings is open moves the selection to i
   await app.waitUntil(
     () => app.storage()[SELECTION_KEY] === JSON.stringify({ serverId: "remote", sessionID: REMOTE_B }),
   );
-  app.dispose();
 });
 
 test("a sidebar remount keeps the remembered host", async () => {
-  const app = await open(HARNESS, {
+  using app = await open(HARNESS, {
     ...WINDOW,
     storage: { [SELECTION_KEY]: selection(REMOTE_A) },
   });
@@ -117,5 +111,4 @@ test("a sidebar remount keeps the remembered host", async () => {
   await app.waitFor("text:active:none");
   await app.press("id:outdated-selection-show");
   await app.waitFor("text:active:daemon-outdated-callout");
-  app.dispose();
 });

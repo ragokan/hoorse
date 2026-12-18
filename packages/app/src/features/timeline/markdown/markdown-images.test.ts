@@ -124,9 +124,30 @@ describe("reply-images.image-urls.test", () => {
     expect(done()).toBe(true);
   }
 
-  function instance(occurrence: string) {
-    return createReplyImages({ host: () => host, folderRoot: () => FOLDER, occurrenceKey: () => occurrence });
+  function instance(occurrence: string, on: HostStore = host) {
+    return createReplyImages({ host: () => on, folderRoot: () => FOLDER, occurrenceKey: () => occurrence });
   }
+
+  /** A host whose reads `answer` and whose link is whatever the test sets; `reads` lists the paths asked. */
+  function hostWith(id: string, answer: (path: string) => { bytes: Uint8Array; size: number; mime: string }) {
+    const link = { status: "online" };
+    const reads: string[] = [];
+    const fake = {
+      id,
+      link: { status: () => link.status },
+      files: {
+        read: async (_cwd: string, path: string) => {
+          reads.push(path);
+          return answer(path);
+        },
+      },
+    } as unknown as HostStore;
+    return { host: fake, link, reads };
+  }
+  const png = (size = 64, claimed = size) => ({ bytes: new Uint8Array(size).fill(7), size: claimed, mime: "image/png" });
+  const turns = async (count = 50) => {
+    for (let turn = 0; turn < count; turn++) await Promise.resolve();
+  };
 
   test("a reply image is a blob: URL; leaving the message keeps it cached, and a repeat visit reuses it", async () => {
     const before = live();
@@ -150,6 +171,92 @@ describe("reply-images.image-urls.test", () => {
     expect(created.length).toBe(createdBefore + 1);
     again.dispose();
     expect(live()).toBe(before + 1);
+  });
+
+  test("a read the online host refuses is unavailable; it is read again once the host has been away and is back", async () => {
+    let refuse = true;
+    const { host: refusing, link, reads } = hostWith("h-refuse", () => {
+      if (refuse) throw new Error("refused");
+      return png();
+    });
+    const images = instance("m-refuse", refusing);
+    images.want("a.png");
+    images.sync();
+    await settle(() => images.state("a.png").status === "unavailable");
+    images.sync();
+    await turns();
+    expect(reads).toEqual(["a.png"]);
+    link.status = "offline";
+    images.sync();
+    refuse = false;
+    link.status = "online";
+    images.sync();
+    await settle(() => images.state("a.png").status === "ready");
+    expect(reads).toEqual(["a.png", "a.png"]);
+    images.dispose();
+  });
+
+  test("a read the connection ended waits and is read again when the host is online", async () => {
+    let lose = true;
+    const { host: flaky, link, reads } = hostWith("h-flaky", () => {
+      if (!lose) return png();
+      link.status = "offline";
+      throw new Error("connection lost");
+    });
+    const images = instance("m-flaky", flaky);
+    images.want("a.png");
+    images.sync();
+    await settle(() => reads.length === 1);
+    await turns();
+    expect(images.state("a.png").status).toBe("pending");
+    lose = false;
+    link.status = "online";
+    images.sync();
+    await settle(() => images.state("a.png").status === "ready");
+    expect(reads).toEqual(["a.png", "a.png"]);
+    images.dispose();
+  });
+
+  test("a file that is not the size the host claims, or over 4 MiB, is unavailable", async () => {
+    const { host: odd } = hostWith("h-odd", (path) => (path === "short.png" ? png(64, 100) : path === "huge.png" ? png(4 * 1024 * 1024 + 1) : png()));
+    const images = instance("m-odd", odd);
+    for (const name of ["short.png", "huge.png", "fine.png"]) images.want(name);
+    images.sync();
+    await settle(() => ["short.png", "huge.png", "fine.png"].every((name) => images.state(name).status !== "pending"));
+    expect(["short.png", "huge.png", "fine.png"].map((name) => images.state(name).status)).toEqual(["unavailable", "unavailable", "ready"]);
+    images.dispose();
+  });
+
+  test("an image whose bytes do not decode is unavailable and is read again by the next message that shows it", async () => {
+    const { host: plain, reads } = hostWith("h-undecodable", () => png());
+    const first = instance("m-undecodable", plain);
+    first.want("a.png");
+    first.sync();
+    await settle(() => first.state("a.png").status === "ready");
+    first.undecodable("a.png");
+    expect(first.state("a.png").status).toBe("unavailable");
+    first.dispose();
+    const next = instance("m-undecodable", plain);
+    next.want("a.png");
+    next.sync();
+    await settle(() => next.state("a.png").status === "ready");
+    expect(reads).toEqual(["a.png", "a.png"]);
+    next.dispose();
+  });
+
+  test("only image files are read, eight at most per reply, and nothing without a host", async () => {
+    const { host: counting, reads } = hostWith("h-want", () => png());
+    const images = instance("m-want", counting);
+    for (const name of ["notes.txt", ...Array.from({ length: 10 }, (_, index) => `pic-${index}.png`)]) images.want(name);
+    images.sync();
+    await settle(() => reads.length === 8);
+    await turns();
+    expect(reads.toSorted()).toEqual(Array.from({ length: 8 }, (_, index) => `pic-${index}.png`));
+    images.dispose();
+    const hostless = createReplyImages({ host: () => undefined, folderRoot: () => FOLDER, occurrenceKey: () => "m-hostless" });
+    hostless.want("a.png");
+    expect(hostless.state("a.png").status).toBe("unavailable");
+    hostless.dispose();
   });
 
   test("the cache keeps 128 reply images: the oldest is revoked when a 129th comes", async () => {

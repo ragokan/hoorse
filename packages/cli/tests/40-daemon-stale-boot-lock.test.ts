@@ -1,7 +1,7 @@
 import { test } from "bun:test";
 import assert from "node:assert";
 import { existsSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { uptime } from "node:os";
 import { join } from "node:path";
 import { runLocalHoorse } from "./helpers/local-cli.ts";
@@ -38,55 +38,50 @@ test("40-daemon-stale-boot-lock", async () => {
   });
   assert(bystander.pid, "bystander process should have a pid");
 
-  try {
-    const beforeThisBoot = new Date(Date.now() - uptime() * 1000 - 60 * 60_000);
-    await writeFile(
-      join(hoorseHome, "hoorse.pid"),
-      JSON.stringify({
-        pid: bystander.pid,
-        startedAt: beforeThisBoot.toISOString(),
-        hostname: "before-reboot",
-        uid: process.getuid?.() ?? 0,
-        // Nothing listens here: a status that probed the address would find no daemon.
-        listen: `127.0.0.1:${await getAvailablePort()}`,
-        heartbeat: true,
-      }),
-    );
+  const beforeThisBoot = new Date(Date.now() - uptime() * 1000 - 60 * 60_000);
+  await writeFile(
+    join(hoorseHome, "hoorse.pid"),
+    JSON.stringify({
+      pid: bystander.pid,
+      startedAt: beforeThisBoot.toISOString(),
+      hostname: "before-reboot",
+      uid: process.getuid?.() ?? 0,
+      // Nothing listens here: a status that probed the address would find no daemon.
+      listen: `127.0.0.1:${await getAvailablePort()}`,
+      heartbeat: true,
+    }),
+  );
 
-    const statusResult = await runLocalHoorse(
-      ["daemon", "status", "--home", hoorseHome, "--json"],
-      env,
-    );
-    assert.strictEqual(
-      statusResult.exitCode,
-      0,
-      `daemon status should succeed:\nstdout:\n${statusResult.stdout.toString()}\nstderr:\n${statusResult.stderr.toString()}`,
-    );
-    const status = JSON.parse(statusResult.stdout.toString()) as {
-      localDaemon?: string;
-      pid?: number | null;
-    };
-    assert.strictEqual(
-      status.localDaemon,
-      "stopped",
-      `daemon left behind by a reboot should read as stopped, got: ${statusResult.stdout.toString()}`,
-    );
-    assert.strictEqual(status.pid, null, "status should not report the reused pid as the daemon");
+  const statusResult = await runLocalHoorse(
+    ["daemon", "status", "--home", hoorseHome, "--json"],
+    env,
+  );
+  assert.strictEqual(
+    statusResult.exitCode,
+    0,
+    `daemon status should succeed:\nstdout:\n${statusResult.stdout.toString()}\nstderr:\n${statusResult.stderr.toString()}`,
+  );
+  const status = JSON.parse(statusResult.stdout.toString()) as {
+    localDaemon?: string;
+    pid?: number | null;
+  };
+  assert.strictEqual(
+    status.localDaemon,
+    "stopped",
+    `daemon left behind by a reboot should read as stopped, got: ${statusResult.stdout.toString()}`,
+  );
+  assert.strictEqual(status.pid, null, "status should not report the reused pid as the daemon");
 
-    const stopResult = await runLocalHoorse(["daemon", "stop", "--home", hoorseHome], env);
-    assert.strictEqual(
-      stopResult.exitCode,
-      0,
-      `daemon stop should succeed:\nstdout:\n${stopResult.stdout.toString()}\nstderr:\n${stopResult.stderr.toString()}`,
-    );
-    assert.strictEqual(
-      existsSync(signalMarker),
-      false,
-      "daemon stop must not signal the process that inherited the pid",
-    );
-    assert.strictEqual(bystanderExited, false, "the process that inherited the pid should survive");
-  } finally {
-    bystander.kill("SIGKILL");
-    await rm(hoorseHome, { recursive: true, force: true });
-  }
+  const stopResult = await runLocalHoorse(["daemon", "stop", "--home", hoorseHome], env);
+  assert.strictEqual(
+    stopResult.exitCode,
+    0,
+    `daemon stop should succeed:\nstdout:\n${stopResult.stdout.toString()}\nstderr:\n${stopResult.stderr.toString()}`,
+  );
+  assert.strictEqual(
+    existsSync(signalMarker),
+    false,
+    "daemon stop must not signal the process that inherited the pid",
+  );
+  assert.strictEqual(bystanderExited, false, "the process that inherited the pid should survive");
 }, 120_000);

@@ -19,7 +19,7 @@ type TestHoorseDaemonOptions = Partial<Omit<HoorseDaemonConfig, "hoorseHome">> &
     staticDir?: string;
     cleanup?: boolean;
   };
-export interface TestHoorseDaemon {
+export interface TestHoorseDaemon extends AsyncDisposable {
   config: HoorseDaemonConfig;
   daemon: HoorseDaemon;
   port: number;
@@ -61,10 +61,10 @@ export async function createTestHoorseDaemon(
         ? options.listen
         : `${options.listen ?? "127.0.0.1"}:${listenPort ?? 0}`,
   };
-  const target = parseListenString(config.listen!);
-  if (target.type !== "socket") assertSafeDaemonPort(target.port);
   let daemon: HoorseDaemon | undefined;
   try {
+    const target = parseListenString(config.listen!);
+    if (target.type !== "socket") assertSafeDaemonPort(target.port);
     daemon = await createHoorseDaemon(config, logger ?? createLogger({ level: "silent" }), {
       autoListen,
       httpIdleTimeoutSeconds,
@@ -88,25 +88,28 @@ export async function createTestHoorseDaemon(
     const bound = daemon.getListenTarget();
     if (bound?.type !== "tcp") throw new Error("Expected an isolated TCP listener");
     const started = daemon;
+    const close = async () => {
+      try {
+        await started.stop();
+      } finally {
+        if (removeHome ?? true) await rm(root, { recursive: true, force: true });
+      }
+    };
     return {
       config,
       daemon,
       port: bound.port,
       hoorseHome,
       staticDir,
-      close: async () => {
-        try {
-          await started.stop();
-        } finally {
-          if (removeHome ?? true) await rm(root, { recursive: true, force: true });
-        }
-      },
+      close,
+      [Symbol.asyncDispose]: close,
     };
   } catch (error) {
     try {
       await daemon?.stop();
     } finally {
-      await rm(hoorseHome, { recursive: true, force: true });
+      // A root this call made goes with it; a root the caller named keeps its other files.
+      await rm(options.hoorseHomeRoot ? hoorseHome : root, { recursive: true, force: true });
     }
     throw error;
   }

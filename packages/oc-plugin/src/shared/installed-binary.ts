@@ -1,6 +1,7 @@
-// Where the compiled helpers of a Hoorse release live, for the plugin's two spawned programs:
-// mcp-supervise (mcp/supervisor.ts) and the Claude launcher (accounts/claude/wrapper.ts). Each runs as
-// its own process, so it can be an AOT binary; each falls back to its source when none is found.
+// Where the compiled helper of a Hoorse release lives, for the plugin's spawned program: the Claude
+// launcher (accounts/claude/wrapper.ts). It runs as its own process, so it can be an AOT binary, and
+// falls back to its source when none is found. Two callers: launcher-binary.ts, and the Trustme
+// installer (trustme/install/launcher.ts), which imports this file by path from the instance's plugin.
 // OpenCode embeds Bun 1.4.4 on some hosts, so this module only uses Node APIs.
 import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -16,7 +17,7 @@ export interface InstalledBinaryOptions {
 }
 
 export interface InstalledBinary {
-  /** The program's name beside `hoorse`: `mcp-supervise`, `claude-launcher`. */
+  /** The program's name beside `hoorse`: `claude-launcher`. */
   name: string;
   /** The environment variable that names the binary. It is authoritative: a missing file means source, never another binary. */
   override: string;

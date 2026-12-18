@@ -8,6 +8,7 @@
 // `partClasses`/`partStyles`), so the web and the native engines agree.
 // The text has none of its own: its `<kbd>` tags are gone (normalize-html.ts) and the rest of its HTML reads as text.
 import type { TextViewBlock, TextViewDocument, TextViewInline } from "nsh/base";
+import { mapChildBlocks, mapDocumentBlocks, mapEach } from "./tree";
 
 // A heading (ATX or setext), bold text (`**`, `__`; normalize-html.ts writes `<b>` and `<strong>` so) or a table (a
 // `|`). Loose: a false hit costs a parse.
@@ -39,19 +40,15 @@ function inlines(list: TextViewInline[], bold: boolean): TextViewInline[] {
 
 const weightedBlocks = new WeakMap<TextViewBlock, TextViewBlock>();
 
-function blocks(list: TextViewBlock[]): TextViewBlock[] {
-  let changed = false;
-  const out = list.map((block): TextViewBlock => {
+const blocks = (list: TextViewBlock[]) =>
+  mapEach(list, (block) => {
     let next = weightedBlocks.get(block);
     if (!next) {
       next = blockWithWeights(block);
       weightedBlocks.set(block, next);
     }
-    if (next !== block) changed = true;
     return next;
   });
-  return changed ? out : list;
-}
 
 function blockWithWeights(block: TextViewBlock): TextViewBlock {
   switch (block.type) {
@@ -63,24 +60,10 @@ function blockWithWeights(block: TextViewBlock): TextViewBlock {
       const content = inlines(block.content, true);
       return content === block.content ? block : { ...block, content };
     }
-    case "blockquote": {
-      const children = blocks(block.children);
-      return children === block.children ? block : { ...block, children };
-    }
     case "details": {
       const summary = inlines(block.summary, false);
-      const children = blocks(block.children);
-      return summary === block.summary && children === block.children ? block : { ...block, summary, children };
-    }
-    case "list": {
-      let changed = false;
-      const items = block.items.map((item) => {
-        const children = blocks(item.children);
-        if (children === item.children) return item;
-        changed = true;
-        return { ...item, children };
-      });
-      return changed ? { ...block, items } : block;
+      const opened = mapChildBlocks(block, blocks);
+      return summary === block.summary ? opened : { ...opened, summary };
     }
     case "table": {
       let changed = false;
@@ -95,26 +78,16 @@ function blockWithWeights(block: TextViewBlock): TextViewBlock {
       return changed ? { ...block, head, ...(rows ? { rows } : {}) } : block;
     }
     case "custom": {
-      const children = block.children ? blocks(block.children) : undefined;
-      const content = block.content ? inlines(block.content, false) : undefined;
-      if (children === block.children && content === block.content) return block;
-      return { ...block, ...(children ? { children } : {}), ...(content ? { content } : {}) };
+      const content = block.content && inlines(block.content, false);
+      const opened = mapChildBlocks(block, blocks);
+      return content === block.content ? opened : { ...opened, content };
     }
     default:
-      return block;
+      return mapChildBlocks(block, blocks);
   }
 }
 
 /** The document with each inline code in a heading, bold text or a table header as a `keyboard` node. */
 export function restyleInlineCode(document: TextViewDocument): TextViewDocument {
-  const next = blocks(document.blocks);
-  let footnotesChanged = false;
-  const footnotes = document.footnotes?.map((footnote) => {
-    const children = blocks(footnote.children);
-    if (children === footnote.children) return footnote;
-    footnotesChanged = true;
-    return { ...footnote, children };
-  });
-  if (next === document.blocks && !footnotesChanged) return document;
-  return { ...document, blocks: next, ...(footnotesChanged ? { footnotes } : {}) };
+  return mapDocumentBlocks(document, blocks);
 }

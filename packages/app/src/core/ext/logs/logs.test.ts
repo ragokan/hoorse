@@ -1,8 +1,11 @@
-import { describe, expect, test as it, test } from "nsh/test";
+import { afterEach, describe, expect, test as it, test } from "nsh/test";
 import type { ProblemEntry } from "@hoorse/protocol/problem-log";
 import { clearTargets, describeOccurrences, describeRetention, filterEntries, formatGroupsAsText, hostProblemGroup, sourceShowsHost, type HostLogsListing } from "./model";
 import { extReady, until } from "../test-support";
 import { clearProblems, hostLogs } from "./store";
+import { disposeFixtureCores } from "../../fixtures";
+
+afterEach(disposeFixtureCores);
 
 describe("logs model", () => {
   function entry(overrides: Partial<ProblemEntry>): ProblemEntry {
@@ -123,7 +126,6 @@ describe("logs store", () => {
       await logs.clear({});
       expect(logs.state().data!.daemon.entries).toEqual([]);
       release();
-      core.dispose();
     });
 
     test("a level clear deletes the shown ids from the daemon's log", async () => {
@@ -134,7 +136,6 @@ describe("logs store", () => {
       expect(target).toEqual({ serverId: host.id, ids: ["prb_daemon_2"] });
       await logs.clear(target!);
       expect(ext.daemon.logs.daemon.entries.map((entry) => entry.id)).toEqual(["prb_daemon_1"]);
-      core.dispose();
     });
 
     test("clears across hosts and reports the failures by host label", async () => {
@@ -147,7 +148,6 @@ describe("logs store", () => {
           serverId === "local" ? { logs, label: "studio" } : undefined,
         ),
       ).rejects.toThrow("gone: Host is not connected. Other selected logs were still processed.");
-      core.dispose();
     });
 
     test("reload re-reads an already-loaded host and a failure marks it stale (not clearable)", async () => {
@@ -180,7 +180,6 @@ describe("logs store", () => {
       );
       expect(target).toBeUndefined();
       release();
-      core.dispose();
     });
   });
 });

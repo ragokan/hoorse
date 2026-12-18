@@ -15,7 +15,7 @@ async function openApp() {
 }
 
 test("with traffic lights the header's toggle shows while the panel is hidden, the column's while it shows", async () => {
-  const app = await openApp();
+  using app = await openApp();
   await app.waitUntil(() => state(app).includes("open:false"));
   expect(app.count("id:side-panel-toggle")).toBe(1);
   expect(app.layout("id:side-panel-toggle")!.x < 600).toBe(true);
@@ -32,11 +32,10 @@ test("with traffic lights the header's toggle shows while the panel is hidden, t
   await app.waitUntil(() => app.count("id:side-panel-toggle") === 1 && app.layout("id:side-panel-toggle")!.x < 600);
   await app.press("id:side-panel-toggle");
   await app.waitUntil(() => app.layout("id:side-panel-toggle")!.x > 900);
-  app.dispose();
 });
 
 test("sheet and column hand off: a column the user opened stays hidden when the window narrows", async () => {
-  const app = await openApp();
+  using app = await openApp();
   await app.waitUntil(() => state(app).includes("open:false"));
   await app.press("id:side-panel-toggle");
   await app.waitUntil(() => state(app).includes("column:true"));
@@ -47,11 +46,10 @@ test("sheet and column hand off: a column the user opened stays hidden when the 
   expect(state(app)).toContain("open:true");
   await app.setViewport(1200, 800);
   await app.waitUntil(() => state(app).includes("column:true"));
-  app.dispose();
 });
 
 test("sheet and column hand off: a sheet becomes the column when it fits, and the sheet again when it doesn't", async () => {
-  const app = await openApp();
+  using app = await openApp();
   await app.waitUntil(() => state(app).includes("open:false"));
   await app.setViewport(900, 800);
   await app.press("id:side-panel-toggle");
@@ -73,19 +71,17 @@ test("sheet and column hand off: a sheet becomes the column when it fits, and th
   await app.press("id:go-session");
   await app.waitUntil(() => state(app).startsWith("route:session"));
   expect(state(app)).toContain("sheet:false");
-  app.dispose();
 });
 
 test("the header's editor slot gets the folder and the session", async () => {
-  const app = await openApp();
+  using app = await openApp();
   const editor = app.texts().find((t) => t.startsWith("editor:")) ?? "";
   expect(editor.endsWith(":ses_fx_idle")).toBe(true);
   expect(editor.length > "editor::ses_fx_idle".length).toBe(true);
-  app.dispose();
 });
 
 test("an unreachable host offers Retry and Manage host", async () => {
-  const app = await openApp();
+  using app = await openApp();
   expect(state(app)).toContain("unreachable:false");
   await app.press("id:go-offline");
   await app.waitUntil(() => state(app).includes("unreachable:true"));
@@ -97,11 +93,10 @@ test("an unreachable host offers Retry and Manage host", async () => {
   await app.waitUntil(() => state(app).startsWith("route:settings:host"));
   await app.press("id:workspace-unreachable-retry");
   await app.waitUntil(() => state(app).includes("unreachable:false"));
-  app.dispose();
 });
 
 test("path links: a file opens at its lines, a folder reveals in Files, a folder outside opens its route", async () => {
-  const app = await openApp();
+  using app = await openApp();
   await app.press("id:link-file");
   await app.waitUntil(() => state(app).includes("opened:file:src/a.ts"));
   expect(state(app)).toContain("open:true");
@@ -115,10 +110,9 @@ test("path links: a file opens at its lines, a folder reveals in Files, a folder
   const folder = /opened:outside-directory:(\S+)/.exec(state(app))![1]!;
   expect(folder.endsWith("/elsewhere")).toBe(true);
   await app.waitUntil(() => state(app).startsWith(`route:folder:${folder}`));
-  app.dispose();
 });
 test("a session, new or folder route coming into focus retries its failed host; other routes don't", async () => {
-  const app = await openApp();
+  using app = await openApp();
   const fail = async () => {
     await app.press("id:go-offline");
     await app.waitUntil(() => state(app).includes("unreachable:true"));
@@ -136,11 +130,10 @@ test("a session, new or folder route coming into focus retries its failed host; 
   expect(state(app)).toContain("unreachable:true");
   await app.press("id:go-session");
   await app.waitUntil(() => state(app).startsWith("route:session") && state(app).includes("unreachable:false"));
-  app.dispose();
 });
 
 test("a screen can hide the side panel while it shows a state; the panel stays open", async () => {
-  const app = await openApp();
+  using app = await openApp();
   await app.press("id:side-panel-toggle");
   await app.waitUntil(() => state(app).includes("open:true") && state(app).includes("column:true"));
   await app.press("id:toggle-suppress");
@@ -150,11 +143,10 @@ test("a screen can hide the side panel while it shows a state; the panel stays o
   await app.press("id:toggle-suppress");
   await app.waitUntil(() => state(app).includes("column:true"));
   expect(app.count("id:side-panel-toggle")).toBe(1);
-  app.dispose();
 });
 
 test("focus mode swaps the screen header for the exit bar", async () => {
-  const app = await openApp();
+  using app = await openApp();
   await app.waitFor("id:normal-header");
   expect(app.count("id:workspace-focus-mode-bar")).toBe(0);
   await app.keyboard.press("mod+shift+f");
@@ -165,7 +157,6 @@ test("focus mode swaps the screen header for the exit bar", async () => {
   await app.press("id:workspace-exit-focus-mode");
   await app.waitFor("id:normal-header");
   expect(app.count("id:workspace-focus-mode-bar")).toBe(0);
-  app.dispose();
 });
 
 const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
@@ -181,19 +172,17 @@ async function openSheet(app?: App): Promise<App> {
 }
 
 test("phone: a drag down on the sheet's header or its handle closes it", async () => {
-  const app = await openSheet();
+  using app = await openSheet();
   await app.drag("id:side-panel-sheet-header", { x: 0, y: 500 }, { hold: 0 });
   await app.waitFor("id:side-panel-sheet-header", { state: "gone" });
   await openSheet(app);
   await app.drag("label:Bottom sheet handle", { x: 0, y: 500 }, { hold: 0 });
   await app.waitFor("id:side-panel-sheet-header", { state: "gone" });
-  app.dispose();
 });
 
 test("phone: a drag down on the sheet's body does not close it", async () => {
-  const app = await openSheet();
+  using app = await openSheet();
   await app.drag("id:side-panel-body", { x: 0, y: 500 }, { hold: 0 });
   await app.wait(300);
   await app.waitFor("id:side-panel-sheet-header");
-  app.dispose();
 });

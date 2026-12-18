@@ -72,18 +72,6 @@ test("select picks an option; disabled options stay out", async () => {
   await app.waitFor("text:model: gpt · sm: opus");
 });
 
-test("combobox filters and picks several", async () => {
-  const app = await openGallery("selects");
-  await app.type("id:combo-input", "doc");
-  await app.waitFor("role:option[docs]");
-  await app.press("role:option[docs]");
-  await app.waitFor("text:paths: docs");
-  await app.clear("id:combo-input");
-  await app.type("id:combo-input", "src");
-  await app.press("role:option[src]");
-  await app.waitFor("text:paths: docs, src");
-});
-
 test("dropdown trigger opens its menu", async () => {
   const app = await openGallery("selects");
   await app.press("text:main");

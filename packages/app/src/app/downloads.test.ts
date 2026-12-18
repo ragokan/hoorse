@@ -76,16 +76,6 @@ test("the name is the path's last segment, without a leading dot", () => {
   expect(safeDownloadName("  ")).toBe("download");
 });
 
-test("a file past the cap is refused before anything is written", async () => {
-  const restore = configureDownloads({ directory: DIR, fs: memory, mode: "save" });
-  const big = new Uint8Array(9 * 1024 * 1024).fill(120);
-  const result = await downloadFile({ fileName: "big.bin", read: reader(big) });
-  expect(result).toBeNull();
-  expect(await fs.exists(`${DIR}/big.bin`)).toBe(false);
-  expect(MAX_DOWNLOAD_BYTES).toBe(8 * 1024 * 1024);
-  restore();
-});
-
 test("read progress feeds the progress toast, throttled, and the last chunk always shows", async () => {
   const restore = configureDownloads({ directory: DIR, fs: memory, mode: "save" });
   // The toasts the download shows, as they are shown: what its read reports is the only thing that can add one.

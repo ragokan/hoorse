@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   openSync,
   writeFileSync,
-  rmSync,
   realpathSync,
   renameSync,
   symlinkSync,
@@ -23,6 +22,7 @@ import {
   createDaemonTestContext,
   type DaemonTestContext,
 } from "../test-utils/daemon-test-context.js";
+import { removeAfter } from "../../../../../test-utils/remove-after.js";
 
 function tmpCwd(): string {
   return mkdtempSync(path.join(tmpdir(), "daemon-e2e-"));
@@ -126,50 +126,47 @@ describe("daemon E2E", () => {
   describe("file download tokens", () => {
     test("releases file descriptors after repeated HTTP download cancellations", async () => {
       const directory = tmpCwd();
+      using _removal = removeAfter(directory);
       const cwd = path.join(directory, "linked-files");
       symlinkSync(mkdtempSync(path.join(directory, "files-")), cwd, "dir");
       const filePath = path.join(cwd, "large.bin");
       const fileSize = 64 * 1024 * 1024;
       writeFileSync(filePath, Buffer.alloc(fileSize));
+      // The observer must see a descriptor held through the symlink, then see it go.
+      const held = openSync(filePath, "r");
       try {
-        // The observer must see a descriptor held through the symlink, then see it go.
-        const held = openSync(filePath, "r");
-        try {
-          expect(openDownloadDescriptors(filePath)).toEqual([String(held)]);
-        } finally {
-          closeSync(held);
-        }
-        expect(openDownloadDescriptors(filePath)).toEqual([]);
-
-        const completedToken = await ctx.client.requestDownloadToken(cwd, "large.bin");
-        expect(completedToken.error).toBeNull();
-        const completed = await fetch(
-          `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${completedToken.token}`,
-        );
-        expect(completed.status).toBe(200);
-        expect((await completed.arrayBuffer()).byteLength).toBe(fileSize);
-        await expectDownloadClosed(filePath);
-
-        const headToken = await ctx.client.requestDownloadToken(cwd, "large.bin");
-        const head = await fetch(
-          `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${headToken.token}`,
-          { method: "HEAD" },
-        );
-        expect(head.status).toBe(200);
-        expect(head.headers.get("content-length")).toBe(String(fileSize));
-        expect((await head.arrayBuffer()).byteLength).toBe(0);
-        await expectDownloadClosed(filePath);
-
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const token = await ctx.client.requestDownloadToken(cwd, "large.bin");
-          expect(token.error).toBeNull();
-          await cancelDownloadAfterFirstChunk(
-            `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${token.token}`,
-          );
-          await expectDownloadClosed(filePath);
-        }
+        expect(openDownloadDescriptors(filePath)).toEqual([String(held)]);
       } finally {
-        rmSync(directory, { recursive: true, force: true });
+        closeSync(held);
+      }
+      expect(openDownloadDescriptors(filePath)).toEqual([]);
+
+      const completedToken = await ctx.client.requestDownloadToken(cwd, "large.bin");
+      expect(completedToken.error).toBeNull();
+      const completed = await fetch(
+        `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${completedToken.token}`,
+      );
+      expect(completed.status).toBe(200);
+      expect((await completed.arrayBuffer()).byteLength).toBe(fileSize);
+      await expectDownloadClosed(filePath);
+
+      const headToken = await ctx.client.requestDownloadToken(cwd, "large.bin");
+      const head = await fetch(
+        `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${headToken.token}`,
+        { method: "HEAD" },
+      );
+      expect(head.status).toBe(200);
+      expect(head.headers.get("content-length")).toBe(String(fileSize));
+      expect((await head.arrayBuffer()).byteLength).toBe(0);
+      await expectDownloadClosed(filePath);
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const token = await ctx.client.requestDownloadToken(cwd, "large.bin");
+        expect(token.error).toBeNull();
+        await cancelDownloadAfterFirstChunk(
+          `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${token.token}`,
+        );
+        await expectDownloadClosed(filePath);
       }
     }, 120_000);
 
@@ -180,116 +177,104 @@ describe("daemon E2E", () => {
       await ctx.cleanup();
       ctx = await createDaemonTestContext({ httpIdleTimeoutSeconds: IDLE_TIMEOUT_SECONDS });
       const directory = tmpCwd();
-      try {
-        // Far larger than the kernel send and receive buffers (about 10 MiB on loopback), so the
-        // daemon is blocked mid-write for the whole stall instead of already finished.
-        const words = new Uint32Array(16 * 1024 * 1024);
-        for (let index = 0; index < words.length; index++) words[index] = index;
-        const content = Buffer.from(words.buffer);
-        writeFileSync(path.join(directory, "slow.bin"), content);
-        const expectedDigest = createHash("sha256").update(content).digest("hex");
+      using _removal = removeAfter(directory);
+      // Far larger than the kernel send and receive buffers (about 10 MiB on loopback), so the
+      // daemon is blocked mid-write for the whole stall instead of already finished.
+      const words = new Uint32Array(16 * 1024 * 1024);
+      for (let index = 0; index < words.length; index++) words[index] = index;
+      const content = Buffer.from(words.buffer);
+      writeFileSync(path.join(directory, "slow.bin"), content);
+      const expectedDigest = createHash("sha256").update(content).digest("hex");
 
-        const token = await ctx.client.requestDownloadToken(directory, "slow.bin");
-        expect(token.error).toBeNull();
-        const download = await downloadThroughStall(
-          `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${token.token}`,
-          IDLE_TIMEOUT_STALL_MS,
-        );
-        expect(download).toEqual({
-          status: 200,
-          received: content.length,
-          digest: expectedDigest,
-          outcome: "complete",
-        });
-      } finally {
-        rmSync(directory, { recursive: true, force: true });
-      }
+      const token = await ctx.client.requestDownloadToken(directory, "slow.bin");
+      expect(token.error).toBeNull();
+      const download = await downloadThroughStall(
+        `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${token.token}`,
+        IDLE_TIMEOUT_STALL_MS,
+      );
+      expect(download).toEqual({
+        status: 200,
+        received: content.length,
+        digest: expectedDigest,
+        outcome: "complete",
+      });
     }, 180_000);
 
     test("downloads ASCII and Unicode filenames in one folder", async () => {
       const cwd = tmpCwd();
-      try {
-        for (const { fileName, disposition } of [
-          { fileName: "download.txt", disposition: 'attachment; filename="download.txt"' },
-          {
-            fileName: "café.txt",
-            disposition: "attachment; filename=\"caf?.txt\"; filename*=UTF-8''caf%C3%A9.txt",
-          },
-          {
-            fileName: "中文报告 (最终版).txt",
-            disposition:
-              "attachment; filename=\"???? (???).txt\"; filename*=UTF-8''%E4%B8%AD%E6%96%87%E6%8A%A5%E5%91%8A%20%28%E6%9C%80%E7%BB%88%E7%89%88%29.txt",
-          },
-        ]) {
-          const filePath = path.join(cwd, fileName);
-          const fileContents = `download test payload: ${fileName}`;
-          writeFileSync(filePath, fileContents, "utf-8");
+      using _removal = removeAfter(cwd);
+      for (const { fileName, disposition } of [
+        { fileName: "download.txt", disposition: 'attachment; filename="download.txt"' },
+        {
+          fileName: "café.txt",
+          disposition: "attachment; filename=\"caf?.txt\"; filename*=UTF-8''caf%C3%A9.txt",
+        },
+        {
+          fileName: "中文报告 (最终版).txt",
+          disposition:
+            "attachment; filename=\"???? (???).txt\"; filename*=UTF-8''%E4%B8%AD%E6%96%87%E6%8A%A5%E5%91%8A%20%28%E6%9C%80%E7%BB%88%E7%89%88%29.txt",
+        },
+      ]) {
+        const filePath = path.join(cwd, fileName);
+        const fileContents = `download test payload: ${fileName}`;
+        writeFileSync(filePath, fileContents, "utf-8");
 
-          const tokenResponse = await ctx.client.requestDownloadToken(cwd, fileName);
+        const tokenResponse = await ctx.client.requestDownloadToken(cwd, fileName);
 
-          expect(tokenResponse.error).toBeNull();
-          expect(tokenResponse.token).toMatch(
-            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-          );
-          expect(tokenResponse.fileName).toBe(fileName);
+        expect(tokenResponse.error).toBeNull();
+        expect(tokenResponse.token).toMatch(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+        );
+        expect(tokenResponse.fileName).toBe(fileName);
 
-          const response = await fetch(
-            `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${tokenResponse.token}`,
-          );
+        const response = await fetch(
+          `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${tokenResponse.token}`,
+        );
 
-          expect(response.status).toBe(200);
-          expect(response.headers.get("content-type")).toBe(tokenResponse.mimeType);
-          expect(response.headers.get("content-disposition")).toBe(disposition);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe(tokenResponse.mimeType);
+        expect(response.headers.get("content-disposition")).toBe(disposition);
 
-          const body = await response.text();
-          expect(body).toBe(fileContents);
-        }
-      } finally {
-        rmSync(cwd, { recursive: true, force: true });
+        const body = await response.text();
+        expect(body).toBe(fileContents);
       }
     }, 60000);
 
     test("refuses a file replaced by a symlink after the token was issued", async () => {
       const cwd = tmpCwd();
-      try {
-        const original = path.join(cwd, "original.txt");
-        const replacement = path.join(cwd, "replacement.txt");
-        writeFileSync(original, "original");
-        writeFileSync(replacement, "replacement");
-        const token = await ctx.client.requestDownloadToken(cwd, "original.txt");
-        expect(token.error).toBeNull();
-        unlinkSync(original);
-        symlinkSync(replacement, original);
-        const response = await fetch(
-          `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${token.token}`,
-        );
-        expect(response.status).toBe(404);
-        expect(await response.text()).not.toContain("replacement");
-      } finally {
-        rmSync(cwd, { recursive: true, force: true });
-      }
+      using _removal = removeAfter(cwd);
+      const original = path.join(cwd, "original.txt");
+      const replacement = path.join(cwd, "replacement.txt");
+      writeFileSync(original, "original");
+      writeFileSync(replacement, "replacement");
+      const token = await ctx.client.requestDownloadToken(cwd, "original.txt");
+      expect(token.error).toBeNull();
+      unlinkSync(original);
+      symlinkSync(replacement, original);
+      const response = await fetch(
+        `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${token.token}`,
+      );
+      expect(response.status).toBe(404);
+      expect(await response.text()).not.toContain("replacement");
     });
 
     test("refuses a file whose folder was replaced by a symlink after the token was issued", async () => {
       const root = tmpCwd();
-      try {
-        const cwd = path.join(root, "ws");
-        mkdirSync(path.join(cwd, "docs"), { recursive: true });
-        writeFileSync(path.join(cwd, "docs", "report.txt"), "inside workspace");
-        mkdirSync(path.join(root, "outside"));
-        writeFileSync(path.join(root, "outside", "report.txt"), "OUTSIDE-SECRET");
-        const token = await ctx.client.requestDownloadToken(cwd, "docs/report.txt");
-        expect(token.error).toBeNull();
-        renameSync(path.join(cwd, "docs"), path.join(cwd, "docs-moved"));
-        symlinkSync(path.join(root, "outside"), path.join(cwd, "docs"));
-        const response = await fetch(
-          `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${token.token}`,
-        );
-        expect(response.status).toBe(404);
-        expect(await response.text()).not.toContain("OUTSIDE-SECRET");
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
+      using _removal = removeAfter(root);
+      const cwd = path.join(root, "ws");
+      mkdirSync(path.join(cwd, "docs"), { recursive: true });
+      writeFileSync(path.join(cwd, "docs", "report.txt"), "inside workspace");
+      mkdirSync(path.join(root, "outside"));
+      writeFileSync(path.join(root, "outside", "report.txt"), "OUTSIDE-SECRET");
+      const token = await ctx.client.requestDownloadToken(cwd, "docs/report.txt");
+      expect(token.error).toBeNull();
+      renameSync(path.join(cwd, "docs"), path.join(cwd, "docs-moved"));
+      symlinkSync(path.join(root, "outside"), path.join(cwd, "docs"));
+      const response = await fetch(
+        `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${token.token}`,
+      );
+      expect(response.status).toBe(404);
+      expect(await response.text()).not.toContain("OUTSIDE-SECRET");
     });
 
     test("rejects expired token", async () => {
@@ -297,20 +282,17 @@ describe("daemon E2E", () => {
       ctx = await createDaemonTestContext({ downloadTokenTtlMs: 50 });
 
       const cwd = tmpCwd();
-      try {
-        writeFileSync(path.join(cwd, "expired.txt"), "expired", "utf-8");
-        const tokenResponse = await ctx.client.requestDownloadToken(cwd, "expired.txt");
-        expect(tokenResponse.error).toBeNull();
-        expect(tokenResponse.token).toBeTruthy();
-        // The token store compares expiry when the token is used, so a late wake only adds margin.
-        await new Promise((resolve) => setTimeout(resolve, 150));
-        const response = await fetch(
-          `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${tokenResponse.token}`,
-        );
-        expect(response.status).toBe(403);
-      } finally {
-        rmSync(cwd, { recursive: true, force: true });
-      }
+      using _removal = removeAfter(cwd);
+      writeFileSync(path.join(cwd, "expired.txt"), "expired", "utf-8");
+      const tokenResponse = await ctx.client.requestDownloadToken(cwd, "expired.txt");
+      expect(tokenResponse.error).toBeNull();
+      expect(tokenResponse.token).toBeTruthy();
+      // The token store compares expiry when the token is used, so a late wake only adds margin.
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const response = await fetch(
+        `http://127.0.0.1:${ctx.daemon.port}/api/files/download?token=${tokenResponse.token}`,
+      );
+      expect(response.status).toBe(403);
     }, 60000);
   });
 });

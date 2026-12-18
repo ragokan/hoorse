@@ -1,6 +1,6 @@
 // Background work for the composer.
 import { readyFixtureCore, until as waitForCondition } from "../fixtures/test-helpers";
-import { describe, expect, test } from "nsh/test";
+import { afterEach, beforeEach, describe, expect, test } from "nsh/test";
 import { Storage } from "nsh";
 import { fixtureIds, fixtureLink, fixtureTransport } from "../fixtures";
 import { LIVE_SHELL_OUTPUT_WINDOW, applyJobUpdate, type JobInfo } from "./background-jobs";
@@ -10,11 +10,16 @@ import type { AssistantMessage, MessageInfo } from "../types";
 
 const until = (condition: () => boolean, what: string, timeout = 5000) => waitForCondition(condition, what, timeout);
 
+const cores: { dispose(): void }[] = [];
 async function ready() {
   const { core, host } = await readyFixtureCore({ offlineHost: false }, "the fixture host", 5000);
-  const fake = fixtureTransport(core);
-  return { core, host, fake };
+  cores.push(core);
+  return { core, host, fake: fixtureTransport(core), id: fixtureIds.idle };
 }
+beforeEach(() => Storage.removeItem(TODO_SCANS_KEY));
+afterEach(() => {
+  for (const core of cores.splice(0)) core.dispose();
+});
 
 let seq = 0;
 function assistant(content: AssistantMessage["content"], completed = true, created = 1_000 + seq): AssistantMessage {
@@ -39,8 +44,7 @@ const todo = (todos: unknown[], status: "completed" | "running" = "completed") =
 
 describe("background jobs", () => {
   test("a session's jobs: list, live updates, cancel, launched subagents", async () => {
-    const { core, host, fake } = await ready();
-    const id = fixtureIds.idle;
+    const { host, fake, id } = await ready();
     const now = Date.now();
     fake.addJob({ id: "job_b", kind: "subagent", status: "running", sessionID: id, childSessionID: "ses_child", agent: "general", description: "Look", time: { started: now } });
     fake.addJob({ id: "job_a", kind: "image", status: "running", sessionID: id, path: "/tmp/a.png", model: "img", time: { started: now - 10 } });
@@ -74,12 +78,10 @@ describe("background jobs", () => {
     await until(() => jobs.state().phase === "ready", "the re-read list");
     await host.refreshBackgroundJobs(id);
     release();
-    core.dispose();
   });
 
   test("a deleted session leaves no jobs, todos or created-session entries behind", async () => {
-    const { core, host, fake } = await ready();
-    const id = fixtureIds.idle;
+    const { host, fake, id } = await ready();
     const jobs = host.backgroundJobs(id);
     const releaseJobs = jobs.retain();
     await until(() => jobs.state().phase === "ready", "the job list");
@@ -97,13 +99,11 @@ describe("background jobs", () => {
     expect(host.createdSession(id)).toBe(false);
     expect(host.backgroundJobs(id)).not.toBe(jobs);
     expect(host.sessionTodos(id)).not.toBe(todos);
-    core.dispose();
   });
 
   test("a reconnect waits for the stream: a resume keeps the jobs without a read, a reset reads them", async () => {
     // A source waiting on the stream answers after reconnect.
-    const { core, host, fake } = await ready();
-    const id = fixtureIds.idle;
+    const { core, host, fake, id } = await ready();
     fake.addJob({ id: "job_r", kind: "shell", status: "running", sessionID: id, shellID: "shl_r", command: "sleep 10", time: { started: Date.now() } });
     const jobs = host.backgroundJobs(id);
     const release = jobs.retain();
@@ -142,7 +142,6 @@ describe("background jobs", () => {
     link.setStatus("online");
     await until(() => listReads() === reads + 2 && jobs.state().phase === "ready", "the read once online");
     release();
-    core.dispose();
   });
 
   test("applyJobUpdate ignores stale starts and keeps the newest ten finished", () => {
@@ -180,8 +179,7 @@ describe("background jobs", () => {
   });
 
   test("shell details, read at the session's folder", async () => {
-    const { core, host, fake } = await ready();
-    const id = fixtureIds.idle;
+    const { host, fake, id } = await ready();
     const directory = host.session(id)!.location.directory;
     fake.shells.set("shl_x", { status: "exited", command: "make", time: { started: 1, completed: 2 }, exit: 0, file: "/tmp/shl_x.log", output: "a".repeat(70_000) + "END" });
     const details = await host.readShell(id, "shl_x");
@@ -190,12 +188,10 @@ describe("background jobs", () => {
     await expect(host.readShell(id, "shl_missing")).rejects.toThrow();
     await host.moveToBackground(id);
     expect(fake.backgrounded).toEqual([id]);
-    core.dispose();
   });
 
   test("a running command's output reads only what it printed since the last read", async () => {
-    const { core, host, fake } = await ready();
-    const id = fixtureIds.idle;
+    const { host, fake, id } = await ready();
     const shell = { status: "running" as const, command: "bun test", time: { started: 1 }, file: "/tmp/shl_live.log", output: "one\n" };
     fake.shells.set("shl_live", shell);
     let live = await host.readLiveShellOutput(id, "shl_live");
@@ -215,12 +211,10 @@ describe("background jobs", () => {
     expect(live.output.startsWith("one")).toBe(false);
     expect(live.cursor).toBe(shell.output.length);
     expect(await host.readShellOutputPage(id, "shl_live", 4)).toMatchObject({ output: shell.output.slice(4, 4 + LIVE_SHELL_OUTPUT_WINDOW), size: shell.output.length });
-    core.dispose();
   });
 
   test("the move-to-background offer waits until the blocking shell has run 3 seconds", async () => {
-    const { core, host, fake } = await ready();
-    const id = fixtureIds.idle;
+    const { host, fake, id } = await ready();
     const shell = (ran: number, shellID?: string) =>
       ({
         type: "tool",
@@ -240,7 +234,6 @@ describe("background jobs", () => {
     expect(offer).toMatchObject({ itemId: `${running.id}:tool:${(running.content[0] as { id: string }).id}`, count: 2 });
     expect(timeline.backgroundCommand()).toBe(offer);
     timeline.release();
-    core.dispose();
   });
 
   test("the background offer's wait is the 3000 ms left since the shell ran, using OpenCode's clock", () => {
@@ -308,8 +301,7 @@ describe("background jobs", () => {
   });
 
   test("the move-to-background offer covers a running script after 3 seconds and waits out a permission", async () => {
-    const { core, host, fake } = await ready();
-    const id = fixtureIds.idle;
+    const { host, fake, id } = await ready();
     const messages = fake.timelines.get(id)!.messages as MessageInfo[];
     const running = assistant([scriptPart("timeline", jobScript, "running", Date.now() - 2_900)], false);
     messages.push(running);
@@ -323,15 +315,12 @@ describe("background jobs", () => {
     host.handleEvent({ type: "permission.replied", data: { sessionID: id, requestID: "per_script", reply: "once" } } as never);
     expect(timeline.backgroundCommand()).toMatchObject({ count: 1 });
     timeline.release();
-    core.dispose();
   });
 });
 
 describe("session todos", () => {
   test("scans back through every assistant page and keeps the finished scan", async () => {
-    await Storage.removeItem(TODO_SCANS_KEY);
-    const { core, host, fake } = await ready();
-    const id = fixtureIds.idle;
+    const { host, fake, id } = await ready();
     const messages = fake.timelines.get(id)!.messages as MessageInfo[];
     messages.splice(0, messages.length);
     messages.push(assistant([todo([{ content: "Write the port", status: "in_progress" }, { content: "Test it", status: "completed" }, { content: "" }])]));
@@ -375,13 +364,10 @@ describe("session todos", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(pages().length).toBe(settled);
     release();
-    core.dispose();
-    await Storage.removeItem(TODO_SCANS_KEY);
   });
 
   test("a chat kept open keeps its task list across screens, a todo write's own list included, until a reset or its timeline goes", async () => {
-    const { core, host, fake } = await ready();
-    const id = fixtureIds.idle;
+    const { host, fake, id } = await ready();
     const messages = fake.timelines.get(id)!.messages as MessageInfo[];
     messages.splice(0, messages.length);
     messages.push(assistant([todo([{ content: "Write the port", status: "in_progress" }])]));
@@ -440,13 +426,10 @@ describe("session todos", () => {
     release = otherTodos.retain();
     await until(() => otherReads() > before, "the read without a timeline");
     release();
-    core.dispose();
-    await Storage.removeItem(TODO_SCANS_KEY);
   });
 
   test("the todo-scan record is parsed once into a module cache across opens and writes", async () => {
-    const { core, host, fake } = await ready();
-    const id = fixtureIds.idle;
+    const { host, fake, id } = await ready();
     const messages = fake.timelines.get(id)!.messages as MessageInfo[];
     messages.splice(0, messages.length);
     messages.push(assistant([todo([{ content: "Cache the scans", status: "pending" }])]));
@@ -475,7 +458,5 @@ describe("session todos", () => {
     // Cold, the record loads once; every later open and write reads the cache instead of the storage.
     expect(recordReads).toBeLessThanOrEqual(1);
     expect(JSON.parse((await Storage.getItem(TODO_SCANS_KEY))!)[`local:${id}`].todos[0].text).toBe("Cache the scans");
-    core.dispose();
-    await Storage.removeItem(TODO_SCANS_KEY);
   });
 });

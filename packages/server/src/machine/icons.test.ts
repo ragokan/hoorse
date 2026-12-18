@@ -1,19 +1,17 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findIconSource, iconKey, MachineIconCache, MACHINE_ICON_RETRY } from "./icons.js";
+import { removeAfter } from "../../../../test-utils/remove-after.js";
 
 async function fixture(run: (home: string, bundle: string, resources: string) => Promise<void>) {
   const home = await mkdtemp(join(tmpdir(), "machine-icon-test-"));
+  using _removal = removeAfter(home);
   const bundle = join(home, "Fixture.app");
   const resources = join(bundle, "Contents", "Resources");
-  try {
-    await mkdir(resources, { recursive: true });
-    await run(home, bundle, resources);
-  } finally {
-    await rm(home, { recursive: true, force: true });
-  }
+  await mkdir(resources, { recursive: true });
+  await run(home, bundle, resources);
 }
 
 test("resolves declared resources, rejects symlink escapes, and keys the actual file", async () => {

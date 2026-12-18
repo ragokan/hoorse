@@ -28,7 +28,7 @@ const settled = async (
 };
 
 test("readers pause while the app is hidden and resume when it comes back", async () => {
-  const app = await open(ENTRY, WINDOW);
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:readers");
   expect(line(app, "demand")).toBe("demand starts:1 stops:0 retained:1 gated:1");
   // The first poll runs at once, then every 100 ms.
@@ -67,14 +67,12 @@ test("readers pause while the app is hidden and resume when it comes back", asyn
   const pollsGone = await settled(app, "polls");
   await app.wait(300);
   expect(count(app, "polls")).toBe(pollsGone);
-  app.dispose();
 });
 
 test("an archived open is remembered as the live session once the screen asks", async () => {
   const live = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": JSON.stringify({ kind: "history" }) } });
+  using app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": JSON.stringify({ kind: "history" }) } });
   await app.waitFor("id:readers");
   await app.press("id:remember-archived");
   await app.waitUntil(() => app.storage()["@hoorse:app/last-route"] === live);
-  app.dispose();
 });

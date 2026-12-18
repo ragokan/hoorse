@@ -5,7 +5,7 @@ import { Clipboard, signal, type Signal } from "nsh";
 import { navigate, setFocusMode } from "../../app";
 import { errorMessage, type Core, type SessionNode } from "../../core";
 import { confirmDialog, toast } from "../../ui";
-import { inspectNativeDelete, refreshStore, restoreBranch, singleDeleteConfirmation } from "./logic/bulk-actions";
+import { inspectNativeDelete, restoreBranch, singleDeleteConfirmation } from "./logic/bulk-actions";
 import { historySessionKey } from "./logic/selection";
 import { coreBulkHost } from "./bulk";
 
@@ -86,7 +86,7 @@ export function historyRowActions(core: Core, node: SessionNode, scope: HistoryR
         await restoreBranch(coreBulkHost(core), node, new Set(), failures);
         const first = failures.values().next();
         if (!first.done) throw first.value;
-        await refreshStore(host).catch(() => {});
+        await host.sync().catch(() => {});
       }),
     /** Delete with its native descendants, after a confirmation that counts them. */
     async remove() {
@@ -102,7 +102,7 @@ export function historyRowActions(core: Core, node: SessionNode, scope: HistoryR
         // History was left while the host answered: no confirmation opens over whatever the user went to.
         if (!signal.aborted && (await confirmDialog(singleDeleteConfirmation(node, counts)))) {
           await host.deleteSession(node.session.id);
-          await refreshStore(host).catch(() => {});
+          await host.sync().catch(() => {});
         }
       } catch (error) {
         if (!signal.aborted) setIn(deleteErrors, key, error instanceof Error ? error.message : "Could not delete the session");

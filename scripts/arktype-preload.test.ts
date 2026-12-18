@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeAfter } from "../test-utils/remove-after";
 
 const root = join(import.meta.dir, "..");
 const dir = mkdtempSync(join(tmpdir(), "arktype-preload-"));
@@ -71,25 +72,22 @@ test("Hoorse's source runs under the preload from a directory outside the checko
 test("the preload leaves this checkout's CommonJS .js files to Bun", () => {
   // node_modules, which knip never globs: its two passes over scripts/ can catch the fixture.
   const fixture = mkdtempSync(join(root, "node_modules", ".arktype-preload-"));
-  try {
-    const hook = join(fixture, "hook.js");
-    writeFileSync(hook, "module.exports = { archiveSourceMaps: () => {} };\n");
-    const preload = join(import.meta.dir, "arktype-preload.ts");
-    const run = Bun.spawnSync(
-      [
-        process.execPath,
-        "--preload",
-        preload,
-        "-e",
-        `console.log(typeof (await import(${JSON.stringify(hook)})).archiveSourceMaps)`,
-      ],
-      { cwd: join(root, "packages", "server"), stderr: "pipe" },
-    );
-    expect({ stdout: run.stdout.toString().trim(), stderr: run.stderr.toString() }).toEqual({
-      stdout: "function",
-      stderr: "",
-    });
-  } finally {
-    rmSync(fixture, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(fixture);
+  const hook = join(fixture, "hook.js");
+  writeFileSync(hook, "module.exports = { archiveSourceMaps: () => {} };\n");
+  const preload = join(import.meta.dir, "arktype-preload.ts");
+  const run = Bun.spawnSync(
+    [
+      process.execPath,
+      "--preload",
+      preload,
+      "-e",
+      `console.log(typeof (await import(${JSON.stringify(hook)})).archiveSourceMaps)`,
+    ],
+    { cwd: join(root, "packages", "server"), stderr: "pipe" },
+  );
+  expect({ stdout: run.stdout.toString().trim(), stderr: run.stderr.toString() }).toEqual({
+    stdout: "function",
+    stderr: "",
+  });
 });

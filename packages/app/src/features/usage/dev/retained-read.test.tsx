@@ -20,7 +20,7 @@ function reads(app: App) {
 }
 
 test("a hidden sidebar reads its sources once at the start, then only while it shows", async () => {
-  const app = await open(ENTRY, at(false));
+  using app = await open(ENTRY, at(false));
   await app.waitFor("id:reads");
   await app.waitUntil(() => reads(app).quota === 1);
   await app.press("id:pool-event");
@@ -45,11 +45,10 @@ test("a hidden sidebar reads its sources once at the start, then only while it s
   await app.waitUntil(() => reads(app).quota === 4);
   await app.wait(300);
   expect(reads(app).quota).toBe(4);
-  app.dispose();
 });
 
 test("a down pool is retried only while the sidebar shows", async () => {
-  const app = await open(ENTRY, at(true, { "@hoorse:dev/retained-pool": "down" }, {}));
+  using app = await open(ENTRY, at(true, { "@hoorse:dev/retained-pool": "down" }, {}));
   await app.waitFor("id:reads");
   await app.waitUntil(() => reads(app).quota >= 1);
   const first = reads(app).quota;
@@ -64,16 +63,14 @@ test("a down pool is retried only while the sidebar shows", async () => {
   expect(reads(app).quota).toBe(hidden);
   await app.press("id:toggle");
   await app.waitUntil(() => reads(app).quota > hidden);
-  app.dispose();
 });
 
 test("a pool that was down at a hidden start is not retried while hidden", async () => {
-  const app = await open(ENTRY, at(false, { "@hoorse:dev/retained-pool": "down" }, {}));
+  using app = await open(ENTRY, at(false, { "@hoorse:dev/retained-pool": "down" }, {}));
   await app.waitFor("id:reads");
   await app.waitUntil(() => reads(app).quota === 1);
   await app.clock!.runFor(120_000);
   expect(reads(app).quota).toBe(1);
   await app.press("id:toggle");
   await app.waitUntil(() => reads(app).quota === 2);
-  app.dispose();
 });

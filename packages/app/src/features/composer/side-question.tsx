@@ -177,7 +177,14 @@ function SideQuestionPanel(props: { scope: SidePanelScope; questionID: string; a
                 {(text) => (
                   <View testID="side-answer">
                     <Markdown text={text()} selectable />
-                    <SideAnswerActions answer={current()} text={text()} parentAvailable={parentAvailable()} />
+                    <SideAnswerActions
+                      hostId={current().hostId}
+                      parentSessionID={current().sessionId}
+                      source="Side question"
+                      question={current().prompt}
+                      text={text()}
+                      parentAvailable={parentAvailable()}
+                    />
                   </View>
                 )}
               </If>
@@ -213,8 +220,19 @@ function SideQuestionPanel(props: { scope: SidePanelScope; questionID: string; a
   );
 }
 
-/** Send to main chat (appends to the session's composer), Copy. */
-function SideAnswerActions(props: { answer: BtwAnswer; text: string; parentAvailable: boolean }) {
+/**
+ * A side answer's actions, shared by the /btw tab and the managed Side chat footer: Send to main chat appends the
+ * question and answer ("From <source>") to the main chat's composer draft; Copy puts the answer on the clipboard.
+ */
+export function SideAnswerActions(props: {
+  hostId: string;
+  /** The main chat the answer goes back to. */
+  parentSessionID: string;
+  source: string;
+  question: string;
+  text: string;
+  parentAvailable: boolean;
+}) {
   const pending = signal(false);
   const error = signal<string | null>(null);
   const act = async (kind: "copy" | "insert") => {
@@ -223,9 +241,9 @@ function SideAnswerActions(props: { answer: BtwAnswer; text: string; parentAvail
     try {
       if (kind === "copy") await Clipboard.writeText(props.text);
       else {
-        const draft = draftForAttachment(props.answer.hostId, props.answer.sessionId);
+        const draft = draftForAttachment(props.hostId, props.parentSessionID);
         const previous = draft.text().trimEnd();
-        const text = `From Side question\n\n${props.answer.prompt}\n\n${props.text}`;
+        const text = `From ${props.source}\n\n${props.question}\n\n${props.text}`;
         draft.replaceText(previous ? `${previous}\n\n${text}` : text);
         toast.show("Added to main chat composer", { variant: "info" });
       }

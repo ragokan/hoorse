@@ -184,6 +184,13 @@ void Promise.all([
           ? { ...automation, action: { ...automation.action, to: { session: fixtureIds.archived } } }
           : automation,
       );
+    // Every automation list read counts in Storage "@hoorse:dev/automations-list-reads".
+    let listReads = 0;
+    const answerList = fixture.automation.bind(fixture);
+    fixture.automation = (call) => {
+      if (call.method === "GET" && call.path === "/api/experimental/automation") void Storage.setItem("@hoorse:dev/automations-list-reads", String(++listReads));
+      return answerList(call);
+    };
     if (poolResume === "on") {
       const standup = fixture.automations.find((automation) => automation.id === "aut_fx_standup");
       fixture.automations = [poolResumeAutomation(standup?.directory ?? ""), ...fixture.automations];

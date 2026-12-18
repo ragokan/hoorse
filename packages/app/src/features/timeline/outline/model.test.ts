@@ -1,8 +1,9 @@
 // resolveActivePromptID: the rail's current prompt, found in transcript order. Message ids do not sort in
 // transcript order: an automation prompt is `msg_aut_*`, which sorts after every `msg_2…` id, so an id-order
 // scan stops at it and pins the tick to the prompt before it for the rest of the chat.
+// createChatOutlineHoverIntent: the rail opens 150 ms after the pointer rests on a tick, then follows it until it leaves.
 import { describe, expect, test } from "nsh/test";
-import { resolveActivePromptID, type ChatPrompt } from "./model";
+import { createChatOutlineHoverIntent, resolveActivePromptID, type ChatPrompt } from "./model";
 
 const prompts = (ids: string[]): ChatPrompt[] =>
   ids.map((messageID) => ({ messageID, timestamp: "2026-01-01T00:00:00.000Z", preview: messageID }));
@@ -62,5 +63,116 @@ describe("resolveActivePromptID", () => {
     expect(resolveActivePromptID(ordinary, "msg_2004")).toBe("msg_2003");
     expect(resolveActivePromptID(ordinary, "msg_2000")).toBeNull();
     expect(resolveActivePromptID(ordinary, "msg_2009", [])).toBe("msg_2007");
+  });
+});
+
+describe("createChatOutlineHoverIntent", () => {
+  /** A hand-driven clock: `advance` runs the callbacks that come due, in order. */
+  function rail() {
+    let now = 0;
+    let nextId = 1;
+    const timers = new Map<number, { at: number; run: () => void }>();
+    const shown: (number | null)[] = [];
+    const intent = createChatOutlineHoverIntent({
+      activate: (index) => shown.push(index),
+      schedule: (run, delay) => {
+        timers.set(nextId, { at: now + delay, run });
+        return nextId++;
+      },
+      cancel: (id) => void timers.delete(id),
+    });
+    const advance = (ms: number) => {
+      const until = now + ms;
+      for (;;) {
+        const due = [...timers].filter(([, timer]) => timer.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        now = due[1].at;
+        timers.delete(due[0]);
+        due[1].run();
+      }
+      now = until;
+    };
+    return { intent, shown, advance, pending: () => timers.size };
+  }
+
+  test("resting on a tick opens the rail after 150 ms, on the tick the pointer is at then", () => {
+    const { intent, shown, advance } = rail();
+    intent.enter({ x: 0, y: 0 });
+    intent.pointAt(1);
+    advance(149);
+    expect(shown).toEqual([]);
+    intent.pointAt(2);
+    advance(1);
+    expect(shown).toEqual([2]);
+  });
+
+  test("once open it follows the pointer at once, and leaving closes it and asks for the delay again", () => {
+    const { intent, shown, advance } = rail();
+    intent.enter({ x: 0, y: 0 });
+    intent.pointAt(1);
+    advance(150);
+    intent.pointAt(3);
+    intent.pointAt(4);
+    expect(shown).toEqual([1, 3, 4]);
+    intent.leave();
+    expect(shown).toEqual([1, 3, 4, null]);
+    intent.enter({ x: 0, y: 0 });
+    intent.pointAt(2);
+    expect(shown).toEqual([1, 3, 4, null]);
+    advance(150);
+    expect(shown).toEqual([1, 3, 4, null, 2]);
+  });
+
+  test("leaving before the delay cancels it; a closed rail never opens afterwards", () => {
+    const { intent, shown, advance, pending } = rail();
+    intent.enter({ x: 0, y: 0 });
+    intent.pointAt(1);
+    intent.leave();
+    expect(pending()).toBe(0);
+    advance(500);
+    expect(shown).toEqual([null]);
+  });
+
+  test("crossing the rail sideways starts the delay again; moving along it, or barely sideways, does not", () => {
+    const { intent, shown, advance } = rail();
+    intent.enter({ x: 0, y: 0 });
+    intent.pointAt(1);
+    advance(100);
+    intent.move({ x: 1, y: 40 });
+    intent.move({ x: 3, y: 41 });
+    advance(50);
+    expect(shown).toEqual([1]);
+
+    const sideways = rail();
+    sideways.intent.enter({ x: 0, y: 0 });
+    sideways.intent.pointAt(1);
+    sideways.advance(100);
+    sideways.intent.move({ x: 12, y: 2 });
+    sideways.advance(100);
+    expect(sideways.shown).toEqual([]);
+    sideways.advance(50);
+    expect(sideways.shown).toEqual([1]);
+
+    // A sideways step is measured from where the pointer last was, not from where it came in.
+    const along = rail();
+    along.intent.enter({ x: 0, y: 0 });
+    along.intent.pointAt(1);
+    along.advance(100);
+    along.intent.move({ x: 0, y: 60 });
+    along.intent.move({ x: 8, y: 60 });
+    along.advance(100);
+    expect(along.shown).toEqual([]);
+    along.advance(50);
+    expect(along.shown).toEqual([1]);
+  });
+
+  test("disposing drops a pending open", () => {
+    const { intent, shown, advance, pending } = rail();
+    intent.enter({ x: 0, y: 0 });
+    intent.pointAt(1);
+    intent.dispose();
+    expect(pending()).toBe(0);
+    advance(500);
+    expect(shown).toEqual([]);
   });
 });

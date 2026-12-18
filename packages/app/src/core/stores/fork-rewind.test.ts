@@ -1,11 +1,13 @@
 // Forking, rewinding, Unarchive's branch and a deleted session over the fixture host, and the
 // fixture's `streamTurn` starting its turn with a user message.
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
-import { describe, expect, test } from "nsh/test";
-import { fixtureIds, fixtureTransport } from "../fixtures";
+import { afterEach, describe, expect, test } from "nsh/test";
+import { fixtureIds, fixtureTransport, disposeFixtureCores } from "../fixtures";
 import { FORK_REPLY_UNAVAILABLE, REWIND_INCOMPLETE, RewindIncompleteError } from "../index";
 import type { AssistantMessage, MessageInfo } from "../types";
 import type { HostStore } from "./host-store";
+
+afterEach(disposeFixtureCores);
 
 async function ready(streamDelayMs = 1, latencyMs = 0) {
   const { core, host } = await readyFixtureCore({ streamDelayMs, latencyMs, offlineHost: false });
@@ -50,7 +52,6 @@ describe("the fixture's streamTurn", () => {
     await until(() => timeline.messages().at(-1)?.type === "idle" && ofType(timeline.messages(), "assistant").length >= 2, "the second turn");
     expect(ofType(timeline.messages(), "user").length).toBe(before);
     timeline.release();
-    core.dispose();
   });
 });
 
@@ -62,7 +63,6 @@ describe("fork", () => {
     expect(fake.forks.at(-1)).toEqual({ sessionID: fixtureIds.idle, before: undefined, forkID: fork.id });
     const forkCall = fake.calls.findLast((call) => call.path === `/api/session/${fixtureIds.idle}/fork`)!;
     expect(forkCall.body).toEqual({});
-    core.dispose();
   });
 
   test("a reply's Fork keeps the reply's idle record and forks before the next prompt", async () => {
@@ -84,7 +84,6 @@ describe("fork", () => {
     await expect(host.forkReply(fixtureIds.done, replies[0]!.id)).rejects.toThrow(FORK_REPLY_UNAVAILABLE);
     forked.release();
     timeline.release();
-    core.dispose();
   });
 
   test("a transcript fork reads the history through the reply with its own page budget", async () => {
@@ -115,7 +114,6 @@ describe("fork", () => {
     const described = await host.forkTranscript(fixtureIds.idle, first.id, { describeTool: () => ({ displayName: "Shell", summary: "bun test" }) });
     expect(described.text).toContain("[Shell] bun test");
     timeline.release();
-    core.dispose();
   });
 });
 
@@ -133,7 +131,6 @@ describe("rewind", () => {
     expect(timeline.stagedRevert()).toBe(false);
     expect(host.session(fixtureIds.idle)?.revert).toBe(undefined);
     timeline.release();
-    core.dispose();
   });
 
   // OpenCode 2.5.1 (#68219): a revert committed by another client cuts at the boundary's
@@ -148,7 +145,6 @@ describe("rewind", () => {
     fake.emit("session.revert.committed", { sessionID: fixtureIds.idle, to: "msg_00000000000000000000missing" });
     await until(() => reads() > before, "the re-read after the revert");
     timeline.release();
-    core.dispose();
   });
 
   test("another client's revert while a prompt is queued re-reads the inbox", async () => {
@@ -165,7 +161,6 @@ describe("rewind", () => {
     await until(() => reads() > before, "the inbox re-read after the revert");
     await until(() => timeline.inbox().length === 0, "the settled inbox");
     timeline.release();
-    core.dispose();
   });
 
   // A chat with no open timeline still has its record re-read after a committed revert
@@ -179,7 +174,6 @@ describe("rewind", () => {
     const before = reads();
     fake.emit("session.revert.committed", { sessionID: fixtureIds.idle, to: "msg_00000000000000000000missing" });
     await until(() => reads() > before, "the session re-read after the cached revert");
-    core.dispose();
   });
 
   // A committed revert is never applied to the replica; the snapshot
@@ -208,7 +202,6 @@ describe("rewind", () => {
     expect(timeline.stagedRevert()).toBe(false);
     expect(host.session(fixtureIds.idle)?.revert).toBeUndefined();
     timeline.release();
-    core.dispose();
   });
 
   test("a burst of committed reverts coalesces into one re-read", async () => {
@@ -232,7 +225,6 @@ describe("rewind", () => {
     expect(reads.inbox).toBe(1);
     expect(reads.session).toBe(1);
     timeline.release();
-    core.dispose();
   });
 
   // The send's reply is shown through `timeline.admit`. When the prompt's delivery event lands first (over a phone
@@ -254,7 +246,6 @@ describe("rewind", () => {
     expect(await host.rewind(fixtureIds.idle, prompt.id, false)).toEqual({ text: PROMPT });
     expect(fake.reverts.at(-1)).toEqual({ sessionID: fixtureIds.idle, messageID: prompt.id, files: false });
     timeline.release();
-    core.dispose();
   });
 
   // A superseded load must not strand the stage: at 50 ms latency the 30 ms repair timer
@@ -271,7 +262,6 @@ describe("rewind", () => {
     );
     expect(timeline.messages().some((message) => message.id === prompt.id)).toBe(false);
     timeline.release();
-    core.dispose();
   });
 
   // Released mid-load (the repair load is in flight, nothing has landed): dispose must queue
@@ -284,7 +274,6 @@ describe("rewind", () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     timeline.release();
     await until(() => host.session(fixtureIds.idle)?.revert === undefined, "the catalog stage cleared", 3000);
-    core.dispose();
   });
 
   // A session-record read landing while the repair load is in flight must not clear the stage
@@ -310,7 +299,6 @@ describe("rewind", () => {
     );
     await until(() => sessionReads() > before + 1, "the post-landing record read", 3000);
     timeline.release();
-    core.dispose();
   });
 
   // A stage set right after a commit, before the re-read lands, is wiped by that landing but
@@ -344,7 +332,6 @@ describe("rewind", () => {
     expect(timeline.messages().some((message) => message.id === boundary.id)).toBe(false);
     expect(timeline.messages().some((message) => message.id === earlier.id)).toBe(true);
     timeline.release();
-    core.dispose();
   });
   test("does nothing for a reply, an unknown message or while a turn runs", async () => {
     const { core, host, fake } = await ready(15);
@@ -362,7 +349,6 @@ describe("rewind", () => {
     await streaming;
     expect(fake.reverts.length).toBe(0);
     timeline.release();
-    core.dispose();
   });
 
   test("a failed commit leaves the stage and asks to choose the message again", async () => {
@@ -375,7 +361,6 @@ describe("rewind", () => {
     await until(() => timeline.stagedRevert(), "the staged revert");
     expect(fake.calls.some((call) => call.method === "DELETE" && call.path.endsWith("/revert"))).toBe(false);
     timeline.release();
-    core.dispose();
   });
 });
 
@@ -393,7 +378,6 @@ describe("notFound", () => {
     expect(timeline.state()).toBe("error");
     missing.release();
     timeline.release();
-    core.dispose();
   });
 
   test("other failures are not notFound", async () => {
@@ -406,7 +390,6 @@ describe("notFound", () => {
     await timeline.load();
     expect(timeline.state()).toBe("ready");
     timeline.release();
-    core.dispose();
   });
 });
 
@@ -430,7 +413,6 @@ describe("Unarchive's branch", () => {
     expect(restored.slice(1).sort()).toEqual(branchIDs);
     await until(() => [fixtureIds.parent, ...branchIDs].every((id) => host.session(id) && !host.session(id)!.time.archived), "the branch back");
     expect(fake.archived.has(fixtureIds.parent)).toBe(false);
-    core.dispose();
   });
 
   test("a child's failure ends the walk after the session is back", async () => {
@@ -448,7 +430,6 @@ describe("Unarchive's branch", () => {
     expect(restored).toEqual([fixtureIds.parent]);
     await until(() => !!host.session(fixtureIds.parent), "the session back");
     expect((host.archivedSessions() ?? []).map((info) => info.id).filter((id) => children.includes(id)).sort()).toEqual(children);
-    core.dispose();
   });
 
   test("a session missing from a failed archive read is restored alone", async () => {
@@ -459,6 +440,5 @@ describe("Unarchive's branch", () => {
     fake.failures.clear();
     expect(restored).toEqual([fixtureIds.archived]);
     expect(fake.archived.has(fixtureIds.archived)).toBe(false);
-    core.dispose();
   });
 });

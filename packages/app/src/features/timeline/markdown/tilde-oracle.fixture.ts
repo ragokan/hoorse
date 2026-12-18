@@ -12,141 +12,21 @@ export interface OracleCase {
 }
 
 export const TILDE_ORACLE_CASES: OracleCase[] = [
- {
-  "input": "~a~",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "a~b~c",
-  "md4c": {
-   "visible": "\na~b~c",
-   "struck": []
-  }
- },
- {
-  "input": "x~a~y",
-  "md4c": {
-   "visible": "\nx~a~y",
-   "struck": []
-  }
- },
- {
-  "input": "~a~b~c~",
-  "md4c": {
-   "visible": "\na~b~c",
-   "struck": [
-    [
-     1,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "x ~a~ y",
-  "md4c": {
-   "visible": "\nx a y",
-   "struck": [
-    [
-     3,
-     4
-    ]
-   ]
-  }
- },
- {
-  "input": "(~a~)",
-  "md4c": {
-   "visible": "\n(a)",
-   "struck": [
-    [
-     2,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "~!a~",
-  "md4c": {
-   "visible": "\n!a",
-   "struck": [
-    [
-     1,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "x~!a~",
-  "md4c": {
-   "visible": "\nx~!a~",
-   "struck": []
-  }
- },
- {
-  "input": "x ~!a~",
-  "md4c": {
-   "visible": "\nx !a",
-   "struck": [
-    [
-     3,
-     5
-    ]
-   ]
-  }
- },
- {
-  "input": "~a!~",
-  "md4c": {
-   "visible": "\na!",
-   "struck": [
-    [
-     1,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "~a!~x",
-  "md4c": {
-   "visible": "\n~a!~x",
-   "struck": []
-  }
- },
- {
-  "input": "~a!~ x",
-  "md4c": {
-   "visible": "\na! x",
-   "struck": [
-    [
-     1,
-     3
-    ]
-   ]
-  }
- },
+ { "input": "~a~", "md4c": { "visible": "\na", "struck": [[1, 2]] } },
+ { "input": "a~b~c", "md4c": { "visible": "\na~b~c", "struck": [] } },
+ { "input": "x~a~y", "md4c": { "visible": "\nx~a~y", "struck": [] } },
+ { "input": "~a~b~c~", "md4c": { "visible": "\na~b~c", "struck": [[1, 6]] } },
+ { "input": "x ~a~ y", "md4c": { "visible": "\nx a y", "struck": [[3, 4]] } },
+ { "input": "(~a~)", "md4c": { "visible": "\n(a)", "struck": [[2, 3]] } },
+ { "input": "~!a~", "md4c": { "visible": "\n!a", "struck": [[1, 3]] } },
+ { "input": "x~!a~", "md4c": { "visible": "\nx~!a~", "struck": [] } },
+ { "input": "x ~!a~", "md4c": { "visible": "\nx !a", "struck": [[3, 5]] } },
+ { "input": "~a!~", "md4c": { "visible": "\na!", "struck": [[1, 3]] } },
+ { "input": "~a!~x", "md4c": { "visible": "\n~a!~x", "struck": [] } },
+ { "input": "~a!~ x", "md4c": { "visible": "\na! x", "struck": [[1, 3]] } },
  {
   "input": "~ a~",
-  "md4c": {
-   "visible": "\n a",
-   "struck": [
-    [
-     1,
-     3
-    ]
-   ]
-  },
+  "md4c": { "visible": "\n a", "struck": [[1, 3]] },
   "nsh": {
    "visible": "~ a~",
    "struck": [],
@@ -155,15 +35,7 @@ export const TILDE_ORACLE_CASES: OracleCase[] = [
  },
  {
   "input": "~a ~",
-  "md4c": {
-   "visible": "\na ",
-   "struck": [
-    [
-     1,
-     3
-    ]
-   ]
-  },
+  "md4c": { "visible": "\na ", "struck": [[1, 3]] },
   "nsh": {
    "visible": "~a ~",
    "struck": [],
@@ -172,275 +44,56 @@ export const TILDE_ORACLE_CASES: OracleCase[] = [
  },
  {
   "input": "a ~ b ~ c",
-  "md4c": {
-   "visible": "\na  b  c",
-   "struck": [
-    [
-     3,
-     6
-    ]
-   ]
-  },
+  "md4c": { "visible": "\na  b  c", "struck": [[3, 6]] },
   "nsh": {
    "visible": "a ~ b ~ c",
    "struck": [],
    "reason": "MD4C strikes ' b '; TextView will not strike a doubled opener followed by whitespace, so it stays literal."
   }
  },
- {
-  "input": "~a~ b~c",
-  "md4c": {
-   "visible": "\na b~c",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "~~a~~",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "~~a ~b~ c~~",
-  "md4c": {
-   "visible": "\na b c",
-   "struck": [
-    [
-     1,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "~a ~~b~~ c~",
-  "md4c": {
-   "visible": "\na b c",
-   "struck": [
-    [
-     1,
-     6
-    ]
-   ]
-  }
- },
+ { "input": "~a~ b~c", "md4c": { "visible": "\na b~c", "struck": [[1, 2]] } },
+ { "input": "~~a~~", "md4c": { "visible": "\na", "struck": [[1, 2]] } },
+ { "input": "~~a ~b~ c~~", "md4c": { "visible": "\na b c", "struck": [[1, 6]] } },
+ { "input": "~a ~~b~~ c~", "md4c": { "visible": "\na b c", "struck": [[1, 6]] } },
  {
   "input": "~a ~~b~ c~~",
-  "md4c": {
-   "visible": "\na ~~b c~~",
-   "struck": [
-    [
-     1,
-     6
-    ]
-   ]
-  },
+  "md4c": { "visible": "\na ~~b c~~", "struck": [[1, 6]] },
   "nsh": {
    "visible": "~a b~ c",
-   "struck": [
-    [
-     3,
-     7
-    ]
-   ],
+   "struck": [[3, 7]],
    "reason": "Crossed single/double pairing: MD4C strikes 'a ~~b' with the doubles visible and the transform leaves singles dotted across a double pair as written; TextView's own ~~ pairing then strikes 'b~ c' — a pre-existing TextView/MD4C difference on authored doubles."
   }
  },
- {
-  "input": "~~a ~b~~ c~",
-  "md4c": {
-   "visible": "\na ~b c~",
-   "struck": [
-    [
-     1,
-     5
-    ]
-   ]
-  }
- },
- {
-  "input": "~~~a~~~",
-  "md4c": {
-   "visible": "",
-   "struck": []
-  }
- },
- {
-  "input": "a ~~~x~~~ b ~y~",
-  "md4c": {
-   "visible": "\na ~~~x~~~ b y",
-   "struck": [
-    [
-     13,
-     14
-    ]
-   ]
-  }
- },
- {
-  "input": "~a\nb~",
-  "md4c": {
-   "visible": "\na\n\nb",
-   "struck": [
-    [
-     1,
-     5
-    ]
-   ]
-  }
- },
- {
-  "input": "~a \nb~",
-  "md4c": {
-   "visible": "\na\n\nb",
-   "struck": [
-    [
-     1,
-     5
-    ]
-   ]
-  }
- },
+ { "input": "~~a ~b~~ c~", "md4c": { "visible": "\na ~b c~", "struck": [[1, 5]] } },
+ { "input": "~~~a~~~", "md4c": { "visible": "", "struck": [] } },
+ { "input": "a ~~~x~~~ b ~y~", "md4c": { "visible": "\na ~~~x~~~ b y", "struck": [[13, 14]] } },
+ { "input": "~a\nb~", "md4c": { "visible": "\na\n\nb", "struck": [[1, 5]] } },
+ { "input": "~a \nb~", "md4c": { "visible": "\na\n\nb", "struck": [[1, 5]] } },
  {
   "input": "x ~\na~",
-  "md4c": {
-   "visible": "\nx \n\na",
-   "struck": [
-    [
-     3,
-     6
-    ]
-   ]
-  },
+  "md4c": { "visible": "\nx \n\na", "struck": [[3, 6]] },
   "nsh": {
    "visible": "x ~ a~",
    "struck": [],
    "reason": "MD4C strikes across the soft break (opener at end of line); TextView will not strike a doubled opener followed by whitespace, so it stays literal."
   }
  },
- {
-  "input": "~a\n\nb~",
-  "md4c": {
-   "visible": "\n~a\nb~",
-   "struck": []
-  }
- },
- {
-  "input": "# ~a\nb~",
-  "md4c": {
-   "visible": "\n~a\nb~",
-   "struck": []
-  }
- },
- {
-  "input": "~a\n# b~",
-  "md4c": {
-   "visible": "\n~a\nb~",
-   "struck": []
-  }
- },
- {
-  "input": "- ~a\n- b~",
-  "md4c": {
-   "visible": "\n~a\nb~",
-   "struck": []
-  }
- },
- {
-  "input": "> ~a\n> b~",
-  "md4c": {
-   "visible": "\na\n\nb",
-   "struck": [
-    [
-     1,
-     5
-    ]
-   ]
-  }
- },
- {
-  "input": "> ~a\n\nb~",
-  "md4c": {
-   "visible": "\n~a\nb~",
-   "struck": []
-  }
- },
- {
-  "input": "| ~a |\n| --- |\n| b~ |",
-  "md4c": {
-   "visible": "\n~a\nb~",
-   "struck": []
-  }
- },
- {
-  "input": "[~a~](http://x)",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "[~a](http://x) b~",
-  "md4c": {
-   "visible": "\n~a b~",
-   "struck": []
-  }
- },
- {
-  "input": "~a [b~](http://x)",
-  "md4c": {
-   "visible": "\n~a b~",
-   "struck": []
-  }
- },
- {
-  "input": "[l](http://x/~a~)",
-  "md4c": {
-   "visible": "\nl",
-   "struck": []
-  }
- },
- {
-  "input": "[l](http://x/~a~ \"~t~\")",
-  "md4c": {
-   "visible": "\nl",
-   "struck": []
-  }
- },
- {
-  "input": "[l][r]\n\n[r]: http://x/~a~ \"~t~\"",
-  "md4c": {
-   "visible": "\nl",
-   "struck": []
-  }
- },
+ { "input": "~a\n\nb~", "md4c": { "visible": "\n~a\nb~", "struck": [] } },
+ { "input": "# ~a\nb~", "md4c": { "visible": "\n~a\nb~", "struck": [] } },
+ { "input": "~a\n# b~", "md4c": { "visible": "\n~a\nb~", "struck": [] } },
+ { "input": "- ~a\n- b~", "md4c": { "visible": "\n~a\nb~", "struck": [] } },
+ { "input": "> ~a\n> b~", "md4c": { "visible": "\na\n\nb", "struck": [[1, 5]] } },
+ { "input": "> ~a\n\nb~", "md4c": { "visible": "\n~a\nb~", "struck": [] } },
+ { "input": "| ~a |\n| --- |\n| b~ |", "md4c": { "visible": "\n~a\nb~", "struck": [] } },
+ { "input": "[~a~](http://x)", "md4c": { "visible": "\na", "struck": [[1, 2]] } },
+ { "input": "[~a](http://x) b~", "md4c": { "visible": "\n~a b~", "struck": [] } },
+ { "input": "~a [b~](http://x)", "md4c": { "visible": "\n~a b~", "struck": [] } },
+ { "input": "[l](http://x/~a~)", "md4c": { "visible": "\nl", "struck": [] } },
+ { "input": "[l](http://x/~a~ \"~t~\")", "md4c": { "visible": "\nl", "struck": [] } },
+ { "input": "[l][r]\n\n[r]: http://x/~a~ \"~t~\"", "md4c": { "visible": "\nl", "struck": [] } },
  {
   "input": "![~a~](img.png)",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  },
+  "md4c": { "visible": "\na", "struck": [[1, 2]] },
   "nsh": {
    "visible": "~a~",
    "struck": [],
@@ -449,125 +102,31 @@ export const TILDE_ORACLE_CASES: OracleCase[] = [
  },
  {
   "input": "![a ~b~ c](img.png)",
-  "md4c": {
-   "visible": "\na b c",
-   "struck": [
-    [
-     3,
-     4
-    ]
-   ]
-  },
+  "md4c": { "visible": "\na b c", "struck": [[3, 4]] },
   "nsh": {
    "visible": "a ~b~ c",
    "struck": [],
    "reason": "Image alt text is left as written; MD4C parses inline spans (and strikes) inside alt text."
   }
  },
- {
-  "input": "`~a~` and ~b~",
-  "md4c": {
-   "visible": "\n~a~ and b",
-   "struck": [
-    [
-     9,
-     10
-    ]
-   ]
-  }
- },
- {
-  "input": "```\n~a~\n```\n\n~b~",
-  "md4c": {
-   "visible": "~a~\n\nb",
-   "struck": [
-    [
-     5,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "~~~\n~a~\n~~~\n\n~b~",
-  "md4c": {
-   "visible": "~a~\n\nb",
-   "struck": [
-    [
-     5,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "    ~a~\n\n~b~",
-  "md4c": {
-   "visible": "~a~\n\nb",
-   "struck": [
-    [
-     5,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "<http://x/~a~>",
-  "md4c": {
-   "visible": "\nhttp://x/~a~",
-   "struck": []
-  }
- },
- {
-  "input": "<a~b@x.com> ~c~",
-  "md4c": {
-   "visible": "\na~b@x.com c",
-   "struck": [
-    [
-     11,
-     12
-    ]
-   ]
-  }
- },
+ { "input": "`~a~` and ~b~", "md4c": { "visible": "\n~a~ and b", "struck": [[9, 10]] } },
+ { "input": "```\n~a~\n```\n\n~b~", "md4c": { "visible": "~a~\n\nb", "struck": [[5, 6]] } },
+ { "input": "~~~\n~a~\n~~~\n\n~b~", "md4c": { "visible": "~a~\n\nb", "struck": [[5, 6]] } },
+ { "input": "    ~a~\n\n~b~", "md4c": { "visible": "~a~\n\nb", "struck": [[5, 6]] } },
+ { "input": "<http://x/~a~>", "md4c": { "visible": "\nhttp://x/~a~", "struck": [] } },
+ { "input": "<a~b@x.com> ~c~", "md4c": { "visible": "\na~b@x.com c", "struck": [[11, 12]] } },
  {
   "input": "see https://x.com/~a~ and ~b~",
-  "md4c": {
-   "visible": "\nsee https://x.com/a and b",
-   "struck": [
-    [
-     19,
-     20
-    ],
-    [
-     25,
-     26
-    ]
-   ]
-  },
+  "md4c": { "visible": "\nsee https://x.com/a and b", "struck": [[19, 20], [25, 26]] },
   "nsh": {
    "visible": "see https://x.com/~a~ and b",
-   "struck": [
-    [
-     26,
-     27
-    ]
-   ],
+   "struck": [[26, 27]],
    "reason": "Bare URLs are left whole: MD4C's permissive autolinks truncate the URL at its first tilde and strike inside it; TextView autolinks the whole URL — an existing difference, not widened here."
   }
  },
  {
   "input": "see https://x.com/~user~/ end",
-  "md4c": {
-   "visible": "\nsee https://x.com/user/ end",
-   "struck": [
-    [
-     19,
-     23
-    ]
-   ]
-  },
+  "md4c": { "visible": "\nsee https://x.com/user/ end", "struck": [[19, 23]] },
   "nsh": {
    "visible": "see https://x.com/~user~/ end",
    "struck": [],
@@ -576,796 +135,132 @@ export const TILDE_ORACLE_CASES: OracleCase[] = [
  },
  {
   "input": "www.x.com/~a~ b",
-  "md4c": {
-   "visible": "\nwww.x.com/a b",
-   "struck": [
-    [
-     11,
-     12
-    ]
-   ]
-  },
+  "md4c": { "visible": "\nwww.x.com/a b", "struck": [[11, 12]] },
   "nsh": {
    "visible": "www.x.com/~a~ b",
    "struck": [],
    "reason": "Bare URLs are left whole: MD4C's permissive autolinks truncate the URL at its first tilde and strike inside it; TextView autolinks the whole URL — an existing difference, not widened here."
   }
  },
- {
-  "input": "mail a~b@x.com end ~c~",
-  "md4c": {
-   "visible": "\nmail a~b@x.com end c",
-   "struck": [
-    [
-     20,
-     21
-    ]
-   ]
-  }
- },
- {
-  "input": "https://x.com/~a and ~b~",
-  "md4c": {
-   "visible": "\nhttps://x.com/~a and b",
-   "struck": [
-    [
-     22,
-     23
-    ]
-   ]
-  }
- },
- {
-  "input": "\\~a\\~",
-  "md4c": {
-   "visible": "\n~a~",
-   "struck": []
-  }
- },
- {
-  "input": "\\\\~a~",
-  "md4c": {
-   "visible": "\n\\a",
-   "struck": [
-    [
-     2,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "&#126;a&#126; ~b~",
-  "md4c": {
-   "visible": "\n~a~ b",
-   "struck": [
-    [
-     5,
-     6
-    ]
-   ]
-  }
- },
+ { "input": "mail a~b@x.com end ~c~", "md4c": { "visible": "\nmail a~b@x.com end c", "struck": [[20, 21]] } },
+ { "input": "https://x.com/~a and ~b~", "md4c": { "visible": "\nhttps://x.com/~a and b", "struck": [[22, 23]] } },
+ { "input": "\\~a\\~", "md4c": { "visible": "\n~a~", "struck": [] } },
+ { "input": "\\\\~a~", "md4c": { "visible": "\n\\a", "struck": [[2, 3]] } },
+ { "input": "&#126;a&#126; ~b~", "md4c": { "visible": "\n~a~ b", "struck": [[5, 6]] } },
  {
   "input": "<span>~a~</span>",
   "md4cInput": "~a~",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
+  "md4c": { "visible": "\na", "struck": [[1, 2]] }
  },
  {
   "input": "<span title=\"~t~\">~a~</span> and ~b~",
   "md4cInput": "~a~ and ~b~",
-  "md4c": {
-   "visible": "\na and b",
-   "struck": [
-    [
-     1,
-     2
-    ],
-    [
-     7,
-     8
-    ]
-   ]
-  }
+  "md4c": { "visible": "\na and b", "struck": [[1, 2], [7, 8]] }
  },
  {
   "input": "<code>~a~</code> ~b~",
   "md4cInput": "`~a~` ~b~",
-  "md4c": {
-   "visible": "\n~a~ b",
-   "struck": [
-    [
-     5,
-     6
-    ]
-   ]
-  }
+  "md4c": { "visible": "\n~a~ b", "struck": [[5, 6]] }
  },
  {
   "input": "<div>~a~</div>\n\n~b~",
   "md4cInput": "~a~\n\n~b~",
-  "md4c": {
-   "visible": "\na\nb",
-   "struck": [
-    [
-     1,
-     2
-    ],
-    [
-     3,
-     4
-    ]
-   ]
-  }
+  "md4c": { "visible": "\na\nb", "struck": [[1, 2], [3, 4]] }
  },
- {
-  "input": "**~a~** and *~b~*",
-  "md4c": {
-   "visible": "\na and b",
-   "struck": [
-    [
-     1,
-     2
-    ],
-    [
-     7,
-     8
-    ]
-   ]
-  }
- },
- {
-  "input": "~a **b~ c** d~",
-  "md4c": {
-   "visible": "\na **b c** d~",
-   "struck": [
-    [
-     1,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "# ~a~ heading",
-  "md4c": {
-   "visible": "\na heading",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "- ~a~ item\n- ~b~ item",
-  "md4c": {
-   "visible": "\na item\nb item",
-   "struck": [
-    [
-     1,
-     2
-    ],
-    [
-     8,
-     9
-    ]
-   ]
-  }
- },
- {
-  "input": "1. ~a~\n2. b~",
-  "md4c": {
-   "visible": "\na\nb~",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "~a~|~b~",
-  "md4c": {
-   "visible": "\na|b",
-   "struck": [
-    [
-     1,
-     2
-    ],
-    [
-     3,
-     4
-    ]
-   ]
-  }
- },
- {
-  "input": "a~b~ ~c~",
-  "md4c": {
-   "visible": "\na~b~ c",
-   "struck": [
-    [
-     6,
-     7
-    ]
-   ]
-  }
- },
+ { "input": "**~a~** and *~b~*", "md4c": { "visible": "\na and b", "struck": [[1, 2], [7, 8]] } },
+ { "input": "~a **b~ c** d~", "md4c": { "visible": "\na **b c** d~", "struck": [[1, 6]] } },
+ { "input": "# ~a~ heading", "md4c": { "visible": "\na heading", "struck": [[1, 2]] } },
+ { "input": "- ~a~ item\n- ~b~ item", "md4c": { "visible": "\na item\nb item", "struck": [[1, 2], [8, 9]] } },
+ { "input": "1. ~a~\n2. b~", "md4c": { "visible": "\na\nb~", "struck": [[1, 2]] } },
+ { "input": "~a~|~b~", "md4c": { "visible": "\na|b", "struck": [[1, 2], [3, 4]] } },
+ { "input": "a~b~ ~c~", "md4c": { "visible": "\na~b~ c", "struck": [[6, 7]] } },
  {
   "input": "~a~b~~c~~",
-  "md4c": {
-   "visible": "\n~a~b~~c~~",
-   "struck": []
-  },
+  "md4c": { "visible": "\n~a~b~~c~~", "struck": [] },
   "nsh": {
    "visible": "~a~bc",
-   "struck": [
-    [
-     4,
-     5
-    ]
-   ],
+   "struck": [[4, 5]],
    "reason": "Pre-existing TextView/MD4C difference on authored doubles: TextView strikes ~~c~~ after b where MD4C's opener needs whitespace/punctuation/a line edge before it; the transform does not touch this text."
   }
  },
  {
   "input": "~~a~~b~c~",
-  "md4c": {
-   "visible": "\n~~a~~b~c~",
-   "struck": []
-  },
+  "md4c": { "visible": "\n~~a~~b~c~", "struck": [] },
   "nsh": {
    "visible": "ab~c~",
-   "struck": [
-    [
-     0,
-     1
-    ]
-   ],
+   "struck": [[0, 1]],
    "reason": "Pre-existing TextView/MD4C difference on authored doubles: TextView strikes ~~a~~ before b where MD4C's closer needs whitespace/punctuation/a line edge after it; the transform does not touch this text."
   }
  },
  {
   "input": "x ~ y ~",
-  "md4c": {
-   "visible": "\nx  y ",
-   "struck": [
-    [
-     3,
-     6
-    ]
-   ]
-  },
+  "md4c": { "visible": "\nx  y ", "struck": [[3, 6]] },
   "nsh": {
    "visible": "x ~ y ~",
    "struck": [],
    "reason": "MD4C strikes ' y '; TextView will not strike a doubled opener followed by whitespace, so it stays literal."
   }
  },
- {
-  "input": "~a `x~ y` b~",
-  "md4c": {
-   "visible": "\na x~ y b",
-   "struck": [
-    [
-     1,
-     9
-    ]
-   ]
-  }
- },
+ { "input": "~a `x~ y` b~", "md4c": { "visible": "\na x~ y b", "struck": [[1, 9]] } },
  {
   "input": "Footnote[^a~b~] text ~c~",
-  "md4c": {
-   "visible": "\nFootnotec",
-   "struck": [
-    [
-     9,
-     10
-    ]
-   ]
-  },
+  "md4c": { "visible": "\nFootnotec", "struck": [[9, 10]] },
   "nsh": {
    "visible": "Footnote[^a~b~] text c",
-   "struck": [
-    [
-     21,
-     22
-    ]
-   ],
+   "struck": [[21, 22]],
    "reason": "Footnote labels are left as written, and MD4C runs without footnotes (the probe emits no text for the reference) while TextView renders the bracketed label as text — a pre-existing engine difference."
   }
  },
- {
-  "input": "~a~ ~ trailing",
-  "md4c": {
-   "visible": "\na ~ trailing",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "word ~a~word done~",
-  "md4c": {
-   "visible": "\nword a~word done",
-   "struck": [
-    [
-     6,
-     17
-    ]
-   ]
-  }
- },
- {
-  "input": "~a [b](http://x) c~",
-  "md4c": {
-   "visible": "\na b c",
-   "struck": [
-    [
-     1,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "~a ![b](i.png) c~",
-  "md4c": {
-   "visible": "\na b c",
-   "struck": [
-    [
-     1,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "[~a~][r]\n\n[r]: http://x",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "~~a ~b~ c~",
-  "md4c": {
-   "visible": "\n~~a b c~",
-   "struck": [
-    [
-     5,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "| ~a | b~ |\n| --- | --- |",
-  "md4c": {
-   "visible": "\n~a\nb~",
-   "struck": []
-  }
- },
- {
-  "input": "~a | b~",
-  "md4c": {
-   "visible": "\na | b",
-   "struck": [
-    [
-     1,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "Title ~a~\n===\n\npara b~",
-  "md4c": {
-   "visible": "\nTitle a\npara b~",
-   "struck": [
-    [
-     7,
-     8
-    ]
-   ]
-  }
- },
- {
-  "input": "~a~ ~~",
-  "md4c": {
-   "visible": "\na ~~",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "~~ ~a~",
-  "md4c": {
-   "visible": "\n~~ a",
-   "struck": [
-    [
-     4,
-     5
-    ]
-   ]
-  }
- },
- {
-  "input": "«~a~»",
-  "md4c": {
-   "visible": "\n«a»",
-   "struck": [
-    [
-     2,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "（~a~）",
-  "md4c": {
-   "visible": "\n（a）",
-   "struck": [
-    [
-     2,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "。~b~。",
-  "md4c": {
-   "visible": "\n。b。",
-   "struck": [
-    [
-     2,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "~中文~",
-  "md4c": {
-   "visible": "\n中文",
-   "struck": [
-    [
-     1,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "中文~a~中文",
-  "md4c": {
-   "visible": "\n中文~a~中文",
-   "struck": []
-  }
- },
- {
-  "input": "😀~a~ end",
-  "md4c": {
-   "visible": "\n😀a end",
-   "struck": [
-    [
-     2,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "~a~😀 end",
-  "md4c": {
-   "visible": "\na😀 end",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "~😀~ end",
-  "md4c": {
-   "visible": "\n😀 end",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "x\u2028~a~ y",
-  "md4c": {
-   "visible": "\nx\u2028~a~ y",
-   "struck": []
-  }
- },
- {
-  "input": "x\u00a0~a~ y",
-  "md4c": {
-   "visible": "\nx\u00a0a y",
-   "struck": [
-    [
-     3,
-     4
-    ]
-   ]
-  }
- },
- {
-  "input": "e\u0301~a~",
-  "md4c": {
-   "visible": "\ne\u0301~a~",
-   "struck": []
-  }
- },
- {
-  "input": "©~a~ ©",
-  "md4c": {
-   "visible": "\n©a ©",
-   "struck": [
-    [
-     2,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "*~a~*",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "~*a*~",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "~a *b~ c*",
-  "md4c": {
-   "visible": "\na *b c*",
-   "struck": [
-    [
-     1,
-     5
-    ]
-   ]
-  }
- },
- {
-  "input": "**_~a~_**",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "- [ ] ~a~ task",
-  "md4c": {
-   "visible": "\na task",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "- [ ] ~a\n- [x] b~",
-  "md4c": {
-   "visible": "\n~a\nb~",
-   "struck": []
-  }
- },
- {
-  "input": "> ~a\nb~",
-  "md4c": {
-   "visible": "\na\n\nb",
-   "struck": [
-    [
-     1,
-     5
-    ]
-   ]
-  }
- },
- {
-  "input": "> [!NOTE]\n> ~a~ careful",
-  "md4c": {
-   "visible": "\na careful",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
+ { "input": "~a~ ~ trailing", "md4c": { "visible": "\na ~ trailing", "struck": [[1, 2]] } },
+ { "input": "word ~a~word done~", "md4c": { "visible": "\nword a~word done", "struck": [[6, 17]] } },
+ { "input": "~a [b](http://x) c~", "md4c": { "visible": "\na b c", "struck": [[1, 6]] } },
+ { "input": "~a ![b](i.png) c~", "md4c": { "visible": "\na b c", "struck": [[1, 6]] } },
+ { "input": "[~a~][r]\n\n[r]: http://x", "md4c": { "visible": "\na", "struck": [[1, 2]] } },
+ { "input": "~~a ~b~ c~", "md4c": { "visible": "\n~~a b c~", "struck": [[5, 6]] } },
+ { "input": "| ~a | b~ |\n| --- | --- |", "md4c": { "visible": "\n~a\nb~", "struck": [] } },
+ { "input": "~a | b~", "md4c": { "visible": "\na | b", "struck": [[1, 6]] } },
+ { "input": "Title ~a~\n===\n\npara b~", "md4c": { "visible": "\nTitle a\npara b~", "struck": [[7, 8]] } },
+ { "input": "~a~ ~~", "md4c": { "visible": "\na ~~", "struck": [[1, 2]] } },
+ { "input": "~~ ~a~", "md4c": { "visible": "\n~~ a", "struck": [[4, 5]] } },
+ { "input": "«~a~»", "md4c": { "visible": "\n«a»", "struck": [[2, 3]] } },
+ { "input": "（~a~）", "md4c": { "visible": "\n（a）", "struck": [[2, 3]] } },
+ { "input": "。~b~。", "md4c": { "visible": "\n。b。", "struck": [[2, 3]] } },
+ { "input": "~中文~", "md4c": { "visible": "\n中文", "struck": [[1, 3]] } },
+ { "input": "中文~a~中文", "md4c": { "visible": "\n中文~a~中文", "struck": [] } },
+ { "input": "😀~a~ end", "md4c": { "visible": "\n😀a end", "struck": [[2, 3]] } },
+ { "input": "~a~😀 end", "md4c": { "visible": "\na😀 end", "struck": [[1, 2]] } },
+ { "input": "~😀~ end", "md4c": { "visible": "\n😀 end", "struck": [[1, 2]] } },
+ { "input": "x\u2028~a~ y", "md4c": { "visible": "\nx\u2028~a~ y", "struck": [] } },
+ { "input": "x\u00a0~a~ y", "md4c": { "visible": "\nx\u00a0a y", "struck": [[3, 4]] } },
+ { "input": "e\u0301~a~", "md4c": { "visible": "\ne\u0301~a~", "struck": [] } },
+ { "input": "©~a~ ©", "md4c": { "visible": "\n©a ©", "struck": [[2, 3]] } },
+ { "input": "*~a~*", "md4c": { "visible": "\na", "struck": [[1, 2]] } },
+ { "input": "~*a*~", "md4c": { "visible": "\na", "struck": [[1, 2]] } },
+ { "input": "~a *b~ c*", "md4c": { "visible": "\na *b c*", "struck": [[1, 5]] } },
+ { "input": "**_~a~_**", "md4c": { "visible": "\na", "struck": [[1, 2]] } },
+ { "input": "- [ ] ~a~ task", "md4c": { "visible": "\na task", "struck": [[1, 2]] } },
+ { "input": "- [ ] ~a\n- [x] b~", "md4c": { "visible": "\n~a\nb~", "struck": [] } },
+ { "input": "> ~a\nb~", "md4c": { "visible": "\na\n\nb", "struck": [[1, 5]] } },
+ { "input": "> [!NOTE]\n> ~a~ careful", "md4c": { "visible": "\na careful", "struck": [[1, 2]] } },
  {
   "input": "||~a~||",
   "nsh": {
    "visible": "||a||",
-   "struck": [
-    [
-     2,
-     3
-    ]
-   ],
+   "struck": [[2, 3]],
    "reason": "Spoilers are a pre-existing TextView gap (no spoiler support): MD4C hides the pipes and strikes a, TextView shows the pipes as text around the struck a."
   },
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
+  "md4c": { "visible": "\na", "struck": [[1, 2]] }
  },
- {
-  "input": "~a~  \nnext line",
-  "md4c": {
-   "visible": "\na\n\nnext line",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "start ~a\\\ncontinued~ end",
-  "md4c": {
-   "visible": "\nstart a\n\ncontinued end",
-   "struck": [
-    [
-     7,
-     19
-    ]
-   ]
-  }
- },
- {
-  "input": "| ~a~ |\n| --- |\n| x |",
-  "md4c": {
-   "visible": "\na\nx",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "# ~a~ #",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "[~*a*~](http://x)",
-  "md4c": {
-   "visible": "\na",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "x\ufeff~a~ y",
-  "md4c": {
-   "visible": "\nx\ufeff~a~ y",
-   "struck": []
-  }
- },
- {
-  "input": "~a _b_ c~",
-  "md4c": {
-   "visible": "\na b c",
-   "struck": [
-    [
-     1,
-     6
-    ]
-   ]
-  }
- },
- {
-  "input": "~e\u0301~ end",
-  "md4c": {
-   "visible": "\ne\u0301 end",
-   "struck": [
-    [
-     1,
-     3
-    ]
-   ]
-  }
- },
- {
-  "input": "x~a~",
-  "md4c": {
-   "visible": "\nx~a~",
-   "struck": []
-  }
- },
- {
-  "input": "visit https://x.com/foo~bar~ baz ~c~",
-  "md4c": {
-   "visible": "\nvisit https://x.com/foo~bar~ baz c",
-   "struck": [
-    [
-     34,
-     35
-    ]
-   ]
-  }
- },
+ { "input": "~a~  \nnext line", "md4c": { "visible": "\na\n\nnext line", "struck": [[1, 2]] } },
+ { "input": "start ~a\\\ncontinued~ end", "md4c": { "visible": "\nstart a\n\ncontinued end", "struck": [[7, 19]] } },
+ { "input": "| ~a~ |\n| --- |\n| x |", "md4c": { "visible": "\na\nx", "struck": [[1, 2]] } },
+ { "input": "# ~a~ #", "md4c": { "visible": "\na", "struck": [[1, 2]] } },
+ { "input": "[~*a*~](http://x)", "md4c": { "visible": "\na", "struck": [[1, 2]] } },
+ { "input": "x\ufeff~a~ y", "md4c": { "visible": "\nx\ufeff~a~ y", "struck": [] } },
+ { "input": "~a _b_ c~", "md4c": { "visible": "\na b c", "struck": [[1, 6]] } },
+ { "input": "~e\u0301~ end", "md4c": { "visible": "\ne\u0301 end", "struck": [[1, 3]] } },
+ { "input": "x~a~", "md4c": { "visible": "\nx~a~", "struck": [] } },
+ { "input": "visit https://x.com/foo~bar~ baz ~c~", "md4c": { "visible": "\nvisit https://x.com/foo~bar~ baz c", "struck": [[34, 35]] } },
  {
   "input": "text ~a~https://x.com/~b~ end",
   "nsh": {
@@ -1373,71 +268,12 @@ export const TILDE_ORACLE_CASES: OracleCase[] = [
    "struck": [],
    "reason": "Bare URLs are left whole: MD4C's permissive autolinks truncate the URL at its first tilde and strike inside it; TextView autolinks the whole URL — an existing difference, not widened here."
   },
-  "md4c": {
-   "visible": "\ntext ~a~https://x.com/b end",
-   "struck": [
-    [
-     23,
-     24
-    ]
-   ]
-  }
+  "md4c": { "visible": "\ntext ~a~https://x.com/b end", "struck": [[23, 24]] }
  },
- {
-  "input": "x\u2029~a~ y",
-  "md4c": {
-   "visible": "\nx\u2029~a~ y",
-   "struck": []
-  }
- },
- {
-  "input": "~a~𝟏 end",
-  "md4c": {
-   "visible": "\n~a~𝟏 end",
-   "struck": []
-  }
- },
- {
-  "input": "~a~🇺🇸 end",
-  "md4c": {
-   "visible": "\na🇺🇸 end",
-   "struck": [
-    [
-     1,
-     2
-    ]
-   ]
-  }
- },
- {
-  "input": "👨\u200d👩\u200d👧~a~ end",
-  "md4c": {
-   "visible": "\n👨\u200d👩\u200d👧a end",
-   "struck": [
-    [
-     6,
-     7
-    ]
-   ]
-  }
- },
- {
-  "input": "~#\ufe0f\u20e3~ end",
-  "md4c": {
-   "visible": "\n#\ufe0f\u20e3 end",
-   "struck": [
-    [
-     1,
-     4
-    ]
-   ]
-  }
- },
- {
-  "input": "x\u200b~a~ y",
-  "md4c": {
-   "visible": "\nx\u200b~a~ y",
-   "struck": []
-  }
- }
+ { "input": "x\u2029~a~ y", "md4c": { "visible": "\nx\u2029~a~ y", "struck": [] } },
+ { "input": "~a~𝟏 end", "md4c": { "visible": "\n~a~𝟏 end", "struck": [] } },
+ { "input": "~a~🇺🇸 end", "md4c": { "visible": "\na🇺🇸 end", "struck": [[1, 2]] } },
+ { "input": "👨\u200d👩\u200d👧~a~ end", "md4c": { "visible": "\n👨\u200d👩\u200d👧a end", "struck": [[6, 7]] } },
+ { "input": "~#\ufe0f\u20e3~ end", "md4c": { "visible": "\n#\ufe0f\u20e3 end", "struck": [[1, 4]] } },
+ { "input": "x\u200b~a~ y", "md4c": { "visible": "\nx\u200b~a~ y", "struck": [] } }
 ];

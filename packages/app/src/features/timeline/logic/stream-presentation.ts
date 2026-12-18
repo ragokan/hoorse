@@ -1,5 +1,4 @@
 import { frontChange, madeInFront } from "../../../core/model/prepend";
-import { agentMessageEvent } from "./agent-message-contract";
 import { prepareToolCallHistory, prepareToolCallHistoryInFront, projectToolCallHistory, type PreparedToolCallHistory, type ToolCallDetailProjection, type ToolCallHistoryMemo } from "./projection";
 import type { StreamItem } from "./stream-types";
 import type { ReadingRowReplacements } from "./reading-anchor";
@@ -120,36 +119,6 @@ export function createStreamPresentation() {
   const runMemo: ToolCallHistoryMemo = new Map();
   let historyGroupHosts: HostIndex = { added: new Map(), removed: new Set(), parent: undefined, depth: 0 };
 
-  // A tail update hands over every row again, so the presented rows are kept by the identity of
-  // what they were built from. Unchanged ones keep theirs, and so keep their memo.
-  const agentRowCache = new WeakMap<StreamItem, StreamItem>();
-
-  /** An agent's message shows as a row, not a bubble: its text and sender, with its group or note. */
-  function presentRow(item: StreamItem): StreamItem {
-    if (item.kind !== "tool_call" || item.payload.source !== "agent") return item;
-    const message = item.payload.data.agentMessage;
-    if (!message) return item;
-    let row = agentRowCache.get(item);
-    if (!row) {
-      const group = message.group ? { finishGroup: message.group } : {};
-      const note = message.note ? { agentNote: message.note } : {};
-      row = {
-        kind: "user_message",
-        id: item.id,
-        turnId: item.turnId,
-        messageId: item.messageId,
-        timestamp: item.timestamp,
-        text: message.text,
-        sender: message.sender,
-        agentEvent: agentMessageEvent(message),
-        ...group,
-        ...note,
-      };
-      agentRowCache.set(item, row);
-    }
-    return row;
-  }
-
   return (input: PresentationInput): StreamPresentation => {
     // Retained history is not reprojected or regrouped on each live text update.
     // A page of older history changes the start of the list: only the start is presented and grouped again.
@@ -160,15 +129,15 @@ export function createStreamPresentation() {
       front = historySource ? frontChange(historySource, input.tail) : undefined;
       historyRows = front
         ? madeInFront(
-            input.tail.slice(0, front.nextFront).map(presentRow).concat(rowsBefore.slice(front.previousFront)),
+            input.tail.slice(0, front.nextFront).concat(rowsBefore.slice(front.previousFront)),
             rowsBefore,
             front.previousFront,
             front.nextFront,
           )
-        : input.tail.map(presentRow);
+        : input.tail.slice();
       historySource = input.tail;
     }
-    const head = input.head.map(presentRow);
+    const head = input.head.slice();
     if (preparedTail !== historyRows) {
       const grouped =
         front && preparedTail === rowsBefore

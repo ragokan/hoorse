@@ -8,7 +8,6 @@ import { isDesktop, isMacOS } from "../../app";
 import {
   createClientActivityTracker,
   HEARTBEAT_INTERVAL_MS,
-  type ClientActivityTracker,
 } from "./client-activity";
 import { readSystemIdleMs } from "./local-daemon/local-daemon-native";
 import {
@@ -142,9 +141,10 @@ function remember(id: string): boolean {
   return true;
 }
 
-/** The form a form.created event carries, if any. */
-function formOf(data: unknown): unknown {
-  return data && typeof data === "object" && "form" in data ? (data as { form?: unknown }).form : undefined;
+/** The session on screen on `hostId` (`focused` read now), or null. */
+function focusedOn(focused: NotificationTarget | null | (() => NotificationTarget | null), hostId: string): string | null {
+  const target = typeof focused === "function" ? focused() : focused;
+  return target && target.hostId === hostId ? target.sessionId : null;
 }
 
 /**
@@ -182,11 +182,7 @@ export function completionNotificationFor(
 ): { id: string; title: string; body: string } | null {
   const { turnId, notification } = message;
   if (notification.data.serverId !== (host.serverId() ?? host.id)) return null;
-  const onScreen = () => {
-    const target = typeof focused === "function" ? focused() : focused;
-    return !!target && target.hostId === host.id && target.sessionId === notification.data.sessionID;
-  };
-  if (onScreen()) return null;
+  if (focusedOn(focused, host.id) === notification.data.sessionID) return null;
   const dedupe = JSON.stringify(["completion", host.id, notification.data.sessionID, turnId]);
   if (!remember(dedupe)) return null;
   return {
@@ -211,15 +207,15 @@ export async function notificationFor(
   // notifications.completion; the native succeeded event never notifies here.
   if (attention.type === "session.execution.succeeded") return null;
   const onScreen = (...sessionIDs: string[]) => {
-    const target = typeof focused === "function" ? focused() : focused;
-    return !!target && target.hostId === host.id && sessionIDs.includes(target.sessionId);
+    const on = focusedOn(focused, host.id);
+    return on !== null && sessionIDs.includes(on);
   };
   if (onScreen(attention.sessionID)) return null;
   const session = host.session(attention.sessionID);
   if (quietChild(attention, session, host)) return null;
   // A question the plugin routes to the parent agent does not notify from the child, and a
   // failure an automation will resume on schedule does not notify either.
-  if (attention.type === "form.created" && isParentQuestion(formOf(event.data)) && session?.parentID) return null;
+  if (attention.type === "form.created" && isParentQuestion((event.data as { form?: unknown } | null | undefined)?.form) && session?.parentID) return null;
   if (attention.type === "session.execution.failed" && (await scheduledPoolResume(host, attention.sessionID))) return null;
   const dedupe = JSON.stringify([host.id, attention.sessionID, attention.type, attention.eventID ?? event.id ?? ""]);
   if ((attention.eventID || event.id) && !remember(dedupe)) return null;
@@ -242,11 +238,15 @@ export function localSessionNotifications(platform: { desktop: boolean } = { des
   return platform.desktop;
 }
 
-const badgeOwned = signal(false);
+/**
+ * How many `useSessionNotifications` are running. A plain count: the service counts itself in its body, before any
+ * effect runs, so a reader that asks in an effect finds it, and nothing has to be written inside a run.
+ */
+let badgeOwners = 0;
 
-/** Whether `useSessionNotifications` is running and owns the Dock badge. */
+/** Whether `useSessionNotifications` is running and owns the Dock badge (not tracked: read where it is decided). */
 export function sessionNotificationsBadgeOwner(): boolean {
-  return badgeOwned();
+  return badgeOwners > 0;
 }
 
 /**
@@ -263,28 +263,25 @@ export function useSessionNotifications(input: {
 }): void {
   if (!(input.enabled ?? localSessionNotifications())) return;
   void loadNotificationSettings();
-  effect(() => {
-    badgeOwned.set(true);
-    return () => badgeOwned.set(false);
+  badgeOwners += 1;
+  cleanup(() => {
+    badgeOwners -= 1;
   });
+  const show = (shown: { id: string; title: string; body: string } | null) =>
+    shown ? api.show({ ...shown, silent: !playSound() }).catch((error) => console.warn("Session notification failed", error)) : undefined;
   effect(() => {
     const stops = input.core.hosts().map((host) => {
       const stopEvents = host.events.subscribe((frame) => {
         if (frame.type !== "event") return;
         void notificationFor(host, frame.event, input.focused)
-          .then((shown) => (shown ? api.show({ ...shown, silent: !playSound() }) : undefined))
+          .then(show)
           .catch((error) => console.warn("Session notification failed", error));
       });
       // Completions arrive built by the daemon (settled, viewed-checked, recipient-checked);
       // the native succeeded event is ignored above.
       const stopCompletions =
-        host.link.transport.subscribeCompletionNotifications?.((message) => {
-          const shown = completionNotificationFor(host, message, input.focused);
-          if (shown)
-            void api.show({ ...shown, silent: !playSound() }).catch((error) =>
-              console.warn("Session notification failed", error),
-            );
-        }) ?? (() => {});
+        host.link.transport.subscribeCompletionNotifications?.((message) => void show(completionNotificationFor(host, message, input.focused))) ??
+        (() => {});
       return () => {
         stopEvents();
         stopCompletions();
@@ -312,17 +309,6 @@ export function useSessionNotifications(input: {
 
 // ---- client presence ----------------------------------------------------------------------------
 
-interface PresenceHost {
-  host: HostStore;
-  tracker: ClientActivityTracker;
-  stop: () => void;
-}
-
-function focusedSessionOf(input: { focused: () => NotificationTarget | null }, hostId: string): string | null {
-  const target = input.focused();
-  return target && target.hostId === hostId ? target.sessionId : null;
-}
-
 /**
  * One presence tracker per host: the focused session
  * (the route while the app is actively visible, `focused`), whether the app is on screen
@@ -336,7 +322,7 @@ export function useClientPresence(input: {
   focused: () => NotificationTarget | null;
   visible: () => boolean;
 }): void {
-  const hosts = new Map<string, PresenceHost>();
+  const hosts = new Map<string, ReturnType<typeof startPresence>>();
   effect(() => {
     input.core.hosts();
     untracked(() => {
@@ -357,9 +343,9 @@ export function useClientPresence(input: {
     const visibleNow = input.visible();
     const focused = input.focused();
     untracked(() => {
-      for (const entry of hosts.values()) {
+      for (const [id, entry] of hosts) {
         entry.tracker.notifyAppVisibility(visibleNow);
-        entry.tracker.setFocusedSessionID(focused && focused.hostId === entry.host.id ? focused.sessionId : null);
+        entry.tracker.setFocusedSessionID(focusedOn(focused, id));
       }
     });
   });
@@ -372,7 +358,7 @@ export function useClientPresence(input: {
 function startPresence(
   host: HostStore,
   input: { focused: () => NotificationTarget | null; visible: () => boolean },
-): PresenceHost {
+) {
   const transport = host.link.transport;
   const tracker = createClientActivityTracker({
     client: {
@@ -382,7 +368,7 @@ function startPresence(
       sendHeartbeat: (payload) => transport.sendHeartbeat?.(payload),
     },
     deviceType: isDesktop ? "web" : "mobile",
-    initialFocusedSessionID: untracked(() => focusedSessionOf(input, host.id)),
+    initialFocusedSessionID: untracked(() => focusedOn(input.focused, host.id)),
     initialAppVisible: untracked(input.visible),
     now: () => Date.now(),
     ...(isDesktop ? { completionNotifications: () => true } : {}),
@@ -405,7 +391,6 @@ function startPresence(
       }
     }) ?? (() => {});
   return {
-    host,
     tracker,
     stop: () => {
       controller?.abort();

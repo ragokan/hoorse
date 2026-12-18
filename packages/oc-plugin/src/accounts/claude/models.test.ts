@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
-import { startIsolated, until } from "./isolated";
+import { startIsolated, until, type IsolatedOptions } from "./isolated";
 
 // cc-proxy's models.json as deployed: the picker list `cc-proxy run` injects into SDK launches.
-const models = {
+const models: NonNullable<IsolatedOptions["models"]> = {
   list: [
     { model: "claude-opus-5-5", label: "Claude Opus 5.5", behavesAs: "claude-opus-5-5" },
     { model: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", behavesAs: "claude-sonnet-5-5" },
@@ -18,7 +18,7 @@ const listing = (list: ModelList) =>
   list.list.map((model) => ({
     id: model.model,
     name: model.label,
-    context: 1_000_000,
+    context: model.contextWindow ?? 1_000_000,
     variants: efforts,
   }));
 const pluginStorageKey = (id: string, key: string) =>
@@ -36,9 +36,9 @@ const aliases = {
 };
 
 // No providers["claude-agent"] block: the list must come from cc-proxy alone.
-async function start(env?: Record<string, string>) {
+async function start(env?: Record<string, string>, list = models) {
   return startIsolated({
-    models,
+    models: list,
     env,
     config: {
       model: "claude-agent/claude-opus-5-5#xhigh",
@@ -202,6 +202,30 @@ test("a cold start with an empty saved catalog lists cc-proxy's models with thei
     const before = { probes: await probes(service), connections: await connections(service) };
     await service.restart();
     await expectCatalog(service);
+    expect(await checkStopped(service)).toMatchObject({ done: true });
+    expect({ probes: await probes(service), connections: await connections(service) }).toEqual(
+      before,
+    );
+  } finally {
+    await service.cleanup();
+  }
+}, 180_000);
+
+test("a model whose real window is under OpenCode's fallback is verified like the others", async () => {
+  // Native 2.6 shows 1M for a window it has not learned, so no window value says "not learned":
+  // Haiku's real 200k is a learned window, and the saved list is as verified as any other.
+  const small = {
+    list: models.list.map((model) =>
+      model.model === "claude-haiku-5-5" ? { ...model, contextWindow: 200_000 } : model,
+    ),
+  };
+  const service = await start(undefined, small);
+  try {
+    await expectCatalog(service, small);
+    await expectVerified(service, small);
+    const before = { probes: await probes(service), connections: await connections(service) };
+    await service.restart();
+    await expectCatalog(service, small);
     expect(await checkStopped(service)).toMatchObject({ done: true });
     expect({ probes: await probes(service), connections: await connections(service) }).toEqual(
       before,

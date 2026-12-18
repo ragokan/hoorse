@@ -2,10 +2,9 @@
 import { expect, open, test } from "nsh/test";
 
 test("Android: the controls show no cursor", async () => {
-  const app = await open("./CursorEntry.tsx", { platform: "android", width: 412, height: 800, safeArea: { top: 24, bottom: 24 } });
+  using app = await open("./CursorEntry.tsx", { platform: "android", width: 412, height: 800, safeArea: { top: 24, bottom: 24 } });
   await app.waitFor("id:pressable");
   await app.press("id:menu-trigger");
   await app.waitFor("id:menu-item");
   expect(app.layout("id:menu-item")).toBeTruthy();
-  app.dispose();
 });

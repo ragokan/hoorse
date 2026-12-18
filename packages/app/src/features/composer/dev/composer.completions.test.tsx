@@ -244,6 +244,21 @@ describe("completions.test", () => {
       app.dispose();
     });
 
+    test("a # typed again after its list closed asks again", async () => {
+      const app = await open(ENTRY, withHash({ items: ITEMS }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "see #");
+      await app.waitFor(row("acme/api#672"));
+      expect(rpc(app, "search").length).toBe(1);
+      // A space ends the mention and closes the list; deleting it opens the list on the same query again.
+      await app.type("id:message-input", " ");
+      await app.waitFor("id:composer-autocomplete-list", { state: "gone" });
+      await app.keyboard.press("backspace");
+      await app.waitUntil(() => rpc(app, "search").length === 2);
+      await app.waitFor(row("acme/api#672"));
+      app.dispose();
+    });
+
     test("a word matches the title; the keyboard picks; Escape closes the list and keeps the text", async () => {
       const app = await open(ENTRY, withHash({ items: ITEMS }));
       await app.waitFor("id:message-input");
@@ -435,6 +450,21 @@ describe("completions.test", () => {
     app.dispose();
   });
 
+  test("@ when the folder search fails says why instead of 'no files', and the next query searches again", async () => {
+    const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-refuse-once": "/api/fs/find" } });
+    await app.waitFor("id:message-input");
+    await app.type("id:message-input", "Look at @sched");
+    await app.waitFor("text:The host refused this request.");
+    expect(app.count("id:composer-autocomplete-option-src/scheduler.ts")).toBe(0);
+    // A query nothing matches reads as that, not as the failure before it.
+    await app.type("id:message-input", "x");
+    await app.waitFor("text:No files or directories found");
+    expect(app.shows("text:The host refused this request.")).toBe(false);
+    await app.keyboard.press("backspace");
+    await app.waitFor("id:composer-autocomplete-option-src/scheduler.ts");
+    app.dispose();
+  });
+
   // At a large UI size a row is taller than the 36 pt the list's reveal assumed, so the last row (and then the
   // highlight moving up) must still be found whole inside the list: the reveal measures the row, it does not model it.
   test("at UI size 21 the highlighted command row is revealed whole when the list opens and as it moves", async () => {
@@ -539,6 +569,9 @@ describe("client-commands.test", () => {
     await app.waitUntil(() => (app.value("id:message-input") ?? "").includes("An answer to:"));
     expect((app.value("id:message-input") ?? "").startsWith("From Side question")).toBe(true);
     expect((app.value("id:message-input") ?? "").startsWith("From Side question\n\nwhy is the sky blue?\n\n")).toBe(true);
+    await app.press("id:side-copy");
+    await app.waitUntil(() => (app.clipboard() ?? "").includes("An answer to:"));
+    expect(app.clipboard()).not.toContain("From Side question");
     app.dispose();
   });
 

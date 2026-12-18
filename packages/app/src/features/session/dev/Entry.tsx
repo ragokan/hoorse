@@ -22,9 +22,7 @@
 // puts the sync toasts' controls in the sidebar: slow pages (5 s from then on), drop the event stream, bring it back
 // (a reconnect), an overflow (the host's repair), the next page read ended by the connection (the host goes
 // offline with it), and the host offline or online.
-import { host, lifecycle, mount, platform, signal, Storage, Text, View } from "nsh";
-import { appVisible } from "../../../app/window/activity";
-import { windows } from "nsh/desktop";
+import { host, mount, platform, signal, Storage, Text, View } from "nsh";
 import { indicatorLoopsRunning } from "../../../ui/motion";
 import { configureDesktopEditors, configureDownloads, navigate, HoorseApp, type Route, settledMobilePanel, SidebarSlot } from "../../../app";
 import type { Core } from "../../../core";
@@ -56,8 +54,6 @@ export const BIG_KEY = "@hoorse:dev/session-big";
 export const OLDER_PAGES_KEY = "@hoorse:dev/session-older-pages";
 /** The clock the long chat was made at, kept in storage: a relaunch over that storage opens the same chat, same message ids. */
 const OLDER_PAGES_NOW_KEY = "@hoorse:dev/session-older-pages-now";
-export const WINDOW_ACTION_KEY = "@hoorse:dev/window-action";
-export const WINDOW_ACTION_AT_KEY = "@hoorse:dev/window-action-at";
 export const PALETTE_KEY = "@hoorse:dev/session-palette";
 export const FORMS_EXTERNAL_KEY = "@hoorse:dev/session-forms-external";
 export const FORMS_RECORD_KEY = "@hoorse:dev/session-forms-record";
@@ -66,11 +62,22 @@ export const ARCHIVE_PARENT_KEY = "@hoorse:dev/session-archive-parent";
 export const ARCHIVE_READS_KEY = "@hoorse:dev/session-archive-reads";
 export const PROJECTS_FAIL_KEY = "@hoorse:dev/session-projects-fail";
 export const PROJECTS_FAIL_RECORD_KEY = "@hoorse:dev/session-projects-fail-record";
+/** Set: the first read of a session's prompt list (the jump picker's and the rail's `type=user` page) is refused. */
+export const PROMPT_INDEX_FAIL_KEY = "@hoorse:dev/session-prompt-index-fail";
 /** Counts the demand reads a hidden kept screen must stop: `{ status, mcp }`. */
 export const CALL_COUNTS_KEY = "@hoorse:dev/session-call-counts";
 /** How many message page reads (`GET /api/session/<id>/message`) the transport has answered. */
 export const PAGE_READS_KEY = "@hoorse:dev/session-page-reads";
 const CREATED_READS_KEY = "@hoorse:dev/session-created-reads";
+
+function failPromptIndexOnce(core: Core) {
+  let refused = false;
+  fixtureTransport(core).addRoute(async (call, next) => {
+    if (refused || call.method !== "GET" || call.query?.type !== "user" || !/^\/api\/session\/[^/]+\/message$/.test(call.path)) return next();
+    refused = true;
+    return { status: 500, headers: {}, body: { encoding: "json", data: { message: "Prompt list offline" } } };
+  });
+}
 
 function lagCreatedSession(core: Core) {
   const fake = fixtureTransport(core);
@@ -310,9 +317,8 @@ void Promise.all([
   Storage.getItem(BIG_KEY).catch(() => null),
   Storage.getItem(OLDER_PAGES_KEY).catch(() => null),
   Storage.getItem(OLDER_PAGES_NOW_KEY).catch(() => null),
-  Storage.getItem(WINDOW_ACTION_KEY).catch(() => null),
-  Storage.getItem(WINDOW_ACTION_AT_KEY).catch(() => null),
-]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big, olderPages, olderPagesNow, windowAction, windowActionAt]) => {
+  Storage.getItem(PROMPT_INDEX_FAIL_KEY).catch(() => null),
+]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big, olderPages, olderPagesNow, promptIndexFail]) => {
   const { core } = createTimelineFixture(parseOptions(options));
   if (big) inflate(core, Number(big));
   if (olderPages) installOlderPages(core, olderPages, olderPagesNow);
@@ -321,20 +327,6 @@ void Promise.all([
     const seq = (payload as { seq?: number } | null)?.seq ?? 0;
     void Storage.setItem("@hoorse:dev/indicator-loops", `${seq}:${indicatorLoopsRunning()}`);
   });
-  // Profiling only (running-frames): the main window's minimize or hide after a delay (`@hoorse:dev/window-action`).
-  // Profiling only (running-frames): `probe` logs NSH's lifecycle, the app's visibility and the main window's state each second.
-  if (windowAction === "probe" || windowAction === "close") setInterval(() => {
-    const main = windows().find((win) => win.id === "main");
-    console.log("RF-PROBE " + JSON.stringify({ lifecycle: lifecycle(), appVisible: appVisible(), state: main?.state() ?? null }));
-  }, 1000);
-  if (windowAction && windowAction !== "probe") setTimeout(() => {
-    const main = windows().find((win) => win.id === "main");
-    if (windowAction === "minimize") main?.minimize();
-    if (windowAction === "hide") main?.hide();
-    if (windowAction === "close") main?.close();
-    console.log("RF-STATE " + JSON.stringify({ action: windowAction, state: main?.state() ?? null, lifecycle: lifecycle() }));
-    setTimeout(() => console.log("RF-STATE-AFTER " + JSON.stringify({ action: windowAction, state: main?.state() ?? null, lifecycle: lifecycle() })), 3000);
-  }, Number(windowActionAt ?? 10000));
   // A test changes appearance as Settings does (`updateAppearance`, applied at once and saved):
   // `app.host.send("dev.session-appearance", { chatWidth: "wide" })`.
   host.on("dev.session-appearance", (payload) => {
@@ -430,6 +422,7 @@ void Promise.all([
     fixtureTransport(core).emit(type, data ?? {});
   });
   if (archiveParent) archiveFixtureParent(core);
+  if (promptIndexFail) failPromptIndexOnce(core);
   if (route === "new") lagCreatedSession(core);
   // The archive-exit pending probe: every projects read fails, and each attempt is recorded.
   if (projectsFail) {

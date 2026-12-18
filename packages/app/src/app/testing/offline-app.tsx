@@ -3,7 +3,8 @@
 // Storage "@hoorse:dev/offline-start": "online" (default) or "offline" (the host is unreachable from the first frame).
 // Storage "@hoorse:dev/offline-trustme": "1" registers Trustme's runtime and a fake household daemon (people, agents).
 // Storage "@hoorse:dev/offline-person": the person the fake household daemon answers as (default "alex").
-// The hidden #offline-go-offline / #offline-go-online buttons flip the host's link, as a lost or returning network does.
+// The hidden #offline-go-offline / #offline-go-online buttons flip the host's link, as a lost or returning network does;
+// #offline-daemon-stop / #offline-daemon-start drop the event stream too, and the stream comes back with a restart reset.
 import { mount, platform, Storage, View } from "nsh";
 import { coreFromStores } from "../../core/core";
 import { createKeptStore } from "../../core/cache/kept-store";
@@ -102,6 +103,26 @@ async function start() {
           }}
         >
           Online
+        </Button>
+        <Button
+          testID="offline-daemon-stop"
+          onPress={() => {
+            network.up = false;
+            transport.frame({ type: "disconnected" });
+            link.setStatus("offline");
+          }}
+        >
+          Daemon stops
+        </Button>
+        <Button
+          testID="offline-daemon-start"
+          onPress={() => {
+            network.up = true;
+            link.setStatus("online");
+            transport.frame({ type: "reset", reason: "restart" });
+          }}
+        >
+          Daemon starts again
         </Button>
       </View>
     </HoorseApp>

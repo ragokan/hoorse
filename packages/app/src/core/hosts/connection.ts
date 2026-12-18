@@ -23,7 +23,6 @@ import {
   httpOriginOf,
   type EventDemand,
   type EventFrame,
-  type ConnectedClientsState,
   type EventsHandle,
   type FileSubscription,
   type FileVersion,

@@ -142,7 +142,7 @@ describe("server config", () => {
       env: {
         HOORSE_LISTEN: "127.0.0.1:7000",
         HOORSE_PASSWORD: "secret",
-        HOORSE_LOG_CONSOLE_LEVEL: "debug",
+        HOORSE_LOG_LEVEL: "debug",
         HOORSE_LOG_FILE_PATH: "custom.log",
         HOORSE_LOG_FILE_LEVEL: "trace",
         HOORSE_LOG_FILE_ROTATE_SIZE: "1k",
@@ -153,9 +153,9 @@ describe("server config", () => {
     expect(config.configReload?.overrideControlledPaths).toEqual([
       "daemon.auth.password",
       "daemon.listen",
-      "log.console.level",
+      "log.level",
     ]);
     expect(config.listen).toBe("127.0.0.1:7000");
-    expect(config.log).toEqual({ console: { level: "debug" } });
+    expect(config.log).toEqual({ level: "debug" });
   });
 });

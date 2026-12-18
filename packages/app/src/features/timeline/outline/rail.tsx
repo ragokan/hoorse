@@ -2,10 +2,17 @@
 // pointer (a dock) and previews the prompt, a press jumps to it (`ChatOutlineRail`, `ChatOutlineTick`).
 // Hover is tracked on the rail and the slots (the pressables, which keep their size): a magnified pill never
 // moves the box under the pointer.
-import { cleanup, signal, Text, View } from "nsh";
+import { cleanup, computed, signal, Text, View } from "nsh";
 import { Pressable } from "../../../ui/controls/pressable";
 import { textSize } from "../../../ui/text";
-import { CHAT_OUTLINE_RAIL_LEFT, CHAT_OUTLINE_RAIL_WIDTH, createChatOutlineHoverIntent, promptTickMagnification, type ChatPrompt } from "./model";
+import {
+  CHAT_OUTLINE_RAIL_LEFT,
+  CHAT_OUTLINE_RAIL_WIDTH,
+  createChatOutlineHoverIntent,
+  OUTLINE_MAGNIFY_RADIUS,
+  promptTickMagnification,
+  type ChatPrompt,
+} from "./model";
 
 const SLOT_HEIGHT = 8;
 const RESTING_PILL_HEIGHT = 2;
@@ -51,9 +58,15 @@ export function ChatOutlineRail(props: ChatOutlineRailProps) {
     >
       <Each of={props.prompts} key={(prompt) => prompt.messageID}>
         {(prompt, index) => {
-          const active = () => prompt().messageID === props.activeMessageID;
-          const hasAttention = () => index() === attention();
-          const magnification = () => (attention() === null ? 0 : promptTickMagnification(index() - attention()!));
+          // Computeds, so a move of the pointer or of the active prompt runs only the ticks whose value changed: there is a
+          // tick per prompt, and the band is a few ticks wide.
+          const active = computed(() => prompt().messageID === props.activeMessageID);
+          const offset = computed(() => {
+            const distance = index() - (attention() ?? Number.NaN);
+            return Math.abs(distance) < OUTLINE_MAGNIFY_RADIUS ? distance : null;
+          });
+          const hasAttention = () => offset() === 0;
+          const magnification = () => (offset() === null ? 0 : promptTickMagnification(offset()!));
           const resting = () => (active() ? ACTIVE_PILL_WIDTH : RESTING_PILL_WIDTH);
           return (
             // The slot is the pressable itself (two views per tick, not three): same box, same alignment.

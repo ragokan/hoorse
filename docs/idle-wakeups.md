@@ -86,8 +86,7 @@ visible stays at 20. The `core/time.ts` minute clock is left running (5 fires hi
   clock one minute before the fixture's `archivedFailed` session becomes older than three days,
   hides for five minutes (row still absent and timer fires zero), returns to active (row appears
   at once on the same paused clock), then stays visible for five minutes (timer fires once).
-  `refresh()` still renews `now` directly. On the base commit the hidden timer fired once and
-  the test failed; visible count is unchanged.
+  On the base commit the hidden timer fired once and the test failed; visible count is unchanged.
 - **Background work elapsed** (`features/composer/tracks/background.tsx`): already fixed on the
   base by commit `aff2613`, with `whileAppDataActive` around the 1 s `Elapsed` timer and its
   existing regression test (`features/composer/dev/tracks.test.tsx`). The live-output poll uses

@@ -6,8 +6,7 @@ import { cx } from "../../../ui/controls/shared";
 import { Icon, type IconName } from "../../../ui/icons/Icon";
 import { UiText } from "../../../ui/text";
 import { appearanceSettings, scaleFontSize } from "../../../ui/appearance";
-import { formatMessageTimestamp } from "../../../core/index";
-import type { AgentMessage } from "../logic/agent-message-contract";
+import { type AgentMessage, formatMessageTimestamp } from "../../../core/index";
 import { createAgentMessageRowModel } from "../logic/agent-message-row-model";
 import { overviewSummaryLabel } from "../logic/overview-label";
 import type { OverviewSummary, OverviewToolCallGroup } from "../logic/overview-model";
@@ -15,7 +14,7 @@ import type { AgentMessageEvent } from "../logic/stream-types";
 import { Pressable } from "../../../ui/controls/pressable";
 import { useOptionalTimeline, useTimeline } from "../view-state";
 import { ExpandableBadge, TOOL_ROW_BLEED } from "./expandable-badge";
-import { rowIconHitSlop, rowIconRunHitSlop, verticalHitSlop } from "../../../ui/controls/hit-slop";
+import { rowIconRunHitSlop, verticalHitSlop } from "../../../ui/controls/hit-slop";
 import { TurnCopyButton } from "./messages";
 import { ToolCallGroupSheet } from "./tool-call-sheet";
 import { useSheetHiddenBottom } from "../../../ui/mobile/bottom-sheet";
@@ -115,16 +114,7 @@ export function InlineGroupList<T extends { id: string }>(props: {
         wheelLineHeight={CHROMIUM_WHEEL_LINE}
       >
         {(call) => (
-          <View
-            class="border-l border-border-accent"
-            style={{
-              marginLeft: RAIL_LEFT,
-              paddingLeft: INDENT_RAIL_CONTENT_OFFSET - RAIL_LEFT - RAIL_WIDTH,
-              borderLeftWidth: RAIL_WIDTH,
-            }}
-          >
-            {props.children(call)}
-          </View>
+          <IndentRail>{props.children(call)}</IndentRail>
         )}
       </List>
     </View>
@@ -229,18 +219,12 @@ function rowHeight(): number {
   return Math.round(base * 1.4) + 16;
 }
 
-function senderOf(sender: AgentMessage["sender"], group?: string) {
-  if (group) return { name: group, opens: false };
-  return { name: sender.title ?? sender.id, opens: true };
-}
-
 export interface AgentMessageRowProps {
   /** The stream item's id, which keys the open state. */
   id: string;
   event: AgentMessageEvent;
   sender: AgentMessage["sender"];
   text: string;
-  group?: string;
   note?: string;
   timestamp: Date;
   /** Inside a group: no outer spacing. */
@@ -262,14 +246,14 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
     if (env && toggleNode) env.view.requestDisclosureHold({ trigger: toggleNode, edge: "top", apply });
     else apply();
   };
-  const sender = () => senderOf(props.sender, props.group);
+  const senderName = () => props.sender.title ?? props.sender.id;
   const peer = () => props.event === "peer-message";
   const isOpen = () => model().collapsible && expanded();
   const shownText = () => (isOpen() ? "" : model().inlineText);
   const badge = () => model().badge;
-  const toggleLabel = () => `${sender().name}${badge() ? `, ${badge()!.label}` : ""}: ${model().preview}`;
-  const senderLabel = () => (peer() ? `Message from ${sender().name}` : sender().name);
-  const openSender = () => (sender().opens && env?.openSession ? () => env.openSession!(props.sender.id) : undefined);
+  const toggleLabel = () => `${senderName()}${badge() ? `, ${badge()!.label}` : ""}: ${model().preview}`;
+  const senderLabel = () => (peer() ? `Message from ${senderName()}` : senderName());
+  const openSender = () => (env?.openSession ? () => env.openSession!(props.sender.id) : undefined);
   return (
     <View testID="agent-message-row" class={cx("self-stretch", !props.nested && "mb-4 mt-2")} style={{ marginHorizontal: -TOOL_ROW_BLEED }}>
       <View class={cx("rounded-(--radius-control)", model().collapsible && "hover:bg-interaction-highlight")} style={{ paddingHorizontal: TOOL_ROW_BLEED }}>
@@ -293,7 +277,7 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
               // The row is 37 pt at the base size: the touch floor above and below it (the Mac's 28 is met).
               hitSlop={verticalHitSlop(rowHeight())}
               disabled={!openSender()}
-              accessibilityLabel={peer() ? senderLabel() : `Sent by ${sender().name}`}
+              accessibilityLabel={peer() ? senderLabel() : `Sent by ${senderName()}`}
               testID="agent-message-sender"
               onPress={() => openSender()?.()}
             >

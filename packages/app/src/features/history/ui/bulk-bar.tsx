@@ -5,7 +5,7 @@ import { createFocusRegion, FocusRegionView, isCompact, type FocusRegion } from 
 import type { SessionNode } from "../../../core";
 import { Alert, Button, UiText } from "../../../ui";
 import type { HistoryBulk } from "../bulk";
-import { bulkVerb, type BulkAction } from "../logic/bulk-actions";
+import type { BulkAction } from "../logic/bulk-actions";
 
 const doing: Record<BulkAction, string> = { delete: "Deleting", unarchive: "Unarchiving" };
 
@@ -106,7 +106,7 @@ export function HistoryBulkReport(props: { bulk: HistoryBulk }) {
               size="sm"
               title={
                 failed()
-                  ? `Could not ${bulkVerb(report().action)} ${failed()} of ${report().total} ${report().total === 1 ? "session" : "sessions"}`
+                  ? `Could not ${report().action} ${failed()} of ${report().total} ${report().total === 1 ? "session" : "sessions"}`
                   : `${report().succeeded.length} of ${report().total} done`
               }
               description={

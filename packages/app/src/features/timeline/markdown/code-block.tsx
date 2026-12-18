@@ -7,6 +7,7 @@ import { copyStateLabel, createCopyFeedback } from "./copy";
 import { NATIVE_HIGHLIGHT_MAX_BYTES, NATIVE_HIGHLIGHT_MAX_LINES } from "./native-highlight";
 import { codeBlockMark } from "../find/matches";
 import { getUtf8ByteLength } from "../logic/render-limit";
+import { mapChildBlocks, mapDocumentBlocks, mapEach } from "./tree";
 
 /** How far the copy glyph sits from the block's top and trailing edges: `SPACING[2] + SPACING[1]`. */
 const GLYPH_INSET = 12;
@@ -108,48 +109,15 @@ function markedContent(code: string, mark: { start: number; end: number }): Text
 }
 
 function prepareBlock(block: TextViewBlock): TextViewBlock {
-  switch (block.type) {
-    case "codeBlock": {
-      const next = { ...block, wrap: true };
-      if (pastNativeLimit(block.code)) delete next.language;
-      const mark = codeBlockMark(block.id);
-      if (mark) next.content = markedContent(block.code, mark);
-      return next;
-    }
-    case "blockquote":
-    case "details": {
-      const children = prepareBlocks(block.children);
-      return children === block.children ? block : { ...block, children };
-    }
-    case "list": {
-      let changed = false;
-      const items = block.items.map((item) => {
-        const children = prepareBlocks(item.children);
-        if (children === item.children) return item;
-        changed = true;
-        return { ...item, children };
-      });
-      return changed ? { ...block, items } : block;
-    }
-    case "custom": {
-      if (!block.children) return block;
-      const children = prepareBlocks(block.children);
-      return children === block.children ? block : { ...block, children };
-    }
-    default:
-      return block;
-  }
+  if (block.type !== "codeBlock") return mapChildBlocks(block, prepareBlocks);
+  const next = { ...block, wrap: true };
+  if (pastNativeLimit(block.code)) delete next.language;
+  const mark = codeBlockMark(block.id);
+  if (mark) next.content = markedContent(block.code, mark);
+  return next;
 }
 
-function prepareBlocks(blocks: readonly TextViewBlock[]): TextViewBlock[] {
-  let changed = false;
-  const out = blocks.map((block) => {
-    const prepared = prepareBlock(block);
-    if (prepared !== block) changed = true;
-    return prepared;
-  });
-  return changed ? out : (blocks as TextViewBlock[]);
-}
+const prepareBlocks = (blocks: TextViewBlock[]) => mapEach(blocks, prepareBlock);
 
 /**
  * A parsed document ready for TextView's native code-block frame: its built-in highlighting (syntect,
@@ -160,18 +128,5 @@ function prepareBlocks(blocks: readonly TextViewBlock[]): TextViewBlock[] {
  * is in it. The document as it is when nothing in it is a code block.
  */
 export function prepareCodeBlocks(document: TextViewDocument): TextViewDocument {
-  const blocks = prepareBlocks(document.blocks);
-  let footnotes = document.footnotes;
-  if (footnotes) {
-    let changed = false;
-    const prepared = footnotes.map((footnote) => {
-      const children = prepareBlocks(footnote.children);
-      if (children === footnote.children) return footnote;
-      changed = true;
-      return { ...footnote, children };
-    });
-    if (changed) footnotes = prepared;
-  }
-  if (blocks === document.blocks && footnotes === document.footnotes) return document;
-  return footnotes === document.footnotes ? { ...document, blocks } : { ...document, blocks, footnotes };
+  return mapDocumentBlocks(document, prepareBlocks);
 }

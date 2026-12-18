@@ -9,12 +9,14 @@ import { resolveDaemonVersion } from "./daemon-version.js";
 import { createLogger, createRootLogger, resolveLogConfig } from "./logger.js";
 import { captureDiagnosticRecords, nativeDiagnostic } from "./diagnostic-records.js";
 import { DaemonProblemStore } from "./problem-log/store.js";
+import { removeAfter } from "../../../../test-utils/remove-after.js";
 
 const repoRoot = path.resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const loggerModuleUrl = new URL("./logger.ts", import.meta.url).href;
 
 async function runLoggerFixture(source: string): Promise<{ stdout: string; stderr: string }> {
   const tempDir = await mkdtemp(path.join(tmpdir(), "hoorse-logger-fixture-"));
+  using _removal = removeAfter(tempDir);
   const runnerPath = path.join(tempDir, "runner.mjs");
   await writeFile(
     runnerPath,
@@ -119,6 +121,7 @@ describe("createRootLogger", () => {
 
   it("writes to stdout even when log.file is configured: the daemon hands it its log stream", async () => {
     const hoorseHome = await mkdtemp(path.join(tmpdir(), "hoorse-logger-no-worker-file-"));
+    using _removal = removeAfter(hoorseHome);
     const logPath = path.join(hoorseHome, "daemon.log");
 
     const { stdout } = await runLoggerFixture(`

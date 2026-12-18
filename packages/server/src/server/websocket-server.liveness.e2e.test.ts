@@ -220,7 +220,7 @@ test(
   async () => {
     const { default: NodeWebSocket } = await import("ws");
     const { createConnection } = await import("node:net");
-    const daemon = await createTestHoorseDaemon();
+    await using daemon = await createTestHoorseDaemon();
     // Browsers and OkHttp offer permessage-deflate; React Native's iOS WebSocket offers nothing.
     const shapes = [
       { name: "web, Android or desktop app before 0.8.17", deflate: true, compression: false },
@@ -228,94 +228,86 @@ test(
       { name: "iOS app before 0.8.17", deflate: false, compression: false },
       { name: "iOS app", deflate: false, compression: true },
     ];
-    try {
-      for (const shape of shapes) {
-        let received: Buffer[] = [];
-        let negotiated = "";
-        const socket = new NodeWebSocket(`ws://127.0.0.1:${daemon.port}/ws`, {
-          perMessageDeflate: shape.deflate,
-          createConnection: () => {
-            const tcp = createConnection({ host: "127.0.0.1", port: daemon.port });
-            tcp.on("data", (data) =>
-              received.push(Buffer.isBuffer(data) ? data : Buffer.from(data)),
-            );
-            return tcp;
-          },
+    for (const shape of shapes) {
+      let received: Buffer[] = [];
+      let negotiated = "";
+      const socket = new NodeWebSocket(`ws://127.0.0.1:${daemon.port}/ws`, {
+        perMessageDeflate: shape.deflate,
+        createConnection: () => {
+          const tcp = createConnection({ host: "127.0.0.1", port: daemon.port });
+          tcp.on("data", (data) => received.push(Buffer.isBuffer(data) ? data : Buffer.from(data)));
+          return tcp;
+        },
+      });
+      socket.on("upgrade", (response) => {
+        negotiated = String(response.headers["sec-websocket-extensions"] ?? "");
+      });
+      const readFrame = textFrameReader();
+      const frames: { binary: boolean; rsv1: boolean; wire: number; text: string }[] = [];
+      socket.on("message", (data: Buffer, isBinary: boolean) => {
+        const wire = Buffer.concat(received);
+        received = [];
+        frames.push({
+          binary: isBinary,
+          rsv1: (wire[0]! & 0x40) !== 0,
+          wire: wire.byteLength,
+          text: isBinary ? readFrame(new Uint8Array(data)) : data.toString(),
         });
-        socket.on("upgrade", (response) => {
-          negotiated = String(response.headers["sec-websocket-extensions"] ?? "");
+      });
+      const next = async (count: number) => {
+        await waitFor(() => expect(frames.length).toBeGreaterThanOrEqual(count), {
+          timeout: 5_000,
         });
-        const readFrame = textFrameReader();
-        const frames: { binary: boolean; rsv1: boolean; wire: number; text: string }[] = [];
-        socket.on("message", (data: Buffer, isBinary: boolean) => {
-          const wire = Buffer.concat(received);
-          received = [];
-          frames.push({
-            binary: isBinary,
-            rsv1: (wire[0]! & 0x40) !== 0,
-            wire: wire.byteLength,
-            text: isBinary ? readFrame(new Uint8Array(data)) : data.toString(),
-          });
+        return frames[count - 1]!;
+      };
+      try {
+        await new Promise<void>((resolve, reject) => {
+          socket.once("open", resolve);
+          socket.once("error", reject);
         });
-        const next = async (count: number) => {
-          await waitFor(() => expect(frames.length).toBeGreaterThanOrEqual(count), {
-            timeout: 5_000,
-          });
-          return frames[count - 1]!;
+        received = [];
+        expect(socket.extensions).toBe(shape.deflate ? "permessage-deflate" : "");
+        // Bun's shared compressor, as before: no deflate state per socket.
+        if (shape.deflate) expect(negotiated).toContain("server_no_context_takeover");
+        socket.send(
+          JSON.stringify({
+            type: "hello",
+            clientId: `compression-${shapes.indexOf(shape)}`,
+            clientType: "mobile",
+            protocolVersion: 2,
+            ...(shape.compression ? { compression: ["deflate", "zstd-later"] } : {}),
+          }),
+        );
+        const serverInfo = await next(1);
+        expect(JSON.parse(serverInfo.text).message.payload.status).toBe("server_info");
+        const ping = async (requestId: string) => {
+          socket.send(JSON.stringify({ type: "session", message: { type: "ping", requestId } }));
+          const reply = await next(frames.length + 1);
+          expect(JSON.parse(reply.text).message.payload.requestId).toBe(requestId);
+          return reply;
         };
-        try {
-          await new Promise<void>((resolve, reject) => {
-            socket.once("open", resolve);
-            socket.once("error", reject);
-          });
-          received = [];
-          expect(socket.extensions).toBe(shape.deflate ? "permessage-deflate" : "");
-          // Bun's shared compressor, as before: no deflate state per socket.
-          if (shape.deflate) expect(negotiated).toContain("server_no_context_takeover");
-          socket.send(
-            JSON.stringify({
-              type: "hello",
-              clientId: `compression-${shapes.indexOf(shape)}`,
-              clientType: "mobile",
-              protocolVersion: 2,
-              ...(shape.compression ? { compression: ["deflate", "zstd-later"] } : {}),
-            }),
-          );
-          const serverInfo = await next(1);
-          expect(JSON.parse(serverInfo.text).message.payload.status).toBe("server_info");
-          const ping = async (requestId: string) => {
-            socket.send(JSON.stringify({ type: "session", message: { type: "ping", requestId } }));
-            const reply = await next(frames.length + 1);
-            expect(JSON.parse(reply.text).message.payload.requestId).toBe(requestId);
-            return reply;
-          };
-          const first = await ping(`delta-${"streamed text ".repeat(20)}-1`);
-          const second = await ping(`delta-${"streamed text ".repeat(20)}-2`);
-          const large = await ping("file-path-and-host-metadata/".repeat(4096));
-          const replies = [serverInfo, first, second, large];
-          expect(replies.map((reply) => reply.binary)).toEqual(
-            replies.map(() => shape.compression),
-          );
-          // Compressed frames never go through permessage-deflate as well.
-          if (shape.compression) expect(replies.some((reply) => reply.rsv1)).toBe(false);
-          if (shape.compression) {
-            // The second delta compresses against the first.
-            expect(second.wire).toBeLessThan(Buffer.byteLength(second.text) / 4);
-          } else {
-            // Older apps keep today's rule: text under 8 KiB goes out as it is.
-            expect(second.rsv1).toBe(false);
-            expect(second.wire).toBeGreaterThan(Buffer.byteLength(second.text));
-            expect(large.rsv1).toBe(shape.deflate);
-          }
-          expect(large.wire < Buffer.byteLength(large.text) / 10).toBe(
-            shape.deflate || shape.compression,
-          );
-        } finally {
-          socket.terminate();
+        const first = await ping(`delta-${"streamed text ".repeat(20)}-1`);
+        const second = await ping(`delta-${"streamed text ".repeat(20)}-2`);
+        const large = await ping("file-path-and-host-metadata/".repeat(4096));
+        const replies = [serverInfo, first, second, large];
+        expect(replies.map((reply) => reply.binary)).toEqual(replies.map(() => shape.compression));
+        // Compressed frames never go through permessage-deflate as well.
+        if (shape.compression) expect(replies.some((reply) => reply.rsv1)).toBe(false);
+        if (shape.compression) {
+          // The second delta compresses against the first.
+          expect(second.wire).toBeLessThan(Buffer.byteLength(second.text) / 4);
+        } else {
+          // Older apps keep today's rule: text under 8 KiB goes out as it is.
+          expect(second.rsv1).toBe(false);
+          expect(second.wire).toBeGreaterThan(Buffer.byteLength(second.text));
+          expect(large.rsv1).toBe(shape.deflate);
         }
+        expect(large.wire < Buffer.byteLength(large.text) / 10).toBe(
+          shape.deflate || shape.compression,
+        );
+      } finally {
+        socket.terminate();
       }
-    } finally {
-      await daemon.close();
     }
   },
   TEST_TIMEOUT_MS,
@@ -632,17 +624,13 @@ test(
   "a dropped session waits 90 seconds for its client by default",
   async () => {
     const { logger, lines } = captureSessionLogs();
-    const daemon = await createTestHoorseDaemon({ logger });
-    try {
-      const session = await openSession(daemon.port, "default-grace-client");
-      await dropSocket(session, lines, "default-grace-client");
-      expect(
-        linesFor(lines, "Client disconnected; waiting for reconnect", "default-grace-client")[0]
-          ?.reconnectGraceMs,
-      ).toBe(90_000);
-    } finally {
-      await daemon.close();
-    }
+    await using daemon = await createTestHoorseDaemon({ logger });
+    const session = await openSession(daemon.port, "default-grace-client");
+    await dropSocket(session, lines, "default-grace-client");
+    expect(
+      linesFor(lines, "Client disconnected; waiting for reconnect", "default-grace-client")[0]
+        ?.reconnectGraceMs,
+    ).toBe(90_000);
   },
   TEST_TIMEOUT_MS,
 );

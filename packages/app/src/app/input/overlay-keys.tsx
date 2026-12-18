@@ -105,7 +105,7 @@ export interface OverlayFocusScopeProps {
 /**
  * Claims keys while the keyboard focus is inside it: an overlay host's content, including dialogs
  * declared inside it (a dialog takes the focus as it opens, and its content counts as inside the
- * view it is declared in). The shell wraps its overlay layer, `OverlaySlot`, the confirm dialog host
+ * view it is declared in). The shell wraps its overlay layer, the confirm dialog host
  * and HoorseApp's children in one. A page wraps a dialog it declares the same way, or calls
  * `useOverlayKeys` with the dialog's `open`.
  */
