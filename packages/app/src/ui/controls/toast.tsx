@@ -3,6 +3,7 @@ import { Toast as BaseToast } from "nsh/base";
 import { Icon, type IconName } from "../icons/Icon";
 import { MOTION } from "../motion";
 import { type ColorToken, UiText } from "../text";
+import { VARIANT_BORDER } from "./alert";
 import { Button } from "./button";
 import { cx } from "./shared";
 
@@ -118,14 +119,6 @@ function createToastStore(): ToastStore {
  */
 export const toast: ToastStore = createToastStore();
 
-const BORDER: Record<ToastVariant, string> = {
-  default: "border-border",
-  info: "border-palette-blue-300/22",
-  success: "border-border",
-  warning: "border-palette-amber-500/22",
-  error: "border-destructive/22",
-};
-
 const DEFAULT_ICON: Record<ToastVariant, { name: IconName; color: ColorToken } | null> = {
   default: null,
   info: { name: "info", color: "palette-blue-300" },
@@ -160,7 +153,7 @@ export function ToastHost(props: { topOffset?: number; bottomOffset?: number }) 
               testID={t().testID ?? "toast"}
               class={cx(
                 "max-w-full flex-row items-center gap-2 self-center rounded-(--radius-container) border bg-surface0 px-3 py-2 shadow-md transition-opacity",
-                BORDER[t().variant],
+                VARIANT_BORDER[t().variant],
               )}
               style={{ transitionDuration: FADE_MS }}
               startingClass="opacity-0"
