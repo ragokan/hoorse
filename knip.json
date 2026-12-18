@@ -17,7 +17,9 @@
       "project": [
         "src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
         "scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
-      ]
+      ],
+      // Bun serves "ws" itself (its built-in port of the package); the liveness e2e test imports it.
+      "ignoreDependencies": ["ws"]
     },
     "packages/cli": {
       // The CLI bin/hoorse runs, and test files another test runs by path
