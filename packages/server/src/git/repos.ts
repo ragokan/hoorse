@@ -10,7 +10,7 @@ import { readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { GitRepo, GitReposPayload } from "@hoorse/protocol/git";
-import { runGit } from "./run.js";
+import { refusedRootReason, runGit } from "./run.js";
 
 /** Mirrors the Work card's REPO_SCAN (packages/oc-plugin/src/work/shared.ts): keep the two in step. */
 const REPO_SCAN = {
@@ -25,8 +25,6 @@ const REPO_SCAN = {
 
 /** Wall-clock budget for one scan: past it the scan stops and marks the result truncated. */
 const SCAN_BUDGET_MS = 4_000;
-
-const REFUSED_ROOTS = new Set(["/", "/private", "/usr", "/etc", "/var", "/tmp", "/private/tmp"]);
 
 /**
  * The home folder's real path (for the refusals below), or null when it cannot be resolved.
@@ -48,9 +46,7 @@ async function realHome(): Promise<string | null> {
  * therefore does not swallow the folders inside it.
  */
 async function isRefusedRoot(directory: string): Promise<boolean> {
-  if (REFUSED_ROOTS.has(directory)) return true;
-  const home = await realHome();
-  return home !== null && (directory === home || home.startsWith(directory + path.sep));
+  return refusedRootReason(directory, await realHome()) !== null;
 }
 
 function compareNames(a: string, b: string): number {

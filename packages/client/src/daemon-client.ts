@@ -277,7 +277,6 @@ export interface DaemonClientConfig {
   clientInfo?: import("@hoorse/protocol/connected-clients").HelloClientInfo;
   /** A one-off check that closes once answered; the host's Devices page leaves it out. */
   check?: boolean;
-  runtimeGeneration?: number | null;
   password?: string;
   localCredential?: () => string | undefined | Promise<string | undefined>;
   suppressSendErrors?: boolean;
@@ -700,7 +699,6 @@ export class DaemonClient {
   private pendingSendQueue: PendingSend[] = [];
   private readonly logServerId: string | null;
   private readonly logClientIdHash: string;
-  private readonly logGeneration: number | null;
   private lastServerInfoMessage: ServerInfoStatusPayload | null = null;
   private pingProbe: PingProbe | null = null;
   private resumeVerificationPending = false;
@@ -741,11 +739,6 @@ export class DaemonClient {
     }
     this.config.clientId = resolvedClientId;
     this.logClientIdHash = hashForLog(resolvedClientId);
-    this.logGeneration =
-      typeof this.config.runtimeGeneration === "number" &&
-      Number.isFinite(this.config.runtimeGeneration)
-        ? this.config.runtimeGeneration
-        : null;
   }
   async connect(reason: ConnectionAttemptReason = "launch", wake?: object): Promise<void> {
     if (this.connectionState.status === "disposed") {
@@ -3079,7 +3072,6 @@ export class DaemonClient {
         from: previous.status,
         to: next.status,
         event: metadata?.event ?? "STATE_UPDATE",
-        generation: this.logGeneration,
         closeCode: this.lastCloseCodeValue,
         reasonCode,
         reason,

@@ -14,6 +14,7 @@ import {
   type Registration,
 } from "../opencode-service/discovery.js";
 import type { NativeServiceEndpoint } from "../opencode-service/external.js";
+import { errorCode } from "../utils/errno.js";
 
 /** What the app shows when OpenCode cannot be reached; it names no URL or native error. */
 export const OPENCODE_UNAVAILABLE = "OpenCode is unavailable";
@@ -38,7 +39,7 @@ export interface OpenCodeFaultCause {
 }
 const REGISTRATION_ERRORS = new Set(["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM"]);
 export function faultCause(stage: OpenCodeFaultCause["stage"], error: unknown): OpenCodeFaultCause {
-  const code = typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
+  const code = errorCode(error);
   const name = error instanceof Error || error instanceof DOMException ? error.name : undefined;
   let kind: OpenCodeFaultCause["kind"] = "other";
   if (error instanceof ProbeError) kind = "http";
@@ -66,7 +67,7 @@ export class OpenCodeFault extends Error {
 export type OpenCodeEndpoint = Pick<Registration, "url" | "password"> | NativeServiceEndpoint;
 // The daemon logger: warnings and errors become problem-log entries.
 export interface OpenCodeLogger {
-  info?(fields: Record<string, unknown>, message: string): void;
+  info(fields: Record<string, unknown>, message: string): void;
   debug(fields: Record<string, unknown>, message: string): void;
   warn(fields: Record<string, unknown>, message: string): void;
   error(fields: Record<string, unknown>, message: string): void;

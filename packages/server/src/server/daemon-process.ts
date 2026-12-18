@@ -29,6 +29,7 @@ import {
 import { daemonLogPath, spawnDetachedDaemon } from "./daemon-instance.js";
 import { DAEMON_RESTART_EXIT_CODE, DETACHED_DAEMON_FLAG, daemonLaunchCommand } from "./runtime.js";
 import { installedDaemonExtension } from "./extension.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 // The daemon runs as one process. launchd's KeepAlive restarts a crashed or restarting
 // `hoorse daemon run`; a daemon `hoorse daemon start` launched starts its own successor.
@@ -98,7 +99,7 @@ async function main() {
   try {
     logFile = resolveDaemonLogFile(hoorseHome, readLogFileSettings(hoorseHome));
   } catch (error) {
-    return failStartup(error instanceof Error ? error.message : String(error), hoorseHome);
+    return failStartup(getErrorMessage(error), hoorseHome);
   }
 
   let abandoned: PidLockInfo | null;
@@ -131,11 +132,7 @@ async function main() {
     // A config the daemon refuses to load is a start failure too, so status says why.
     await recordStartFailureSafely(hoorseHome, error);
     await releaseLock();
-    return failStartup(
-      error instanceof Error ? error.message : String(error),
-      hoorseHome,
-      logFile.path,
-    );
+    return failStartup(getErrorMessage(error), hoorseHome, logFile.path);
   }
   const logger = createRootLogger(
     { log: config.log },

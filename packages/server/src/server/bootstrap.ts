@@ -521,6 +521,16 @@ export async function createHoorseDaemon(
     return listenTarget;
   };
 
+  // A failed start and stop() release the same things in the same order.
+  const teardown = async () => {
+    localCredential = null;
+    await deleteLocalCredential(config.hoorseHome);
+    await extension?.stop?.();
+    await wsServer?.close();
+    await openCodeBridge?.close();
+    await httpServer?.stop(true);
+    await autoListeners?.stop();
+  };
   const start = async () => {
     try {
       localCredential = await writeLocalCredential(config.hoorseHome);
@@ -580,26 +590,14 @@ export async function createHoorseDaemon(
         },
       );
     } catch (error) {
-      localCredential = null;
-      await deleteLocalCredential(config.hoorseHome);
-      await extension?.stop?.();
-      await wsServer?.close();
-      await openCodeBridge?.close();
-      await httpServer?.stop(true);
-      await autoListeners?.stop();
+      await teardown();
       problemLog.close();
       throw error;
     }
   };
   const stop = async () => {
     wsServer?.prepareForShutdown();
-    localCredential = null;
-    await deleteLocalCredential(config.hoorseHome);
-    await extension?.stop?.();
-    await wsServer?.close();
-    await openCodeBridge?.close();
-    await httpServer?.stop(true);
-    await autoListeners?.stop();
+    await teardown();
     if (listenTarget.type === "socket" && existsSync(listenTarget.path))
       unlinkSync(listenTarget.path);
     problemLog.close();

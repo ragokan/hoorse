@@ -105,10 +105,8 @@ interface WebSocketServerConfig {
   /** The daemon's encrypted route key; without one `/ws/e2ee` is refused and not advertised. */
   e2eeKeyPair?: E2eeKeyPair | null;
   opencodeBridge?: import("../opencode/index.js").OpenCodeBridge;
-  allowedOrigins?: Set<string>;
-  hostnames?: HostnamesConfig;
-  getAllowedOrigins?: () => Set<string>;
-  getHostnames?: () => HostnamesConfig | undefined;
+  getAllowedOrigins: () => Set<string>;
+  getHostnames: () => HostnamesConfig | undefined;
   expoPushAccessToken?: string;
   /** Exists so tests can point push at a local fake of Expo. */
   expoPushBaseUrl?: string;
@@ -322,7 +320,7 @@ export class HoorseWebSocketServer {
     downloadTokenStore: DownloadTokenStore,
     hoorseHome: string,
     daemonConfigStore: DaemonConfigStore,
-    private readonly wsConfig: WebSocketServerConfig = {},
+    private readonly wsConfig: WebSocketServerConfig,
     auth?: DaemonAuth,
     daemonVersion?: string,
     onLifecycleIntent?: (intent: SessionLifecycleIntent) => void,
@@ -407,8 +405,8 @@ export class HoorseWebSocketServer {
     };
     const rejection = this.verifyWsUpgrade(
       metadata,
-      this.wsConfig.getAllowedOrigins?.() ?? this.wsConfig.allowedOrigins ?? new Set(),
-      this.wsConfig.getHostnames?.() ?? this.wsConfig.hostnames,
+      this.wsConfig.getAllowedOrigins(),
+      this.wsConfig.getHostnames(),
     );
     if (rejection) return rejection;
     return this.completeUpgrade(request, server, metadata, options.extensionOnly === true);
@@ -1192,7 +1190,7 @@ export class HoorseWebSocketServer {
         {
           ...identityFields,
           code: details.code,
-          reason: stringifyCloseReason(details.reason),
+          reason: details.reason || null,
         },
         "Pending client disconnected",
       );
@@ -1206,7 +1204,7 @@ export class HoorseWebSocketServer {
           {
             ...identityFields,
             code: details.code,
-            reason: stringifyCloseReason(details.reason),
+            reason: details.reason || null,
           },
           "Client socket closed without active session",
         );
@@ -1245,7 +1243,7 @@ export class HoorseWebSocketServer {
         {
           ...identityFields,
           code: details.code,
-          reason: stringifyCloseReason(details.reason),
+          reason: details.reason || null,
           reconnectGraceMs,
           lastInboundAgeMs,
           socketAgeMs,
@@ -1261,7 +1259,7 @@ export class HoorseWebSocketServer {
           ...identityFields,
           remainingSockets: connection.sockets.size,
           code: details.code,
-          reason: stringifyCloseReason(details.reason),
+          reason: details.reason || null,
         },
         "Client socket disconnected; session remains attached",
       );
@@ -1578,23 +1576,8 @@ export class HoorseWebSocketServer {
 
 interface SocketDetachDetails {
   code?: number;
-  reason?: unknown;
+  reason?: string;
   error?: Error;
-}
-
-function stringifyCloseReason(reason: unknown): string | null {
-  if (typeof reason === "string") {
-    return reason.length > 0 ? reason : null;
-  }
-  if (Buffer.isBuffer(reason)) {
-    const text = reason.toString();
-    return text.length > 0 ? text : null;
-  }
-  if (reason == null) {
-    return null;
-  }
-  const text = String(reason);
-  return text.length > 0 ? text : null;
 }
 
 function getControlRpcLogInfo(

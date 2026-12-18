@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { isRecord } from "@hoorse/protocol/guards";
 import { cliIdentity } from "./cli-identity.js";
+import { isNotFound } from "../utils/errno.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 export interface LogFileSettings {
   log?: { file?: { path?: string; rotate?: { maxSize?: string; maxFiles?: number } } };
@@ -20,21 +22,19 @@ export function readLogFileSettings(hoorseHome: string): LogFileSettings {
   try {
     raw = readFileSync(configPath, "utf-8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw new Error(
-      `[Config] Failed to read ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error },
-    );
+    if (isNotFound(error)) return {};
+    throw new Error(`[Config] Failed to read ${configPath}: ${getErrorMessage(error)}`, {
+      cause: error,
+    });
   }
   let parsed: unknown;
   try {
     // Editors such as Windows Notepad save UTF-8 with a byte order mark, which JSON.parse rejects.
     parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
   } catch (error) {
-    throw new Error(
-      `[Config] Invalid JSON in ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error },
-    );
+    throw new Error(`[Config] Invalid JSON in ${configPath}: ${getErrorMessage(error)}`, {
+      cause: error,
+    });
   }
   const file = asRecord(asRecord(parsed)?.log)?.file;
   const fileRecord = asRecord(file);

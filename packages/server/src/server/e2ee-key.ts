@@ -11,6 +11,7 @@ import {
 } from "@hoorse/client/e2ee";
 import { nobleE2eePrimitives } from "@hoorse/client/e2ee/noble";
 import { createPrivateFileExclusive, ensurePrivateFileAsync } from "./private-files.js";
+import { errorCode, isNotFound } from "../utils/errno.js";
 
 export const E2EE_KEY_FILENAME = "e2ee-key.json";
 
@@ -61,8 +62,8 @@ async function readE2eeKey(
   try {
     text = await Bun.file(filePath).text();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new E2eeKeyFileError(`unreadable (${(error as NodeJS.ErrnoException).code ?? "error"})`);
+    if (isNotFound(error)) return null;
+    throw new E2eeKeyFileError(`unreadable (${errorCode(error) ?? "error"})`);
   }
   const { mode } = await Bun.file(filePath).stat();
   await ensurePrivateFileAsync(filePath);

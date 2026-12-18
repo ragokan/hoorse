@@ -35,8 +35,5 @@
     "@types/bun": "1.4.4",
     "@types/node": "^22.20.8",
     "tsx": "^4.23.16"
-  },
-  "overrides": {
-    "lightningcss": "1.33.0"
   }
 }

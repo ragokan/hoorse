@@ -13,6 +13,7 @@ import {
   isLocalDaemonCredential,
 } from "@hoorse/protocol/local-daemon";
 import { writePrivateFileAtomic } from "./private-files.js";
+import { isNotFound } from "../utils/errno.js";
 
 export async function writeLocalCredential(home: string): Promise<string> {
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
@@ -21,8 +22,8 @@ export async function writeLocalCredential(home: string): Promise<string> {
 }
 
 export async function deleteLocalCredential(home: string): Promise<void> {
-  await unlink(join(home, LOCAL_CREDENTIAL_FILE)).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
+  await unlink(join(home, LOCAL_CREDENTIAL_FILE)).catch((error: unknown) => {
+    if (!isNotFound(error)) throw error;
   });
 }
 

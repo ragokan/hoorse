@@ -147,7 +147,7 @@ export class OpenCodeBridge {
 
   private say(message: string) {
     const { logger } = this.options;
-    (logger?.info ?? logger?.debug)?.call(logger, { module: "opencode" }, message);
+    logger?.info({ module: "opencode" }, message);
   }
 
   /**

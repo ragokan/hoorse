@@ -18,6 +18,7 @@ import {
 } from "@hoorse/protocol/opencode-routes";
 
 import { field } from "@hoorse/protocol/guards";
+import { errorCode } from "../utils/errno.js";
 export type { OpenCodeRpcMethod } from "@hoorse/protocol/opencode-rpc-methods";
 
 export interface PreparedCall {
@@ -144,11 +145,8 @@ export async function checkFolder(directory: string): Promise<string> {
   try {
     info = await Bun.file(directory).stat();
   } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error.code === "ENOENT" || error.code === "ENOTDIR")
-    )
+    const code = errorCode(error);
+    if (code === "ENOENT" || code === "ENOTDIR")
       badRequest("folder_missing", OPENCODE_FOLDER_MISSING_MESSAGE);
     badRequest("folder_unreadable", "Folder cannot be read");
   }
@@ -417,15 +415,9 @@ async function physicalPrivateRoot(root: string): Promise<string> {
       return join(await realpath(directory), ...missing.toReversed());
     } catch (error) {
       const parent = dirname(directory);
-      if (
-        directory === parent ||
-        !(
-          error instanceof Error &&
-          "code" in error &&
-          (error.code === "ENOENT" || error.code === "ENOTDIR")
-        )
-      )
-        return absolute;
+      const code = errorCode(error);
+      const isMissing = code === "ENOENT" || code === "ENOTDIR";
+      if (directory === parent || !isMissing) return absolute;
       missing.push(basename(directory));
       directory = parent;
     }
