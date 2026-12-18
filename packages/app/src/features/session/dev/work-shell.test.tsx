@@ -372,16 +372,19 @@ test("phone: a root session with a need shows the Work pill first in its row, no
   expect(mac.count("id:composer-work-pill")).toBe(0);
 }, 60_000);
 
-test("phone: a session whose Work card has content but no needs shows no Work pill", async () => {
+test("phone: a session whose Work card has content but no needs still shows the Work pill, and it opens the card", async () => {
   using app = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: WORK_IDS.tree } });
   await app.waitFor("id:session-header >> id:compact-header");
-  // Its Work tab shows the card (a repository, no needs): the card is there, and the pill row has no Work pill.
-  await app.press("id:side-panel-toggle");
+  // The card holds a repository and no needs: no count on the toggle, and the Work pill is there all the same.
+  await app.waitFor("id:composer-work-pill");
+  expect(app.count("id:side-panel-toggle-badge")).toBe(0);
+  expect(app.count("id:composer-work-pill >> text:Work")).toBe(1);
+  await app.press("id:composer-work-pill");
   await app.waitFor("id:side-panel-sheet >> id:work-card");
+  expect(app.accessibility("id:side-panel-tab-work")?.selected).toBe(true);
   expect(app.count("id:side-panel-sheet >> id:work-needs-list")).toBe(0);
   await app.press("id:side-panel-sheet-close");
   await app.waitUntil(() => !app.shows("id:side-panel-sheet"));
-  expect(app.count("id:composer-work-pill")).toBe(0);
 }, 60_000);
 
 test("phone: the header button opens the sheet on Work, whichever tab was open last; the column keeps its tab", async () => {

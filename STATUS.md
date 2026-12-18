@@ -8,7 +8,7 @@ history keeps earlier states.
 
 Work for 0.1.4 is listed in the [changelog](CHANGELOG.md)'s unreleased section: New session no longer creates worktrees (the
 daemon's create route is gone; agents make worktrees), collapsible Work card sections, folded worktree lists, link status
-colors, no Show in chat, and the Board's one To Do column. It reaches the beta train first.
+colors, no Show in chat, the Board's one To Do column, and the phone's Work pill on every session with a card. It reaches the beta train first.
 
 ## 0.1.3 (2026-12-18)
 

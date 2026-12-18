@@ -191,10 +191,10 @@ leaves (the column's slot stops at the composer, the popover at the window's mar
 body), so a folder with many checkouts reaches its last row with the wheel, the trackpad or a finger.
 
 The Work button carries the count of needs that block the agent (a pending question, form, permission or error; not `needs_user` items) while the card is not on screen. On the phone the
-side-panel toggle carries it, and while a root session's card lists such a need (a pending question, form,
-permission or failed run) the compact layout's composer pill row starts with a Work pill: the Work icon and
-"Work", no count, 44 pt press area, opening the side-panel sheet's Work tab as the Agent actions menu's Work
-item does. A subagent and a session whose count is 0 show no pill. Work is a fixed tab of session panels after Files and Git; it is not
+side-panel toggle carries it, and while a root session has a card (it has a Work tab) the compact layout's
+composer pill row starts with a Work pill: the Work icon and "Work", no count, 44 pt press area, opening the
+side-panel sheet's Work tab as the Agent actions menu's Work item does. A subagent and a session with an empty card
+show no pill. Work is a fixed tab of session panels after Files and Git; it is not
 persisted, and a Work tab that disappears while selected falls back to Files. See
 [side panel](side-panel.md#tabs).
 

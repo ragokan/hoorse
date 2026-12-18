@@ -767,7 +767,7 @@ export function SessionView(props: SessionViewProps) {
               registerDropSink={(sink) => dropSink.set(sink)}
               onTracksChange={(visible) => tracksVisible.set(visible)}
               tasksInWork={() => workPlace() === "column"}
-              workPill={() => !props.panel && isCompact() && workContent() && work.count() > 0}
+              workPill={() => !props.panel && isCompact() && workContent()}
               onOpenWork={openWorkTab}
               fullscreen={fullscreen}
               setFullscreen={editorFullscreen.set}
