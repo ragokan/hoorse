@@ -33,11 +33,10 @@ import {
   type BranchSheetState,
 } from "./branch-logic";
 import { askDirtySwitch, cancelDirtySwitch } from "./dialogs";
-import { folderName } from "../../core";
+import { errorMessage, folderName } from "../../core";
 import {
   bumpGitRevision,
   buttonSize,
-  errorText,
   gitSource,
   hostOnline,
   matchesSource,
@@ -132,7 +131,7 @@ export function BranchSheet(props: BranchSheetProps) {
   }));
   const read = computed(() => matchesSource(branches(), ctx)?.answer ?? null);
   /** A refusal comes back in the payload's `error` (resolved, not thrown); a transport failure in `branches.error()`. */
-  const readError = () => (branches.error() !== undefined ? errorText(branches.error()) : (read()?.error ?? null));
+  const readError = () => (branches.error() !== undefined ? errorMessage(branches.error()) : (read()?.error ?? null));
   const rows = computed<BranchRow[]>(() => (read()?.branches ?? []) as BranchRow[]);
   const repo = () => folderName(props.selectedRepoRoot());
   const online = () => hostOnline(props.host());
@@ -234,7 +233,7 @@ export function BranchSheet(props: BranchSheetProps) {
     try {
       await runSwitch(host, root, branch, create);
     } catch (err) {
-      setError(errorText(err));
+      setError(errorMessage(err));
     } finally {
       switching.set(null);
       state.update((s) => ({ ...s, pending: false }));

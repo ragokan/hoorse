@@ -10,12 +10,11 @@ import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Button, controlSizing, IconButton, Menu, MenuItem, toast, TOOLTIP_DELAY, UiText } from "../../ui";
 import type { SyncActionsProps } from "./contracts";
 import { canPush, syncCounts } from "./branch-logic";
-import { folderName } from "../../core";
+import { errorMessage, folderName } from "../../core";
 import {
   bumpGitRevision,
   buttonSize,
   sheetToolProps,
-  errorText,
   gitSource,
   GitToolbarWidth,
   hostOnline,
@@ -41,7 +40,7 @@ export function SyncActions(props: SyncActionsProps) {
   }));
   const read = computed(() => matchesSource(status(), props)?.answer ?? null);
   /** A refusal comes back in the payload's `error` (resolved, not thrown); a transport failure in `status.error()`. */
-  const readError = () => (status.error() !== undefined ? errorText(status.error()) : (read()?.error ?? null));
+  const readError = () => (status.error() !== undefined ? errorMessage(status.error()) : (read()?.error ?? null));
   const pending = signal<SyncKind | null>(null);
   const menuOpen = signal(false);
   // A sync result belongs to the repository it ran in; switching selection starts clean. A computed
@@ -122,7 +121,7 @@ export function SyncActions(props: SyncActionsProps) {
       bumpGitRevision();
       props.onRepoChanged();
     } catch (err) {
-      error.set(errorText(err));
+      error.set(errorMessage(err));
     } finally {
       pending.set(null);
     }

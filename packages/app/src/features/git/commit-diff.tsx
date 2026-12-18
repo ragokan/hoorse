@@ -9,8 +9,8 @@ import { List, Scroll, computed, resource, View } from "nsh";
 import { Button, IconButton, Spinner, UiText, type ColorToken } from "../../ui";
 import type { GitFileChangeKind, GitFileDiff } from "@hoorse/protocol/git";
 import type { CommitDiffProps } from "./contracts";
-import { folderName } from "../../core";
-import { errorText, fileChangeLabel, fileChangeLetter, gitSource, hostOnline, useGitEvents } from "./shared";
+import { errorMessage, folderName } from "../../core";
+import { fileChangeLabel, fileChangeLetter, gitSource, hostOnline, useGitEvents } from "./shared";
 
 /** One flat row of the commit viewer: every field is present so a recycled List cell reads it directly. */
 export interface CommitDiffRow {
@@ -128,7 +128,7 @@ export function CommitDiff(props: CommitDiffProps) {
   const failed = computed(
     () => online() && !loading() && files().length === 0 && (read.error() !== undefined || Boolean(current()?.error)),
   );
-  const failure = computed(() => (read.error() !== undefined ? errorText(read.error()) : (current()?.error ?? "")));
+  const failure = computed(() => (read.error() !== undefined ? errorMessage(read.error()) : (current()?.error ?? "")));
   const empty = computed(() => online() && !loading() && !failed() && current() !== null && files().length === 0);
 
   return (

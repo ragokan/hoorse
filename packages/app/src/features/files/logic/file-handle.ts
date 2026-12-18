@@ -1,6 +1,7 @@
 // PanelFile, the deletion error and FileHandle: one file tab target's file, its stat for choosing a
 // panel, and the read-only PanelFile every panel reads through. The host adapter is
 // state/file-session.ts.
+import { errorMessage } from "../../../core";
 
 /**
  * The file a file panel shows. Stable for the life of the tab's target. The stat fields hold the
@@ -81,10 +82,6 @@ interface Version {
   size: number;
   modifiedAt: string;
   revision?: string;
-}
-
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**

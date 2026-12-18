@@ -24,13 +24,6 @@ export function hostOnline(host: HostStore | undefined): boolean {
   return host?.readState() === "online";
 }
 
-/** A short, plain error text for thrown values (a daemon RPC refusal or a transport failure). */
-export function errorText(error: unknown): string {
-  if (error instanceof Error) return error.message || error.name;
-  if (typeof error === "string") return error;
-  return "Something went wrong.";
-}
-
 /** Each file change's word (assistive tech, commit-diff headers) and the letter a diff header shows. */
 const FILE_CHANGE: Record<GitFileChangeKind, readonly [label: string, letter: string]> = {
   added: ["Added", "A"],
