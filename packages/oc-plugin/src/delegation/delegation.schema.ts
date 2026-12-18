@@ -68,7 +68,8 @@ export const StoredSweepRetry = Entry.and({
   after: "number",
   stage: "'service' | 'catalog' | 'active'",
   reason: "string",
-  // Rows from older plugins already reported the first failure and omit this marker.
+  // Only the row of a sweep's first failure carries it; the rows of later failures omit it, so it
+  // is not a mark of older plugins and cannot be required.
   "problemDeferred?": "true",
 });
 
