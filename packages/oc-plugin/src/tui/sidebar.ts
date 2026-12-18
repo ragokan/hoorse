@@ -8,8 +8,7 @@ import {
   openCodeSource,
   orderSources,
   usageRows,
-  type ContextMessage,
-  type ContextModel,
+  type ContextFigures,
   type SidebarSource,
   type Tone,
   type UsageRow,
@@ -31,6 +30,15 @@ interface Usage {
   sources: UsageSource[];
   opencode?: SidebarSource | null;
 }
+/** A session's tokens summed; it grows with every step, so a change of it marks one. */
+const tokenTotal = (
+  tokens:
+    | { input: number; output: number; reasoning: number; cache: { read: number; write: number } }
+    | undefined,
+) =>
+  tokens
+    ? tokens.input + tokens.output + tokens.reasoning + tokens.cache.read + tokens.cache.write
+    : 0;
 const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 function readText(path: string) {
@@ -94,6 +102,23 @@ export function registerUsageSidebar(
         });
     } catch {}
   }
+  // Each session's figures from OpenCode's `contextUsage`, read again only when a step has moved the
+  // session's token total (idle sessions make no call); a failed read keeps the last figures.
+  const [contextFigureStore, setContextFigures] = context.storage.memory("context-figures", {
+    initial: {} as Record<string, ContextFigures | null>,
+  });
+  const requested = new Map<string, number>();
+  async function readContext(sessionID: string, spent: number) {
+    if (requested.get(sessionID) === spent) return;
+    requested.set(sessionID, spent);
+    try {
+      const answer = await context.client.experimental.session.contextUsage({ sessionID });
+      if (stopped || requested.get(sessionID) !== spent) return;
+      setContextFigures((draft: Record<string, ContextFigures | null>) => {
+        draft[sessionID] = contextFigures(answer) ?? null;
+      });
+    } catch {}
+  }
   async function poll() {
     const location = context.location ?? context.data.location.default();
     await Promise.all([pollSidebar(location), pollOpenCode(location)]);
@@ -123,11 +148,8 @@ export function registerUsageSidebar(
   /** Context as the built-in section draws it: tokens, percent of the window, cache hit and spend. */
   function contextSection(sessionID: string) {
     const session = context.data.session.get(sessionID);
-    const messages: readonly ContextMessage[] = context.data.session.message.list(sessionID);
-    const models: readonly ContextModel[] | undefined = context.data.location.model.list(
-      session?.location,
-    );
-    const figures = contextFigures(messages, models, session?.revert?.messageID);
+    void readContext(sessionID, tokenTotal(session?.tokens));
+    const figures = contextFigureStore[sessionID] ?? undefined;
     const cost = context.data.session.cost(sessionID);
     if (!figures && !(cost > 0)) return null;
     const muted = context.theme.text.muted;

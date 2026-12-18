@@ -105,13 +105,19 @@ function fakeContext(
     location: { directory: string };
     metadata: Record<string, unknown>;
     title: string;
-    messages: unknown[];
+    tokens?: {
+      input: number;
+      output: number;
+      reasoning: number;
+      cache: { read: number; write: number };
+    };
+    /** What `contextUsage` answers. */
+    usage?: unknown;
   } = {
     id: "ses_1",
     location: { directory: "/work" },
     metadata: record ? { "opencode-improved.work": record } : {},
     title: "Better Auth reads",
-    messages: [],
   };
   const memory = new Map<string, { value: object; initial: object }>();
   const memoryStore = (name: string, opts: { initial: object }) => {
@@ -151,7 +157,10 @@ function fakeContext(
           return next();
         },
       }),
-      experimental: { usage: { limits: async () => ({ data: null }) } },
+      experimental: {
+        usage: { limits: async () => ({ data: null }) },
+        session: { contextUsage: async () => session.usage },
+      },
     },
     attention: {
       notify: async (notification: unknown) => {
@@ -163,14 +172,12 @@ function fakeContext(
       on: () => () => {},
       location: {
         default: () => ({ directory: "/work" }),
-        model: { list: () => [{ providerID: "p", id: "m", limit: { context: 200000 } }] },
       },
       session: {
         get: (id: string) =>
           id === "ses_1"
             ? session
             : (others[id] ??= { id, location: { directory: "/work" }, metadata: {} }),
-        message: { list: () => session.messages },
         cost: () => 0,
         permission: { list: () => permissions },
         form: { list: () => forms },
@@ -269,14 +276,12 @@ test("the prepend draws Attention and Links, then the live work.state adds the c
 
 test("with the built-in Context off, Context comes first, then Work, then Usage", async () => {
   const fake = fakeContext({ record: RECORD });
-  fake.session.messages = [
-    {
-      id: "a1",
-      type: "assistant",
-      tokens: { input: 12000, output: 345, reasoning: 0, cache: { read: 0, write: 0 } },
-      model: { providerID: "p", id: "m" },
-    },
-  ];
+  fake.session.tokens = { input: 12000, output: 345, reasoning: 0, cache: { read: 0, write: 0 } };
+  const last = { input: 12000, cacheRead: 0, cacheWrite: 0 };
+  fake.session.usage = {
+    window: { measured: 12000, limit: 200000, lastOutput: 345, lastReasoning: 0 },
+    cache: { last, session: last, misses: 0 },
+  };
   const orig = fake.context.client.rpc as unknown as (def: unknown) => Record<string, unknown>;
   (fake.context.client as { rpc: (def: unknown) => unknown }).rpc = (def: unknown) => {
     const rpc = orig(def);
@@ -299,7 +304,11 @@ test("with the built-in Context off, Context comes first, then Work, then Usage"
   const stop = register(fake, true);
   await Bun.sleep(0);
   const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
-  const out = lines(mount(prepend)!());
+  const view = mount(prepend)!;
+  // The first render asks OpenCode for the Context figures; the next shows them.
+  view();
+  await Bun.sleep(0);
+  const out = lines(view());
   expect(out[0]).toContain("Context");
   expect(out.indexOf("Usage")).toBeGreaterThan(out.indexOf("Links"));
   expect(out.findIndex((l) => l.includes("Attention"))).toBeGreaterThan(0);
