@@ -20,8 +20,8 @@ const ACCENT: Record<Exclude<AlertVariant, "default">, ColorToken> = {
   error: "destructive-text",
 };
 
-/** Border: the accent at 22 % (the mockup's `.errbox` ring); `border` for default and success. */
-const BORDER: Record<AlertVariant, string> = {
+/** Border: the accent at 22 % (the mockup's `.errbox` ring); `border` for default and success. Toasts share it. */
+export const VARIANT_BORDER: Record<AlertVariant, string> = {
   default: "border-border",
   info: "border-palette-blue-300/22",
   success: "border-border",
@@ -71,7 +71,7 @@ export function Alert(props: AlertProps) {
       <View class="min-w-0 shrink gap-2">{props.description}</View>
     ) : null;
   return (
-    <View class={cx("border bg-transparent", BORDER[variant()], g().container)} role="alert" testID={props.testID}>
+    <View class={cx("border bg-transparent", VARIANT_BORDER[variant()], g().container)} role="alert" testID={props.testID}>
       <View class={cx("flex-row items-center", g().lead)}>
         <If when={icon()}>
           {(name) => (

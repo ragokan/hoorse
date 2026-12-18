@@ -8,7 +8,7 @@ import { shellHosts } from "../hosts";
 import { landingRoute, navigate, toggleSettings } from "../navigation/router";
 import { isNative } from "../platform/form-factor";
 import { safeInset } from "../platform/safe-area";
-import { Button, cx, Icon, Pressable, textSize, UiText } from "../ui";
+import { Button, cx, Icon, Pressable, textSize, UiText } from "../../ui";
 import { weightClass } from "../../ui/design/weights";
 
 function openDirectConnection() {

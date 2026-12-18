@@ -187,7 +187,7 @@ name in `generate-icons.mjs`, run `bun src/ui/icons/generate-icons.mjs` (reads l
 `PopupAnimation` (`"menu"`: 150 ms linear fade and scale in, gone at once on close: `Menu`, `ContextMenu`,
 `Popover`'s default; `"fade"`: 80 ms `ease` in and out: `HoverCard`, tooltips; `"none"`: shown at once
 once placed: `Select`, `ComboboxPopover`'s default; see its doc for the origin of each).
-`MOTION` (ms: `menuOpen` 150, `submenuOpenDelay` 90, `submenuCloseGrace` 260, `tooltipFade` 80, `hoverCardCloseGrace`
+`MOTION` (ms: `menuOpen` 150, `tooltipFade` 80, `hoverCardCloseGrace`
 100, `hoverCardFade` 80, `dialogOpen` 160 / `dialogOffsetY` -4, `switchToggle` 180, `toast` 2200, `statusRingPeriod` 900,
 `spinnerPeriod` 750, `syncedLoaderPeriod` 950, …), `EASING` (CSS timing names), `shimmerDurationMs(width)`.
 Use them in styles (`transitionDuration: MOTION.menuOpen`).

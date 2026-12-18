@@ -5,7 +5,7 @@ import { hasDesktopOpenBridge, openDesktopTarget, type OpenDesktopTargetInput } 
 import { WorkspaceHeaderEditorSlot } from "../layout/slots";
 import { householdChrome } from "../layout/household-chrome";
 import { activeSidePanelFile, sidePanelFocus, type SidePanelScope } from "../panels/side-panel-store";
-import { toast } from "../ui";
+import { toast } from "../../ui";
 import { editorOpenHost, type FolderFileLocation, planEditorOpen, resolveFolderFilePaths } from "./editor-plan";
 import { HeaderToggleButton } from "./index";
 

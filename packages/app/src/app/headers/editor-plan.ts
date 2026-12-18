@@ -3,7 +3,7 @@
 import type { HostRoute } from "../../core";
 import { type DesktopEditorId, hasDesktopOpenBridge, openDesktopTarget, type OpenDesktopTargetInput } from "../desktop/editors";
 import { shellHosts } from "../hosts";
-import { toast } from "../ui";
+import { toast } from "../../ui";
 
 // ── resolveFolderFilePaths ──────────────────────────────────────────────────────────────────────
 

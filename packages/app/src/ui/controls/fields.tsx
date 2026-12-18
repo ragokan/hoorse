@@ -1,10 +1,11 @@
-import { type AutoCapitalize, type Edges, effect, type InputRef, type JSX, keymap, type KeyboardType, signal, type StyleProp, token, View, type ViewStyle } from "nsh";
+import { type AutoCapitalize, type Edges, type InputRef, type JSX, type KeyboardType, signal, type StyleProp, token, View, type ViewStyle } from "nsh";
 import { codeFontStyle, codeFontWeight } from "../appearance/store";
 import { Input, type InputProps } from "nsh/base";
 import { Icon } from "../icons/Icon";
 import { lineHeight, scopedInputWeightClass, textSize, UiText } from "../text";
 import { CONTROL_HEIGHTS, cx } from "./shared";
 import { clearButtonHitSlop, floorSlop, verticalHitSlop } from "./hit-slop";
+import { bindFieldEscape } from "./inline-input";
 import { controlSizing, type ControlSizing } from "../mobile/sizing";
 
 export type FieldSize = "xs" | "sm" | "md";
@@ -136,11 +137,7 @@ export function TextField(props: TextFieldProps) {
   let input: InputRef | undefined;
   const focused = signal(false);
   const composing = signal(false);
-  effect(() => {
-    const onEscape = props.onEscape;
-    if (!onEscape || !focused() || composing()) return;
-    return keymap.bind("escape", () => onEscape(), { when: "always", overFocused: true });
-  });
+  bindFieldEscape(() => props.onEscape, focused, composing);
   const size = () => props.size ?? "md";
   const text = () => FIELD_TEXT[size()];
   const plain = () => (props.chrome && props.chrome !== "field" ? PLAIN_CHROME[props.chrome] : undefined);
@@ -295,11 +292,7 @@ export function SearchField(props: SearchFieldProps) {
   let focused = false;
   const escapable = signal(false);
   const composing = signal(false);
-  effect(() => {
-    const onEscape = props.onEscape;
-    if (!onEscape || !escapable() || composing()) return;
-    return keymap.bind("escape", () => onEscape(), { when: "always", overFocused: true });
-  });
+  bindFieldEscape(() => props.onEscape, escapable, composing);
   props.ref?.({ isFocused: () => focused, focus: () => input?.focus(), blur: () => input?.blur() });
   return (
     <View

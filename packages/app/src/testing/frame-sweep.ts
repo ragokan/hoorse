@@ -190,8 +190,3 @@ export function findFlickers(frames: Frame[], probe: SweepProbe, phases: Phase[]
   });
   return found.sort((x, y) => x.frame - y.frame);
 }
-
-/** Work between two readings: `b - a`, per counter. */
-export function workBetween(a: WorkCounts, b: WorkCounts): WorkCounts {
-  return { ops: b.ops - a.ops, commits: b.commits - a.commits, mountItems: b.mountItems - a.mountItems, layouts: b.layouts - a.layouts, textMeasures: b.textMeasures - a.textMeasures };
-}

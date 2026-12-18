@@ -60,6 +60,12 @@ export const TOUCH_TARGET = 44;
 /** The Mac's press floor: a pointer control's press area is 28 pt (the visual may be smaller; the press area is padded). */
 export const POINTER_TARGET = 28;
 
+/** The slop on one side that lifts a `frame`-point square to the press floor of a sizing (44 pt touch, 28 pt pointer); 0 once it meets it. */
+export function floorSlop(frame: number, sizing: ControlSizing = controlSizing()): number {
+  const floor = sizing === "touch" ? TOUCH_TARGET : POINTER_TARGET;
+  return Math.max(0, (floor - frame) / 2);
+}
+
 /**
  * The press slop on one side that takes a frame of `frame` points to the touch target (goodie 04B). Only into space
  * no other pressable occupies: callers keep the sides whose neighbours are too close at zero (the sidebar's middle
@@ -68,7 +74,7 @@ export const POINTER_TARGET = 28;
  */
 export function touchFloorSlop(frame: number): number | undefined {
   if (!isCompact()) return undefined;
-  return Math.max(0, (TOUCH_TARGET - frame) / 2);
+  return floorSlop(frame, "touch");
 }
 
 /**

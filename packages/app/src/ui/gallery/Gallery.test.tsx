@@ -3,16 +3,7 @@
 import { type App, expect, open, test } from "nsh/test";
 import { projectIconTextSize } from "../controls/project-icon";
 import { GALLERY_SECTIONS } from "./Gallery";
-
-async function openGallery(page?: string): Promise<App> {
-  const app = await open("./entry.tsx", { platform: "macos", width: 1200, height: 800 });
-  await app.waitFor("id:page-typography");
-  if (page) {
-    await app.press(`id:nav-${page}`);
-    await app.waitFor(`id:page-${page}`);
-  }
-  return app;
-}
+import { openGallery } from "./open-gallery";
 
 const shows = (app: App, text: string) => app.texts().includes(text);
 /** Waits for `selector` to leave the screen (overlays play their exit transition first). */
