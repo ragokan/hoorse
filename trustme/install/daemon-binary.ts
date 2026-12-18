@@ -4,19 +4,10 @@
 // it builds the one program with the checkout's CI Bun, ad-hoc signed (no Keychain on the Trustme host), or places a
 // file built and signed elsewhere (--daemon-binary: a Developer ID build keeps the privacy grants a path and
 // certificate hold, an ad-hoc build is a new identity every time). build-binaries.ts verifies the signature it makes.
-import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { buildProgram, placeFile } from "./lib";
 
 export interface DaemonBinaryOptions {
   /** Trustme's root: the binary goes to <root>/bin/trustme-daemon. */
@@ -47,37 +38,6 @@ export function runsCompiledDaemon(agentPlist: string, root: string): boolean {
   return readFileSync(agentPlist, "utf8").includes(`<string>${daemonBinaryPath(root)}</string>`);
 }
 
-/** Copies `file` to `target` as a file of its own, replacing it in one step so a start never sees half of it. */
-function place(file: string, target: string): void {
-  mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
-  const next = `${target}.new`;
-  copyFileSync(file, next);
-  chmodSync(next, 0o755);
-  renameSync(next, target);
-}
-
-/** Builds the daemon alone with the checkout's build script; returns the file. */
-function build(options: DaemonBinaryOptions, out: string): { file?: string; problem?: string } {
-  const built = spawnSync(
-    options.bun,
-    ["scripts/build-binaries.ts", `--only=${NAME}`, "--ad-hoc"],
-    {
-      cwd: options.checkout,
-      encoding: "utf8",
-      timeout: 900_000,
-      env: { ...(options.env ?? process.env), HOORSE_BINARY_OUT_DIR: out },
-    },
-  );
-  const file = join(out, `${NAME}-${process.platform}-${process.arch}`);
-  if (built.status === 0 && existsSync(file)) return { file };
-  const tail = `${built.stderr ?? ""}${built.stdout ?? ""}`
-    .trim()
-    .split("\n")
-    .slice(-3)
-    .join(" / ");
-  return { problem: `the build failed (exit ${built.status}): ${tail || String(built.error)}` };
-}
-
 /**
  * Puts a daemon binary at daemonBinaryPath(root): `prebuilt` when given, else a build of this checkout. A failure is
  * `ok: false` with the reason; the file already there is left alone.
@@ -88,7 +48,7 @@ export function installDaemonBinary(options: DaemonBinaryOptions): DaemonBinaryR
     if (!existsSync(options.prebuilt))
       return { ok: false, line: `daemon binary not found: ${options.prebuilt}` };
     if (options.dryRun) return { ok: true, line: `would copy ${options.prebuilt} to ${target}` };
-    place(options.prebuilt, target);
+    placeFile(options.prebuilt, target);
     return { ok: true, line: `copied the Trustme daemon from ${options.prebuilt} to ${target}` };
   }
   if (options.dryRun)
@@ -96,9 +56,16 @@ export function installDaemonBinary(options: DaemonBinaryOptions): DaemonBinaryR
   const out = mkdtempSync(join(tmpdir(), "trustme-daemon-"));
   try {
     const started = Date.now();
-    const { file, problem } = build(options, out);
+    const { file, problem } = buildProgram({
+      name: NAME,
+      bun: options.bun,
+      checkout: options.checkout,
+      out,
+      timeoutMs: 900_000,
+      env: options.env,
+    });
     if (!file) return { ok: false, line: `the Trustme daemon was not built: ${problem}` };
-    place(file, target);
+    placeFile(file, target);
     return {
       ok: true,
       line: `built the Trustme daemon in ${((Date.now() - started) / 1000).toFixed(1)} s: ${target}`,
