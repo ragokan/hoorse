@@ -281,8 +281,6 @@ export class FakeTransport implements HostTransport {
    * last assistant's prompt against its model's window, compacting 15 % (at least 16k) short of it, as OpenCode does.
    */
   readonly contextWindows = new Map<string, { measured: number; limit: number; compactionTrigger?: number }>();
-  /** The host has no context usage route (OpenCode before 2.6.0): it answers 404. */
-  contextUsageMissing = false;
   /** `GET …/context/usage` calls (session ids). */
   readonly contextUsageReads: string[] = [];
   /** `POST /api/session/:id/command` calls, as sent. */
@@ -1569,7 +1567,6 @@ export class FakeTransport implements HostTransport {
     }
     if (method === "GET" && (match = /^\/api\/experimental\/session\/([^/]+)\/context\/usage$/.exec(path))) {
       this.contextUsageReads.push(match[1]!);
-      if (this.contextUsageMissing) throw new HttpError(404, "Not found");
       const session = this.session(match[1]!);
       return json({ data: { sessionID: session.id, window: this.contextWindows.get(session.id) ?? this.derivedContextWindow(session) } });
     }

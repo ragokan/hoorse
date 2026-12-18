@@ -3,7 +3,7 @@
 import { describe, expect, test } from "nsh/test";
 import { pendingSelectionSettled, shownSelection, modelProviderBrand } from "./agent-controls";
 import { ICON_ASSETS } from "../../../ui/icons/registry";
-import { deriveContextUsage, windowUsage } from "./context-window";
+import { windowUsage } from "./context-window";
 import { COMPOSER_RINGS } from "./geometry";
 import { drawContextWindowRing } from "../ui/context-window-meter";
 
@@ -140,10 +140,5 @@ describe("context-window.test", () => {
     // Nothing is drawn before the first reading or at 0%.
     expect(ringOps(null).ops.map((entry) => entry.op)).toEqual(["beginPath", "arc", "stroke"]);
     expect(ringOps(0).ops.map((entry) => entry.op)).toEqual(["beginPath", "arc", "stroke"]);
-  });
-
-  test("the sum from the transcript, for a host without the route, has no compaction point", () => {
-    const usage = deriveContextUsage([], [], null);
-    expect(usage).toEqual({ usedTokens: null, maxTokens: null, percentage: null, compactionTrigger: null });
   });
 });

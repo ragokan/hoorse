@@ -18,7 +18,7 @@ import { SendError } from "./ui/attachments";
 import { onAddedToChat } from "./add-to-chat";
 import { attachComposerEditor } from "./insert-command";
 import { ContextWindowMeter } from "./ui/context-window-meter";
-import { deriveContextUsage, NO_CONTEXT_USAGE, windowUsage } from "./logic/context-window";
+import { NO_CONTEXT_USAGE, windowUsage } from "./logic/context-window";
 import { MessageInput, type MessageInputHandle } from "./ui/message-input";
 import { isNativeComposerCommand } from "./logic/native-command";
 import { type QueueCleanupSnapshot, type QueueFirst, queueCleanup, queueFirstAdmission } from "./queue-first";
@@ -302,8 +302,7 @@ function SessionComposer(props: ComposerProps) {
     return current ? queueCleanup(current, hostId, sessionId) : undefined;
   };
   // The meter's window is OpenCode's own reading, read when the session opens and again when a turn or a compaction
-  // ends (`core/stores/session-context-window.ts`), not while the app is in the background. A host without the route
-  // (null) gets the sum of the transcript's last usage against the selected model's limit.
+  // ends (`core/stores/session-context-window.ts`), not while the app is in the background.
   effect(() => {
     const read = host()?.contextWindow(sessionId);
     // Untracked: retaining reads and writes the resource's own state.
@@ -312,14 +311,7 @@ function SessionComposer(props: ComposerProps) {
   const contextUsage = computed(
     () => {
       const reading = host()?.contextWindow(sessionId).state().data;
-      if (reading) return windowUsage(reading);
-      if (reading !== null) return NO_CONTEXT_USAGE;
-      return deriveContextUsage(
-        timeline?.messages() ?? [],
-        controls.model.models(),
-        controls.model.selectedModel(),
-        (info()?.revert as { messageID?: string } | undefined)?.messageID,
-      );
+      return reading ? windowUsage(reading) : NO_CONTEXT_USAGE;
     },
     // The same reading is the same: a streamed delta (new messages) mostly leaves it as it was.
     { equals: (a, b) => a.usedTokens === b.usedTokens && a.maxTokens === b.maxTokens && a.percentage === b.percentage && a.compactionTrigger === b.compactionTrigger },
