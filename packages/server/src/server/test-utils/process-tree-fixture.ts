@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, spyOn } from "bun:test";
 import { waitFor as waitForAssertion } from "../../../../../test-utils/bun";
 import { isProcessRunning as processRunning } from "../../../../../test-utils/process-liveness";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 // Real process trees for the process-tree tests. Call `cleanUpProcessTrees` from `afterEach`.
 //
@@ -74,10 +75,7 @@ export class ProcessTreeStartError extends Error {
     readonly startedPids: number[],
     cause: unknown,
   ) {
-    super(
-      `process tree failed to start: ${cause instanceof Error ? cause.message : String(cause)}`,
-      { cause },
-    );
+    super(`process tree failed to start: ${getErrorMessage(cause)}`, { cause });
     this.name = "ProcessTreeStartError";
   }
 }

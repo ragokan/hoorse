@@ -5,6 +5,7 @@ import path from "node:path";
 import type { LogFileSettings } from "./log-file-settings.js";
 import { PRIVATE_FILE_MODE } from "./private-files.js";
 import { isNotFound } from "../utils/errno.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 const DEFAULT_DAEMON_LOG_FILENAME = "daemon.log";
 const DEFAULT_LOG_ROTATE_SIZE = "10m";
@@ -77,7 +78,7 @@ export function createDurableLog(logFile: DaemonLogFile, reportFailure: (message
   function reportOnce(error: unknown): void {
     if (failing) return;
     failing = true;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = getErrorMessage(error);
     reportFailure(`Cannot write ${logPath}, will retry on the next log line: ${message}`);
   }
 

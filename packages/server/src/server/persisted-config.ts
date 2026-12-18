@@ -15,6 +15,7 @@ import {
 import { betaInitialConfig, productionDaemonHome } from "./beta-config.js";
 import { cliIdentity } from "./cli-identity.js";
 import { isNotFound } from "../utils/errno.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 export const LogLevelSchema = type("'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal'");
 
@@ -147,7 +148,7 @@ export function loadPersistedConfig(hoorseHome: string, logger?: LoggerLike): Pe
       writePrivateFileAtomicSync(configPath, JSON.stringify(initialConfig(), null, 2) + "\n");
       log?.info(`Initialized config file at ${configPath}`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = getErrorMessage(err);
       throw new Error(`[Config] Failed to initialize ${configPath}: ${message}`, { cause: err });
     }
   }
@@ -157,7 +158,7 @@ export function loadPersistedConfig(hoorseHome: string, logger?: LoggerLike): Pe
     ensurePrivateFile(configPath);
     raw = readFileSync(configPath, "utf-8");
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = getErrorMessage(err);
     throw new Error(`[Config] Failed to read ${configPath}: ${message}`, {
       cause: err,
     });
@@ -181,10 +182,9 @@ export async function loadPersistedConfigAsync(
     raw = await Bun.file(configPath).text();
   } catch (error) {
     if (!isNotFound(error)) {
-      throw new Error(
-        `[Config] Failed to read ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
-        { cause: error },
-      );
+      throw new Error(`[Config] Failed to read ${configPath}: ${getErrorMessage(error)}`, {
+        cause: error,
+      });
     }
     try {
       raw = JSON.stringify(initialConfig(), null, 2) + "\n";
@@ -192,7 +192,7 @@ export async function loadPersistedConfigAsync(
       log?.info(`Initialized config file at ${configPath}`);
     } catch (initializationError) {
       throw new Error(
-        `[Config] Failed to initialize ${configPath}: ${initializationError instanceof Error ? initializationError.message : String(initializationError)}`,
+        `[Config] Failed to initialize ${configPath}: ${getErrorMessage(initializationError)}`,
         { cause: initializationError },
       );
     }
@@ -223,7 +223,7 @@ function parseConfigFile(configPath: string, raw: string): PersistedConfig {
   try {
     parsed = parseConfigText(raw);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = getErrorMessage(err);
     throw new Error(`[Config] Invalid JSON in ${configPath}: ${message}`, {
       cause: err,
     });
@@ -321,7 +321,7 @@ export function savePersistedConfig(
     writePrivateFileAtomicSync(configPath, data);
     log?.info(`Saved to ${configPath}`);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = getErrorMessage(err);
     throw new Error(`[Config] Failed to write ${configPath}: ${message}`, {
       cause: err,
     });

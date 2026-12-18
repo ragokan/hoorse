@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 // A small argv-only Git runner for the daemon's git RPCs. No shell, no config changes:
 // every command is an argv array with the repository folder as cwd and
 // GIT_TERMINAL_PROMPT=0 so a missing credential fails instead of waiting for input.
@@ -50,7 +51,7 @@ export async function runGit(
     return {
       code: 128,
       stdout: "",
-      stderr: error instanceof Error ? error.message : String(error),
+      stderr: getErrorMessage(error),
       truncated: false,
     };
   }

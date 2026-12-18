@@ -9,6 +9,7 @@ import {
 import { expandUserPath, resolvePathFromBase } from "../path-utils.js";
 import { resolveTrashCommand, trashEntry, type FileDeleteEnvironment } from "./trash.js";
 import { errorCode } from "../../utils/errno.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 type ExplorerEntryKind = "file" | "directory";
 type ExplorerFileKind = "text" | "image" | "binary";
@@ -227,7 +228,7 @@ export async function statExplorerFileVersion({
     if (isMissingEntryError(error)) return { status: "missing" };
     return {
       status: "error",
-      error: error instanceof Error ? error.message : String(error),
+      error: getErrorMessage(error),
     };
   }
 }
@@ -267,7 +268,7 @@ export async function getExplorerFileVersion({
       status: "error",
       cwd,
       path: relativePath,
-      error: error instanceof Error ? error.message : String(error),
+      error: getErrorMessage(error),
     };
   }
 }
@@ -417,7 +418,7 @@ export async function deleteExplorerEntry(
   } catch (error) {
     if (isMissingEntryError(error))
       return { status: "error", error: "Requested path does not exist" };
-    return { status: "error", error: error instanceof Error ? error.message : String(error) };
+    return { status: "error", error: getErrorMessage(error) };
   }
 }
 
@@ -425,7 +426,7 @@ function entryMutationErrorMessage(error: unknown): string {
   if (errorCode(error) === "ENAMETOOLONG") {
     return "The file or folder name is too long. Use a shorter name.";
   }
-  return error instanceof Error ? error.message : String(error);
+  return getErrorMessage(error);
 }
 
 async function resolveScopedPath({

@@ -17,6 +17,7 @@ import type { Logger } from "../../logger.js";
 import { NativeListSchema } from "../../file-explorer/native-list.js";
 import type { DaemonPermission } from "@hoorse/protocol/messages";
 import type { OpenCodeBridge } from "../../../opencode/index.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 export interface SessionLifecycleIntent {
   type: "restart";
   clientId: string;
@@ -127,7 +128,7 @@ export class ServerControlSession {
         payload: {
           directories: [],
           entries: [],
-          error: error instanceof Error ? error.message : String(error),
+          error: getErrorMessage(error),
           requestId,
         },
       });

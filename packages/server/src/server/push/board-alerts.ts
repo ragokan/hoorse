@@ -14,6 +14,7 @@ import { writePrivateFileAtomicSync } from "../private-files.js";
 import { loadPrivateJsonFile } from "./completion-store.js";
 import { PRESENCE_MS, type Presence } from "./opencode-push.js";
 import type { PushPayload } from "./push-service.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 // What the state file keeps, and what one read may send: the rest of a burst is recorded, not sent.
 const MAX_KEYS = 500;
@@ -275,7 +276,7 @@ export class BoardAlerts {
         return undefined;
       }
       // One line per kind of failure, not one every five minutes.
-      const message = err instanceof Error ? err.message : String(err);
+      const message = getErrorMessage(err);
       if (message !== this.failure) logger.warn({ err }, "Board alerts could not read My work");
       this.failure = message;
       return undefined;
