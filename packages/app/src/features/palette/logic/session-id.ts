@@ -21,18 +21,6 @@ const MENTION = "@session:";
 // The desktop apps claim these schemes.
 const HOORSE_SCHEMES = new Set(["hoorse:", "hoorse-beta:", ...(trustme ? [`${trustme.scheme}:`] : [])]);
 
-/** Where this app's own pages are served from: a scheme and an authority. */
-export interface AppAddress {
-  protocol: string;
-  host: string;
-}
-
-/**
- * This app's own address (`appAddress`). The NSH app serves no pages of its own: its Hoorse links are the
- * custom-scheme ones.
- */
-export const APP_ADDRESS: AppAddress | null = null;
-
 function anyHost(sessionID: string | null): SessionIdQuery | null {
   return sessionID !== null && SESSION_ID.test(sessionID) ? { sessionID, serverId: null } : null;
 }
@@ -98,15 +86,8 @@ function deepLink(url: URL, path: string[]): SessionIdQuery | null {
   return onHost(decodeSegment(path[0]!), decodeSegment(path[2]!));
 }
 
-/** The app's own address for a session, or History's read-only open of one. */
-function appLink(url: URL, path: string[]): SessionIdQuery | null {
-  if (url.search && url.search !== "?archived=1") return null;
-  if (path.length !== 4 || path[0] !== "h" || path[2] !== "s") return null;
-  return onHost(decodeSegment(path[1]!), decodeSegment(path[3]!));
-}
-
 /** The session an OpenCode or Hoorse link names, or null for any other text. */
-function parseLink(text: string, app: AppAddress | null): SessionIdQuery | null {
+function parseLink(text: string): SessionIdQuery | null {
   if (repairable(text)) return null;
   const url = parseUrl(text);
   if (!url || url.username || url.password || url.hash) return null;
@@ -115,20 +96,18 @@ function parseLink(text: string, app: AppAddress | null): SessionIdQuery | null 
   if (!path) return null;
   if (url.protocol === "opencode:") return openCodeLink(url, path);
   if (HOORSE_SCHEMES.has(url.protocol) && url.host === "h") return deepLink(url, path);
-  // Another origin with the same path is another site, not this app.
-  if (app && url.protocol === app.protocol && url.host === app.host) return appLink(url, path);
   return null;
 }
 
 /**
  * The session a whole query names, or null. Takes a session ID, an `@session:` mention, an
- * `opencode://session/<id>` link, a Hoorse link (`hoorse://h/<host>/s/<id>`) and, where the app has one, its
- * own address for a session. Text around the reference makes it an ordinary search.
+ * `opencode://session/<id>` link and a Hoorse link (`hoorse://h/<host>/s/<id>`). Text around the reference makes
+ * it an ordinary search.
  */
-export function parseSessionIdQuery(text: string, app: AppAddress | null = APP_ADDRESS): SessionIdQuery | null {
+export function parseSessionIdQuery(text: string): SessionIdQuery | null {
   const value = text.trim();
   if (value.startsWith(MENTION)) return anyHost(value.slice(MENTION.length));
-  return anyHost(value) ?? parseLink(value, app);
+  return anyHost(value) ?? parseLink(value);
 }
 
 export function sameSessionIdQuery(left: SessionIdQuery | null, right: SessionIdQuery | null): boolean {
