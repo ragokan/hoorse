@@ -142,7 +142,15 @@ export async function findRepositoryRoot(directory: string): Promise<string | nu
   }
 }
 
-const REFUSED_ROOTS = new Set(["/", "/private", "/usr", "/etc", "/var", "/tmp", "/private/tmp"]);
+export const REFUSED_ROOTS = new Set([
+  "/",
+  "/private",
+  "/usr",
+  "/etc",
+  "/var",
+  "/tmp",
+  "/private/tmp",
+]);
 
 /**
  * Resolves a request's folder to a repository root, refusing the home folder, the disk root and
