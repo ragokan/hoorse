@@ -36,7 +36,7 @@ test("build numbers: beta N of a train is 1010000NN, the release's is 999", () =
   assert.equal(betaBuild("0.1.0", 998) + 1, 101000999);
   assert.equal(betaBuild("0.10.2", 3), 110020003);
   for (const bad of [0, 999, -1, 1.5, Number.NaN]) assert.throws(() => betaBuild("0.1.0", bad), /1\.\.998/);
-  // The release takes the 999 of its own version: nsh.json says 0.1.1 and 101010999.
+  // The release takes the 999 of its own version: nsh.json's build is that of its version.
   assert.equal(base.build, betaBuild(base.version, 998) + 1);
   assert.throws(() => betaBuild("1.0.0", 1), /extend betaBuild/);
 });
