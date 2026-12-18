@@ -9,10 +9,12 @@ const ENTRY = "./ComboboxListEntry.tsx";
 const WINDOW = { clock: {}, platform: "macos" as const, width: 800, height: 600 };
 const MODE_KEY = "@hoorse:dev/combobox-list-mode";
 const optId = (n: number) => `id:combo-option-m${n}`;
+// The popup's search is Command's (found by its label); the dialog's keeps its test id.
+const POPUP_SEARCH = "label:Search models";
 
 async function openPicker(app: App) {
   await app.press("id:combo-trigger");
-  await app.waitFor("id:combo-list-search");
+  await app.waitFor(POPUP_SEARCH);
   await app.waitFor(optId(1));
 }
 
@@ -49,7 +51,7 @@ test("popup and dialog heights stay as measured", async () => {
   for (const mode of ["0", "1", "3", "9", "40", "footer3", "desc3"]) {
     using app = await open(ENTRY, { ...WINDOW, storage: { [MODE_KEY]: mode } });
     await app.press("id:combo-trigger");
-    await app.waitFor("id:combo-list-search");
+    await app.waitFor(POPUP_SEARCH);
     if (mode !== "0") await app.waitFor(optId(1));
     const popup = app.layout("id:combo-list-popup")!;
     const first = app.layout(optId(1));
@@ -75,6 +77,45 @@ test("popup and dialog heights stay as measured", async () => {
       expect(f?.y).toBe(179);
     }
   }
+});
+
+test("the pointer and the keys share one highlight: hovering a row moves it, Down goes on from there", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await openPicker(app);
+  // A row's background is its highlight (Command's `role:option` row).
+  const lit = (n: number) => (app.viewStyle(`role:option[Model ${n}]`)?.backgroundColor ?? null) !== null;
+  await app.waitUntil(() => lit(1));
+  await app.hover(optId(5));
+  await app.waitUntil(() => lit(5));
+  expect(lit(1)).toBe(false);
+  await app.keyboard.press("down");
+  await app.waitUntil(() => lit(6));
+  expect(lit(5)).toBe(false);
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => app.texts().includes("chosen m6"));
+});
+
+test("a row's trailing action: its press reaches the button and does not choose the row", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { [MODE_KEY]: "action3" } });
+  await app.press("id:combo-trigger");
+  await app.waitFor("id:combo-action-m2");
+  await app.press("id:combo-action-m2");
+  await app.waitUntil(() => app.texts().includes("acted m2"));
+  expect(app.texts()).toContain("chosen m1");
+  expect(app.shows("id:combo-action-m2")).toBe(true);
+  await app.press(optId(2));
+  await app.waitUntil(() => app.texts().includes("chosen m2"));
+});
+
+test("a footer stays inside a full popup: the rows shrink, not the footer", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { [MODE_KEY]: "footer40" } });
+  await app.press("id:combo-trigger");
+  await app.waitFor(POPUP_SEARCH);
+  await app.waitFor(optId(1));
+  const popup = app.layout("id:combo-list-popup")!;
+  const footer = app.layout("id:combo-footer")!;
+  expect(popup.height).toBe(398);
+  expect(footer.y + footer.height).toBeLessThanOrEqual(popup.y + popup.height);
 });
 
 test("an anchored popup with only minWidth sizes to its widest row, not the bound", async () => {

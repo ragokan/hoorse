@@ -51,7 +51,7 @@ test("flip={false}: above the view anchor whatever the room, start-aligned, its 
   expect(anchor).toMatchObject({ x: ANCHOR.x, y: ANCHOR.y });
   await app.press("id:anchor-a");
   await app.waitFor("id:kept-popup");
-  await app.waitFor("id:kept-search");
+  await app.waitFor("label:Search hosts");
   const popup = app.layout("id:kept-popup")!;
   // Above the anchor, 5 pt off (the popup's border box holds the content's box: allow its 1 pt border).
   expect(popup.y + popup.height).toBeLessThanOrEqual(anchor.y - 5 + 1);
@@ -61,7 +61,7 @@ test("flip={false}: above the view anchor whatever the room, start-aligned, its 
   expect(popup.width).toBeGreaterThanOrEqual(238);
   await shot(app, "kept-above");
   // The search took the focus; typing filters, Return chooses and closes.
-  await app.type("id:kept-search", "Option 7");
+  await app.type("label:Search hosts", "Option 7");
   await app.waitUntil(() => !app.shows("text:Option 8"));
   await app.keyboard.press("enter");
   await app.waitFor("text:kept closed · flipping closed · box closed · chose o7");
@@ -80,7 +80,7 @@ test("a press on the anchor view is not a press outside: its own handler closes 
   await app.press("id:outside");
   await app.waitUntil(() => !app.shows("id:kept-popup"));
   await app.press("id:anchor-a");
-  await app.waitFor("id:kept-search");
+  await app.waitFor("label:Search hosts");
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:kept-popup"));
   expect(app.texts()).toContain("kept closed · flipping closed · box closed · chose none");
@@ -120,10 +120,10 @@ test("the anchored picker's search takes the focus on each opening (autoFocus al
   // No app.type: the key lands in the search only if the field itself has the focus, on each opening.
   for (const key of ["o", "p"]) {
     await app.press("id:anchor-a");
-    await app.waitFor("id:kept-search");
+    await app.waitFor("label:Search hosts");
     await app.keyboard.press(key);
-    await app.waitUntil(() => app.value("id:kept-search") === key);
-    expect(app.value("id:kept-search")).toBe(key);
+    await app.waitUntil(() => app.value("label:Search hosts") === key);
+    expect(app.value("label:Search hosts")).toBe(key);
     await app.keyboard.press("escape");
     await app.waitUntil(() => !app.shows("id:kept-popup"));
   }

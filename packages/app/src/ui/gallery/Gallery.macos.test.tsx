@@ -35,5 +35,5 @@ test("one Escape closes a menu, popover, select or combobox while the pointer re
   await escapeClosesWithPointerOnTrigger(app, "id:tip-menu-trigger", "id:tip-menu-rename", "More actions");
   await escapeClosesWithPointerOnTrigger(app, "id:tip-popover-trigger", "id:tip-popover-content", "Show details");
   await escapeClosesWithPointerOnTrigger(app, "id:tip-select-trigger", "id:tip-select-opus", "Choose model");
-  await escapeClosesWithPointerOnTrigger(app, "id:branch-trigger", "id:branch-search", "Switch folder branch");
+  await escapeClosesWithPointerOnTrigger(app, "id:branch-trigger", "label:Filter branches...", "Switch folder branch");
 });
