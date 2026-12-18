@@ -50,13 +50,12 @@ export class MachineIconCache {
     host: string,
     key: string,
     png: string | null,
-    expires = Date.now() + (png === null ? 15_000 : 300_000),
+    expires = Date.now() + 300_000,
   ) {
     const entries = this.hosts.get(host) ?? new Map<string, CachedIcon>();
     this.hosts.delete(host);
     this.hosts.set(host, entries);
     entries.delete(key);
-    // Old daemons did not distinguish a temporary null. Retry their misses after a short TTL.
     entries.set(key, { png, expires });
     for (const head of entries.keys()) {
       if (entries.size <= this.keyLimit) break;

@@ -25,7 +25,6 @@ const REPLICA_PREFIX = "opencode-replica:";
 export function replicaDataKey(key: string): string {
   return `${REPLICA_PREFIX}${key}:v${REPLICA_VERSION}:data`;
 }
-const legacyReplicaKey = (key: string) => `${REPLICA_PREFIX}${key}:data`;
 
 /** The catalog, pending cards and sidebar reads of one host's last sync, as stored. */
 export interface CachedReplica {
@@ -278,7 +277,6 @@ export function boundReplica(replica: CachedReplica, chars = REPLICA_CHARS): str
 
 export function createReplicaStore(storage: TailStorage, key: string, chars: Budget = REPLICA_CHARS): ReplicaStore {
   const dataKey = replicaDataKey(key);
-  const legacyKey = legacyReplicaKey(key);
   const limit = typeof chars === "function" ? chars : () => chars;
   let tail: Promise<unknown> = Promise.resolve();
   const serialize = <Value>(run: () => Promise<Value>): Promise<Value> => {
@@ -300,7 +298,7 @@ export function createReplicaStore(storage: TailStorage, key: string, chars: Bud
       }),
     clear: () =>
       serialize(async () => {
-        await storage.removeMany([dataKey, legacyKey]);
+        await storage.removeMany([dataKey]);
       }),
   };
 }
