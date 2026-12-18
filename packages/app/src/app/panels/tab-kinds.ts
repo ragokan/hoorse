@@ -3,7 +3,7 @@
 // through its kind.
 import { signal, type JSX } from "nsh";
 import type { ActivityState } from "../../core";
-import type { IconName } from "../ui";
+import type { IconName } from "../../ui";
 import type { JsonValue, PanelTarget, SidePanelScope } from "./side-panel-store";
 
 export interface PanelTabProps<T extends PanelTarget = PanelTarget> {

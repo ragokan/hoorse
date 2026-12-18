@@ -7,7 +7,7 @@ import { MenuHeader, PageLayout } from "../headers";
 import { setFallbackScreen, type ScreenProps } from "../navigation/screens";
 import { routePath } from "../navigation/routes";
 import { settingsPage } from "../settings/pages";
-import { cx, Icon, textSize } from "../ui";
+import { cx, Icon, textSize } from "../../ui";
 import { weightClass } from "../../ui/design/weights";
 import { WelcomeScreen } from "./welcome";
 import { holdLaunch } from "../platform/launch";

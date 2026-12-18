@@ -2,7 +2,7 @@
 // side panel tab kind with a close guard. For src/app/extensions.test.tsx.
 import { mount, Text, View } from "nsh";
 import { createFixtureCore } from "../../core/fixtures";
-import { confirmDialog } from "../ui";
+import { confirmDialog } from "../../ui";
 import { modifierKeys, shortcutBadgesVisible } from "../input/modifiers";
 import { registerOverlay } from "../layout/slots";
 import { activeSidePanelScope } from "../panels/active";

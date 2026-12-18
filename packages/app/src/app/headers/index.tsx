@@ -17,7 +17,7 @@ import {
   textSize,
   TOOLTIP_DELAY,
   UiText,
-} from "../ui";
+} from "../../ui";
 import { weightClass } from "../../ui/design/weights";
 import { contentOwnsTopLeft, hasTopLeftWindowControls, headerLeadingInset } from "../window/chrome";
 import { ownsWindowChromeCorner, WindowChromeRegion, type WindowChromeCorners } from "../window/region";

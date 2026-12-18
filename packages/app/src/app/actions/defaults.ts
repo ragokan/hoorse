@@ -4,7 +4,7 @@
 // Command); a space separates the strokes of a chord ("escape escape"). Relative navigation and the
 // composer's message-input payloads are split into one action id each so every row has its own title.
 // Shortcuts can't be rebound: these are the keys.
-import type { IconName } from "../ui";
+import type { IconName } from "../../ui";
 import { isMacOS } from "../platform/form-factor";
 
 export type ShortcutSectionId = "general" | "folders-sessions" | "tabs-panes" | "layout" | "agent-input";

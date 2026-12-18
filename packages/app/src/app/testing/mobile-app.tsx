@@ -12,7 +12,7 @@ import { navigate } from "../navigation/router";
 import { configureLeaveApp } from "../platform/leave-app";
 import { HoorseApp } from "../root";
 import { readJson } from "../storage";
-import { Pressable, toast } from "../ui";
+import { Pressable, toast } from "../../ui";
 
 const HELD = { hostId: "local", sessionId: "ses_fx_running" };
 const OTHER = { hostId: "local", sessionId: "ses_fx_done" };
