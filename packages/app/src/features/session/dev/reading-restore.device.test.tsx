@@ -6,36 +6,14 @@
 import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
 import { OLDER_PAGES_KEY, ROUTE_KEY, SIDEBAR_KEY, SYNC_KEY } from "./Entry";
+import { sample, shown } from "./older-page-fixture";
 
 const ENTRY = "./Entry.tsx";
 const LIST = "id:agent-stream-list";
 const COMPOSER = "id:session-composer";
 const OVERLAY = "id:reading-restoration-overlay";
-const MARKER = /PG-(\d{4})-[A-Z0-9]+/;
 const storage = (extra: Record<string, string> = {}) => ({ [ROUTE_KEY]: fixtureIds.longTimeline, [OLDER_PAGES_KEY]: "80", [SYNC_KEY]: "160", ...extra });
 const round = (value: number) => Math.round(value * 100) / 100;
-
-interface MarkerRow {
-  marker: string;
-  turn: number;
-  y: number;
-  height: number;
-}
-
-function sample(app: App) {
-  const list = app.layout(LIST);
-  const top = list?.y ?? 0;
-  const rows: MarkerRow[] = [];
-  for (let i = 0; i < app.count("id:stream-row"); i++) {
-    const box = app.layout("id:stream-row >> nth=" + i);
-    if (!box || box.hidden) continue;
-    const match = (app.accessibility("id:stream-row >> nth=" + i)?.name ?? "").match(MARKER);
-    if (match) rows.push({ marker: match[0], turn: Number(match[0].slice(3, 7)), y: box.y - top, height: box.height });
-  }
-  rows.sort((a, b) => a.y - b.y);
-  return { rows, listHeight: list?.height ?? 0 };
-}
-const shown = (s: ReturnType<typeof sample>) => s.rows.filter((row) => row.y + row.height > 0 && row.y < s.listHeight);
 
 async function launch(extra: Record<string, string> = {}): Promise<App> {
   const options = { platform: "macos" as const, width: 1280, height: 900, storage: storage({ [SIDEBAR_KEY]: "1", ...extra }) };
