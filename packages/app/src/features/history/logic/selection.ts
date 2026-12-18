@@ -1,12 +1,6 @@
 // History's multi-select (click, Cmd/Ctrl+click toggles, Shift+click ranges, Select all), with the
 // state as a signal.
 import { signal } from "nsh";
-import type { SessionNode } from "../../../core";
-
-/** The key one History row has: the same session ID on two hosts is two rows. */
-export function historySessionKey(node: Pick<SessionNode, "serverId" | "session">): string {
-  return JSON.stringify([node.serverId, node.session.id]);
-}
 
 export interface HistorySelectionState {
   selected: ReadonlySet<string>;

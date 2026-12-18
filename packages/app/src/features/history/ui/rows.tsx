@@ -22,7 +22,8 @@ import {
   cx,
   type ControlSizing,
 } from "../../../ui";
-import { historySessionKey, rowSelectionHandlers, type HistorySelection } from "../logic/selection";
+import { sessionRowKey } from "../../sidebar/logic";
+import { rowSelectionHandlers, type HistorySelection } from "../logic/selection";
 import { HISTORY_ROW, HISTORY_TITLE_LINE_MIN_WIDTH, historyRowLayout, type HistoryRowLayout } from "../logic/row-layout";
 import type { HistoryModel } from "../model";
 import { dismissDeleteError, historyRowActions, rowDeleteError, type HistoryRowActions, type HistoryRowScope } from "../row-actions";
@@ -157,7 +158,7 @@ function SessionRow(props: {
   // list only while focus is inside the alert (e.g. on Dismiss); focus elsewhere stays.
   const alertRegion = createFocusRegion();
   const id = () => node().session.id;
-  const key = () => historySessionKey(node());
+  const key = () => sessionRowKey(node());
   const actions = () => historyRowActions(props.core, node(), props.scope);
   const metadata = () => props.model.metadata(node());
   const projectName = () => metadata().folder;

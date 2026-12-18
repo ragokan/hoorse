@@ -25,7 +25,7 @@ Filters compose: a session must pass all of them. Every row is archived, so ther
 
 ## Selection
 
-Selection (`createHistorySelection`) uses `historySessionKey` (`[serverId, sessionID]`), so one ID on two hosts is two rows. A row removed by a filter, delete or refresh leaves the selection and is not selected again if it returns.
+Selection (`createHistorySelection`) uses the sidebar's `sessionRowKey` (`[serverId, sessionID]`), so one ID on two hosts is two rows. A row removed by a filter, delete or refresh leaves the selection and is not selected again if it returns.
 
 With nothing selected, a plain click opens the session. Cmd/Ctrl+click or the hover checkbox toggles a row; with a selection active, a plain pointer click selects only that row. Shift+click replaces the selection with the range from the anchor; Cmd/Ctrl+Shift+click adds that range. On touch, long-press to show row checkboxes, tap to toggle rows, and use Cancel to leave selection mode.
 

@@ -7,6 +7,7 @@ import {
   type ActiveConnection,
   CoreContext,
   formatRouteAddress,
+  hostAddress,
   HOST_BADGE_DISPLAY_LABELS,
   HOST_BADGE_DISPLAYS,
   HOST_COLOR_LABELS,
@@ -25,7 +26,7 @@ import { PlainRow } from "../host-settings/shared";
 import { OpenCodeServiceSection } from "../host-settings/opencode-section";
 import { HostStatusDot } from "./HostStatusDot";
 import { formatConnectionStatus } from "../../app";
-import { hostAddress, hostConnectionStatus, hostLabel, hostVersionStatus, isLocalHost, passwordRequired, sortedHosts, VERSION_MISMATCH } from "./model";
+import { hostConnectionStatus, hostLabel, hostVersionStatus, isLocalHost, passwordRequired, sortedHosts, VERSION_MISMATCH } from "./model";
 import { activeRouteIndexOf, routesOf } from "./routes";
 import { HostRoutesSection } from "./routes-section";
 
