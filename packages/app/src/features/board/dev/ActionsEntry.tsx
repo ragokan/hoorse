@@ -15,7 +15,6 @@ import { AppearanceProvider } from "../../../ui/appearance";
 import { IconButton, ToastHost, UiText } from "../../../ui";
 import { boardApi } from "../api";
 import { ItemActionsMenu } from "../actions/menu";
-import { bindStartCore } from "../actions/start";
 import { StatusPicker } from "../actions/status-picker";
 import { installActionsFixture, ISSUE, STATUS_PROJECT, type ActionsFixtureOptions } from "./actions-fixture";
 import { BOARD_FIXTURE, installBoardFixture, type BoardFixtureOptions } from "./fixture";
@@ -55,7 +54,6 @@ async function start() {
     const item = await read(config().variant === "picker" ? `${BOARD_FIXTURE.aurora}#691` : BOARD_FIXTURE.startRef);
     if (item) shown.set({ item, project: item.projects[0] ?? STATUS_PROJECT });
   } else installActionsFixture(fake, config().options);
-  bindStartCore(core);
   ready.set(true);
 }
 void start();

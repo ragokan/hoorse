@@ -8,7 +8,7 @@ import { errorMessage, folderName, useCore, type HostStore } from "../../../core
 import { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Submenu, toast } from "../../../ui";
 import { openRepositoryUrl } from "../../work/actions";
 import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
-import { bindStartCore, parentLabel, rememberStartFolder, startSession, startTarget, type StartTarget } from "./start";
+import { parentLabel, rememberStartFolder, startSession, startTarget, type StartTarget } from "./start";
 import { ensureFolders, foldersOutdated } from "../folders";
 import { assignBlock, assignToMe, setWatching, watchBlock } from "./writes";
 
@@ -20,7 +20,6 @@ type DetailState =
 
 export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: "context" | "press"; children: JSX.Element }) {
   const core = useCore();
-  bindStartCore(core);
   const detail = signal<DetailState>({ phase: "idle" });
   // The folder a session is being created in: a toast says so, and the Start rows wait.
   const starting = signal<string | null>(null);
