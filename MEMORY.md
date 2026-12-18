@@ -376,10 +376,6 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
   count requests and response bytes in resume QA.
 - Keep network-failure work in isolated fixtures; [ad-hoc testing](docs/ad-hoc-daemon-testing.md)
   owns service isolation.
-- `scripts/ci-local.ts` resolves the Bun canary through the unauthenticated GitHub API on every run: 60 requests an hour
-  per address, shared by every lane. At 0 every gate stops with `cannot resolve Bun canary … 403` before any job runs
-  (`GITHUB_TOKEN` is read when set). Read the reset time from `https://api.github.com/rate_limit`, which costs nothing,
-  and start the gate when it passes.
 - The app job's script tests (`sh scripts/test-scripts.sh` in `packages/app`) hold ratchets no feature test runs: the
   count of legacy radii in `scripts/radius.test.mjs` may only fall, so new code takes a role token (`control`,
   `container`, `small`, `round`). Run them before handing a branch over; a branch's own gate can pass without them.
@@ -546,8 +542,8 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - After changing a dependency patch, reinstall the patched package. Invalidate any runner cache that
   prebundles it; cache keys may not track patch bodies
   ([dependency patches](docs/development.md#dependency-patches)). Use `nsh test` for the app.
-- `Bun.write(path, data, { mode })` ignores `mode` and creates the file 0644 (Bun 1.5 canary), where `fs.writeFile` applies
-  it; it also creates missing parent folders, where `writeFile` fails with ENOENT. Keep `writeFile` (or
+- `Bun.write(path, data, { mode })` creates missing parent folders, where `fs.writeFile` fails with ENOENT. Bun 1.5.0
+  applies `mode`; an earlier 1.5 build created the file 0644. Keep `writeFile` (or
   `createPrivateFileExclusive`) for every private file: the CLI client id, key files and an OpenCode registration (the
   daemon refuses one that is not private). The `org-bun` swaps lost the mode on the client id and on two fixtures, and
   only one fixture's test failed.
@@ -560,12 +556,8 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   80). Give each version its own `BUN_RUNTIME_TRANSPILER_CACHE_PATH` ([process-start.ts](scripts/bench/process-start.ts)).
   A wait4 peak RSS of a launcher that ends in `exec` is the next program's: stop it before the exec to read the launcher's own.
 - `bun fmt` on a 100 KB+ file once truncated it, so edit large files by hand and check the size.
-- The canary Bun reports one version for every build (`1.5.0` until 1.5.0 ships): key a cache on `Bun.revision` too.
-  Every Mac runs the latest canary as its one default Bun (`~/.bun/bin/bun` links to `~/.bun-canary/bin/bun`; a
-  daily job moves it and skips while the gate or a heavy test runs), so a run that must hold one build for its whole
-  length should not resolve `bun` from PATH mid-run: the gate resolves its own by revision. An AOT binary
-  ignores `.env` and bunfig, so a service gets settings such as `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0` from
-  its launchd plist.
+- An AOT binary ignores `.env` and bunfig, so a service gets settings such as `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0`
+  from its launchd plist.
 - Use the [CI Bun](docs/development.md#prerequisites) for release builds. NSH's
   `package-mobile.sh` falls back to a JDK 21 in `~/Library/Java/JavaVirtualMachines` if `JAVA_HOME` is
   unset and one is installed. Push build glue reads `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then

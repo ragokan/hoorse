@@ -18,7 +18,7 @@ git dependency.
 
 ## Develop
 
-You need [Bun](https://bun.sh) at the version in `scripts/bun-version.txt` (`canary`: the latest canary build, `bun upgrade --canary`) and, for the app, the
+You need [Bun](https://bun.sh) at the stable version in `scripts/bun-version.txt` and, for the app, the
 [NSH](https://nsh.dev) `v0.10.1` (see [the app guide](packages/app/AGENTS.md#nsh-version)).
 
 ```bash

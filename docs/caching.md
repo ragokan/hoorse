@@ -7,14 +7,14 @@ by content key ([reuse](testing.md#reuse)).
 
 ## What it keeps
 
-| Path                | Contents                                                                         |
-| ------------------- | -------------------------------------------------------------------------------- |
-| `bun-install-cache` | Bun's install cache (`bunfig.toml`; `BUN_INSTALL_CACHE_DIR` wins)                |
-| `tools/`            | CI's Bun (`bun-<revision>`, `bun-canary` links the latest), Node and NSH symlink |
-| `opencode/`         | The [tested OpenCode](testing.md#tested-binary-cache) binaries                   |
-| `test-results/`     | Content-addressed app test results, observations and `flakes.log`                |
-| `stage-results/`    | `nsh check` greens and generated types (local per host)                          |
-| `locks/`            | The heavy slots                                                                  |
+| Path                | Contents                                                          |
+| ------------------- | ----------------------------------------------------------------- |
+| `bun-install-cache` | Bun's install cache (`bunfig.toml`; `BUN_INSTALL_CACHE_DIR` wins) |
+| `tools/`            | CI's Bun (`bun-<version>`), Node and NSH symlink                  |
+| `opencode/`         | The [tested OpenCode](testing.md#tested-binary-cache) binaries    |
+| `test-results/`     | Content-addressed app test results, observations and `flakes.log` |
+| `stage-results/`    | `nsh check` greens and generated types (local per host)           |
+| `locks/`            | The heavy slots                                                   |
 
 The Rust target the app's tests build (`CARGO_TARGET_DIR`) lives beside it in
 `~/.cache/hoorse-nsh/cargo-target/<NSH commit>-<hash of the app's nsh.json, nsh.lock and Cargo files>`
@@ -134,5 +134,5 @@ while its run waits for a slot cancels the wait.
 ## Pruning
 
 Each CI run prunes under the gate lock: shared-cache stores unused for 14 days and abandoned
-stages. Tools (each canary build stays under its own `bun-<revision>`), Bun's install cache and the
+stages. Tools (each Bun version stays under its own `bun-<version>`), Bun's install cache and the
 tested OpenCode binaries are never pruned.
