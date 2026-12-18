@@ -5,6 +5,7 @@
 import { expect, test } from "nsh/test";
 import {
   createWorkCardStateStore,
+  parseCollapsedSections,
   parseWorkCardState,
   WORK_CARD_STATE_KEY,
   WORK_CARD_STATE_LIMIT,
@@ -17,6 +18,38 @@ import {
 const LEGACY_HIDDEN_KEY = "@hoorse:work-card/card-hidden";
 
 /** An in-memory storage whose reads land when released (default: at once, on the next tick). */
+// Collapsed sections are one device-wide choice, saved beside the per-session state and restored by a fresh store; a
+// choice made before the read lands wins over what it read.
+test("a collapsed section is kept for every session and restored after a relaunch", async () => {
+  const mem = memory();
+  const store = await started(mem.storage);
+  expect(store.collapsed("repository")).toBe(false);
+  store.toggleCollapsed("repository");
+  store.toggleCollapsed("tasks");
+  store.toggleCollapsed("tasks");
+  expect(store.collapsed("repository")).toBe(true);
+  expect(store.collapsed("tasks")).toBe(false);
+  await settle();
+  expect(JSON.parse(mem.values.get(WORK_CARD_STATE_KEY)!).collapsed).toEqual(["repository"]);
+  const relaunched = await started(mem.storage);
+  expect(relaunched.collapsed("repository")).toBe(true);
+  expect(relaunched.collapsed("links")).toBe(false);
+  // A toggle before the read lands wins over the saved choice.
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const slow = memory({ [WORK_CARD_STATE_KEY]: mem.values.get(WORK_CARD_STATE_KEY)! }, gate);
+  const early = createWorkCardStateStore(slow.storage);
+  early.toggleCollapsed("repository");
+  early.toggleCollapsed("links");
+  release();
+  await settle();
+  expect(early.collapsed("repository")).toBe(true);
+  expect(early.collapsed("links")).toBe(true);
+  // Unknown or malformed values read as nothing collapsed.
+  expect([...parseCollapsedSections(JSON.stringify({ version: 1, entries: [], collapsed: ["repository", "nope", 3] }))]).toEqual(["repository"]);
+  expect([...parseCollapsedSections("{")]).toEqual([]);
+});
+
 function memory(initial: Record<string, string> = {}, gate?: Promise<void>) {
   const values = new Map(Object.entries(initial));
   const listeners: Array<(key: string, value: string | null) => void> = [];

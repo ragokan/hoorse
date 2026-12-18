@@ -486,7 +486,7 @@ function GroupRowView(props: { row: GroupRow; onToggle: (row: GroupRow) => void 
   );
 }
 
-function MoreRowView(props: { row: MoreRow; onExpand: (option: string | null) => void }): JSX.Element {
+function MoreRowView(props: { row: MoreRow; onExpand: (expand: readonly string[]) => void }): JSX.Element {
   const slug = () => columnSlug(props.row.name);
   const touch = () => controlSizing() === "touch";
   return (
@@ -500,7 +500,7 @@ function MoreRowView(props: { row: MoreRow; onExpand: (option: string | null) =>
         hitSlop={touch() ? undefined : verticalHitSlop(32, "pointer")}
         class="flex-row items-center rounded-(--radius-container)"
         style={{ minHeight: touch() ? 44 : 32, paddingLeft: TABLE_ROW_PAD + 16 + 8 }}
-        onPress={() => props.onExpand(props.row.option)}
+        onPress={() => props.onExpand(props.row.expand)}
       >
         <UiText control size="xs" color="foreground-muted" numberOfLines={1}>
           {`Show ${props.row.hidden} more`}
@@ -539,7 +539,7 @@ export function ProjectTable(props: {
   response: BoardProjectResponse;
   mineOnly: boolean;
   onOpenItem: (ref: string) => void;
-  onExpand: (option: string | null) => void;
+  onExpand: (expand: readonly string[]) => void;
 }): JSX.Element {
   const core = useCore();
   const sessions = computed(() => sessionsByRef(core));

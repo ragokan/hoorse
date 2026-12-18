@@ -62,7 +62,7 @@ const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
 // = "missing" (a host without the context usage route: 404) or JSON { sessionID, measured, limit, compactionTrigger? }: the window
 // OpenCode reports for that session.
 const CONTEXT_KEY = "@hoorse:dev/composer-context";
-// "session" | "prompt" | "worktree" (worktree.create fails) | "worktree-outdated" (the daemon refuses the route).
+// "session" | "prompt".
 const FAIL_CREATE_KEY = "@hoorse:dev/composer-fail-create";
 const BTW_KEY = "@hoorse:dev/composer-btw";
 const HASH_KEY = "@hoorse:dev/composer-hash";
@@ -245,11 +245,6 @@ function devFailure(input: OpenCodeCall): OpenCodeCallResult | null {
     failCreate = null;
     return json({ name: "UnknownError", data: { message } }, 500);
   }
-  // New worktree: OpenCode's answer when the project's start command fails (it removes the worktree again).
-  if (method === "POST" && path === "/api/worktree" && failCreate === "worktree") {
-    failCreate = null;
-    return json({ name: "WorktreeError", data: { message: "Project start command failed: bun install exited with 1" } }, 400);
-  }
   return null;
 }
 
@@ -321,9 +316,6 @@ function recordCalls(core: Core) {
       log.push(cut({ method: input.method, path: input.path, query: input.query, body: input.body }));
       void Storage.setItem(CALLS_KEY, JSON.stringify(log.slice(-120)));
     }
-    // A daemon from before New worktree: the bridge refuses the route it does not list.
-    if (failCreate === "worktree-outdated" && input.method === "POST" && input.path === "/api/worktree")
-      throw Object.assign(new Error("Native operation is not allowlisted"), { code: "not_allowed" });
     const answer = devFailure(input);
     if (answer) {
       if (failCreateDelay > 0) {

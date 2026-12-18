@@ -8,7 +8,7 @@ import type { ControlSizing } from "../../ui/mobile/sizing";
 /** The dismiss ✓'s visible square: 22 pt on the desktop, 30 pt on touch. */
 export const DISMISS_SIZE: Record<ControlSizing, number> = { pointer: 22, touch: 30 };
 
-/** A 12 pt text action's line height (`Show in chat`, `GitHub`): about 17 pt. */
+/** A 12 pt text action's line height (`Open on the Board`, `GitHub`): about 17 pt. */
 export const ACTION_HEIGHT = 17;
 
 /** The dismiss ✓'s hit slop: its square reaches the floor on every side that has room. */

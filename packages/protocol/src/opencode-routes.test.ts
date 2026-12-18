@@ -26,24 +26,17 @@ test("the automation routes the schedules screen uses are allowlisted with the m
   ]);
 });
 
-// New session's New worktree and the session menu's Remove worktree. Creating one runs the project's
-// start command and removing one deletes a folder, so both need session.manage and files.write.
-test("worktree create and remove are allowlisted with manage and file-write permissions", () => {
+// The session menu's Remove worktree deletes a folder, so it needs session.manage and files.write. Agents create
+// worktrees through OpenCode itself: the tunnel lists no worktree.create.
+test("worktree remove is allowlisted with manage and file-write permissions, and create is not", () => {
   const find = (method: string) =>
     openCodeRoutes.find((route) => route.method === method && route.path === "/api/worktree");
   expect(find("GET")).toMatchObject({ operation: "worktree.list", permissions: ["session.read"] });
-  expect(find("POST")).toMatchObject({
-    operation: "worktree.create",
-    permissions: ["session.manage", "files.write"],
-    scope: "host",
-    body: "worktreeCreate",
-  });
+  expect(find("POST")).toBeUndefined();
   expect(find("DELETE")).toMatchObject({
     operation: "worktree.remove",
     permissions: ["session.manage", "files.write"],
     scope: "host",
     body: "worktreeRemove",
   });
-  // The start command (a dependency install, for example) runs inside the create call.
-  expect(find("POST")?.timeoutMs).toBeGreaterThanOrEqual(10 * 60_000);
 });

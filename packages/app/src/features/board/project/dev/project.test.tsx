@@ -1,5 +1,6 @@
-// Project view over the A0 Board fixture: columns and counts, Mine filtering, Show more, the scope and gh
-// messages, card press, an issue's pull requests in its card, and the phone's chips over one column.
+// Project view over the A0 Board fixture: columns and counts, the not-started options as one To Do column, Mine
+// filtering, Show more, the scope and gh messages, card press, an issue's pull requests in its card, and the phone's
+// chips over one column.
 //   nsh test src/features/board/project/dev/project.test.tsx
 import { expect, open, test, type App } from "nsh/test";
 
@@ -22,7 +23,9 @@ test("the Team board groups the project into Status columns with their counts", 
   using app = await start("team");
   await app.waitFor("id:project-column-code-review", { timeout: 20_000 });
   const texts = app.texts();
-  for (const name of ["Triage", "In Progress", "Code Review", "Done"]) expect(texts).toContain(name);
+  for (const name of ["To Do", "In Progress", "Code Review", "Done"]) expect(texts).toContain(name);
+  // Triage and Todo are the one To Do column.
+  for (const name of ["Triage", "Todo"]) expect(texts).not.toContain(name);
   // Filter counts count cards: 239 items less the three pull requests inside their issues' cards; Mine 9.
   expect(texts).toContain("Team 236");
   expect(texts).toContain("Mine 9");
@@ -35,9 +38,8 @@ test("the Team board groups the project into Status columns with their counts", 
   expect(app.shows("id:project-card-northwind/aurora#691")).toBe(true);
   expect(app.shows("id:project-card-northwind/aurora#640")).toBe(true);
   expect(app.shows("id:project-card-northwind/aurora#701")).toBe(true);
-  // The empty Todo column keeps its full width, with its name and count.
-  expect(app.shows("id:project-column-todo")).toBe(true);
-  expect(texts).toContain("0");
+  expect(app.shows("id:project-column-to-do")).toBe(true);
+  for (const slug of ["triage", "todo"]) expect(app.shows(`id:project-column-${slug}`)).toBe(false);
   // #691's card: its pull request's row with checks and review, and the session chip from sessionsByRef.
   expect(texts).toContain("11/12");
   expect(texts).toContain("Review required");
@@ -115,8 +117,9 @@ test("the phone shows status chips over one column and switches columns with the
   // No sideways board scroller: chips only.
   expect(app.shows("id:project-board")).toBe(false);
   expect(app.shows("id:project-chips")).toBe(true);
-  // The default column is Triage (first with items): #701 shows, #691 does not.
-  expect(app.shows("id:project-column-triage")).toBe(true);
+  // The default column is To Do (first with items): #701 shows, #691 does not. Triage and Todo have no chips of their own.
+  expect(app.shows("id:project-column-to-do")).toBe(true);
+  for (const slug of ["triage", "todo"]) expect(app.shows(`id:project-chip-${slug}`)).toBe(false);
   expect(app.shows("id:project-card-northwind/aurora#701")).toBe(true);
   expect(app.shows("id:project-card-northwind/aurora#691")).toBe(false);
   await app.press("id:project-chip-code-review");
@@ -135,10 +138,10 @@ test("an issue's pull requests are rows in its card, and a pull request that clo
   using app = await start("team");
   await app.waitFor("id:project-card-northwind/aurora#642", { timeout: 20_000 });
   // #692 and #693 are project items in Triage, but they close #642 and #639: they are rows in those cards, and
-  // Triage counts its three cards.
+  // To Do counts Triage's three cards.
   expect(app.shows("id:project-card-northwind/aurora#692")).toBe(false);
   expect(app.shows("id:project-card-northwind/aurora#693")).toBe(false);
-  expect(app.layout("id:project-column-triage >> text:3")).not.toBeNull();
+  expect(app.layout("id:project-column-to-do >> text:3")).not.toBeNull();
   expect(app.accessibility("id:project-card-pull-northwind/aurora#692")?.label).toBe("#692 Admin: export the user list as CSV");
   expect(app.accessibility("id:project-card-pull-northwind/aurora#693")?.label).toBe("#693 Checkout: show the tax line before payment");
   // The row sits inside its issue's card, under the issue's own part.
@@ -176,20 +179,17 @@ test("with linked sessions in two folders, the folder tile tells them apart", as
 test("an empty Status column keeps its full width, its name and count, and says No items", async () => {
   using app = await start("team");
   await app.waitFor("id:project-card-northwind/aurora#701", { timeout: 20_000 });
-  const full = app.layout("id:project-column-triage")!.width;
+  const full = app.layout("id:project-column-to-do")!.width;
   expect(full).toBe(280);
-  // Todo has nothing on the Team board either.
-  expect(app.layout("id:project-column-todo")!.width).toBe(full);
+  expect(app.shows("id:project-empty-in-progress")).toBe(false);
   await app.press("id:project-filter-mine");
   await app.waitFor("id:project-card-northwind/aurora#701", { state: "gone" });
-  // Under Mine, In Progress is empty too (Triage holds #387, yours): full width, named, counted and "No items".
-  for (const slug of ["todo", "in-progress"]) {
-    expect(app.layout(`id:project-column-${slug}`)!.width).toBe(full);
-    expect(app.shows(`id:project-empty-${slug}`)).toBe(true);
-  }
+  // Under Mine, In Progress is empty (To Do holds #387, yours): full width, named, counted and "No items".
+  expect(app.layout("id:project-column-in-progress")!.width).toBe(full);
+  expect(app.shows("id:project-empty-in-progress")).toBe(true);
   const texts = app.texts();
-  for (const name of ["Triage", "Todo", "In Progress", "Code Review", "Done"]) expect(texts).toContain(name);
-  expect(texts.filter((text) => text === "No items")).toHaveLength(2);
+  for (const name of ["To Do", "In Progress", "Code Review", "Done"]) expect(texts).toContain(name);
+  expect(texts.filter((text) => text === "No items")).toHaveLength(1);
   await app.press("id:project-filter-team");
   await app.waitFor("id:project-card-northwind/aurora#701");
   expect(app.shows("id:project-empty-in-progress")).toBe(false);
@@ -213,4 +213,55 @@ test("a column's … menu shows Show all N while some are hidden, and Open on Gi
   await app.press("id:project-column-more-done");
   await app.waitFor("id:project-column-github-done");
   expect(app.shows("id:project-column-show-all-done")).toBe(false);
+});
+
+test("Backlog, Next Sprint Planning, Triage and Todo are one To Do column, so the board fits the window", async () => {
+  using app = await start("long-todo", 1440, 900);
+  await app.waitFor("id:project-column-to-do", { timeout: 20_000 });
+  for (const slug of ["triage", "backlog", "next-sprint-planning", "todo"]) {
+    expect(app.shows(`id:project-column-${slug}`)).toBe(false);
+  }
+  // Four columns of 280 pt in 1440 pt; seven did not fit.
+  for (const slug of ["to-do", "in-progress", "code-review", "done"]) expect(app.shows(`id:project-column-${slug}`)).toBe(true);
+  const done = app.layout("id:project-column-done")!;
+  expect(done.x + done.width).toBeLessThanOrEqual(1440);
+  // Every folded option's cards are in it: Triage's #701, Backlog's #820 and Next Sprint Planning's #840, newest first.
+  await app.waitFor("id:project-card-northwind/aurora#820");
+  expect(app.shows("id:project-card-northwind/aurora#701")).toBe(true);
+  expect(app.shows("id:project-card-northwind/aurora#840")).toBe(true);
+  // The count is the sum: Triage 7, Backlog 8, Next Sprint Planning 1, Todo 0.
+  expect(app.layout("id:project-column-to-do >> text:16")).not.toBeNull();
+});
+
+test("Show more on To Do reads every folded option the answer cut", async () => {
+  using app = await start("long-todo", 1440, 900);
+  await app.waitFor("id:project-more-to-do", { timeout: 20_000 });
+  // Triage shows 5 of 7 and Backlog 5 of 8; Next Sprint Planning and Todo are whole.
+  expect(app.texts()).toContain("Show 5 more");
+  await app.press("id:project-more-to-do");
+  // The footer is gone only when both Triage and Backlog came whole.
+  await app.waitFor("id:project-more-to-do", { state: "gone" });
+  expect(app.layout("id:project-column-to-do >> text:16")).not.toBeNull();
+});
+
+test("the To Do column's … menu shows Show all N, which reads every folded option, and Open on GitHub", async () => {
+  using app = await start("long-todo", 1440, 900);
+  await app.waitFor("id:project-column-to-do", { timeout: 20_000 });
+  await app.press("id:project-column-more-to-do");
+  await app.waitFor("id:project-column-show-all-to-do");
+  expect(app.shows("id:project-column-github-to-do")).toBe(true);
+  await app.press("id:project-column-show-all-to-do");
+  await app.waitFor("id:project-more-to-do", { state: "gone" });
+});
+
+test("the phone's chips list To Do once, with the sum of the not-started options", async () => {
+  using app = await start("long-todo", 390, 844);
+  await app.waitFor("id:project-chip-to-do", { timeout: 20_000 });
+  for (const slug of ["triage", "backlog", "next-sprint-planning", "todo"]) expect(app.shows(`id:project-chip-${slug}`)).toBe(false);
+  expect(app.accessibility("id:project-chip-to-do")?.label).toBe("To Do 16");
+  // It opens first, over Triage's, Backlog's and Next Sprint Planning's cards.
+  expect(app.shows("id:project-column-to-do")).toBe(true);
+  expect(app.shows("id:project-card-northwind/aurora#701")).toBe(true);
+  await app.press("id:project-more-to-do");
+  await app.waitFor("id:project-more-to-do", { state: "gone" });
 });

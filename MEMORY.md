@@ -11,8 +11,8 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   plugin or Hoorse code only when OpenCode cannot do it natively, and say why in the change.
 - Don't bring back a feature the maintainer removed without asking: terminals, file editing, Git panels, and on the
   Board the My work, Pull requests and Sessions views, the view switch, the sidebar GitHub section and the Board row's
-  count (0.1.3). Worktrees came back in 0.1.3 at the maintainer's request, as New worktree and Remove worktree through
-  OpenCode's worktree API, and no more than that.
+  count (0.1.3), and New session's New worktree (0.1.4: agents create worktrees through OpenCode when a task needs
+  one). Remove worktree, through OpenCode's worktree API, stays at the maintainer's request, and no more than that.
 - Keep [project catalog reads](docs/data-model.md#plugin-storage) free of Git and native Location
   probes. Native Location reads can activate a project.
 - **Never edit, switch branches, pull, rebase, reset, stash or install in the live checkout** that
@@ -488,6 +488,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - `rb.sh --pull <path>` resolves the path from the command's directory, not the worktree root. Run from
   `packages/app` and pull `artifacts/x.png`. A wrong path fails rsync and makes `rb.sh` exit 1 after the
   tests passed.
+- `rb.sh` runs its command as argv: `rb.sh -- 'a && b'` looks for a program named `a && b` and exits 127. Wrap a
+  compound command in `sh -c '…'`, and start it with `nsh check || exit 1;` rather than `nsh check && for …; exit $fail`,
+  which exits 0 after a failed check. `nsh test` takes one path per call.
 - Single-quote the command you give `rb.sh`. In double quotes your own shell expands `$f` first, so a
   `for f in …; do nsh test $f` loop ran a bare `nsh test`, the app's whole headless suite, in every pass, and its
   `| tail` hid that for 37 minutes while the run held a slot. Pass `--timeout` (900 s for a test set) and name every

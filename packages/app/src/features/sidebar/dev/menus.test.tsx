@@ -354,12 +354,12 @@ test("a worktree with changes asks again before removing it with force", async (
   await app.waitFor("text:Worktree removed");
 });
 
-// The device bug: a session New worktree made was never offered Remove worktree, since OpenCode records the
-// worktree in worktree.list only and the project's sandboxes stay empty.
-test("a session made in a new worktree offers Remove worktree, and removing it asks first", async () => {
+// The device bug: a session in a worktree OpenCode's worktree.create made was never offered Remove worktree, since
+// OpenCode records the worktree in worktree.list only and the project's sandboxes stay empty.
+test("a session in an agent's new worktree offers Remove worktree, and removing it asks first", async () => {
   using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await app.host.send("dev.sidebar.new-worktree-session", { title: "Worktree row check" });
+  await app.host.send("dev.sidebar.agent-worktree-session", { title: "Worktree row check" });
   await app.waitFor("text:Worktree row check");
   await app.rightClick("text:Worktree row check");
   await app.waitFor("text:Copy session ID");

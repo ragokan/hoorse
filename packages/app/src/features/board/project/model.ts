@@ -1,5 +1,5 @@
-// Pure Project view rules: grouping the flat item list into Status columns, the Mine filter and the
-// counts each filter shows. Contract: packages/oc-plugin/src/board/shared.ts (PLAN §1.5).
+// Pure Project view rules: grouping the flat item list into Status columns, folding the not-started ones into To Do,
+// the Mine filter and the counts each filter shows. Contract: packages/oc-plugin/src/board/shared.ts (PLAN §1.5).
 import type { BoardColumn, BoardItem, BoardPrRef, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
 import type { ColorToken } from "../../../ui/text";
 
@@ -46,6 +46,7 @@ export function isMine(entry: BoardProjectItem, login: string | null): boolean {
 }
 
 export interface ProjectColumnModel {
+  /** A folded column (To Do) is named for its options and takes the first one's id and colour; its counts are their sums. */
   column: BoardColumn;
   items: BoardProjectItem[];
   /** The count under the active filter (the server's column.count or column.mine). */
@@ -53,16 +54,21 @@ export interface ProjectColumnModel {
   /** How many filtered items the response did not return (the "Show N more" count). */
   hidden: number;
   expanded: boolean;
+  /** The `expand` values that read the column whole: its Status options the response cut. Empty when nothing is hidden. */
+  expand: string[];
+  /** The Status options folded into the column, in the field's order; only a folded column has it. */
+  folded?: BoardColumn[];
 }
 
 /**
  * Groups the response's flat items into its columns (the Status field's order), keeping each column's
  * item order. Mine drops other people's items; counts always come from the server's column counts.
+ * `expanded` holds the `expand` values the response was read whole for.
  */
 export function groupProject(
   response: BoardProjectResponse,
   mineOnly: boolean,
-  expanded: string | null,
+  expanded: readonly string[],
 ): ProjectColumnModel[] {
   const byOption = new Map<string | null, BoardProjectItem[]>();
   for (const entry of response.items) {
@@ -74,14 +80,83 @@ export function groupProject(
   return response.columns.map((column) => {
     const items = byOption.get(column.option) ?? [];
     const count = mineOnly ? column.mine : column.count;
+    const hidden = Math.max(0, count - items.length);
     return {
       column,
       items,
       count,
-      hidden: Math.max(0, count - items.length),
-      expanded: expanded !== null && expanded === expandValue(column.option),
+      hidden,
+      expanded: expanded.includes(expandValue(column.option)),
+      expand: hidden > 0 ? [expandValue(column.option)] : [],
     };
   });
+}
+
+/** The name the not-started Status options are folded into. */
+export const TODO_NAME = "To Do";
+
+// A name that says work has begun ("Not started" does not).
+const STARTED = /\b(in[ -]?progress|doing|started|review)\b/i;
+const NOT_STARTED = /triage|backlog|to[ -]?do|next sprint|planning|not started/i;
+
+/**
+ * The Status options folded into To Do: every option before the project's first one that says work has begun (In
+ * Progress, Doing, Started, a Review), whatever it is called; with no such option, the ones whose names say not started
+ * (Triage, Backlog, To do, Next Sprint, Planning). No Status never folds, and a single option stays as it is.
+ */
+function notStarted(columns: readonly BoardColumn[]): ReadonlySet<string | null> {
+  const named = columns.filter((column) => column.option !== null);
+  const started = named.findIndex((column) => STARTED.test(column.name) && !/\bnot\b/i.test(column.name));
+  const options = started < 0 ? named.filter((column) => NOT_STARTED.test(column.name)) : named.slice(0, started);
+  return new Set(options.length > 1 ? options.map((column) => column.option) : []);
+}
+
+/**
+ * The not-started columns as one, named To Do, where the first of them was: its cards are theirs newest first (as
+ * the plugin orders a column), its counts their sums, and its Show more reads each option the response cut whole.
+ * The other columns stay as they are.
+ */
+export function foldTodo(columns: readonly ProjectColumnModel[]): ProjectColumnModel[] {
+  const folded = notStarted(columns.map((model) => model.column));
+  const parts = columns.filter((model) => folded.has(model.column.option));
+  const first = parts[0];
+  if (!first) return [...columns];
+  const sum = (value: (part: ProjectColumnModel) => number) => parts.reduce((total, part) => total + value(part), 0);
+  const color = first.column.color;
+  const merged: ProjectColumnModel = {
+    column: {
+      option: first.column.option,
+      name: TODO_NAME,
+      ...(color === undefined ? {} : { color }),
+      count: sum((part) => part.column.count),
+      mine: sum((part) => part.column.mine),
+    },
+    items: parts.flatMap((part) => part.items).sort((a, b) => b.item.updated - a.item.updated),
+    count: sum((part) => part.count),
+    hidden: sum((part) => part.hidden),
+    expanded: parts.some((part) => part.expanded),
+    expand: parts.flatMap((part) => part.expand),
+    folded: parts.map((part) => part.column),
+  };
+  return columns.flatMap((model) => (model === first ? [merged] : folded.has(model.column.option) ? [] : [model]));
+}
+
+/**
+ * One response from the answers to one `expand` request each. `board.project` returns a single column whole, so To Do
+ * is read once per option the response cut (the answers follow `expand`'s order): each later answer's own option
+ * replaces what the first one returned of it.
+ */
+export function mergeExpanded(answers: readonly BoardProjectResponse[], expand: readonly string[]): BoardProjectResponse {
+  const first = answers[0]!;
+  if (answers.length === 1) return first;
+  const replaced = new Set(expand.slice(1));
+  return {
+    ...first,
+    items: [
+      ...first.items.filter((entry) => !replaced.has(expandValue(entry.option))),
+      ...answers.slice(1).flatMap((answer, at) => answer.items.filter((entry) => expandValue(entry.option) === expand[at + 1])),
+    ],
+  };
 }
 
 /** The total item count under a filter: the sum of the columns' Team or Mine counts. */

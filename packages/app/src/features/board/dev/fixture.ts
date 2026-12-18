@@ -74,6 +74,11 @@ export interface BoardFixtureOptions {
   stale?: { forMs: number; error?: string };
   /** A second linked session, in the harbor-api folder and linking #640: the Board's sessions span two folders. */
   secondFolder?: boolean;
+  /**
+   * A project with several not-started Status options, as a team's has: Backlog and Next Sprint Planning join Triage
+   * and Todo, and Triage and Backlog each hold more cards than the answer shows.
+   */
+  longTodo?: boolean;
 }
 
 const STATUS = [
@@ -83,6 +88,13 @@ const STATUS = [
   { id: "opt_review", name: "Code Review", color: "PURPLE" },
   { id: "opt_done", name: "Done", color: "GREEN" },
 ] as const;
+/** `longTodo`'s Status options: Triage, Backlog, Next Sprint Planning and Todo come before In Progress. */
+const LONG_TODO_STATUS = [
+  STATUS[0],
+  { id: "opt_backlog", name: "Backlog", color: "GRAY" },
+  { id: "opt_planning", name: "Next Sprint Planning", color: "YELLOW" },
+  ...STATUS.slice(1),
+];
 /** The plugin's cards: every project item but the pull requests an issue on the project names among its closers. */
 function cardsOf(placed: readonly BoardProjectItem[]): BoardProjectItem[] {
   const inside = new Set(placed.flatMap(({ item }) => (item.kind === "issue" ? (item.closedBy ?? []).map((pull) => pull.ref) : [])));
@@ -194,7 +206,7 @@ function mineEntries(items: Map<string, BoardItem>): MineEntry[] {
 }
 
 /** The project's items: what each column shows first, and Done's other 222 for `expand`. */
-function projectItems(items: Map<string, BoardItem>, now: number): BoardProjectItem[] {
+function projectItems(items: Map<string, BoardItem>, now: number, longTodo: boolean): BoardProjectItem[] {
   const other = (number: number, kind: BoardItem["kind"], title: string, who: string, extra: Partial<BoardItem> = {}): BoardItem => ({
     ref: `${AURORA}#${number}`,
     kind,
@@ -273,7 +285,11 @@ function projectItems(items: Map<string, BoardItem>, now: number): BoardProjectI
   const rest = Array.from({ length: 222 }, (_, at) =>
     placed("opt_done", done(400 - at, `Older finished item ${400 - at}`, at < 3 ? BOARD_LOGIN : ["mira", "tomas", "ines"][at % 3]!, now - (3 + at) * DAY)),
   );
-  return [...shown, ...rest];
+  // `longTodo`: Triage's four and Backlog's eight more cards (the answer shows five of each), one in Next Sprint Planning.
+  const queued = (option: string, count: number, from: number) =>
+    Array.from({ length: count }, (_, at) => placed(option, other(from + at, "issue", `Queued item ${from + at}`, ["mira", "tomas", "ines"][at % 3]!, { updated: now - (5 + at) * HOUR })));
+  const long = longTodo ? [...queued("opt_triage", 4, 800), ...queued("opt_backlog", 8, 820), ...queued("opt_planning", 1, 840)] : [];
+  return [...shown, ...long, ...rest];
 }
 
 function projectInfo(project: string) {
@@ -311,7 +327,8 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
   const gh = opts.gh ?? "ok";
   const scopeOk = (opts.scope ?? "ok") === "ok";
   const items = boardItems(now);
-  const placed = projectItems(items, now);
+  const placed = projectItems(items, now, opts.longTodo === true);
+  const statusOptions = opts.longTodo ? LONG_TODO_STATUS : STATUS;
   const subscribed = new Set<string>([`${AURORA}#691`]);
   let sources: BoardSources = { ...DEFAULT_BOARD_SOURCES, ...opts.sources };
   const suggestion = opts.suggested === undefined ? BOARD_FIXTURE.project : opts.suggested;
@@ -343,7 +360,7 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
               url: projectInfo(BOARD_FIXTURE.project).url,
               statusField: "PVTSSF_fx_status",
               option: at.option,
-              options: STATUS.map((option) => ({ ...option })),
+              options: statusOptions.map((option) => ({ ...option })),
               canWrite: !opts.denyWrites,
             },
           ]
@@ -410,14 +427,14 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
         const facets = boardFacets(cards.map((entry) => entry.item));
         const filter = input?.filter as BoardFilter | undefined;
         const pass = filter ? cards.filter((entry) => boardItemMatches(entry.item, filter)) : cards;
-        const columns: BoardColumn[] = STATUS.map((option) => {
+        const columns: BoardColumn[] = statusOptions.map((option) => {
           const here = pass.filter((entry) => entry.option === option.id);
           const mine = here.filter((entry) => isMine(entry, BOARD_LOGIN)).length;
           return { option: option.id, name: option.name, color: option.color, count: here.length, mine };
         });
-        // Each column's first items, as the plugin slices its cache; Done holds more than it shows unless expanded.
-        const firstDone = new Set(pass.filter((entry) => entry.option === "opt_done").slice(0, 5));
-        const shown = pass.filter((entry) => entry.option !== "opt_done" || entry.option === expand || firstDone.has(entry));
+        // Each column's first five, as the plugin slices its cache (it shows 50); Done holds more than it shows unless expanded.
+        const first = new Set(statusOptions.flatMap((option) => pass.filter((entry) => entry.option === option.id).slice(0, 5)));
+        const shown = pass.filter((entry) => entry.option === expand || first.has(entry));
         return {
           ...empty,
           scope: "ok",

@@ -4,6 +4,12 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
+## Next: 0.1.4
+
+Work for 0.1.4 is listed in the [changelog](CHANGELOG.md)'s unreleased section: New session no longer creates worktrees (the
+daemon's create route is gone; agents make worktrees), collapsible Work card sections, folded worktree lists, link status
+colors, no Show in chat, and the Board's one To Do column. It reaches the beta train first.
+
 ## 0.1.3 (2026-12-18)
 
 Hoorse 0.1.3 (the app, the daemon, the CLI and Hoorse Beta) was released on 2026-12-18 from Beta 43 on `beta/0.1.3`. Its

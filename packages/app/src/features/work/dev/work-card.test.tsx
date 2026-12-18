@@ -243,7 +243,9 @@ test("a dismissal removes the row; a link unfolds on its own", async () => {
   await app.waitFor("id:work-link-details-rendair/rendair#680");
   expect(app.shows("text:e2e (chromium)")).toBe(true);
   expect(app.shows("text:Blocked by a check")).toBe(true);
-  expect(app.shows("text:Show in chat")).toBe(true);
+  // No "Show in chat": the card's actions are the Board and GitHub.
+  expect(app.shows("id:work-link-github")).toBe(true);
+  expect(app.shows("text:Show in chat")).toBe(false);
   await app.press("id:work-link-rendair/rendair#680");
   await app.waitFor("id:work-link-details-rendair/rendair#680", { state: "gone" });
 });
@@ -270,36 +272,65 @@ test("on the touch sheet each need has Answer beside the dismiss ✓, always vis
   await app.waitFor("id:work-answer-input");
 });
 
+// A section title collapses its section, as a sidebar status group's header does, and the choice is kept for every session
+// on this device: a fresh card opens with it collapsed.
+test("a section title collapses its section, and the card reopens collapsed", async () => {
+  using app = await start("card", "column");
+  await app.waitFor("id:work-checkout-rendair-next-v1");
+  expect(app.accessibility("id:work-section-repository")?.expanded).toBe(true);
+  await app.press("id:work-section-repository");
+  await app.waitFor("id:work-checkout-rendair-next-v1", { state: "gone" });
+  expect(app.accessibility("id:work-section-repository")?.expanded).toBe(false);
+  expect(app.shows("text:in rendair")).toBe(true);
+  await app.press("id:work-section-links");
+  await app.waitFor(`id:work-link-${LINK}`, { state: "gone" });
+  // Its count stays on the collapsed title.
+  expect(app.shows("id:work-section-links >> text:4")).toBe(true);
+  // The Attention list is still there.
+  expect(app.shows("id:work-need-needs_user:ses_fx_work_card:need_fx_slug")).toBe(true);
+  await app.wait(50);
+  const saved = app.storage()[STATE_KEY]!;
+  expect(JSON.parse(saved).collapsed).toEqual(["repository", "links"]);
+  using reopened = await start("card", "column", 1280, 720, { [STATE_KEY]: saved });
+  await reopened.waitFor("id:work-section-repository");
+  await reopened.waitFor("id:work-need-needs_user:ses_fx_work_card:need_fx_slug");
+  expect(reopened.shows("id:work-checkout-rendair-next-v1")).toBe(false);
+  expect(reopened.shows(`id:work-link-${LINK}`)).toBe(false);
+  await reopened.press("id:work-section-repository");
+  await reopened.waitFor("id:work-checkout-rendair-next-v1");
+});
+
 test("more checkouts unfold", async () => {
   using app = await start("card", "column");
   await app.press("id:work-more-checkouts");
   await app.waitFor("id:work-checkout-other-docker");
 });
 
-test("a repository lists its worktrees under it: the first three, then a toggle for the rest", async () => {
+test("a repository folds its worktrees behind one row, and unfolds them as list rows", async () => {
   using app = await start("farm", "column");
   await app.waitFor("id:work-checkout-hoorse");
-  expect(app.shows("id:work-checkout-worktrees-hoorse")).toBe(true);
-  expect(app.shows("text:46 worktrees")).toBe(true);
-  // Each worktree is a nested row with its marks; a branch that differs from the folder shows beneath it, a detached HEAD says so.
-  expect(app.shows("id:work-worktree-font-weight")).toBe(true);
+  // The fold row says how many there are; the checkout row no longer repeats it, and no worktree shows until it unfolds.
+  expect(app.shows("id:work-checkout-worktrees-hoorse")).toBe(false);
+  expect(app.shows("id:work-worktrees-more-hoorse >> text:46 worktrees")).toBe(true);
+  expect(app.shows("id:work-worktree-font-weight")).toBe(false);
+  expect(app.shows("id:work-worktree-bun-15")).toBe(false);
+  // No worktree is a checkout of its own.
+  expect(app.shows("id:work-checkout-wt-01")).toBe(false);
+  expect(app.shows("id:work-checkout-font-weight")).toBe(false);
+  // Repositories without worktrees carry no note; the clean ones stay behind "4 more checkouts".
+  expect(app.shows("id:work-checkout-worktrees-warper")).toBe(false);
+  expect(app.shows("text:4 more checkouts")).toBe(true);
+  // Unfolding lists every worktree the plugin sent (16 of 46) as a row with its marks, and says how many it left out. A branch
+  // that differs from the folder shows beneath it, a detached HEAD says so.
+  await app.press("id:work-worktrees-more-hoorse");
+  await app.waitFor("id:work-worktree-font-weight");
   expect(app.shows("text:39 files")).toBe(true);
   expect(app.shows("id:work-worktree-branch-font-weight")).toBe(false);
   expect(app.shows("id:work-worktree-bundled-fonts")).toBe(true);
   expect(app.shows("text:31 files · ↑1")).toBe(true);
   expect(app.shows("text:fonts/bundled")).toBe(true);
   expect(app.shows("text:detached HEAD")).toBe(true);
-  // Only the first three; no worktree is a checkout of its own.
-  expect(app.shows("id:work-worktree-bun-15")).toBe(false);
-  expect(app.shows("id:work-checkout-wt-01")).toBe(false);
-  expect(app.shows("id:work-checkout-font-weight")).toBe(false);
-  expect(app.shows("text:43 more worktrees")).toBe(true);
-  // Repositories without worktrees carry no note; the clean ones stay behind "4 more checkouts".
-  expect(app.shows("id:work-checkout-worktrees-warper")).toBe(false);
-  expect(app.shows("text:4 more checkouts")).toBe(true);
-  // Unfolding lists the rest the plugin sent (16 of 46) and says how many it left out.
-  await app.press("id:work-worktrees-more-hoorse");
-  await app.waitFor("id:work-worktree-bun-15");
+  expect(app.shows("id:work-worktree-bun-15")).toBe(true);
   expect(app.shows("text:4 files · ↑4")).toBe(false);
   expect(app.shows("text:2 files · ↑4")).toBe(true);
   expect(app.shows("id:work-worktrees-unlisted-hoorse")).toBe(true);
@@ -308,16 +339,17 @@ test("a repository lists its worktrees under it: the first three, then a toggle 
   await app.waitFor("id:work-worktree-bun-15", { state: "gone" });
 });
 
-test("a session in a worktree shows the repository's other worktrees under its four rows", async () => {
+test("a session in a worktree folds the repository's other worktrees under its four rows", async () => {
   using app = await start("tree-worktrees", "column");
-  await app.waitFor("id:work-tree-worktrees");
-  expect(app.shows("text:5 other worktrees")).toBe(true);
+  await app.waitFor("id:work-worktrees-more-hoorse");
+  expect(app.shows("id:work-worktrees-more-hoorse >> text:5 other worktrees")).toBe(true);
+  expect(app.shows("id:work-tree-worktrees")).toBe(false);
+  expect(app.shows("id:work-worktree-hoorse-fonts")).toBe(false);
+  await app.press("id:work-worktrees-more-hoorse");
+  await app.waitFor("id:work-worktree-hoorse-scroll");
   expect(app.shows("id:work-worktree-hoorse-fonts")).toBe(true);
   expect(app.shows("id:work-worktree-hoorse")).toBe(true);
   expect(app.shows("id:work-worktree-hoorse-chat-width")).toBe(true);
-  expect(app.shows("id:work-worktree-hoorse-scroll")).toBe(false);
-  await app.press("id:work-worktrees-more-hoorse");
-  await app.waitFor("id:work-worktree-hoorse-scroll");
   expect(app.shows("text:detached HEAD")).toBe(true);
   expect(app.shows("id:work-worktree-hoorse-bun")).toBe(true);
 });
@@ -344,9 +376,12 @@ test("a work tree that holds other checkouts lists them before its own, each wit
   expect(app.shows("text:detached HEAD")).toBe(true);
   expect(app.shows("id:work-tree-pr-studio-web")).toBe(false);
   expect(app.shows("id:work-checkout-feature-691")).toBe(false);
-  // The worktree with work is a full row: its branch and how far it is from its upstream, its lines, and its own pull request with its checks.
+  // The worktree with work is a full row: how far its branch is from its upstream, its lines, and its own pull request with its
+  // checks. Its branch, chore/feature-691, says no more than its folder's name, so the second line leaves it out.
   expect(app.shows("id:work-worktree-feature-691")).toBe(true);
-  expect(app.shows("text:chore/feature-691 · ↑2")).toBe(true);
+  expect(app.shows("id:work-worktree-feature-691 >> text:214 files · ↑2")).toBe(true);
+  expect(app.shows("id:work-worktree-branch-feature-691 >> text:↑2")).toBe(false);
+  expect(app.shows("text:chore/feature-691 · ↑2")).toBe(false);
   expect(app.shows("text:+798")).toBe(true);
   // A branch row carries its branch's total since the default branch, compact like the composer's pill, beside the uncommitted lines.
   expect(app.shows("id:work-worktree-total-feature-691 >> text:+5.2k")).toBe(true);

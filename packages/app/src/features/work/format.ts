@@ -13,6 +13,7 @@ import {
   type WorkLink,
 } from "@hoorse/protocol/work";
 import { formatDiffCount } from "../composer/tracks/diff-stat";
+import type { ColorToken } from "../../ui/text";
 
 /** The branch text keeps its leading path segment and its tail ("perf/…-675-rare"). */
 export function middleTruncate(text: string, max = 15): string {
@@ -45,6 +46,8 @@ export interface StatusFigures {
   checks: { state: ChecksSummary["state"]; label: string } | null;
   /** Draws the merged glyph before the words. */
   merged: boolean;
+  /** The words' colour: a pull request's state, an issue's project Status colour; absent for the secondary text colour. */
+  tone?: ColorToken;
 }
 
 export type StatusPart = StatusFigures | { kind: "merged" } | { kind: "draft" } | { kind: "closed" } | { kind: "none" };
@@ -73,6 +76,30 @@ function pullHead(pull: { state: LinkState["state"]; review?: LinkState["review"
   return pull.state === "draft" ? "Draft" : REVIEW_WORDS[pull.review ?? "none"];
 }
 
+/** A pull request's words in GitHub's colours: green while open and ready or approved, red for changes requested or failing checks. */
+export function pullTone(pull: { state: LinkState["state"]; review?: LinkState["review"]; checks?: ChecksSummary }): ColorToken {
+  if (pull.state === "merged") return "status-merged";
+  if (pull.state === "closed") return "status-pill-danger";
+  if (pull.state === "draft") return "foreground-muted";
+  if (failingCount(pull.checks) > 0 || pull.review === "changes") return "status-pill-danger";
+  return pull.review === "required" ? "status-pill-warning" : "status-pill-success";
+}
+
+const PROJECT_TONES: Record<string, ColorToken> = {
+  GREEN: "status-pill-success",
+  RED: "status-pill-danger",
+  ORANGE: "status-pill-warning",
+  YELLOW: "status-pill-idle",
+  BLUE: "status-pill-running",
+  PURPLE: "status-merged",
+  PINK: "identity-fg-pink",
+};
+
+/** A project Status option's colour (GRAY … PURPLE) as the words' colour; grey or an unknown colour keeps the secondary text colour. */
+export function projectTone(color: string | undefined): ColorToken | undefined {
+  return color ? PROJECT_TONES[color.toUpperCase()] : undefined;
+}
+
 function pullStatus(pull: { state: LinkState["state"]; review?: LinkState["review"]; checks?: ChecksSummary }): StatusPart {
   const open = pull.state !== "merged" && pull.state !== "closed";
   const label = open ? checksLabel(pull.checks) : null;
@@ -85,6 +112,7 @@ function pullStatus(pull: { state: LinkState["state"]; review?: LinkState["revie
     count: null,
     checks: pull.checks && label ? { state: pull.checks.state, label } : null,
     merged: pull.state === "merged",
+    tone: pullTone(pull),
   };
 }
 
@@ -114,14 +142,16 @@ export function linkStatus(
   if (link.kind !== "issue") return prStatus(state);
   const children = links.filter((candidate) => candidate.parent === link.ref);
   const words = state?.project?.status ?? null;
+  const tone = projectTone(state?.project?.color);
+  const toned = tone ? { tone } : {};
   if (children.length > 0) {
     const merged = children.filter((child) => states[child.ref]?.state === "merged").length;
-    return { kind: "status", words, count: { merged, total: children.length }, checks: null, merged: false };
+    return { kind: "status", words, count: { merged, total: children.length }, checks: null, merged: false, ...toned };
   }
   if (!state) return { kind: "none" };
   if (state.state === "closed") return { kind: "closed" };
   if (state.state === "merged") return { kind: "merged" };
-  return words ? { kind: "status", words, count: null, checks: null, merged: false } : { kind: "none" };
+  return words ? { kind: "status", words, count: null, checks: null, merged: false, ...toned } : { kind: "none" };
 }
 
 /** A status read aloud and in the row's label: "Changes requested · 1 failing, 14 of 15 checks". */
@@ -170,14 +200,19 @@ export function trackingSuffix(ahead: number, behind: number): string {
   return parts.length ? ` · ${parts.join(" ")}` : "";
 }
 
+/**
+ * The branch says no more than a worktree's folder name: its last part is the name ("fix/token-xyz" for "token-xyz") or ends
+ * it after a dash, as folders named after their repository do ("chat-width" for "hoorse-chat-width").
+ */
+export function branchRepeatsName(branch: string | null, name: string): boolean {
+  if (branch === null) return false;
+  const leaf = branch.slice(branch.lastIndexOf("/") + 1);
+  return leaf === name || name.endsWith(`-${leaf}`);
+}
+
 /** "N more checkout(s)". */
 export function moreCheckoutsLabel(count: number): string {
   return `${count} more ${count === 1 ? "checkout" : "checkouts"}`;
-}
-
-/** "N more worktree(s)": the worktrees a repository folds behind its toggle. */
-export function moreWorktreesLabel(count: number): string {
-  return `${count} more ${count === 1 ? "worktree" : "worktrees"}`;
 }
 
 /** "3 uncommitted files" / "No uncommitted changes". */

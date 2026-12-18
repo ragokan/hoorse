@@ -51,7 +51,7 @@ test("Project: typing asks the host with the filter after 250 ms, the columns fo
   const app = await openBoard(WINDOW);
   await app.waitUntil(() => inputs(app).length >= 1);
   expect(inputs(app)[0]!.filter).toBeUndefined();
-  await app.waitFor("id:project-column-triage");
+  await app.waitFor("id:project-column-to-do");
   await app.press("id:board-search-button");
   await app.type("id:board-search-input", "billing");
   await app.wait(50);
@@ -59,7 +59,7 @@ test("Project: typing asks the host with the filter after 250 ms, the columns fo
   await settle(app);
   await app.waitUntil(() => inputs(app).length === 2);
   expect(inputs(app)[1]!.filter).toEqual({ text: "billing" });
-  // Triage 1, In Progress 3, Code Review 1.
+  // To Do 1 (Triage's #701), In Progress 3, Code Review 1.
   await app.waitUntil(() => app.texts().includes("Team 5"));
   expect(app.shows("id:project-column-in-progress")).toBe(true);
   // Esc reads again without a filter.
@@ -100,22 +100,22 @@ test("Project: the chips filter at once, labels and assignees together, and 'Sho
 
 test("Project: nothing that matches says so, and Clear filters brings the columns back", async () => {
   const app = await openBoard(WINDOW);
-  await app.waitFor("id:project-column-triage");
+  await app.waitFor("id:project-column-to-do");
   await app.press("id:board-search-button");
   await app.type("id:board-search-input", "no such item");
   await settle(app);
   await app.waitFor("id:board-nothing-matches");
-  expect(app.shows("id:project-column-triage")).toBe(false);
+  expect(app.shows("id:project-column-to-do")).toBe(false);
   await app.press("id:board-clear-filters");
   await settle(app);
-  await app.waitFor("id:project-column-triage");
+  await app.waitFor("id:project-column-to-do");
   expect(inputs(app).at(-1)!.filter).toBeUndefined();
   app.dispose();
 });
 
 test("Project: an older host gets no filter; the device filters the items it has, and the chips list their labels", async () => {
   const app = await openBoard(WINDOW, { older: true });
-  await app.waitFor("id:project-column-triage");
+  await app.waitFor("id:project-column-to-do");
   await app.waitFor("id:board-filter-label");
   await app.press("id:board-search-button");
   await app.type("id:board-search-input", "billing");
@@ -137,7 +137,7 @@ test("phone: the field is a full-width row under the header, and the chips are a
   const field = app.layout("id:board-search-box")!;
   expect(field.width).toBeGreaterThan(340);
   expect(field.y).toBeLessThan(app.layout("id:board-filters")!.y);
-  // Triage first: #701 is billing's, #690 isn't.
+  // To Do first: #701 is billing's, #690 isn't.
   await app.waitFor(CARD(690));
   await app.type("id:board-search-input", "billing");
   await settle(app);

@@ -1,6 +1,6 @@
 // What the user did to a session's Work card, kept per session on this device: whether the column is
 // hidden, and which link rows are unfolded. A session with no saved choice shows the column; hiding
-// it applies to that session only. Not saved: an open popover or the phone sheet, which are transient
+// it applies to that session only. Which sections are collapsed is kept for every session on this device. Not saved: an open popover or the phone sheet, which are transient
 // overlays (docs/work-card.md#kept-state).
 //
 // Storage is NSH Storage (asynchronous), so the store hydrates after launch. `workCardStateReady()`
@@ -28,6 +28,10 @@ export interface WorkCardSession {
 
 /** Sessions in the order they last changed, the most recent last. */
 export type WorkCardStateMap = ReadonlyMap<string, WorkCardSession>;
+
+/** The card's sections, each collapsible from its title. */
+export const WORK_SECTIONS = ["attention", "tasks", "automations", "links", "repository"] as const;
+export type WorkSection = (typeof WORK_SECTIONS)[number];
 
 /** The storage port: NSH Storage, or a test's own. */
 export interface WorkCardStorage {
@@ -73,8 +77,22 @@ export function parseWorkCardState(raw: string | null): WorkCardStateMap {
   return trimWorkCardState(map);
 }
 
-export function serializeWorkCardState(state: WorkCardStateMap): string {
-  return JSON.stringify({ version: 1, entries: [...state] });
+/** The collapsed sections in the saved text; anything malformed is treated as none. */
+export function parseCollapsedSections(raw: string | null): ReadonlySet<WorkSection> {
+  if (!raw) return new Set();
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return new Set();
+  }
+  const collapsed = (value as { collapsed?: unknown } | null)?.collapsed;
+  if (!Array.isArray(collapsed)) return new Set();
+  return new Set(WORK_SECTIONS.filter((section) => collapsed.includes(section)));
+}
+
+export function serializeWorkCardState(state: WorkCardStateMap, collapsed: ReadonlySet<WorkSection> = new Set()): string {
+  return JSON.stringify({ version: 1, entries: [...state], ...(collapsed.size ? { collapsed: [...collapsed] } : {}) });
 }
 
 export interface WorkCardStateStore {
@@ -87,6 +105,9 @@ export interface WorkCardStateStore {
   /** The session's unfolded link refs. Reactive. */
   unfolded(hostId: string, sessionId: string): ReadonlySet<string>;
   toggleUnfolded(hostId: string, sessionId: string, ref: string): void;
+  /** Whether a section is collapsed, in every session's card. Reactive. */
+  collapsed(section: WorkSection): boolean;
+  toggleCollapsed(section: WorkSection): void;
   /** The raw saved map (tests). */
   snapshot(): WorkCardStateMap;
 }
@@ -99,13 +120,16 @@ export function createWorkCardStateStore(
   waitMs: number = WORK_CARD_STATE_WAIT_MS,
 ): WorkCardStateStore {
   const state = signal<WorkCardStateMap>(new Map());
+  const collapsed = signal<ReadonlySet<WorkSection>>(new Set());
   const ready = signal(false);
   /** Keys changed before the read landed: their value wins over the saved one. */
   const touched = new Set<string>();
+  /** Sections collapsed or expanded before the read landed, with the choice: it wins over the saved one. */
+  const touchedSections = new Map<WorkSection, boolean>();
   let hydrated = false;
 
   const persist = () => {
-    void storage.setItem(WORK_CARD_STATE_KEY, serializeWorkCardState(untracked(state))).catch(() => {});
+    void storage.setItem(WORK_CARD_STATE_KEY, serializeWorkCardState(untracked(state), untracked(collapsed))).catch(() => {});
   };
 
   /** Writes a session's entry as the most recently changed (or removes it when nothing is chosen). */
@@ -131,7 +155,8 @@ export function createWorkCardStateStore(
   };
   setTimeout(() => ready.set(true), waitMs);
   void (async () => {
-    const saved = parseWorkCardState(await read(WORK_CARD_STATE_KEY));
+    const raw = await read(WORK_CARD_STATE_KEY);
+    const saved = parseWorkCardState(raw);
     const own = untracked(state);
     // What was chosen before the read landed goes last, over what was saved.
     const merged = new Map(saved);
@@ -141,17 +166,25 @@ export function createWorkCardStateStore(
       if (value) merged.set(key, value);
       else merged.delete(key);
     }
+    const sections = new Set(parseCollapsedSections(raw));
+    for (const [section, value] of touchedSections) {
+      if (value) sections.add(section);
+      else sections.delete(section);
+    }
     hydrated = true;
     state.set(trimWorkCardState(merged, limit));
+    collapsed.set(sections);
     ready.set(true);
-    if (touched.size) persist();
+    if (touched.size || touchedSections.size) persist();
     touched.clear();
+    touchedSections.clear();
   })();
 
   try {
     storage.onChange?.((key, value) => {
       if (key === WORK_CARD_STATE_KEY && hydrated) {
         state.set(parseWorkCardState(value));
+        collapsed.set(parseCollapsedSections(value));
       }
     });
   } catch {
@@ -172,6 +205,16 @@ export function createWorkCardStateStore(
         const next = open.includes(ref) ? open.filter((item) => item !== ref) : [...open, ref].slice(-WORK_CARD_UNFOLDED_LIMIT);
         return { ...current, open: next };
       }),
+    collapsed: (section) => collapsed().has(section),
+    toggleCollapsed: (section) => {
+      const next = new Set(untracked(collapsed));
+      const now = !next.has(section);
+      if (now) next.add(section);
+      else next.delete(section);
+      collapsed.set(next);
+      if (!hydrated) touchedSections.set(section, now);
+      else persist();
+    },
     snapshot: () => state(),
   };
 }
@@ -198,3 +241,7 @@ export const setCardHidden = (hostId: string, sessionId: string, hidden: boolean
 export const unfoldedLinks = (hostId: string, sessionId: string): ReadonlySet<string> => store.unfolded(hostId, sessionId);
 /** Unfolds or folds one link row of the session; saved. */
 export const toggleLinkUnfolded = (hostId: string, sessionId: string, ref: string): void => store.toggleUnfolded(hostId, sessionId, ref);
+/** Whether a section is collapsed in every session's card on this device (reactive). */
+export const sectionCollapsed = (section: WorkSection): boolean => store.collapsed(section);
+/** Collapses or expands a section in every session's card; saved. */
+export const toggleSectionCollapsed = (section: WorkSection): void => store.toggleCollapsed(section);

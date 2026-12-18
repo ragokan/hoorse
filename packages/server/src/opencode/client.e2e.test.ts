@@ -131,8 +131,9 @@ test("the public tunnel reports a synchronous local send refusal as a typed call
   expect((await tunnel.call({ method: "GET", path: "/api/info" })).status).toBe(200);
 });
 
-// New session's New worktree and the session menu's Remove worktree, through the tunnel on a temp git repo.
-test("a worktree is created, holds a session and is removed through the tunnel", async () => {
+// An agent's worktree (made through OpenCode itself) and the session menu's Remove worktree, through the tunnel on a
+// temp git repo.
+test("an agent's worktree holds a session and is removed through the tunnel, which creates none", async () => {
   const sdk = OpenCode.make({ baseUrl: "http://opencode.tunnel", fetch: tunnelFetch(tunnel) });
   const repo = await realpath(await mkdtemp(join(tmpdir(), "hoorse-worktree-")));
   try {
@@ -151,18 +152,17 @@ test("a worktree is created, holds a session and is removed through the tunnel",
     git("commit", "-q", "-m", "init");
     const location = await sdk.location.get({ location: { directory: repo } });
     const projectID = location.project.id;
-    // OpenCode names it; the app's optional name goes through as the folder's name.
-    const created = await sdk.worktree.create({ projectID, name: "feature-one" });
+    // The tunnel forwards no worktree.create: agents make worktrees through OpenCode itself.
+    const refused = await tunnel
+      .call({ method: "POST", path: "/api/worktree", body: { projectID, name: "feature-one" } })
+      .catch((error: unknown) => error);
+    expect(refused).toMatchObject({ code: "not_allowed" });
+    const created = await service.client.worktree.create({ projectID, name: "feature-one" });
     expect(created.directory.endsWith("/feature-one")).toBe(true);
     expect(existsSync(join(created.directory, "README.md"))).toBe(true);
     expect((await sdk.worktree.list({ projectID })).map((row) => row.directory)).toContain(
       created.directory,
     );
-    // The daemon refuses a parent folder of the app's choosing: OpenCode's setting owns it.
-    const placed = await tunnel
-      .call({ method: "POST", path: "/api/worktree", body: { projectID, directory: repo } })
-      .catch((error: unknown) => error);
-    expect(placed).toMatchObject({ code: "bad_request" });
     const session = await sdk.session.create({ location: { directory: created.directory } });
     expect(session.location.directory).toBe(created.directory);
     // An untracked file makes git refuse; the answer says force is required.
@@ -213,7 +213,7 @@ test("a worktree OpenCode creates is found as a linked worktree of its project",
     git("add", ".");
     git("commit", "-q", "-m", "init");
     const projectID = (await sdk.location.get({ location: { directory: repo } })).project.id;
-    const created = await sdk.worktree.create({ projectID });
+    const created = await service.client.worktree.create({ projectID });
     const session = await sdk.session.create({ location: { directory: created.directory } });
     expect(session.projectID).toBe(projectID);
     const listed = await tunnel.call({ method: "GET", path: "/api/project" });

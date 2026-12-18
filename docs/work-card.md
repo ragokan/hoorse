@@ -5,7 +5,9 @@ without scrolling the transcript. It lists what needs your attention, the GitHub
 session works on, the automations that concern it (timers, wake-ups, crons) and the state of its folder's
 repositories; as a column it also lists the session's tasks. The app draws it as a column, a popover, a
 side-panel tab or a phone sheet, with the sections in this order: Attention, Tasks, Automations, Links,
-Repository. The TUI draws Attention, Links and Repository in its sidebar.
+Repository. A section's title collapses and expands it, as a sidebar status group's header does: a chevron after the
+title shows while hovered and while it is collapsed, and a collapsed section keeps its count or note. The TUI draws
+Attention, Links and Repository in its sidebar.
 
 ## Data
 
@@ -199,7 +201,9 @@ persisted, and a Work tab that disappears while selected falls back to Files. Se
 ## Kept state
 
 The app keeps two things per session, on this device (NSH Storage, `@hoorse:work-card/session-state`,
-`features/work/card-state.ts`): whether the user hid the column, and which Links rows are unfolded.
+`features/work/card-state.ts`): whether the user hid the column, and which Links rows are unfolded. The same record
+keeps which sections are collapsed (`collapsed`), once for every session on the device: collapse Repository and every
+session's card opens with it collapsed. An older app ignores the field.
 A refresh, a relaunch and a switch to another session and back restore them. They are not synced to
 other devices or the daemon: the daemon has no per-session UI-state store, and device storage is where
 the app keeps UI state ([data model](data-model.md#storage-owners)).
@@ -273,10 +277,14 @@ once the agent links it). The composer's `#` list reads the same repositories: t
 
 A repository lists its other worktrees under it, never as checkouts of their own: a folder that holds
 checkouts shows each main repository once, and the session's own repository (or the worktree the chat
-is in) shows the rest of its worktrees under its rows. The first 3 show, with "N more worktrees"
-unfolding the rest (the plugin sends at most 16: the ones with uncommitted files or unpushed commits
-first, then the most recently used, and the count says how many exist). A worktree row is its folder's
-name, its files and ahead marks, and its branch when that differs from the name. A main repository whose
+is in) shows the rest of its worktrees under its rows. Several fold behind one "N worktrees" row ("N other
+worktrees" in a work tree), folded on every mount; pressing it lists every worktree the plugin sent as a row
+of its own (the plugin sends at most 16: the ones with uncommitted files or unpushed commits first, then the
+most recently used, and the count says how many exist, so the rest read "+ N not listed"). A single worktree
+is its row, with no fold. A worktree row is a branch glyph, its folder's name, its files and ahead marks, and
+its branch when that says more than the name: a branch whose last part is the name (`fix/token-xyz` under
+`token-xyz`) or ends it after a dash (`chat-width` under `hoorse-chat-width`) is left out. A full row keeps its
+second line for how far it is behind and its lines. A main repository whose
 worktrees have work shows even when it is clean itself. The fields (`worktrees`, `worktreeList`) are
 optional: an older app ignores them, and an older plugin's answer, with every worktree a checkout of its
 own, still draws.
@@ -288,9 +296,12 @@ status is what `work.state` read from GitHub, in the one query per repository:
 
 - **A pull request** says its state in words: Draft, Ready (open, no review decision), Review required, Changes requested,
   Approved, Merged or Closed, and for an open or draft one the number of failing checks ("Changes requested · 1 failing"),
-  then the checks' dot (or ring while they run) and `passed/total`. The Repository section's PR row says the same.
+  then the checks' dot (or ring while they run) and `passed/total`. The Repository section's PR row says the same. The
+  words take GitHub's colours (`pullTone`): green for Ready and Approved, red for Changes requested, failing checks and
+  Closed, orange for Review required, purple for Merged and muted for Draft.
 - **An issue** says its project Status when it is on a GitHub Projects (v2) board and the board has one ("Ready for review"),
-  then the merged/total count of its nested pull requests. An issue on no board, or whose board has no Status, shows what it
+  in the option's GitHub colour (`projectTone`: a grey or unknown option keeps the secondary text colour), then the
+  merged/total count of its nested pull requests. An issue on no board, or whose board has no Status, shows what it
   always did: the count with nested links, "Closed" when closed, else nothing. The first board item that has a Status wins; a
   closed issue says "Closed" (alone, without children). The Status text is one line of at most 60 characters.
 - **The project Status needs the token's `read:project` scope** (`gh auth refresh -s read:project`, which the user runs). A token

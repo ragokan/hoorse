@@ -55,7 +55,9 @@ test("the switch is two icon segments at the end of the toolbar: no text, and th
 test("the table groups the project by Status with their counts; Done starts folded and opens on press", async () => {
   using app = await start();
   await app.waitFor("id:table-group-code-review", { timeout: 20_000 });
-  for (const group of ["triage", "todo", "in-progress", "code-review", "done"]) expect(app.shows(`id:table-group-${group}`)).toBe(true);
+  // Triage and Todo are one To Do group.
+  for (const group of ["to-do", "in-progress", "code-review", "done"]) expect(app.shows(`id:table-group-${group}`)).toBe(true);
+  for (const group of ["triage", "todo"]) expect(app.shows(`id:table-group-${group}`)).toBe(false);
   // Team counts count cards: Done 226.
   expect(app.texts()).toContain("226");
   expect(app.shows(row(691))).toBe(true);
@@ -70,7 +72,7 @@ test("the table groups the project by Status with their counts; Done starts fold
   // A second press folds it again; another group folds on its own.
   await app.press("id:table-group-done");
   await app.waitFor(row(671), { state: "gone" });
-  await app.press("id:table-group-triage");
+  await app.press("id:table-group-to-do");
   await app.waitFor(row(701), { state: "gone" });
   expect(app.shows(row(691))).toBe(true);
 });

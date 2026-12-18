@@ -23,6 +23,7 @@ import {
 import { groupProject } from "./model";
 
 const NOW = Date.parse("2026-12-18T10:00:00Z");
+const HOUR = 60 * 60 * 1000;
 
 function item(number: number, overrides: Partial<BoardItem> = {}): BoardItem {
   return {
@@ -81,11 +82,11 @@ const ITEMS = [
 const kinds = (rows: TableRow[]) =>
   rows.map((row) => (row.type === "group" ? `g:${row.name}` : row.type === "more" ? `m:${row.name}` : row.type === "pull" ? `p:${row.pull.ref}` : `i:${row.entry.id}`));
 
-test("groups run in the Status field's order and No Status comes last, even when the answer lists it early", () => {
+test("groups run in the Status field's order, the not-started options are one To Do group, and No Status comes last, even when the answer lists it early", () => {
   const shuffled = [COLUMNS[4]!, ...COLUMNS.slice(0, 4)];
   const rows = tableRows(response(shuffled, ITEMS), false, new Map([["done", false]]));
   const groups = rows.filter((row) => row.type === "group").map((row) => (row as Extract<TableRow, { type: "group" }>).name);
-  expect(groups).toEqual(["Triage", "Todo", "Code Review", "Done", "No Status"]);
+  expect(groups).toEqual(["To Do", "Code Review", "Done", "No Status"]);
 });
 
 test("a No Status group with nothing in it is left out", () => {
@@ -95,30 +96,30 @@ test("a No Status group with nothing in it is left out", () => {
 });
 
 test("a group starts folded when it is Done (any case) or every item in it is closed; an empty group stays open", () => {
-  const grouped = groupProject(response(COLUMNS, ITEMS), false, null);
+  const grouped = groupProject(response(COLUMNS, ITEMS), false, []);
   const folded = Object.fromEntries(grouped.map((column) => [column.column.name, defaultFolded(column)]));
   expect(folded).toEqual({ Triage: false, Todo: false, "Code Review": false, Done: true, "No Status": false });
-  const shouting = groupProject(response([{ option: "x", name: "DONE", count: 1, mine: 0 }], [entry("x1", "x", item(1))]), false, null);
+  const shouting = groupProject(response([{ option: "x", name: "DONE", count: 1, mine: 0 }], [entry("x1", "x", item(1))]), false, []);
   expect(defaultFolded(shouting[0]!)).toBe(true);
   const closed = groupProject(
     response([{ option: "shipped", name: "Shipped", count: 2, mine: 0 }], [entry("s1", "shipped", item(2, { state: "closed" })), entry("s2", "shipped", item(3, { state: "merged", kind: "pr" }))]),
     false,
-    null,
+    [],
   );
   expect(defaultFolded(closed[0]!)).toBe(true);
   const mixed = groupProject(
     response([{ option: "m", name: "Shipping", count: 2, mine: 0 }], [entry("m1", "m", item(4, { state: "closed" })), entry("m2", "m", item(5))]),
     false,
-    null,
+    [],
   );
   expect(defaultFolded(mixed[0]!)).toBe(false);
 });
 
 test("a folded group is its header alone; the user's fold wins over the default either way", () => {
   const rows = tableRows(response(COLUMNS, ITEMS), false, new Map());
-  expect(kinds(rows)).toEqual(["g:Triage", "i:b", "i:d", "g:Todo", "g:Code Review", "i:a", "i:c", "g:Done", "g:No Status", "i:g"]);
+  expect(kinds(rows)).toEqual(["g:To Do", "i:b", "i:d", "g:Code Review", "i:a", "i:c", "g:Done", "g:No Status", "i:g"]);
   const open = tableRows(response(COLUMNS, ITEMS), false, new Map([[foldKey("done"), false], [foldKey("triage"), true]]));
-  expect(kinds(open)).toEqual(["g:Triage", "g:Todo", "g:Code Review", "i:a", "i:c", "g:Done", "i:e", "i:f", "g:No Status", "i:g"]);
+  expect(kinds(open)).toEqual(["g:To Do", "g:Code Review", "i:a", "i:c", "g:Done", "i:e", "i:f", "g:No Status", "i:g"]);
 });
 
 test("a group's count follows Mine and Team, and Show N more asks for the rest of what the answer cut", () => {
@@ -126,7 +127,7 @@ test("a group's count follows Mine and Team, and Show N more asks for the rest o
   const items = [entry("a", "review", item(1, { assignees: ["mira"] })), entry("b", "review", item(2))];
   const team = tableRows(response(cut, items), false, new Map());
   expect(team[0]).toMatchObject({ type: "group", count: 53, folded: false });
-  expect(team.at(-1)).toMatchObject({ type: "more", hidden: 51, option: "review", name: "Code Review" });
+  expect(team.at(-1)).toMatchObject({ type: "more", hidden: 51, expand: ["review"], name: "Code Review" });
   const mine = tableRows(response(cut, items), true, new Map());
   expect(mine[0]).toMatchObject({ type: "group", count: 4 });
   expect(kinds(mine)).toEqual(["g:Code Review", "i:a", "m:Code Review"]);
@@ -144,6 +145,28 @@ test("your rows are marked in Team; every item row carries its group's name and 
   // Under Mine the rows are all yours, and the model says so.
   const mine = tableRows(response(COLUMNS, ITEMS), true, new Map());
   expect(mine.filter((row) => row.type === "item").every((row) => (row as Extract<TableRow, { type: "item" }>).mine)).toBe(true);
+});
+
+test("the not-started options are one To Do group: each row keeps its own Status, newest first, and Show more reads each option the answer cut", () => {
+  const columns: BoardColumn[] = [
+    { option: "triage", name: "Triage", color: "GRAY", count: 4, mine: 1 },
+    { option: "backlog", name: "Backlog", color: "RED", count: 60, mine: 2 },
+    { option: "progress", name: "In Progress", color: "BLUE", count: 1, mine: 0 },
+  ];
+  const items = [
+    entry("t1", "triage", item(1, { updated: NOW - 3 * HOUR })),
+    entry("b1", "backlog", item(2, { updated: NOW - HOUR })),
+    entry("i1", "progress", item(3)),
+  ];
+  const rows = tableRows(response(columns, items), false, new Map());
+  expect(kinds(rows)).toEqual(["g:To Do", "i:b1", "i:t1", "m:To Do", "g:In Progress", "i:i1"]);
+  // The group's key and colour are the first option's; its count is the sum.
+  expect(rows[0]).toMatchObject({ type: "group", key: "group:triage", option: "triage", name: "To Do", color: "GRAY", count: 64, folded: false });
+  const statuses = rows.filter((row): row is Extract<TableRow, { type: "item" }> => row.type === "item").map((row) => [row.entry.id, row.status, row.color]);
+  expect(statuses).toEqual([["b1", "Backlog", "RED"], ["t1", "Triage", "GRAY"], ["i1", "In Progress", "BLUE"]]);
+  expect(rows[3]).toMatchObject({ type: "more", hidden: 62, expand: ["triage", "backlog"] });
+  // The fold is kept by the group's first option, as the Board's To Do column is.
+  expect(kinds(tableRows(response(columns, items), false, new Map([[foldKey("triage"), true]])))).toEqual(["g:To Do", "g:In Progress", "i:i1"]);
 });
 
 test("columns drop as the table narrows: Session first, then Pull request, then Review", () => {

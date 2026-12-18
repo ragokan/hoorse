@@ -24,22 +24,6 @@ const A = project("a", "/repo/a", 300);
 const B = project("b", "/repo/b", 200);
 const C = project("c", "/repo/c", 100);
 
-test("New worktree is offered for a git project and off by default; the folder change keeps the choice", () => {
-  const git = { ...project("g", "/repo/g", 400), vcs: "git" } as CatalogProject;
-  const form = newSessionForm(hostWith([git, A]));
-  expect(form.worktreeProject()?.id).toBe("g");
-  expect(form.worktree()).toBe(false);
-  form.worktree.set(true);
-  form.worktreeName.set("  retry  ");
-  expect(form.worktreeRequest()).toEqual({ projectID: "g", name: "retry" });
-  form.worktreeName.set("   ");
-  expect(form.worktreeRequest()).toEqual({ projectID: "g" });
-  // A project without git (or no project) offers none, and Create makes no worktree there.
-  form.pickFolder("/repo/a");
-  expect(form.worktreeProject()).toBeUndefined();
-  expect(form.worktreeRequest()).toBeUndefined();
-});
-
 test("the form opens on the most recently active project, or the route's folder", () => {
   expect(newSessionForm(hostWith([C, A, B])).folder()).toBe("/repo/a");
   expect(newSessionForm(hostWith([C, A, B]), "/repo/b").folder()).toBe("/repo/b");

@@ -1,8 +1,6 @@
 # New session
 
-The launcher for `{ kind: "new", hostId, folder?, draftId? }` shows **Title (optional)**, **Host**, **Project**, **New worktree** (git projects only) and the composer. Create starts a session in the selected project folder with the shown setup, with or without a first prompt.
-
-- **New worktree** is off on every open. On, it shows **Worktree name (optional)**, and Create calls OpenCode's `worktree.create` for the project first, then starts the session in the returned folder ([New sessions](../../../../../docs/agent-lifecycle.md#new-sessions)). Its error (start command, name clash, an older daemon) shows like a failed Create, and the choice stays on for the retry. A worktree made before a failed session create stays; the retry makes another.
+The launcher for `{ kind: "new", hostId, folder?, draftId? }` shows **Title (optional)**, **Host**, **Project** and the composer. Create starts a session in the selected project folder with the shown setup, with or without a first prompt.
 
 - The title is local to the form, trims on Create, and is omitted when blank so OpenCode can name the session from its first prompt. Return (Next on mobile) focuses the composer. The title field is a badge on wide layouts (28 pt minimum) and a filled 44 pt field on compact layouts.
 - The Project picker lists neither hidden nor throwaway projects ([data model](../../../../../docs/data-model.md#plugin-storage)). Its rows have no Hide action; hide or show a project in Settings › Projects. The chip and picker rows show a project's image with the sidebar's `ProjectIcon` (16 pt), falling back to its letter tile only when the project has no icon.

@@ -8,12 +8,12 @@ import { trustme } from "#trustme";
 import type { WorkLink } from "@hoorse/protocol/work";
 import { useCore } from "../../core";
 import { navigate, useRetainedPanelActive } from "../../app";
-import { Alert, AnswerDialog, Button, ScrollArea, cx } from "../../ui";
+import { Alert, AnswerDialog, Button, Icon, Pressable, ScrollArea, cx } from "../../ui";
 import { controlSizing } from "../../ui/mobile/sizing";
 import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
-import { jumpToMessage, taskCompleted } from "../timeline";
+import { taskCompleted } from "../timeline";
 import type { SessionTasks } from "../composer";
-import { toggleLinkUnfolded, unfoldedLinks, workCardStateReady } from "./card-state";
+import { sectionCollapsed, toggleLinkUnfolded, toggleSectionCollapsed, unfoldedLinks, workCardStateReady, type WorkSection } from "./card-state";
 import { AutomationRow } from "./automation-row";
 import type { WorkAutomation } from "./automations";
 import type { Need } from "./needs";
@@ -40,13 +40,35 @@ export interface WorkCardProps {
   tasks?: SessionTasks;
 }
 
-/** The section label row: 26 pt tall, padding 0 8, label xs medium muted; right count/note xs tabular. */
-function SectionHeader(props: { label: string; note?: string }): JSX.Element {
+/**
+ * The section label row: 26 pt tall (44 on touch), padding 0 8, label xs medium muted; right count/note xs tabular. It
+ * collapses the section, as a sidebar status group's header does: a chevron after the label while hovered, and always while
+ * collapsed.
+ * The choice is kept for every session's card on this device (card-state.ts).
+ */
+function SectionHeader(props: { section: WorkSection; label: string; note?: string; touch: boolean }): JSX.Element {
+  const hovered = signal(false);
+  const collapsed = () => sectionCollapsed(props.section);
   return (
-    <View class="h-[26px] flex-row items-center gap-[6px] px-[8px]">
-      <WorkText size="xs" weight="medium" color="foreground-muted" numberOfLines={1}>
+    <Pressable
+      class={cx(
+        "flex-row items-center gap-[6px] rounded-(--radius-control) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
+        props.touch ? "min-h-[44px]" : "h-[26px]",
+      )}
+      focusRing="inside"
+      accessibilityLabel={props.label}
+      accessibilityState={{ expanded: !collapsed() }}
+      testID={`work-section-${props.section}`}
+      onMouseEnter={() => hovered.set(true)}
+      onMouseLeave={() => hovered.set(false)}
+      onPress={() => toggleSectionCollapsed(props.section)}
+    >
+      <WorkText size="xs" weight="medium" color="foreground-muted" numberOfLines={1} class="min-w-0 shrink">
         {props.label}
       </WorkText>
+      <If when={collapsed() || hovered()}>
+        <Icon name={collapsed() ? "chevron-right" : "chevron-down"} size={12} color="foreground-muted" />
+      </If>
       <If when={props.note}>
         {(note) => (
           <WorkText size="xs" color="foreground-muted" numberOfLines={1} class="ml-auto" style={{ fontVariant: ["tabular-nums"] }}>
@@ -54,7 +76,7 @@ function SectionHeader(props: { label: string; note?: string }): JSX.Element {
           </WorkText>
         )}
       </If>
-    </View>
+    </Pressable>
   );
 }
 
@@ -76,17 +98,19 @@ function TaskSection(props: { tasks: SessionTasks; touch: boolean }): JSX.Elemen
   const note = () => (list().length ? `${list().filter(taskCompleted).length}/${list().length}` : "unavailable");
   return (
     <View class="flex-col" testID="work-tasks">
-      <SectionHeader label="Tasks" note={note()} />
-      <If when={props.tasks.error()}>
-        {(error) => (
-          <View class="px-[2px] pb-[4px]">
-            <Alert variant="error" description={error()}>
-              <Button onPress={props.tasks.retry}>Retry</Button>
-            </Alert>
-          </View>
-        )}
+      <SectionHeader section="tasks" label="Tasks" note={note()} touch={props.touch} />
+      <If when={!sectionCollapsed("tasks")}>
+        <If when={props.tasks.error()}>
+          {(error) => (
+            <View class="px-[2px] pb-[4px]">
+              <Alert variant="error" description={error()}>
+                <Button onPress={props.tasks.retry}>Retry</Button>
+              </Alert>
+            </View>
+          )}
+        </If>
+        <Each of={[...list()]}>{(task) => <TaskRow task={task()} touch={props.touch} />}</Each>
       </If>
-      <Each of={[...list()]}>{(task) => <TaskRow task={task()} touch={props.touch} />}</Each>
     </View>
   );
 }
@@ -163,17 +187,6 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
     answering.set(need);
     answerOpen.set(true);
   };
-  const showLinkInChat = (link: WorkLink) => {
-    leaves();
-    if (link.messageID) {
-      void jumpToMessage({
-        hostId: props.hostId,
-        sessionId: props.sessionId,
-        messageID: link.messageID,
-        ...(link.callID ? { callID: link.callID } : {}),
-      });
-    }
-  };
   const openLinkUrl = (url: string) => {
     leaves();
     openRepositoryUrl(url);
@@ -205,12 +218,13 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
       testID="work-card"
     >
       <If when={hasNeeds()}>
+        <If when={!sectionCollapsed("attention")} else={<SectionHeader section="attention" label="Attention" note={String(needs().length)} touch={touch()} />}>
         <List
           viewport="parent"
           each={needs()}
           keyExtractor={(need) => need.key}
           estimatedItemSize={28}
-          header={<SectionHeader label="Attention" note={String(needs().length)} />}
+          header={<SectionHeader section="attention" label="Attention" note={String(needs().length)} touch={touch()} />}
           testID="work-needs-list"
         >
           {(need) => (
@@ -225,25 +239,29 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
             />
           )}
         </List>
+        </If>
       </If>
       <If when={props.tasks?.visible()}>
         <TaskSection tasks={props.tasks!} touch={touch()} />
       </If>
       <If when={hasAutomations()}>
         <View class="flex-col" testID="work-automations">
-          <SectionHeader label="Automations" note={String(automations().length)} />
-          <Each of={[...automations()]} key={(item) => item.automation.id}>
-            {(item) => <AutomationRow item={item()} creator={creatorTitle(item())} touch={touch()} onOpen={() => openAutomation(item())} />}
-          </Each>
+          <SectionHeader section="automations" label="Automations" note={String(automations().length)} touch={touch()} />
+          <If when={!sectionCollapsed("automations")}>
+            <Each of={[...automations()]} key={(item) => item.automation.id}>
+              {(item) => <AutomationRow item={item()} creator={creatorTitle(item())} touch={touch()} onOpen={() => openAutomation(item())} />}
+            </Each>
+          </If>
         </View>
       </If>
       <If when={hasLinks()}>
+        <If when={!sectionCollapsed("links")} else={<SectionHeader section="links" label="Links" note={String(links().length)} touch={touch()} />}>
         <List
           viewport="parent"
           each={links()}
           keyExtractor={(link) => link.ref}
           estimatedItemSize={28}
-          header={<SectionHeader label="Links" />}
+          header={<SectionHeader section="links" label="Links" touch={touch()} />}
           testID="work-links-list"
         >
           {(link) => (
@@ -256,16 +274,17 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
               open={unfolded().has(link().ref)}
               touch={touch()}
               onToggle={() => toggleLink(link().ref)}
-              onShowInChat={showLinkInChat}
               onOpenBoard={trustme === null ? openLinkOnBoard : undefined}
               onOpenUrl={openLinkUrl}
             />
           )}
         </List>
+        </If>
       </If>
       <If when={hasRepo()}>
         <View class="flex-col" testID="work-repo-section">
-          <SectionHeader label={repoHeading().title} note={repoHeading().note ?? ""} />
+          <SectionHeader section="repository" label={repoHeading().title} note={repoHeading().note ?? ""} touch={touch()} />
+          <If when={!sectionCollapsed("repository")}>
           <RepoRows
             repo={() => repo() as NonNullable<ReturnType<typeof repo>>}
             state={state}
@@ -274,6 +293,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
             onToggleMore={() => moreOpen.set(!moreOpen())}
             onOpenRepository={(checkout) => openCheckout(scope(), checkout)}
           />
+          </If>
         </View>
       </If>
       <If when={ghNote()}>{(note) => <GhFooter note={note()} />}</If>

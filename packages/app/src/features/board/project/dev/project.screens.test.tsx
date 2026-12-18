@@ -75,3 +75,27 @@ test("05 phone 390: Done after Show more", async () => {
   await app.wait(300);
   await shot(app, "05-phone-390-done-expanded");
 });
+
+test("06 Mac 1440: a project with Backlog and Next Sprint Planning", async () => {
+  using app = await frame("long-todo", 1440, 900);
+  await app.waitFor("id:project-column-in-progress", { timeout: 20_000 });
+  await app.wait(300);
+  await shot(app, "06-mac-1440-long-todo");
+});
+
+test("07 phone 390: chips over a long Status list", async () => {
+  using app = await frame("long-todo", 390, 844);
+  await app.waitFor("id:project-chips", { timeout: 20_000 });
+  await app.waitFor("id:project-column-triage", { timeout: 20_000 }).catch(() => undefined);
+  await app.wait(300);
+  await shot(app, "07-phone-390-long-todo");
+});
+
+test("08 Mac 1440: To Do after Show more", async () => {
+  using app = await frame("long-todo", 1440, 900);
+  await app.waitFor("id:project-more-to-do", { timeout: 20_000 });
+  await app.press("id:project-more-to-do");
+  await app.waitFor("id:project-more-to-do", { state: "gone" });
+  await app.wait(300);
+  await shot(app, "08-mac-1440-to-do-expanded");
+});

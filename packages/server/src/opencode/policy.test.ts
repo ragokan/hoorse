@@ -108,8 +108,9 @@ test.skipIf(process.getuid?.() === 0)(
   },
 );
 
-// OpenCode owns where a worktree goes (its worktree folder setting), so the app sends no `directory` or `from`.
-test("worktree create takes a project, a name and a branch; remove takes a project, a folder and force", async () => {
+// Agents create worktrees through OpenCode itself, so the tunnel refuses worktree.create; remove takes a project, a
+// folder and force.
+test("worktree create is not allowlisted; remove takes a project, a folder and force", async () => {
   const call = (
     method: "POST" | "DELETE",
     body: unknown,
@@ -121,20 +122,9 @@ test("worktree create takes a project, a name and a branch; remove takes a proje
       { type: "opencode.call.request", requestId: "r", method, path: "/api/worktree", body },
       () => {},
     );
-  const created = await call("POST", { projectID: "prj_1", name: "feature" });
-  expect(created.route.operation).toBe("worktree.create");
-  expect(JSON.parse(created.body!)).toEqual({ projectID: "prj_1", name: "feature" });
-  expect((await call("POST", { projectID: "prj_1" })).route.operation).toBe("worktree.create");
-  for (const body of [
-    { projectID: "prj_1", directory: "/tmp" },
-    { projectID: "prj_1", from: "/tmp/elsewhere" },
-    { name: "feature" },
-    [],
-  ])
-    await expect(call("POST", body)).rejects.toMatchObject({
-      code: "bad_request",
-      reason: "invalid_worktree_create",
-    });
+  await expect(call("POST", { projectID: "prj_1", name: "feature" })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
   const removed = await call("DELETE", {
     projectID: "prj_1",
     directory: "/tmp/wt/feature",
@@ -151,9 +141,6 @@ test("worktree create takes a project, a name and a branch; remove takes a proje
       reason: "invalid_worktree_remove",
     });
   // Either permission alone is not enough.
-  await expect(
-    call("POST", { projectID: "prj_1" }, ["session.manage"] as never),
-  ).rejects.toMatchObject({ code: "permission_denied" });
   await expect(
     call("DELETE", { projectID: "prj_1", directory: "/tmp/x", force: false }, [
       "files.write",

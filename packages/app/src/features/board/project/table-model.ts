@@ -3,7 +3,7 @@
 // cells say.
 import type { BoardItem, BoardPrRef, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
 import { thousands } from "../item/format";
-import { groupProject, isMine, type ProjectColumnModel } from "./model";
+import { foldTodo, groupProject, isMine, type ProjectColumnModel } from "./model";
 
 export type TableColumnId = "status" | "assignee" | "pull" | "checks" | "review" | "session" | "updated";
 
@@ -82,17 +82,19 @@ export type TableRow =
   | { type: "item"; key: string; entry: BoardProjectItem; status: string; color?: string; mine: boolean; pulls: number }
   /** One of an issue's pull requests (`closedBy`), under the issue's row; tinted with it. */
   | { type: "pull"; key: string; pull: BoardPrRef; mine: boolean }
-  | { type: "more"; key: string; option: string | null; name: string; hidden: number };
+  /** `expand` is what Show more reads whole: the group's option, or each of To Do's that was cut. */
+  | { type: "more"; key: string; name: string; hidden: number; expand: string[] };
 
 /**
  * The Table as one flat list for one virtualized `List`: each Status group's header, then its rows, each issue's pull
  * requests under it, and a "Show N more" row when the answer cut it, unless the group is folded. Group counts and rows
  * follow Mine and Team (`groupProject`); a pull request follows its issue and isn't counted.
+ * The not-started options are one To Do group, as on the Board (`foldTodo`); each of its rows keeps its own Status.
  * `folds` holds the user's choices by `foldKey`; a group without one takes its default. No Status comes last, and only
  * when something is in it.
  */
 export function tableRows(response: BoardProjectResponse, mineOnly: boolean, folds: ReadonlyMap<string, boolean>): TableRow[] {
-  const groups = groupProject(response, mineOnly, null).filter((group) => group.column.option !== null || group.count > 0 || group.items.length > 0);
+  const groups = foldTodo(groupProject(response, mineOnly, [])).filter((group) => group.column.option !== null || group.count > 0 || group.items.length > 0);
   groups.sort((a, b) => Number(a.column.option === null) - Number(b.column.option === null));
   const rows: TableRow[] = [];
   for (const group of groups) {
@@ -104,10 +106,11 @@ export function tableRows(response: BoardProjectResponse, mineOnly: boolean, fol
     for (const entry of group.items) {
       const mine = isMine(entry, response.login);
       const pulls = entry.item.kind === "issue" ? (entry.item.closedBy ?? []) : [];
-      rows.push({ type: "item", key: `item:${entry.id}`, entry, status: name, ...(color === undefined ? {} : { color }), mine, pulls: pulls.length });
+      const own = group.folded?.find((column) => column.option === entry.option) ?? group.column;
+      rows.push({ type: "item", key: `item:${entry.id}`, entry, status: own.name, ...(own.color === undefined ? {} : { color: own.color }), mine, pulls: pulls.length });
       for (const pull of pulls) rows.push({ type: "pull", key: `pull:${entry.id}:${pull.ref}`, pull, mine });
     }
-    if (group.hidden > 0) rows.push({ type: "more", key: `more:${key}`, option, name, hidden: group.hidden });
+    if (group.hidden > 0) rows.push({ type: "more", key: `more:${key}`, name, hidden: group.hidden, expand: group.expand });
   }
   return rows;
 }

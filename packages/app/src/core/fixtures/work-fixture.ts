@@ -406,7 +406,7 @@ export function workStatusState(now: number): WorkStateResponse {
         title: "Billing: the invoice export moves into the reports app",
         state: "open",
         url: url("issues", 691),
-        project: { status: "Ready for review", title: "Rendair v2" },
+        project: { status: "Ready for review", title: "Rendair v2", color: "GREEN" },
         fetched: now,
         stale: false,
       },

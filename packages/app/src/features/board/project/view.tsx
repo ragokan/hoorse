@@ -20,7 +20,7 @@ import { sessionsByRef, type BoardSession } from "../sessions";
 import { ProjectChips } from "./chips";
 import { ProjectColumn } from "./column";
 import { ProjectLayoutSwitch } from "./layout-switch";
-import { expandValue, filterTotal, groupProject, type ProjectColumnModel } from "./model";
+import { filterTotal, foldTodo, groupProject, mergeExpanded, type ProjectColumnModel } from "./model";
 import { ProjectTable } from "./table";
 
 function FilterBar(props: {
@@ -72,7 +72,7 @@ function ProjectBoard(props: {
   selectedOption: () => string | null;
   onSelect: (option: string | null) => void;
   onOpenItem: (ref: string) => void;
-  onExpand: (option: string | null) => void;
+  onExpand: (expand: readonly string[]) => void;
 }): JSX.Element {
   const activeColumn = () => {
     const columns = props.columns();
@@ -166,7 +166,8 @@ export function ProjectView(props: {
   const shown = usePageShown();
   const response = signal<BoardProjectResponse | null>(null);
   const failure = signal<BoardFailure | null>(null);
-  const expanded = signal<string | null>(null);
+  // The `expand` values the answer is read whole for: one column's option, or each of To Do's that was cut.
+  const expanded = signal<readonly string[]>([]);
   const selected = signal<string | null | "unset">("unset");
   let lastKey: string | null = null;
   let controller: AbortController | null = null;
@@ -180,7 +181,7 @@ export function ProjectView(props: {
   const mineOnly = () => boardPrefs().mineOnly;
   const sessions = computed(() => sessionsByRef(core));
 
-  const load = (host: HostStore, expand: string | null) => {
+  const load = (host: HostStore, expand: readonly string[]) => {
     controller?.abort();
     const own = new AbortController();
     controller = own;
@@ -189,12 +190,14 @@ export function ProjectView(props: {
     // A filter only to a host that answered `facets` (an older plugin's input schema refuses the key).
     const filter = trimFilter(untracked(debouncedBoardFilter));
     const filtered = untracked(response)?.facets !== undefined && !isEmptyFilter(filter);
-    const input = { project, ...(expand === null ? {} : { expand }), ...(filtered ? { filter } : {}) };
+    const ask = (value?: string) => ({ project, ...(value === undefined ? {} : { expand: value }), ...(filtered ? { filter } : {}) });
     noteProjectRead(props.hostId, project, { loading: true });
-    boardApi(host)
-      .project(input, own.signal)
-      .then((next) => {
+    // `board.project` reads one column whole per request: To Do's cut options take one each, from the host's cache.
+    const values: readonly (string | undefined)[] = expand.length === 0 ? [undefined] : expand;
+    Promise.all(values.map((value) => boardApi(host).project(ask(value), own.signal)))
+      .then((answers) => {
         if (ticket !== generation) return;
+        const next = mergeExpanded(answers, expand);
         untracked(() => {
           response.set(next);
           failure.set(null);
@@ -212,7 +215,7 @@ export function ProjectView(props: {
       });
   };
 
-  const refresh = (expand: string | null = untracked(() => expanded())) => {
+  const refresh = (expand: readonly string[] = untracked(() => expanded())) => {
     const host = core.host(props.hostId);
     if (!host) return;
     untracked(() => load(host, expand));
@@ -225,7 +228,7 @@ export function ProjectView(props: {
     lastKey = key;
     if (first) return;
     untracked(() => {
-      expanded.set(null);
+      expanded.set([]);
       response.set(null);
       failure.set(null);
       selected.set("unset");
@@ -269,7 +272,7 @@ export function ProjectView(props: {
   const grouped = computed(() => {
     const current = shownAnswer();
     if (!current || current.gh !== "ok" || current.scope !== "ok") return [];
-    return groupProject(current, mineOnly(), expanded());
+    return foldTodo(groupProject(current, mineOnly(), expanded()));
   });
   const mineTotal = computed(() => {
     const current = shownAnswer();
@@ -285,10 +288,9 @@ export function ProjectView(props: {
     if (chosen !== "unset" && columns.some((column) => column.column.option === chosen)) return chosen;
     return (columns.find((column) => column.count > 0) ?? columns[0])?.column.option ?? null;
   };
-  const onExpand = (option: string | null) => {
-    const value = expandValue(option);
-    expanded.set(value);
-    refresh(value);
+  const onExpand = (expand: readonly string[]) => {
+    expanded.set(expand);
+    refresh(expand);
   };
 
   const outdated = () => !response() && failure()?.kind === "outdated";

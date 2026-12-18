@@ -2,6 +2,15 @@
 
 What each version changed, newest first.
 
+## 0.1.4 (unreleased)
+
+- **New session no longer makes worktrees:** the New worktree choice and its name field are gone from New session, and the daemon no longer forwards OpenCode's `worktree.create`. Agents create a worktree through OpenCode when a task needs one. Remove worktree… stays in a session's row menu.
+- **Work card sections collapse:** press a section's title (Attention, Tasks, Automations, Links, Repository) to collapse or expand it, as the sidebar's status groups do. A chevron shows after the title while you hover it and while it is collapsed, and a collapsed section keeps its count. The choice is kept on the device for every session's card, across relaunches. On touch the titles are 44 pt tall.
+- **A repository's worktrees fold in the Work card:** several worktrees now sit behind one "N worktrees" row, folded until you press it, and unfold as list rows, each with a branch glyph. A single worktree still shows its row. A worktree's branch is left out when it only repeats the folder's name (`fix/token-xyz` under `token-xyz`, `chat-width` under `hoorse-chat-width`).
+- **Link statuses in colour:** in the Work card's Links and Repository PR rows, a pull request's state reads green when Ready or Approved, red for Changes requested, failing checks or Closed, orange for Review required, purple when Merged and muted as a Draft. An issue's project Status takes its option's colour from GitHub ("Ready for review" green when the option is green).
+- **No "Show in chat" in the Work card:** an unfolded link's actions are Open on the Board and GitHub.
+- **The Board's To Do column:** the Status options a project lists before its first one that says work has begun (Triage, Backlog, Next Sprint Planning, Todo…) are now one column named To Do, so the board fits the window. Its count is their sum, its cards are theirs newest first, and Show more reads every one of them. The phone's chips and the Table fold the same way; a Table row still shows its own Status. The item page's Status picker keeps the project's real options.
+
 ## 0.1.3 (2026-12-18)
 
 - **Tested against OpenCode 2.6.4:** Hoorse requires and tests OpenCode 2.6.4 (`@opencode/client` and `@opencode/plugin` 2.6.4; the test binary is the official 2.6.4 release). A host on 2.6.4 shows no version warning in Settings or the problem log; a host on 2.6.3 or older now reads as older than the tested version, so Hoorse can read it but refuses changes until OpenCode is updated, and a newer one still shows the warning. OpenCode 2.6.4 cuts a long tool output in the middle, keeping its start and end with a note of the cut and the file that holds the whole output (it kept only the start before).

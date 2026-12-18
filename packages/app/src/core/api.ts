@@ -1,6 +1,6 @@
 // Typed helpers over `transport.call`: native OpenCode routes and opencode-improved plugin RPCs.
 // The routes, bodies and policies follow docs/client-api.md §4-5.
-import type { LocationGetOutput, VcsDiffOutput, VcsGetOutput, VcsStatusOutput, WorktreeCreateInput, WorktreeInfo, WorktreeList, WorktreeRemoveInput } from "@opencode/client";
+import type { LocationGetOutput, VcsDiffOutput, VcsGetOutput, VcsStatusOutput, WorktreeList, WorktreeRemoveInput } from "@opencode/client";
 import type { WorkResolveResponse, WorkSearchResponse, WorkSearchScope, WorkStateResponse } from "@hoorse/protocol/work";
 import type { HostTransport, HttpMethod, OpenCodeCallResult } from "./transport";
 import { APP_NAME } from "./native/app-channel";
@@ -47,13 +47,11 @@ export class ApiError extends Error {
 /** The bridge's refusal of a route it does not list: a daemon older than the app. */
 const UNLISTED_ROUTE = "Native operation is not allowlisted";
 
-/** A daemon from before 0.1.3 lists no worktree writes: say to update it instead of the bridge's wording. */
-function outdatedWorktreeRoute(action: "create" | "remove") {
-  return (error: unknown): never => {
-    if (error instanceof ApiError && error.code === "not_allowed" && error.message === UNLISTED_ROUTE)
-      throw new ApiError(`Update ${APP_NAME} on this host to ${action} worktrees.`, 0, "not_allowed");
-    throw error;
-  };
+/** A daemon from before 0.1.3 does not list worktree.remove: say to update it instead of the bridge's wording. */
+function outdatedWorktreeRoute(error: unknown): never {
+  if (error instanceof ApiError && error.code === "not_allowed" && error.message === UNLISTED_ROUTE)
+    throw new ApiError(`Update ${APP_NAME} on this host to remove worktrees.`, 0, "not_allowed");
+  throw error;
 }
 
 /** worktree.remove refused a checkout with modified or untracked files: removing it needs `force`. */
@@ -536,16 +534,9 @@ export class OpenCodeApi {
   listWorktrees(projectID: string, signal?: AbortSignal) {
     return this.native<WorktreeList>("GET", "/api/worktree", { query: { projectID }, signal });
   }
-  /**
-   * OpenCode's worktree.create: a checkout in the folder its worktree setting names, after the project's start
-   * command ran there. A daemon from before 0.1.3 refuses the route; that reads as "Update Hoorse on this host".
-   */
-  createWorktree(input: Pick<WorktreeCreateInput, "projectID" | "name">) {
-    return this.native<WorktreeInfo>("POST", "/api/worktree", { body: input }).catch(outdatedWorktreeRoute("create"));
-  }
   /** OpenCode's worktree.remove: deletes the folder. A changed checkout answers `isForceRequired` unless `force`. */
   removeWorktree(input: WorktreeRemoveInput) {
-    return this.native<void>("DELETE", "/api/worktree", { body: input }).catch(outdatedWorktreeRoute("remove"));
+    return this.native<void>("DELETE", "/api/worktree", { body: input }).catch(outdatedWorktreeRoute);
   }
   /** `command.list` at a folder (`{location, data}`). */
   listCommands(directory: string, signal?: AbortSignal): Promise<CommandInfo[]> {

@@ -40,6 +40,17 @@ describe("the fake Board source", () => {
     core.dispose();
   });
 
+  test("longTodo adds Backlog and Next Sprint Planning before In Progress and cuts Triage and Backlog at five cards", async () => {
+    const { core, api } = await ready({ longTodo: true });
+    const project = await api.project({ project: BOARD_FIXTURE.project });
+    expect(project.columns.map((column) => [column.name, column.count])).toEqual([["Triage", 7], ["Backlog", 8], ["Next Sprint Planning", 1], ["Todo", 0], ["In Progress", 3], ["Code Review", 4], ["Done", 226]]);
+    const shown = (items: typeof project.items, option: string) => items.filter((entry) => entry.option === option).length;
+    expect([shown(project.items, "opt_triage"), shown(project.items, "opt_backlog")]).toEqual([5, 5]);
+    const whole = await api.project({ project: BOARD_FIXTURE.project, expand: "opt_backlog" });
+    expect([shown(whole.items, "opt_triage"), shown(whole.items, "opt_backlog")]).toEqual([5, 8]);
+    core.dispose();
+  });
+
   test("board.link writes the Work link, and the device's index lists the session under both refs", async () => {
     const { core, host, api } = await ready();
     const index = sessionsByRef(core);

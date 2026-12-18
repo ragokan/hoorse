@@ -51,7 +51,7 @@ for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) {
 
   test(size + ": a label picked, the Assignee menu", async () => {
     using app = await board(size);
-    await app.waitFor("id:project-column-triage", { timeout: 20_000 }).catch(() => undefined);
+    await app.waitFor("id:project-column-to-do", { timeout: 20_000 }).catch(() => undefined);
     if (has(app, "id:board-filter-label")) {
       await app.press("id:board-filter-label");
       await app.press("id:board-filter-label-option-billing");

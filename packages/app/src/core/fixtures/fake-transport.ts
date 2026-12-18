@@ -185,7 +185,7 @@ export class FakeTransport implements HostTransport {
   private readonly listeners = new Set<(frame: EventFrame) => void>();
   /** True between a `disconnected` frame and the next `reset`/`resumed`: events change host state but reach no listener. */
   private eventsDisconnected = false;
-  /** Worktrees worktree.create made, by project: worktree.list rows that no project's `sandboxes` name. */
+  /** Worktrees `createWorktree` made, by project: worktree.list rows that no project's `sandboxes` name. */
   readonly linkedWorktrees = new Map<string, string[]>();
   /** Worktree folders with uncommitted files: removing one needs `force`. */
   readonly dirtyWorktrees = new Set<string>();
@@ -741,6 +741,19 @@ export class FakeTransport implements HostTransport {
   /** Delivers a daemon Board alert, as the daemon would after a My work read (for tests). */
   emitBoardNotification(message: BoardNotification): void {
     for (const listener of [...this.boardListeners]) listener(message);
+  }
+
+  /**
+   * A worktree an agent made with OpenCode's worktree.create (the app makes none): `<project>-worktrees/<name>`. As in
+   * OpenCode 2.6.3/2.6.4 the project's `sandboxes` stay as they were: only worktree.list shows the new folder.
+   */
+  createWorktree(projectID: string, name: string): string {
+    const project = this.data.projects.find((entry) => entry.id === projectID);
+    if (!project) throw new Error(`Project not found: ${projectID}`);
+    const directory = `${project.canonical}-worktrees/${name}`;
+    this.linkedWorktrees.set(project.id, [...(this.linkedWorktrees.get(project.id) ?? []), directory]);
+    this.emit("worktree.updated", { projectID: project.id });
+    return directory;
   }
 
   retryEvents(): boolean {
@@ -1584,20 +1597,6 @@ export class FakeTransport implements HostTransport {
       if (!project) throw new HttpError(404, `Project not found: ${q("projectID")}`);
       const linked = this.linkedWorktrees.get(project.id) ?? [];
       return json([...(project.sandboxes ?? []), ...linked].map((directory) => ({ directory, strategy: "git" })));
-    }
-    // OpenCode's worktree.create: `<project>-worktrees/<name>`, the name OpenCode's own when none is given. As in
-    // OpenCode 2.6.3/2.6.4 the project's `sandboxes` stay as they were: only worktree.list shows the new folder.
-    if (path === "/api/worktree" && method === "POST") {
-      const project = this.data.projects.find((entry) => entry.id === body.projectID);
-      if (!project) throw new HttpError(404, `Project not found: ${String(body.projectID)}`);
-      const linked = this.linkedWorktrees.get(project.id) ?? [];
-      const name = typeof body.name === "string" && body.name ? body.name : `brave-otter-${linked.length + 1}`;
-      const directory = `${project.canonical}-worktrees/${name}`;
-      if (project.sandboxes?.includes(directory) || linked.includes(directory))
-        throw new FakeCallError(400, { name: "WorktreeError", data: { message: `Worktree destination already exists: ${directory}` } });
-      this.linkedWorktrees.set(project.id, [...linked, directory]);
-      this.emit("worktree.updated", { projectID: project.id });
-      return json({ directory });
     }
     // OpenCode's worktree.remove: a folder in `dirtyWorktrees` needs `force`, as git's "contains modified or untracked files".
     if (path === "/api/worktree" && method === "DELETE") {

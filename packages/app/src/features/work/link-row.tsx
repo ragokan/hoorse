@@ -1,6 +1,6 @@
 // A Links row (issue or pull request, nested ones indented and dropping their parent's shared title
 // prefix) and its unfoldable details block: failed check, review, merge, base, linked-by, watching, and the
-// "Show in chat" / "GitHub" actions. The unfold state is kept per session (card-state.ts) and passed in by WorkCard.
+// "Open on the Board" / "GitHub" actions. The unfold state is kept per session (card-state.ts) and passed in by WorkCard.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.3
 import { createMotion, Easing, reduceMotion, signal, View, type JSX } from "nsh";
 import {
@@ -92,7 +92,7 @@ export function LinkRowStatusValue(props: { status: LinkRowStatus; stale?: boole
             </If>
             <If when={words(value())}>
               {(text) => (
-                <WorkText size="xs" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink" testID="work-link-words">
+                <WorkText size="xs" color={value().tone ?? "foreground-secondary"} numberOfLines={1} class="min-w-0 shrink" testID="work-link-words">
                   {text()}
                 </WorkText>
               )}
@@ -186,7 +186,6 @@ export interface LinkRowProps {
   open: boolean;
   touch: boolean;
   onToggle: () => void;
-  onShowInChat: (link: WorkLink) => void;
   /** Open the item on the Board; none where there is no Board (Trustme): the link is not drawn. */
   onOpenBoard?: (link: WorkLink) => void;
   onOpenUrl: (url: string) => void;
@@ -235,7 +234,6 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
           rootRef={props.rootRef}
           state={props.state}
           touch={touch()}
-          onShowInChat={props.onShowInChat}
           onOpenBoard={props.onOpenBoard}
           onOpenUrl={props.onOpenUrl}
         />
@@ -283,7 +281,6 @@ function LinkDetails(props: {
   rootRef: string;
   state: WorkStateResponse | null;
   touch: boolean;
-  onShowInChat: (link: WorkLink) => void;
   onOpenBoard?: (link: WorkLink) => void;
   onOpenUrl: (url: string) => void;
 }): JSX.Element {
@@ -385,13 +382,6 @@ function LinkDetails(props: {
         )}
       </If>
       <View class="mt-[4px] flex-row flex-wrap items-center gap-x-[14px] gap-y-[4px]">
-        <If when={props.link.messageID}>
-          <Pressable focusRing="inside" hitSlop={actionHitSlop(props.touch ? "touch" : "pointer")} accessibilityLabel="Show in chat" testID="work-link-show-in-chat" onPress={() => props.onShowInChat(props.link)}>
-            <WorkText size="xs" color="foreground-secondary" style={UNDERLINE}>
-              Show in chat
-            </WorkText>
-          </Pressable>
-        </If>
         <If when={props.onOpenBoard}>
           {(open) => (
             <Pressable focusRing="inside" hitSlop={actionHitSlop(props.touch ? "touch" : "pointer")} accessibilityLabel="Open on the Board" testID="work-link-board" onPress={() => open()(props.link)}>

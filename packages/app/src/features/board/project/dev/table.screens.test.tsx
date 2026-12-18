@@ -42,7 +42,7 @@ test("01 Mac 1440: the Table, Team", async () => {
 test("02 Mac 1440: Done unfolded", async () => {
   using app = await open(ENTRY, { ...MAC, width: 1440, storage: storage() });
   await app.waitFor("id:table-group-done", { timeout: 20_000 });
-  await app.press("id:table-group-triage");
+  await app.press("id:table-group-to-do");
   await app.press("id:table-group-in-progress");
   await app.press("id:table-group-done");
   await app.waitFor("id:table-more-done");

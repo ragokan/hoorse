@@ -1,5 +1,5 @@
 // `board.link`: Start session links the issue into the new session's Work record, through the Work card's
-// one writer. The link has no agent and no message, so the card shows it as "Linked" without "Show in chat".
+// one writer. The link has no agent and no message.
 import { isSessionNotFound } from "../delegation/native-errors";
 import { OwnServiceError } from "../runtime/own-service";
 import { clipTitle } from "../work/graphql";

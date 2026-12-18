@@ -2,7 +2,19 @@
 //   nsh test src/features/work/format.test.ts
 import { expect, test } from "nsh/test";
 import type { LinkState, WorkLink } from "@hoorse/protocol/work";
-import { branchPrStatus, linkStatus, prStatus, pullWords, statusText, watchLabel } from "./format";
+import { branchPrStatus, branchRepeatsName, linkStatus, prStatus, projectTone, pullTone, pullWords, statusText, watchLabel } from "./format";
+
+test("a worktree's branch repeats its folder name when it is the name, alone or under a prefix, or ends the name", () => {
+  expect(branchRepeatsName("token-xyz", "token-xyz")).toBe(true);
+  expect(branchRepeatsName("fix/token-xyz", "token-xyz")).toBe(true);
+  expect(branchRepeatsName("chat-width", "hoorse-chat-width")).toBe(true);
+  expect(branchRepeatsName("ui/chat-width", "hoorse-chat-width")).toBe(true);
+  expect(branchRepeatsName("bun-15", "hoorse-bun")).toBe(false);
+  expect(branchRepeatsName("beta/0.1.1", "hoorse")).toBe(false);
+  expect(branchRepeatsName("fonts/bundled", "bundled-fonts")).toBe(false);
+  expect(branchRepeatsName("fix/my-token-xyz", "token-xyz")).toBe(false);
+  expect(branchRepeatsName(null, "token-xyz")).toBe(false);
+});
 
 test("an unwatched link has no Watching value", () => {
   expect(watchLabel(undefined)).toBeNull();
@@ -48,22 +60,40 @@ test("failing checks join the words in a count; passing and pending ones do not,
 
 test("a pull request row keeps the checks dot and count next to its words", () => {
   const status = prStatus(pull({ review: "changes", checks: { passed: 14, total: 15, state: "fail", failed: ["Vercel"], failing: 1 } }));
-  expect(status).toEqual({ kind: "status", words: "Changes requested · 1 failing", brief: "Changes requested", count: null, checks: { state: "fail", label: "14/15" }, merged: false });
+  expect(status).toEqual({ kind: "status", words: "Changes requested · 1 failing", brief: "Changes requested", count: null, checks: { state: "fail", label: "14/15" }, merged: false, tone: "status-pill-danger" });
   expect(statusText(status)).toBe("Changes requested · 1 failing · checks 14/15");
   expect(prStatus(pull({ state: "merged", checks: { passed: 9, total: 9, state: "pass" } }))).toMatchObject({ words: "Merged", checks: null, merged: true });
   // Without failing checks the words are the brief: nothing to leave out.
-  expect(prStatus(pull({ review: "approved" }))).toEqual({ kind: "status", words: "Approved", count: null, checks: null, merged: false });
+  expect(prStatus(pull({ review: "approved" }))).toEqual({ kind: "status", words: "Approved", count: null, checks: null, merged: false, tone: "status-pill-success" });
   expect(prStatus(undefined)).toEqual({ kind: "none" });
   // The Repository PR row takes its review from the linked pull request.
   expect(branchPrStatus({ ref: "a/b#1", number: 1, state: "open", url: "u" }, pull({ review: "required" }))).toMatchObject({ words: "Review required" });
 });
 
-test("an issue with a project Status shows it, with its children's count after", () => {
-  const board = pull({ project: { status: "Ready for review", title: "Rendair v2" } });
+test("an issue with a project Status shows it in the option's colour, with its children's count after", () => {
+  const board = pull({ project: { status: "Ready for review", title: "Rendair v2", color: "GREEN" } });
   const all = states({ [issue.ref]: board, [child.ref]: pull({}) });
-  expect(linkStatus(issue, [issue, child], all)).toEqual({ kind: "status", words: "Ready for review", count: { merged: 0, total: 1 }, checks: null, merged: false });
+  expect(linkStatus(issue, [issue, child], all)).toEqual({ kind: "status", words: "Ready for review", count: { merged: 0, total: 1 }, checks: null, merged: false, tone: "status-pill-success" });
   expect(statusText(linkStatus(issue, [issue, child], all))).toBe("Ready for review · 0 of 1 merged");
-  expect(linkStatus(issue, [issue], states({ [issue.ref]: board }))).toEqual({ kind: "status", words: "Ready for review", count: null, checks: null, merged: false });
+  expect(linkStatus(issue, [issue], states({ [issue.ref]: board }))).toEqual({ kind: "status", words: "Ready for review", count: null, checks: null, merged: false, tone: "status-pill-success" });
+  // A grey, unknown or absent colour keeps the secondary text colour.
+  const grey = pull({ project: { status: "Backlog", color: "GRAY" } });
+  expect(linkStatus(issue, [issue], states({ [issue.ref]: grey }))).toEqual({ kind: "status", words: "Backlog", count: null, checks: null, merged: false });
+});
+
+test("a pull request's words take GitHub's colours: green ready or approved, red changes or failing, orange review, muted draft", () => {
+  const failing = { passed: 1, total: 2, state: "fail" as const, failing: 1 };
+  expect(pullTone({ state: "open" })).toBe("status-pill-success");
+  expect(pullTone({ state: "open", review: "approved" })).toBe("status-pill-success");
+  expect(pullTone({ state: "open", review: "required" })).toBe("status-pill-warning");
+  expect(pullTone({ state: "open", review: "changes" })).toBe("status-pill-danger");
+  expect(pullTone({ state: "open", review: "approved", checks: failing })).toBe("status-pill-danger");
+  expect(pullTone({ state: "draft", checks: failing })).toBe("foreground-muted");
+  expect(pullTone({ state: "merged", checks: failing })).toBe("status-merged");
+  expect(pullTone({ state: "closed" })).toBe("status-pill-danger");
+  expect(projectTone("red")).toBe("status-pill-danger");
+  expect(projectTone("GRAY")).toBeUndefined();
+  expect(projectTone(undefined)).toBeUndefined();
 });
 
 test("an issue on no board keeps today's display: the count with children, nothing alone, Closed when closed", () => {

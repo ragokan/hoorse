@@ -68,7 +68,7 @@ export interface WorkLink {
   title: string;
   /** Epoch ms. */
   added: number;
-  /** The `edit_work_items` call that added it (Show in chat). */
+  /** The `edit_work_items` call that added it. */
   messageID?: string;
   callID?: string;
   /** The agent that linked it (`Build`). */
@@ -239,7 +239,7 @@ export interface ProjectStatus {
   status: string;
   /** The board's title; absent when GitHub gave none. */
   title?: string;
-  /** The option's colour name (GRAY … PURPLE); the Work card ignores it. */
+  /** The option's colour name (GRAY … PURPLE); the Work card colours the Status with it. */
   color?: string;
 }
 

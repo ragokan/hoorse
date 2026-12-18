@@ -226,16 +226,14 @@ void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY)
       transport.git.repo(input.directory).branch.current = input.branch;
       if (input.event !== false) transport.emit("vcs.branch.updated", {}, { location: { directory: input.directory } });
     });
-    // `app.host.send("dev.sidebar.new-worktree-session", { title })`: New session › New worktree on Aurora, as the app
-    // does it: OpenCode's worktree.create (the fake, like OpenCode 2.6.4, leaves the project's sandboxes alone), then a
-    // session in the folder it returns.
-    host.on("dev.sidebar.new-worktree-session", (payload) => {
+    // `app.host.send("dev.sidebar.agent-worktree-session", { title })`: an agent's worktree of Aurora, made with OpenCode's
+    // worktree.create (the fake, like OpenCode 2.6.4, leaves the project's sandboxes alone), then a session in it.
+    host.on("dev.sidebar.agent-worktree-session", (payload) => {
       const input = payload as { title: string };
       const local = core.host("local");
       if (!local) return;
-      void local.api
-        .createWorktree({ projectID: "prj_aurora", name: "row-check" })
-        .then(({ directory }) => local.createSession({ directory, title: input.title }));
+      const directory = fixtureTransport(core).createWorktree("prj_aurora", "row-check");
+      void local.createSession({ directory, title: input.title });
     });
     // `app.host.send("dev.sidebar.finish-running", null)`: the fixture's running subagent finishes (as the host
     // reports a finished turn), so archiving its parent has no running work to stop.

@@ -18,7 +18,7 @@ export function ProjectColumn(props: {
   /** false on the phone: the chips carry the column name and count. */
   header?: boolean;
   onOpenItem: (ref: string) => void;
-  onExpand: (option: string | null) => void;
+  onExpand: (expand: readonly string[]) => void;
   /** The project's GitHub page, for the column menu's Open on GitHub. */
   projectUrl?: string | undefined;
 }): JSX.Element {
@@ -58,7 +58,7 @@ export function ProjectColumn(props: {
                   label={entry().label}
                   testID={`project-column-${entry().id}-${slug()}`}
                   onSelect={() => {
-                    if (entry().id === "show-all") props.onExpand(c().column.option);
+                    if (entry().id === "show-all") props.onExpand(c().expand);
                     else if (props.projectUrl) openRepositoryUrl(props.projectUrl);
                   }}
                 />
@@ -96,7 +96,7 @@ export function ProjectColumn(props: {
                   "items-center justify-center rounded-(--radius-control) border border-border-over-page hover:bg-interaction-highlight active:bg-interaction-highlight",
                   props.compact ? "min-h-[44px]" : "min-h-[30px]",
                 )}
-                onPress={() => props.onExpand(c().column.option)}
+                onPress={() => props.onExpand(c().expand)}
               >
                 <UiText control size="xs" color="foreground-muted" numberOfLines={1}>
                   {`Show ${c().hidden} more`}
