@@ -2,8 +2,9 @@
 // and from then on connects with its own device token as that person. <root>/daemon/devices.json keeps only each
 // token's SHA-256, with its person, name and platform.
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { writeJson } from "./agent-settings-files";
 
 const NAME_MAX = 60;
 const PLATFORMS = new Set(["macos", "ios", "android", "web", "windows", "linux"]);
@@ -87,10 +88,7 @@ export class Devices {
   }
 
   private save(next: DeviceRecord[]) {
-    mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-    const temporary = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temporary, JSON.stringify({ devices: next }, null, 2) + "\n", { mode: 0o600 });
-    renameSync(temporary, this.file);
+    writeJson(this.file, { devices: next });
     this.records = next;
   }
 

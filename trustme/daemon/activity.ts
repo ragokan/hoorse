@@ -3,9 +3,9 @@
 // caller hasn't read yet. Read state is each person's own (OpenCode's is shared by every client): <root>/daemon/reads.json
 // keeps, per person and main session, the time they last read it. A person's first look at a conversation starts from
 // OpenCode's shared read time, so nothing they had already seen turns unread.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { record } from "./agent-settings-files";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { record, writeJson } from "./agent-settings-files";
 
 export interface LastMessage {
   /** Plain text, at most 140 characters. */
@@ -182,10 +182,7 @@ class Reads {
       const sessions = (reads[person] ??= {});
       sessions[session] = Math.max(sessions[session] ?? 0, at);
     }
-    mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-    const temporary = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temporary, JSON.stringify({ reads }, null, 2) + "\n", { mode: 0o600 });
-    renameSync(temporary, this.file);
+    writeJson(this.file, { reads });
   }
 }
 

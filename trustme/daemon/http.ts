@@ -3,7 +3,7 @@
 // WebSocket stay the daemon's (403 on this host).
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { brotliCompressSync, gzipSync } from "node:zlib";
+import { brotliCompressSync } from "node:zlib";
 import type { AccessResult } from "./access";
 import type { Agents, PersonView } from "./agents";
 import { GENUI_FRAME_PATH, genuiFrameResponse } from "./genui/frame";
@@ -120,7 +120,7 @@ function compressHere(
     entry = {
       stamp,
       br: new Uint8Array(brotliCompressSync(bytes)),
-      gzip: new Uint8Array(gzipSync(bytes)),
+      gzip: new Uint8Array(Bun.gzipSync(bytes)),
     };
     compressedHere.set(path, entry);
   }
