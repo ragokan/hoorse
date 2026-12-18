@@ -442,8 +442,9 @@ submenus in place and right clicks don't exist. Overlays play exit transitions: 
 - `revealTextRange`: headless runs lay a text out as one line, so there it places the whole text; the line-exact
   placement needs a platform's text layout.
 - Focus moves: a question card focuses the next question's first stop with its option's `ref` (`focus()`) once the
-  option is laid out (`onLayout`: a view not on screen takes no focus); a `Pressable` with `role="checkbox"` takes
-  Tab, Space and Return. There are no arrow keys in checkbox lists (only radios).
+  option is laid out (`onLayout`: a view not on screen takes no focus); a multi-select option is an NSH
+  `Checkbox` (Tab, Space and Return). There are no arrow keys in checkbox lists (only radios); the question tabs are NSH
+  `Tabs`: one Tab stop at the selected tab, Left, Right, Home and End move to a tab and select it.
 - `ZoomableImage`: the zoom is NSH's Scroll zoom on iOS, Android and the desktops; a headless run does not zoom, so the zoom checks run on the Mac and on the emulator (the `*.screens.test.*` and `*.device.test.*` files).
 - `HoverCard` doesn't close a sibling card on the same layer (one card per layer).
 - `Menu` / `ContextMenu` `contentTestID` sits on a view around the items inside the popup, not on the

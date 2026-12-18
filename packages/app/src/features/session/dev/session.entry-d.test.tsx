@@ -622,23 +622,21 @@ describe("session.questions.test", () => {
     expect(clippedLabel.x + clippedLabel.width).toBeLessThanOrEqual(clamped.x + clamped.width + 0.5);
   });
 
-  test("macos: the question tabs keep their tablist roles and keyboard focus between them", async () => {
+  test("macos: the question tabs keep their tablist roles, and the arrow keys move between them", async () => {
     using app = await session(MAC, fixtureIds.needsAnswer);
     const tab = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
     await app.waitFor(tab(3));
     expect(app.accessibility("id:question-form-question-nav")?.role).toBe("tablist");
     for (let n = 1; n <= 3; n++) expect(app.accessibility(tab(n))).toMatchObject({ role: "tab", label: `Question ${n} of 3` });
     expect(app.accessibility(tab(1))?.selected).toBe(true);
-    // From the input, Shift+Tab goes back through the radio group to the tabs, last to first; Tab walks forward
-    // first to last; Space selects the focused tab.
+    // From the input, Shift+Tab goes back through the radio group to the tab list, one stop at the selected tab;
+    // Right moves the focus to the next tab and selects it.
     await app.type("id:question-form-input", "x");
     await app.keyboard.press("shift+tab");
     await app.keyboard.press("shift+tab");
-    await app.keyboard.press("shift+tab");
-    await app.keyboard.press("shift+tab");
-    await app.keyboard.press("tab");
-    await app.keyboard.press("tab");
-    await app.keyboard.press("space");
+    await app.keyboard.press("right");
+    await app.waitUntil(() => app.accessibility(tab(2))?.selected === true);
+    await app.keyboard.press("right");
     await app.waitUntil(() => app.accessibility(tab(3))?.selected === true);
     await app.waitFor("label:Warm the cache on deploy?");
     expect(app.accessibility(tab(1))?.selected).toBe(false);
