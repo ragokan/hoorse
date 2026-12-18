@@ -11,8 +11,7 @@
 // or a link to one, outside it is refused.
 import { lstat, readlink } from "fs/promises";
 import { homedir } from "os";
-import { openPath as openNshPath } from "nsh/desktop";
-import { run } from "process";
+import { openPath as openNshPath, revealPath as revealNshPath } from "nsh/desktop";
 import { shellHosts } from "../hosts";
 
 /** Extensions Open in default app accepts. */
@@ -56,8 +55,8 @@ export interface DesktopFileBridgeDeps {
   homeDir(): string;
   lstat(path: string): Promise<EntryStats>;
   readlink(path: string): Promise<string>;
-  /** Runs `/usr/bin/open` with `args` (Reveal in Finder); rejects when it fails. */
-  open(args: string[]): Promise<void>;
+  /** Shows a local path selected in Finder (NSH's `revealPath`); rejects when it fails. */
+  revealPath(path: string): Promise<void>;
   /** Opens a local path in its default app (NSH's `openPath`); rejects when it fails. */
   openPath(path: string): Promise<void>;
   /** The host runs on this Mac (reactive; the UI gate). */
@@ -66,21 +65,21 @@ export interface DesktopFileBridgeDeps {
   confirmLocalHost(hostId: string): Promise<boolean>;
 }
 
+/** An NSH desktop call, its rejection as a `failed` DesktopFileError. */
+async function failedAs(call: Promise<void>): Promise<void> {
+  try {
+    await call;
+  } catch (error) {
+    throw new DesktopFileError(error instanceof Error ? error.message : String(error), "failed");
+  }
+}
+
 const systemDeps: DesktopFileBridgeDeps = {
   homeDir: () => homedir(),
   lstat: (path) => lstat(path),
   readlink: (path) => readlink(path),
-  async open(args) {
-    const out = await run("open", args, { timeoutMs: 15_000 });
-    if (out.code !== 0) throw new DesktopFileError(out.stderr.trim() || `open exited with ${out.code}`, "failed");
-  },
-  async openPath(path) {
-    try {
-      await openNshPath(path);
-    } catch (error) {
-      throw new DesktopFileError(error instanceof Error ? error.message : String(error), "failed");
-    }
-  },
+  openPath: (path) => failedAs(openNshPath(path)),
+  revealPath: (path) => failedAs(revealNshPath(path)),
   isLocalHost: (hostId) => shellHosts().isLocalHost?.(hostId) ?? false,
   confirmLocalHost: (hostId) => shellHosts().confirmLocalHost?.(hostId) ?? Promise.resolve(false),
 };
@@ -199,12 +198,12 @@ export async function openPathInDefaultApp(file: HostFile): Promise<void> {
 }
 
 /**
- * Reveal in Finder (shell.showItemInFolder, `open -R`): the file or folder selected in a Finder
- * window. Local hosts only (`other-host` otherwise); no daemon recheck.
+ * Reveal in Finder (NSH's `revealPath`): the file or folder selected in a Finder window. Local hosts
+ * only (`other-host` otherwise); no daemon recheck. NSH refuses a path nsh.json `fs.read` does not grant.
  */
 export async function revealPathInFinder(file: HostFile): Promise<void> {
   if (!deps.isLocalHost(file.hostId)) throw new DesktopFileError(OTHER_HOST_MESSAGE, "other-host");
   const path = expandHome(file.path, deps.homeDir());
   if (!path.startsWith("/")) throw new DesktopFileError("Can't reveal a relative path.", "failed");
-  await deps.open(["-R", path]);
+  await deps.revealPath(path);
 }

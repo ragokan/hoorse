@@ -13,7 +13,7 @@ type Entry = { kind: "file"; mode: number } | { kind: "dir" } | { kind: "link"; 
 const HOME = "/Users/me";
 
 function fakeSystem(entries: Record<string, Entry>, local = { listed: true, confirmed: true }) {
-  const opened: string[][] = [];
+  const revealed: string[] = [];
   const openedFiles: string[] = [];
   const restore = configureDesktopFileBridge({
     homeDir: () => HOME,
@@ -31,8 +31,8 @@ function fakeSystem(entries: Record<string, Entry>, local = { listed: true, conf
       if (entry?.kind !== "link") throw new Error(`EINVAL: ${path}`);
       return entry.target;
     },
-    async open(args) {
-      opened.push(args);
+    async revealPath(path) {
+      revealed.push(path);
     },
     async openPath(path) {
       openedFiles.push(path);
@@ -40,7 +40,7 @@ function fakeSystem(entries: Record<string, Entry>, local = { listed: true, conf
     isLocalHost: (hostId) => local.listed && hostId === "local",
     confirmLocalHost: async (hostId) => local.confirmed && hostId === "local",
   });
-  return { opened, openedFiles, restore };
+  return { revealed, openedFiles, restore };
 }
 
 const TREE: Record<string, Entry> = {
@@ -81,7 +81,7 @@ test("symlinks resolve to their target before the checks", async () => {
 });
 
 test("executables, unlisted extensions, folders, relative paths, loops and paths outside home are refused", async () => {
-  const { opened, openedFiles, restore } = fakeSystem(TREE);
+  const { revealed, openedFiles, restore } = fakeSystem(TREE);
   for (const path of [
     `${HOME}/code/app/run.md`,
     `${HOME}/code/app/build.sh`,
@@ -98,7 +98,7 @@ test("executables, unlisted extensions, folders, relative paths, loops and paths
     await openPathInDefaultApp({ hostId: "local", path }).catch((e: unknown) => (error = e));
     expect(error instanceof DesktopFileError && error.code === "not-openable").toBe(true);
   }
-  expect(opened).toEqual([]);
+  expect(revealed).toEqual([]);
   expect(openedFiles).toEqual([]);
   restore();
 });
@@ -111,7 +111,7 @@ test("another host, or a local host whose daemon is not the one running, is refu
   error = null;
   await revealPathInFinder({ hostId: "buildbox", path: `${HOME}/code/app` }).catch((e: unknown) => (error = e));
   expect(error instanceof DesktopFileError && error.code === "other-host").toBe(true);
-  expect(remote.opened).toEqual([]);
+  expect(remote.revealed).toEqual([]);
   expect(remote.openedFiles).toEqual([]);
   remote.restore();
 
@@ -121,6 +121,6 @@ test("another host, or a local host whose daemon is not the one running, is refu
   expect(error instanceof DesktopFileError && error.message === "This file is on another host").toBe(true);
   // Reveal in Finder is gated to local hosts without the daemon recheck.
   await revealPathInFinder({ hostId: "local", path: "~/code/app" });
-  expect(stale.opened).toEqual([["-R", `${HOME}/code/app`]]);
+  expect(stale.revealed).toEqual([`${HOME}/code/app`]);
   stale.restore();
 });
