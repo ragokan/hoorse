@@ -9,7 +9,7 @@ import { boardLine } from "../line";
 import { openRepositoryUrl } from "../../work/actions";
 import { Markdown } from "../../timeline";
 import { BoardAvatar } from "../avatar";
-import { DiffFigure } from "../figures";
+import { DiffFigure, kindGlyph } from "../figures";
 import { diffWords, kindWord, shortDate, stateWord, whoLine } from "./format";
 
 /** A section's title row: a muted glyph, the label (medium) and a count. */
@@ -113,11 +113,10 @@ export function Comments(props: { item: BoardItemDetail; class?: string }): JSX.
   );
 }
 
-/** The kind glyph of an item in its state's colour: open green, merged purple, closed and draft muted. */
+/** The kind glyph of an item in its state's colour, the one the cards and the table draw (figures.tsx `kindGlyph`). */
 export function KindGlyph(props: { item: Pick<BoardItem, "kind" | "state">; size?: number }): JSX.Element {
-  const color = () => (props.item.state === "open" ? "status-dot-success" : props.item.state === "merged" ? "status-merged" : "foreground-muted");
-  const name = () => (props.item.kind === "issue" ? (props.item.state === "closed" ? "circle-check" : "circle-dot") : props.item.state === "merged" ? "git-branch" : "git-pull-request");
-  return <Icon name={name()} size={props.size ?? 14} color={color()} />;
+  const glyph = () => kindGlyph(props.item);
+  return <Icon name={glyph().name} size={props.size ?? 14} color={glyph().color} />;
 }
 
 const LABELS_SHOWN = 3;
