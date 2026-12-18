@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Logger } from "../server/logger.js";
@@ -73,29 +72,31 @@ interface Seen {
 }
 
 /** A local server standing in for the account API; it records every request it was asked. */
-async function fakeAccountApi(
+function fakeAccountApi(
   respond: (seen: Seen, reply: (status: number, body: unknown) => void) => void,
 ) {
   const seen: Seen[] = [];
-  const server = createServer((request: IncomingMessage, response) => {
-    const entry: Seen = {
-      method: request.method ?? "",
-      url: request.url ?? "",
-      authorization: request.headers.authorization,
-      userAgent: request.headers["user-agent"],
-    };
-    seen.push(entry);
-    const reply = (status: number, body: unknown) => {
-      response.writeHead(status, { "content-type": "application/json" });
-      response.end(JSON.stringify(body));
-    };
-    if (request.method === "POST") request.resume();
-    respond(entry, reply);
+  // No idle timeout: the never-answering case must meet the client's deadline, not the server's.
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    idleTimeout: 0,
+    fetch(request) {
+      const { pathname, search } = new URL(request.url);
+      const entry: Seen = {
+        method: request.method,
+        url: pathname + search,
+        authorization: request.headers.get("authorization") ?? undefined,
+        userAgent: request.headers.get("user-agent") ?? undefined,
+      };
+      seen.push(entry);
+      return new Promise<Response>((resolve) =>
+        respond(entry, (status, body) => resolve(Response.json(body, { status }))),
+      );
+    },
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as { port: number };
-  const close = () => new Promise<void>((resolve) => server.close(() => resolve()));
-  return { seen, origin: `http://127.0.0.1:${port}`, close, [Symbol.asyncDispose]: close };
+  const close = () => server.stop(true);
+  return { seen, origin: server.url.origin, close, [Symbol.asyncDispose]: close };
 }
 
 function okApi() {
@@ -204,7 +205,7 @@ describe("OpenDesign config", () => {
 
 describe("fetchOpenDesignQuota against a fake account API", () => {
   it("returns the plan and the two windows as credits and epoch reset times", async () => {
-    await using api = await okApi();
+    await using api = okApi();
     const quota = await fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin });
     expect(quota.windows).toEqual([
       {
@@ -225,7 +226,7 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
   });
 
   it("sends only GETs, with the key as a bearer, and a User-Agent", async () => {
-    await using api = await okApi();
+    await using api = okApi();
     await fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin });
     expect(api.seen.map(({ method, url }) => [method, url])).toEqual([
       ["GET", "/api/v1/workspaces/current"],
@@ -241,7 +242,7 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
     const window = WINDOWS[0]!;
     // The card keeps the first window it sees for a duration, so an unreadable 5-hour window hides the later one.
     const windows = [{ ...window, usedCredits: "abc" }, { ...window, policyId: "a" }, WINDOWS[1]!];
-    await using api = await fakeAccountApi((seen, reply) =>
+    await using api = fakeAccountApi((seen, reply) =>
       reply(
         200,
         seen.url.endsWith("/workspaces/current")
@@ -258,7 +259,7 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
     ["reset time", { resetsAt: undefined }],
   ])("leaves out a card window with no %s, and keeps the other duration", async (_, gap) => {
     const windows = [{ ...WINDOWS[0]!, ...gap }, WINDOWS[1]!];
-    await using api = await fakeAccountApi((seen, reply) =>
+    await using api = fakeAccountApi((seen, reply) =>
       reply(
         200,
         seen.url.endsWith("/workspaces/current")
@@ -271,14 +272,14 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
   });
 
   it("fails on a non-2xx reply", async () => {
-    await using api = await fakeAccountApi((_seen, reply) => reply(503, { error: "down" }));
+    await using api = fakeAccountApi((_seen, reply) => reply(503, { error: "down" }));
     await expect(fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin })).rejects.toThrow(
       /answered 503/,
     );
   });
 
   it("fails when the current-workspace reply has no workspace", async () => {
-    await using api = await fakeAccountApi((_seen, reply) => reply(200, { planId: "go" }));
+    await using api = fakeAccountApi((_seen, reply) => reply(200, { planId: "go" }));
     await expect(fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin })).rejects.toThrow(
       /no current workspace/,
     );
@@ -367,7 +368,7 @@ describe("the real chain: config file, host check and request", () => {
 });
 
 it("times out a server that never answers, without logging the key", async () => {
-  await using api = await fakeAccountApi(() => {});
+  await using api = fakeAccountApi(() => {});
   const lines: string[] = [];
   const logger = { warn: (line: string) => lines.push(line) } as unknown as Logger;
   const service = new OpenDesignQuotaService(logger, cacheIn(), fetchOpenDesignQuota, async () => ({
@@ -382,7 +383,7 @@ it("times out a server that never answers, without logging the key", async () =>
 });
 
 it("refuses a body over the size cap", async () => {
-  await using api = await fakeAccountApi((_seen, reply) =>
+  await using api = fakeAccountApi((_seen, reply) =>
     reply(200, { workspaceId: "ws_1", planId: "go", padding: "x".repeat(300_000) }),
   );
   await expect(fetchOpenDesignQuota({ controlKey: KEY, apiUrl: api.origin })).rejects.toThrow(
@@ -391,45 +392,38 @@ it("refuses a body over the size cap", async () => {
 });
 
 it("refuses a body that lies about its size: no content-length, over the cap", async () => {
-  const server = createServer((_request, response) => {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.write(`{"pad":"${"x".repeat(200_000)}"`);
-    setTimeout(() => response.end(`,"more":"${"y".repeat(200_000)}"}`), 30);
+  // A streamed body goes out chunked, without a Content-Length.
+  const body = new ReadableStream<string>({
+    async start(controller) {
+      controller.enqueue(`{"pad":"${"x".repeat(200_000)}"`);
+      await Bun.sleep(30);
+      controller.enqueue(`,"more":"${"y".repeat(200_000)}"}`);
+      controller.close();
+    },
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as { port: number };
-  try {
-    await expect(
-      fetchOpenDesignQuota({ controlKey: KEY, apiUrl: `http://127.0.0.1:${port}` }),
-    ).rejects.toThrow(/too large/);
-  } finally {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-  }
+  using server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(body) });
+  await expect(
+    fetchOpenDesignQuota({ controlKey: KEY, apiUrl: server.url.origin }),
+  ).rejects.toThrow(/too large/);
 });
 
 it("follows no redirect: the second server gets nothing and the log stays free of the key", async () => {
-  const second = await fakeAccountApi((_seen, reply) => reply(200, {}));
-  const first = createServer((_request, response) => {
-    response.writeHead(302, { location: `${second.origin}/elsewhere` });
-    response.end();
+  await using second = fakeAccountApi((_seen, reply) => reply(200, {}));
+  using first = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => Response.redirect(`${second.origin}/elsewhere`, 302),
   });
-  await new Promise<void>((resolve) => first.listen(0, "127.0.0.1", resolve));
-  const firstPort = (first.address() as { port: number }).port;
   const lines: string[] = [];
   const logger = { warn: (line: string) => lines.push(line) } as unknown as Logger;
   const service = new OpenDesignQuotaService(logger, cacheIn(), fetchOpenDesignQuota, async () => ({
     controlKey: KEY,
-    apiUrl: `http://127.0.0.1:${firstPort}`,
+    apiUrl: first.url.origin,
   }));
-  try {
-    expect(await service.read()).toEqual({ kind: "hidden" });
-    expect(second.seen.length).toBe(0);
-    expect(lines).toEqual(["opendesign quota read failed (request failed)"]);
-    expect(lines.join()).not.toContain(KEY);
-  } finally {
-    await new Promise<void>((resolve) => first.close(() => resolve()));
-    await second.close();
-  }
+  expect(await service.read()).toEqual({ kind: "hidden" });
+  expect(second.seen.length).toBe(0);
+  expect(lines).toEqual(["opendesign quota read failed (request failed)"]);
+  expect(lines.join()).not.toContain(KEY);
 });
 
 const realNow = Date.now.bind(Date);
