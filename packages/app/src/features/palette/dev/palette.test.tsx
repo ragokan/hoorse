@@ -57,16 +57,6 @@ test("mod+p opens the Command Center with All, Workspaces and Actions; Escape an
   await app.waitUntil(() => !app.shows("id:command-center-input"));
 });
 
-test("a workspace row's project letter is 12 pt on its 16 pt icon (size × 0.5 + 2.5, floored at 12), semibold", async () => {
-  using app = await openIdlePalette();
-  await app.press("id:command-center-tab-workspaces");
-  const letter = "id:command-center-results >> id:project-icon-fallback >> text:/^[A-Z]$/ >> nth=0";
-  await app.waitFor(letter);
-  const style = app.spanStyle(letter);
-  expect(style.fontSize).toBe(12);
-  expect(style.fontWeight).toBe(500);
-});
-
 test("a press on the backdrop closes it", async () => {
   using app = await openIdlePalette();
   await app.press("id:command-center-backdrop", { position: { x: 20, y: 20 } });

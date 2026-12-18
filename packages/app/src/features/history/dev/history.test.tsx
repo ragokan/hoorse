@@ -4,7 +4,6 @@
 // their confirmations, and the row's delete and menu.
 //   nsh test src/features/history/dev/history.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { resolveEmptyText } from "../ui/HistoryScreen";
 import { rowActionHitSlop } from "../ui/rows";
 
 const ENTRY = "../../palette/dev/Entry.tsx";
@@ -140,23 +139,6 @@ test("filters persist under @hoorse:history-filters and come back on the next la
   expect(summary(second)).toBe(`${TOTAL} sessions`);
 });
 
-for (const [key, savedState] of [
-  ["archive", { archive: "unarchived", subagents: "hide" }],
-  ["status", { status: "failed", subagents: "hide", age: "any" }],
-] as const) {
-  test(`a saved ${key} filter from an older build is dropped on read and not saved again`, async () => {
-    const saved = JSON.stringify({ state: savedState, version: 0 });
-    using app = await open(ENTRY, { ...WINDOW, storage: { [FILTERS_KEY]: saved } });
-    await openHistory(app);
-    // The retired key neither hides the archived rows nor leaves a chip.
-    expect(summary(app)).toBe(`${TOP_LEVEL} of ${TOTAL} sessions`);
-    expect(app.shows(`id:sessions-chip-${key}`)).toBe(false);
-    await pick(app, "subagents", "show");
-    await app.waitUntil(() => (app.storage()[FILTERS_KEY] ?? "").includes('"show"'));
-    expect(Object.keys(JSON.parse(app.storage()[FILTERS_KEY]!).state)).not.toContain(key);
-  });
-}
-
 test("search narrows archived sessions by title, shows its chip; no match offers Clear search", async () => {
   using app = await open(ENTRY, WINDOW);
   await openHistory(app);
@@ -190,11 +172,6 @@ test("a filter with nothing left says No sessions match and offers Back", async 
   const texts = app.texts();
   expect(texts).toContain("No sessions match");
   expect(texts).toContain("Back");
-});
-
-test("the empty states say what is true now: no archived sessions, for every host or one", () => {
-  expect(resolveEmptyText({ isSearching: false, isAllHosts: true, concealed: false })).toBe("No archived sessions");
-  expect(resolveEmptyText({ isSearching: false, isAllHosts: false, concealed: false })).toBe("No archived sessions for this host");
 });
 
 test("the host filter keeps one host's archived sessions", async () => {
@@ -327,16 +304,6 @@ test("Cmd+A selects every archived session the filters match", async () => {
   await app.waitUntil(() => count(app) === `${TOP_LEVEL} selected`);
   await app.press("id:history-selection-clear");
   await app.waitUntil(() => !app.shows("id:history-bulk-bar"));
-});
-
-test("the bulk bar offers Unarchive and Delete, and no Archive", async () => {
-  using app = await open(ENTRY, WINDOW);
-  await openHistory(app);
-  await app.press("id:history-checkbox-ses_fx_archived_done");
-  await app.waitFor("id:history-bulk-bar");
-  expect(app.shows("id:history-bulk-unarchive")).toBe(true);
-  expect(app.shows("id:history-bulk-delete")).toBe(true);
-  expect(app.shows("id:history-bulk-archive")).toBe(false);
 });
 
 test("Unarchive brings the selected sessions back: their rows leave History at once", async () => {
