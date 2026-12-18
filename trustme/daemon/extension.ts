@@ -94,8 +94,8 @@ function backendFor(context: DaemonExtensionContext): AgentsBackend & ActivityBa
       if (!Array.isArray(output)) return [];
       return output.flatMap((row) => {
         const value = record(row);
-        // opencode-improved names a project's folder `canonical`, as OpenCode does; older rows said `worktree`.
-        const folder = value?.canonical ?? value?.worktree;
+        // opencode-improved names a project's folder `canonical`, as OpenCode does.
+        const folder = value?.canonical;
         if (!value || typeof folder !== "string") return [];
         const icon = record(value.icon);
         return [
