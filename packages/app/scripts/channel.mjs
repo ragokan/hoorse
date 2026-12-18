@@ -34,7 +34,7 @@ import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 
 /** The release train the beta builds: bump with the next `beta/<version>` branch. */
-export const BETA_TRAIN_VERSION = "0.1.3";
+export const BETA_TRAIN_VERSION = "0.1.4";
 
 export const CHANNELS = {
   beta: {

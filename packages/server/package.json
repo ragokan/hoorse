@@ -1,6 +1,6 @@
 {
   "name": "@hoorse/server",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Hoorse backend server",
   "license": "Apache-2.0",
@@ -26,8 +26,8 @@
     "test:unit": "bun test --isolate --path-ignore-patterns='**/dist/**' --path-ignore-patterns='**/*.e2e.test.ts'"
   },
   "dependencies": {
-    "@hoorse/client": "0.1.3",
-    "@hoorse/protocol": "0.1.3",
+    "@hoorse/client": "0.1.4",
+    "@hoorse/protocol": "0.1.4",
     "arktype": "3.0.10",
     "hoorse-oc-plugin": "workspace:*"
   },

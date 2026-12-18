@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## 0.1.4 (unreleased)
+## 0.1.4 (2026-12-18)
 
 - **New session no longer makes worktrees:** the New worktree choice and its name field are gone from New session, and the daemon no longer forwards OpenCode's `worktree.create`. Agents create a worktree through OpenCode when a task needs one. Remove worktree… stays in a session's row menu.
 - **Work card sections collapse:** press a section's title (Attention, Tasks, Automations, Links, Repository) to collapse or expand it, as the sidebar's status groups do. A chevron shows after the title while you hover it and while it is collapsed, and a collapsed section keeps its count. The choice is kept on the device for every session's card, across relaunches. On touch the titles are 44 pt tall.
