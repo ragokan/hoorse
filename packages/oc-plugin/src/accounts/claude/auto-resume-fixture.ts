@@ -5,7 +5,7 @@
 import { expect } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { startIsolated } from "./isolated";
+import { startIsolated, until } from "./isolated";
 import type { OpenCodeConfig } from "../../../test-utils/opencode";
 
 export type Service = Awaited<ReturnType<typeof fixture>>;
@@ -78,6 +78,8 @@ export async function refuse(service: Service, sessionID: string) {
   await service.call(`/api/session/${sessionID}/prompt`, { text: "Finish the interrupted task." });
   await service.call(`/api/experimental/session/${sessionID}/wait`, {});
   expect((await service.call(`/api/session/${sessionID}`)).data.outcome).toBe("failed");
+  // The failure hook saves the recovery row after the session reports its outcome.
+  await until(async () => (await rows(service, sessionID)).length > 0);
   const list = await rows(service, sessionID);
   expect(list).toHaveLength(1);
   expect(list[0]!.status).toBe("active");

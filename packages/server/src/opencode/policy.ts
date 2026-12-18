@@ -1,5 +1,5 @@
 import "@hoorse/protocol/arktype.config";
-import { lstat, realpath, stat } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { type } from "arktype";
@@ -136,7 +136,7 @@ export async function checkFolder(directory: string): Promise<string> {
     badRequest("folder_not_normalized", "Folders must be absolute, normalized paths");
   let info;
   try {
-    info = await stat(directory);
+    info = await Bun.file(directory).stat();
   } catch (error) {
     if (
       error instanceof Error &&

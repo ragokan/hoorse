@@ -75,7 +75,8 @@ function decide<T>(
 }
 
 export function createWorkCache(options: WorkCacheOptions = {}) {
-  const now = options.now ?? Date.now;
+  // Looked up on each read, so a test that stubs Date.now moves the process-wide cache too.
+  const now = options.now ?? (() => Date.now());
   const defaultTtl = options.ttlMs ?? linkCacheMs;
   const backoffMs = options.backoffMs ?? (() => FAILURE_BACKOFF_MS);
   const maxEntries = options.maxEntries ?? WORK_CACHE_MAX_ENTRIES;
@@ -211,7 +212,13 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
     entries.clear();
   }
 
-  return { read, peek, clear };
+  /** Drop the settled entries whose key starts with `prefix`; a load in flight finishes and settles as usual. */
+  function forget(prefix: string) {
+    for (const [key, entry] of entries)
+      if (key.startsWith(prefix) && entry.pending === undefined) entries.delete(key);
+  }
+
+  return { read, peek, clear, forget };
 }
 
 export type WorkCache = ReturnType<typeof createWorkCache>;

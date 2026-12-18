@@ -1,10 +1,12 @@
 // HTTP on the tunnel host (INTERFACES.md §5): GET/HEAD only and only for a household member. The web shell from
 // <root>/web (index.html for app routes), its bootstrap, avatars and the sealed GenUI frame. /api/* and the plain
 // WebSocket stay the daemon's (403 on this host).
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 import type { AccessResult } from "./access";
-import type { Agents } from "./agents";
+import type { Agents, PersonView } from "./agents";
+import { GENUI_FRAME_PATH, genuiFrameResponse } from "./genui/frame";
 import type { Person } from "./people";
 
 const SHELL_CSP = [
@@ -21,8 +23,6 @@ const SHELL_CSP = [
   "base-uri 'none'",
   "frame-ancestors 'none'",
 ].join("; ");
-const FRAME_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:";
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -43,6 +43,24 @@ const TYPES: Record<string, string> = {
 };
 /** Always revalidated: the page, its service worker and manifest name the hashed files of the current build. */
 const REVALIDATED = new Set(["/index.html", "/sw.js", "/manifest.webmanifest"]);
+/**
+ * NSH names every file it packages `<name>.<10 hex>.<ext>` and every shared folder `<name>.<10 hex>/`; only the page, the
+ * manifest and the PWA files above keep a plain name. A hashed path names its bytes for good.
+ */
+const HASHED = /\.[0-9a-f]{10}(?:\.[A-Za-z0-9]+|\/)/;
+/** The packager writes these beside a hashed file (the .wasm of 9.9 MB is 2.5 MB as .br), best first. */
+const PRECOMPRESSED = [
+  { encoding: "br", suffix: ".br" },
+  { encoding: "gzip", suffix: ".gz" },
+] as const;
+
+/** Unhashed text the daemon compresses itself: the page and its PWA files, a few KB each and on every load's path. */
+const COMPRESSED_HERE = new Set([".html", ".js", ".webmanifest", ".json"]);
+/** Their compressed bytes by path, for the size and time the file had then (a new build replaces them). */
+const compressedHere = new Map<
+  string,
+  { stamp: string; br: Uint8Array<ArrayBuffer>; gzip: Uint8Array<ArrayBuffer> }
+>();
 
 export interface TunnelHttp {
   root: string;
@@ -51,14 +69,90 @@ export interface TunnelHttp {
   bootstrap(person: Person): unknown;
 }
 
+/**
+ * /trustme/bootstrap.json (INTERFACES.md §2): the daemon's key and who is signed in. The page needs the person before its
+ * first frame and shows their picture from `trustme.people.list`; inline, the picture would be nearly all of this read.
+ */
+export function webBootstrap(
+  host: { serverId: string; e2eePublicKey: string; daemonVersion: string },
+  me: PersonView,
+) {
+  return { ...host, me: { id: me.id, name: me.name, seesAll: me.seesAll } };
+}
+
 function file(path: string, request: Request, headers: Record<string, string>): Response {
   const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
   const all = { "Content-Type": type, "X-Content-Type-Options": "nosniff", ...headers };
+  // The content type and length are the served bytes'; a precompressed sibling is served for the file's own path.
+  const own = compressHere(path, request, all);
+  if (own)
+    return new Response(request.method === "HEAD" ? null : own, {
+      headers: { ...all, "Content-Length": String(own.byteLength) },
+    });
+  const sent = precompressed(path, request, all);
   if (request.method === "HEAD")
     return new Response(null, {
-      headers: { ...all, "Content-Length": String(statSync(path).size) },
+      headers: { ...all, "Content-Length": String(statSync(sent).size) },
     });
-  return new Response(Bun.file(path), { headers: all });
+  return new Response(Bun.file(sent), { headers: all });
+}
+
+/**
+ * An unhashed page or PWA file compressed from its current bytes, with its Content-Encoding in `headers`, or undefined
+ * when the request takes neither encoding or the file is not one of them. `no-transform` stops Cloudflare compressing,
+ * and the packager's siblings of these files are stale (`precompressed`).
+ */
+function compressHere(
+  path: string,
+  request: Request,
+  headers: Record<string, string>,
+): Uint8Array<ArrayBuffer> | undefined {
+  if (HASHED.test(path) || !COMPRESSED_HERE.has(extname(path).toLowerCase())) return undefined;
+  headers["Vary"] = "Accept-Encoding";
+  const accepted = accepts(request);
+  const encoding = (["br", "gzip"] as const).find((name) => accepted.has(name));
+  if (!encoding) return undefined;
+  const { size, mtimeMs } = statSync(path);
+  const stamp = `${size}:${mtimeMs}`;
+  let entry = compressedHere.get(path);
+  if (entry?.stamp !== stamp) {
+    const bytes = readFileSync(path);
+    entry = {
+      stamp,
+      br: new Uint8Array(brotliCompressSync(bytes)),
+      gzip: new Uint8Array(gzipSync(bytes)),
+    };
+    compressedHere.set(path, entry);
+  }
+  headers["Content-Encoding"] = encoding;
+  return entry[encoding];
+}
+
+/** The encodings a request accepts (a `q=0` token refuses one). */
+function accepts(request: Request): Set<string> {
+  const accepted = new Set<string>();
+  for (const part of (request.headers.get("accept-encoding") ?? "").split(",")) {
+    const [token, ...params] = part.trim().toLowerCase().split(";");
+    const refused = params.some((param) => /^\s*q=0(?:\.0*)?\s*$/.test(param));
+    if (token && !refused) accepted.add(token);
+  }
+  return accepted;
+}
+
+/**
+ * The precompressed sibling the request can take, with its Content-Encoding in `headers`. Only hashed files have one
+ * worth trusting: the page and manifest are edited after packaging, which leaves their siblings stale.
+ */
+function precompressed(path: string, request: Request, headers: Record<string, string>): string {
+  if (!HASHED.test(path)) return path;
+  const siblings = PRECOMPRESSED.filter(({ suffix }) => existsSync(path + suffix));
+  if (siblings.length === 0) return path;
+  headers["Vary"] = "Accept-Encoding";
+  const accepted = accepts(request);
+  const pick = siblings.find(({ encoding }) => accepted.has(encoding));
+  if (!pick) return path;
+  headers["Content-Encoding"] = pick.encoding;
+  return path + pick.suffix;
 }
 
 export async function serveTunnelHttp(
@@ -77,14 +171,7 @@ export async function serveTunnelHttp(
   const avatar = /^\/trustme\/avatars\/([a-z0-9-]{1,32})$/.exec(pathname);
   if (avatar) return serveAvatar(request, options, avatar[1]!);
   const web = join(options.root, "web");
-  if (pathname === "/genui/frame") {
-    const frame = join(web, "genui", "frame.html");
-    if (!existsSync(frame)) return new Response("Not found", { status: 404 });
-    return file(frame, request, {
-      "Cache-Control": "no-cache, no-transform",
-      "Content-Security-Policy": FRAME_CSP,
-    });
-  }
+  if (pathname === GENUI_FRAME_PATH) return genuiFrameResponse(request.method);
   return serveShell(request, web, pathname);
 }
 
@@ -112,7 +199,7 @@ function sitePath(pathname: string): string | undefined {
 // `no-transform`: edge proxies (Cloudflare's Rocket Loader, minification) serve the shell's bytes as built.
 function cacheControl(relative: string): string {
   if (REVALIDATED.has(relative) || relative.endsWith(".html")) return "no-cache, no-transform";
-  return relative.startsWith("/assets/")
+  return relative.startsWith("/assets/") || HASHED.test(relative)
     ? "public, max-age=31536000, immutable, no-transform"
     : "no-cache, no-transform";
 }

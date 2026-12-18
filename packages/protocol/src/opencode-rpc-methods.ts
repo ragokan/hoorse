@@ -57,4 +57,25 @@ export const openCodeRpcMethods = {
   // The composer's `#` list and its send-time check: gh reads of the repositories in the session's folder.
   "work.search": { permissions: ["session.read"], folder: "control", timeoutMs: 20_000 },
   "work.resolve": { permissions: ["session.read"], folder: "control", timeoutMs: 10_000 },
+  // The Board (docs/board.md): gh reads and writes through the plugin, cached there.
+  // My work: the viewer's issues, pull requests and reviews, grouped.
+  "board.mine": { permissions: ["session.read"], folder: "control", timeoutMs: 30_000 },
+  // One GitHub project's Status columns; paging up to 1000 items.
+  "board.project": { permissions: ["session.read"], folder: "control", timeoutMs: 60_000 },
+  // The item page: one issue or pull request with its thread, checks and reviews.
+  "board.item": { permissions: ["session.read"], folder: "control", timeoutMs: 20_000 },
+  // Which GitHub repositories each folder holds (Start session).
+  "board.folders": { permissions: ["session.read"], folder: "control", timeoutMs: 20_000 },
+  // The host's stored sources.
+  "board.sources.get": { permissions: ["session.read"], folder: "control" },
+  // Saves the sources, checked against their revision.
+  "board.sources.set": { permissions: ["session.manage"], folder: "control" },
+  // Sets an item's project Status.
+  "board.status.set": { permissions: ["session.write"], folder: "control", timeoutMs: 20_000 },
+  // Assigns the viewer to an issue or pull request.
+  "board.assign": { permissions: ["session.write"], folder: "control", timeoutMs: 20_000 },
+  // Watches or unwatches an item on GitHub.
+  "board.subscribe": { permissions: ["session.write"], folder: "control", timeoutMs: 20_000 },
+  // Links an item in a session's Work record.
+  "board.link": { permissions: ["session.write"], folder: "control", timeoutMs: 10_000 },
 } satisfies Readonly<Record<string, OpenCodeRpcMethod>>;

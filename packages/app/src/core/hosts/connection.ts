@@ -16,6 +16,7 @@ import {
   type DaemonAuthFailureReason,
 } from "../client/daemon-client";
 import { createClientId } from "../ids";
+import { APP_NAME } from "../native/app-channel";
 import { MIN_DAEMON_VERSION } from "../version";
 import {
   daemonTransport,
@@ -782,7 +783,7 @@ export class HostConnection implements HostLink {
   private describeError(error: unknown): string {
     const client = this.client;
     if (client?.authFailureReason) return new DaemonAuthenticationError(client.authFailureReason).message;
-    if (client?.serverMismatch) return "A different Hoorse daemon answered at this address.";
+    if (client?.serverMismatch) return `A different ${APP_NAME} daemon answered at this address.`;
     if (client?.incompatibleProtocol) return "The daemon speaks an incompatible protocol version.";
     if (error instanceof Error && error.message) return error.message;
     return client?.lastError ?? "Could not connect.";

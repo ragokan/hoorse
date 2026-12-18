@@ -81,6 +81,54 @@ describe("daemon bearer validator", () => {
 });
 
 describe("hello admission", () => {
+  test("an extension's credential names its principal first; an extension-only upgrade takes nothing else", async () => {
+    const extensionPassword = (password: string) =>
+      password === "device-token" ? { principalId: "device:sam-phone" } : undefined;
+    const input = {
+      passwordCheck: createDaemonPasswordCheck(CORRECT_PASSWORD_HASH),
+      localCredential: "current",
+      peer: "127.0.0.1",
+      extensionPassword,
+    };
+    expect(
+      await resolveSessionAdmission({
+        ...input,
+        credential: { kind: "password", password: "device-token" },
+      }),
+    ).toMatchObject({ admission: { principalId: "device:sam-phone" } });
+    expect(
+      await resolveSessionAdmission({
+        ...input,
+        credential: { kind: "password", password: "correct-password" },
+      }),
+    ).toMatchObject({ admission: { principalId: "owner" } });
+    // The device path: the daemon's password, its local credential and no credential at all are refused, even on a
+    // daemon without a password.
+    for (const passwordCheck of [input.passwordCheck, null]) {
+      const only = { ...input, passwordCheck, extensionOnly: true };
+      expect(
+        await resolveSessionAdmission({
+          ...only,
+          credential: { kind: "password", password: "device-token" },
+        }),
+      ).toMatchObject({ admission: { principalId: "device:sam-phone" } });
+      expect(
+        await resolveSessionAdmission({
+          ...only,
+          credential: { kind: "password", password: "correct-password" },
+        }),
+      ).toEqual({ rejection: "incorrect_password" });
+      expect(
+        await resolveSessionAdmission({
+          ...only,
+          credential: { kind: "localCredential", token: "current" },
+        }),
+      ).toEqual({ rejection: "incorrect_password" });
+      expect(await resolveSessionAdmission({ ...only, credential: undefined })).toEqual({
+        rejection: "password_required",
+      });
+    }
+  });
   test("admits a stale local credential when no password is configured", async () => {
     expect(
       await resolveSessionAdmission({

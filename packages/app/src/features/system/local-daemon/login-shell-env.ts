@@ -12,7 +12,13 @@ import { basename } from "path";
 import { execFileError, type ExecFile } from "./exec";
 import type { ProcessEnv } from "./daemon-identity";
 
-const DEFAULT_RESOLVE_TIMEOUT_MS = 30_000;
+// A healthy login shell answers in a fraction of a second. One that is stuck (a dotfile waiting on a macOS
+// privacy prompt, the network or a keychain) gets this long, split over the two attempts; the launch goes on
+// with `fallbackPath`.
+const DEFAULT_RESOLVE_TIMEOUT_MS = 10_000;
+const SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+/** PATH's separator on the POSIX hosts the app runs on (user-binary.ts says why it is not imported). */
+const PATH_DELIMITER = ":";
 const TIMEOUT_ENV_KEY = "HOORSE_SHELL_ENV_TIMEOUT_MS";
 const STDERR_LOG_LIMIT = 2000;
 
@@ -49,6 +55,23 @@ function truncateForLog(value: string | undefined): string | undefined {
 
 function pathEnv(env: ProcessEnv | Record<string, string>): string | null {
   return env.PATH ?? env.Path ?? null;
+}
+
+/**
+ * The PATH when the login shell gave none: the inherited one, with the directories a Mac's tools live in put in
+ * front of it when it lacks them. A Finder-launched app inherits only the system directories, and a daemon
+ * started with those alone cannot find `gh`, `bun` or a Homebrew `git`.
+ */
+function fallbackPath(env: ProcessEnv): string {
+  const inherited = pathEnv(env) ?? SYSTEM_PATH;
+  const present = new Set(inherited.split(PATH_DELIMITER));
+  const usual = [
+    ...(env.HOME ? [`${env.HOME}/.local/bin`, `${env.HOME}/.bun/bin`] : []),
+    "/opt/homebrew/bin",
+    "/opt/homebrew/sbin",
+    "/usr/local/bin",
+  ];
+  return [...usual.filter((directory) => !present.has(directory)), inherited].join(PATH_DELIMITER);
 }
 
 interface ShellEnvErrorDetails {
@@ -498,7 +521,8 @@ export async function inheritLoginShellEnv(input: LoginShellEnvDependencies): Pr
         ? error.details
         : { reason: "throw", shell: deps.env.SHELL ?? undefined };
     const cause = causeOf(error);
-    deps.logger.warn("[login-shell-env] failed; keeping inherited env", {
+    deps.env.PATH = fallbackPath(deps.env);
+    deps.logger.warn("[login-shell-env] failed; using the fallback PATH", {
       ...details,
       durationMs: deps.now() - startedAt,
       timeoutMs,
@@ -509,7 +533,6 @@ export async function inheritLoginShellEnv(input: LoginShellEnvDependencies): Pr
       afterPath: pathEnv(deps.env),
       pathChanged: beforePath !== pathEnv(deps.env),
     });
-    // Keep inherited environment if shell lookup fails.
   }
 }
 

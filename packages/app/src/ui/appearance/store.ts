@@ -1,9 +1,9 @@
 // The appearance store: the user's appearance settings, persisted in NSH Storage under
 // `@hoorse:app-settings`, applied with `setTheme`.
 
-import { batch, computed, platform, setTheme, signal, Storage, untracked } from "nsh";
+import { batch, colorScheme, computed, platform, setColorScheme, setTheme, signal, Storage, untracked } from "nsh";
 import { isNative } from "../../app/platform/form-factor";
-import { CODE_WEIGHT_BASE, type CodeWeightName, codeWeightValue } from "../design/weights";
+import { bindWeightOffset, CODE_WEIGHT_BASE, type CodeWeightName, codeWeightValue } from "../design/weights";
 import {
   APP_SETTINGS_KEY,
   APPEARANCE_SETTING_KEYS,
@@ -22,7 +22,7 @@ import {
   UI_FONT_CHOICES,
 } from "./settings";
 import { BUNDLED_FONTS_SUPPORTED, bundledFontRegistry, registerBundledFont } from "./bundled-fonts";
-import { buildNshTheme, type FontSizes, lineHeightOf, scaleFontSize, scaleWorkFontSize, type UiStep, type WorkFontSizes } from "./theme";
+import { buildNshTheme, type FontSizes, lineHeightOf, scaleFontSize, scaleWorkFontSize, themeScheme, type UiStep, type WorkFontSizes } from "./theme";
 import {
   DEFAULT_CODE_FONT_LABEL,
   DEFAULT_MONO_FONT_STACK,
@@ -44,6 +44,10 @@ const SIZE_INPUT: SizeInput = isNative ? "touch" : "pointer";
 /** What this device starts with and falls back to. */
 const DEFAULTS = DEFAULT_APPEARANCE_SETTINGS[SIZE_INPUT];
 const settings = signal<AppearanceSettings>(DEFAULTS);
+/** The saved Font weight step alone (tracked): its own computed lets one change re-run only weight readers, not every settings read. */
+const textWeightOffset = computed(() => settings().textWeightOffset);
+// The weights module reads that one bound value; code readers never call it.
+bindWeightOffset(textWeightOffset);
 const loaded = signal(false);
 const applied = signal(false);
 /** Families the probe has measured: name → installed. */
@@ -63,6 +67,12 @@ export const fontSizes = computed<FontSizes>(() => {
 
 /** The Work card's steps now (tracked): this device's ladder at the saved Work card size (`scaleWorkFontSize`). */
 export const workFontSizes = computed<WorkFontSizes>(() => scaleWorkFontSize(settings().workFontSize, SIZE_INPUT));
+
+/**
+ * The saved Work column width (tracked), a computed of its own: the Work column reads one bound value, so a change re-lays
+ * out the column alone. It is not in the theme's key (`applyNow`): no token carries it.
+ */
+export const workWidth = computed(() => settings().workWidth);
 
 /** A UI step's line height now, in points (tracked): `lineHeightOf` its size at `ui` (1.4) or `tight` (1.25). */
 export function stepLineHeight(step: UiStep, ratio: "ui" | "tight" = "ui"): number {
@@ -231,9 +241,13 @@ function applyNow() {
   }
   const uiFamily = uiFont().family;
   const monoFamily = monoFont().family;
-  const key = JSON.stringify([s, uiFamily, monoFamily]);
+  // The theme reads these settings only: a Font weight change reapplies weights without rebuilding the theme.
+  const key = JSON.stringify([s.theme, s.uiFont, s.codeFont, s.uiBaseFontSize, s.contentFontSize, s.codeFontSize, s.workFontSize, s.chatWidth, uiFamily, monoFamily]);
   if (key !== appliedKey) {
     appliedKey = key;
+    // nsh.json says dark, and every Hoorse preset is: only a light theme (Trustme's) moves the scheme, and back.
+    const scheme = themeScheme(s.theme);
+    if (untracked(colorScheme) !== scheme) setColorScheme(scheme);
     setTheme(buildNshTheme({ settings: s, uiFamily, monoFamily, sizeInput: SIZE_INPUT }));
   }
   if (!applied()) applied.set(true);

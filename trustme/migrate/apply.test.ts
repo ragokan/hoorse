@@ -76,8 +76,8 @@ function makeRoot(): { root: string; manifest: MigrationManifest; png: Buffer } 
     JSON.stringify({
       agents: {
         [join(root, "agents", "mail-sam")]: {
-          private: true,
-          sharedWith: ["alex"],
+          owner: "alex",
+          sharedWith: [],
           mainSessionId: "ses_main_mail",
         },
       },

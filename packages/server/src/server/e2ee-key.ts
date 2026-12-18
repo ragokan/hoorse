@@ -1,6 +1,5 @@
 import "@hoorse/protocol/arktype.config";
 import path from "node:path";
-import { stat } from "node:fs/promises";
 import type { Logger } from "./logger.js";
 import { type } from "arktype";
 import {
@@ -65,7 +64,7 @@ async function readE2eeKey(
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw new E2eeKeyFileError(`unreadable (${(error as NodeJS.ErrnoException).code ?? "error"})`);
   }
-  const { mode } = await stat(filePath);
+  const { mode } = await Bun.file(filePath).stat();
   await ensurePrivateFileAsync(filePath);
   if ((mode & 0o077) !== 0) {
     // Tightening now does not take back a key someone already read.

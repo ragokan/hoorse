@@ -57,12 +57,19 @@ test("readFolderRepos reads origin first, else the only remote, else none", asyn
   expect(await readFolderRepos(folder)).toEqual(["acme/origin-one", "acme/fork"]);
 });
 
-test("a folder inside a work tree is that repository alone, even with a checkout below it", async () => {
+test("a folder inside a work tree is that repository, then the checkouts nested below the folder", async () => {
   const tree = await createFixtureRepo(root, "tree", { origin: github("acme/tree") });
   await createFixtureRepo(join(tree, "vendor"), "inner", { origin: github("acme/inner") });
   await mkdir(join(tree, "src"), { recursive: true });
-  expect(await readFolderRepos(tree)).toEqual(["acme/tree"]);
+  expect(await readFolderRepos(tree)).toEqual(["acme/tree", "acme/inner"]);
+  // Below the folder only: `src` holds no checkout.
   expect(await readFolderRepos(join(tree, "src"))).toEqual(["acme/tree"]);
+});
+
+test("a wrapper work tree with no GitHub remote of its own reads the nested checkouts' repositories", async () => {
+  const wrapper = await createFixtureRepo(root, "wrapper");
+  await createFixtureRepo(wrapper, "product", { origin: github("acme/product") });
+  expect(await readFolderRepos(wrapper)).toEqual(["acme/product"]);
 });
 
 test("a plain folder, a missing one and the home directory hold no repositories", async () => {

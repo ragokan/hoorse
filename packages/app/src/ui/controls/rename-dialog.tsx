@@ -13,6 +13,8 @@ export interface RenameDialogProps {
   placeholder?: string;
   /** Default "Rename". */
   submitLabel?: string;
+  /** Default "Saving...". */
+  pendingLabel?: string;
   onClose: () => void;
   /** Saves the name; a rejection's message shows above the actions ("Unable to save" without one) and it stays. */
   onSubmit: (value: string) => Promise<void> | void;
@@ -68,7 +70,7 @@ export function RenameDialog(props: RenameDialogProps) {
       cancel={{ testID: part("cancel") }}
       submit={{
         label: props.submitLabel ?? "Rename",
-        pendingLabel: "Saving...",
+        pendingLabel: props.pendingLabel ?? "Saving...",
         onPress: () => void submit(),
         disabled: draft() === start() || computeError(draft()) !== null,
         testID: part("submit"),

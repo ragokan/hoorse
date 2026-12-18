@@ -74,7 +74,12 @@ test("launcher assembles routing argv and removes inherited auth and home overri
       "",
     ],
     initialize: "init",
-    env: { PATH: "/bin", HOME: "/fake", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
+    env: {
+      PATH: "/bin",
+      HOME: "/fake",
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: "128000",
+    },
     sessionID: undefined,
   });
   expect(proxyInvocation(["--model=sonnet"], "{}", {}).argv).toEqual([
@@ -83,6 +88,16 @@ test("launcher assembles routing argv and removes inherited auth and home overri
     "--model=sonnet",
   ]);
   expect(proxyInvocation(["--no-session-persistence"], token, {}).argv).toContain("--utility");
+});
+
+test("one-shot Claude calls get a raised output cap; conversations and explicit caps keep theirs", () => {
+  const cap = (argv: string[], source: NodeJS.ProcessEnv = {}) =>
+    proxyInvocation(argv, "{}", source).env.CLAUDE_CODE_MAX_OUTPUT_TOKENS;
+  expect(cap(["--no-session-persistence"])).toBe("128000");
+  expect(cap(["--session-id=a"])).toBeUndefined();
+  expect(cap(["--no-session-persistence"], { CLAUDE_CODE_MAX_OUTPUT_TOKENS: "64000" })).toBe(
+    "64000",
+  );
 });
 
 test("the launcher's pool root wins, and an inherited CC_PROXY_HOME reaches cc-proxy run", () => {

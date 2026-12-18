@@ -676,9 +676,9 @@ test("each theme's syntax group carries its palette's Monokai Pro code colours",
     type: { color: "#5caaf6" },
   };
   // Hoorse's presets; a Trustme build's own (src/trustme/) is checked by src/trustme/theme.test.ts.
-  const expected: Record<Exclude<ThemePreference, "trustme">, typeof dark> = { dark, monokaiPro: pro, monokaiProDark: pro, monokaiDarker: spectrum, monokaiEvenDarker: spectrum, monokaiDarkest: spectrum };
+  const expected: Record<Exclude<ThemePreference, "trustme" | "trustmeLight">, typeof dark> = { dark, monokaiPro: pro, monokaiProDark: pro, monokaiDarker: spectrum, monokaiEvenDarker: spectrum, monokaiDarkest: spectrum };
   for (const option of THEME_OPTIONS) {
-    if (option.name === "trustme") continue;
+    if (option.name === "trustme" || option.name === "trustmeLight") continue;
     const want = expected[option.name];
     expect(option.colors.syntax).toEqual(want);
     const tokens = buildThemeTokens({

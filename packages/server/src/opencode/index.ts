@@ -31,23 +31,24 @@ import {
 } from "./policy.js";
 import { nativeResponse } from "./response.js";
 import { nativeClient } from "./sdk-fetch.js";
-import { projectListProjection } from "./project-projection.js";
 import { NativeCallDiagnostics } from "./diagnostics.js";
 import {
   FolderIndex,
   isSessionId,
   namedStrings,
-  underFolder,
+  scopeFolders,
   withoutHidden,
   type OpenCodeScope,
+  type ScopeFolders,
 } from "./scope.js";
 export type { OpenCodeScope } from "./scope.js";
 import type { OpenCodePermission } from "@hoorse/protocol/opencode-routes";
 import { field, isRecord } from "@hoorse/protocol/guards";
 import { readRegisteredMarks } from "hoorse-oc-plugin/src/annotations/marks-local.js";
+import { markTemporaryProjects } from "hoorse-oc-plugin/project-projection";
 import { Registration } from "../opencode-service/discovery.js";
 import { privateRegistration } from "../opencode-service/external.js";
-import type { UsageCache } from "../utils/usage-cache.js";
+import { USAGE_UNAVAILABLE_BACKOFF_MS, type UsageCache } from "../utils/usage-cache.js";
 export type { OpenCodePermission } from "@hoorse/protocol/opencode-routes";
 
 export interface OpenCodeBridgeOptions extends OpenCodeConnectionOptions, OpenCodeEventsOptions {
@@ -79,6 +80,8 @@ const OPENCODE_GO = "GET /api/experimental/usage/limits";
 const CLAUDE_QUOTA = "POST /api/rpc/opencode-improved/ccproxy.quota.get";
 const CLAUDE_CHECK = "POST /api/rpc/opencode-improved/ccproxy.accounts.check";
 const DEFAULT_TIMEOUT_MS = 30_000;
+// Host routes that name one automation by id (get, pause, resume, delete, run).
+const AUTOMATION_ROUTE = "/api/experimental/automation/{automationID}";
 const DELETE_DRAIN_MS = 8_000;
 // Sockets that open closer together than this share one warm-up of the control folder.
 const WARM_INTERVAL_MS = 5_000;
@@ -101,8 +104,12 @@ export class OpenCodeBridge {
   // Scoped connections only: which folder each session and project is in.
   private readonly folders = new FolderIndex();
   private readonly missingSessions = new Set<string>();
+  // An automation's folder, which OpenCode fixes when it creates the automation.
+  private readonly automationFolders = new Map<string, string>();
   private indexing: (() => void) | undefined;
   private lastWarm = Number.NEGATIVE_INFINITY;
+  // The limits reads (by cache key) whose last answer was 503, so the daemon says so once per change.
+  private readonly limitsUnavailable = new Set<string>();
   constructor(private readonly options: OpenCodeBridgeOptions = {}) {
     this.connection = new OpenCodeConnection(options);
     this.events = new OpenCodeEvents(this.connection, options);
@@ -138,8 +145,22 @@ export class OpenCodeBridge {
     });
   }
 
-  /** The app's call: OpenCode Go's limits and the Claude pool's quota come from the usage cache. */
+  private say(message: string) {
+    const { logger } = this.options;
+    (logger?.info ?? logger?.debug)?.call(logger, { module: "opencode" }, message);
+  }
+
+  /**
+   * The app's call. An RPC read asked with `if-none-match` gets an `etag` or, unchanged, a 304 (`revalidated`).
+   */
   async call(...args: Parameters<OpenCodeBridge["forward"]>): Promise<OpenCodeCallResponse> {
+    return revalidated(args[1], await this.answerCall(...args));
+  }
+
+  /** OpenCode Go's limits and the Claude pool's quota come from the usage cache. */
+  private async answerCall(
+    ...args: Parameters<OpenCodeBridge["forward"]>
+  ): Promise<OpenCodeCallResponse> {
     const [permissions, input, signal, clientId, scope] = args;
     if (scope?.answer) {
       const answered = await this.answer(scope, input, signal);
@@ -155,15 +176,37 @@ export class OpenCodeBridge {
       if (route === CLAUDE_CHECK && response.payload.status === 200) cache?.forget(CLAUDE_QUOTA);
       return response;
     }
+    const key = route + (input.query?.["location[directory]"] ?? "");
     const reading = await cache
       .read(
-        route + (input.query?.["location[directory]"] ?? ""),
+        key,
         async () => {
           const { payload } = await this.forward(permissions, input, undefined, clientId, scope);
-          if (payload.status === 200) return payload;
+          if (payload.status === 200) {
+            if (this.limitsUnavailable.delete(key))
+              this.say("OpenCode usage limits are available again");
+            return payload;
+          }
+          if (route === OPENCODE_GO && payload.status === 503 && !this.limitsUnavailable.has(key)) {
+            this.limitsUnavailable.add(key);
+            this.say(
+              "OpenCode usage limits are unavailable on this host; checking again in about 10 minutes",
+            );
+          }
           throw Object.assign(new Error("OpenCode usage read failed"), { payload });
         },
-        { refresh: input.refresh },
+        {
+          refresh: input.refresh,
+          // A host with no OpenCode Console answers the limits 503 every time: ask once in a while.
+          backOff:
+            route === OPENCODE_GO
+              ? {
+                  ms: USAGE_UNAVAILABLE_BACKOFF_MS,
+                  when: (error) =>
+                    (error as { payload?: { status?: number } }).payload?.status === 503,
+                }
+              : undefined,
+        },
       )
       .catch(async (error: { payload?: OpenCodeCallResponse["payload"] }) => ({
         value: error.payload ?? (await this.forward(...args)).payload,
@@ -252,7 +295,7 @@ export class OpenCodeBridge {
           const rows = field(native.body.data, "data");
           await withholdPrivatePatches(policy, folder, rows);
         }
-        await projectResponse(operation, response, native, this.connection, endpoint, signal);
+        await projectResponse(operation, response, native);
         await this.scopeResponse(scope, prepared, response.ok ? native : undefined, signal);
         Object.assign(payload, native);
       }
@@ -540,8 +583,62 @@ export class OpenCodeBridge {
   }
 
   /**
+   * The folder of the automation a host route names (`/api/experimental/automation/{automationID}…`), null when OpenCode
+   * has none by that id. Anything else OpenCode answers refuses the call, so a scope never runs blind.
+   */
+  private async folderOfAutomation(
+    automationID: string,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    const known = this.automationFolders.get(automationID);
+    if (known !== undefined) return known;
+    const endpoint = await this.connection.endpoint();
+    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+    const url = `${endpoint.url.replace(/\/+$/, "")}/api/experimental/automation/${encodeURIComponent(automationID)}`;
+    let response: Response;
+    try {
+      response = await this.connection.fetch(endpoint, url, {
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
+    } catch (error) {
+      throw unexpectedFault(signal, timeout, error);
+    }
+    if (response.status === 404) return null;
+    const body: unknown = response.ok ? await response.json() : undefined;
+    const folder = field(field(body, "data"), "directory");
+    if (typeof folder !== "string" || !folder) throw hiddenFolderFault();
+    this.automationFolders.set(automationID, folder);
+    return folder;
+  }
+
+  /** An automation is named by its id alone: its folder decides, as a session's does. */
+  private async scopeAutomation(
+    prepared: PreparedCall,
+    folders: ScopeFolders,
+    signal?: AbortSignal,
+  ) {
+    if (!prepared.route.path.startsWith(AUTOMATION_ROUTE)) return;
+    const folder = await this.folderOfAutomation(prepared.params[0]!, signal);
+    if (folder && (folders.hidden(folder) || folders.outside(folder))) throw hiddenFolderFault();
+  }
+
+  /** The folder host-wide plugin calls run in: the scope's visible folders never close it to them. */
+  private controlPath(): string {
+    return this.options.controlFolder ?? defaultControlFolder();
+  }
+
+  private isControlCall(prepared: PreparedCall): boolean {
+    const { operation } = prepared.route;
+    return (
+      operation.startsWith("rpc.") &&
+      this.options.rpcMethods?.[operation.slice("rpc.".length)]?.folder === "control"
+    );
+  }
+
+  /**
    * Refuses a call that names a folder the scope hides, a session in one or a project of one, wherever it names it
-   * (path, query or body), and stamps a prompt as the scope asks.
+   * (path, query or body), or whose own folder, session or project is outside the folders it shows; and stamps a
+   * prompt as the scope asks.
    */
   private async applyScope(
     scope: OpenCodeScope | undefined,
@@ -550,8 +647,18 @@ export class OpenCodeBridge {
     signal?: AbortSignal,
   ) {
     if (!scope) return;
-    const hidden = scope.hiddenFolders();
-    if (hidden.size > 0) {
+    const folders = scopeFolders(scope);
+    if (folders) {
+      const refuse = () => {
+        throw new OpenCodePolicyFault(
+          "permission_denied",
+          "hidden_folder",
+          "OpenCode operation is not authorized",
+        );
+      };
+      if (prepared.folder && !this.isControlCall(prepared) && folders.outside(prepared.folder))
+        refuse();
+      await this.scopeAutomation(prepared, folders, signal);
       const body: unknown = prepared.body === undefined ? null : JSON.parse(prepared.body);
       for (const value of namedStrings([
         prepared.folder ?? null,
@@ -559,15 +666,12 @@ export class OpenCodeBridge {
         query ?? null,
         body,
       ])) {
-        let folder: string | null | undefined = value;
+        // A session or project is checked against both lists; a written path only against the hidden folders.
+        let folder: string | null | undefined;
         if (isSessionId(value)) folder = await this.folderOfSession(value, signal);
         else if (!value.startsWith("/")) folder = this.folders.project(value);
-        if (folder && underFolder(folder, hidden))
-          throw new OpenCodePolicyFault(
-            "permission_denied",
-            "hidden_folder",
-            "OpenCode operation is not authorized",
-          );
+        else if (folders.hidden(value)) refuse();
+        if (folder && (folders.hidden(folder) || folders.outside(folder))) refuse();
       }
     }
     if (scope.prompt && prepared.route.operation === "session.prompt" && prepared.body) {
@@ -584,15 +688,12 @@ export class OpenCodeBridge {
     signal?: AbortSignal,
   ) {
     if (!scope || native?.body.encoding !== "json") return;
-    const { operation } = prepared.route;
-    const control =
-      operation.startsWith("rpc.") &&
-      this.options.rpcMethods?.[operation.slice("rpc.".length)]?.folder === "control";
-    if (prepared.route.scope !== "host" && !control) return;
+    if (prepared.route.scope !== "host" && !this.isControlCall(prepared)) return;
     const data = native.body.data;
     this.folders.learn(data);
-    const hidden = scope.hiddenFolders();
-    if (hidden.size === 0) return;
+    const folders = scopeFolders(scope);
+    if (!folders) return;
+    const out = (path: string) => folders.hidden(path) || folders.outside(path);
     const unknown = [...namedStrings(data)].filter(
       (value) =>
         isSessionId(value) &&
@@ -608,16 +709,16 @@ export class OpenCodeBridge {
       ),
     );
     const filtered = withoutHidden(data, {
-      folder: (path) => underFolder(path, hidden),
+      folder: out,
       // A session whose folder stays unknown is withheld.
       session: (sessionID) => {
         if (this.missingSessions.has(sessionID)) return false;
         const folder = this.folders.session(sessionID);
-        return folder === undefined || underFolder(folder, hidden);
+        return folder === undefined || out(folder);
       },
       project: (projectID) => {
         const folder = this.folders.project(projectID);
-        return folder !== undefined && underFolder(folder, hidden);
+        return folder !== undefined && out(folder);
       },
     });
     if (filtered === data) return;
@@ -628,14 +729,16 @@ export class OpenCodeBridge {
   }
 
   private eventVisible(scope: OpenCodeScope, event: OpenCodeNativeEvent): boolean {
-    const hidden = scope.hiddenFolders();
-    if (hidden.size === 0) return true;
+    const folders = scopeFolders(scope);
+    if (!folders) return true;
+    const out = (path: string) =>
+      folders.hidden(path) || (folders.outside(path) && path !== this.controlPath());
     const location = field(event.location, "directory");
-    if (typeof location === "string") return !underFolder(location, hidden);
+    if (typeof location === "string") return !out(location);
     const sessionID = field(event.data, "sessionID");
     if (typeof sessionID !== "string") return true;
     const folder = this.folders.session(sessionID);
-    return folder === undefined || !underFolder(folder, hidden);
+    return folder === undefined || !out(folder);
   }
 
   // Trusted daemon consumers (push, problem log) read the same upstream stream, unfiltered.
@@ -664,24 +767,54 @@ export class OpenCodeBridge {
   }
 }
 
+/**
+ * An RPC answer the app can keep (packages/app/src/core/api.ts `REVALIDATED`): when the call carries
+ * `if-none-match`, a JSON 200 gets an `etag`, the hash of what this daemon sends after its projections and the
+ * scope's filter, and a tag that still matches gets a 304 without a body, so a return visit's unchanged lists cost a
+ * few bytes. Calls without the header (older apps) and every other answer are left as they are.
+ */
+function revalidated(
+  input: OpenCodeCallRequest,
+  response: OpenCodeCallResponse,
+): OpenCodeCallResponse {
+  const tag = input.headers?.["if-none-match"];
+  const payload = response.payload;
+  if (typeof tag !== "string" || input.method !== "POST" || !input.path.startsWith("/api/rpc/"))
+    return response;
+  if (payload.status !== 200 || payload.error !== null || payload.body.encoding !== "json")
+    return response;
+  const hash = new Bun.CryptoHasher("sha256")
+    .update(JSON.stringify(payload.body.data) ?? "")
+    .digest("base64url");
+  const etag = `"${hash}"`;
+  if (tag === etag)
+    return {
+      ...response,
+      payload: { ...payload, status: 304, headers: { etag }, body: { encoding: "empty" } },
+    };
+  return { ...response, payload: { ...payload, headers: { ...payload.headers, etag } } };
+}
+
+/**
+ * Rows in a throwaway folder come back `temporary: true`, the plugin's mark, so the app's fallback to
+ * native `/api/project` (a slow `projects.list`) and a plugin that predates the mark both stay clean.
+ * OpenCode archives the project whose folders are gone, so nothing else is projected.
+ */
 async function projectResponse(
   operation: string,
   response: Response,
   native: Awaited<ReturnType<typeof nativeResponse>>,
-  connection: OpenCodeConnection,
-  endpoint: OpenCodeEndpoint,
-  signal?: AbortSignal,
 ) {
   if (native.body.encoding !== "json" || !response.ok) return;
   let projected: unknown;
   if (operation === "project.list") {
     if (!Array.isArray(native.body.data)) return;
-    projected = await projectListProjection(native.body.data, connection, endpoint, signal);
+    projected = await markTemporaryProjects(native.body.data);
   } else if (operation === "rpc.projects.list") {
     const original = native.body.data;
     const output = field(original, "output");
     if (!Array.isArray(output)) return;
-    const filtered = await projectListProjection(output, connection, endpoint, signal);
+    const filtered = await markTemporaryProjects(output);
     projected = filtered === output ? original : { ...(original as object), output: filtered };
   } else return;
   if (projected !== undefined) {
@@ -713,6 +846,14 @@ const UNREAD_SESSION = "OpenCode could not read the session, so nothing was sent
 
 // Native errors can name the service URL, so only a code and a fixed message leave. The fixed
 // message names what is down, as the app's sidebar and Settings do.
+function hiddenFolderFault() {
+  return new OpenCodePolicyFault(
+    "permission_denied",
+    "hidden_folder",
+    "OpenCode operation is not authorized",
+  );
+}
+
 function unexpectedFault(
   signal: AbortSignal | undefined,
   timeout: AbortSignal | undefined,

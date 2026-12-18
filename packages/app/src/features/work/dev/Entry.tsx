@@ -4,13 +4,15 @@
 // work tree without and with a pull request, "no-gh" a session whose gh is missing, "watch" links with watches (the Watching row: a pull
 // request with checks, review and merge, an issue with comment and close, an unwatched pull request), "watch-long" the same with all five events
 // on the pull request, "tree-worktrees" a work tree with its other worktrees listed, "farm" a folder with one repository of 46 linked worktrees listed under it and "farm-before" the same folder as an older
-// plugin answered (every worktree its own checkout), "many" a card taller than the window (6 needs, 8 links, 50 checkouts), "long" a need title and a last-commit subject wider than a phone with a long multi-line message, a one-line need, a subagent's need and a permission with a message, "clip" long one-line text that truncates in the card (the hover tooltips); variant "column" | "popover" | "tab" | "sheet";
+// plugin answered (every worktree its own checkout), "nested" a work tree that holds a detached clone with a linked worktree and a clone with a pull request, "nested-before" the same session before the card listed them, "many" a card taller than the window (6 needs, 8 links, 50 checkouts), "long" a need title and a linked PR title wider than a phone with a long multi-line message, a one-line need, a subagent's need and a permission with a message, "clip" long one-line text that truncates in the card (the hover tooltips), "status" links with a project Status, a pull request's review and failing checks; variant "column" | "popover" | "tab" | "sheet";
 // sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
+import { route, routePath } from "../../../app";
 import { CoreContext } from "../../../core";
 import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS, workTreeWithPr, workTreeWithWorktrees } from "../../../core/fixtures";
+import { UiText } from "../../../ui";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { WorkCard, type WorkVariant } from "../card";
 import { workModel } from "../store";
@@ -19,7 +21,7 @@ export const WORK_DEV_KEY = "@hoorse:dev/work-card";
 
 const core = createFixtureCore({ offlineHost: false });
 const ready = signal(false);
-const config = signal<{ session: string; variant: WorkVariant; sidebar?: boolean }>({ session: "card", variant: "column" });
+const config = signal<{ session: string; variant: WorkVariant; sidebar?: boolean; width?: number }>({ session: "card", variant: "column" });
 
 const SESSIONS: Record<string, string> = {
   card: WORK_IDS.card,
@@ -34,9 +36,12 @@ const SESSIONS: Record<string, string> = {
   "tree-worktrees": WORK_IDS.tree,
   farm: WORK_IDS.farm,
   "farm-before": WORK_IDS.farm,
+  nested: WORK_IDS.nested,
+  "nested-before": WORK_IDS.nested,
   many: WORK_IDS.many,
   long: WORK_IDS.long,
   clip: WORK_IDS.clip,
+  status: WORK_IDS.status,
 };
 
 async function start() {
@@ -53,9 +58,11 @@ async function start() {
     watched: session === "watch" || session === "watch-long",
     longWatch: session === "watch-long",
     farm: session === "farm" ? "after" : session === "farm-before" ? "before" : undefined,
+    nested: session === "nested" ? "after" : session === "nested-before" ? "before" : undefined,
     many: session === "many",
     long: session === "long",
     clip: session === "clip",
+    status: session === "status",
   });
   if (config().session === "tree-pr") fake.workStates.set(WORK_IDS.tree, workTreeWithPr());
   if (config().session === "tree-worktrees") fake.workStates.set(WORK_IDS.tree, workTreeWithWorktrees());
@@ -88,12 +95,18 @@ function Page() {
           </View>
         </If>
         <If when={!tab() && !sheet()}>
-          <View class="absolute right-[16px] top-[12px] w-[240px]" testID="work-dev-slot">
+          <View class="absolute right-[16px] top-[12px]" style={{ width: config().width ?? 240 }} testID="work-dev-slot">
             <WorkCard hostId="local" sessionId={sessionId()} variant={config().variant} />
           </View>
         </If>
       </If>
       </View>
+      {/* The route a link opened, once the card has navigated (the test reads it). */}
+      <If when={route().kind === "board"}>
+        <UiText class="absolute bottom-[4px] left-[4px]" testID="work-dev-route">
+          {routePath(route())}
+        </UiText>
+      </If>
     </View>
   );
 }

@@ -30,12 +30,13 @@ function readPng(path) {
 
 const dirOf = (channel) => new URL(`../assets/images/${CHANNEL_ICONS[channel].dir}/`, import.meta.url).pathname;
 
-test("each channel's PNGs are the sizes nsh takes, opaque only for iOS's icon", () => {
+test("each channel's PNGs have their sizes, opaque only for iOS's icon and the web's install icons", () => {
   for (const channel of Object.keys(CHANNEL_ICONS)) {
     for (const [name, asset] of Object.entries(ASSETS)) {
       const png = readPng(join(dirOf(channel), name));
       assert.deepEqual([name, png.width, png.height, png.depth], [name, asset.size, asset.size, 8]);
-      // iOS refuses an icon with an alpha channel; everything else is drawn on its own background.
+      // iOS refuses an icon with an alpha channel, and the web's are full tiles; everything else is drawn on its own
+      // background.
       assert.equal(png.colorType, asset.opaque ? 2 : 6, name);
     }
   }

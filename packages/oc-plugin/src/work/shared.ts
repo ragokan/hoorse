@@ -6,7 +6,13 @@
 /** The session metadata key that holds the record. Separate from `opencode-improved` so an older plugin keeps it. */
 export const WORK_KEY = "opencode-improved.work";
 
-export const WORK_LIMITS = { links: 50, needs: 20, title: 120, detail: 1000 } as const;
+export const WORK_LIMITS = {
+  links: 50,
+  needs: 20,
+  resolved: 50,
+  title: 120,
+  detail: 1000,
+} as const;
 
 /** The nested-repository scan `work.state` and the daemon's `git.repos` both use. */
 export const REPO_SCAN = {
@@ -85,12 +91,26 @@ export interface WorkNeed {
   agent?: string;
 }
 
+/** Who resolved a need: the user (the app's or the TUI's dismiss or answer) or the agent (`needs_user_done`). */
+export type NeedResolver = "user" | "agent";
+
+/** A need that left `needs`, and who resolved it, so every device can say so. */
+export interface WorkResolved {
+  id: string;
+  by: NeedResolver;
+}
+
 export interface WorkRecord {
   v: 1;
   sessionID: string;
   rev: number;
   links: WorkLink[];
   needs: WorkNeed[];
+  /**
+   * The newest WORK_LIMITS.resolved needs that were resolved, oldest first. Absent until one is, and
+   * from a plugin that predates it: an older reader ignores it, and a record an older plugin rewrites drops it.
+   */
+  resolved?: WorkResolved[];
 }
 
 /** The ops the plugin's writer applies. Only `needs.resolve` is admitted over `annotations.apply`. */
@@ -101,7 +121,8 @@ export type WorkOp =
   /** Sets a linked ref's exact watch set; the poller clears it with `[]` when the ref merges or closes. */
   | { op: "work.watch"; ref: string; watch: WatchEvent[] }
   | { op: "needs.add"; need: Omit<WorkNeed, "created"> }
-  | { op: "needs.resolve"; id: string };
+  /** `by` absent is the agent's resolve; the `annotations.apply` handler sets `"user"`. */
+  | { op: "needs.resolve"; id: string; by?: NeedResolver };
 
 export const EMPTY_WORK = Object.freeze({ links: [], needs: [] }) as {
   readonly links: readonly WorkLink[];
@@ -154,6 +175,12 @@ function need(value: unknown): WorkNeed | undefined {
   };
 }
 
+function resolvedEntry(value: unknown): WorkResolved | undefined {
+  if (!isObject(value) || !str(value.id)) return undefined;
+  if (value.by !== "user" && value.by !== "agent") return undefined;
+  return { id: value.id, by: value.by };
+}
+
 /**
  * The session's own record, or null. A record copied from a parent or a fork names another owner
  * and reads as none. Entries that don't parse are dropped one by one, so one bad entry hides only itself.
@@ -168,7 +195,17 @@ export function readWork(session: {
   if (typeof rev !== "number" || !Number.isInteger(rev) || rev < 0) return null;
   const links = Array.isArray(value.links) ? value.links.flatMap((entry) => link(entry) ?? []) : [];
   const needs = Array.isArray(value.needs) ? value.needs.flatMap((entry) => need(entry) ?? []) : [];
-  return { v: 1, sessionID: session.id, rev, links, needs };
+  const resolved = Array.isArray(value.resolved)
+    ? value.resolved.flatMap((entry) => resolvedEntry(entry) ?? []).slice(-WORK_LIMITS.resolved)
+    : [];
+  return {
+    v: 1,
+    sessionID: session.id,
+    rev,
+    links,
+    needs,
+    ...(resolved.length ? { resolved } : {}),
+  };
 }
 
 // ---- live state (`work.state`) ----
@@ -192,6 +229,16 @@ export interface ChecksSummary {
   state: ChecksState;
   /** Names of failed checks, at most 3. */
   failed?: string[];
+  /** How many checks failed (the names above are capped at 3); absent from an older plugin. */
+  failing?: number;
+}
+
+/** A pull request or issue's place on a GitHub Projects (v2) board: the item's Status field. */
+export interface ProjectStatus {
+  /** The Status option, e.g. "Ready for review". */
+  status: string;
+  /** The board's title; absent when GitHub gave none. */
+  title?: string;
 }
 
 export interface LinkState {
@@ -203,6 +250,13 @@ export interface LinkState {
   merge?: MergeState;
   /** A pull request's base: the ref of another linked pull request when its branch is one, else the branch name. */
   base?: string;
+  /** A pull request's head branch. */
+  head?: string;
+  /**
+   * The Status of the item's first project board that has one. Absent when the item is on no board, the
+   * board has no Status, or the token lacks `read:project` (`gh auth refresh -s read:project`).
+   */
+  project?: ProjectStatus;
   /** Epoch ms the value was read from GitHub. */
   fetched: number;
   /** The last read failed; the value is the previous one. */
@@ -217,6 +271,12 @@ export interface BranchPr {
   /** The pull request's title, cut to WORK_LIMITS.title characters; absent when GitHub gave none. */
   title?: string;
   checks?: ChecksSummary;
+}
+
+/** Lines added and removed. */
+export interface LineTotal {
+  added: number;
+  removed: number;
 }
 
 /** Worktrees a checkout lists at most; its `worktrees` count may be larger. */
@@ -236,6 +296,17 @@ export interface LinkedWorktree {
   ahead: number;
   /** Uncommitted files (tracked changes and untracked); 0 when clean or not read. */
   files: number;
+  /**
+   * The rest of a full row, for the worktrees with work of a checkout nested in a work tree (the first 8):
+   * commits behind its upstream, the uncommitted lines, and the branch's pull request (null when it has none or is
+   * detached, absent when unknown). Absent from the other worktrees and from an older plugin.
+   */
+  behind?: number;
+  added?: number;
+  removed?: number;
+  /** Its branch's total change since the default branch, as the checkout's `total`. */
+  total?: LineTotal;
+  pr?: BranchPr | null;
 }
 
 /** A checkout listed under "N more": no changes, no unpushed commits, no linked repository. */
@@ -264,8 +335,17 @@ export interface CheckoutState {
   files: number;
   added: number;
   removed: number;
-  last?: { sha: string; subject: string; at: number };
-  /** The branch's pull request; null when it has none, absent when unknown (no gh, no remote). */
+  /**
+   * The branch's total change since its merge base with the default branch (commits, uncommitted
+   * and untracked lines): the number the composer's diff pill shows. Absent when it equals the
+   * uncommitted lines (no commits since the base), is empty, or the base is unknown, and from an
+   * older plugin.
+   */
+  total?: LineTotal;
+  /**
+   * The pull request the session linked for this repository and branch; absent when it linked none
+   * (older plugins send null, meaning the same). Nothing looks a branch's pull request up.
+   */
   pr?: BranchPr | null;
   /** `owner/repo` of the origin remote when it is on GitHub. */
   remote?: string;
@@ -353,10 +433,19 @@ export function shortRef(ref: string, relativeTo?: string): string {
   return other && repo.toLowerCase() === other.toLowerCase() ? ref.slice(at) : ref;
 }
 
+/** What is left of a title once references and punctuation go: empty when it names nothing. */
+function hasWords(text: string): boolean {
+  return (
+    text
+      .replace(/(?:[\w.-]+\/[\w.-]+)?#\d+/g, "")
+      .replace(/[\s()[\]{}<>:;,.\-–—·|/\\"'`]+/g, "") !== ""
+  );
+}
+
 /**
  * A nested link's title without the part it shares with its parent's: the parent's whole title (or
- * its leading words, at least two) and the separator after it. The title itself when nothing is shared
- * or nothing would be left.
+ * its leading words, at least two) and the separator after it. The title itself when nothing is shared,
+ * nothing would be left, or only a reference is ("(#691)": a pull request titled after its issue).
  */
 export function trimSharedPrefix(parentTitle: string, title: string): string {
   const parent = parentTitle.trim().split(/\s+/);
@@ -373,7 +462,7 @@ export function trimSharedPrefix(parentTitle: string, title: string): string {
     .slice(shared)
     .join(" ")
     .replace(/^[\s:\-–—·|/]+/, "");
-  return rest ? rest[0]!.toUpperCase() + rest.slice(1) : title;
+  return hasWords(rest) ? rest[0]!.toUpperCase() + rest.slice(1) : title;
 }
 
 // The composer's `#` shortcut: `work.search` and `work.resolve`.

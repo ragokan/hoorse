@@ -12,7 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 
@@ -38,6 +38,13 @@ export const ASSETS = {
   "notification-icon.png": { size: 96, fit: 0.75 },
   "favicon.png": { size: 48, tile: "rounded", fit: 0.75 },
   "splash-icon-3x.png": { size: 600, tile: "rounded", scale: 1 },
+  // The web shell's install icons (trustme/web/build.mjs): icon.png at each size browsers and iOS ask for, and the
+  // maskable ones with the mark at 0.8, inside the circle of 80% that Android and Chrome keep when they mask.
+  ...Object.fromEntries(
+    [48, 72, 96, 120, 128, 144, 152, 167, 180, 192, 256, 384, 512].map((size) => [`web/icon-${size}.png`, { size, tile: "square", scale: 1, opaque: true }]),
+  ),
+  "web/maskable-192.png": { size: 192, tile: "square", scale: 0.8, opaque: true },
+  "web/maskable-512.png": { size: 512, tile: "square", scale: 0.8, opaque: true },
 };
 
 const app = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
@@ -146,6 +153,7 @@ export function writeChannelIcons(channel, out) {
       const center = asset.fit ? [(x0 + x1) / 2, (y0 + y1) / 2] : undefined;
       const image = render(assetSvg(asset, body, icons.fill, scale, center), work);
       if (image.width !== asset.size || image.height !== asset.size) throw new Error(`channel-icons: ${name} rendered at ${image.width}×${image.height}`);
+      mkdirSync(dirname(join(out, name)), { recursive: true });
       writeFileSync(join(out, name), encodePng(image, asset.opaque));
     }
   } finally {

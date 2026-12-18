@@ -1,4 +1,4 @@
-import { realpath, stat } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
@@ -41,11 +41,11 @@ async function verifyInstall(checkout: string): Promise<void> {
         path === ".." ||
         path.startsWith(".." + sep) ||
         isAbsolute(path) ||
-        !(await stat(entryPath)).isFile()
+        !(await Bun.file(entryPath).stat()).isFile()
       )
         throw new Error("cc-proxy entry point is not installed in the pinned package");
     }
-    await stat(join(checkout, PLUGIN, "aot/.stamp"));
+    await Bun.file(join(checkout, PLUGIN, "aot/.stamp")).stat();
   } catch (cause) {
     throw new Error(
       `${checkout} has a missing or mismatched install; run bun install --frozen-lockfile there`,

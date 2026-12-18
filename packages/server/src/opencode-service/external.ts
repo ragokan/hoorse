@@ -1,5 +1,4 @@
 import "@hoorse/protocol/arktype.config";
-import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Service, type Endpoint } from "@opencode/client/service";
@@ -33,7 +32,7 @@ export function nativeRegistrationFile(environment: NodeJS.ProcessEnv): string {
 }
 
 export async function privateRegistration(file: string) {
-  const metadata = await stat(file);
+  const metadata = await Bun.file(file).stat();
   if (!metadata.isFile() || metadata.mode & 0o077)
     throw new Error("Native OpenCode registration must be private");
   if (process.getuid && metadata.uid !== process.getuid())

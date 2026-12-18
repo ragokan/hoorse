@@ -4,7 +4,7 @@
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { horizontalScrolledRight } from "../../../app/layout/mobile-panels";
-import { Button } from "../../../ui/controls/button";
+import { Button } from "../../../ui";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { ReadOnlyCodeView } from "../../../ui/code-view";
 

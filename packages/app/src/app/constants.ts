@@ -12,7 +12,7 @@ export const WINDOW_MIN_SIZE = { width: 600, height: 400 } as const;
  * so their 12 pt discs centre on the 44 pt header row (`HEADER_INNER_HEIGHT`), as in the mockup's `.sb-top`.
  */
 export const WINDOW_CONTROLS_OFFSET = { x: 16, y: 16 } as const;
-export const APP_NAME = "Hoorse";
+export { APP_NAME } from "../core/native/app-channel";
 
 /** The traffic lights' corner, which content in the top-left corner leaves free. */
 export const DESKTOP_TRAFFIC_LIGHT_WIDTH = 78;

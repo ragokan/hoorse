@@ -102,6 +102,8 @@ function mixColor(from: string, to: string, amount: number): string {
 
 /** What a theme's colours are mixed from: its page, its text tones and six signal colours. */
 export interface InkPalette {
+  /** A light page with dark text; unset is a dark theme (every Hoorse preset). The mixing runs the same way for both. */
+  scheme?: "light";
   /** The page: the chat, the sidebar, the phone drawer and the side panel share it; the raised surfaces mix from it. */
   background: string;
   text: string;
@@ -200,11 +202,13 @@ export function buildInkColors(ink: InkPalette) {
   // The bolder orange for usage over 85% (and under danger): the palette orange deepened and saturated
   // toward a strong orange, #ff6600; as text it is lifted toward amber, #ffb800, just enough to keep at
   // least the warning's contrast on surface2 (the lightest surface usage figures sit on).
-  const statusWarningStrong = mixColor(ink.orange, "#ff6600", 0.65);
+  // A light theme's orange is already dark: it deepens less and, as text, is lifted toward its own text colour.
+  const light = ink.scheme === "light";
+  const statusWarningStrong = mixColor(ink.orange, "#ff6600", light ? 0.35 : 0.65);
   const statusWarningStrongText = opaqueStep(
     surface2,
     statusWarningStrong,
-    "#ffb800",
+    light ? ink.text : "#ffb800",
     contrastRatio(surface2, ink.orange),
   );
   const border = alpha(ink.text, 0.075);
@@ -319,7 +323,7 @@ export function buildInkColors(ink: InkPalette) {
     statusDotWaiting: ink.cyan,
 
     // Markdown's text selection.
-    terminal: { selectionBackground: "rgba(255, 255, 255, 0.2)" },
+    terminal: { selectionBackground: light ? alpha(ink.cyan, 0.3) : "rgba(255, 255, 255, 0.2)" },
 
     // Code colours (NSH's theme `syntax` group, #6065): Monokai Pro's mapping, from this theme's own palette:
     // keyword red, string yellow, title (function and class names) green, attribute (parameters) orange italic,
@@ -442,6 +446,7 @@ const darkestInk: InkPalette = {
 
 export type ThemePreference =
   | "trustme"
+  | "trustmeLight"
   | "dark"
   | "monokaiPro"
   | "monokaiProDark"
@@ -454,20 +459,37 @@ export interface ThemeOption {
   /** The label of Settings › Appearance › Theme. */
   label: string;
   group: "primary" | "variant";
+  /** The app's colour scheme while the theme is on (the store sets it; every Hoorse preset is dark). */
+  scheme: "light" | "dark";
   colors: SemanticColors;
 }
 
-/** The theme presets, in the picker's order (`THEME_OPTIONS`); labels are shown in the appearance settings. */
-export const THEME_OPTIONS: readonly ThemeOption[] = [
-  // A Trustme build's own theme (src/trustme/): none in Hoorse's.
-  ...(trustme ? [{ name: "trustme", label: "Trustme", group: "primary", colors: buildInkColors(trustme.ink) } as const] : []),
-  { name: "dark", label: "Dark", group: "primary", colors: buildInkColors(hoorseDarkInk) },
-  { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(proInk) },
-  { name: "monokaiProDark", label: "Monokai Pro Dark", group: "variant", colors: buildInkColors(proDarkInk) },
-  { name: "monokaiDarker", label: "Monokai Pro Darker", group: "variant", colors: buildInkColors(darkerInk) },
-  { name: "monokaiEvenDarker", label: "Monokai Pro Even Darker", group: "variant", colors: buildInkColors(evenDarkerInk) },
-  { name: "monokaiDarkest", label: "Monokai Pro Darkest", group: "variant", colors: buildInkColors(darkestInk) },
-];
+const preset = (name: ThemePreference, label: string, group: ThemeOption["group"], ink: InkPalette): ThemeOption => ({
+  name,
+  label,
+  group,
+  scheme: ink.scheme ?? "dark",
+  colors: buildInkColors(ink),
+});
+
+/**
+ * The theme presets, in the picker's order (`THEME_OPTIONS`); labels are shown in the appearance settings. A Trustme build
+ * offers its own two and none of Hoorse's. `trustme` is the first Trustme theme, which is dark and was its only one, so a
+ * saved `trustme` keeps its colours.
+ */
+export const THEME_OPTIONS: readonly ThemeOption[] = trustme
+  ? [
+      preset("trustmeLight", "Trustme Light", "primary", trustme.lightInk),
+      preset("trustme", "Trustme Dark", "primary", trustme.ink),
+    ]
+  : [
+      preset("dark", "Dark", "primary", hoorseDarkInk),
+      preset("monokaiPro", "Monokai Pro", "variant", proInk),
+      preset("monokaiProDark", "Monokai Pro Dark", "variant", proDarkInk),
+      preset("monokaiDarker", "Monokai Pro Darker", "variant", darkerInk),
+      preset("monokaiEvenDarker", "Monokai Pro Even Darker", "variant", evenDarkerInk),
+      preset("monokaiDarkest", "Monokai Pro Darkest", "variant", darkestInk),
+    ];
 
 /** New installs and invalid saved choices. */
 export const DEFAULT_THEME_PREFERENCE: ThemePreference = trustme ? "trustme" : "monokaiDarker";

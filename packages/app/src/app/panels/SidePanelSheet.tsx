@@ -4,10 +4,9 @@
 // the backdrop is the 0.52 black. Inside: the tab row with the close X and a bottom divider (the tab row names the
 // panel, so the sheet has no title row of its own), then the tab's body.
 import { View } from "nsh";
-import { BottomSheet, type SnapPoint, SHEET_BACKDROP_OPACITY, useSheetHiddenBottom } from "../../ui/mobile/bottom-sheet";
-import { verticalHitSlop } from "../../ui/controls/hit-slop";
 import { SidePanelHeaderActionSlot, SidePanelTabRowSlot } from "../layout/slots";
 import { IconButton } from "../ui";
+import { BottomSheet, type SnapPoint, SHEET_BACKDROP_OPACITY, useSheetHiddenBottom, verticalHitSlop } from "../../ui";
 import { activeSidePanelScope, sidePanelSheetVisible } from "./active";
 import { TabBody } from "./SidePanelColumn";
 import { hideSidePanel, sidePanel, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";

@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
-import { mkdir, realpath, rm } from "node:fs/promises";
+import { Database } from "bun:sqlite";
+import { mkdir, realpath, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { startOpenCode } from "../../test-utils/opencode";
+import {
+  openCodeEnvironment,
+  signalGroup,
+  startOpenCode,
+  type OpenCodeService,
+} from "../../test-utils/opencode";
+import { spawnTestProcess } from "../../test-utils/opencode-process";
 import { eventually, git, improvedPlugin, repository, requests } from "../../test-utils/fixtures";
 
 test("project presentation shows static icons without changing native icon ownership", async () => {
@@ -94,6 +101,37 @@ test("project presentation shows static icons without changing native icon owner
       nativeURL,
     );
     expect(nativeURL).not.toBe(expected);
+
+    // Icons are OpenCode's alone. Its walk stops four folders down, so a favicon five down (where
+    // Hoorse's own lives) gets none; a link to it four down is found and passed through unchanged.
+    const png = Buffer.alloc(33);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
+    png.writeUInt32BE(13, 8);
+    png.write("IHDR", 12, "ascii");
+    png.writeUInt32BE(16, 16);
+    png.writeUInt32BE(16, 20);
+    const iconRepository = async (name: string, linked: boolean) => {
+      const folder = await repository(service.root, name);
+      await Bun.write(join(folder, "file.txt"), `${name}\n`);
+      await git(folder, "add", "file.txt");
+      await git(folder, "commit", "--amend", "--no-edit");
+      await mkdir(join(folder, "packages/app/assets/images"), { recursive: true });
+      await Bun.write(join(folder, "packages/app/assets/images/favicon.png"), png);
+      if (linked)
+        await symlink("images/favicon.png", join(folder, "packages/app/assets/favicon.png"));
+      return (await service.client.session.create({ location: { directory: folder } })).projectID;
+    };
+    const deepID = await iconRepository("deep-icon", false);
+    const linkedID = await iconRepository("linked-icon", true);
+    const pngURL = `data:image/png;base64,${png.toString("base64")}`;
+    await eventually(async () =>
+      expect(
+        (await service.client.project.list()).find((row) => row.id === linkedID)?.icon?.url,
+      ).toBe(pngURL),
+    );
+    const listed = await api.rpc(control, "projects.list", null);
+    expect(listed.find((row: { id: string }) => row.id === linkedID)?.icon?.url).toBe(pngURL);
+    expect(listed.find((row: { id: string }) => row.id === deepID)?.icon?.url).toBeUndefined();
   } finally {
     await service.stop();
   }
@@ -205,9 +243,73 @@ test("projects.list marks throwaway folders and leaves them, their sessions and 
   }
 }, 35000);
 
-test("projects.list leaves out a git project whose folder is gone, and not one whose folder is there", async () => {
+// OpenCode archives a project whose folders are all gone once it has been idle for an hour, and then
+// stops listing it. Its sweep runs when OpenCode starts and hourly after, so this ages the projects in
+// the stopped service's database and serves the same root again (the daemon's `isolatedOpenCode()`
+// restart does the same).
+async function restartAfterAging(service: OpenCodeService, projectIDs: readonly string[]) {
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  signalGroup(service.pid, "SIGTERM");
+  for (let waited = 0; alive(service.pid); waited += 20) {
+    if (waited > 10_000) throw new Error("OpenCode did not stop");
+    await Bun.sleep(20);
+  }
+  {
+    using database = new Database(service.database);
+    const aged = Date.now() - 2 * 60 * 60 * 1000;
+    for (const id of projectIDs)
+      database.run("UPDATE project SET time_updated = ?, time_active = ? WHERE id = ?", [
+        aged,
+        aged,
+        id,
+      ]);
+  }
+  const owner = await spawnTestProcess(
+    {
+      binary: service.binary,
+      args: ["serve", "--hostname", "127.0.0.1", "--port", "0"],
+      stdio: false,
+    },
+    {
+      cwd: service.directory,
+      env: { ...openCodeEnvironment(service.root), OPENCODE_PASSWORD: service.password },
+    },
+  );
+  try {
+    const url = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("OpenCode restart timed out")), 20_000);
+      let output = "";
+      owner.stdout.on("data", (chunk: Buffer) => {
+        output += chunk.toString();
+        const match = /https?:\/\/127\.0\.0\.1:(\d+)/.exec(output);
+        if (!match) return;
+        clearTimeout(timer);
+        resolve(match[0]);
+      });
+      owner.stderr.resume();
+      owner.owner.once("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`OpenCode restart exited ${code}`));
+      });
+    });
+    return { url, pid: owner.pid, stop: () => owner.stop() };
+  } catch (error) {
+    await owner.stop();
+    throw error;
+  }
+}
+
+test("projects.list keeps a project whose folder is gone until OpenCode's sweep archives it, and the hidden set is the sweep's to leave alone", async () => {
   const service = await startOpenCode({ plugins: [improvedPlugin], config: { snapshots: false } });
   const api = requests(service);
+  let restarted: Awaited<ReturnType<typeof restartAfterAging>> | undefined;
   try {
     const projectIn = async (name: string) => {
       const directory = await repository(service.root, name);
@@ -219,25 +321,40 @@ test("projects.list leaves out a git project whose folder is gone, and not one w
       return { directory, id: session.projectID };
     };
     const kept = await projectIn("kept");
+    const hiddenKept = await projectIn("hidden-kept");
     const gone = await projectIn("gone");
-    expect(gone.id).not.toBe(kept.id);
+    const hiddenGone = await projectIn("hidden-gone");
+    expect(new Set([kept.id, hiddenKept.id, gone.id, hiddenGone.id]).size).toBe(4);
     const control = join(service.root, "data/opencode-improved/control");
     await mkdir(control, { recursive: true });
+    for (const project of [hiddenKept, hiddenGone])
+      await api.rpc(control, "projects.hide", { projectID: project.id, hidden: true });
+    const hiddenIDs = [hiddenKept.id, hiddenGone.id].sort();
     await rm(gone.directory, { recursive: true, force: true });
-    // OpenCode 2.6.1 answers a bare array here, not a { data } wrapper: it still lists the folder
-    // that is gone, and it is for the plugin to read the answer and leave the project out.
-    const native = await service.client.project.list();
-    expect(native.map((row) => row.id)).toContain(gone.id);
-    const worktrees = await api.request(`/api/worktree?projectID=${gone.id}`, control);
-    expect(await worktrees.json()).toEqual([
-      { directory: await realpath(service.root).then((root) => join(root, "gone")) },
-    ]);
-    const listed = (await api.rpc(control, "projects.list", null)).map(
-      (row: { id: string }) => row.id,
+    await rm(hiddenGone.directory, { recursive: true, force: true });
+    const listed = async (requestsTo: typeof api) =>
+      (await requestsTo.rpc(control, "projects.list", null)).map((row: { id: string }) => row.id);
+    // OpenCode still lists a project whose folder is gone, and so does the plugin: it prunes nothing.
+    expect((await service.client.project.list()).map((row) => row.id)).toContain(gone.id);
+    expect(await listed(api)).toEqual(
+      expect.arrayContaining([kept.id, hiddenKept.id, gone.id, hiddenGone.id]),
     );
-    expect(listed).toContain(kept.id);
-    expect(listed).not.toContain(gone.id);
+    restarted = await restartAfterAging(service, [kept.id, hiddenKept.id, gone.id, hiddenGone.id]);
+    const swept = requests({ ...service, url: restarted.url, pid: restarted.pid });
+    // The sweep archives the two projects whose folders are gone, hidden or not.
+    await eventually(async () => {
+      const ids = await listed(swept);
+      expect(ids).not.toContain(gone.id);
+      expect(ids).not.toContain(hiddenGone.id);
+    });
+    expect(await listed(swept)).toEqual(expect.arrayContaining([kept.id, hiddenKept.id]));
+    expect((await swept.json("/api/project")).map((row: { id: string }) => row.id)).not.toContain(
+      gone.id,
+    );
+    // Hiding is the user's: the sweep neither adds to the set nor drops from it.
+    expect((await swept.rpc(control, "projects.hidden.list", null)).projectIDs).toEqual(hiddenIDs);
   } finally {
+    await restarted?.stop();
     await service.stop();
   }
-}, 35000);
+}, 60_000);

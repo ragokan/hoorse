@@ -626,3 +626,32 @@ test("a typed Claude pool refusal names the pool; a malformed quota request stil
   );
   expect(otherWarnings[0]).toContain("rpc.ccproxy.quota.get (HTTP 400)");
 });
+
+test("OpenCode Go's limits answered 503, however slowly, are not retained as a failure or a stall", () => {
+  const lines: Array<{ level: string; message: string }> = [];
+  const log = (level: string) => (_fields: unknown, message: string) =>
+    lines.push({ level, message });
+  const diagnostics = new NativeCallDiagnostics({
+    info: log("info"),
+    debug: log("debug"),
+    warn: log("warn"),
+    error: log("error"),
+  });
+  const limits = (status: number) =>
+    diagnostics.result(
+      { requestId: "limits", status, headers: {}, error: null, body: { encoding: "empty" } },
+      {
+        operation: "experimental.usage.limits",
+        route: "/api/experimental/usage/limits",
+        durationMs: 5634,
+        activationWaitMs: 4731,
+        nativeCallMs: 597,
+      },
+    );
+  // A host with no OpenCode Console: HTTP 503 each time, from 1 to 5 s on a loaded one.
+  limits(503);
+  expect(lines).toEqual([]);
+  // Another status is still a fault.
+  limits(500);
+  expect(lines.map((line) => line.level).filter((level) => level !== "info")).not.toEqual([]);
+});

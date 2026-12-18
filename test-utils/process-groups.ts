@@ -1,5 +1,3 @@
-import { spawnSync } from "node:child_process";
-
 // A test that starts a shell starts it as the leader of a new process group (`detached: true`):
 // everything the shell forks stays in that group, so killing the group leaves nothing behind when
 // the test fails or times out. Bun's own timeout signals only the process it spawned, and an
@@ -24,8 +22,11 @@ export function track(child: Bun.Subprocess): Promise<number> {
 
 /** The processes in these groups, one `pid pgid command` line each. */
 export function groupMembers(pgids: number[]): string[] {
-  const { stdout } = spawnSync("/bin/ps", ["-axo", "pid=,pgid=,command="], { encoding: "utf8" });
+  const { stdout } = Bun.spawnSync(["/bin/ps", "-axo", "pid=,pgid=,command="], {
+    stdout: "pipe",
+  });
   return stdout
+    .toString()
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => pgids.includes(Number(line.split(/\s+/)[1])));

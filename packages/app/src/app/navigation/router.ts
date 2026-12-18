@@ -5,7 +5,7 @@ import { batch, cleanup, computed, effect, signal, untracked } from "nsh";
 import { trustme } from "#trustme";
 import { shellHosts } from "../hosts";
 import { isCompact } from "../platform/form-factor";
-import { configureConfirmRoute } from "../../ui/controls/dialog";
+import { configureConfirmRoute } from "../../ui";
 import { readJson, STORAGE_KEYS, writeJson } from "../storage";
 import {
   lastSessionSelection,
@@ -217,8 +217,22 @@ export function isRestorableRoute(r: Route): boolean {
     r.kind === "history" ||
     r.kind === "dashboard" ||
     r.kind === "automations" ||
-    r.kind === "machine"
+    r.kind === "machine" ||
+    r.kind === "board"
   );
+}
+
+/**
+ * The form of `r` saved as the last route: an archived session as the live one, and the Board without its open item
+ * (a launch never opens on an item's sheet).
+ */
+export function lastRouteForm(r: Route): Route {
+  if (r.kind === "session" && r.archived) return { kind: "session", hostId: r.hostId, sessionId: r.sessionId };
+  if (r.kind === "board" && r.item) {
+    const { item: _item, ...rest } = r;
+    return rest;
+  }
+  return r;
 }
 
 /**
@@ -243,7 +257,7 @@ export function resolveStartupRoute(input: { lastRoute: Route | null; hostIds: r
  * a route launch doesn't reopen (`isRestorableRoute`) is not saved.
  */
 export function rememberLastRoute(r: Route): void {
-  const live: Route = r.kind === "session" && r.archived ? { kind: "session", hostId: r.hostId, sessionId: r.sessionId } : r;
+  const live = lastRouteForm(r);
   if (isRestorableRoute(live)) {
     void writeJson(STORAGE_KEYS.lastRoute, live);
     rememberSelectionForRoute(live);
@@ -262,8 +276,10 @@ export function persistLastRoute(): void {
   effect(() => {
     const shown = route();
     if (isRestorableRoute(shown)) {
-      void writeJson(STORAGE_KEYS.lastRoute, shown);
-      rememberSelectionForRoute(shown);
+      // An archived open is not restorable, so this only drops the Board's open item.
+      const saved = lastRouteForm(shown);
+      void writeJson(STORAGE_KEYS.lastRoute, saved);
+      rememberSelectionForRoute(saved);
     }
   });
 }

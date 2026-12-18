@@ -1,29 +1,11 @@
-// Pure logic of the Changes tab: patch parsing into unified/split rows, the whitespace filter,
-// status grouping and tree rows, the repository totals (uncommitted + commits ahead) and the
+// Pure logic of the Changes tab: status grouping and tree rows, the repository totals (uncommitted + commits ahead) and the
 // repository switcher ordering. No UI, no fixture Core.
 //   nsh test src/features/git/dev/logic.test.ts
 import { expect, test } from "nsh/test";
 import type { GitCommit, GitFileStatus } from "@hoorse/protocol/git";
-import { parsePatch, splitDisplayRows, unifiedDisplayRows } from "../logic/diff";
-import { hideWhitespace } from "../logic/whitespace";
 import { groupFiles, treeFileRows, uncommittedTotals } from "../logic/files";
 import { pickStatusReads } from "../logic/pill";
 import { aheadTotals, pickInitialRepo, repoBranchTotals, sumBranchTotals } from "../logic/repos";
-
-const PATCH = [
-  "diff --git a/src/a.ts b/src/a.ts",
-  "--- a/src/a.ts",
-  "+++ b/src/a.ts",
-  "@@ -1,4 +1,5 @@ function a() {",
-  " one",
-  "-two",
-  "-three",
-  "+TWO",
-  "+THREE",
-  "+four",
-  " five",
-  "\\ No newline at end of file",
-].join("\n");
 
 function file(partial: Partial<GitFileStatus> & { path: string }): GitFileStatus {
   return {
@@ -38,65 +20,6 @@ function file(partial: Partial<GitFileStatus> & { path: string }): GitFileStatus
     ...partial,
   } as GitFileStatus;
 }
-
-test("parsePatch: hunks, old/new line numbers, section text and the no-newline note", () => {
-  const parsed = parsePatch(PATCH);
-  expect(parsed.hunks).toHaveLength(1);
-  const hunk = parsed.hunks[0]!;
-  expect(hunk.header).toBe("@@ -1,4 +1,5 @@ function a() {");
-  expect(hunk.section).toBe("function a() {");
-  expect(parsed.additions).toBe(3);
-  expect(parsed.deletions).toBe(2);
-  expect(hunk.rows.map((row) => [row.kind, row.oldLine, row.newLine, row.text])).toEqual([
-    ["context", 1, 1, "one"],
-    ["del", 2, null, "two"],
-    ["del", 3, null, "three"],
-    ["add", null, 2, "TWO"],
-    ["add", null, 3, "THREE"],
-    ["add", null, 4, "four"],
-    ["context", 4, 5, "five"],
-    ["note", null, null, "No newline at end of file"],
-  ]);
-});
-
-test("parsePatch: multiple hunks and an empty patch", () => {
-  expect(parsePatch("").hunks).toEqual([]);
-  const two = parsePatch("@@ -1 +1 @@\n-a\n+b\n@@ -10,2 +10,2 @@\n c\n-d\n+e");
-  expect(two.hunks).toHaveLength(2);
-  expect(two.hunks[1]!.rows.map((row) => row.kind)).toEqual(["context", "del", "add"]);
-});
-
-test("unifiedDisplayRows: hunk header then its lines with stable keys; splitDisplayRows pairs deletions and additions", () => {
-  const parsed = parsePatch(PATCH);
-  const unified = unifiedDisplayRows(parsed);
-  expect(unified.map((row) => row.kind)).toEqual(["hunk", "line", "line", "line", "line", "line", "line", "line", "line"]);
-  expect(new Set(unified.map((row) => row.key)).size).toBe(unified.length);
-  const split = splitDisplayRows(parsed);
-  const pairs = split.filter((row) => row.kind === "split") as Extract<(typeof split)[number], { kind: "split" }>[];
-  // 5 pairs: context one; two deletions paired with TWO/THREE; four alone (no old side); context five.
-  expect(pairs.map((pair) => [pair.old?.text ?? null, pair.new?.text ?? null])).toEqual([
-    ["one", "one"],
-    ["two", "TWO"],
-    ["three", "THREE"],
-    [null, "four"],
-    ["five", "five"],
-  ]);
-  expect(split[0]!.kind).toBe("hunk");
-});
-
-test("hideWhitespace: a line that only differs in whitespace is not shown as a change", () => {
-  // A hunk whose only difference is whitespace is dropped entirely.
-  const onlyWhitespace = hideWhitespace(parsePatch("@@ -1,3 +1,3 @@\n a\n-  return   x;\n+ return x;\n b"));
-  expect(onlyWhitespace.hunks).toEqual([]);
-  // In a hunk with a real change too, the whitespace-only pair disappears and the real pair stays.
-  const mixed = hideWhitespace(parsePatch("@@ -1,4 +1,4 @@\n a\n-  return   x;\n+ return x;\n-old\n+new"));
-  expect(mixed.hunks).toHaveLength(1);
-  expect(mixed.hunks[0]!.rows.map((row) => [row.kind, row.text])).toEqual([
-    ["context", "a"],
-    ["del", "old"],
-    ["add", "new"],
-  ]);
-});
 
 test("groupFiles: Staged, Changes, Untracked with counts and stable per-section letters", () => {
   const files: GitFileStatus[] = [

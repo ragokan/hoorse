@@ -69,3 +69,29 @@ test("hosts answer through one host object per Core, built once, not once per qu
   expect(otherReads).toBe(1);
   expect(registryReads).toBe(1);
 });
+test("a link's folder test asks the host to list, except in the folders the daemon refuses to list", async () => {
+  const listed: string[][] = [];
+  const host = {
+    homeDirectory: async () => "/Users/me",
+    files: {
+      list: async (folder: string, path: string) => {
+        listed.push([folder, path]);
+        if (path.endsWith(".html")) throw new Error("Requested path is not a directory");
+      },
+    },
+  };
+  const hosts = coreHostsSource(() => ({ registry: { ready: Promise.resolve() }, host: () => host }) as unknown as Core);
+  // A session started in the home folder or at the disk root: nothing is asked, the link stays a file.
+  expect(await hosts.isDirectory!("h", "/Users/me", "context-viz/chart.html")).toBe(false);
+  expect(await hosts.isDirectory!("h", "/Users/me/", "docs")).toBe(false);
+  expect(await hosts.isDirectory!("h", "/", "etc")).toBe(false);
+  expect(await hosts.isDirectory!("h", "C:\\", "Users")).toBe(false);
+  expect(listed).toEqual([]);
+  // Any other folder is asked, and a refusal there means a file.
+  expect(await hosts.isDirectory!("h", "/Users/me/app", "docs")).toBe(true);
+  expect(await hosts.isDirectory!("h", "/Users/me/app", "chart.html")).toBe(false);
+  expect(listed).toEqual([
+    ["/Users/me/app", "docs"],
+    ["/Users/me/app", "chart.html"],
+  ]);
+});

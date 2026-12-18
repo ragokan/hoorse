@@ -20,6 +20,7 @@ import {
 import { loadNativeModules } from "./src/core/native";
 import { configureLeaveApp } from "./src/app/platform/leave-app";
 import { configureLocalNetworkPermissionModule } from "./src/core/hosts/local-network-permission";
+import { includeLocalHost, localDaemonFor } from "./src/core/hosts/local-policy";
 import { createCoreReloader, HoorseApp, registerReloadFlush } from "./src/app";
 import { prepareBundledFonts } from "./src/ui/appearance";
 import { flushComposerDrafts } from "./src/features/composer";
@@ -39,10 +40,16 @@ configureLeaveApp(natives.androidTask);
 // The same module answers the local-network permission state and ask (hosts/local-network-permission.ts).
 configureLocalNetworkPermissionModule(natives.androidTask);
 // Saved hosts' passwords go to the Keychain or the Android Keystore where the module is linked.
-// A local daemon exists only in the Mac app: a phone,
-// a tablet or the web has no local host, only the hosts the user adds.
+// A local daemon exists only in the Mac app of a build that runs one: a phone, a tablet or the web has no local host, only
+// the hosts the user adds. A Trustme build has no local host on any platform and exactly one host of its own: the Trustme
+// server its build carries, saved when the person signs in (src/trustme/connect). The web page adopts its server below.
+const withLocalHost = includeLocalHost(platform.os, trustme);
 function makeCore(): Core {
-  return createCore({ secureStore: natives.secureStore, includeLocal: platform.os === "macos" });
+  return createCore({
+    secureStore: natives.secureStore,
+    includeLocal: withLocalHost,
+    ...(trustme?.builtInHost ? { builtInHost: trustme.builtInHost } : {}),
+  });
 }
 
 // The Mac app runs the local daemon while open when Settings › Saved hosts › Local daemon says so: started
@@ -54,7 +61,7 @@ registerReloadFlush(flushComposerDrafts);
 registerReloadFlush(flushReadingPositions);
 const reloader = createCoreReloader({
   makeCore,
-  registerFeatures: (core) => registerFeatures(core, { localDaemon: natives.localDaemon }),
+  registerFeatures: (core) => registerFeatures(core, { localDaemon: localDaemonFor(platform.os, trustme, natives.localDaemon) }),
   seedAppState: (core) => core.setAppState(readAppState()),
 });
 

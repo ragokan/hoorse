@@ -3,7 +3,16 @@ import { startService } from "./fixture-service.js";
 import { callTool } from "./fixture-tools.js";
 import { toolValue } from "./fixture-rpc.js";
 import { eventually } from "../../test-utils/fixtures";
-import { completionNotices, rootSession, settled } from "./subagent-fixture.js";
+import {
+  activeIDs,
+  completionNotices,
+  modelRequests,
+  rootSession,
+  settled,
+} from "./subagent-fixture.js";
+import { terminalSession } from "./terminal.js";
+import { Database } from "bun:sqlite";
+import { join } from "node:path";
 
 test("managed restart recovers native children and reports each once", async () => {
   const service = await startService();
@@ -42,6 +51,60 @@ test("managed restart recovers native children and reports each once", async () 
         ).status,
       ).toBe("completed");
     }
+  } finally {
+    await service.close();
+  }
+}, 60_000);
+
+test("archiving a child a shutdown left marked busy settles it without a model call", async () => {
+  // A turn interrupted by a service shutdown records no idle, and native never settles it later
+  // unless restart recovery resumes it: the child reads busy while nothing runs.
+  const service = await startService();
+  try {
+    const parent = await rootSession(service);
+    expect(
+      await callTool(service.client, parent.id, "subagent", {
+        agent: "worker",
+        description: "Stale busy child",
+        prompt: "Start",
+      }),
+    ).toMatchObject({ status: "completed" });
+    const [child] = (await service.client.session.list({ parentID: parent.id })).data;
+    if (!child) throw new Error("Missing child");
+    await settled(service, child.id);
+    await settled(service, parent.id);
+    await service.stopForRestart();
+    {
+      using database = new Database(join(service.root, "opencode.db"));
+      database.run("update session_v2 set time_busy = time_idle + 1 where id = ?", [child.id]);
+    }
+    await service.restart();
+    expect(terminalSession(await service.client.session.get({ sessionID: child.id }))).toBe(false);
+    expect(await activeIDs(service)).toEqual([]);
+    const requests = modelRequests(service, "worker");
+
+    const inspection = toolValue(
+      await callTool(service.client, parent.id, "subagent_archive", { sessionID: child.id }),
+    );
+    expect(
+      await callTool(service.client, parent.id, "subagent_archive", {
+        sessionID: child.id,
+        expectedTreeRevision: inspection.expectedTreeRevision,
+      }),
+    ).toMatchObject({ status: "completed" });
+    const archived = await service.client.session.get({ sessionID: child.id });
+    expect(archived.time.archived).toBeNumber();
+    expect(terminalSession(archived)).toBe(true);
+    expect(archived.outcome).toBe("interrupted");
+    expect(modelRequests(service, "worker")).toBe(requests);
+    // The settling input never reaches the child's history.
+    expect(
+      (await service.client.session.context({ sessionID: child.id })).filter(
+        (message) => message.type === "synthetic",
+      ),
+    ).toEqual([]);
+    await settled(service, parent.id);
+    expect(await activeIDs(service)).toEqual([]);
   } finally {
     await service.close();
   }

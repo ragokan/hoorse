@@ -84,6 +84,9 @@ resolve inside the folder, such as `AGENTS.md -> CLAUDE.md`. The daemon refuses 
 folder or the disk root: a native read there starts an OpenCode Location, with its watcher and MCP
 servers. A Markdown link outside the folder therefore offers its actions without checking that the
 path exists. See `packages/server/src/server/file-explorer/native-list.ts`.
+A press on a path without a trailing slash asks the host to list it first (`isDirectory` in `packages/app/src/app/core-hosts.ts`),
+except from a session whose folder is the home folder or the disk root: there the link opens as a file, and the daemon
+is not asked for a listing it would refuse and log as an error.
 
 Keep display-safe names separate from raw file paths. File actions and copied paths must retain
 the original bytes; [Markdown](markdown-renderer.md) describes hidden-character rendering.

@@ -2,9 +2,10 @@ import { OpenCode, type ConfigEntry, type OpenCodeClient } from "@opencode/clien
 import { awaitLocationPlugins } from "../src/runtime/activation.js";
 import { signalGroup, spawnTestProcess, type TestProcess } from "./opencode-process";
 export { signalGroup } from "./opencode-process";
+import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { lstat, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -123,18 +124,39 @@ export interface OpenCodeService {
   stop(): Promise<void>;
 }
 
+const registrationOf = (service: Pick<OpenCodeService, "root">) =>
+  join(service.root, "state/opencode/service.json");
+
+/**
+ * Whether OpenCode itself registered `service` (`serve --service`, which writes an `id`). It stops
+ * such a service about 5 s after another writer changes the file, even by a version number, so
+ * nothing but OpenCode may write that file.
+ */
+export async function ownsRegistration(service: Pick<OpenCodeService, "root">): Promise<boolean> {
+  try {
+    return typeof JSON.parse(await readFile(registrationOf(service), "utf8")).id === "string";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Publish `service` in its root's `state/opencode/service.json`, where the plugin's own-service
  * discovery looks; `serve --stdio` owns no registration. `fields` replaces or adds registration
- * fields, such as a proxy `url` or a `version`.
+ * fields, such as a proxy `url` or a `version`. A managed service has its own registration, which
+ * this refuses to change (see `ownsRegistration`): fault it inside the process instead.
  */
 export async function registerService(
   service: Pick<OpenCodeService, "root" | "url" | "pid" | "password">,
   fields: Record<string, unknown> = {},
 ) {
+  if (await ownsRegistration(service))
+    throw new Error(
+      "OpenCode registered this service itself and stops it when another writer changes the registration",
+    );
   await mkdir(join(service.root, "state/opencode"), { recursive: true });
   await writeFile(
-    join(service.root, "state/opencode/service.json"),
+    registrationOf(service),
     JSON.stringify({ url: service.url, pid: service.pid, password: service.password, ...fields }),
     { mode: 0o600 },
   );
@@ -234,6 +256,36 @@ function startupFailure(plain: boolean, port: number, code: number, output: stri
     : new Error(message);
 }
 
+/**
+ * A managed service that exits before stop() leaves nothing in a test's output but a reset connection
+ * (ECONNRESET, ECONNREFUSED, 503 service_stopping). OpenCode's own log says why (for one, "managed service
+ * registration replaced; shutting down"), and goes with the root at stop(), so print its tail as the exit arrives.
+ */
+function reportEarlyExit(
+  guardian: ChildProcess,
+  managed: boolean | undefined,
+  stopped: () => boolean,
+  service: { root: string; pid: number; password: string },
+) {
+  if (!managed) return;
+  guardian.once("exit", () => {
+    if (stopped()) return;
+    let log = "(no log)";
+    try {
+      log = readFileSync(join(service.root, "data/opencode/log/opencode.log"), "utf8");
+    } catch {}
+    const tail = log
+      .trimEnd()
+      .split("\n")
+      .slice(-8)
+      .map((line) => line.slice(0, 400))
+      .join("\n");
+    console.error(
+      `OpenCode service ${service.pid} exited before stop(); the tail of its own log (data/opencode/log/opencode.log):\n${tail.replaceAll(service.password, "<password>")}`,
+    );
+  });
+}
+
 export async function startOpenCode(options: OpenCodeOptions = {}): Promise<OpenCodeService> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -275,7 +327,9 @@ async function startOpenCodeAttempt(options: OpenCodeOptions): Promise<OpenCodeS
       directory,
       env,
       expectedVersion,
-      timeoutMs: options.probeTimeoutMs ?? 5_000,
+      // About 35 ms when the host is idle; a starved one (load above 30, tests at background priority)
+      // took more than 5 s. A probe that hangs is still caught, 30 s on.
+      timeoutMs: options.probeTimeoutMs ?? 30_000,
     });
     const owner = await spawnTestProcess(
       {
@@ -322,6 +376,11 @@ async function startOpenCodeAttempt(options: OpenCodeOptions): Promise<OpenCodeS
           );
         }
         let stopped: Promise<void> | undefined;
+        reportEarlyExit(owner.owner, options.managed, () => stopped !== undefined, {
+          root,
+          pid: owner.pid,
+          password,
+        });
         return {
           binary,
           url,

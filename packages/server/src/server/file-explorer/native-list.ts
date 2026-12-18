@@ -1,7 +1,7 @@
 import "@hoorse/protocol/arktype.config";
 import path from "path";
 import { homedir } from "node:os";
-import { readdir, realpath, stat } from "node:fs/promises";
+import { readdir, realpath } from "node:fs/promises";
 import { type } from "arktype";
 import type { DaemonPermission } from "@hoorse/protocol/messages";
 import {
@@ -103,7 +103,9 @@ async function linksInside(
     links.map(async (link) => {
       const target = await realpath(path.join(parent, link.name)).catch(() => null);
       if (!target || !isPathInsideRoot(folder, target)) return null;
-      const kind = await stat(target).catch(() => null);
+      const kind = await Bun.file(target)
+        .stat()
+        .catch(() => null);
       if (!kind) return null;
       return {
         path: link.name,

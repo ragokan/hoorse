@@ -1,6 +1,7 @@
 // Appearance settings: the keys Settings › Appearance edits (defaults, bounds, parsing).
 // Pure: no nsh imports, so `bun` can run it (theme.json generation) and tests can call it.
 
+import { parseTextWeightOffset } from "../design/weights";
 import { DEFAULT_THEME_PREFERENCE, isThemePreference, type ThemePreference } from "../tokens";
 
 /** The storage key of the app settings object. */
@@ -50,6 +51,30 @@ export function chatWidthToken(choice: ChatWidth): string {
   return width === null ? "100%" : `${width}px`;
 }
 
+/**
+ * A Work column width choice: its stored id and label, in the control's order. The widths are `features/work/layout.ts`'s
+ * (`workCardWidth`): the percentages are over Standard's 240 pt column.
+ */
+export const WORK_WIDTH_CHOICES = [
+  { id: "narrow", label: "Narrow" },
+  { id: "standard", label: "Standard" },
+  { id: "plus10", label: "+10%" },
+  { id: "plus25", label: "+25%" },
+  { id: "plus40", label: "+40%" },
+] as const;
+
+export type WorkWidth = (typeof WORK_WIDTH_CHOICES)[number]["id"];
+
+/** The default Work column width: Beta 33's column (240 pt, 264 pt on a wide window). */
+export const DEFAULT_WORK_WIDTH: WorkWidth = "standard";
+
+/** A stored Work column width id the choices have, else Standard (unknown, missing, not a string). Beta 34 and 35's "wide" (336 pt) is +40%. */
+export function parseWorkWidth(value: unknown): WorkWidth {
+  if (value === "wide") return "plus40";
+  const choice = WORK_WIDTH_CHOICES.find((option) => option.id === value);
+  return choice ? choice.id : DEFAULT_WORK_WIDTH;
+}
+
 /** The stored id of Default: the platform's system face (`DEFAULT_UI_FONT_STACK`, `DEFAULT_MONO_FONT_STACK`). */
 export const DEFAULT_FONT_ID = "default";
 
@@ -91,8 +116,12 @@ export interface AppearanceSettings {
   codeFontSize: number;
   /** 12–21 in half points: the Work card's own `base`, and the scale of its `xs`, `meta` and `sm` (`scaleWorkFontSize`); not the shared `text-size-*` tokens. */
   workFontSize: number;
+  /** -100…100 in steps of 50, added to text weights on top of the built-ins; code is never offset. 0 is the default. */
+  textWeightOffset: number;
   /** A `CHAT_WIDTH_CHOICES` id; Standard is the 900 pt column. */
   chatWidth: ChatWidth;
+  /** A `WORK_WIDTH_CHOICES` id: the width of the Work card's column beside the chat; Standard is Beta 33's. */
+  workWidth: WorkWidth;
   /** The sidebar nav items the user hid (the pre-drop sidebarNavItems key, restored): an item with no entry, or visible true, shows. */
   sidebarNavItems: SidebarNavPreference[];
 }
@@ -126,7 +155,9 @@ export const APPEARANCE_SETTING_KEYS = [
   "contentFontSize",
   "codeFontSize",
   "workFontSize",
+  "textWeightOffset",
   "chatWidth",
+  "workWidth",
   "sidebarNavItems",
 ] as const satisfies readonly (keyof AppearanceSettings)[];
 
@@ -139,8 +170,8 @@ export type SizeInput = "pointer" | "touch";
  * finger (the phone's own sizes). Only these differ; every step derives from them (`scaleFontSize`, `scaleWorkFontSize`).
  */
 export const DEFAULT_APPEARANCE_SETTINGS: Record<SizeInput, AppearanceSettings> = {
-  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, workFontSize: 16, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
-  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, workFontSize: 15, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
+  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, workFontSize: 16, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, workWidth: DEFAULT_WORK_WIDTH, sidebarNavItems: [] },
+  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, workFontSize: 15, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, workWidth: DEFAULT_WORK_WIDTH, sidebarNavItems: [] },
 };
 
 /** Rounds to the nearest half point and clamps a number or numeric string (a comma is a decimal separator too); `null` when it is not one. */
@@ -253,7 +284,9 @@ export function parseAppearanceSettings(raw: unknown, d: AppearanceSettings): Ap
     workFontSize:
       parseClampedFontSize(source.workFontSize, { min: MIN_WORK_FONT_SIZE, max: MAX_WORK_FONT_SIZE }) ??
       d.workFontSize,
+    textWeightOffset: parseTextWeightOffset(source.textWeightOffset) ?? d.textWeightOffset,
     chatWidth: parseChatWidth(source.chatWidth),
+    workWidth: parseWorkWidth(source.workWidth),
     sidebarNavItems: parseSidebarNavItems(source.sidebarNavItems),
   };
 }

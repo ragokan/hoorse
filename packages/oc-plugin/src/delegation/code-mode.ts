@@ -8,18 +8,28 @@ import type { Options } from "@opencode/plugin/promise/tool";
 export const delegationNamespace = {
   name: "delegation",
   description:
-    "Inspect, wait for, cancel and archive delegated subagents; check same-host peer status; list available models. Launching and sending stay direct tools.",
+    "Inspect, wait for, cancel and archive delegated subagents; check same-host peer status. Launching and sending stay direct tools.",
 } as const;
+
+/**
+ * The tools an agent needs on sight: how to wait for a child and read it. OpenCode lists a pinned
+ * tool's whole signature in every request and leaves the others to `search` (the namespace line
+ * says so), which is one `execute` turn on first use. Pinning all of them cost about 4,000
+ * characters of every request, a subagent's included, for tools used rarely.
+ */
+const PINNED = new Set(["subagent_wait", "subagent_status"]);
 
 /**
  * A fresh object per registration: the editor may replace options but never shares ours. The
  * permission action stays the tool's own name, not its namespaced ID, so a deny rule for
- * `subagent_wait` still removes it from the catalog and from direct listings. Pinned, because
- * OpenCode inlines catalog entries only up to a token budget and leaves the rest to `search`: an
- * agent must see how to wait for a child without having to look for the tool first.
+ * `subagent_wait` still removes it from the catalog and from direct listings.
  */
 export function delegationCodeMode(permission: string): Options {
-  return { codemode: { pinned: true }, namespace: delegationNamespace.name, permission };
+  return {
+    codemode: { pinned: PINNED.has(permission) },
+    namespace: delegationNamespace.name,
+    permission,
+  };
 }
 
 /** How agents call a tool in this namespace inside `execute`, for descriptions and guidance. */

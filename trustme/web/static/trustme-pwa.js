@@ -9,8 +9,11 @@
   };
   ready(() => {
     if (!("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error) => {
-      console.warn("[trustme] the web service worker could not be registered", error);
-    });
+    // updateViaCache "none": the browser checks /sw.js past its HTTP cache, so a deploy's worker is found at once.
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .catch((error) => {
+        console.warn("[trustme] the web service worker could not be registered", error);
+      });
   });
 })();

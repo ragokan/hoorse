@@ -3,6 +3,7 @@
 import { type Accessor, cleanup, computed, effect, fontScale, safeAreaInsets, signal, untracked, View, type ViewRef, windowSize } from "nsh";
 import { isCompact, isNative, useOverlayKeys } from "../../../app";
 import type { Agent, CatalogModel, ModelRef, Provider } from "../../../core";
+import { householdChrome } from "../../../app/layout/household-chrome";
 import { appearanceSettings, BookTextProvider, cx, DEFAULT_APPEARANCE_SETTINGS, fontSizes, Popover, roomOnSide, UiText } from "../../../ui";
 import {
   agentModeIcon,
@@ -73,7 +74,7 @@ export function AgentControls(props: { model: AgentControlsModel; labelSize?: To
     const current = untracked(density);
     const next = controlDensity(width, current, {
       thinking: Boolean(m.thinking()),
-      mode: m.showMode(),
+      mode: householdChrome().codingTools && m.showMode(),
       speed: speed()?.label,
       fontScale: isNative ? fontScale() : appearanceSettings().uiBaseFontSize / DEFAULT_APPEARANCE_SETTINGS.pointer.uiBaseFontSize,
       // The pointer floors scale with the picker label's actual text size against the 13 pt they were drawn for.
@@ -121,7 +122,7 @@ export function AgentControls(props: { model: AgentControlsModel; labelSize?: To
           )}
         </If>
         <SpeedControl model={m} choice={speed()} labelled={full()} labelSize={props.labelSize} />
-        <If when={m.showMode()}>
+        <If when={householdChrome().codingTools && m.showMode()}>
           <ToolbarSelect
             options={permissionModes.map((mode) => ({ value: mode.id, label: mode.label, description: mode.description, descriptionBelow: true, icon: agentModeIcon(mode.id) }))}
             value={permissionModes.some((mode) => mode.id === m.permission().id) ? m.permission().id : null}

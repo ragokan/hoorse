@@ -260,7 +260,7 @@ function areTurnFooterHostsEqual(
   if (!left || !right) return false;
   return (
     left.itemId === right.itemId &&
-    left.timing === right.timing &&
+    left.timing?.completedAt.getTime() === right.timing?.completedAt.getTime() &&
     left.items.length === right.items.length &&
     left.items.every((item, index) => item === right.items[index])
   );

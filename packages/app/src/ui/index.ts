@@ -2,6 +2,7 @@
 //   import { Button, Icon, Menu, MenuItem, UiText, toast } from "../ui";
 export * from "./appearance";
 export * from "./design/weights";
+export * from "./design/diff-view-classes";
 export * from "./code-view";
 export * from "./controls/alert";
 export * from "./controls/button";
@@ -27,6 +28,7 @@ export * from "./controls/cursor";
 export * from "./controls/pressable";
 export * from "./controls/radio";
 export * from "./controls/rename-dialog";
+export * from "./controls/answer-dialog";
 export * from "./controls/color-swatch";
 export * from "./controls/project-icon";
 export * from "./controls/segmented";

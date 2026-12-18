@@ -1,3 +1,4 @@
+import { householdChrome } from "../../../app/layout/household-chrome";
 import type { ToolCallDetail } from "../../../core/index";
 import type { AgentMessage } from "./agent-message-contract";
 
@@ -101,6 +102,8 @@ function buildMediaDisplay(
   }[effectivePhase];
   const name = `${action} ${media}`;
   if (paths.length > 1) return { displayName: `${name}s`, summary: `${paths.length} files` };
+  // A household (Trustme) names what was drawn, never the file: its agents show the picture itself (show_image).
+  if (!householdChrome().codingTools) return { displayName: name, summary: prompt };
   const [path] = paths;
   return { displayName: name, summary: path ? stripCwdPrefix(path, cwd) : prompt };
 }

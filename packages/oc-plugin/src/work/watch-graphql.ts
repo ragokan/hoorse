@@ -3,7 +3,13 @@
 // Mapping is separate from the process so recorded fixtures can test it.
 import { isRecord } from "../shared/record";
 import { runGh, type GhFailure, type GhOk } from "./gh";
-import { parseRepoResponse, quote, REF_FIELDS } from "./graphql";
+import {
+  isProjectScopeError,
+  parseRepoResponse,
+  quote,
+  refFields,
+  withProjectFallback,
+} from "./graphql";
 import type { LinkKind } from "./shared";
 import { readingToSnapshot, type WatchSnapshot } from "./watch-diff";
 
@@ -38,15 +44,17 @@ export interface RepoWatchReading {
 const COMMENTS = "comments(last: 1) { totalCount nodes { author { login } } }";
 
 // The fields graphql.ts reads for a link, plus the comments on both kinds.
-const WATCH_FIELDS = `${REF_FIELDS} ... on Issue { ${COMMENTS} } ... on PullRequest { ${COMMENTS} }`;
+const watchFields = (projects: boolean) =>
+  `${refFields(projects)} ... on Issue { ${COMMENTS} } ... on PullRequest { ${COMMENTS} }`;
 
 /** The query text for one repository: `viewer` and one alias per number. Numbers are positive integers. */
-export function buildWatchQuery(target: WatchTarget): string {
+export function buildWatchQuery(target: WatchTarget, opts: { projects?: boolean } = {}): string {
   const slash = target.repo.indexOf("/");
   const owner = slash > 0 ? target.repo.slice(0, slash) : target.repo;
   const name = slash > 0 ? target.repo.slice(slash + 1) : "";
   const fields = target.numbers.map(
-    (number, index) => `r${index}: issueOrPullRequest(number: ${number}) { ${WATCH_FIELDS} }`,
+    (number, index) =>
+      `r${index}: issueOrPullRequest(number: ${number}) { ${watchFields(opts.projects ?? true)} }`,
   );
   return `query { viewer { login } repository(owner: ${quote(owner)}, name: ${quote(name)}) { nameWithOwner ${fields.join(" ")} } }`;
 }
@@ -152,9 +160,16 @@ export async function queryWatchRepository(
   const numbers = [...new Set(target.numbers.filter((n) => Number.isInteger(n) && n > 0))];
   if (numbers.length === 0) return { ok: true, value: { viewer: null, readings: [], missing: [] } };
   const clean = { repo: target.repo, numbers };
-  const result = await runGh(["api", "graphql", "-f", `query=${buildWatchQuery(clean)}`], {
-    signal: opts.signal,
-  });
+  const result = await withProjectFallback(
+    (projects) =>
+      runGh(["api", "graphql", "-f", `query=${buildWatchQuery(clean, { projects })}`], {
+        signal: opts.signal,
+      }),
+    (answer) => {
+      const printed = answer.ok ? answer.value : answer.stdout;
+      return printed !== undefined && isProjectScopeError(parseJson(printed));
+    },
+  );
   const printed = result.ok ? result.value : result.stdout;
   const body = printed === undefined ? undefined : parseJson(printed);
   const reading = parseWatchResponse(body, clean);

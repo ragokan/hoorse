@@ -55,3 +55,9 @@ export async function openAgentMain(api: OpenCodeApi, directory: string): Promis
   if (typeof sessionId !== "string" || !sessionId) throw new Error("The Trustme daemon did not return the agent's conversation.");
   return sessionId;
 }
+
+/** `trustme.agent.read`: marks the agent's main conversation read for the caller. */
+export async function markAgentRead(api: OpenCodeApi, directory: string): Promise<void> {
+  const reply = await rpc<{ ok?: unknown }>(api, "trustme.agent.read", { directory });
+  if (!reply || typeof reply !== "object" || reply.ok !== true) throw new Error("The Trustme daemon did not mark the agent read.");
+}

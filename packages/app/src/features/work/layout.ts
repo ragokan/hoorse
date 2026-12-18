@@ -2,6 +2,8 @@
 // button does. Pure; thresholds from INTERFACES §6 (the transcript keeps 720 pt beside the card).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
 
+import type { WorkWidth } from "../../ui/appearance/settings";
+
 /** The card column's width (card) and the gaps around it. */
 export const WORK_CARD_WIDTH = 240;
 /** The card column's width on a wide window (WORK_CARD_WIDTH + 10%). */
@@ -15,19 +17,42 @@ export const WORK_MIN_TRANSCRIPT = 720;
 /** The chat's Standard max width (`content-max-width`): the transcript beside a wide column keeps all of it. */
 export const WORK_FULL_TRANSCRIPT = 900;
 
-/** The content width at which the card fits as its own column beside the transcript. */
+/**
+ * The column's width for every Work column width choice but Standard (Settings › Appearance › Layout), fixed at any window
+ * width: Narrow, and Standard's 240 pt plus 10% (the width a wide window gives Standard), 25% and 40%.
+ * +40% is 336 + 32 + 720 = 1088 pt of content beside the sidebar.
+ */
+export const WORK_COLUMN_WIDTHS = {
+  narrow: 200,
+  plus10: WORK_CARD_WIDTH_WIDE,
+  plus25: 300,
+  plus40: 336,
+} as const satisfies Record<Exclude<WorkWidth, "standard">, number>;
+
+/** The content width at which the Standard card fits as its own column beside the transcript. */
 export const WORK_COLUMN_THRESHOLD = WORK_CARD_WIDTH + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_MIN_TRANSCRIPT;
 
 /** The content width at which the wide column still leaves the transcript its full chat width (264 + 16 + 16 + 900 = 1196). */
 export const WORK_WIDE_THRESHOLD = WORK_CARD_WIDTH_WIDE + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_FULL_TRANSCRIPT;
 
 /**
- * The column card's width for the content width beside the sidebar: the wide width once the transcript
- * keeps its full chat width beside it, else the base width. A function of the layout only, so it follows
- * a window resize with the rest of the layout. The popover, the tab and the sheet do not use it.
+ * The column card's width for the saved Work column width and the content width beside the sidebar. Every choice but
+ * Standard is a fixed width (`WORK_COLUMN_WIDTHS`). Standard (the default, and how Beta 33 drew the column) is the wide
+ * width once the transcript keeps its full chat width beside it, else the base width. A function of the layout and the
+ * choice only, so it follows a window resize with the rest of the layout. The popover, the tab and the sheet do not use it.
  */
-export function workCardWidth(contentWidth: number): number {
+export function workCardWidth(contentWidth: number, choice: WorkWidth = "standard"): number {
+  if (choice !== "standard") return WORK_COLUMN_WIDTHS[choice];
   return contentWidth >= WORK_WIDE_THRESHOLD ? WORK_CARD_WIDTH_WIDE : WORK_CARD_WIDTH;
+}
+
+/**
+ * The content width at which the card fits as its own column beside the transcript: the chosen column's narrowest width
+ * plus the margins and the transcript's 720 pt. Standard's is 992 (the wide step only applies past it).
+ */
+export function workColumnThreshold(choice: WorkWidth = "standard"): number {
+  const card = choice === "standard" ? WORK_CARD_WIDTH : workCardWidth(0, choice);
+  return card + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_MIN_TRANSCRIPT;
 }
 
 export type WorkPlacement = "none" | "column" | "popover" | "panel-tab" | "phone";
@@ -48,11 +73,13 @@ export interface WorkPlacementInput {
   contentWidth: number;
   /** The session's saved hidden choice (NSH Storage), default false (the column shows). */
   cardHidden: boolean;
+  /** The saved Work column width (Settings › Appearance), default Standard: it sets the width the column needs to fit. */
+  workWidth?: WorkWidth;
 }
 
 /** The column fits beside the transcript: a layout that has the room, whatever the session has to show. */
-export function workColumnFits(input: Pick<WorkPlacementInput, "compact" | "panelShowing" | "contentWidth">): boolean {
-  return !input.compact && !input.panelShowing && input.contentWidth >= WORK_COLUMN_THRESHOLD;
+export function workColumnFits(input: Pick<WorkPlacementInput, "compact" | "panelShowing" | "contentWidth" | "workWidth">): boolean {
+  return !input.compact && !input.panelShowing && input.contentWidth >= workColumnThreshold(input.workWidth);
 }
 
 /**
@@ -65,8 +92,9 @@ export function workPlacement(input: WorkPlacementInput): WorkPlacement {
   if (!input.hasContent && !input.hasTasks) return "none";
   if (input.compact) return input.hasContent ? "phone" : "none";
   if (input.panelShowing) return input.hasContent ? "panel-tab" : "none";
-  if (!input.cardHidden && input.contentWidth >= WORK_COLUMN_THRESHOLD) return "column";
-  return input.hasContent || input.contentWidth >= WORK_COLUMN_THRESHOLD ? "popover" : "none";
+  const fits = input.contentWidth >= workColumnThreshold(input.workWidth);
+  if (!input.cardHidden && fits) return "column";
+  return input.hasContent || fits ? "popover" : "none";
 }
 
 export type WorkButtonAction = "select-tab" | "toggle-column" | "open-popover" | "none";
@@ -79,6 +107,6 @@ export type WorkButtonAction = "select-tab" | "toggle-column" | "open-popover" |
 export function workButtonAction(input: WorkPlacementInput): WorkButtonAction {
   if ((!input.hasContent && !input.hasTasks) || input.compact) return "none";
   if (input.panelShowing) return input.hasContent ? "select-tab" : "none";
-  if (input.contentWidth >= WORK_COLUMN_THRESHOLD) return "toggle-column";
+  if (input.contentWidth >= workColumnThreshold(input.workWidth)) return "toggle-column";
   return input.hasContent ? "open-popover" : "none";
 }

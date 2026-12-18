@@ -35,7 +35,6 @@ const maximalCheckout = {
   files: 3,
   added: 18,
   removed: 6,
-  last: { sha: "8789c9c", subject: "Tighten the card rows", at: fetched },
   pr: {
     ref: "acme/widget#681",
     number: 681,
@@ -54,7 +53,7 @@ const maximalCheckout = {
 
 /**
  * Every response shape `work.state` may answer with: optional link fields and checks, a tree
- * checkout with a last commit, a branch PR and a remote, a checkouts state with `shown` and
+ * checkout with a linked PR and a remote, a checkouts state with `shown` and
  * `others`, a minimal checkout with no optional fields, and every enum value the schema declares.
  * The schema-probe plugin returns these by `sessionID`; the e2e test asserts they round-trip.
  */
@@ -153,7 +152,6 @@ export const schemaProbeResponses: Record<string, WorkStateResponse> = {
         files: 3,
         added: 46,
         removed: 12,
-        last: { sha: "8789c9c", subject: "Tighten the card rows", at: fetched },
         pr: {
           ref: "acme/widget#681",
           number: 681,

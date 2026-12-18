@@ -416,7 +416,11 @@ test("private daemon restart retains a quiet parent's completion for a desktop t
       },
     });
     expect(pushes).toEqual([]);
-    await waitFor(async () => expect(JSON.parse(await readFile(pendingFile, "utf8"))).toEqual([]));
+    // CompletionDelivery retries a completion every second, so the replaced entry can outlive a 1 s wait
+    // even on an idle host (it took 0.8-1.0 s in every run).
+    await waitFor(async () => expect(JSON.parse(await readFile(pendingFile, "utf8"))).toEqual([]), {
+      timeout: 10_000,
+    });
     expect(
       (await service.client.session.context({ sessionID: parent.id })).filter(
         (message) => message.type === "user",

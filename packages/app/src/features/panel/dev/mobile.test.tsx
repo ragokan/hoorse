@@ -5,6 +5,7 @@
 //   nsh test src/features/panel/dev/mobile.test.tsx
 //   scripts/device-test.sh android src/features/panel/dev/mobile.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { pressFile } from "../../files/dev/rows";
 import { isDeviceOptionRejection } from "../../../testing/device-options";
 
 const ENTRY = "../../files/dev/Entry.tsx";
@@ -59,7 +60,7 @@ async function openPanelIfDevice(size: typeof PHONE | typeof IPAD): Promise<App 
 
 /** Opens a file of the tree's root in its own tab (a second press makes it permanent). */
 async function openFile(app: App, name: string): Promise<void> {
-  await app.press("label:" + name);
+  await pressFile(app, name);
   await app.waitFor("role:tab[" + name + "]");
 }
 
@@ -105,7 +106,7 @@ test("android phone: the tab row is the header (no title row) and carries the fi
   await app.press("role:tab[Files]");
   await app.waitFor("id:file-explorer-pane");
   expect(app.shows("id:file-sheet-actions")).toBe(false);
-  await app.press("label:README.md");
+  await pressFile(app, "README.md");
   await app.waitFor("role:tab[README.md]");
   await app.press("id:file-sheet-actions");
   await app.waitFor("id:file-sheet-copy-path");

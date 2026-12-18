@@ -8,12 +8,7 @@ interface DaemonServiceOptions {
 }
 
 function xml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
+  return Bun.escapeHTML(value).replaceAll("&#x27;", "&apos;");
 }
 
 export function renderDaemonService(options: DaemonServiceOptions): string {

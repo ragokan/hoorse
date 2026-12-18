@@ -16,7 +16,7 @@ import {
   type TextViewStyles,
 } from "nsh/base";
 import { appearanceSettings, codeFontStyle, lineHeightOf, scaleFontSize } from "../../../ui/appearance";
-import { codeWeightValue, weightClass } from "../../../ui/design/weights";
+import { codeWeightValue, weightClass, weightValue } from "../../../ui/design/weights";
 import { chatBodyWeightClass, codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
 import { cx } from "../../../ui/controls/shared";
 import { toast } from "../../../ui/controls/toast";
@@ -231,7 +231,7 @@ interface Typography {
   colorClass: string;
   /** The root's weight, when the text has one of its own (the question's book); else the text's regular. */
   weightClass?: string;
-  /** One weight step (50) heavier (the session stream asks): body book, code stays regular; headings and strong stay bold (550, the heaviest text weight there is). */
+  /** One weight step (50) heavier (the session stream asks): body book, code stays regular; headings stay bold (550) and strong stays semibold (500), both following Font weight. */
   heavier: boolean;
 }
 
@@ -245,7 +245,8 @@ function typography(compact: boolean | "compact" | "question", muted: boolean | 
     headingSizes: { h1: sizes.h1, h2: sizes.h2, h3: sizes.h3, h4: sizes.h4 },
     sizeClass: compact ? textSize[step] : textSize.content,
     leadingClass: compact ? lineHeight[role?.leading ?? "base"] : lineHeight.content,
-    weightClass: role?.weight === "book" ? (heavier ? weightClass("medium") : chatBodyWeightClass()) : heavier ? chatBodyWeightClass() : weightClass("regular"),
+    // The question role and the stream's body both draw at the chat body's weight (book); the question does not lift.
+    weightClass: role?.weight === "book" || heavier ? chatBodyWeightClass() : weightClass("regular"),
     heavier,
     colorClass: muted === "secondary" ? "text-foreground-secondary" : muted ? "text-foreground-muted" : "text-foreground",
   };
@@ -335,7 +336,8 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     code,
     // Inline code in a heading, bold text or a table header (code-weight.ts): the same, at that bolder weight.
     keyboard: code,
-    strong: weightClass("bold"),
+    // Strong text draws semibold (500 at Font weight 0), not the heaviest bold (550).
+    strong: weightClass("semibold"),
     // Find in chat's mark (the `highlight` parts markDocumentOccurrence draws in).
     highlight: FIND_MARK_CLASS,
     link: "text-accent-bright no-underline hover:underline",
@@ -372,6 +374,8 @@ function partStyles(t: Typography): TextViewStyles {
     // Code in a heading, bold text or a table header draws the code face's bold (600): the browser's `code` inherits the heading's
     // weight, and the native engines would take their own bold face (700) for a run in bold, so it is set here (code-weight.ts).
     keyboard: { fontFamily: codeFontStyle().fontFamily, fontWeight: `${codeWeightValue("bold")}` },
+    // Strong text sets its weight explicitly too, so the native engines never take their own bold face (700).
+    strong: { fontWeight: `${weightValue("semibold")}` },
     heading1: heading(t.headingSizes.h1),
     heading2: heading(t.headingSizes.h2),
     heading3: heading(t.headingSizes.h3),
@@ -535,7 +539,7 @@ export function Markdown(props: MarkdownProps) {
     return current?.folder === linkFolder() ? current?.paths : undefined;
   };
   // Quotes and alerts are drawn by the port (custom nodes), linked code is wrapped in links, code in a heading, bold
-  // text or a table header takes their weight (code-weight.ts), Find's mark is drawn into the parsed document (TextView `highlight` parts, code block ids), and a fence's code blocks are readied for TextView's native frame (prepareCodeBlocks), so such a text is parsed here.
+  // text or a table header takes the code face's bold weight (code-weight.ts), Find's mark is drawn into the parsed document (TextView `highlight` parts, code block ids), and a fence's code blocks are readied for TextView's native frame (prepareCodeBlocks), so such a text is parsed here.
   const linked = computed(() => {
     // A streaming text is drawn by TextView's incremental parser (the direct branch below), so no chunk makes a JS
     // document. A settled text takes the post-pass here: links, quote copy, code-block wrap, restyle and Find marks.

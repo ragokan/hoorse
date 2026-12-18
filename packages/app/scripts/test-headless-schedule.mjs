@@ -22,6 +22,17 @@ export function longestFirst(files, seconds) {
 }
 
 /**
+ * `files` without those under a path prefix in `spec` (HOORSE_SWEEP_EXCLUDE: prefixes, comma-separated).
+ */
+export function withoutPrefixes(files, spec = "") {
+  const prefixes = spec
+    .split(",")
+    .map((prefix) => prefix.trim())
+    .filter(Boolean);
+  return files.filter((file) => !prefixes.some((prefix) => file.startsWith(prefix)));
+}
+
+/**
  * The fraction of CPU time spent busy over the last `windowMs`, from the kernel's per-core counters
  * (`read` is os.cpus). Call sample() regularly; busy() is 0 until it has two samples.
  */

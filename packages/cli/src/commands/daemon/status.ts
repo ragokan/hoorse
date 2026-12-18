@@ -72,7 +72,14 @@ export function renderStatusHuman(data: Record<string, unknown>): string {
     .join("\n");
 }
 
-async function probeDaemonStatus(
+/**
+ * How long the probe waits for the daemon's hello and then for its status, each. A daemon on a busy
+ * host answers in seconds (a password check alone is a bcrypt run), and a wrong "unreachable" sends
+ * the reader to restart a daemon that is only slow.
+ */
+const STATUS_PROBE_TIMEOUT_MS = 5_000;
+
+export async function probeDaemonStatus(
   target: DaemonTarget,
   instance: Awaited<ReturnType<typeof readDaemonInstance>>,
   local: Record<string, unknown>,
@@ -87,7 +94,7 @@ async function probeDaemonStatus(
       target,
       identity,
       instance: instance ?? undefined,
-      timeout: 1_500,
+      timeout: STATUS_PROBE_TIMEOUT_MS,
     });
   } catch (error) {
     const failure = buildDaemonConnectionCommandError({ target, identity, error });
@@ -99,10 +106,12 @@ async function probeDaemonStatus(
   if (!client) return { connectedDaemon, note };
   try {
     let requestError: unknown;
-    const status = await client.getDaemonStatus({ timeout: 1_500 }).catch((error: unknown) => {
-      requestError = error;
-      return null;
-    });
+    const status = await client
+      .getDaemonStatus({ timeout: STATUS_PROBE_TIMEOUT_MS })
+      .catch((error: unknown) => {
+        requestError = error;
+        return null;
+      });
     // Recheck even when the RPC times out before combining local and live observations.
     const current = await readDaemonInstance(target.home);
     if (instance && (!current || !isSameDaemonInstance(instance, current)))

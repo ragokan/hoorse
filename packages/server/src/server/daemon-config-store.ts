@@ -28,7 +28,7 @@ function valueAt(config: unknown, path: string): unknown {
     );
 }
 function changedPaths(before: unknown, after: unknown, prefix = ""): string[] {
-  if (JSON.stringify(before) === JSON.stringify(after)) return [];
+  if (Bun.deepEquals(before, after)) return [];
   const beforeObject =
     before !== null && typeof before === "object" && !Array.isArray(before)
       ? (before as Record<string, unknown>)
@@ -83,7 +83,7 @@ export class DaemonConfigStore {
     const previous = this.current;
     this.current = next;
     for (const [path, handlers] of this.fields)
-      if (JSON.stringify(valueAt(previous, path)) !== JSON.stringify(valueAt(next, path)))
+      if (!Bun.deepEquals(valueAt(previous, path), valueAt(next, path)))
         for (const handler of handlers) handler(valueAt(next, path));
   }
 

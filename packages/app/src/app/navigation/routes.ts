@@ -7,6 +7,7 @@
 //   /sessions                      → history
 //   /automations?status=           → automations { status? }
 //   /machine, /welcome, /open-project
+//   /board?view=&project=&item=    → board { view?, project?, item? } (item: a canonical owner/repo#123)
 //   /settings, /settings/[section] → settings { page }
 //   /settings/hosts/[serverId]?section= → settings { page: <host section>, hostId }
 //   /settings/hosts/[serverId]/projects → settings { page: "projects", hostId } (the Projects list; no page per project)
@@ -16,6 +17,14 @@ import { trustme } from "#trustme";
 
 /** The automations list's first filter (`?status=`): running and scheduled (`runnable`), or `ended`. */
 export type AutomationStatus = "runnable" | "ended";
+
+/** The Board's views. */
+export type BoardView = "mine" | "project";
+
+/** A canonical item ref, `owner/repo#123` (the Board's `item`). */
+const BOARD_ITEM_REF = /^[\w.-]+\/[\w.-]+#\d{1,7}$/;
+/** A project source, `owner/projects/N`. */
+const BOARD_PROJECT = /^[\w.-]+\/projects\/\d{1,7}$/;
 
 export type Route =
   | { kind: "startup" }
@@ -53,6 +62,15 @@ export type Route =
   | { kind: "dashboard" }
   | { kind: "automations"; status?: AutomationStatus }
   | { kind: "machine" }
+  | {
+      kind: "board";
+      /** The Board's view; none: the device's saved view (`@hoorse:board`). */
+      view?: BoardView;
+      /** The Project view's project, `owner/projects/N`; none: the host's saved one. */
+      project?: string;
+      /** An open item, canonical `owner/repo#123`: a page beside the list (wide) or a sheet over it (compact). */
+      item?: string;
+    }
   | { kind: "open-project" }
   | {
       kind: "settings";
@@ -122,7 +140,14 @@ export function isFocusModeRoute(route: Route): boolean {
 }
 
 /** Routes outside a host that still show the app chrome. */
-const HOSTLESS_CHROME_ROUTES: ReadonlySet<RouteKind> = new Set(["history", "dashboard", "automations", "machine", "open-project"]);
+const HOSTLESS_CHROME_ROUTES: ReadonlySet<RouteKind> = new Set([
+  "history",
+  "dashboard",
+  "automations",
+  "machine",
+  "board",
+  "open-project",
+]);
 
 /** `showAppChrome && !settings`: the sidebar belongs on this route (before the user's toggles). */
 export function routeShowsAppChrome(route: Route, hostExists: (hostId: string) => boolean): boolean {
@@ -155,6 +180,8 @@ export function routeKey(route: Route): string {
       return route.status ? `automations:${route.status}` : "automations";
     case "folder":
       return `folder:${route.hostId}:${route.folder}`;
+    case "board":
+      return `board:${route.view ?? ""}:${route.project ?? ""}:${route.item ?? ""}`;
     case "settings":
       return route.directory
         ? `settings:${route.page}:${route.hostId ?? ""}:${route.directory}`
@@ -187,6 +214,8 @@ export function routePath(route: Route): string {
       return `/automations${query({ status: route.status })}`;
     case "history":
       return "/sessions";
+    case "board":
+      return `/board${query({ view: route.view, project: route.project, item: route.item })}`;
     case "settings":
       return route.hostId
         ? `/settings/hosts/${e(route.hostId)}?section=${e(route.page)}${query({ directory: route.directory }, "&")}`
@@ -247,6 +276,14 @@ export function parseRoute(value: unknown): Route | null {
     }
     case "folder":
       return nonEmpty(r.hostId) && nonEmpty(r.folder) ? { kind: "folder", hostId: r.hostId, folder: r.folder } : null;
+    case "board": {
+      // Invalid params are dropped, not the route: a bad link still opens the Board.
+      const route: RouteOf<"board"> = { kind: "board" };
+      if (r.view === "mine" || r.view === "project") route.view = r.view;
+      if (typeof r.project === "string" && BOARD_PROJECT.test(r.project)) route.project = r.project;
+      if (typeof r.item === "string" && BOARD_ITEM_REF.test(r.item)) route.item = r.item;
+      return route;
+    }
     case "settings": {
       if (r.page === SETTINGS_ROOT_PAGE && !nonEmpty(r.hostId)) return { kind: "settings", page: SETTINGS_ROOT_PAGE };
       if (!nonEmpty(r.page)) return null;

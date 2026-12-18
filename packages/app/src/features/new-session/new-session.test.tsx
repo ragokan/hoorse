@@ -66,21 +66,23 @@ test("a project with an icon shows its image in the Project picker row and in th
   app.dispose();
 });
 
-test("a project row in the Project picker hides it (the chosen project has no Hide), and the host is asked once", async () => {
+test("project rows in the Project picker have no Hide control, and the chosen project keeps its check", async () => {
   const app = await openNew();
   const option = (id: string) => `id:new-workspace-project-picker-option-srv_fixture:${id}`;
   await app.press("id:new-workspace-project-picker-trigger");
+  await app.waitFor(option("prj_aurora"));
   await app.waitFor(option("prj_lab"));
-  await app.waitFor("id:new-workspace-project-picker-hide-prj_lab");
-  // The form is on Aurora: its row keeps no Hide, so hiding cannot leave the form without a project.
-  expect(app.count("id:new-workspace-project-picker-hide-prj_aurora")).toBe(0);
-  expect(app.count(option("prj_aurora"))).toBe(1);
-  await app.press("id:new-workspace-project-picker-hide-prj_lab");
-  await waitForCall(app, "POST", "/api/rpc/opencode-improved/projects.hide");
-  await app.waitUntil(() => !app.shows(option("prj_lab")));
-  expect(find(app, "POST", "/api/rpc/opencode-improved/projects.hide")).toHaveLength(1);
-  // The other rows stay, and the form still targets Aurora.
-  expect(app.shows(option("prj_harbor"))).toBe(true);
+  await app.waitFor(option("prj_harbor"));
+  // Hiding lives in Settings › Projects only: no project row carries a Hide control.
+  for (const id of ["prj_aurora", "prj_lab", "prj_harbor"]) {
+    expect(app.count(`id:new-workspace-project-picker-hide-${id}`)).toBe(0);
+  }
+  expect(app.count("label:Hide Signal Lab")).toBe(0);
+  expect(app.count("label:Hide harbor-api")).toBe(0);
+  // The chosen row (Aurora) keeps its check and stays selected.
+  expect(app.accessibility(option("prj_aurora"))?.selected).toBe(true);
+  expect(app.accessibility(option("prj_lab"))?.selected).toBe(false);
+  expect(app.count(`${option("prj_aurora")} >> id:list-row-check`)).toBe(1);
   app.dispose();
 });
 
@@ -290,6 +292,9 @@ test("the project picker's rows are 44 tall on the phone", async () => {
   await app.waitFor("id:new-workspace-project-picker-option-srv_fixture:prj_lab");
   const row = app.layout("id:new-workspace-project-picker-option-srv_fixture:prj_lab")!;
   expect(row.height).toBeGreaterThanOrEqual(44);
+  // A phone sheet's rows carry no Hide control either.
+  expect(app.count("id:new-workspace-project-picker-hide-prj_lab")).toBe(0);
+  expect(app.accessibility("id:new-workspace-project-picker-option-srv_fixture:prj_aurora")?.selected).toBe(true);
   app.dispose();
 });
 

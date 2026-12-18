@@ -1,6 +1,8 @@
-// The turn's author (INTERFACES.md §4): the latest user message's metadata.trustme.author in the
-// session. undefined means an automation turn (or any turn no person started). A subagent session
-// has no user message of its own with an author, so it inherits its parent's latest author.
+// The turn's author (INTERFACES.md §4): the metadata.trustme.author of the session's latest message that started a
+// turn. undefined means an automation turn (or any turn no person started). OpenCode 2.6 records an automation's prompt
+// as a synthetic message (metadata.source "automation"), not a user message, so it counts as a turn's start too: a
+// schedule prompting a chat a person wrote in must not act as that person. Other synthetic messages (a background job's
+// note) start no turn. A subagent session has no message of its own with an author, so it inherits its parent's.
 import type { Plugin } from "@opencode/plugin";
 
 const AUTHOR = /^[a-z0-9-]{1,32}$/;
@@ -17,6 +19,22 @@ export function authorFromMetadata(metadata: unknown): string | undefined {
 interface MessageLike {
   type?: unknown;
   metadata?: unknown;
+}
+
+/** An automation's prompt: OpenCode 2.6 records it as a synthetic message with metadata.source "automation". */
+export function isAutomationPrompt(message: MessageLike): boolean {
+  if (message.type !== "synthetic") return false;
+  const metadata = message.metadata;
+  return (
+    metadata !== null &&
+    typeof metadata === "object" &&
+    (metadata as Record<string, unknown>).source === "automation"
+  );
+}
+
+/** A message that starts a turn: a user message (a person's or another agent's) or an automation's prompt. */
+export function startsTurn(message: MessageLike): boolean {
+  return message.type === "user" || isAutomationPrompt(message);
 }
 
 export async function resolveAuthor(
@@ -41,10 +59,10 @@ export async function resolveAuthor(
       // Same as an empty history.
       messages = [];
     }
-    const last = messages.toReversed().find((message) => message.type === "user");
+    const last = messages.toReversed().find(startsTurn);
     const author = authorFromMetadata(last?.metadata);
     if (author !== undefined) return author;
-    // A real user message without an author is an automation (or an agent message): stop there.
+    // A turn's start without an author is an automation (or an agent message): stop there.
     if (last !== undefined && parentID === undefined) return undefined;
     current = parentID;
   }

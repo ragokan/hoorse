@@ -189,7 +189,7 @@ async function mcpResponse(endpoint: "gmail" | "calendar", request: Request): Pr
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "trustme-google-"));
   googleDir = join(root, "google");
-  agentDir = join(root, "agents", "mail-agent");
+  agentDir = join(root, "agents", "post-sorter");
   settingsFile = join(root, "trustme-agents.json");
   await mkdir(join(googleDir, "tokens"), { recursive: true, mode: 0o700 });
   await mkdir(agentDir, { recursive: true });
@@ -455,7 +455,7 @@ test("a refused permission stops the send before Google is called", async () => 
 });
 
 test("Google tool availability follows trustme-agents.json per agent folder", async () => {
-  const otherAgent = join(root, "agents", "job-research");
+  const otherAgent = join(root, "agents", "trip-research");
   await mkdir(otherAgent, { recursive: true });
   const settingsText = await readFile(settingsFile, "utf8");
   const parsed = JSON.parse(settingsText) as { agents: Record<string, unknown> };

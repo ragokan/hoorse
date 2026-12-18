@@ -1740,12 +1740,19 @@ export class FakeTransport implements HostTransport {
             rev?: number;
             links?: unknown[];
             needs?: { id: string }[];
+            resolved?: { id: string; by: string }[];
           } | null;
           const owned = existing && existing.v === 1 && existing.sessionID === session.id ? existing : null;
           const workRev = typeof owned?.rev === "number" ? owned.rev : 0;
           let needs = Array.isArray(owned?.needs) ? [...owned!.needs] : [];
-          for (const op of ops) if (op.op === "needs.resolve" && op.id) needs = needs.filter((need) => need.id !== op.id);
-          work = { v: 1, sessionID: session.id, rev: workRev + 1, links: Array.isArray(owned?.links) ? owned!.links : [], needs };
+          // Like the plugin: the record says who resolved each need that was open (this handler is the user's).
+          let resolved = Array.isArray(owned?.resolved) ? [...owned!.resolved] : [];
+          for (const op of ops) {
+            if (op.op !== "needs.resolve" || !op.id) continue;
+            if (needs.some((need) => need.id === op.id)) resolved = [...resolved, { id: op.id, by: "user" }].slice(-50);
+            needs = needs.filter((need) => need.id !== op.id);
+          }
+          work = { v: 1, sessionID: session.id, rev: workRev + 1, links: Array.isArray(owned?.links) ? owned!.links : [], needs, ...(resolved.length ? { resolved } : {}) };
           metadata["opencode-improved.work"] = work;
         }
         const saved = { ...session, metadata };

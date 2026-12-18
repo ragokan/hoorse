@@ -144,7 +144,7 @@ function createFixtureDb(fixture: FixtureOptions): string {
     [
       "a3",
       "jobs-alex",
-      "Job Research",
+      "Trip Research",
       ["u-alex"],
       "claude-opus-5-5",
       "claude",
@@ -166,7 +166,7 @@ function createFixtureDb(fixture: FixtureOptions): string {
     [
       "a4",
       "mail-sam",
-      "Mail Agent",
+      "Post Sorter",
       ["u-alex"],
       "claude-opus-5-5",
       "claude",
@@ -224,7 +224,7 @@ function createFixtureDb(fixture: FixtureOptions): string {
     [
       "a7",
       "image-robin",
-      "Image Gen",
+      "Picture Maker",
       ["u-alex", "u-sam"],
       "claude-sonnet-5-5",
       "claude",
@@ -574,28 +574,21 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     expect(rule(image.permissions, "generate_image")).toBe("allow");
     expect(rule(image.permissions, "gmail_send_message")).toBe("ask");
 
+    // Each agent is its creator's (its first old owner); a private one stays shared with its other old owners, any
+    // other starts shared with no one.
     const agentsJson = JSON.parse(readFileSync(join(root, "daemon", "agents.json"), "utf8")) as {
-      agents: Record<string, { private: boolean; sharedWith: string[] }>;
+      agents: Record<string, { owner: string; sharedWith: string[] }>;
     };
-    expect(agentsJson.agents[dirOf("health-alex")]).toEqual({
-      private: true,
+    expect(agentsJson.agents[dirOf("health-alex")]).toEqual({ owner: "alex", sharedWith: [] });
+    expect(agentsJson.agents[dirOf("health-sam")]).toEqual({
+      owner: "sam",
       sharedWith: ["alex"],
     });
-    expect(agentsJson.agents[dirOf("health-sam")]).toEqual({
-      private: true,
-      sharedWith: ["sam", "alex"],
-    });
-    expect(agentsJson.agents[dirOf("jobs-alex")]).toEqual({ private: true, sharedWith: ["alex"] });
-    expect(agentsJson.agents[dirOf("mail-sam")]).toEqual({ private: false, sharedWith: ["alex"] });
-    expect(agentsJson.agents[dirOf("test-bot")]).toEqual({ private: false, sharedWith: ["e2e"] });
-    expect(agentsJson.agents[dirOf("study-robin")]).toEqual({
-      private: true,
-      sharedWith: ["robin"],
-    });
-    expect(agentsJson.agents[dirOf("image-robin")]).toEqual({
-      private: false,
-      sharedWith: ["alex", "sam"],
-    });
+    expect(agentsJson.agents[dirOf("jobs-alex")]).toEqual({ owner: "alex", sharedWith: [] });
+    expect(agentsJson.agents[dirOf("mail-sam")]).toEqual({ owner: "alex", sharedWith: [] });
+    expect(agentsJson.agents[dirOf("test-bot")]).toEqual({ owner: "e2e", sharedWith: [] });
+    expect(agentsJson.agents[dirOf("study-robin")]).toEqual({ owner: "robin", sharedWith: [] });
+    expect(agentsJson.agents[dirOf("image-robin")]).toEqual({ owner: "alex", sharedWith: [] });
     for (const entry of Object.values(agentsJson.agents))
       expect("mainSessionId" in entry).toBe(false);
 
@@ -609,7 +602,6 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
           name: "Alex",
           email: "alex@example.test",
           avatar: "avatars/alex.jpg",
-          seesAll: true,
         },
         { id: "sam", name: "Sam", email: "sam@example.test", avatar: "avatars/sam.png" },
         { id: "robin", name: "Robin", email: "robin@example.test" },
@@ -725,24 +717,62 @@ test("privacy is one config line: toggling mail-sam changes only its private fla
       root: fixture.targetRoot,
       config: readHostConfig(toggledFile),
     });
-    const before = base.agents.map(({ slug, private: isPrivate, sharedWith }) => ({
+    const before = base.agents.map(({ slug, private: isPrivate, owner, sharedWith }) => ({
       slug,
       private: isPrivate,
+      owner,
       sharedWith,
     }));
-    const after = toggled.agents.map(({ slug, private: isPrivate, sharedWith }) => ({
+    const after = toggled.agents.map(({ slug, private: isPrivate, owner, sharedWith }) => ({
       slug,
       private: isPrivate,
+      owner,
       sharedWith,
     }));
-    expect(after).toEqual(
-      before.map((item) =>
-        item.slug === "mail-sam"
-          ? { slug: item.slug, private: true, sharedWith: item.sharedWith }
-          : item,
-      ),
-    );
+    const others = (rows: typeof before) => rows.filter((item) => item.slug !== "mail-sam");
+    expect(others(after)).toEqual(others(before));
+    expect(after.find((item) => item.slug === "mail-sam")).toEqual({
+      ...before.find((item) => item.slug === "mail-sam")!,
+      private: true,
+    });
     expect(() => readHostConfig(join(fixture.root, "missing.json"))).toThrow(/not found/);
+  } finally {
+    pruneFixture(fixture.root);
+  }
+});
+
+test("a private agent keeps its other old owners; the config can give an agent another owner", () => {
+  const fixture = makeFixture({ "health-sam": true, "image-robin": true });
+  try {
+    const source = join(fixture.root, "source");
+    const configFile = join(fixture.root, "owners.json");
+    write(
+      configFile,
+      JSON.stringify({ private: { "image-robin": true }, owners: { "test-bot": "alex" } }),
+    );
+    const plan = buildPlan({
+      snapshot: fixture.snapshot,
+      source,
+      root: fixture.targetRoot,
+      config: readHostConfig(configFile),
+    });
+    const of = (slug: string) => {
+      const agent = plan.agents.find((candidate) => candidate.slug === slug)!;
+      return { owner: agent.owner, sharedWith: agent.sharedWith };
+    };
+    expect(of("image-robin")).toEqual({ owner: "alex", sharedWith: ["sam"] });
+    expect(of("test-bot")).toEqual({ owner: "alex", sharedWith: [] });
+    write(configFile, JSON.stringify({ owners: { "test-bot": "nobody" } }));
+    expect(() =>
+      buildPlan({
+        snapshot: fixture.snapshot,
+        source,
+        root: fixture.targetRoot,
+        config: readHostConfig(configFile),
+      }),
+    ).toThrow(/not one of the people/);
+    write(configFile, JSON.stringify({ owners: { "test-bot": 1 } }));
+    expect(() => readHostConfig(configFile)).toThrow(/must be a person id/);
   } finally {
     pruneFixture(fixture.root);
   }

@@ -1,5 +1,6 @@
-// Frames of the default weights on the real app: a session (chat text, bold, a heading, code) with the sidebar,
-// and Settings › Appearance, on the Mac window and the phone width. A screens test: the sweep skips it.
+// Frames of the weights on the real app: a session (chat text, bold, a heading, code) with the sidebar at the
+// default and at Font weight −50/+50, and Settings › Appearance with the Font weight row. A screens test: the sweep
+// skips it.
 //   nsh test --target web --browser <chrome-headless-shell> src/ui/design/weights.screens.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 
@@ -30,6 +31,43 @@ async function shot(app: App, file: string): Promise<void> {
   await app.screenshot(`artifacts/font-weight/${file}.png`);
 }
 
+
+for (const offset of [-50, 50] as const) {
+  test(`mac: a chat reply at Font weight ${offset > 0 ? "+" : ""}${offset}`, async () => {
+    const app = await open(FIXTURE, {
+      platform: "macos",
+      width: 1280,
+      height: 900,
+      colorScheme: "dark",
+      storage: { [ROUTE_KEY]: SESSION, "@hoorse:app-settings": JSON.stringify({ textWeightOffset: offset }) },
+    });
+    await app.waitFor("id:launch-cover", { state: "gone", timeout: 30_000 });
+    await app.waitFor("text:Finish the loop conversion and run the whole suite.", { timeout: 30_000 });
+    await scrollToPlan(app, 900);
+    await app.wait(500);
+    await shot(app, `reply-mac-weight-${offset}`);
+    app.dispose();
+  }, 240_000);
+}
+
+
+test("phone: the session and reply at Font weight +50 (Beta 31's phone weights)", async () => {
+  const app = await open(FIXTURE, {
+    platform: "macos",
+    width: 390,
+    height: 844,
+    colorScheme: "dark",
+    storage: { [ROUTE_KEY]: SESSION, "@hoorse:app-settings": JSON.stringify({ textWeightOffset: 50 }) },
+  });
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 30_000 });
+  await app.waitFor("text:Finish the loop conversion and run the whole suite.", { timeout: 30_000 });
+  await app.wait(700);
+  await shot(app, "session-phone-p50");
+  await scrollToPlan(app, 844);
+  await shot(app, "reply-phone-p50");
+  app.dispose();
+}, 240_000);
+
 for (const [frame, width, height] of FRAMES) {
   test(`${frame}: the session and the sidebar at the default weights`, async () => {
     const app = await open(FIXTURE, {
@@ -55,7 +93,7 @@ for (const [frame, width, height] of FRAMES) {
     app.dispose();
   }, 240_000);
 
-  test(`${frame}: Settings › Appearance at the default weights, without a Font weight row`, async () => {
+  test(`${frame}: Settings › Appearance with the Font weight row at the default weights`, async () => {
     const app = await open(SETTINGS_ENTRY, {
       platform: "macos",
       width,
@@ -66,8 +104,11 @@ for (const [frame, width, height] of FRAMES) {
       },
     });
     await app.waitFor("id:appearance-theme-row", { timeout: 30_000 });
-    expect(app.shows("text:Font weight")).toBe(false);
-    expect(app.shows("id:appearance-weight-row")).toBe(false);
+    expect(app.shows("text:Font weight")).toBe(true);
+    expect(app.shows("id:appearance-weight-row")).toBe(true);
+    expect(app.count("id:appearance-weight-minus50")).toBe(1);
+    expect(app.count("id:appearance-weight-zero")).toBe(1);
+    expect(app.count("id:appearance-weight-plus50")).toBe(1);
     await app.wait(500);
     await shot(app, `settings-${frame}`);
     app.dispose();

@@ -24,6 +24,8 @@ import {
 const zsh = "/bin/zsh";
 const basePath = "/usr/bin:/bin:/usr/sbin:/sbin";
 const fakeHome = "/tmp/hoorse-login-shell-env-fake-home";
+/** basePath after a failed login shell: the usual tool directories in front (login-shell-env.ts `fallbackPath`). */
+const fallbackPath = `${fakeHome}/.local/bin:${fakeHome}/.bun/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:${basePath}`;
 
 interface TestClock {
   advance: (ms: number) => void;
@@ -145,7 +147,7 @@ describe("login shell env retry behavior", () => {
     expect(env.PATH).toBe(interactivePath);
     expect(calls).toHaveLength(1);
     expect(shellArgsFromRecordedCall(calls[0])).toEqual(["-i", "-l", "-c"]);
-    expect(calls[0]?.timeoutMs).toBe(15_000);
+    expect(calls[0]?.timeoutMs).toBe(5_000);
     expect(logger.infos.map((entry) => entry.message)).toEqual([
       "[login-shell-env] start",
       "[login-shell-env] attempt applied",
@@ -155,12 +157,12 @@ describe("login shell env retry behavior", () => {
       attemptKind: "interactive",
       shellArgs: ["-i", "-l", "-c"],
       reason: "success",
-      timeoutMs: 15_000,
+      timeoutMs: 5_000,
     });
     expect(logger.infos[2]?.fields).toMatchObject({
       attemptKind: "interactive",
       durationMs: 5,
-      timeoutMs: 30_000,
+      timeoutMs: 10_000,
       beforePath: basePath,
       afterPath: interactivePath,
       pathChanged: true,
@@ -181,7 +183,7 @@ describe("login shell env retry behavior", () => {
       if (attempt === 1) {
         const marker = markerFromShellCommand(commandOf(call));
         timedOutStdout = `${marker}${envEntries({ ...env, PATH: "/timed-out/bin" })}${marker}`;
-        clock.advance(15_000);
+        clock.advance(5_000);
         return shellResult(timedOutStdout, {
           kind: "timed-out",
           signal: "SIGTERM",
@@ -199,8 +201,8 @@ describe("login shell env retry behavior", () => {
     expect(calls).toHaveLength(2);
     expect(shellArgsFromRecordedCall(calls[0])).toEqual(["-i", "-l", "-c"]);
     expect(shellArgsFromRecordedCall(calls[1])).toEqual(["-l", "-c"]);
-    expect(calls[0]?.timeoutMs).toBe(15_000);
-    expect(calls[1]?.timeoutMs).toBe(15_000);
+    expect(calls[0]?.timeoutMs).toBe(5_000);
+    expect(calls[1]?.timeoutMs).toBe(5_000);
     expect(logger.warnings).toHaveLength(1);
     expect(logger.warnings[0]?.message).toBe("[login-shell-env] attempt failed; retrying");
     expect(logger.warnings[0]?.fields).toMatchObject({
@@ -212,20 +214,20 @@ describe("login shell env retry behavior", () => {
       stdoutLength: timedOutStdout.length,
       markerFound: true,
       errorCode: "ETIMEDOUT",
-      durationMs: 15_000,
-      timeoutMs: 15_000,
+      durationMs: 5_000,
+      timeoutMs: 5_000,
     });
     expect(logger.infos[1]?.fields).toMatchObject({
       attemptKind: "non-interactive",
       shellArgs: ["-l", "-c"],
       reason: "success",
       durationMs: 3,
-      timeoutMs: 15_000,
+      timeoutMs: 5_000,
     });
     expect(logger.infos[2]?.fields).toMatchObject({
       attemptKind: "non-interactive",
-      durationMs: 15_003,
-      timeoutMs: 30_000,
+      durationMs: 5_003,
+      timeoutMs: 10_000,
       beforePath: basePath,
       afterPath: nonInteractivePath,
       pathChanged: true,
@@ -255,8 +257,8 @@ describe("login shell env retry behavior", () => {
     expect(calls).toHaveLength(2);
     expect(shellArgsFromRecordedCall(calls[0])).toEqual(["-i", "-l", "-c"]);
     expect(shellArgsFromRecordedCall(calls[1])).toEqual(["-l", "-c"]);
-    expect(calls[0]?.timeoutMs).toBe(15_000);
-    expect(calls[1]?.timeoutMs).toBe(29_975);
+    expect(calls[0]?.timeoutMs).toBe(5_000);
+    expect(calls[1]?.timeoutMs).toBe(9_975);
     expect(logger.warnings).toHaveLength(1);
     expect(logger.warnings[0]?.message).toBe("[login-shell-env] attempt failed; retrying");
     expect(logger.warnings[0]?.fields).toMatchObject({
@@ -268,18 +270,18 @@ describe("login shell env retry behavior", () => {
       stdoutLength: missingMarkerStdout.length,
       markerFound: false,
       durationMs: 25,
-      timeoutMs: 15_000,
+      timeoutMs: 5_000,
     });
     expect(logger.infos[1]?.fields).toMatchObject({
       attemptKind: "non-interactive",
       reason: "success",
       durationMs: 2,
-      timeoutMs: 29_975,
+      timeoutMs: 9_975,
     });
     expectNoRawStdout(logger.warnings[0]?.fields ?? {});
   });
 
-  test("keeps the inherited env after both attempts fail", async () => {
+  test("falls back to the usual tool directories after both attempts fail", async () => {
     const env = createEnv(fakeHome);
     const logger = new RecordingLoginShellLogger();
     const clock = createTestClock();
@@ -298,22 +300,22 @@ describe("login shell env retry behavior", () => {
 
     await inheritLoginShellEnv({ env, logger, now: clock.now, runShell });
 
-    expect(env.PATH).toBe(basePath);
+    expect(env.PATH).toBe(fallbackPath);
     expect(calls).toHaveLength(2);
-    expect(calls[0]?.timeoutMs).toBe(15_000);
-    expect(calls[1]?.timeoutMs).toBe(29_990);
+    expect(calls[0]?.timeoutMs).toBe(5_000);
+    expect(calls[1]?.timeoutMs).toBe(9_990);
     expect(logger.infos.map((entry) => entry.message)).toEqual(["[login-shell-env] start"]);
     expect(logger.warnings.map((entry) => entry.message)).toEqual([
       "[login-shell-env] attempt failed; retrying",
       "[login-shell-env] attempt failed",
-      "[login-shell-env] failed; keeping inherited env",
+      "[login-shell-env] failed; using the fallback PATH",
     ]);
     expect(logger.warnings[0]?.fields).toMatchObject({
       reason: "marker-missing",
       attemptKind: "interactive",
       shellArgs: ["-i", "-l", "-c"],
       durationMs: 10,
-      timeoutMs: 15_000,
+      timeoutMs: 5_000,
     });
     expect(logger.warnings[1]?.fields).toMatchObject({
       reason: "spawn-error",
@@ -321,7 +323,7 @@ describe("login shell env retry behavior", () => {
       shellArgs: ["-l", "-c"],
       durationMs: 5,
       errorCode: "ENOENT",
-      timeoutMs: 29_990,
+      timeoutMs: 9_990,
     });
     expect(logger.warnings[2]?.fields).toMatchObject({
       reason: "spawn-error",
@@ -329,12 +331,48 @@ describe("login shell env retry behavior", () => {
       shellArgs: ["-l", "-c"],
       errorCode: "ENOENT",
       durationMs: 15,
-      timeoutMs: 30_000,
+      timeoutMs: 10_000,
       beforePath: basePath,
-      afterPath: basePath,
-      pathChanged: false,
+      afterPath: fallbackPath,
+      pathChanged: true,
     });
     expectNoRawStdout(logger.warnings[2]?.fields ?? {});
+  });
+
+  test("a login shell that never answers costs at most 10 s, not 30", async () => {
+    const env = createEnv(fakeHome);
+    const clock = createTestClock();
+    const { calls, runShell } = recordingShell(() => {
+      // A shell stuck on a privacy prompt: each attempt runs to its whole budget, then is killed.
+      clock.advance(calls.at(-1)?.timeoutMs ?? 0);
+      return shellResult("", { kind: "timed-out", signal: "SIGKILL", error: new Error("ETIMEDOUT") });
+    });
+
+    await inheritLoginShellEnv({ env, logger: new RecordingLoginShellLogger(), now: clock.now, runShell });
+
+    expect(calls.map((call) => call.timeoutMs)).toEqual([5_000, 5_000]);
+  });
+
+  test("keeps tools findable when the login shell fails: a fallback PATH in front of the inherited one", async () => {
+    const env = createEnv(fakeHome);
+    const logger = new RecordingLoginShellLogger();
+    const { runShell } = recordingShell(() => shellResult("", { kind: "timed-out", signal: "SIGKILL", error: new Error("ETIMEDOUT") }));
+
+    await inheritLoginShellEnv({ env, logger, runShell });
+
+    expect(env.PATH).toBe(fallbackPath);
+    expect(logger.warnings.at(-1)?.message).toBe("[login-shell-env] failed; using the fallback PATH");
+    expect(logger.warnings.at(-1)?.fields).toMatchObject({ beforePath: basePath, pathChanged: true });
+  });
+
+  test("the fallback PATH adds only the directories the inherited one lacks", async () => {
+    const inherited = `/opt/homebrew/bin:${fakeHome}/.bun/bin:${basePath}`;
+    const env: ProcessEnv = { ...createEnv(fakeHome), PATH: inherited };
+    const { runShell } = recordingShell(() => shellResult("", { kind: "spawn-failed", error: new Error("ENOENT") }));
+
+    await inheritLoginShellEnv({ env, logger: new RecordingLoginShellLogger(), runShell });
+
+    expect(env.PATH).toBe(`${fakeHome}/.local/bin:/opt/homebrew/sbin:/usr/local/bin:${inherited}`);
   });
 
   test("uses the configured shell env timeout", async () => {
@@ -393,19 +431,19 @@ describe("login shell env retry behavior", () => {
     expect(calls[0]?.argv0).toBeUndefined();
     expect(shellArgsFromRecordedCall(calls[1])).toEqual(["-c"]);
     expect(calls[1]?.argv0).toBe("-tcsh");
-    expect(calls[1]?.timeoutMs).toBe(29_992);
+    expect(calls[1]?.timeoutMs).toBe(9_992);
     expect(logger.warnings[0]?.fields).toMatchObject({
       attemptKind: "interactive",
       shellArgs: ["-ic"],
       reason: "marker-missing",
-      timeoutMs: 15_000,
+      timeoutMs: 5_000,
     });
     expect(logger.infos[1]?.fields).toMatchObject({
       attemptKind: "non-interactive",
       argv0: "-tcsh",
       shellArgs: ["-c"],
       reason: "success",
-      timeoutMs: 29_992,
+      timeoutMs: 9_992,
     });
   });
 
@@ -499,15 +537,15 @@ describe("runShellWith (the nshm's execFile)", () => {
  * answers for a real deadline, signal and missing file are native/hoorse-local-daemon's system.rs tests.
  */
 describe("login shell env over the nshm's answers", () => {
-  const failures = ["[login-shell-env] attempt failed; retrying", "[login-shell-env] attempt failed", "[login-shell-env] failed; keeping inherited env"];
+  const failures = ["[login-shell-env] attempt failed; retrying", "[login-shell-env] attempt failed", "[login-shell-env] failed; using the fallback PATH"];
 
-  test("keeps the inherited env and logs stdout diagnostics when shell startup fails", async () => {
+  test("logs stdout diagnostics and falls back when shell startup fails", async () => {
     // .zshenv: `print -r -- premarker; exit 42`
     const env = createEnv(fakeHome);
     const logger = new RecordingLoginShellLogger();
     await inheritLoginShellEnv({ env, logger, runShell: runShellWith(async () => answer({ exitCode: 42, stdout: "premarker\n" })) });
 
-    expect(env.PATH).toBe(basePath);
+    expect(env.PATH).toBe(fallbackPath);
     expect(logger.infos.map((entry) => entry.message)).toEqual(["[login-shell-env] start"]);
     expect(logger.warnings.map((entry) => entry.message)).toEqual(failures);
     const common = { reason: "non-zero-exit", shell: zsh, status: 42, stdoutLength: "premarker\n".length, markerFound: false };
@@ -518,13 +556,13 @@ describe("login shell env over the nshm's answers", () => {
       attemptKind: "non-interactive",
       shellArgs: ["-l", "-c"],
       beforePath: basePath,
-      afterPath: basePath,
-      pathChanged: false,
+      afterPath: fallbackPath,
+      pathChanged: true,
     });
     expectNoRawStdout(logger.warnings[2]?.fields ?? {});
   });
 
-  test("keeps the inherited env when a timed-out shell printed an env marker", async () => {
+  test("falls back, not to the timed-out shell's PATH, when it printed an env marker", async () => {
     const env = createEnv(fakeHome);
     const logger = new RecordingLoginShellLogger();
     const timeoutError = Object.assign(new Error("runShell ETIMEDOUT"), { code: "ETIMEDOUT" });
@@ -536,13 +574,13 @@ describe("login shell env over the nshm's answers", () => {
     };
     await inheritLoginShellEnv({ env, logger, runShell });
 
-    expect(env.PATH).toBe(basePath);
+    expect(env.PATH).toBe(fallbackPath);
     expect(logger.infos.map((entry) => entry.message)).toEqual(["[login-shell-env] start"]);
     expect(logger.warnings.map((entry) => entry.message)).toEqual(failures);
     const common = { reason: "timeout", shell: zsh, status: null, signal: "SIGTERM", stdoutLength: stdout.length, markerFound: true, errorCode: "ETIMEDOUT" };
     expect(logger.warnings[0]?.fields).toMatchObject({ ...common, attemptKind: "interactive", shellArgs: ["-i", "-l", "-c"] });
     expect(logger.warnings[1]?.fields).toMatchObject({ ...common, attemptKind: "non-interactive", shellArgs: ["-l", "-c"] });
-    expect(logger.warnings[2]?.fields).toMatchObject({ ...common, beforePath: basePath, afterPath: basePath, pathChanged: false });
+    expect(logger.warnings[2]?.fields).toMatchObject({ ...common, beforePath: basePath, afterPath: fallbackPath, pathChanged: true });
     expectNoRawStdout(logger.warnings[2]?.fields ?? {});
   });
 
@@ -552,7 +590,7 @@ describe("login shell env over the nshm's answers", () => {
     const logger = new RecordingLoginShellLogger();
     await inheritLoginShellEnv({ env, logger, runShell: runShellWith(async () => answer({ signal: "SIGKILL" })) });
 
-    expect(env.PATH).toBe(basePath);
+    expect(env.PATH).toBe(fallbackPath);
     expect(logger.warnings.map((entry) => entry.message)).toEqual(failures);
     for (const warning of logger.warnings) {
       expect(warning.fields).toMatchObject({ reason: "signal", status: null, signal: "SIGKILL" });

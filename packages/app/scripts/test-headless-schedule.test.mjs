@@ -2,7 +2,7 @@
 //   node --test packages/app/scripts/test-headless-schedule.test.mjs   (run from packages/app)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cargoTargetFor, cpuMeter, governor, longestFirst } from "./test-headless-schedule.mjs";
+import { cargoTargetFor, cpuMeter, governor, longestFirst, withoutPrefixes } from "./test-headless-schedule.mjs";
 
 test("files run longest first; an unmeasured file weighs the median and ties sort by name", () => {
   const seconds = { "a.test.ts": 1, "b.test.ts": 30, "c.test.ts": 5, "d.test.ts": 9 };
@@ -92,4 +92,12 @@ test("native/harness builds in a target of its own, the app's files in the share
   assert.equal(cargoTargetFor("src/app/back.test.tsx", env), "/t/key");
   // Without a shared target NSH keeps each workspace's own.
   assert.equal(cargoTargetFor("native/harness/crypto.test.ts", {}), undefined);
+});
+
+test("files under an excluded prefix are left out; no prefix leaves them all", () => {
+  const files = ["native/harness/crypto.test.ts", "src/app/back.test.tsx", "native/harness-x/a.test.ts", "App.test.tsx"];
+  assert.deepEqual(withoutPrefixes(files, "native/harness/"), ["src/app/back.test.tsx", "native/harness-x/a.test.ts", "App.test.tsx"]);
+  assert.deepEqual(withoutPrefixes(files, " native/harness/ , App.test.tsx,"), ["src/app/back.test.tsx", "native/harness-x/a.test.ts"]);
+  assert.deepEqual(withoutPrefixes(files), files);
+  assert.deepEqual(withoutPrefixes(files, ""), files);
 });

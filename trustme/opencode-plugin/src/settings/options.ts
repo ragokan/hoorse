@@ -18,6 +18,22 @@ export interface TrustmeToolsOptions {
   settingsFile?: string;
   /** Google host config and tokens (default: <root>/google). */
   googleDir?: string;
+  /** The provider whose image models image generation uses; every other provider's image models are hidden. */
+  imageProvider?: string;
+  /** Quiet time before a chat's automatic memory check (default 3 minutes); tests shorten it. */
+  memoryQuietMs?: number;
+  /** Where agent folders live (default <root>/agents). */
+  agentsDir?: string;
+}
+
+/** Where agent folders are: the computers' rules (src/sandbox) hold each agent to its own. */
+function parseSandbox(
+  raw: Record<string, unknown>,
+  root: string | undefined,
+): Pick<TrustmeToolsOptions, "agentsDir"> {
+  const agentsDir =
+    nonEmpty(raw.agentsDir) ?? (root === undefined ? undefined : join(root, "agents"));
+  return agentsDir === undefined ? {} : { agentsDir };
 }
 
 const nonEmpty = (value: unknown): string | undefined =>
@@ -39,6 +55,10 @@ export function parseOptions(raw: Readonly<Record<string, unknown>>): TrustmeToo
   const googleDir =
     nonEmpty(raw.googleDir) ?? (root === undefined ? undefined : join(root, "google"));
   const browserPerson = nonEmpty(raw.browserPerson);
+  const imageProvider = nonEmpty(raw.imageProvider);
+  const memoryQuietMs =
+    typeof raw.memoryQuietMs === "number" && raw.memoryQuietMs >= 0 ? raw.memoryQuietMs : undefined;
+  const sandbox = parseSandbox(raw, root);
   return {
     ...(root === undefined ? {} : { root }),
     ...(browserPerson === undefined ? {} : { browserPerson }),
@@ -47,5 +67,8 @@ export function parseOptions(raw: Readonly<Record<string, unknown>>): TrustmeToo
     ...(agentsFile === undefined ? {} : { agentsFile }),
     ...(settingsFile === undefined ? {} : { settingsFile }),
     ...(googleDir === undefined ? {} : { googleDir }),
+    ...(imageProvider === undefined ? {} : { imageProvider }),
+    ...(memoryQuietMs === undefined ? {} : { memoryQuietMs }),
+    ...sandbox,
   };
 }

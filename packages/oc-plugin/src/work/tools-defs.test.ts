@@ -42,10 +42,13 @@ test("createWorkTools exposes the three direct tools with their descriptions", (
 
 test("edit_work_items describes and declares its add, remove and watch inputs", () => {
   const description = byName("edit_work_items").description;
-  expect(description).toContain("issues take comment and close");
+  expect(description).toContain("issue: comment, close");
   expect(description).toContain("[] stops it");
   expect(description).toContain("at most every 5 minutes");
-  expect(description).toContain("every item nested under them");
+  expect(description).toContain("everything nested under them");
+  // The ref forms are said once, here, not on every field of the schema.
+  expect(description).toContain("#123, owner/repo#123 or a GitHub URL");
+  expect(description.length).toBeLessThan(760);
   const { add, remove } = schema(byName("edit_work_items")).properties as Record<
     string,
     { type: string; maxItems: number; description: string; items: Record<string, unknown> }

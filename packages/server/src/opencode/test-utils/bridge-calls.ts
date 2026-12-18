@@ -1,8 +1,7 @@
 import { expect } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { OpenCodeNativeEvent, OpenCodeOutbound } from "@hoorse/protocol/opencode";
 import type { OpenCodeBridge, OpenCodePermission } from "../index.js";
 
@@ -28,8 +27,8 @@ export function json<T>(response: Awaited<ReturnType<OpenCodeBridge["call"]>>): 
 // Cold native routes can answer before local plugin setup; the bridge must wait first.
 export async function slowActivation(setup: string) {
   const plugin = await mkdtemp(join(tmpdir(), "hoorse-slow-plugin-"));
-  await writeFile(join(plugin, "server.mjs"), `export default { id: "slow", setup: ${setup} };\n`);
-  return { href: pathToFileURL(plugin).href, remove: () => rm(plugin, { recursive: true }) };
+  await Bun.write(join(plugin, "server.mjs"), `export default { id: "slow", setup: ${setup} };\n`);
+  return { href: Bun.pathToFileURL(plugin).href, remove: () => rm(plugin, { recursive: true }) };
 }
 
 /** The native events among a subscription's messages. */

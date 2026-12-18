@@ -26,16 +26,15 @@ const TITLE_MAX = 200;
 
 /**
  * The GitHub repositories (`owner/repo`, lowercase-insensitive duplicates removed, in path order) a
- * folder holds: its own work tree when it is inside one, else the checkouts `repo-scan` finds below it.
- * That is the set the Work card's Repository section draws, so the two agree.
+ * folder holds: its own work tree when it is inside one, then the checkouts `repo-scan` finds below the
+ * folder, as the Work card's Repository section lists them.
  */
 export async function readFolderRepos(folder: string, signal?: AbortSignal): Promise<string[]> {
   if (!folder || (await isGuardedFolder(folder))) return [];
   const tree = await workTreeRoot(folder, signal);
   if (tree.gitMissing) return [];
-  const roots = tree.root
-    ? [tree.root]
-    : (await scanCheckouts(folder, { signal })).map((checkout) => checkout.path);
+  const nested = (await scanCheckouts(folder, { signal })).map((checkout) => checkout.path);
+  const roots = tree.root ? [tree.root, ...nested] : nested;
   const remotes = await mapPool(roots, 8, (root) => githubRemote(root, signal).catch(() => null));
   const seen = new Set<string>();
   const repos: string[] = [];
@@ -301,7 +300,7 @@ async function lookupNumber(
 // ---- the calls ----
 
 /** Wait for `work`, or give up with `fallback` when `signal` aborts or `work` fails. */
-function until<T>(signal: AbortSignal, work: Promise<T>, fallback: T): Promise<T> {
+export function until<T>(signal: AbortSignal, work: Promise<T>, fallback: T): Promise<T> {
   if (signal.aborted) return Promise.resolve(fallback);
   return new Promise<T>((settle) => {
     const stop = () => settle(fallback);

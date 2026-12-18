@@ -1,12 +1,11 @@
 // One GraphQL query per repository for the Work card's live state: every linked ref that needs
-// reading plus the current branch's pull request. Pure mapping is separate from the gh call so
+// reading. Pure mapping is separate from the gh call so
 // recorded-fixture tests can check every state combination without a process.
 import { isRecord } from "../shared/record";
 import { runGh, type GhFailure, type GhOk } from "./gh";
 import { workCache, type Cached } from "./cache";
 import {
   WORK_LIMITS,
-  type BranchPr,
   type ChecksSummary,
   type LinkKind,
   type LinkState,
@@ -20,8 +19,6 @@ export interface QueryTarget {
   repo: string;
   /** Issue or pull request numbers to read in that repository. */
   numbers: number[];
-  /** Head branch whose pull request the work tree's branch row shows. */
-  branch?: string;
 }
 
 /** One linked ref as the GraphQL answer describes it, with the branches base matching needs. */
@@ -36,40 +33,88 @@ export interface LinkReading {
 
 export interface RepoReading {
   links: LinkReading[];
-  branchPr: BranchPr | null;
 }
 
-export const REF_FIELDS = [
-  "__typename",
-  "... on Issue { title url state }",
-  "... on PullRequest {",
-  "  title url state isDraft merged reviewDecision mergeStateStatus mergeable baseRefName headRefName",
-  "  statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } }",
-  "}",
-].join(" ");
+// The item's place on a GitHub Projects (v2) board. Reading it needs the token's `read:project` scope;
+// without it GitHub fails the field, so a read leaves it out once it has seen that (`projectsReadable`).
+export const PROJECT_FIELDS =
+  'projectItems(first: 5) { nodes { project { title } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } }';
 
-const PR_FIELDS = [
-  "number title url state isDraft merged reviewDecision mergeStateStatus mergeable baseRefName headRefName",
-  "statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } }",
-].join(" ");
+/** The fields of one linked ref, with or without its project Status. */
+export function refFields(projects = true): string {
+  const board = projects ? PROJECT_FIELDS : "";
+  return [
+    "__typename",
+    `... on Issue { title url state ${board} }`,
+    "... on PullRequest {",
+    `  title url state isDraft merged reviewDecision mergeStateStatus mergeable baseRefName headRefName ${board}`,
+    "  statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } }",
+    "}",
+  ].join(" ");
+}
+
+export const REF_FIELDS = refFields();
+
+// ---- the project scope ----
+
+/** How long a read leaves the project fields out after GitHub refused them for a missing scope. */
+export const PROJECT_DENIED_MS = 10 * 60_000;
+const deniedKey = Symbol.for("opencode-improved.work.project-denied.v1");
+const globals = globalThis as typeof globalThis & { [deniedKey]?: number };
+
+/** Whether reads ask for project Status: until GitHub refuses it, and again ten minutes after. */
+export function projectsReadable(now: number = Date.now()): boolean {
+  const until = globals[deniedKey];
+  return until === undefined || now >= until;
+}
+
+/** Whether an answer says the token lacks the scope the project fields need. */
+export function isProjectScopeError(body: unknown): boolean {
+  if (!isRecord(body) || !Array.isArray(body.errors)) return false;
+  return body.errors.some((error) => {
+    if (!isRecord(error)) return false;
+    const message = text(error.message) ?? "";
+    const project =
+      (Array.isArray(error.path) && error.path.includes("projectItems")) ||
+      /project/i.test(message);
+    return project && (error.type === "INSUFFICIENT_SCOPES" || /scopes?\b/i.test(message));
+  });
+}
+
+/**
+ * Run a read with the project fields; when the answer says the token cannot read them, remember that
+ * for ten minutes and run it once more without. The only read that is ever repeated.
+ */
+export async function withProjectFallback<R>(
+  run: (projects: boolean) => Promise<R>,
+  refused: (answer: R) => boolean,
+  now: () => number = Date.now,
+): Promise<R> {
+  if (!projectsReadable(now())) return run(false);
+  const answer = await run(true);
+  if (!refused(answer)) return answer;
+  globals[deniedKey] = now() + PROJECT_DENIED_MS;
+  return run(false);
+}
+
+/** Forget a refusal (tests). */
+export function resetProjectScope() {
+  delete globals[deniedKey];
+}
 
 export function quote(value: string): string {
   return JSON.stringify(value);
 }
 
 /** The `gh api graphql` query text for one repository. Numbers must be positive integers. */
-export function buildWorkQuery(target: QueryTarget): string {
+export function buildWorkQuery(target: QueryTarget, opts: { projects?: boolean } = {}): string {
   const slash = target.repo.indexOf("/");
   const owner = slash > 0 ? target.repo.slice(0, slash) : target.repo;
   const name = slash > 0 ? target.repo.slice(slash + 1) : "";
   const fields = target.numbers.map(
-    (number, index) => `r${index}: issueOrPullRequest(number: ${number}) { ${REF_FIELDS} }`,
+    (number, index) =>
+      `r${index}: issueOrPullRequest(number: ${number}) { ${refFields(opts.projects ?? true)} }`,
   );
-  if (target.branch !== undefined) {
-    fields.push(
-      `pr: pullRequests(headRefName: ${quote(target.branch)}, first: 1, states: [OPEN, MERGED], orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ${PR_FIELDS} } }`,
-    );
-  }
   return `query { repository(owner: ${quote(owner)}, name: ${quote(name)}) { nameWithOwner ${fields.join(" ")} } }`;
 }
 
@@ -78,7 +123,7 @@ function text(value: unknown): string | null {
 }
 
 /** A title within WORK_LIMITS.title characters, marked with an ellipsis when cut. */
-function clipTitle(value: string | null): string | null {
+export function clipTitle(value: string | null): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
   const points = Array.from(trimmed);
@@ -89,7 +134,7 @@ function clipTitle(value: string | null): string | null {
     .trimEnd()}…`;
 }
 
-function linkedStateName(node: Record<string, unknown>): LinkStateName {
+export function linkedStateName(node: Record<string, unknown>): LinkStateName {
   if (node.merged === true || text(node.state)?.toUpperCase() === "MERGED") return "merged";
   if (node.isDraft === true) return "draft";
   if (text(node.state)?.toUpperCase() === "CLOSED") return "closed";
@@ -113,6 +158,7 @@ interface CheckTally {
   passed: number;
   failed: boolean;
   pending: boolean;
+  failedCount: number;
   failedNames: string[];
 }
 
@@ -125,6 +171,7 @@ function addCheckRun(tally: CheckTally, node: Record<string, unknown>) {
   }
   if (conclusion !== null && FAIL_CONCLUSIONS.has(conclusion)) {
     tally.failed = true;
+    tally.failedCount++;
     const name = text(node.name) ?? text(node.context);
     if (name) tally.failedNames.push(name);
     return;
@@ -141,6 +188,7 @@ function addStatusContext(tally: CheckTally, node: Record<string, unknown>) {
   }
   if (state !== null && FAIL_CONCLUSIONS.has(state)) {
     tally.failed = true;
+    tally.failedCount++;
     const name = text(node.context) ?? text(node.name);
     if (name) tally.failedNames.push(name);
     return;
@@ -151,7 +199,14 @@ function addStatusContext(tally: CheckTally, node: Record<string, unknown>) {
 /** Summarise `statusCheckRollup.contexts.nodes`. Undefined when there are no checks. */
 export function summarizeChecks(nodes: unknown): ChecksSummary | undefined {
   if (!Array.isArray(nodes)) return undefined;
-  const tally: CheckTally = { total: 0, passed: 0, failed: false, pending: false, failedNames: [] };
+  const tally: CheckTally = {
+    total: 0,
+    passed: 0,
+    failed: false,
+    pending: false,
+    failedCount: 0,
+    failedNames: [],
+  };
   for (const node of nodes) {
     if (!isRecord(node)) continue;
     tally.total++;
@@ -165,6 +220,7 @@ export function summarizeChecks(nodes: unknown): ChecksSummary | undefined {
   if (tally.failed) state = "fail";
   else if (tally.pending) state = "pending";
   const summary: ChecksSummary = { passed: tally.passed, total: tally.total, state };
+  if (tally.failed) summary.failing = tally.failedCount;
   if (tally.failed && tally.failedNames.length > 0) summary.failed = tally.failedNames.slice(0, 3);
   return summary;
 }
@@ -211,12 +267,34 @@ export function mapMerge(
   return "unknown";
 }
 
-function checksOf(node: Record<string, unknown>): ChecksSummary | undefined {
+export function checksOf(node: Record<string, unknown>): ChecksSummary | undefined {
   const rollup = node.statusCheckRollup;
   if (!isRecord(rollup)) return undefined;
   const contexts = rollup.contexts;
   if (!isRecord(contexts)) return undefined;
   return summarizeChecks(contexts.nodes);
+}
+
+/** A project Status or board title on one line, within 60 characters. */
+function boardText(value: string | null): string | null {
+  const flat = value?.replace(/\s+/g, " ").trim();
+  if (!flat) return null;
+  const points = Array.from(flat);
+  return points.length <= 60 ? flat : `${points.slice(0, 59).join("").trimEnd()}…`;
+}
+
+/** The Status of the first project item that has one. Undefined without any (or without the scope). */
+export function projectOf(node: Record<string, unknown>): LinkState["project"] {
+  const items = node.projectItems;
+  if (!isRecord(items) || !Array.isArray(items.nodes)) return undefined;
+  for (const item of items.nodes) {
+    if (!isRecord(item) || !isRecord(item.fieldValueByName)) continue;
+    const status = boardText(text(item.fieldValueByName.name));
+    if (!status) continue;
+    const title = isRecord(item.project) ? boardText(text(item.project.title)) : null;
+    return title ? { status, title } : { status };
+  }
+  return undefined;
 }
 
 function pullFields(node: Record<string, unknown>, fetched: number): LinkState {
@@ -234,34 +312,24 @@ function pullFields(node: Record<string, unknown>, fetched: number): LinkState {
   if (checks) state.checks = checks;
   const baseBranch = text(node.baseRefName);
   if (baseBranch) state.base = baseBranch;
+  const head = text(node.headRefName);
+  if (head) state.head = head;
+  const project = projectOf(node);
+  if (project) state.project = project;
   return state;
 }
 
 function issueFields(node: Record<string, unknown>, fetched: number): LinkState {
-  return {
+  const state: LinkState = {
     title: text(node.title) ?? "",
     state: text(node.state)?.toUpperCase() === "CLOSED" ? "closed" : "open",
     url: text(node.url) ?? "",
     fetched,
     stale: false,
   };
-}
-
-function branchPrOf(node: Record<string, unknown>, nameWithOwner: string): BranchPr | null {
-  const number = typeof node.number === "number" ? node.number : null;
-  const url = text(node.url);
-  if (number === null || !url) return null;
-  const pr: BranchPr = {
-    ref: `${nameWithOwner}#${number}`,
-    number,
-    state: linkedStateName(node),
-    url,
-  };
-  const title = clipTitle(text(node.title));
-  if (title) pr.title = title;
-  const checks = checksOf(node);
-  if (checks) pr.checks = checks;
-  return pr;
+  const project = projectOf(node);
+  if (project) state.project = project;
+  return state;
 }
 
 /**
@@ -308,13 +376,7 @@ export function parseRepoResponse(
       });
     }
   });
-  let branchPr: BranchPr | null = null;
-  const prs = repository.pr;
-  if (isRecord(prs) && Array.isArray(prs.nodes)) {
-    const first = prs.nodes.find((node): node is Record<string, unknown> => isRecord(node));
-    if (first) branchPr = branchPrOf(first, nameWithOwner);
-  }
-  return { links, branchPr };
+  return { links };
 }
 
 /** The one `gh api graphql` read for a repository. */
@@ -323,10 +385,28 @@ export async function queryRepository(
   opts: { signal?: AbortSignal; now?: () => number } = {},
 ): Promise<GhOk<RepoReading> | GhFailure> {
   const numbers = [...new Set(target.numbers.filter((n) => Number.isInteger(n) && n > 0))];
-  if (numbers.length === 0 && target.branch === undefined)
-    return { ok: true, value: { links: [], branchPr: null } };
-  const query = buildWorkQuery({ ...target, numbers });
-  const result = await runGh(["api", "graphql", "-f", `query=${query}`], { signal: opts.signal });
+  if (numbers.length === 0) return { ok: true, value: { links: [] } };
+  const read = (projects: boolean) =>
+    runGh(
+      ["api", "graphql", "-f", `query=${buildWorkQuery({ ...target, numbers }, { projects })}`],
+      {
+        signal: opts.signal,
+      },
+    );
+  // gh exits 1 for a GraphQL error and still prints the answer: that is where a refused scope shows.
+  const result = await withProjectFallback(
+    read,
+    (answer) => {
+      const printed = answer.ok ? answer.value : answer.stdout;
+      if (printed === undefined) return false;
+      try {
+        return isProjectScopeError(JSON.parse(printed));
+      } catch {
+        return false;
+      }
+    },
+    opts.now,
+  );
   if (!result.ok) return result;
   let body: unknown;
   try {
@@ -402,29 +482,19 @@ export function linkCacheKey(ref: string): string | null {
   return parsed ? `link:${parsed.repo.toLowerCase()}#${parsed.number}` : null;
 }
 
-/** The cache key of one branch's pull request. */
-export function branchCacheKey(repo: string, branch: string): string {
-  return `branch:${repo.toLowerCase()}:${branch}`;
-}
-
 export interface LiveInput {
   /** Linked refs to read live state for; anything unparseable is ignored. */
   refs: readonly string[];
-  /** A branch whose pull request to look up, read in the same query as its repository's refs. */
-  branch?: { repo: string; branch: string };
 }
 
 export interface LiveAnswer {
   /** Keyed by `linkCacheKey(ref)`. */
   links: Map<string, Cached<LinkReading>>;
-  /** Keyed by `branchCacheKey(repo, branch)`; the value is null when there is no pull request. */
-  branches: Map<string, Cached<BranchPr | null>>;
 }
 
 interface Wanted {
   repo: string;
   numbers: number[];
-  branch?: string;
 }
 
 /** Read live state through the process-wide cache: one gh query per repository for what is due. */
@@ -433,7 +503,7 @@ export async function readLiveState(
   opts: { now?: () => number } = {},
 ): Promise<LiveAnswer> {
   const cache = workCache();
-  const byKey = new Map<string, { repo: string; number?: number; branch?: string }>();
+  const byKey = new Map<string, { repo: string; number: number }>();
   const wanted = new Map<string, Wanted>();
   const want = (repo: string): Wanted => {
     const lower = repo.toLowerCase();
@@ -451,27 +521,17 @@ export async function readLiveState(
     if (!target.numbers.includes(parsed.number)) target.numbers.push(parsed.number);
     byKey.set(linkCacheKey(ref)!, { repo: parsed.repo, number: parsed.number });
   }
-  if (input.branch) {
-    const target = want(input.branch.repo);
-    target.branch = input.branch.branch;
-    byKey.set(branchCacheKey(input.branch.repo, input.branch.branch), {
-      repo: input.branch.repo,
-      branch: input.branch.branch,
-    });
-  }
   const keys = [...byKey.keys()];
   const links = new Map<string, Cached<LinkReading>>();
-  const branches = new Map<string, Cached<BranchPr | null>>();
-  if (keys.length === 0) return { links, branches };
+  if (keys.length === 0) return { links };
   const read = await cache.read<unknown>(keys, async (missing) => {
-    const groups = new Map<string, { repo: string; numbers: number[]; branch?: string }>();
+    const groups = new Map<string, { repo: string; numbers: number[] }>();
     for (const key of missing) {
       const info = byKey.get(key);
       if (!info) continue;
       const lower = info.repo.toLowerCase();
       const group = groups.get(lower) ?? { repo: info.repo, numbers: [] };
-      if (info.number !== undefined) group.numbers.push(info.number);
-      if (info.branch !== undefined) group.branch = info.branch;
+      group.numbers.push(info.number);
       groups.set(lower, group);
     }
     // A shared read is not tied to the caller that started it: its own gh timeout bounds it,
@@ -492,17 +552,12 @@ export async function readLiveState(
         const key = `link:${group.repo.toLowerCase()}#${parsed.number}`;
         if (byKey.has(key)) values.set(key, link);
       }
-      if (group.branch !== undefined) {
-        values.set(branchCacheKey(group.repo, group.branch), reading.branchPr);
-      }
     }
     return values;
   });
   for (const key of keys) {
     const cached = read.get(key);
-    if (!cached) continue;
-    if (key.startsWith("link:")) links.set(key, cached as Cached<LinkReading>);
-    else branches.set(key, cached as Cached<BranchPr | null>);
+    if (cached) links.set(key, cached as Cached<LinkReading>);
   }
-  return { links, branches };
+  return { links };
 }

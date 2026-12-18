@@ -52,6 +52,18 @@ question's title comes from, each with its line breaks folded into spaces. A nee
 alone. The row grows with its lines and never goes under 44 pt on touch or 28 pt with a pointer. The full
 text is in the transcript block the row jumps to.
 
+An open `needs_user` item has two controls, in its row here and in its transcript block: Resolve (the ✓ on the card, a Resolve button on the block) and Answer.
+Both need `session.write`, the permission that sends a prompt in that session, so a viewer sees neither; the block also hides them while the session takes no writes.
+Resolving tells the agent: the plugin's `annotations.apply` handler (the app's and the TUI's dismiss both come through it) sends the session one note, "The user resolved: <title>",
+through the same synthetic-message path as a [watch](#watches): once per item, for a root session, queued behind a running turn and waking an idle one, saying it is an automatic note that approves
+nothing, and never renewing Claude's auto-resume budget. An item the agent clears with `needs_user_done` sends nothing.
+Answer opens a one-field form (`AnswerDialog`, a sheet with the keyboard on a phone and a dialog elsewhere) and sends `Re: "<title>" — <text>` as the user's own prompt through OpenCode's prompt route, then
+resolves the item with `answered: true`, so the message is the only thing the agent receives. The order matters: a prompt that fails leaves the item open and the error shows in the form.
+A resolved block shows no buttons and says "Resolved by you", "Answered: <text>" or "Resolved". The record says who resolved: the plugin writes `resolved` (the newest 50, `{ id, by: "user" | "agent" }`),
+the `annotations.apply` handler as the user and `needs_user_done` as the agent, so every device reads "Resolved by you" for the user's resolve or answer, "Resolved" for the agent's, and an older
+plugin's record has no list (also "Resolved"). The answer's text is the one thing the record does not carry: the device that sent it says "Answered: <text>" from what it kept (`work-outcomes:<session>`,
+the 50 newest, device storage), and it says "Resolved by you" at once, before the record arrives. The block reads the item's state from the record by the id in the call's result.
+
 A need jumps to its row in the transcript. A pending question, form or permission of the card's own
 session scrolls to the dock instead, and a subagent's opens that session. A `needs_user` call draws
 as the Attention block in place of a tool row, and a jump tints it for 1.2 s (not with Reduce Motion).
@@ -82,15 +94,42 @@ the other together: never a second copy, never a gap.
 ## Where it shows
 
 The card is a column only while the transcript keeps 720 pt beside it (`WORK_MIN_TRANSCRIPT` in
-`features/work/layout.ts`): the 240 pt card plus its 16 pt margins is 272 pt, so the content width
-beside the sidebar must be at least 992 pt. Below that, the header's Work button opens a popover. The
-button also hides and shows the column; see [Kept state](#kept-state).
+`features/work/layout.ts`): the column's width plus its 16 pt margins on both sides, plus 720 pt, is the content
+width beside the sidebar it needs (`workColumnThreshold()`). For the Standard 240 pt column that is 992 pt. Below
+it, the header's Work button opens a popover. The button also hides and shows the column; see [Kept state](#kept-state).
 
-The column grows to 264 pt (`workCardWidth()`, 10% wider) once the transcript still keeps its full 900 pt chat
+Settings › Appearance › Layout › Work column width (per device, `workWidth` in the saved appearance settings; hidden on
+a phone's compact layout) picks the column's width, in five steps:
+
+| Choice   | Saved id   | Column                                  | Fits from (content beside the sidebar) |
+| -------- | ---------- | --------------------------------------- | -------------------------------------- |
+| Narrow   | `narrow`   | 200 pt                                  | 952 pt                                 |
+| Standard | `standard` | 240 pt, 264 pt on a wide window (below) | 992 pt                                 |
+| +10%     | `plus10`   | 264 pt                                  | 1016 pt                                |
+| +25%     | `plus25`   | 300 pt                                  | 1052 pt                                |
+| +40%     | `plus40`   | 336 pt                                  | 1088 pt                                |
+
+Standard is the default and draws the column as before the setting existed. The other four are fixed widths
+(`WORK_COLUMN_WIDTHS`); the percentages are over Standard's 240 pt. The fit rule uses the chosen width, so a column on
+a window with less beside the sidebar than its "Fits from" falls back to the popover under the Work button, as a
+Standard one does below 992 pt, and a narrower column keeps its place a little longer.
+
+Beta 34 and 35 saved the 336 pt column as `wide`. It reads as `plus40` (`parseWorkWidth`), so nobody's width changed;
+an older app reads the new ids as Standard.
+
+The Tasks section is part of the card, not a column of its own: it fills the same slot, so it takes the chosen width
+with the rest, and it needs no setting of its own. Tasks alone have no popover to fall back to, so where the chosen
+width does not fit they leave the column and are the composer's pill again.
+
+The choice reaches `workLayout()` in `SessionScreen` through one bound value (`workWidth`, a computed
+over the saved settings that no theme token reads), so changing it re-lays out the column in place: the transcript and
+the card do not remount and nothing reloads. The popover keeps its 240 pt, and the tab and the sheet fill their body.
+
+The Standard column grows to 264 pt (`workCardWidth()`, 10% wider) once the transcript still keeps its full 900 pt chat
 width beside it: 264 + 32 + 900 = 1196 pt of content beside the sidebar, so a 1920 pt window with the default 304 pt
 sidebar (1616 pt) gets 264. It is a function of the content width alone, so a window resize changes it with the
-layout and nothing animates. The popover keeps 240 pt, and the tab and the sheet fill their body. The 900 pt is the
-Standard chat width, not the Chat width setting, so a Wide or Wider chat does not move the threshold.
+layout and nothing animates. The 900 pt is the Standard chat width, not the Chat width setting, so a Wide or Wider
+chat does not move the threshold. The fixed steps do not take it.
 
 | Situation                      | Placement                                                                                            |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -108,7 +147,9 @@ tasks don't touch. A subagent has no card, so its tasks never make a column (Ses
 
 Every text of the card is a step of its own ladder (`workFontSizes()`, `features/work/text.tsx`), set in Settings › Appearance › Work card
 size: 16 px on a pointer (a point over the Interface size's 15), 15 px, the phone's own sizes, on a touch device. The shared
-ramp is not touched, and a detail row's 21 pt height grows with the card's `xs`. See [design](design.md#components-and-hierarchy).
+ramp is not touched, and a detail row's 21 pt height grows with the card's `xs`. Its rows draw at book (400), the chat's
+reading weight; section headings stay medium (450 at 0), mono branch names keep code's 400 and row tooltips keep normal
+(300). See [design](design.md#components-and-hierarchy).
 
 The card scrolls inside its own area in every placement: it is a scroll view that shrinks to what its holder
 leaves (the column's slot stops at the composer, the popover at the window's margin, the sheet and the tab at their
@@ -144,9 +185,58 @@ the app keeps UI state ([data model](data-model.md#storage-owners)).
   closes. The side panel keeps its own open state and active tab (Work included).
 - Needs rows do not unfold and the Repository "more checkouts" row is not kept.
 
+A work tree's Repository section has up to three rows: the branch with its ahead and behind and,
+beside them, the branch's total change since the default branch (`+5.2k −816`), the uncommitted files
+with their line counts, and the pull request the agent linked. The PR row is the
+session's own link (`edit_work_items`) to a pull request of the checkout's GitHub repository whose head
+branch is the checkout's or not read yet (a named head branch wins, then the latest link). No linked
+pull request means no row and no placeholder: nothing looks a branch's pull request up, so a session
+with no links makes no `gh` call. The card shows no last commit (the plugin does not read `git log`).
+An older plugin's `last` is ignored and its `pr: null` draws nothing; an older app against this plugin
+still draws "No pull request yet" for an absent `pr`.
+
+The line counts are `git diff --numstat HEAD` plus the lines of untracked files, which `git diff`
+does not list. The plugin reads those files itself, by the Git tab's rule (a file over 1 MiB, or with a
+NUL, counts none), bounded to 2000 files and 32 MiB a read; past that the count is a lower bound and the
+card does not mark it.
+
+The branch row's total (`total`) is what the composer pill shows for a folder that is exactly one
+repository's root: the commits since the merge base with the default branch, plus the uncommitted and
+untracked lines. The plugin reads it by OpenCode's own rule for branch-mode `vcs.diff`
+(`work/branch-total.ts`), so the two agree for a single-repository folder: the default branch is
+`origin/HEAD` (else the only remote's, `init.defaultBranch`, `main`, `master`), and the lines are
+`git diff --no-renames --numstat --merge-base <default>` against the working tree, so a rename counts as a
+whole file out and in, as in the pill. It does not call `vcs.diff`: that answer carries every patch.
+A clone's `origin/HEAD` is read from its file, so a snapshot adds one git process; a repository with no
+`origin/HEAD` adds up to four more, a history with several merge bases (which fail `--merge-base`; OpenCode
+takes the one `git merge-base` names, and so does the plugin) two more, and the answer is cached with the snapshot. The figures show compactly
+(`+5.2k`), in the uncommitted row's colours, after the ahead/behind; the branch name truncates first. A repository row
+narrower than 300 pt (`TOTAL_BESIDE_MIN` in `repo-rows.tsx`, measured on the row like a link row's 440 pt: 186 pt in the Narrow
+column, 226 in the Standard column and the popover, 250 in the Standard column on a wide window) puts the total on a line of its own
+under the uncommitted figures, right-aligned, so neither it nor the branch is cut or drawn over the other; the Wide column (322 pt), the
+tab (360) and the phone sheet (340 to 410) keep it beside the branch. The
+total is left out when there is no default branch or merge base, when it is empty, and when it equals the
+uncommitted lines (no commits since the base, which includes the default branch with nothing ahead): the
+uncommitted row already says it. A nested checkout, and a worktree with a full row, carry the total of
+their own branch. The pill also counts an untracked file over 1 MiB, which the card does not (above); the
+TUI sidebar shows no total. `branch-total.e2e.test.ts` checks the two against each other on one repository.
+
 A Repository row focuses the Git tab on that checkout through `openRepository`
 (`features/work/open-repository.ts`), which calls the git feature's own. A seam that declines falls
-back to the branch's pull request.
+back to the checkout's linked pull request.
+
+A session in a work tree that holds other checkouts (a clone of another repository, a worktree of one) lists
+them too: the plugin answers the folder's checkouts (`kind: "checkouts"`, the same scan and bounds as a folder
+that is not a work tree) instead of the tree's four rows, and the section reads "Repositories in <folder>". A
+work tree with nothing nested keeps its four rows. The tree's own repository comes after the checkouts nested in it, whether or not it has a GitHub remote: a wrapper
+folder (notes and tasks around the real projects) is often a repository too, and the work is in the nested ones. The nested ones keep their order (most uncommitted files first, then by name). Each shown
+checkout carries the pull request the session linked for its branch, with the CI checks (`pr`, the tree's PR
+rule: the links' own `gh` read and no other), drawn as a PR row under it only when there is one: a detached HEAD
+has none and shows "detached HEAD", and a checkout with no GitHub remote shows none. The first 8 worktrees with
+work under those checkouts get a full row of their own: branch with ahead and behind, uncommitted lines (read
+through the same snapshot a checkout is) and the pull request linked for the worktree's branch. A nested clone stays behind "N more checkouts" until it has changes,
+unpushed commits or worktrees with work, or its repository is one the session linked (a reviewed pull request,
+once the agent links it). The composer's `#` list reads the same repositories: the tree's own, then the nested ones.
 
 A repository lists its other worktrees under it, never as checkouts of their own: a folder that holds
 checkouts shows each main repository once, and the session's own repository (or the worktree the chat
@@ -158,6 +248,34 @@ worktrees have work shows even when it is clean itself. The fields (`worktrees`,
 optional: an older app ignores them, and an older plugin's answer, with every worktree a checkout of its
 own, still draws.
 
+## Links
+
+A link's row is its number and title, with its status after the title where it fits and under it where it does not. The
+status is what `work.state` read from GitHub, in the one query per repository:
+
+- **A pull request** says its state in words: Draft, Ready (open, no review decision), Review required, Changes requested,
+  Approved, Merged or Closed, and for an open or draft one the number of failing checks ("Changes requested · 1 failing"),
+  then the checks' dot (or ring while they run) and `passed/total`. The Repository section's PR row says the same.
+- **An issue** says its project Status when it is on a GitHub Projects (v2) board and the board has one ("Ready for review"),
+  then the merged/total count of its nested pull requests. An issue on no board, or whose board has no Status, shows what it
+  always did: the count with nested links, "Closed" when closed, else nothing. The first board item that has a Status wins; a
+  closed issue says "Closed" (alone, without children). The Status text is one line of at most 60 characters.
+- **The project Status needs the token's `read:project` scope** (`gh auth refresh -s read:project`, which the user runs). A token
+  without it makes GitHub refuse the field: the plugin reads that refusal from the answer, reads the repository again without
+  the board in that same call (the only read that is ever repeated) and leaves the board out for 10 minutes before it asks
+  again. The card then shows today's display with no hint and no error. A `project` scope includes it.
+
+The row's width decides where the status goes: a row body of 440 pt or more keeps it beside the title; a narrower one (the 240 pt
+column and popover, the 380 pt tab, the phone sheet) puts a status that has words on a second line under the title. The failing
+count leaves the words ("Changes requested", the red dot and `14/15` still say it) where an estimate of the text's width says the line
+cannot hold it; the unfolded link and the row's accessibility label always have it, and the words then give way to an ellipsis. A status with figures only ("0/1") or one word ("Closed") stays at the right. The choice is the
+body's own measured width, the same in both layouts, so it cannot flip back and forth.
+
+A nested link's title drops the part it shares with its parent's, unless only a reference or punctuation would be left: a pull
+request titled "<issue title> (#691)" shows its whole title, not "(#691)". An unfolded link lists every field it has: the project
+Status and its board, the checks (with the failing names, up to 3, and "+N" for more), the review, the merge state, the head and
+base branches, who linked it and its watches.
+
 ## Watches
 
 An item `edit_work_items` adds takes a `watch`: the events the plugin reports into the session while it
@@ -167,9 +285,13 @@ watched item with one `gh api graphql` per repository a minute and says nothing 
 true when the watch began. It reads nothing while `gh` is missing or signed out. A link's unfolded
 details show its set as a Watching row.
 
+A change of the project Status (from one Status to another, not from or to none: a board added or the scope granted is not a
+move) counts under `review` for a pull request and under `comment` for an issue, and reads "project status: <name>", the name
+sanitised like a check name. The Status rides on the same query as the rest.
+
 A change reaches the session as one synthetic message, at most one per item every 5 minutes. It
 queues behind a running turn, wakes an idle session and never interrupts one. The text is fixed and
-holds only what GitHub reported (logins and check names are sanitised; titles, comment bodies and
+holds only what GitHub reported (logins, check names and project Status names are sanitised; titles, comment bodies and
 branch names never appear). It says it is not from the user and approves nothing, and it is an
 automatic input, so it never renews Claude's auto-resume budget.
 
@@ -185,9 +307,11 @@ The Work tools and their guidance belong to root sessions. A subagent's context,
 requests drop `needs_user`, `needs_user_done` and `edit_work_items` (`work/root-only.ts`
 reads the session's `parentID` in a `session.hook`), so the model neither sees them nor can force a call:
 OpenCode refuses a tool its request left out. A subagent that needs the user asks its parent with the
-question tool or raises a permission, and the root links the pull requests its subagents open or push to.
+question tool or raises a permission, and the root links its subagents' pull requests.
 The guidance below follows from that, since it is added only to requests that still have `needs_user`. A
-session lookup that fails hides the tools, because the card is the root's.
+session lookup that fails hides the tools, because the card is the root's. The block is under 1,000
+characters because every root request carries it: say a rule once, where it applies, and leave what a
+tool's description already says to the description.
 
 A tool's description says what it does, and an agent reads it only when it already means to call the
 tool. When to call `needs_user` (never for a question) and `edit_work_items`, and when to watch, is in the system prompt
@@ -202,7 +326,7 @@ prepends the text to `claudeCodeInstructions`.
 The card holds the issues and pull requests a session works on because the agent puts them there: the
 plugin never links one it only saw in a tool's output (several sessions push to one branch and open
 pull requests side by side, so a push or a printed URL does not say whose item it is). The guidance asks
-for every pull request the session opens or pushes to and every issue it works on, in one
+for every pull request the session opens, pushes to or reviews and every issue it works on, in one
 `edit_work_items` call where it can, and tells the agent not to list those URLs in its reply: the card
 shows them, and a reply names an item by its number only where the prose needs it.
 
@@ -214,5 +338,5 @@ block when both apply. The tool is off by default (`experimental.todo`).
 
 The sidebar of a root session draws Attention, Links and Repository above Usage; a subagent's draws
 none of them. Rows are 36 columns wide: the host's sidebar is 42 with its padding and scrollbar.
-Clicking a `needs_user` need opens a dialog, where `d` dismisses it and `esc` closes. A new item plays no
+Clicking a `needs_user` need opens a dialog, where `d` dismisses it (the agent is told, as for the app's resolve) and `esc` closes. A new item plays no
 sound and sends no notification.

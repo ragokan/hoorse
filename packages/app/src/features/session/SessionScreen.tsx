@@ -24,6 +24,7 @@ import {
   type ScreenProps,
   safeInsets,
   sessionActionState,
+  ComposerDockSlot,
   shellHosts,
   sidebarDocked,
   sidebarWidth,
@@ -50,7 +51,7 @@ import {
 } from "../../core";
 import { hostOverview } from "../../core/ext/host-overview";
 import { settingsWritesAllowed } from "../../core/ext/settings/version";
-import { Alert, AnchoredPopup, cx, HeavierTextProvider, Icon, UiText, weightClass } from "../../ui";
+import { Alert, AnchoredPopup, cx, HeavierTextProvider, Icon, UiText, weightClass, workWidth } from "../../ui";
 import { Composer, composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance, createSessionTasks, draftForAttachment, sessionAgentControls, useComposerDock } from "../composer";
 import type { FileDropSink } from "../composer/attachments";
 import { resolveFolderFileDrop, type FolderFileDragPayload } from "../composer/folder-drag";
@@ -81,6 +82,7 @@ import {
   WORK_CARD_TOP,
   workCardWidth,
   workColumnFits,
+  workModel,
   type WorkPlacementInput,
 } from "../work";
 import {
@@ -235,7 +237,7 @@ export function SessionView(props: SessionViewProps) {
   const overview = hostOverview(host);
   cleanup(overview.retain());
   const serviceAllowsWrites = () => settingsWritesAllowed(overview.opencode.state(), host.versionMismatch()).allowed;
-  const writable = () => connected() && leaseState().phase === "active" && !!info() && !archived() && !notFound() && serviceAllowsWrites();
+  const writable = computed(() => connected() && leaseState().phase === "active" && !!info() && !archived() && !notFound() && serviceAllowsWrites());
   let stream: AgentStreamController | undefined;
   // "Jump to earlier prompt" (⌘⌥G) belongs to the session on screen while its pane has the folder's focus.
   const pane = usePaneFocus();
@@ -399,7 +401,7 @@ export function SessionView(props: SessionViewProps) {
   // takes writes and its composer isn't sending; a rewind also waits for the turn to end (`canRewind`).
   const ref = { hostId: props.hostId, sessionId: props.sessionId };
   const pendingAction = () => sessionActionState(ref).pending;
-  const actionsWritable = () => writable() && !composerSending(ref);
+  const actionsWritable = computed(() => writable() && !composerSending(ref));
   // `liveSelection`: the composer's agent and model, for a transcript fork's new-session draft.
   const controls = sessionAgentControls({ host: () => host, sessionId: props.sessionId, disabled: () => true, onError: () => undefined });
   const rewind = sessionRewindHandler({ host, ref, scrollToBottom: () => stream?.scrollToEnd(true) });
@@ -436,13 +438,23 @@ export function SessionView(props: SessionViewProps) {
         messages: () => timeline.messages(),
       });
 
-  const cwd = () => folder() ?? info()?.location.directory;
+  const cwd = computed(() => folder() ?? info()?.location.directory);
   const env: TimelineEnvironment = {
     host,
     timeline,
     view: createTimelineViewState(),
     cwd,
     writable,
+    // The Attention blocks' Resolve and Answer: the Work model's, shown only while the session takes writes. A subagent has no
+    // card, so its model reads nothing and its blocks stay plain.
+    attention: {
+      status: (needID) => {
+        const status = workModel(host, props.sessionId).status(needID);
+        return status?.kind === "open" ? { ...status, respond: status.respond && writable() } : status;
+      },
+      resolve: (needID, title) => workModel(host, props.sessionId).resolve({ sessionID: props.sessionId, needID, title }),
+      answer: (needID, title, text) => workModel(host, props.sessionId).answer({ sessionID: props.sessionId, needID, title }, text),
+    },
     rewind: offeredRewind,
     forkTurn: () => (actionsWritable() && forkMenuShown(pendingAction()) ? forkTurn : undefined),
     actionPending: () => pendingAction() !== null,
@@ -558,6 +570,7 @@ export function SessionView(props: SessionViewProps) {
       panelShowing: current ? sidePanelShowing(current) : false,
       contentWidth: viewportWidth() - (sidebarDocked() ? sidebarWidth() : 0),
       cardHidden: cardHidden(props.hostId, props.sessionId),
+      workWidth: workWidth(),
     };
   };
   // The session's tasks. A wide window draws them as the Work column's Tasks section, and its Composer leaves its pill out
@@ -589,7 +602,7 @@ export function SessionView(props: SessionViewProps) {
     }
     return false;
   };
-  const workColumnWidth = () => workCardWidth(workInput().contentWidth);
+  const workColumnWidth = () => workCardWidth(workInput().contentWidth, workWidth());
   const workColumnMaxHeight = () => {
     const height = workBodyHeight();
     const composer = inlineLaneHeight();
@@ -775,6 +788,7 @@ export function SessionView(props: SessionViewProps) {
                     {(error) => <Alert variant="error" description={errorMessage(error())} testID="session-lease-error" />}
                   </If>
                   <SessionRevertNotice hostId={props.hostId} sessionId={props.sessionId} info={info} />
+                  <ComposerDockSlot.Outlet hostId={props.hostId} sessionId={props.sessionId} directory={info()?.location.directory} />
                 </Scroll>
               }
             />

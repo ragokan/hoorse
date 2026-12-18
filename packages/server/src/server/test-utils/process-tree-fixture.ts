@@ -1,8 +1,6 @@
-import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { expect, spyOn } from "bun:test";
 import { waitFor as waitForAssertion } from "../../../../../test-utils/bun";
 import { isProcessRunning as processRunning } from "../../../../../test-utils/process-liveness";
@@ -15,8 +13,6 @@ import { isProcessRunning as processRunning } from "../../../../../test-utils/pr
 // - Cleanup signals a descendant only while its identity (process birth) matches the one recorded
 //   when it registered, so a pid that was killed, reaped and reused is left alone. The owner is
 //   killed through its ChildProcess handle, which cannot reach a reused pid.
-
-const execFileAsync = promisify(execFile);
 
 // Captured at import, before any test installs a spy, so liveness probes and forwarded signals
 // reach the real function.
@@ -67,7 +63,7 @@ export interface ProcessTreeOptions {
 }
 
 export interface ProcessTreeFixture {
-  owner: ChildProcess;
+  owner: Bun.Subprocess;
   /** Pids by level, owner first. */
   pids: number[];
 }
@@ -190,16 +186,21 @@ export function createProcessOwnership(
 
 // The process's start time. `lstart` has whole-second precision.
 export async function readProcessIdentity(pid: number): Promise<string | null> {
-  try {
-    const { stdout } = await execFileAsync("ps", ["-o", "lstart=", "-p", String(pid)], {
-      env: { ...process.env, LC_ALL: "C" },
-    });
-    return stdout.trim() || null;
-  } catch (error) {
-    // `ps -p` exits 1 when the pid does not exist.
-    if ((error as { code?: unknown }).code === 1) return null;
-    throw error;
-  }
+  const child = Bun.spawn(["ps", "-o", "lstart=", "-p", String(pid)], {
+    env: { ...process.env, LC_ALL: "C" },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  // `ps -p` exits 1 when the pid does not exist.
+  if (exitCode === 1) return null;
+  if (exitCode !== 0) throw new Error(`ps failed (${exitCode}): ${stderr}`);
+  return stdout.trim() || null;
 }
 
 const defaultOwnershipDeps: ProcessOwnershipDeps = {
@@ -226,7 +227,7 @@ const waitFor = (check: () => Promise<boolean> | boolean, timeout: number, messa
 
 async function readPidFileNumber(filePath: string): Promise<number | null> {
   try {
-    const raw = (await readFile(filePath, "utf-8")).trim();
+    const raw = (await Bun.file(filePath).text()).trim();
     const pid = Number.parseInt(raw, 10);
     return Number.isInteger(pid) && pid > 0 ? pid : null;
   } catch {
@@ -251,10 +252,12 @@ async function spawnProcessTree(
   dir: string,
 ): Promise<ProcessTreeFixture> {
   const scriptPath = join(dir, "tree-node.cjs");
-  await writeFile(scriptPath, treeNodeSource);
+  await Bun.write(scriptPath, treeNodeSource);
 
-  const owner = spawn(process.execPath, [scriptPath], {
-    stdio: "ignore",
+  const owner = Bun.spawn([process.execPath, scriptPath], {
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "ignore",
     detached: options.detachedOwner ?? false,
     env: {
       ...process.env,
@@ -269,7 +272,16 @@ async function spawnProcessTree(
       }),
     },
   });
-  ownership.registerOwner(owner, { exitsOnPurpose: options.exitOwnerAfterSpawn ?? false });
+  ownership.registerOwner(
+    {
+      pid: owner.pid,
+      kill: (signal) => {
+        owner.kill(signal);
+        return true;
+      },
+    },
+    { exitsOnPurpose: options.exitOwnerAfterSpawn ?? false },
+  );
   expect(owner.pid).toBeTypeOf("number");
 
   const pids: number[] = [];

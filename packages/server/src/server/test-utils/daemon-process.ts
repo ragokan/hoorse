@@ -1,11 +1,9 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
 import { getPidLockInfo } from "../pid-lock.js";
 
 const DAEMON_PROCESS = new URL("../daemon-process.ts", import.meta.url).pathname;
 
 export interface RunningDaemonProcess {
-  child: ChildProcess;
+  child: Bun.Subprocess;
   listen: string;
   /** What the daemon printed to stdout and stderr so far. */
   output(): string;
@@ -23,23 +21,28 @@ export async function startDaemonProcess(
 ): Promise<RunningDaemonProcess> {
   const home = env.HOORSE_HOME;
   if (!home) throw new Error("startDaemonProcess needs HOORSE_HOME");
-  const child = spawn(process.execPath, [DAEMON_PROCESS, ...args], {
+  const child = Bun.spawn([process.execPath, DAEMON_PROCESS, ...args], {
     env,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
   });
   let output = "";
-  child.stdout?.on("data", (chunk) => (output += chunk));
-  child.stderr?.on("data", (chunk) => (output += chunk));
-  const exited = once(child, "exit");
+  const decoder = new TextDecoder();
+  const readers = [child.stdout, child.stderr].map(async (stream) => {
+    for await (const chunk of stream) output += decoder.decode(chunk, { stream: true });
+  });
   const stop = async () => {
     if (child.exitCode !== null || child.signalCode !== null) return;
     child.kill("SIGTERM");
-    await exited;
+    await child.exited;
   };
   const deadline = Date.now() + 30_000;
   while (true) {
-    if (child.exitCode !== null || child.signalCode !== null)
+    if (child.exitCode !== null || child.signalCode !== null) {
+      await Promise.all(readers);
       throw new Error(`Daemon exited ${child.exitCode ?? child.signalCode}: ${output}`);
+    }
     const lock = await getPidLockInfo(home).catch(() => null);
     if (lock && lock.pid === child.pid && lock.listen)
       return { child, listen: lock.listen, output: () => output, stop };
@@ -47,6 +50,6 @@ export async function startDaemonProcess(
       await stop();
       throw new Error(`Daemon did not publish its endpoint: ${output}`);
     }
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await Bun.sleep(50);
   }
 }

@@ -13,8 +13,7 @@ import {
   remoteImageHost,
 } from "../../timeline/markdown/remote-images";
 import { ImageContextMenu } from "../../timeline/markdown/reply-images";
-import { cx, monoFont, ScrollArea, UiText, ZoomableImage } from "../../../ui";
-import { Pressable } from "../../../ui/controls/pressable";
+import { cx, monoFont, Pressable, ScrollArea, UiText, ZoomableImage } from "../../../ui";
 import { openInSidePanel, type SidePanelScope } from "../../../app";
 import type { PanelFile } from "../logic/file-handle";
 import { parseMarkdownPreviewDocument } from "../logic/markdown-document";

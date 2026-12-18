@@ -4,7 +4,6 @@
 // .nsh/tsconfig.json, and without it every import reads as an unlisted dependency (440 of them on a fresh tree).
 // A host without NSH, or a clone that never ran `nsh check`, gets the root workspaces only, with a line saying
 // so; the gate's install phase generates the types wherever NSH is installed (docs/testing.md#ci).
-import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export const APP = "packages/app";
@@ -39,10 +38,8 @@ if (import.meta.main) {
     await Bun.file(typesPath).exists(),
   );
   if (config) {
-    const cache = join(root, "node_modules/.cache");
-    mkdirSync(cache, { recursive: true });
-    const path = join(cache, "knip-without-app.json");
-    writeFileSync(path, JSON.stringify(config));
+    const path = join(root, "node_modules/.cache/knip-without-app.json");
+    await Bun.write(path, JSON.stringify(config));
     args.push("--config", path);
     console.log(
       `knip: ${APP} skipped, there is no ${APP}/.nsh/tsconfig.json (run \`nsh check\` there to include it)`,

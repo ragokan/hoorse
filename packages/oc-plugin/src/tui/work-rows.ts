@@ -385,32 +385,11 @@ function repoSection(state: WorkStateResponse | null): Section | null {
       key: "repo:changes",
       segments: counts.length ? justified(changes, counts) : changes,
     });
-    if (checkout.pr === null) {
-      rows.push({ key: "repo:pr", segments: [{ text: "No pull request yet", tone: "muted" }] });
-    } else if (checkout.pr) {
+    if (checkout.pr) {
       // The PR's own title; an older answer without one falls back to the linked ref's live title.
       rows.push(
         prRow(checkout.pr, "repo:pr", checkout.pr.title ?? state?.links[checkout.pr.ref]?.title),
       );
-    }
-    if (checkout.last) {
-      rows.push({
-        key: "repo:commit",
-        segments: justified(
-          [
-            { text: checkout.last.sha, tone: "muted" },
-            { text: " ", tone: "muted" },
-            {
-              text: truncate(
-                checkout.last.subject.replace(/\s+/g, " ").trim(),
-                ROW_WIDTH - displayWidth(checkout.last.sha) - 1,
-              ),
-              tone: "primary",
-            },
-          ],
-          [],
-        ),
-      });
     }
     rows.push(...worktreeRows(checkout, "repo", true));
     return { id: "repo", title: "Repository", rows };

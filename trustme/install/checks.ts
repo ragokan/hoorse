@@ -9,9 +9,10 @@
 //        [--turn-timeout-ms N] [--keep-session] [--dry-run] [--json]
 //
 // Exit codes: 0 all checks pass, 1 a check failed, 2 usage.
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { connect } from "node:net";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   LocationActivationTimeoutError,
@@ -61,6 +62,8 @@ export interface ChecksOptions {
   turnTimeoutMs: number;
   keepSession: boolean;
   dryRun: boolean;
+  /** Where oc-plugin writes its Claude wrapper scripts: the service's TMPDIR, the login one (default os.tmpdir()). */
+  wrapperDir?: string;
 }
 
 const USAGE =
@@ -137,12 +140,11 @@ export function parseChecksArgs(
   const timeout = Number(args.get("turn-timeout-ms", "180000"));
   if (!Number.isFinite(timeout) || timeout < 1000)
     throw new UsageError("--turn-timeout-ms must be a number >= 1000");
+  const checkout = resolve(expandHome(args.get("checkout", join(root, "hoorse"))!));
   return {
     root,
-    checkout: resolve(expandHome(args.get("checkout", join(root, "hoorse"))!)),
-    ocPlugin: resolve(
-      expandHome(args.get("oc-plugin", join(home, "coding/hoorse-live/packages/oc-plugin"))!),
-    ),
+    checkout,
+    ocPlugin: resolve(expandHome(args.get("oc-plugin", join(checkout, "packages/oc-plugin"))!)),
     hostname,
     home,
     daemonPort,
@@ -852,6 +854,39 @@ async function checkClaudeTurn(options: ChecksOptions): Promise<CheckResult> {
   }
 }
 
+/**
+ * The newest Claude wrapper script that names Trustme's root (oc-plugin's wrapper.ts writes one per process into
+ * TMPDIR, beside the coding service's and the tests'): the running instance's, since each start writes a new one.
+ */
+function trustmeWrapper(
+  options: ChecksOptions,
+  dir: string,
+): { path: string; text: string } | undefined {
+  let newest: { path: string; text: string; at: number } | undefined;
+  for (const name of existsSync(dir) ? readdirSync(dir) : []) {
+    const path = join(dir, name, "claude");
+    if (!name.startsWith("oc-cc-proxy-") || !existsSync(path)) continue;
+    const text = readFileSync(path, "utf8");
+    const at = statSync(path).mtimeMs;
+    if (text.includes(`${options.root}/`) && (!newest || at > newest.at))
+      newest = { path, text, at };
+  }
+  return newest;
+}
+
+/** Whether the instance's Claude launches run oc-plugin's compiled launcher (trustme/install/launcher.ts). */
+export function checkClaudeLauncher(options: ChecksOptions): CheckResult {
+  const name = "claude-launcher";
+  if (!existsSync(join(options.ocPlugin, "src/accounts/claude/launcher-binary.ts")))
+    return { name, ok: true, detail: "this oc-plugin has no compiled launcher" };
+  const dir = options.wrapperDir ?? tmpdir();
+  const wrapper = trustmeWrapper(options, dir);
+  if (!wrapper) return { name, ok: false, detail: `no Claude wrapper of the instance in ${dir}` };
+  const choice = /^# launcher: (.*)$/m.exec(wrapper.text)?.[1];
+  if (!choice) return { name, ok: false, detail: `${wrapper.path} names no launcher choice` };
+  return { name, ok: choice.startsWith("binary "), detail: choice };
+}
+
 interface CodingProbe {
   pid?: number;
   registration?: Registration;
@@ -1225,6 +1260,7 @@ export async function runChecks(
   results.push(await checkPluginsActive(options));
   results.push(await checkNoOwnCcProxyListener(options));
   results.push(await checkClaudeTurn(options));
+  results.push(checkClaudeLauncher(options));
   results.push(await checkCodingPidUnchanged(options, baseline));
   results.push(await checkDaemonLocally(options));
   results.push(await checkTunnelHostWithoutJwt(options));
@@ -1252,7 +1288,7 @@ function dryRunPlan(options: ChecksOptions): string[] {
     `claude turn: claude-agent/${options.model} in ${options.acceptDir}, timeout ${options.turnTimeoutMs} ms, ${options.keepSession ? "session kept" : "scratch session deleted"}`,
     `web shell: ${options.webRoot}`,
     `access JWT: ${jwtPlan(options, hasServiceToken)}`,
-    "checks: instance-registered, plugins-active, no-own-cc-proxy-listener, claude-turn, coding-pid-unchanged, daemon-answers-locally, tunnel-host-no-jwt-403, tunnel-plain-routes-refused, bootstrap-and-shell-with-jwt",
+    "checks: instance-registered, plugins-active, no-own-cc-proxy-listener, claude-turn, claude-launcher, coding-pid-unchanged, daemon-answers-locally, tunnel-host-no-jwt-403, tunnel-plain-routes-refused, bootstrap-and-shell-with-jwt",
   ];
 }
 

@@ -135,9 +135,11 @@ function publicKeyOf(keyPair: E2eeKeyPair | null): string | null {
 function scopeOption(extension: DaemonExtension | undefined) {
   const scope = extension?.openCodeScope?.bind(extension);
   const audience = extension?.pushAudience?.bind(extension);
+  const admitPassword = extension?.admitPassword?.bind(extension);
   return {
     ...(scope ? { openCodeScope: scope } : {}),
     ...(audience ? { pushAudience: audience } : {}),
+    ...(admitPassword ? { admitPassword } : {}),
   };
 }
 
@@ -319,9 +321,18 @@ export async function createHoorseDaemon(
     return wsServer.upgrade(request, server, route.encrypted ? { encrypted: true, ...who } : who);
   }
 
-  async function extensionAnswer(request: Request, upgrade: boolean, encryptedHost: boolean) {
+  function isE2eePath(pathname: string): boolean {
+    return pathname === E2EE_WS_PATH || (extension?.e2eePaths?.includes(pathname) ?? false);
+  }
+
+  async function extensionAnswer(
+    request: Request,
+    server: Server<PhysicalSocketData>,
+    upgrade: boolean,
+    encryptedHost: boolean,
+  ) {
     if (upgrade || !extension?.http) return undefined;
-    return extension.http(request, encryptedHost);
+    return extension.http(request, encryptedHost, server.requestIP(request)?.address);
   }
 
   async function handleHttpRequest(
@@ -341,9 +352,9 @@ export async function createHoorseDaemon(
     }
     const websocketUpgrade = request.headers.get("upgrade")?.toLowerCase() === "websocket";
     const encryptedHost = isEncryptedOnlyHost(host, encryptedHostnames);
-    if (url.pathname === E2EE_WS_PATH && websocketUpgrade)
+    if (isE2eePath(url.pathname) && websocketUpgrade)
       return upgradeSocket(request, server, { encrypted: true, encryptedHost });
-    const answered = await extensionAnswer(request, websocketUpgrade, encryptedHost);
+    const answered = await extensionAnswer(request, server, websocketUpgrade, encryptedHost);
     if (answered) return answered;
     // A client that lost its encrypted route config must not fall back to plaintext here.
     if (encryptedHost) {
@@ -538,6 +549,7 @@ export async function createHoorseDaemon(
         e2eePublicKey: publicKeyOf(e2eeKeyPair),
         bridge: openCodeBridge,
         logger: rootLogger.child({ module: "extension" }),
+        disconnect: (principalId) => wsServer?.closePrincipal(principalId),
       });
       wsServer = new HoorseWebSocketServer(
         logger,

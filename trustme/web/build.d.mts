@@ -16,10 +16,11 @@ export interface TrustmeWebManifest {
   display: string;
   background_color: string;
   theme_color: string;
-  icons: Array<{ src: string; sizes: string; type: string }>;
+  description: string;
+  icons: Array<{ src: string; sizes: string; type: string; purpose: "any" | "maskable" }>;
 }
 
-export const WEB_COLORS: { background: string; accent: string };
+export const WEB_COLORS: { background: string; foreground: string; accent: string };
 export const TRUSTME_MARKER: string;
 export function finishSite(siteDir: string): TrustmeWebManifest;
 export function buildTrustmeWeb(

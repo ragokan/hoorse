@@ -1,6 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 function seedDevConfig({ source, target, reset }) {
   if (source === target) {
@@ -23,7 +22,7 @@ function seedDevConfig({ source, target, reset }) {
   console.log(`  Seed:    copied configuration from ${source}`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && resolve(process.argv[1]) === Bun.fileURLToPath(import.meta.url)) {
   seedDevConfig({
     source: process.argv[2],
     target: process.argv[3],

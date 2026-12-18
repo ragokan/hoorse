@@ -46,7 +46,9 @@ export function sessionAgentControls(input: {
   /** A picker/select/sheet closed: refocus the editor (desktop). */
   onPickerClose?: () => void;
 }) {
-  const info = () => input.host()?.session(input.sessionId);
+  // A computed: the host's catalog changes with every event of any session, and a plain read would make every
+  // value below start over (and rebuild the pills and menus that show them) for a record that is the same object.
+  const info = computed(() => input.host()?.session(input.sessionId));
   const catalog = computed(() => {
     const directory = info()?.location.directory;
     const host = input.host();

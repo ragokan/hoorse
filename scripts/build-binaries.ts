@@ -1,5 +1,4 @@
 import { mkdir, rm } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { version } from "../package.json";
 import { precompile } from "@ark/aot/unplugin";
@@ -62,7 +61,7 @@ if ((trimFlag || explainFlag || hardenFlag) && !usesAot()) {
     "--trim, --explain and --aot-harden=bounds-checks need an AOT build (Bun 1.5 on the host target, or --aot)",
   );
 }
-const root = fileURLToPath(new URL("..", import.meta.url));
+const root = Bun.fileURLToPath(new URL("..", import.meta.url));
 
 // The binaries are signed with a certificate so macOS keeps their privacy grants across updates
 // (mac-sign-identity.mjs). The identifier is part of the designated requirement those

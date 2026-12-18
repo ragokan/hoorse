@@ -24,3 +24,6 @@ export function channelOfDataDir(dataDir: string | null | undefined): AppChannel
 
 /** This run's channel. */
 export const APP_CHANNEL: AppChannel = trustme ? "trustme" : channelOfDataDir(process.dataDir);
+
+/** The app's name in its window, menus and texts: Trustme's own, else Hoorse (the beta keeps Hoorse's, as before). */
+export const APP_NAME: string = trustme?.desktopProfile.appName ?? "Hoorse";

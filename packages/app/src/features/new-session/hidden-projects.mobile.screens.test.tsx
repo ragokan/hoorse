@@ -1,5 +1,5 @@
-// Hiding projects on a real phone (the script supplies the device's viewport): the Project picker with the throwaway
-// rule, Hide and Undo, and Settings › Projects' Hidden projects with Show.
+// Hidden projects on a real phone (the script supplies the device's viewport): the Project picker with the throwaway
+// rule, and Settings › Projects' Hidden projects with Show.
 //   scripts/device-test.sh android src/features/new-session/hidden-projects.mobile.screens.test.tsx
 // (the browser frames: hidden-projects.screens.test.tsx).
 import { type App, expect, open, test } from "nsh/test";
@@ -30,7 +30,7 @@ async function openPicker(app: App, ready: string) {
   await app.wait(450);
 }
 
-test("android: the Project picker before and after the throwaway rule, then Hide and Undo", async () => {
+test("android: the Project picker before and after the throwaway rule", async () => {
   const before = await launch("before", { kind: "new", hostId: "local" });
   await openPicker(before, option("prj_hard"));
   await before.screenshot(`${OUT}-1-picker-before.png`);
@@ -42,17 +42,11 @@ test("android: the Project picker before and after the throwaway rule, then Hide
   const after = await launch("after", { kind: "new", hostId: "local" });
   await openPicker(after, option("prj_verify"));
   for (const id of ["prj_hard", "prj_imgtest", "prj_smoke", "prj_scratch_1", "prj_session_dir"]) expect(after.count(option(id))).toBe(0);
+  expect(after.count("id:new-workspace-project-picker-hide-prj_verify")).toBe(0);
   await after.screenshot(`${OUT}-2-picker-after.png`);
   await after.scroll(option("prj_b20"), 600);
   await after.wait(400);
   await after.screenshot(`${OUT}-2b-picker-after-scrolled.png`);
-  await after.press(`id:new-workspace-project-picker-hide-prj_verify`);
-  await after.waitFor("text:Undo");
-  await after.wait(300);
-  await after.screenshot(`${OUT}-3-hide-and-toast.png`);
-  await after.press("text:Undo");
-  await openPicker(after, option("prj_verify"));
-  await after.screenshot(`${OUT}-4-undo.png`);
   after.dispose();
 }, 180000);
 

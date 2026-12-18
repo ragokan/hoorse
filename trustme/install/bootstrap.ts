@@ -1,7 +1,7 @@
 // trustme/install/bootstrap.ts — generate the Trustme OpenCode instance's files with the checkout's
 // trustme/instance/config.ts, install its launchd agent and start it. A second run with the same
 // inputs is a no-op: no file is rewritten and launchd is not touched when the agent is already
-// running.
+// running. Last, it pulls the agents' computers' image (computers.ts --pull).
 //
 //   bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN]
 //        [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID]
@@ -9,7 +9,7 @@
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (files changed while the instance is running).
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   Args,
@@ -19,9 +19,9 @@ import {
   EXIT_USAGE,
   INSTANCE_LABEL,
   UsageError,
-  activeBinary,
   bootstrap,
   bootout,
+  checkoutBun,
   emitResult,
   ensurePrivateDir,
   errorMessage,
@@ -36,6 +36,8 @@ import {
   waitUntil,
   writePrivateFile,
 } from "./lib";
+import { pullComputerImage } from "./computers";
+import { installLauncher } from "./launcher";
 
 export interface InstancePaths {
   home: string;
@@ -58,7 +60,7 @@ export interface InstanceGenerator {
   readNeonProvider?(root: string): unknown;
 }
 
-/** The model providers <root>/providers.json connects (image generation, Neon), as the generator reads them. */
+/** The model providers <root>/providers.json connects (image generation, Gemini AI), as the generator reads them. */
 function providerOptions(generator: InstanceGenerator, root: string): Record<string, unknown> {
   const imageProvider = generator.readImageProvider?.(root);
   const neon = generator.readNeonProvider?.(root);
@@ -117,20 +119,12 @@ export function parseBootstrapArgs(argv: string[], home: string): BootstrapOptio
   let claudePath: string | undefined;
   if (claudeFlag) claudePath = resolve(expandHome(claudeFlag));
   else if (existsSync(claude)) claudePath = claude;
+  const checkout = resolve(expandHome(args.get("checkout", join(root, "hoorse"))!));
   return {
     root,
-    checkout: resolve(expandHome(args.get("checkout", join(root, "hoorse"))!)),
-    ocPlugin: resolve(
-      expandHome(args.get("oc-plugin", join(home, "coding/hoorse-live/packages/oc-plugin"))!),
-    ),
-    opencode: resolve(
-      expandHome(
-        args.get(
-          "opencode",
-          activeBinary(INSTANCE_LABEL, home) ?? join(home, ".opencode/bin/opencode"),
-        )!,
-      ),
-    ),
+    checkout,
+    ocPlugin: resolve(expandHome(args.get("oc-plugin", join(checkout, "packages/oc-plugin"))!)),
+    opencode: resolve(expandHome(args.get("opencode", join(root, "opencode/bin/opencode"))!)),
     ccProxyPath,
     claudePath,
     browserPerson: args.get("browser-person"),
@@ -161,10 +155,14 @@ export async function loadGenerator(checkout: string): Promise<InstanceGenerator
   return module as InstanceGenerator;
 }
 
-/** The reviewed PATH of the instance's launchd agent: the live agent on the Trustme host. */
-function reviewedPath(home: string): string {
+/**
+ * The reviewed PATH of the instance's launchd agent: the live agent on the Trustme host. ~/.bun/bin stays: an AOT
+ * OpenCode needs `bun` on PATH, and so does oc-plugin's Claude launcher run from source, since BUN_BE_BUN can't
+ * turn an AOT OpenCode into Bun.
+ */
+function reviewedPath(home: string, opencode: string): string {
   return [
-    join(home, ".opencode/bin"),
+    dirname(opencode),
     join(home, ".local/bin"),
     join(home, ".bun/bin"),
     join(home, ".cargo/bin"),
@@ -188,7 +186,7 @@ export function instanceOptionsFrom(
     checkout: options.checkout,
     ocPlugin: options.ocPlugin,
     opencode: options.opencode,
-    path: reviewedPath(options.home),
+    path: reviewedPath(options.home, options.opencode),
     password,
     ...(options.ccProxyPath ? { ccProxyPath: options.ccProxyPath } : {}),
     ...(options.claudePath ? { claudePath: options.claudePath } : {}),
@@ -266,7 +264,7 @@ async function applyBootstrap(context: BootstrapContext, label: string): Promise
     checkout: options.checkout,
     ocPlugin: options.ocPlugin,
     opencode: options.opencode,
-    path: reviewedPath(options.home),
+    path: reviewedPath(options.home, options.opencode),
     ...(options.ccProxyPath ? { ccProxyPath: options.ccProxyPath } : {}),
     ...(options.claudePath ? { claudePath: options.claudePath } : {}),
     ...(options.browserPerson ? { browserPerson: options.browserPerson } : {}),
@@ -308,13 +306,37 @@ function planLines(up: boolean, label: string, differences: string[], dry: boole
 }
 
 export async function bootstrapInstance(options: BootstrapOptions): Promise<BootstrapResult> {
+  // First, so the plugin's first load finds it; a running instance takes it at its next start or plugin reload.
+  const env = { ...(options.env ?? process.env), HOME: options.home };
+  const generator = await loadGenerator(options.checkout);
+  const { bun } = checkoutBun(options.checkout, env);
+  const launcher = await installLauncher({
+    ocPlugin: options.ocPlugin,
+    checkout: options.checkout,
+    instanceHome: generator.instancePaths(options.root).home,
+    home: options.home,
+    ...(bun ? { bun } : {}),
+    dryRun: options.dryRun,
+    env,
+  });
+  const result = await installInstance(options);
+  if (result.code !== EXIT_OK) return { ...result, lines: [launcher.line, ...result.lines] };
+  // So a new install's first agent command doesn't wait for the image; a failed pull only warns.
+  const pull = await pullComputerImage(options.root, options.dryRun);
+  return { ...result, lines: [launcher.line, ...result.lines, pull.line] };
+}
+
+async function installInstance(options: BootstrapOptions): Promise<BootstrapResult> {
   const generator = await loadGenerator(options.checkout);
   const paths = generator.instancePaths(options.root);
   const label = generator.TRUSTME_OPENCODE_LABEL || INSTANCE_LABEL;
   if (!existsSync(options.checkout)) throw new Error(`checkout not found: ${options.checkout}`);
   if (!existsSync(options.ocPlugin)) {
+    throw new Error(`oc-plugin not found: ${options.ocPlugin} (install Trustme's checkout first)`);
+  }
+  if (!existsSync(options.opencode)) {
     throw new Error(
-      `oc-plugin not found: ${options.ocPlugin} (the host's live checkout must be installed first)`,
+      `OpenCode not found: ${options.opencode} (copy the host's binary there first: Trustme runs its own copy)`,
     );
   }
 

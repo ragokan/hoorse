@@ -1,4 +1,4 @@
-// Folders list first, then by name; names sort with compareText (QuickJS has no localeCompare).
+// Folders list first, then by name (compareText).
 import { compareText } from "../../../core/collate";
 
 export interface ExplorerEntry {

@@ -93,6 +93,8 @@ export interface FixtureNode {
   checks?: FixtureCheck[];
   comments?: number;
   lastCommentBy?: string | null;
+  /** The item's project Status: a name, or null for a board item that has none. Absent: no project items at all. */
+  status?: string | null;
 }
 
 /** The newest comment of a recorded node: by `lastCommentBy`, by nobody (null), or none at all. */
@@ -110,6 +112,18 @@ export function recordedNode(repo: string, number: number, node: FixtureNode) {
       node.url ?? `https://github.com/${repo}/${node.kind === "pr" ? "pull" : "issues"}/${number}`,
     state: node.state ?? "OPEN",
     comments: { totalCount: node.comments ?? 0, nodes: commentNodes(node) },
+    ...(node.status === undefined
+      ? {}
+      : {
+          projectItems: {
+            nodes: [
+              {
+                project: { title: "Rendair v2" },
+                fieldValueByName: node.status === null ? null : { name: node.status },
+              },
+            ],
+          },
+        }),
   };
   if (node.kind === "issue") return { __typename: "Issue", ...base };
   return {

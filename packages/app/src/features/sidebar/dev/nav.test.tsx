@@ -121,7 +121,7 @@ test("on a phone the drawer's nav rows are 40 pt on a 40 pt pitch, 24 pt to the 
   if (!drawerOpen()) await app.press("id:header-menu-button");
   await app.waitFor("id:sidebar-new-agent");
   await app.waitUntil(() => drawerOpen());
-  const ids = ["sidebar-new-agent", "sidebar-history", "sidebar-automations", "sidebar-machine"];
+  const ids = ["sidebar-new-agent", "sidebar-history", "sidebar-automations", "sidebar-machine", "sidebar-board"];
   const boxes = ids.map((id) => app.layout(`id:${id}`)!);
   for (const box of boxes) expect(box.height).toBe(40);
   for (let n = 1; n < boxes.length; n++) expect(Math.abs(boxes[n]!.y - boxes[n - 1]!.y - 40)).toBeLessThan(0.5);
@@ -133,8 +133,8 @@ test("on a phone the drawer's nav rows are 40 pt on a 40 pt pitch, 24 pt to the 
   expect(Math.abs(close.y + close.height / 2 - (fresh.y + fresh.height / 2))).toBeLessThan(0.5);
   // Last row centre to the divider line, and the divider to the SESSIONS label's centre.
   const nav = app.layout("id:sidebar-nav-rows")!;
-  const machine = boxes[3]!;
-  expect(Math.abs(nav.y + nav.height - 1 - (machine.y + machine.height / 2) - 24)).toBeLessThan(0.5);
+  const last = boxes[boxes.length - 1]!;
+  expect(Math.abs(nav.y + nav.height - 1 - (last.y + last.height / 2) - 24)).toBeLessThan(0.5);
   // The fixture's unreachable host puts its offline note between the divider and SESSIONS (Sidebar.tsx).
   await app.waitFor("id:sidebar-offline-note");
   const sessions = app.layout("text:SESSIONS")!;
@@ -426,7 +426,7 @@ test("hidden nav items are not rendered and leave no gap", async () => {
 test("hiding every nav item collapses the section", async () => {
   const app = await open(ENTRY, {
     ...WINDOW,
-    storage: navHiddenStorage(["new-workspace", "history", "automations", "machine-snapshot"]),
+    storage: navHiddenStorage(["new-workspace", "history", "automations", "machine-snapshot", "board"]),
   });
   await app.waitFor("id:sidebar-footer");
   expect(app.count("id:sidebar-nav-rows")).toBe(0);
@@ -440,7 +440,7 @@ test("a phone drawer with every nav item hidden keeps its close button", async (
     width: 384,
     height: 832,
     safeArea: { top: 24, bottom: 24 },
-    storage: navHiddenStorage(["new-workspace", "history", "automations", "machine-snapshot"]),
+    storage: navHiddenStorage(["new-workspace", "history", "automations", "machine-snapshot", "board"]),
   });
   await app.waitFor("id:launch-cover", { state: "gone" });
   const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;

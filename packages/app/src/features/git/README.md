@@ -33,13 +33,13 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   Open file), Track C slots.
 - `file-list.tsx` — NSH `List` over a plain array of grouped rows or tree rows (stable keys),
   section headers with Stage all / Unstage all, tree toggle on wide rails.
-- `diff-view.tsx` — parses one bounded `git.diff` patch into an NSH `List` of rows: unified (phone)
-  or split (wide columns), Wrap lines, Hide whitespace (server `ignoreWhitespace` re-read plus a
-  local filter), Collapse diff, Refresh; states loading, error + Retry, binary, too large
+- `diff-view.tsx` — shows one bounded `git.diff` patch on NSH's native `DiffView`: unified (phone)
+  or split (wide columns), Wrap lines, Hide whitespace (the server's `ignoreWhitespace` re-read, whose
+  patch has no whitespace-only change), Collapse diff, Refresh; states loading, error + Retry, binary, too large
   (512 KiB / 4000 lines), no text changes, host not connected.
 - `repo-switcher.tsx` — the repository `Select`: label, branch, changed count; rows show branch,
   changed count, submodule badge; changes first, containing repository first among ties.
-- `logic/` — pure helpers: `diff.ts` (patch → rows), `whitespace.ts`, `files.ts` (status grouping,
+- `logic/` — pure helpers: `files.ts` (status grouping,
   tree rows, totals), `repos.ts` (repo totals = uncommitted + commits ahead, ordering), `pill.ts`
   (the composer pill's multi-repo sum).
 - `state.ts` — per scopes selection (repo root, file, section) kept outside the component so a
@@ -84,7 +84,7 @@ is live in every visible folder:
 
 Run from `packages/app` with `nsh test`:
 
-- `src/features/git/dev/logic.test.ts` — parsePatch, unified/split rows, hideWhitespace, groupFiles,
+- `src/features/git/dev/logic.test.ts` — groupFiles,
   tree rows, repo totals, initial repo choice.
 - `src/features/git/dev/git-tab.test.tsx` — the fixed Git tab row (Files, Git, +), no close control,
   the pill focusing it without a duplicate, the non-repository empty state and no git reads while

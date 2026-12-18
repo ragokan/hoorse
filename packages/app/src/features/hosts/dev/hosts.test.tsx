@@ -139,6 +139,9 @@ test("the local host's page: rename keeps the label on this device; color and ba
   await app.waitUntil(() => app.texts().includes("Studio"));
   expect(app.accessibility("id:host-appearance-color")?.label).toBe("Color: Default");
   await app.press("id:host-appearance-color");
+  // The 24 colours are a virtualized list, 23 of them made: Blue is past the fold until the list scrolls.
+  await app.waitFor("role:listbox");
+  await app.scroll("role:listbox", 400);
   await app.waitFor("id:host-appearance-color-blue");
   await app.press("id:host-appearance-color-blue");
   await app.waitUntil(() => app.accessibility("id:host-appearance-color")?.label === "Color: Blue");

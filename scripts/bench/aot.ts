@@ -143,8 +143,6 @@ function round(value: number, digits = 2): number {
   return Math.round(value * factor) / factor;
 }
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 async function freeLoopbackPort(): Promise<number> {
@@ -234,7 +232,10 @@ async function stopProcess(proc: ReturnType<typeof Bun.spawn>): Promise<void> {
   try {
     proc.kill("SIGTERM");
   } catch {}
-  const exited = await Promise.race([proc.exited.then(() => true), sleep(5000).then(() => false)]);
+  const exited = await Promise.race([
+    proc.exited.then(() => true),
+    Bun.sleep(5000).then(() => false),
+  ]);
   if (!exited) {
     try {
       proc.kill("SIGKILL");
@@ -503,7 +504,7 @@ async function startDaemon(build: BuildSpec, opencodeUrl: string): Promise<Daemo
       await stop();
       throw new Error(`${build.label}: daemon not ready in 30 s: ${tail}`);
     }
-    await sleep(3);
+    await Bun.sleep(3);
   }
 }
 
@@ -791,7 +792,7 @@ async function startTrustme(build: BuildSpec): Promise<TrustmeInstance> {
       await stop();
       throw new Error(`${build.label}: trustme daemon not ready in 30 s: ${tail}`);
     }
-    await sleep(3);
+    await Bun.sleep(3);
   }
 }
 
@@ -1007,7 +1008,7 @@ class McpSupervisor implements Instance {
     } catch {}
     const exited = await Promise.race([
       this.proc.exited.then(() => true),
-      sleep(4000).then(() => false),
+      Bun.sleep(4000).then(() => false),
     ]);
     if (!exited) {
       try {
@@ -1176,7 +1177,7 @@ async function measureIdle<InstanceT extends Instance>(
   process.stderr.write(
     `idle: waiting ${options.idleSeconds}s for RSS on ${builds.length * options.runs} instances\n`,
   );
-  await sleep(options.idleSeconds * 1000);
+  await Bun.sleep(options.idleSeconds * 1000);
   const idleRssByLabel = new Map<string, number[]>();
   const idleCpuStart = new Map<string, number>();
   for (const build of builds) {
@@ -1192,7 +1193,7 @@ async function measureIdle<InstanceT extends Instance>(
   process.stderr.write(
     `idle: sampling CPU for ${options.cpuSeconds}s (RSS at ${(rssAt / 1000).toFixed(1)}s)\n`,
   );
-  await sleep(options.cpuSeconds * 1000);
+  await Bun.sleep(options.cpuSeconds * 1000);
   loadAverage.afterIdle = loadavg();
   const idleCpuByLabel = new Map<string, number[]>();
   for (const build of builds) {

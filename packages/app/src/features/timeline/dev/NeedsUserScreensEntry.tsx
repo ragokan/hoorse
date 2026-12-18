@@ -1,9 +1,13 @@
 // Screenshot entry for the Attention block (INTERFACES.md section 9.6): the 02-jump transcript of the
 // Work card mockups over the local fixture host. Host command `tint` jumps to the needs_user call,
-// tinting the block surface2 for 1.2 s.
+// tinting the block surface2 for 1.2 s. The session's Work record holds the item, so the block has its Resolve and Answer
+// buttons (the Work model's, as SessionScreen wires them); `viewer` takes the host's session.write away and
+// `fail-prompt` makes the next prompt fail.
 import { cleanup, host, mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { createFixtureCore, fixtureCompleted, fixtureTransport } from "../../../core/fixtures";
+import { withExtFixtures } from "../../../core/ext/fixtures";
+import { workModel } from "../../work/store";
 import type { AssistantContent, MessageInfo, SessionInfo, ToolState } from "../../../core/types";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { jumpToMessage } from "../jump";
@@ -14,6 +18,7 @@ export const SCREENS_SESSION_ID = "ses_tl_needs_screens";
 const MIN = 60_000;
 const now = Date.now();
 const core = createFixtureCore({ now, offlineHost: false });
+const daemon = withExtFixtures(core, { now }).get("local")!.daemon;
 const fake = fixtureTransport(core);
 const template = fake.sessions.get([...fake.sessions.keys()][0]!)!;
 let sequence = 0;
@@ -101,7 +106,31 @@ messages.push(
 );
 messages.push({ id: messageID(), type: "idle", outcome: "succeeded", time: { created: at(40) } } as MessageInfo);
 
-const info: SessionInfo = { ...template, id: SCREENS_SESSION_ID, title: "Better Auth reads (#675)", time: { created: start, updated: now - MIN } };
+const info: SessionInfo = {
+  ...template,
+  id: SCREENS_SESSION_ID,
+  title: "Better Auth reads (#675)",
+  time: { created: start, updated: now - MIN },
+  metadata: {
+    ...template.metadata,
+    "opencode-improved.work": {
+      v: 1,
+      sessionID: SCREENS_SESSION_ID,
+      rev: 1,
+      links: [],
+      needs: [
+        {
+          id: "need_screens",
+          title: "Pick the admin route slug",
+          detail: "`/admin/search` or `/admin/find`? Both work; the e2e spec and the docs need one before I write them.",
+          messageID: messages[1]!.id,
+          callID: "call_need_screens_need",
+          created: at(18),
+        },
+      ],
+    },
+  },
+};
 delete (info as { parentID?: string }).parentID;
 fake.sessions.set(info.id, info);
 fake.timelines.set(info.id, { messages, pending: [], info });
@@ -109,6 +138,14 @@ fake.timelines.set(info.id, { messages, pending: [], info });
 /** The needs_user call's message and call ids in the screenshot session (the jump target). */
 export const SCREENS_NEED = { messageID: messages[1]!.id, callID: "call_need_screens_need", title: "Pick the admin route slug" };
 
+host.on("viewer", () => {
+  daemon.grants.set(["session.read"]);
+});
+host.on("fail-prompt", () => {
+  core.host("local")!.api.prompt = async () => {
+    throw new Error("The session is busy");
+  };
+});
 host.on("tint", async () => {
   await jumpToMessage({ hostId: "local", sessionId: SCREENS_SESSION_ID, messageID: SCREENS_NEED.messageID, callID: SCREENS_NEED.callID });
 });
@@ -123,6 +160,11 @@ function Page() {
     view: createTimelineViewState(),
     cwd: () => hostStore.session(SCREENS_SESSION_ID)?.location.directory,
     writable: () => true,
+    attention: {
+      status: (needID) => workModel(hostStore, SCREENS_SESSION_ID).status(needID),
+      resolve: (needID, title) => workModel(hostStore, SCREENS_SESSION_ID).resolve({ sessionID: SCREENS_SESSION_ID, needID, title }),
+      answer: (needID, title, text) => workModel(hostStore, SCREENS_SESSION_ID).answer({ sessionID: SCREENS_SESSION_ID, needID, title }, text),
+    },
     openFile: () => {},
     openSession: () => {},
   };

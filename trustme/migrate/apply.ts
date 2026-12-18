@@ -66,7 +66,7 @@ export function readManifest(root: string): MigrationManifest {
   return manifest;
 }
 
-function readService(root: string): { baseUrl: string; password: string } {
+export function readService(root: string): { baseUrl: string; password: string } {
   const file = join(root, "opencode", "config", "opencode", "service.json");
   if (!existsSync(file)) throw new Error(`instance service.json not found: ${file}`);
   const config = JSON.parse(readFileSync(file, "utf8")) as ServiceConfig;

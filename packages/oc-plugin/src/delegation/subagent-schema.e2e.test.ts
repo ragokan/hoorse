@@ -133,7 +133,14 @@ test("edges stored with or without the retired flag load on every read, quietly"
       expect(listing.currentOperationIDs.toSorted()).toEqual(["flagged", "off", "plain"]);
       for (const item of listing.edges) expect(item).not.toHaveProperty("permanent");
     }
-    expect((await reported(service.client, service.directory)).problems).toEqual([]);
+    const { problems } = await reported(service.client, service.directory);
+    // The harness intentionally fails native Claude launches; the catalog can report that here.
+    expect(
+      problems.filter(
+        ({ code, message }) =>
+          code !== "claude.catalog" || !message.includes("reason=native_probe_failed"),
+      ),
+    ).toEqual([]);
   } finally {
     await service.close();
   }

@@ -98,7 +98,7 @@ needs Xcode): with the `.icns`, or iOS's single image, alone, a Mac or iPad whos
 `defaults read -g AppleIconAppearanceTheme` = `RegularDark`) draws the azure tile black. The beta's icon stays blue in
 light and dark; Tinted and Clear are the system's.
 
-`package-macos.sh --beta` builds the bundled `hoorse-beta` with the Bun 1.5 canary (`~/.bun-canary/bin/bun`, or
+`package-macos.sh --beta` builds the bundled `hoorse-beta` with the latest Bun canary (`~/.bun-canary/bin/bun`, or
 `BUN_CANARY`; it stops when that is missing), AOT with bounds-check hardening, and puts the AOT
 `mcp-supervise` and `claude-launcher` beside it in `Contents/MacOS`. `--sign-only` signs them as
 `com.ragokan.hoorse.mcp-supervise.beta` and `com.ragokan.hoorse.claude-launcher.beta` with the daemon's entitlements.
@@ -357,7 +357,7 @@ a parent process. Keep the smoke deadlines unchanged.
 
 | Artifact                     | Command / check                                                                                                                                                                                                                                                                   |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64` (AOT with bounds-check hardening on the Bun 1.5 canary, the only release target; `mcp-supervise-darwin-arm64` and `claude-launcher-darwin-arm64` are written beside it); run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64` |
+| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64` (AOT with bounds-check hardening on the Bun canary tip, the only release target; `mcp-supervise-darwin-arm64` and `claude-launcher-darwin-arm64` are written beside it); run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64` |
 | Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                                                                                              |
 | ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission                                                                  |
 | Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                                                                                               |
@@ -673,6 +673,10 @@ Updating the Hoorse binary does not require restarting OpenCode. Moving the live
    from History is a recovery action and does not pass the resume check. With a hardware keyboard,
    open Command Center, type immediately and select a file. For mobile transport changes, verify the
    installed app takes the native encrypted route on-device. [QA](docs/qa.md) owns what to record.
+7. For the Board, check `gh auth status` on each host that serves it (its Project view also needs
+   `gh auth refresh -s read:project`), then open the sidebar's Board row: My work answers. An older plugin or
+   daemon shows "Update Hoorse on this host to use the Board", so the app, daemon and plugin go out as one
+   matched set ([Board](docs/board.md)).
 
 For a failed installation, stop only the Hoorse manager and restore its matched app, binary and
 config set. If rollback also changes shared OpenCode or its database, settle native work and verify

@@ -75,7 +75,7 @@ const TILE = "shrink-0 items-center justify-center overflow-hidden rounded-(--ra
 const TILE_SIZE = { width: TOOL_IMAGE_TILE.width, height: TOOL_IMAGE_TILE.height };
 type TileSize = { width: number; height: number };
 
-function UnavailableTile(props: { name: string | undefined; size: TileSize }) {
+export function UnavailableTile(props: { name: string | undefined; size: TileSize }) {
   return (
     <View class={TILE} style={props.size} accessibilityLabel={props.name ? `${props.name} unavailable` : "Image unavailable"} testID="tool-image-unavailable">
       <Icon name="image-off" size={20} color="foreground-muted" />
@@ -87,7 +87,7 @@ function UnavailableTile(props: { name: string | undefined; size: TileSize }) {
  * `ImageTile`: a tile that opens the image. Before the host is connected, as when the app paints a transcript it
  * already had, the tile holds its place with the image icon, disabled, and loads once the host is back.
  */
-function ImageTile(props: { host: HostStore; image: ImageAttachment; label: string; size: TileSize; onOpen: () => void }) {
+export function ImageTile(props: { host: HostStore; image: ImageAttachment; label: string; size: TileSize; onOpen: () => void }) {
   const connected = () => props.host.connected();
   return (
     <Pressable

@@ -46,6 +46,10 @@ export function coreHosts(core: Core): ShellHosts {
     async isDirectory(hostId, folder, path) {
       const host = core.host(hostId);
       if (!host) return false;
+      // The daemon refuses to list the disk root and the host's home (a refusal it logs as an error): a session
+      // started in either has nothing to ask, and its links stay files.
+      const trimmed = folder.replace(/[\\/]+$/, "");
+      if (/^([A-Za-z]:)?$/.test(trimmed) || trimmed === (await host.homeDirectory())?.replace(/[\\/]+$/, "")) return false;
       // Listing is the folder test: a dotted name can be either, and a file or a
       // missing path is refused.
       try {

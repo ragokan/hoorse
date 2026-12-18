@@ -62,21 +62,33 @@ const fixtures = [
   detach(mark("cwd"), "/usr/bin/env -i "),
   `${setsid} ${process.execPath} scripts/parent.ts & register $!;`,
 ].join(" ");
-const parent = `import { spawn } from "node:child_process";
+// A fixture that loops until it is signalled outlives a run cut short (its runner SIGKILLed, a failed
+// expectation, the gate's timeout): afterEach and afterAll never run, and it was found alive days later.
+// Each therefore also ends once `base`, the directory its test removes, is gone, and after
+// FIXTURE_LIFETIME seconds at the latest.
+const FIXTURE_LIFETIME = 120;
+const untilGone = (base: string) =>
+  `n=0; while [ -d ${base} ] && [ $n -lt ${FIXTURE_LIFETIME * 10} ]; do sleep 0.1 & wait $!; n=$((n+1)); done`;
+const untilGoneJs = (base: string) =>
+  `for (const end = Date.now() + ${FIXTURE_LIFETIME * 1000}; fs.existsSync(${JSON.stringify(base)}) && Date.now() < end;) await Bun.sleep(100);
+process.exit(0);`;
+const parentFixture = (base: string, marks: string) => `import { spawn } from "node:child_process";
 import * as fs from "node:fs";
-fs.writeFileSync("${pids}/.parent-" + process.pid, String(process.pid));
-fs.renameSync("${pids}/.parent-" + process.pid, "${pids}/parent-" + process.pid);
-const orphan = "trap '' TERM; ${mark("orphan")}; exec /bin/sleep 60";
+fs.writeFileSync("${marks}/.parent-" + process.pid, String(process.pid));
+fs.renameSync("${marks}/.parent-" + process.pid, "${marks}/parent-" + process.pid);
+const orphan = "trap '' TERM; echo $$ > ${marks}/.orphan-$$; /bin/mv ${marks}/.orphan-$$ ${marks}/orphan-$$; exec /bin/sleep 60";
 const detached = ["-MPOSIX", "-e", "POSIX::setsid(); exec @ARGV", "/bin/sh", "-c", orphan];
 spawn("/usr/bin/perl", detached, { stdio: "ignore" });
-setInterval(() => {}, 1000);
+${untilGoneJs(base)}
 `;
-const wrapped = `import { spawnTestProcess } from ${JSON.stringify(fileURLToPath(import.meta.resolve("hoorse-oc-plugin/test-utils/opencode-process")))};
-const fixture = "trap '' TERM; ${mark("wrapped")}; exec /bin/sleep 60";
+const wrappedFixture = (base: string, marks: string) => `import * as fs from "node:fs";
+import { spawnTestProcess } from ${JSON.stringify(fileURLToPath(import.meta.resolve("hoorse-oc-plugin/test-utils/opencode-process")))};
+const fixture = "trap '' TERM; echo $$ > ${marks}/.wrapped-$$; /bin/mv ${marks}/.wrapped-$$ ${marks}/wrapped-$$; exec /bin/sleep 60";
 const launch = { binary: "/bin/sh", args: ["-c", fixture], stdio: false };
 await spawnTestProcess(launch, { env: { PATH: "/usr/bin:/bin" }, cwd: process.cwd() });
-await new Promise(() => {});
+${untilGoneJs(base)}
 `;
+const [parent, wrapped] = [parentFixture(root, pids), wrappedFixture(root, pids)];
 const step = `trap 'sleep 0.05; exit 143' TERM; sleep 60 & ${mark("bg", "$!")}; ${mark("step")}; ${fixtures} ${process.execPath} scripts/wrapped.ts & wait`;
 // The job's temp directory and registry, in the run's record as the real orchestrator keeps them.
 const orchestrator = `import * as fs from "node:fs";
@@ -454,7 +466,7 @@ test("processes found late get SIGTERM, then SIGKILL; a survivor keeps its recor
   // test gives the reaper (2 s at 0.05), so on a loaded host the SIGKILL could land before the note.
   const child = script(
     "child.sh",
-    `trap 'echo $$ >> ${dir}/term' TERM; echo $$ >> ${dir}/children; while :; do sleep 0.1 & wait $!; done`,
+    `trap 'echo $$ >> ${dir}/term' TERM; echo $$ >> ${dir}/children; ${untilGone(dir)}`,
   );
   // The parent survives SIGTERM and starts a child once it has it, so the reaper finds that one in
   // the wait for SIGKILL; it starts another once its SIGKILL went out (\`go\`), found only then. It
@@ -511,6 +523,44 @@ for (;;) {
   expect(await recoverRuns(join(dir, "runs"))).toEqual({ busy: undefined, stuck: [] });
   expect(fs.readdirSync(join(dir, "runs"))).toEqual([]);
 }, 120_000);
+
+test("the detached fixtures end by themselves once their directory is gone", async () => {
+  // What a run cut short leaves behind: nothing signals these, so only their own bound ends them.
+  const base = fs.mkdtempSync(join(tmpdir(), "ci-guard-lifetime-"));
+  const marks = join(base, "pids");
+  const tree = join(base, "tree");
+  fs.mkdirSync(marks);
+  fs.mkdirSync(join(tree, "scripts"), { recursive: true });
+  fs.writeFileSync(join(tree, "scripts/parent.ts"), parentFixture(base, marks));
+  fs.writeFileSync(join(tree, "scripts/wrapped.ts"), wrappedFixture(base, marks));
+  fs.writeFileSync(
+    join(base, "child.sh"),
+    `echo $$ > ${marks}/.child-$$; /bin/mv ${marks}/.child-$$ ${marks}/child-$$; ${untilGone(base)}`,
+  );
+  const quiet = {
+    cwd: tree,
+    detached: true,
+    stdio: ["ignore", "ignore", "ignore"] as ["ignore", "ignore", "ignore"],
+  };
+  const started = [
+    own(Bun.spawn([process.execPath, "scripts/parent.ts"], quiet).pid),
+    own(Bun.spawn([process.execPath, "scripts/wrapped.ts"], quiet).pid),
+    own(Bun.spawn(["/bin/sh", join(base, "child.sh")], quiet).pid),
+  ];
+  try {
+    await until(
+      () =>
+        fs.readdirSync(marks).filter((name) => /^(parent|wrapped|child)-\d+$/.test(name)).length ===
+        3,
+      "the fixtures",
+    );
+    for (const { pid } of started) expect(exists(pid)).toBe(true);
+    fs.rmSync(base, { recursive: true, force: true });
+    await until(() => started.every(({ pid }) => !exists(pid)), "the fixtures to end", 10);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
 
 describe("a recovery", () => {
   test("stops a registered step's group that outlived its leader and the holder", async () => {

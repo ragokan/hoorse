@@ -1,5 +1,4 @@
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 export const isCompiledBinary = typeof Bun !== "undefined" && Bun.main.startsWith("/$bunfs/");
 
@@ -16,7 +15,7 @@ export function compiledBinaryPath(): string {
  */
 const PRELOAD_PARTS = ["..", "..", "..", "..", "scripts", "arktype-preload.ts"];
 export const ARKTYPE_PRELOAD = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
+  path.dirname(Bun.fileURLToPath(import.meta.url)),
   PRELOAD_PARTS.join("/"),
 );
 
@@ -29,7 +28,7 @@ export function daemonLaunchCommand(): { command: string; args: string[] } {
   if (isCompiledBinary) {
     return { command: compiledBinaryPath(), args: ["--hoorse-role=daemon"] };
   }
-  const entry = fileURLToPath(new URL("./daemon-process.ts", import.meta.url));
+  const entry = Bun.fileURLToPath(new URL("./daemon-process.ts", import.meta.url));
   return { command: process.execPath, args: [...sourceExecArgv(), entry] };
 }
 

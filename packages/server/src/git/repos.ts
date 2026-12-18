@@ -6,7 +6,7 @@
 // flag when a cap is hit. Submodules of a found repository count as nested repositories, marked
 // `submodule`. The home folder, any ancestor of it and "/" are never scan roots or repository roots
 // (a dotfiles repository at home is not treated as the work tree of the folders inside it).
-import { readdir, realpath, stat } from "node:fs/promises";
+import { readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { GitRepo, GitReposPayload } from "@hoorse/protocol/git";
@@ -134,7 +134,7 @@ async function cacheKey(directory: string): Promise<string> {
 /** True when the folder has a .git entry (a directory or a worktree/submodule file). */
 async function hasGitEntry(directory: string): Promise<boolean> {
   try {
-    await stat(path.join(directory, ".git"));
+    await Bun.file(path.join(directory, ".git")).stat();
     return true;
   } catch {
     return false;
@@ -296,7 +296,7 @@ export async function discoverRepos(directory: string, refresh = false): Promise
   let resolved: string;
   try {
     resolved = await realpath(directory);
-    if (!(await stat(resolved)).isDirectory())
+    if (!(await Bun.file(resolved).stat()).isDirectory())
       return { repos: [], truncated: false, error: "Not a folder." };
   } catch {
     return { repos: [], truncated: false, error: "Folder not found." };

@@ -44,15 +44,23 @@ gives the agent the address of the one you pick.
 - **Rows.** The list shows each item's kind glyph, number, title, a draft, merged or closed state, and
   the repository's name when the folder holds more than one repository. Digits match the start of a
   number and a typed whole number comes first (`#67` lists 671 and 672); words match the title.
-  Newest first, at most 30 rows. A number that is not among the open ones (a closed issue) is read on
-  its own when you type all of it.
+  Newest first, at most 30 rows. A number that is not among the open ones (a closed issue, a merged
+  pull request, one older than the 50 newest) is read on its own when you type all of it, so `#673` finds a
+  closed issue; the open ones that start with it follow. While the answer for the next keystroke is
+  awaited, the rows of the last answer stay, narrowed to what is typed now by the same rule, so Tab and
+  Enter never pick a row the text no longer names (`#70`'s merged pull request while `#701` is typed).
 - **Where it runs.** The plugin reads `gh` for `work.state`, so it answers `work.search` (the list) and
   `work.resolve` (a send's lookup), both `session.read` RPCs on the control folder. The daemon only
   tunnels them. The app asks 180 ms after the last keystroke and cancels the read when you type on.
   Nothing scans until the first `#`.
-- **Repositories.** A folder inside a work tree is that repository alone. Any other folder is scanned
-  as `work.state` scans it (`REPO_SCAN`: two levels, 64 checkouts, hidden folders and `node_modules`
-  skipped), keeping the checkouts with a GitHub remote, `origin` first, and each repository once. The
+- **Older plugin.** A host whose plugin predates `work.search` answers with the unknown-method refusal
+  ([protocol compatibility](protocol-compatibility.md#removed-requests)). The list says "Update Hoorse on
+  this host to search issues" instead of the error and the app remembers the refusal for that host
+  connection, so typing on makes no more calls until it reconnects. A typed `#N` on send is left as text.
+- **Repositories.** A folder inside a work tree is that repository, then the checkouts nested below the
+  folder (a wrapper folder around the real projects searches those). Any other folder holds only its
+  checkouts. The scan is the one `work.state` runs (`REPO_SCAN`: two levels, 64 checkouts, hidden folders
+  and `node_modules` skipped), keeping the checkouts with a GitHub remote, `origin` first, and each repository once. The
   folder's list is kept 5 minutes; a stale one answers at once and refreshes in the background. One
   search reads at most 24 repositories, six at a time, in 12 seconds, and says when it left some out.
 - **Reads.** One `gh api graphql` call per repository returns its 50 newest open issues and 50 newest

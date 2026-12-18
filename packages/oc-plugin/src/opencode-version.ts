@@ -1,4 +1,4 @@
-export const TESTED_OPENCODE_VERSION = "2.6.1";
+export const TESTED_OPENCODE_VERSION = "2.6.3";
 
 export type OpenCodeVersionComparison = "older" | "equal" | "newer";
 

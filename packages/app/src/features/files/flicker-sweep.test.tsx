@@ -3,6 +3,7 @@
 // may bounce back within it. The file preview belongs to `file-preview`: only the explorer is swept.
 //   nsh test src/features/files/flicker-sweep.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { pressFile } from "./dev/rows";
 import { findFlickers, recorder, type SweepProbe } from "../../testing/frame-sweep";
 import { warmUp } from "../../testing/warm-up";
 
@@ -95,7 +96,7 @@ test("Files: a file opened from the tree does not bounce the explorer", async ()
   await app.press("label:retry");
   await rec.run(5);
   rec.phase("open backoff.ts", false);
-  await app.press("label:backoff.ts");
+  await pressFile(app, "backoff.ts");
   await rec.run(40);
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   report("Files open a file", rec, flickers);

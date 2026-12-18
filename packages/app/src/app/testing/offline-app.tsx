@@ -115,14 +115,14 @@ function installHousehold(transport: FakeTransport, me: string) {
     { id: "robin", name: "Robin", seesAll: false },
   ];
   const agents: AgentView[] = [
-    { directory: FOLDERS.aurora, name: "Aurora Helper", icon: { color: "orange" }, private: false, sharedWith: [], mainSessionId: fixtureIds.idle },
-    { directory: FOLDERS.harbor, name: "Harbor Assistant", icon: { color: "teal" }, private: true, sharedWith: ["alex"], mainSessionId: fixtureIds.needsPermission },
-    { directory: FOLDERS.lab, name: "Signal Lab", icon: { color: "violet" }, private: false, sharedWith: [], mainSessionId: fixtureIds.working },
+    { directory: FOLDERS.aurora, name: "Aurora Helper", icon: { color: "orange" }, owner: "alex", sharedWith: ["robin"], mainSessionId: fixtureIds.idle, activity: { running: false, needsYou: 0, unread: 0 } },
+    { directory: FOLDERS.harbor, name: "Harbor Assistant", icon: { color: "teal" }, owner: "alex", sharedWith: [], mainSessionId: fixtureIds.needsPermission, activity: { running: false, needsYou: 1, unread: 0 } },
+    { directory: FOLDERS.lab, name: "Signal Lab", icon: { color: "violet" }, owner: "alex", sharedWith: ["robin"], mainSessionId: fixtureIds.working, activity: { running: true, needsYou: 0, unread: 0 } },
   ];
   transport.addRpcHandler(async (method) => {
     if (method === "trustme.people.list") return { output: { payload: { me, people } } };
     if (method === "trustme.agents.list")
-      return { output: { payload: { agents: agents.filter((agent) => me === "alex" || !agent.private) } } };
+      return { output: { payload: { agents: agents.filter((agent) => agent.owner === me || agent.sharedWith.includes(me)) } } };
     return undefined;
   });
 }

@@ -12,7 +12,7 @@ const need = parts(minimum);
 const differs = need.findIndex((part, index) => (have[index] ?? 0) !== part);
 if (differs !== -1 && (have[differs] ?? 0) < need[differs]!) {
   console.error(
-    `needs Bun ${minimum} (this is ${Bun.version}): put ~/.bun-canary/bin first on PATH, or see docs/development.md#prerequisites`,
+    `needs Bun ${minimum} (this is ${Bun.version}): the repo runs the latest Bun canary (bun upgrade --canary): put it first on PATH, see docs/development.md#prerequisites`,
   );
   process.exit(1);
 }

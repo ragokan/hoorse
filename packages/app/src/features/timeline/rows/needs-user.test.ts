@@ -2,7 +2,7 @@
 // input reads, a title in a complete JSON object; a call still streaming its JSON keeps its generic row.
 //   nsh test src/features/timeline/rows/needs-user.test.ts
 import { describe, expect, test } from "nsh/test";
-import { needsUserContent } from "./needs-user";
+import { needsUserContent, resolvedLine } from "./needs-user";
 
 describe("needs_user input", () => {
   test("a call still streaming its JSON has no title to read until the object is complete", () => {
@@ -28,5 +28,24 @@ describe("needs_user input", () => {
     expect(needsUserContent("NEEDS_USER", undefined, { title: "Case-insensitive name" })).toEqual({ title: "Case-insensitive name" });
     expect(needsUserContent("needs_user", undefined, { title: "   " })).toBeUndefined();
     expect(needsUserContent("needs_user", undefined, { detail: "No title" })).toBeUndefined();
+  });
+});
+
+describe("needs_user block controls", () => {
+  test("the item's id comes from the finished call's result, and is absent while it runs or when the result has none", () => {
+    expect(needsUserContent("needs_user", { type: "unknown", input: { title: "Approve the deploy" }, output: '{"id":"need_ab12"}' })).toEqual({
+      title: "Approve the deploy",
+      id: "need_ab12",
+    });
+    expect(needsUserContent("needs_user", { type: "unknown", input: { title: "Approve the deploy" }, output: null })).toEqual({ title: "Approve the deploy" });
+    expect(needsUserContent("needs_user", { type: "unknown", input: { title: "Approve the deploy" }, output: "Refused: empty title" })).toEqual({
+      title: "Approve the deploy",
+    });
+  });
+
+  test("the resolved line says what the user did, or just that it is resolved", () => {
+    expect(resolvedLine({ kind: "resolved", outcome: { kind: "answered", text: "Done" } })).toBe("Answered: Done");
+    expect(resolvedLine({ kind: "resolved", outcome: { kind: "resolved" } })).toBe("Resolved by you");
+    expect(resolvedLine({ kind: "resolved" })).toBe("Resolved");
   });
 });

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { acquirePidLock } from "../../server/src/server/pid-lock.ts";
 import {
   daemonHome,
+  hasExited,
   processOutput,
   removeAfterTest,
   spawnTestProcess,
@@ -135,4 +136,13 @@ test("48-test-cleanup: a home or directory outside the temporary directory is re
   for (const home of [userInfo().homedir, ".hoorse", outside, link])
     assert.throws(() => daemonHome(home), /Refusing/, home);
   assert.throws(() => removeAfterTest(outside), /Refusing/);
+});
+
+// macOS answers a signal to a process group whose members are all exiting with EPERM. `ps` shows a
+// member in that state as E ("trying to exit", `?NEs` below), before it is a Z awaiting reaping. A
+// cleanup that counted it live took the EPERM for a real failure.
+test("48-test-cleanup: a process that is exiting has exited, as one awaiting reaping has", () => {
+  for (const stat of ["Z", "ZN", "?NEs", "UE"]) assert.strictEqual(hasExited(stat), true, stat);
+  for (const stat of ["Ss", "R+", "S<", "U", "Is", "T"])
+    assert.strictEqual(hasExited(stat), false, stat);
 });

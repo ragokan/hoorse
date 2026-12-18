@@ -30,6 +30,9 @@
 // that file from any sweep log with:
 //   bun packages/app/scripts/test-headless.mjs --record-times <sweep log>
 // HOORSE_SWEEP_FILES=<path> restricts the sweep to the newline-separated files in <path>.
+// HOORSE_SWEEP_EXCLUDE=<prefix>[,<prefix>...] leaves out the files under those paths, before the shards are cut. GitHub's
+// sweep shards leave out native/harness/: its four files run in the app check job, which builds the harness's runner once
+// (docs/testing.md#ci); a shard that built it beside the app's runner on a cold target took more than 30 minutes.
 //
 // Result cache (scripts/test-cache.ts): a test file whose inputs are unchanged since a green run on another commit,
 // worktree or host is skipped after the same key check (test closure + NSH bundle observation + globals + toolchain +
@@ -37,7 +40,7 @@
 // green and appends to <cache>/flakes.log.
 import { classifyAttempt } from "./test-headless-classify.mjs";
 import { firstError, splitSuspects } from "./test-headless-flaky.mjs";
-import { cargoTargetFor, cpuMeter, governor, longestFirst } from "./test-headless-schedule.mjs";
+import { cargoTargetFor, cpuMeter, governor, longestFirst, withoutPrefixes } from "./test-headless-schedule.mjs";
 import { parseSweepTimes } from "./test-headless-times.mjs";
 import { prepareAppCache, watchBundleMaps } from "../../../scripts/test-cache.ts";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -118,7 +121,7 @@ const prepared = Bun.spawnSync(["bun", "run", "prepare:protocol"], {
 });
 if (prepared.exitCode !== 0) process.exit(prepared.exitCode);
 
-let files = listTestFiles();
+let files = withoutPrefixes(listTestFiles(), process.env.HOORSE_SWEEP_EXCLUDE);
 if (process.env.HOORSE_SWEEP_FILES !== undefined) {
   const listPath = process.env.HOORSE_SWEEP_FILES;
   let wanted;

@@ -268,6 +268,53 @@ test("needs.resolve removes a known id and treats an unknown one as a no-op", ()
   expect(already.needs).toEqual(resolved.needs);
 });
 
+test("needs.resolve records who resolved the need: the agent unless the op says the user, and only a need that was open", () => {
+  const add = (id: string) => ({
+    op: "needs.add" as const,
+    need: { id, title: id, messageID: "msg_1", callID: "call_1" },
+  });
+  const open = applyOps(empty(), [add("need_a"), add("need_b"), add("need_c")], NOW);
+  // A record that never resolved a need has no field at all.
+  expect(open.resolved).toBeUndefined();
+  const next = applyOps(
+    open,
+    [
+      { op: "needs.resolve", id: "need_a" },
+      { op: "needs.resolve", id: "need_b", by: "user" },
+      { op: "needs.resolve", id: "need_nope", by: "user" },
+    ],
+    NOW,
+  );
+  expect(next.resolved).toEqual([
+    { id: "need_a", by: "agent" },
+    { id: "need_b", by: "user" },
+  ]);
+  // The first resolve stands: a repeat by the other side changes nothing.
+  const again = applyOps(next, [{ op: "needs.resolve", id: "need_a", by: "user" }], NOW);
+  expect(again.resolved).toEqual(next.resolved);
+  // Other ops carry the list through unchanged, and the input record is never touched.
+  const linked = applyOps(next, [linkInput("acme/widget#1")], NOW);
+  expect(linked.resolved).toEqual(next.resolved);
+  expect(open.resolved).toBeUndefined();
+});
+
+test("the record keeps the newest resolved needs, WORK_LIMITS.resolved of them", () => {
+  let record = empty();
+  for (let index = 0; index < WORK_LIMITS.resolved + 5; index++) {
+    record = applyOps(
+      record,
+      [
+        { op: "needs.add", need: { id: `need_${index}`, title: "T", messageID: "m", callID: "c" } },
+        { op: "needs.resolve", id: `need_${index}`, by: "user" },
+      ],
+      NOW,
+    );
+  }
+  expect(record.resolved).toHaveLength(WORK_LIMITS.resolved);
+  expect(record.resolved?.[0]).toEqual({ id: "need_5", by: "user" });
+  expect(record.resolved?.at(-1)).toEqual({ id: `need_${WORK_LIMITS.resolved + 4}`, by: "user" });
+});
+
 test("a batch applies in order and a failing op throws before any result exists", () => {
   const record = empty();
   expect(() =>

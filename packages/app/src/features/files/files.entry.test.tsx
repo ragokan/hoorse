@@ -1,6 +1,7 @@
 // Merged test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/files/files.entry.test.tsx
 import { describe, type App, expect, open, test } from "nsh/test";
+import { pressFile, rowOf } from "./dev/rows";
 
 describe("files-chat.test", () => {
   const ENTRY = "./dev/Entry.tsx";
@@ -22,7 +23,7 @@ describe("files-chat.test", () => {
 
   test("add to chat: a file row's menu sends the whole file to the session's composer", async () => {
     const app = await openFiles();
-    await app.rightClick("label:package.json");
+    await app.rightClick(rowOf(app, "package.json"));
     await app.waitFor("role:menu");
     expect(app.shows("role:menuitem[Add to chat]")).toBe(true);
     await app.press("role:menuitem[Add to chat]");
@@ -37,7 +38,7 @@ describe("files-chat.test", () => {
     expect(app.shows("id:file-explorer-pane")).toBe(true);
 
     // A folder has no Add to chat.
-    await app.rightClick("label:docs");
+    await app.rightClick(rowOf(app, "docs"));
     await app.waitFor("role:menu");
     expect(app.shows("role:menuitem[Copy path]")).toBe(true);
     expect(app.shows("role:menuitem[Add to chat]")).toBe(false);
@@ -53,7 +54,7 @@ describe("files-chat.test", () => {
     await app.keyboard.press("mod+l");
     await app.waitFor("id:side-panel-sheet-header");
     await app.waitFor("id:file-explorer-row-0");
-    await app.rightClick("label:package.json");
+    await app.rightClick(rowOf(app, "package.json"));
     await app.waitFor("role:menu");
     await app.press("role:menuitem[Add to chat]");
     await app.waitUntil(() => recorded(app).length === 1);
@@ -83,7 +84,7 @@ describe("files-chat.test", () => {
 
   test("add to chat: no item where no session shows the folder", async () => {
     const app = await openFiles(FOLDER_ROUTE);
-    await app.rightClick("label:package.json");
+    await app.rightClick(rowOf(app, "package.json"));
     await app.waitFor("role:menu");
     expect(app.shows("role:menuitem[Copy path]")).toBe(true);
     expect(app.shows("role:menuitem[Add to chat]")).toBe(false);
@@ -109,7 +110,7 @@ describe("files-download.test", () => {
 
   test("a file row's Download saves the file into Downloads with a toast; a taken name gets (1)", async () => {
     const app = await openFiles();
-    await app.rightClick("label:package.json");
+    await app.rightClick(rowOf(app, "package.json"));
     await app.waitFor("role:menu");
     await app.press("role:menuitem[Download]");
     await app.waitUntil(() => downloads(app).length === 1);
@@ -118,12 +119,12 @@ describe("files-download.test", () => {
     await app.waitFor("id:download-toast");
     expect(app.texts()).toContain("Downloaded to /Users/demo/Downloads/package.json");
     // A folder has no Download.
-    await app.rightClick("label:docs");
+    await app.rightClick(rowOf(app, "docs"));
     await app.waitFor("role:menu");
     expect(app.shows("role:menuitem[Download]")).toBe(false);
     await app.keyboard.press("escape");
     await app.waitUntil(() => !app.shows("role:menu"));
-    await app.rightClick("label:package.json");
+    await app.rightClick(rowOf(app, "package.json"));
     await app.waitFor("role:menu");
     await app.press("role:menuitem[Download]");
     await app.waitUntil(() => downloads(app).length === 2);
@@ -160,7 +161,7 @@ describe("files-links.test", () => {
   test("files.reveal: expands the ancestors, selects the entry and scrolls it into view, from another tab", async () => {
     const app = await openFiles();
     // A file tab in front: the Files tab isn't showing when the request comes.
-    await app.press("label:package.json");
+    await pressFile(app, "package.json");
     await app.waitFor("role:tab[package.json]");
     await app.waitFor("id:file-code-viewer");
     expect(app.shows("label:backoff.ts")).toBe(false);
@@ -193,7 +194,7 @@ describe("files-links.test", () => {
     const app = await openFiles();
     await app.press("label:assets");
     await app.waitFor("label:logo.png");
-    await app.press("label:logo.png");
+    await pressFile(app, "logo.png");
     await app.waitFor("id:image-file-preview");
     expect(app.shows("id:file-code-viewer")).toBe(false);
     app.dispose();
@@ -203,7 +204,7 @@ describe("files-links.test", () => {
     const app = await openFiles();
     await app.press("label:docs");
     await app.waitFor("label:plan.md");
-    await app.press("label:plan.md");
+    await pressFile(app, "plan.md");
     await app.waitFor("id:markdown-preview-body");
     expect(app.shows("id:markdown-front-matter")).toBe(true);
     await app.press("text:the spec");
@@ -218,7 +219,7 @@ describe("files-links.test", () => {
     const app = await openFiles();
     await app.press("label:docs");
     await app.waitFor("label:with-image.md");
-    await app.press("label:with-image.md");
+    await pressFile(app, "with-image.md");
     await app.waitFor("id:markdown-preview-body");
     await app.press("text:a line of the backoff");
     await app.waitFor("role:tab[backoff.ts]");
@@ -231,7 +232,7 @@ describe("files-links.test", () => {
   test("markdown: the preview holds remote images and declines unsupported image sources", async () => {
     const app = await openFiles();
     await app.press("label:docs");
-    await app.press("label:image-sources.md");
+    await pressFile(app, "image-sources.md");
     await app.waitFor("id:markdown-preview-body");
     await app.waitFor("id:markdown-preview-image-held");
     await app.waitFor("text:Network path (unavailable)");
@@ -248,14 +249,14 @@ describe("files-links.test", () => {
     await app.press("label:docs");
     await app.waitFor("label:plan.md");
     // A document with no image reads no image.
-    await app.press("label:plan.md");
+    await pressFile(app, "plan.md");
     await app.waitFor("id:markdown-preview-body");
     await app.wait(300);
     expect(reads(app).some((path) => path.endsWith("logo.png"))).toBe(false);
 
     await app.press("role:tab[Files]");
     await app.waitFor("label:with-image.md");
-    await app.press("label:with-image.md");
+    await pressFile(app, "with-image.md");
     await app.waitFor("id:markdown-preview-body");
     // ../assets/logo.png of docs/with-image.md.
     await app.waitUntil(() => reads(app).some((path) => path.endsWith("assets/logo.png")));
@@ -339,7 +340,7 @@ describe("files-reconnect.test", () => {
     const app = await openApp();
     await openFiles(app);
     await app.waitFor("id:file-explorer-row-0");
-    await app.press("label:package.json");
+    await pressFile(app, "package.json");
     await app.waitFor("id:file-code-viewer");
     expect(app.shows("id:file-pane-reconnecting")).toBe(false);
 

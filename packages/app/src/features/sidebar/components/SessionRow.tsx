@@ -1,8 +1,6 @@
 // A session row: press opens the session; right click and the kebab open the session menu. The sidebar lists
 // top-level sessions only: a subagent's status shows on its parent's row.
 import { computed, type Edges, signal, View, type ViewRef } from "nsh";
-import { slopAtLeast, verticalHitSlop } from "../../../ui/controls/hit-slop";
-import type { ControlSizing } from "../../../ui/mobile/sizing";
 import { isNative, shortcutBadgesVisible, shortcutOf } from "../../../app";
 import { describeCompactTimeAgo, folderName, nowMinute, projectIdentityKey, type HostBadgeModel, type SessionNode } from "../../../core";
 import {
@@ -20,6 +18,9 @@ import {
   sizingClass,
   sizingRadius,
   stepLineHeight,
+  slopAtLeast,
+  verticalHitSlop,
+  type ControlSizing,
 } from "../../../ui";
 import { touchLayout } from "../touch";
 import { pressSessionRow, releaseSessionRowPress } from "../warm";

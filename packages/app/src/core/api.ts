@@ -3,6 +3,7 @@
 import type { LocationGetOutput, VcsDiffOutput, VcsGetOutput, VcsStatusOutput, WorktreeList } from "@opencode/client";
 import type { WorkResolveResponse, WorkSearchResponse, WorkStateResponse } from "@hoorse/protocol/work";
 import type { HostTransport, HttpMethod, OpenCodeCallResult } from "./transport";
+import { APP_NAME } from "./native/app-channel";
 import { messageIndexOutput, type MessageIndexInput, type MessageIndexOutput } from "./model/message-index";
 import type {
   Agent,
@@ -46,9 +47,18 @@ export class ApiError extends Error {
 /** The plugin does not know the method (an older host): feature-detect with this. */
 export class UnsupportedPluginMethodError extends ApiError {
   constructor(method: string) {
-    super(`The host does not support ${method}.`, 400, "method_not_found");
+    super(`Update ${APP_NAME} on this host to use this feature.`, 400, "method_not_found", { method });
     this.name = "UnsupportedPluginMethodError";
   }
+}
+
+/** OpenCode's plugin RPC route answer for a method the plugin does not register. */
+function isUnknownPluginMethod(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  const data = error.data as { type?: unknown; code?: unknown; data?: { code?: unknown } } | undefined;
+  const code = data?.data?.code ?? data?.code;
+  if (data?.type === "rpc.method_not_found" || code === "method_not_found" || code === "unknown_method") return true;
+  return /unknown rpc method|method not found/i.test(error.message);
 }
 
 export function isNotFound(error: unknown): boolean {
@@ -112,7 +122,45 @@ export interface CallOptions {
   signal?: AbortSignal;
   /** A usage card's Refresh. */
   refresh?: boolean;
+  /** Asks with the tag of the answer the device kept for this call (`REVALIDATED_RPCS`). */
+  revalidate?: boolean;
 }
+
+/**
+ * Large reads every launch asks again. The device keeps each answer with the daemon's tag beside the host's other kept
+ * values (cache/kept-store.ts: per person, cleared with the host) and asks with `if-none-match`; a daemon that tags
+ * answers sends 304 and no body while the answer is unchanged (packages/server/src/opencode/index.ts `revalidated`).
+ * An older daemon answers in full, untagged, and nothing is kept.
+ */
+export const REVALIDATED_RPCS: ReadonlySet<string> = new Set([
+  "projects.list",
+  "trustme.agents.list",
+  "trustme.people.list",
+  "trustme.cards.list",
+]);
+
+/** An answer kept with its tag. */
+export interface KeptAnswer {
+  etag: string;
+  data: unknown;
+}
+
+/** Where a host keeps revalidated answers (HostStore's kept values). */
+export interface KeptAnswers {
+  load(name: string): Promise<KeptAnswer | null>;
+  save(name: string, answer: KeptAnswer): void;
+}
+
+/** A short name for a call in the kept values: its route and a hash of what it asks (FNV-1a). */
+function answerName(method: string, path: string, query: Record<string, string | string[]>, body: unknown): string {
+  const asked = JSON.stringify([method, path, query, body ?? null]);
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < asked.length; index++) hash = Math.imul(hash ^ asked.charCodeAt(index), 0x01000193) >>> 0;
+  return `answer.${path.slice(path.lastIndexOf("/") + 1)}.${hash.toString(36)}`;
+}
+
+/** The tag a first read sends: a valid entity tag no answer's hash equals, so the daemon tags the answer. */
+const NO_TAG = '""';
 
 /** Bytes a native route answered: base64 and their type. */
 export interface BinaryReply {
@@ -140,13 +188,32 @@ export interface ArchiveInspection {
 }
 
 export class OpenCodeApi {
+  /** Plugin methods refused as unknown on this connection; forgotten when the host reconnects. */
+  private readonly unsupportedMethods = new Set<string>();
+
+  /** Where revalidated answers are kept; null asks every read in full. */
+  private keptAnswers: KeptAnswers | null = null;
+
   constructor(private readonly transport: HostTransport) {}
+
+  /** Lets `REVALIDATED_RPCS` reads ask with the tag of the answer kept for them. */
+  keepAnswers(store: KeptAnswers | null): void {
+    this.keptAnswers = store;
+  }
+
+  /** Allows refused plugin methods to be asked again after the host reconnected. */
+  resetUnsupportedMethods(): void {
+    this.unsupportedMethods.clear();
+  }
 
   /** A native route. Throws ApiError on non-2xx; returns parsed JSON or undefined (204). */
   async native<T = unknown>(method: HttpMethod, path: string, options: CallOptions = {}): Promise<T> {
     const query: Record<string, string | string[]> = {};
     for (const [key, value] of Object.entries(options.query ?? {})) if (value !== undefined) query[key] = value;
     if (options.dir) query["location[directory]"] = options.dir;
+    const answers = options.revalidate ? this.keptAnswers : null;
+    const name = answers ? answerName(method, path, query, options.body) : "";
+    const kept = answers ? await answers.load(name).catch(() => null) : null;
     let result: OpenCodeCallResult;
     try {
       result = await this.transport.call(
@@ -156,6 +223,7 @@ export class OpenCodeApi {
           ...(Object.keys(query).length ? { query } : {}),
           ...(options.body !== undefined ? { body: options.body } : {}),
           ...(options.refresh ? { refresh: true } : {}),
+          ...(answers ? { headers: { "if-none-match": kept?.etag ?? NO_TAG } } : {}),
         },
         { ...(options.signal ? { signal: options.signal } : {}), ...(method === "GET" ? { share: true } : {}) },
       );
@@ -163,11 +231,15 @@ export class OpenCodeApi {
       const code = (error as { code?: string })?.code;
       throw new ApiError(errorMessage(error), 0, code);
     }
+    if (result.status === 304 && kept) return kept.data as T;
     if (result.status < 200 || result.status >= 300) {
       const { message, data } = bodyMessage(result);
       throw new ApiError(message ?? `${method} ${path} → ${result.status}`, result.status, undefined, data);
     }
-    return (result.body.encoding === "json" ? result.body.data : undefined) as T;
+    const data = result.body.encoding === "json" ? result.body.data : undefined;
+    const etag = result.headers.etag;
+    if (answers && typeof etag === "string" && data !== undefined) answers.save(name, { etag, data });
+    return data as T;
   }
 
   /**
@@ -214,16 +286,20 @@ export class OpenCodeApi {
 
   /** An opencode-improved plugin RPC: `POST /api/rpc/opencode-improved/<method>` → `output`. */
   async rpc<T = unknown>(method: string, input: unknown, dir?: string, signal?: AbortSignal): Promise<T> {
+    if (this.unsupportedMethods.has(method)) throw new UnsupportedPluginMethodError(method);
     try {
       const envelope = await this.native<{ output: T }>("POST", `/api/rpc/opencode-improved/${method}`, {
         body: { input },
         ...(dir ? { dir } : {}),
         ...(signal ? { signal } : {}),
+        ...(REVALIDATED_RPCS.has(method) ? { revalidate: true } : {}),
       });
       return envelope?.output as T;
     } catch (error) {
-      if (error instanceof ApiError && error.status === 400 && /method not found/i.test(error.message))
+      if (isUnknownPluginMethod(error)) {
+        this.unsupportedMethods.add(method);
         throw new UnsupportedPluginMethodError(method);
+      }
       throw error;
     }
   }

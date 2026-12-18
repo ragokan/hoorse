@@ -108,7 +108,8 @@ test("idle wakeups: visible and idle for five simulated minutes", async () => {
   await runFiveMinutes(app);
   const current = await snapshot(app);
   logMeasure("visible-idle", current);
-  expect(timerFires(current, { delay: 300_000 })).toBe(1);
+  // Two: History's age clock and the Board row's read (BOARD.navPollMs); the hidden app has neither.
+  expect(timerFires(current, { delay: 300_000 })).toBe(2);
   // Visible: same branch-read cadence and the row still shows its branch.
   expect(vcsCalls(current)).toBe(20);
   expect(app.layout("id:sidebar-session-row-ses_fx_idle >> id:sidebar-workspace-branch >> text:main")).not.toBeNull();
@@ -168,11 +169,11 @@ test("History's age clock stops hidden, is current at once on return, and keeps 
   // Back on screen the clock is current at once: the session has crossed the three-day line.
   await app.setLifecycle("active");
   await app.waitUntil(() => app.shows("id:session-ses_fx_archived_failed"));
-  // Visible for the next five minutes still refreshes once, as before.
+  // Visible for the next five minutes still refreshes once, as before, and the Board row reads once.
   await mark(app);
   await runFiveMinutes(app);
   const visible = await snapshot(app);
-  expect(timerFires(visible, { delay: 300_000 })).toBe(1);
+  expect(timerFires(visible, { delay: 300_000 })).toBe(2);
   app.dispose();
 }, 240_000);
 
