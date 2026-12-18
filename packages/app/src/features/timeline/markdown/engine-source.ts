@@ -1,12 +1,10 @@
 // The text the Markdown engine reads: a reply's source adapted for TextView (its HTML turned into Markdown by
-// source.ts prepareMarkdownSource and html.ts normalizeMarkdownHtml, without the HTML blocks MD4C drops and
-// a single-tilde pair doubled (tilde.ts: NSH 0.9 strikes only ~~...~~, MD4C also ~...~). Line breaks are left
-// as written: TextView's preserveLineBreaks keeps them (MD4C's hardSoftBreaks).
+// source.ts prepareMarkdownSource and html.ts normalizeMarkdownHtml, without the HTML blocks MD4C drops). Line
+// breaks are left as written: TextView's preserveLineBreaks keeps them (MD4C's hardSoftBreaks).
 //
 // Memoised in a small cache keyed by the source text. The transcript's List recycles its cells:
 // scrolling away and back hands a cell a text it rendered before, and a one-entry memo misses on
-// every such recycle, re-running the whole pipeline (two lezer parses on the tilde
-// path). A hit returns the identical source string.
+// every such recycle, re-running the whole pipeline. A hit returns the identical source string.
 //
 // Only settled texts are kept. A streaming message is a new text on every reveal frame (a longer
 // prefix, 60 a second): remembering each would fill the cache with prefixes nobody reads again, push
@@ -16,7 +14,6 @@
 // character budget is not kept.
 import { revealHiddenCode } from "./hidden-code";
 import { dropHtmlBlocks, fencedRanges, normalizeMarkdownHtml } from "./normalize-html";
-import { doubleSingleTildeStrikethrough } from "./tilde";
 
 /** Message sources retained for recycled cells: a screenful of rows and the pages either side of it. */
 export const ENGINE_SOURCE_CACHE_LIMIT = 128;
@@ -32,8 +29,7 @@ let hits = 0;
 let misses = 0;
 
 function preprocess(text: string): string {
-  // Hidden characters in code are written out before the tilde doubling reads its scopes.
-  return doubleSingleTildeStrikethrough(revealHiddenCode(dropHtmlBlocks(normalizeMarkdownHtml(text))));
+  return revealHiddenCode(dropHtmlBlocks(normalizeMarkdownHtml(text)));
 }
 
 // Streaming only: completed blocks do not change as a reply grows, so the stable prefix (up to the
