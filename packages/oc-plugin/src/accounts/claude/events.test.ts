@@ -3,7 +3,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
-  defaultEventsGraceMs,
   eventsGraceMs,
   sessionGenerations,
   stampTurn,
@@ -346,7 +345,6 @@ test("proxy client reports a network outage and stream EOF, recovers, and stays 
 });
 
 test("the event stream's problem grace is 30 seconds unless ccProxyEventsGraceMs sets a valid one", () => {
-  expect(defaultEventsGraceMs).toBe(30_000);
   expect(eventsGraceMs({})).toBe(30_000);
   expect(eventsGraceMs({ ccProxyEventsGraceMs: 0 })).toBe(0);
   expect(eventsGraceMs({ ccProxyEventsGraceMs: 750 })).toBe(750);

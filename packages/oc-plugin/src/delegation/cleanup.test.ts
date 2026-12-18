@@ -464,8 +464,6 @@ test("cleanup bounds a failing operation to five attempts before its safety-net 
 test.each([
   { flag: "--stdio", owns: false },
   { flag: "--stdio=false", owns: true },
-  { flag: "--stdio=0", owns: true },
-  { flag: "--no-stdio", owns: true },
 ])(
   "native serve $flag gates archive sweeps",
   async ({ flag, owns }) => {

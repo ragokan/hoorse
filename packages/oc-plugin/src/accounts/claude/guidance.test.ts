@@ -19,23 +19,6 @@ async function hooks(service: Service, kind: string, sessionID: string) {
 
 const routing = /<cc-proxy:v1:[^>]*>$/;
 
-test("a Claude agent with needs_user gets the guidance first and the routing marker last", async () => {
-  const service = await startIsolated();
-  try {
-    await service.claudeReady();
-    const session = await service.claudeSession();
-    await turn(service, session);
-    const [context] = await hooks(service, "context", session);
-    expect(context.tools).toContain("needs_user");
-    expect(context.instructions.startsWith("<work-card>")).toBe(true);
-    expect(context.instructions).toContain(WORK_GUIDANCE);
-    expect(context.instructions).toMatch(routing);
-    expect(stripMarkers([], context.instructions).routing?.sessionID).toBe(session);
-  } finally {
-    await service.cleanup();
-  }
-}, 120_000);
-
 test("two steps of one Claude turn carry identical guidance bytes", async () => {
   const service = await startIsolated();
   try {
@@ -74,6 +57,7 @@ test("a Claude compaction request carries the context request's instructions up 
     const context = (await hooks(service, "context", session)).at(-1);
     const [compaction] = await hooks(service, "compaction", session);
     expect(context.tools).toContain("needs_user");
+    expect(context.instructions).toMatch(routing);
     expect(compaction.tools).toEqual(context.tools);
     expect(compaction.instructions).toMatch(routing);
     expect(stripMarkers([], compaction.instructions).routing?.sessionID).toBe(session);

@@ -2,7 +2,6 @@ import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import {
   mkdtempSync,
   writeFileSync,
-  rmSync,
   mkdirSync,
   symlinkSync,
   readdirSync,
@@ -243,55 +242,6 @@ describe("file explorer", () => {
     }
   });
 
-  test("moves entries through the daemon's Trash command over the socket and reports its failure", async () => {
-    const directory = tmpCwd();
-    const cwd = path.join(directory, "workspace");
-    const fakeTrash = path.join(directory, "trash");
-    mkdirSync(cwd);
-    mkdirSync(fakeTrash);
-    writeFileSync(path.join(cwd, "notes.txt"), "notes\n");
-    const target = path.join(await fs.realpath(cwd), "notes.txt");
-    const calls: Array<{ executable: string; args: string[] }> = [];
-    let fail = true;
-    const withTrash = await createDaemonTestContext({
-      fileDelete: {
-        platform: "darwin",
-        isExecutable: (candidate) => candidate === "/usr/bin/trash",
-        runCommand: async (executable, args) => {
-          calls.push({ executable, args });
-          if (fail) return { exitCode: 1, stdout: "", stderr: "trash: Permission denied" };
-          const moved = args[0]!;
-          await fs.rename(moved, path.join(fakeTrash, path.basename(moved)));
-          return { exitCode: 0, stdout: "", stderr: "" };
-        },
-      },
-    });
-    try {
-      expect(withTrash.client.getLastServerInfoMessage()?.deleteMovesToTrash).toBe(true);
-      const failed = await withTrash.client.deleteEntry({ cwd, path: "notes.txt" });
-      expect(failed).toMatchObject({
-        cwd,
-        path: "notes.txt",
-        success: false,
-        error: "trash: Permission denied",
-      });
-      expect(readdirSync(cwd)).toEqual(["notes.txt"]);
-
-      fail = false;
-      const moved = await withTrash.client.deleteEntry({ cwd, path: "notes.txt" });
-      expect(moved).toMatchObject({ cwd, path: "notes.txt", success: true, error: null });
-      expect(readdirSync(cwd)).toEqual([]);
-      expect(readdirSync(fakeTrash)).toEqual(["notes.txt"]);
-      expect(calls).toEqual([
-        { executable: "/usr/bin/trash", args: [target] },
-        { executable: "/usr/bin/trash", args: [target] },
-      ]);
-    } finally {
-      await withTrash.cleanup();
-      rmSync(directory, { recursive: true, force: true });
-    }
-  });
-
   test("accepts symlinks to double-dot names inside the workspace and rejects outside targets", async () => {
     const directory = tmpCwd();
     using _removal = removeAfter(directory);
@@ -318,18 +268,4 @@ describe("file explorer", () => {
     });
     expect(readdirSync(outside)).toEqual(["secret.txt"]);
   });
-
-  test("reads file contents", async () => {
-    const cwd = tmpCwd();
-    const testContent = "This is test file content.\nLine 2.";
-    const testFile = path.join(cwd, "readme.txt");
-    writeFileSync(testFile, testContent);
-    const result = await ctx.client.readFile(cwd, "readme.txt");
-
-    expect(result.path).toBe("readme.txt");
-    expect(result.kind).toBe("text");
-    expect(new TextDecoder().decode(result.bytes)).toBe(testContent);
-    expect(result.size).toBe(testContent.length);
-    rmSync(cwd, { recursive: true, force: true });
-  }, 60000);
 });

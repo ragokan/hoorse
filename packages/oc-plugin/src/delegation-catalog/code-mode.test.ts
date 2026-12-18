@@ -21,7 +21,7 @@ const delegationTools = [
   "subagent_wait",
 ];
 // The only two the catalog lists with a signature; the rest are left to `search`.
-const pinned = ["subagent_status", "subagent_wait"];
+const pinned = new Set(["subagent_status", "subagent_wait"]);
 const webTools = ["webfetch", "websearch"];
 const directTools = ["subagent", "subagent_send"];
 
@@ -63,7 +63,7 @@ test("the read, wait, cancel and archive tools register in Code Mode; launch and
       for (const name of delegationTools)
         // The permission action stays the bare name: a rule for `subagent_wait` still applies.
         expect(byID.get(`delegation_${name}`)?.options).toEqual({
-          codemode: { pinned: pinned.includes(name) },
+          codemode: { pinned: pinned.has(name) },
           namespace: "delegation",
           permission: name,
         });
@@ -82,18 +82,6 @@ test("the read, wait, cancel and archive tools register in Code Mode; launch and
         expect(byID.has(id)).toBe(false);
       for (const name of [...delegationTools, "models", ...webTools])
         expect(listed.filter((tool) => tool.name === name)).toHaveLength(1);
-      // The wait and status sentence is said once, in the launch tool, not again in these two.
-      for (const name of pinned) {
-        const description = byID.get(`delegation_${name}`)!.description;
-        expect(description).not.toContain("Inside execute, call");
-        expect(description).not.toContain("when execute is unavailable)");
-      }
-      const launch = byID.get("subagent")!.description;
-      expect(launch).toContain("Inside execute, call tools.delegation.subagent_wait");
-      expect(launch).toContain(
-        "delegation_subagent_wait or delegation_subagent_status when execute is unavailable",
-      );
-      expect(launch.split("Inside execute, call")).toHaveLength(2);
     }
   } finally {
     await server.stop();

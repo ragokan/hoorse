@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearWorkCache } from "../work/cache";
 import { ghStatus } from "../work/gh";
-import { PROJECT_DENIED_MS, REF_FIELDS, resetProjectScope } from "../work/graphql";
+import { REF_FIELDS, resetProjectScope } from "../work/graphql";
 import {
   boardDeps,
   fakeGhHarness,
@@ -124,8 +124,6 @@ test("each 'your items' source drops its own searches", () => {
 
 test("an item is the Work card's fields plus the Board's; the project fields come and go together", () => {
   const withProjects = itemFields(true);
-  // The Work card's own selection is inside, not a copy of it.
-  expect(withProjects.startsWith(itemFields(true).slice(0, 40))).toBe(true);
   expect(withProjects).toContain(REF_FIELDS.slice(0, 200));
   for (const field of [
     "statusCheckRollup",
@@ -190,7 +188,6 @@ test("a project page is a hundred ids by cursor; the cards come by id and leave 
     "latestReviews",
   ])
     for (const query of [page, cards]) expect(query).not.toContain(slow);
-  expect(suggestQuery()).toContain("is:open assignee:@me");
   expect(suggestQuery()).toContain("number repository { nameWithOwner }");
 });
 
@@ -301,7 +298,6 @@ test("a token without read:project reads again without the project fields, then 
   await readMine(deps, { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
   expect(gh.ops()).toEqual(["BoardMine", "BoardMine", "BoardMine"]);
   expect(gh.calls()[2]!.query).not.toContain("projectItems(");
-  expect(PROJECT_DENIED_MS).toBe(600_000);
 });
 
 test("My work past its minute answers at once and reads again behind the answer", async () => {

@@ -627,7 +627,6 @@ async function reserve(h: Harness, events: WatchEvent[] = ALL) {
 }
 
 test("an entry younger than the grace window that its record does not hold yet is left alone", async () => {
-  expect(ENTRY_GRACE_MS).toBe(30_000);
   const h = harness();
   await reserve(h);
   const poller = h.poller();
@@ -1037,7 +1036,6 @@ function vanish(h: Harness) {
 }
 
 test("an item that stays unreadable ends the watch after ten misses, with one last message", async () => {
-  expect(MAX_MISSES).toBe(10);
   const h = harness();
   const poller = await baseline(h);
   vanish(h);

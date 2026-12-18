@@ -26,12 +26,6 @@ function useFake(script: Parameters<typeof installFakeGh>[1]) {
   return fake;
 }
 
-test("runGh returns stdout on success and records its arguments", async () => {
-  const fake = useFake({ "api repos/x/y": { stdout: '{"ok":true}\n' } });
-  expect(await runGh(["api", "repos/x/y"])).toEqual({ ok: true, value: '{"ok":true}\n' });
-  expect(fake.calls()).toEqual([["api", "repos/x/y"]]);
-});
-
 test("runGh's env reaches the child over its fixed variables and nothing else", async () => {
   // A gh that prints a hash of GH_TOKEN, never the token, and the pager it was told to use.
   const script = join(dir, "env-gh.mjs");

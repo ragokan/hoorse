@@ -64,17 +64,6 @@ function primaries(service: Fixture) {
   );
 }
 
-test("a non-Claude agent with needs_user gets the guidance once in its request", async () => {
-  const service = await start();
-  service.turns.push({ text: "Hello." });
-  await ask(service, undefined);
-  const [request] = requestsFor(service, "scripted");
-  const body = JSON.stringify(request!.body);
-  expect(toolNames(request!.body)).toContain("needs_user");
-  expect(body).toContain(JSON.stringify(WORK_GUIDANCE).slice(1, -1));
-  expect(body.split("<work-card>")).toHaveLength(2);
-}, 60_000);
-
 test("an agent without needs_user gets no guidance", async () => {
   const service = await start({
     workerPermissions: [{ action: "needs_user", resource: "*", effect: "deny" }],

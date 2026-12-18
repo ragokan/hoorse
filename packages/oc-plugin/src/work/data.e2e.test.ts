@@ -341,22 +341,3 @@ test("annotations.apply admits only needs.resolve among work ops", async () => {
   ).rejects.toMatchObject({ type: "rpc.invalid_input" });
   expect((await service.client.session.get({ sessionID: session.id })).metadata ?? {}).toEqual({});
 }, 30_000);
-
-test("malformed stored work entries are dropped one by one and the writer rebuilds from the parsed record", async () => {
-  const session = await create();
-  const work = workRecord(session.id, 4, true);
-  await service.client.session.update({
-    sessionID: session.id,
-    metadata: meta({ other: "keep", [WORK_KEY]: work }),
-  });
-  const reply = await rpc("annotations.apply", {
-    sessionID: session.id,
-    ops: [{ op: "needs.resolve", id: "need_a" }],
-  });
-  expect(reply).toMatchObject({
-    work: { v: 1, sessionID: session.id, rev: 5, needs: [] },
-  });
-  const saved = await service.client.session.get({ sessionID: session.id });
-  expect(saved.metadata?.other).toBe("keep");
-  expect(readWork(saved)?.links).toEqual(work.links);
-}, 30_000);

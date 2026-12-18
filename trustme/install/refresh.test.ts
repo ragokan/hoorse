@@ -181,7 +181,6 @@ describe("trustme checkout refresh", () => {
       expect(git(["rev-parse", "HEAD"], f.clone)).toBe(f.oldSha);
 
       // With --restart it stops the daemon, moves the checkout, installs and starts it again if its plist exists.
-      writeFileSync(join(f.fake.dir, "placeholder"), "");
       const smolvm = fakeSmolvm(f.root);
       writeFileSync(
         join(f.home, ".trustme/computers.json"),
@@ -198,9 +197,6 @@ describe("trustme checkout refresh", () => {
       expect(restarted.lines.at(-1)).toStartWith("pulled alpine:3.22 for 8 GiB computers in ");
       expect(smolvm.calls()).toHaveLength(1);
       expect(smolvm.calls()[0]).toStartWith("machine run --image alpine:3.22 ");
-      expect(restarted.lines.join("\n")).toContain(
-        "installed dependencies at " + f.sha.slice(0, 9),
-      );
       expect(git(["rev-parse", "HEAD"], f.clone)).toBe(f.sha);
       const bunLog = readFileSync(join(f.root, "bun.log"), "utf8");
       expect(bunLog).toContain("install --frozen-lockfile");

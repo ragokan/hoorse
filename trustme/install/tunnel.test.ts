@@ -1,7 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { startFakeCloudflare } from "./test/fakes/fake-cloudflare";
 import {
   parseTunnelArgs,
@@ -222,39 +219,34 @@ describe("trustme tunnel switch", () => {
   });
 
   test("parseTunnelArgs requires --hostname, one of the direction flags, and reads the token file only when private", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "trustme-tunnel-test-"));
-    try {
-      expect(() => parseTunnelArgs(["--to-daemon"], "/home/alex", {})).toThrow(/--hostname/);
-      expect(() => parseTunnelArgs(["--hostname", "note.example.test"], "/home/alex", {})).toThrow(
-        /exactly one of --to-daemon or --rollback/,
-      );
-      expect(() =>
-        parseTunnelArgs(
-          ["--to-daemon", "--rollback", "--hostname", "note.example.test"],
-          "/home/alex",
-          {},
-        ),
-      ).toThrow(/exactly one/);
-      const parsed = parseTunnelArgs(
-        ["--to-daemon", "--hostname", "NOTE.EXAMPLE.TEST", "--account-id", "a", "--tunnel-id", "t"],
-        "/home/alex",
-        { CLOUDFLARE_API_TOKEN: "env-token" },
-      );
-      expect(parsed.hostname).toBe("note.example.test");
-      expect(parsed.token).toBe("env-token");
-      expect(parsed.oldUrl).toBe("http://127.0.0.1:8787");
-      expect(parsed.newUrl).toBe("http://127.0.0.1:3739");
-      const back = parseTunnelArgs(
-        ["--rollback", "--hostname", "note.example.test"],
+    expect(() => parseTunnelArgs(["--to-daemon"], "/home/alex", {})).toThrow(/--hostname/);
+    expect(() => parseTunnelArgs(["--hostname", "note.example.test"], "/home/alex", {})).toThrow(
+      /exactly one of --to-daemon or --rollback/,
+    );
+    expect(() =>
+      parseTunnelArgs(
+        ["--to-daemon", "--rollback", "--hostname", "note.example.test"],
         "/home/alex",
         {},
-      );
-      expect(back.direction).toBe("rollback");
-      expect(back.token).toBeUndefined();
-      expect(back.tokenFile).toBe("/home/alex/.trustme/cloudflare-api-token");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+      ),
+    ).toThrow(/exactly one/);
+    const parsed = parseTunnelArgs(
+      ["--to-daemon", "--hostname", "NOTE.EXAMPLE.TEST", "--account-id", "a", "--tunnel-id", "t"],
+      "/home/alex",
+      { CLOUDFLARE_API_TOKEN: "env-token" },
+    );
+    expect(parsed.hostname).toBe("note.example.test");
+    expect(parsed.token).toBe("env-token");
+    expect(parsed.oldUrl).toBe("http://127.0.0.1:8787");
+    expect(parsed.newUrl).toBe("http://127.0.0.1:3739");
+    const back = parseTunnelArgs(
+      ["--rollback", "--hostname", "note.example.test"],
+      "/home/alex",
+      {},
+    );
+    expect(back.direction).toBe("rollback");
+    expect(back.token).toBeUndefined();
+    expect(back.tokenFile).toBe("/home/alex/.trustme/cloudflare-api-token");
   });
 
   test("reachability refusal: nothing listening on the target refuses before any API call", async () => {

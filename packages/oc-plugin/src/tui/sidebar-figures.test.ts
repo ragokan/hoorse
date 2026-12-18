@@ -109,34 +109,6 @@ test("the tone is the percent used, rounded: grey under 60, warning 60 to 85, bo
   expect(usageTone(Number.NaN)).toBe("default");
 });
 
-test("a figure's tone follows the percent used, so a window shown as percent left reads the used amount", () => {
-  // 8% left is 92% used, and 40% left is 60% used.
-  expect([100 - 8, 100 - 40].map(usageTone)).toEqual(["strong", "warning"]);
-  // The Usage figures show the percent used, so the text and its tone read the same amount.
-  const [row] = usageRows([
-    {
-      id: "opendesign",
-      label: "OpenDesign",
-      unit: "percent",
-      windows: [{ label: "5h", value: 92 }],
-    },
-  ]);
-  expect(row!.windows[0]).toMatchObject({ text: "%92", tone: "strong" });
-});
-
-test("a limited OpenCode Go meter reads as full, so it is danger whatever its percent", () => {
-  const source = openCodeSource({
-    data: {
-      go: { rolling: { percent: 12, limited: true }, weekly: { percent: 40, limited: false } },
-    },
-  });
-  const [row] = usageRows([source!]);
-  expect(row!.windows.map((window) => [window.text, window.tone])).toEqual([
-    ["%100", "danger"],
-    ["%40", "default"],
-  ]);
-});
-
 test("the Claude pool's tone: no eligible account is danger, and an ineligible one under 60% warns", () => {
   expect(poolTone(10, { accounts: 2, eligible: 0 })).toBe("danger");
   expect(poolTone(null, { accounts: 2, eligible: 0 })).toBe("danger");

@@ -325,7 +325,7 @@ test("a relay that stops mid-answer cuts the stream and refuses the next request
         return (error as Error).name;
       }
     })();
-    expect(cut).not.toBe("");
+    expect(cut).not.toBe("ended");
     const next = await fetch(relay + "/v1/messages", claude("ok")).catch((error: Error) => error);
     expect(next).toBeInstanceOf(Error);
   } finally {

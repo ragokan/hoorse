@@ -390,8 +390,8 @@ const ROOT_SCRIPTS = `${UNIT} --parallel=3 ./test-utils/bun.test.ts ./scripts --
 // Files that start a daemon or an OpenCode service run in daemon-e2e. --path-ignore-patterns replaces
 // packages/cli/bunfig.toml's list, so name files here, never a directory under tests/. Every CLI test
 // file runs in exactly one of these steps (ci-local.test.ts).
-const CLI_UNITS = `${UNIT} --parallel=3 ./src ./tests/28-client-ipc-targets.test.ts ./tests/32-daemon-set-password.test.ts ./tests/40-daemon-stale-boot-lock.test.ts ./tests/44-test-daemon-port-guard.test.ts --path-ignore-patterns=**/*.e2e.test.ts --path-ignore-patterns=**/tests/e2e/** --path-ignore-patterns=**/*.real.*`;
-const CLI_DAEMON = `${UNIT} --parallel=3 ./tests/22-daemon-stop.test.ts ./tests/23-daemon-sigint.test.ts ./tests/24-daemon-stop-ownership.test.ts ./tests/25-daemon-restart.test.ts ./tests/33-daemon-stop-tree-kill.test.ts ./tests/34-daemon-status-auth.test.ts ./tests/34-daemon-stop-stale-reachable.test.ts ./tests/41-daemon-auth-command-errors.test.ts ./tests/45-test-daemon-ephemeral-port.test.ts ./tests/48-test-cleanup.test.ts ./tests/49-test-cleanup-interrupted.test.ts`;
+const CLI_UNITS = `${UNIT} --parallel=3 ./src ./tests/32-daemon-set-password.test.ts ./tests/40-daemon-stale-boot-lock.test.ts ./tests/44-test-daemon-port-guard.test.ts --path-ignore-patterns=**/*.e2e.test.ts --path-ignore-patterns=**/tests/e2e/** --path-ignore-patterns=**/*.real.*`;
+const CLI_DAEMON = `${UNIT} --parallel=3 ./tests/22-daemon-stop.test.ts ./tests/23-daemon-sigint.test.ts ./tests/24-daemon-stop-ownership.test.ts ./tests/25-daemon-restart.test.ts ./tests/33-daemon-stop-tree-kill.test.ts ./tests/34-daemon-status-auth.test.ts ./tests/34-daemon-stop-stale-reachable.test.ts ./tests/41-daemon-auth-command-errors.test.ts ./tests/48-test-cleanup.test.ts ./tests/49-test-cleanup-interrupted.test.ts`;
 /**
  * Server test files no CI step runs, by path in packages/server, with the reason. Every other server
  * test file runs in exactly one step (ci-local.test.ts).

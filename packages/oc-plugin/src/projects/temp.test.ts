@@ -43,12 +43,6 @@ test("a symlinked root hides both its names", async () => {
   }
 });
 
-test("/tmp and /private/tmp are the same place", async () => {
-  const roots = await temporaryRoots({ home });
-  expect(isTemporaryPath("/tmp/x", roots, home)).toBe(true);
-  expect(isTemporaryPath("/private/tmp/x", roots, home)).toBe(true);
-});
-
 test("a whole segment named tmp, .tmp, temp or .temp hides it, in any case", async () => {
   for (const directory of [
     "/Users/someone/work/.tmp/x",

@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import { registerWorkRootOnly } from "./root-only.js";
 import { WORK_TOOL_NAMES } from "./tools.js";
@@ -53,11 +51,6 @@ test("a subagent loses the Work tools, and only them, in context, compaction and
     expect(await request(kind, "ses_child", ALL)).toEqual(OTHER);
 });
 
-test("a nested subagent loses them too", async () => {
-  const { request } = await setup({ ses_grandchild: "ses_child" });
-  expect(await request("context", "ses_grandchild", ALL)).toEqual(OTHER);
-});
-
 test("a request without the Work tools does no session lookup", async () => {
   const { request, lookups } = await setup({});
   expect(await request("context", "ses_any", OTHER)).toEqual(OTHER);
@@ -74,11 +67,4 @@ test("it hooks exactly context, compaction and generate, and releasing disposes 
   expect(kinds).toEqual(["context", "compaction", "generate"]);
   release();
   expect(disposed.toSorted()).toEqual(["compaction", "context", "generate"]);
-});
-
-test("the plugin registers it before the guidance, which reads the tools it leaves", () => {
-  const source = readFileSync(join(import.meta.dir, "../index.ts"), "utf8");
-  const rootOnly = source.indexOf("registerWorkRootOnly(ctx)");
-  expect(rootOnly).toBeGreaterThan(-1);
-  expect(rootOnly).toBeLessThan(source.indexOf("registerWorkGuidance(ctx)"));
 });

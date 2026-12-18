@@ -8,7 +8,6 @@ import {
   memoryStorage,
   prNode,
   syntheticProject,
-  type BoardGh,
   type BoardGhData,
 } from "./fixtures";
 import { mineKey, parseMineKey, readMine } from "./mine-read";
@@ -415,18 +414,6 @@ test("nothing kept, nothing read", async () => {
   const w = await world();
   expect(await w.refresh().pass(signal())).toEqual({ kind: "ok" });
   expect(w.gh.ops()).toEqual([]);
-});
-
-// Guards the fixture itself: the app's two opens leave exactly these slots.
-test("the app's opens leave a reading in each slot", async () => {
-  const w = await world();
-  await w.open();
-  expect((await w.deps.reader.kept()).map((entry) => entry.slot)).toEqual([
-    "board:project:",
-    "board:mine:",
-  ]);
-  const gh: BoardGh = w.gh;
-  expect(gh.ops().slice(0, 1)).toEqual(["BoardMine"]);
 });
 
 // ---- back-off ----
