@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, spyOn } from "bun:test";
+import { expect } from "bun:test";
 import { waitFor as waitForAssertion } from "../../../../../test-utils/bun";
 import { isProcessRunning as processRunning } from "../../../../../test-utils/process-liveness";
 import { getErrorMessage } from "@hoorse/protocol/error-utils";
@@ -9,8 +9,8 @@ import { getErrorMessage } from "@hoorse/protocol/error-utils";
 // Real process trees for the process-tree tests. Call `cleanUpProcessTrees` from `afterEach`.
 //
 // Nothing here may signal a process the test does not own:
-// - `signalOwnedPid` and `withOwnedProcessKill` forward a signal only to a pid the fixture started
-//   and refuse every other pid before the real `process.kill` runs.
+// - `signalOwnedPid` forwards a signal only to a pid the fixture started and refuses every other pid
+//   before the real `process.kill` runs.
 // - Cleanup signals a descendant only while its identity (process birth) matches the one recorded
 //   when it registered, so a pid that was killed, reaped and reused is left alone. The owner is
 //   killed through its ChildProcess handle, which cannot reach a reused pid.
@@ -183,7 +183,7 @@ export function createProcessOwnership(
 }
 
 // The process's start time. `lstart` has whole-second precision.
-export async function readProcessIdentity(pid: number): Promise<string | null> {
+async function readProcessIdentity(pid: number): Promise<string | null> {
   const child = Bun.spawn(["ps", "-o", "lstart=", "-p", String(pid)], {
     env: { ...process.env, LC_ALL: "C" },
     stdin: "ignore",
@@ -308,27 +308,6 @@ async function spawnProcessTree(
 /** A `signalPid` for `killProcessTree` that refuses every pid the fixture did not start. */
 export function signalOwnedPid(pid: number, signal: ProcessSignal): void {
   ownership.signalOwned(pid, signal);
-}
-
-/**
- * Runs `run` with `process.kill` forwarding only to pids the fixture started. A pid it did not
- * start is refused before the real `process.kill` runs; the call then fails, and so does the test
- * once `run` settles, even if production code swallowed the error.
- */
-export async function withOwnedProcessKill<T>(run: () => Promise<T>): Promise<T> {
-  ownership.takeRefusedPids();
-  const guard = spyOn(process, "kill").mockImplementation((pid, signal) => {
-    ownership.signalOwned(pid, signal ?? "SIGTERM");
-    return true;
-  });
-  try {
-    expect(process.kill).toBe(guard);
-    const result = await run();
-    expect(ownership.takeRefusedPids()).toEqual([]);
-    return result;
-  } finally {
-    guard.mockRestore();
-  }
 }
 
 export async function expectAllStopped(pids: number[], message: string): Promise<void> {

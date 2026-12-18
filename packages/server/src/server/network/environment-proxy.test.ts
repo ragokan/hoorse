@@ -124,12 +124,13 @@ test("scheme-less 127.0.0.1 proxy works for fetch", async () => {
   expect(recorder.tunnels).toEqual(["vendor.invalid:443"]);
 });
 
-test("a scheme-less proxy hostname is parsed without a network dial", async () => {
-  const recorder = await proxy();
-  const address = new URL(recorder.url);
-  initializeEnvironmentProxy({ https_proxy: `localhost:${address.port}` });
-  expect(proxyForUrl("https://vendor.invalid")).toBe(`http://localhost:${address.port}/`);
-});
+test.each(["localhost:3128", "proxy.corp:8080"])(
+  "a scheme-less proxy hostname %s is parsed without a network dial",
+  (value) => {
+    expect(initializeEnvironmentProxy({ https_proxy: value })).toEqual([]);
+    expect(proxyForUrl("https://vendor.invalid")).toBe(`http://${value}/`);
+  },
+);
 
 test.each([
   "http://[",
@@ -178,11 +179,6 @@ test("daemon starts with an ignored proxy and writes one redacted warning to dae
     await rm(home, { recursive: true, force: true });
   }
 }, 60_000);
-
-test("accepts a scheme-less corporate proxy hostname", () => {
-  expect(initializeEnvironmentProxy({ https_proxy: "proxy.corp:8080" })).toEqual([]);
-  expect(proxyForUrl("https://vendor.invalid")).toBe("http://proxy.corp:8080/");
-});
 
 test("an ignored lowercase variable falls back to the uppercase variable", async () => {
   const recorder = await proxy();

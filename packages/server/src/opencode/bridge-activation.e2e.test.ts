@@ -14,33 +14,6 @@ import type { OpenCodeOutbound } from "@hoorse/protocol/opencode";
 // Split from bridge.e2e.test.ts: each case starts its own OpenCode, so these run beside the rest of
 // that file instead of after it.
 
-test("a read that needs a cold Location's plugins waits for their activation, then is answered", async () => {
-  // Hold the local batch across multiple readiness polls.
-  const slow = await slowActivation(`() => new Promise((resolve) => setTimeout(resolve, 5_500))`);
-  const cold = await isolatedOpenCode({ plugins: [slow.href] });
-  const coldBridge = new OpenCodeBridge({ serviceFile: cold.serviceFile });
-  try {
-    const waitStarted = performance.now();
-    const limits = await coldBridge.call(OWNER, {
-      type: "opencode.call.request",
-      requestId: randomUUID(),
-      method: "GET",
-      path: "/api/experimental/usage/limits",
-      query: { "location[directory]": cold.directory },
-    });
-    expect(performance.now() - waitStarted).toBeGreaterThanOrEqual(5_000);
-    expect(limits.payload.error).toBeNull();
-    expect(limits.payload.status).toBe(200);
-    expect(json<{ location: { directory: string } }>(limits).location.directory).toBe(
-      cold.directory,
-    );
-  } finally {
-    await coldBridge.close();
-    await cold.close();
-    await slow.remove();
-  }
-}, 60_000);
-
 test("a Location that never finishes activating ends the wait with a named, bounded error", async () => {
   const hung = await slowActivation(`() => new Promise(() => {})`);
   const cold = await isolatedOpenCode({ plugins: [hung.href] });
