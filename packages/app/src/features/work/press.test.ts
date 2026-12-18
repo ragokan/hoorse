@@ -32,7 +32,7 @@ test("a repository row passes (scope, checkout path) to the seam and falls back 
   expect(seen).toEqual([[scope, path]]);
   expect(opened).toEqual([pr.url]);
   // No PR: the fallback is told so and opens nothing.
-  openCheckout(scope, { path, pr: null }, { seam: () => false, url: (url) => opened.push(url) });
+  openCheckout(scope, { path }, { seam: () => false, url: (url) => opened.push(url) });
   expect(opened).toEqual([pr.url, undefined]);
 });
 

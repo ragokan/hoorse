@@ -235,7 +235,7 @@ export function workNestedRepo(shape: "before" | "after"): RepoState {
     removed: files,
     ...extra,
   });
-  const own = repo("studio", ".", "main", 0, { pr: null });
+  const own = repo("studio", ".", "main", 0, {});
   if (shape === "before") return { kind: "tree", checkout: own };
   const worktree: LinkedWorktree = {
     path: "/Users/demo/code/studio/studio_worktrees/feature-691",
@@ -254,7 +254,7 @@ export function workNestedRepo(shape: "before" | "after"): RepoState {
     root: "studio",
     // The nested repositories first and the tree's own last, as the plugin answers (whether or not the tree has a GitHub remote).
     shown: [
-      repo("studio-web", "studio-web", null, 0, { pr: null, worktrees: 1, worktreeList: [worktree] }),
+      repo("studio-web", "studio-web", null, 0, { worktrees: 1, worktreeList: [worktree] }),
       repo("studio-api", "studio-api", "fix/session-cache", 2, {
         ahead: 1,
         total: { added: 134, removed: 21 },
