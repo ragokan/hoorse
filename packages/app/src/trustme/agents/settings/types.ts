@@ -82,9 +82,8 @@ export function parseAgentSettings(value: unknown): AgentSettings | undefined {
     instructions: value.instructions,
     instructionsSource: value.instructionsSource === "entry" ? "entry" : "file",
     browser: value.browser === true,
-    // An older daemon sends neither: a new agent has both on.
-    web: value.web !== false,
-    images: value.images !== false,
+    web: value.web === true,
+    images: value.images === true,
     google: {
       gmail: google.gmail === true,
       calendar: google.calendar === true,
