@@ -3,7 +3,6 @@ import { startOpenCode } from "./test-server";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { stripVTControlCharacters } from "node:util";
 import { copyPlugin } from "./fixtures/plugin-copy";
 import { waitFor } from "../../test-utils/bun";
 import { installTestOpenCode, testOpenCodeVersion } from "../../test-utils/opencode-binary";
@@ -54,9 +53,7 @@ os.execv(${JSON.stringify(selected)},[${JSON.stringify(selected)},*sys.argv[1:]]
       for (const terminal of [false, true]) {
         const client = server.startCli(["--version"], terminal);
         expect((await client.completed)[0]).toBe(0);
-        expect(stripVTControlCharacters(client.output())).toContain(
-          `opencode v${testOpenCodeVersion()}`,
-        );
+        expect(Bun.stripANSI(client.output())).toContain(`opencode v${testOpenCodeVersion()}`);
       }
       const captures = (await Bun.file(snapshot).text())
         .trim()
