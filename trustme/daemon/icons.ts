@@ -1,5 +1,6 @@
-// The lucide icons the trustme agents use, from lucide v1.83.0 (ISC), vendored as icon nodes so the migration
-// renders a 256×256 PNG with macOS's sips without a package install. Add an icon here when an old appearance uses one.
+// The lucide icons the trustme agents use, from lucide v1.83.0 (ISC), vendored as icon nodes so the daemon
+// renders a 256×256 PNG with macOS's sips without a package install. Add an icon here and to the app's glyphs.ts,
+// which lists the same set.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

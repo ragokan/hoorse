@@ -1,5 +1,5 @@
 // The glyphs an agent's picture can be, and the colours behind them. The daemon renders the chosen glyph on its colour
-// to the 256 px PNG that becomes the project icon (trustme/migrate/icons.ts has the same set, from lucide 1.83.0, ISC);
+// to the 256 px PNG that becomes the project icon (trustme/daemon/icons.ts has the same set, from lucide 1.83.0, ISC);
 // the app draws the same tile as an SVG for previews, so the picker shows what the daemon will make.
 const GLYPHS: Readonly<Record<string, string>> = {
   "heart-pulse":

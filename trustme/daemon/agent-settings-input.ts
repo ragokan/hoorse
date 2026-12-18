@@ -1,10 +1,10 @@
 // Validation of what the agent create/update RPCs accept (agent-settings.ts). Every function throws an AgentError with
 // text the app shows as it is.
-import { hasLucideIcon } from "../migrate/icons";
 import { parseModelRef } from "../opencode-plugin/src/agents/register";
 import { AgentError } from "./agents";
 import { record } from "./agent-settings-files";
 import type { Google, Reach } from "./agent-tools";
+import { hasLucideIcon } from "./icons";
 
 export const NAME_MAX = 60;
 export const INSTRUCTIONS_MAX_BYTES = 64 * 1024;
