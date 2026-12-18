@@ -186,7 +186,7 @@ describe("completions.test", () => {
     const HASH_KEY = "@hoorse:dev/composer-hash";
     const API = "https://github.com/acme/api";
     const WEB = "https://github.com/acme/web";
-    const item = (repo: string, number: number, kind: "issue" | "pr", state: "open" | "draft", title: string) => ({
+    const item = (repo: string, number: number, kind: "issue" | "pr", state: "open" | "draft" | "merged" | "closed", title: string) => ({
       repo,
       number,
       kind,
@@ -202,6 +202,16 @@ describe("completions.test", () => {
       item("acme/api", 12, "issue", "open", "Old report"),
     ];
     const TWO = [item("acme/api", 671, "pr", "open", "Fix the login redirect"), item("acme/web", 671, "issue", "open", "Redirect loops on sign-in")];
+    // The numbers of a repository with hundreds of issues and pull requests (made-up titles): the open ones the list holds, and
+    // older ones the plugin reads when their whole number is typed.
+    const BUSY = [
+      item("acme/api", 701, "pr", "open", "Split the chat lookups from the reads"),
+      item("acme/api", 700, "pr", "draft", "Restart a paused plan after its payment"),
+      item("acme/api", 699, "pr", "open", "Guardrails for repeating mistakes"),
+      item("acme/api", 691, "issue", "open", "Move the product into one folder"),
+      item("acme/api", 675, "issue", "open", "One light read library"),
+    ];
+    const OLDER = [item("acme/api", 70, "pr", "merged", "Confirm the CDN is unreachable"), item("acme/api", 7, "issue", "closed", "Hooks rendered twice")];
     const withHash = (fixture: object, window: object = WINDOW) => ({ ...window, storage: { [HASH_KEY]: JSON.stringify(fixture) } });
     const rpc = (app: App, method: "search" | "resolve") => find(app, "POST", `/api/rpc/opencode-improved/work.${method}`);
     const row = (id: string) => `id:composer-autocomplete-option-${id}`;
@@ -331,6 +341,41 @@ describe("completions.test", () => {
       app.dispose();
     });
 
+    test("a whole number that is merged or closed is listed first and linked; the open ones that start with it follow", async () => {
+      const app = await open(ENTRY, withHash({ items: BUSY, unlisted: OLDER }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "Check #70");
+      await app.waitFor(row("acme/api#70"));
+      await app.waitFor(row("acme/api#701"));
+      await app.waitFor(row("acme/api#700"));
+      expect(app.count(row("acme/api#699"))).toBe(0);
+      expect(app.texts()).toContain("Merged");
+      // The whole number is the best match: it sits last, where the cursor starts.
+      await app.keyboard.press("tab");
+      await app.waitUntil(() => app.value("id:message-input") === "Check #70 ");
+      await app.type("id:message-input", "and #7");
+      await app.waitFor(row("acme/api#7"));
+      expect(app.texts()).toContain("Closed");
+      await app.keyboard.press("escape");
+      await app.keyboard.press("enter");
+      expect(await sent(app)).toBe(`Check #70 (${API}/pull/70) and #7 (${API}/issues/7)`);
+      app.dispose();
+    });
+
+    test("typing on while an answer is awaited narrows the rows it shows, so Tab picks the number typed", async () => {
+      const app = await open(ENTRY, withHash({ items: BUSY, unlisted: OLDER, searchDelayMs: 600 }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "see #70");
+      await app.waitFor(row("acme/api#70"));
+      await app.type("id:message-input", "1");
+      // The answer for #701 is 0.8 s away. The rows #701 no longer names are gone now, and Tab picks #701, not #70.
+      expect(app.count(row("acme/api#70"))).toBe(0);
+      expect(app.count(row("acme/api#700"))).toBe(0);
+      await app.keyboard.press("tab");
+      await app.waitUntil(() => app.value("id:message-input") === "see #701 ");
+      app.dispose();
+    });
+
     test("a folder with no GitHub repository and a number nobody has say so", async () => {
       const none = await open(ENTRY, withHash({ items: [], repos: 0 }));
       await none.waitFor("id:message-input");
@@ -341,6 +386,21 @@ describe("completions.test", () => {
       await app.waitFor("id:message-input");
       await app.type("id:message-input", "#999");
       await app.waitFor("text:No issue or pull request with that number");
+      app.dispose();
+    });
+
+    test("an older plugin's unknown work.search shows one update line, and a second # does not ask again", async () => {
+      const app = await open(ENTRY, withHash({ items: ITEMS, oldPlugin: true }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "Fix #");
+      await app.waitFor("text:Update Hoorse on this host to search issues");
+      expect(app.texts()).not.toContain("Unknown RPC method: opencode-improved.work.search");
+      expect(rpc(app, "search").length).toBe(1);
+      await app.clear("id:message-input");
+      await app.waitFor("id:composer-autocomplete", { state: "gone" });
+      await app.type("id:message-input", "#");
+      await app.waitFor("text:Update Hoorse on this host to search issues");
+      expect(rpc(app, "search").length).toBe(1);
       app.dispose();
     });
 

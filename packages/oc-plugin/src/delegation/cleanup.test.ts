@@ -591,13 +591,31 @@ test("catalog recovery lets the real coordinator archive an eligible existing ch
     `
 import nativePlugin, {setup} from ${JSON.stringify(join(import.meta.dir, "../index.ts"))};
 let scans=0;
+// The one fault of this case: the coordinator's global catalog read answers 503 until switched off. It
+// is injected in the process, not through a proxy: a proxy has to be registered as the service, and
+// OpenCode stops a serve --service whose registration another writer changed, about 5 s later.
+const fault=(globalThis[Symbol.for("cleanup-test.fault")]??={failing:true,failures:0,hooked:false});
+if(!fault.hooked){
+ fault.hooked=true;
+ const realFetch=globalThis.fetch;
+ globalThis.fetch=async(input,init)=>{
+  const url=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);
+  // The coordinator's global read, not the terminal migration's scoped scan.
+  if(fault.failing&&url.pathname==="/api/session"&&url.searchParams.get("archived")==="false"&&!url.searchParams.has("directory")&&!url.searchParams.has("parentID")){
+   fault.failures++;
+   return Response.json({_tag:"ServiceUnavailableError",message:"SENTINEL_CATALOG_PAYLOAD"},{status:503});
+  }
+  return realFetch(input,init);
+ };
+}
 export default {...nativePlugin, setup(ctx){
  const storage=ctx.storage;
  return setup({...ctx,options:{...ctx.options,autoArchiveAfterMs:100},storage:{...storage,scan:async(input)=>{if(input.prefix==="delegation/edge/")scans++;return storage.scan(input);}}},{rpc:[{
-  methods:{"test.cleanup.seed":{input:{type:"string"},output:{}},"test.cleanup.state":{input:{type:"null"},output:{}},"test.cleanup.retry":{input:{type:"null"},output:{}}},
+  methods:{"test.cleanup.seed":{input:{type:"string"},output:{}},"test.cleanup.state":{input:{type:"null"},output:{}},"test.cleanup.retry":{input:{type:"null"},output:{}},"test.cleanup.fault":{input:{type:"boolean"},output:{}}},
   handlers:{
    async "test.cleanup.seed"(sessionID){const edge=Object.fromEntries(["parentSessionID","messageID","callID","operationID","inputDigest","inputID"].map(key=>[key,"fixture"]));await storage.set("delegation/edge/fixture",{...edge,version:1,sessionID,logicalDepth:1,group:null,kind:"native",createdAt:1});return {};},
-   async "test.cleanup.state"(){return {scans,retry:(await storage.get("delegation/cleanup-sweep-retry"))??null,problems:globalThis[Symbol.for("opencode-improved.problems.v2")]??[],diagnostics:globalThis[Symbol.for("opencode-improved.diagnostics.v2")]??[]};},
+   async "test.cleanup.state"(){return {scans,failures:fault.failures,retry:(await storage.get("delegation/cleanup-sweep-retry"))??null,problems:globalThis[Symbol.for("opencode-improved.problems.v2")]??[],diagnostics:globalThis[Symbol.for("opencode-improved.diagnostics.v2")]??[]};},
+   async "test.cleanup.fault"(on){fault.failing=on;return {};},
    async "test.cleanup.retry"(){const row=await storage.get("delegation/cleanup-sweep-retry");await storage.set("delegation/cleanup-sweep-retry",{...row,after:0});return {};}
   }
  }]});
@@ -605,33 +623,10 @@ export default {...nativePlugin, setup(ctx){
   );
   const model = startFakeModel({ turns: [{ text: "Eligible child finished" }] });
   let service: Awaited<ReturnType<typeof startOpenCode>> | undefined;
-  let proxy: ReturnType<typeof faultProxy> | undefined;
-  let failing = true;
-  let catalogFailures = 0;
   try {
     service = await startOpenCode({ managed: true, plugins: [plugin], config: model.config });
     const api = nativeRequests(service);
     await api.json("/api/info");
-    proxy = faultProxy(service, {
-      beforeForward: async (path, _signal, request) => {
-        const query = new URL(request.url).searchParams;
-        if (
-          failing &&
-          path === "/api/session" &&
-          query.get("archived") === "false" &&
-          // Fail the coordinator's global read, not the terminal migration's scoped scan.
-          !query.has("directory") &&
-          !query.has("parentID")
-        ) {
-          catalogFailures++;
-          return Response.json(
-            { _tag: "ServiceUnavailableError", message: "SENTINEL_CATALOG_PAYLOAD" },
-            { status: 503 },
-          );
-        }
-      },
-    });
-    await registerService(service, { url: proxy.url, version: TESTED_OPENCODE_VERSION });
     const location = { directory: service.directory };
     const child = await service.client.session.create({ location });
     await service.client.session.prompt({ sessionID: child.id, text: "Finish once" });
@@ -640,6 +635,7 @@ export default {...nativePlugin, setup(ctx){
     const state = () =>
       api.rpc(service!.directory, "test.cleanup.state", null) as Promise<{
         scans: number;
+        failures: number;
         retry: { attempts: number } | null;
         problems: { code: string }[];
         diagnostics: unknown[];
@@ -649,7 +645,7 @@ export default {...nativePlugin, setup(ctx){
     await waitFor(async () =>
       expect((await state()).scans).toBeGreaterThanOrEqual(before.scans + 3),
     );
-    expect(catalogFailures).toBe(1);
+    expect((await state()).failures).toBe(1);
     expect((await state()).problems.filter((problem) => problem.code === sweepFailureCode)).toEqual(
       [],
     );
@@ -664,7 +660,7 @@ export default {...nativePlugin, setup(ctx){
         1,
       );
     });
-    failing = false;
+    await api.rpc(service.directory, "test.cleanup.fault", false);
     await api.rpc(service.directory, "test.cleanup.retry", null);
     await waitFor(
       async () =>
@@ -685,7 +681,6 @@ export default {...nativePlugin, setup(ctx){
     );
   } finally {
     await service?.stop();
-    await proxy?.close();
     await model.stop();
     await rm(plugin, { recursive: true, force: true });
   }

@@ -6,7 +6,7 @@ import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { weightClass } from "../../../ui/design/weights";
-import { Button } from "../../../ui/controls/button";
+import { Button } from "../../../ui";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
 
 /** `count` numbered lines of the same shape, for long fixtures. */

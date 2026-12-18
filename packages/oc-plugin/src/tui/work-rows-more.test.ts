@@ -89,7 +89,7 @@ test("merged children count on the parent issue and status words read as plain m
   expect(row("o/r#10").action).toEqual({ kind: "url", url: "u10" });
 });
 
-test("a work tree draws branch, changes, pull request and last commit", () => {
+test("a work tree draws branch, changes and the linked pull request, no last commit", () => {
   const state: WorkStateResponse = {
     gh: "signed-out",
     links: {},
@@ -106,7 +106,6 @@ test("a work tree draws branch, changes, pull request and last commit", () => {
         files: 3,
         added: 46,
         removed: 12,
-        last: { sha: "8789c9c", subject: "Tidy the shared checks row", at: NOW },
         pr: {
           ref: "o/r#681",
           number: 681,
@@ -126,7 +125,7 @@ test("a work tree draws branch, changes, pull request and last commit", () => {
   expect(out[2]).toContain("+46 −12");
   expect(out[3]).toContain("#681 Move the pill");
   expect(out[3]).toContain("● 9/9");
-  expect(out[4]).toBe("8789c9c Tidy the shared checks row");
+  expect(out).toHaveLength(4);
   for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(36);
 
   const empty: WorkStateResponse = {
@@ -145,11 +144,12 @@ test("a work tree draws branch, changes, pull request and last commit", () => {
         files: 0,
         added: 0,
         removed: 0,
+        // An older plugin answered null for "no pull request": no row, no placeholder.
         pr: null,
       },
     },
   };
   expect(lines(workSections({ sessionID: "ses_1", record: null, state: empty, now: NOW }))).toEqual(
-    ["Repository", "main", "No uncommitted changes", "No pull request yet"],
+    ["Repository", "main", "No uncommitted changes"],
   );
 });

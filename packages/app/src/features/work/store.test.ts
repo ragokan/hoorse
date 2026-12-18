@@ -14,6 +14,7 @@ import { memoryTailStorage } from "../../core/cache/tail-storage";
 import type { HostEntry } from "../../core/hosts/registry";
 import { HostStore } from "../../core/stores/host-store";
 import { until } from "../../core/ext/test-support";
+import { withExtFixtures } from "../../core/ext/fixtures";
 import { toast } from "../../ui";
 import { workModel } from "./store";
 
@@ -226,6 +227,145 @@ test("resolve removes a need at once, sends needs.resolve, and restores it with 
   expect(toast.current()?.message).toBe("Session changed");
   toast.dismiss();
   restored.core.dispose();
+  core.dispose();
+});
+
+const promptsTo = (fake: ReturnType<typeof fixtureTransport>, sessionID: string) =>
+  fake.calls.flatMap((call, index) =>
+    call.path === `/api/session/${sessionID}/prompt` ? [{ index, text: (call.body as { text?: string } | undefined)?.text }] : [],
+  );
+
+test("answer sends the user's prompt with the item's reference, then resolves the item as an answer", async () => {
+  const { core, host, fake } = await ready();
+  const model = workModel(host, WORK_IDS.card);
+  await until(() => model.needs().length === 3, "the needs");
+  const slug = model.needs().find((need) => need.needID === "need_fx_slug")!;
+  expect(model.status("need_fx_slug")).toEqual({ kind: "open", respond: true });
+  const before = fake.calls.length;
+  await model.answer(slug, "  Done ");
+  // One prompt, a real user message of the card's session that names the item and carries the answer.
+  expect(promptsTo(fake, WORK_IDS.card).map((prompt) => prompt.text)).toEqual(['Re: "Pick the admin route slug" — Done']);
+  // The prompt went first; then the item resolved, marked as answered so the agent is not also sent a resolved note.
+  const sent = promptsTo(fake, WORK_IDS.card)[0]!.index;
+  const resolveAt = fake.calls.findIndex((call, index) => index > sent && call.path.endsWith("/annotations.apply"));
+  expect(sent).toBeGreaterThanOrEqual(before);
+  expect(resolveAt).toBeGreaterThan(sent);
+  expect(fake.annotationCalls.at(-1)).toEqual({ sessionID: WORK_IDS.card, ops: [{ op: "needs.resolve", id: "need_fx_slug", answered: true }] });
+  expect(model.needs().some((need) => need.needID === "need_fx_slug")).toBe(false);
+  await until(() => model.status("need_fx_slug")?.kind === "resolved", "the resolved record");
+  expect(model.status("need_fx_slug")).toEqual({ kind: "resolved", outcome: { kind: "answered", text: "Done" } });
+  core.dispose();
+});
+
+test("a failed prompt leaves the item open and throws for the form to show; nothing is resolved", async () => {
+  const { core, host, fake } = await ready();
+  const model = workModel(host, WORK_IDS.card);
+  await until(() => model.needs().length === 3, "the needs");
+  const slug = model.needs().find((need) => need.needID === "need_fx_slug")!;
+  const calls = fake.annotationCalls.length;
+  const original = host.api.prompt;
+  host.api.prompt = async () => {
+    throw new Error("The session is busy");
+  };
+  await expect(model.answer(slug, "Done")).rejects.toThrow("The session is busy");
+  host.api.prompt = original;
+  expect(fake.annotationCalls).toHaveLength(calls);
+  expect(model.needs().some((need) => need.needID === "need_fx_slug")).toBe(true);
+  expect(model.status("need_fx_slug")).toEqual({ kind: "open", respond: true });
+  core.dispose();
+});
+
+test("resolving as the user is remembered: the item's block says it was resolved by you", async () => {
+  const { core, host, fake } = await ready();
+  const model = workModel(host, WORK_IDS.card);
+  await until(() => model.needs().length === 3, "the needs");
+  await model.resolve(model.needs().find((need) => need.needID === "need_fx_review")!);
+  // A plain resolve is not an answer: it carries no flag, and the agent is told by the plugin.
+  expect(fake.annotationCalls.at(-1)).toEqual({ sessionID: WORK_IDS.card, ops: [{ op: "needs.resolve", id: "need_fx_review" }] });
+  await until(() => model.status("need_fx_review")?.kind === "resolved", "the resolved record");
+  expect(model.status("need_fx_review")).toEqual({ kind: "resolved", outcome: { kind: "resolved" } });
+  // An item this device did not resolve is just resolved.
+  expect(model.status("need_unknown")).toEqual({ kind: "resolved" });
+  core.dispose();
+});
+
+/** Two devices of one user on one host: each has its own storage, so what one remembers the other doesn't. */
+function twoDevices() {
+  const fake = new FakeTransport(buildFixture(Date.now()), { streamDelayMs: 1 });
+  seedWorkFixture(fake);
+  const entry: HostEntry = { id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" };
+  const device = () => new HostStore("local", () => entry, new FakeLink(fake, { status: "online", localServerId: fake.serverId }), { kept: createKeptStore(memoryTailStorage(), "local") });
+  return { fake, phone: device(), mac: device() };
+}
+
+test("a resolve by the user reads \"resolved by you\" on every device, from the record; the answer's text stays on the device that sent it", async () => {
+  const { fake, phone, mac } = twoDevices();
+  try {
+    await until(() => phone.session(WORK_IDS.card) !== undefined && mac.session(WORK_IDS.card) !== undefined, "the seeded card session on both devices");
+    const onPhone = workModel(phone, WORK_IDS.card);
+    const onMac = workModel(mac, WORK_IDS.card);
+    await until(() => onPhone.needs().length === 3 && onMac.needs().length === 3, "the needs on both devices");
+    expect(onMac.status("need_fx_review")).toEqual({ kind: "open", respond: true });
+    await onPhone.resolve(onPhone.needs().find((need) => need.needID === "need_fx_review")!);
+    await onPhone.answer(onPhone.needs().find((need) => need.needID === "need_fx_slug")!, "Done");
+    await until(() => onMac.status("need_fx_review")?.kind === "resolved" && onMac.status("need_fx_slug")?.kind === "resolved", "the record on the Mac");
+    // The Mac pressed nothing: the record says the user resolved both. The answer's words were kept on the phone only.
+    expect(onMac.status("need_fx_review")).toEqual({ kind: "resolved", outcome: { kind: "resolved" } });
+    expect(onMac.status("need_fx_slug")).toEqual({ kind: "resolved", outcome: { kind: "resolved" } });
+    expect(onPhone.status("need_fx_review")).toEqual({ kind: "resolved", outcome: { kind: "resolved" } });
+    expect(onPhone.status("need_fx_slug")).toEqual({ kind: "resolved", outcome: { kind: "answered", text: "Done" } });
+    // A device that opens later reads the same from the session's record, with nothing kept.
+    const later = workModel(new HostStore("local", () => ({ id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" }), new FakeLink(fake, { status: "online", localServerId: fake.serverId }), { kept: createKeptStore(memoryTailStorage(), "local") }), WORK_IDS.card);
+    await until(() => later.record() !== null, "the record on a new device");
+    expect(later.status("need_fx_review")).toEqual({ kind: "resolved", outcome: { kind: "resolved" } });
+  } finally {
+    phone.dispose();
+    mac.dispose();
+  }
+});
+
+test("an item the agent resolved, one an older plugin resolved and one nobody did read just \"resolved\"", async () => {
+  const { fake, phone, mac } = twoDevices();
+  try {
+    await until(() => mac.session(WORK_IDS.card) !== undefined, "the seeded card session");
+    const onMac = workModel(mac, WORK_IDS.card);
+    await until(() => onMac.needs().length === 3, "the needs");
+    const session = mac.session(WORK_IDS.card)!;
+    const work = session.metadata!["opencode-improved.work"] as { needs: { id: string }[]; rev: number };
+    // needs_user_done resolved one (by: agent); an older plugin resolved the other and wrote no list at all.
+    const next = { ...work, rev: work.rev + 1, needs: [], resolved: [{ id: "need_fx_slug", by: "agent" }] };
+    fake.emit("session.metadata.updated", { sessionID: WORK_IDS.card, metadata: { ...session.metadata, "opencode-improved.work": next } });
+    await until(() => onMac.status("need_fx_slug")?.kind === "resolved", "the record");
+    expect(onMac.status("need_fx_slug")).toEqual({ kind: "resolved" });
+    expect(onMac.status("need_fx_review")).toEqual({ kind: "resolved" });
+    expect(onMac.status("need_unknown")).toEqual({ kind: "resolved" });
+  } finally {
+    phone.dispose();
+    mac.dispose();
+  }
+});
+
+test("a viewer can neither resolve nor answer: no buttons, and nothing is sent", async () => {
+  const core = createFixtureCore({ offlineHost: false });
+  const daemon = withExtFixtures(core).get("local")!.daemon;
+  const host = core.host("local")!;
+  await until(() => host.phase() === "ready", "the fixture host");
+  const fake = fixtureTransport(core);
+  seedWorkFixture(fake, Date.now());
+  await host.sync();
+  await until(() => host.session(WORK_IDS.card) !== undefined, "the seeded card session");
+  const model = workModel(host, WORK_IDS.card);
+  await until(() => model.needs().length === 3, "the needs");
+  expect(model.canRespond()).toBe(true);
+  daemon.grants.set(["session.read"]);
+  expect(model.canRespond()).toBe(false);
+  expect(model.status("need_fx_slug")).toEqual({ kind: "open", respond: false });
+  const slug = model.needs().find((need) => need.needID === "need_fx_slug")!;
+  await model.resolve(slug);
+  await model.answer(slug, "Done");
+  expect(fake.annotationCalls).toHaveLength(0);
+  expect(promptsTo(fake, WORK_IDS.card)).toEqual([]);
+  expect(model.needs().some((need) => need.needID === "need_fx_slug")).toBe(true);
   core.dispose();
 });
 

@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseRefreshArgs, refresh, type RefreshOptions } from "./refresh";
 import { ciBunId, run } from "./lib";
+import { fakeSmolvm } from "./test/fakes/smolvm";
 
 interface Fixture {
   root: string;
@@ -131,6 +132,7 @@ function optionsFor(f: Fixture, extra: Partial<RefreshOptions> = {}): RefreshOpt
     remote: "origin",
     web: f.web,
     webRoot: join(f.home, ".trustme/web"),
+    root: join(f.home, ".trustme"),
     restart: false,
     dryRun: false,
     home: f.home,
@@ -143,8 +145,17 @@ describe("trustme checkout refresh", () => {
   test("--dry-run prints the plan and changes nothing", async () => {
     const f = fixture();
     try {
+      const smolvm = fakeSmolvm(f.root);
+      writeFileSync(
+        join(f.home, ".trustme/computers.json"),
+        JSON.stringify({ enabled: true, smolvm: smolvm.path }),
+      );
       const result = await refresh(optionsFor(f, { dryRun: true }));
       const text = result.lines.join("\n");
+      expect(result.lines.at(-1)).toBe(
+        `would pull alpine:3.22 for 8 GiB computers into ${join(f.home, ".trustme/computers")}`,
+      );
+      expect(smolvm.calls()).toEqual([]);
       expect(result.code).toBe(0);
       expect(text).toContain("checkout " + f.clone);
       expect(text).toContain(f.sha);
@@ -171,8 +182,22 @@ describe("trustme checkout refresh", () => {
 
       // With --restart it stops the daemon, moves the checkout, installs and starts it again if its plist exists.
       writeFileSync(join(f.fake.dir, "placeholder"), "");
+      const smolvm = fakeSmolvm(f.root);
+      writeFileSync(
+        join(f.home, ".trustme/computers.json"),
+        JSON.stringify({ enabled: true, smolvm: smolvm.path }),
+      );
       const restarted = await refresh(optionsFor(f, { restart: true }));
       expect(restarted.code).toBe(0);
+      // Before the services start: the compiled Claude launcher (this checkout has no oc-plugin).
+      const installed = restarted.lines.indexOf(`installed dependencies at ${f.sha.slice(0, 9)}`);
+      expect(restarted.lines[installed + 1]).toBe(
+        "claude-launcher: this oc-plugin has no compiled launcher",
+      );
+      // Last, once the services run again: the agents' computers' image.
+      expect(restarted.lines.at(-1)).toStartWith("pulled alpine:3.22 for 8 GiB computers in ");
+      expect(smolvm.calls()).toHaveLength(1);
+      expect(smolvm.calls()[0]).toStartWith("machine run --image alpine:3.22 ");
       expect(restarted.lines.join("\n")).toContain(
         "installed dependencies at " + f.sha.slice(0, 9),
       );
@@ -263,6 +288,7 @@ describe("trustme checkout refresh", () => {
     const options = parseRefreshArgs(["--sha", "a".repeat(40), "--dry-run"], "/Users/alex");
     expect(options.checkout).toBe("/Users/alex/.trustme/hoorse");
     expect(options.webRoot).toBe("/Users/alex/.trustme/web");
+    expect(options.root).toBe("/Users/alex/.trustme");
     expect(options.remote).toBe("origin");
     expect(options.dryRun).toBe(true);
   });

@@ -10,7 +10,7 @@ export interface SessionContextUsage {
   usedTokens: number | null;
   maxTokens: number | null;
   percentage: number | null;
-  /** Where OpenCode starts compacting, in tokens, under the window: the meter's tick. Null: not known. */
+  /** Where OpenCode starts compacting, in tokens, under the window: the details' "Compacts at" line. Null: not known. */
   compactionTrigger: number | null;
 }
 
@@ -28,11 +28,6 @@ export function windowUsage(window: ContextWindow): SessionContextUsage {
     percentage: usedTokens !== null && maxTokens !== null ? (usedTokens / maxTokens) * 100 : null,
     compactionTrigger: maxTokens !== null && trigger !== undefined && trigger > 0 && trigger < maxTokens ? trigger : null,
   };
-}
-
-/** The tick's place on the ring: the compaction point's share of the window (0 to 1); null without one. */
-export function compactionShare(usage: SessionContextUsage): number | null {
-  return usage.compactionTrigger !== null && usage.maxTokens !== null ? usage.compactionTrigger / usage.maxTokens : null;
 }
 
 /** usageWindow: the newest assistant message with token usage before the boundary, if any. */

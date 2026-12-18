@@ -11,6 +11,8 @@ export interface PhysicalSocketData {
     remoteAddress?: string;
     /** Upgraded on `/ws/e2ee`: the socket carries the encrypted route channel. */
     encrypted?: boolean;
+    /** Frees an unadmitted extension-only socket's place (SocketRequestMetadata). */
+    releaseHandshake?: () => void;
   };
   socket?: BunPhysicalSocket;
 }

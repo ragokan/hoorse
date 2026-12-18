@@ -2,6 +2,8 @@
 // component, else its fallback (`OverlaySlot` shows every registration). Registering returns a
 // function that removes the registration.
 import { signal, untracked, View, type JSX } from "nsh";
+import type { HostStore, SessionInfo } from "../../core";
+import type { SidePanelScope } from "../panels/side-panel-store";
 import { OverlayFocusScope } from "../input/overlay-keys";
 
 export interface Slot<P extends object> {
@@ -80,12 +82,32 @@ export interface WorkspaceHeaderSlotProps {
  * actions on the session and folder headers. `activeSidePanelFile(scope)` is the file it opens at.
  */
 export const WorkspaceHeaderEditorSlot = createSlot<WorkspaceHeaderSlotProps>("workspace-header-editor");
+/** What the session screen passes its chat header: the session on screen and its folder (features/session/header.tsx). */
+export interface SessionChatHeaderProps {
+  host: HostStore;
+  hostId: string;
+  sessionId: string;
+  info: () => SessionInfo | undefined;
+  scope: () => SidePanelScope | null;
+  loading: () => boolean;
+}
+/** The session header a household chat shows instead of the workspace header (Trustme's agent chat header); empty in Hoorse. */
+export const SessionChatHeaderSlot = createSlot<SessionChatHeaderProps>("session-chat-header");
 /** Before the workspace header's title: Trustme's agent icon (empty in Hoorse). */
 export const WorkspaceHeaderLeadingSlot = createSlot<{
   hostId: string;
   directory?: string;
   scope: import("../panels/side-panel-store").SidePanelScope | null;
 }>("workspace-header-leading");
+/** What the session screen passes the slot above its composer. */
+export interface ComposerDockSlotProps {
+  hostId: string;
+  sessionId: string;
+  /** The session's folder, once it is known. */
+  directory: string | undefined;
+}
+/** In the notices above the composer: Trustme's schedule chip (empty in Hoorse). */
+export const ComposerDockSlot = createSlot<ComposerDockSlotProps>("composer-dock");
 /** Above a user message's bubble: Trustme's author line, from `metadata.trustme.author` (empty in Hoorse). */
 export const UserMessageAuthorSlot = createSlot<{ metadata?: Record<string, unknown> }>("user-message-author");
 

@@ -129,8 +129,9 @@ test("trustme: a cold launch offline shows the Dashboard from the last data, and
   expect(app.texts().some((text) => NOTE.test(text))).toBe(true);
   // Nothing is claimed that the host would have to confirm.
   expect(app.count("id:trustme-dashboard-offline")).toBe(0);
-  expect(app.texts()).toContain("Unknown while the host is offline.");
-  expect(app.texts()).not.toContain("Nothing needs you right now.");
+  // The Inbox keeps the last requests it had (answering waits for the host) and never says nothing is waiting.
+  expect(app.texts()).toContain("Run shell command");
+  expect(app.texts()).not.toContain("Nothing is waiting for you.");
   // The launch cover fades out after the Dashboard is up (on a loaded host it is still there): a press beneath it is refused.
   await app.waitFor("id:launch-cover", { state: "gone" });
   // An agent whose conversation the device knows opens it, read-only.
@@ -172,5 +173,8 @@ test("trustme: another person on the same device never sees the last person's ag
   expect(cold.texts()).toContain("Hello, Robin");
   expect(cold.texts()).toContain("Aurora Helper");
   expect(cold.texts()).not.toContain("Harbor Assistant");
+  // Robin's agents have no request the device knows of; offline that is not "nothing is waiting".
+  expect(cold.texts()).toContain("Unknown while the host is offline.");
+  expect(cold.texts()).not.toContain("Nothing is waiting for you.");
   cold.dispose();
 });

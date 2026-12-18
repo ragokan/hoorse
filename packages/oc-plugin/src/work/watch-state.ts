@@ -91,6 +91,10 @@ function snapshotOf(value: unknown): WatchSnapshot | null {
     checks,
     failed: names(value.failed),
     review,
+    // A snapshot from before this field was kept has none; nothing is compared against it.
+    ...(value.status === null || typeof value.status === "string"
+      ? { status: text(value.status, 60) }
+      : {}),
     comments: count(value.comments),
     lastCommentBy: text(value.lastCommentBy, 100),
     passed: count(value.passed),
@@ -110,6 +114,8 @@ function changesOf(value: unknown): WatchChanges {
       total: count(checks.total),
     };
   if (value.review === "approved" || value.review === "changes") changes.review = value.review;
+  const status = text(value.status, 60);
+  if (status) changes.status = status;
   const comments = value.comments;
   if (isRecord(comments) && count(comments.added) > 0)
     changes.comments = { added: count(comments.added), by: text(comments.by, 100) };

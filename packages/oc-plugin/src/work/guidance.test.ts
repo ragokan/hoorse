@@ -6,62 +6,46 @@ test("the work guidance carries the item and watch rules in its one constant", (
   expect(WORK_GUIDANCE.startsWith("<work-card>")).toBe(true);
   expect(WORK_GUIDANCE.endsWith("</work-card>")).toBe(true);
   expect(WORK_GUIDANCE.split("<work-card>")).toHaveLength(2);
-  // Every pull request the session opens or pushes to and every issue it works on goes in the card.
+  // Every pull request the session opens, pushes to or reviews and every issue it works on goes in the card, in one call, each pull request under its issue.
+  expect(WORK_GUIDANCE).toContain("edit_work_items: as the work starts, link every pull request");
   expect(WORK_GUIDANCE).toContain(
-    "Call edit_work_items to put the GitHub issues and pull requests",
+    "every pull request you open, push to or review and every issue you work on, in one call, each pull request under its issue",
   );
-  expect(WORK_GUIDANCE).toContain(
-    "every pull request you open or push to and every issue you work on",
-  );
-  expect(WORK_GUIDANCE).toContain("including one the user names as the task");
-  expect(WORK_GUIDANCE).toContain("several in one call");
-  expect(WORK_GUIDANCE).toContain("give a pull request its issue as parent");
-  expect(WORK_GUIDANCE).toContain("Don't add items you only read for reference");
+  expect(WORK_GUIDANCE).toContain("Skip items you only read");
   // The card shows them, so a reply does not.
+  expect(WORK_GUIDANCE).toContain("never list pull request or issue URLs in a reply");
+  expect(WORK_GUIDANCE).toContain("name one by number only where the prose needs it");
+  // A watch is for what the user asked or what is handed to CI or review: the smallest set, stopped with [].
+  expect(WORK_GUIDANCE).toContain("Watch an item only when the user asked");
   expect(WORK_GUIDANCE).toContain(
-    "never list pull request or issue URLs, or a list of them, in a reply",
+    "when you hand a pull request to CI or review and will go on: the smallest set, stopped with []",
   );
-  expect(WORK_GUIDANCE).toContain("Name one by its number only where the prose needs it");
-  expect(WORK_GUIDANCE).toContain("Set a watch on an item only when the user asked to follow it");
-  expect(WORK_GUIDANCE).toContain(
-    "handing a pull request to CI or review and the session will go on",
-  );
-  expect(WORK_GUIDANCE).toContain("Pick the smallest set");
-  expect(WORK_GUIDANCE).toContain("Stop watching with [] when you are done");
-  expect(WORK_GUIDANCE).toContain("never watch what you aren't acting on");
   // One constant: the value is the same bytes on every read.
   expect(WORK_GUIDANCE).toBe(WORK_GUIDANCE);
 });
 
-test("needs_user is for what the user really needs to read or do, notifies no one, and questions go to the question tool", () => {
-  expect(WORK_GUIDANCE).toContain('"Attention" first');
-  expect(WORK_GUIDANCE).toContain(
-    "Call needs_user only for something the user really needs to read or do",
-  );
-  expect(WORK_GUIDANCE).toContain("a step only they can take: sign in, provide a secret or a file");
-  expect(WORK_GUIDANCE).toContain("act on their own machine");
-  expect(WORK_GUIDANCE).toContain("a finding that changes their plan");
-  expect(WORK_GUIDANCE).toContain(
-    "It notifies no one; they read it in the card's Attention section, so keep it rare",
-  );
-  expect(WORK_GUIDANCE).toContain(
-    "Never use it for a question (a choice, a decision, an approval, a preference",
-  );
-  expect(WORK_GUIDANCE).toContain("ask with the question tool");
-  expect(WORK_GUIDANCE).toContain("for progress, a summary, an offer at the end of a reply");
-  expect(WORK_GUIDANCE).toContain("State an assumption you go ahead on in your reply instead");
-  expect(WORK_GUIDANCE).toContain("Flag each thing once");
-  expect(WORK_GUIDANCE).toContain("Call needs_user_done with its id");
-  // The words people and agents read say Attention; the old section name is gone.
-  expect(WORK_GUIDANCE).not.toContain("Needs You");
-  expect(WORK_GUIDANCE).not.toContain("a decision you shouldn't make for them");
-  expect(WORK_GUIDANCE).not.toContain("the user has to decide");
+test("the work guidance stays short: the prompt carries it in every root request", () => {
+  expect(WORK_GUIDANCE.length).toBeLessThan(1000);
 });
 
-test("the guidance is for a root session: it tells the parent to add its subagents' pull requests and says nothing to a subagent", () => {
+test("needs_user is for what the user must read or do, notifies no one, and questions go to the question tool", () => {
   expect(WORK_GUIDANCE).toContain(
-    "Your subagents can't edit the card, so add the pull requests they open or push to.",
+    "needs_user: only for something the user must read or do (a sign-in, a secret, a manual step, a finding that changes their plan)",
   );
+  expect(WORK_GUIDANCE).toContain("it notifies no one");
+  expect(WORK_GUIDANCE).toContain(
+    "Never for a question (use the question tool), progress or a summary",
+  );
+  expect(WORK_GUIDANCE).toContain("flag each thing once");
+  expect(WORK_GUIDANCE).toContain("call needs_user_done when it no longer applies");
+  // The user can resolve or answer an item from the card; the agent is told, so it need not call needs_user_done.
+  expect(WORK_GUIDANCE).toContain("the user may also resolve or answer it, and you'll be told");
+  // The words people and agents read say Attention in the app; the old section name is gone.
+  expect(WORK_GUIDANCE).not.toContain("Needs You");
+});
+
+test("the guidance is for a root session: it tells the parent to link its subagents' pull requests and says nothing to a subagent", () => {
+  expect(WORK_GUIDANCE).toContain("Subagents can't edit the card, so link their pull requests.");
   expect(WORK_GUIDANCE).not.toContain("In a subagent");
   expect(WORK_GUIDANCE).not.toContain("ask your parent");
 });

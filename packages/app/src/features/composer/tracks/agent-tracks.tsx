@@ -5,6 +5,7 @@
 // the shell opens its route until the session feature registers the "session" tab kind.
 import { computed, effect, signal, untracked, View } from "nsh";
 import { openSessionInSidePanel, usePageShown } from "../../../app";
+import { householdChrome } from "../../../app/layout/household-chrome";
 import type { HostStore, SessionTimeline } from "../../../core";
 import { type ArchiveFinishedStatus, archiveFinishedSubagents, archiveSubagent } from "../archive";
 import { ensureArchived } from "../../history/archived";
@@ -43,6 +44,8 @@ export function AgentTracks(props: {
   const pageShown = usePageShown();
   const info = () => props.host()?.session(props.sessionId);
   const directory = () => info()?.location.directory ?? "";
+  // Trustme's household chats show no coding chips: no MCP folder, and no git reads for the diff stat.
+  const codingFolder = () => (householdChrome().codingTools ? directory() : "");
 
   // The Work column has them on a wide window (`tasksInWork`): this source then reads nothing and the pill is not drawn.
   const tasks = createSessionTasks({
@@ -80,7 +83,7 @@ export function AgentTracks(props: {
 
   const mcpFolder = computed(() => {
     const host = props.host();
-    const folder = directory();
+    const folder = codingFolder();
     return host && folder ? composerMcpFolder(host, folder) : null;
   });
   effect(() => {
@@ -90,7 +93,7 @@ export function AgentTracks(props: {
 
   const work = createBackgroundWork(props.host, props.sessionId, !props.readOnly);
 
-  const gitPill = useVisibleFolderDiffStat({ host: props.host, directory });
+  const gitPill = useVisibleFolderDiffStat({ host: props.host, directory: codingFolder });
   const diffStat = gitPill.stat;
 
   const visible = () =>

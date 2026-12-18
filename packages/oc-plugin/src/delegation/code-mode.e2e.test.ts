@@ -10,15 +10,11 @@ import { childTitled, modelRequests, rootSession } from "./subagent-fixture.js";
 
 const shared = sharedServices();
 
-const delegationTools = [
-  "models",
-  "peer_status",
-  "subagent_list",
-  "subagent_status",
-  "subagent_wait",
-  "subagent_cancel",
-  "subagent_archive",
-];
+/** Listed in the catalog with their signatures. */
+const pinnedTools = ["subagent_status", "subagent_wait"];
+/** Left to `search`: the catalog names their namespace and nothing more. */
+const searchedTools = ["peer_status", "subagent_list", "subagent_cancel", "subagent_archive"];
+const delegationTools = [...pinnedTools, ...searchedTools];
 const directTools = ["subagent", "subagent_send", "peer_send"];
 
 function deny(action: string) {
@@ -78,15 +74,20 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
     const child = (await service.client.session.list({ parentID: parent.id })).data[0]!;
     await service.client.experimental.session.wait({ sessionID: child.id });
 
-    // The model is sent the action tools and `execute`, and a catalog naming the rest.
+    // The model is sent the action tools and `execute`, and a catalog that lists the two tools it
+    // needs to wait for a child and names the namespace of the rest.
     const sent = await ask(service, parent.id, [{ text: "Nothing to run" }]);
     for (const name of [...directTools, "execute", "webfetch"]) expect(sent.direct).toContain(name);
-    for (const name of delegationTools) {
+    for (const name of [...delegationTools, "models"]) {
       expect(sent.direct).not.toContain(name);
       expect(sent.direct).not.toContain(`delegation_${name}`);
     }
-    for (const name of delegationTools)
+    for (const name of pinnedTools)
       expect(sent.instructions).toContain(`tools.delegation.${name}(`);
+    for (const name of [...searchedTools, "models"])
+      expect(sent.instructions).not.toContain(`tools.delegation.${name}(`);
+    expect(sent.instructions).not.toContain("tools.opencode.models(");
+    expect(sent.instructions).toContain("(more: search)");
     expect(sent.instructions).not.toContain("tools.delegation.subagent_send(");
     expect(sent.instructions).not.toContain("tools.web.");
     // The launch tool's guidance names the call inside `execute` and the fallback direct tools.
@@ -151,6 +152,116 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
   }
 }, 90_000);
 
+test("the tools left out of the catalog are found with search and called by the path it returns", async () => {
+  const service = await shared({ subagentDepth: 1 });
+  try {
+    const parent = await rootSession(service);
+    await callTool(service.client, parent.id, "subagent", {
+      agent: "worker",
+      description: "Searched",
+      prompt: "Finish",
+    });
+    const child = await childTitled(service, parent.id, "Searched");
+    await service.client.experimental.session.wait({ sessionID: child.id });
+
+    // What an agent does when the catalog says "(more: search)": ask for the namespace.
+    const searched = json(
+      await callTool(service.client, parent.id, "execute", {
+        code: `const delegation = await search({ namespace: "delegation" });
+          const opencode = await search({ namespace: "opencode", query: "models" });
+          return JSON.stringify({
+            delegation: delegation.items.map((item) => item.path),
+            models: opencode.items.map((item) => item.path),
+          });`,
+      }),
+    );
+    const found = searched.delegation as string[];
+    for (const name of delegationTools) expect(found).toContain(`tools.delegation.${name}`);
+    // `models` is where OpenCode's own docs say it is, not moved into the delegation namespace.
+    expect(found).not.toContain("tools.delegation.models");
+    expect(searched.models).toContain("tools.opencode.models");
+
+    // Each tool is then called by the path search returned, nothing else.
+    const byPath = (path: string) => `at(${JSON.stringify(path)})`;
+    const used = await callTool(service.client, parent.id, "execute", {
+      code: `const at = (path) => path.split(".").slice(1).reduce((target, key) => target[key], tools);
+        const target = { sessionID: ${JSON.stringify(child.id)} };
+        const listed = JSON.parse(await ${byPath("tools.delegation.subagent_list")}({}));
+        const peer = JSON.parse(await ${byPath("tools.delegation.peer_status")}(target));
+        const cancelled = JSON.parse(await ${byPath("tools.delegation.subagent_cancel")}(target));
+        const inspected = JSON.parse(await ${byPath("tools.delegation.subagent_archive")}(target));
+        const archived = JSON.parse(await ${byPath("tools.delegation.subagent_archive")}({
+          ...target,
+          expectedTreeRevision: inspected.expectedTreeRevision,
+        }));
+        const models = await ${byPath("tools.opencode.models")}({});
+        return JSON.stringify({ listed, peer, cancelled, archived, models });`,
+    });
+    const result = json(used);
+    expect(record((result.listed as { local: unknown[] }).local[0]).id).toBe(child.id);
+    expect(record(result.peer).sessionID).toBe(child.id);
+    expect(result.cancelled).toEqual({ status: "interrupted", sessionIDs: [child.id] });
+    expect(result.archived).toEqual({ status: "archived", sessionIDs: [child.id] });
+    // The native tool answers a structured value, not JSON text.
+    expect(Array.isArray(record(result.models).providers)).toBe(true);
+    expect(
+      nestedCalls(used)
+        .map((call) => call.tool)
+        .toSorted(),
+    ).toEqual([
+      "delegation.peer_status",
+      "delegation.subagent_archive",
+      "delegation.subagent_archive",
+      "delegation.subagent_cancel",
+      "delegation.subagent_list",
+      "opencode.models",
+    ]);
+    expect(nestedCalls(used).every((call) => call.status === "completed")).toBe(true);
+    expect((await service.client.session.get({ sessionID: child.id })).time.archived).toBeDefined();
+  } finally {
+    await shared.release(service);
+  }
+}, 90_000);
+
+test.each([
+  { depth: 1, name: "a subagent that cannot launch one", keeps: false },
+  { depth: 2, name: "a subagent that can still launch one", keeps: true },
+])(
+  "subagent_send is listed for a root, and for $name only if it has the subagent tool",
+  async ({ depth, keeps }) => {
+    const service = await shared({ subagentDepth: depth });
+    try {
+      const parent = await rootSession(service);
+      const root = await ask(service, parent.id, [{ text: "Nothing to run" }]);
+      for (const name of ["subagent", "subagent_send", "peer_send", "question"])
+        expect(root.direct).toContain(name);
+
+      const child = await service.client.session.create({ parentID: parent.id });
+      const sent = await ask(service, child.id, [{ text: "Nothing to run" }]);
+      expect(sent.direct.includes("subagent")).toBe(keeps);
+      expect(sent.direct.includes("subagent_send")).toBe(keeps);
+      // However it is hidden, the way back to its parent stays: the question tool, the final reply,
+      // and peer_send for answering a peer that wrote first.
+      for (const name of ["peer_send", "question", "execute"]) expect(sent.direct).toContain(name);
+      if (!keeps) {
+        expect(sent.instructions).not.toContain("subagent_send");
+        // A forced call is refused by OpenCode before the tool runs.
+        const forced = await callTool(service.client, child.id, "subagent_send", {
+          sessionID: parent.id,
+          prompt: "From the child",
+        });
+        expect(forced.status).toBe("error");
+        expect(JSON.stringify(forced)).toContain(
+          "Tool is not available for this request: subagent_send",
+        );
+      }
+    } finally {
+      await shared.release(service);
+    }
+  },
+  90_000,
+);
+
 test("denying execute lists the same tools directly, and denying a tool removes only that tool", async () => {
   const service = await shared({
     agents: {
@@ -172,22 +283,20 @@ test("denying execute lists the same tools directly, and denying a tool removes 
     expect(direct.direct).not.toContain("execute");
     expect(direct.direct).toContain("peer_send");
     for (const name of delegationTools) expect(direct.direct).toContain(`delegation_${name}`);
+    // `models` keeps the native namespace it was never moved out of.
+    expect(direct.direct).toContain("opencode_models");
+    expect(direct.direct).not.toContain("delegation_models");
     expect(direct.direct).toContain("webfetch");
     expect(direct.instructions).not.toContain("tools.delegation.");
-    // Listed directly, each tool's own guidance still says what to call: the name it has now, and
-    // the Code Mode spelling other text and the skill use.
-    for (const name of ["delegation_subagent_wait", "delegation_subagent_status"]) {
-      const description = direct.described.get(name)!.description;
-      expect(description).toContain(
-        "tools.delegation.subagent_wait or tools.delegation.subagent_status",
-      );
-      expect(description).toContain(
-        "delegation_subagent_wait or delegation_subagent_status when execute is unavailable",
-      );
-    }
-    expect(direct.described.get("subagent")!.description).toContain(
-      "delegation_subagent_status when execute is unavailable",
+    // Listed directly, the launch tool still says what to call: the name each has now, and the
+    // Code Mode spelling other text and the skill use. It says so once; wait and status don't repeat it.
+    const launch = direct.described.get("subagent")!.description;
+    expect(launch).toContain("tools.delegation.subagent_wait or tools.delegation.subagent_status");
+    expect(launch).toContain(
+      "delegation_subagent_wait or delegation_subagent_status when execute is unavailable",
     );
+    for (const name of ["delegation_subagent_wait", "delegation_subagent_status"])
+      expect(direct.described.get(name)!.description).not.toContain("Inside execute, call");
     // The retired host surface is absent in the direct fallback too.
     const hostArgument = JSON.stringify(direct.described.get("subagent")!.parameters);
     expect(JSON.parse(hostArgument).properties).not.toHaveProperty("host");

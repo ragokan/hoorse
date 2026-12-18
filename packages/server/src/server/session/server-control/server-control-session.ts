@@ -1,6 +1,6 @@
 import "@hoorse/protocol/arktype.config";
 import { isAbsolute, join, relative, resolve, sep } from "path";
-import { realpath, stat } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
   type SessionOutboundMessage,
@@ -216,7 +216,7 @@ async function exactEntry(
     const named = resolve(root, query);
     const target = await realpath(named);
     if (!isPathInsideRoot(root, named) || !isPathInsideRoot(root, target)) return null;
-    const kind = entryKind(await stat(target));
+    const kind = entryKind(await Bun.file(target).stat());
     const path = relative(root, named).split(sep).join("/");
     return kind && path ? { path, kind } : null;
   } catch {

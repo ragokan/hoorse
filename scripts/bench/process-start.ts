@@ -6,7 +6,7 @@
 // wait4 resource usage, which stays meaningful on a loaded host where wall time does not.
 //
 //   bun scripts/bench/process-start.ts --launcher artifacts/claude-launcher-darwin-arm64 \
-//     --supervise artifacts/mcp-supervise-darwin-arm64 --bun ~/.bun/bin/bun --bun ~/.bun-canary/bin/bun \
+//     --supervise artifacts/mcp-supervise-darwin-arm64 --bun <bun A> --bun <bun B> \
 //     --runs 10 --out start.json
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { loadavg, tmpdir } from "node:os";

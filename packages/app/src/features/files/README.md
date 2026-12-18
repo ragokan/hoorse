@@ -16,7 +16,11 @@ file tabs this way.
 
 ## What Files does now
 
-- **Tree**: folders first, then by name (`compareExplorerEntries`, `logic/tree.ts`), listed through core
+- **Tree**: NSH's `Tree`: the arrow keys, Home and End, typeahead, Left and Right to collapse and expand, and Return on a file to open
+  it. Its own row carries the item's label, the selection, the expanded state and the hover fill; the row's content is the app's
+  (`TreeRowItem`), and a press on a file's content selects and opens it (the tree's own press would only select), a folder's is the
+  tree's. The context menu and the drag source sit on that content, so tests press, right-click and drag a row by its content
+  (`dev/rows.ts`), not by its label. Folders first, then by name (`compareExplorerEntries`, `logic/tree.ts`), listed through core
   `files.list` (OpenCode's own file listing). No Size or Modified sort: a sort an earlier version saved is
   ignored. The header has Show hidden files and Refresh only. Show hidden files defaults to on (only a stored `false` hides them).
 - **Text files** show highlighted source in a read-only native Editor on every platform (`ReadOnlyCodeView` in
@@ -200,6 +204,6 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
   mode shows. The Editor reveals a line target once per request (`FileCodeViewEditor`), so a re-read does not undo the reader's scroll.
 - The shell mounts the active tab's body only, so opening a file unmounts the Files pane (and its filter, which
   starts empty when Files comes back). `releaseFilterKeyboard` still blurs the field first.
-- The tree's `List` recycles row views for other items, so each row reads its item through its accessor.
+- The tree makes the rows in view only (`Tree`'s `renderItem`), so each row reads its entry through the pane's `rowByPath` map.
 - Under `--target web`, the first tree row (and its hover) takes about 5 s to take a pointer step. A screenshot taken while the host is offline also leaves a later connection change
   unflushed until the next input, so those tests end with their screenshot.

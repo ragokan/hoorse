@@ -23,6 +23,9 @@ import {
   MIN_WORK_FONT_SIZE,
   parseChatWidth,
   parseClampedFontSize,
+  parseTextWeightOffset,
+  parseWorkWidth,
+  SegmentedControl,
   SettingsCard,
   SettingsRow,
   SettingsSection,
@@ -30,9 +33,12 @@ import {
   THEME_OPTIONS,
   type ThemePreference,
   UiText,
+  WEIGHT_OFFSETS,
+  WORK_WIDTH_CHOICES,
   uiFontChoice,
   uiFontOptions,
   updateAppearance,
+  workWidth,
 } from "../../../ui";
 import { AppearancePreview, type PreviewOverrides } from "./appearance-preview";
 import { SidebarNavSettingsSection } from "./sidebar-nav";
@@ -172,6 +178,13 @@ function FontSizeRow(props: {
   );
 }
 
+/** The Font weight steps, as the segmented control's options (`WEIGHT_OFFSETS`: the saved offset is one of these). */
+const WEIGHT_OFFSET_OPTIONS = WEIGHT_OFFSETS.map((offset) => ({
+  value: String(offset),
+  label: offset > 0 ? `+${offset}` : offset < 0 ? `−${-offset}` : "0",
+  testID: offset === 0 ? "appearance-weight-zero" : `appearance-weight-${offset < 0 ? "minus" : "plus"}${Math.abs(offset)}`,
+}));
+
 type SizeKey = "uiBaseFontSize" | "contentFontSize" | "codeFontSize" | "workFontSize";
 const SIZE_BOUNDS: Record<SizeKey, { min: number; max: number }> = {
   uiBaseFontSize: { min: MIN_UI_BASE_FONT_SIZE, max: MAX_UI_BASE_FONT_SIZE },
@@ -267,6 +280,15 @@ export function AppearancePage(): JSX.Element {
             onCommit={() => workSize.set(String(commitSize("workFontSize", workSize())))}
             testID="appearance-work-size"
           />
+          <SettingsRow label="Font weight" hint="Lighter or heavier text on this device; code is unchanged" stackOnCompact testID="appearance-weight-row">
+            <SegmentedControl
+              size="sm"
+              testID="appearance-weight"
+              options={WEIGHT_OFFSET_OPTIONS}
+              value={String(settings().textWeightOffset)}
+              onChange={(value) => updateAppearance({ textWeightOffset: parseTextWeightOffset(value) ?? 0 })}
+            />
+          </SettingsRow>
         </SettingsCard>
       </SettingsSection>
       {/* Phones are compact: the chat column is the screen width, so the width choice only matters on wide layouts. */}
@@ -280,6 +302,14 @@ export function AppearancePage(): JSX.Element {
               options={() => CHAT_WIDTH_CHOICES}
               value={() => appearanceSettings().chatWidth}
               onSelect={(id) => updateAppearance({ chatWidth: parseChatWidth(id) })}
+            />
+            <FontChoiceRow
+              title="Work column width"
+              hint="Width of the Work card and its Tasks beside the chat on this device"
+              testID="appearance-work-width"
+              options={() => WORK_WIDTH_CHOICES}
+              value={workWidth}
+              onSelect={(id) => updateAppearance({ workWidth: parseWorkWidth(id) })}
             />
           </SettingsCard>
         </SettingsSection>

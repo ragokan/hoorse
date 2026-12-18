@@ -18,7 +18,7 @@ import {
   type HostStore,
 } from "../../core";
 import { hostOverview, retainWhileMounted } from "../../core/ext";
-import { Alert, Button, BUTTON_HEIGHT, ColorSwatch, confirmDialog, cx, DropdownTrigger, FormDialog, Icon, type IconName, Menu, MenuItem, Pressable, RenameDialog, SettingsCard, SettingsRow, SettingsSection, slopAtLeast, StatusBadge, type StatusBadgeVariant, TooltipContent, UiText, verticalHitSlop } from "../../ui";
+import { Alert, Button, BUTTON_HEIGHT, ColorSwatch, confirmDialog, cx, DropdownTrigger, FormDialog, Icon, type IconName, Pressable, RenameDialog, SettingsCard, Select, SettingsRow, SettingsSection, slopAtLeast, StatusBadge, type StatusBadgeVariant, TooltipContent, UiText, verticalHitSlop } from "../../ui";
 import { isCompact, isNative } from "../../app";
 import { revokePushNotifications } from "../push";
 import { PlainRow } from "../host-settings/shared";
@@ -327,49 +327,43 @@ function HostAppearanceSection(props: { host: HostStore; core: Core }) {
           </View>
         </SettingsRow>
         <SettingsRow label="Color" stackOnCompact>
-          <Menu
+          <Select
             align="end"
-            width={200}
+            popupMinWidth={200}
+            accessibilityLabel={`Color: ${COLOR_LABELS[appearance().color]}`}
+            value={appearance().color}
+            options={(HOST_COLORS as HostColor[]).map((color) => ({
+              value: color,
+              label: COLOR_LABELS[color],
+              leading: <ColorSwatch color={swatchColor(color)} />,
+              testID: `host-appearance-color-${color}`,
+            }))}
+            onChange={(color) => update(props.core.registry.setHostColor(props.host.id, color as HostColor))}
             trigger={
               <View accessibilityLabel={`Color: ${COLOR_LABELS[appearance().color]}`} testID="host-appearance-color">
                 <DropdownTrigger label={COLOR_LABELS[appearance().color]} leading={<ColorSwatch color={swatchColor(appearance().color)} />} />
               </View>
             }
-          >
-            <Each of={HOST_COLORS as HostColor[]}>
-              {(color) => (
-                <MenuItem
-                  label={COLOR_LABELS[color()]}
-                  leading={<ColorSwatch color={swatchColor(color())} />}
-                  selected={appearance().color === color()}
-                  testID={`host-appearance-color-${color()}`}
-                  onSelect={() => update(props.core.registry.setHostColor(props.host.id, color()))}
-                />
-              )}
-            </Each>
-          </Menu>
+          />
         </SettingsRow>
         <SettingsRow label="Sidebar badge" stackOnCompact>
-          <Menu
+          <Select
             align="end"
-            width={200}
+            popupMinWidth={200}
+            accessibilityLabel={`Sidebar badge: ${BADGE_LABELS[badgeDisplay()]}`}
+            value={badgeDisplay()}
+            options={(HOST_BADGE_DISPLAYS as HostBadgeDisplay[]).map((display) => ({
+              value: display,
+              label: BADGE_LABELS[display],
+              testID: `host-appearance-badge-${display}`,
+            }))}
+            onChange={(display) => update(props.core.registry.setHostBadgeDisplay(props.host.id, display as HostBadgeDisplay))}
             trigger={
               <View accessibilityLabel={`Sidebar badge: ${BADGE_LABELS[badgeDisplay()]}`} testID="host-appearance-badge-display">
                 <DropdownTrigger label={BADGE_LABELS[badgeDisplay()]} />
               </View>
             }
-          >
-            <Each of={HOST_BADGE_DISPLAYS as HostBadgeDisplay[]}>
-              {(display) => (
-                <MenuItem
-                  label={BADGE_LABELS[display()]}
-                  selected={badgeDisplay() === display()}
-                  testID={`host-appearance-badge-${display()}`}
-                  onSelect={() => update(props.core.registry.setHostBadgeDisplay(props.host.id, display()))}
-                />
-              )}
-            </Each>
-          </Menu>
+          />
         </SettingsRow>
         <View class="items-start gap-1 border-t border-border bg-surface-sidebar px-4 py-3" testID="host-appearance-preview">
           <UiText size="base" color="foreground-muted" class="shrink" numberOfLines={1}>

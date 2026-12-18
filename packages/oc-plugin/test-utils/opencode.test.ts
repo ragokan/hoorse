@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -126,4 +126,46 @@ test("explicit stop remains idempotent and reaps native children before removing
   await service.stop();
   expect(() => process.kill(service.pid, 0)).toThrow();
   expect(await Bun.file(service.root + "/config/opencode/service.json").exists()).toBe(false);
+}, 30_000);
+
+// The harness's console.error lines still reach the test output: spyOn calls through.
+const printedBy = (spy: { mock: { calls: unknown[][] } }) =>
+  spy.mock.calls.map((call) => call.join(" ")).join("\n");
+
+test("a managed service that exits before stop() prints the tail of its own log", async () => {
+  const service = await startOpenCode({ managed: true });
+  const spy = spyOn(console, "error");
+  try {
+    // Another writer of the registration: OpenCode stops the service it registered about 5 s later.
+    await writeFile(
+      join(service.root, "state/opencode/service.json"),
+      JSON.stringify({
+        url: service.url,
+        pid: service.pid,
+        password: service.password,
+        version: "x",
+      }),
+      { mode: 0o600 },
+    );
+    await waitFor(() => expect(printedBy(spy)).toContain("registration replaced; shutting down"), {
+      timeout: 20_000,
+    });
+    expect(printedBy(spy)).toContain(`OpenCode service ${service.pid} exited before stop()`);
+    expect(printedBy(spy)).not.toContain(service.password);
+  } finally {
+    spy.mockRestore();
+    await service.stop();
+  }
+}, 60_000);
+
+test("a managed service that is stopped says nothing about its log", async () => {
+  const spy = spyOn(console, "error");
+  try {
+    const service = await startOpenCode({ managed: true });
+    await service.stop();
+    await Bun.sleep(300);
+    expect(printedBy(spy)).not.toContain("exited before stop()");
+  } finally {
+    spy.mockRestore();
+  }
 }, 30_000);

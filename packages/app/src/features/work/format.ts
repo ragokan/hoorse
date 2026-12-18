@@ -6,11 +6,13 @@ import {
   WATCH_EVENTS,
   type BranchPr,
   type ChecksSummary,
+  type LineTotal,
   type LinkState,
   type RepoState,
   type WatchEvent,
   type WorkLink,
 } from "@hoorse/protocol/work";
+import { formatDiffCount } from "../composer/tracks/diff-stat";
 
 /** The branch text keeps its leading path segment and its tail ("perf/…-675-rare"). */
 export function middleTruncate(text: string, max = 15): string {
@@ -28,65 +30,136 @@ export function clockTime(ts: number): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** What the Links row shows at its right: the checks state with its label, a word, or nothing. */
-export type StatusPart =
-  | { kind: "checks"; state: ChecksSummary["state"]; label: string }
-  | { kind: "merged" }
-  | { kind: "draft" }
-  | { kind: "closed" }
-  | { kind: "none" };
+/**
+ * What a link row shows besides its title: words (a pull request's state and review with its failing checks, an issue's project
+ * Status), an issue's merged/total children and the checks. The three one-word kinds are the composer's `#` list, which knows only a state.
+ */
+export interface StatusFigures {
+  kind: "status";
+  /** "Changes requested · 1 failing", "Ready for review"; null when there are none (an issue with children only). */
+  words: string | null;
+  /** The words without the failing count ("Changes requested"), drawn where the full words would not fit; absent when they are the same. */
+  brief?: string;
+  /** An issue parent's merged and total children. */
+  count: { merged: number; total: number } | null;
+  checks: { state: ChecksSummary["state"]; label: string } | null;
+  /** Draws the merged glyph before the words. */
+  merged: boolean;
+}
 
-/** A pull request's own state word or checks; null when the live state has nothing to say. */
+export type StatusPart = StatusFigures | { kind: "merged" } | { kind: "draft" } | { kind: "closed" } | { kind: "none" };
+
+/** How many checks failed. */
+export function failingCount(checks: ChecksSummary | undefined): number {
+  if (checks?.state !== "fail") return 0;
+  return checks.failing ?? Math.max(1, checks.failed?.length ?? 0);
+}
+
+const REVIEW_WORDS = { approved: "Approved", changes: "Changes requested", required: "Review required", none: "Ready" } as const;
+
+/**
+ * A pull request's state in words: Draft, Ready, Review required, Changes requested, Approved, Merged or Closed, and for an
+ * open one the number of failing checks ("Changes requested · 1 failing").
+ */
+export function pullWords(pull: { state: LinkState["state"]; review?: LinkState["review"]; checks?: ChecksSummary }): string {
+  const head = pullHead(pull);
+  const failing = pull.state === "merged" || pull.state === "closed" ? 0 : failingCount(pull.checks);
+  return failing > 0 ? `${head} · ${failing} failing` : head;
+}
+
+function pullHead(pull: { state: LinkState["state"]; review?: LinkState["review"] }): string {
+  if (pull.state === "merged") return "Merged";
+  if (pull.state === "closed") return "Closed";
+  return pull.state === "draft" ? "Draft" : REVIEW_WORDS[pull.review ?? "none"];
+}
+
+function pullStatus(pull: { state: LinkState["state"]; review?: LinkState["review"]; checks?: ChecksSummary }): StatusPart {
+  const open = pull.state !== "merged" && pull.state !== "closed";
+  const label = open ? checksLabel(pull.checks) : null;
+  const words = pullWords(pull);
+  const head = pullHead(pull);
+  return {
+    kind: "status",
+    words,
+    ...(head === words ? {} : { brief: head }),
+    count: null,
+    checks: pull.checks && label ? { state: pull.checks.state, label } : null,
+    merged: pull.state === "merged",
+  };
+}
+
+/** A pull request's state, review and checks; none when the live state is not read. */
 export function prStatus(state: LinkState | undefined): StatusPart {
-  if (!state) return { kind: "none" };
-  if (state.state === "merged") return { kind: "merged" };
-  if (state.state === "draft") return { kind: "draft" };
-  if (state.state === "closed") return { kind: "closed" };
-  const checks = state.checks;
-  const label = checksLabel(checks);
-  if (checks && label) return { kind: "checks", state: checks.state, label };
-  return { kind: "none" };
+  return state ? pullStatus(state) : { kind: "none" };
 }
 
-/** A branch pull request's status word or checks (the Repository PR row). */
+/** A branch pull request's state, review and checks (the Repository PR row); its review is the linked pull request's. */
 export function branchPrStatus(pr: BranchPr, state?: LinkState): StatusPart {
-  if (pr.state === "merged") return { kind: "merged" };
-  if (pr.state === "draft") return { kind: "draft" };
-  if (pr.state === "closed") return { kind: "closed" };
-  const checks = pr.checks ?? state?.checks;
-  const label = checksLabel(checks);
-  if (checks && label) return { kind: "checks", state: checks.state, label };
-  return { kind: "none" };
+  return pullStatus({ state: pr.state, review: state?.review, checks: pr.checks ?? state?.checks });
 }
 
-/** A link's row status: a StatusPart, or an issue parent's merged/total child count. */
-export type LinkRowStatus = StatusPart | { kind: "count"; merged: number; total: number };
+/** A link's row status: a StatusPart (an issue parent's merged/total children are its `count`). */
+export type LinkRowStatus = StatusPart;
 
-/** The Links row status of a link: an issue with children counts merged/total; a PR its state or checks; no state none. */
+/**
+ * The Links row status of a link: a pull request's state words and checks; an issue its project Status and, with children, their
+ * merged/total count; a closed issue "Closed". Nothing when there is nothing to say.
+ */
 export function linkStatus(
   link: WorkLink,
   links: readonly WorkLink[],
   states: Readonly<Record<string, LinkState>>,
 ): LinkRowStatus {
   const state = states[link.ref];
+  if (link.kind !== "issue") return prStatus(state);
   const children = links.filter((candidate) => candidate.parent === link.ref);
-  if (link.kind === "issue") {
-    if (children.length > 0) {
-      const merged = children.filter((child) => states[child.ref]?.state === "merged").length;
-      return { kind: "count", merged, total: children.length };
-    }
-    if (!state) return { kind: "none" };
-    if (state.state === "closed") return { kind: "closed" };
-    if (state.state === "merged") return { kind: "merged" };
-    return { kind: "none" };
+  const words = state?.project?.status ?? null;
+  if (children.length > 0) {
+    const merged = children.filter((child) => states[child.ref]?.state === "merged").length;
+    return { kind: "status", words, count: { merged, total: children.length }, checks: null, merged: false };
   }
-  return prStatus(state);
+  if (!state) return { kind: "none" };
+  if (state.state === "closed") return { kind: "closed" };
+  if (state.state === "merged") return { kind: "merged" };
+  return words ? { kind: "status", words, count: null, checks: null, merged: false } : { kind: "none" };
+}
+
+/** A status read aloud and in the row's label: "Changes requested · 1 failing, 14 of 15 checks". */
+export function statusText(status: LinkRowStatus): string {
+  switch (status.kind) {
+    case "none":
+      return "";
+    case "status": {
+      const parts: string[] = [];
+      if (status.words) parts.push(status.words);
+      if (status.count) parts.push(`${status.count.merged} of ${status.count.total} merged`);
+      if (status.checks) parts.push(`checks ${status.checks.label}`);
+      return parts.join(" · ");
+    }
+    case "merged":
+      return "Merged";
+    case "draft":
+      return "Draft";
+    case "closed":
+      return "Closed";
+  }
 }
 
 /** The diff counts copy: the +A and −R parts, omitted when nothing changed. */
 export function diffParts(files: number, added: number, removed: number): { added: string; removed: string } | null {
   if (files <= 0) return null;
   return { added: `+${added}`, removed: `−${removed}` };
+}
+
+/** A branch's total since the default branch as the composer's pill writes it ("+5.2k" "−816"); null without one. */
+export function totalParts(total: LineTotal | undefined): { added: string; removed: string } | null {
+  if (!total || (total.added <= 0 && total.removed <= 0)) return null;
+  return { added: `+${formatDiffCount(total.added)}`, removed: `−${formatDiffCount(total.removed)}` };
+}
+
+/** The total's tooltip and spoken label, with the exact counts. */
+export function totalLabel(total: LineTotal): string {
+  return `Since the default branch: +${total.added} −${total.removed}`;
 }
 
 /** The ahead/behind suffix of a checkout's branch line (" · ↑2", " · ↑2 ↓1" when behind). */

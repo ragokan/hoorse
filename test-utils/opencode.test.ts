@@ -306,6 +306,32 @@ const ask = (model: { url: string }, script = "scripted") =>
     body: JSON.stringify({ model: script, messages: [] }),
   });
 
+test("a fake model stops answering a runaway loop and keeps no more than its limit of requests", async () => {
+  // A loop that keeps prompting the model (a retry or wake cycle in a suite whose last turn repeats)
+  // kept every request, each with the whole conversation so far: a test process grew to 13.9 GB in
+  // 30 seconds. The fake refuses past its limit, so the loop ends and the memory is bounded.
+  const model = startFakeModel({ turns: [{ text: "again" }], repeatLast: true });
+  try {
+    const send = () =>
+      fetch(`${model.url}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "scripted", messages: [] }),
+      }).then(async (response) => ({ status: response.status, text: await response.text() }));
+    const statuses: number[] = [];
+    for (let sent = 0; sent < 2100; sent += 50)
+      statuses.push(...(await Promise.all(Array.from({ length: 50 }, send))).map((r) => r.status));
+    expect(statuses.filter((status) => status === 200)).toHaveLength(2000);
+    expect(statuses.filter((status) => status === 400)).toHaveLength(100);
+    expect(model.requests).toHaveLength(2000);
+    // A shared service's next case starts from a fresh fake.
+    model.reset();
+    expect((await send()).status).toBe(200);
+  } finally {
+    await model.stop();
+  }
+}, 60_000);
+
 test("a script runs out unless its last turn repeats", async () => {
   await using cleanup = new AsyncDisposableStack();
   const counted = startFakeModel({ turns: [{ text: "only turn" }] });

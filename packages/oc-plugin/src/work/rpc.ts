@@ -54,11 +54,29 @@ const branchPr = {
   },
 } as const;
 
+const lineTotal = {
+  type: "object",
+  additionalProperties: false,
+  required: ["added", "removed"],
+  properties: { added: count, removed: count },
+} as const;
+
 const linkedWorktree = {
   type: "object",
   additionalProperties: false,
   required: ["path", "name", "branch", "ahead", "files"],
-  properties: { path: text, name: text, branch: nullableText, ahead: count, files: count },
+  properties: {
+    path: text,
+    name: text,
+    branch: nullableText,
+    ahead: count,
+    files: count,
+    behind: count,
+    added: count,
+    removed: count,
+    total: lineTotal,
+    pr: { anyOf: [branchPr, { type: "null" }] },
+  },
 } as const;
 
 const checkoutState = {
@@ -87,16 +105,7 @@ const checkoutState = {
     files: count,
     added: count,
     removed: count,
-    last: {
-      type: "object",
-      additionalProperties: false,
-      required: ["sha", "subject", "at"],
-      properties: {
-        sha: text,
-        subject: { type: "string" },
-        at: { type: "number", minimum: 0 },
-      },
-    },
+    total: lineTotal,
     pr: { anyOf: [branchPr, { type: "null" }] },
     remote: text,
     worktrees: count,

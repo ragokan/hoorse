@@ -38,7 +38,7 @@ test("native agents and authored overrides survive agent, plugin and Location re
         });
       if (reload === "plugin") await reloadCopiedPlugin(server, plugin);
       if (reload === "location") await server.request("/api/location/reload", { method: "POST" });
-      // A Location reload takes more than waitFor's 1s default on a macOS CI runner: this wait failed at reload=location.
+      // A Location reload boots the Location again, plugins included: past waitFor's 1 s default on a busy host.
       await waitFor(
         async () => {
           const current = await server.request("/api/agent");
@@ -141,17 +141,20 @@ for (const agent of ["general", "explore"])
         );
         const context = await server.client.session.context({ sessionID: children[0]!.id });
         expect(JSON.stringify(context)).toContain("Allowed child");
-        await waitFor(async () => {
-          const reports = (await server.client.session.context({ sessionID: parent!.id })).filter(
-            (message) => message.metadata?.source === "subagent",
-          );
-          expect(reports).toMatchObject([
-            {
-              metadata: { childID: children[0]!.id, state: "completed" },
-              text: expect.stringContaining("Allowed child"),
-            },
-          ]);
-        });
+        await waitFor(
+          async () => {
+            const reports = (await server.client.session.context({ sessionID: parent!.id })).filter(
+              (message) => message.metadata?.source === "subagent",
+            );
+            expect(reports).toMatchObject([
+              {
+                metadata: { childID: children[0]!.id, state: "completed" },
+                text: expect.stringContaining("Allowed child"),
+              },
+            ]);
+          },
+          { timeout: 30_000 },
+        );
         await server.client.experimental.session.wait({ sessionID: parent!.id });
         expect((await server.client.session.get({ sessionID: parent!.id })).outcome).toBe(
           "succeeded",

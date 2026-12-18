@@ -1,0 +1,200 @@
+// The sessions working on an item: every session whose Work record links its ref (`sessionsByRef`), each with its project's colour,
+// title, status glyph and age, the newest open need under it, and Open session; and New session from the item.
+import { computed, signal, View, type Accessor, type JSX } from "nsh";
+import type { BoardItem } from "@hoorse/protocol/board";
+import { navigate } from "../../../app";
+import { describeCompactTimeAgo, folderName, nowMinute, projectColorKey, projectIdentityKey, resolveHostProjectPresentations, useCore } from "../../../core";
+import { Alert, Button, Icon, Pressable, ProjectIcon, StatusGlyph, UiText, controlSizing, cx } from "../../../ui";
+import { ItemActionsMenu } from "../actions/menu";
+import { startSession, useStartTarget } from "../actions/start";
+import { sessionsByRef, type BoardSession } from "../sessions";
+import { Card, CardHead } from "./pull";
+import { newestNeed } from "./format";
+
+/** The repository of a canonical `owner/repo#123` ref. */
+export function repoOfRef(ref: string): string {
+  const at = ref.lastIndexOf("#");
+  return at >= 0 ? ref.slice(0, at) : ref;
+}
+
+const CHIP_ICON = 16;
+
+/** A session's line: its project's mark, title, status glyph and age. */
+function SessionChip(props: { session: BoardSession }): JSX.Element {
+  const core = useCore();
+  const session = () => props.session;
+  const name = () => folderName(session().folder);
+  const color = () => resolveHostProjectPresentations(core.hosts()).get(projectColorKey(name()))?.color;
+  const bucket = () => core.host(session().hostId)?.sessionBucket(session().sessionId) ?? "unknown";
+  return (
+    <View class="min-h-[28px] flex-1 flex-row items-center gap-[8px]" testID={`board-session-${session().sessionId}`}>
+      <ProjectIcon initial={name().charAt(0).toUpperCase() || "?"} identityKey={projectIdentityKey(name())} color={color()} iconDataUri={null} size={CHIP_ICON} />
+      <UiText size="sm" color="foreground" numberOfLines={1} class="min-w-0 flex-1" testID={`board-session-title-${session().sessionId}`}>
+        {session().title}
+      </UiText>
+      <StatusGlyph bucket={bucket()} size={13} />
+      <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink-0" style={{ fontVariant: ["tabular-nums"] }}>
+        {describeCompactTimeAgo(session().updated, nowMinute()).label}
+      </UiText>
+    </View>
+  );
+}
+
+/** The session's newest open need: the yellow dot and its title, and on the phone which session raised it. */
+function NeedLine(props: { session: BoardSession; compact: boolean }): JSX.Element {
+  const need = () => newestNeed(props.session.needs);
+  return (
+    <If when={need()}>
+      {(value) => (
+        <View class="mt-[4px] flex-row items-start gap-[8px] rounded-(--radius-control) bg-interaction-highlight px-[10px] py-[8px]" testID="board-session-need">
+          <View class="mt-[6px] size-[6px] shrink-0 rounded-(--radius-round) bg-accent" />
+          <View class="min-w-0 flex-1 flex-col">
+            <UiText size={props.compact ? "base" : "sm"} color="foreground" numberOfLines={3}>
+              {value().title}
+            </UiText>
+            <If when={props.compact}>
+              <UiText size="xs" color="foreground-muted" numberOfLines={1}>
+                {`from ${props.session.title}`}
+              </UiText>
+            </If>
+          </View>
+        </View>
+      )}
+    </If>
+  );
+}
+
+export interface ItemSessions {
+  sessions: Accessor<BoardSession[]>;
+  /** Opens a session (the sheet closes first). */
+  open(session: BoardSession): void;
+  /** The "New session from #n" button: it starts in the mapped folder, or opens the item menu's "Start session in…" when none is known. */
+  newSession(variant?: "outline" | "default"): JSX.Element;
+  /** Why starting a session failed; stays until the next try (design.md: a failure stays visible). */
+  failure: Accessor<string | null>;
+}
+
+/** The item's sessions and the New session button. Call it in a component body. */
+export function createItemSessions(input: {
+  hostId: () => string;
+  item: () => BoardItem;
+  /** Runs a jump after the surface the page is in has closed (the phone sheet); none: the jump runs at once. */
+  leave?: (go: () => void) => void;
+}): ItemSessions {
+  const core = useCore();
+  const sessions = computed(() => sessionsByRef(core).get(input.item().ref.toLowerCase()) ?? []);
+  const leave = (go: () => void) => (input.leave ? input.leave(go) : go());
+  const open = (session: BoardSession) => leave(() => navigate({ kind: "session", hostId: session.hostId, sessionId: session.sessionId }));
+  const target = useStartTarget(input.hostId(), repoOfRef(input.item().ref));
+  const starting = signal(false);
+  const failure = signal<string | null>(null);
+  const start = async () => {
+    const folder = target().folder;
+    if (!folder || starting()) return;
+    starting.set(true);
+    failure.set(null);
+    try {
+      const { sessionId } = await startSession({ hostId: input.hostId(), folder, item: input.item() });
+      leave(() => navigate({ kind: "session", hostId: input.hostId(), sessionId }));
+    } catch (error) {
+      failure.set(error instanceof Error ? error.message : String(error));
+    } finally {
+      starting.set(false);
+    }
+  };
+  const button = (variant: "outline" | "default", pressable: boolean) => (
+    <Button
+      variant={variant}
+      leftIcon="plus"
+      loading={starting()}
+      accessibilityLabel={`New session from #${input.item().number}`}
+      testID="board-new-session"
+      onPress={pressable ? () => void start() : undefined}
+    >
+      {`New session from #${input.item().number}`}
+    </Button>
+  );
+  const newSession = (variant: "outline" | "default" = "outline") => (
+    <If when={target().folder} else={<ItemActionsMenu hostId={input.hostId()} item={input.item()} mode="press">{button(variant, false)}</ItemActionsMenu>}>
+      {button(variant, true)}
+    </If>
+  );
+  return { sessions, open, newSession, failure };
+}
+
+/** An inline failure, with the page: Start session's refusal stays until the next try. */
+export function StartFailure(props: { failure: Accessor<string | null> }): JSX.Element {
+  return (
+    <If when={props.failure()}>
+      {(message) => <Alert variant="error" description={message()} testID="board-start-error" />}
+    </If>
+  );
+}
+
+/**
+ * The wide page's Sessions card. With exactly one session, Open session is the card's primary button beside New session; with
+ * several each has its own Open session and New session follows alone.
+ */
+export function SessionsCard(props: { model: ItemSessions }): JSX.Element {
+  const model = () => props.model;
+  const single = () => model().sessions().length === 1;
+  return (
+    <Card testID="board-sessions">
+      <CardHead title="Sessions" note={String(model().sessions().length)} icon={<Icon name="bot" size={14} color="foreground-muted" />} />
+      <Each of={model().sessions()} key={(session) => `${session.hostId}\0${session.sessionId}`}>
+        {(session) => (
+          <View class="flex-col pb-[6px]">
+            <SessionChip session={session()} />
+            <NeedLine session={session()} compact={false} />
+            <If when={!single()}>
+              <View class="mt-[8px] flex-row">
+                <Button variant="outline" accessibilityLabel={`Open session ${session().title}`} testID={`board-open-session-${session().sessionId}`} onPress={() => model().open(session())}>
+                  Open session
+                </Button>
+              </View>
+            </If>
+          </View>
+        )}
+      </Each>
+      <View class="mt-[8px] flex-row flex-wrap gap-[6px]">
+        <If when={single()}>
+          <Button variant="default" accessibilityLabel="Open session" testID="board-open-session" onPress={() => model().open(model().sessions()[0]!)}>
+            Open session
+          </Button>
+        </If>
+        {model().newSession()}
+      </View>
+      <StartFailure failure={model().failure} />
+    </Card>
+  );
+}
+
+/**
+ * The phone sheet's sessions: each one a 44 pt row that opens it, with its newest need under it (the sheet's Open session button
+ * opens the newest).
+ */
+export function SessionRows(props: { model: ItemSessions }): JSX.Element {
+  const model = () => props.model;
+  return (
+    <If when={model().sessions().length > 0}>
+      <Card testID="board-sessions">
+        <Each of={model().sessions()} key={(session) => `${session.hostId}\0${session.sessionId}`}>
+          {(session) => (
+            <View class="flex-col pb-[4px]">
+              <Pressable
+                class={cx("flex-row items-center rounded-(--radius-small) active:bg-interaction-highlight", controlSizing() === "touch" ? "min-h-[44px]" : "min-h-[28px]")}
+                focusRing="inside"
+                accessibilityLabel={`Open session ${session().title}`}
+                testID={`board-open-session-${session().sessionId}`}
+                onPress={() => model().open(session())}
+              >
+                <SessionChip session={session()} />
+              </Pressable>
+              <NeedLine session={session()} compact />
+            </View>
+          )}
+        </Each>
+      </Card>
+    </If>
+  );
+}

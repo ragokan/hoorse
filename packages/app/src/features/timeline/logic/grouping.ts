@@ -1,6 +1,7 @@
 import { madeInFront } from "../../../core/model/prepend";
 import { isTurnTrigger, isTurnBoundary } from "./turn-membership";
 import type { ToolCallDetail } from "../../../core/index";
+import { genuiBuild } from "./genui-registry";
 import { isQuestionCard } from "./question-model";
 import {
   isAgentMessageRow,
@@ -82,6 +83,8 @@ function isGroupable(item: StreamItem): item is GroupableItem {
     return false;
   }
   if (isQuestionCard(item)) return false;
+  // Trustme's GenUI cards always show on their own, never folded into a tool-call group.
+  if (genuiBuild()?.isTool(describeToolCall(item).name)) return false;
   // A needs_user call is its own block, never folded into a tool call group.
   if (item.kind === "tool_call" && describeToolCall(item).name.trim().toLowerCase() === "needs_user") return false;
   return true;

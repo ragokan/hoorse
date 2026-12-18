@@ -2,7 +2,6 @@
 // balanced by packages/app/scripts/test-headless-times.json via HOORSE_SWEEP_SHARD=i/n. The local host runs its
 // shard in this gate tree; the other hosts get theirs through rb.sh (so they use their own slots, mirrors, shared
 // cargo target and result cache). Without RB_SH, or with this host off HOORSE_SWEEP_HOSTS, one local sweep.
-import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -151,10 +150,11 @@ interface ShardOutput {
 export function twinTree(tree: string, name: string) {
   const twin = join(dirname(tree), name);
   if (existsSync(twin)) return twin;
-  const added = spawnSync("git", ["-C", tree, "worktree", "add", "--detach", "-q", twin, "HEAD"], {
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  return added.status === 0 ? twin : undefined;
+  const added = Bun.spawnSync(
+    ["git", "-C", tree, "worktree", "add", "--detach", "-q", twin, "HEAD"],
+    { stdio: ["ignore", "ignore", "inherit"] },
+  );
+  return added.exitCode === 0 ? twin : undefined;
 }
 
 /** HOORSE_SWEEP_CAPS, `host=shards,host=shards`: the most shards a host is dealt while another host could take them. */

@@ -3,7 +3,8 @@
 // GitHub search, debounced 180 ms), the highlighted row and what a selection writes into the draft. Reads are signals.
 import { batch, computed, effect, linkedSignal, signal, untracked } from "nsh";
 import { GH_NOTE, type WorkSearchResponse } from "@hoorse/protocol/work";
-import type { HostStore } from "../../core";
+import { UnsupportedPluginMethodError, type HostStore } from "../../core";
+import { APP_NAME } from "../../core/native/app-channel";
 import { pickHash } from "./hash-links";
 import { listCommandEntries, listSkillEntries, type SkillEntry } from "./host-adapters";
 import {
@@ -16,6 +17,7 @@ import {
   buildSkillOptions,
   type CommandEntry,
   formatQuotedFileMentionPath,
+  narrowHashItems,
 } from "./logic/autocomplete";
 import { replaceMention } from "./logic/mention";
 import {
@@ -40,8 +42,11 @@ const FILE_QUERY_DEBOUNCE_MS = 180;
 const NUMBER_QUERY = /^\d*$/;
 
 /** The one line the `#` list says when it has no rows, or null when it has nothing to say. */
-function hashNote(response: WorkSearchResponse | undefined, error: string | undefined, query: string): string | null {
-  if (error !== undefined) return error;
+function hashNote(response: WorkSearchResponse | undefined, error: unknown, query: string): string | null {
+  if (error !== undefined) {
+    if (error instanceof UnsupportedPluginMethodError) return `Update ${APP_NAME} on this host to search issues`;
+    return error instanceof Error ? error.message : String(error);
+  }
   if (!response) return null;
   if (response.gh !== "ok") return GH_NOTE[response.gh];
   if (response.repos === 0) return "No GitHub repository in this folder";
@@ -91,7 +96,7 @@ export function createCompletions(input: {
   const fileEntries = signal<{ key: string; entries: { path: string; type: "file" | "directory" }[] } | null>(null);
   const failure = signal<string | null>(null);
   // The `#` search's answer for the query it names, or the error it ended with.
-  const hashAnswer = signal<{ key: string; response?: WorkSearchResponse; error?: string } | null>(null);
+  const hashAnswer = signal<{ key: string; response?: WorkSearchResponse; error?: unknown } | null>(null);
 
   const target = computed<ActiveTrigger | null>(() => {
     const found = input.focused() ? activeTrigger(input.text(), input.caret()) : null;
@@ -188,7 +193,7 @@ export function createCompletions(input: {
           if (!controller.signal.aborted) hashAnswer.set({ key, response });
         },
         (error) => {
-          if (!controller.signal.aborted) hashAnswer.set({ key, error: error instanceof Error ? error.message : String(error) });
+          if (!controller.signal.aborted) hashAnswer.set({ key, error });
         },
       );
     }, FILE_QUERY_DEBOUNCE_MS);
@@ -223,8 +228,12 @@ export function createCompletions(input: {
       return entries && !entries.failed ? buildSkillOptions({ skills: entries.entries, query: current.range.query }) : [];
     }
     if (current.kind === "hash") {
-      const response = hashAnswer()?.response;
-      return response ? buildHashOptions(response.items, response.repos > 1) : [];
+      const answer = hashAnswer();
+      if (!answer?.response) return [];
+      // The last answer's rows stay while the next is awaited, narrowed to what is typed now.
+      const query = current.range.query;
+      const items = answer.key === `${input.sessionId}:${query}` ? answer.response.items : narrowHashItems(answer.response.items, query);
+      return buildHashOptions(items, answer.response.repos > 1);
     }
     const entries = fileEntries();
     if (!entries) return [];
@@ -238,7 +247,7 @@ export function createCompletions(input: {
     const answer = hashAnswer();
     const query = current.range.query;
     const waiting = answer?.key !== `${input.sessionId}:${query}`;
-    // While the next query's answer is awaited the last rows stay, as the file list's do.
+    // While the next query's answer is awaited the last rows stay, narrowed to the query (`options`).
     const note = answer ? hashNote(answer.response, answer.error, query) : null;
     return { waiting, note, number: NUMBER_QUERY.test(query) };
   });

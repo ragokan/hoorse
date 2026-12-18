@@ -58,6 +58,13 @@ type FakeModelEvent =
   | { type: "delta"; model: string; turn: number; index: number }
   | { type: "release"; gate: string };
 
+/**
+ * The requests a fake model answers before it refuses the rest (until reset()). It keeps every request
+ * with its whole conversation, so a loop that keeps prompting it grows the test process without end
+ * (13.9 GB in 30 seconds, once); no case sends anywhere near this many.
+ */
+const REQUEST_LIMIT = 2000;
+
 export function startFakeModel(options: FakeModelOptions) {
   const requests: ModelRequest[] = [];
   const events: FakeModelEvent[] = [];
@@ -99,6 +106,16 @@ export function startFakeModel(options: FakeModelOptions) {
       if (new URL(request.url).pathname !== "/v1/chat/completions")
         return new Response("Unknown endpoint", { status: 404 });
       const body: unknown = await request.json();
+      if (requests.length >= REQUEST_LIMIT)
+        return Response.json(
+          {
+            error: {
+              message: `Fake model request limit (${REQUEST_LIMIT}) reached: a runaway loop`,
+              type: "script_error",
+            },
+          },
+          { status: 400 },
+        );
       if (
         typeof body !== "object" ||
         body === null ||

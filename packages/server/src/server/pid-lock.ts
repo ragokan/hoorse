@@ -1,5 +1,5 @@
 import "@hoorse/protocol/arktype.config";
-import { open, stat, unlink } from "node:fs/promises";
+import { open, unlink } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { ensurePrivateDirectory } from "./private-files.js";
 import { uptime } from "node:os";
@@ -83,7 +83,7 @@ async function readPidLock(pidPath: string): Promise<PidLockInfo | null> {
       empty = false;
       lastError = error;
     }
-    await new Promise((resolve) => setTimeout(resolve, PID_LOCK_READ_RETRY_DELAY_MS));
+    await Bun.sleep(PID_LOCK_READ_RETRY_DELAY_MS);
   }
   // A daemon writes its lock right after creating the file, so a file still empty
   // after the retries was abandoned in between and names no owner.
@@ -117,7 +117,7 @@ const HANDOFF_TIMEOUT_MS = 15_000;
 async function waitForExit(pid: number): Promise<void> {
   const deadline = Date.now() + HANDOFF_TIMEOUT_MS;
   while (isPidRunning(pid) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await Bun.sleep(20);
   }
 }
 
@@ -162,7 +162,7 @@ async function clearExistingPidLock(
 
 async function removeEmptyPidLock(pidPath: string): Promise<void> {
   try {
-    if ((await stat(pidPath)).size === 0) await unlink(pidPath);
+    if ((await Bun.file(pidPath).stat()).size === 0) await unlink(pidPath);
   } catch (error) {
     if (!isErrnoException(error) || error.code !== "ENOENT") throw error;
   }
@@ -251,7 +251,7 @@ async function readPidLockFromHandleWithRetry(fd: FileHandle): Promise<PidLockIn
       return lock;
     }
     if (attempt < PID_LOCK_READ_RETRY_ATTEMPTS - 1) {
-      await new Promise((resolve) => setTimeout(resolve, PID_LOCK_READ_RETRY_DELAY_MS));
+      await Bun.sleep(PID_LOCK_READ_RETRY_DELAY_MS);
     }
   }
   return null;

@@ -4,6 +4,7 @@
 // is the way back (`host.unhideProject`); edits go through `hostProjects(host)`.
 import { computed, List, Picker, signal, View, type Accessor } from "nsh";
 import { isCompact, isDesktop } from "../../app";
+import { APP_NAME } from "../../core/native/app-channel";
 import {
   importProjectIconFromUrl,
   listedProjects,
@@ -243,7 +244,7 @@ function ProjectRowContent(props: {
     try {
       const confirmed = await confirmDialog({
         title: `Hide ${name()}?`,
-        message: "Hide this project from Hoorse's project lists? Its files, sessions and worktrees stay on the host, and Hidden projects below brings it back.",
+        message: `Hide this project from ${APP_NAME}'s project lists? Its files, sessions and worktrees stay on the host, and Hidden projects below brings it back.`,
         confirmLabel: "Hide",
         cancelLabel: "Cancel",
       });

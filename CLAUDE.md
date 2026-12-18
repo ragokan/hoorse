@@ -65,6 +65,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 | [docs/mobile-panels.md](docs/mobile-panels.md)                       | Compact sidebar gestures and Back ownership, revisions, native retained-panel constraints                     |
 | [docs/side-panel.md](docs/side-panel.md)                             | Scoped folder/session panels, typed slots, column/sheet presentation, edits and persistence                   |
 | [docs/work-card.md](docs/work-card.md)                               | The Work card: needs, links, watches and repositories, its record and state, placements, jumps and push       |
+| [docs/board.md](docs/board.md)                                       | The Board: GitHub reads in the plugin, My work, item page, Project, Start session, sources and phone          |
 | [docs/ad-hoc-daemon-testing.md](docs/ad-hoc-daemon-testing.md)       | Kept-service fixtures, native runtime tests, timing and cleanup                                               |
 | [docs/android.md](docs/android.md)                                   | Packaging, hardware Back, permissions and worktree daemon routing                                             |
 | [packages/app/AGENTS.md](packages/app/AGENTS.md)                     | The NSH app: commands, hard rules, native modules and packaging                                               |
@@ -142,7 +143,7 @@ See [docs/development.md](docs/development.md) for full setup, build sync requir
 - Add tests to existing suites and reuse their package scripts and CI jobs instead of creating feature-specific ones.
 - **Always run typecheck and lint after every change.**
 - **Know which side of `dist` an error is on.** The `client` package typechecks against the protocol's generated `dist` declarations: run `bun run build:shared` before diagnosing cross-package type errors. Bun runtimes read protocol and client source through the `bun` export condition. The NSH app bundles the shared client and protocol; `bun run prepare:protocol` in `packages/app` updates its ignored protocol validators. See [docs/development.md](docs/development.md#workspace-package-builds).
-- **Format with `bun fmt`.** `bun run format` formats the repo using the oxfmt settings in `.oxfmtrc.json`; the pre-commit hook in `.githooks/` runs `bun fmt --staged` once you `git config core.hooksPath .githooks`. Do not fix formatting by hand. CI follows the latest Bun canary until 1.5 stable, and the formatter ships inside Bun, so a canary update can fail `format:check` on any run; commit `bun run format` when it does.
+- **Format with `bun fmt`.** `bun run format` formats the repo using the oxfmt settings in `.oxfmtrc.json`; the pre-commit hook in `.githooks/` runs `bun fmt --staged` once you `git config core.hooksPath .githooks`. Do not fix formatting by hand. CI and every Mac follow the latest Bun canary, always (no stable pin, also after Bun 1.5.0 ships), and the formatter ships inside Bun, so a canary update can fail `format:check` on any run; commit `bun run format` when it does.
 - **Always use package scripts for linting and formatting.** For targeted checks, pass file paths through the package script:
   - `bun run lint -- packages/cli/src/index.ts`
   - `bun run format:files -- CLAUDE.md packages/cli/src/index.ts`

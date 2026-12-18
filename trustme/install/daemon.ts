@@ -164,6 +164,9 @@ export function daemonPlist(options: DaemonOptions): string {
     ["HOME", options.home],
     ["HOORSE_HOME", paths.home],
     ["XDG_STATE_HOME", join(options.root, "opencode", "state")],
+    // The instance's data folder, as the instance has it: the daemon's control folder (where host-wide plugin calls
+    // run) is then the one the instance's opencode-improved accepts, not the coding OpenCode's.
+    ["XDG_DATA_HOME", join(options.root, "opencode", "data")],
     ["PATH", reviewedPath(options.home)],
     ["LANG", "en_US.UTF-8"],
     ["NODE_ENV", "production"],

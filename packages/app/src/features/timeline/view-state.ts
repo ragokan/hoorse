@@ -175,6 +175,21 @@ export function createTimelineViewState() {
 
 export type TimelineViewState = ReturnType<typeof createTimelineViewState>;
 
+/** An Attention item as its transcript block shows it: open (the buttons only where the user may use them), or resolved. */
+export type AttentionStatus =
+  | { kind: "open"; respond: boolean }
+  | { kind: "resolved"; outcome?: { kind: "resolved" } | { kind: "answered"; text: string } };
+
+/** The Attention blocks' controls, which the session's Work model provides (the timeline never imports the Work card). */
+export interface AttentionControls {
+  /** The state of the item a `needs_user` call filed, by its id; undefined while it can't be told (a subagent, a session not read yet). */
+  status: (needID: string) => AttentionStatus | undefined;
+  /** Resolves the item. */
+  resolve: (needID: string, title: string) => Promise<void>;
+  /** Sends the user's answer to the session, then resolves the item; a rejection leaves it open. */
+  answer: (needID: string, title: string, text: string) => Promise<void>;
+}
+
 export interface TimelineEnvironment {
   host: HostStore;
   timeline: SessionTimeline;
@@ -183,6 +198,8 @@ export interface TimelineEnvironment {
   cwd: () => string | undefined;
   /** Whether replies and actions may be sent (false for an archived or offline session). */
   writable: () => boolean;
+  /** The Attention blocks' buttons and resolved state; without it a block is read-only. */
+  attention?: AttentionControls;
   /**
    * Opens a path of a tool call or a Markdown link (a file in the Files panel, at `lines` when a link names them; a
    * folder revealed), if the shell offers it. `path` is as written: relative to the folder, absolute, or under `~`.

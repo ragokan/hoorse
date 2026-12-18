@@ -7,7 +7,7 @@ dependencies run Hoorse → oc-plugin → cc-proxy, and `scripts/standalone.test
 subscription pool as a pinned private dependency and builds its own account and launch CLI. Do not
 build it in a checkout OpenCode loads.
 
-Requires OpenCode 2.6.1 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
+Requires OpenCode 2.6.3 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
 load its source entry without bundling a second runtime.
 
 **Install.** In a Hoorse checkout, run `bun install --frozen-lockfile` at the root: it installs
@@ -90,8 +90,8 @@ catalog refresh or MCP connects. Keep any new long-lived fetch shared or bounded
 streams are bounded process-wide too: at most 32, or half the configured fetch limit if smaller,
 so own-service requests keep capacity while admissions wait.
 
-The delegation depth limit is the last config document that sets `experimental.subagent_depth`
-(OpenCode's default is 2 since 2.6.0); a later document with other experimental keys does not hide it. A rejected model or
+OpenCode owns the delegation depth limit
+([`experimental.subagent_depth`](../../docs/opencode.md#agents)). A rejected model or
 validation failure happens before any edge is recorded, and a `subagent_send` that has nothing to
 deliver is refused before it revives an automatically archived child.
 
@@ -513,24 +513,39 @@ The record is owned like the annotations: it counts only when its `sessionID` is
 so metadata that OpenCode copies into a child or a fork reads as empty. The tools write through one
 writer under the annotations lock, which keeps every other metadata key as it was. `annotations.apply`
 admits one work op over RPC, `needs.resolve`, so the app and the TUI can dismiss a need. The other
-ops are internal.
+ops are internal. A dismissal tells a root session: it sends one synthetic note, "The user resolved: <title>"
+(`work/resolved-note.ts`, queued and waking, an automatic input), once per item; `answered: true` on the op, for an
+answer the app already sent as the user's own message, sends none, and `needs_user_done` never does. The record keeps who resolved each need
+(`resolved: [{ id, by: "user" | "agent" }]`, the newest 50, added when the need was open and the op resolved it): `annotations.apply` writes `user` and
+`needs_user_done` writes `agent`. The field is optional and additive: an older reader ignores it, and a record an older plugin rewrites drops it.
 
 `work.state` answers `{ sessionID }` with `gh`'s status, the session's links, and its folder's
 repositories. Links are read with one `gh api graphql` request per repository, cached for a minute
-for every session of the process. A work tree reports its own checkout. A folder that holds
-checkouts is scanned (`REPO_SCAN`: two levels, 64 repositories, hidden folders and `node_modules`
-skipped, cached for 5 minutes), and each checkout's `git status` is cached for 15 seconds. A linked
+for every session of the process. A link's state carries a pull request's review, merge state, failing
+checks (`checks.failing`) and branches, and the Status of its GitHub Projects (v2) board item (`project`),
+which needs the token's `read:project` scope: a token without it is read again once without the board and
+left that way for 10 minutes ([Links](../../docs/work-card.md#links)). A work tree reports its own checkout, and the checkouts nested in it
+(a clone of another repository, or a worktree of one) when it holds any: then the answer is the
+folder's checkouts, the nested ones first and the tree's own last. A folder that holds checkouts is scanned (`REPO_SCAN`:
+two levels, 64 repositories, hidden folders and `node_modules` skipped, cached for 5 minutes), and each
+checkout's `git status` is cached for 15 seconds. Each shown checkout carries `pr` (with its checks) when the
+session linked a pull request for its branch, matched as the tree's is (no `gh` read beyond the links'; absent for a
+detached HEAD, a branch with no linked pull request or no GitHub remote). A nested checkout's first 8 worktrees with
+work also carry `behind`, `added`, `removed` and, likewise, `pr`. A linked
 worktree (its `.git` is a file pointing into another repository's `.git/worktrees`) is not a checkout:
 the scan folds it into its main repository, and a main outside the scanned folder stays one row. Each
 repository, and the session's own, answers `worktrees` (how many other worktrees) and `worktreeList`
 (at most 16: those with uncommitted files or unpushed commits first, then the most recently used). The
 list is read from the repository's `.git/worktrees` files, and one `git status` per listed worktree
-(at most 48 per read) is cached for 15 seconds. A folder
+(at most 48 per read) is cached for 60 seconds, and dropped at once when that worktree's `HEAD` or
+index file changes (a commit, checkout, merge or stage); an edit alone shows within the minute. The
+tree being read keeps the 15 second cache. A folder
 without `git`, or that is not a repository, has no repositories and is not an error.
 
 `work.search` and `work.resolve` serve the composer's `#` shortcut (see [composer triggers](../../docs/composer-triggers.md#-issues-and-pull-requests)).
-Both take the session's `sessionID`, read its folder's GitHub repositories (a work tree is one; any other folder is
-scanned like `work.state`'s, keeping the checkouts with a GitHub remote, `origin` first, cached 5 minutes) and answer
+Both take the session's `sessionID`, read its folder's GitHub repositories (a work tree is one, then the checkouts nested
+below the folder; any other folder holds only its checkouts, scanned like `work.state`'s, keeping the checkouts
+with a GitHub remote, `origin` first, cached 5 minutes) and answer
 `gh: "missing"` or `"signed-out"` with nothing read when `gh` is not usable. `work.search` takes `query` (empty, digits or a
 word) and answers the 30 newest open issues and pull requests that match, a typed whole number first, with `repos`,
 `searched` and `failed` counts: it reads at most 24 repositories, six at a time, within 12 seconds. `work.resolve` takes up to
@@ -549,7 +564,7 @@ record write, which is where the 10 per session and 100 per host limits refuse, 
 the poller only trims. A merge, a close, ten readings that find nothing, or an archived session end a
 watch. A plugin older than this one rewrites the record without `watch`.
 
-The guidance on when to call `needs_user` (only for something the user really needs to read or do, never a question, progress or a decision the agent goes ahead on) and `edit_work_items`, when to watch, and not to repeat the
+The guidance on when to call `needs_user` (only for something the user must read or do, never a question or progress) and `edit_work_items`, when to watch, and not to repeat the
 items' URLs in a reply, lives in the system prompt
 (`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool
 description only when it already means to call the tool. Context and compaction requests carry the
@@ -562,17 +577,57 @@ The TUI part adds Attention, Links and Repository sections to the sidebar of a r
 `work.state` every 30 seconds while it shows a session with links or a repository. A subagent's sidebar
 has none of them.
 
+## Board
+
+The Board reads the user's GitHub work through the host's `gh` and writes three things back. Its RPCs are all
+`opencode-improved` methods on the control folder; the code is `src/board/` and its types, shared with the app, are
+`hoorse-oc-plugin/board` (`board/shared.ts`). It reuses the Work card's `gh` runner, query text and cache and
+imports nothing from Hoorse. See [the Board](../../docs/board.md#data) for what is read, cached and stored.
+
+| Method              | Permission       | Answers                                                                                                                                      |
+| ------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `board.mine`        | `session.read`   | The user's items grouped as Needs you, Waiting, Approved, Shipped (`since` is the device's midnight), from the stored sources.               |
+| `board.project`     | `session.read`   | The project's columns and counts, each column's newest 50 cards, or one whole column with `expand`.                                          |
+| `board.item`        | `session.read`   | One issue or pull request: body (64 KB), the last 30 comments, checks, reviews, project Status options, and an issue's closing pull request. |
+| `board.folders`     | `session.read`   | The GitHub repositories each folder holds, lower-cased, for Start session.                                                                   |
+| `board.sources.get` | `session.read`   | The sources and, while no project is saved, `suggested`.                                                                                     |
+| `board.sources.set` | `session.manage` | Saves the sources with the `rev` read; an older `rev` is `stale_rev`.                                                                        |
+| `board.status.set`  | `session.write`  | Sets a project item's Status (`projectId`, `itemId`, `fieldId`, `optionId`).                                                                 |
+| `board.assign`      | `session.write`  | Assigns the user to an item. `board.subscribe` turns GitHub's watch on or off.                                                               |
+| `board.link`        | `session.write`  | Adds the item to a session's Work record as a link with no agent and no message, which the Work card shows as "Linked".                      |
+
+Reads answer `{ gh, login, error?, stale }`: `gh` is `"missing"` or `"signed-out"` when it can't run, a failed
+read keeps the last good value with `stale: true` and the error, and an item or project that isn't there is
+`error: "Not found or no access"`. Nothing a GitHub failure causes throws. A write or a link that can't be done is a
+`board.policy` refusal with a `code`: `scope` (the token lacks `project`), `forbidden`, `not_found`, `failed`, or
+the Work card's own `session_not_found`, `work_limit`, `work_invalid`, `service_unavailable`, `service_owner_mismatch`,
+`cancelled`, plus `stale_rev` and `invalid_input`. A write forgets the cached reads it changed.
+
+Reads are cached 55 seconds per source in the process (`createWorkCache`), so devices share them, and a read that
+is already running is waited on, not repeated. `board.project` pages `ProjectV2.items` for node ids and Status options
+(100 a page, up to 1,000 items), then reads the cards by id in calls of 50, five at a time: one page of full cards
+was a 10 second call and a 502. A card has check counts and a closing pull request's summary, not every check run;
+the item page has the full list. Sources are in plugin storage under `board/sources/v1` and are written under a lock
+with the `rev` the caller read. `board.link` writes through the Work card's writer, so it counts toward the record's
+50 links.
+
 ## Delegation tools
 
 These read, wait, cancel and archive tools are Code Mode tools, not direct ones. `subagent_status`,
-`subagent_wait`, `subagent_list`, `subagent_cancel`, `subagent_archive` and the native
-`models` form the `delegation` namespace (`src/delegation/code-mode.ts`, declared once in
+`subagent_wait`, `subagent_list`, `subagent_cancel`, `subagent_archive` and `peer_status` form the
+`delegation` namespace (`src/delegation/code-mode.ts`, declared once in
 `src/delegation-catalog/register.ts`). An agent calls them inside `execute`, for example
 `await tools.delegation.subagent_wait({ group })`; the plugin's tools return JSON text to parse.
-Each moved tool keeps its bare permission action (`subagent_wait`, …) as its `permission` option, so an
-existing deny rule still hides it and refuses it, and is `pinned`: since OpenCode 2.6.0 the catalog
-lists only pinned tools with a signature and leaves every other tool to `search`
-(`src/delegation-catalog/code-mode-catalog.e2e.test.ts`). An
+Each keeps its bare permission action (`subagent_wait`, …) as its `permission` option, so an
+existing deny rule still hides it and refuses it.
+
+Only `subagent_wait` and `subagent_status` are `pinned`. Since OpenCode 2.6.0 the catalog lists a
+pinned tool's whole signature in every request and leaves every other tool to `search`, naming the
+namespace with `(more: search)`; pinning all of them cost about 4,000 characters of every request,
+a subagent's included. An agent finds the rest with `search({ namespace: "delegation" })` and calls
+the path it returns (`src/delegation/code-mode.e2e.test.ts`). OpenCode's own `models` is not part of
+the namespace: it stays `tools.opencode.models`, where OpenCode's agent docs send agents, and the
+plugin only unpins it. An
 Agent that denies `execute` is listed the same tools directly, as `delegation_subagent_wait`
 and so on, so tool descriptions and attention notices name both spellings
 (`tools.delegation.subagent_wait` inside `execute`, `delegation_subagent_wait` when `execute` is
@@ -585,7 +640,11 @@ OpenCode records each nested call in the `execute` call's metadata
 steer joins the child's running turn at its next step, a queue waits for the child's current work
 and runs as a new turn, and an idle child starts a turn either way.
 
-`subagent` keeps OpenCode's native direct placement, and `subagent_send` keeps its direct name.
+`subagent` keeps OpenCode's native direct placement, and `subagent_send` keeps its direct name. A
+request without the `subagent` tool (a child at the depth limit) has no `subagent_send` either: it
+could only refuse there, so `src/delegation/send-hide.ts` drops it in context, compaction and
+generate requests, as `work/root-only.ts` does for the Work tools. Such a child still reaches its
+parent through its final answer, the question tool and `peer_send`.
 OpenCode assigns each nested Code Mode call a distinct `id` and preserves the outer
 `messageID`. Hoorse's working pill reads the native
 session tree and recorded edges, and completion rows use native `metadata.source: "subagent"`

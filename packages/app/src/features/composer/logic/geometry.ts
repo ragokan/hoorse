@@ -14,7 +14,7 @@ import {
   touchFloorSlop,
   type ToolbarLabelSize,
   toolbarGlyphsFor,
-} from "../../../ui/mobile/sizing";
+} from "../../../ui";
 
 export { TOOLBAR_LABEL_PADDING, type ToolbarLabelSize };
 

@@ -37,6 +37,48 @@ describe("completions-state.test", () => {
     });
   }
 
+  test("# keeps the last answer's rows, narrowed to what is typed, while the next answer is awaited", async () => {
+    const row = (number: number, state: "open" | "merged" = "open") => ({
+      repo: "acme/api",
+      number,
+      kind: "pr" as const,
+      state,
+      title: `Made-up title ${number}`,
+      url: `https://github.com/acme/api/pull/${number}`,
+    });
+    const asked: string[] = [];
+    const host = {
+      searchHash: async (_session: string, query: string) => {
+        asked.push(query);
+        // The plugin's answer for #70: the merged number itself, then the open ones that start with it. #701 never answers.
+        if (query !== "70") return new Promise<never>(() => {});
+        return { gh: "ok", repos: 1, searched: 1, failed: 0, items: [row(70, "merged"), row(701), row(700)] };
+      },
+    } as unknown as HostStore;
+    const text = signal("see #70");
+    const completions = createCompletions({
+      host: () => host,
+      directory: () => "/work/api",
+      sessionId: "ses_a",
+      text,
+      caret: () => text().length,
+      focused: () => true,
+      replace: () => {},
+      attachPath: () => {},
+    });
+    const ids = () => completions.options().map((option) => option.id);
+    const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    expect(completions.open()).toBe(true);
+    await settle(300);
+    expect(asked).toEqual(["70"]);
+    expect(ids()).toEqual(["acme/api#700", "acme/api#701", "acme/api#70"]);
+    // #701 is typed and not answered yet: #70 and #700 no longer start with it.
+    text.set("see #701");
+    expect(completions.loading()).toBe(true);
+    expect(ids()).toEqual(["acme/api#701"]);
+    expect(completions.activeIndex()).toBe(0);
+  });
+
   test("an existing session waiting for its folder does not ask the user to pick a project", () => {
     const completions = withoutDirectory("/", false);
     expect(completions.open()).toBe(true);

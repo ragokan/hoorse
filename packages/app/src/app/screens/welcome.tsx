@@ -1,6 +1,8 @@
 // The welcome / empty state (Direct connection, Settings, version). It moves on to New session once a
 // host is online.
 import { appInfo, effect, openUrl, Scroll, Text, View } from "nsh";
+import { trustme } from "#trustme";
+import { APP_NAME } from "../../core/native/app-channel";
 import { runAction } from "../actions/registry";
 import { shellHosts } from "../hosts";
 import { landingRoute, navigate, toggleSettings } from "../navigation/router";
@@ -13,7 +15,15 @@ function openDirectConnection() {
   if (!runAction("hosts.add.direct", { source: "button" })) navigate({ kind: "settings", page: "hosts" });
 }
 
+// A Trustme build opens on its own sign-in, never on this welcome (read once at load: `trustme` is null in Hoorse).
+const FIRST_RUN = trustme?.signIn ?? null;
+
 export function WelcomeScreen() {
+  if (FIRST_RUN) return <FIRST_RUN />;
+  return <HoorseWelcome />;
+}
+
+function HoorseWelcome() {
   effect(() => {
     if (shellHosts().anyHostOnline()) navigate(landingRoute(), { replace: true });
   });
@@ -29,7 +39,7 @@ export function WelcomeScreen() {
         <View class="w-full grow items-center justify-center">
           <Icon name="hoorse-logo" size={96} color="foreground" />
           <View class="mb-12 items-center gap-2">
-            <Text class={cx("text-center text-foreground", weightClass("medium"), textSize.base)}>Welcome to Hoorse</Text>
+            <Text class={cx("text-center text-foreground", weightClass("medium"), textSize.base)}>Welcome to {APP_NAME}</Text>
             <Text class={cx("text-center text-foreground-muted", textSize.base)}>Connect your computer to get started</Text>
             <If when={isNative}>
               <Pressable

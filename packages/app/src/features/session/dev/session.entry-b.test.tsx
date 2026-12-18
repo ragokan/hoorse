@@ -1,6 +1,7 @@
 // Merged in a test consolidation: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/session/dev/session.entry-b.test.tsx
 import { describe, type App, expect, open, test } from "nsh/test";
+import { rowOf } from "../../files/dev/rows";
 import { FOLDERS, fixtureIds } from "../../../core/fixtures";
 import { warmUp } from "../../../testing/warm-up";
 import { TIMELINE_FIXTURE_IDS } from "../../timeline/dev/fixture";
@@ -577,7 +578,7 @@ describe("session.tree-drag.test", () => {
   test("dragging a tree file row over the transcript previews, highlights, and attaches on release", async () => {
     const app = await sessionWithFiles();
     await app.waitFor("label:README.md");
-    await app.dragAndHold("label:README.md", deltaToTranscript(app));
+    await app.dragAndHold(rowOf(app, "README.md"), deltaToTranscript(app));
     await app.waitFor("id:tree-drag-preview");
     expect(app.shows("id:file-drop-backdrop")).toBe(true);
     await app.drop();
@@ -589,13 +590,13 @@ describe("session.tree-drag.test", () => {
   test("releasing a tree drag elsewhere, or pressing Escape mid-drag, attaches nothing", async () => {
     const app = await sessionWithFiles();
     await app.waitFor("label:README.md");
-    await app.dragAndHold("label:README.md", { x: 30, y: 40 });
+    await app.dragAndHold(rowOf(app, "README.md"), { x: 30, y: 40 });
     await app.waitFor("id:tree-drag-preview");
     await app.drop();
     await app.waitUntil(() => !app.shows("id:tree-drag-preview"));
     expect(app.shows("id:composer-file-attachment-pill")).toBe(false);
 
-    await app.dragAndHold("label:README.md", deltaToTranscript(app));
+    await app.dragAndHold(rowOf(app, "README.md"), deltaToTranscript(app));
     await app.waitFor("id:tree-drag-preview");
     await app.keyboard.press("escape");
     await app.drop();
@@ -607,7 +608,7 @@ describe("session.tree-drag.test", () => {
   test("closing Files during a tree drag ends it: nothing stays on screen after the release and nothing attaches", async () => {
     const app = await sessionWithFiles();
     await app.waitFor("label:README.md");
-    await app.dragAndHold("label:README.md", deltaToTranscript(app));
+    await app.dragAndHold(rowOf(app, "README.md"), deltaToTranscript(app));
     await app.waitFor("id:tree-drag-preview");
     await app.keyboard.press("mod+l");
     await app.waitFor("id:file-explorer-pane", { state: "gone" });
@@ -927,16 +928,23 @@ describe("session.chat-width.test", () => {
     app.dispose();
   }
 
-  test("the composer's outer frame and the transcript column share one frame across widths, sidebars, panels and devices", async () => {
-    for (const width of [700, 900, 1100, 1280, 1600, 2560]) {
+  // One case per width, panel and device: each opens an app per row (19 in all, 3.4 s on a quiet host), and one case
+  // holding them all took 31 s on a loaded one, past the runner's 30 s limit.
+  for (const width of [700, 900, 1100, 1280, 1600, 2560]) {
+    test(`the composer's outer frame and the transcript column share one frame at a Mac width of ${width}`, async () => {
       await macCase(`mac ${width} sidebar docked`, width);
       await macCase(`mac ${width} sidebar hidden`, width, { sidebar: false });
-    }
+    });
+  }
+
+  test("the composer's outer frame and the transcript column share one frame beside a side panel or a side chat", async () => {
     await macCase("mac 1600 side panel", 1600, { panel: true });
     await macCase("mac 2560 side panel", 2560, { panel: true });
     await macCase("mac 1600 side chat sidebar docked", 1600, { sideChat: true });
     await macCase("mac 1600 side chat sidebar hidden", 1600, { sideChat: true, sidebar: false });
+  });
 
+  test("the composer's outer frame and the transcript column share one frame across iPad widths", async () => {
     const ipads = [
       { label: "ipad 834 portrait", width: 834, height: 1194 },
       { label: "ipad 1194 landscape", width: 1194, height: 834 },
@@ -1081,6 +1089,48 @@ describe("session.chat-width.test", () => {
     const fullComposer = app.layout("id:message-input-surface")!;
     expect([fullComposer.x, fullComposer.width]).toEqual([fullColumn.x, fullColumn.width]);
     expect(width - (fullColumn.x + fullColumn.width)).toBe(16);
+    app.dispose();
+  });
+
+  test("changing the Work column width re-lays out the column on a long chat at once, without remounting the transcript or losing its place", async () => {
+    const width = 1700;
+    // The real clock, not the test one: the repaint times below are wall time.
+    const app = await open("./Entry.tsx", {
+      platform: "macos",
+      width,
+      height: 900,
+      storage: { [ROUTE_KEY]: fixtureIds.longTimeline, ...windowOf(width, 900), [PANEL_KEY]: JSON.stringify({ agentListOpen: false }) },
+    });
+    await app.waitFor("id:session-screen");
+    await app.waitFor("id:message-input-surface");
+    await app.waitFor("text:Finish the loop conversion and run the whole suite.");
+    await app.waitFor("id:work-column >> id:work-card");
+    await app.scroll("id:agent-stream-list", -900);
+    const anchor = "text:Jitter trades a little average latency for far fewer thundering herds.";
+    await app.waitFor(anchor);
+    const inView = () => {
+      const view = app.layout(anchor)!;
+      const list = app.layout("id:agent-stream-list")!;
+      return !view.hidden && view.y + view.height > list.y && view.y < list.y + list.height;
+    };
+    expect(inView()).toBe(true);
+    // Standard, 264 pt on a window this wide, is today's column; the chat keeps its 900 pt beside it.
+    expect(app.layout("id:work-card")!.width).toBe(264);
+    const timings: Record<string, number> = {};
+    const before = app.workCounts();
+    for (const [choice, card] of [["narrow", 200], ["plus10", 264], ["plus25", 300], ["plus40", 336], ["standard", 264]] as const) {
+      const started = performance.now();
+      await app.host.send("dev.session-appearance", { workWidth: choice });
+      await app.waitUntil(() => app.layout("id:work-card")?.width === card);
+      timings[choice] = Math.round(performance.now() - started);
+      expect(app.layout("id:work-column")!.width).toBe(card + 32);
+      expect(inView()).toBe(true);
+    }
+    const after = app.workCounts();
+    console.log(`WORK_WIDTH_LIVE ${JSON.stringify({ timings, before, after })}`);
+    // One bound value: five changes cost two commits each, and the transcript's rows are laid out again, not mounted again.
+    expect(after.commits - before.commits).toBeLessThanOrEqual(15);
+    expect(after.mountItems - before.mountItems).toBeLessThan(5 * 300);
     app.dispose();
   });
 });

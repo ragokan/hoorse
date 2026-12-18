@@ -2,7 +2,7 @@ import type { Plugin } from "@opencode/plugin";
 import type { RpcContribution } from "../index";
 import type { Info } from "@opencode/plugin/promise/tool";
 import { registerChildQuestions } from "../delegation/questions.js";
-import { delegationCodeMode, delegationNamespace } from "../delegation/code-mode.js";
+import { delegationNamespace } from "../delegation/code-mode.js";
 
 export interface DelegationCatalog {
   wrap(original: Info): Info;
@@ -27,21 +27,17 @@ export async function registerDelegationCatalog(
       tool.options = wrapped.options;
       tool.execute = wrapped.execute;
     });
-    const models = editor.get("opencode_models");
     // Declared once, and only when a Code Mode tool of this namespace is contributed.
-    if (
-      models !== undefined ||
-      delegation.tools.some((tool) => tool.options?.namespace === delegationNamespace.name)
-    )
+    if (delegation.tools.some((tool) => tool.options?.namespace === delegationNamespace.name))
       editor.namespace(delegationNamespace);
-    if (models !== undefined) {
-      // Native update preserves namespaces; remove/add moves the native tool into ours.
-      editor.remove(models.id);
-      editor.add({
-        ...models,
-        options: delegationCodeMode(models.options?.permission ?? models.name),
+    // OpenCode's own docs send agents to `tools.opencode.models`, so it stays in that namespace
+    // (an update keeps it there); it only loses its place in the catalog, like the other rarely
+    // used delegation tools, and is reached through `search`.
+    const models = editor.get("opencode_models");
+    if (models !== undefined)
+      editor.update(models.id, (tool) => {
+        tool.options = { ...tool.options, codemode: { pinned: false } };
       });
-    }
     for (const tool of delegation.tools) editor.add(tool);
   });
   return { close: await registerChildQuestions(ctx) };

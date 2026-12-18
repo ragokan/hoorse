@@ -6,6 +6,7 @@ import { describeTimeAgo, nowMinute, type Core, type SessionNode } from "../../.
 import {
   Alert,
   Button,
+  controlSizing,
   controlSizingForLayout,
   Icon,
   IconButton,
@@ -13,6 +14,7 @@ import {
   MenuItem,
   resolveIconButtonGapHitSlop,
   sizingClass,
+  slopAtLeast,
   Spinner,
   StatusBadge,
   TOOLTIP_DELAY,
@@ -26,8 +28,6 @@ import type { HistoryModel } from "../model";
 import { dismissDeleteError, historyRowActions, rowDeleteError, type HistoryRowActions, type HistoryRowScope } from "../row-actions";
 import { HighlightedText } from "./parts";
 import { type Edges } from "nsh";
-import { slopAtLeast } from "../../../ui/controls/hit-slop";
-import { controlSizing } from "../../../ui/mobile/sizing";
 
 type DateSectionKey = "today" | "yesterday" | "thisWeek" | "thisMonth" | "older";
 const DATE_SECTION_ORDER: readonly DateSectionKey[] = ["today", "yesterday", "thisWeek", "thisMonth", "older"];

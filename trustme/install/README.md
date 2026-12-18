@@ -29,7 +29,9 @@ and replaces `<root>/web` with the built web shell (`packages/app/artifacts/web/
 checkout, or `--web`). The checkout must be clean and its remote must look like `ragokan/hoorse`.
 While `com.ragokan.trustme-opencode` or `com.ragokan.trustme-daemon` is loaded, it refuses unless
 `--restart`: with `--restart` it boots both out, refreshes, and bootstraps each installed plist again
-(instance first).
+(instance first). Before the services start, it puts oc-plugin's compiled Claude launcher for the new checkout in
+`<root>/home/.local/bin` ([Claude launcher](../../docs/trustme.md#claude-launcher)); last, with the services running
+again, it pulls the computers' image ([computers.ts](#computersts) `--pull`).
 
 ## bootstrap.ts
 
@@ -39,16 +41,18 @@ bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR]
      [--restart] [--dry-run] [--json]
 ```
 
-Generates the instance files with the checkout's `trustme/instance/config.ts` (`writeInstance`), copies
+First it puts a current Claude launcher for `--oc-plugin` in the instance's `.local/bin`, by copy or a build of the
+launcher alone ([Claude launcher](../../docs/trustme.md#claude-launcher)); a running instance takes it at its next start.
+Then it generates the instance files with the checkout's `trustme/instance/config.ts` (`writeInstance`), copies
 the host's pool key once to `<root>/cc-proxy/secrets/pool-key` (0600, byte-for-byte; default source
 `~/.cc-proxy/secrets/remote-key`), installs the plist into `~/Library/LaunchAgents/` and bootstraps
 `com.ragokan.trustme-opencode`. Defaults mirror the host: checkout `<root>/hoorse`, live
-opencode-improved `~/coding/hoorse-live/packages/oc-plugin`, OpenCode `~/.opencode/bin/opencode`
-(or the binary named in `~/.opencode-aot/active/com.ragokan.trustme-opencode` when the machine's owner switched
-the instance to another build; a marker that names a missing binary is an error),
+opencode-improved `<checkout>/packages/oc-plugin`, OpenCode `<root>/opencode/bin/opencode` (Trustme's own copy of the host's binary, which
+it refuses to run without),
 `cc-proxy`/`claude` under `~/.local/bin` when present. It compares the generated files against the
 installed ones: a second run with the same inputs is a no-op (no writes, no launchctl change), and a
-difference while the instance is loaded is refused unless `--restart`.
+difference while the instance is loaded is refused unless `--restart`. Last, it pulls the computers' image
+([computers.ts](#computersts) `--pull`), also on an up-to-date run.
 
 ## daemon.ts
 
@@ -96,6 +100,8 @@ Prints PASS/FAIL for each cutover check and exits 0 only when all pass (1 otherw
   folders list no models), switches to `claude-agent/<model>`, prompts "Reply with exactly:
   TRUSTME-OK", waits and reads the assistant text; passes only when `claude-agent` answered without a
   failed/interrupted outcome. The session is deleted unless `--keep-session`.
+- `claude-launcher`: the newest Claude wrapper script in TMPDIR that names the root (the running instance's) says
+  oc-plugin chose the compiled launcher; passes without asking when the plugin has none.
 - `coding-pid-unchanged`: the coding service registration's PID is alive, matches
   `--expected-coding-pid` when given, did not change during the run, and `/api/info` answers as it.
 - `daemon-answers-locally`: loopback `/api/health` is ok and `/api/status` accepts
@@ -113,6 +119,30 @@ For the last check: pass `--jwt` / `--jwt-file` to send the JWT to the daemon on
 `--tunnel-url https://<host>` together with `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (an Access
 service token) to send the requests through Access itself, which adds the JWT on the way in. Without either
 the last check fails with that explanation while the tunnel probes still run.
+
+## precheck.ts
+
+```
+bun trustme/install/precheck.ts [--root DIR] [--wait SECONDS]
+```
+
+Run it before restarting the instance or the daemon. It prints `{ pid, active, permissions, forms, daemon }`:
+the instance's running turns, pending permission requests and forms, and the daemon's calls in flight
+(`<root>/daemon/busy.json`, which the daemon keeps while a call that changes something runs). It waits up
+to `--wait` seconds (default 30) for those calls to end; turns it only counts. Exit 0 when every count is
+0, 3 when something runs. Read-only: no `--dry-run` or `--json`.
+
+## computers.ts
+
+```
+bun trustme/install/computers.ts [--root DIR] [--json] [--pull [--dry-run]]
+```
+
+Prints the agents' computers' status ([docs/trustme.md](../../docs/trustme.md#agent-computers)); read-only. With
+`--pull` it pulls the image new computers start from into `<root>/computers` instead: a throwaway machine of the
+computers' size from `computers.json`, since smolvm prepares the image per disk size. refresh.ts and bootstrap.ts run
+it last; there a failed pull is a `warning:` line and the script still exits 0, while `--pull` alone exits 1. With
+computers off it pulls nothing and says why.
 
 ## tunnel.ts
 
@@ -141,7 +171,7 @@ Service URL) and exits 4 (no token) or 3 (token rejected). Account and tunnel id
 
 Fakes live in `trustme/install/test/fakes/`: a `launchctl` and CI `bun` executable (state under
 `FAKE_LAUNCHCTL_DIR`), a fake Cloudflare configurations API, a fake Trustme daemon, a fake OpenCode
-instance and a fake coding service. Each script's `*.test.ts` runs against those fakes; run only
+instance, a fake coding service and a fake `smolvm` (`smolvm.ts`). Each script's `*.test.ts` runs against those fakes; run only
 these files (not the full suite):
 
 ```

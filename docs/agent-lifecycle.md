@@ -110,7 +110,10 @@ limits.
 Use `subagent` to create or continue a child. `subagent_send` can steer, queue, or answer an
 eligible question. `subagent_list` and `subagent_status` inspect descendants; `subagent_wait`
 waits for a group or an authorized child. `subagent_cancel` interrupts the descendant tree
-without deleting its history. `models` lists the models a child can use.
+without deleting its history. `models` (OpenCode's `tools.opencode.models`) lists the models a child can use.
+Only `subagent_wait` and `subagent_status` are listed in the Code Mode catalog; an agent finds
+`subagent_list`, `subagent_cancel`, `subagent_archive` and `peer_status` with
+`search({ namespace: "delegation" })` ([why](../packages/oc-plugin/README.md#delegation-tools)).
 
 Permissions and human-only forms stay with the human; see [permissions](permissions.md).
 Depth counts native ancestors.
@@ -122,7 +125,8 @@ whether to answer or escalate to the human. The child tool description asks its 
 the top-level description stays unchanged and asks the human. A child has no Work tools
 (`needs_user`, `edit_work_items`): the [Work card](work-card.md#agent-guidance) belongs to the root, so a
 child that needs the user asks through the question tool, and its parent links the pull requests it
-opens. Use `BLOCKED: <what>` for non-form blockers; that report ends the turn. See
+opens. A child without the `subagent` tool (one at the depth limit) has no `subagent_send` either; it
+keeps `peer_send` for replying to a peer and the question tool for asking its parent. Use `BLOCKED: <what>` for non-form blockers; that report ends the turn. See
 [archive and automatic archive](#archive-and-automatic-archive) when planning to reuse a finished child.
 
 Every delegated child surfaces pending questions and permissions as deduplicated attention notices
@@ -202,7 +206,11 @@ edge-history reads remain prerequisites. Final archive guards always read fresh 
 Archive preserves native session history and leaves checkout folders untouched. Archiving or deleting a
 chat also clears its [pin](data-model.md#pins), from any client; unarchiving does not pin it again. Explicit
 `subagent_archive` first inspects the descendant tree, then requires `expectedTreeRevision`
-before interrupting and archiving it.
+before interrupting and archiving it. OpenCode records no idle for a turn that a service shutdown
+interrupted, and settles it only if restart recovery resumes the session. Explicit archive settles
+such a session before archiving it: a synthetic input starts a run, and its first step drops that
+input and interrupts the run before any model call (`delegation/settle-busy.ts`). Automatic archive
+never takes a session that reads busy.
 
 The app archives in two steps. `sessions.inspect_archive` returns the sessions that will stop
 and an `expectedTreeRevision`. Archiving takes the whole descendant tree without asking; the

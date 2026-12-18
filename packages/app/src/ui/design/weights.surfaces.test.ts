@@ -3,7 +3,7 @@
 //   nsh test src/ui/design/weights.surfaces.test.ts
 import { expect, test } from "nsh/test";
 import { codeFontStyle } from "../appearance";
-import { diffViewClasses } from "../../features/timeline/rows/diff-viewer";
+import { diffViewClasses } from "./diff-view-classes";
 
 test("the DiffView's content weight is the code face's: 400 for the default stack, unchanged by the lighter text weights", () => {
   expect(diffViewClasses().content).toBe("font-[400]");

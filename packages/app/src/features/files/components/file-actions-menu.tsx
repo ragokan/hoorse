@@ -12,6 +12,7 @@ import {
   revealPathInFinder,
   type SidePanelScope,
 } from "../../../app";
+import { householdChrome } from "../../../app/layout/household-chrome";
 import type { HostStore } from "../../../core";
 import { resolveExplorerActionPaths, resolveFilePreviewReadTarget } from "../logic/paths";
 import { copyText, deleteExplorerEntry } from "../state/host-actions";
@@ -72,7 +73,10 @@ export function fileActions(input: FileActionsInput): FileAction[] {
   return [
     makeAction("collapse-folder", "open", "Collapse folder", "folder-minus", input.onCollapseFolder),
     availableFile ? makeAction("open-file", "open", "Open file", "file-text", input.onOpenFile) : null,
-    input.fileKind === "directory" ? makeAction("open-in-zed", "open", "Open in Zed", "external-link", input.onOpenInZed) : null,
+    // Trustme's household chats have no Open in Zed (their chrome sets codingTools false).
+    input.fileKind === "directory" && householdChrome().codingTools
+      ? makeAction("open-in-zed", "open", "Open in Zed", "external-link", input.onOpenInZed)
+      : null,
     availableFile ? makeAction("open-in-default-app", "open", "Open in default app", "external-link", input.onOpenInDefaultApp) : null,
     makeAction("reveal-in-files", "reference", "Reveal in Files", "list-tree", input.onRevealInFiles),
     makeAction("copy-path", "reference", "Copy path", "copy", input.onCopyPath),

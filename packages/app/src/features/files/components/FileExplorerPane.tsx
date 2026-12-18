@@ -1,13 +1,14 @@
 // The Files tab. A
-// toolbar (hidden files, refresh), the filter field, then the tree of the folder (single click opens
-// a file in the preview tab or toggles a directory; right click opens the file actions) or the
-// filter's results. Files only reads: folders list first, then by name. Listings come from the host
+// toolbar (hidden files, refresh), the filter field, then the tree of the folder (NSH's Tree: single click opens
+// a file in the preview tab or toggles a directory, Return opens the selected file, the arrow keys move; right click
+// opens the file actions) or the filter's results. Files only reads: folders list first, then by name. Listings come from the host
 // through state/explorer.ts, and are listed again when the host reports a change in them. While the
 // host is away a folder it has not listed waits for it and lists by itself once it is back; a tree it
 // has listed stays.
-import { cleanup, computed, effect, List, untracked, View, signal, type ListRef } from "nsh";
+import { cleanup, computed, effect, untracked, View, signal } from "nsh";
+import { Tree, type TreeItem, type TreeRef } from "nsh/base";
 import { hostReadState, useCore } from "../../../core";
-import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SCROLLBAR_THEME, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type ColorToken, type IconName } from "../../../ui";
+import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type ColorToken, type IconName } from "../../../ui";
 import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelPresentation, sidePanelShowing, type SidePanelScope } from "../../../app";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { releaseFilterKeyboard } from "../logic/filter-keyboard";
@@ -108,7 +109,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
   const showHiddenFiles = () => explorerPrefs().showHiddenFiles;
   const filter = signal("");
   const refreshing = signal(false);
-  let listRef: ListRef | undefined;
+  let treeRef: TreeRef | undefined;
 
   const isDirectoryLoading = (path: string) => {
     const s = state();
@@ -131,6 +132,26 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
   const rows = computed<ExplorerTreeRow[]>(() =>
     flattenExplorerTree({ directories: directories(), expandedPaths: expandedPaths(), showHiddenFiles: showHiddenFiles() }),
   );
+
+  // The tree's items: the rows nested by depth. A folder with no rows under it (collapsed, or not listed yet) is an
+  // expandable item with no children; expanding it lists it.
+  const treeItems = computed<TreeItem[]>(() => {
+    const top: TreeItem[] = [];
+    const stack: { depth: number; children: TreeItem[] }[] = [{ depth: -1, children: top }];
+    for (const row of rows()) {
+      while (stack[stack.length - 1]!.depth >= row.depth) stack.pop();
+      const item: TreeItem = { id: row.entry.path, label: showHiddenCharacters(row.entry.name) };
+      if (row.entry.kind === "directory") {
+        item.expandable = true;
+        item.children = [];
+      }
+      stack[stack.length - 1]!.children.push(item);
+      if (item.children) stack.push({ depth: row.depth, children: item.children });
+    }
+    return top;
+  });
+  const rowByPath = computed(() => new Map(rows().map((row, index) => [row.entry.path, { entry: row.entry, depth: row.depth, index }])));
+  const expandedList = computed(() => [...expandedPaths()]);
 
   // The host's changes in this folder (its own edits, and files appearing, changing or vanishing on
   // disk) list the loaded directories they touch again.
@@ -179,13 +200,11 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
     );
   }
 
-  const toggleDirectory = (entry: ExplorerEntry) => {
-    const isExpanded = expandedPaths().has(entry.path);
-    setExpandedPathsForFolder(key, (current) =>
-      setExpandedDirectoryPath({ currentExpandedPaths: current, directoryPath: entry.path, expanded: !isExpanded }),
-    );
-    if (!isExpanded && !directories().has(entry.path)) void list(entry.path);
+  const setDirectoryExpanded = (path: string, expanded: boolean) => {
+    setExpandedPathsForFolder(key, (current) => setExpandedDirectoryPath({ currentExpandedPaths: current, directoryPath: path, expanded }));
+    if (expanded && !directories().has(path)) void list(path);
   };
+  const toggleDirectory = (entry: ExplorerEntry) => setDirectoryExpanded(entry.path, !expandedPaths().has(entry.path));
 
   const handleSelectEntry = (entry: ExplorerEntry) => {
     if (hasFolderScope) selectExplorerEntry(scope, entry.path);
@@ -297,8 +316,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
         selectExplorerEntry(scope, request.path === "." ? null : request.path);
         if (request.path !== ".") {
           await Promise.resolve();
-          const index = rows().findIndex((row) => row.entry.path === request.path);
-          if (index >= 0) listRef?.scrollToIndex({ index, viewPosition: 0.5, animated: false });
+          if (rowByPath().has(request.path)) treeRef?.revealItem(request.path);
         }
         consumeRevealRequest(key, request);
       })();
@@ -423,32 +441,47 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
                 </View>
               }
             >
-              <List
-                ref={(node) => (listRef = node)}
-                each={rows()}
-                keyExtractor={(row: ExplorerTreeRow) => row.entry.path}
-                estimatedItemSize={32}
-                contentStyle={{ paddingTop: 8, paddingBottom: 16 }}
+              <Tree
+                ref={(node) => (treeRef = node)}
+                items={treeItems()}
+                expanded={expandedList()}
+                selected={selectedEntryPath()}
+                itemClass={TREE_ITEM_CLASS}
+                listStyle={TREE_LIST_STYLE}
                 class="min-h-0 flex-1"
-                // The tree draws an overlay scrollbar: grab / grabbing.
-                scrollbar={isNative ? true : SCROLLBAR_THEME}
+                onSelectedChange={({ selected }) => {
+                  const row = rowByPath().get(selected);
+                  if (row) handleSelectEntry(row.entry);
+                }}
+                onExpand={({ id }) => setDirectoryExpanded(id, true)}
+                onCollapse={({ id }) => setDirectoryExpanded(id, false)}
+                onAction={({ id }) => {
+                  const row = rowByPath().get(id);
+                  if (row?.entry.kind === "file") handleOpenFile(row.entry);
+                }}
+                renderItem={(value) => {
+                  const row = () => rowByPath().get(value.id);
+                  return (
+                    <If when={row()}>
+                      {(current) => (
+                        <TreeRowItem
+                          scope={scope}
+                          entry={current().entry}
+                          depth={value.depth}
+                          index={current().index}
+                          isExpanded={current().entry.kind === "directory" && expandedPaths().has(current().entry.path)}
+                          loading={current().entry.kind === "directory" && isDirectoryLoading(current().entry.path)}
+                          shown={props.active() && sidePanelShowing(scope)}
+                          onEntryPress={handleEntryPress}
+                          onSelectEntry={handleSelectEntry}
+                          onCollapseDirectory={handleCollapseDirectory}
+                        />
+                      )}
+                    </If>
+                  );
+                }}
                 testID="file-explorer-tree-scroll"
-              >
-                {(row, index) => (
-                  <TreeRowItem
-                    scope={scope}
-                    row={row}
-                    index={index}
-                    isExpanded={row().entry.kind === "directory" && expandedPaths().has(row().entry.path)}
-                    isSelected={selectedEntryPath() === row().entry.path}
-                    loading={row().entry.kind === "directory" && isDirectoryLoading(row().entry.path)}
-                    shown={props.active() && sidePanelShowing(scope)}
-                    onEntryPress={handleEntryPress}
-                    onSelectEntry={handleSelectEntry}
-                    onCollapseDirectory={handleCollapseDirectory}
-                  />
-                )}
-              </List>
+              />
             </If>
           </View>
         }
@@ -497,26 +530,34 @@ function IconGlyph(props: { name: IconName; size?: number; color?: ColorToken })
   return <Icon name={props.name} size={props.size ?? 14} color={props.color ?? "foreground-muted"} />;
 }
 
+/** The row's fill while hovered, pressed or selected (a Pressable's `highlight="sidebar"`) and the keyboard's ring. `group` lets the name follow the hover. */
+const TREE_ITEM_CLASS =
+  "group hover:bg-surface-sidebar-hover active:bg-surface-sidebar-hover selected:bg-surface-sidebar-hover focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2";
+/** One stable object (a fresh style per render rebuilds the list). */
+const TREE_LIST_STYLE = { paddingTop: 8, paddingBottom: 16 };
+
 interface TreeRowItemProps {
   scope: SidePanelScope;
-  row: () => ExplorerTreeRow;
-  index: () => number;
+  entry: ExplorerEntry;
+  depth: number;
+  /** The row's place in the flattened tree (its test id). */
+  index: number;
   isExpanded: boolean;
-  isSelected: boolean;
   loading: boolean;
   /** The tab is the active one and the panel is shown. */
   shown: boolean;
   onEntryPress: (entry: ExplorerEntry) => void;
+  /** A press on a file row selects and opens it (the tree's own press would only select it); a folder's is the tree's: it selects and expands or collapses. */
   onSelectEntry: (entry: ExplorerEntry) => void;
   onCollapseDirectory: (path: string) => void;
 }
 
 function TreeRowItem(props: TreeRowItemProps) {
   const core = useCore();
-  const entry = () => props.row().entry;
-  const depth = () => props.row().depth;
+  const entry = () => props.entry;
+  const depth = () => props.depth;
   const isDirectory = () => entry().kind === "directory";
-  const testID = () => `file-explorer-row-${props.index()}`;
+  const testID = () => `file-explorer-row-${props.index}`;
   // The drag carries the file to the session, which delivers it through its drop sink. Touch keeps the Add to chat menu.
   // Hiding the panel (or switching tab) mid-drag must end the drag: a hidden row gets no release, so NSH would never
   // end it. A row that stops being a source (no dragValue) ends its drag, and nothing is dropped.
@@ -559,16 +600,11 @@ function TreeRowItem(props: TreeRowItemProps) {
           </View>
         }
       >
-        <Pressable
-          highlight="sidebar"
-          focusRing="inside"
-          class={cx("group", TREE_ROW_CLASS)}
+        <View
+          class={TREE_ROW_CLASS}
           style={{ paddingLeft: treeRowPaddingLeft(depth()) }}
-          selected={props.isSelected}
-          expanded={isDirectory() ? props.isExpanded : null}
-          accessibilityLabel={showHiddenCharacters(entry().name)}
           testID={testID()}
-          onPress={() => props.onEntryPress(entry())}
+          onPress={isDirectory() ? undefined : () => props.onEntryPress(entry())}
         >
           <TreeIndentGuides depth={depth()} />
           <View class="min-w-0 flex-1 flex-row items-center gap-2">
@@ -581,9 +617,8 @@ function TreeRowItem(props: TreeRowItemProps) {
               {showHiddenCharacters(entry().name)}
             </UiText>
           </View>
-        </Pressable>
+        </View>
       </View>
     </ContextMenu>
   );
 }
-

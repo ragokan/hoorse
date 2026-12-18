@@ -3,6 +3,7 @@
 // wording every Settings page shares.
 import type { JsonValue } from "@opencode/client";
 import { ApiError, type OpenCodeApi } from "../api";
+import { APP_NAME } from "../native/app-channel";
 import type { HostStore } from "../stores/host-store";
 import { perHost } from "./resource";
 import { SettingsResource } from "./settings-resource";
@@ -97,6 +98,8 @@ const ERROR_LABELS: Record<string, string> = {
 /** The Settings pages' message for a failure. */
 export function settingsError(error: unknown): string {
   const code = errorCode(error);
+  // An older host: read when asked, since APP_NAME comes from the build (core/native/app-channel.ts).
+  if (code === "method_not_found" || code === "unknown_method") return `Update ${APP_NAME} on this host to use this feature.`;
   if (code && ERROR_LABELS[code]) return ERROR_LABELS[code]!;
   switch (code) {
     case "stale_revision":

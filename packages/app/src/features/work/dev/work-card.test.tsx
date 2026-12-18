@@ -128,6 +128,72 @@ test("hovering a truncated need row shows its full title and the first lines of 
   expect(app.shows("id:work-need-tip-need_fx_clip >> text:Pick /admin/search or /admin/find for the admin route.")).toBe(true);
 });
 
+// The hover actions float over the row's text end on a masked plate: the trailing slot is not reserved, so at
+// rest the text keeps Beta 33's full-width frames (extending under where the actions appear). Hover changes
+// neither the row nor its text, and the plate's 24 pt fade precedes the solid fill behind the buttons.
+test("the need row keeps its resting text frames and on hover covers the action end with a fade plate", async () => {
+  const key = "needs_user:ses_fx_work_clip:need_fx_clip";
+  const cases: { variant: string; width: number; height: number; cardWidth?: number }[] = [
+    { variant: "column", width: 1280, height: 720 },
+    { variant: "column", width: 1280, height: 720, cardWidth: 200 },
+    { variant: "popover", width: 1280, height: 720 },
+    { variant: "tab", width: 1280, height: 720 },
+  ];
+  for (const { variant, width, height, cardWidth } of cases) {
+    const saved: Record<string, string> = cardWidth === undefined ? {} : { [KEY]: JSON.stringify({ session: "clip", variant, width: cardWidth }) };
+    using app = await start("clip", variant, width, height, saved);
+    const need = "id:work-need-" + key;
+    await app.waitFor(need);
+    const box = (id: string) => {
+      const found = app.layout("id:" + id);
+      if (!found) throw new Error(id + " is not laid out");
+      return found;
+    };
+    const rest = {
+      row: box("work-need-" + key),
+      title: box("work-need-title-" + key),
+      detail: box("work-need-detail-" + key),
+    };
+    await app.hover(need);
+    await app.waitFor("id:work-need-tip-need_fx_clip");
+    await app.waitUntil(() => app.layout("id:work-need-answer-need_fx_clip") !== null);
+    const answer = box("work-need-answer-need_fx_clip");
+    const dismiss = box("work-need-dismiss-need_fx_clip");
+    const plate = box("work-need-plate-need_fx_clip");
+    const title = box("work-need-title-" + key);
+    const detail = box("work-need-detail-" + key);
+    // At rest there is no reserved action slot: the text runs under where the hover actions sit, as in Beta 33.
+    expect(rest.title.x + rest.title.width - answer.x).toBeGreaterThan(24);
+    expect(rest.detail.x + rest.detail.width - answer.x).toBeGreaterThan(24);
+    // Nothing moves between rest and hover.
+    expect(box("work-need-" + key)).toEqual(rest.row);
+    expect(title).toEqual(rest.title);
+    expect(detail).toEqual(rest.detail);
+    // The plate spans the row height to the row's right edge; its 24 pt fade ends at or before the Answer button.
+    expect(plate.x + 24).toBeLessThanOrEqual(answer.x + 2);
+    expect(plate.x + plate.width).toBeGreaterThanOrEqual(dismiss.x + dismiss.width - 0.5);
+    expect(plate.y).toBeLessThanOrEqual(rest.row.y + 0.5);
+    expect(plate.y + plate.height).toBeGreaterThanOrEqual(rest.row.y + rest.row.height - 0.5);
+  }
+});
+
+test("on the touch sheet the need's actions stay beside its text, always visible", async () => {
+  const key = "needs_user:ses_fx_work_clip:need_fx_clip";
+  using app = await start("clip", "sheet", 390, 844);
+  await app.waitFor("id:work-need-" + key);
+  const box = (id: string) => {
+    const found = app.layout("id:" + id);
+    if (!found) throw new Error(id + " is not laid out");
+    return found;
+  };
+  const answer = box("work-need-answer-need_fx_clip");
+  box("work-need-dismiss-need_fx_clip");
+  for (const id of ["work-need-title-" + key, "work-need-detail-" + key]) {
+    const text = box(id);
+    expect(text.x + text.width).toBeLessThanOrEqual(answer.x + 0.5);
+  }
+});
+
 test("the dismiss ✓ still works while the need row's tooltip is open", async () => {
   using app = await start("clip", "column");
   const need = "id:work-need-needs_user:ses_fx_work_clip:need_fx_clip";
@@ -138,7 +204,7 @@ test("the dismiss ✓ still works while the need row's tooltip is open", async (
   await app.waitFor(need, { state: "gone" });
 });
 
-test("a hovered link or repository row shows its full title, branch and last commit subject", async () => {
+test("a hovered link or repository row shows its full title, branch and linked PR title", async () => {
   using app = await start("clip", "column");
   await app.waitFor("id:work-link-rendair/rendair#690");
   await app.hover("id:work-link-rendair/rendair#690");
@@ -147,9 +213,9 @@ test("a hovered link or repository row shows its full title, branch and last com
   await app.hover("id:work-tree-branch");
   await app.waitFor("id:work-tree-tip-branch");
   expect(app.shows("id:work-tree-tip-branch >> text:feature/preview-2-and-the-preview-generation-retry-pipeline")).toBe(true);
-  await app.hover("id:work-tree-commit");
-  await app.waitFor("id:work-tree-tip-commit");
-  expect(app.shows("id:work-tree-tip-commit >> text:Task 4: merge the Work card hover tooltip change and verify the long subject")).toBe(true);
+  await app.hover("id:work-tree-pr");
+  await app.waitFor("id:work-tree-tip-pr");
+  expect(app.shows("id:work-tree-tip-pr >> text:Task 4: merge the Work card hover tooltip change and verify the long subject")).toBe(true);
 });
 
 test("no tooltip on the touch sheet", async () => {
@@ -180,6 +246,28 @@ test("a dismissal removes the row; a link unfolds on its own", async () => {
   expect(app.shows("text:Show in chat")).toBe(true);
   await app.press("id:work-link-rendair/rendair#680");
   await app.waitFor("id:work-link-details-rendair/rendair#680", { state: "gone" });
+});
+
+test("Answer on a need row opens the form; sending it resolves the row", async () => {
+  using app = await start("card", "column");
+  const need = "id:work-need-needs_user:ses_fx_work_card:need_fx_slug";
+  await app.waitFor(need);
+  await app.hover(need);
+  await app.press("id:work-need-answer-need_fx_slug");
+  await app.waitFor("id:work-answer-input");
+  await app.type("id:work-answer-input", "Done");
+  await app.press("id:work-answer-submit");
+  await app.waitFor(need, { state: "gone" });
+  // The other need keeps its row and both controls.
+  expect(app.shows("id:work-need-needs_user:ses_fx_work_card:need_fx_review")).toBe(true);
+});
+
+test("on the touch sheet each need has Answer beside the dismiss ✓, always visible", async () => {
+  using app = await start("card", "sheet", 390, 844);
+  await app.waitFor("id:work-need-answer-need_fx_slug");
+  expect(app.shows("id:work-need-dismiss-need_fx_slug")).toBe(true);
+  await app.press("id:work-need-answer-need_fx_slug");
+  await app.waitFor("id:work-answer-input");
 });
 
 test("more checkouts unfold", async () => {
@@ -243,13 +331,134 @@ test("an older plugin's answer (every worktree its own checkout) still draws, wi
   expect(app.shows("text:31 more checkouts")).toBe(true);
 });
 
-test("a work tree shows its four rows", async () => {
+test("a work tree that holds other checkouts lists them before its own, each with its branch and pull request", async () => {
+  using app = await start("nested", "column");
+  await app.waitFor("id:work-checkout-studio-web");
+  expect(app.shows("id:work-checkout-studio")).toBe(true);
+  expect(app.shows("id:work-tree-branch")).toBe(false);
+  // The card draws the plugin's order: the nested repositories first, the tree's own last.
+  const top = (name: string) => app.layout("id:work-checkout-" + name)!.y;
+  expect(top("studio-web")).toBeLessThan(top("studio-api"));
+  expect(top("studio-api")).toBeLessThan(top("studio"));
+  // The detached clone says so and has no pull request row; its linked worktree is a row under it, never a checkout of its own.
+  expect(app.shows("text:detached HEAD")).toBe(true);
+  expect(app.shows("id:work-tree-pr-studio-web")).toBe(false);
+  expect(app.shows("id:work-checkout-feature-691")).toBe(false);
+  // The worktree with work is a full row: its branch and how far it is from its upstream, its lines, and its own pull request with its checks.
+  expect(app.shows("id:work-worktree-feature-691")).toBe(true);
+  expect(app.shows("text:chore/feature-691 · ↑2")).toBe(true);
+  expect(app.shows("text:+798")).toBe(true);
+  // A branch row carries its branch's total since the default branch, compact like the composer's pill, beside the uncommitted lines.
+  expect(app.shows("id:work-worktree-total-feature-691 >> text:+5.2k")).toBe(true);
+  expect(app.shows("id:work-worktree-total-feature-691 >> text:−816")).toBe(true);
+  expect(app.shows("id:work-checkout-total-studio-api >> text:+134")).toBe(true);
+  expect(app.shows("id:work-checkout-total-studio-web")).toBe(false);
+  expect(app.shows("id:work-tree-pr-feature-691")).toBe(true);
+  expect(app.shows("text:#691")).toBe(true);
+  // The clone with a pull request shows it with its checks; a clone or the tree without one shows no "No pull request yet".
+  expect(app.shows("id:work-tree-pr-studio-api")).toBe(true);
+  expect(app.shows("text:#412")).toBe(true);
+  expect(app.shows("text:No pull request yet")).toBe(false);
+});
+
+test("a work tree before the card listed nested checkouts still shows its branch and changes", async () => {
+  using app = await start("nested-before", "column");
+  await app.waitFor("id:work-tree-branch");
+  expect(app.shows("id:work-checkout-studio-web")).toBe(false);
+  expect(app.shows("text:No pull request yet")).toBe(false);
+  // A plugin that sends no total draws no figures on the branch row.
+  expect(app.shows("id:work-tree-total")).toBe(false);
+});
+
+// The PR row is the pull request the session linked, nothing else: no placeholder, and no last-commit row.
+test("a work tree with no linked PR shows its branch and changes only", async () => {
   using app = await start("tree", "column");
   await app.waitFor("id:work-tree-branch");
   expect(app.shows("text:Repository")).toBe(true);
   expect(app.shows("text:3 uncommitted files")).toBe(true);
-  expect(app.shows("text:No pull request yet")).toBe(true);
-  expect(app.shows("text:8789c9c")).toBe(true);
+  // The branch row's total since the default branch, next to ahead and behind; the uncommitted row keeps its own figures.
+  expect(app.shows("id:work-tree-total >> text:+5.2k")).toBe(true);
+  expect(app.shows("id:work-tree-total >> text:−816")).toBe(true);
+  expect(app.shows("id:work-tree-diff >> text:+46")).toBe(true);
+  expect(app.shows("id:work-tree-pr")).toBe(false);
+  expect(app.shows("text:No pull request yet")).toBe(false);
+  expect(app.shows("id:work-tree-commit")).toBe(false);
+  expect(app.shows("text:8789c9c")).toBe(false);
+});
+
+// A repository row narrower than TOTAL_BESIDE_MIN (pt) puts the branch total on a line of its own under the uncommitted figures, right-aligned, so the
+// branch name and the figures keep their room; a wider row, the tab and the phone sheet keep it beside the branch as they always did.
+test("the branch total sits under the uncommitted figures in a narrow column and beside the branch in a wide row, tab or sheet", async () => {
+  const cases = [
+    { name: "Narrow column 200", variant: "column", width: 1280, cardWidth: 200, stacked: true },
+    { name: "Standard column 240", variant: "column", width: 1280, cardWidth: 240, stacked: true },
+    { name: "Standard column on a wide window 264", variant: "column", width: 1280, cardWidth: 264, stacked: true },
+    { name: "Wide column 336", variant: "column", width: 1280, cardWidth: 336, stacked: false },
+    { name: "a 520 pt row", variant: "column", width: 1280, cardWidth: 520, stacked: false },
+    { name: "tab", variant: "tab", width: 1280, stacked: false },
+    { name: "sheet", variant: "sheet", width: 390, stacked: false },
+  ];
+  for (const { name, variant, width, cardWidth, stacked } of cases) {
+    const saved = (session: string): Record<string, string> => (cardWidth === undefined ? {} : { [KEY]: JSON.stringify({ session, variant, width: cardWidth }) });
+    const box = (app: App, selector: string) => {
+      const found = app.layout(selector);
+      if (!found) throw new Error(name + ": " + selector + " is not laid out");
+      return found;
+    };
+    {
+      // A work tree: the branch row's total, and the uncommitted row's figures.
+      using app = await start("tree", variant, width, 720, saved("tree"));
+      await app.waitFor("id:work-tree-total");
+      const branch = box(app, "id:work-tree-branch");
+      const diff = box(app, "id:work-tree-diff");
+      const total = box(app, "id:work-tree-total");
+      const figures = box(app, "id:work-tree-diff >> text:+46");
+      if (stacked) {
+        expect(total.y).toBeGreaterThanOrEqual(diff.y + diff.height - 0.5);
+        expect(total.x + total.width).toBeGreaterThan(figures.x + figures.width - 1);
+        expect(total.x + total.width).toBeLessThanOrEqual(diff.x + diff.width + 0.5);
+      } else {
+        expect(total.y).toBeGreaterThanOrEqual(branch.y - 0.5);
+        expect(total.y + total.height).toBeLessThanOrEqual(branch.y + branch.height + 0.5);
+      }
+    }
+    {
+      // A folder of checkouts: a clone's row, and a worktree with a full row.
+      using app = await start("nested", variant, width, 720, saved("nested"));
+      await app.waitFor("id:work-checkout-total-studio-api");
+      const branch = box(app, "id:work-checkout-branch-studio-api");
+      const total = box(app, "id:work-checkout-total-studio-api");
+      const figures = box(app, "id:work-checkout-studio-api >> text:+6");
+      const worktree = box(app, "id:work-worktree-feature-691");
+      const worktreeTotal = box(app, "id:work-worktree-total-feature-691");
+      const worktreeFigures = box(app, "id:work-worktree-feature-691 >> text:+798");
+      if (stacked) {
+        // Right-aligned under the uncommitted figures, and clear of the branch text.
+        expect(total.y).toBeGreaterThan(figures.y);
+        expect(total.x + total.width).toBeGreaterThan(figures.x + figures.width - 1);
+        expect(total.x).toBeGreaterThanOrEqual(branch.x + branch.width - 0.5);
+        expect(worktreeTotal.y).toBeGreaterThanOrEqual(worktreeFigures.y + worktreeFigures.height - 0.5);
+        expect(worktreeTotal.x + worktreeTotal.width).toBeGreaterThan(worktreeFigures.x + worktreeFigures.width - 1);
+      } else {
+        // Beside the branch, left of the uncommitted figures, on the branch's own line.
+        expect(total.x).toBeGreaterThanOrEqual(branch.x + branch.width - 0.5);
+        expect(total.x + total.width).toBeLessThanOrEqual(figures.x + 0.5);
+        expect(worktreeTotal.x + worktreeTotal.width).toBeLessThanOrEqual(worktreeFigures.x + 0.5);
+        expect(worktreeTotal.y).toBeLessThan(worktree.y + worktree.height);
+      }
+      // A clone with no total draws none, in any width.
+      expect(app.shows("id:work-checkout-total-studio-web")).toBe(false);
+    }
+  }
+});
+
+test("a work tree with a linked PR shows it with its checks, and still no last-commit row", async () => {
+  using app = await start("tree-pr", "column");
+  await app.waitFor("id:work-tree-pr");
+  expect(app.shows("id:work-tree-pr >> text:#681")).toBe(true);
+  expect(app.shows("id:work-tree-pr >> text:Move the pill to the background")).toBe(true);
+  expect(app.shows("id:work-tree-pr >> text:9/9")).toBe(true);
+  expect(app.shows("id:work-tree-commit")).toBe(false);
 });
 
 test("the tab and sheet variants show the same sections", async () => {
@@ -379,3 +588,55 @@ test("a need shows its message under the title, two lines at most, then the suba
     for (const key of [own("need_fx_long"), own("need_fx_long_short"), child, permission]) expect(box("work-need-" + key).height).toBeGreaterThan(row - 0.5);
   }
 });
+
+test("a link row shows its status: an issue's project Status, a pull request's review and failing checks, and the full title when only (#691) would be left", async () => {
+  using app = await start("status", "column");
+  await app.waitFor("id:work-link-rendair/rendair#702");
+  expect(app.shows("text:Ready for review")).toBe(true);
+  expect(app.shows("text:0/1")).toBe(true);
+  // The 240 pt column cannot hold "· 1 failing" beside the figures: the words keep the review, the red dot and 14/15 say the rest.
+  expect(app.shows("text:Changes requested")).toBe(true);
+  expect(app.shows("text:14/15")).toBe(true);
+  expect(app.shows("text:Approved")).toBe(true);
+  expect(app.shows("text:Draft")).toBe(true);
+  // The pull request is titled after its issue: stripping the parent's title would leave "(#691)".
+  expect(app.shows("text:Billing: the invoice export moves into the reports app (#691)")).toBe(true);
+  expect(app.shows("text:(#691)")).toBe(false);
+  // An issue on no board has no status at all.
+  expect(app.shows("id:work-link-rendair/rendair#688 >> id:work-link-status")).toBe(false);
+});
+
+test("an unfolded link shows every field: board status, checks with the failing names, review, branch", async () => {
+  using app = await start("status", "column");
+  await app.press("id:work-link-rendair/rendair#702");
+  await app.waitFor("id:work-link-details-rendair/rendair#702");
+  for (const text of ["Checks", "14/15 · 1 failing", "Preview deploy – web", "Changes requested", "billing/reports-app"]) expect(app.shows(`id:work-link-details-rendair/rendair#702 >> text:${text}`)).toBe(true);
+  await app.press("id:work-link-rendair/rendair#691");
+  await app.waitFor("id:work-link-details-rendair/rendair#691");
+  expect(app.shows("id:work-link-details-rendair/rendair#691 >> text:Ready for review")).toBe(true);
+  expect(app.shows("id:work-link-details-rendair/rendair#691 >> text:Rendair v2")).toBe(true);
+});
+
+test("the phone sheet has the room for the failing count in words, beside the checks", async () => {
+  using app = await start("status", "sheet", 390, 844);
+  await app.waitFor("id:work-link-rendair/rendair#702");
+  expect(app.shows("text:Changes requested · 1 failing")).toBe(true);
+  expect(app.shows("text:14/15")).toBe(true);
+  expect(app.shows("text:Ready for review")).toBe(true);
+});
+
+// A link's unfolded details name the Board: "Open on the Board" leaves the card and opens the item on the Board's route, beside the page on
+// the Mac and as the sheet over the list on the phone (the route is the same; the Board's screen picks the presentation).
+for (const [name, variant, width, height] of [["Mac column", "column", 1280, 720], ["phone sheet", "sheet", 390, 844]] as const) {
+  test(`a link's details open the item on the Board: ${name}`, async () => {
+    using app = await start("status", variant, width, height);
+    await app.press("id:work-link-rendair/rendair#691");
+    await app.waitFor("id:work-link-details-rendair/rendair#691");
+    expect(app.shows("text:Open on the Board")).toBe(true);
+    expect(app.shows("id:work-dev-route")).toBe(false);
+    await app.press("id:work-link-board");
+    await app.waitFor("id:work-dev-route");
+    const route = app.texts().find((line) => line.startsWith("/board"));
+    expect(decodeURIComponent(route ?? "")).toBe("/board?item=rendair/rendair#691");
+  });
+}

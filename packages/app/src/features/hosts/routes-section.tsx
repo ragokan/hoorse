@@ -6,6 +6,7 @@
 // its sheet checks the address reaches this host before saving (`Checking...`).
 import { batch, signal, View } from "nsh";
 import { formatConnectionStatus, isNative } from "../../app";
+import { APP_NAME } from "../../app/constants";
 import {
   CoreContext,
   describeBackupRouteFailure,
@@ -36,7 +37,7 @@ import {
 import { SettingsInfoTip } from "./pages";
 
 export const ROUTES_INFO =
-  "Hoorse dials the first address at once and each next one up to a second later; the first that answers carries the session. An encrypted address carries it end-to-end to this host's daemon, so the network between sees only ciphertext.";
+  APP_NAME + " dials the first address at once and each next one up to a second later; the first that answers carries the session. An encrypted address carries it end-to-end to this host's daemon, so the network between sees only ciphertext.";
 
 export const KEY_CHANGED = "The host's key changed. Add this address again to pin the new key.";
 
@@ -252,7 +253,7 @@ function AddBackupRouteSheet(props: { host: HostStore; onClose: () => void }) {
     >
       <UiText size="base" color="foreground-muted">
         Use wss:// for a tunnel, or this host's address on your home network, such as 192.168.0.20:3737. Either way the connection is encrypted to this
-        host's daemon, and Hoorse checks it reaches that daemon before it saves it.
+        host's daemon, and {APP_NAME} checks it reaches that daemon before it saves it.
       </UiText>
       <FormField label="Address" error={issue("address")} testID="host-routes-address">
         <TextField

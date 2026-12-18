@@ -10,6 +10,7 @@ import {
   type WorkNeed,
   type WorkOp,
   type WorkRecord,
+  type WorkResolved,
 } from "./shared.js";
 
 export type WorkErrorCode = "work_limit" | "work_invalid";
@@ -265,10 +266,18 @@ function applyNeedAdd(needs: WorkNeed[], op: Extract<WorkOp, { op: "needs.add" }
   });
 }
 
-function applyNeedResolve(needs: WorkNeed[], op: Extract<WorkOp, { op: "needs.resolve" }>) {
+function applyNeedResolve(
+  needs: WorkNeed[],
+  resolved: WorkResolved[],
+  op: Extract<WorkOp, { op: "needs.resolve" }>,
+) {
   if (typeof op.id !== "string") throw new WorkError("work_invalid", "The need id must be text");
   const index = needs.findIndex((need) => need.id === op.id);
-  if (index >= 0) needs.splice(index, 1);
+  if (index < 0) return;
+  needs.splice(index, 1);
+  // Who resolved it: only a need that was open is recorded, so a repeat or an unknown id changes nothing.
+  resolved.push({ id: op.id, by: op.by ?? "agent" });
+  resolved.splice(0, Math.max(0, resolved.length - WORK_LIMITS.resolved));
 }
 
 function copyLinks(links: readonly WorkLink[]): WorkLink[] {
@@ -287,10 +296,11 @@ export function applyOpsEach(
 ): { record: WorkRecord; refused: (WorkError | undefined)[] } {
   const links = copyLinks(record.links);
   const needs = record.needs.map((need) => ({ ...need }));
+  const resolved = [...(record.resolved ?? [])];
   const refused = ops.map((op) => {
     const saved = copyLinks(links);
     try {
-      applyOp(links, needs, op, now);
+      applyOp(links, needs, resolved, op, now);
       return undefined;
     } catch (error) {
       if (!(error instanceof WorkError)) throw error;
@@ -300,12 +310,25 @@ export function applyOpsEach(
     }
   });
   return {
-    record: { v: 1, sessionID: record.sessionID, rev: record.rev + 1, links, needs },
+    record: {
+      v: 1,
+      sessionID: record.sessionID,
+      rev: record.rev + 1,
+      links,
+      needs,
+      ...(resolved.length > 0 ? { resolved } : {}),
+    },
     refused,
   };
 }
 
-function applyOp(links: WorkLink[], needs: WorkNeed[], op: WorkOp, now: number) {
+function applyOp(
+  links: WorkLink[],
+  needs: WorkNeed[],
+  resolved: WorkResolved[],
+  op: WorkOp,
+  now: number,
+) {
   switch (op.op) {
     case "work.link":
       applyLink(links, op, now);
@@ -320,7 +343,7 @@ function applyOp(links: WorkLink[], needs: WorkNeed[], op: WorkOp, now: number) 
       applyNeedAdd(needs, op, now);
       break;
     case "needs.resolve":
-      applyNeedResolve(needs, op);
+      applyNeedResolve(needs, resolved, op);
       break;
     default: {
       const unknown: never = op;

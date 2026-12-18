@@ -2,7 +2,7 @@
 // sidebar's rows share. The system picker itself is the composer's (Picker.pickImages).
 //   nsh test src/features/project-colour/image.test.ts
 import { expect, test } from "nsh/test";
-import { createProjectIconPrefetcher } from "../../ui/controls/project-icon";
+import { createProjectIconPrefetcher } from "../../ui";
 import {
   PROJECT_ICON_EDGE,
   PROJECT_ICON_MAX_BYTES,

@@ -1,3 +1,4 @@
+import { householdChrome } from "../../../app/layout/household-chrome";
 import type { AlternateSendAction } from "./state";
 
 export function resolveSubmitAccessibilityLabel(input: {
@@ -24,5 +25,7 @@ export function resolveSendTooltipLabel(input: { submitButtonAccessibilityLabel:
   return "Send";
 }
 
-/** The input's placeholder, the mockup's at every width. */
-export const MESSAGE_PLACEHOLDER = "Message, @files, $skills, /commands";
+/** The input's placeholder, the mockup's at every width (Trustme's household chats say "Message…"). */
+export function messagePlaceholder(): string {
+  return householdChrome().composerPlaceholder;
+}

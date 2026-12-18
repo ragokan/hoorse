@@ -3,6 +3,7 @@
 //   scripts/device-test.sh android src/features/files/dev/mobile.screens.test.tsx
 // Screenshots go to artifacts/mobile/<platform>/files-*.png.
 import { type App, expect, open, test } from "nsh/test";
+import { pressFile } from "./rows";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -75,7 +76,7 @@ test("the file tab, its close cross and the file actions; the tree; the Markdown
 
   await app.press("label:docs");
   await app.waitFor("label:plan.md");
-  await app.press("label:plan.md");
+  await pressFile(app, "plan.md");
   await app.waitFor("id:markdown-front-matter");
   await app.wait(500);
   await app.screenshot("artifacts/mobile/" + name + "/files-markdown.png");

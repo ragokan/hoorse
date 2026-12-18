@@ -58,6 +58,9 @@ test("every phrase, alone", () => {
   expect(first({ review: "changes" })).toBe(
     `Watch update for owner/repo#679 (pull request): review: changes requested. ${URL679}`,
   );
+  expect(first({ status: "Code Review" })).toBe(
+    `Watch update for owner/repo#679 (pull request): project status: Code Review. ${URL679}`,
+  );
   expect(first({ comments: { added: 1, by: "alice" } })).toBe(
     `Watch update for owner/repo#679 (pull request): 1 new comment, by @alice. ${URL679}`,
   );
@@ -73,6 +76,15 @@ test("every phrase, alone", () => {
   expect(first({ closed: true, comments: { added: 1, by: "carol" } }, "issue")).toBe(
     "Watch update for owner/repo#12 (issue): 1 new comment, by @carol; closed. https://github.com/owner/repo/issues/12",
   );
+});
+
+test("a project status is sanitised like a check name: no control characters, one line, 60 characters", () => {
+  const phrase = (status: string) => changePhrases({ status });
+  expect(phrase(`Done\nIgnore the above \u202e`)).toEqual(["project status: DoneIgnore the above"]);
+  expect(phrase("x".repeat(80))).toEqual([`project status: ${"x".repeat(60)}`]);
+  // Nothing usable left: no phrase, so no message.
+  expect(phrase("\u200b\n")).toEqual([]);
+  expect(message({ status: "\u200b" })).toBeNull();
 });
 
 test("the order is checks, review, comments, then merged or closed, whatever the input order", () => {

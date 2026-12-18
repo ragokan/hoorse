@@ -1,6 +1,7 @@
 // The completion triggers and their rows: `@` files, `/` commands at the start of the message, `$` skills (skill-mention.ts),
 // `#` issues and pull requests (hash-mention.ts).
 import { compareText } from "../../../core";
+import { householdChrome } from "../../../app/layout/household-chrome";
 import { compareMatchScores, type MatchScore, scoreTextFields } from "@hoorse/protocol/search/text-match";
 import type { HashItem } from "@hoorse/protocol/work";
 import { findActiveHashMention } from "./hash-mention";
@@ -92,9 +93,10 @@ const FINDERS = [
   ["hash", findActiveHashMention],
 ] as const;
 
+// Trustme's household chats offer no @file, $skill or /command lists (their chrome sets codingTools false).
 /** What the caret is typing: an @file, the message's leading /command, a $skill or a #issue. */
 export function activeTrigger(text: string, caret: number | null): ActiveTrigger | null {
-  if (caret === null) return null;
+  if (!householdChrome().codingTools || caret === null) return null;
   for (const [kind, find] of FINDERS) {
     const range = find({ text, cursorIndex: caret });
     if (range) return { kind, range };
@@ -143,6 +145,20 @@ export function buildHashOptions(items: readonly HashItem[], showRepo: boolean):
       ...(showRepo ? { repo: item.repo.slice(item.repo.indexOf("/") + 1) } : {}),
     }))
     .reverse();
+}
+
+/**
+ * The rows of an earlier query's answer that `query` still names, by the plugin's rule (a number's start, or a part of the
+ * title) with a typed whole number first. The list shows them while the answer for `query` is awaited, so a keystroke never
+ * leaves a row the text no longer names, one that Tab would pick: `#70`'s merged pull request while `#701` is typed.
+ */
+export function narrowHashItems(items: readonly HashItem[], query: string): HashItem[] {
+  const text = query.trim().toLowerCase();
+  if (text === "") return [...items];
+  const digits = /^\d+$/.test(text);
+  return items
+    .filter((item) => (digits ? String(item.number).startsWith(text) : item.title.toLowerCase().includes(text)))
+    .toSorted((a, b) => Number(String(b.number) === text) - Number(String(a.number) === text));
 }
 
 /** The `$` list shows no empty row (it only shows with a match), so a skill reads as no mode, as `/` does. */

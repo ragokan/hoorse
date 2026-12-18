@@ -198,7 +198,7 @@ test("settings rows: switch and select", async () => {
   await app.press("label:Notifications");
   await app.waitFor("text:notify: off · send: enter");
   await app.press("id:settings-send >> text:Enter");
-  await app.press("role:menuitemradio[⌘ Enter]");
+  await app.press("role:option[⌘ Enter]");
   await app.waitFor("text:notify: off · send: mod-enter");
 });
 

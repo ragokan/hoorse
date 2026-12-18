@@ -49,10 +49,12 @@ export async function startIsolated(options: IsolatedOptions = {}) {
     S1_PROXY_STATE: join(root, "proxy-state"),
     S1_FAIL_PROBES: join(root, "fail-probes"),
     S1_RESULT_ERROR: join(root, "result-error"),
+    S1_OUTPUT_TOKENS: join(root, "output-tokens"),
   };
   await writeFile(env.S1_PROXY_STATE, "online");
   await writeFile(env.S1_FAIL_PROBES, "0");
   await writeFile(env.S1_RESULT_ERROR, "");
+  await writeFile(env.S1_OUTPUT_TOKENS, "");
   if (options.holdProbes) {
     env.S1_PROBE_GATE = join(root, "probe-gate");
     await writeFile(env.S1_PROBE_GATE, "hold");

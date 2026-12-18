@@ -372,6 +372,8 @@ export interface TimelineFixtureOptions {
   longQuestion?: boolean;
   /** The question session asks that many yes/no questions ("Is step N done?"), as one form with a numbered chip each. */
   manyQuestions?: number;
+  /** The question session asks one yes/no question per title, in place of its caching question. */
+  questionTitles?: string[];
   /** The question session asks `WEIGHT_CARD`: two titled tabs, a long prompt, two options with descriptions. */
   weightCard?: boolean;
   /**
@@ -542,7 +544,7 @@ export function createTimelineFixture(options: TimelineFixtureOptions = {}): Tim
     );
   if (options.weightCard)
     fake.forms = fake.forms.map((form) => (form.sessionID === fixtureIds.needsAnswer ? WEIGHT_CARD : form));
-  if (options.manyQuestions)
+  if (options.manyQuestions || options.questionTitles)
     fake.forms = fake.forms.map((form) =>
       form.sessionID === fixtureIds.needsAnswer
         ? ({
@@ -550,10 +552,10 @@ export function createTimelineFixture(options: TimelineFixtureOptions = {}): Tim
             sessionID: fixtureIds.needsAnswer,
             title: "Rollout checklist",
             metadata: { kind: "question" },
-            fields: Array.from({ length: options.manyQuestions! }, (_, index) => ({
+            fields: Array.from({ length: options.questionTitles?.length ?? options.manyQuestions! }, (_, index) => ({
               key: `q${index}`,
               type: "string",
-              title: `Is step ${index + 1} done?`,
+              title: options.questionTitles?.[index] ?? `Is step ${index + 1} done?`,
               options: [
                 { value: "yes", label: "Yes" },
                 { value: "no", label: "No" },

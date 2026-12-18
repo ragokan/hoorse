@@ -1,6 +1,5 @@
 // Keep the manifest's workspace order and continue after ordinary script failures.
 // Bun's sequential workspace runner sorts by package name.
-import { readFileSync } from "node:fs";
 import { constants } from "node:os";
 import { resolve } from "node:path";
 import { workspaces } from "../package.json";
@@ -28,9 +27,9 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 
 for (const workspace of workspaces) {
   const cwd = resolve(import.meta.dir, "..", workspace);
-  const { scripts = {} }: { scripts?: Record<string, string> } = JSON.parse(
-    readFileSync(resolve(cwd, "package.json"), "utf8"),
-  );
+  const { scripts = {} }: { scripts?: Record<string, string> } = await Bun.file(
+    resolve(cwd, "package.json"),
+  ).json();
   // --if-present can still resolve an executable with the same name on PATH.
   if (!Object.hasOwn(scripts, script) || !scripts[script]) continue;
 

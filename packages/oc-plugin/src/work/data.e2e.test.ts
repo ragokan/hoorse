@@ -103,7 +103,13 @@ test("a work-only write leaves the annotation key byte-identical and ignores exp
     expectedRev: 999,
     ops: [{ op: "needs.resolve", id: "need_a" }],
   });
-  const expectedWork = { ...work, rev: 3, needs: [] };
+  // The record says the user resolved it, so every device can.
+  const expectedWork = {
+    ...work,
+    rev: 3,
+    needs: [],
+    resolved: [{ id: "need_a", by: "user" as const }],
+  };
   expect(reply).toEqual({ annotation, work: expectedWork });
 
   const saved = await service.client.session.get({ sessionID: session.id });
@@ -209,7 +215,7 @@ test("a mixed batch applies the annotation and the work op and returns both", as
   });
   expect(reply).toEqual({
     annotation: { v: 1, sessionID: parent.id, rev: 6, sideChats: [fork.id] },
-    work: { ...work, rev: 3, needs: [] },
+    work: { ...work, rev: 3, needs: [], resolved: [{ id: "need_a", by: "user" as const }] },
   });
   const saved = await service.client.session.get({ sessionID: parent.id });
   expect(saved.metadata?.["opencode-improved"]).toEqual({
@@ -218,7 +224,12 @@ test("a mixed batch applies the annotation and the work op and returns both", as
     rev: 6,
     sideChats: [fork.id],
   });
-  expect(readWork(saved)).toEqual({ ...work, rev: 3, needs: [] });
+  expect(readWork(saved)).toEqual({
+    ...work,
+    rev: 3,
+    needs: [],
+    resolved: [{ id: "need_a", by: "user" as const }],
+  });
 }, 30_000);
 
 test("concurrent annotation and work-only writes keep both keys", async () => {
@@ -250,7 +261,7 @@ test("concurrent annotation and work-only writes keep both keys", async () => {
   // when its turn came, and never changes it.
   expect(two).toMatchObject({
     annotation: { v: 1, sessionID: session.id },
-    work: { ...work, rev: 3, needs: [] },
+    work: { ...work, rev: 3, needs: [], resolved: [{ id: "need_a", by: "user" as const }] },
   });
   const saved = await service.client.session.get({ sessionID: session.id });
   expect(saved.metadata?.["opencode-improved"]).toEqual({
@@ -259,7 +270,12 @@ test("concurrent annotation and work-only writes keep both keys", async () => {
     rev: 1,
     unread: { at: expect.any(Number) },
   });
-  expect(readWork(saved)).toEqual({ ...work, rev: 3, needs: [] });
+  expect(readWork(saved)).toEqual({
+    ...work,
+    rev: 3,
+    needs: [],
+    resolved: [{ id: "need_a", by: "user" as const }],
+  });
 }, 30_000);
 
 test("a subagent child and a fork read as empty and start their own record", async () => {

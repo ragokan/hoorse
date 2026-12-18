@@ -1,7 +1,7 @@
 // Per-host Trustme agents: one retained read over the app's ext resource, refreshed by `trustme.agents.changed`.
 import type { HostStore } from "../../core";
 import { ExtResource, HostResources, hostKept, perHost } from "../../core/ext";
-import { openAgentMain, readAgentsList, shareAgent } from "./rpc";
+import { markAgentRead, openAgentMain, readAgentsList, shareAgent } from "./rpc";
 import { sameDirectory, type AgentView, type ShareAgentInput } from "./types";
 
 export const AGENTS_CHANGED_EVENT = "trustme.agents.changed";
@@ -44,6 +44,16 @@ export class TrustmeAgentsStore {
     const sessionId = await openAgentMain(this.host.api, directory);
     this.resource.patch((agents) => agents.map((agent) => (sameDirectory(agent.directory, directory) ? { ...agent, mainSessionId: sessionId } : agent)));
     return sessionId;
+  }
+
+  /** `trustme.agent.read`: the caller has seen the main conversation; its unread count drops at once. */
+  async read(directory: string): Promise<void> {
+    await markAgentRead(this.host.api, directory);
+    this.resource.patch((agents) =>
+      agents.map((agent) =>
+        sameDirectory(agent.directory, directory) && agent.activity.unread > 0 ? { ...agent, activity: { ...agent.activity, unread: 0 } } : agent,
+      ),
+    );
   }
 
   private put(agent: AgentView) {

@@ -11,7 +11,7 @@ import { createCompletions } from "./completions";
 import { sessionAgentControls } from "./controls";
 import { useAgentControlPalette } from "./palette-actions";
 import { type Admit, type Submission, sessionDraft } from "./draft";
-import { MESSAGE_PLACEHOLDER } from "./logic/labels";
+import { messagePlaceholder } from "./logic/labels";
 import { QUEUE_EDIT_DISABLED_REASON, queuedMessagesFromInbox, queueSendDisabledReason, sentMessageTexts } from "./logic/queue";
 import { AgentControls } from "./ui/agent-controls";
 import { SendError } from "./ui/attachments";
@@ -301,7 +301,7 @@ function SessionComposer(props: ComposerProps) {
   };
   // The meter's window is OpenCode's own reading, read when the session opens and again when a turn or a compaction
   // ends (`core/stores/session-context-window.ts`), not while the app is in the background. A host without the route
-  // (null) gets the sum of the transcript's last usage against the selected model's limit, without a compaction tick.
+  // (null) gets the sum of the transcript's last usage against the selected model's limit.
   effect(() => {
     const read = host()?.contextWindow(sessionId);
     // Untracked: retaining reads and writes the resource's own state.
@@ -471,7 +471,7 @@ function SessionComposer(props: ComposerProps) {
           <MessageInput
             draft={draft}
             completions={completions}
-            placeholder={MESSAGE_PLACEHOLDER}
+            placeholder={messagePlaceholder()}
             connected={connected}
             isRunning={canStop}
             onSend={onSend}

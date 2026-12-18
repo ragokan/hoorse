@@ -38,7 +38,7 @@ A local upgrade requires no custom headers or subprotocol; an optional `hoorse.b
 - Bridge failures reject with `OpenCodeCallError(code, message)`: `not_allowed`, `version_mismatch` (daemon and OpenCode plugin disagree), the client-side `connection_lost` and the others in `packages/protocol/src/opencode/index.ts`. After `connection_lost` a mutation may already have run; reconcile by id (7.4).
 - `share: true` lets identical reads in flight share one request. Never set it on mutations.
 - Aborting a call sends a best-effort `opencode.call.cancel.request`; it does not prove the operation stopped or rolled back.
-- An unknown plugin method returns 400 `method_not_found`, which the app maps to `UnsupportedPluginMethodError`. Feature-detect it; do not retry through a weaker route.
+- An unknown plugin method returns 400 `rpc.method_not_found` ("Unknown RPC method: opencode-improved.<method>"), which the app maps to `UnsupportedPluginMethodError` and remembers per host connection until it reconnects. Feature-detect it through that error; do not retry through a weaker route. See [protocol compatibility](../../../docs/protocol-compatibility.md#removed-requests).
 
 ### 4.2 Plugin RPC routing
 

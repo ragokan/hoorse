@@ -290,7 +290,7 @@ export function editPersistedConfig(
       "value" in edit && edit.value && typeof edit.value === "object"
         ? (edit.value as Record<string, unknown>).auth
         : undefined;
-    if (JSON.stringify(previousAuth) !== JSON.stringify(nextAuth))
+    if (!Bun.deepEquals(previousAuth, nextAuth))
       throw new Error("Use daemon set-password to change the daemon password.");
   }
   if ("unset" in edit) delete object[key];

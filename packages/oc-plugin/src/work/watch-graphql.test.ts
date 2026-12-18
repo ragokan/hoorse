@@ -10,13 +10,14 @@ import {
   refKey,
 } from "./watch-graphql";
 import { installScriptedGh, notFoundError, recordedRepo } from "./watch-fixtures";
-import { REF_FIELDS } from "./graphql";
+import { REF_FIELDS, resetProjectScope } from "./graphql";
 
 let dir: string;
 const savedPath = process.env.PATH;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "watch-graphql-"));
+  resetProjectScope();
 });
 
 afterEach(async () => {
@@ -90,6 +91,7 @@ test("a recorded pull request reads as a snapshot with its comments and failed c
         checks: "fail",
         failed: ["Build", "Lint"],
         review: "changes",
+        status: null,
         comments: 3,
         lastCommentBy: "alice",
         passed: 1,
@@ -135,6 +137,7 @@ test("pending checks, a merged pull request, a draft and a closed issue", () => 
     checks: null,
     failed: [],
     review: null,
+    status: null,
     comments: 2,
     lastCommentBy: "bob",
     passed: 0,
@@ -420,4 +423,57 @@ test("at most four repositories are read at once", async () => {
   expect(read.attempted).toBe(10);
   expect(peak).toBeLessThanOrEqual(4);
   expect(peak).toBeGreaterThan(1);
+});
+
+test("a watched item's project Status is in its snapshot, from the same one query", async () => {
+  const gh = installScriptedGh(dir, [
+    {
+      includes: ["api", "graphql"],
+      stdout: JSON.stringify(
+        recordedRepo("acme/widget", [
+          [691, { kind: "issue", status: "Ready for review" }],
+          [702, { kind: "pr", review: "CHANGES_REQUESTED", status: "Code Review" }],
+          [703, { kind: "pr" }],
+        ]),
+      ),
+    },
+  ]);
+  process.env.PATH = gh.env.PATH;
+  const read = await readWatched(["acme/widget#691", "acme/widget#702", "acme/widget#703"]);
+  expect(gh.calls()).toHaveLength(1);
+  expect(read.readings.get("acme/widget#691")?.snapshot.status).toBe("Ready for review");
+  expect(read.readings.get("acme/widget#702")?.snapshot).toMatchObject({
+    status: "Code Review",
+    review: "changes",
+  });
+  expect(read.readings.get("acme/widget#703")?.snapshot.status).toBeNull();
+});
+
+test("a token without read:project reads the watched items again without the board, once", async () => {
+  const refused = {
+    data: { viewer: { login: "ragokan" }, repository: { nameWithOwner: "acme/widget", r0: null } },
+    errors: [
+      {
+        type: "INSUFFICIENT_SCOPES",
+        path: ["repository", "r0", "projectItems"],
+        message: "The 'projectItems' field requires one of the following scopes: ['read:project']",
+      },
+    ],
+  };
+  const gh = installScriptedGh(dir, [
+    { includes: ["projectItems"], stdout: JSON.stringify(refused), code: 1 },
+    {
+      includes: ["api", "graphql"],
+      stdout: JSON.stringify(recordedRepo("acme/widget", [[691, { kind: "issue" }]])),
+    },
+  ]);
+  process.env.PATH = gh.env.PATH;
+  const first = await readWatched(["acme/widget#691"]);
+  expect(gh.calls()).toHaveLength(2);
+  expect(first.failures).toEqual([]);
+  expect(first.readings.get("acme/widget#691")?.snapshot.status).toBeNull();
+  // The next poll does not ask for the board again.
+  await readWatched(["acme/widget#691"]);
+  expect(gh.calls()).toHaveLength(3);
+  expect(gh.calls()[2]!.join(" ")).not.toContain("projectItems");
 });

@@ -1,4 +1,4 @@
-import { type OpenCodeService, registerService } from "./opencode.js";
+import { type OpenCodeService, ownsRegistration, registerService } from "./opencode.js";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { awaitLocationPlugins } from "../src/runtime/activation";
@@ -74,7 +74,10 @@ export async function repository(root: string, name = "repo") {
 }
 
 export function requests(service: OpenCodeService) {
-  const registered = registerService(service, { version: "2.2.7" });
+  // A managed service registered itself, and OpenCode stops it when that file changes.
+  const registered = ownsRegistration(service).then((own) =>
+    own ? undefined : registerService(service, { version: "2.2.7" }),
+  );
   const authorization = `Basic ${Buffer.from(`opencode:${service.password}`).toString("base64")}`;
   async function request(
     path: string,

@@ -3,20 +3,15 @@ import path from "node:path";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { startOpenCode } from "./test-server";
 
-const delegationTools = [
-  "models",
-  "peer_status",
-  "subagent_archive",
-  "subagent_cancel",
-  "subagent_list",
-  "subagent_status",
-  "subagent_wait",
-];
+/** Pinned: an agent must see how to wait for a child without having to look for the tool. */
+const pinnedTools = ["subagent_status", "subagent_wait"];
+/** Left to `search`, which the namespace line points to. */
+const searchedTools = ["peer_status", "subagent_archive", "subagent_cancel", "subagent_list"];
 
 /**
  * Since OpenCode 2.6.0 the Code Mode catalog lists only pinned tools with a signature; every other
- * namespace appears by name and its tools are left to `search`. Unpinned delegation tools would
- * vanish from the instructions, and an agent would have to know to look for `subagent_wait`.
+ * namespace appears by name and its tools are left to `search`. The two delegation tools an agent
+ * needs on sight are pinned, and the rest cost nothing until an agent looks for them.
  */
 test("pinned delegation tools are listed with signatures beside an unpinned namespace", async () => {
   const model = startFakeModel({
@@ -50,8 +45,11 @@ test("pinned delegation tools are listed with signatures beside an unpinned name
     // The bystander namespace is listed by name only.
     expect(instructions).toContain("- bulk //");
     expect(instructions).not.toContain("tools.bulk.");
-    // Every pinned delegation tool is listed in full.
-    for (const name of delegationTools) expect(instructions).toContain(`tools.delegation.${name}(`);
+    // Every pinned delegation tool is listed in full, and the others only through `search`.
+    for (const name of pinnedTools) expect(instructions).toContain(`tools.delegation.${name}(`);
+    for (const name of [...searchedTools, "models"])
+      expect(instructions).not.toContain(`.${name}(`);
+    expect(instructions).toContain("(more: search)");
   } finally {
     await server.stop();
     await model.stop();
@@ -102,6 +100,7 @@ test("-opencode.tool.cross-session removes the native session tools and keeps th
   expect(denied).not.toMatch(native);
   for (const body of [stock, denied]) {
     expect(body).toContain('"peer_send"');
-    expect(body).toContain("tools.delegation.peer_status(");
+    // peer_status is left to `search`; the delegation namespace is still named.
+    expect(body).toContain("- delegation //");
   }
 }, 90_000);

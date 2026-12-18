@@ -16,6 +16,11 @@ export function dismissHitSlop(sizing: ControlSizing): Partial<Edges> {
   return rowIconHitSlop(DISMISS_SIZE[sizing], undefined, sizing);
 }
 
+/** The Answer button's hit slop: its height (the dismiss ✓'s square) reaches the floor. */
+export function answerHitSlop(sizing: ControlSizing): Partial<Edges> {
+  return verticalHitSlop(DISMISS_SIZE[sizing], sizing);
+}
+
 /** A text action's hit slop: its height reaches the floor. */
 export function actionHitSlop(sizing: ControlSizing): Partial<Edges> {
   return verticalHitSlop(ACTION_HEIGHT, sizing);

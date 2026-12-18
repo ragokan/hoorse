@@ -1,5 +1,4 @@
 import type { ChildProcess } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { waitFor as waitForAssertion } from "../../../../test-utils/bun";
 import { spawnTestProcess } from "./cleanup.ts";
@@ -89,6 +88,8 @@ export async function readCapturedDaemonLogs(
   hoorseHome: string,
   recentLogs: string,
 ): Promise<string> {
-  const durableLogs = await readFile(join(hoorseHome, "daemon.log"), "utf8").catch(() => "");
+  const durableLogs = await Bun.file(join(hoorseHome, "daemon.log"))
+    .text()
+    .catch(() => "");
   return `${recentLogs}\n${durableLogs}`;
 }

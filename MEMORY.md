@@ -347,6 +347,18 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
   count requests and response bytes in resume QA.
 - Keep network-failure work in isolated fixtures; [ad-hoc testing](docs/ad-hoc-daemon-testing.md)
   owns service isolation.
+- `scripts/ci-local.ts` resolves the Bun canary through the unauthenticated GitHub API on every run: 60 requests an hour
+  per address, shared by every lane. At 0 every gate stops with `cannot resolve Bun canary … 403` before any job runs
+  (`GITHUB_TOKEN` is read when set). Read the reset time from `https://api.github.com/rate_limit`, which costs nothing,
+  and start the gate when it passes.
+- The app job's script tests (`sh scripts/test-scripts.sh` in `packages/app`) hold ratchets no feature test runs: the
+  count of legacy radii in `scripts/radius.test.mjs` may only fall, so new code takes a role token (`control`,
+  `container`, `small`, `round`). Run them before handing a branch over; a branch's own gate can pass without them.
+- A `*.screens.test.*` file needs a real platform: headless `nsh test` fails with "a screenshot needs a real
+  platform", and the build host has no Chrome for `--target web`. `nsh test --target macos` runs there through
+  `rb.sh` (a GUI slot). Create the `artifacts/<dir>` the test saves to first (git-ignored, so not mirrored, and
+  `screenshot` does not create it) and `--pull` the frames. Compare two trees' frames byte for byte, then with `readPng`
+  (`features/timeline/dev/png.ts`).
 
 ## Devices
 
@@ -462,7 +474,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - `watcher | tail` returns `tail`'s exit code, so a watcher that failed or is still running looks
   done. Write the watcher's output to a file and read its exit code, or use `set -o pipefail`.
 - The agent shell is zsh. Use Bash for multi-path scripts; an unquoted string of filenames is one
-  zsh argument. Do not edit a script while a background Bash process is reading it. zsh's builtin
+  zsh argument. Do not edit a script while a background Bash process is reading it. That includes `rb.sh`: zsh reads a script as it
+  runs, so a run already waiting for a slot reads the new bytes at its old offsets and dies with `parse error near …`
+  (it killed a Beta train's build). Write the edit to a copy and `mv` it over `rb.sh`: running instances keep the old file. zsh's builtin
   `log` shadows macOS's: call `/usr/bin/log show` or `/usr/bin/log stream`. In scripts use `/bin/ls`:
   a shell alias has hidden output before. macOS's system Python lacks `tomllib`; use a Homebrew
   Python when needed.
@@ -478,13 +492,24 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - After changing a dependency patch, reinstall the patched package. Invalidate any runner cache that
   prebundles it; cache keys may not track patch bodies
   ([dependency patches](docs/development.md#dependency-patches)). Use `nsh test` for the app.
+- `Bun.write(path, data, { mode })` ignores `mode` and creates the file 0644 (Bun 1.5 canary), where `fs.writeFile` applies
+  it; it also creates missing parent folders, where `writeFile` fails with ENOENT. Keep `writeFile` (or
+  `createPrivateFileExclusive`) for every private file: the CLI client id, key files and an OpenCode registration (the
+  daemon refuses one that is not private). The `org-bun` swaps lost the mode on the client id and on two fixtures, and
+  only one fixture's test failed.
+- `rb.sh` holds a run back on a host with under 6 GiB of free memory while another run is on it ("skipping it"), so a
+  short job can queue for half an hour on a busy night. `RB_MEMMIN=0` lifts the floor; it protects the other lanes' runs,
+  so ask first.
 - `bun run lint` (Bun lint) prints nothing on success.
 - Benchmarking a source start under two Bun versions: Bun keeps one transpile-cache entry per file, so the versions
   replace each other's entry and every start re-transpiles (+100 ms of CPU: the launcher read 180 ms instead of
   80). Give each version its own `BUN_RUNTIME_TRANSPILER_CACHE_PATH` ([process-start.ts](scripts/bench/process-start.ts)).
   A wait4 peak RSS of a launcher that ends in `exec` is the next program's: stop it before the exec to read the launcher's own.
 - `bun fmt` on a 100 KB+ file once truncated it, so edit large files by hand and check the size.
-- The canary Bun reports version `1.5.0` for every build: key a cache on `Bun.revision` too. An AOT binary
+- The canary Bun reports one version for every build (`1.5.0` until 1.5.0 ships): key a cache on `Bun.revision` too.
+  Every Mac runs the latest canary as its one default Bun (`~/.bun/bin/bun` links to `~/.bun-canary/bin/bun`; a
+  daily job moves it and skips while the gate or a heavy test runs), so a run that must hold one build for its whole
+  length should not resolve `bun` from PATH mid-run: the gate resolves its own by revision. An AOT binary
   ignores `.env` and bunfig, so a service gets settings such as `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0` from
   its launchd plist.
 - Use the [CI Bun](docs/development.md#prerequisites) for release builds. NSH's
@@ -518,6 +543,29 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - Trustme Android install-over must compare the installed APK's signing certificate first (never uninstall on
   mismatch; ask the manager). The package script refuses mismatches, and iOS device builds are never installed
   by the script.
+- `packages/app/src/trustme/index.ts` is imported by `ui/tokens.ts`: nothing it imports statically may import
+  `../../ui` (load UI with `import()`), or the app crashes at start with "Cannot access … before initialization".
+  `trustme/web/web.test.ts` catches it; run it after every Trustme merge.
+- Trustme screens read agents through one store, `trustmeAgents(host)`, typed `AgentView` (`agents/types.ts`); don't
+  add a second `trustme.agents.list` reader.
+- OpenCode has no automation update route: a schedule edit creates a replacement and removes the old one, and
+  removes the replacement again if that fails (`schedules/rpc.ts`). Keep that order.
+- A `Scroll` that holds a text field and the control that acts on it sets `keyboardShouldPersistTaps="handled"`, as
+  `BottomSheetScroll` does: without it, on Android the first tap while the keyboard is up only closes the keyboard.
+- A Trustme build's built-in host is the only row for its server: `HostRegistry` drops any other saved row with that
+  serverId (with its password) and loads the built-in row first.
+- Trustme never says Hoorse: a text a Trustme build can show takes `APP_NAME` (`core/native/app-channel.ts`), and
+  `scripts/check-release-bundle.mjs` fails a Trustme bundle with the word (`scripts/trustme-words.mjs` lists the strings
+  no Trustme screen shows). Tests resolve `#trustme` to off.ts, so only the built bundle can check this.
+- On NSH's web target a WebView page that calls `document.open/write` loads again, and the player hands it a new
+  bridge port and closes the old one; the page's `window.nsh.postMessage` then reaches nothing. The GenUI widget frame
+  does this, so on the web it loads by URL instead and posts tagged messages to the player's page itself (WidgetCard).
+  Native bridges survive it. A URL web view needs an http(s) host its grant allows (no data: or blob: page), and a test
+  reads only the environment variables `capabilities.process.env` grants.
+- The Trustme Dashboard badge, the cards and the sidebar rows count "needs you" from the daemon's per-agent
+  `activity.needsYou` (`needsYouTotal`), not from the Inbox's live items, so they agree.
+- The root oxlint and oxfmt configs ignore `packages/app/**` and the app has no lint of its own: `nsh check` and the
+  app tests are its only gate. Format app files at 120 columns like their neighbours.
 
 ## Testing
 

@@ -1,15 +1,14 @@
 // The Trustme OpenCode instance's files on its host (docs/trustme.md#opencode-instance): a second OpenCode service
 // beside the coding one, with its own HOME, XDG roots, database, config, port and launchd label, loading
-// the host's live opencode-improved and Trustme's plugin from Trustme's own Hoorse checkout. It never owns a Claude pool: it reaches the host's
+// opencode-improved and Trustme's plugin, both from Trustme's own Hoorse checkout. It never owns a Claude pool: it reaches the host's
 // pool as a remote client.
 //
 //   bun trustme/instance/config.ts --root <dir> --checkout <Trustme's Hoorse checkout> [--oc-plugin <dir>] [--opencode <binary>]
 //     [--browser-person <person id>] [--ardia-binary <path>] [--ardia-home <dir>]
 //
 // writes the files (folders 0700, files 0600), keeps the password of an existing service.json, and prints how to load the
-// launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects Neon and the image
-// model: { "google": { "apiKey": "..." }, "azure-image": { "baseURL": "...", "apiKey": "...", "model": "mai-image-2.7",
-// "modelID": "MAI-Image-2.7" } }.
+// launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects Gemini AI and the image
+// model: { "google": { "apiKey": "..." }, "aigateway": { "baseURL": "https://aigateway.example.test/v1", "apiKey": "..." } }.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -18,20 +17,29 @@ export const TRUSTME_OPENCODE_PORT = 49375;
 export const TRUSTME_OPENCODE_LABEL = "com.ragokan.trustme-opencode";
 /** The host's Claude pool, which its coding OpenCode serves (docs/accounts.md). */
 export const HOST_POOL_URL = "http://127.0.0.1:7476";
-/** The host's live opencode-improved, under the login home: the plugin of the checkout its coding OpenCode loads. */
-export const LIVE_OC_PLUGIN = ["coding", "hoorse-live", "packages", "oc-plugin"];
+/**
+ * Turns off OpenCode 2.6.0's native cross-session tools (opencode.session.create and prompt), which would let any Agent
+ * message any session. OpenCode 2.5.1 has no such plugin and ignores the entry.
+ */
+export const NO_CROSS_SESSION = "-opencode.tool.cross-session";
 
-/** The image model image generation uses (the user, 2026-12-15: azure-image on MAI-Image 2.7). */
-export const IMAGE_PROVIDER_ID = "azure-image";
+/**
+ * Image models come from the host's AI Gateway: an OpenAI-compatible API (its address in providers.json) that picks the
+ * upstream and records each request's cost. It matches model names case-sensitively, so MAI goes by its gateway name
+ * (IMAGE_MODEL_GATEWAY_ID) under a lowercase OpenCode id. New images use MAI-Image 2.7 (the user, 2026-12-15). MAI can't take
+ * an image upload, so edits go to GPT Image 2.6 Sunburst: the image model declares text input only, and OpenCode's
+ * generate_image moves a request with images to an image model that takes them.
+ */
+export const IMAGE_PROVIDER_ID = "aigateway";
 export const IMAGE_MODEL_ID = "mai-image-2.7";
-/** The Azure deployment the default image model calls. */
-export const IMAGE_MODEL_DEPLOYMENT = "MAI-Image-2.7";
+export const IMAGE_MODEL_GATEWAY_ID = "MAI-Image-2.7";
+export const EDIT_IMAGE_MODEL_ID = "gpt-image-2.6-sunburst";
 export const IMAGE_MODEL = IMAGE_PROVIDER_ID + "/" + IMAGE_MODEL_ID;
-/** OpenCode's Azure images provider package (api-key auth, images API; MAI's endpoint too). */
-export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/azure/images";
-/** Neon: OpenCode's own Google Gemini provider (gemini-4-neon is in its catalog), with the old Trustme's key. */
+/** OpenCode's OpenAI-compatible images provider package (Bearer auth, /images/generations): what the gateway speaks. */
+export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/openai-compatible/images";
+/** Gemini AI: OpenCode's own Google provider, which the plugin narrows to gemini-4-neon (opencode-plugin/src/gemini.ts), with the old Trustme's key. */
 export const NEON_PROVIDER_ID = "google";
-/** The only chat providers (the user, 2026-12-15): Claude through the host's pool, and Neon. */
+/** The only chat providers (the user, 2026-12-15): Claude through the host's pool, and Gemini AI. */
 export const CHAT_PROVIDER_IDS = ["claude-agent", NEON_PROVIDER_ID] as const;
 /** Google tools that act through OpenCode's permission prompt (ask, never silently allowed by the instance). */
 export const CONFIRM_TOOL_ACTIONS = [
@@ -45,7 +53,7 @@ export interface ImageProviderOptions {
   apiKey: string;
   /** The model's id in OpenCode; defaults to mai-image-2.7. */
   model?: string;
-  /** The Azure deployment it calls when that differs from `model`; MAI-Image-2.7 for the default model. */
+  /** The model name the gateway is asked for when that differs from `model`. */
   modelID?: string;
   /** The model's display name. */
   modelName?: string;
@@ -59,11 +67,14 @@ export interface InstanceOptions {
   /** Trustme's Hoorse checkout, which Trustme's plugin loads from. */
   checkout: string;
   /**
-   * The opencode-improved the host's coding OpenCode loads (LIVE_OC_PLUGIN). Both services run the same one, and a Trustme
-   * update never moves it.
+   * The opencode-improved the instance loads, by default `packages/oc-plugin` in Trustme's own checkout: the host's live
+   * checkout, which its coding OpenCode loads, can move to another commit or OpenCode version without moving Trustme.
    */
   ocPlugin: string;
-  /** The OpenCode binary, the one the coding service runs. */
+  /**
+   * The OpenCode binary, by default Trustme's own copy (instancePaths().binary): an upgrade of the host's OpenCode would
+   * otherwise move the instance too and run its forward-only database migration.
+   */
   opencode: string;
   /** The service's reviewed PATH: launchd passes nothing else. */
   path: string;
@@ -78,11 +89,11 @@ export interface InstanceOptions {
   ardiaBinary?: string;
   /** The login home Ardia children use as HOME; the CLI defaults it to the login home. */
   ardiaHome?: string;
-  /** Default model for OpenCode's generate_image tool (default azure-image/gpt-image-2.5-sunburst). */
+  /** Default model for OpenCode's generate_image tool (default aigateway/mai-image-2.7). */
   imageModel?: string;
-  /** The Azure image provider settings from host config; absent leaves image generation unwired. */
+  /** The image provider settings from host config; absent leaves image generation unwired. */
   imageProvider?: ImageProviderOptions;
-  /** Neon's Gemini API key from host config; absent leaves the Neon agents without a model. */
+  /** Gemini AI's API key from host config; absent leaves the agents that use it without a model. */
   neon?: { apiKey: string };
 }
 
@@ -100,6 +111,8 @@ export function instancePaths(root: string) {
     db: join(opencode, "data", "opencode.db"),
     ccProxyRoot: join(root, "cc-proxy"),
     plist: join(root, "launchd", `${TRUSTME_OPENCODE_LABEL}.plist`),
+    /** Trustme's own copy of the OpenCode binary: upgrading the host's OpenCode never moves the instance. */
+    binary: join(opencode, "bin", "opencode"),
   };
 }
 
@@ -134,12 +147,17 @@ export function instanceEnvironment(options: InstanceOptions): Record<string, st
   };
 }
 
-/** The instance's opencode.json: opencode-improved with its own cc-proxy root, Trustme's plugin with its options, and image generation. */
+/**
+ * The instance's opencode.json: opencode-improved with its own cc-proxy root, Trustme's plugin with its options, no
+ * cross-session tools, and image generation.
+ */
 export function openCodeConfig(options: InstanceOptions) {
   const paths = instancePaths(options.root);
   const provider = options.imageProvider;
   const imageModelId = provider?.model ?? IMAGE_MODEL_ID;
   const pluginOptions: Record<string, unknown> = { root: options.root };
+  // The plugin hides every other provider's image models (Gemini AI's Google catalog has some), so edits stay on the gateway.
+  if (provider) pluginOptions.imageProvider = IMAGE_PROVIDER_ID;
   if (options.browserPerson) pluginOptions.browserPerson = options.browserPerson;
   if (options.ardiaBinary) pluginOptions.ardiaBinary = options.ardiaBinary;
   if (options.ardiaHome) pluginOptions.ardiaHome = options.ardiaHome;
@@ -161,12 +179,15 @@ export function openCodeConfig(options: InstanceOptions) {
         package: join(options.checkout, "trustme", "opencode-plugin"),
         options: pluginOptions,
       },
+      NO_CROSS_SESSION,
     ],
     experimental: {
       todo: true,
       image_generate: {
         model: options.imageModel ?? IMAGE_PROVIDER_ID + "/" + imageModelId,
       },
+      // One level of subagents: OpenCode 2.6.0 allows two by default. OpenCode 2.5.1 ignores the key.
+      subagent_depth: 1,
     },
     // Models come only from Trustme's providers, whatever else OpenCode's catalog or the environment offers.
     enabled_providers: [...CHAT_PROVIDER_IDS, ...(provider ? [IMAGE_PROVIDER_ID] : [])],
@@ -174,7 +195,12 @@ export function openCodeConfig(options: InstanceOptions) {
       ? {
           providers: {
             ...(options.neon
-              ? { [NEON_PROVIDER_ID]: { name: "Neon", settings: { apiKey: options.neon.apiKey } } }
+              ? {
+                  [NEON_PROVIDER_ID]: {
+                    name: "Gemini AI",
+                    settings: { apiKey: options.neon.apiKey },
+                  },
+                }
               : {}),
             ...(provider ? { [IMAGE_PROVIDER_ID]: imageProviderEntry(provider) } : {}),
           },
@@ -183,25 +209,36 @@ export function openCodeConfig(options: InstanceOptions) {
   };
 }
 
-/** The azure-image provider: the host's endpoint and key, and its one image model. */
+/** The image provider: the host's gateway address and key, the image model for new images and the one for edits. */
 function imageProviderEntry(provider: ImageProviderOptions) {
   const id = provider.model ?? IMAGE_MODEL_ID;
-  const deployment = provider.modelID ?? (provider.model ? undefined : IMAGE_MODEL_DEPLOYMENT);
+  const deployment =
+    provider.modelID ?? (id === IMAGE_MODEL_ID ? IMAGE_MODEL_GATEWAY_ID : undefined);
+  const image = (input: string[]) => ({
+    tools: false,
+    input,
+    output: ["image"],
+    temperature: false,
+  });
   return {
     package: provider.package ?? IMAGE_PROVIDER_PACKAGE,
-    name: provider.name ?? "Azure image",
+    name: provider.name ?? "AI Gateway",
     settings: { baseURL: provider.baseURL, apiKey: provider.apiKey },
     models: {
       [id]: {
         ...(deployment ? { modelID: deployment } : {}),
         type: "image",
-        name: provider.modelName ?? (provider.model ? id : "MAI Image 2.7"),
-        capabilities: {
-          tools: false,
-          input: ["text", "image"],
-          output: ["image"],
-          temperature: false,
-        },
+        name: provider.modelName ?? (id === IMAGE_MODEL_ID ? "MAI Image 2.7" : id),
+        // OpenCode's images package asks for response_format b64_json from every model but GPT Image, and MAI refuses the
+        // field; null leaves it out. MAI returns base64 anyway.
+        settings: { response_format: null },
+        capabilities: image(["text"]),
+        limit: { context: 0, output: 0 },
+      },
+      [EDIT_IMAGE_MODEL_ID]: {
+        type: "image",
+        name: "GPT Image 2.6 Sunburst",
+        capabilities: image(["text", "image"]),
         limit: { context: 0, output: 0 },
       },
     },
@@ -289,7 +326,7 @@ export function writeInstance(options: Omit<InstanceOptions, "password">): Recor
   return files;
 }
 
-/** Host config <root>/providers.json's google (Neon) entry, when present. */
+/** Host config <root>/providers.json's google (Gemini AI) entry, when present. */
 export function readNeonProvider(root: string): { apiKey: string } | undefined {
   const path = join(root, "providers.json");
   if (!existsSync(path)) return undefined;
@@ -301,12 +338,12 @@ export function readNeonProvider(root: string): { apiKey: string } | undefined {
   return { apiKey };
 }
 
-/** Host config <root>/providers.json's azure-image entry, when present. */
+/** Host config <root>/providers.json's aigateway entry, when present. */
 export function readImageProvider(root: string): ImageProviderOptions | undefined {
   const path = join(root, "providers.json");
   if (!existsSync(path)) return undefined;
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as { "azure-image"?: unknown };
-  const entry = parsed["azure-image"];
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  const entry = parsed[IMAGE_PROVIDER_ID];
   if (!entry || typeof entry !== "object") return undefined;
   const value = entry as Record<string, unknown>;
   if (
@@ -315,7 +352,9 @@ export function readImageProvider(root: string): ImageProviderOptions | undefine
     typeof value.apiKey !== "string" ||
     !value.apiKey
   )
-    throw new Error("trustme instance: providers.json azure-image needs baseURL and apiKey");
+    throw new Error(
+      `trustme instance: providers.json ${IMAGE_PROVIDER_ID} needs baseURL and apiKey`,
+    );
   const optional = (key: string) =>
     typeof value[key] === "string" && value[key] ? (value[key] as string) : undefined;
   return {
@@ -349,14 +388,19 @@ if (import.meta.main) {
   const ardiaHome = resolve(flag("ardia-home") ?? home);
   const ardiaBinary = resolve(flag("ardia-binary") ?? join(ardiaHome, ".local", "bin", "ardia"));
   const imageProvider = readImageProvider(resolve(root)) ?? undefined;
+  const opencode = resolve(flag("opencode") ?? instancePaths(resolve(root)).binary);
   const neon = readNeonProvider(resolve(root));
   const files = writeInstance({
     root: resolve(root),
     checkout: resolve(checkout),
-    ocPlugin: ocPlugin ? resolve(ocPlugin) : join(home, ...LIVE_OC_PLUGIN),
-    opencode: resolve(flag("opencode") ?? join(home, ".opencode", "bin", "opencode")),
-    path: [".local/bin", ".opencode/bin", ".bun/bin", ".cargo/bin"]
-      .map((dir) => join(home, dir))
+    ocPlugin: resolve(ocPlugin ?? join(checkout, "packages", "oc-plugin")),
+    opencode,
+    path: [
+      join(home, ".local/bin"),
+      dirname(opencode),
+      join(home, ".bun/bin"),
+      join(home, ".cargo/bin"),
+    ]
       .concat(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
       .join(":"),
     ...(browserPerson ? { browserPerson } : {}),

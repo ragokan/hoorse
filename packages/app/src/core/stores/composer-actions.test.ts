@@ -4,7 +4,7 @@
 // open / restore a project).
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
 import { describe, expect, test } from "nsh/test";
-import { createFixtureCore, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL } from "../fixtures";
+import { createFixtureCore, FakeCallError, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL } from "../fixtures";
 import { FIXTURE_HOME } from "../fixtures/data";
 import { ApiError, UnsupportedPluginMethodError } from "../api";
 import type { Core } from "../core";
@@ -262,6 +262,51 @@ describe("Add project", () => {
     // The new folder opens as a project folder (OpenCode makes the project on its first session).
     expect(await host.openProject(`${parent}/fresh-app`)).toEqual({ directory: `${parent}/fresh-app`, projectID: "global" });
     expect(fake.calls.filter((call) => call.path.endsWith("projects.hide")).length).toBe(0);
+    core.dispose();
+  });
+
+  test("an older plugin's work.search refusal is typed and remembered until the host reconnects", async () => {
+    const { core, host } = await ready();
+    const fake = fixtureTransport(core);
+    let calls = 0;
+    fake.addRpcHandler((method) => {
+      if (method !== "work.search") return undefined;
+      calls++;
+      throw new FakeCallError(400, {
+        _tag: "RpcError",
+        type: "rpc.method_not_found",
+        message: "Unknown RPC method: opencode-improved.work.search",
+      });
+    });
+    const refused = await host.searchHash(fixtureIds.idle, "").catch((error) => error);
+    expect(refused instanceof UnsupportedPluginMethodError).toBe(true);
+    expect(calls).toBe(1);
+    const remembered = await host.searchHash(fixtureIds.idle, "6").catch((error) => error);
+    expect(remembered instanceof UnsupportedPluginMethodError).toBe(true);
+    expect(calls).toBe(1);
+    fixtureLink(core).setStatus("offline");
+    fixtureLink(core).setStatus("online");
+    const retried = await host.searchHash(fixtureIds.idle, "").catch((error) => error);
+    expect(retried instanceof UnsupportedPluginMethodError).toBe(true);
+    expect(calls).toBe(2);
+    core.dispose();
+  });
+
+  test("an older plugin without hidden projects still lists projects and keeps no hidden ones", async () => {
+    const { core, host } = await ready();
+    const fake = fixtureTransport(core);
+    fake.addRpcHandler((method) => {
+      if (method !== "projects.hidden.list") return undefined;
+      throw new FakeCallError(400, {
+        _tag: "RpcError",
+        type: "rpc.method_not_found",
+        message: "Unknown RPC method: opencode-improved.projects.hidden.list",
+      });
+    });
+    await host.sync();
+    expect(host.projectsError()).toBeNull();
+    expect(host.hiddenProjectIDs()).toEqual([]);
+    expect(host.projects().length).toBeGreaterThan(0);
     core.dispose();
   });
 

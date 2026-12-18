@@ -50,6 +50,37 @@ test("readWork accepts only v 1 records owned by the session", () => {
   expect(readWork({ id: "ses_1", metadata: {} })).toBeNull();
 });
 
+test("readWork reads who resolved each need, drops entries it can't read, and reads an older record as before", () => {
+  const record: WorkRecord = {
+    v: 1,
+    sessionID: "ses_1",
+    rev: 4,
+    links: [],
+    needs: [],
+    resolved: [
+      { id: "need_a", by: "user" },
+      { id: "need_b", by: "agent" },
+    ],
+  };
+  expect(readWork(session("ses_1", record))).toEqual(record);
+  const odd = {
+    ...record,
+    resolved: [
+      { id: "need_a", by: "user" },
+      { id: "need_b", by: "robot" },
+      { by: "user" },
+      "need_c",
+      null,
+    ],
+  };
+  expect(readWork(session("ses_1", odd))?.resolved).toEqual([{ id: "need_a", by: "user" }]);
+  // No list, an empty one and one that is not a list all read as no field.
+  const { resolved: _resolved, ...older } = record;
+  expect(readWork(session("ses_1", older))).toEqual(older);
+  expect(readWork(session("ses_1", { ...older, resolved: [] }))).toEqual(older);
+  expect(readWork(session("ses_1", { ...older, resolved: "need_a" }))).toEqual(older);
+});
+
 test("readWork drops malformed entries one by one and keeps the good ones", () => {
   const value = {
     v: 1,
@@ -149,6 +180,15 @@ test("trimSharedPrefix drops the parent's shared leading words and separator", (
   expect(trimSharedPrefix("Auth reads", "Auth only")).toBe("Auth only");
   expect(trimSharedPrefix("Better Auth", "Better Auth reads")).toBe("Reads");
   expect(trimSharedPrefix("a b", "a b")).toBe("a b");
+});
+
+test("trimSharedPrefix keeps the whole title when only a reference or punctuation would be left", () => {
+  const parent = "repository: the product moves into apps/app";
+  expect(trimSharedPrefix(parent, `${parent} (#691)`)).toBe(`${parent} (#691)`);
+  expect(trimSharedPrefix(parent, `${parent} - #691`)).toBe(`${parent} - #691`);
+  expect(trimSharedPrefix(parent, `${parent} · acme/widget#12`)).toBe(`${parent} · acme/widget#12`);
+  // A reference next to words is still a rest.
+  expect(trimSharedPrefix(parent, `${parent} (#691) part 2`)).toBe("(#691) part 2");
 });
 
 test("checksLabel formats passed over total and hides absent or empty checks", () => {

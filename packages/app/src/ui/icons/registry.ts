@@ -28,6 +28,7 @@ import i_circle_minus from "../../../assets/icons/lucide/circle-minus.svg";
 import i_circle_question_mark from "../../../assets/icons/lucide/circle-question-mark.svg";
 import i_circle_x from "../../../assets/icons/lucide/circle-x.svg";
 import i_clipboard_paste from "../../../assets/icons/lucide/clipboard-paste.svg";
+import i_clock from "../../../assets/icons/lucide/clock.svg";
 import i_copy from "../../../assets/icons/lucide/copy.svg";
 import i_corner_down_left from "../../../assets/icons/lucide/corner-down-left.svg";
 import i_cpu from "../../../assets/icons/lucide/cpu.svg";
@@ -51,7 +52,9 @@ import i_folder_open from "../../../assets/icons/lucide/folder-open.svg";
 import i_folder_plus from "../../../assets/icons/lucide/folder-plus.svg";
 import i_git_branch from "../../../assets/icons/lucide/git-branch.svg";
 import i_git_commit_horizontal from "../../../assets/icons/lucide/git-commit-horizontal.svg";
+import i_git_merge from "../../../assets/icons/lucide/git-merge.svg";
 import i_git_pull_request from "../../../assets/icons/lucide/git-pull-request.svg";
+import i_git_pull_request_draft from "../../../assets/icons/lucide/git-pull-request-draft.svg";
 import i_globe from "../../../assets/icons/lucide/globe.svg";
 import i_hash from "../../../assets/icons/lucide/hash.svg";
 import i_house from "../../../assets/icons/lucide/house.svg";
@@ -62,6 +65,7 @@ import i_keyboard from "../../../assets/icons/lucide/keyboard.svg";
 import i_laptop from "../../../assets/icons/lucide/laptop.svg";
 import i_layers from "../../../assets/icons/lucide/layers.svg";
 import i_link_2 from "../../../assets/icons/lucide/link-2.svg";
+import i_list from "../../../assets/icons/lucide/list.svg";
 import i_list_tree from "../../../assets/icons/lucide/list-tree.svg";
 import i_maximize_2 from "../../../assets/icons/lucide/maximize-2.svg";
 import i_message_square from "../../../assets/icons/lucide/message-square.svg";
@@ -90,10 +94,12 @@ import i_server from "../../../assets/icons/lucide/server.svg";
 import i_settings from "../../../assets/icons/lucide/settings.svg";
 import i_shield from "../../../assets/icons/lucide/shield.svg";
 import i_shield_off from "../../../assets/icons/lucide/shield-off.svg";
+import i_sliders_horizontal from "../../../assets/icons/lucide/sliders-horizontal.svg";
 import i_sparkles from "../../../assets/icons/lucide/sparkles.svg";
 import i_split from "../../../assets/icons/lucide/split.svg";
 import i_square from "../../../assets/icons/lucide/square.svg";
 import i_square_check_big from "../../../assets/icons/lucide/square-check-big.svg";
+import i_square_kanban from "../../../assets/icons/lucide/square-kanban.svg";
 import i_square_pen from "../../../assets/icons/lucide/square-pen.svg";
 import i_square_terminal from "../../../assets/icons/lucide/square-terminal.svg";
 import i_star from "../../../assets/icons/lucide/star.svg";
@@ -139,7 +145,7 @@ import i_sidebar from "../../../assets/icons/custom/sidebar.svg";
 import i_tasks from "../../../assets/icons/custom/tasks.svg";
 import i_work from "../../../assets/icons/custom/work.svg";
 
-/** The 107 Lucide icons the app uses, canonical names. */
+/** The 113 Lucide icons the app uses, canonical names. */
 export const LUCIDE_ICON_NAMES = [
   "apple",
   "archive",
@@ -168,6 +174,7 @@ export const LUCIDE_ICON_NAMES = [
   "circle-question-mark",
   "circle-x",
   "clipboard-paste",
+  "clock",
   "copy",
   "corner-down-left",
   "cpu",
@@ -191,7 +198,9 @@ export const LUCIDE_ICON_NAMES = [
   "folder-plus",
   "git-branch",
   "git-commit-horizontal",
+  "git-merge",
   "git-pull-request",
+  "git-pull-request-draft",
   "globe",
   "hash",
   "house",
@@ -202,6 +211,7 @@ export const LUCIDE_ICON_NAMES = [
   "laptop",
   "layers",
   "link-2",
+  "list",
   "list-tree",
   "maximize-2",
   "message-square",
@@ -230,10 +240,12 @@ export const LUCIDE_ICON_NAMES = [
   "settings",
   "shield",
   "shield-off",
+  "sliders-horizontal",
   "sparkles",
   "split",
   "square",
   "square-check-big",
+  "square-kanban",
   "square-pen",
   "square-terminal",
   "star",
@@ -288,6 +300,7 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "circle-question-mark": i_circle_question_mark,
   "circle-x": i_circle_x,
   "clipboard-paste": i_clipboard_paste,
+  "clock": i_clock,
   "copy": i_copy,
   "corner-down-left": i_corner_down_left,
   "cpu": i_cpu,
@@ -311,7 +324,9 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "folder-plus": i_folder_plus,
   "git-branch": i_git_branch,
   "git-commit-horizontal": i_git_commit_horizontal,
+  "git-merge": i_git_merge,
   "git-pull-request": i_git_pull_request,
+  "git-pull-request-draft": i_git_pull_request_draft,
   "globe": i_globe,
   "hash": i_hash,
   "house": i_house,
@@ -322,6 +337,7 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "laptop": i_laptop,
   "layers": i_layers,
   "link-2": i_link_2,
+  "list": i_list,
   "list-tree": i_list_tree,
   "maximize-2": i_maximize_2,
   "message-square": i_message_square,
@@ -350,10 +366,12 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "settings": i_settings,
   "shield": i_shield,
   "shield-off": i_shield_off,
+  "sliders-horizontal": i_sliders_horizontal,
   "sparkles": i_sparkles,
   "split": i_split,
   "square": i_square,
   "square-check-big": i_square_check_big,
+  "square-kanban": i_square_kanban,
   "square-pen": i_square_pen,
   "square-terminal": i_square_terminal,
   "star": i_star,

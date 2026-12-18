@@ -220,3 +220,28 @@ test("peek returns whatever is cached without loading", async () => {
   cache.clear();
   expect(cache.peek(["a"]).size).toBe(0);
 });
+
+test("forget drops the settled entries under a prefix so the next read loads them, and leaves a loading one", async () => {
+  const time = clock();
+  const cache = createWorkCache({ now: time.now, ttlMs: () => LINK_CACHE_MS });
+  let loads = 0;
+  const load = async (keys: string[]) => {
+    loads++;
+    return new Map(keys.map((key) => [key, `${key}:${loads}`]));
+  };
+  await cache.read(["a", "b"], load);
+  cache.forget("a");
+  expect(cache.peek(["a"]).size).toBe(0);
+  expect((await cache.read(["a", "b"], load)).get("a")?.value).toBe("a:2");
+  expect(cache.peek<string>(["b"]).get("b")?.value).toBe("b:1");
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const loading = cache.read(["c"], async (keys) => {
+    await gate;
+    return new Map(keys.map((key) => [key, "c:loaded"]));
+  });
+  cache.forget("c");
+  release();
+  expect((await loading).get("c")?.value).toBe("c:loaded");
+  expect(cache.peek<string>(["c"]).get("c")?.value).toBe("c:loaded");
+});

@@ -1,7 +1,7 @@
 // Temporary repositories for work.state tests: a work tree with ahead/behind and uncommitted files,
 // a folder of checkouts (including hidden and node_modules folders), and a folder that is not a
 // repository. Every git call runs with an isolated config and a synthetic author.
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -209,9 +209,12 @@ export async function createCheckoutsFixture(
   };
 }
 
-/** A fresh temporary root for a fixture set, under the system temp folder. */
+/**
+ * A fresh temporary root for a fixture set, under the system temp folder. Its real path: macOS's default
+ * temp folder is under /var, a link to /private/var, and the work scan reports checkouts by real path.
+ */
 export async function fixtureRoot(prefix = "work-state-"): Promise<string> {
-  return mkdtemp(join(tmpdir(), prefix));
+  return realpath(await mkdtemp(join(tmpdir(), prefix)));
 }
 
 /** A folder that is not a repository and holds no checkouts. */

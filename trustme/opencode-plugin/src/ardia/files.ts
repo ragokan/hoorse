@@ -19,12 +19,22 @@ const unsafeName = (part: string) =>
   [...part].some((char) => char.charCodeAt(0) < 32 || char === "\\");
 const PROTECTED_NAMES = new Set([
   "CLAUDE.md",
+  "CLAUDE.local.md",
   "AGENTS.md",
   ".mcp.json",
   "opencode.json",
   "opencode.jsonc",
 ]);
-const PROTECTED_FOLDERS = new Set([".claude", ".opencode", "memory", "run"]);
+// A Git or Mercurial config can name a command the host runs.
+const PROTECTED_FOLDERS = new Set([
+  ".claude",
+  ".opencode",
+  ".agents",
+  ".git",
+  ".hg",
+  "memory",
+  "run",
+]);
 
 export class BrowserFileError extends Error {
   constructor(readonly reason: "upload" | "output" | "missing" | "large") {
@@ -32,7 +42,8 @@ export class BrowserFileError extends Error {
   }
 }
 
-function protectedPath(parts: readonly string[]): boolean {
+/** Whether a path in the agent folder (its parts) is one only Trustme writes: instructions, settings, memory. */
+export function protectedPath(parts: readonly string[]): boolean {
   if (parts.length === 0) return true;
   if (PROTECTED_FOLDERS.has(parts[0]!)) return true;
   return PROTECTED_NAMES.has(parts[parts.length - 1]!);

@@ -1417,8 +1417,10 @@ describe("push notifications", () => {
     },
   );
 
-  // Sessions in each half of the flood: the bound is 128 and a flood only has to pass it by a lot.
-  const FLOOD = 1_000;
+  // Sessions in each half of the flood: the bound is 128 and a flood only has to pass it twice over.
+  // Every event is one synchronous durable write (pending-completions.json), about 3 ms at load 36,
+  // so a flood of 1,000 per half cost 6 s and ran past the 30 s timeout on a loaded gate.
+  const FLOOD = 300;
   test.each([
     {
       backlog: "completions",

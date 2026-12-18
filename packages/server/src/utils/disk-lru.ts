@@ -1,5 +1,5 @@
 import type { Dirent } from "node:fs";
-import { readdir, rm, stat } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 // Identity distinguishes a replacement from an older entry of the same size.
@@ -30,7 +30,7 @@ export class DiskLru extends Map<string, DiskEntry> {
         await cleanup(entry, path);
         continue;
       }
-      const { size, mtimeMs } = await stat(path);
+      const { size, mtimeMs } = await Bun.file(path).stat();
       if (maxSize !== undefined && (!size || size > maxSize)) await rm(path, { force: true });
       else files.push({ key: entry.name, size, at: mtimeMs });
     }

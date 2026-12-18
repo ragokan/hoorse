@@ -3,20 +3,16 @@
 // or marked stale, and the answer says what gh is doing on this host.
 import { isSessionNotFound } from "../delegation/native-errors";
 import { workCache } from "./cache";
-import {
-  branchCacheKey,
-  linkCacheKey,
-  readLiveState,
-  withBases,
-  type LinkReading,
-} from "./graphql";
+import { clipTitle, linkCacheKey, readLiveState, withBases, type LinkReading } from "./graphql";
 import { readRepoGit, type RepoGit } from "./repo-state";
 import {
   readWork,
   type BranchPr,
+  type CheckoutState,
   type GhStatus,
   type LinkState,
   type RepoState,
+  type WorkLink,
   type WorkStateResponse,
 } from "./shared";
 
@@ -58,16 +54,6 @@ export interface WorkStateRequestInput {
   sessionID: string;
 }
 
-interface BranchLookup {
-  repo: string;
-  branch: string;
-}
-
-interface LivePass {
-  readings: LinkReading[];
-  branchPr: BranchPr | null | undefined;
-}
-
 function linkedReposOf(refs: readonly { ref: string }[]): string[] {
   const repos = new Set<string>();
   for (const { ref } of refs) {
@@ -77,31 +63,89 @@ function linkedReposOf(refs: readonly { ref: string }[]): string[] {
   return [...repos];
 }
 
-/** The response's `repo` from the git read and the branch pull request the same gh pass fetched. */
+/**
+ * The pull request the session linked for a checkout, the Repository section's PR row: a linked
+ * pull request of the checkout's GitHub repository whose head branch is the checkout's branch or
+ * unknown (GitHub not read yet). A named head branch wins over an unknown one, then the latest
+ * link. No link, no row: nothing looks a branch's pull request up.
+ */
+export function linkedPrFor(
+  checkout: Pick<CheckoutState, "branch" | "remote">,
+  links: readonly WorkLink[],
+  readings: readonly LinkReading[],
+): BranchPr | undefined {
+  if (!checkout.remote) return undefined;
+  const repo = `link:${checkout.remote.toLowerCase()}#`;
+  const byKey = new Map(readings.map((reading) => [linkCacheKey(reading.ref), reading]));
+  let best: { link: WorkLink; reading: LinkReading; named: boolean } | undefined;
+  for (const link of links) {
+    const key = link.kind === "pr" ? linkCacheKey(link.ref) : null;
+    const reading = key?.startsWith(repo) ? byKey.get(key) : undefined;
+    if (!reading) continue;
+    if (reading.headBranch !== null && reading.headBranch !== checkout.branch) continue;
+    const named = reading.headBranch !== null;
+    if (!best || named > best.named || (named === best.named && link.added >= best.link.added))
+      best = { link, reading, named };
+  }
+  if (!best) return undefined;
+  const { link, reading } = best;
+  const { state } = reading;
+  const pr: BranchPr = {
+    ref: link.ref,
+    number: Number(link.ref.slice(link.ref.lastIndexOf("#") + 1)),
+    state: state.state,
+    url: state.url,
+  };
+  const title = clipTitle(state.title);
+  if (title) pr.title = title;
+  if (state.checks) pr.checks = state.checks;
+  return pr;
+}
+
+/**
+ * A checkout of a folder of them (or nested in a work tree) with the pull request the session linked
+ * for its branch, and its worktrees with a full row with theirs, matched through the checkout's
+ * remote. A detached HEAD has no branch to match.
+ */
+function withLinkedPr(
+  checkout: CheckoutState,
+  links: readonly WorkLink[],
+  readings: readonly LinkReading[],
+): CheckoutState {
+  const next = { ...checkout };
+  const pr = checkout.branch === null ? undefined : linkedPrFor(checkout, links, readings);
+  if (pr) next.pr = pr;
+  if (checkout.worktreeList?.some((worktree) => worktree.added !== undefined))
+    next.worktreeList = checkout.worktreeList.map((worktree) => {
+      if (worktree.added === undefined || worktree.branch === null) return worktree;
+      const worktreePr = linkedPrFor(
+        { branch: worktree.branch, remote: checkout.remote },
+        links,
+        readings,
+      );
+      return worktreePr ? { ...worktree, pr: worktreePr } : worktree;
+    });
+  return next;
+}
+
+/** The response's `repo`: the git read, with the PR rows from what the session linked. */
 function repoStateFrom(
   git: RepoGit,
-  gh: GhStatus,
-  branch: BranchLookup | undefined,
-  branchPr: BranchPr | null | undefined,
+  links: readonly WorkLink[],
+  readings: readonly LinkReading[],
 ): RepoState | null {
   if (git.kind === "none") return null;
   if (git.kind === "checkouts")
-    return { kind: "checkouts", root: git.root, shown: git.shown, others: git.others };
+    return {
+      kind: "checkouts",
+      root: git.root,
+      shown: git.shown.map((checkout) => withLinkedPr(checkout, links, readings)),
+      others: git.others,
+    };
   const checkout = { ...git.checkout };
-  if (gh === "ok") {
-    // Absent (unknown) when the folder has no GitHub remote or no branch; null when the lookup
-    // succeeded and the branch has no pull request.
-    if (branch === undefined) {
-      if (git.branch === null) checkout.pr = null;
-    } else if (branchPr !== undefined) checkout.pr = branchPr;
-  }
+  const pr = linkedPrFor(checkout, links, readings);
+  if (pr) checkout.pr = pr;
   return { kind: "tree", checkout };
-}
-
-function branchLookupFor(git: RepoGit, gh: GhStatus): BranchLookup | undefined {
-  if (gh !== "ok" || git.kind !== "tree") return undefined;
-  if (!git.remote || git.branch === null) return undefined;
-  return { repo: git.remote, branch: git.branch };
 }
 
 function pickReadings(
@@ -195,7 +239,7 @@ export function createWorkState(deps: WorkStateDeps) {
     }
   }
 
-  function stalePeek(refs: readonly { ref: string }[], branch: BranchLookup | undefined): LivePass {
+  function stalePeek(refs: readonly { ref: string }[]): LinkReading[] {
     const cache = workCache();
     const readings: LinkReading[] = [];
     for (const link of refs) {
@@ -204,19 +248,15 @@ export function createWorkState(deps: WorkStateDeps) {
       if (cached)
         readings.push({ ...cached.value, state: { ...cached.value.state, stale: cached.stale } });
     }
-    if (branch === undefined) return { readings, branchPr: undefined };
-    const key = branchCacheKey(branch.repo, branch.branch);
-    const cached = cache.peek<BranchPr | null>([key]).get(key);
-    return { readings, branchPr: cached?.value };
+    return readings;
   }
 
   async function liveOf(
     refs: readonly { ref: string }[],
-    branch: BranchLookup | undefined,
     signal: AbortSignal,
-  ): Promise<LivePass> {
-    if (refs.length === 0 && branch === undefined) return { readings: [], branchPr: undefined };
-    if (signal.aborted) return stalePeek(refs, branch);
+  ): Promise<LinkReading[]> {
+    if (refs.length === 0) return [];
+    if (signal.aborted) return stalePeek(refs);
     const stopped = new Promise<undefined>((resolve) => {
       signal.addEventListener("abort", () => resolve(undefined), { once: true });
     });
@@ -224,20 +264,13 @@ export function createWorkState(deps: WorkStateDeps) {
       // The shared gh read is not cancelled when this caller's call times out: only this wait is,
       // and the answer then holds whatever was cached (marked stale).
       const live = await Promise.race([
-        readLiveState(
-          { refs: refs.map((link) => link.ref), ...(branch ? { branch } : {}) },
-          { now },
-        ).catch(() => undefined),
+        readLiveState({ refs: refs.map((link) => link.ref) }, { now }).catch(() => undefined),
         stopped,
       ]);
-      if (live === undefined) return stalePeek(refs, branch);
-      const branchPr =
-        branch === undefined
-          ? undefined
-          : live.branches.get(branchCacheKey(branch.repo, branch.branch))?.value;
-      return { readings: pickReadings(refs, live), branchPr };
+      if (live === undefined) return stalePeek(refs);
+      return pickReadings(refs, live);
     } catch {
-      return { readings: [], branchPr: undefined };
+      return [];
     }
   }
 
@@ -251,14 +284,15 @@ export function createWorkState(deps: WorkStateDeps) {
     const session = await readSession(input.sessionID, signal);
     const record = readWork({ id: session.id, metadata: session.metadata });
     const links = record?.links ?? [];
+    // The git read does not depend on gh, so it runs beside gh's status and the link reads. They
+    // added up before: a gh status that stalled left git no time at all. gitOf never rejects.
+    const gitRead = gitOf(session.location.directory, links, signal);
     const gh = await ghOf(signal);
-    const git = await gitOf(session.location.directory, links, signal);
-    const branch = branchLookupFor(git, gh);
-    const live =
-      gh === "ok" ? await liveOf(links, branch, signal) : { readings: [], branchPr: undefined };
+    const readings = gh === "ok" ? await liveOf(links, signal) : [];
+    const git = await gitRead;
     return {
-      links: linkMap(links, live.readings),
-      repo: repoStateFrom(git, gh, branch, live.branchPr),
+      links: linkMap(links, readings),
+      repo: repoStateFrom(git, links, readings),
       gh,
     };
   };

@@ -5,6 +5,7 @@
 // directory, never the session folder, and the heading names the repository.
 
 import { List, Scroll, computed, resource, signal, View } from "nsh";
+import { Collapsible } from "nsh/base";
 import { Button, Icon, Pressable, Spinner, UiText } from "../../ui";
 import { describeCompactTimeAgo } from "../../core/time";
 import type { GitCommit } from "@hoorse/protocol/git";
@@ -47,72 +48,78 @@ export function HistorySection(props: HistorySectionProps) {
 
   return (
     <View class="bg-surface0" testID="git-history-section">
-      <Pressable
-        role="button"
-        highlight="interaction"
-        class={`flex-row items-center gap-2 px-3 py-2 md:px-4 ${ROW_MIN_HEIGHT_CLASS}`}
-        accessibilityLabel={`Commits in ${repo()}, ${list().length} ahead of ${read()?.baseRef ?? "base"}`}
-        accessibilityHint={expanded() ? "Collapse commits" : "Expand commits"}
-        testID="git-history-toggle"
-        onPress={() => expanded.update((value) => !value)}
+      <Collapsible
+        open={expanded()}
+        content={
+          <>
+            <If when={!online()}>
+              <UiText size="sm" color="foreground-muted" class="px-3 pb-2 md:px-4" testID="git-history-offline">
+                {"Host is not connected"}
+              </UiText>
+            </If>
+            <If when={failed()}>
+              <View class="flex-row items-center gap-2 px-3 pb-2 md:px-4">
+                <UiText size="sm" color="destructive-text" numberOfLines={2} class="min-w-0 flex-1" role="alert" testID="git-history-error">
+                  {readError() ?? ""}
+                </UiText>
+                <Button variant="outline" size="sm" testID="git-history-retry" onPress={() => commits.refetch()}>
+                  {"Retry"}
+                </Button>
+              </View>
+            </If>
+            {/* The heading's "0 ahead of main" says it already; the sheet keeps the room for the files above. */}
+            <If when={empty() && !inSheet()}>
+              <UiText size="sm" color="foreground-muted" class="px-3 pb-3 md:px-4" testID="git-history-empty">
+                {`No commits ahead of ${read()?.baseRef ?? "the base branch"} in ${repo()}.`}
+              </UiText>
+            </If>
+            <If when={list().length > 0}>
+              <Scroll class={inSheet() ? "max-h-[176px]" : "max-h-[360px]"} testID="git-history-scroll">
+                <List
+                  viewport="parent"
+                  each={list()}
+                  keyExtractor={(commit) => commit.sha}
+                  estimatedItemSize={56}
+                  testID="git-history-list"
+                >
+                  {(commit) => <CommitRow commit={commit()} onPress={() => props.onOpenCommit(commit().sha)} />}
+                </List>
+              </Scroll>
+            </If>
+          </>
+        }
       >
-        <Icon name={expanded() ? "chevron-down" : "chevron-right"} size="sm" color="foreground-muted" />
-        <UiText
-          size="sm"
-          weight="medium"
-          color="foreground-secondary"
-          numberOfLines={1}
-          class="shrink-0"
-          testID="git-history-heading"
+        <Pressable
+          role="button"
+          highlight="interaction"
+          class={`flex-row items-center gap-2 px-3 py-2 md:px-4 ${ROW_MIN_HEIGHT_CLASS}`}
+          accessibilityLabel={`Commits in ${repo()}, ${list().length} ahead of ${read()?.baseRef ?? "base"}`}
+          accessibilityHint={expanded() ? "Collapse commits" : "Expand commits"}
+          testID="git-history-toggle"
+          onPress={() => expanded.update((value) => !value)}
         >
-          {`Commits in ${repo()}`}
-        </UiText>
-        <If when={read()}>
-          <UiText size="sm" color="foreground-muted" numberOfLines={1} class="min-w-0 shrink" testID="git-history-count">
-            {`${list().length} ahead of ${read()?.baseRef ?? "base"}`}
+          <Icon name={expanded() ? "chevron-down" : "chevron-right"} size="sm" color="foreground-muted" />
+          <UiText
+            size="sm"
+            weight="medium"
+            color="foreground-secondary"
+            numberOfLines={1}
+            class="shrink-0"
+            testID="git-history-heading"
+          >
+            {`Commits in ${repo()}`}
           </UiText>
-        </If>
-        <View class="min-w-0 flex-1" />
-        <If when={loading()}>
-          <Spinner size={14} color="foreground-muted" />
-        </If>
-      </Pressable>
-      <If when={expanded()}>
-        <If when={!online()}>
-          <UiText size="sm" color="foreground-muted" class="px-3 pb-2 md:px-4" testID="git-history-offline">
-            {"Host is not connected"}
-          </UiText>
-        </If>
-        <If when={failed()}>
-          <View class="flex-row items-center gap-2 px-3 pb-2 md:px-4">
-            <UiText size="sm" color="destructive-text" numberOfLines={2} class="min-w-0 flex-1" role="alert" testID="git-history-error">
-              {readError() ?? ""}
+          <If when={read()}>
+            <UiText size="sm" color="foreground-muted" numberOfLines={1} class="min-w-0 shrink" testID="git-history-count">
+              {`${list().length} ahead of ${read()?.baseRef ?? "base"}`}
             </UiText>
-            <Button variant="outline" size="sm" testID="git-history-retry" onPress={() => commits.refetch()}>
-              {"Retry"}
-            </Button>
-          </View>
-        </If>
-        {/* The heading's "0 ahead of main" says it already; the sheet keeps the room for the files above. */}
-        <If when={empty() && !inSheet()}>
-          <UiText size="sm" color="foreground-muted" class="px-3 pb-3 md:px-4" testID="git-history-empty">
-            {`No commits ahead of ${read()?.baseRef ?? "the base branch"} in ${repo()}.`}
-          </UiText>
-        </If>
-        <If when={list().length > 0}>
-          <Scroll class={inSheet() ? "max-h-[176px]" : "max-h-[360px]"} testID="git-history-scroll">
-            <List
-              viewport="parent"
-              each={list()}
-              keyExtractor={(commit) => commit.sha}
-              estimatedItemSize={56}
-              testID="git-history-list"
-            >
-              {(commit) => <CommitRow commit={commit()} onPress={() => props.onOpenCommit(commit().sha)} />}
-            </List>
-          </Scroll>
-        </If>
-      </If>
+          </If>
+          <View class="min-w-0 flex-1" />
+          <If when={loading()}>
+            <Spinner size={14} color="foreground-muted" />
+          </If>
+        </Pressable>
+      </Collapsible>
     </View>
   );
 }

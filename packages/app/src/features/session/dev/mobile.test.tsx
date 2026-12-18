@@ -61,12 +61,16 @@ async function overlayBars(app: App): Promise<number> {
   return bars;
 }
 
-test("android and the Mac draw the overlay bar in the transcript", async () => {
-  // nsh's bar is a sticky cell of the list; Android forgets a removed list's sticky cells and effects (nsh #6028,
-  // fixed in #6031).
+// nsh's bar is a sticky cell of the list; Android forgets a removed list's sticky cells and effects (nsh #6028,
+// fixed in #6031). One app per test: the walk reads about 3,200 views, 2 s per app on a quiet host, so a case holding
+// both passed the runner's 30 s limit on a loaded one.
+test("android draws the overlay bar in the transcript", async () => {
   using phone = await openSession(ANDROID);
   await phone.waitFor(LAST_PROMPT);
   expect(await overlayBars(phone)).toBe(1);
+});
+
+test("the Mac draws the overlay bar in the transcript", async () => {
   using mac = await open(ENTRY, { clock: {}, platform: "macos", width: 1100, height: 800, storage: { [ROUTE_KEY]: fixtureIds.longTimeline } });
   await mac.waitFor(LAST_PROMPT);
   expect(await overlayBars(mac)).toBe(1);

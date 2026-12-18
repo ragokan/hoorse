@@ -4,6 +4,7 @@ import type { OwnServiceClient } from "../runtime/own-service.js";
 import { retireInputNotices } from "./wake.js";
 import { ArchiveError, type ArchiveProgress } from "./archive-error.js";
 import { revalidateAutomaticArchive, type ArchiveInput } from "./archive-inspection.js";
+import { settleStaleBusy } from "./settle-busy.js";
 
 interface CommitInput {
   ctx: Plugin.Context;
@@ -110,7 +111,12 @@ async function archiveSessions({
       // archive in 2.2.7; the final read/write gap still is not atomic.
     } else {
       await ctx.storage.remove(automaticKey);
-      await client.session.interrupt({ sessionID: session.id, resume: false }, { signal });
+      const { interrupted } = await client.session.interrupt(
+        { sessionID: session.id, resume: false },
+        { signal },
+      );
+      // A run that was stopping settles itself; only a turn nothing runs needs settling.
+      if (!interrupted) await settleStaleBusy(ctx, client, session, signal);
     }
     await client.session.update({ sessionID: session.id, archived: true }, { signal });
     // A later marker/finalization failure must not erase this acknowledged native write.

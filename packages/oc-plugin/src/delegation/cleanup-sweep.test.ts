@@ -85,6 +85,7 @@ const client = {
     },
     interrupt: async ({ sessionID }: { sessionID: string }) => {
       count("session.interrupt", sessionID);
+      return { interrupted: false };
     },
     update: async ({ sessionID }: { sessionID: string }) => {
       count("session.update", sessionID);

@@ -1438,7 +1438,7 @@ costs about a second of runner build, so related cases live in one file:
   `tick()` reads once with the current sort, joins a read in flight, and resolves false after an older
   daemon or a host without machine support (until `resume()` or `setSort()`). A sort change reads at
   once. Tests: `ext/machine/machine.test.ts`.
-- **Plugin RPCs** go through `pluginRpc`, which copies a refusal's `data.code` into `ApiError.code` (`stale_revision`, `stale_rev`, `revision_conflict`).
+- **Plugin RPCs** go through `pluginRpc`, which copies a refusal's `data.code` into `ApiError.code` (`stale_revision`, `stale_rev`, `revision_conflict`). `OpenCodeApi.rpc` turns an older plugin's unknown-method refusal into `UnsupportedPluginMethodError` and remembers the method per host connection until reconnect.
 - **Daemon calls** go through `extDaemon(host)`: the live `daemonClient()` or a fake set with `setExtDaemon`.
 - **Fixtures.** `withExtFixtures(core)` (`ext/fixtures`) adds the ext routes to each fixture host's `FakeTransport` through `addRpcHandler` / `addRoute` (no patched `call`) and registers a `FakeExtDaemon`.
 - **Tests.** Headless: `nsh test src/core/ext/<file>.test.ts`. Live, read-only: `nsh test --target macos src/core/ext/smoke/ext-smoke.test.tsx` (skips when the daemon is down).

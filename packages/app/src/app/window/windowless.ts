@@ -4,6 +4,7 @@
 // desktop-only calls the shell makes at startup (the application menu, the Dock's reopen, the quit
 // request, the window's state) are skipped or read from the page's lifecycle instead. The layout stays
 // the macOS window's, traffic-light insets included, so screenshots there match the AppKit build's.
+// Trustme's web shell, the one product that runs in a browser, is the exception: its page holds no window corner (chrome.ts).
 import { platform } from "nsh";
 import { isNative } from "../platform/form-factor";
 

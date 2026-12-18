@@ -120,6 +120,12 @@ before the launcher places the account, so it can point transcript lookup, fork 
 wrong home. Keep the existing web search provider: choosing `claude-agent` uses a separate
 query without the session's routing marker or account pin.
 
+One-shot Claude calls (compaction, generate and title, which run without session persistence)
+launch with `CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000` unless the environment already sets it. Claude
+Code stops a reply at 32,000 output tokens by default and a long session's summary outgrows that,
+while OpenCode never asks for more than 32,000 for a model with no configured output limit. Claude
+Code lowers the value to the model's own maximum. Conversation turns keep OpenCode's choice.
+
 A proxy switch invalidates that session's marker. The next real context hook resumes under the
 new home using shared transcripts; the plugin sends no continuation prompt. There are no manual
 Claude account picks or bindings; `/account` explains that Claude is proxy-managed.

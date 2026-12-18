@@ -260,7 +260,7 @@ export function projectPresentationFor(
 /**
  * The image a project's icon shows, in OpenCode's own precedence (getProjectAvatarSource): a picked image
  * (`icon.override`), else nothing while a picked colour is set, else a detected icon (`icon.url`, the repo's
- * favicon/icon found by the plugin), else null for the name-derived letter. Glyph overrides OpenCode also stores in
+ * favicon/icon OpenCode found), else null for the name-derived letter. Glyph overrides OpenCode also stores in
  * `override` are not images; the colour rules then apply.
  */
 export function projectIconDataUri(project: Pick<Project, "icon">): string | null {

@@ -122,6 +122,34 @@ test("OpenCode launches parents, subagents, forks and utility calls through self
   }
 }, 120_000);
 
+test("a compaction summary longer than Claude Code's default output cap still compacts", async () => {
+  const service = await startIsolated();
+  try {
+    await service.claudeReady();
+    const session = await service.claudeSession({ title: "Long summary" });
+    await service.call(`/api/session/${session}/prompt`, { text: "Reply OK." });
+    await service.call(`/api/experimental/session/${session}/wait`, {});
+    await Bun.write(service.env.S1_OUTPUT_TOKENS!, "40000");
+    await service.call(`/api/session/${session}/compact`, {});
+    await service.call(`/api/experimental/session/${session}/wait`, {});
+    const messages: { type: string; status?: string }[] = (
+      await service.call(`/api/session/${session}/message`)
+    ).data;
+    const compactions = messages.flatMap((message) =>
+      message.type === "compaction" ? [message.status] : [],
+    );
+    expect(compactions).toEqual(["completed"]);
+    // The conversation's own Claude keeps OpenCode's choice.
+    const conversation = (await service.records()).filter((record) =>
+      native(record.argv, "--session-id"),
+    );
+    expect(conversation.length).toBeGreaterThan(0);
+    expect(conversation.every((record) => record.maxOutput === undefined)).toBe(true);
+  } finally {
+    await service.cleanup();
+  }
+}, 120_000);
+
 test("a switch during a parked tool loop waits for the next user turn, including steering", async () => {
   const service = await startIsolated();
   try {

@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 /** Exit codes shared by every install script. */
 export const EXIT_OK = 0;
@@ -23,8 +23,6 @@ export const INSTANCE_LABEL = "com.ragokan.trustme-opencode";
 export const DAEMON_LABEL = "com.ragokan.trustme-daemon";
 export const INSTANCE_PORT = 49375;
 export const DAEMON_PORT = 3739;
-/** The host's live opencode-improved, under the login home (INTERFACES.md 3). */
-export const LIVE_OC_PLUGIN = ["coding", "hoorse-live", "packages", "oc-plugin"];
 
 export class UsageError extends Error {}
 
@@ -72,25 +70,6 @@ export function expandHome(path: string): string {
   if (path === "~") return homeDir();
   if (path.startsWith("~/")) return join(homeDir(), path.slice(2));
   return path;
-}
-
-/**
- * The OpenCode binary the machine's owner switched a launchd label to, or undefined while it runs the
- * installed one. The machine's switch tooling (outside this repo) writes the binary's absolute path to
- * ~/.opencode-aot/active/<label> and deletes the file on rollback. A plist regenerated from the installed
- * default while the file exists would put the installed binary back without a word, so a marker that names
- * a missing binary is an error, not a fallback.
- */
-export function activeBinary(label: string, home: string): string | undefined {
-  const marker = join(home, ".opencode-aot", "active", label);
-  if (!existsSync(marker)) return undefined;
-  const binary = readFileSync(marker, "utf8").trim();
-  if (!isAbsolute(binary) || !existsSync(binary)) {
-    throw new UsageError(
-      `${marker} names ${binary || "nothing"}, which is not an installed binary; fix or remove the marker, or pass --opencode`,
-    );
-  }
-  return binary;
 }
 
 export function uid(): number {
@@ -224,6 +203,17 @@ export function ciBun(version: string, env: NodeJS.ProcessEnv = process.env): st
   if (!existsSync(candidate)) return undefined;
   const result = run([candidate, "--version"], { env });
   return result.code === 0 && result.stdout.trim() === id ? candidate : undefined;
+}
+
+/** The CI Bun of a checkout's scripts/bun-version.txt (`bun` unset when it isn't installed) and the id it pins. */
+export function checkoutBun(
+  checkout: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { bun?: string; version: string } {
+  const file = join(checkout, "scripts/bun-version.txt");
+  const pinned = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+  const bun = ciBun(pinned, env);
+  return { ...(bun ? { bun } : {}), version: ciBunId(pinned, env) ?? pinned };
 }
 
 export function isRunning(label: string, env: NodeJS.ProcessEnv = process.env): boolean {

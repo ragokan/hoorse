@@ -101,6 +101,21 @@ test("10 a folder with many worktrees: phone sheet before and after", async () =
   await shot(after, "10-farm-sheet-after-unfolded");
 });
 
+// A work tree that holds other checkouts: before, only its own four rows; after, the nested repositories, then its own.
+test("13 a work tree with nested checkouts: column before and after", async () => {
+  using before = await frame("nested-before", "column", 1280, 720);
+  await shot(before, "13-nested-column-before");
+  using after = await frame("nested", "column", 1280, 720);
+  await shot(after, "13-nested-column-after");
+});
+
+test("13b a work tree with nested checkouts: phone sheet before and after", async () => {
+  using before = await frame("nested-before", "sheet", 390, 844);
+  await shot(before, "13-nested-sheet-before");
+  using after = await frame("nested", "sheet", 390, 844);
+  await shot(after, "13-nested-sheet-after");
+});
+
 test("11 a session in a worktree lists the repository's other worktrees: column and phone sheet", async () => {
   using column = await frame("tree-worktrees", "column", 1280, 720);
   await shot(column, "11-tree-worktrees-column");
@@ -115,4 +130,76 @@ test("12 needs with messages: column and phone sheet", async () => {
   await shot(column, "12-needs-messages-column");
   using sheet = await frame("long", "sheet", 390, 844);
   await shot(sheet, "12-needs-messages-sheet");
+});
+
+// The branch row's total since the default branch, next to ahead and behind: a work tree, and the checkouts and worktree nested in one.
+test("14 the branch total: work tree and nested checkouts, column and phone sheet", async () => {
+  for (const [session, name] of [["tree", "tree"], ["nested", "nested"]] as const) {
+    using column = await frame(session, "column", 1280, 720);
+    await shot(column, `14-${name}-column`);
+    using sheet = await frame(session, "sheet", 390, 844);
+    await shot(sheet, `14-${name}-sheet`);
+  }
+});
+
+// Link status (the project Status, a pull request's review and failing checks): the Mac column and the phone sheet, rendair-shaped data.
+test("09 link status: Mac column", async () => {
+  using app = await frame("status", "column", 1280, 720);
+  await shot(app, "09-status-column");
+  await app.press("id:work-link-rendair/rendair#702");
+  await app.waitFor("id:work-link-details-rendair/rendair#702");
+  await shot(app, "09b-status-column-details");
+});
+
+test("10 link status: phone sheet 390 x 844", async () => {
+  using app = await frame("status", "sheet", 390, 844);
+  await shot(app, "10-status-sheet");
+  await app.press("id:work-link-rendair/rendair#691");
+  await app.waitFor("id:work-link-details-rendair/rendair#691");
+  await shot(app, "10b-status-sheet-details");
+});
+
+// A link's unfolded details over the "status" session's issue #691 (a project Status and its Project): the Mac column and the phone sheet.
+test("15 link details: column and phone sheet", async () => {
+  using column = await frame("status", "column", 1280, 720);
+  await column.press("id:work-link-rendair/rendair#691");
+  await column.waitFor("id:work-link-details-rendair/rendair#691");
+  await shot(column, "15-link-column");
+  using sheet = await frame("status", "sheet", 390, 844);
+  await sheet.press("id:work-link-rendair/rendair#691");
+  await sheet.waitFor("id:work-link-details-rendair/rendair#691");
+  await shot(sheet, "15-link-sheet");
+});
+
+// The branch total in a narrow row: under the uncommitted figures in the Mac column at Narrow 200 and Standard 240 (and 264); unchanged in the Wide column, the tab and the phone sheet.
+// Reduced motion keeps the frames comparable pixel for pixel before and after.
+async function totalFrame(session: string, variant: string, width: number, height: number, cardWidth?: number): Promise<App> {
+  const app = await open("./Entry.tsx", {
+    platform: "macos",
+    width,
+    height,
+    reducedMotion: true,
+    storage: { [KEY]: JSON.stringify({ session, variant, ...(cardWidth === undefined ? {} : { width: cardWidth }) }) },
+  });
+  await app.waitFor("id:work-card", { timeout: 20_000 });
+  await app.waitFor(session === "tree" ? "id:work-tree-total" : "id:work-checkout-total-studio-api");
+  await app.wait(400);
+  return app;
+}
+
+test("15 the branch total in narrow rows: the column at 200, 240, 264 and 336, the tab and the phone sheet", async () => {
+  const placements = [
+    { name: "column-narrow-200", variant: "column", width: 1280, height: 720, cardWidth: 200 },
+    { name: "column-standard-240", variant: "column", width: 1280, height: 720, cardWidth: 240 },
+    { name: "column-standard-264", variant: "column", width: 1280, height: 720, cardWidth: 264 },
+    { name: "column-wide-336", variant: "column", width: 1280, height: 720, cardWidth: 336 },
+    { name: "tab", variant: "tab", width: 1280, height: 720, cardWidth: undefined },
+    { name: "sheet", variant: "sheet", width: 390, height: 844, cardWidth: undefined },
+  ];
+  for (const { name, variant, width, height, cardWidth } of placements) {
+    for (const session of ["tree", "nested"]) {
+      using app = await totalFrame(session, variant, width, height, cardWidth);
+      await shot(app, `15-${session}-${name}`);
+    }
+  }
 });

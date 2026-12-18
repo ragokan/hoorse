@@ -1,0 +1,167 @@
+// Headless tests of the Board screen, My work and the sidebar's Board row over the fake Board source (no daemon, no gh).
+//   nsh test src/features/board/dev/board.test.tsx
+import { type App, expect, open, test } from "nsh/test";
+import { BOARD_OUTDATED } from "../api";
+
+const ENTRY = "./Entry.tsx";
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1440, height: 860 };
+const BOARD_ROUTE = { "@hoorse:app/last-route": JSON.stringify({ kind: "board" }) };
+const HISTORY_ROUTE = { "@hoorse:app/last-route": JSON.stringify({ kind: "history" }) };
+const AURORA = "northwind/aurora";
+
+function at(storage: Record<string, string>, options: object = {}) {
+  return { ...WINDOW, storage: { ...storage, "@hoorse:dev/board": JSON.stringify(options) } };
+}
+
+const reads = (app: App) => Number(app.storage()["@hoorse:dev/board-mine-reads"] ?? "0");
+const projectReads = (app: App) => Number(app.storage()["@hoorse:dev/board-project-reads"] ?? "0");
+const group = (app: App, name: string) => app.accessibility(`id:board-group-${name}`)?.label;
+
+async function openBoard(storage: Record<string, string> = BOARD_ROUTE, options: object = {}) {
+  const app = await open(ENTRY, at(storage, options));
+  await app.waitFor(storage === BOARD_ROUTE ? "id:board-screen" : "id:sidebar-machine", { timeout: 10000 });
+  return app;
+}
+
+test("My work: the four groups in order with their counts, and a linked session's need promotes its item", async () => {
+  const app = await openBoard();
+  await app.waitFor("id:board-mine-list");
+  await app.waitFor(`id:board-row-need-${AURORA}#691`);
+  const groups = ["needs", "waiting", "approved", "shipped"];
+  const tops = groups.map((group) => app.layout(`id:board-group-${group}`)?.y ?? -1);
+  expect(tops.every((y) => y >= 0)).toBe(true);
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  // #691 waits on #702, but its session has an open need: it moves to Needs you.
+  expect(app.layout(`id:board-row-${AURORA}#691`)!.y < app.layout("id:board-group-waiting")!.y).toBe(true);
+  const texts = app.texts();
+  expect(group(app, "needs")).toBe("Needs you, 4");
+  expect(group(app, "waiting")).toBe("Waiting on others, 3");
+  expect(group(app, "approved")).toBe("You approved, not merged, 1");
+  expect(group(app, "shipped")).toBe("Shipped today, 5");
+  for (const text of ["assigned to you", "waits on #702", "Today"]) expect(texts).toContain(text);
+  // The view switch carries the needs count; the header says how many repositories.
+  expect(texts).toContain("My work 4");
+  expect(texts.some((text) => text.startsWith("Assigned to you, your pull requests and your reviews · 2 repositories"))).toBe(true);
+  // A shipped issue's merged PRs sit 30 pt in.
+  const issue = app.layout(`id:board-row-${AURORA}#675`)!;
+  const pr = app.layout(`id:board-row-${AURORA}#680`)!;
+  expect(pr.x - issue.x).toBe(30);
+  // Wide: the Today rail.
+  expect(app.shows("id:board-today")).toBe(true);
+  app.dispose();
+});
+
+test("pressing a row opens the item page in place of the list", async () => {
+  const app = await openBoard();
+  await app.waitFor(`id:board-row-${AURORA}#702`);
+  await app.press(`id:board-row-${AURORA}#702`);
+  await app.waitFor("id:board-item-slot");
+  expect(app.shows("id:board-mine-list")).toBe(false);
+  app.dispose();
+});
+
+test("closing an item finds My work scrolled where it was", async () => {
+  const app = await open(ENTRY, { ...at(BOARD_ROUTE), height: 520 });
+  await app.waitFor("id:board-mine-list", { timeout: 10000 });
+  await app.waitFor(`id:board-row-${AURORA}#702`);
+  await app.scroll("id:board-mine-list", 260);
+  await app.wait(50);
+  const refs = ["#702", "#387", "#691", "#688", "#701", "#675", "#680", "#679", "#677"].map((n) => `${AURORA}${n}`);
+  const row = refs.find((ref) => app.shows(`id:board-row-${ref}`) && (app.layout(`id:board-row-${ref}`)?.y ?? -1) > 120)!;
+  const before = app.layout(`id:board-row-${row}`)!.y;
+  await app.press(`id:board-row-${row}`);
+  await app.waitFor("id:board-item-back");
+  await app.press("id:board-item-back");
+  await app.waitUntil(() => app.shows("id:board-mine-list"));
+  await app.wait(50);
+  expect(app.layout(`id:board-row-${row}`)?.y).toBe(before);
+  app.dispose();
+});
+
+test("an older host shows one muted line where the content goes", async () => {
+  const app = await openBoard(BOARD_ROUTE, { outdated: true });
+  await app.waitFor("id:board-outdated");
+  expect(app.texts()).toContain(BOARD_OUTDATED);
+  expect(app.shows("id:board-mine-list")).toBe(false);
+  app.dispose();
+});
+
+test("gh signed out on the host says so", async () => {
+  const app = await openBoard(BOARD_ROUTE, { gh: "signed-out" });
+  await app.waitFor("id:board-gh");
+  expect(app.texts().some((text) => text.startsWith("gh isn't signed in on ") && text.endsWith(". Run gh auth login there"))).toBe(true);
+  app.dispose();
+});
+
+test("My work reads every 60 s while it shows, and stops while Settings covers it", async () => {
+  const app = await openBoard();
+  await app.waitFor("id:board-mine-list");
+  await app.waitUntil(() => reads(app) >= 1);
+  const first = reads(app);
+  await app.clock!.fastForward(61_000);
+  await app.waitUntil(() => reads(app) > first);
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:route-settings");
+  const covered = reads(app);
+  await app.clock!.fastForward(61_000);
+  await app.clock!.fastForward(61_000);
+  await app.wait(100);
+  expect(reads(app)).toBe(covered);
+  app.dispose();
+});
+
+test("the Project view reads every 60 s while it shows, again on Refresh, and stops while Settings covers it", async () => {
+  const app = await openBoard({ "@hoorse:app/last-route": JSON.stringify({ kind: "board", view: "project" }) });
+  await app.waitUntil(() => projectReads(app) >= 1);
+  await app.wait(50);
+  const opened = projectReads(app);
+  await app.press("id:board-refresh");
+  await app.waitUntil(() => projectReads(app) > opened);
+  const refreshed = projectReads(app);
+  await app.clock!.fastForward(61_000);
+  await app.waitUntil(() => projectReads(app) > refreshed);
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:route-settings");
+  const covered = projectReads(app);
+  await app.clock!.fastForward(61_000);
+  await app.clock!.fastForward(61_000);
+  await app.wait(100);
+  expect(projectReads(app)).toBe(covered);
+  app.dispose();
+});
+
+test("the Sources button opens the Sources sheet, and so does the Project view's Choose a project… with nothing to show", async () => {
+  const app = await openBoard();
+  await app.waitFor("id:board-sources-button");
+  await app.press("id:board-sources-button");
+  await app.waitFor("id:sources-sheet");
+  app.dispose();
+  const empty = await openBoard({ "@hoorse:app/last-route": JSON.stringify({ kind: "board", view: "project" }) }, { suggested: null });
+  await empty.waitFor("id:board-project-choose");
+  await empty.press("id:board-project-choose");
+  await empty.waitFor("id:sources-sheet");
+  empty.dispose();
+});
+
+test("the Board row: last in the nav, its needs count, and Board opens from it", async () => {
+  const app = await openBoard(HISTORY_ROUTE);
+  const tops = ["sidebar-machine", "sidebar-board"].map((id) => app.layout(`id:${id}`)!.y);
+  expect(tops[0]! < tops[1]!).toBe(true);
+  await app.waitFor("id:sidebar-board-count");
+  expect(app.accessibility("id:sidebar-board-count")?.label).toBe("4 need you");
+  await app.press("id:sidebar-board");
+  await app.waitUntil(() => app.accessibility("id:sidebar-board")?.selected === true);
+  await app.waitFor("id:board-screen");
+  app.dispose();
+});
+
+test("a hidden Board row reads nothing", async () => {
+  const hidden = { "@hoorse:app-settings": JSON.stringify({ sidebarNavItems: [{ key: "board", visible: false }] }) };
+  const app = await openBoard({ ...HISTORY_ROUTE, ...hidden });
+  expect(app.count("id:sidebar-board")).toBe(0);
+  await app.clock!.fastForward(6 * 60_000);
+  await app.clock!.fastForward(6 * 60_000);
+  await app.wait(100);
+  expect(reads(app)).toBe(0);
+  app.dispose();
+});

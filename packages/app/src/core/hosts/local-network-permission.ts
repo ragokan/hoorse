@@ -3,6 +3,7 @@
 import { platform } from "nsh";
 import { AlertDialog } from "nsh/base";
 import { AppSettings } from "nsh/mobile";
+import { APP_NAME } from "../native/app-channel";
 
 /** A permission's state, in NSH's Android spelling (`nsh::permissions::Permission::as_str`). */
 export type LocalNetworkPermissionState = "granted" | "denied" | "default" | "undeclared" | "unavailable";
@@ -38,7 +39,7 @@ export interface LocalNetworkNativeModule {
 
 export class LocalNetworkPermissionError extends Error {
   constructor(
-    message = "Allow Nearby devices in Android settings so Hoorse can connect to your computer on the local network, then retry the connection.",
+    message = `Allow Nearby devices in Android settings so ${APP_NAME} can connect to your computer on the local network, then retry the connection.`,
   ) {
     super(message);
     this.name = "LocalNetworkPermissionError";
@@ -138,7 +139,7 @@ export function configureLocalNetworkPermission(next: LocalNetworkPermissionPort
 const GUIDANCE = {
   title: "Allow local network access",
   description:
-    "Allow Nearby devices in Android settings so Hoorse can connect to your computer on the local network, then retry the connection.",
+    `Allow Nearby devices in Android settings so ${APP_NAME} can connect to your computer on the local network, then retry the connection.`,
   actions: [
     { id: "cancel", label: "Cancel", role: "cancel" },
     { id: "retry", label: "Retry" },
@@ -179,7 +180,7 @@ async function requestAccess(active: LocalNetworkPermissionPort, signal: AbortSi
           await active
             .alert({
               title: "Error",
-              description: "Unable to open Android settings. Open Hoorse app permissions from Android Settings.",
+              description: `Unable to open Android settings. Open ${APP_NAME} app permissions from Android Settings.`,
               actions: [{ id: "ok", label: "OK" }],
             })
             .catch(() => undefined);

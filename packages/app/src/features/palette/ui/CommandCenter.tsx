@@ -5,7 +5,7 @@
 // Shift+Tab cycle the tabs, Up / Down move the list's highlight and Return runs it, and Backspace on
 // an empty query leaves a tab for All.
 import { computed, effect, type Edges, keymap, signal, untracked, View } from "nsh";
-import { Command, type CommandItem, type CommandRef } from "nsh/base";
+import { Command, type CommandItem, type CommandRef, Tab, Tabs } from "nsh/base";
 import { shortenPath, useCore, type Core } from "../../../core";
 import { isCompact, navigate } from "../../../app";
 import { BareInput, BottomSheet, controlSizing, type ControlSizing, Icon, PanelDialog, PanelDialogPanel, rowIconHitSlop, SHEET_BACKDROP_OPACITY, sizingClass, Spinner, UiText, cx, useSheetHiddenBottom } from "../../../ui";
@@ -565,13 +565,12 @@ function CommandCenterTabs(props: {
 }) {
   const tabSlop = () => commandCenterTabHitSlop();
   return (
-    <View class="flex-row flex-wrap gap-3 px-4" role="tablist">
+    <Tabs class="flex-row flex-wrap gap-3 px-4">
       <Each of={props.tabs}>
         {(item) => (
-          <View
-            role="tab"
+          <Tab
             accessibilityLabel={COMMAND_CENTER_TAB_LABELS[item()]}
-            accessibilityState={{ selected: props.tab === item() }}
+            selected={props.tab === item()}
             focusable={false}
             testID={`command-center-tab-${item()}`}
             class={cx(
@@ -585,10 +584,10 @@ function CommandCenterTabs(props: {
             <UiText size="sm" color={props.tab === item() ? "foreground" : "foreground-muted"}>
               {COMMAND_CENTER_TAB_LABELS[item()]}
             </UiText>
-          </View>
+          </Tab>
         )}
       </Each>
-    </View>
+    </Tabs>
   );
 }
 

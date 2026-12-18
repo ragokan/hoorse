@@ -1,8 +1,8 @@
 {
   "name": "Hoorse",
   "id": "com.ragokan.hoorse",
-  "version": "0.1.0",
-  "build": 101000999,
+  "version": "0.1.1",
+  "build": 101010999,
   "dataDir": "${homeDir}/Library/Application Support/Hoorse",
   "window": {
     "title": "Hoorse",
@@ -96,7 +96,8 @@
       "env": ["HOORSE_HOME"]
     },
     "webview": {
-      "hosts": []
+      "hosts": [],
+      "runtimeOrigin": true
     }
   },
   "dependencies": {

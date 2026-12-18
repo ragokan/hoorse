@@ -1,13 +1,15 @@
 // trustme/install/refresh.ts — move Trustme's Hoorse checkout (~/.trustme/hoorse) to a commit, install
 // with the CI Bun and refresh the web shell. Refuses while the Trustme daemon or OpenCode instance is
-// running unless --restart (stop both, refresh, start both).
+// running unless --restart (stop both, refresh, start both). Last, it pulls the agents' computers' image.
 //
 //   bun trustme/install/refresh.ts --sha <40-hex> [--checkout DIR] [--remote origin] [--web DIR]
 //        [--restart] [--dry-run] [--json]
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (running services / dirty checkout).
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pullComputerImage } from "./computers";
+import { installLauncher, launcherPath } from "./launcher";
 import {
   Args,
   DAEMON_LABEL,
@@ -19,8 +21,7 @@ import {
   UsageError,
   bootstrap,
   bootout,
-  ciBun,
-  ciBunId,
+  checkoutBun,
   emitResult,
   ensurePrivateDir,
   errorMessage,
@@ -41,6 +42,8 @@ export interface RefreshOptions {
   /** The built web shell directory to copy to <root>/web. Default: <checkout>/packages/app/artifacts/web/trustme. */
   web?: string;
   webRoot: string;
+  /** Trustme's root: its computers.json names the image to pull. */
+  root: string;
   restart: boolean;
   dryRun: boolean;
   json?: boolean;
@@ -75,6 +78,7 @@ export function parseRefreshArgs(argv: string[], home: string): RefreshOptions {
     remote: args.get("remote", "origin")!,
     web: args.get("web") ? resolve(expandHome(args.get("web")!)) : undefined,
     webRoot: join(root, "web"),
+    root,
     restart: args.has("restart"),
     dryRun: args.has("dry-run"),
     json: args.has("json"),
@@ -212,13 +216,7 @@ function refuseWhileRunning(
 }
 
 function ciBunFor(options: RefreshOptions, state: RefreshState): { bun?: string; version: string } {
-  const file = join(options.checkout, "scripts/bun-version.txt");
-  const pinned = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
-  const env = { ...state.env, HOME: state.home };
-  return {
-    bun: ciBun(pinned, env),
-    version: ciBunId(pinned, env) ?? pinned,
-  };
+  return checkoutBun(options.checkout, { ...state.env, HOME: state.home });
 }
 
 function missingBunResult(state: RefreshState, version: string): RefreshResult {
@@ -344,6 +342,24 @@ function restartServices(state: RefreshState): void {
   }
 }
 
+/** oc-plugin's compiled Claude launcher for the checkout's plugin, in the instance's home (launcher.ts). */
+async function launcherLine(
+  options: RefreshOptions,
+  state: RefreshState,
+  bun: string,
+): Promise<string> {
+  const result = await installLauncher({
+    ocPlugin: join(options.checkout, "packages/oc-plugin"),
+    checkout: options.checkout,
+    instanceHome: join(options.root, "home"),
+    home: state.home,
+    bun,
+    dryRun: false,
+    env: { ...state.env, HOME: state.home },
+  });
+  return result.line;
+}
+
 export async function refresh(options: RefreshOptions): Promise<RefreshResult> {
   const state = stateFor(options);
   const info = inspectCheckout(options, state);
@@ -356,18 +372,28 @@ export async function refresh(options: RefreshOptions): Promise<RefreshResult> {
   const { bun, version } = ciBunFor(options, state);
   if (!bun) return missingBunResult(state, version);
   state.lines.push(...planLines(options, state, info, bun, version, daemonUp, instanceUp));
-  if (state.dry) return { code: EXIT_OK, lines: dryRunLines(options, state, info, bun) };
+  if (state.dry) {
+    const lines = dryRunLines(options, state, info, bun);
+    lines.push(
+      `would put a claude-launcher built from the new checkout in ${launcherPath(join(options.root, "home"))}`,
+    );
+    return { code: EXIT_OK, lines: [...lines, (await pullComputerImage(options.root, true)).line] };
+  }
 
   if (options.restart) await stopServices(state, daemonUp, instanceUp);
   try {
     updateCheckout(options, state, info);
     runInstall(options, state, bun);
     state.lines.push(`installed dependencies at ${options.sha.slice(0, 9)}`);
+    // Before the services start again, so the plugin's first load finds it.
+    state.lines.push(await launcherLine(options, state, bun));
     const webSource = options.web ?? join(options.checkout, "packages/app/artifacts/web/trustme");
     copyWebShell(webSource, options.webRoot, false, state.lines);
   } finally {
     if (options.restart) restartServices(state);
   }
+  // After the restart, so it adds nothing to the time the services are down; a failed pull only warns.
+  state.lines.push((await pullComputerImage(options.root)).line);
   return { code: EXIT_OK, lines: state.lines };
 }
 

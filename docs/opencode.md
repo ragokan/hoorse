@@ -249,7 +249,7 @@ Preserve model filters, reasoning overrides and native input/output limits. Do n
 buffer settings or change output-fitting rules. Automatic compaction keeps OpenCode's existing reserve rule.
 The composer's context meter shows OpenCode's own reading, not a sum of Hoorse's: the prompt it measured, the
 window and the compaction point (`GET /api/experimental/session/:id/context/usage`, 2.6.0 and later), so the meter
-follows these windows and its tick sits where OpenCode compacts. See [context usage](protocol-compatibility.md#context-usage).
+follows these windows and its details say where OpenCode compacts. See [context usage](protocol-compatibility.md#context-usage).
 
 Context-only entries preserve input/output once catalog discovery settles.
 
@@ -441,6 +441,8 @@ inherited, configured and caller-provided models.
 Keep the native config-command plugin disabled (`-opencode.config.command`) so authored
 commands cannot open another subagent path. `experimental.subagent_depth` sets the nesting depth;
 since 2.6.0 the native default is 2 and General may delegate too, so a host that wants one level sets 1.
+OpenCode reads it from the last config document that has an `experimental` block, and one without the key
+puts the limit back to 2, so set it in every document that has that block.
 Local sessions also get native `opencode.session.create` and `opencode.session.prompt` with no flag
 (`experimental.session_tools` is deprecated); they are separate from the plugin's
 [peer messages](agent-lifecycle.md#peer-messages), which keep their authorization and reply limits. Both come from

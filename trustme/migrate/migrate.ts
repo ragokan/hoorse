@@ -66,6 +66,13 @@ export function readHostConfig(file: string): HostConfig {
       if (typeof value !== "boolean")
         throw new Error(`host config private.${slug} must be boolean`);
   }
+  if (config.owners !== undefined) {
+    if (typeof config.owners !== "object" || config.owners === null || Array.isArray(config.owners))
+      throw new Error("host config owners must be an object of slug -> person id");
+    for (const [slug, value] of Object.entries(config.owners))
+      if (typeof value !== "string" || !value)
+        throw new Error(`host config owners.${slug} must be a person id`);
+  }
   return config;
 }
 
@@ -187,7 +194,7 @@ export function runMigration(options: RunOptions): MigrationOutcome {
 function planLine(agent: MigrationPlan["agents"][number]): string {
   const { stats } = agent;
   return (
-    `${agent.slug}  "${agent.name}"  model=${agent.model}  private=${agent.private}  ` +
+    `${agent.slug}  "${agent.name}"  model=${agent.model}  owner=${agent.owner}  ` +
     `sharedWith=[${agent.sharedWith.join(",")}]  files=${stats.files}  memoryFiles=${stats.memoryFiles}  ` +
     `memoryEntries=${stats.memoryEntries}  bytes=${stats.bytes}  icon=${agent.icon}/${agent.color}`
   );

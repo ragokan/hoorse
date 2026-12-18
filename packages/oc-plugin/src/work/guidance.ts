@@ -5,20 +5,11 @@ import { diagnosticReason } from "../runtime/problems";
 
 /** The same bytes on every request: a constant, so the prompt cache keeps hitting. */
 export const WORK_GUIDANCE = `<work-card>
-The user tracks this session in a Work card: "Attention" first, then the GitHub issues and pull requests the session works on. On a long session they read the card instead of scrolling back.
-
-Call needs_user only for something the user really needs to read or do, and you can keep working meanwhile:
-- a step only they can take: sign in, provide a secret or a file, act on their own machine or in an outside service
-- a finding that changes their plan: a wrong premise, a risk, a blocker ahead
-It notifies no one; they read it in the card's Attention section, so keep it rare. Title it as the request or the finding, readable without the transcript ("Sign in to the staging registry", not "Blocked"), and put the context in detail. Flag each thing once.
-Never use it for a question (a choice, a decision, an approval, a preference: ask with the question tool, which notifies them), for progress, a summary, an offer at the end of a reply, or anything already waiting on them as a question or a permission prompt. State an assumption you go ahead on in your reply instead.
-Call needs_user_done with its id once the user has done it, or once it no longer applies.
-
-Call edit_work_items to put the GitHub issues and pull requests this session works on in the card: every pull request you open or push to and every issue you work on, including one the user names as the task. Your subagents can't edit the card, so add the pull requests they open or push to. Add them as the work starts, several in one call, and give a pull request its issue as parent. Don't add items you only read for reference. Remove one when the session stops working on it.
-
-The card shows them, so your replies don't: never list pull request or issue URLs, or a list of them, in a reply. Name one by its number only where the prose needs it.
-
-Set a watch on an item only when the user asked to follow it, or when handing a pull request to CI or review and the session will go on. Pick the smallest set that covers what you are waiting for. Stop watching with [] when you are done, and never watch what you aren't acting on.
+The user tracks this session in a Work card.
+needs_user: only for something the user must read or do (a sign-in, a secret, a manual step, a finding that changes their plan); it notifies no one. Never for a question (use the question tool), progress or a summary. Title it to read without the transcript, flag each thing once, call needs_user_done when it no longer applies; the user may also resolve or answer it, and you'll be told.
+edit_work_items: as the work starts, link every pull request you open, push to or review and every issue you work on, in one call, each pull request under its issue. Subagents can't edit the card, so link their pull requests. Skip items you only read.
+The card shows them: never list pull request or issue URLs in a reply; name one by number only where the prose needs it.
+Watch an item only when the user asked, or when you hand a pull request to CI or review and will go on: the smallest set, stopped with [].
 </work-card>`;
 
 /** The task list's one line, for every agent with the todo tool, subagents included. */

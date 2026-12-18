@@ -1,6 +1,6 @@
 {
   "name": "@hoorse/server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Hoorse backend server",
   "license": "Apache-2.0",
@@ -28,8 +28,8 @@
     "dev:watch": "HOORSE_NODE_ENV=development bun --watch scripts/dev-runner.ts"
   },
   "dependencies": {
-    "@hoorse/client": "0.1.0",
-    "@hoorse/protocol": "0.1.0",
+    "@hoorse/client": "0.1.1",
+    "@hoorse/protocol": "0.1.1",
     "arktype": "3.0.5",
     "hoorse-oc-plugin": "workspace:*"
   },

@@ -1,6 +1,6 @@
 {
   "name": "hoorse",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Hoorse: development environment for local AI coding agents",
   "keywords": [
@@ -57,7 +57,7 @@
   },
   "devDependencies": {
     "@ark/aot": "3.0.5",
-    "@opencode/client": "2.6.1",
+    "@opencode/client": "2.6.3",
     "@types/ws": "^8.18.2",
     "knip": "^6.49.0",
     "taze": "21.3.0",

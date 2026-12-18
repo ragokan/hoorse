@@ -17,9 +17,9 @@
     "./tui": "./src/tui/index.ts",
     "./package.json": "./package.json",
     "./activation": "./src/runtime/activation.ts",
+    "./board": "./src/board/shared.ts",
     "./bounded": "./src/delegation/bounded.ts",
     "./ccproxy-schema": "./aot/src/accounts/claude/ccproxy.schema.js",
-    "./bounded-probe": "./src/shared/bounded-probe.ts",
     "./control-folder": "./src/shared/control-folder.ts",
     "./http": "./src/shared/http.ts",
     "./launcher-binary": "./src/accounts/claude/launcher-binary.ts",
@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@ark/aot": "3.0.5",
-    "@opencode/plugin": "2.6.1",
+    "@opencode/plugin": "2.6.3",
     "@types/bun": "1.4.4",
     "@types/node": "24.6.0",
     "arktype": "3.0.5",
@@ -57,6 +57,6 @@
     "typescript": "~6.0.3"
   },
   "devDependencies": {
-    "@opencode/client": "2.6.1"
+    "@opencode/client": "2.6.3"
   }
 }

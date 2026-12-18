@@ -194,10 +194,17 @@ for packaging checks.
 `startOpenCodePair([leftOptions, rightOptions])` starts independent services and stops a successful
 sibling if the other fails to start. Always stop owned services in `finally`; managed services need explicit shutdown, and a pipe
 guardian that owns each native process group keeps runner exit, termination or SIGKILL from leaving
-one behind. Stop the service and its fake model in nested `finally` blocks, service first. Custom
+one behind; the guarded process also carries a watchdog in its own group that ends the group once the
+guardian itself is gone (its SIGKILL or a crash runs none of its handlers) and after two hours whatever
+happens. Stop the service and its fake model in nested `finally` blocks, service first. Custom
 service/replacement fixtures must use `spawnTestProcess` from `test-utils/opencode-process.ts`
 rather than a detached spawn with ignored stdin: a plain `Bun.spawn` supervisor once outlived a
-cancelled CI run and later took the installed service's port. CI reaps its owned job processes; an agent's run has no such cleanup. A shared service started
+cancelled CI run and later took the installed service's port. The same goes for everything else a test
+leaves running, a dev daemon (`test-utils/dev-daemon.ts`) or a browser (`trustme/web/browser.ts`): a
+`finally` block never runs when the run is killed or times out, and headless shells, a dev runner and
+test OpenCode services were found alive up to four days later. A fixture that loops until it is
+signalled (the guard tests' detached fixtures) ends on its own too: when its directory is gone, and after
+two minutes. CI reaps its owned job processes; an agent's run has no such cleanup. A shared service started
 by `Service.ensure` can outlive a killed test runner even on a private port. Call
 `Service.stop({ file: registrationFile })` with the fixture's registration file, never production's,
 before removing the fixture root.
@@ -523,8 +530,8 @@ shard per host — its own directly in the gate tree, the others through `rb.sh`
 restricts a sweep to the newline-separated files in `<path>`. `HOORSE_SWEEP_HOSTS` sets the
 comma-separated host names (short names; unset, there are none and one local sweep runs). A host gets
 shards only if rb.sh would give it a slot when the sweep starts (`RB_PLAN=2`, as for plugin e2e below: asleep or away
-after five seconds, a laptop on battery under 50%, load over rb.sh's limit and full slots all say no), and the others take
-its files. A shard whose rb.sh fails before the sweep runs, as with an rsync race against the local shard (exit 23),
+after five seconds, under 6 GiB of free memory with another run on it, load over rb.sh's limit and full slots all say no), and
+the others take its files. A shard whose rb.sh fails before the sweep runs, as with an rsync race against the local shard (exit 23),
 starts once more and then runs here; if the host no longer has a slot by then (it went to sleep mid-gate), there is no
 second start (rb.sh would wait for the Mac), the shard runs here and the host is dealt no more. Remote shards run under
 `rb.sh --timeout 600`, so a stuck Mac costs ten minutes, not rb.sh's hour. The sweep splits into three shards per host and deals them as hosts free up:
@@ -533,7 +540,14 @@ agents' builds), and with two equal shards the same weight took 92 s on one and 
 reverse when the other host was the busy one. `HOORSE_SWEEP_SHARDS` sets the count, `HOORSE_SWEEP_CAPS=host=n` caps the shards a host takes while another host can (the Mac that hosts the Claude pool: its CPU is not the gate's to use up; a capped host takes more only when no other host is left), and `HOORSE_CI_LOCAL_SWEEP=1` forces one local sweep and one local plugin e2e (also the
 fallback on a host without `rb.sh`, or one not in `HOORSE_SWEEP_HOSTS`). `RB_SH`, `HOORSE_SWEEP_HOSTS`,
 `HOORSE_DEVCACHE` and `HOORSE_TEST_RESULTS_REMOTE` belong to the machine, not the repo: set them in
-`~/.config/hoorse/devices.env` ([host and device settings](development.md#host-and-device-settings)). Each shard log is kept as
+`~/.config/hoorse/devices.env` ([host and device settings](development.md#host-and-device-settings)). A Mac that must
+run no tests, builds or benchmarks is left out of both lists that send work: it is not in `HOORSE_SWEEP_HOSTS`
+and rb.sh has no slots there and refuses it by name (`--host`, `RB_HOST`), so the sweep, the plugin e2e
+shards and a helper's builds stay off it. Nothing in the repo names a host: the gate itself runs wherever you start
+it, so don't start it on such a Mac. rb.sh also skips a host with under `RB_MEMMIN` GiB (6) of free
+memory, counted as `scripts/heavy-slots.ts` counts it, while another run is on that host, so runs queue up on a
+memory-tight host instead of piling onto it (a full gate once ran beside two emulators and other runs on a 16 GB
+host, and jetsam killed about 25 system daemons); `RB_MEMMIN=0` turns the floor off. Each shard log is kept as
 `sweep-shard-<i>-<host>.log` beside the job log; the summary merges their `N run, M cached`
 counts and cached files.
 
@@ -687,8 +701,8 @@ symlink plus `~/.cargo/bin` and the system directories, the cache directories an
 OpenCode. Agent shells carry `NODE_ENV=production`, provider keys, `OPENCODE_*` and the installed
 `HOORSE_HOME`; none of it reaches a job. Setup fails when `claude` resolves on the job's PATH. The
 private plugin dependency installs over HTTPS through the existing credential helper. The script
-reads the Bun channel from `scripts/bun-version.txt` (`canary` follows the latest Bun 1.5 canary
-until 1.5 stable) and pins Node in `scripts/ci-local.ts`. For the canary it resolves the release
+reads the Bun channel from `scripts/bun-version.txt` (`canary` is always the latest Bun canary build:
+no stable pin, also after Bun 1.5.0 ships) and pins Node in `scripts/ci-local.ts`. For the canary it resolves the release
 tag's current revision at run start, verifies the downloaded zip against the release asset's SHA-256
 digest (the release's `SHASUMS256.txt` is updated by the daily release job, not each canary upload),
 and caches the build under `~/.cache/hoorse/tools/bun-<revision>`, with `tools/bun-canary` linking

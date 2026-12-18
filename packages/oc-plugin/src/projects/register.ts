@@ -9,14 +9,10 @@ import { isRecord } from "../shared/record";
 import { ttlMemo } from "../shared/ttl-memo";
 import { ownService, OwnServiceError, type OwnServiceClient } from "../runtime/own-service";
 import { text, icon, project, hidden, errors } from "./schemas";
-import { withProjectIcons } from "./icons";
-import { projectRows } from "./projection";
-import { isTemporaryPath, temporaryRoots } from "./temp";
+import { markTemporaryProjects } from "./projection";
 
 class ProjectsPolicyError extends Error {}
-// The app lists projects on every start and connect, and each list probed every folder. A busy
-// OpenCode makes each of those probes slow, so the answers are kept for a minute: a folder
-// deleted or restored shows within it.
+// The app lists projects on every start and connect: the temp roots are worked out once a minute.
 const remember = ttlMemo(60_000);
 function object(value: unknown): Record<string, unknown> {
   if (!isRecord(value)) throw new ProjectsPolicyError("invalid_input");
@@ -111,25 +107,14 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
     "projects.list": (_input, context) =>
       policy(context, async () =>
         locked(
-          "projects/icons",
+          "projects/list",
           async () => {
             const service = await ownService();
             const rows = await service.project.list(undefined, { signal: context.signal });
-            const visible = await projectRows(
-              rows,
-              (projectID, signal) => service.worktree.list({ projectID }, { signal }),
-              context.signal,
-              remember,
-            );
-            const listed = await withProjectIcons(visible, context.signal);
+            // Icons and the archiving of a project whose folders are gone are OpenCode's own.
             // Throwaway folders (temp roots, tmp/.tmp/temp segments) stay listed, marked, so the
             // app's project lists leave them out while their sessions and folder routes still work.
-            const roots = await remember("temporary-roots", () => temporaryRoots());
-            return listed.map((row) =>
-              isTemporaryPath(row.canonical, roots)
-                ? Object.assign({}, row, { temporary: true })
-                : row,
-            );
+            return markTemporaryProjects(rows, remember);
           },
           context.signal,
         ),

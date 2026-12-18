@@ -36,6 +36,7 @@ const client = {
     inbox: { list: async ({ sessionID }: { sessionID: string }) => pending("inbox", sessionID) },
     interrupt: async ({ sessionID }: { sessionID: string }) => {
       writes.push(`interrupt/${sessionID}`);
+      return { interrupted: false };
     },
     update: async ({ sessionID }: { sessionID: string }) => {
       sessions.get(sessionID)!.time.archived = now;

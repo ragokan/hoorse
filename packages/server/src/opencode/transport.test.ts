@@ -20,9 +20,13 @@ import type {
   OpenCodeReplayCursor,
 } from "@hoorse/protocol/opencode";
 import { waitFor } from "../../../../test-utils/bun.js";
-import { createProjectFolderProbe } from "./project-projection.js";
 import { DaemonProblemStore } from "../server/problem-log/store.js";
-import { UsageCache, USAGE_MAX_AGE_MS, USAGE_REFRESH_AFTER_MS } from "../utils/usage-cache.js";
+import {
+  UsageCache,
+  USAGE_MAX_AGE_MS,
+  USAGE_REFRESH_AFTER_MS,
+  USAGE_UNAVAILABLE_BACKOFF_MS,
+} from "../utils/usage-cache.js";
 
 const OWNER: readonly OpenCodePermission[] = [
   "daemon.read",
@@ -608,37 +612,29 @@ async function withBridge(
   }
 }
 
-test("native project list omits only projects with no surviving folders", async () => {
+test("both project list paths leave a project whose folders are gone to OpenCode's own sweep", async () => {
   const root = await mkdtemp(join(tmpdir(), "project-projection-"));
   const existing = join(root, "existing");
   const missing = join(root, "missing");
   const file = join(root, "file");
   await mkdir(existing);
   await writeFile(file, "not a directory");
+  // OpenCode archives a project whose folders are all gone (hourly, after an hour idle) and then
+  // stops listing it, so the daemon passes every row on as listed: no folder is probed.
   const rows = [
     { id: "present", canonical: existing, sandboxes: [] },
     { id: "gone", canonical: missing, sandboxes: [] },
     { id: "file-project", canonical: file, sandboxes: [] },
-    { id: "sandbox", canonical: missing, sandboxes: [existing] },
-    { id: "worktree", canonical: missing, sandboxes: [], vcs: "git" },
-    { id: "file-worktree", canonical: missing, sandboxes: [], vcs: "git" },
     { id: "gone-git", canonical: missing, sandboxes: [], vcs: "git" },
-    { id: "unknown", canonical: missing, sandboxes: [], vcs: "git" },
+    { id: "sandboxes", canonical: existing, sandboxes: [existing, missing] },
     { id: "global", canonical: missing, sandboxes: [] },
   ];
+  // The rows live in this host's temp folder, so both list paths mark them.
+  const expected = rows.map((row) => Object.assign({}, row, { temporary: true }));
   const native = nativeService({
     replies: {
       "/api/project": rows,
       "/api/rpc/opencode-improved/projects.list": { output: rows },
-    },
-    script: (path, _count, _signal, search) => {
-      if (path !== "/api/worktree") return undefined;
-      if (search.get("projectID") === "worktree")
-        return Response.json([{ directory: existing, strategy: "git" }]);
-      if (search.get("projectID") === "file-worktree")
-        return Response.json([{ directory: file, strategy: "git" }]);
-      if (search.get("projectID") === "gone-git") return Response.json([]);
-      return new Response("unavailable", { status: 503 });
     },
   });
   const bridge = new OpenCodeBridge({
@@ -647,16 +643,9 @@ test("native project list omits only projects with no surviving folders", async 
     rpcMethods: { "projects.list": { permissions: ["session.read"], folder: "control" } },
   });
   try {
-    const read = async () => {
-      const { payload } = await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }));
-      expect(payload.error).toBeNull();
-      expect(payload.body.encoding).toBe("json");
-      if (payload.body.encoding !== "json") throw new Error("Expected JSON");
-      return payload.body.data;
-    };
-    expect(await read()).toEqual(
-      rows.filter((row) => !["gone", "gone-git", "file-project", "file-worktree"].includes(row.id)),
-    );
+    const direct = await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }));
+    expect(direct.payload.error).toBeNull();
+    expect(direct.payload.body).toEqual({ encoding: "json", data: expected });
     const plugin = await bridge.call(
       VIEWER,
       call({
@@ -666,16 +655,8 @@ test("native project list omits only projects with no surviving folders", async 
       }),
     );
     expect(plugin.payload.error).toBeNull();
-    expect(plugin.payload.body).toEqual({
-      encoding: "json",
-      data: {
-        output: rows.filter(
-          (row) => !["gone", "gone-git", "file-project", "file-worktree"].includes(row.id),
-        ),
-      },
-    });
-    await mkdir(missing);
-    expect(await read()).toEqual(rows.filter((row) => row.id !== "file-project"));
+    expect(plugin.payload.body).toEqual({ encoding: "json", data: { output: expected } });
+    expect(native.seen.some((entry) => entry.path === "/api/worktree")).toBe(false);
   } finally {
     await bridge.close();
     await native.close();
@@ -683,30 +664,27 @@ test("native project list omits only projects with no surviving folders", async 
   }
 });
 
-test("both project list paths omit missing sandboxes from surviving projects", async () => {
-  const root = await mkdtemp(join(tmpdir(), "project-sandboxes-"));
-  const existing = join(root, "existing");
-  const missing = join(root, "missing");
-  const file = join(root, "file");
-  const looping = join(root, "loop");
-  await mkdir(existing);
-  await writeFile(file, "not a directory");
-  await symlink(looping, looping);
-  const rows = [
-    {
-      id: "present",
-      canonical: existing,
-      sandboxes: [existing, missing, join(file, "child"), file, looping, "unknown-relative"],
-    },
-    { id: "global", canonical: missing, sandboxes: [missing] },
+test("both project list paths mark throwaway folders temporary and nothing else", async () => {
+  const throwaway = [
+    { id: "scratch", canonical: "/private/tmp/claude-501/work/scratchpad" },
+    { id: "session", canonical: "/private/var/folders/ab/cdef/T/opencode/repro/session-dir" },
   ];
-  const expected = [{ ...rows[0], sandboxes: [existing, looping, "unknown-relative"] }, rows[1]];
+  // No `sandboxes` list, so the projection keeps each row without probing its folder.
+  const rows = [...throwaway, { id: "app", canonical: "/Users/someone/work/app" }];
+  const expected = [
+    ...throwaway.map((row) => Object.assign({}, row, { temporary: true })),
+    rows[2],
+  ];
   const native = nativeService({
     replies: {
       "/api/project": rows,
-      "/api/rpc/opencode-improved/projects.list": { output: rows },
+      // A plugin that already marked a row, and one that never marks, answer alike.
+      "/api/rpc/opencode-improved/projects.list": {
+        output: [{ ...rows[0], temporary: true }, rows[1], rows[2]],
+      },
     },
   });
+  const root = await mkdtemp(join(tmpdir(), "project-temporary-"));
   const bridge = new OpenCodeBridge({
     endpoint: native.endpoint,
     controlFolder: join(root, "control"),
@@ -728,58 +706,6 @@ test("both project list paths omit missing sandboxes from surviving projects", a
     await bridge.close();
     await native.close();
     await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("project folder probes retain unreadable folders and reject missing paths and files", async () => {
-  const probe = createProjectFolderProbe({
-    stat: async (path) => {
-      throw Object.assign(new Error(path), { code: path.slice(1) });
-    },
-  });
-  expect(await probe("/EACCES")).toBe(true);
-  expect(await probe("/EPERM")).toBe(true);
-  expect(await probe("/ENOENT")).toBe(false);
-  expect(await probe("/ENOTDIR")).toBe(false);
-  expect(
-    await createProjectFolderProbe({ stat: async () => ({ isDirectory: () => false }) })("/file"),
-  ).toBe(false);
-});
-
-test("hung project stats time out as inconclusive without exceeding the shared limit", async () => {
-  let calls = 0;
-  const pending = Promise.withResolvers<{ isDirectory(): boolean }>();
-  const probe = createProjectFolderProbe({
-    stat: async () => {
-      calls++;
-      return pending.promise;
-    },
-    timeoutMs: 10,
-    concurrency: 2,
-  });
-  try {
-    expect(
-      await Promise.all(Array.from({ length: 8 }, (_, index) => probe(`/hung/${index}`))),
-    ).toEqual(Array.from({ length: 8 }, () => true));
-    expect(calls).toBe(2);
-    expect(await probe("/still-hung")).toBe(true);
-    expect(calls).toBe(2);
-  } finally {
-    pending.resolve({ isDirectory: () => true });
-  }
-});
-
-test("project probes respect a shorter remaining projection budget", async () => {
-  const pending = Promise.withResolvers<{ isDirectory(): boolean }>();
-  const probe = createProjectFolderProbe({ stat: () => pending.promise, timeoutMs: 1_000 });
-  try {
-    const result = await Promise.race([
-      probe("/hung", 10),
-      new Promise<"late">((resolve) => setTimeout(() => resolve("late"), 200)),
-    ]);
-    expect(result).toBe(true);
-  } finally {
-    pending.resolve({ isDirectory: () => true });
   }
 });
 
@@ -1118,6 +1044,72 @@ test("a failed usage read answers the last stored reading, and an answer that is
   );
 });
 
+test("OpenCode Go's limits answered 503 are checked again after ten minutes, and the daemon says so once per change", async () => {
+  // A host with no OpenCode Console answers 503 every time. It is normal there, not a fault: no warning,
+  // no problem entry, and no call to OpenCode while the answer holds.
+  const lines: { level: string; msg: string }[] = [];
+  const logger: OpenCodeLogger = {
+    debug: (_fields, msg) => lines.push({ level: "debug", msg }),
+    info: (_fields, msg) => lines.push({ level: "info", msg }),
+    warn: (_fields, msg) => lines.push({ level: "warn", msg }),
+    error: (_fields, msg) => lines.push({ level: "error", msg }),
+  };
+  let signedIn = false;
+  await withBridge(
+    async ({ native, bridge, folder }) => {
+      for (let again = 0; again < 3; again++) {
+        const reply = await bridge.call(VIEWER, limits(folder));
+        expect(reply.payload.status).toBe(503);
+        tick(60_000);
+      }
+      expect(callsTo(native, LIMITS)).toBe(1);
+      // A card's Refresh asks again once the last answer is a minute old.
+      expect((await bridge.call(VIEWER, limits(folder, { refresh: true }))).payload.status).toBe(
+        503,
+      );
+      expect(callsTo(native, LIMITS)).toBe(2);
+      tick(USAGE_UNAVAILABLE_BACKOFF_MS - 1);
+      await bridge.call(VIEWER, limits(folder));
+      expect(callsTo(native, LIMITS)).toBe(2);
+      tick(1);
+      await bridge.call(VIEWER, limits(folder));
+      expect(callsTo(native, LIMITS)).toBe(3);
+      expect(lines.filter((line) => line.level !== "debug")).toEqual([
+        {
+          level: "info",
+          msg: "OpenCode usage limits are unavailable on this host; checking again in about 10 minutes",
+        },
+      ]);
+      // Signed in later: the next check answers, normally and from the cache after that.
+      signedIn = true;
+      tick(USAGE_UNAVAILABLE_BACKOFF_MS);
+      const good = await bridge.call(VIEWER, limits(folder));
+      expect(good.payload.status).toBe(200);
+      expect(good.payload.body).toEqual({ encoding: "json", data: { data: { go: 1 } } });
+      await bridge.call(VIEWER, limits(folder));
+      expect(callsTo(native, LIMITS)).toBe(4);
+      expect(lines.filter((line) => line.level !== "debug")).toEqual([
+        {
+          level: "info",
+          msg: "OpenCode usage limits are unavailable on this host; checking again in about 10 minutes",
+        },
+        { level: "info", msg: "OpenCode usage limits are available again" },
+      ]);
+    },
+    {
+      usageCache: await openUsageCache(),
+      logger,
+      script: (path) =>
+        path === LIMITS && !signedIn
+          ? Response.json(
+              { _tag: "ServiceUnavailableError", message: "Reconnect" },
+              { status: 503 },
+            )
+          : answersLimits(path),
+    },
+  );
+});
+
 test("a stored usage reading needs the permission the read needs", async () => {
   await withBridge(
     async ({ native, bridge, folder }) => {
@@ -1352,12 +1344,13 @@ test("automation.update needs automation.manage and session.write and forwards t
       path: "/api/experimental/automation/aut_1",
     });
     expect(JSON.parse(native.seen[0]!.body)).toEqual(body);
-    // Only the update is allowed: the automation's other methods and sub-routes stay as they were.
-    const run = await bridge.call(
+    // Only the update is allowed: the automation's other methods stay as they were (its allowlisted sub-routes, Run now
+    // among them, are protocol/src/opencode-routes.test.ts's).
+    const put = await bridge.call(
       OWNER,
-      call({ method: "POST", path: "/api/experimental/automation/aut_1/run", body: {} }),
+      call({ method: "PUT", path: "/api/experimental/automation/aut_1", body }),
     );
-    expect(run.payload.error?.code).toBe("not_allowed");
+    expect(put.payload.error?.code).toBe("not_allowed");
     const collection = await bridge.call(
       OWNER,
       call({ method: "PATCH", path: "/api/experimental/automation", body }),

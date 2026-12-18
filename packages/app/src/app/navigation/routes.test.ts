@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
-import { isRestorableRoute, resolveStartupRoute } from "./router";
-import { normalizeSettingsRoute, parseRoute, routeKey, routePath, sameRoute } from "./routes";
+import { isRestorableRoute, lastRouteForm, resolveStartupRoute } from "./router";
+import { normalizeSettingsRoute, parseRoute, routeKey, routePath, routeShowsAppChrome, sameRoute } from "./routes";
 
 test("the new route takes a folder and a draft, as buildNewSessionRoute", () => {
   expect(routePath({ kind: "new", hostId: "local" })).toBe("/h/local/new");
@@ -58,6 +58,28 @@ test("route params: archived opens, automations filters, the Projects list, the 
   expect(parseRoute(mcp)).toEqual(mcp);
   // A host's params need the host.
   expect(parseRoute({ kind: "settings", page: "projects", projectId: "prj_1" })).toEqual({ kind: "settings", page: "projects" });
+});
+
+test("the Board route: params round-trip, invalid ones dropped, remembered without its item", () => {
+  expect(routePath({ kind: "board" })).toBe("/board");
+  expect(routeKey({ kind: "board" })).toBe("board:::");
+  const project = { kind: "board", view: "project", project: "rendair-ai/projects/1" } as const;
+  expect(routePath(project)).toBe("/board?view=project&project=rendair-ai%2Fprojects%2F1");
+  expect(parseRoute(project)).toEqual(project);
+  const item = { kind: "board", item: "owner/repo#691" } as const;
+  expect(routePath(item)).toBe("/board?item=owner%2Frepo%23691");
+  expect(routeKey(item)).toBe("board:::owner/repo#691");
+  expect(parseRoute(item)).toEqual(item);
+  expect(sameRoute(item, { kind: "board" })).toBe(false);
+  // An invalid view, project or item is dropped; the Board still opens.
+  expect(parseRoute({ kind: "board", view: "table", project: "rendair-ai", item: "owner/repo#12345678" })).toEqual({ kind: "board" });
+  expect(parseRoute({ kind: "board", item: "owner/repo/691" })).toEqual({ kind: "board" });
+  expect(parseRoute({ kind: "board", item: "rendair-ai/rendair-next-v1#702" })).toEqual({ kind: "board", item: "rendair-ai/rendair-next-v1#702" });
+  // Restorable, and saved without the item (a launch never opens on an item's sheet).
+  expect(isRestorableRoute({ kind: "board" })).toBe(true);
+  expect(lastRouteForm({ kind: "board", view: "mine", item: "owner/repo#691" })).toEqual({ kind: "board", view: "mine" });
+  expect(lastRouteForm({ kind: "session", hostId: "local", sessionId: "s1", archived: true })).toEqual({ kind: "session", hostId: "local", sessionId: "s1" });
+  expect(routeShowsAppChrome({ kind: "board" }, () => false)).toBe(true);
 });
 
 test("an archived open is not where the app reopens", () => {

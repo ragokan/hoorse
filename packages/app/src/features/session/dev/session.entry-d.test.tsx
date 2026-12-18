@@ -90,7 +90,8 @@ describe("session.questions.test", () => {
   test("android: the question tabs show each question's title, take a 44 pt press and mark the answered ones", async () => {
     using app = await session(ANDROID, fixtureIds.needsAnswer);
     await app.waitFor(`${CARD} >> id:question-form-question-nav-1`);
-    const first = box(app, `${CARD} >> id:question-form-question-nav-1`);
+    const nav = box(app, "id:question-form-question-nav");
+    const card = box(app, CARD);
     const titles = ["Which cache should search results use?", "Which invalidation signals apply?", "Warm the cache on deploy?"];
     // The last question is a boolean that defaults to false, so its tab already carries the check; the first two start unanswered.
     const initiallyAnswered = [false, false, true];
@@ -99,8 +100,13 @@ describe("session.questions.test", () => {
       expect(Math.round(tab.height)).toBe(28);
       expect(tab.height + 2 * 8).toBeGreaterThanOrEqual(44);
       expect(tab.width).toBeGreaterThanOrEqual(72);
-      expect(tab.width).toBeLessThanOrEqual(320);
-      expect(Math.round(tab.y)).toBe(Math.round(first.y));
+      expect(tab.width).toBeLessThanOrEqual(nav.width);
+      expect(tab.clipped).toBe(false);
+      expect(tab.x).toBeGreaterThanOrEqual(nav.x - 0.5);
+      expect(tab.x + tab.width).toBeLessThanOrEqual(nav.x + nav.width + 0.5);
+      expect(tab.y).toBeGreaterThanOrEqual(nav.y - 0.5);
+      expect(tab.y + tab.height).toBeLessThanOrEqual(nav.y + nav.height + 0.5);
+      expect(tab.x + tab.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
       expect(app.shows(`${CARD} >> id:question-form-question-nav-${index + 1} >> text:${title}`)).toBe(true);
       expect(app.spanStyle(`${CARD} >> id:question-form-question-nav-${index + 1} >> text:${title}`).fontSize).toBe(14);
       expect(app.shows(`${CARD} >> id:question-form-question-nav-${index + 1}-check`)).toBe(initiallyAnswered[index]);
@@ -404,8 +410,8 @@ describe("session.questions.test", () => {
     const nav = box(app, "id:question-form-question-nav");
     for (const tab of tabs) {
       expect(tab.height).toBe(28);
-      // A tab is at most 320 wide (a really long title truncates there) and stays inside the nav, wrapping instead of shrinking the row.
-      expect(tab.width).toBeLessThanOrEqual(320);
+      // A tab stays inside the nav and wraps rather than shrinking the row; only a title wider than the card truncates.
+      expect(tab.width).toBeLessThanOrEqual(nav.width);
       expect(tab.x).toBeGreaterThanOrEqual(nav.x);
       expect(tab.x + tab.width).toBeLessThanOrEqual(nav.x + nav.width);
     }
@@ -414,7 +420,7 @@ describe("session.questions.test", () => {
     app.dispose();
   });
 
-  // Wide layouts wrap their titled tabs: no tab narrower than 72 or wider than 320, rows a press-target pitch apart
+  // Titled tabs wrap on every layout: no tab narrower than 72 or wider than the nav, rows a press-target pitch apart
   // (the Mac's 28 + 6 gap; a touch iPad's 28 + 16, so the 44 pt press areas of two rows meet but do not overlap).
   for (const [name, size, rowPitch] of [
     ["macos 1280", MAC, 34],
@@ -425,11 +431,12 @@ describe("session.questions.test", () => {
       const tab = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
       await app.waitFor(tab(15));
       const card = box(app, CARD);
+      const nav = box(app, "id:question-form-question-nav");
       const tabs = Array.from({ length: 15 }, (_, index) => box(app, tab(index + 1)));
       for (const layout of tabs) {
         expect(Math.round(layout.height)).toBe(28);
         expect(layout.width).toBeGreaterThanOrEqual(72);
-        expect(layout.width).toBeLessThanOrEqual(320);
+        expect(layout.width).toBeLessThanOrEqual(nav.width);
         expect(layout.x).toBeGreaterThanOrEqual(card.x);
         expect(layout.x + layout.width).toBeLessThanOrEqual(card.x + card.width);
       }
@@ -471,32 +478,37 @@ describe("session.questions.test", () => {
     });
   }
 
-  test("android 384: ten questions' titled tabs scroll sideways in one strip, mark each answer and keep the active tab in view", async () => {
+  test("android 384: ten questions' titled tabs wrap onto further rows, mark each answer and stay in view", async () => {
     using app = await session(PHONE_384, fixtureIds.needsAnswer, { manyQuestions: 10 });
     const tab = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
     const title = (n: number) => `Is step ${n} done?`;
     const current = `${CARD} >> id:question-form-current-question`;
     const primary = `${CARD} >> id:question-form-primary-action`;
-    const strip = "id:question-form-question-nav-scroll";
     await app.waitFor(tab(10));
     const card = box(app, CARD);
-    const view = box(app, strip);
     const nav = box(app, "id:question-form-question-nav");
-    // One horizontal strip wider than its viewport: the tabs keep their titled widths (72 to 320) on one 28 pt row and scroll sideways rather than wrapping.
-    expect(nav.width).toBeGreaterThan(view.width);
-    expect(nav.height).toBe(28);
+    expect(app.count("id:question-form-question-nav-scroll")).toBe(0);
+    expect(nav.width).toBeLessThanOrEqual(card.width);
     let width = 0;
     for (let n = 1; n <= 10; n++) {
       expect(app.shows(`${tab(n)} >> text:${title(n)}`)).toBe(true);
       const layout = box(app, tab(n));
       expect(Math.round(layout.height)).toBe(28);
       expect(layout.width).toBeGreaterThanOrEqual(72);
-      expect(layout.width).toBeLessThanOrEqual(320);
-      expect(Math.round(layout.y)).toBe(Math.round(view.y));
+      expect(layout.width).toBeLessThanOrEqual(nav.width);
+      expect(layout.clipped).toBe(false);
+      expect(layout.x).toBeGreaterThanOrEqual(nav.x - 0.5);
+      expect(layout.x + layout.width).toBeLessThanOrEqual(nav.x + nav.width + 0.5);
+      expect(layout.x + layout.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
+      expect(layout.y).toBeGreaterThanOrEqual(nav.y - 0.5);
+      expect(layout.y + layout.height).toBeLessThanOrEqual(nav.y + nav.height + 0.5);
       if (n === 1) width = layout.width;
       // Seven tabs are the same width, and each keeps it once its check shows (the check sits in the tab's gap before its label).
       if (n <= 7) expect(layout.width).toBe(width);
     }
+    const rows = [...new Set(Array.from({ length: 10 }, (_, index) => Math.round(box(app, tab(index + 1)).y)))].sort((p, q) => p - q);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows[1]! - rows[0]!).toBe(44);
     // Answer seven questions through Next: each answered tab takes its check.
     for (let n = 1; n <= 7; n++) {
       await app.waitFor(`${current} >> text:${title(n)}`);
@@ -505,7 +517,7 @@ describe("session.questions.test", () => {
       if (n < 7) await app.press(primary);
     }
     for (let n = 1; n <= 10; n++) expect(app.shows(`${tab(n)}-check`)).toBe(n <= 7);
-    // Move to the last question: its tab is scrolled fully into view inside the strip, clear of the clipping edge.
+    // Move to the last question: its wrapped tab is selected and stays inside the card.
     await app.press(primary);
     await app.waitUntil(() => app.accessibility(tab(8))?.selected === true);
     await app.waitFor(`${current} >> text:${title(8)}`);
@@ -519,13 +531,118 @@ describe("session.questions.test", () => {
     await app.press(primary);
     await app.waitUntil(() => app.accessibility(tab(10))?.selected === true);
     await app.waitFor(`${current} >> text:${title(10)}`);
-    const shown = app.layout(tab(10))!;
-    const viewport = box(app, strip);
+    const shown = box(app, tab(10));
     expect(shown.clipped).toBe(false);
-    expect(shown.x).toBeGreaterThanOrEqual(viewport.x - 0.5);
-    expect(shown.x + shown.width).toBeLessThanOrEqual(viewport.x + viewport.width + 0.5);
+    expect(shown.x).toBeGreaterThanOrEqual(nav.x - 0.5);
+    expect(shown.x + shown.width).toBeLessThanOrEqual(nav.x + nav.width + 0.5);
     expect(shown.y).toBeGreaterThanOrEqual(card.y);
     expect(shown.y + shown.height).toBeLessThanOrEqual(card.y + card.height);
+  });
+
+  test("android 384: six long question titles wrap inside the card with no sideways scroll", async () => {
+    const titles = [
+      "Which cache should search results use?",
+      "Which invalidation signals apply?",
+      "Warm the cache on deploy?",
+      "Should the rollout pause on Friday?",
+      "Who owns the Monday morning release?",
+      "What should we watch after launch?",
+    ];
+    using app = await session(PHONE_384, fixtureIds.needsAnswer, { questionTitles: titles });
+    const tab = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
+    await app.waitFor(tab(6));
+    expect(app.count("id:question-form-question-nav-scroll")).toBe(0);
+    const card = box(app, CARD);
+    const nav = box(app, "id:question-form-question-nav");
+    expect(nav.width).toBeLessThanOrEqual(card.width);
+    expect(nav.height).toBeGreaterThan(28);
+    const rows: number[] = [];
+    for (let n = 1; n <= 6; n++) {
+      expect(app.shows(`${tab(n)} >> text:${titles[n - 1]}`)).toBe(true);
+      const layout = box(app, tab(n));
+      expect(Math.round(layout.height)).toBe(28);
+      expect(layout.clipped).toBe(false);
+      expect(layout.x).toBeGreaterThanOrEqual(nav.x - 0.5);
+      expect(layout.x + layout.width).toBeLessThanOrEqual(nav.x + nav.width + 0.5);
+      expect(layout.x + layout.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
+      expect(layout.y).toBeGreaterThanOrEqual(nav.y - 0.5);
+      expect(layout.y + layout.height).toBeLessThanOrEqual(nav.y + nav.height + 0.5);
+      if (!rows.includes(Math.round(layout.y))) rows.push(Math.round(layout.y));
+    }
+    rows.sort((p, q) => p - q);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows[1]! - rows[0]!).toBe(44);
+    // The roles stay tablist/tab, and a wrapped tab selects when pressed.
+    expect(app.accessibility("id:question-form-question-nav")?.role).toBe("tablist");
+    expect(app.accessibility(tab(1))).toMatchObject({ role: "tab", selected: true, label: "Question 1 of 6" });
+    await app.press(tab(6));
+    await app.waitUntil(() => app.accessibility(tab(6))?.selected === true);
+    expect(app.accessibility(tab(6))).toMatchObject({ role: "tab", selected: true, label: "Question 6 of 6" });
+    expect(app.accessibility(tab(1))?.selected).toBe(false);
+    const selected = box(app, tab(6));
+    expect(selected.clipped).toBe(false);
+    expect(selected.x + selected.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
+  });
+
+  test("android 384: two short question titles stay on one 28 pt row, 6 apart", async () => {
+    using app = await session(PHONE_384, fixtureIds.needsAnswer, { questionTitles: ["Morning stable", "Board in stable?"] });
+    const tab = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
+    await app.waitFor(tab(2));
+    const nav = box(app, "id:question-form-question-nav");
+    const first = box(app, tab(1));
+    const second = box(app, tab(2));
+    expect(app.count("id:question-form-question-nav-scroll")).toBe(0);
+    expect(Math.round(nav.height)).toBe(28);
+    expect(Math.round(second.y)).toBe(Math.round(first.y));
+    expect(second.x - (first.x + first.width)).toBe(6);
+    expect(second.x + second.width).toBeLessThanOrEqual(nav.x + nav.width + 0.5);
+  });
+
+  test("macos: a long title narrower than the card keeps its full width; one wider than the card fits the nav", async () => {
+    const fits = "Which cache strategy should the search service use in production?";
+    const wider =
+      "This question title is deliberately much longer than the entire question card so that it has to be truncated with an ellipsis at the card edge";
+    using app = await session(MAC, fixtureIds.needsAnswer, { questionTitles: [fits, wider, "Morning stable"] });
+    const tab = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
+    await app.waitFor(tab(3));
+    const nav = box(app, "id:question-form-question-nav");
+    const full = box(app, tab(1));
+    expect(full.width).toBeGreaterThan(320);
+    expect(full.width).toBeLessThanOrEqual(nav.width);
+    expect(full.clipped).toBe(false);
+    expect(app.shows(`${tab(1)} >> text:${fits}`)).toBe(true);
+    const label = box(app, `${tab(1)} >> text:${fits}`);
+    expect(label.x + label.width).toBeLessThanOrEqual(full.x + full.width + 0.5);
+    const clamped = box(app, tab(2));
+    expect(clamped.width).toBeLessThanOrEqual(nav.width + 0.5);
+    expect(clamped.x).toBeGreaterThanOrEqual(nav.x - 0.5);
+    expect(clamped.x + clamped.width).toBeLessThanOrEqual(nav.x + nav.width + 0.5);
+    expect(clamped.clipped).toBe(false);
+    const clippedLabel = box(app, `${tab(2)} >> text:${wider}`);
+    expect(clippedLabel.x + clippedLabel.width).toBeLessThanOrEqual(clamped.x + clamped.width + 0.5);
+  });
+
+  test("macos: the question tabs keep their tablist roles and keyboard focus between them", async () => {
+    using app = await session(MAC, fixtureIds.needsAnswer);
+    const tab = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
+    await app.waitFor(tab(3));
+    expect(app.accessibility("id:question-form-question-nav")?.role).toBe("tablist");
+    for (let n = 1; n <= 3; n++) expect(app.accessibility(tab(n))).toMatchObject({ role: "tab", label: `Question ${n} of 3` });
+    expect(app.accessibility(tab(1))?.selected).toBe(true);
+    // From the input, Shift+Tab goes back through the radio group to the tabs, last to first; Tab walks forward
+    // first to last; Space selects the focused tab.
+    await app.type("id:question-form-input", "x");
+    await app.keyboard.press("shift+tab");
+    await app.keyboard.press("shift+tab");
+    await app.keyboard.press("shift+tab");
+    await app.keyboard.press("shift+tab");
+    await app.keyboard.press("tab");
+    await app.keyboard.press("tab");
+    await app.keyboard.press("space");
+    await app.waitUntil(() => app.accessibility(tab(3))?.selected === true);
+    await app.waitFor("label:Warm the cache on deploy?");
+    expect(app.accessibility(tab(1))?.selected).toBe(false);
+    expect(app.accessibility(tab(2))?.selected).toBe(false);
   });
 
   test("mac: a long Allow always pattern list is one truncated line, its full text the accessibility label", async () => {
@@ -588,7 +705,7 @@ describe("session.questions.test", () => {
   });
 
   test("android 384: a titled tab takes a press in its slop, above and below it and sideways into the 6 pt gap", async () => {
-    using app = await session(PHONE_384, fixtureIds.needsAnswer);
+    using app = await session(PHONE_384, fixtureIds.needsAnswer, { questionTitles: ["One", "Two", "Three"] });
     const tab = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
     await app.waitFor(tab(3));
     const second = box(app, tab(2));

@@ -1,8 +1,8 @@
 // Reads <instance config dir>/trustme-agents.json at setup and turns each valid entry into an OpenCode Agent
 // (INTERFACES.md §9). Invalid entries are skipped with a logged reason; the base trustme Agent stays.
+import { existsSync, readFileSync, watch } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { isRecord } from "../record";
-import { existsSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
 import { TRUSTME_AGENT } from "./base";
 
 export type PermissionEffect = "allow" | "deny" | "ask";
@@ -200,10 +200,21 @@ export function readTrustmeAgents(
   return parseTrustmeAgents(text, log);
 }
 
-/** Register every valid entry in trustme-agents.json into the OpenCode Agent editor. */
+/**
+ * The rule every agent is stored with (trustme/daemon/agent-tools.ts), so a build without agent computers never runs a
+ * command on the host. Where the sandbox runs commands in the agent's computer and gates the shell (src/sandbox), it is
+ * lifted.
+ */
+const storedShellDeny = (rule: TrustmePermission) =>
+  rule.action === "shell" && rule.resource === "*" && rule.effect === "deny";
+
+/**
+ * Register every valid entry in trustme-agents.json into the OpenCode Agent editor. `computers`: the sandbox is on, so
+ * the stored "shell denied" rule is lifted.
+ */
 export function registerTrustmeAgents(
   editor: TrustmeAgentEditor,
-  options: ReaderOptions = {},
+  options: ReaderOptions & { computers?: boolean } = {},
 ): void {
   const log = options.log ?? ((message: string) => console.warn(message));
   const file = options.file ?? trustmeAgentsPath(options.env);
@@ -214,11 +225,48 @@ export function registerTrustmeAgents(
       agent.mode = "primary";
       agent.model = entry.model;
       agent.instructions = `${TRUSTME_AGENT.instructions}\n\n${entry.instructions}`;
-      agent.permissions = entry.permissions.map((rule) => ({
-        action: rule.action,
-        resource: rule.resource,
-        effect: rule.effect,
-      }));
+      agent.permissions = entry.permissions
+        .filter((rule) => !(options.computers && storedShellDeny(rule)))
+        .map((rule) => ({
+          action: rule.action,
+          resource: rule.resource,
+          effect: rule.effect,
+        }));
     });
   }
+}
+
+/**
+ * Calls `reload` (OpenCode's `ctx.agent.reload()`, which runs the agent transform again) whenever
+ * trustme-agents.json changes, so a model, instructions or tools edit made in the app applies to the next turn without
+ * restarting the instance. The folder is watched, not the file: the daemon replaces the file by renaming a temp file
+ * over it. Bursts of events become one reload. Returns the function that stops watching.
+ */
+export function watchTrustmeAgents(
+  reload: () => Promise<void>,
+  options: ReaderOptions & { delayMs?: number } = {},
+): () => void {
+  const log = options.log ?? ((message: string) => console.warn(message));
+  const file = options.file ?? trustmeAgentsPath(options.env);
+  if (!file || !existsSync(dirname(file))) return () => undefined;
+  const name = basename(file);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const run = () => {
+    timer = undefined;
+    reload().catch((error: unknown) =>
+      log(
+        `trustme plugin: reloading agents failed: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+    );
+  };
+  const watcher = watch(dirname(file), (_event, changed) => {
+    if (changed !== null && changed !== name) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(run, options.delayMs ?? 100);
+  });
+  watcher.on("error", (error) => log(`trustme plugin: watching ${file} failed: ${error.message}`));
+  return () => {
+    if (timer) clearTimeout(timer);
+    watcher.close();
+  };
 }

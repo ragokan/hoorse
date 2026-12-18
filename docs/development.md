@@ -3,12 +3,15 @@
 ## Prerequisites
 
 Use the Bun version in [scripts/bun-version.txt](../scripts/bun-version.txt) and the Node version CI
-pins in [scripts/ci-local.ts](../scripts/ci-local.ts) (`NODE`). `canary` means the latest Bun 1.5
-canary from the GitHub `canary` release tag (`bun --revision` identifies each build): CI resolves it at
-run start and caches it by revision under `~/.cache/hoorse/tools`, and release packaging uses
-`~/.bun-canary/bin/bun`. A package script
-runs the first `bun` on PATH, so put the canary's directory ahead of `~/.bun/bin` in a shell that builds,
-lints or typechecks this repo. `lint` and `lint:fix` check the version first
+pins in [scripts/ci-local.ts](../scripts/ci-local.ts) (`NODE`). `canary` means the latest Bun canary
+build from the GitHub `canary` release tag, always: the repo has no stable pin and does not move to a
+stable release when Bun 1.5.0 ships (`bun --revision` identifies each build). CI resolves it at run start
+and caches it by revision under `~/.cache/hoorse/tools`. On a development Mac the default `bun` and
+`bunx` are that canary: `~/.bun/bin/bun` links to `~/.bun-canary/bin/bun`, which a daily job moves to the
+newest build (it waits while the gate or a heavy test runs, keeps the previous build and never restarts a
+service), and release packaging uses `~/.bun-canary/bin/bun`. A package script runs the first `bun` on
+PATH, so keep `~/.bun/bin` ahead of any other Bun in a shell that builds, lints or typechecks this repo;
+`bun upgrade --canary` installs it on a machine that has no such job. `lint` and `lint:fix` check the version first
 (`scripts/require-bun.ts`) and stop with one line under Bun 1.4, where `bun lint` is not a builtin and
 would run the script again forever. Install dependencies with `bun install --frozen-lockfile`, then run
 `bun run build:shared`. Installs, builds and test runs share the tool [cache](caching.md) under
@@ -22,13 +25,14 @@ Node uses less memory for TypeScript watch. The NSH app installs separately in
 What this repo runs itself is on the canary: the gate and CI, package scripts, the dev daemon and CLI,
 and the release binaries (AOT, Apple silicon only). Two things stay on Bun 1.4:
 
-- **Code inside OpenCode.** OpenCode 2.6.1, the latest release, embeds Bun 1.4.4
+- **Code inside OpenCode.** OpenCode 2.6.3, the latest release, embeds Bun 1.4.4
   (`BUN_BE_BUN=1 opencode --revision`), so the oc-plugin's in-process code runs there. Its `@types/bun`
   stays 1.4.4 so the typecheck rejects APIs from 1.5. `BUN_BE_BUN=1 <opencode> --no-env-file test --isolate <file>`
   (the binary `bun test-utils/opencode-binary.ts` installs) runs a plugin test file on that runtime.
   `packages/protocol` and `packages/client` use no Bun APIs: the app, the browser and OpenCode load them.
-- **`packages/server`'s types.** `@types/bun` has no 1.5 release (`bun-types` publishes daily canaries,
-  which would be a new dependency), so the server typechecks against 1.4.4.
+- **`packages/server`'s types.** `@types/bun` publishes stable releases only (`bun-types` publishes daily
+  canaries, which would be a new dependency), so the server typechecks against 1.4.4 until the 1.5 line is
+  published; `taze.config.ts` excludes the package, so no dependency update moves it.
 
 Run `bun run update-deps:check` to preview current releases and `bun run update-deps` to
 update the workspace manifests, including overrides, and install them. Taze's

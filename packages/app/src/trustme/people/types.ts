@@ -1,11 +1,10 @@
-// Trustme's people as `trustme.people.list` returns them (INTERFACES.md §2).
+// Trustme's people as `trustme.people.list` returns them (the daemon contract).
 
 export interface PersonView {
   id: string;
   name: string;
   /** A data:image/... URI, at most 96 KB. */
   avatar?: string;
-  seesAll: boolean;
 }
 
 export interface PeopleListPayload {
@@ -23,6 +22,5 @@ export function parsePersonView(value: unknown): PersonView | undefined {
     id: row.id,
     name: row.name || row.id,
     ...(avatar ? { avatar } : {}),
-    seesAll: row.seesAll === true,
   };
 }

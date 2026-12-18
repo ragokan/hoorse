@@ -151,7 +151,7 @@ function options(): TrustmeToolsOptions {
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "trustme-ardia-"));
-  agentDir = join(root, "agents", "research-web");
+  agentDir = join(root, "agents", "web-digest");
   callsFile = join(root, "calls.jsonl");
   await mkdir(join(agentDir, "files"), { recursive: true });
   await writeFile(join(agentDir, "files", "cv.pdf"), "cv-content");
@@ -198,7 +198,7 @@ test("browser_act is refused unless the turn's author is the browser person", as
 });
 
 test("browser_act is off for agents without browser on, and the policy refuses unsafe commands", async () => {
-  const other = join(root, "agents", "mail-agent");
+  const other = join(root, "agents", "post-sorter");
   await mkdir(other, { recursive: true });
   const original = agentDir;
   const saved = await readFile(settingsFile, "utf8");

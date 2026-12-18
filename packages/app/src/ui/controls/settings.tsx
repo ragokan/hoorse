@@ -1,7 +1,6 @@
 import { computed, type JSX, View } from "nsh";
 import { textRole, UiText } from "../text";
-import { DropdownTrigger } from "./select";
-import { Menu, MenuItem } from "./menu";
+import { DropdownTrigger, Select } from "./select";
 import { cx } from "./shared";
 import { Switch } from "./toggles";
 
@@ -141,19 +140,16 @@ export function SettingsSelect<V extends string>(props: {
   const selectedLabel = () => props.options.find((o) => o.value === props.value)?.label ?? props.value;
   return (
     <SettingsRow label={props.label} hint={props.hint} stackOnCompact testID={props.testID}>
-      <Menu
+      <Select
         align="end"
-        width={220}
-        trigger={
-          <View accessibilityLabel={`${props.label}: ${selectedLabel()}`}>
-            <DropdownTrigger label={selectedLabel()} disabled={props.disabled} />
-          </View>
-        }
-      >
-        <Each of={props.options as { label: string; value: V }[]} key={(option) => option.value}>
-          {(option) => <MenuItem label={option().label} role="menuitemradio" selected={option().value === props.value} onSelect={() => props.onChange(option().value)} />}
-        </Each>
-      </Menu>
+        popupMinWidth={220}
+        accessibilityLabel={`${props.label}: ${selectedLabel()}`}
+        value={props.value}
+        options={props.options}
+        disabled={props.disabled}
+        onChange={(value) => props.onChange(value as V)}
+        trigger={<DropdownTrigger label={selectedLabel()} disabled={props.disabled} />}
+      />
     </SettingsRow>
   );
 }

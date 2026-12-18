@@ -667,21 +667,25 @@ describe("hello timeout", () => {
   });
 
   test("admits a correct password whose check runs past the hello window", async () => {
-    // A cost-15 bcrypt check takes seconds; the hello itself arrives well inside the window.
-    const slowHash = Bun.password.hashSync("slow-correct-password", {
-      algorithm: "bcrypt",
-      cost: 15,
-    });
+    // The check waits out its peer's backoff, which two failed guesses make two seconds, so it runs
+    // past the window by a fixed margin however fast bcrypt is. The hello itself arrives well inside
+    // the window.
     const daemon = await createTestHoorseDaemon({
-      auth: { password: slowHash },
-      helloTimeoutMs: 1_000,
+      auth: { password: CORRECT_PASSWORD_HASH },
+      helloTimeoutMs: 800,
     });
     try {
+      for (let guess = 0; guess < 2; guess++) {
+        const wrong = await fetch(`http://127.0.0.1:${daemon.port}/api/status`, {
+          headers: { Authorization: "Bearer wrong-password" },
+        });
+        expect(wrong.status).toBe(401);
+      }
       const socket = await openRawSocket(daemon.port);
       socket.ws.send(
         hello({
           clientId: "password-check-past-window",
-          auth: { kind: "password", password: "slow-correct-password" },
+          auth: { kind: "password", password: "correct-password" },
         }),
       );
       const outcome = await Promise.race([

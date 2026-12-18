@@ -69,6 +69,7 @@ const client = {
     inbox: { list: async () => [] },
     interrupt: async () => {
       nativeWrites.push("interrupt");
+      return { interrupted: false };
     },
     update: async ({ sessionID, archived }: { sessionID: string; archived: boolean }) => {
       expect(archived).toBe(true);

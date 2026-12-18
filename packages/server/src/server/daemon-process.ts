@@ -112,11 +112,7 @@ async function main() {
   const durableLog = createDurableLog(logFile, (message) => {
     process.stderr.write(`[Daemon] ${message}\n`);
   });
-  const closeLog = () =>
-    Promise.race([
-      durableLog.close(),
-      new Promise<void>((resolve) => setTimeout(resolve, LOG_CLOSE_GRACE_MS)),
-    ]);
+  const closeLog = () => Promise.race([durableLog.close(), Bun.sleep(LOG_CLOSE_GRACE_MS)]);
   const exit = (code: number): Promise<never> => closeLog().then(() => process.exit(code));
   const releaseLock = () =>
     releasePidLock(hoorseHome, { ownerPid: process.pid }).catch(() => {

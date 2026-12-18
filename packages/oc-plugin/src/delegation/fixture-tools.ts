@@ -9,7 +9,6 @@ type ToolState = ToolPart["state"];
 
 /** Registered in Code Mode: agents call these inside `execute` as `tools.delegation.<name>`. */
 const codeModeTools = new Set([
-  "models",
   "subagent_wait",
   "subagent_status",
   "subagent_list",

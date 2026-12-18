@@ -31,12 +31,14 @@ observation and identity. Claude ownership and in-place homes are described in [
 Open Side chats live in session metadata; plugin storage holds reverse references for cleanup.
 See [Side chat state](side-panel.md#stored-state) and [problem retention](diagnostics-log.md) for their recovery boundaries.
 
-Projects remain native records. In the projected plugin list, the daemon removes confirmed-missing
-sandboxes and omits a non-global project only when all its folders and recorded worktrees are
-absent. It reads the worktrees from `GET /api/worktree`, which OpenCode 2.6 answers as a bare array
-(the SDK's `WorktreeList`), not in a `{ data }` wrapper like the session and file routes. OpenCode's
-own sweep archives a project whose folder is gone, and `/api/project` omits archived rows, so this
-omission shows only for the time before the sweep. The app folds the listed rows with the same canonical path on one host. Git initialization, a rewritten root or a
+Projects remain native records, listed as OpenCode lists them: Hoorse prunes none. OpenCode's own
+sweep archives a non-global project whose canonical folder and recorded worktrees are all gone (a
+surviving linked worktree keeps it), and `/api/project` omits archived rows. The sweep runs when OpenCode
+starts and hourly, and skips a project updated or used in the last hour, so a deleted folder stays
+listed for up to about two hours; opening the folder again unarchives the project. The sweep never edits
+`sandboxes`: 2.6 writes none itself (only a database migrated from OpenCode 1 holds any), and a recorded
+worktree is a row of `GET /api/worktree` (a bare array in 2.6, not a `{ data }` wrapper like the
+session and file routes) that OpenCode drops when a refresh finds its folder gone. The app folds the listed rows with the same canonical path on one host. Git initialization, a rewritten root or a
 remote change can leave several native IDs for that path. The directory identifies the displayed
 folder. It represents a Git row before a non-Git row, then prefers latest activity, latest update,
 and a stable ID tie-break. Do not resolve a native Location to rank catalog rows: even a GET can
@@ -68,25 +70,25 @@ cannot set `time.archived`, which only its sweep sets for projects whose folders
 `scratch-*` projects are its own projectless sessions, left out of `project.list` already.
 
 - **Hidden** is the user's choice. `projects.hide` keeps the IDs in plugin storage (`projects/hidden`),
-  so every device of a host reads the same set. Hide is in the picker's rows and Settings › Projects; Show
-  is under Hidden projects there, and in the picker's Undo.
+  so every device of a host reads the same set. Hide is in Settings › Projects; Show is under Hidden
+  projects there, and opening a hidden project's folder restores it.
 - **Throwaway** is the host's call, since paths are host paths. `projects.list` marks a row `temporary`
   when its canonical directory is inside a temp root (`/tmp`, `/private`, `/var` and the host process's
   `$TMPDIR`, each also by its real path) or has a whole segment named `tmp`, `.tmp`, `temp` or `.temp`
   in any case. Nothing stores the mark and nothing undoes it. A root that holds the home folder is
   dropped and, under the home folder, only the segments below it count, so a home on `/var` or a user
-  named `temp` hides nothing; a `~/tmpwork` stays visible. The mark does not reach the native
-  `/api/project` fallback the app reads when the plugin is slow, so a throwaway project can show until the
-  plugin's late answer replaces the fallback; the same late answer brings back its detected project icons.
-- **Probed once, then remembered.** `projects.list` is read at every app start and connect and each read
-  used to stat every project folder and sandbox, read the worktrees of every git project whose folder is
-  gone and scan every icon-less folder for an icon, in order, one await after another. A busy OpenCode
-  (about ten running sessions) answers each await in tens to hundreds of milliseconds, so one read took
-  10 to 14 s. The plugin now keeps a folder check and a worktree read for 60 seconds and an icon scan
-  (an icon-less folder too) for 10 minutes: a folder you delete or restore shows within a minute, an icon
-  you add within ten. A scan that timed out is not kept, so a slow host does not lose icons for ten
-  minutes. The daemon's own `/api/project` projection keeps nothing and shows a folder change at its next
-  read.
+  named `temp` hides nothing; a `~/tmpwork` stays visible. The daemon sets the same mark (the plugin's
+  `markTemporaryProjects`, in `src/projects/projection.ts`, which the daemon imports) on every project list it hands the app: the native
+  `/api/project` fallback the app reads when the plugin is slow, and the plugin's own `projects.list`, so a
+  plugin that predates the mark is covered too.
+- **Icons** are OpenCode's: it finds a project's icon when it loads the project and lists it as
+  `icon.url`; the plugin adds none. Its search stops four folders down, so Hoorse's own favicon is linked
+  at `packages/app/assets/favicon.png`.
+- **No probing.** `projects.list` is read at every app start and connect, and it stats no folder. It
+  used to stat every project folder and sandbox and read the worktrees of every git project whose
+  folder was gone, one await after another; a busy OpenCode (about ten running sessions) answers each
+  await in tens to hundreds of milliseconds, so a read took 10 to 14 s. Leave the pruning to OpenCode's
+  sweep. The plugin keeps only the temp roots it marks with, for 60 seconds.
 
 The sidebar also hides session-folder groups only after identity confirms absence. It keeps folders
 with running, retrying, usage-limited, unseen, unknown-status or human-actionable sessions visible,
@@ -147,7 +149,9 @@ and a work write keeps the annotations. It follows the annotation ownership rule
 `sessionID` must match, so a copy in a child or a fork reads as empty, and a write bumps its own
 revision. The writer takes the annotations lock. The reader drops entries it can't parse one at a
 time. Only the plugin writes it; the app and the TUI dismiss a need through `annotations.apply`'s
-`needs.resolve` op. Only a root session's record is read: a subagent's, if it holds one, stays in
+`needs.resolve` op. A resolved item leaves `needs` and the record keeps who resolved it, the user or the agent, in `resolved`
+(the newest 50; absent until one is, ignored by an older reader), so every device can say "Resolved by you". The text of an answer
+is kept per session in device storage, not here ([Work card](work-card.md#attention)). Only a root session's record is read: a subagent's, if it holds one, stays in
 the database unread. The types and the tolerant reader are in
 [`work/shared.ts`](../packages/oc-plugin/src/work/shared.ts), which `@hoorse/protocol/work`
 re-exports.

@@ -39,7 +39,7 @@ prompt's parts) are not used and cannot be left out, so the app asks for `topIte
 `includeText`, which adds verbatim prompt text. The app reads once when a session opens, again when a turn or a compaction ends, the
 model changes or a rewind moves, and between reads takes a step's own prompt from `session.step.ended`; it never polls. A host
 answering 404 (OpenCode before 2.6.0) or a daemon that refuses the route as `not_allowed` is asked once per session: the meter then
-sums the transcript's last usage against the model's `limit.context`, and shows no compaction tick.
+sums the transcript's last usage against the model's `limit.context`, and its details show no compaction point.
 
 ### Removed requests
 
@@ -65,6 +65,15 @@ call to a method that left the allowlist gets the ordinary `not_allowed` bridge 
 method is not allowlisted") and the connection keeps serving. For coordinated removals, deploy the
 daemon that stops relying on the plugin methods or events before deploying the plugin that drops them.
 
+The plugin's own RPC route answers a method it does not know with HTTP 400,
+`{ _tag: "RpcError", type: "rpc.method_not_found", message: "Unknown RPC method: opencode-improved.<method>" }`.
+The app classifies that shape (and the shorter "Method not found: <method>") once in
+`OpenCodeApi.rpc` as `UnsupportedPluginMethodError` (code `method_not_found`) and remembers the
+refused method for that host connection, forgetting it on reconnect. Surfaces keep their existing
+state instead of showing the error: the composer's `#` list says "Update Hoorse on this host to search
+issues", `projects.hidden.list` falls back to no hidden projects, and mutations show the plain update
+message. New RPCs need no per-feature capability flag.
+
 The native allowlist drifts the same way: an app that edits an automation (`experimental.automation.update`) against a
 daemon from before 0.1.0 gets the ordinary `not_allowed` refusal. The form shows it and stays open.
 
@@ -85,6 +94,12 @@ temporarily-unavailable labels without grouping it into an `opencode_unavailable
 messages. The composer is read-only for an archived session ([History](history.md#archived-sessions)).
 If a send is refused with `session_archived`, do not retry automatically; keep the draft for the user
 to send after unarchiving.
+
+A POST `/api/rpc/…` call that carries `if-none-match` gets the daemon's own `etag` (a hash of the JSON it sends,
+after its projections and the scope's filter) and, while the tag still matches, a 304 with an empty body. The app sends
+it only for the large reads it keeps (`REVALIDATED_RPCS` in `packages/app/src/core/api.ts`) and keeps an answer only
+when it came tagged, so an older daemon, which forwards the header to OpenCode and answers in full, costs nothing. Keep
+the kept answers in the host's kept values: they must follow the same person and clear rules.
 
 For Bulk Archive, use the host's inspection to count and submit each covered session once. Do not
 submit if the inspection reports effects or unchecked scope that the confirmation does not show.

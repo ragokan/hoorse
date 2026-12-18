@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFakeDaemon, type FakeDaemon } from "./test/fakes/fake-daemon";
-import { request, runChecks, type ChecksOptions } from "./checks";
+import { checkClaudeLauncher, request, runChecks, type ChecksOptions } from "./checks";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -169,6 +177,7 @@ describe("trustme acceptance checks", () => {
       "plugins-active",
       "no-own-cc-proxy-listener",
       "claude-turn",
+      "claude-launcher",
       "coding-pid-unchanged",
       "daemon-answers-locally",
       "tunnel-host-no-jwt-403",
@@ -320,5 +329,54 @@ describe("trustme acceptance checks", () => {
     const plugins = results.find((entry) => entry.name === "plugins-active")!;
     expect(plugins.ok).toBe(false);
     expect(plugins.detail).toContain("opencode-improved loads from");
+  });
+
+  test("claude-launcher reads the choice in the newest Claude wrapper that names Trustme's root", () => {
+    const base = mkdtempSync(join(tmpdir(), "trustme-launcher-check-"));
+    cleanups.push(async () => rmSync(base, { recursive: true, force: true }));
+    const root = join(base, "trustme");
+    const ocPlugin = join(base, "oc-plugin");
+    const wrapperDir = join(base, "tmp");
+    const options = { root, ocPlugin, wrapperDir } as Partial<ChecksOptions> as ChecksOptions;
+    expect(checkClaudeLauncher(options)).toEqual({
+      name: "claude-launcher",
+      ok: true,
+      detail: "this oc-plugin has no compiled launcher",
+    });
+    write(join(ocPlugin, "src/accounts/claude/launcher-binary.ts"), "");
+    expect(checkClaudeLauncher(options).ok).toBe(false);
+
+    const wrapper = (name: string, choice: string, launcher: string, minutesAgo: number) => {
+      const path = join(wrapperDir, name, "claude");
+      write(path, `#!/usr/bin/env bash\n# launcher: ${choice}\nexec '${launcher}' "$@"\n`, 0o700);
+      const at = new Date(Date.now() - minutesAgo * 60_000);
+      utimesSync(path, at, at);
+    };
+    const binary = join(root, "home/.local/bin/claude-launcher");
+    wrapper("oc-cc-proxy-old", `binary ${binary} (abc)`, binary, 10);
+    wrapper(
+      "oc-cc-proxy-now",
+      "source: no compiled launcher installed",
+      join(root, "hoorse/packages/oc-plugin/src/accounts/claude/launcher.ts"),
+      5,
+    );
+    // The coding service's, newer still, names another checkout.
+    wrapper(
+      "oc-cc-proxy-coding",
+      "binary /elsewhere/claude-launcher (def)",
+      "/elsewhere/claude-launcher",
+      1,
+    );
+    expect(checkClaudeLauncher(options)).toEqual({
+      name: "claude-launcher",
+      ok: false,
+      detail: "source: no compiled launcher installed",
+    });
+    wrapper("oc-cc-proxy-now", `binary ${binary} (abc)`, binary, 2);
+    expect(checkClaudeLauncher(options)).toEqual({
+      name: "claude-launcher",
+      ok: true,
+      detail: `binary ${binary} (abc)`,
+    });
   });
 });

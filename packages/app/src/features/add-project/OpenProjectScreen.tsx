@@ -3,6 +3,7 @@
 // It has a compact layout for xs < 600 pt and a wide layout for md >= 600 pt.
 import { effect, untracked, View } from "nsh";
 import { isCompact, MenuHeader, setSidebarOpen } from "../../app";
+import { APP_NAME } from "../../core/native/app-channel";
 import { useCore, type HostStore } from "../../core";
 import { BookTextProvider, Icon, Pressable, ScrollArea, UiText, type ColorToken, type IconName } from "../../ui";
 import { hostLabel } from "../hosts";
@@ -22,7 +23,7 @@ export function OpenProjectScreen() {
       <ScrollArea class="flex-1" contentClass="grow">
         <View class="relative grow shrink-0 items-center justify-start p-6 pt-12 md:justify-center md:pt-6" testID="open-project-content">
           <View class="mb-8">
-            <Icon name="hoorse-logo" size={52} accessibilityLabel="Hoorse" />
+            <Icon name="hoorse-logo" size={52} accessibilityLabel={APP_NAME} />
           </View>
           <Each of={core.hosts()} key={(host: HostStore) => host.id}>
             {(host: () => HostStore) => <HostError host={host()} />}

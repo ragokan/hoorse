@@ -1,4 +1,3 @@
-import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { GitFileStatus, GitPorcelainLetter, GitStatusResponse } from "@hoorse/protocol/git";
 import { parseNumstat, type Numstat } from "./numstat.js";
@@ -13,7 +12,7 @@ async function untrackedStats(
   filePath: string,
 ): Promise<{ additions: number; deletions: number; binary: boolean }> {
   try {
-    const info = await stat(path.join(root, filePath));
+    const info = await Bun.file(path.join(root, filePath)).stat();
     // Do not read huge untracked files just to count lines: report 0 lines for files over 1 MiB.
     if (!info.isFile() || info.size > 1024 * 1024)
       return { additions: 0, deletions: 0, binary: false };
@@ -36,7 +35,7 @@ async function currentOperation(
   const dir = path.resolve(root, gitDir.stdout.trim());
   const exists = async (name: string) => {
     try {
-      await stat(path.join(dir, name));
+      await Bun.file(path.join(dir, name)).stat();
       return true;
     } catch {
       return false;

@@ -20,7 +20,7 @@ test("work.state's strict output schema accepts the maximal response shapes and 
         location: { directory: service.directory },
       });
       expect(reply.output).toEqual(expected);
-      // The maximal tree carries every optional link field, a last commit, a branch PR and a remote.
+      // The maximal tree carries every optional link field, a linked PR and a remote.
       if (sessionID === "ses_tree_maximal") {
         const output = reply.output as typeof expected;
         expect(output.links["acme/widget#680"]).toMatchObject({
@@ -32,7 +32,6 @@ test("work.state's strict output schema accepts the maximal response shapes and 
         expect(output.repo).toMatchObject({
           kind: "tree",
           checkout: {
-            last: { sha: expect.any(String), subject: expect.any(String), at: expect.any(Number) },
             pr: { ref: expect.any(String), number: expect.any(Number), checks: expect.any(Object) },
             remote: "acme/widget",
           },
@@ -95,7 +94,7 @@ test("every object in work.state's output schema is strict (additionalProperties
   const output = workStateMethods["work.state"].output as Record<string, unknown>;
   expect(output.required).toEqual(["links", "repo", "gh"]);
   const nodes = objectSchemas(output);
-  // Top level, LinkState, ChecksSummary, BranchPr, CheckoutState, LastCommit, otherCheckout and
+  // Top level, LinkState, ChecksSummary, BranchPr, CheckoutState, otherCheckout and
   // both repoState branches: every one strict.
   expect(nodes.length).toBeGreaterThanOrEqual(9);
   for (const node of nodes) expect(node.additionalProperties).toBe(false);

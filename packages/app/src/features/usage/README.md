@@ -66,6 +66,7 @@ OpenDesign's quota, OpenCode Go's limits and the Claude pool's quota are stored 
 - **Reads**: a stored reading under 5 minutes old answers; otherwise the daemon calls the upstream, stores the answer and serves it. Devices that ask during a call share it.
 - **Refresh**: a request with `refresh: true` accepts a stored reading under a minute old, and calls the upstream only past that.
 - **Failure**: a failed call serves the last stored reading (OpenDesign marks it `stale`), and with none stored the OpenDesign card hides.
+- **OpenCode Go's 503**: a host with no OpenCode Console answers the limits 503 each time, which is normal there. The daemon asks again after 10 minutes (a minute for a card's Refresh), answers the 503 as it came in between, logs one info line when that changes, and writes no warning or problem entry for it. The card shows nothing while no reading has succeeded.
 - **Through the tunnel**: OpenCode Go's `GET /api/experimental/usage/limits` and the Claude pool's `ccproxy.quota.get` keep these rules inside the daemon's OpenCode bridge (`OpenCodeBridge.call`), so they stay ordinary tunnel calls and every client's read, a restart included, is served from the file. A call carries `refresh: true` for a card's Refresh. A successful `ccproxy.accounts.check` drops the stored pool quota, so the read after a Check asks OpenCode. Only a 200 answer is stored; any other answer reaches the app as it came, and a read that fails after a good one serves the stored answer. A client without `daemon.read` is refused as before.
 
 ## Card Refresh

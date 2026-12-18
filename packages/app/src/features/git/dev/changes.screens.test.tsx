@@ -47,10 +47,10 @@ test("the Changes tab with the sidebar hidden: file list, split diff, unified, t
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:changes-tab");
   await app.waitFor("id:git-wide-layout");
-  await app.waitFor("id:git-diff-split-row");
+  await app.waitFor("id:git-diff-split-view");
   await shot(app, "changes-wide-split");
   await app.press("id:git-diff-unified");
-  await app.waitFor("id:git-diff-line");
+  await app.waitFor("id:git-diff-unified-view");
   await shot(app, "changes-wide-unified");
   await app.press("id:git-diff-split");
   await app.press("id:git-list-tree-toggle");

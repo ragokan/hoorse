@@ -7,8 +7,8 @@ without a Hoorse daemon. Read tool descriptions for current arguments and output
 Choose an Agent that permits subagent execution. Use the user's named Agent when supplied;
 otherwise choose from the configured catalog for the task. The native `general` and `explore`
 subagents are available unless disabled in OpenCode config.
-An optional model is `provider/model#variant`; `tools.delegation.models` discovers available
-models. Agent permissions and human-only forms remain in force.
+An optional model is `provider/model#variant`; `tools.opencode.models` discovers available
+models (find it with `search`). Agent permissions and human-only forms remain in force.
 
 Brief the child with the task, relevant paths, acceptance checks and its edit boundary. For a
 read-only opinion, explicitly forbid file changes. For independent coding, define file ownership
@@ -28,7 +28,8 @@ See [delegation](references/delegation.md) for answering, placement, waiting and
 
 The read, wait, cancel and archive tools are not direct tools. Call them inside `execute`, as
 `await tools.delegation.<name>(input)`: `subagent_status`, `subagent_wait`, `subagent_list`,
-`subagent_cancel`, `subagent_archive` and `models`. Each returns JSON text, so `JSON.parse` it when you need a field, and a script can read
+`subagent_cancel`, `subagent_archive` and `peer_status`. The catalog lists only `subagent_status` and `subagent_wait`; find the others with
+`search({ namespace: "delegation" })` and call the path it returns. Each returns JSON text, so `JSON.parse` it when you need a field, and a script can read
 several at once with `Promise.all`:
 
 ```js

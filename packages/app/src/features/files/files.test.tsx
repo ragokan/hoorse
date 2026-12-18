@@ -5,6 +5,7 @@
 // (dev/fixture-files.ts).
 //   nsh test src/features/files/files.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { pressFile, rowNames, rowOf } from "./dev/rows";
 
 const ENTRY = "./dev/Entry.tsx";
 const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
@@ -24,17 +25,8 @@ async function openFiles(extraStorage: Record<string, string> = {}, window: { wi
 async function openFile(app: App, folder: string, name: string): Promise<void> {
   await app.press(`label:${folder}`);
   await app.waitFor(`label:${name}`);
-  await app.press(`label:${name}`);
+  await pressFile(app, name);
 }
-
-const rowNames = (app: App) => {
-  const names: string[] = [];
-  for (let i = 0; i < 40; i++) {
-    if (!app.shows(`id:file-explorer-row-${i}-name`)) break;
-    names.push(app.accessibility(`id:file-explorer-row-${i}`)?.label ?? "");
-  }
-  return names;
-};
 
 test("tree: root listing, folders first, hidden files shown by default, expand and collapse", async () => {
   const app = await openFiles();
@@ -110,7 +102,7 @@ test("panel: Files follows the visible session, and a file opens in that session
   // Back to the first session, whose panel is open: its Files tree is the one that shows.
   await goto(app, "ses_fx_idle");
   await app.waitFor("id:file-explorer-pane");
-  await app.press("label:package.json");
+  await pressFile(app, "package.json");
   await app.waitFor("role:tab[package.json]");
   await app.waitFor("id:file-code-viewer");
   // The other session's panel has no such tab.
@@ -126,7 +118,7 @@ test("panel: Files follows the visible session, and a file opens in that session
 test("Cmd+W: on the Files tab it hides the panel, on a file tab it closes the tab and hands over to Git", async () => {
   const app = await openFiles();
   // A file tab: Cmd+W closes it and the panel stays, selecting its previous neighbour Git.
-  await app.press("label:package.json");
+  await pressFile(app, "package.json");
   await app.waitFor("role:tab[package.json]");
   await app.keyboard.press("mod+w");
   await app.waitUntil(() => !app.shows("role:tab[package.json]"));
@@ -144,7 +136,7 @@ test("Cmd+W: on the Files tab it hides the panel, on a file tab it closes the ta
 test("Cmd+W: in the side panel sheet it closes the file tab, then puts the sheet down from the fixed Git tab", async () => {
   const app = await openFiles({}, { width: 700 });
   await app.waitFor("id:side-panel-sheet-header");
-  await app.press("label:package.json");
+  await pressFile(app, "package.json");
   await app.waitFor("role:tab[package.json]");
   await app.keyboard.press("mod+w");
   await app.waitUntil(() => !app.shows("role:tab[package.json]"));
@@ -157,7 +149,7 @@ test("Cmd+W: in the side panel sheet it closes the file tab, then puts the sheet
 
 test("open: a file opens in the preview tab as highlighted source with its toolbar", async () => {
   const app = await openFiles();
-  await app.press("label:package.json");
+  await pressFile(app, "package.json");
   await app.waitFor("id:file-code-viewer");
   expect(app.shows("id:file-panel-bar")).toBe(true);
   // The count includes a trailing newline's empty last line.
@@ -171,7 +163,7 @@ test("open: a file opens in the preview tab as highlighted source with its toolb
   // A second look-up replaces the preview tab instead of adding one.
   await app.press("role:tab[Files]");
   await app.waitFor("id:file-explorer-pane");
-  await app.press("label:README.md");
+  await pressFile(app, "README.md");
   await app.waitFor("role:tab[README.md]");
   expect(app.shows("role:tab[package.json]")).toBe(false);
   app.dispose();
@@ -179,7 +171,7 @@ test("open: a file opens in the preview tab as highlighted source with its toolb
 
 test("source: follows changes on disk, and says when the file is deleted", async () => {
   const app = await openFiles();
-  await app.press("label:package.json");
+  await pressFile(app, "package.json");
   await app.waitFor("id:file-code-viewer");
   await app.host.send("files.touch", { path: `${ROOT}/package.json`, content: "{\n  \"name\": \"theirs\"\n}\n" });
   await app.waitFor("text:4 lines");
@@ -343,7 +335,7 @@ test("filter: hidden files show in the results while Show hidden files is on (th
 
 test("context menu: the file actions with Delete last, and no create, rename or duplicate", async () => {
   const app = await openFiles();
-  await app.rightClick("label:package.json");
+  await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   for (const label of ["Open file", "Open in default app", "Copy path", "Copy relative path", "Reveal in Finder", "Delete"]) {
     expect(app.shows(`role:menuitem[${label}]`)).toBe(true);
@@ -360,7 +352,7 @@ test("context menu: the file actions with Delete last, and no create, rename or 
   await app.waitUntil(() => app.clipboard() === `${ROOT}/package.json`);
   await app.waitUntil(() => !app.shows("role:menu"));
 
-  await app.rightClick("label:package.json");
+  await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Copy relative path]");
   await app.waitUntil(() => app.clipboard() === "package.json");
@@ -369,7 +361,7 @@ test("context menu: the file actions with Delete last, and no create, rename or 
   // A folder: Collapse folder once expanded, no Open file.
   await app.press("label:src");
   await app.waitFor("label:retry");
-  await app.rightClick("label:src");
+  await app.rightClick(rowOf(app, "src"));
   await app.waitFor("role:menu");
   expect(app.shows("role:menuitem[Open file]")).toBe(false);
   // Delete is offered on a folder row too.
@@ -386,7 +378,7 @@ test("file tab menu: the shared file actions, and Reveal in Files shows the file
   const app = await openFiles();
   await app.press("label:src");
   await app.waitFor("label:long.ts");
-  await app.press("label:long.ts");
+  await pressFile(app, "long.ts");
   await app.waitFor("role:tab[long.ts]");
   await app.rightClick("role:tab[long.ts]");
   await app.waitFor("role:menu");
@@ -420,7 +412,7 @@ test("panel: Files and Git are the fixed tabs, and the + menu offers New Side ch
 
 test("delete: a file's menu asks first; Cancel keeps it, Delete removes it and confirms with a toast", async () => {
   const app = await openFiles();
-  await app.rightClick("label:package.json");
+  await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");
@@ -430,7 +422,7 @@ test("delete: a file's menu asks first; Cancel keeps it, Delete removes it and c
   await app.waitUntil(() => !app.shows("id:confirm-dialog"));
   expect(rowNames(app)).toContain("package.json");
 
-  await app.rightClick("label:package.json");
+  await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");
@@ -443,7 +435,7 @@ test("delete: a file's menu asks first; Cancel keeps it, Delete removes it and c
 
 test("delete: an open file tab shows the existing deleted state once its file is removed", async () => {
   const app = await openFiles();
-  await app.press("label:package.json");
+  await pressFile(app, "package.json");
   await app.waitFor("id:file-code-viewer");
   await app.press("role:tab[Files]");
   await app.waitFor("id:file-explorer-pane");
@@ -469,7 +461,7 @@ test("delete: a folder asks with its name and everything in it, drops its subtre
   expect(rowNames(app)).toContain("docs");
   expect(rowNames(app)).toContain("plan.md");
 
-  await app.rightClick("label:docs");
+  await app.rightClick(rowOf(app, "docs"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");
@@ -480,7 +472,7 @@ test("delete: a folder asks with its name and everything in it, drops its subtre
   expect(rowNames(app)).toContain("docs");
   expect(rowNames(app)).toContain("plan.md");
 
-  await app.rightClick("label:docs");
+  await app.rightClick(rowOf(app, "docs"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");
@@ -496,7 +488,7 @@ test("delete: a folder asks with its name and everything in it, drops its subtre
 test("delete to Trash: file and folder ask with the Trash wording, button and toast", async () => {
   const app = await openFiles();
   await app.host.send("files.delete-moves-to-trash", { enabled: true });
-  await app.rightClick("label:package.json");
+  await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   // The menu item stays Delete even when it moves to the Trash.
   await app.press("role:menuitem[Delete]");
@@ -509,7 +501,7 @@ test("delete to Trash: file and folder ask with the Trash wording, button and to
   await app.waitUntil(() => !app.shows("id:confirm-dialog"));
   expect(rowNames(app)).toContain("package.json");
 
-  await app.rightClick("label:package.json");
+  await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");
@@ -518,7 +510,7 @@ test("delete to Trash: file and folder ask with the Trash wording, button and to
   await app.waitFor("text:Moved package.json to the Trash");
   await app.waitUntil(() => !rowNames(app).includes("package.json"));
 
-  await app.rightClick("label:docs");
+  await app.rightClick(rowOf(app, "docs"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");
@@ -530,7 +522,7 @@ test("delete to Trash: file and folder ask with the Trash wording, button and to
 
   // A failed Trash command shows the daemon's error and deletes nothing.
   await app.host.send("files.fail-delete", { error: "trash: Permission denied" });
-  await app.rightClick("label:README.md");
+  await app.rightClick(rowOf(app, "README.md"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");
@@ -543,7 +535,7 @@ test("delete to Trash: file and folder ask with the Trash wording, button and to
 test("delete: a failure shows the daemon's message and keeps the row", async () => {
   const app = await openFiles();
   await app.host.send("files.fail-delete", { error: "Permission denied" });
-  await app.rightClick("label:package.json");
+  await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");

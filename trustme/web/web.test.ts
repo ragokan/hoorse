@@ -3,10 +3,12 @@
 // /ws/e2ee route that speaks the real Noise handshake and server_info exchange. A headless browser
 // loads the page in a phone viewport; the test checks that the shell saves the host, completes the
 // encrypted route with the noble primitives (no plaintext /ws fallback), lists the agent the daemon
-// answers trustme.agents.list with and registers its PWA pieces (manifest, icons, service worker and theme).
+// answers trustme.agents.list with and registers its PWA pieces (manifest, icons, service worker and theme). The fake
+// daemon stands behind a fake Access that sends every request without its cookie to a sign-in page, so the manifest,
+// icons and worker are shown to load for a signed-in person, and Chrome's own manifest and installability checks pass.
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
 import {
@@ -17,9 +19,14 @@ import {
   type E2eeKeyPair,
 } from "@hoorse/client/e2ee";
 import { nobleE2eePrimitives } from "@hoorse/client/e2ee/noble";
-import { buildTrustmeWeb, type TrustmeWebManifest } from "./build.mjs";
+import type { TestProcess } from "../../test-utils/opencode-process";
+import { startBrowser } from "./browser";
+import { buildTrustmeWeb, type TrustmeWebManifest, WEB_COLORS } from "./build.mjs";
 
 const SERVER_ID = "test-trustme-host";
+/** The fake Access's session cookie and where it sends a request without it. */
+const ACCESS_COOKIE = "CF_Authorization=household-member";
+const ACCESS_SIGN_IN = "https://access.example.test/cdn-cgi/access/login";
 const HOSTNAME = "trustme-test-host";
 const DAEMON_VERSION = "0.1.0";
 const PERSON = { id: "alex", name: "Alex", seesAll: true };
@@ -55,6 +62,9 @@ interface WireMessage {
 
 interface PageSnapshot {
   title: string;
+  manifestCredentials: string | null;
+  appleIcons: string[];
+  appleTags: Record<string, string | null>;
   ready: string;
   width: number;
   innerWidth: number;
@@ -62,6 +72,8 @@ interface PageSnapshot {
   manifest: TrustmeWebManifest | null;
   sw: Array<{ scriptURL: string; scope: string }> | string;
   themeColor: string | null;
+  /** The header's menu button, in CSS px (null before the shell paints). */
+  menuButton: { x: number; y: number; width: number; height: number } | null;
   appleIcon: string | null;
   agentShown: boolean;
 }
@@ -119,6 +131,12 @@ interface FakeDaemonState {
   agentLists: number;
   staticMisses: string[];
   requests: string[];
+  /** Requests Access turned away for want of its cookie. */
+  refused: string[];
+  /** Cloudflare with the host's tunnel down: every request gets 530. */
+  tunnelDown: boolean;
+  /** Navigations answered 530, with whether each came as the worker's navigation preload. */
+  downNavigations: string[];
 }
 
 interface CdpEvents {
@@ -279,7 +297,11 @@ function serveStatic(
   const headers: Record<string, string> = {
     "content-type": MIME[extname(file).toLowerCase()] ?? "application/octet-stream",
     "cache-control":
-      relative === "" || relative === "index.html" || relative === "sw.js"
+      // As the Trustme daemon sends them (trustme/daemon/http.ts).
+      relative === "" ||
+      relative === "index.html" ||
+      relative === "sw.js" ||
+      relative === "manifest.webmanifest"
         ? "no-cache"
         : "public, max-age=31536000, immutable",
   };
@@ -414,6 +436,19 @@ function startFakeDaemon(
       const url = new URL(request.url);
       const path = url.pathname;
       state.requests.push(path);
+      // Cloudflare Access in front of the daemon: without its cookie every path, the manifest, icons and worker
+      // included, is sent to the sign-in page.
+      if (!(request.headers.get("cookie") ?? "").split(/;\s*/).includes(ACCESS_COOKIE)) {
+        state.refused.push(path);
+        return new Response(null, { status: 302, headers: { Location: ACCESS_SIGN_IN } });
+      }
+      if (state.tunnelDown) {
+        if (request.headers.get("sec-fetch-mode") === "navigate") {
+          const preload = request.headers.get("service-worker-navigation-preload") === "true";
+          state.downNavigations.push(`${path} ${preload ? "preload" : "direct"}`);
+        }
+        return new Response("error code: 1033", { status: 530 });
+      }
       if (path === "/trustme/bootstrap.json") {
         state.bootstrapRequests += 1;
         return Response.json({
@@ -447,15 +482,10 @@ function startFakeDaemon(
   });
 }
 
-interface BrowserProcess {
-  kill(signal?: "SIGKILL" | "SIGTERM"): void;
-  readonly exited: Promise<number>;
-}
-
 async function launchBrowser(
   executable: string,
   tempRoot: string,
-): Promise<{ browser: BrowserProcess; cdp: Cdp }> {
+): Promise<{ browser: TestProcess; cdp: Cdp }> {
   const profileDir = join(tempRoot, "profile");
   const headlessShell = executable.toLowerCase().includes("headless-shell");
   const args = [
@@ -469,45 +499,15 @@ async function launchBrowser(
     "--disable-component-update",
     "--disable-sync",
     "--disable-extensions",
+    // A full Chrome on a Mac otherwise waits on the login keychain, which a build host's session may not unlock.
+    "--use-mock-keychain",
     "--hide-scrollbars",
     "--window-size=390,844",
     "--remote-debugging-port=0",
     `--user-data-dir=${profileDir}`,
     "about:blank",
   ];
-  const spawned = Bun.spawn([executable, ...args], {
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "pipe",
-  });
-  const browser = spawned as unknown as BrowserProcess;
-  const stderr = (spawned as unknown as { stderr?: unknown }).stderr;
-  if (!(stderr instanceof ReadableStream)) throw new Error("browser stderr is unavailable");
-  const reader = stderr.getReader();
-  const decoder = new TextDecoder();
-  let browserLog = "";
-  let devtoolsUrl: string | null = null;
-  // A cold Chrome start under gate load can be slow to print its DevTools line.
-  const deadline = Date.now() + 60_000;
-  // One read stays pending until it returns: a read dropped when the 200 ms timer wins still takes the
-  // next chunk, so a Chrome slower than 200 ms to print lost its DevTools line (the gate's flake).
-  let pending = reader.read();
-  while (!devtoolsUrl && Date.now() < deadline) {
-    const chunk = await Promise.race([pending, Bun.sleep(200).then(() => undefined)]);
-    if (!chunk) continue;
-    if (chunk.done) break;
-    browserLog += decoder.decode(chunk.value, { stream: true });
-    pending = reader.read();
-    const match = /DevTools listening on (ws:\/\/\S+)/.exec(browserLog);
-    if (match) devtoolsUrl = match[1];
-  }
-  if (!devtoolsUrl) throw new Error(`browser did not expose DevTools: ${browserLog.slice(-2000)}`);
-  // Keep draining the diagnostics so the browser's pipe cannot block.
-  void (async () => {
-    try {
-      for (let next = await pending; !next.done; next = await reader.read());
-    } catch {}
-  })();
+  const { browser, devtoolsUrl } = await startBrowser(executable, args, tempRoot);
   const debugPort = new URL(devtoolsUrl).port;
   const targetResponse = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, {
     method: "PUT",
@@ -520,15 +520,8 @@ async function launchBrowser(
   return { browser, cdp };
 }
 
-async function stopBrowser(browser: BrowserProcess | null): Promise<void> {
-  if (!browser) return;
-  try {
-    browser.kill();
-  } catch {}
-  await Promise.race([browser.exited, Bun.sleep(2000)]);
-  try {
-    browser.kill("SIGKILL");
-  } catch {}
+async function stopBrowser(browser: TestProcess | null): Promise<void> {
+  await browser?.stop();
 }
 
 function readPage(cdp: Cdp): Promise<PageSnapshot> {
@@ -536,12 +529,16 @@ function readPage(cdp: Cdp): Promise<PageSnapshot> {
     cdp,
     `(async () => {
       const link = document.querySelector('link[rel="manifest"]');
+      const meta = (name) => document.querySelector('meta[name="' + name + '"]')?.getAttribute("content") ?? null;
       const manifest = link ? await (await fetch(link.href)).json().catch(() => null) : null;
       const sw = navigator.serviceWorker
         ? await navigator.serviceWorker.getRegistrations().then((list) => list.map((r) => ({ scriptURL: r.active?.scriptURL ?? r.installing?.scriptURL ?? r.waiting?.scriptURL ?? "", scope: r.scope }))).catch((e) => String(e))
         : "unsupported";
       return {
         title: document.title,
+        manifestCredentials: link?.getAttribute("crossorigin") ?? null,
+        appleIcons: Array.from(document.querySelectorAll('link[rel="apple-touch-icon"]')).map((icon) => (icon.getAttribute("sizes") ?? "default") + " " + icon.getAttribute("href")),
+        appleTags: Object.fromEntries(["apple-mobile-web-app-capable", "apple-mobile-web-app-title", "apple-mobile-web-app-status-bar-style", "mobile-web-app-capable", "application-name"].map((name) => [name, meta(name)])),
         ready: document.readyState,
         width: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
@@ -549,6 +546,7 @@ function readPage(cdp: Cdp): Promise<PageSnapshot> {
         manifest,
         sw,
         themeColor: document.querySelector('meta[name="theme-color"]')?.getAttribute("content") ?? null,
+        menuButton: (() => { const r = document.querySelector('[aria-label="Open menu"]')?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })(),
         appleIcon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href") ?? null,
         agentShown: document.body.innerText.includes(${JSON.stringify(AGENT.name)}),
       };
@@ -559,12 +557,36 @@ function readPage(cdp: Cdp): Promise<PageSnapshot> {
 test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and registers its PWA", async () => {
   const tempRoot = await mkdtemp(join(tmpdir(), "trustme-web-test-"));
   const siteDir = join(tempRoot, "site");
-  let browser: BrowserProcess | null = null;
+  let browser: TestProcess | null = null;
   let server: ReturnType<typeof Bun.serve> | null = null;
   let cdp: Cdp | null = null;
   try {
     // 1. Build the real Trustme web package (Trustme manifest + NSH web output + sw.js).
     await buildTrustmeWeb({ out: siteDir });
+
+    // The page starts the bootstrap read itself, ahead of its own blocking script, and hints the player's files.
+    const index = await readFile(join(siteDir, "index.html"), "utf8");
+    const earlyTag = index.search(
+      /<script async src="\/trustme-early\.[0-9a-f]{10}\.js"><\/script>/,
+    );
+    expect(earlyTag).toBeGreaterThan(-1);
+    expect(earlyTag).toBeLessThan(index.indexOf("nsh-prefetch"));
+    expect(index).toMatch(/<link rel="modulepreload" href="\/browser\.[0-9a-f]{10}\/runtime\.js">/);
+    // The first paint doesn't wait for the player's files: the stylesheet and the blocking scripts come ahead of the
+    // fifty hints, and the page's colour (Trustme Dark, not the stylesheet's black) follows the stylesheet.
+    const firstHint = index.indexOf('<link rel="modulepreload" href="/browser.');
+    expect(firstHint).toBeGreaterThan(-1);
+    expect(index.indexOf("nsh-prefetch")).toBeLessThan(firstHint);
+    expect(index.indexOf('<link rel="stylesheet"')).toBeLessThan(firstHint);
+    expect(index.indexOf("trustme-theme.")).toBeLessThan(firstHint);
+    expect(index).toMatch(
+      new RegExp(
+        `<link rel="stylesheet"[^>]*>\\s*<style>html, body \\{ background: ${WEB_COLORS.background}; color: ${WEB_COLORS.foreground}; \\}</style>`,
+      ),
+    );
+    expect(index).toMatch(
+      /<link rel="preload" as="script" crossorigin href="\/browser\.[0-9a-f]{10}\/bootstrap\.js">/,
+    );
 
     const keyPair = generateE2eeKeyPair(nobleE2eePrimitives);
     const publicKey = encodeDaemonPublicKey(keyPair.publicKey);
@@ -579,6 +601,9 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
       agentLists: 0,
       staticMisses: [],
       requests: [],
+      refused: [],
+      tunnelDown: false,
+      downNavigations: [],
     };
 
     // 2. The fake Trustme daemon: static site, bootstrap JSON and the encrypted route.
@@ -596,6 +621,14 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     browser = launched.browser;
     cdp = launched.cdp;
     const pageCdp = launched.cdp;
+    // A household member signed in to Access: the browser holds its cookie for the origin.
+    await pageCdp.send("Network.setCookie", {
+      name: ACCESS_COOKIE.split("=")[0],
+      value: ACCESS_COOKIE.split("=")[1],
+      url: origin,
+      httpOnly: true,
+      sameSite: "Lax",
+    });
     await pageCdp.send("Emulation.setDeviceMetricsOverride", {
       width: 390,
       height: 844,
@@ -613,7 +646,11 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     const hello = state.hellos[0]!;
     expect(state.plainSockets).toBe(0);
     expect(state.rejected).toEqual([]);
-    expect(state.bootstrapRequests).toBeGreaterThanOrEqual(1);
+    // One read: the page's own, which the app takes instead of asking again.
+    expect(state.bootstrapRequests).toBe(1);
+    expect(state.requests.some((path) => /^\/trustme-early\.[0-9a-f]{10}\.js$/.test(path))).toBe(
+      true,
+    );
     expect(hello.type).toBe("hello");
     expect(hello.protocolVersion).toBe(2);
     expect("auth" in hello).toBe(false);
@@ -651,16 +688,75 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
       id: "com.ragokan.trustme.nsh",
       name: "Trustme",
       short_name: "Trustme",
+      description: "Your agents, in one place.",
       start_url: "/",
       scope: "/",
-      background_color: "#1b1c1e",
-      theme_color: "#1a73e8",
+      display: "standalone",
+      background_color: WEB_COLORS.background,
+      // The browser's bars (status bar, navigation bar) take the page's surface, not the accent blue.
+      theme_color: WEB_COLORS.background,
     });
-    const sizes = (page.manifest?.icons ?? []).map((icon) => icon.sizes);
-    expect(sizes).toContain("192x192");
-    expect(sizes).toContain("512x512");
-    expect(page.themeColor).toBe("#1a73e8");
-    expect(page.appleIcon).toMatch(/^\/icons\/180\./);
+    // Trustme Dark's colours, from the theme the app is built with.
+    expect(WEB_COLORS).toEqual({ background: "#151618", foreground: "#dfddda", accent: "#1a73e8" });
+    const icons = page.manifest?.icons ?? [];
+    for (const icon of icons)
+      expect(icon.src).toMatch(/^\/icons\/(icon|maskable)-\d+\.[0-9a-f]{10}\.png$/);
+    expect(icons.filter((icon) => icon.purpose === "any").map((icon) => icon.sizes)).toEqual(
+      [48, 72, 96, 120, 128, 144, 152, 167, 180, 192, 256, 384, 512].map(
+        (size) => `${size}x${size}`,
+      ),
+    );
+    expect(icons.filter((icon) => icon.purpose === "maskable").map((icon) => icon.sizes)).toEqual([
+      "192x192",
+      "512x512",
+    ]);
+    expect(page.themeColor).toBe(WEB_COLORS.background);
+    // The manifest is asked for with the Access cookie; iPhone and iPad get their icons, name and status bar.
+    expect(page.manifestCredentials).toBe("use-credentials");
+    expect(page.appleIcon).toMatch(/^\/icons\/icon-180\.[0-9a-f]{10}\.png$/);
+    expect(page.appleIcons.map((icon) => icon.split(" /icons/")[0])).toEqual([
+      "default",
+      "167x167",
+      "152x152",
+      "120x120",
+    ]);
+    expect(page.appleTags).toEqual({
+      "apple-mobile-web-app-capable": "yes",
+      "apple-mobile-web-app-title": "Trustme",
+      "apple-mobile-web-app-status-bar-style": "black",
+      "mobile-web-app-capable": "yes",
+      "application-name": "Trustme",
+    });
+    // What a person or the installer reads, the title and the head's meta and link tags, never says Hoorse. (NSH's
+    // embedded runtime config, shared by both builds and never shown, is left out.)
+    const shown = await readFile(join(siteDir, "index.html"), "utf8");
+    const tags = shown.match(/<title>[^<]*<\/title>|<(meta|link)\b[^>]*>/g) ?? [];
+    expect(tags.length).toBeGreaterThan(10);
+    expect(tags.join("\n")).not.toMatch(/hoorse/i);
+    expect(await readFile(join(siteDir, "sw.js"), "utf8")).not.toMatch(/hoorse/i);
+    expect(JSON.stringify(page.manifest)).not.toMatch(/hoorse/i);
+
+    // Chrome reads the manifest without an error and finds nothing in the way of installing; Access let every
+    // request through, the manifest, its icons and the worker included, because each carried the cookie.
+    const appManifest = await pageCdp.send<{ url: string; errors: unknown[]; data?: string }>(
+      "Page.getAppManifest",
+    );
+    expect(appManifest.url).toBe(origin + "/manifest.webmanifest");
+    expect(appManifest.errors).toEqual([]);
+    expect(JSON.parse(appManifest.data ?? "{}").name).toBe("Trustme");
+    const installable = await pageCdp.send<{ installabilityErrors: unknown[] }>(
+      "Page.getInstallabilityErrors",
+    );
+    expect(installable.installabilityErrors).toEqual([]);
+    expect(state.refused).toEqual([]);
+    // Without the cookie Access answers the manifest with its sign-in page: a manifest link without
+    // crossorigin="use-credentials" asks that way, even from its own origin.
+    const bare = await evaluate<string>(
+      pageCdp,
+      `fetch("/manifest.webmanifest", { credentials: "omit", redirect: "manual", cache: "no-store" }).then((r) => r.type)`,
+    );
+    expect(bare).toBe("opaqueredirect");
+    expect(state.refused).toEqual(["/manifest.webmanifest"]);
     expect(Array.isArray(page.sw)).toBe(true);
     const registration = (page.sw as Array<{ scriptURL: string; scope: string }>).find((entry) =>
       entry.scriptURL.endsWith("/sw.js"),
@@ -669,6 +765,9 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     expect(registration?.scope).toBe(origin + "/");
     expect(state.requests).toContain("/sw.js");
     expect(state.requests).toContain("/trustme-pwa.js");
+    expect(state.requests.some((path) => /^\/trustme-theme\.[0-9a-f]{10}\.js$/.test(path))).toBe(
+      true,
+    );
     expect(page.body).toContain("Here's what's happening across your agents today.");
     expect(page.body).not.toMatch(/could not read its bootstrap/i);
     expect(page.body).not.toContain("Could not load agents");
@@ -676,6 +775,10 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     // Phone browser first: no horizontal overflow at 390 px.
     expect(page.width).toBeLessThanOrEqual(page.innerWidth);
     expect(page.innerWidth).toBe(390);
+    // The header starts at the page's edge: a browser has no traffic lights, so no 78 pt gap before the menu button.
+    expect(page.menuButton).not.toBeNull();
+    expect(page.menuButton!.x).toBeLessThan(16);
+    expect(page.menuButton!.width).toBeGreaterThanOrEqual(44);
 
     if (process.env.TRUSTME_WEB_SCREENSHOT) {
       const shot = await pageCdp.send<{ data: string }>("Page.captureScreenshot", {
@@ -690,6 +793,129 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     await Bun.sleep(300);
     expect(state.closed).toEqual([]);
     expect(state.rejected).toEqual([]);
+
+    // 7. Once the worker controls the page, it keeps the page: a load takes the kept page at once while the network's
+    //    replaces it, so a deploy shows on the load after. With the host down the kept page still opens the app.
+    const DASHBOARD = "Here's what's happening across your agents today.";
+    const bodyText = () =>
+      evaluate<string>(pageCdp, `document.body?.innerText ?? ""`).catch(() => "");
+    const keptPage = () =>
+      evaluate<string>(
+        pageCdp,
+        `caches.open("trustme-page-v1").then((cache) => cache.match("/")).then((page) => (page ? page.text() : ""))`,
+      ).catch(() => "");
+    const build = () =>
+      evaluate<string>(
+        pageCdp,
+        `document.querySelector('meta[name="trustme-test-build"]')?.content ?? "first"`,
+      ).catch(() => "");
+    const reloadToDashboard = async (what: string) => {
+      await pageCdp.send("Page.reload");
+      await waitFor(what, bodyText, (text) => text.includes(DASHBOARD));
+    };
+    await waitFor(
+      "the worker to control the page",
+      () => evaluate<boolean>(pageCdp, "!!navigator.serviceWorker.controller"),
+      Boolean,
+    );
+    await reloadToDashboard("the Dashboard through the worker");
+    await waitFor("the kept page", keptPage, (text) => text.includes("trustme-early."));
+    const site = join(siteDir, "index.html");
+    const built = await readFile(site, "utf8");
+    expect(built).toContain('<meta charset="utf-8">');
+    await writeFile(
+      site,
+      built.replace(
+        '<meta charset="utf-8">',
+        '<meta charset="utf-8"><meta name="trustme-test-build" content="second">',
+      ),
+    );
+    await reloadToDashboard("the Dashboard from the kept page");
+    expect(await build()).toBe("first");
+    await waitFor("the deploy kept", keptPage, (text) => text.includes("trustme-test-build"));
+    await reloadToDashboard("the Dashboard on the deploy");
+    expect(await build()).toBe("second");
+    state.tunnelDown = true;
+    await reloadToDashboard("the Dashboard with the host down");
+    expect(await bodyText()).not.toContain("Can't reach Trustme");
+    if (process.env.TRUSTME_WEB_SCREENSHOT) {
+      const shot = await pageCdp.send<{ data: string }>("Page.captureScreenshot", {
+        format: "png",
+      });
+      await Bun.write(
+        process.env.TRUSTME_WEB_SCREENSHOT.replace(/\.png$/, "-host-down.png"),
+        Buffer.from(shot.data, "base64"),
+      );
+    }
+    // The worker's navigation preload asked the network, which kept the kept page.
+    expect(state.downNavigations).toContain("/ preload");
+    expect(await keptPage()).toContain("trustme-test-build");
+    state.tunnelDown = false;
+    await reloadToDashboard("the Dashboard with the host back");
+
+    // 8. The browser's Back (an installed web app's system Back) closes the compact drawer before it leaves the page: the
+    //    player hands the press to the app while it listens to Back, and a press nothing takes leaves.
+    const bodyTextNow = () =>
+      evaluate<string>(pageCdp, `document.body?.innerText ?? ""`).catch(() => "");
+    const drawerOpen = () =>
+      evaluate<boolean>(
+        pageCdp,
+        `(() => { const e = document.querySelector('[aria-label="Close sidebar"]'); return !!e && e.getBoundingClientRect().right > 0; })()`,
+      );
+    const press = async (x: number, y: number) => {
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await pageCdp.send("Input.dispatchMouseEvent", {
+          type,
+          x,
+          y,
+          button: "left",
+          clickCount: 1,
+        });
+      }
+    };
+    const menu = (await readPage(pageCdp)).menuButton!;
+    expect(await drawerOpen()).toBe(false);
+    await press(menu.x + menu.width / 2, menu.y + menu.height / 2);
+    await waitFor("the drawer to open", drawerOpen, Boolean);
+    await evaluate(pageCdp, "history.back()").catch(() => undefined);
+    await waitFor("Back to close the drawer", drawerOpen, (open) => !open);
+    expect(await evaluate<string>(pageCdp, "location.pathname")).toBe("/");
+    expect(await bodyTextNow()).toContain("Here's what's happening across your agents today.");
+    // Nothing left to close: the next Back leaves the page, back to the blank tab it was opened from.
+    await evaluate(pageCdp, "history.back()").catch(() => undefined);
+    await waitFor(
+      "the next Back to leave",
+      () => evaluate<string>(pageCdp, "location.href").catch(() => ""),
+      (href) => href === "about:blank",
+    );
+
+    const agentListsBefore = state.agentLists;
+    // 9. Signed out (Access's cookie gone): the kept page opens, its bootstrap read is redirected, and the page drops it
+    //    and loads again from the network, which sends the person to sign in. The app never starts on what it kept.
+    await pageCdp.send("Network.deleteCookies", {
+      name: ACCESS_COOKIE.split("=")[0],
+      url: origin + "/",
+    });
+    state.refused.length = 0;
+    await pageCdp.send("Page.navigate", { url: origin + "/" });
+    const history = await waitFor(
+      "Access's sign-in page",
+      () =>
+        pageCdp
+          .send<{ currentIndex: number; entries: Array<{ url: string }> }>(
+            "Page.getNavigationHistory",
+          )
+          // Mid-navigation (the page swaps to the sign-in origin) the page is briefly not attached: read again.
+          .catch(() => ({ currentIndex: -1, entries: [] })),
+      (value) => value.entries[value.currentIndex]?.url === ACCESS_SIGN_IN,
+    );
+    expect(history.entries[history.currentIndex]!.url).toBe(ACCESS_SIGN_IN);
+    // The kept page's preload, its bootstrap read, then the navigation without a kept page.
+    const navigations = state.refused.filter(
+      (path) => path === "/" || path === "/trustme/bootstrap.json",
+    );
+    expect(navigations).toEqual(["/", "/trustme/bootstrap.json", "/"]);
+    expect(state.agentLists).toBe(agentListsBefore);
   } finally {
     try {
       cdp?.close();

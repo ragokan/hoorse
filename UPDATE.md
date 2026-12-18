@@ -72,7 +72,7 @@ work lands. It is a second app beside Hoorse:
 | URL scheme                 | `hoorse`                               | `hoorse-beta`                                                              |
 | CLI and daemon home        | `hoorse`, `~/.hoorse`                  | `hoorse-beta`, `~/.hoorse-beta`                                            |
 | Daemon port                | `3737`                                 | `3738`, on `127.0.0.1` only                                                |
-| Version, build             | the release (0.1.0: `101000999`)       | the release's version, `1010000NN` (beta 1 of 0.1.0: `101000001`)          |
+| Version, build             | the release (0.1.1: `101010999`)       | the release's version, `1010100NN` (beta 1 of 0.1.1: `101010001`)          |
 
 Both are signed with the same identities (see [Sign the Mac builds](#sign-the-mac-builds)), so the
 beta is a different program to the Keychain and needs its own "Always Allow" on the first launch. On
@@ -98,7 +98,7 @@ needs Xcode): with the `.icns`, or iOS's single image, alone, a Mac or iPad whos
 `defaults read -g AppleIconAppearanceTheme` = `RegularDark`) draws the azure tile black. The beta's icon stays blue in
 light and dark; Tinted and Clear are the system's.
 
-`package-macos.sh --beta` builds the bundled `hoorse-beta` with the Bun 1.5 canary (`~/.bun-canary/bin/bun`, or
+`package-macos.sh --beta` builds the bundled `hoorse-beta` with the latest Bun canary (`~/.bun-canary/bin/bun`, or
 `BUN_CANARY`; it stops when that is missing), AOT with bounds-check hardening, and puts the AOT
 `mcp-supervise` and `claude-launcher` beside it in `Contents/MacOS`. `--sign-only` signs them as
 `com.ragokan.hoorse.mcp-supervise.beta` and `com.ragokan.hoorse.claude-launcher.beta` with the daemon's entitlements.
@@ -156,7 +156,7 @@ Packaging, from `packages/app`:
 - **iOS:** `scripts/package-mobile.sh ios-device --trustme [--beta-build N] [--no-sign]` writes
   `artifacts/mobile/package/ios-device-trustme/`; `--install` is refused and the script never installs on the iPad. The
   simulator build is `ios-simulator --trustme`. Build iOS in CI like Hoorse and do not unlock the iPad for an install.
-- `--trustme --beta-build N` puts Trustme on the beta train (version `0.1.0` beta `N`, build `1010000NN`). `--beta`
+- `--trustme --beta-build N` puts Trustme on the beta train (the beta train's version, `0.1.1`, beta `N`, build `1010100NN`). `--beta`
   and `--trustme` are mutually exclusive, and `all --trustme` builds the simulator app and the Android APK.
 
 The web shell is the Trustme build of the app served same-origin by the Trustme daemon behind Access. Build the static
@@ -357,7 +357,7 @@ a parent process. Keep the smoke deadlines unchanged.
 
 | Artifact                     | Command / check                                                                                                                                                                                                                                                                   |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64` (AOT with bounds-check hardening on the Bun 1.5 canary, the only release target; `mcp-supervise-darwin-arm64` and `claude-launcher-darwin-arm64` are written beside it); run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64` |
+| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64` (AOT with bounds-check hardening on the Bun canary tip, the only release target; `mcp-supervise-darwin-arm64` and `claude-launcher-darwin-arm64` are written beside it); run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64` |
 | Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                                                                                              |
 | ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission                                                                  |
 | Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                                                                                               |
@@ -673,6 +673,10 @@ Updating the Hoorse binary does not require restarting OpenCode. Moving the live
    from History is a recovery action and does not pass the resume check. With a hardware keyboard,
    open Command Center, type immediately and select a file. For mobile transport changes, verify the
    installed app takes the native encrypted route on-device. [QA](docs/qa.md) owns what to record.
+7. For the Board, check `gh auth status` on each host that serves it (its Project view also needs
+   `gh auth refresh -s read:project`), then open the sidebar's Board row: My work answers. An older plugin or
+   daemon shows "Update Hoorse on this host to use the Board", so the app, daemon and plugin go out as one
+   matched set ([Board](docs/board.md)).
 
 For a failed installation, stop only the Hoorse manager and restore its matched app, binary and
 config set. If rollback also changes shared OpenCode or its database, settle native work and verify

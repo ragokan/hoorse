@@ -18,7 +18,11 @@ The user opened it beside the original conversation, in a side panel, to talk wi
 </side-chat-notice>`,
 };
 const isForkNotice = (message: { content: string }) => message.content.startsWith("<fork-notice>");
-const reconciliationTimeout = { timeout: 10_000 };
+// A restarted service reconciles Side chats in the background: about 2-3 s here, and 9-31 s measured on a
+// starved host (load above 25), where the 10 s it had failed.
+const reconciliationTimeout = { timeout: 30_000 };
+// A case that restarts its service adds the start, the restart and that reconciliation.
+const restartTimeout = 90_000;
 const storedAnnotationPrefix = `plugin:${Buffer.from("opencode-improved", "utf16le").swap16().toString("hex")}:annotations/`;
 const transcript = (request: Fixture["model"]["requests"][number]) =>
   (request.body as { messages: { role: string; content: string }[] }).messages;
@@ -77,113 +81,121 @@ function seedStoredEdges(
   }
 }
 
-test("a stored reverse reference alone does not enable the notice; reopening does", async () => {
-  const service = await shared.fresh();
-  try {
-    const { parent } = await seed(service);
-    const { client } = service;
-    const location = { directory: service.directory };
-    const sideChat = await client.session.fork({ sessionID: parent.id });
-    const ordinary = await client.session.fork({ sessionID: parent.id });
-    const unrelated = await client.session.create({ location });
-    for (const [owner, fork] of [
-      [parent, sideChat],
-      [unrelated, ordinary],
-    ] as const) {
-      await client.session.update({
-        sessionID: owner.id,
-        metadata: {
-          "opencode-improved": { v: 1, sessionID: owner.id, rev: 1, sideChats: [fork.id] },
-        },
+test(
+  "a stored reverse reference alone does not enable the notice; reopening does",
+  async () => {
+    const service = await shared.fresh();
+    try {
+      const { parent } = await seed(service);
+      const { client } = service;
+      const location = { directory: service.directory };
+      const sideChat = await client.session.fork({ sessionID: parent.id });
+      const ordinary = await client.session.fork({ sessionID: parent.id });
+      const unrelated = await client.session.create({ location });
+      for (const [owner, fork] of [
+        [parent, sideChat],
+        [unrelated, ordinary],
+      ] as const) {
+        await client.session.update({
+          sessionID: owner.id,
+          metadata: {
+            "opencode-improved": { v: 1, sessionID: owner.id, rev: 1, sideChats: [fork.id] },
+          },
+        });
+      }
+
+      // 2d7aede98 persisted an owned annotation and a single reverse reference.
+      await service.stopForRestart();
+      seedStoredEdges(service, { [`side-chats/${sideChat.id}`]: parent.id }, true);
+      await service.restart();
+      await service.client.rpc.call({
+        rpcID: "opencode-improved",
+        method: "annotations.reconcile_side_chats",
+        input: {},
+        location,
       });
+      expect(
+        readAnnotation(await service.client.session.get({ sessionID: parent.id }))?.sideChats,
+      ).toEqual([sideChat.id]);
+      const before = await prompt(service, sideChat.id, "Legacy Side chat before reopen");
+      const ordinaryInput = await prompt(
+        service,
+        ordinary.id,
+        "Ordinary fork with unrelated metadata",
+      );
+      await annotate(service, parent, sideChat);
+      expect(await prompt(service, sideChat.id, "Legacy Side chat after reopen")).toContainEqual(
+        notice,
+      );
+      expect({
+        legacyBeforeReopen: before.filter((message) => message.content === notice.content).length,
+        ordinary: ordinaryInput.filter((message) => message.content === notice.content).length,
+      }).toEqual({ legacyBeforeReopen: 0, ordinary: 0 });
+    } finally {
+      await shared.release(service);
     }
+  },
+  restartTimeout,
+);
 
-    // 2d7aede98 persisted an owned annotation and a single reverse reference.
-    await service.stopForRestart();
-    seedStoredEdges(service, { [`side-chats/${sideChat.id}`]: parent.id }, true);
-    await service.restart();
-    await service.client.rpc.call({
-      rpcID: "opencode-improved",
-      method: "annotations.reconcile_side_chats",
-      input: {},
-      location,
-    });
-    expect(
-      readAnnotation(await service.client.session.get({ sessionID: parent.id }))?.sideChats,
-    ).toEqual([sideChat.id]);
-    const before = await prompt(service, sideChat.id, "Legacy Side chat before reopen");
-    const ordinaryInput = await prompt(
-      service,
-      ordinary.id,
-      "Ordinary fork with unrelated metadata",
-    );
-    await annotate(service, parent, sideChat);
-    expect(await prompt(service, sideChat.id, "Legacy Side chat after reopen")).toContainEqual(
-      notice,
-    );
-    expect({
-      legacyBeforeReopen: before.filter((message) => message.content === notice.content).length,
-      ordinary: ordinaryInput.filter((message) => message.content === notice.content).length,
-    }).toEqual({ legacyBeforeReopen: 0, ordinary: 0 });
-  } finally {
-    await shared.release(service);
-  }
-}, 30_000);
+test(
+  "malformed current reverse references do not block reconnect or later native events",
+  async () => {
+    const service = await shared.fresh({ problems: true });
+    try {
+      const location = { directory: service.directory };
+      const { parent: archivedOwner } = await seed(service);
+      const archivedFork = await service.client.session.fork({ sessionID: archivedOwner.id });
+      await annotate(service, archivedOwner, archivedFork);
+      await service.client.session.update({ sessionID: archivedFork.id, archived: true });
+      const { parent: liveOwner } = await seed(service);
+      const liveFork = await service.client.session.fork({ sessionID: liveOwner.id });
+      await annotate(service, liveOwner, liveFork);
+      await service.stopForRestart();
 
-test("malformed current reverse references do not block reconnect or later native events", async () => {
-  const service = await shared.fresh({ problems: true });
-  try {
-    const location = { directory: service.directory };
-    const { parent: archivedOwner } = await seed(service);
-    const archivedFork = await service.client.session.fork({ sessionID: archivedOwner.id });
-    await annotate(service, archivedOwner, archivedFork);
-    await service.client.session.update({ sessionID: archivedFork.id, archived: true });
-    const { parent: liveOwner } = await seed(service);
-    const liveFork = await service.client.session.fork({ sessionID: liveOwner.id });
-    await annotate(service, liveOwner, liveFork);
-    await service.stopForRestart();
+      // Sort before generated ses_ IDs, so the malformed rows are read first on reconnect.
+      const oversizedOwner = "ses_A" + "x".repeat(100 * 1024);
+      const oversizedFork = "ses_B" + "中".repeat(100);
+      const tooLongForRouter = "ses_C" + "x".repeat(96);
+      const now = Date.now();
+      const malformed: Record<string, string | number> = {
+        [`side-chat-owners/ses_A/${tooLongForRouter}`]: now,
+        [`side-chat-owners/${encodeURIComponent(oversizedFork)}/${liveOwner.id}`]: now,
+        [`side-chat-owners/${liveFork.id}/${oversizedOwner}`]: now,
+      };
+      seedStoredEdges(service, malformed);
+      await service.restart();
+      const { client } = service;
+      await client.agent.list({ location });
+      await waitFor(async () => {
+        const owner = await client.session.get({ sessionID: archivedOwner.id });
+        expect(readAnnotation(owner)?.sideChats).toBeUndefined();
+      }, reconciliationTimeout);
 
-    // Sort before generated ses_ IDs, so the malformed rows are read first on reconnect.
-    const oversizedOwner = "ses_A" + "x".repeat(100 * 1024);
-    const oversizedFork = "ses_B" + "中".repeat(100);
-    const tooLongForRouter = "ses_C" + "x".repeat(96);
-    const now = Date.now();
-    const malformed: Record<string, string | number> = {
-      [`side-chat-owners/ses_A/${tooLongForRouter}`]: now,
-      [`side-chat-owners/${encodeURIComponent(oversizedFork)}/${liveOwner.id}`]: now,
-      [`side-chat-owners/${liveFork.id}/${oversizedOwner}`]: now,
-    };
-    seedStoredEdges(service, malformed);
-    await service.restart();
-    const { client } = service;
-    await client.agent.list({ location });
-    await waitFor(async () => {
-      const owner = await client.session.get({ sessionID: archivedOwner.id });
-      expect(readAnnotation(owner)?.sideChats).toBeUndefined();
-    }, reconciliationTimeout);
-
-    expect(await prompt(service, liveFork.id, "Live Side chat before archive")).toContainEqual(
-      notice,
-    );
-    await client.session.update({ sessionID: liveFork.id, archived: true });
-    await waitFor(async () => {
-      const owner = await client.session.get({ sessionID: liveOwner.id });
-      expect(readAnnotation(owner)?.sideChats).toBeUndefined();
-    }, reconciliationTimeout);
-    await client.session.update({ sessionID: liveFork.id, archived: false });
-    expect(await prompt(service, liveFork.id, "Restored without reopening")).not.toContainEqual(
-      notice,
-    );
-    await waitFor(async () => {
-      const { problems } = await reported(client, location.directory);
-      expect(problems.filter((item) => item.code === "side_chat.invalid_reference")).toEqual([
-        expect.objectContaining({ message: "Skipped a malformed stored Side chat reference." }),
-      ]);
-    }, reconciliationTimeout);
-  } finally {
-    await shared.release(service);
-  }
-}, 30_000);
+      expect(await prompt(service, liveFork.id, "Live Side chat before archive")).toContainEqual(
+        notice,
+      );
+      await client.session.update({ sessionID: liveFork.id, archived: true });
+      await waitFor(async () => {
+        const owner = await client.session.get({ sessionID: liveOwner.id });
+        expect(readAnnotation(owner)?.sideChats).toBeUndefined();
+      }, reconciliationTimeout);
+      await client.session.update({ sessionID: liveFork.id, archived: false });
+      expect(await prompt(service, liveFork.id, "Restored without reopening")).not.toContainEqual(
+        notice,
+      );
+      await waitFor(async () => {
+        const { problems } = await reported(client, location.directory);
+        expect(problems.filter((item) => item.code === "side_chat.invalid_reference")).toEqual([
+          expect.objectContaining({ message: "Skipped a malformed stored Side chat reference." }),
+        ]);
+      }, reconciliationTimeout);
+    } finally {
+      await shared.release(service);
+    }
+  },
+  restartTimeout,
+);
 
 test("adds one model-only notice after the native fork notice on both turns", async () => {
   const service = await shared();
@@ -276,36 +288,40 @@ test("when the fork notice is absent, inserts before the first local message, pa
   }
 }, 30_000);
 
-test("uses the existing membership after restart and stops after archive", async () => {
-  const service = await shared.fresh();
-  try {
-    const { parent } = await seed(service);
-    const fork = await service.client.session.fork({ sessionID: parent.id });
-    await annotate(service, parent, fork);
-    const previousPID = service.pid;
-    await service.restart();
-    expect(service.pid).not.toBe(previousPID);
-    const { client } = service;
-    expect(readAnnotation(await client.session.get({ sessionID: parent.id }))?.sideChats).toEqual([
-      fork.id,
-    ]);
-    const messages = await prompt(service, fork.id, "First prompt after restart");
-    expect(messages[messages.findIndex(isForkNotice) + 1]).toEqual(notice);
+test(
+  "uses the existing membership after restart and stops after archive",
+  async () => {
+    const service = await shared.fresh();
+    try {
+      const { parent } = await seed(service);
+      const fork = await service.client.session.fork({ sessionID: parent.id });
+      await annotate(service, parent, fork);
+      const previousPID = service.pid;
+      await service.restart();
+      expect(service.pid).not.toBe(previousPID);
+      const { client } = service;
+      expect(readAnnotation(await client.session.get({ sessionID: parent.id }))?.sideChats).toEqual(
+        [fork.id],
+      );
+      const messages = await prompt(service, fork.id, "First prompt after restart");
+      expect(messages[messages.findIndex(isForkNotice) + 1]).toEqual(notice);
 
-    await client.session.update({ sessionID: fork.id, archived: true });
-    await waitFor(async () => {
-      expect(
-        readAnnotation(await client.session.get({ sessionID: parent.id }))?.sideChats,
-      ).toBeUndefined();
-    }, reconciliationTimeout);
-    await client.session.update({ sessionID: fork.id, archived: false });
-    expect(await prompt(service, fork.id, "Prompt after native restore")).not.toContainEqual(
-      notice,
-    );
-  } finally {
-    await shared.release(service);
-  }
-}, 30_000);
+      await client.session.update({ sessionID: fork.id, archived: true });
+      await waitFor(async () => {
+        expect(
+          readAnnotation(await client.session.get({ sessionID: parent.id }))?.sideChats,
+        ).toBeUndefined();
+      }, reconciliationTimeout);
+      await client.session.update({ sessionID: fork.id, archived: false });
+      expect(await prompt(service, fork.id, "Prompt after native restore")).not.toContainEqual(
+        notice,
+      );
+    } finally {
+      await shared.release(service);
+    }
+  },
+  restartTimeout,
+);
 
 test("closing one owner keeps the other owner's notice even after deleting the fork source", async () => {
   const service = await shared();
@@ -397,5 +413,5 @@ test.each([
       await shared.release(service);
     }
   },
-  30_000,
+  restartTimeout,
 );

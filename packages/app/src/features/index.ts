@@ -20,6 +20,7 @@ import { registerSessionFeature } from "./session";
 import { chooseHost, configureAddProjectBrowse, registerAddProjectFeature } from "./add-project";
 import { registerAutomationsFeature } from "./automations";
 import { registerMachineFeature } from "./machine";
+import { registerBoardFeature } from "./board";
 import { registerUsageFeature } from "./usage";
 import { registerPushFeature } from "./push";
 import { registerGitFeature } from "./git";
@@ -45,6 +46,7 @@ export function registerFeatures(core: Core, options: { localDaemon?: LocalDaemo
     registerAddProjectFeature(),
     registerAutomationsFeature(),
     registerMachineFeature(),
+    ...(trustme ? [] : [registerBoardFeature()]), // the Board: Hoorse and the beta only
     registerUsageFeature(), // fills Host › Subscriptions; after registerSettingsFeature
     registerPushFeature(core), // Android push: Expo token per connected host, notification presses
     registerGitFeature(), // the fixed Git side-panel tab (after Files, before the Work tab when present)

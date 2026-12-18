@@ -87,13 +87,13 @@ test("frames: Work", async () => {
   await shot(app, "work-expanded");
 }, 120_000);
 
-// The sheet holds the card to its own width: a need title and a commit subject far wider than the phone ellipsize in their rows,
+// The sheet holds the card to its own width: a need title and a linked PR title far wider than the phone ellipsize in their rows,
 // so the dismiss ✓ and the section's count stay on screen. The side-panel body lays its child out as a row, where a Scroll
 // without a width grows to its widest row; headless and the device both measure it (the card is 1023 pt wide in 390 without its w-full).
-test("frames: Work, a need title and a commit subject wider than the phone stay inside the sheet", async () => {
+test("frames: Work, a need title and a PR title wider than the phone stay inside the sheet", async () => {
   using app = await openSheet(WORK_IDS.long);
   await app.waitFor("id:side-panel-sheet >> id:work-card");
-  await app.waitFor("id:side-panel-sheet >> id:work-tree-commit");
+  await app.waitFor("id:side-panel-sheet >> id:work-tree-pr");
   await shot(app, "work-long");
   const sheet = app.layout("id:side-panel-sheet")!;
   expect(sheet).not.toBeNull();
@@ -109,8 +109,7 @@ test("frames: Work, a need title and a commit subject wider than the phone stay 
   inside("work-need-" + key);
   inside("work-need-title-" + key);
   expect(inside("work-need-dismiss-need_fx_long").width).toBeGreaterThanOrEqual(30);
-  inside("work-tree-commit");
-  inside("work-tree-sha");
+  inside("work-tree-pr");
   await expand(app);
   await shot(app, "work-long-expanded");
 }, 120_000);
