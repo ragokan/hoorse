@@ -5,6 +5,7 @@
 // their totals, and the tab has its states (offline, not a repository, no Track C fallback).
 //   nsh test src/features/git/dev/changes.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 import { FOLDERS } from "../../../core/fixtures";
 
 const ENTRY = "./Entry.tsx";
@@ -78,16 +79,15 @@ test("stage, unstage and discard (with a confirmation dialog that can be cancell
   // Discard the untracked file: the confirm dialog names it; Cancel keeps it.
   await app.press("id:git-file-untracked-test/jitter.test.ts");
   await app.waitFor("id:git-discard-file");
+  cancelAlerts(app);
   await app.press("id:git-discard-file");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts().some((text) => text.includes("Discard changes to test/jitter.test.ts"))).toBe(true);
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
+  expect(alertTexts(app).some((text) => text.includes("Discard changes to test/jitter.test.ts"))).toBe(true);
   expect(has(app, "id:git-file-untracked-test/jitter.test.ts")).toBe(true);
   // Confirm: the file is removed from the list.
+  confirmAlerts(app);
   await app.press("id:git-discard-file");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitUntil(() => !has(app, "id:git-file-untracked-test/jitter.test.ts"));
   expect(has(app, "id:git-group-untracked")).toBe(false);
   app.dispose();

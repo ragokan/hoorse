@@ -103,17 +103,30 @@ test("context menu opens on right click", async () => {
   await app.waitFor("text:last: ctx-remove · sort: recent · wrap: on");
 });
 
-test("confirm dialog resolves true and false", async () => {
+test("confirm dialog is the system alert and resolves true and false", async () => {
   const app = await openGallery("overlays");
+  // The confirm button's text answers true.
+  app.onDialog((dialog) => dialog.buttons[1] ?? null);
   await app.press("id:confirm-open");
-  await app.waitFor("id:confirm-dialog");
-  expect(shows(app, "Delete session?")).toBe(true);
-  await app.press("id:confirm-dialog-confirm");
   await app.waitFor("text:confirm: confirmed");
-  await gone(app, "id:confirm-dialog");
+  expect(app.dialogs()[0]).toMatchObject({
+    title: "Delete session?",
+    message: "This removes the session and its history. It cannot be undone.",
+    buttons: ["Cancel", "Delete"],
+    cancelable: true,
+    sheet: false,
+  });
+  // Cancel, and closing it without a button (Escape, a press outside), answer false.
+  app.onDialog((dialog) => dialog.buttons[0] ?? null);
   await app.press("id:confirm-open");
-  await app.press("id:confirm-dialog-cancel");
   await app.waitFor("text:confirm: cancelled");
+  app.onDialog(() => "Delete");
+  await app.press("id:confirm-open");
+  await app.waitFor("text:confirm: confirmed");
+  app.onDialog(() => null);
+  await app.press("id:confirm-open");
+  await app.waitFor("text:confirm: cancelled");
+  expect(app.dialogs()).toHaveLength(4);
 });
 
 test("toasts show and go after 2200 ms", async () => {

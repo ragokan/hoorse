@@ -1,4 +1,4 @@
-// Frames of New session (which makes no worktree) and Remove worktree for review (before/after), on the Mac at 1440 and
+// Frames of New session (which makes no worktree) and the Remove worktree menu for review (before/after), on the Mac at 1440 and
 // phone width 390:
 //   nsh test --target web --browser <chrome-headless-shell> src/features/new-session/worktree.screens.test.tsx
 // Frames go to artifacts/worktree-new/ (create it first). Each frame is its own case, so a tree without the feature
@@ -50,14 +50,6 @@ async function worktreeMenu() {
 test("the worktree session's menu", async () => {
   using app = await worktreeMenu();
   await app.screenshot(`${OUT}/session-menu-mac-1440.png`);
-});
-
-test("the Remove worktree confirm", async () => {
-  using app = await worktreeMenu();
-  await app.press("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
-  await app.waitFor("id:confirm-dialog");
-  await app.wait(300);
-  await app.screenshot(`${OUT}/remove-worktree-confirm-mac-1440.png`);
 });
 
 test("the menu of a session in an agent's new worktree", async () => {

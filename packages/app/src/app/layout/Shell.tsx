@@ -3,7 +3,7 @@
 // instant, so there is no motion.
 import { View, type JSX } from "nsh";
 import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
-import { ConfirmDialogHost, ToastHost } from "../../ui";
+import { ToastHost } from "../../ui";
 import {
   COMPACT_PHONE_HEADER_HEIGHT,
   DESKTOP_TRAFFIC_LIGHT_WIDTH,
@@ -215,9 +215,6 @@ export function AppShell(props: { children?: JSX.Element }) {
         bottomOffset={isCompact() ? safeInsets().bottom + (mobilePanel().target === "agent-list" ? sidebarFooterHeight() : composerLaneHeight()) : undefined}
       />
       {/* A dialog takes the focus as it opens: while it is inside, Escape is the dialog's. */}
-      <OverlayFocusScope>
-        <ConfirmDialogHost />
-      </OverlayFocusScope>
       <OverlayFocusScope>{props.children}</OverlayFocusScope>
       {/* iOS and Android: the launch screen's look until the first screen is drawn (native-splash). */}
       <LaunchCover />

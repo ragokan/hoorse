@@ -9,6 +9,7 @@
 //   mkdir -p artifacts/mobile/android && scripts/device-test.sh android src/trustme/genui/dev/genui.screens.test.tsx
 //   → artifacts/mobile/android/genui-*.png
 import { type App, expect, open, test } from "nsh/test";
+import { alertShown } from "../../../testing/alerts";
 
 const SCENARIO_KEY = "@hoorse:dev/genui-scenario";
 const DRAFT_KEY = "@hoorse:dev/genui-draft";
@@ -131,10 +132,9 @@ for (const target of ["web", "android"] as const) {
       return page !== null && page !== undefined && page.height > 0 && page.height < 150;
     }, { timeout: 10_000 });
     await app.waitUntil(() => app.storage()[DRAFT_KEY] === "Split it three ways", { timeout: 10_000 });
-    await app.waitFor("id:confirm-dialog", { timeout: 10_000 });
+    // The link's confirmation is the system alert; with no handler it is cancelled.
+    await alertShown(app);
     await shot(app, target, "08-widget-bridge");
-    await app.press("id:confirm-dialog-cancel");
-    await app.waitFor("id:confirm-dialog", { state: "gone" });
   });
 
   test(`${target}: widgets`, async () => {

@@ -1,6 +1,7 @@
 // Headless tests of the shell's hooks for features: modifier keys, the overlay layer, the side
 // panel's close guard and the new route's folder.
 import { expect, open, test } from "nsh/test";
+import { alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../testing/alerts";
 
 const ENTRY = "./testing/extensions-app.tsx";
 const FIXTURE_APP = "./testing/fixture-app.tsx";
@@ -52,17 +53,17 @@ test("closing a tab runs the kind's beforeClose, which may keep it", async () =>
   await app.waitFor("id:probe-tab-body");
 
   // ⌘W: the kind's own question → Keep probe keeps it. No "Unsaved changes" prompt any more.
+  cancelAlerts(app);
   await app.keyboard.press("mod+w");
-  await app.waitFor("text:Close probe?");
+  await alertShown(app);
+  expect(alertTexts(app)).toEqual(["Close probe?", "Keep probe", "Close probe"]);
   expect(app.shows("text:Unsaved changes")).toBe(false);
-  await app.press("text:Keep probe");
-  await app.waitUntil(() => !app.shows("text:Close probe?"));
   expect(app.shows("id:probe-tab-body")).toBe(true);
 
   // Yes: the tab goes and Files shows again.
+  confirmAlerts(app);
   await app.keyboard.press("mod+w");
-  await app.waitFor("text:Close probe?");
-  await app.press("text:Close probe");
+  await alertShown(app);
   await app.waitUntil(() => !app.shows("id:probe-tab-body"));
 });
 

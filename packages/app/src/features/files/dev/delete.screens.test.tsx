@@ -1,6 +1,6 @@
 // Frames for the Files Delete action on the web target (desktop 1200 x 800 and phone width 390 x 844):
-// the file menu, the folder menu, the Trash confirm dialog for a file and for a folder, the phone
-// sheet, and one permanent-delete dialog for a daemon without a Trash command.
+// the file menu, the folder menu and the phone's row menu. The confirmation is the system alert, which a frame
+// does not draw: files.test.tsx reads its wording.
 //   nsh test --target web src/features/files/dev/delete.screens.test.tsx
 // Saved to artifacts/files-delete/.
 import { type App, open, test } from "nsh/test";
@@ -44,46 +44,11 @@ test("desktop: file menu and folder menu", async () => {
   app.dispose();
 });
 
-test("desktop: the confirm dialog for a file and for a folder, and the permanent wording", async () => {
-  const app = await openFiles();
-  // A daemon without a Trash command keeps the permanent wording.
-  await app.rightClick(rowOf(app, "package.json"));
-  await app.waitFor("role:menu");
-  await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await shot(app, "confirm-permanent");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
-
-  await app.host.send("files.delete-moves-to-trash", { enabled: true });
-  await app.rightClick(rowOf(app, "package.json"));
-  await app.waitFor("role:menu");
-  await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await shot(app, "confirm-file");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
-
-  await app.rightClick(rowOf(app, "docs"));
-  await app.waitFor("role:menu");
-  await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await shot(app, "confirm-folder");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
-  app.dispose();
-});
-
-test("phone 390x844: row menu and the confirm sheet", async () => {
+test("phone 390x844: row menu", async () => {
   const app = await openFiles({ ...WINDOW, width: 390, height: 844 });
   await app.host.send("files.delete-moves-to-trash", { enabled: true });
   await app.rightClick("id:file-explorer-row-4");
   await app.waitFor("role:menu");
   await shot(app, "phone-file-menu");
-  await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await shot(app, "phone-confirm");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
   app.dispose();
 });

@@ -844,7 +844,7 @@ describe("session.side-chat.test", () => {
     await app.hover("label:Close Subagent: scan npm licenses");
     await app.press("label:Close Subagent: scan npm licenses");
     await app.waitUntil(() => app.count("id:side-chat-session") === 0);
-    expect(app.count("id:confirm-dialog")).toBe(0);
+    expect(app.dialogs()).toHaveLength(0);
   });
 
   test("a route naming a hidden child session opens its parent with the child in the side panel", async () => {
