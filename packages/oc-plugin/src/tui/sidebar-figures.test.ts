@@ -1,67 +1,13 @@
 import { expect, test } from "bun:test";
 import {
-  cliPluginEntries,
-  contextFigures,
-  contextSectionDisabled,
   openCodeSource,
   orderSources,
   poolTone,
   usageRows,
   usageTone,
-  type ContextUsage,
   type SidebarSource,
   type UsageRow,
 } from "./sidebar-figures";
-
-/** The native answer for a last step of `input` uncached and `read` cached prompt tokens. */
-const usage = (
-  last: { input: number; cacheRead?: number; cacheWrite?: number },
-  session: { cacheRead: number; cacheWrite: number } = { cacheRead: 0, cacheWrite: 0 },
-  window: Partial<ContextUsage["window"]> = {},
-): ContextUsage => ({
-  window: {
-    measured: last.input + (last.cacheRead ?? 0) + (last.cacheWrite ?? 0),
-    limit: 1000,
-    lastOutput: 10,
-    lastReasoning: 0,
-    ...window,
-  },
-  cache: {
-    last: { cacheRead: 0, cacheWrite: 0, ...last },
-    session: { input: 0, ...session },
-    misses: 0,
-  },
-});
-
-test("Context counts the last step's prompt and output against the model's window", () => {
-  const uncached = { cacheHitPercent: undefined, coldStart: false };
-  expect(contextFigures(usage({ input: 490 }))).toEqual({ tokens: 500, percent: 50, ...uncached });
-  // The reasoning the step wrote counts too, and a model with no known window shows no percent.
-  expect(contextFigures(usage({ input: 90 }, undefined, { lastReasoning: 5, limit: 0 }))).toEqual({
-    tokens: 105,
-    percent: undefined,
-    ...uncached,
-  });
-  // Nothing measured since the session began or was compacted reads as none.
-  expect(contextFigures(usage({ input: 0 }, undefined, { lastOutput: 0 }))).toBeUndefined();
-});
-
-test("Context shows the last step's cache hit once the session has used the cache", () => {
-  const hit = (...args: Parameters<typeof usage>) => {
-    const figures = contextFigures(usage(...args));
-    return figures && [figures.cacheHitPercent, figures.coldStart];
-  };
-  const warm = { cacheRead: 400, cacheWrite: 0 };
-  // A cache read or write anywhere in the session shows it caches.
-  expect(hit({ input: 100, cacheRead: 300 }, warm)).toEqual([75, false]);
-  expect(hit({ input: 400 }, warm)).toEqual([0, true]);
-  expect(hit({ input: 400 }, { cacheRead: 0, cacheWrite: 400 })).toEqual([0, true]);
-  // No sign of caching: no line at all.
-  expect(hit({ input: 400 })).toEqual([undefined, false]);
-  // Between 99 and 100 keeps one decimal, so a warm cache never reads as 100.
-  expect(hit({ input: 1, cacheRead: 999 }, warm)).toEqual([99.9, false]);
-  expect(hit({ input: 0, cacheRead: 999 }, warm)).toEqual([100, false]);
-});
 
 const line = (row: UsageRow) =>
   row.label + row.windows.map((window) => window.lead + window.text + window.tail).join(" / ");
@@ -214,34 +160,4 @@ test("the Claude pool's tone: no eligible account is danger, and an ineligible o
     },
   ]);
   expect(row!.windows.map((window) => window.tone)).toEqual(["danger", "danger"]);
-});
-
-test("cli.json's plugin list turns the built-in Context section off as OpenCode reads it", () => {
-  expect(contextSectionDisabled(["-opencode.sidebar.context"])).toBe(true);
-  expect(contextSectionDisabled([{ package: "-opencode.sidebar.context" }])).toBe(true);
-  expect(contextSectionDisabled(["-opencode.sidebar.*"])).toBe(true);
-  expect(contextSectionDisabled(["-*"])).toBe(true);
-  expect(contextSectionDisabled(["-opencode.sidebar.context", "opencode.sidebar.*"])).toBe(false);
-  expect(contextSectionDisabled(["-opencode.notifications", "-opencode.sidebar.contexts"])).toBe(
-    false,
-  );
-  expect(contextSectionDisabled([])).toBe(false);
-});
-
-test("the plugin list comes from OPENCODE_CLI_CONFIG_CONTENT, else from cli.json", () => {
-  const read: string[] = [];
-  const file = (text: string | undefined) => (path: string) => {
-    read.push(path);
-    return text;
-  };
-  const jsonc = `{\n  // turned off\n  "plugins": ["-opencode.sidebar.context",],\n}`;
-  expect(cliPluginEntries({ XDG_CONFIG_HOME: "/xdg" }, file(jsonc))).toEqual([
-    "-opencode.sidebar.context",
-  ]);
-  expect(read).toEqual(["/xdg/opencode/cli.json"]);
-  expect(
-    cliPluginEntries({ OPENCODE_CLI_CONFIG_CONTENT: `{"plugins":["x"]}` }, file(jsonc)),
-  ).toEqual(["x"]);
-  expect(cliPluginEntries({}, file(undefined))).toEqual([]);
-  expect(cliPluginEntries({}, file(`{"theme":{}}`))).toEqual([]);
 });

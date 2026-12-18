@@ -83,7 +83,7 @@ function fakeContext(
   const record = options.record;
   const notifications: unknown[] = [];
   const navigations: string[] = [];
-  const dialogs = { shown: 0, cleared: 0 };
+  const dialogs: { title: string; message: string }[] = [];
   const workAnswers = options.answers ?? [async () => options.state ?? STATE];
   const workCalls: unknown[] = [];
   const opened: string[] = [];
@@ -105,14 +105,6 @@ function fakeContext(
     location: { directory: string };
     metadata: Record<string, unknown>;
     title: string;
-    tokens?: {
-      input: number;
-      output: number;
-      reasoning: number;
-      cache: { read: number; write: number };
-    };
-    /** What `contextUsage` answers. */
-    usage?: unknown;
   } = {
     id: "ses_1",
     location: { directory: "/work" },
@@ -143,8 +135,7 @@ function fakeContext(
         },
       },
       border: { base: "border" },
-      background: { raised: { base: "raised" }, action: { primary: { $hovered: "hovered" } } },
-      surface: () => ({ background: { base: "bg" } }),
+      background: { action: { primary: { hovered: "hovered" } } },
     },
     storage: { memory: memoryStore },
     client: {
@@ -159,7 +150,6 @@ function fakeContext(
       }),
       experimental: {
         usage: { limits: async () => ({ data: null }) },
-        session: { contextUsage: async () => session.usage },
       },
     },
     attention: {
@@ -178,13 +168,9 @@ function fakeContext(
           id === "ses_1"
             ? session
             : (others[id] ??= { id, location: { directory: "/work" }, metadata: {} }),
-        cost: () => 0,
         permission: { list: () => permissions },
         form: { list: () => forms },
       },
-    },
-    keymap: {
-      layer: () => {},
     },
     ui: {
       router: {
@@ -192,9 +178,10 @@ function fakeContext(
           navigations.push(destination.sessionID ?? ""),
       },
       dialog: {
-        show: () => dialogs.shown++,
-        set: () => {},
-        clear: () => dialogs.cleared++,
+        confirm: async (dialog: { title: string; message: string }) => {
+          dialogs.push(dialog);
+          return false;
+        },
       },
       slot(claim: Record<string, unknown>) {
         const placement = "prepend" in claim ? "prepend" : "append";
@@ -226,9 +213,8 @@ function mount(claim: { render: (input: { sessionID: string }) => unknown }, ses
 }
 
 let every: { run: () => Promise<void>; ms: number } | undefined;
-function register(fake: ReturnType<typeof fakeContext>, contextReplaced = true) {
+function register(fake: ReturnType<typeof fakeContext>) {
   return registerUsageSidebar(fake.context, dom, {
-    contextReplaced: () => contextReplaced,
     every: () => () => {},
     work: {
       every: (run, ms) => {
@@ -274,50 +260,9 @@ test("the prepend draws Attention and Links, then the live work.state adds the c
   stop();
 });
 
-test("with the built-in Context off, Context comes first, then Work, then Usage", async () => {
+test("the prepend draws Work first and Usage stays appended after OpenCode's sections", async () => {
   const fake = fakeContext({ record: RECORD });
-  fake.session.tokens = { input: 12000, output: 345, reasoning: 0, cache: { read: 0, write: 0 } };
-  const last = { input: 12000, cacheRead: 0, cacheWrite: 0 };
-  fake.session.usage = {
-    window: { measured: 12000, limit: 200000, lastOutput: 345, lastReasoning: 0 },
-    cache: { last, session: last, misses: 0 },
-  };
-  const orig = fake.context.client.rpc as unknown as (def: unknown) => Record<string, unknown>;
-  (fake.context.client as { rpc: (def: unknown) => unknown }).rpc = (def: unknown) => {
-    const rpc = orig(def);
-    if ("usage.sidebar.get" in rpc)
-      return {
-        ...rpc,
-        "usage.sidebar.get": async () => ({
-          sources: [
-            {
-              id: "claude",
-              label: "Claude",
-              unit: "percent",
-              windows: [{ label: "5h", value: 29 }],
-            },
-          ],
-        }),
-      };
-    return rpc;
-  };
-  const stop = register(fake, true);
-  await Bun.sleep(0);
-  const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
-  const view = mount(prepend)!;
-  // The first render asks OpenCode for the Context figures; the next shows them.
-  view();
-  await Bun.sleep(0);
-  const out = lines(view());
-  expect(out[0]).toContain("Context");
-  expect(out.indexOf("Usage")).toBeGreaterThan(out.indexOf("Links"));
-  expect(out.findIndex((l) => l.includes("Attention"))).toBeGreaterThan(0);
-  stop();
-});
-
-test("with the built-in Context on, the prepend draws Work first and Usage stays appended", async () => {
-  const fake = fakeContext({ record: RECORD });
-  const stop = register(fake, false);
+  const stop = register(fake);
   await Bun.sleep(0);
   const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
   const append = fake.claims.find((claim) => claim.placement === "append")!;
@@ -355,7 +300,7 @@ test("clicking a need opens the dialog, clicking a link opens its url", async ()
   const needRow = needs.children[1]!;
   const open = needRow.props.onMouseUp as () => void;
   open();
-  expect(fake.dialogs.shown).toBe(1);
+  expect(fake.dialogs.map((dialog) => dialog.title)).toEqual(["Pick the admin route slug"]);
   // A hovered row gets the hover background and loses it on mouse out.
   const over = needRow.props.onMouseOver as () => void;
   const out = needRow.props.onMouseOut as () => void;
