@@ -278,18 +278,6 @@ describe("root chat preload", () => {
     expect(target.reads).toEqual(["a"]);
   });
 
-  test("reads nothing under Low Data Mode or Data Saver, and starts once it is off", async () => {
-    const { clock, target } = await start([]);
-    clock.setReduced(true);
-    target.state.roots = [root("a", 1)];
-    await target.notify();
-    await clock.settle(60_000);
-    expect(target.reads).toEqual([]);
-    clock.setReduced(false);
-    await clock.settle(30_000);
-    expect(target.reads).toEqual(["a"]);
-  });
-
   test("a constrained phone sets no 30 s check, and reads start once the quiet time passes after Low Data Mode is off", async () => {
     const { clock, target } = await start([]);
     clock.setReduced(true);
@@ -297,6 +285,7 @@ describe("root chat preload", () => {
     await target.notify();
     await clock.frame();
     expect(clock.timers()).toBe(0);
+    expect(target.reads).toEqual([]);
     clock.setReduced(false);
     await clock.settle(PRELOAD_QUIET_MS);
     expect(target.reads).toEqual(["a"]);

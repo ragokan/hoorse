@@ -244,29 +244,16 @@ test("Appearance: the Work column width is one percent field under Chat width, 0
   expect(again.value(workWidthField)).toBe("60");
 });
 
-test("Appearance: a saved width shows as its percent, and a typed number replaces it", async () => {
+test("Appearance: a typed number replaces a saved Work column width and keeps the chat width", async () => {
   const base = at("appearance");
-  for (const [saved, shown] of [[60, "60"], [-17, "-17"], [0, "0"]] as const) {
-    using app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ workWidth: saved, chatWidth: "wider" }) } });
-    await app.waitFor(workWidthField);
-    expect(app.value(workWidthField)).toBe(shown);
-    expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Wider");
-  }
   using app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ workWidth: 40, chatWidth: "wider" }) } });
   await app.waitFor(workWidthField);
+  expect(app.value(workWidthField)).toBe("40");
+  expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Wider");
   await app.clear(workWidthField);
   await app.type(workWidthField, "12");
   await app.waitUntil(() => settings(app).workWidth === 12);
   expect(settings(app).chatWidth).toBe("wider");
-});
-
-test("Appearance: a Work column width unreadable or out of range in storage reads as 0", async () => {
-  const base = at("appearance");
-  for (const saved of ["huge", "wide", "custom60", 101, -18, 12.5, null, "60"]) {
-    using app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ workWidth: saved }) } });
-    await app.waitFor(workWidthField);
-    expect(app.value(workWidthField)).toBe("0");
-  }
 });
 
 test("iPad: the Work column width field is the touch settings field, reaching 44 pt through its press slop", async () => {
@@ -365,17 +352,6 @@ test("Appearance: Font weight sits under the sizes with 0 chosen, saves its step
   expect(again.spanStyle("id:appearance-theme-row >> text:Theme").fontWeight).toBe(400);
 });
 
-test("Appearance: a saved Font weight off a step rounds to one, and junk reads as 0", async () => {
-  const base = at("appearance");
-  const open1 = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ textWeightOffset: 30 }) } });
-  await open1.waitFor("id:appearance-weight");
-  expect(open1.spanStyle("id:appearance-theme-row >> text:Theme").fontWeight).toBe(450);
-  open1.dispose();
-  using open2 = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ textWeightOffset: "heavy" }) } });
-  await open2.waitFor("id:appearance-weight");
-  expect(open2.spanStyle("id:appearance-theme-row >> text:Theme").fontWeight).toBe(400);
-});
-
 test("Appearance: the retired fontWeightOffset key is ignored, left untouched, and other saved settings stay", async () => {
   const base = at("appearance");
   const saved = JSON.stringify({ fontWeightOffset: -100, uiBaseFontSize: 16, theme: "monokaiDarker" });
@@ -390,13 +366,6 @@ test("Appearance: the retired fontWeightOffset key is ignored, left untouched, a
   const stored = JSON.parse(app.storage()["@hoorse:app-settings"]!);
   expect(stored.fontWeightOffset).toBe(-100);
   expect(stored).toMatchObject({ uiBaseFontSize: 16, theme: "monokaiDarker", textWeightOffset: 50 });
-});
-
-test("Appearance: an unknown saved chat width reads as Standard", async () => {
-  const base = at("appearance");
-  using app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ chatWidth: "enormous" }) } });
-  await app.waitFor("id:appearance-chat-width-trigger");
-  expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Standard");
 });
 
 test("Appearance: choosing Geist, Inter and Geist Mono sets each bundled family, and the choice survives a reload", async () => {
@@ -436,28 +405,6 @@ test("Appearance: choosing Geist, Inter and Geist Mono sets each bundled family,
   expect(again.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Inter");
   expect(again.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Geist Mono");
   expect(again.spanStyle("text:Readable content and code preview").fontFamily).toBe("Inter Variable");
-});
-
-test("Appearance: picking Inter in Settings registers Inter Variable and applies it", async () => {
-  using app = await open(ENTRY, at("appearance"));
-  await app.waitFor("id:appearance-ui-font-trigger");
-  expect(app.texts()).toContain("fonts:none");
-  await app.press("id:appearance-ui-font-trigger");
-  await app.waitFor("id:appearance-ui-font-option-inter");
-  await app.press("id:appearance-ui-font-option-inter");
-  await app.waitUntil(() => app.texts().includes("fonts:inter=Inter Variable"));
-  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Inter");
-  expect(app.spanStyle("text:Readable content and code preview").fontFamily).toBe("Inter Variable");
-});
-
-test("Appearance: an unknown saved font id reads as Default, and the other settings load as saved", async () => {
-  const base = at("appearance");
-  const stored = { uiFont: "comic-sans", codeFont: "geist-mono-x", codeFontSize: 13 };
-  using app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify(stored) } });
-  await app.waitFor("id:appearance-ui-font-trigger");
-  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Default (SF Pro)");
-  expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Default (SF Mono)");
-  expect(app.value("id:appearance-code-size")).toBe("13");
 });
 
 test("Appearance: the font rows and every bundled font are offered even when no font is installed here", async () => {

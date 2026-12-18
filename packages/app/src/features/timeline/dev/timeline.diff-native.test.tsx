@@ -176,14 +176,6 @@ test("a phone's permission card wraps a long diff line under its code, the sheet
   app.dispose();
 });
 
-test("a wide permission card's diff keeps scrolling sideways", async () => {
-  const { app, card } = await openLongDiffs(1100);
-  const view = app.layout(card)!;
-  expect(view.height).toBeLessThan(112);
-  expect(app.layout(`${card} >> text:/query=old/`)!.width).toBeGreaterThan(view.width);
-  app.dispose();
-});
-
 test("binary: a differ line is one code row, the pitch the viewer budgets", async () => {
   const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");

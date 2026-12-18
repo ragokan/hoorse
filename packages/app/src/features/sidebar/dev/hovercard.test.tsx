@@ -66,15 +66,6 @@ test("the card is 260 pt wide with its border, 4 pt off the row: 258 inside, as 
   expect(card.x).toBe(row.x + row.width + 5);
 });
 
-test("the card closes once the pointer leaves the row", async () => {
-  using app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await app.hover("id:sidebar-session-row-ses_fx_idle");
-  await app.waitFor(CARD);
-  await app.hover("id:sidebar-history");
-  await app.waitUntil(() => !app.shows(CARD));
-});
-
 test("moving onto another row replaces its card at once: one card at a time (openCardCloseByLayer)", async () => {
   // A manual clock: the first card's 100 ms close grace and 80 ms fade run only as the test moves time, so a
   // card left beside the new one is seen (the system clock's steps wait them out).

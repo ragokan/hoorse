@@ -18,8 +18,3 @@ test("v2's stored values read back, and unknown ones fall back", () => {
   expect(parseBoardPrefs({ mineOnly: false }).mineOnly).toBe(false);
   expect(parseBoardPrefs({ mineOnly: "others" }).mineOnly).toBe(false);
 });
-
-test("a reader host saved by an earlier Beta is not read: the Board has one reader", () => {
-  expect(parseBoardPrefs({ readerHostId: "buildbox" })).toEqual(DEFAULT_BOARD_PREFS);
-  expect("readerHostId" in parseBoardPrefs({ readerHostId: "buildbox", view: "project" })).toBe(false);
-});

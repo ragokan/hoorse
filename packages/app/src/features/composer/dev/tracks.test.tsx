@@ -5,7 +5,6 @@
 // geometry.
 import { type App, expect, open, test } from "nsh/test";
 import { BUTTON_HEIGHT, RADIUS, verticalHitSlop } from "../../../ui";
-import { PILL_HIT_SLOP } from "../tracks/bar";
 import { callLog } from "./call-log";
 
 const ENTRY = "./Entry.tsx";
@@ -58,16 +57,6 @@ test("the bar floats 8 above the composer, the pills 29.4 tall on the Mac and 6 
   app.dispose();
 });
 
-test("the composer and its track pills share the 8 pt radius", async () => {
-  using app = await session("ses_fx_timeline", ["ses_fx_timeline"]);
-  await app.waitFor("id:composer-mcp-pill");
-  const composer = app.viewStyle("id:message-input-surface")?.cornerRadii;
-  const mcpPill = app.viewStyle("id:composer-mcp-pill")?.cornerRadii;
-  expect(composer).toEqual(Array(4).fill(RADIUS.control));
-  expect(mcpPill).toEqual(Array(4).fill(RADIUS.control));
-  expect(composer).toEqual(mcpPill);
-});
-
 test("the dock slot keeps the pills' 8 pt clearance from the composer on pointer, compact phone and wide touch", async () => {
   const layouts = [
     { name: "desktop", ...WINDOW },
@@ -111,7 +100,7 @@ test("the mcp pill and the new-session host chip share the 8 pt radius", async (
   launcher.dispose();
 });
 
-test("every track pill takes the composer pill's press slop to 28 on the Mac and 44 on touch", async () => {
+test("every track pill is 29.4 tall on the Mac and on touch, and the fade and the rail follow the composer's edges", async () => {
   const app = await open(ENTRY, {
     ...WINDOW,
     storage: {
@@ -121,10 +110,9 @@ test("every track pill takes the composer pill's press slop to 28 on the Mac and
   });
   await app.waitFor("id:composer-mcp-pill");
   await app.waitFor("id:background-work-pill");
-  // Mac pills are 29.4 tall themselves, past the 28 pointer floor, so their pointer slop is 0.
+  // Mac pills are 29.4 tall themselves, past the 28 pointer floor.
   expect(Math.abs(app.layout("id:composer-mcp-pill")!.height - 29.4) < 0.6).toBe(true);
   expect(Math.abs(app.layout("id:agent-task-list-header")!.height - 29.4) < 0.6).toBe(true);
-  expect(PILL_HIT_SLOP("pointer")).toBe(0);
   app.dispose();
 
   const phone = await open(ENTRY, {
@@ -139,9 +127,8 @@ test("every track pill takes the composer pill's press slop to 28 on the Mac and
   });
   await phone.waitFor("id:composer-mcp-pill");
   await phone.waitFor("id:background-work-pill");
-  // Touch pills are 29.4 tall; 7.3 pt a side lifts them to 44.
+  // Touch pills are 29.4 tall (work-shell.test checks their slop lifts them to 44).
   expect(Math.abs(phone.layout("id:composer-mcp-pill")!.height - 29.4) < 0.6).toBe(true);
-  expect(Math.abs(PILL_HIT_SLOP("touch") - 7.3) < 0.1).toBe(true);
   // The fade backs the pills on touch too, ending at the bar's bottom edge.
   const phoneBar = phone.layout("id:composer-track-bar")!;
   const phoneFade = phone.layout("id:composer-track-fade")!;
@@ -858,11 +845,9 @@ test("script dialog: a 12 000-line log as OpenCode sends it, its first 645 lines
   await app.press("id:dev-finish-script");
   await app.press("id:background-work-pill");
   await app.waitFor(`id:background-work-dismiss-${SCRIPT_ID}`);
-  const before = Date.now();
   await app.press(OPEN);
   await app.waitFor(DIALOG);
   await app.waitUntil(() => shown(app, "full output saved to"));
-  console.log(`PROBE script dialog open, OpenCode's 645-line notice (mac, headless): ${Date.now() - before} ms`);
   expect(shown(app, "[showing lines 1-645 of 12003 (last line cut); full output saved to /tmp/opencode/tool-output/tool_fx_script]")).toBe(true);
   expect(shown(app, "log 645 ")).toBe(true);
   expect(app.texts()).toContain("Completed");
@@ -877,47 +862,42 @@ test("script dialog: a stress of the view, 600 lines of code and 12 000 lines of
   await app.press("id:dev-finish-script");
   await app.press("id:background-work-pill");
   await app.waitFor(`id:background-work-dismiss-${SCRIPT_ID}`);
-  const before = Date.now();
   await app.press(OPEN);
   await app.waitFor(DIALOG);
   await app.waitUntil(() => shown(app, "log 12000 "), { timeout: 10_000 });
-  console.log(`PROBE script dialog open (mac, headless): ${Date.now() - before} ms`);
   expect(shown(app, scriptLine(600))).toBe(true);
   app.dispose();
 });
 
-test("mcp: Reconnect keeps its 30 pt frame and reaches 44 on touch with 7 pt of vertical slop", async () => {
-  for (const [width, height] of [[411, 923], [384, 832]] as const) {
-    const app = await open(ENTRY, {
-      platform: "android" as const,
-      width,
-      height,
-      safeArea: { top: 24, bottom: 24 },
-      storage: { [ROUTE_KEY]: "session:ses_fx_parent" },
-    });
-    await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
-    await app.waitFor("id:composer-mcp-pill", { timeout: 40_000 });
-    const drawer = "id:mobile-panel-agent-list";
-    if (app.count(drawer) > 0) {
-      await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1).catch(() => undefined);
-      if ((app.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
-        await app.drag(drawer, { x: -width * 0.45 });
-        await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
-      }
+test("mcp: Reconnect keeps its 30 pt frame and reaches 44 on touch with its vertical slop", async () => {
+  const [width, height] = [411, 923];
+  const app = await open(ENTRY, {
+    platform: "android" as const,
+    width,
+    height,
+    safeArea: { top: 24, bottom: 24 },
+    storage: { [ROUTE_KEY]: "session:ses_fx_parent" },
+  });
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
+  await app.waitFor("id:composer-mcp-pill", { timeout: 40_000 });
+  const drawer = "id:mobile-panel-agent-list";
+  if (app.count(drawer) > 0) {
+    await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1).catch(() => undefined);
+    if ((app.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
+      await app.drag(drawer, { x: -width * 0.45 });
+      await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
     }
-    await app.press("id:composer-mcp-pill");
-    await app.waitFor("id:mcp-reconnect-docs", { timeout: 10_000 });
-    const button = app.layout("id:mcp-reconnect-docs")!;
-    expect([button.width, button.height]).toEqual([96, 30]);
-    const slop = verticalHitSlop(BUTTON_HEIGHT.xs, "touch");
-    expect(slop).toEqual({ top: 7, bottom: 7 });
-    expect(button.height + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(44);
-    app.dispose();
   }
+  await app.press("id:composer-mcp-pill");
+  await app.waitFor("id:mcp-reconnect-docs", { timeout: 10_000 });
+  const button = app.layout("id:mcp-reconnect-docs")!;
+  expect([button.width, button.height]).toEqual([96, 30]);
+  const slop = verticalHitSlop(BUTTON_HEIGHT.xs, "touch");
+  expect(button.height + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(44);
+  app.dispose();
   const mac = await session("ses_fx_parent");
   await mac.press("id:composer-mcp-pill");
   await mac.waitFor("id:mcp-reconnect-docs");
   expect(mac.layout("id:mcp-reconnect-docs")!.height).toBe(30);
-  expect(verticalHitSlop(BUTTON_HEIGHT.xs, "pointer")).toEqual({ top: 0, bottom: 0 });
   mac.dispose();
 });

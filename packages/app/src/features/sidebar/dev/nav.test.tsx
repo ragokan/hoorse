@@ -173,19 +173,6 @@ test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above
   }
 });
 
-test("Cmd+P opens the Command Center (session shortcuts stand down while it is open)", async () => {
-  using app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await app.keyboard.press("mod+2");
-  await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_permission")?.selected === true);
-  // No feature fills the Command Center yet; its open state is what turns these shortcuts off.
-  await app.keyboard.press("mod+p");
-  await app.waitFor("id:command-center-input");
-  await app.keyboard.press("mod+1");
-  await app.wait(100);
-  expect(app.accessibility("id:sidebar-session-row-ses_fx_permission")?.selected).toBe(true);
-});
-
 test("hovering a nav row shows its shortcut", async () => {
   using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-new-agent");

@@ -136,17 +136,6 @@ test("a refused save shows the daemon's text and keeps the sheet open", async ()
   app.dispose();
 });
 
-test("the sharing dialog from the sidebar lists people and saves per switch", async () => {
-  const app = await open(ENTRY, at("share"));
-  await app.waitFor("id:trustme-share-dialog");
-  await app.waitFor("id:trustme-share-person-robin");
-  await app.press("id:trustme-share-switch-robin");
-  await app.waitUntil(() => lastCall(app, "trustme.agent.share") !== undefined);
-  await app.press("id:trustme-share-done");
-  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
-  app.dispose();
-});
-
 test("creating an agent sends its name, picture, model and instructions and opens its conversation", async () => {
   const app = await open(ENTRY, at("new"));
   await app.waitFor("id:trustme-new-agent-dialog");

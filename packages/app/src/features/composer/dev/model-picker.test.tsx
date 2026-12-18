@@ -473,7 +473,7 @@ function sizedPicker(counts: number[], metrics: { chrome: number; row: number; r
   );
 }
 
-test("the view logic: a two-pane picker sizes to its longer list, the rail or the largest provider, floored and capped to its room", () => {
+test("the view logic: a two-pane picker sizes to its longer list, the rail or the largest provider, floored at 360 and capped to its room", () => {
   // Chrome (80 as drawn) + rows x 36 (as drawn) + 16, floored at 360.
   expect(sizedPicker([1, 2])).toBe(360);
   // Five rows (276 pt) fall under the floor; eight (384 pt) clear it.
@@ -489,18 +489,11 @@ test("the view logic: a two-pane picker sizes to its longer list, the rail or th
   expect(capped).toBeLessThanOrEqual(400);
   expect((capped - 80 - 4) % 36).toBe(18);
   expect(sizedPicker([1, 2], { chrome: 80, row: 36, room: 600 })).toBe(360);
-});
-
-test("the view logic: a picker with three providers is at least 360 pt, however few models, and a short window still caps it", () => {
-  // The user's shape: three providers (2, 3 and 2 models). Its rows make 204 pt, under the floor.
-  expect(sizedPicker([2, 3, 2])).toBeGreaterThanOrEqual(360);
-  expect(sizedPicker([1, 1, 1])).toBeGreaterThanOrEqual(360);
-  // Nothing to list yet is the same minimum.
+  // The user's shape: three providers (2, 3 and 2 models), 204 pt of rows, are the floor too, and nothing to list yet.
+  expect(sizedPicker([2, 3, 2])).toBe(360);
   expect(sizedPicker([])).toBe(360);
-  // Still clamped to the room when it is smaller: 282 pt here, a part row shown at the bottom of the scroll.
-  const short = sizedPicker([2, 3, 2], { chrome: 80, row: 36, room: 300 });
-  expect(short).toBeLessThanOrEqual(300);
-  expect(short).toBe(282);
+  // A room smaller than the floor caps it: 282 pt here, a part row shown at the bottom of the scroll.
+  expect(sizedPicker([2, 3, 2], { chrome: 80, row: 36, room: 300 })).toBe(282);
 });
 
 test("the view logic: moving the cursor keeps the same pane and items", () => {

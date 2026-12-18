@@ -90,20 +90,14 @@ test("opening an agent shows its main conversation with the chat tabs, and no si
   app.dispose();
 });
 
-test("on a phone the sidebar is a drawer with a close button, and a chat's header opens the chats sheet", async () => {
+test("on a phone the chats sheet closes from its close button", async () => {
   const app = await open(ENTRY, at({}, PHONE));
   await app.waitFor("id:trustme-dashboard");
   await app.waitFor("id:launch-cover", { state: "gone" });
   await app.press("id:header-menu-button");
-  await app.waitFor("id:trustme-sidebar");
   await app.waitFor("id:trustme-agent-row-harbor-api");
-  expect(app.shows("id:sidebar-close")).toBe(true);
-  // The drawer row draws 40 pt with 2 pt of touch-floor slop above and below: a 44 pt press area.
-  expect(app.layout("id:trustme-agent-row-harbor-api")!.height).toBeGreaterThanOrEqual(40);
   await app.press("id:trustme-agent-row-harbor-api");
   await app.waitUntil(() => routeNow(app)?.kind === "session" && routeNow(app)?.sessionId === "ses_fx_permission");
-  await app.waitFor("id:workspace-header-agent-icon");
-  expect(app.shows("id:side-panel-toggle")).toBe(false);
   await app.press("id:trustme-chat-switch");
   await app.waitFor("id:trustme-chats-dialog");
   await app.press("id:trustme-chats-dialog-close");

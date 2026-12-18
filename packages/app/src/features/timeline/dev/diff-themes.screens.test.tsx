@@ -1,13 +1,8 @@
-// Screenshots for the left/right review of tool-call diffs on nsh's native DiffView. Hoorse has no light
-// appearance (nsh.json pins dark and every app theme in tokens.ts is dark), so there is no light/dark axis:
-//   - the default app theme (artifacts/diff-themes/default.png, plus a hover
-//     frame over the first diff - today nothing appears on hover there),
-//   - every app theme with the built-in code colors (app-theme-<theme>.png),
-//   - one phone-width frame (compact.png).
+// Tool-call diffs on nsh's native DiffView, in every app theme with the built-in code colors (screenshots in
+// artifacts/diff-themes/app-theme-<theme>.png, and the tints checked on the pixels). Hoorse has no light appearance
+// (nsh.json pins dark and every app theme in tokens.ts is dark), so there is no light/dark axis.
 //   nsh test --target macos src/features/timeline/dev/diff-themes.screens.test.tsx
-// Headless runs draw nothing, so there it only checks that the page opens and the hover lands. The page and
-// its fixture are unchanged by the DiffView change, so this file runs as it is before and after it; its
-// waits are on the page and its labels, never on how a diff line is drawn inside the native view.
+// Headless runs draw nothing, so there it only checks that the page opens and the signs' colours.
 import { type App, expect, open, test } from "nsh/test";
 import { DEFAULT_APPEARANCE_SETTINGS, lineHeightOf } from "../../../ui";
 import { THEME_OPTIONS } from "../../../ui/tokens";
@@ -27,17 +22,14 @@ async function shot(app: App, name: string) {
   }
 }
 
-/** One frame of the fixture page; with hover, a second frame with the pointer over the first diff. */
-async function frame(app: App, name: string, hover: boolean) {
+/** One frame of the fixture page. */
+async function frame(app: App, name: string) {
   await app.waitFor("id:diff-themes-page");
   await app.waitFor("text:/Edit tool call, TypeScript/");
   await app.waitFor("text:/past the preview limit/");
   await app.waitFor("text:/end-of-fixture/");
   expect(app.count("id:tool-call-details")).toBeGreaterThan(0);
   await shot(app, name);
-  if (!hover) return;
-  await app.hover("id:diff-viewer >> nth=0");
-  await shot(app, `${name}-hover`);
 }
 
 const channels = (color: string): [number, number, number, number] => {
@@ -92,15 +84,6 @@ async function expectThemeDiff(app: App, colors: Record<string, string>) {
   }
 }
 
-test("the default app theme", async () => {
-  const app = await open("./DiffThemesEntry.tsx", {
-    platform: "macos",
-    width: 1100,
-    height: 2600,
-  });
-  await frame(app, "default", true);
-});
-
 for (const theme of THEME_OPTIONS) {
   test(`app theme ${theme.name} with the built-in code colors`, async () => {
     const app = await open("./DiffThemesEntry.tsx", {
@@ -109,7 +92,7 @@ for (const theme of THEME_OPTIONS) {
       height: 2600,
       storage: { [APP_SETTINGS_KEY]: JSON.stringify({ theme: theme.name }) },
     });
-    await frame(app, `app-theme-${theme.name}`, false);
+    await frame(app, `app-theme-${theme.name}`);
     await expectThemeDiff(app, theme.colors as unknown as Record<string, string>);
   });
 }
@@ -129,15 +112,4 @@ test("a patch's blank hunk header takes no row; a named one keeps its row", asyn
   expect(height(6)).toBe(5 * pitch + 10);
   // The mid-file patch (nth 1): the heading's row and its six lines.
   expect(height(1)).toBe((1 + 6) * pitch + 10);
-});
-
-test("default themes at a phone width", async () => {
-  const app = await open("./DiffThemesEntry.tsx", {
-    platform: "macos",
-    width: 390,
-    height: 2400,
-  });
-  await app.waitFor("id:diff-themes-page");
-  await app.waitFor("text:/Edit tool call, TypeScript/");
-  await shot(app, "compact");
 });

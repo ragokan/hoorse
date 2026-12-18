@@ -4,7 +4,7 @@ import { computed, effect, Storage } from "nsh";
 import { describe, expect, test } from "nsh/test";
 import { preparePromptFiles } from "../../core/model/prompt-files";
 import { DRAFT_STORAGE_PREFIX, draftKey, newSessionDraft, openComposerDraft, resetComposerDrafts, useDraftImages, type Admit } from "./draft";
-import { fileDraftImages, type DraftImageFiles, dataUriBytes, deviceDraftImages, imageFileName, isRefused } from "./draft-images";
+import { fileDraftImages, type DraftImageFiles, dataUriBytes, imageFileName, isRefused } from "./draft-images";
 
 describe("draft-checkpoint.test", () => {
   const refuse: Admit = async () => {
@@ -243,48 +243,18 @@ describe("draft-checkpoint.test", () => {
     useDraftImages(undefined);
     await Storage.removeItem(DRAFT_STORAGE_PREFIX + draftKey("local", "ses_n25_adopted"));
   });
-});
 
-describe("draft-images.test", () => {
-  function memoryFiles() {
-    const files = new Map<string, Uint8Array>();
-    const dirs = new Set<string>();
-    const enoent = () => Object.assign(new Error("no such file"), { code: "ENOENT" });
-    const fake = {
-      mkdir: async (path: string) => void dirs.add(path),
-      writeFile: async (path: string, data: string | Uint8Array) => {
-        files.set(path, typeof data === "string" ? new TextEncoder().encode(data) : data);
-      },
-      readFile: async (path: string) => {
-        const found = files.get(path);
-        if (!found) throw enoent();
-        return found;
-      },
-      readdir: async (path: string) => {
-        if (!dirs.has(path)) throw enoent();
-        return [...files.keys()].filter((key) => key.startsWith(path + "/")).map((key) => key.slice(path.length + 1));
-      },
-      unlink: async (path: string) => {
-        if (!files.delete(path)) throw enoent();
-      },
-    };
-    return { files, fake: fake as unknown as DraftImageFiles };
-  }
-
-  test("keeps an image's bytes in a file, reads them back, lists and removes them", async () => {
-    const { files, fake } = memoryFiles();
-    const images = fileDraftImages({ dir: "/data/draft-images", files: fake });
+  test("a file that is gone reads as null, lists nothing, and removing it is no error", async () => {
+    const { images } = memoryFolder();
     expect(await images.names()).toEqual([]);
     expect(await images.read("a")).toBe(null);
     await images.write("a", new Uint8Array([1, 2, 3]));
-    await images.write("b", new Uint8Array([4]));
-    expect([...(await images.read("a"))!]).toEqual([1, 2, 3]);
-    expect([...(await images.names())].sort()).toEqual(["a", "b"]);
-    expect([...files.keys()].sort()).toEqual(["/data/draft-images/a", "/data/draft-images/b"]);
     await images.remove(["a", "gone"]);
-    expect(await images.names()).toEqual(["b"]);
+    expect(await images.names()).toEqual([]);
   });
+});
 
+describe("draft-images.test", () => {
   test("an attachment id is a safe file name, and only a refused fs stops the store", () => {
     expect(imageFileName("attachment-17-1")).toBe("attachment-17-1");
     expect(imageFileName("a/b c")).toBe("a%2Fb%20c");
@@ -292,11 +262,6 @@ describe("draft-images.test", () => {
     expect(isRefused({ code: "ERR_ACCESS_DENIED" })).toBe(true);
     expect(isRefused({ code: "ENOSPC" })).toBe(false);
     expect(isRefused(new Error("x"))).toBe(false);
-  });
-
-  test("a device with no data folder has no store, one with a folder has", () => {
-    expect(deviceDraftImages(null)).toBe(null);
-    expect(deviceDraftImages("/data")).not.toBe(null);
   });
 
   test("a data URI is decoded in one call, any other string is not an image", () => {

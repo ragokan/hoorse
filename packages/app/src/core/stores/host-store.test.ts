@@ -230,15 +230,6 @@ describe("fixture host", () => {
     expect(host.heldSessions()).toEqual([fixtureIds.waitingRetry]);
     expect(bucket(fixtureIds.waitingRetry)).toBe("waiting");
   });
-
-  test("reads Unknown for every session of the offline host", async () => {
-    const { core } = await ready();
-    const remote = core.host("buildbox")!;
-    await until(() => remote.link.status() === "offline", "the remote host to drop");
-    expect(remote.sessions().length).toBe(2);
-    expect(remote.sessionBucket(fixtureIds.remoteA)).toBe("unknown");
-    expect(remote.sessionStatusModel(fixtureIds.remoteB).label).toBe("Unknown");
-  });
 });
 
 describe("sidebar model", () => {

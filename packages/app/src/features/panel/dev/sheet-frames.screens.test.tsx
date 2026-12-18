@@ -1,10 +1,9 @@
-// Frames of the phone side-panel sheet (Git clean and dirty, Files, Work) at its opening height and expanded,
-// at 390 x 844. Frames land in artifacts/phone-panel-compact/.
+// The phone side-panel sheet's Work card stays inside the sheet, at 390 x 844, with its frames in artifacts/phone-panel-compact/.
 //   nsh test --target web --browser <chrome-headless-shell> src/features/panel/dev/sheet-frames.screens.test.tsx
 //   scripts/device-test.sh android src/features/panel/dev/sheet-frames.screens.test.tsx   (the emulator frames)
 // Frames go to artifacts/phone-panel-compact/web/, or artifacts/mobile/<platform>/ on a device. Headless runs draw nothing: there the tests only walk the screens (the last one also measures).
 import { type App, expect, open, test } from "nsh/test";
-import { fixtureIds, WORK_IDS } from "../../../core/fixtures";
+import { WORK_IDS } from "../../../core/fixtures";
 import { createShot } from "../../../testing/screenshot";
 import { SHEET_ROUTE_KEY } from "./SheetFramesEntry";
 
@@ -20,7 +19,7 @@ const shot = createShot(600, (name: string) =>
     : `artifacts/mobile/${platformName}/phone-panel-compact-${PREFIX}-${name}.png`,
 );
 
-async function openSheet(sessionId: string = fixtureIds.idle): Promise<App> {
+async function openSheet(sessionId: string): Promise<App> {
   const options = { ...PHONE, storage: { [SHEET_ROUTE_KEY]: sessionId } };
   let app: App;
   try {
@@ -46,46 +45,6 @@ async function expand(app: App): Promise<void> {
   await app.drag("id:side-panel-sheet-header", { x: 0, y: -400 });
   await app.wait(400);
 }
-
-test("frames: Git, clean and with changes", async () => {
-  using app = await openSheet();
-  await app.press("id:side-panel-tab-git");
-  await app.waitFor("id:changes-tab");
-  await app.waitFor("id:git-file-list");
-  await shot(app, "git-dirty-open");
-  await expand(app);
-  await shot(app, "git-dirty-expanded");
-  await app.host.send("sheet.git", { clean: true });
-  await app.waitFor("id:git-clean-tree", { timeout: 15_000 });
-  await shot(app, "git-clean-expanded");
-}, 120_000);
-
-test("frames: Git, a clean repository at the opening height", async () => {
-  using app = await openSheet();
-  await app.host.send("sheet.git", { clean: true });
-  await app.press("id:side-panel-tab-git");
-  await app.waitFor("id:git-clean-tree", { timeout: 15_000 });
-  await shot(app, "git-clean-open");
-}, 120_000);
-
-test("frames: Files", async () => {
-  using app = await openSheet();
-  await app.press("id:side-panel-tab-files");
-  await app.waitFor("id:file-explorer-row-0", { timeout: 15_000 });
-  await shot(app, "files-open");
-  await expand(app);
-  await shot(app, "files-expanded");
-}, 120_000);
-
-test("frames: Work", async () => {
-  // The header button opens the sheet on Work: no tab is pressed here.
-  using app = await openSheet(WORK_IDS.card);
-  await app.waitFor("id:side-panel-sheet >> id:work-card");
-  await app.waitFor("id:side-panel-sheet >> text:Repositories");
-  await shot(app, "work-open");
-  await expand(app);
-  await shot(app, "work-expanded");
-}, 120_000);
 
 // The sheet holds the card to its own width: a need title and a linked PR title far wider than the phone ellipsize in their rows,
 // so the dismiss ✓ and the section's count stay on screen. The side-panel body lays its child out as a row, where a Scroll

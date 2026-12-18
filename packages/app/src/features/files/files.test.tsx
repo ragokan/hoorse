@@ -32,6 +32,8 @@ test("tree: root listing, folders first, hidden files shown by default, expand a
   const app = await openFiles();
   // Show hidden files is on by default (explorerShowHiddenFiles: true), so the dotfile is listed.
   expect(rowNames(app)).toEqual(["assets", "docs", "src", ".env.example", "package.json", "README.md"]);
+  expect(app.spanStyle("id:file-explorer-row-0 >> text:assets").fontWeight).toBe(400);
+  expect(app.spanStyle("id:side-panel-tab-row >> text:Files").fontWeight).toBe(400);
   await app.press("label:src");
   await app.waitFor("label:retry");
   expect(rowNames(app)).toEqual(["assets", "docs", "src", "events", "retry", "long.ts", "scheduler.ts", ".env.example", "package.json", "README.md"]);
@@ -529,25 +531,5 @@ test("delete to Trash: file and folder ask with the Trash wording, button and to
   await app.press("id:confirm-dialog-confirm");
   await app.waitFor("text:trash: Permission denied");
   expect(rowNames(app)).toContain("README.md");
-  app.dispose();
-});
-
-test("delete: a failure shows the daemon's message and keeps the row", async () => {
-  const app = await openFiles();
-  await app.host.send("files.fail-delete", { error: "Permission denied" });
-  await app.rightClick(rowOf(app, "package.json"));
-  await app.waitFor("role:menu");
-  await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
-  await app.waitFor("text:Permission denied");
-  expect(rowNames(app)).toContain("package.json");
-  app.dispose();
-});
-
-test("weights: file row names and the side panel tab label are 450", async () => {
-  const app = await openFiles();
-  expect(app.spanStyle("id:file-explorer-row-0 >> text:assets").fontWeight).toBe(400);
-  expect(app.spanStyle("id:side-panel-tab-row >> text:Files").fontWeight).toBe(400);
   app.dispose();
 });

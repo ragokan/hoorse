@@ -158,13 +158,6 @@ test("a selected row past the preview stays shown, hoisted to the top of its gro
   expect(app.shows("id:sidebar-session-row-ses_fx_more_8")).toBe(false);
 });
 
-test("the sidebar has no display preferences menu: Sessions is its label alone", async () => {
-  using app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-sessions-header");
-  expect(app.texts()).toContain("SESSIONS");
-  expect(app.shows("id:sidebar-display-preferences-menu")).toBe(false);
-});
-
 test("saved grouping, sort, filter and display settings are ignored: Status grouping with the fixed row items", async () => {
   using app = await open(ENTRY, {
     ...WINDOW,

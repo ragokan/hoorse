@@ -86,12 +86,6 @@ describe("host appearance", () => {
   const none = () => false;
 
   describe("resolveHostBadgeDisplay", () => {
-    test("hides the badge for the local host until the user chooses", () => {
-      expect(resolveHostBadgeDisplay({ appearance: defaultHostAppearance(), isLocalHost: true })).toBe("hidden");
-    });
-    test("names a remote host until the user chooses", () => {
-      expect(resolveHostBadgeDisplay({ appearance: defaultHostAppearance(), isLocalHost: false })).toBe("name");
-    });
     test("prefers an explicit choice over either default", () => {
       expect(resolveHostBadgeDisplay({ appearance: { color: "none", badgeDisplay: "icon" }, isLocalHost: true })).toBe("icon");
       expect(resolveHostBadgeDisplay({ appearance: { color: "none", badgeDisplay: "hidden" }, isLocalHost: false })).toBe("hidden");

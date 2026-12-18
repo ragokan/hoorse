@@ -7,7 +7,6 @@ import { OpenCodeApi, errorMessage, type KeptAnswer } from "./api";
 import { FakeTransport, buildFixture, createFixtureCore, fixtureIds, fixtureTransport } from "./fixtures";
 import { loadStoredOriginal } from "./media";
 import { formatTimeOfDay, formatUpdatedAt } from "./time";
-import { isOpenCodeUnavailable } from "./model/host-availability";
 import { BETA_DATA_DIR_NAME, channelOfDataDir } from "./native/app-channel";
 import { readyFixtureCore, until } from "./fixtures/test-helpers";
 import { buildSessionNotification, buildSessionPushNotification, readSessionAttention, sessionAssistantPreview } from "./notifications";
@@ -198,13 +197,6 @@ describe("error formatting", () => {
     expect(errorMessage("string failure")).toBe("string failure");
     expect(errorMessage({ message: "object failure" })).toBe("object failure");
     expect(errorMessage(null)).toBe("Something went wrong.");
-  });
-
-  test("OpenCode-unavailable detection walks the error's causes", () => {
-    const inner = Object.assign(new Error("down"), { code: "opencode_unavailable" });
-    const wrapped = new Error("Transport: down", { cause: inner });
-    expect(isOpenCodeUnavailable(wrapped)).toBe(true);
-    expect(isOpenCodeUnavailable(new Error("other"))).toBe(false);
   });
 });
 

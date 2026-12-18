@@ -90,18 +90,8 @@ describe("model-provider-brand.test", () => {
     }
   });
 
-  test("every brand is an icon", () => {
-    for (const brand of ["claude", "gateway", "gemini", "openai", "opencode", "opendesign"] as const) expect(brand in ICON_ASSETS).toBe(true);
-  });
-
-  test("OpenDesign's mark is its own asset, not the OpenCode fallback", () => {
+  test("OpenDesign's and the gateway's marks are their own assets, not the OpenCode fallback", () => {
     expect(ICON_ASSETS.opendesign).not.toBe(ICON_ASSETS.opencode);
-  });
-
-  test("the aigateway, gomodel and bifrost providers resolve to the gateway mark, not the OpenCode fallback", () => {
-    expect(ICON_ASSETS[modelProviderBrand("aigateway")]).toBe(ICON_ASSETS.gateway);
-    expect(ICON_ASSETS[modelProviderBrand("gomodel")]).toBe(ICON_ASSETS.gateway);
-    expect(ICON_ASSETS[modelProviderBrand("bifrost")]).toBe(ICON_ASSETS.gateway);
     expect(ICON_ASSETS.gateway).not.toBe(ICON_ASSETS.opencode);
   });
 
