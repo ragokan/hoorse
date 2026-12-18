@@ -362,8 +362,11 @@ GitHub caches, all keyed by OS and architecture and never holding secrets (deplo
 `.bumrc` and `.bun-version` by file name, and installs the latest stable Bun for any other, which
 `lint` refuses) and fails when the installed Bun is not the one named. `canary` resolves the
 current build of the GitHub `canary` release tag each run, and the Bun install cache
-(`~/.cache/hoorse/bun-install-cache`, where `bunfig.toml` puts it) is keyed by that revision; the
-NSH release tarball is keyed by the pinned SHA-256 and holds only the extracted tarball.
+(`~/.cache/hoorse/bun-install-cache`, where `bunfig.toml` puts it) is keyed by that revision (`setup-bun`'s
+`install-cache` input; the plugin job keeps its own cache step, which also holds the tested OpenCode); the
+NSH release tarball is keyed by the pinned SHA-256 and holds only the extracted tarball. The other blocks the jobs
+share are local actions beside `setup-bun`: `nsh-install`, `rust-toolchain`, `cargo-state` (the Cargo entry below) and
+`install-dependencies`, which takes the deploy key as an input because a composite action cannot read secrets.
 The macOS app jobs keep the Cargo state in **one entry**: the Cargo registry and git checkouts, NSH's home and the
 cargo target dir (incremental artifacts pruned before saving), keyed by the Rust version, the NSH release and the hashes
 of the lock and manifest files, with a fallback to the newest entry of the same OS, Rust version and NSH release.

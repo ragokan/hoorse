@@ -1,0 +1,34 @@
+name: Restore the Cargo state
+description: >-
+  Restores the one Cargo entry the macOS app jobs share: the registry and git checkouts, NSH's home and the cargo target
+  dir. Only the app check saves it (actions/cache/save with the `cache-primary-key` output), after it has built every
+  runner: cargo reruns the C build scripts of the NSH runtime and recompiles about 35 crates when a source is newer than
+  the artifacts built from it, and three entries saved by whichever job finished first came back from different jobs and
+  times (docs/testing.md#ci).
+
+inputs:
+  rustc-version:
+    description: The `version` output of ./.github/actions/rust-toolchain.
+    required: true
+
+outputs:
+  cache-hit:
+    description: "true when the key matched exactly."
+    value: ${{ steps.restore.outputs.cache-hit }}
+  cache-primary-key:
+    description: The key the entry would be saved under.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          .cache/nsh-home
+          .cache/cargo-target
+        key: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ inputs.rustc-version }}-nsh-b799cb0-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+        restore-keys: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ inputs.rustc-version }}-nsh-b799cb0-

@@ -1,0 +1,29 @@
+name: Rust toolchain
+description: >-
+  Makes sure cargo is on PATH (rustup's stable minimal profile when the runner has none) and records the rustc version
+  the Cargo caches key on.
+
+outputs:
+  version:
+    description: The rustc version, such as 1.93.0.
+    value: ${{ steps.rustc.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: rustc
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v cargo >/dev/null 2>&1; then
+          if command -v rustup >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal --no-self-update
+            rustup default stable
+          else
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        fi
+        echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+        rustc --version
+        cargo --version
