@@ -527,8 +527,8 @@ test("panel dialog: 640 wide, 48 below the top; Escape is the content's, the bac
 
 test("Kbd color, UiText role, per-option select test ids", async () => {
   const app = await openGallery("hosts-kit");
-  const muted = app.spanStyle("id:demo-kbd-muted >> text:⏎").color;
-  const strong = app.spanStyle("id:demo-kbd-foreground >> text:⏎").color;
+  const muted = app.spanStyle("id:demo-kbd-muted >> text:↩").color;
+  const strong = app.spanStyle("id:demo-kbd-foreground >> text:↩").color;
   expect(strong).not.toBe(muted);
   expect(strong).toBe(app.spanStyle("text:A heading").color);
   expect(app.accessibility("id:demo-role-header")?.role).toBe("header");

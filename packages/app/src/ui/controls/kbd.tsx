@@ -1,16 +1,8 @@
-import { platform, View } from "nsh";
+import { keymap, View } from "nsh";
 import { isNative } from "../../app/platform/form-factor";
 import { fontSizes } from "../appearance/store";
 import { type ColorToken, UiText } from "../text";
 import { cx } from "./shared";
-
-/** How shortcuts are spelled. */
-export type ShortcutOs = "mac" | "non-mac";
-
-/** The spelling here: Apple's symbols on the Mac and iOS, names elsewhere. */
-export function shortcutOs(): ShortcutOs {
-  return platform.os === "macos" || platform.os === "ios" ? "mac" : "non-mac";
-}
 
 /**
  * Whether shortcut chips show: iOS and Android detect no hardware keyboard, so their shortcut hints are off; the
@@ -20,38 +12,20 @@ export function hardwareKeyboardPresent(): boolean {
   return !isNative;
 }
 
-const KEY_DISPLAY: Record<string, string> = {
-  Backspace: "⌫",
-  Enter: "⏎",
-  Esc: "Esc",
-  Space: "␣",
-  Left: "←",
-  Right: "→",
-  Up: "↑",
-  Down: "↓",
-};
-
-function normalizeKey(key: string): string {
-  if (!key) return "";
-  if (KEY_DISPLAY[key]) return KEY_DISPLAY[key];
-  if (key.length === 1) return key.toUpperCase();
-  return key;
-}
-
-const MAC_ORDER = ["ctrl", "alt", "shift", "mod", "meta"];
-const MAC_SYMBOLS: Record<string, string> = { mod: "⌘", shift: "⇧", alt: "⌥", ctrl: "⌃", meta: "⌘" };
-const NON_MAC_LABELS: Record<string, string> = { mod: "Ctrl", shift: "Shift", alt: "Alt", ctrl: "Ctrl", meta: "Win" };
+const MODIFIERS = new Set(["mod", "shift", "alt", "ctrl", "meta"]);
+// Names a chip shows that are not keystrokes: the help sheet's "?" (Shift+/) and the ⌘1-9 range. `keymap.label` throws on them.
+const DISPLAY_ONLY = new Set(["?", "1-9"]);
 
 /**
- * One combo as `os` spells it: `["mod","shift","k"]` is `⇧⌘K` on the
- * Mac and iOS, `Ctrl+Shift+K` elsewhere (Android).
+ * One combo as the platform spells it (`keymap.label`): `["mod","shift","k"]` is `⇧⌘K` on Apple platforms and in a
+ * browser on one, `Ctrl+Shift+K` elsewhere. A combo of several plain keys (`["Up","Down"]`) joins their labels.
  */
-export function formatShortcut(keys: string[], os: ShortcutOs = shortcutOs()): string {
-  if (os === "non-mac") return keys.map((k) => NON_MAC_LABELS[k] ?? normalizeKey(k)).filter(Boolean).join("+");
-  const set = new Set(keys);
-  const mods = MAC_ORDER.filter((k) => set.has(k)).map((k) => MAC_SYMBOLS[k] ?? "");
-  const main = keys.filter((k) => !MAC_ORDER.includes(k)).map(normalizeKey).join("");
-  return `${mods.join("")}${main}`;
+export function formatShortcut(keys: string[]): string {
+  const keysOnly = keys.filter((key) => !MODIFIERS.has(key)).map((key) => (DISPLAY_ONLY.has(key) ? key : keymap.label(key)));
+  const mods = keys.filter((key) => MODIFIERS.has(key));
+  // The modifiers' own spelling, from a label of them over a stand-in key: "⇧⌘" or "Ctrl+Shift+".
+  const held = mods.length ? keymap.label([...mods, "a"].join("+")).slice(0, -1) : "";
+  return keysOnly.length ? held + keysOnly.join("") : held.replace(/\+$/, "");
 }
 
 /** The combos to draw, or `null` for none (`normalizeDisplayChord`: no keys, or an empty step). */

@@ -102,7 +102,7 @@ test("the panel: 640 wide, 48 below the window's top over the backdrop; the foot
   expect(app.viewStyle("id:add-project-flow-backdrop")?.backgroundColor).toBe("#00000085");
   // The keys read in the title's foreground; what they do stays muted (footerKeyText, footerText).
   const title = app.spanStyle("id:add-project-flow-title >> text:Add project");
-  const key = app.spanStyle("text:Esc");
+  const key = app.spanStyle("text:⎋");
   expect(key.color).toBe(title.color);
   // The keycap is the `2xs` step (12.5); the hint beside it is `xs` (12.5).
   expect([key.fontSize, app.spanStyle("text:Close").fontSize]).toEqual([12.5, 12.5]);
