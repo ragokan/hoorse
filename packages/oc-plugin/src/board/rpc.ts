@@ -147,7 +147,14 @@ const column = {
   type: "object",
   additionalProperties: false,
   required: ["option", "name", "count", "mine"],
-  properties: { option: nullableText, name: text, color: text, count, mine: count },
+  properties: {
+    option: nullableText,
+    name: text,
+    color: text,
+    count,
+    mine: count,
+    unassigned: count,
+  },
 } as const;
 
 const projectInfo = {

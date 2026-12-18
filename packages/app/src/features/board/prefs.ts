@@ -5,8 +5,8 @@ import { readJson, writeJson } from "../../app/storage";
 export const BOARD_PREFS_KEY = "@hoorse:board";
 
 export interface BoardPrefs {
-  /** The Project view's Mine filter (Team when false). */
-  mineOnly: boolean;
+  /** The Project view's people filter: Mine (true), Team (false) or Not assigned ("unassigned"). */
+  mineOnly: boolean | "unassigned";
   /** `<hostId> <owner/repo>` → the folder Start session last used for it. */
   startFolders: Record<string, string>;
   /** The Project view as Status columns or as the Table. */
@@ -35,7 +35,7 @@ export function parseBoardPrefs(value: unknown): BoardPrefs {
     for (const [key, folder] of Object.entries(raw.startFolders as Record<string, unknown>))
       if (typeof folder === "string" && folder) startFolders[key] = folder;
   return {
-    mineOnly: raw.mineOnly === true,
+    mineOnly: raw.mineOnly === true || raw.mineOnly === "unassigned" ? raw.mineOnly : false,
     startFolders,
     projectLayout: raw.projectLayout === "table" ? "table" : "board",
     notify: raw.notify !== false,

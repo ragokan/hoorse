@@ -203,3 +203,37 @@ test("15 the branch total in narrow rows: the column at 200, 240, 264 and 336, t
     }
   }
 });
+
+// A link's actions without unfolding it: a right-click (Mac) or a held finger (phone) opens them as a menu. Frames for
+// frames/work-context-menu; "unfolded" is today's way to the same actions.
+test("20 Mac 1280x800: right-click on link #691", async () => {
+  using app = await frame("status", "column", 1280, 800);
+  await app.rightClick("id:work-link-rendair/rendair#691");
+  await app.wait(600);
+  await shot(app, "20-context-mac");
+});
+
+// The web target turns a held finger into a press, so the phone frame opens the menu with the secondary button; the
+// headless work-card.test.tsx holds a finger on the row.
+test("21 phone 390x844: the menu of link #691", async () => {
+  using app = await frame("status", "sheet", 390, 844);
+  await app.rightClick("id:work-link-rendair/rendair#691");
+  await app.wait(800);
+  await shot(app, "21-context-phone");
+});
+
+test("22 Mac 1280x800: link #691 unfolded", async () => {
+  using app = await frame("status", "column", 1280, 800);
+  await app.press("id:work-link-rendair/rendair#691");
+  await app.waitFor("id:work-link-details-rendair/rendair#691");
+  await app.wait(300);
+  await shot(app, "22-unfolded-mac");
+});
+
+test("23 phone 390x844: link #691 unfolded", async () => {
+  using app = await frame("status", "sheet", 390, 844);
+  await app.press("id:work-link-rendair/rendair#691");
+  await app.waitFor("id:work-link-details-rendair/rendair#691");
+  await app.wait(300);
+  await shot(app, "23-unfolded-phone");
+});

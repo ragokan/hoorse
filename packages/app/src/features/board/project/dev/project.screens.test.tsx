@@ -99,3 +99,18 @@ test("08 Mac 1440: To Do after Show more", async () => {
   await app.wait(300);
   await shot(app, "08-mac-1440-to-do-expanded");
 });
+
+// Not assigned beside Mine (frames/board-unassigned): the saved choice "unassigned"; a build without it reads Team.
+test("20 Mac 1280x800: Not assigned", async () => {
+  using app = await frame("team", 1280, 800, { mineOnly: "unassigned", startFolders: {} });
+  await app.waitFor("id:project-column-code-review", { timeout: 20_000 });
+  await app.wait(400);
+  await shot(app, "20-mac-unassigned");
+});
+
+test("21 phone 390x844: Not assigned", async () => {
+  using app = await frame("team", 390, 844, { mineOnly: "unassigned", startFolders: {} });
+  await app.waitFor("id:project-filter", { timeout: 20_000 });
+  await app.wait(400);
+  await shot(app, "21-phone-unassigned");
+});

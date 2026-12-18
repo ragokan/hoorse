@@ -315,7 +315,9 @@ body's own measured width, the same in both layouts, so it cannot flip back and 
 A nested link's title drops the part it shares with its parent's, unless only a reference or punctuation would be left: a pull
 request titled "<issue title> (#691)" shows its whole title, not "(#691)". An unfolded link lists every field it has: the project
 Status and its board, the checks (with the failing names, up to 3, and "+N" for more), the review, the merge state, the head and
-base branches, who linked it and its watches.
+base branches, who linked it and its watches, then "Open on the Board" and "GitHub". A right-click on the row, or a held
+finger on touch, opens those two actions as a menu without unfolding it (`LinkRow`'s `ContextMenu`). The Repository section's PR
+row has none of them: it opens the Git tab.
 
 ## Watches
 

@@ -181,7 +181,9 @@ test("a project with no Status field is one No Status column", async () => {
   await harness.install(data({ ...projectOf(3), noStatus: true } as never));
   const answer = await readProject(boardDeps(), { project: PROJECT });
   expect(answer.project!.statusField).toBeNull();
-  expect(answer.columns).toEqual([{ option: null, name: "No Status", count: 3, mine: 0 }]);
+  expect(answer.columns).toEqual([
+    { option: null, name: "No Status", count: 3, mine: 0, unassigned: 3 },
+  ]);
 });
 
 test("mine counts: assigned to you, or your pull request when it has no assignee; drafts by assignee", async () => {
@@ -214,7 +216,7 @@ test("mine counts: assigned to you, or your pull request when it has no assignee
   await harness.install(data({ ...projectOf(0), items: entries }));
   const answer = await readProject(boardDeps(), { project: PROJECT });
   const review = answer.columns.find((column) => column.option === "opt_review")!;
-  expect(review).toMatchObject({ count: 8, mine: 3 });
+  expect(review).toMatchObject({ count: 8, mine: 3, unassigned: 4 });
   expect(answer.items.filter((entry) => entry.item.kind === "draft")).toHaveLength(2);
 });
 
@@ -864,6 +866,11 @@ test("a text filter keeps the items that match every word; counts, mine and matc
   ]);
   expect(answer.items.map((entry) => entry.id).toSorted()).toEqual(["a", "c", "d"]);
   expect(answer.matched).toBe(3);
+  // Not assigned follows the filter as Mine does: the matches with no assignee.
+  const unassigned = answer.items.filter((entry) => entry.item.assignees.length === 0).length;
+  expect(answer.columns.reduce((sum, column) => sum + (column.unassigned ?? 0), 0)).toBe(
+    unassigned,
+  );
   expect(answer.total).toBe(all.total);
   expect(answer.truncated).toBe(all.truncated);
   // The facets are the whole reading's, whatever the filter.
