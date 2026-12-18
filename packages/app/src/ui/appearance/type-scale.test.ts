@@ -9,7 +9,6 @@ import {
   chatWidthMax,
   chatWidthToken,
   DEFAULT_APPEARANCE_SETTINGS,
-  oldDefaultSizeKeys,
   MAX_WORK_WIDTH,
   MIN_WORK_WIDTH,
   parseAppearanceSettings,
@@ -72,8 +71,6 @@ test("the Work card size is saved like the other sizes: half points, 12 to 21, t
   expect(parseAppearanceSettings({ workFontSize: 99 }, d).workFontSize).toBe(21);
   expect(parseAppearanceSettings({ workFontSize: "junk" }, d).workFontSize).toBe(16);
   expect(parseAppearanceSettings({}, DEFAULT_APPEARANCE_SETTINGS.touch).workFontSize).toBe(15);
-  // A saved blob from before the setting has no key, and the migration leaves it alone.
-  expect(oldDefaultSizeKeys({ workFontSize: 15 }, "pointer")).toEqual([]);
 });
 
 test("sizes round to half points and clamp", () => {
@@ -94,39 +91,6 @@ test("line heights: 1.4 UI, 1.62 prose, 1.55 bubble, 1.6 list and code", () => {
   expect(lineHeightOf(13.5, "list")).toBe(22);
   expect(lineHeightOf(12, "code")).toBe(19);
   expect(lineHeightOf(11.5, "code")).toBe(18);
-});
-
-test("stored sizes equal to the previous generation's defaults are the ones the migration drops", () => {
-  // Beta 7 and earlier (no marker): 15 / 16 / 15 on every device.
-  for (const input of ["pointer", "touch"] as const) {
-    expect(oldDefaultSizeKeys({ uiBaseFontSize: 15, contentFontSize: 16, codeFontSize: 15 }, input)).toEqual(["uiBaseFontSize", "contentFontSize", "codeFontSize"]);
-    expect(oldDefaultSizeKeys({ uiBaseFontSize: 15, contentFontSize: 17, codeFontSize: 12 }, input)).toEqual(["uiBaseFontSize"]);
-    expect(oldDefaultSizeKeys({ uiBaseFontSize: "15", codeFontSize: 15.2 }, input)).toEqual(["uiBaseFontSize", "codeFontSize"]);
-    expect(oldDefaultSizeKeys({ uiBaseFontSize: 18, theme: "monokaiPro" }, input)).toEqual([]);
-    expect(oldDefaultSizeKeys({}, input)).toEqual([]);
-  }
-  // Beta 8 (marker "2"): the pointer's 13.5 / 13.5 / 12, the touch's 15 / 15 / 11.5.
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 13.5, contentFontSize: 13.5, codeFontSize: 12 }, "pointer", "2")).toEqual(["uiBaseFontSize", "contentFontSize", "codeFontSize"]);
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 15, contentFontSize: 15, codeFontSize: 11.5 }, "touch", "2")).toEqual(["uiBaseFontSize", "contentFontSize", "codeFontSize"]);
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 13.5, contentFontSize: 17, codeFontSize: 12 }, "pointer", "2")).toEqual(["uiBaseFontSize", "codeFontSize"]);
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, "pointer", "2")).toEqual([]);
-  // Beta 8's touch UI default is 15, the new touch default too: it drops to the same 15; the raised content and code stay.
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13 }, "touch", "2")).toEqual(["uiBaseFontSize"]);
-  // Each input drops only its own beta 8 defaults.
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 15, contentFontSize: 15 }, "pointer", "2")).toEqual([]);
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 13.5, contentFontSize: 13.5 }, "touch", "2")).toEqual([]);
-  // Earlier betas (marker "3"): the pointer's 14.5 / 15 / 13.5 go to the raised 15 / 15.5 / 15; a size the user
-  // picked stays. The touch's 15 / 15.5 / 13 are its defaults still, so dropping them changes nothing.
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, "pointer", "3")).toEqual(["uiBaseFontSize", "contentFontSize", "codeFontSize"]);
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 14.5, contentFontSize: 16, codeFontSize: 12 }, "pointer", "3")).toEqual(["uiBaseFontSize"]);
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 15, contentFontSize: 16, codeFontSize: 15 }, "pointer", "3")).toEqual([]);
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13 }, "touch", "3")).toEqual(["uiBaseFontSize", "contentFontSize", "codeFontSize"]);
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, "touch", "3")).toEqual([]);
-  // The current marker ("4") drops nothing: every saved size is the user's.
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, "pointer", "4")).toEqual([]);
-  // A newer marker ("5", a downgrade) runs no destructive migration either.
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 15, contentFontSize: 16, codeFontSize: 15 }, "pointer", "5")).toEqual([]);
-  expect(oldDefaultSizeKeys({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, "pointer", "5")).toEqual([]);
 });
 
 test("chat width choices: Standard 900, Wide 1040, Wider 1240, Full window no cap", () => {
@@ -163,26 +127,11 @@ test("the Work column width is a whole percent from -17 to 100 over Standard's 2
 });
 
 test("a stored Work column width out of range, not whole or not readable reads as 0", () => {
-  for (const value of [-18, 101, 150, -1000, 0.5, 12.5, Number.NaN, Infinity, -Infinity, "60", "", "huge", "Wide", "plus", "plus50", "plus0", null, undefined, true, {}, []]) {
+  for (const value of [-18, 101, 150, -1000, 0.5, 12.5, Number.NaN, Infinity, -Infinity, "60", "", "huge", "Wide", "plus", "plus50", "plus0", "standard", "narrow", "plus10", "wide", "custom60", null, undefined, true, {}, []]) {
     expect(parseWorkWidth(value)).toBe(0);
   }
   expect(parseAppearanceSettings({ workWidth: 101 }, DEFAULT_APPEARANCE_SETTINGS.pointer).workWidth).toBe(0);
   expect(parseAppearanceSettings({ workWidth: "bogus" }, DEFAULT_APPEARANCE_SETTINGS.pointer).workWidth).toBe(0);
-});
-
-test("every width an earlier build saved keeps its width: standard 0, narrow -17, plus10/25/40, wide 40, custom<N> N", () => {
-  expect(
-    ["standard", "narrow", "plus10", "plus25", "plus40", "wide"].map((saved) => parseWorkWidth(saved)),
-  ).toEqual([0, -17, 10, 25, 40, 40]);
-  for (const percent of [0, 1, 7, 60, 99, 100]) expect(parseWorkWidth(`custom${percent}`)).toBe(percent);
-  // A custom id out of range or not written plainly, and names that only an object has, read as 0.
-  for (const saved of ["custom", "custom101", "custom150", "custom-1", "custom6.5", "custom060", "custom 60", "custom60 ", "Custom60", "custom1e2", "customNaN", "custom+5", "custom60x", "constructor", "toString"]) {
-    expect(parseWorkWidth(saved)).toBe(0);
-  }
-  const touch = DEFAULT_APPEARANCE_SETTINGS.touch;
-  expect(parseAppearanceSettings({ workWidth: "wide" }, touch).workWidth).toBe(40);
-  expect(parseAppearanceSettings({ workWidth: "narrow" }, touch).workWidth).toBe(-17);
-  expect(parseAppearanceSettings({ workWidth: "custom60" }, touch).workWidth).toBe(60);
 });
 
 test("the typed Work column width is a whole number clamped to -17 to 100; anything that is not a number is null", () => {

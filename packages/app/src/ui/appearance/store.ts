@@ -12,13 +12,8 @@ import {
   DEFAULT_APPEARANCE_SETTINGS,
   DEFAULT_FONT_ID,
   type FontChoice,
-  isNewerTypeScaleMarker,
-  oldDefaultSizeKeys,
   parseAppearanceSettings,
   type SizeInput,
-  staleAppearanceKeys,
-  TYPE_SCALE_KEY,
-  TYPE_SCALE_VERSION,
   UI_FONT_CHOICES,
 } from "./settings";
 import { BUNDLED_FONTS_SUPPORTED, bundledFontRegistry, registerBundledFont } from "./bundled-fonts";
@@ -253,14 +248,6 @@ function applyNow() {
   if (!applied()) applied.set(true);
 }
 
-async function readTypeScaleMarker(): Promise<string | null> {
-  try {
-    return await Storage.getItem(TYPE_SCALE_KEY);
-  } catch {
-    return null;
-  }
-}
-
 /** The stored settings object; corrupt is true when the value exists but cannot be read as an object (rewritten on load). */
 async function readStored(): Promise<{ stored: Record<string, unknown>; corrupt: boolean }> {
   let raw: string | null;
@@ -311,23 +298,13 @@ export async function startAppearance(): Promise<void> {
   if (started) return;
   started = true;
   const { stored, corrupt } = await readStored();
-  const marker = await readTypeScaleMarker();
-  const newer = isNewerTypeScaleMarker(marker);
-  const migrated = marker === TYPE_SCALE_VERSION;
-  // A newer build's blob is left exactly as it is: no size migration, no retired-key cleanup and no marker rewrite.
-  // Otherwise: the retired keys, and once (until the marker is saved) the sizes that are only the old defaults.
-  const drop = newer ? [] : [...staleAppearanceKeys(stored), ...(migrated ? [] : oldDefaultSizeKeys(stored, SIZE_INPUT, marker))];
-  const writeSettings = !newer && (drop.length > 0 || corrupt);
-  const writeMarker = !newer && !migrated;
-  if (writeSettings || writeMarker) {
-    if (writeSettings) for (const key of drop) delete stored[key];
-    // Behind the other saves, so a change made meanwhile is written after the clear.
+  if (corrupt) {
+    // Behind the other saves, so a change made meanwhile is written after the repair.
     writeChain = writeChain.then(async () => {
       try {
-        if (writeSettings) await Storage.setItem(APP_SETTINGS_KEY, JSON.stringify(stored));
-        if (writeMarker) await Storage.setItem(TYPE_SCALE_KEY, TYPE_SCALE_VERSION);
+        await Storage.setItem(APP_SETTINGS_KEY, JSON.stringify(stored));
       } catch {
-        // The next load clears it again.
+        // The next load repairs it again.
       }
     });
   }

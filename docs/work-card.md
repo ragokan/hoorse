@@ -147,10 +147,8 @@ its place a little longer.
 The column follows each number as it is typed, with no Return. A number past the range is clamped to it (150 is 100), a point
 ends a whole number, and Return or leaving the field shows the saved number again (an empty field goes back to it).
 
-The setting is the number itself, `workWidth` in the saved settings. Earlier builds saved a name, and `parseWorkWidth` reads each
-as the percent it drew, so nobody's width changed: `standard` 0, `narrow` −17 (199 pt, 1 pt under the old 200),
-`plus10`, `plus25` and `plus40` 10, 25 and 40, `wide` (Beta 34 and 35's 336 pt column) 40, and `custom<N>` N. A value that is
-not a whole number in range, or not readable, reads as 0. An older app reads a number as Standard.
+The setting is the number itself, `workWidth` in the saved settings. A value that is not a whole number in range (a name an
+earlier build saved included), or not readable, reads as 0. An older app reads a number as Standard.
 
 The Tasks section is part of the card, not a column of its own: it fills the same slot, so it takes the chosen width
 with the rest, and it needs no setting of its own. Tasks alone have no popover to fall back to, so where the chosen

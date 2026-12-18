@@ -148,11 +148,6 @@ weight (400; the default stack is `SFMono-Regular`): a role asks for bold with `
 `question` (`base` 400), `placeholder` (`base`, the input's size), `picker` (`picker` 14 on both), `verb` (`compact`
 medium 450), `section` (`xs` 500 wide).
 
-**Stored sizes**: Settings saves all the size keys on any change, so a saved value equal to the defaults it was running with is a size nobody chose. The first
-load after an update (`@hoorse:type-scale` not at the current version) drops the saved size keys that equal the previous generation's defaults
-(`oldDefaultSizeKeys`: beta 7's 15 / 16 / 15 without a marker, beta 8's 13.5 / 13.5 / 12 on the Mac and 15 / 15 / 11.5 on phones and iPad with marker "2") and
-writes the marker; every other size stays, and a size chosen after the marker is kept.
-
 ## Text: `text.tsx`
 
 | Export | What |

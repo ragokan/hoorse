@@ -54,7 +54,7 @@ test("a row is 11.5 + two lines of the base step's line height + 11.5: 65 at the
   // The mockup's `.srow` padded 7 (54 at 14.5); the user asked for more room between sessions, so 11.5: the lines follow
   // the Interface size, and rows sit edge to edge.
   for (const [size, line, height] of [[15, 21, 65], [14.5, 20, 63], [18, 25, 73]] as const) {
-    using app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: size }), "@hoorse:type-scale": "4" } });
+    using app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: size }) } });
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     const row = app.layout("id:sidebar-session-row-ses_fx_idle");
     const meta = app.layout("id:sidebar-session-row-ses_fx_idle >> id:sidebar-workspace-meta-line");
@@ -342,7 +342,7 @@ test("a collapsed status group shows its row count at the right end of the heade
     expect(style.fontSize).toBeGreaterThanOrEqual(12);
   }
   // At a small Interface size the meta step shrinks below 12; the count stays at the 12 pt floor.
-  using small = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: 10 }), "@hoorse:type-scale": "4" } });
+  using small = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: 10 }) } });
   await small.waitFor("id:sidebar-status-group-count-done");
   expect(small.spanStyle("id:sidebar-status-group-count-done >> text:2").fontSize).toBe(12);
 });
