@@ -1,7 +1,7 @@
 // Everything for one host: the host-wide session catalog with live status, pending permissions
-// and questions, projects, session edges, "done" marks, open timelines, folder catalogs, and
+// and questions, projects, "done" marks, open timelines, folder catalogs, and
 // every action. Reads the catalog (sessions + active + sessions.pending.list; projects.list
-// folded; hidden; info; edges) and applies the discovery-tier events. Also holds the app's
+// folded; hidden; info) and applies the discovery-tier events. Also holds the app's
 // per-session status inputs beyond the catalog: question audiences (native ancestry), usage
 // limits, running jobs, folder identities, and whether the host is this Mac's daemon.
 import { batch, signal, untracked, type Accessor } from "nsh";
@@ -101,7 +101,7 @@ import {
   homeFromTildeSearch,
   joinDirectoryPath,
 } from "../model/add-project";
-import { archivedSessions, type SessionEdge, type SessionNode, type SidebarFolderIdentity } from "../model/tree";
+import { archivedSessions, type SessionNode, type SidebarFolderIdentity } from "../model/tree";
 import {
   FORK_REPLY_UNAVAILABLE,
   ForkTranscriptError,
@@ -228,14 +228,6 @@ export class HostStore {
   /** Whether the hidden projects hold an answer (a read's or the replica's), not the empty start: only an answer is saved. */
   private hiddenKnown = false;
   private readonly controlFolderSignal = signal<string | null>(null);
-  private readonly edgesSignal = signal<{ edges: readonly SessionEdge[]; currentOperationIDs: readonly string[] }>({
-    edges: [],
-    currentOperationIDs: [],
-  });
-  /** Holders of the demand-driven session edges read (`retainEdges`). */
-  private edgesHolds = 0;
-  /** Ignores an edge answer that was in flight when the last holder released. */
-  private edgesReadSeq = 0;
   private readonly marks = signal<(MarkVersion & { rows: ReadonlyMap<string, MarkRow> }) | null>(null);
   private readonly marksReady = signal(false);
   /** Optimistic Done marks shown at once until the marks state confirms them or the host refuses. */
@@ -1513,24 +1505,6 @@ export class HostStore {
     const answered = this.foldersAnsweredSignal();
     return this.connected() && !(answered.projects && answered.control);
   };
-  readonly edges: Accessor<{ edges: readonly SessionEdge[]; currentOperationIDs: readonly string[] }> = () =>
-    this.edgesSignal();
-  /**
-   * Retains the host's session edges (delegation parents): nothing reads until the first hold,
-   * then once, and `edges.changed` re-reads only while a hold remains. Release on unmount.
-   */
-  retainEdges(): () => void {
-    if (this.disposed) return () => {};
-    this.edgesHolds++;
-    if (this.edgesHolds === 1) void this.refreshEdges();
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.edgesHolds = Math.max(0, this.edgesHolds - 1);
-      if (this.edgesHolds === 0) this.edgesReadSeq++;
-    };
-  }
   readonly archivedSessions: Accessor<readonly SessionInfo[] | undefined> = () => this.archivedSignal();
 
   // ---- timelines and catalogs ----
@@ -2171,18 +2145,6 @@ export class HostStore {
     }, 200);
   }
 
-  private async refreshEdges() {
-    if (this.edgesHolds === 0) return;
-    const seq = ++this.edgesReadSeq;
-    try {
-      const edges = await this.api.sessionEdges();
-      if (seq !== this.edgesReadSeq || this.edgesHolds === 0 || this.disposed) return;
-      this.edgesSignal.set({ edges: edges?.edges ?? [], currentOperationIDs: edges?.currentOperationIDs ?? [] });
-    } catch {
-      // Keep the last edges.
-    }
-  }
-
   /** Re-reads one session soon (coalesced). */
   queueRefresh(id: string) {
     this.refreshQueue.add(id);
@@ -2649,9 +2611,6 @@ export class HostStore {
         return;
       case "rpc.opencode-improved.marks.changed":
         this.applyMarkEvent(data as unknown as MarkEvent);
-        return;
-      case "rpc.opencode-improved.edges.changed":
-        if (this.edgesHolds > 0) void this.refreshEdges();
         return;
       case "hoorse.background-shells.changed":
         this.scheduleRunningJobs();

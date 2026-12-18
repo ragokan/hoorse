@@ -598,9 +598,6 @@ export class OpenCodeApi {
   info(signal?: AbortSignal) {
     return this.rpc<{ controlFolder: string; [key: string]: unknown }>("info.get", {}, undefined, signal);
   }
-  sessionEdges(signal?: AbortSignal) {
-    return this.rpc<{ edges: { parentSessionID: string; sessionID: string; operationID?: string }[]; currentOperationIDs?: string[] }>("edges.list", {}, undefined, signal);
-  }
 
   // ---- catalog ----
   agents(dir: string, signal?: AbortSignal) {

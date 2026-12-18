@@ -20,8 +20,8 @@ test("an RPC handler answers ahead of the fixture and gets the folder; undefined
   expect(await api.info()).toEqual({ controlFolder: "/elsewhere" });
   const hidden = await api.hiddenProjects();
   expect(Array.isArray(hidden.projectIDs)).toBe(true);
-  await api.rpc("edges.list", {}, "/w/app").catch(() => null);
-  expect(seen.map(([method]) => method)).toEqual(["info.get", "projects.hidden.list", "edges.list"]);
+  await api.rpc("catalog.agent.list", {}, "/w/app").catch(() => null);
+  expect(seen.map(([method]) => method)).toEqual(["info.get", "projects.hidden.list", "catalog.agent.list"]);
   expect(seen[2]![2]).toBe("/w/app");
   remove();
   expect((await api.info()).controlFolder).not.toBe("/elsewhere");

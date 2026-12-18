@@ -528,45 +528,14 @@ export async function createDelegation(ctx: Context) {
       }
     }
   });
-  const edgeRpc = {
-    methods: {
-      "edges.list": {
-        input: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            sessionIDs: { type: "array", items: { type: "string" } },
-          },
-        },
-        output: { type: "object" },
-      },
-    } as const,
-    handlers: {
-      async "edges.list"(input: unknown) {
-        const { sessionIDs } = object(input);
-        const snapshot = await edges(ctx);
-        const selected = snapshot.filter(
-          (edge) =>
-            !Array.isArray(sessionIDs) ||
-            sessionIDs.includes(edge.parentSessionID) ||
-            sessionIDs.includes(edge.sessionID),
-        );
-        const selectedIDs = new Set(selected.map((edge) => edge.operationID));
-        const currentOperationIDs = (await currentEdges(ctx, snapshot))
-          .map((edge) => edge.operationID)
-          .filter((id) => selectedIDs.has(id));
-        return { currentOperationIDs, edges: selected };
-      },
-    },
-  };
   const archiveRpc = createArchiveRpc(ctx);
   const settlementRpc = createSettlementRpc(ctx);
   return {
     wrap,
     tools: secured,
     rpc: {
-      methods: { ...edgeRpc.methods, ...archiveRpc.methods, ...settlementRpc.methods },
-      handlers: { ...edgeRpc.handlers, ...archiveRpc.handlers, ...settlementRpc.handlers },
+      methods: { ...archiveRpc.methods, ...settlementRpc.methods },
+      handlers: { ...archiveRpc.handlers, ...settlementRpc.handlers },
       events: changes.events,
       onRegistered: changes.onRegistered,
     },

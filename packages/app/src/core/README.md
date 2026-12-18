@@ -403,7 +403,6 @@ class HostStore {
   refreshControlFolder(signal?): Promise<string | null>;        // info.get
   projectsError(): unknown;                      // "Couldn't load projects": projects list, else control folder, else hidden list (null: all read)
   retryProjects(): Promise<void>;                // the banner's Retry: reads all three again
-  edges(): { edges; currentOperationIDs };        // delegation edges (oc-plugin)
   archivedSessions(): SessionInfo[] | undefined; loadArchived(): Promise<void>;   // once read, sync/archive/unarchive keep it current
 
   // Timelines and per-folder catalogs

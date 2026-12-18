@@ -4,6 +4,8 @@ import { join } from "node:path";
 import type { ModelTurn } from "../../test-utils/opencode-model.js";
 import type { Fixture } from "./fixture-service.js";
 import { callRPC, record } from "./fixture-rpc.js";
+import { memoryContext } from "../runtime/fixtures/storage.js";
+import { currentEdges, edges } from "./state.js";
 import { eventually, reported } from "../../test-utils/fixtures";
 import { findScriptedCall, messageIDs, scriptedCall, scriptedState } from "./fixture-tools.js";
 
@@ -112,15 +114,36 @@ export async function childTitled(service: Fixture, parentID: string, title: str
   return found[0]!;
 }
 
-/** The plugin's recorded delegation edges (all of them, or those touching `sessionIDs`). */
+/** The plugin's recorded delegation edges (all of them, or those touching `sessionIDs`), read from its storage rows. */
 export async function edgeListing(service: Fixture, sessionIDs?: string[]) {
-  const listing = record(await callRPC(service, "edges.list", sessionIDs ? { sessionIDs } : {}));
-  const edges = (listing.edges as unknown[]).map((edge) => record(edge));
-  const current = new Set(listing.currentOperationIDs as string[]);
+  const rows = new Map<string, unknown>();
+  {
+    using db = new Database(join(service.root, "opencode.db"), { readonly: true });
+    for (const row of db
+      .query<{ key: string; value: string }, [string]>(
+        "SELECT key, value FROM kv WHERE instr(key, ?) = 1",
+      )
+      .all(`${pluginPrefix}delegation/`))
+      rows.set(row.key.slice(pluginPrefix.length), JSON.parse(row.value));
+  }
+  const ctx = memoryContext(rows);
+  const snapshot = await edges(ctx);
+  const selected = snapshot.filter(
+    (edge) =>
+      sessionIDs === undefined ||
+      sessionIDs.includes(edge.parentSessionID) ||
+      sessionIDs.includes(edge.sessionID),
+  );
+  const current = new Set(
+    snapshot.length === 0
+      ? []
+      : (await currentEdges(ctx, snapshot)).map((edge) => edge.operationID),
+  );
+  const listed = selected.map((edge) => record(edge));
   return {
-    edges,
-    current: edges.filter((edge) => current.has(String(edge.operationID))),
-    currentOperationIDs: [...current],
+    edges: listed,
+    current: listed.filter((edge) => current.has(String(edge.operationID))),
+    currentOperationIDs: selected.map((edge) => edge.operationID).filter((id) => current.has(id)),
   };
 }
 
