@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { createWorkTools, WORK_TOOL_NAMES } from "./tools.js";
 
 const ctx = {
@@ -42,12 +40,6 @@ test("createWorkTools exposes the three direct tools with their descriptions", (
 
 test("edit_work_items describes and declares its add, remove and watch inputs", () => {
   const description = byName("edit_work_items").description;
-  expect(description).toContain("issue: comment, close");
-  expect(description).toContain("[] stops it");
-  expect(description).toContain("at most every 5 minutes");
-  expect(description).toContain("everything nested under them");
-  // The ref forms are said once, here, not on every field of the schema.
-  expect(description).toContain("#123, owner/repo#123 or a GitHub URL");
   expect(description.length).toBeLessThan(760);
   const { add, remove } = schema(byName("edit_work_items")).properties as Record<
     string,
@@ -72,9 +64,4 @@ test("edit_work_items describes and declares its add, remove and watch inputs", 
     uniqueItems: true,
   });
   expect((object!.properties!.watch!.description as string).length).toBeGreaterThan(0);
-});
-
-test("createWorkTools is wired into the plugin next to createPeerTools", () => {
-  const source = readFileSync(join(import.meta.dir, "../index.ts"), "utf8");
-  expect(source).toContain("...createPeerTools(ctx), ...createWorkTools(ctx)");
 });

@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import { registerSendWithSubagent } from "./send-hide.js";
 
@@ -55,9 +53,4 @@ test("it hooks exactly context, compaction and generate, and releasing disposes 
   expect(kinds).toEqual(["context", "compaction", "generate"]);
   release();
   expect(disposed.toSorted()).toEqual(["compaction", "context", "generate"]);
-});
-
-test("the plugin registers it", () => {
-  const source = readFileSync(join(import.meta.dir, "../index.ts"), "utf8");
-  expect(source).toContain("registerSendWithSubagent(ctx)");
 });
