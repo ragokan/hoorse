@@ -25,9 +25,7 @@ const runtimes = values.bun?.length ? values.bun : [process.execPath];
 const root = path.resolve(import.meta.dir, "../..");
 const launcherSource = path.join(root, "packages/oc-plugin/src/accounts/claude/launcher.ts");
 
-const version = (bun: string) =>
-  Bun.spawnSync([bun, "--version"]).stdout.toString().trim() +
-  (/canary/.test(bun) ? " (canary)" : "");
+const version = (bun: string) => Bun.spawnSync([bun, "--version"]).stdout.toString().trim();
 
 interface Form {
   name: string;

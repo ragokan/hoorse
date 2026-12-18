@@ -7,13 +7,12 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
   renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 
 /** Exit codes shared by every install script. */
 export const EXIT_OK = 0;
@@ -221,41 +220,16 @@ export function cacheRoot(env: NodeJS.ProcessEnv = process.env): string {
   return env.HOORSE_CACHE_DIR ?? join(home, ".cache/hoorse");
 }
 
-/**
- * The expected id/revision of the CI Bun named in scripts/bun-version.txt: the version itself, or
- * for the canary channel the revision of the installed tools/bun-canary build. The canary cache is
- * keyed by revision (tools/bun-<revision>); tools/bun-canary points at the latest one ci-local installed.
- */
-export function ciBunId(version: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  if (version !== "canary") return version || undefined;
-  const dir = join(cacheRoot(env), "tools", "bun-canary");
-  const candidate = join(dir, "bun");
-  if (!existsSync(candidate)) return undefined;
-  const result = run([candidate, "--revision"], { env });
-  if (result.code !== 0) return undefined;
-  const id = result.stdout.trim();
-  try {
-    return basename(realpathSync(dir)) === `bun-${id}` ? id : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** The CI Bun for a checkout's scripts/bun-version.txt, under ~/.cache/hoorse/tools. */
 export function ciBun(version: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const id = ciBunId(version, env);
-  if (!id) return undefined;
-  if (version === "canary") {
-    const candidate = join(cacheRoot(env), "tools", "bun-canary", "bun");
-    return existsSync(candidate) ? candidate : undefined;
-  }
-  const candidate = join(cacheRoot(env), "tools", `bun-${id}`, "bun");
+  if (!version) return undefined;
+  const candidate = join(cacheRoot(env), "tools", `bun-${version}`, "bun");
   if (!existsSync(candidate)) return undefined;
   const result = run([candidate, "--version"], { env });
-  return result.code === 0 && result.stdout.trim() === id ? candidate : undefined;
+  return result.code === 0 && result.stdout.trim() === version ? candidate : undefined;
 }
 
-/** The CI Bun of a checkout's scripts/bun-version.txt (`bun` unset when it isn't installed) and the id it pins. */
+/** The CI Bun of a checkout's scripts/bun-version.txt (`bun` unset when it isn't installed) and the version it pins. */
 export function checkoutBun(
   checkout: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -263,7 +237,7 @@ export function checkoutBun(
   const file = join(checkout, "scripts/bun-version.txt");
   const pinned = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
   const bun = ciBun(pinned, env);
-  return { ...(bun ? { bun } : {}), version: ciBunId(pinned, env) ?? pinned };
+  return { ...(bun ? { bun } : {}), version: pinned };
 }
 
 export function isRunning(label: string, env: NodeJS.ProcessEnv = process.env): boolean {

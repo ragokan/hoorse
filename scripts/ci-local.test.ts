@@ -277,46 +277,35 @@ describe("the shared cache", () => {
     expect(readdirSync(root).toSorted()).toEqual(["store", "tools"]);
   });
 
-  test("a cold cache installs the latest canary once, verifies its release digest, and caches by revision", () => {
-    const f = canaryFixture();
+  test("the pinned Bun in the cache is used as it is, with no download", () => {
+    const f = bunFixture({ installed: true });
     const result = runEnsureTools(f);
-    expect(result.ok).toBe(true);
-    const expected = join(f.cache, "tools", `bun-${CANARY_REVISION}`);
-    expect(result.first).toEqual({ bun: expected, toolBun: expected });
-    expect(result.second).toEqual({ bun: expected, toolBun: expected });
-    expect([result.apiCalls, result.downloads]).toEqual([2, 1]);
-    expect(result.logs).toEqual([
-      "installing https://example.invalid/canary/bun-darwin-aarch64.zip",
-    ]);
-    expect(readlinkSync(join(f.cache, "tools", "bun-canary"))).toBe(`bun-${CANARY_REVISION}`);
-    expect(readlinkSync(join(expected, "bunx"))).toBe("bun");
-    expect(existsSync(join(expected, "bun"))).toBe(true);
+    expect(result).toMatchObject({ ok: true, downloads: 0, logs: [] });
+    expect(result.bun).toBe(join(f.cache, "tools", `bun-${PINNED_BUN}`));
+    expect(readlinkSync(join(result.bun, "bunx"))).toBe("bun");
   });
 
-  test("a canary zip that does not match the release asset digest is rejected", () => {
-    const f = canaryFixture();
-    const result = runEnsureTools(f, "0".repeat(64));
+  test("a Bun zip that fails the pinned SHA-256 is rejected and leaves nothing installed", () => {
+    const f = bunFixture();
+    const result = runEnsureTools(f);
     expect(result.ok).toBe(false);
     expect(result.error).toContain("fails its SHA-256");
-    expect(result.downloads).toBe(2);
-    expect(existsSync(join(f.cache, "tools", "bun-canary"))).toBe(false);
+    expect(result.downloads).toBe(1);
     expect(readdirSync(join(f.cache, "tools")).filter((name) => name.startsWith("bun-"))).toEqual(
       [],
     );
   });
 
-  // ensureTools installs only the canary; the GitHub setup-bun action and Trustme read the same file.
-  test("scripts/bun-version.txt names the canary, the only Bun the gate installs", () => {
-    expect(readFileSync(join(import.meta.dirname, "bun-version.txt"), "utf8").trim()).toBe(
-      "canary",
-    );
+  // The GitHub setup-bun action and Trustme read the same file as ensureTools.
+  test("scripts/bun-version.txt names one stable release", () => {
+    expect(PINNED_BUN).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });
 
-const CANARY_REVISION = "1.5.0-canary.1+abcdef123";
+const PINNED_BUN = readFileSync(join(import.meta.dirname, "bun-version.txt"), "utf8").trim();
 
-function canaryFixture() {
-  const root = mkdtempSync(join(tmpdir(), "hoorse-canary-"));
+function bunFixture({ installed = false } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "hoorse-bun-"));
   roots.push(root);
   const cache = join(root, "cache");
   const home = join(root, "home");
@@ -324,66 +313,44 @@ function canaryFixture() {
   mkdirSync(node, { recursive: true });
   mkdirSync(home, { recursive: true });
   writeFileSync(join(node, "node"), "#!/bin/sh\necho v22.23.4\n", { mode: 0o755 });
+  // A stand-in for the release zip: its hash is not the pinned one, so it is only ever rejected.
   const zipRoot = join(root, "zip");
   const bunDir = join(zipRoot, "bun-darwin-aarch64");
   mkdirSync(bunDir, { recursive: true });
-  writeFileSync(
-    join(bunDir, "bun"),
-    `#!/bin/sh\nif [ "$1" = "--revision" ]; then echo "${CANARY_REVISION}"; exit 0; fi\nexit 0\n`,
-    { mode: 0o755 },
-  );
-  const zip = join(root, "canary.zip");
+  const fakeBun = `#!/bin/sh\necho "${PINNED_BUN}"\n`;
+  writeFileSync(join(bunDir, "bun"), fakeBun, { mode: 0o755 });
+  const zip = join(root, "bun.zip");
   const zipped = Bun.spawnSync(["zip", "-q", "-r", zip, "bun-darwin-aarch64"], { cwd: zipRoot });
   if (zipped.exitCode !== 0) throw new Error(zipped.stderr.toString());
-  const digest = new Bun.CryptoHasher("sha256").update(readFileSync(zip)).digest("hex");
-  return { cache, home, zip, digest };
+  if (installed) {
+    const dir = join(cache, "tools", `bun-${PINNED_BUN}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "bun"), fakeBun, { mode: 0o755 });
+  }
+  return { cache, home, zip };
 }
 
-function runEnsureTools(fixture: ReturnType<typeof canaryFixture>, digest = fixture.digest) {
+function runEnsureTools(fixture: ReturnType<typeof bunFixture>) {
   const script = `
     const zip = new Uint8Array(await Bun.file(${JSON.stringify(fixture.zip)}).arrayBuffer());
-    const release = {
-      assets: [{
-        name: "bun-darwin-aarch64.zip",
-        browser_download_url: "https://example.invalid/canary/bun-darwin-aarch64.zip",
-        digest: "sha256:${digest}",
-      }],
-    };
-    let apiCalls = 0, downloads = 0;
+    const release = "https://github.com/oven-sh/bun/releases/download/bun-v${PINNED_BUN}/bun-darwin-aarch64.zip";
+    let downloads = 0;
     globalThis.fetch = async (url) => {
-      const target = String(url);
-      if (target === "https://api.github.com/repos/oven-sh/bun/releases/tags/canary") {
-        apiCalls++;
-        return new Response(JSON.stringify(release), { status: 200 });
-      }
-      if (target === release.assets[0].browser_download_url) {
-        downloads++;
-        return new Response(zip, { status: 200 });
-      }
-      throw new Error("unexpected fetch " + target);
+      if (String(url) !== release) throw new Error("unexpected fetch " + url);
+      downloads++;
+      return new Response(zip, { status: 200 });
     };
-    const { ensureTools, TOOL_DIRS } = await import(${JSON.stringify(join(import.meta.dirname, "ci-local.ts"))});
+    const { ensureTools } = await import(${JSON.stringify(join(import.meta.dirname, "ci-local.ts"))});
     const logs = [];
-    const run = async () => {
-      const dirs = await ensureTools((line) => logs.push(line));
-      return { bun: dirs.bun, toolBun: TOOL_DIRS.bun };
-    };
     try {
-      const first = await run();
-      const second = await run();
-      console.log(JSON.stringify({ ok: true, first, second, logs, apiCalls, downloads }));
+      const dirs = await ensureTools((line) => logs.push(line));
+      console.log(JSON.stringify({ ok: true, bun: dirs.bun, logs, downloads }));
     } catch (error) {
-      console.log(JSON.stringify({ ok: false, error: error.message, logs, apiCalls, downloads }));
+      console.log(JSON.stringify({ ok: false, error: error.message, logs, downloads }));
     }
   `;
   const child = Bun.spawnSync([process.execPath, "-e", script], {
-    env: {
-      ...process.env,
-      HOME: fixture.home,
-      HOORSE_CACHE_DIR: fixture.cache,
-      GITHUB_TOKEN: "",
-      NSH_HOME: "",
-    },
+    env: { ...process.env, HOME: fixture.home, HOORSE_CACHE_DIR: fixture.cache, NSH_HOME: "" },
     stdout: "pipe",
     stderr: "pipe",
   });
