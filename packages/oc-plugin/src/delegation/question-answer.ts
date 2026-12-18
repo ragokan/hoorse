@@ -1,4 +1,5 @@
-import { questionIdentity, type QuestionIdentity, observedQuestionTarget } from "./attention.js";
+import { questionIdentity, type QuestionIdentity } from "./attention-wire.js";
+import { observedQuestionTarget } from "./question-targets.js";
 import { locked } from "./../runtime/locks.js";
 import type { OwnServiceClient } from "./../runtime/own-service.js";
 import type { Context } from "@opencode/plugin/promise/plugin";

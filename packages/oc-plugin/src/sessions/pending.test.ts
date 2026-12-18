@@ -6,14 +6,19 @@ let permissionReads = 0;
 mock.module("../runtime/own-service", () => ({
   NativeTransportError: class extends Error {},
   ownService: async () => ({
-    async request(_method: string, path: string, options: { signal?: AbortSignal }) {
-      if (path === "/api/debug/location") return [{ directory: "/work" }];
-      if (path === "/api/permission/request" && permissionReads++ === 0) {
-        await held.promise;
-        options.signal?.throwIfAborted();
-      }
-      return { data: [] };
+    debug: { location: { list: async () => [{ directory: "/work" }] } },
+    permission: {
+      request: {
+        async list(_input: unknown, options: { signal?: AbortSignal }) {
+          if (permissionReads++ === 0) {
+            await held.promise;
+            options.signal?.throwIfAborted();
+          }
+          return { data: [] };
+        },
+      },
     },
+    form: { list: async () => ({ data: [] }) },
   }),
 }));
 const { createPendingInputsRpc } = await import("./pending");

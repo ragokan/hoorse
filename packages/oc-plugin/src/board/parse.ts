@@ -52,7 +52,7 @@ function same(a: string | undefined, b: string): boolean {
 }
 
 const COUNTED_PASS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
-const COUNTED_FAIL = new Set([
+const FAIL = new Set([
   "FAILURE",
   "ERROR",
   "TIMED_OUT",
@@ -78,7 +78,7 @@ export function countedChecks(node: Record<string, unknown>): ChecksSummary | un
       total += n;
       if (COUNTED_PASS.has(state) || (key === "statusContextCountsByState" && state === "SUCCESS"))
         passed += n;
-      else if (COUNTED_FAIL.has(state)) failing += n;
+      else if (FAIL.has(state)) failing += n;
     }
   }
   if (total === 0) return undefined;
@@ -352,16 +352,6 @@ export function parseDetail(node: unknown, viewer: string): BoardItemDetail | nu
     canUpdate: node.viewerCanUpdate === true,
   };
 }
-
-const FAIL = new Set([
-  "FAILURE",
-  "ERROR",
-  "TIMED_OUT",
-  "CANCELLED",
-  "ACTION_REQUIRED",
-  "STARTUP_FAILURE",
-  "STALE",
-]);
 
 function checkState(node: Record<string, unknown>): BoardCheck["state"] {
   if (node.__typename === "StatusContext") {

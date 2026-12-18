@@ -10,11 +10,8 @@ export interface WatchSnapshot {
   /** Names of failed checks, at most 3 (what graphql.ts keeps). */
   failed: string[];
   review: ReviewState | null;
-  /**
-   * The item's project Status (GitHub Projects v2); null when it has none or could not be read.
-   * Absent from a snapshot an older plugin kept: nothing is compared against it.
-   */
-  status?: string | null;
+  /** The item's project Status (GitHub Projects v2); null when it has none or could not be read. */
+  status: string | null;
   /** Issue comments on the item (GitHub's `comments.totalCount`). */
   comments: number;
   /** The newest comment's author login; null when there is none or GitHub gave no author. */

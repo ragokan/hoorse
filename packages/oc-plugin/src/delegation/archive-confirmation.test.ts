@@ -106,7 +106,7 @@ mock.module("./wake.js", () => ({
     await stage("retire", ids[0]);
   },
 }));
-const { archive } = await import("./archive");
+const { archive } = await import("./archive-tree");
 const { inspectArchiveSessions } = await import("./archive-inspection.js");
 const ctx = {
   options: { autoArchiveAfterMs: idleWindow },

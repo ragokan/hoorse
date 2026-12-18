@@ -68,7 +68,7 @@ mock.module("./wake.js", () => ({
   },
 }));
 
-const { archive } = await import("./archive");
+const { archive } = await import("./archive-tree");
 const ctx = {
   options: { autoArchiveAfterMs: 600_000 },
   storage: {

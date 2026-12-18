@@ -1,7 +1,7 @@
 // `board.folders`: which GitHub repositories each folder holds, for Start session. The folders are read
 // through the Work card's discovery (the work tree first, then nested checkouts), cached five minutes.
 import { isAbsolute } from "node:path";
-import { mapPool } from "../work/repo-state";
+import { mapBounded } from "../shared/bounded";
 import { until } from "../work/search";
 import type { BoardDeps } from "./deps";
 import { BOARD, type BoardFoldersRequest, type BoardFoldersResponse } from "./shared";
@@ -24,7 +24,7 @@ export async function readFolders(
   const repos: Record<string, string[]> = {};
   await until(
     bounded,
-    mapPool(folders.slice(0, BOARD.maxFolders), POOL, async (folder) => {
+    mapBounded(folders.slice(0, BOARD.maxFolders), POOL, async (folder) => {
       const found = await deps.folderRepos(folder).catch(() => undefined);
       if (found && !bounded.aborted) repos[folder] = found.map((repo) => repo.toLowerCase());
     }),

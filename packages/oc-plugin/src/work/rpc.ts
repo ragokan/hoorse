@@ -106,7 +106,7 @@ const checkoutState = {
     added: count,
     removed: count,
     total: lineTotal,
-    pr: { anyOf: [branchPr, { type: "null" }] },
+    pr: branchPr,
     remote: text,
     worktrees: count,
     worktreeList: { type: "array", maxItems: 16, items: linkedWorktree },

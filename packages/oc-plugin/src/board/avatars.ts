@@ -3,7 +3,7 @@
 // fetched from GitHub's public CDN with no token. An answer is kept 24 hours per login, up to 500 logins, the one
 // used longest ago going first. A login with no image is null; one the read couldn't reach is absent, so the app asks
 // again later.
-import { mapPool } from "../work/repo-state";
+import { mapBounded } from "../shared/bounded";
 import type { BoardDeps } from "./deps";
 import { BoardPolicyError } from "./errors";
 import { ghOf, graphql, hasErrorType } from "./gql";
@@ -119,7 +119,7 @@ async function fetchAvatars(logins: string[], signal?: AbortSignal): Promise<Rea
   >;
   // GitHub answers NOT_FOUND, with null at the alias, for a login that is no user.
   const notFound = hasErrorType(result.value.errors, "NOT_FOUND");
-  const images = await mapPool(
+  const images = await mapBounded(
     aliased,
     IMAGES_AT_ONCE,
     async ({ alias }): Promise<BoardAvatar | null | undefined> => {

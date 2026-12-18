@@ -144,8 +144,6 @@ test("a work tree draws branch, changes and the linked pull request, no last com
         files: 0,
         added: 0,
         removed: 0,
-        // An older plugin answered null for "no pull request": no row, no placeholder.
-        pr: null,
       },
     },
   };

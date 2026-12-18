@@ -20,6 +20,7 @@ const snapshot: WatchSnapshot = {
   checks: "pass",
   failed: [],
   review: "approved",
+  status: null,
   comments: 2,
   lastCommentBy: "alice",
   passed: 9,
@@ -123,6 +124,7 @@ test("the reader drops what does not parse, part by part, and clamps what it kee
       failed: ["a", "b", "c", "d"],
       comments: 1e12,
       lastCommentBy: "l".repeat(900),
+      status: "s".repeat(900),
     },
     pending: { comments: { added: 1e12, by: "b".repeat(900) } },
   });
@@ -130,6 +132,13 @@ test("the reader drops what does not parse, part by part, and clamps what it kee
   expect(clamped?.snapshot?.failed).toEqual(["a", "b", "c"]);
   expect(clamped?.snapshot?.comments).toBe(1_000_000);
   expect(clamped?.snapshot?.lastCommentBy).toHaveLength(100);
+  expect(clamped?.snapshot?.status).toHaveLength(60);
+  // A snapshot without a status, or with one that is not text, reads as none.
+  const { status: _, ...bare } = snapshot;
+  expect(readWatchState({ ...full(), snapshot: bare })?.snapshot?.status).toBeNull();
+  expect(
+    readWatchState({ ...full(), snapshot: { ...bare, status: 5 } })?.snapshot?.status,
+  ).toBeNull();
   expect(clamped?.pending.comments?.added).toBe(1_000_000);
   expect(clamped?.pending.comments?.by).toHaveLength(100);
 });

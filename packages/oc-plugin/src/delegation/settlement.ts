@@ -2,7 +2,7 @@ import type { Context } from "@opencode/plugin/promise/plugin";
 import type { SessionInfo } from "@opencode/client";
 import type { OwnServiceClient } from "../runtime/own-service.js";
 import { joined } from "../runtime/promise.js";
-import { mapBounded } from "./bounded.js";
+import { mapBounded } from "../shared/bounded.js";
 import { withAdmissions } from "./admission.js";
 import { observedSubtree, subtree, SubtreeLimitError } from "./ancestry.js";
 import { isAttentionNotice } from "./attention.js";

@@ -12,17 +12,6 @@ let failure: "list" | "delete" | undefined;
 let inboxLists = 0;
 let deletes = 0;
 const client = {
-  request: async (method: string, path: string) => {
-    if (method !== "DELETE") throw new Error(`Unexpected request: ${method}`);
-    deletes++;
-    if (failure === "delete") {
-      failure = undefined;
-      throw new Error("Injected DELETE failure");
-    }
-    const id = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
-    const index = inbox.findIndex((item) => item.id === id);
-    if (index !== -1) inbox.splice(index, 1);
-  },
   session: {
     get: async () => ({ id: "parent", time: {} }),
     synthetic: async (input: unknown) => {
@@ -37,12 +26,22 @@ const client = {
         }
         return [...inbox];
       },
+      cancel: async ({ inboxID }: { inboxID: string }) => {
+        deletes++;
+        if (failure === "delete") {
+          failure = undefined;
+          throw new Error("Injected DELETE failure");
+        }
+        const index = inbox.findIndex((item) => item.id === inboxID);
+        if (index !== -1) inbox.splice(index, 1);
+      },
     },
   },
 };
 mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
 const { watch } = await import("./wake.js");
-const { deliverAttention, retireAnsweredQuestion } = await import("./attention.js");
+const { deliverAttention } = await import("./attention.js");
+const { retireAnsweredQuestion } = await import("./attention-notices.js");
 const { syncOverflow } = await import("./attention-overflow.js");
 
 beforeEach(() => {

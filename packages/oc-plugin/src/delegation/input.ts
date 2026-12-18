@@ -1,5 +1,6 @@
 import type { Context } from "@opencode/plugin/promise/plugin";
-import { isAttentionNotice, observeAttention, pendingAttention } from "./attention.js";
+import { isAttentionNotice, observeAttention } from "./attention.js";
+import { pendingAttention } from "./attention-wire.js";
 import { subtree } from "./ancestry.js";
 import { ownService } from "./service.js";
 import type { Edge } from "./state.js";

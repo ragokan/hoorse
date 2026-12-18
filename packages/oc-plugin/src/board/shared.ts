@@ -25,7 +25,6 @@ export const BOARD = {
   columnFirst: 50,
   commentsLast: 30,
   bodyMaxBytes: 64 * 1024,
-  checksFirst: 100,
   maxFolders: 64,
   avatarSize: 64,
   avatarsMax: 50,

@@ -3,7 +3,6 @@
 // (scripts/build-binaries.ts, the `claude-launcher` program) it is 12 ms (scripts/bench/process-start.ts). This picks the binary when one is installed and was built from
 // the source of this checkout, else the launcher runs from source as before.
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -29,7 +28,7 @@ export const LAUNCHER_SOURCES = [
  * that answers another stamp is older or newer than this checkout, so the launcher runs from source.
  */
 export function launcherStamp(directory = import.meta.dir): string {
-  const hash = createHash("sha256");
+  const hash = new Bun.CryptoHasher("sha256");
   for (const name of LAUNCHER_SOURCES)
     hash
       .update(name)

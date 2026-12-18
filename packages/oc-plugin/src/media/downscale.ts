@@ -16,16 +16,6 @@ export interface InlineImage {
   readonly base64: string;
 }
 
-interface Encoder {
-  resize(width: number, height?: number): Encoder;
-  jpeg(options: { quality: number }): Encoder;
-  png(): Encoder;
-  webp(options?: { quality: number }): Encoder;
-  metadata(): Promise<{ width: number; height: number }>;
-  bytes(): Promise<Uint8Array>;
-}
-type EncoderClass = new (bytes: Uint8Array) => Encoder;
-
 // Every Location evaluates its own copy of this module; one cache serves the process.
 const key = Symbol.for("opencode-improved.media.downscale.v1");
 interface Entry {
@@ -53,9 +43,9 @@ function remember(id: string, image: InlineImage | null) {
   }
 }
 
-function encoder(): EncoderClass | undefined {
-  const image = (Bun as unknown as { Image?: unknown }).Image;
-  return typeof image === "function" ? (image as EncoderClass) : undefined;
+/** Bun hosts older than its image codec have no `Bun.Image`. */
+function encoder(): typeof Bun.Image | undefined {
+  return typeof Bun.Image === "function" ? Bun.Image : undefined;
 }
 
 async function shrink(image: InlineImage): Promise<InlineImage | null> {

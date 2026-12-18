@@ -31,12 +31,8 @@ export async function deleteInboxRow(
   noticeID: string,
   signal?: AbortSignal,
 ) {
-  await client
-    .request(
-      "DELETE",
-      `/api/session/${encodeURIComponent(sessionID)}/inbox/${encodeURIComponent(noticeID)}`,
-      { signal },
-    )
+  await client.session.inbox
+    .cancel({ sessionID, inboxID: noticeID }, { signal })
     .catch((error: unknown) => {
       if (isNativeError(error, "InboxConflictError")) return;
       throw error;

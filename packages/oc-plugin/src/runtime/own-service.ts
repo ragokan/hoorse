@@ -1,6 +1,6 @@
 import { awaitLocationPlugins, type ActivationOptions } from "./activation";
 import { ownServiceMonitor, type RequestMonitor } from "./own-service-health";
-import type { OpenCodeClient } from "@opencode/client";
+import { ClientError, OpenCode, type JsonValue, type OpenCodeClient } from "@opencode/client";
 import { ArkErrors } from "arktype/runtime";
 import {
   NativeErrorBody,
@@ -10,17 +10,10 @@ import {
   ServiceRegistration,
 } from "#aot/src/runtime/runtime.schema.js";
 import { unsetEnvironment } from "./environment";
-import { readBoundedJson } from "../shared/http";
-import { isRecord as object } from "../shared/record";
+import { readBoundedBytes, readBoundedJson } from "../shared/http";
+import { isRecord } from "../shared/record";
 import { sseReader } from "./sse";
 import { registrationFile } from "./registration-file";
-
-interface NativeRequest {
-  query?: Record<string, unknown>;
-  body?: unknown;
-  signal?: AbortSignal;
-  maxResponseBytes?: number;
-}
 
 export interface NativeEvent {
   [key: string]: unknown;
@@ -29,9 +22,8 @@ export interface NativeEvent {
 }
 
 export interface OwnServiceClient {
-  request<T>(method: string, path: string, options?: NativeRequest): Promise<T>;
   server: Pick<OpenCodeClient["server"], "info">;
-  project: Pick<OpenCodeClient["project"], "list">;
+  project: Pick<OpenCodeClient["project"], "list" | "update">;
   session: Pick<
     OpenCodeClient["session"],
     | "get"
@@ -51,13 +43,17 @@ export interface OwnServiceClient {
         options?: Parameters<OpenCodeClient["message"]["list"]>[1] & { maxResponseBytes?: number },
       ): ReturnType<OpenCodeClient["message"]["list"]>;
     };
-    inbox: Pick<OpenCodeClient["session"]["inbox"], "list">;
+    inbox: Pick<OpenCodeClient["session"]["inbox"], "list" | "cancel">;
     form: Pick<OpenCodeClient["session"]["form"], "list" | "get" | "reply">;
   };
   config: Pick<OpenCodeClient["config"], "get">;
   agent: Pick<OpenCodeClient["agent"], "get">;
   credential: Pick<OpenCodeClient["credential"], "list" | "remove">;
-  permission: Pick<OpenCodeClient["permission"], "list">;
+  debug: { location: Pick<OpenCodeClient["debug"]["location"], "list"> };
+  form: Pick<OpenCodeClient["form"], "list">;
+  permission: Pick<OpenCodeClient["permission"], "list"> & {
+    request: Pick<OpenCodeClient["permission"]["request"], "list">;
+  };
   model: Pick<OpenCodeClient["model"], "list">;
   provider: Pick<OpenCodeClient["provider"], "list">;
   experimental: {
@@ -66,6 +62,7 @@ export interface OwnServiceClient {
       OpenCodeClient["experimental"]["automation"],
       "create" | "list" | "get" | "delete"
     >;
+    mcp: Pick<OpenCodeClient["experimental"]["mcp"], "connect">;
     session: Pick<OpenCodeClient["experimental"]["session"], "wait">;
   };
   location: {
@@ -82,7 +79,7 @@ export interface OwnServiceClient {
         signal?: AbortSignal;
       },
       options?: { signal?: AbortSignal },
-    ): Promise<{ output: unknown }>;
+    ): Promise<{ output?: unknown }>;
   };
   event: {
     subscribe(options: {
@@ -241,13 +238,162 @@ export async function ownService(): Promise<OwnServiceClient> {
   return current.client;
 }
 
-function query(params: URLSearchParams, key: string, value: unknown): void {
-  if (value === undefined) return;
-  if (Array.isArray(value)) {
-    for (const item of value) query(params, key, item);
-  } else if (object(value)) {
-    for (const [name, item] of Object.entries(value)) query(params, `${key}[${name}]`, item);
-  } else params.append(key, String(value));
+/** Per-request transport rules travel in one internal header: the SDK passes a signal and headers. */
+const POLICY = "x-own-service-policy";
+interface Policy {
+  /** Reject a reply, error bodies included, larger than this. */
+  maxResponseBytes?: number;
+  /** The statuses a route may answer with a native error; any other is an unusable answer. */
+  errorStatuses?: readonly number[];
+}
+
+function withPolicy(
+  options: { headers?: HeadersInit; signal?: AbortSignal } | undefined,
+  rules: Policy,
+) {
+  const headers = new Headers(options?.headers);
+  headers.set(POLICY, JSON.stringify(rules));
+  return { ...options, headers };
+}
+
+/** The statuses the native `rpc.call` route declares. */
+const RPC_ERRORS = [400, 401, 404, 500];
+
+async function decode(result: Response, maxResponseBytes?: number): Promise<unknown> {
+  const contentType = result.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (contentType !== "application/json" && !contentType?.includes("+json")) {
+    await result.body?.cancel().catch(() => undefined);
+    throw new NativeTransportError("Invalid native API content type");
+  }
+  try {
+    return maxResponseBytes === undefined
+      ? await result.json()
+      : await readBoundedJson(
+          result,
+          maxResponseBytes,
+          () => new NativeResponseTooLargeError(maxResponseBytes),
+        );
+  } catch (cause) {
+    if (cause instanceof NativeResponseTooLargeError) throw cause;
+    throw new NativeTransportError("Invalid native API response", { cause });
+  }
+}
+
+async function rejectResponse(
+  result: Response,
+  declared: boolean,
+  maxResponseBytes?: number,
+): Promise<never> {
+  const absent = result.status === 404;
+  let body: unknown;
+  try {
+    body = await decode(result, maxResponseBytes);
+  } catch (error) {
+    // An unknown route answers 404 with an empty body, which is not JSON.
+    if (absent && error instanceof NativeTransportError)
+      throw new NativeNotFoundError("Native API route not found", { cause: error });
+    throw error;
+  }
+  const message = `Native API request failed (${result.status})`;
+  const fields = NativeErrorBody.allows(body) ? body : undefined;
+  // A handler defect is not a declared refusal: a mutation may already have committed.
+  if (result.status === 500 && fields?._tag === "UnknownError")
+    throw new NativeTransportError(message);
+  if (!declared && typeof fields?._tag !== "string")
+    throw absent ? new NativeNotFoundError(message) : new NativeTransportError(message);
+  const detail =
+    fields?.message ?? (NativeErrorData.allows(fields?.data) ? fields.data.message : undefined);
+  const error = Object.assign(
+    new Error(typeof detail === "string" ? detail : message),
+    fields ?? {},
+  );
+  if (typeof fields?._tag === "string") error.name = fields._tag;
+  throw error;
+}
+
+/**
+ * One native request under the plugin's transport rules: an answered one, or a classified error.
+ * The SDK sends its requests through this, and so does the event stream.
+ */
+function transport(monitor?: RequestMonitor) {
+  return async function send(input: URL, init: RequestInit): Promise<Response> {
+    const headers = new Headers(init.headers);
+    const { maxResponseBytes, errorStatuses }: Policy = JSON.parse(headers.get(POLICY) ?? "{}");
+    headers.delete(POLICY);
+    let result: Response;
+    const finish = monitor?.started();
+    try {
+      // OpenCode closes a connection 5 seconds (plus a 1 second buffer) after its last response,
+      // and Bun keeps it pooled longer. Bun sends the next request again on a new connection when
+      // a pooled one closes first, but only a GET or HEAD (github.com/oven-sh/bun/issues/45138): a
+      // POST written as that close lands fails with ECONNRESET. Every other method opens its own
+      // connection, as Hoorse's daemon does.
+      const method = (init.method ?? "GET").toUpperCase();
+      result = await fetch(input, {
+        ...init,
+        headers,
+        redirect: "error",
+        ...(method === "GET" || method === "HEAD" ? {} : { keepalive: false }),
+      });
+    } catch (cause) {
+      finish?.(false);
+      init.signal?.throwIfAborted();
+      throw new NativeConnectionError("Native API transport failed", { cause });
+    }
+    finish?.(true);
+    if (
+      errorStatuses !== undefined &&
+      result.status !== 200 &&
+      !errorStatuses.includes(result.status)
+    ) {
+      await result.body?.cancel().catch(() => undefined);
+      throw new NativeTransportError(`Unexpected native API status (${result.status})`);
+    }
+    if (!result.ok) return rejectResponse(result, errorStatuses !== undefined, maxResponseBytes);
+    if (maxResponseBytes === undefined || !result.body) return result;
+    const bytes = await readBoundedBytes(
+      result,
+      maxResponseBytes,
+      () => new NativeResponseTooLargeError(maxResponseBytes),
+    );
+    return new Response(bytes.toString("utf8"), result);
+  };
+}
+
+/** What the transport itself threw: the SDK wraps whatever its fetch throws, and this unwraps it. */
+const thrown = new WeakSet<object>();
+
+/** The SDK reports its own failures as `ClientError`; callers handle the plugin's transport errors. */
+function native(error: unknown, signal?: AbortSignal): unknown {
+  signal?.throwIfAborted();
+  if (!(error instanceof ClientError)) return error;
+  if (typeof error.cause === "object" && error.cause !== null && thrown.has(error.cause))
+    return error.cause;
+  // An unusable answer or a connection that broke mid-body: a mutation may have been admitted.
+  return new NativeTransportError(`Invalid native API response (${error.message})`, {
+    cause: error.cause ?? error,
+  });
+}
+
+type Call = (...args: unknown[]) => Promise<unknown>;
+
+/** The client with every call reporting its failures through `native`. */
+function guarded<Client extends object>(client: Client): Client {
+  const copy: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(client)) {
+    if (typeof value === "function")
+      // `rpc` is a function that also carries `call`.
+      copy[key] = Object.assign(async (...args: unknown[]) => {
+        try {
+          return await (value as Call)(...args);
+        } catch (error) {
+          const options = args.at(-1);
+          throw native(error, isRecord(options) ? (options.signal as AbortSignal) : undefined);
+        }
+      }, guarded(value));
+    else copy[key] = isRecord(value) ? guarded(value) : value;
+  }
+  return copy as Client;
 }
 
 export function makeClient(info: {
@@ -262,220 +408,32 @@ export function makeClient(info: {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (info.password !== undefined)
     headers.authorization = `Basic ${Buffer.from(`opencode:${info.password}`).toString("base64")}`;
-  async function decode<T>(result: Response, maxResponseBytes?: number): Promise<T> {
-    const contentType = result.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-    if (contentType !== "application/json" && !contentType?.includes("+json")) {
-      await result.body?.cancel().catch(() => undefined);
-      throw new NativeTransportError("Invalid native API content type");
-    }
-    try {
-      return maxResponseBytes === undefined
-        ? await result.json()
-        : ((await readBoundedJson(
-            result,
-            maxResponseBytes,
-            () => new NativeResponseTooLargeError(maxResponseBytes),
-          )) as T);
-    } catch (cause) {
-      if (cause instanceof NativeResponseTooLargeError) throw cause;
-      throw new NativeTransportError("Invalid native API response", { cause });
-    }
-  }
-  async function rejectResponse(
-    result: Response,
-    declared: boolean,
-    maxResponseBytes?: number,
-  ): Promise<never> {
-    const absent = result.status === 404;
-    let body: unknown;
-    try {
-      body = await decode<unknown>(result, maxResponseBytes);
-    } catch (error) {
-      // An unknown route answers 404 with an empty body, which is not JSON.
-      if (absent && error instanceof NativeTransportError)
-        throw new NativeNotFoundError("Native API route not found", { cause: error });
-      throw error;
-    }
-    const message = `Native API request failed (${result.status})`;
-    const fields = NativeErrorBody.allows(body) ? body : undefined;
-    // A handler defect is not a declared refusal: a mutation may already have committed.
-    if (result.status === 500 && fields?._tag === "UnknownError")
-      throw new NativeTransportError(message);
-    if (!declared && typeof fields?._tag !== "string")
-      throw absent ? new NativeNotFoundError(message) : new NativeTransportError(message);
-    const detail =
-      fields?.message ?? (NativeErrorData.allows(fields?.data) ? fields.data.message : undefined);
-    const error = Object.assign(
-      new Error(typeof detail === "string" ? detail : message),
-      fields ?? {},
-    );
-    if (typeof fields?._tag === "string") error.name = fields._tag;
-    throw error;
-  }
-  async function response(
-    method: string,
-    path: string,
-    options: NativeRequest = {},
-    errorStatuses?: readonly number[],
-  ) {
-    const url = new URL(path.slice(1), base);
-    if (!path.startsWith("/api/") || url.origin !== base.origin)
-      throw new Error("Own-service requests require a native API path");
-    for (const [key, value] of Object.entries(options.query ?? {}))
-      query(url.searchParams, key, value);
-    let result: Response;
-    const finish = info.monitor?.started();
-    try {
-      // OpenCode closes a connection 5 seconds (plus a 1 second buffer) after its last response,
-      // and Bun keeps it pooled longer. Bun sends the next request again on a new connection when
-      // a pooled one closes first, but only a GET or HEAD (github.com/oven-sh/bun/issues/45138): a
-      // POST written as that close lands fails with ECONNRESET. Every other method opens its own
-      // connection, as Hoorse's daemon does.
-      const upper = method.toUpperCase();
-      result = await fetch(url, {
-        method,
-        headers,
-        redirect: "error",
-        signal: options.signal,
-        ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-        ...(upper === "GET" || upper === "HEAD" ? {} : { keepalive: false }),
-      });
-    } catch (cause) {
-      finish?.(false);
-      options.signal?.throwIfAborted();
-      throw new NativeConnectionError("Native API transport failed", { cause });
-    }
-    finish?.(true);
-    if (
-      errorStatuses !== undefined &&
-      result.status !== 200 &&
-      !errorStatuses.includes(result.status)
-    ) {
-      await result.body?.cancel().catch(() => undefined);
-      throw new NativeTransportError(`Unexpected native API status (${result.status})`);
-    }
-    if (!result.ok)
-      return rejectResponse(result, errorStatuses !== undefined, options.maxResponseBytes);
-    return result;
-  }
-  async function request<T>(
-    method: string,
-    path: string,
-    options?: NativeRequest,
-    errorStatuses?: readonly number[],
-  ): Promise<T> {
-    if (
-      options?.maxResponseBytes !== undefined &&
-      (!Number.isSafeInteger(options.maxResponseBytes) || options.maxResponseBytes <= 0)
-    )
-      throw new RangeError("Invalid native API response budget");
-    try {
-      const result = await response(method, path, options, errorStatuses);
-      if (result.status === 204) return undefined as T;
-      return await decode<T>(result, options?.maxResponseBytes);
-    } catch (error) {
-      options?.signal?.throwIfAborted();
-      throw error;
-    }
-  }
-  async function data<T>(method: string, path: string, options?: NativeRequest): Promise<T> {
-    return (await request<{ data: T }>(method, path, options)).data;
-  }
-  const sessionPath = (id: string) => `/api/session/${encodeURIComponent(id)}`;
-  const automationPath = "/api/experimental/automation";
-  const automationRow = (id: string) => `${automationPath}/${encodeURIComponent(id)}`;
+  const send = transport(info.monitor);
+  const sdk = guarded(
+    OpenCode.make({
+      baseUrl: base.href,
+      headers,
+      fetch: ((input, init) =>
+        send(new URL(String(input)), init ?? {}).catch((error: unknown) => {
+          if (typeof error === "object" && error !== null) thrown.add(error);
+          throw error;
+        })) as typeof globalThis.fetch,
+    }),
+  );
   return {
-    request,
-    server: { info: (options) => request("GET", "/api/info", options) },
-    project: {
-      list: (input, options) => request("GET", "/api/project", { ...options, query: input }),
-    },
+    ...sdk,
     session: {
-      list: (input, options) => request("GET", "/api/session", { ...options, query: input }),
-      active: (options) => data("GET", "/api/session/active", options),
-      get: ({ sessionID }, options) => data("GET", sessionPath(sessionID), options),
-      update: ({ sessionID, ...body }, options) =>
-        request("PATCH", sessionPath(sessionID), { ...options, body }),
-      context: ({ sessionID }, options) =>
-        data("GET", `${sessionPath(sessionID)}/context`, options),
-      prompt: ({ sessionID, ...body }, options) =>
-        data("POST", `${sessionPath(sessionID)}/prompt`, { ...options, body }),
-      synthetic: ({ sessionID, ...body }, options) =>
-        data("POST", `${sessionPath(sessionID)}/synthetic`, { ...options, body }),
-      interrupt: ({ sessionID, resume }, options) =>
-        request("POST", `${sessionPath(sessionID)}/interrupt`, { ...options, query: { resume } }),
-      switchAgent: ({ sessionID, agent }, options) =>
-        request("POST", `${sessionPath(sessionID)}/agent`, { ...options, body: { agent } }),
-      switchModel: ({ sessionID, model }, options) =>
-        request("POST", `${sessionPath(sessionID)}/model`, { ...options, body: { model } }),
+      ...sdk.session,
       message: {
-        get: ({ sessionID, messageID }, options) =>
-          data(
-            "GET",
-            `${sessionPath(sessionID)}/message/${encodeURIComponent(messageID)}`,
-            options,
-          ),
-        list: ({ sessionID, ...filter }, options) =>
-          request("GET", `${sessionPath(sessionID)}/message`, { ...options, query: filter }),
-      },
-      inbox: {
-        list: ({ sessionID }, options) => data("GET", `${sessionPath(sessionID)}/inbox`, options),
-      },
-      form: {
-        list: ({ sessionID }, options) => data("GET", `${sessionPath(sessionID)}/form`, options),
-        get: ({ sessionID, formID }, options) =>
-          data("GET", `${sessionPath(sessionID)}/form/${encodeURIComponent(formID)}`, options),
-        reply: ({ sessionID, formID, answer }, options) =>
-          request("POST", `${sessionPath(sessionID)}/form/${encodeURIComponent(formID)}/reply`, {
-            ...options,
-            body: { answer },
-          }),
-      },
-    },
-    config: {
-      get: (input, options) => request("GET", "/api/config", { ...options, query: input }),
-    },
-    agent: {
-      get: ({ agentID, location }, options) =>
-        request("GET", `/api/agent/${encodeURIComponent(agentID)}`, {
-          ...options,
-          query: { location },
-        }),
-    },
-    credential: {
-      list: (options) => data("GET", "/api/credential", options),
-      remove: ({ credentialID }, options) =>
-        request("DELETE", `/api/credential/${encodeURIComponent(credentialID)}`, options),
-    },
-    permission: {
-      list: ({ sessionID }, options) =>
-        data("GET", `${sessionPath(sessionID)}/permission`, options),
-    },
-    model: {
-      list: (input, options) => request("GET", "/api/model", { ...options, query: input }),
-    },
-    provider: {
-      list: (input, options) => request("GET", "/api/provider", { ...options, query: input }),
-    },
-    experimental: {
-      job: {
-        list: (input, options) =>
-          data("GET", "/api/experimental/job", { ...options, query: input }),
-      },
-      automation: {
-        create: (body, options) => data("POST", automationPath, { ...options, body }),
-        list: (input, options) => data("GET", automationPath, { ...options, query: input }),
-        get: ({ automationID }, options) => data("GET", automationRow(automationID), options),
-        delete: ({ automationID }, options) =>
-          request("DELETE", automationRow(automationID), options),
-      },
-      session: {
-        wait: ({ sessionID }, options) =>
-          request(
-            "POST",
-            `/api/experimental/session/${encodeURIComponent(sessionID)}/wait`,
-            options,
-          ),
+        ...sdk.session.message,
+        async list(input, { maxResponseBytes, ...options } = {}) {
+          if (
+            maxResponseBytes !== undefined &&
+            (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes <= 0)
+          )
+            throw new RangeError("Invalid native API response budget");
+          return sdk.message.list(input, withPolicy(options, { maxResponseBytes }));
+        },
       },
     },
     location: {
@@ -493,15 +451,9 @@ export function makeClient(info: {
           pluginID: rpcID,
           signal: options?.signal ?? signal,
         });
-        return request(
-          "POST",
-          `/api/rpc/${encodeURIComponent(rpcID)}/${encodeURIComponent(method)}`,
-          {
-            body: { input },
-            query: { location },
-            signal: options?.signal ?? signal,
-          },
-          [400, 401, 404, 500],
+        return sdk.rpc.call(
+          { rpcID, method, input: input as JsonValue, location },
+          withPolicy({ signal: options?.signal ?? signal }, { errorStatuses: RPC_ERRORS }),
         );
       },
     },
@@ -513,11 +465,10 @@ export function makeClient(info: {
         options.signal?.addEventListener("abort", abort, { once: true });
         let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
         try {
+          const url = new URL("api/event", base);
+          for (const type of options.types ?? []) url.searchParams.append("types", type);
           const result = await readEvent(
-            response("GET", "/api/event", {
-              query: { types: options.types },
-              signal: controller.signal,
-            }),
+            send(url, { headers, signal: controller.signal }),
             controller,
           );
           if (!result.body) throw new Error("Own-service event stream has no body");

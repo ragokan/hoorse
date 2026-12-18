@@ -5,7 +5,7 @@ import type { SessionInfo } from "@opencode/client";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { archive } from "./archive";
+import { archive } from "./archive-tree";
 import { locked } from "../runtime/locks";
 for (const barrier of ["delegation/admission", "archive/session", "http", "info"]) {
   test(`archive cancellation leaves its pre-commit ${barrier} barrier`, async () => {

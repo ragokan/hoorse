@@ -4,7 +4,7 @@ import type { Plugin } from "@opencode/plugin";
 import type { OwnServiceClient } from "../runtime/own-service.js";
 import { edges, type Edge } from "./state.js";
 import { joined } from "../runtime/promise.js";
-import { mapBounded } from "./bounded.js";
+import { mapBounded } from "../shared/bounded.js";
 import { autoArchiveAfterMs, readyForAutomaticArchive, turnMarker } from "./terminal.js";
 import { activeAutomation, automationRunSession } from "./automations.js";
 import { hasPendingPoolAdmission, hasPoolRecovery } from "../accounts/claude/auto-resume";

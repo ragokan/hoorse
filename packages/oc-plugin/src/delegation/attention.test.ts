@@ -100,20 +100,6 @@ const storage = {
 const ctx = { storage } as unknown as Context;
 
 const client = {
-  request: async (method: string, path: string) => {
-    if (method === "PATCH") {
-      steers.push(decodeURIComponent(path.slice(path.lastIndexOf("/") + 1)));
-      return;
-    }
-    if (method !== "DELETE") throw new Error(`Unexpected request: ${method}`);
-    if (faults.remove) {
-      faults.remove = false;
-      throw new Error("Injected DELETE failure");
-    }
-    const id = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
-    const index = inbox.findIndex((item) => item.id === id);
-    if (index !== -1) inbox.splice(index, 1);
-  },
   permission: {
     list: async () => {
       if (faults.permissionList)
@@ -185,6 +171,16 @@ const client = {
         }
         return [...inbox];
       },
+      cancel: async ({ inboxID }: { inboxID: string }) => {
+        if (faults.remove) {
+          faults.remove = false;
+          throw new Error("Injected DELETE failure");
+        }
+        const index = inbox.findIndex((item) => item.id === inboxID);
+        if (index !== -1) inbox.splice(index, 1);
+      },
+      // The inbox is only read and cancelled: any steer is a regression.
+      update: async ({ inboxID }: { inboxID: string }) => void steers.push(inboxID),
     },
     message: {
       get: async ({ messageID }: { messageID: string }) => {
@@ -195,20 +191,13 @@ const client = {
   },
 };
 mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
-const {
-  attentionOverflow,
-  attentionText,
-  deliverAttention,
-  enqueueAnswerCleanup,
-  isAttentionNotice,
-  observeAttention,
-  observedQuestionTarget,
-  pendingAttention,
-  questionIdentity,
-  retireAnsweredQuestion,
-  retireAttention,
-  retryPendingAnswerCleanup,
-} = await import("./attention.js");
+const { attentionText, deliverAttention, isAttentionNotice, observeAttention } =
+  await import("./attention.js");
+const { attentionOverflow } = await import("./attention-overflow.js");
+const { enqueueAnswerCleanup, retireAnsweredQuestion, retireAttention, retryPendingAnswerCleanup } =
+  await import("./attention-notices.js");
+const { pendingAttention, questionIdentity } = await import("./attention-wire.js");
+const { observedQuestionTarget } = await import("./question-targets.js");
 
 beforeEach(() => {
   data.clear();

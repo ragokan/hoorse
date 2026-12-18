@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { shellQuote } from "../../shared/shell-quote";
 import { writeFileAtomicSync } from "cc-proxy/control";
 import { chooseLauncher } from "./launcher-binary";
 import { vanished } from "./replay";
@@ -15,20 +16,19 @@ const globals = globalThis as typeof globalThis & {
   [key]?: { path: string; options: string; launcher: string; binary?: string | undefined };
 };
 const launcher = join(import.meta.dir, "launcher.ts");
-const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
 
 /** The wrapper script. The launcher is the compiled one when launcher-binary.ts finds a current build, else its source under bun. */
 function script(options: string, choice = chooseLauncher()) {
   const bun = Bun.which("bun");
   const command = choice.binary
-    ? `exec ${quote(choice.binary)}`
-    : `${bun ? "" : "BUN_BE_BUN=1 "}exec ${quote(bun ?? process.execPath)} ${quote(launcher)}`;
+    ? `exec ${shellQuote(choice.binary)}`
+    : `${bun ? "" : "BUN_BE_BUN=1 "}exec ${shellQuote(bun ?? process.execPath)} ${shellQuote(launcher)}`;
   return {
     binary: choice.binary,
     text: [
       "#!/usr/bin/env bash",
       `# launcher: ${choice.reason.replace(/[\r\n]+/g, " ")}`,
-      `export OPENCODE_IMPROVED_CC_PROXY_OPTIONS=${quote(options)}`,
+      `export OPENCODE_IMPROVED_CC_PROXY_OPTIONS=${shellQuote(options)}`,
       `${command} "$@"`,
       "",
     ].join("\n"),

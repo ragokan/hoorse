@@ -35,13 +35,9 @@ test.each(["declared", "streamed", "error"] as const)(
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected private port");
     try {
-      const read = makeClient({ url: `http://127.0.0.1:${address.port}` }).request(
-        "GET",
-        "/api/probe",
-        {
-          maxResponseBytes: 1024,
-          signal: AbortSignal.timeout(1000),
-        },
+      const read = makeClient({ url: `http://127.0.0.1:${address.port}` }).session.message.list(
+        { sessionID: "ses_probe" },
+        { maxResponseBytes: 1024, signal: AbortSignal.timeout(1000) },
       );
       await expect(read.then(() => "accepted")).rejects.toThrow(
         "Native API response exceeds 1024 bytes",
@@ -437,8 +433,8 @@ test("plugin reload uses the updated own-service client implementation", async (
     const source = await Bun.file(file).text();
     // Change executable client behavior in the copied plugin, then let OpenCode reload it.
     const updated = source.replace(
-      'info: (options) => request("GET", "/api/info", options)',
-      'info: async (options) => ({ ...await request("GET", "/api/info", options), version: "2.2.7+reloaded" })',
+      "    ...sdk,\n",
+      '    ...sdk,\n    server: { info: async (options) => ({ ...(await sdk.server.info(options)), version: "2.2.7+reloaded" }) },\n',
     );
     expect(updated).not.toBe(source);
     await Bun.write(file, updated);

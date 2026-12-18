@@ -7,7 +7,7 @@ import { locked } from "../runtime/locks";
 import { controlFolder, controlFolderReal } from "../shared/control-folder";
 import { isRecord } from "../shared/record";
 import { ttlMemo } from "../shared/ttl-memo";
-import { ownService, OwnServiceError, type OwnServiceClient } from "../runtime/own-service";
+import { ownService, OwnServiceError } from "../runtime/own-service";
 import { text, icon, project, hidden, errors } from "./schemas";
 import { markTemporaryProjects } from "./projection";
 
@@ -30,7 +30,6 @@ export function parseHidden(value: unknown): Hidden {
   if (stored instanceof ArkErrors) throw new ProjectsPolicyError("invalid_hidden_state");
   return stored;
 }
-type NativeProject = Awaited<ReturnType<OwnServiceClient["project"]["list"]>>[number];
 interface Hidden {
   projectIDs: string[];
   rev: number;
@@ -141,10 +140,9 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
             }
             body.icon = selected;
           }
-          return (await ownService()).request<NativeProject>(
-            "PATCH",
-            `/api/project/${encodeURIComponent(projectID)}`,
-            { body, signal: context.signal },
+          return (await ownService()).project.update(
+            { projectID, ...body },
+            { signal: context.signal },
           );
         });
       }),

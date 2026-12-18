@@ -58,12 +58,6 @@ export interface WorkSearchResponse {
   items: HashItem[];
 }
 
-export interface WorkResolveRequest {
-  sessionID: string;
-  /** At most `HASH_SEARCH.maxNumbers`. */
-  numbers: number[];
-}
-
 export interface WorkResolveResponse {
   gh: GhStatus;
   /** GitHub repositories found in the session's folder. */

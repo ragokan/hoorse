@@ -4,11 +4,12 @@
 // Never throws for gh or git trouble: what could not be read is counted in `failed` or left out.
 import { isAbsolute, resolve as resolvePath } from "node:path";
 import { isSessionNotFound } from "../delegation/native-errors";
+import { mapBounded } from "../shared/bounded";
 import { workCache, type Cached } from "./cache";
 import { resolveRef, runGh, type ResolvedRef } from "./gh";
 import { githubRemote } from "./git";
 import { isGuardedFolder, scanCheckouts } from "./repo-scan";
-import { mapPool, workTreeRoot } from "./repo-state";
+import { workTreeRoot } from "./repo-state";
 import {
   HASH_SEARCH,
   type HashItem,
@@ -36,7 +37,9 @@ export async function readFolderRepos(folder: string, signal?: AbortSignal): Pro
   if (tree.gitMissing) return [];
   const nested = (await scanCheckouts(folder, { signal })).map((checkout) => checkout.path);
   const roots = tree.root ? [tree.root, ...nested] : nested;
-  const remotes = await mapPool(roots, 8, (root) => githubRemote(root, signal).catch(() => null));
+  const remotes = await mapBounded(roots, 8, (root) =>
+    githubRemote(root, signal).catch(() => null),
+  );
   const seen = new Set<string>();
   const repos: string[] = [];
   for (const remote of remotes) {
@@ -386,7 +389,7 @@ export function createWorkSearch(deps: WorkSearchDeps) {
     const lists = new Map<string, Cached<RepoOpen> | undefined>();
     await until(
       signal,
-      mapPool(read, HASH_SEARCH.pool, async (repo) => {
+      mapBounded(read, HASH_SEARCH.pool, async (repo) => {
         if (!signal.aborted) lists.set(repo, await openList(repo));
       }),
       undefined,
@@ -405,7 +408,7 @@ export function createWorkSearch(deps: WorkSearchDeps) {
     if (number !== undefined) {
       await until(
         signal,
-        mapPool(read, HASH_SEARCH.pool, async (repo) => {
+        mapBounded(read, HASH_SEARCH.pool, async (repo) => {
           if (signal.aborted) return;
           const hit = await lookupNumber(repo, number, lists.get(repo)?.value);
           if (hit && !rows.some((row) => row.repo === hit.repo && row.number === number))
@@ -445,7 +448,7 @@ export function createWorkSearch(deps: WorkSearchDeps) {
     const jobs = numbers.flatMap((number) => read.map((repo) => ({ repo, number })));
     await until(
       signal,
-      mapPool(jobs, HASH_SEARCH.pool, async ({ repo, number }) => {
+      mapBounded(jobs, HASH_SEARCH.pool, async ({ repo, number }) => {
         if (signal.aborted) return;
         const hit = await lookupNumber(repo, number, peekList(repo));
         if (hit) hits.set(number, [...(hits.get(number) ?? []), hit]);

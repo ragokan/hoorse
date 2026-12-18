@@ -58,7 +58,14 @@ function harness(
         model: { providerID: "claude-agent", id: "sonnet" },
         time: {},
       }),
-      inbox: { list: async () => structuredClone(inbox) },
+      inbox: {
+        list: async () => structuredClone(inbox),
+        cancel: async ({ inboxID }: { inboxID: string }) => {
+          if (inboxID === fail.remove) throw new Error("inbox delete failed");
+          const index = inbox.findIndex((item) => item.id === inboxID);
+          if (index >= 0) inbox.splice(index, 1);
+        },
+      },
       synthetic: async (input: {
         id: string;
         text: string;
@@ -77,12 +84,6 @@ function harness(
         interrupts.push(sessionID);
         return { interrupted: true };
       },
-    },
-    request: async (method: string, path: string) => {
-      const id = decodeURIComponent(path.split("/").at(-1)!);
-      if (method === "DELETE" && id === fail.remove) throw new Error("inbox delete failed");
-      const index = inbox.findIndex((item) => item.id === id);
-      if (index >= 0) inbox.splice(index, 1);
     },
   } as unknown as OwnServiceClient;
   const deps = { ctx, client, now: () => now };

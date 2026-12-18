@@ -18,7 +18,6 @@
     "./package.json": "./package.json",
     "./activation": "./src/runtime/activation.ts",
     "./board": "./src/board/shared.ts",
-    "./bounded": "./src/delegation/bounded.ts",
     "./ccproxy-schema": "./aot/src/accounts/claude/ccproxy.schema.js",
     "./control-folder": "./src/shared/control-folder.ts",
     "./http": "./src/shared/http.ts",
@@ -46,6 +45,7 @@
   },
   "dependencies": {
     "@ark/aot": "3.0.10",
+    "@opencode/client": "2.6.4",
     "@opencode/plugin": "2.6.4",
     "@types/bun": "1.4.4",
     "@types/node": "24.19.5",
@@ -56,8 +56,5 @@
     "jsonc-parser": "3.3.1",
     "typescript": "~7.1.2",
     "typescript-6": "npm:typescript@~6.0.3"
-  },
-  "devDependencies": {
-    "@opencode/client": "2.6.4"
   }
 }

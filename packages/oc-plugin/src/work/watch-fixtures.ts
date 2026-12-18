@@ -1,7 +1,8 @@
 // Test helpers for the watch tests: recorded GraphQL answers and a scripted `gh` whose replies the test
 // can change between calls. Not imported by product code.
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readGhCalls, writeGhShim } from "./fake-gh";
 
 export interface GhRule {
   /** Every string must appear in the call's joined arguments. An empty list matches every call. */
@@ -18,10 +19,6 @@ export interface ScriptedGh {
   /** Replace the rules; the first rule that matches a call answers it. */
   set(rules: GhRule[]): void;
   calls(): string[][];
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 /** An executable `gh` that reads `rules.json` on every call, so a test can change what GitHub says. */
@@ -55,27 +52,7 @@ export function installScriptedGh(dir: string, rules: GhRule[] = []): ScriptedGh
       "",
     ].join("\n"),
   );
-  const gh = join(dir, "gh");
-  writeFileSync(
-    gh,
-    `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(scriptFile)} "$@"\n`,
-  );
-  chmodSync(gh, 0o755);
-  return {
-    path: dir,
-    env: { PATH: `${dir}:${process.env.PATH ?? ""}` },
-    set,
-    calls() {
-      try {
-        return readFileSync(callsFile, "utf8")
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => JSON.parse(line) as string[]);
-      } catch {
-        return [];
-      }
-    },
-  };
+  return { ...writeGhShim(dir, scriptFile), set, calls: () => readGhCalls(callsFile) };
 }
 
 export interface FixtureCheck {

@@ -17,6 +17,7 @@ function snap(over: Partial<WatchSnapshot> = {}): WatchSnapshot {
     checks: "pending",
     failed: [],
     review: "required",
+    status: null,
     comments: 2,
     lastCommentBy: "alice",
     passed: 3,
@@ -207,15 +208,11 @@ test("project status: a move between two Statuses reports under review for a pul
   ).toEqual({});
 });
 
-test("project status: same, first seen, cleared, or from a snapshot that never kept one reports nothing", () => {
+test("project status: same, first seen or cleared reports nothing", () => {
   expect(diff({ status: "Todo" }, { status: "Todo" }).changes).toEqual({});
   // Added to a board, or the scope granted or lost between two reads, is not a move.
   expect(diff({ status: null }, { status: "Todo" }).changes).toEqual({});
   expect(diff({ status: "Todo" }, { status: null }).changes).toEqual({});
-  // A snapshot an older plugin stored has no status at all.
-  const old = snap();
-  delete old.status;
-  expect(diffSnapshots(old, snap({ status: "Todo" }), ALL, null).changes).toEqual({});
   expect(diff(null, { status: "Todo" }).changes).toEqual({});
 });
 
