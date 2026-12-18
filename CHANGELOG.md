@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## 0.1.1 (unreleased)
+## 0.1.1 (2026-12-18)
 
 - **Unchanged lists are not sent again:** when the app reconnects or opens again, it asks for the folder list (and in
   Trustme the agents, people and cards) with a tag of the copy it kept, and a host on this version answers "unchanged"
