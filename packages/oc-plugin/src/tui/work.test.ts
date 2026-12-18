@@ -182,9 +182,6 @@ function fakeContext(
         form: { list: () => forms },
       },
     },
-    keymap: {
-      layer: () => {},
-    },
     ui: {
       router: {
         navigate: (destination: { sessionID?: string }) =>
