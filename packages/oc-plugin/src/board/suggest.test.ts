@@ -15,49 +15,52 @@ afterEach(async () => {
   await harness.cleanup();
 });
 
-const use = (projects: string[], updated = 0) => ({ projects, updated });
+const usage = (projects: string[], updated = 0) => ({ projects, updated });
 
-test("the project most of your items are on wins", () => {
-  expect(
-    pickProject([use(["acme/projects/1"]), use(["acme/projects/2"]), use(["acme/projects/2"])]),
-  ).toBe("acme/projects/2");
-});
-
-test("an item on several projects counts for each of them, once", () => {
-  expect(
-    pickProject([use(["a/projects/1", "a/projects/1", "b/projects/2"]), use(["b/projects/2"])]),
-  ).toBe("b/projects/2");
+test.each([
+  {
+    name: "the project most of your items are on wins",
+    uses: [usage(["acme/projects/1"]), usage(["acme/projects/2"]), usage(["acme/projects/2"])],
+    expected: "acme/projects/2",
+  },
+  {
+    name: "an item on several projects counts for each of them, once",
+    uses: [usage(["a/projects/1", "a/projects/1", "b/projects/2"]), usage(["b/projects/2"])],
+    expected: "b/projects/2",
+  },
+  {
+    name: "a project is one project whatever its case; the first spelling is kept",
+    uses: [usage(["Acme/projects/1"]), usage(["acme/projects/1"]), usage(["other/projects/9"])],
+    expected: "Acme/projects/1",
+  },
+  { name: "no items is no suggestion", uses: [], expected: null },
+  { name: "no item on a project is no suggestion", uses: [usage([]), usage([])], expected: null },
+])("pickProject: $name", ({ uses, expected }) => {
+  expect(pickProject(uses)).toBe(expected);
 });
 
 test("a tie goes to the project with the newest item, then to the name", () => {
-  expect(pickProject([use(["a/projects/1"], 100), use(["b/projects/2"], 200)])).toBe(
+  expect(pickProject([usage(["a/projects/1"], 100), usage(["b/projects/2"], 200)])).toBe(
     "b/projects/2",
   );
-  expect(pickProject([use(["b/projects/2"], 200), use(["a/projects/1"], 100)])).toBe(
+  expect(pickProject([usage(["b/projects/2"], 200), usage(["a/projects/1"], 100)])).toBe(
     "b/projects/2",
   );
   // Newest of each project's items, not their sum or the first seen.
   expect(
     pickProject([
-      use(["a/projects/1"], 300),
-      use(["a/projects/1"], 1),
-      use(["b/projects/2"], 200),
-      use(["b/projects/2"], 250),
+      usage(["a/projects/1"], 300),
+      usage(["a/projects/1"], 1),
+      usage(["b/projects/2"], 200),
+      usage(["b/projects/2"], 250),
     ]),
   ).toBe("a/projects/1");
-  expect(pickProject([use(["b/projects/2"], 5), use(["a/projects/1"], 5)])).toBe("a/projects/1");
-  expect(pickProject([use(["a/projects/1"], 5), use(["b/projects/2"], 5)])).toBe("a/projects/1");
-});
-
-test("a project is one project whatever its case; the first spelling is kept", () => {
-  expect(
-    pickProject([use(["Acme/projects/1"]), use(["acme/projects/1"]), use(["other/projects/9"])]),
-  ).toBe("Acme/projects/1");
-});
-
-test("no items, or none on a project, is no suggestion", () => {
-  expect(pickProject([])).toBeNull();
-  expect(pickProject([use([]), use([])])).toBeNull();
+  expect(pickProject([usage(["b/projects/2"], 5), usage(["a/projects/1"], 5)])).toBe(
+    "a/projects/1",
+  );
+  expect(pickProject([usage(["a/projects/1"], 5), usage(["b/projects/2"], 5)])).toBe(
+    "a/projects/1",
+  );
 });
 
 const mine = {
@@ -112,9 +115,9 @@ test("items on no project, a token that can't read projects, or a failed read, s
 
 test("a project of an owner that isn't listed is never picked", () => {
   const uses = [
-    use(["harbor/projects/1"], 5),
-    use(["harbor/projects/1"], 5),
-    use(["northwind/projects/2"], 1),
+    usage(["harbor/projects/1"], 5),
+    usage(["harbor/projects/1"], 5),
+    usage(["northwind/projects/2"], 1),
   ];
   expect(pickProject(uses)).toBe("harbor/projects/1");
   expect(pickProject(uses, [])).toBe("harbor/projects/1");

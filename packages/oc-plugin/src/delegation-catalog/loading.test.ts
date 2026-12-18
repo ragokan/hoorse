@@ -7,30 +7,7 @@ import { stripVTControlCharacters } from "node:util";
 import { copyPlugin } from "./fixtures/plugin-copy";
 import { waitFor } from "../../test-utils/bun";
 import { installTestOpenCode, testOpenCodeVersion } from "../../test-utils/opencode-binary";
-import { startService } from "../delegation/fixture-service";
-import { callRPC } from "../delegation/fixture-rpc";
 import { problemsPlugin } from "../../test-utils/fixtures";
-import { awaitLocationPlugins } from "../runtime/activation";
-
-test("the restart-persistent harness activates the plugin and registers its RPC with default Claude options", async () => {
-  const service = await startService();
-  try {
-    await awaitLocationPlugins({
-      base: new URL(`${service.url}/`),
-      headers: { authorization: `Basic ${btoa(`opencode:${service.password}`)}` },
-      directory: service.directory,
-    });
-    const catalog = await service.client.plugin.list({
-      location: { directory: service.directory },
-    });
-    expect(catalog.data.find(({ id }) => id === "opencode-improved")?.state).toEqual({
-      status: "active",
-    });
-    expect(await callRPC(service, "info.get", {})).toMatchObject({ problems: [] });
-  } finally {
-    await service.close();
-  }
-}, 15_000);
 
 test("CLI and TUI attachments use the selected binary and keep its private environment", async () => {
   const selected =

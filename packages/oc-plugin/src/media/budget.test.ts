@@ -10,10 +10,6 @@ test("images up to TRIM_ABOVE all stay", () => {
   expect(imageCut(slots(8)).size).toBe(0);
 });
 
-test("passing TRIM_ABOVE trims the oldest back to TRIM_TO", () => {
-  expect([...imageCut(slots(9))]).toEqual(range(5));
-});
-
 test("later requests keep the cut until the kept images pass TRIM_ABOVE again", () => {
   for (const count of [9, 10, 11, 12, 13]) expect([...imageCut(slots(count))]).toEqual(range(5));
   expect([...imageCut(slots(14))]).toEqual(range(10));

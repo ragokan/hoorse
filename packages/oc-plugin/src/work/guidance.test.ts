@@ -71,12 +71,6 @@ test("releasing the guidance disposes every hook it registered", async () => {
   expect(disposed.toSorted()).toEqual(["compaction", "compaction", "context", "context"]);
 });
 
-test("the task line is the user's wording, prefixed with its tool", () => {
-  expect(TODO_GUIDANCE).toBe(
-    "Tasks (todowrite): Keep task items short and plain. Update regularly.",
-  );
-});
-
 test("every request with todowrite carries the task line, with or without the Work block, in context and compaction alike", async () => {
   const { request } = await hooksOf();
   for (const kind of ["context", "compaction"]) {

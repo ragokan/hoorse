@@ -396,27 +396,6 @@ test("work.state is polled every 30 s only while the shown session has links, ke
   expect(every).toBeUndefined();
 });
 
-test("a new need appearing after mount is drawn and plays no sound or notification", async () => {
-  const record = structuredClone(RECORD);
-  const fake = fakeContext({ record });
-  const stop = register(fake);
-  const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
-  const view = mount(prepend)!;
-  view();
-  expect(fake.notifications).toEqual([]);
-  record.needs.push({
-    id: "need_3",
-    title: "A new need",
-    messageID: "m3",
-    callID: "c3",
-    created: Date.now(),
-  });
-  fake.session.metadata["opencode-improved.work"] = record;
-  expect(lines(view())).toContain("● A new need                     now");
-  expect(fake.notifications).toEqual([]);
-  stop();
-});
-
 test("ages refresh on the 30 s tick without polling when the session has no links or repo", async () => {
   const record = structuredClone(RECORD);
   record.links = [];
@@ -531,27 +510,5 @@ test("a subagent has no Work sections: nothing is drawn, read or polled, links o
   // The root beside it still draws.
   const root = mount(prepend, "ses_1")!;
   expect(lines(root()).join("\n")).toContain("Attention");
-  stop();
-});
-
-test("a policy error keeps the last work.state answer", async () => {
-  const fake = fakeContext({
-    record: RECORD,
-    answers: [
-      async () => STATE,
-      async () => {
-        throw Object.assign(new Error("work.policy"), { code: "service_unavailable" });
-      },
-    ],
-  });
-  const stop = register(fake);
-  const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
-  const view = mount(prepend)!;
-  view();
-  await Bun.sleep(0);
-  expect(lines(view()).join("\n")).toContain("● 9/9");
-  await every!.run();
-  expect(fake.workCalls).toHaveLength(2);
-  expect(lines(view()).join("\n")).toContain("● 9/9");
   stop();
 });

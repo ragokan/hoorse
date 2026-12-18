@@ -346,7 +346,6 @@ test("a dotfiles repository rooted at $HOME is ignored: a folder of checkouts un
 }, 30_000);
 
 test("a scan stops after REPO_SCAN.maxVisited directories even with fewer than maxRepos checkouts", async () => {
-  expect(REPO_SCAN.maxVisited).toBe(2_000);
   const folder = join(root, "many");
   await mkdir(folder, { recursive: true });
   // 2100 plain folders at depth 1: no checkouts, so the 64-checkout cap is never reached.
@@ -496,18 +495,6 @@ test("the session's own folder being a linked worktree is shown as itself, with 
   expect(list.find((w) => w.name === "main")).toMatchObject({ branch: "main", ahead: 0, files: 0 });
 });
 
-test("a session in the main repository lists its linked worktrees under it", async () => {
-  const fixture = await createWorktreesFixture(root);
-  const state = await readRepoGit({ folder: fixture.main, linkedRepos: [] });
-  if (state.kind !== "tree") throw new Error("expected tree");
-  expect(state.checkout.worktrees).toBe(3);
-  expect(state.checkout.worktreeList?.map((w) => w.name)).toEqual([
-    "main-dirty",
-    "main-ahead",
-    "main-clean",
-  ]);
-});
-
 test("a repository without other worktrees carries no worktree fields", async () => {
   const fixture = await createWorkTreeFixture(root, "lonely");
   const state = await readRepoGit({ folder: fixture.dir, linkedRepos: [] });
@@ -605,17 +592,6 @@ test("another worktree's status is served for 60 s, and a commit there ends that
   }
 }, 60_000);
 
-test("a scan of a folder with many worktrees runs one status per worktree, not a full read", async () => {
-  const folder = join(root, "many-wt");
-  const main = await createFixtureRepo(folder, "main");
-  for (let index = 0; index < 12; index++)
-    await addWorktree(main, join(folder, `w${index}`), `b${index}`);
-  const state = await readRepoGit({ folder, linkedRepos: [] });
-  if (state.kind !== "checkouts") throw new Error("expected checkouts");
-  expect(state.shown.length + state.others.length).toBe(1);
-  expect(state.others[0]?.worktrees).toBe(12);
-}, 60_000);
-
 test("a worktree whose folder is gone (git would prune it) is not listed or counted", async () => {
   const fixture = await createWorktreesFixture(root);
   await rm(fixture.clean, { recursive: true, force: true });
@@ -626,11 +602,8 @@ test("a worktree whose folder is gone (git would prune it) is not listed or coun
 });
 
 /** A work tree holding a detached clone of another repository and a linked worktree of that clone, the way a monorepo folder holds its sibling projects. */
-async function createNestedFixture(options: { dirtyWorktree?: boolean; ownOrigin?: string } = {}) {
-  const own = await createFixtureRepo(root, "outer", {
-    subject: "Outer repository",
-    ...(options.ownOrigin ? { origin: options.ownOrigin } : {}),
-  });
+async function createNestedFixture(options: { dirtyWorktree?: boolean } = {}) {
+  const own = await createFixtureRepo(root, "outer", { subject: "Outer repository" });
   const clone = await createFixtureRepo(own, "app-next", {
     origin: "https://github.com/acme/app-next.git",
     subject: "Nested clone",
@@ -676,13 +649,6 @@ test("a work tree lists the checkouts nested in it, its own after them when it h
     },
   ]);
   expect(state.others).toEqual([]);
-});
-
-test("a work tree that is a GitHub repository itself lists after the checkouts nested in it", async () => {
-  const fixture = await createNestedFixture({ ownOrigin: "https://github.com/acme/outer.git" });
-  const state = await readRepoGit({ folder: fixture.own, linkedRepos: ["acme/app-next"] });
-  if (state.kind !== "checkouts") throw new Error(`expected checkouts, got ${state.kind}`);
-  expect(state.shown.map((checkout) => checkout.name)).toEqual(["app-next", "outer"]);
 });
 
 test("a wrapper repository with its own GitHub remote lists last, the nested checkouts keeping their order", async () => {

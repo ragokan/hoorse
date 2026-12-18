@@ -410,30 +410,46 @@ function sharedNative(options: {
   return { native, view, finish };
 }
 
-test.each([false, true])(
-  "an owner that closes mid-switch leaves exactly one switch for the Location that takes over (spare connection: %p)",
-  async (spare) => {
-    const gate = Promise.withResolvers<void>();
-    const entered = Promise.withResolvers<void>();
-    const shared = sharedNative({ spare, gate: gate.promise, entered: entered.resolve });
-    const first = new AbortController();
-    try {
-      const owner = verifyClaudeCatalog(shared.view(), first.signal, { diagnostic: () => {} });
-      await entered.promise;
-      const joined = verifyClaudeCatalog(shared.view(), new AbortController().signal, {
-        diagnostic: () => {},
-      });
-      // The Location closes with its switch started and no outcome recorded.
-      first.abort();
-      gate.resolve();
-      await Promise.all([owner, joined]);
-      expect(shared.native.started).toBe(1);
-      expect(processState().done).toBe(true);
-    } finally {
-      gate.resolve();
-    }
+test.each([
+  {
+    name: "leaves exactly one switch for the Location that takes over",
+    spare: false,
+    failFirst: false,
+    started: 1,
   },
-);
+  {
+    name: "leaves exactly one switch with a spare connection",
+    spare: true,
+    failFirst: false,
+    started: 1,
+  },
+  {
+    name: "a switch that failed is not remembered: the Location that takes over tries it once more",
+    spare: false,
+    failFirst: true,
+    started: 2,
+  },
+])("an owner that closes mid-switch: $name", async ({ spare, failFirst, started }) => {
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  const shared = sharedNative({ spare, gate: gate.promise, entered: entered.resolve, failFirst });
+  const first = new AbortController();
+  try {
+    const owner = verifyClaudeCatalog(shared.view(), first.signal, { diagnostic: () => {} });
+    await entered.promise;
+    const joined = verifyClaudeCatalog(shared.view(), new AbortController().signal, {
+      diagnostic: () => {},
+    });
+    // The Location closes with its switch started and no outcome recorded.
+    first.abort();
+    gate.resolve();
+    await Promise.all([owner, joined]);
+    expect(shared.native.started).toBe(started);
+    expect(processState().done).toBe(true);
+  } finally {
+    gate.resolve();
+  }
+});
 
 test("an owner that closes after its switch finished, before the probe did, is not switched again", async () => {
   const shared = sharedNative({ spare: false, slowProbe: true });
@@ -452,32 +468,6 @@ test("an owner that closes after its switch finished, before the probe did, is n
   await joined;
   expect(shared.native.started).toBe(1);
   expect(processState().done).toBe(true);
-});
-
-test("a switch that failed is not remembered: the Location that takes over tries it once more", async () => {
-  const gate = Promise.withResolvers<void>();
-  const entered = Promise.withResolvers<void>();
-  const shared = sharedNative({
-    spare: false,
-    gate: gate.promise,
-    entered: entered.resolve,
-    failFirst: true,
-  });
-  const first = new AbortController();
-  try {
-    const owner = verifyClaudeCatalog(shared.view(), first.signal, { diagnostic: () => {} });
-    await entered.promise;
-    const joined = verifyClaudeCatalog(shared.view(), new AbortController().signal, {
-      diagnostic: () => {},
-    });
-    first.abort();
-    gate.resolve();
-    await Promise.all([owner, joined]);
-    expect(shared.native.started).toBe(2);
-    expect(processState().done).toBe(true);
-  } finally {
-    gate.resolve();
-  }
 });
 
 const verifyOnce = (ctx: Plugin.Context) =>

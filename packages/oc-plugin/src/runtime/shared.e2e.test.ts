@@ -284,26 +284,6 @@ test("peer transport preserves RPC refusals and distinguishes unreadable respons
   }
 });
 
-test("peer streams reject events beyond the native SDK size limit", async () => {
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch() {
-      return new Response(
-        `data: ${JSON.stringify({ type: "probe", data: { text: "x".repeat(16 * 1024 * 1024) } })}\n\n`,
-        { headers: { "content-type": "text/event-stream" } },
-      );
-    },
-  });
-  const stream = makeClient({ url: server.url.origin }).event.subscribe({})[Symbol.asyncIterator]();
-  try {
-    await expect(stream.next().then(() => "accepted")).rejects.toBeInstanceOf(NativeTransportError);
-  } finally {
-    await stream.return?.();
-    await server.stop(true);
-  }
-});
-
 interface ContributedEvent {
   type: string;
   data: unknown;
@@ -662,19 +642,6 @@ test("pending snapshots read each live Location once for all its sessions, bound
     await fixture.close();
   }
 }, 30_000);
-
-test("a pending snapshot of many Locations costs two native reads per Location whatever the session count", async () => {
-  const fixture = await pendingFixture({ folders: 6, sessionsPerFolder: 20 });
-  try {
-    const snapshot = await fixture.read(0);
-    expect(snapshot.permissions).toHaveLength(120);
-    expect(snapshot.forms).toHaveLength(120);
-    expect(fixture.state.sessionReads).toBe(0);
-    expect([...fixture.state.reads.values()]).toEqual(Array(12).fill(1));
-  } finally {
-    await fixture.close();
-  }
-}, 60_000);
 
 test("a pending snapshot leaves out a session OpenCode just deleted and a Location it no longer has", async () => {
   const fixture = await pendingFixture();

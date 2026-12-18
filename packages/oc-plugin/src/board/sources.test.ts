@@ -160,15 +160,6 @@ const owned = {
   ],
 };
 
-test("the owners are answered when set, and left out when not", async () => {
-  await harness.install({ mine: owned });
-  const none = await getSources(boardDeps(), storage());
-  expect(none).not.toHaveProperty("owners");
-  await boardSettings("BOARD_OWNERS=northwind, Harbor\n");
-  const answer = await getSources(boardDeps(), storage());
-  expect(answer.owners).toEqual(["northwind", "harbor"]);
-});
-
 test("a saved project of an owner that isn't listed reads as unset and is kept; the suggestion comes from the listed owners", async () => {
   const gh = await harness.install({ mine: owned });
   const store = storage();

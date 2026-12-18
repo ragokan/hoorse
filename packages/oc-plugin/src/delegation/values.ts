@@ -13,14 +13,9 @@ export function deliveryMode(value: unknown): "queue" | "steer" {
 }
 
 /**
- * Lenient reads of stored or wire data, which may be anything: the object itself, or `undefined`
- * for `record`, or no fields for `recordOrEmpty`. `object` is the strict reader for tool input and
- * throws.
+ * Lenient reads of stored or wire data, which may be anything: the object itself, or no fields for
+ * `recordOrEmpty`. `object` is the strict reader for tool input and throws.
  */
-export function record(value: unknown): Record<string, unknown> | undefined {
-  return isRecord(value) ? value : undefined;
-}
-
 export function recordOrEmpty(value: unknown): Record<string, unknown> {
   return isRecord(value) ? value : {};
 }

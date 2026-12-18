@@ -10,7 +10,6 @@ import {
   releaseClaim,
   watchStateKey,
   watchStateStore,
-  WATCH_STATE_PREFIX,
   type WatchState,
 } from "./watch-state";
 
@@ -51,7 +50,6 @@ function full(): WatchState {
 }
 
 test("keys are under the versioned prefix, one per session and case-insensitive ref", () => {
-  expect(WATCH_STATE_PREFIX).toBe("work/watch-state/v1/");
   expect(watchStateKey("ses_1", "Owner/Repo#7")).toBe("work/watch-state/v1/ses_1/owner%2Frepo%237");
   expect(watchStateKey("ses_1", "owner/repo#7")).toBe(watchStateKey("ses_1", "OWNER/REPO#7"));
   expect(watchStateKey("a/b", "x#1")).toBe("work/watch-state/v1/a%2Fb/x%231");

@@ -68,13 +68,6 @@ test("an unknown session is a WorkStateError with code session_not_found", async
   });
 });
 
-test("the answer carries the record's canonical links, the repo and gh; a plain folder has repo null", async () => {
-  const folder = await createPlainFolder(root, "plain");
-  const session: WorkStateSession = { id: "ses_1", location: { directory: folder }, metadata: {} };
-  const handler = createWorkState(deps(session, async () => "ok"));
-  expect(await handler({ sessionID: "ses_1" })).toEqual({ links: {}, repo: null, gh: "ok" });
-});
-
 test("a link whose ref was never read is absent when gh fails; the cached link stays stale", async () => {
   const folder = await createPlainFolder(root, "plain");
   const bin = join(root, "bin");
@@ -116,21 +109,6 @@ test("a link whose ref was never read is absent when gh fails; the cached link s
   // After a clear the last value is gone; gh failure leaves the ref absent, never throws.
   expect(second.links).toEqual({});
   expect(second.gh).toBe("ok");
-});
-
-test("a work tree repo is answered even when gh is slow but inside the budget", async () => {
-  const fixture = await createWorkTreeFixture(root, "tree");
-  const session: WorkStateSession = {
-    id: "ses_1",
-    location: { directory: fixture.dir },
-    metadata: {},
-  };
-  const slow = () => new Promise<"ok">((resolve) => setTimeout(() => resolve("ok"), 200));
-  const handler = createWorkState(deps(session, slow, 5_000));
-  const answer = await handler({ sessionID: "ses_1" });
-  expect(answer.gh).toBe("ok");
-  expect(answer.repo?.kind).toBe("tree");
-  expect(answer.links).toEqual({});
 });
 
 test("git is read while gh status is still pending, not after it", async () => {

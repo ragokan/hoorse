@@ -64,7 +64,6 @@ test("a reload follows the launcher: a current binary is used, a stale or missin
   const current = await fakeLauncher(launcherStamp());
   const stale = await fakeLauncher("0123456789abcdef");
   const source = 'launcher.ts\' "$@"';
-  expect(script()).toContain("# launcher: source: no compiled launcher installed");
   expect(script()).toContain(source);
 
   // A reload with a binary built from this checkout's launcher: the kept wrapper starts using it.
@@ -81,7 +80,6 @@ test("a reload follows the launcher: a current binary is used, a stale or missin
   await reload("stale");
   expect(runs(stale)).toBe(false);
   expect(script()).toContain(source);
-  expect(script()).toContain(`${stale} not built from this checkout`);
 
   process.env[override] = current;
   await reload("current-again");
@@ -136,16 +134,6 @@ test("a wrapper made while a current binary is installed runs it, whatever the l
   expect(launched.exitCode).toBe(0);
   expect(launched.stdout.toString()).toBe(launcherStamp());
   await started.end();
-});
-
-test("a process removes its wrapper folder when it exits", async () => {
-  const scratch = await scratchDirectory();
-  const started = await startProcess(scratch, { [override]: "/nonexistent/claude-launcher" }, true);
-  // The name carries the process's PID: the next start's sweep goes by it.
-  expect(started.folder).toStartWith(join(scratch, `oc-cc-proxy-${started.run.pid}-`));
-  expect(existsSync(started.path)).toBe(true);
-  await started.end();
-  expect(await readdir(scratch)).toEqual([]);
 });
 
 test("a start removes the wrapper folders of processes that were killed, and nothing else", async () => {

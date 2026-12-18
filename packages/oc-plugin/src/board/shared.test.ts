@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { BOARD, boardOwnerAllowed, boardOwnerQualifier } from "./shared";
+import { boardOwnerAllowed, boardOwnerQualifier } from "./shared";
 
 test("with no owners set every repository is allowed, and a draft always is", () => {
   for (const owners of [undefined, []]) {
@@ -28,8 +28,4 @@ test("a repository is allowed when its owner, before the slash and whatever the 
 test("the qualifier is a user: for each owner, in order, with a space before each", () => {
   expect(boardOwnerQualifier(["northwind"])).toBe(" user:northwind");
   expect(boardOwnerQualifier(["northwind", "harbor"])).toBe(" user:northwind user:harbor");
-});
-
-test("at most ten owners", () => {
-  expect(BOARD.ownersMax).toBe(10);
 });

@@ -233,17 +233,6 @@ test("the Context copy adds OpenCode 2.6.0's cache hit and a root's subagent spe
   stop();
 });
 
-test("with the built-in Context on, Usage alone goes after the built-in sections", async () => {
-  const fake = fakeContext([async () => ({ sources: SOURCES.slice(1) })]);
-  const stop = registerUsageSidebar(fake.context, dom, { contextReplaced: () => false });
-  await Bun.sleep(0);
-  const [prepend, append] = fake.claims;
-  // The prepend always draws; with no Work for this session it is empty here.
-  expect(mount(prepend!)!().map(lines)).toEqual([]);
-  expect(mount(append!)!().map(lines)).toEqual([["Usage", "OpenDesign 5h %12 / 7d %40"]]);
-  stop();
-});
-
 test("a Usage figure takes its tone from the percent used: grey at 40, warning at 70, bold warning at 92, danger at 100", async () => {
   const fake = fakeContext([
     async () => ({

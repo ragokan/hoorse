@@ -341,7 +341,6 @@ test("remote placement ignores window ticks but fires on placement, an outage an
   }
   // ok → spent, spent → unavailable, unavailable → spent. The tick fired nothing.
   expect(changes).toBe(3);
-  expect(typeof followRemotePlacement).toBe("function");
 });
 
 test("the owned follower reads a real pool host's client listener and sees it go away", async () => {
