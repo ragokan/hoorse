@@ -1,4 +1,4 @@
-// The fake DOM the sidebar and Work dialog tests draw into: a plain tree in place of OpenTUI's nodes.
+// The fake DOM the sidebar and Work tests draw into: a plain tree in place of OpenTUI's nodes.
 import type { Dom } from "./sidebar";
 
 export interface Node {

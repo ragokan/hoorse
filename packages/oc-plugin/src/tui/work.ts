@@ -288,12 +288,11 @@ export function createWorkSidebar(
     const rpc = context.client.rpc(NeedsResolveRpc) as {
       "annotations.apply"(input: unknown): Promise<unknown>;
     };
-    openNeedDialog({
+    void openNeedDialog({
       sessionID: action.sessionID,
       need,
       sessionTitle: context.data.session.get(action.sessionID)?.title,
       context,
-      dom,
       rpc,
       now,
     });

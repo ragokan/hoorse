@@ -83,7 +83,7 @@ function fakeContext(
   const record = options.record;
   const notifications: unknown[] = [];
   const navigations: string[] = [];
-  const dialogs = { shown: 0, cleared: 0 };
+  const dialogs: { title: string; message: string }[] = [];
   const workAnswers = options.answers ?? [async () => options.state ?? STATE];
   const workCalls: unknown[] = [];
   const opened: string[] = [];
@@ -192,9 +192,10 @@ function fakeContext(
           navigations.push(destination.sessionID ?? ""),
       },
       dialog: {
-        show: () => dialogs.shown++,
-        set: () => {},
-        clear: () => dialogs.cleared++,
+        confirm: async (dialog: { title: string; message: string }) => {
+          dialogs.push(dialog);
+          return false;
+        },
       },
       slot(claim: Record<string, unknown>) {
         const placement = "prepend" in claim ? "prepend" : "append";
@@ -355,7 +356,7 @@ test("clicking a need opens the dialog, clicking a link opens its url", async ()
   const needRow = needs.children[1]!;
   const open = needRow.props.onMouseUp as () => void;
   open();
-  expect(fake.dialogs.shown).toBe(1);
+  expect(fake.dialogs.map((dialog) => dialog.title)).toEqual(["Pick the admin route slug"]);
   // A hovered row gets the hover background and loses it on mouse out.
   const over = needRow.props.onMouseOver as () => void;
   const out = needRow.props.onMouseOut as () => void;

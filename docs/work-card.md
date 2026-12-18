@@ -379,5 +379,5 @@ block when both apply. The tool is off by default (`experimental.todo`).
 
 The sidebar of a root session draws Attention, Links and Repository above Usage; a subagent's draws
 none of them. Rows are 36 columns wide: the host's sidebar is 42 with its padding and scrollbar.
-Clicking a `needs_user` need opens a dialog, where `d` dismisses it (the agent is told, as for the app's resolve) and `esc` closes. A new item plays no
+Clicking a `needs_user` need opens OpenCode's confirm dialog: Dismiss resolves it (the agent is told, as for the app's resolve), Close or `esc` leaves it. A new item plays no
 sound and sends no notification.
