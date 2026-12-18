@@ -5,12 +5,10 @@
 // saved hosts' passwords and their routes' private headers (a Cloudflare Access token;
 // hosts/registry.ts).
 //
-// It replaces `storageTokenStore(item.storageKey)`, which keeps a map in NSH's plain storage.json.
-// On the first read, a map still in Storage moves into the secure store, and Storage's copy is
-// removed only after the secure store holds it. A module with no backend here ("none": the web,
-// Linux, Windows) leaves the map in Storage, as before, and so does a build the Keychain refuses for
-// a missing entitlement (-34018): NSH's iOS development hosts carry none (cli.md, "all but the
-// entitlements"), only signed packages do.
+// A module with no backend here ("none": the web, Linux, Windows) keeps the map in Storage
+// (`storageTokenStore(item.storageKey)`: NSH's plain storage.json), and so does a build the Keychain
+// refuses for a missing entitlement (-34018): NSH's iOS development hosts carry none (cli.md, "all
+// but the entitlements"), only signed packages do.
 import { platform, Storage } from "nsh";
 import { isRecord } from "@hoorse/protocol/guards";
 import { APP_CHANNEL, type AppChannel } from "./app-channel";
@@ -166,16 +164,6 @@ export function secureTokenStore(
   };
 
   async function read(): Promise<Record<string, string>> {
-    const kept = await module.get(SECURE_SERVICE, account);
-    const tokens = tokensOf(kept);
-    if (tokens) return tokens;
-    // Nothing (or nothing readable) in the secure store: move what Storage still holds.
-    const legacy = tokensOf(await Storage.getItem(storageKey));
-    if (legacy) {
-      await module.set(SECURE_SERVICE, account, JSON.stringify(legacy));
-      await Storage.removeItem(storageKey);
-      return legacy;
-    }
-    return {};
+    return tokensOf(await module.get(SECURE_SERVICE, account)) ?? {};
   }
 }
