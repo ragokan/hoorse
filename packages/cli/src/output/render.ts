@@ -47,8 +47,8 @@ function isCommandError(error: unknown): error is CommandError {
     error !== null &&
     "code" in error &&
     "message" in error &&
-    typeof (error as CommandError).code === "string" &&
-    typeof (error as CommandError).message === "string"
+    typeof error.code === "string" &&
+    typeof error.message === "string"
   );
 }
 

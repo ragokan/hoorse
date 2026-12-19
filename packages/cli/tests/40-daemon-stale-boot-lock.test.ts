@@ -61,10 +61,10 @@ test("40-daemon-stale-boot-lock", async () => {
     0,
     `daemon status should succeed:\nstdout:\n${statusResult.stdout.toString()}\nstderr:\n${statusResult.stderr.toString()}`,
   );
-  const status = JSON.parse(statusResult.stdout.toString()) as {
+  const status: {
     localDaemon?: string;
     pid?: number | null;
-  };
+  } = JSON.parse(statusResult.stdout.toString());
   assert.strictEqual(
     status.localDaemon,
     "stopped",

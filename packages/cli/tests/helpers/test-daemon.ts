@@ -4,6 +4,7 @@ import { rm } from "fs/promises";
 import { existsSync } from "fs";
 import { join } from "path";
 import type { ChildProcess } from "child_process";
+import { field } from "@hoorse/protocol/guards";
 import { readDaemonInstance } from "@hoorse/server/daemon-control";
 import { ciCommand } from "hoorse-oc-plugin/test-utils/ci-registry";
 import { daemonHome, spawnTestProcess, testDirectory } from "./cleanup.ts";
@@ -55,12 +56,8 @@ function formatOutputCapture(target: OutputCapture): string {
 }
 
 function readNodeErrnoCode(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null || !("code" in error)) {
-    return undefined;
-  }
-  return typeof (error as { code?: unknown }).code === "string"
-    ? (error as { code: string }).code
-    : undefined;
+  const code = field(error, "code");
+  return typeof code === "string" ? code : undefined;
 }
 
 function signalProcessTree(pid: number, signal: NodeJS.Signals): boolean {

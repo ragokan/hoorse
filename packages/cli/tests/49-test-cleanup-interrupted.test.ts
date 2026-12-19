@@ -42,7 +42,7 @@ async function startFixture(argv: string[], env: NodeJS.ProcessEnv = {}) {
     child.stdout?.on("data", (chunk) => {
       stdout += chunk;
       const line = stdout.split("\n").find((text) => text.startsWith("STARTED "));
-      if (line) resolve(JSON.parse(line.slice("STARTED ".length)) as number[]);
+      if (line) resolve(JSON.parse(line.slice("STARTED ".length)));
     });
     void exited.then(() =>
       reject(new Error(`the fixture ended before it started anything:\n${stderr}`)),

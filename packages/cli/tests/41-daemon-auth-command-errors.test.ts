@@ -15,18 +15,16 @@ test("41-daemon-auth-command-errors", async () => {
   const clientCwd = mkdtempSync(join(tmpdir(), "hoorse-41-client-"));
   removeAfterTest(clientCwd);
 
-  async function authError(password: string) {
+  async function authError(
+    password: string,
+  ): Promise<{ code: string; message: string; details: string }> {
     const result = await runLocalHoorse(
       ["daemon", "restart", "--json"],
       { HOORSE_HOME: daemon.hoorseHome, HOORSE_PASSWORD: password },
       clientCwd,
     );
     assert.notStrictEqual(result.exitCode, 0, "restart should fail without a valid password");
-    return JSON.parse(result.stderr.toString()).error as {
-      code: string;
-      message: string;
-      details: string;
-    };
+    return JSON.parse(result.stderr.toString()).error;
   }
 
   {

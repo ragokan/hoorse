@@ -66,7 +66,7 @@ test("the hidden prompt carries a confirmation typed in the same chunk to the ne
   const input = Object.assign(new PassThrough(), { setRawMode: () => input });
   let shown = "";
   const output = { write: (text: string) => ((shown += text), true) };
-  const prompt = hiddenLineReader(input as never, output);
+  const prompt = hiddenLineReader(input, output);
   const first = prompt("New daemon password");
   input.write("shared-secret\r\nshared-secret\r");
   expect(await first).toBe("shared-secret");

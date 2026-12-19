@@ -2,7 +2,7 @@ import { expect, mock, spyOn, test } from "bun:test";
 
 // The foreground launch itself needs a real daemon; only what the command prints is under test.
 const local = await import("./local-daemon.js");
-mock.module("./local-daemon.js", () => ({
+await mock.module("./local-daemon.js", () => ({
   ...local,
   launchLocalDaemon: async () => ({
     spawned: true,

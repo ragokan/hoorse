@@ -12,7 +12,7 @@ const answers = async (timeout: number) => {
   await Bun.sleep(DELAY_MS);
 };
 const client = await import("../../utils/client.js");
-mock.module("../../utils/client.js", () => ({
+await mock.module("../../utils/client.js", () => ({
   ...client,
   connectToDaemon: async ({ timeout }: { timeout: number }) => {
     await answers(timeout);

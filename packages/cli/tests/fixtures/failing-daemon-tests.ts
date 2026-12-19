@@ -175,7 +175,7 @@ test("a home whose lock names a process younger than the lock, then a failed ass
   const pid = Number(started.stdout.toString().trim());
   await acquirePidLock(home, null, { ownerPid: pid });
   const lock = join(home, "hoorse.pid");
-  const written = JSON.parse(await readFile(lock, "utf8")) as Record<string, unknown>;
+  const written: Record<string, unknown> = JSON.parse(await readFile(lock, "utf8"));
   // Start times count whole seconds: two seconds before the spawn is before any reading of it.
   const earlier = new Date(before - 2_000);
   await writeFile(lock, JSON.stringify({ ...written, startedAt: earlier.toISOString() }));

@@ -1,4 +1,4 @@
-import type { Command, Option } from "commander";
+import { Command, type Option } from "commander";
 import { cliIdentity, type CliIdentity } from "@hoorse/server/daemon-control";
 import { defaultHome, selectDaemonTarget } from "./daemon-target.js";
 
@@ -61,8 +61,9 @@ export function withGlobalOptions<Args extends unknown[], Result>(
   handler: (...args: Args) => Result,
 ): (...args: Args) => Result {
   return (...args) => {
-    const command = args.at(-1) as Command;
-    const mergedArgs = [...args];
+    const command = args.at(-1);
+    if (!(command instanceof Command))
+      throw new TypeError("A command action receives its Command last");
     const options = command.optsWithGlobals();
     const homes = new Set<string>();
     for (let current: Command | null = command; current; current = current.parent) {
@@ -74,7 +75,7 @@ export function withGlobalOptions<Args extends unknown[], Result>(
     const identity = commandIdentity(command);
     options.identity = identity;
     options.daemonTarget = selectDaemonTarget(options, process.env, identity);
-    mergedArgs[mergedArgs.length - 2] = options;
-    return handler(...(mergedArgs as Args));
+    args.splice(args.length - 2, 1, options);
+    return handler(...args);
   };
 }

@@ -41,17 +41,17 @@ test("24-daemon-stop-ownership", async () => {
     50,
   );
 
-  const stopResult = await runLocalHoorse(
-    ["daemon", "stop", "--home", String(hoorseHome), "--json"],
-    { ...process.env, HOORSE_HOME: hoorseHome },
-  );
+  const stopResult = await runLocalHoorse(["daemon", "stop", "--home", hoorseHome, "--json"], {
+    ...process.env,
+    HOORSE_HOME: hoorseHome,
+  });
   assert.strictEqual(
     stopResult.exitCode,
     0,
     `stop should succeed: ${stopResult.stderr.toString()}`,
   );
 
-  const parsed = JSON.parse(stopResult.stdout.toString()) as { action?: unknown };
+  const parsed: { action?: unknown } = JSON.parse(stopResult.stdout.toString());
   assert.strictEqual(
     parsed.action,
     "not_running",
