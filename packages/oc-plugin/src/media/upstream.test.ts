@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { TRIM_ABOVE } from "./budget";
 import { photoPng } from "./fixtures/png";
+import { isRecord } from "../shared/record";
 import { imageBudgetFetch } from "./upstream";
 
 const MB = 1024 * 1024;
@@ -43,9 +44,10 @@ function request(images: number, bytes: number) {
 function upstream(...statuses: number[]) {
   const sent: { url: string; body: string; length: string | null }[] = [];
   const fetch = imageBudgetFetch(async (input, init) => {
+    if (!(init?.body instanceof Uint8Array)) throw new Error("Expected request bytes");
     sent.push({
-      url: String(input),
-      body: new TextDecoder().decode(init?.body as Uint8Array),
+      url: input instanceof Request ? input.url : input.toString(),
+      body: new TextDecoder().decode(init.body),
       length: new Headers(init?.headers).get("content-length"),
     });
     return new Response("{}", { status: statuses.shift() ?? 200 });
@@ -113,10 +115,10 @@ const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value
 /** Base64 characters of every image block in a request, wherever it sits. */
 function imageSizes(node: unknown): number[] {
   if (Array.isArray(node)) return node.flatMap(imageSizes);
-  if (node === null || typeof node !== "object") return [];
-  const block = node as { type?: unknown; source?: { type?: unknown; data?: unknown } };
-  if (block.type === "image" && typeof block.source?.data === "string")
-    return [block.source.data.length];
+  if (!isRecord(node)) return [];
+  const { type, source } = node;
+  if (type === "image" && isRecord(source) && typeof source.data === "string")
+    return [source.data.length];
   return Object.values(node).flatMap(imageSizes);
 }
 const total = (sizes: number[]) => sizes.reduce((sum, size) => sum + size, 0);
@@ -143,10 +145,10 @@ test("images inside a checkpoint's documents are budgeted like any other", async
   const { sent, fetch } = upstream();
   const init = { method: "POST", body: encode({ model: "m", messages: checkpointRequest(30, 4) }) };
   expect((await fetch(MESSAGES, init)).status).toBe(200);
-  const body = JSON.parse(sent[0].body) as { messages: Json[] };
+  const body: { messages: { content: Json[] }[] } = JSON.parse(sent[0].body);
   expect(total(imageSizes(body))).toBeLessThanOrEqual(TRIM_ABOVE);
   // The documents stay documents, now holding a note.
-  const documents = (body.messages[0].content as Json[]).filter((b) => b.type === "document");
+  const documents = body.messages[0].content.filter((b) => b.type === "document");
   expect(documents).toHaveLength(30);
   expect(JSON.stringify(documents[0])).toContain("image removed to keep the request small");
 });
@@ -206,7 +208,8 @@ test("a request the trim fails on goes upstream untouched and is reported once",
   const sent: Uint8Array[] = [];
   const fetch = imageBudgetFetch(
     async (_input, init) => {
-      sent.push(init?.body as Uint8Array);
+      if (!(init?.body instanceof Uint8Array)) throw new Error("Expected request bytes");
+      sent.push(init.body);
       return new Response("{}");
     },
     { warn: (entry) => warnings.push(entry), debug: () => {} },
@@ -238,7 +241,8 @@ test("a body that is not JSON, not UTF-8 or compressed passes through, noted onc
   const sent: Uint8Array[] = [];
   const fetch = imageBudgetFetch(
     async (_input, init) => {
-      sent.push(init?.body as Uint8Array);
+      if (!(init?.body instanceof Uint8Array)) throw new Error("Expected request bytes");
+      sent.push(init.body);
       return new Response("{}");
     },
     { warn: () => {}, debug: (entry) => skipped.push(entry) },
@@ -247,14 +251,13 @@ test("a body that is not JSON, not UTF-8 or compressed passes through, noted onc
     messages: [...shotPair("a", [png(5 * MB)]), ...shotPair("b", [png(5 * MB)])],
   });
   const invalid = new Uint8Array([...valid.slice(0, 40), 0xff, 0xfe, ...valid.slice(40)]);
-  const inputs: [Uint8Array, Record<string, string>][] = [
+  const inputs: [Uint8Array<ArrayBuffer>, Record<string, string>][] = [
     [new TextEncoder().encode('{"type":"image"} then more'.repeat(1000)), {}],
     [new TextEncoder().encode('{"type":"image"' + "{".repeat(100)), {}],
     [invalid, {}],
     [valid, { "content-encoding": "gzip" }],
   ];
-  for (const [body, headers] of inputs)
-    await fetch(MESSAGES, { method: "POST", headers, body: body as Uint8Array<ArrayBuffer> });
+  for (const [body, headers] of inputs) await fetch(MESSAGES, { method: "POST", headers, body });
   expect(sent).toEqual(inputs.map(([body]) => body));
   expect(skipped.map((entry) => entry.reason)).toEqual(["not-json", "compressed"]);
 });
@@ -276,11 +279,14 @@ test("a Claude request's screenshots are downscaled in the transport, the same a
   };
   await fetch(MESSAGES, first);
   await fetch(MESSAGES, second);
-  const [one, two] = sent.map((entry) => JSON.parse(entry.body) as { messages: Json[] });
-  const image = (parsed: { messages: Json[] }, at: number) =>
-    ((parsed.messages[at].content as Json[])[0] as { content: Json[] }).content[0] as {
-      source: { media_type: string; data: string };
-    };
+  interface ImageBlock {
+    source: { media_type: string; data: string };
+  }
+  interface Parsed {
+    messages: { content: { content: ImageBlock[] }[] }[];
+  }
+  const [one, two] = sent.map((entry): Parsed => JSON.parse(entry.body));
+  const image = (parsed: Parsed, at: number) => parsed.messages[at].content[0].content[0];
   expect(image(one, 2).source.media_type).toBe("image/jpeg");
   const { width } = await new Bun.Image(
     Buffer.from(image(one, 2).source.data, "base64"),

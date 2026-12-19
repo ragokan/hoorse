@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { object, string } from "../delegation/values.js";
 import type { Fixture, FixtureOptions } from "../delegation/fixture-service.js";
 import { callTool } from "../delegation/fixture-tools.js";
 import { sharedServices } from "../delegation/shared-service.js";
@@ -23,16 +24,21 @@ function requestsFor(service: Fixture, model: string) {
 }
 
 function toolNames(body: unknown) {
-  const tools = (body as { tools: { function: { name: string } }[] }).tools;
-  return tools.map((tool) => tool.function.name);
+  const tools = object(body).tools;
+  if (!Array.isArray(tools)) throw new Error("Missing tools");
+  return tools.map((tool) => string(object(object(tool).function).name, "tool name"));
 }
 
 type Request = Fixture["model"]["requests"][number];
 
 /** The system prompt without the model's own name, which differs between the two models here. */
 function systemPrompt(request: Request) {
-  const [system] = (request.body as { messages: { content: string }[] }).messages;
-  return system.content.replace(/^- (Name|Model ID): .*\n/gm, "");
+  const messages = object(request.body).messages;
+  if (!Array.isArray(messages)) throw new Error("Missing messages");
+  return string(object(messages[0]).content, "system prompt").replace(
+    /^- (Name|Model ID): .*\n/gm,
+    "",
+  );
 }
 
 async function compact(service: Fixture, sessionID: string) {

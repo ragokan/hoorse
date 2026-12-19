@@ -84,7 +84,8 @@ test("set refuses a new entry at the per-session limit, but replacing an existin
     refused = error;
   }
   expect(refused).toBeInstanceOf(WorkError);
-  expect((refused as WorkError).code).toBe("work_limit");
+  if (!(refused instanceof WorkError)) throw refused;
+  expect(refused.code).toBe("work_limit");
   expect(await index.list()).toHaveLength(WATCH.perSession);
 
   await index.set(entry("ses_1", "acme/widget#1", { events: ["close"] }));
@@ -115,7 +116,8 @@ test("set refuses a new entry at the host total, while replacing an existing one
     refused = error;
   }
   expect(refused).toBeInstanceOf(WorkError);
-  expect((refused as WorkError).code).toBe("work_limit");
+  if (!(refused instanceof WorkError)) throw refused;
+  expect(refused.code).toBe("work_limit");
   expect(await index.list()).toHaveLength(WATCH.total);
 
   await index.set(entry("ses_0", "acme/widget#1", { events: ["close"] }));
@@ -192,11 +194,13 @@ test("set rejects an entry without a valid kind", async () => {
   const index = watchIndex({ storage });
   let refused: unknown;
   try {
-    await index.set({ ...entry("ses_1", "acme/widget#1"), kind: "discussion" as LinkKind });
+    const invalid: Pick<WatchEntry, "kind"> = JSON.parse('{"kind":"discussion"}');
+    await index.set({ ...entry("ses_1", "acme/widget#1"), ...invalid });
   } catch (error) {
     refused = error;
   }
   expect(refused).toBeInstanceOf(WorkError);
-  expect((refused as WorkError).code).toBe("work_invalid");
+  if (!(refused instanceof WorkError)) throw refused;
+  expect(refused.code).toBe("work_invalid");
   expect(await index.list()).toEqual([]);
 });

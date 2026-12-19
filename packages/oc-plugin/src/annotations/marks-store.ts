@@ -86,12 +86,12 @@ export function openMarksStore(file: string) {
             doneStay = action.stay;
             break;
           case "clear":
-            if (previous?.revision !== action.atRevision) return;
+            if (previous?.revision !== action.atRevision) return undefined;
             if (action.pin) pinnedAt = null;
             doneStay = null;
             break;
         }
-        if (pinnedAt === wasPinned && doneStay === wasDone) return;
+        if (pinnedAt === wasPinned && doneStay === wasDone) return undefined;
         const next = advance.get(sessionID)!.revision;
         if (pinnedAt === null && doneStay === null) drop.run(sessionID);
         else save.run(sessionID, pinnedAt, doneStay, next);
@@ -104,7 +104,7 @@ export function openMarksStore(file: string) {
       revision,
       changeSince(previous: number): MarkChange | undefined {
         const current = latest.get(previous);
-        if (!current) return;
+        if (!current) return undefined;
         const { revision: next, ...change } = current;
         return { epoch, revision: next, change };
       },

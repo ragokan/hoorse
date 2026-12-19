@@ -27,7 +27,7 @@ export async function spawnCapture(
     timeoutMs: number;
   },
 ): Promise<Spawned> {
-  let proc: ReturnType<typeof Bun.spawn>;
+  let proc: Bun.ReadableSubprocess;
   try {
     proc = Bun.spawn(command, {
       cwd: opts.cwd,
@@ -59,8 +59,8 @@ export async function spawnCapture(
   try {
     const settled = await Promise.race([
       Promise.all([
-        new Response(proc.stdout as ReadableStream).text(),
-        new Response(proc.stderr as ReadableStream).text(),
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
         proc.exited,
       ]),
       stopped,

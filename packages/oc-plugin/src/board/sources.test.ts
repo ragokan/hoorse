@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { memoryStorage } from "../runtime/fixtures/storage";
 import { clearWorkCache } from "../work/cache";
 import { resetProjectScope } from "../work/graphql";
 import { BoardPolicyError } from "./errors";
@@ -19,11 +20,7 @@ afterEach(async () => {
 
 function storage() {
   const values = new Map<string, unknown>();
-  return {
-    values,
-    get: async (key: string) => values.get(key),
-    set: async (key: string, value: unknown) => void values.set(key, value),
-  } as never as Parameters<typeof storedSources>[0] & { values: Map<string, unknown> };
+  return { values, ...memoryStorage(values) };
 }
 
 const ALL = { assigned: true, authored: true, reviews: true };
@@ -125,7 +122,8 @@ test("two saves with the same revision: one wins, the other is stale_rev", async
     setSources(deps, store, { sources: { project: "b/projects/2", mine: ALL }, rev: 0 }),
   ]);
   expect(results.map((result) => result.status).toSorted()).toEqual(["fulfilled", "rejected"]);
-  const lost = results.find((result) => result.status === "rejected") as PromiseRejectedResult;
+  const lost = results.find((result) => result.status === "rejected");
+  if (!lost) throw new Error("Expected a rejected write");
   expect(lost.reason).toBeInstanceOf(BoardPolicyError);
   expect(lost.reason.code).toBe("stale_rev");
   expect((await storedSources(store)).rev).toBe(1);

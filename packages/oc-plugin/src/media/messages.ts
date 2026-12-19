@@ -2,14 +2,16 @@ import type { SessionRequestMessage } from "@opencode/plugin/promise/session";
 import { attachedImageNote, imageCut, toolImageNote } from "./budget";
 import { downscale, type InlineImage } from "./downscale";
 
-type Part = Record<string, unknown> & { type?: unknown };
-interface Asset {
-  /** `mediaType` since OpenCode 2.6.0 (`mime` before). */
-  inline?: () => { mediaType: string; base64: string } | undefined;
-  info?: unknown;
-  native?: unknown;
-  constructor: new (input: { source: unknown; info?: unknown; native?: unknown }) => unknown;
+type Part = SessionRequestMessage["content"][number];
+interface Message {
+  readonly role: SessionRequestMessage["role"];
+  readonly content: readonly Part[];
 }
+type MediaPart = Extract<Part, { type: "media" }>;
+type Asset = MediaPart["media"];
+type ToolResult = Extract<Part, { type: "tool-result" }>["result"];
+type ToolItem = Extract<ToolResult, { type: "content" }>["value"][number];
+
 interface Ref {
   readonly message: number;
   readonly part: number;
@@ -23,28 +25,21 @@ interface Ref {
 
 const DATA_URI = /^data:[^;,]+;base64,/;
 
-function attached(part: Part): InlineImage | undefined {
-  if (part.type !== "media") return;
-  const media = part.media as Asset | undefined;
+function attached({ media }: MediaPart): InlineImage | undefined {
   const inline = typeof media?.inline === "function" ? media.inline() : undefined;
   return inline?.mediaType.startsWith("image/")
     ? { mime: inline.mediaType, base64: inline.base64 }
     : undefined;
 }
 
-function toolFile(item: Part): InlineImage | undefined {
-  if (item.type !== "file" || typeof item.uri !== "string" || typeof item.mime !== "string") return;
+function toolFile(item: Extract<ToolItem, { type: "file" }>): InlineImage | undefined {
+  if (typeof item.uri !== "string" || typeof item.mime !== "string") return undefined;
   const prefix = DATA_URI.exec(item.uri)?.[0];
-  if (!prefix || !item.mime.startsWith("image/")) return;
+  if (!prefix || !item.mime.startsWith("image/")) return undefined;
   return { mime: item.mime, base64: item.uri.slice(prefix.length) };
 }
 
-function content(message: SessionRequestMessage): Part[] | undefined {
-  const value = (message as { content?: unknown }).content;
-  return Array.isArray(value) ? (value as Part[]) : undefined;
-}
-
-function collect(messages: readonly SessionRequestMessage[]) {
+function collect(messages: readonly Message[]) {
   let newest = -1;
   let prompt = -1;
   messages.forEach((message, index) => {
@@ -53,9 +48,11 @@ function collect(messages: readonly SessionRequestMessage[]) {
   });
   const refs: Ref[] = [];
   messages.forEach((message, index) => {
-    content(message)?.forEach((part, at) => {
-      const image = attached(part);
-      if (image)
+    if (!Array.isArray(message.content)) return;
+    message.content.forEach((part: Part, at) => {
+      if (part.type === "media") {
+        const image = attached(part);
+        if (!image) return;
         refs.push({
           message: index,
           part: at,
@@ -66,10 +63,14 @@ function collect(messages: readonly SessionRequestMessage[]) {
           original: image,
           image,
         });
-      const result = part.type === "tool-result" ? (part.result as Part | undefined) : undefined;
+        return;
+      }
+      if (part.type !== "tool-result") return;
+      const result = part.result;
       if (result?.type !== "content" || !Array.isArray(result.value)) return;
       const tool = typeof part.name === "string" ? part.name : "tool";
-      (result.value as Part[]).forEach((item, position) => {
+      result.value.forEach((item: ToolItem, position) => {
+        if (item.type !== "file") return;
         const file = toolFile(item);
         if (!file) return;
         refs.push({
@@ -87,9 +88,18 @@ function collect(messages: readonly SessionRequestMessage[]) {
   return refs;
 }
 
-function replacement(part: Part, ref: Ref, removed: boolean): Part {
+// Use the host's Asset class so the replacement belongs to the same OpenCode runtime.
+function isAssetConstructor(
+  value: Asset["constructor"],
+): value is new (input: Pick<Asset, "source" | "info" | "native">) => Asset {
+  return typeof value === "function";
+}
+
+function replacement(part: MediaPart, ref: Ref, removed: boolean): Part {
   if (removed) return { type: "text", text: ref.note };
-  const media = part.media as Asset;
+  const media = part.media;
+  if (!isAssetConstructor(media.constructor))
+    throw new TypeError("media.constructor is not a constructor");
   return {
     ...part,
     media: new media.constructor({
@@ -112,7 +122,7 @@ interface BudgetResult {
  * Downscales and budgets the images of a request's messages in place, replacing changed messages
  * and parts with copies. Not for a provider that keeps its own history of them.
  */
-export async function budgetMessages(messages: SessionRequestMessage[]): Promise<BudgetResult> {
+export async function budgetMessages(messages: Message[]): Promise<BudgetResult> {
   const refs = collect(messages);
   for (const ref of refs) ref.image = await downscale(ref.image);
   const removed = imageCut(
@@ -128,26 +138,28 @@ export async function budgetMessages(messages: SessionRequestMessage[]): Promise
   if (changed.length === 0) return summary;
   const copies = new Map<number, Part[]>();
   for (const ref of changed) {
-    const parts = copies.get(ref.message) ?? [...content(messages[ref.message])!];
+    const parts = copies.get(ref.message) ?? [...messages[ref.message].content];
     copies.set(ref.message, parts);
     const drop = removed.has(refs.indexOf(ref));
     const part = parts[ref.part];
-    if (ref.item === undefined) {
+    if (part.type === "media") {
       parts[ref.part] = replacement(part, ref, drop);
       continue;
     }
-    const result = part.result as Part;
-    const value = [...(result.value as Part[])];
+    if (part.type !== "tool-result" || part.result.type !== "content" || ref.item === undefined)
+      continue;
+    const result = part.result;
+    const value = [...result.value];
     value[ref.item] = drop
       ? { type: "text", text: ref.note }
       : {
           ...value[ref.item],
+          type: "file",
           uri: `data:${ref.image.mime};base64,${ref.image.base64}`,
           mime: ref.image.mime,
         };
     parts[ref.part] = { ...part, result: { ...result, value } };
   }
-  for (const [index, parts] of copies)
-    messages[index] = { ...messages[index], content: parts } as SessionRequestMessage;
+  for (const [index, parts] of copies) messages[index] = { ...messages[index], content: parts };
   return summary;
 }

@@ -16,7 +16,7 @@ function repoSegment(value: string): boolean {
 
 function repoName(value: string): string | null {
   if (!REPO_RE.test(value)) return null;
-  const [owner, repo] = value.split("/") as [string, string];
+  const [owner, repo] = value.split("/");
   if (!repoSegment(owner) || !repoSegment(repo)) return null;
   return `${owner}/${repo}`;
 }
@@ -71,7 +71,7 @@ function parseUrlRef(text: string): ParsedRef | null {
   if (path === null) return null;
   const parts = path.split("/").filter(Boolean);
   if (parts.length !== 4) return null;
-  const [owner, repo, kind, rawNumber] = parts as [string, string, string, string];
+  const [owner, repo, kind, rawNumber] = parts;
   const lower = kind.toLowerCase();
   if (lower !== "issues" && lower !== "pull") return null;
   return shortRef(`${owner}/${repo}`, rawNumber);

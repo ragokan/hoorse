@@ -41,7 +41,7 @@ export async function readRegisteredMarks(folder: string, file: string, registra
   const { path, prefix } = marksSource(directory, file, registration);
   const source = await readFile(path, "utf8");
   const name = source.slice(prefix.length);
-  if (!source.startsWith(prefix) || !/^[0-9a-f]{64}\.sqlite$/.test(name)) return;
+  if (!source.startsWith(prefix) || !/^[0-9a-f]{64}\.sqlite$/.test(name)) return undefined;
   using db = new Database(join(directory, name), { readonly: true });
   return prepareMarksSnapshot(db)();
 }

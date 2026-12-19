@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
+import { makeClient } from "../runtime/own-service.js";
 import { memoryStorage } from "../runtime/fixtures/storage.js";
 import { WorkError } from "./ops.js";
-import { WORK_KEY, type WorkOp, type WorkRecord } from "./shared.js";
+import { type WorkOp, type WorkRecord } from "./shared.js";
 import { watchIndex } from "./watch-index.js";
-import { removeWatchEntries, reserveWatchEntries, writeSessionWork } from "./writer.js";
+import {
+  removeWatchEntries,
+  reserveWatchEntries,
+  workMetadata,
+  writeSessionWork,
+} from "./writer.js";
 
 const SESSION = "ses_1";
 
@@ -21,24 +27,25 @@ function link(ref: string, watch?: WorkRecord["links"][number]["watch"]) {
   };
 }
 
-function sessionWith(before?: WorkRecord) {
+function sessionWith(before?: WorkRecord): Parameters<typeof writeSessionWork>[1] {
   return {
     id: SESSION,
-    metadata: before ? { [WORK_KEY]: before } : {},
-  } as unknown as Parameters<typeof writeSessionWork>[1];
+    projectID: "project",
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    location: { directory: "/tmp" },
+    time: { created: 1, updated: 1 },
+    metadata: before ? workMetadata({}, before) : {},
+  };
 }
 
 function fakeClient(events: string[]) {
   let updates = 0;
-  const client = {
-    session: {
-      async update() {
-        updates++;
-        events.push("update");
-        return {};
-      },
-    },
-  } as unknown as Parameters<typeof writeSessionWork>[0];
+  const client = makeClient({ url: "http://localhost" });
+  client.session.update = async () => {
+    updates++;
+    events.push("update");
+  };
   return { client, updates: () => updates };
 }
 
@@ -137,8 +144,9 @@ test("reserveWatchEntries throws on a failed set and refuses new watches past th
     refused = error;
   }
   expect(refused).toBeInstanceOf(WorkError);
-  expect((refused as WorkError).code).toBe("work_limit");
-  expect((refused as WorkError).message).toBe("At most 100 items can be watched on this host");
+  if (!(refused instanceof WorkError)) throw refused;
+  expect(refused.code).toBe("work_limit");
+  expect(refused.message).toBe("At most 100 items can be watched on this host");
   expect(await index.list()).toHaveLength(100);
 
   // Re-linking a ref that already has an entry replaces it at the full total.
@@ -308,8 +316,9 @@ test("writeSessionWork writes nothing when the index set throws or refuses past 
     refused = error;
   }
   expect(refused).toBeInstanceOf(WorkError);
-  expect((refused as WorkError).code).toBe("work_limit");
-  expect((refused as WorkError).message).toBe("At most 100 items can be watched on this host");
+  if (!(refused instanceof WorkError)) throw refused;
+  expect(refused.code).toBe("work_limit");
+  expect(refused.message).toBe("At most 100 items can be watched on this host");
   expect(fullClient.updates()).toBe(0);
   expect(await watchIndex({ storage: full }).list()).toHaveLength(100);
 });

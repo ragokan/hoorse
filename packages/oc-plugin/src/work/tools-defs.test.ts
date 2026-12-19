@@ -1,20 +1,17 @@
 import { expect, test } from "bun:test";
+import type { Plugin } from "@opencode/plugin";
+import { standIn } from "../../test-utils/stand-in";
+import { object, string } from "../delegation/values.js";
 import { createWorkTools, WORK_TOOL_NAMES } from "./tools.js";
 
-const ctx = {
+const ctx = standIn<Plugin.Context>({
   location: { directory: "/tmp/does-not-exist" },
   agent: { list: async () => [] },
-} as never;
+});
 
 const TOOLS = createWorkTools(ctx);
 const byName = (name: string) => TOOLS.find((tool) => tool.name === name)!;
-const schema = (tool: (typeof TOOLS)[number]) =>
-  tool.input as unknown as {
-    type: string;
-    additionalProperties: boolean;
-    required: string[];
-    properties: Record<string, Record<string, unknown>>;
-  };
+const schema = (tool: (typeof TOOLS)[number]) => object(tool.input);
 
 test("createWorkTools exposes the three direct tools with their descriptions", () => {
   expect(TOOLS.map((tool) => tool.name)).toEqual([
@@ -38,27 +35,26 @@ test("createWorkTools exposes the three direct tools with their descriptions", (
 test("edit_work_items describes and declares its add, remove and watch inputs", () => {
   const description = byName("edit_work_items").description;
   expect(description.length).toBeLessThan(760);
-  const { add, remove } = schema(byName("edit_work_items")).properties as Record<
-    string,
-    { type: string; maxItems: number; description: string; items: Record<string, unknown> }
-  >;
-  expect(Object.keys(schema(byName("edit_work_items")).properties)).toEqual(["add", "remove"]);
+  const properties = object(schema(byName("edit_work_items")).properties);
+  const add = object(properties.add);
+  const remove = properties.remove;
+  expect(Object.keys(properties)).toEqual(["add", "remove"]);
   expect(add).toMatchObject({ type: "array", maxItems: 20 });
   expect(remove).toMatchObject({ type: "array", maxItems: 20, items: { type: "string" } });
   expect(typeof add.description).toBe("string");
   // An item is a ref, or an object with a ref and an optional parent and watch.
-  const [text, object] = add.items.anyOf as {
-    type: string;
-    required?: string[];
-    properties?: Record<string, Record<string, unknown>>;
-  }[];
+  const options = object(add.items).anyOf;
+  if (!Array.isArray(options)) throw new Error("Missing add alternatives");
+  const [text, item] = options;
+  const fields = object(object(item).properties);
+  const watch = object(fields.watch);
   expect(text).toMatchObject({ type: "string", minLength: 1 });
-  expect(object).toMatchObject({ type: "object", required: ["ref"], additionalProperties: false });
-  expect(Object.keys(object.properties!)).toEqual(["ref", "parent", "watch"]);
-  expect(object.properties!.watch).toMatchObject({
+  expect(item).toMatchObject({ type: "object", required: ["ref"], additionalProperties: false });
+  expect(Object.keys(fields)).toEqual(["ref", "parent", "watch"]);
+  expect(watch).toMatchObject({
     type: "array",
     items: { enum: ["checks", "review", "comment", "merge", "close"] },
     uniqueItems: true,
   });
-  expect((object.properties!.watch.description as string).length).toBeGreaterThan(0);
+  expect(string(watch.description, "watch description").length).toBeGreaterThan(0);
 });

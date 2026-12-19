@@ -79,7 +79,12 @@ export function readGhCalls(callsFile: string): string[][] {
     return readFileSync(callsFile, "utf8")
       .split("\n")
       .filter(Boolean)
-      .map((line) => JSON.parse(line) as string[]);
+      .map((line): string[] => {
+        const args: unknown = JSON.parse(line);
+        if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string"))
+          throw new TypeError("A recorded gh call is not a list of arguments");
+        return args;
+      });
   } catch {
     return [];
   }

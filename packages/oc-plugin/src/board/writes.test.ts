@@ -32,7 +32,8 @@ async function refusal(run: () => Promise<unknown>): Promise<BoardPolicyError> {
     await run();
   } catch (error) {
     expect(error).toBeInstanceOf(BoardPolicyError);
-    return error as BoardPolicyError;
+    if (error instanceof BoardPolicyError) return error;
+    throw error;
   }
   throw new Error("expected a refusal");
 }

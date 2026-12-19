@@ -220,6 +220,14 @@ async function agentsApplied(
   return true;
 }
 
+// Entry already refuses a non-object edit, but the validator infers only `object` for it.
+function validRequest(request: ReturnType<typeof WriteRequest>): request is {
+  expectedRevision: string;
+  edits: Record<string, unknown>[];
+} {
+  return !(request instanceof ArkErrors) && request.edits.every(object);
+}
+
 export async function writeSettings(
   ctx: Plugin.Context,
   input: unknown,
@@ -228,8 +236,8 @@ export async function writeSettings(
   baseAgents: () => BaseAgents = () => new Map(),
 ) {
   const request = WriteRequest(input);
-  if (request instanceof ArkErrors) validate.invalid();
-  const edits = request.edits as Record<string, unknown>[];
+  if (!validRequest(request)) validate.invalid();
+  const { edits } = request;
   return locked(`config/${globalConfigPath()}`, async () => {
     signal?.throwIfAborted();
     const current = await readGlobal();

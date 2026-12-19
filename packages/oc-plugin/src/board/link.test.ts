@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { SessionInfo } from "@opencode/client";
-import { OwnServiceError } from "../runtime/own-service";
+import { makeClient, OwnServiceError } from "../runtime/own-service";
 import { WorkError } from "../work/ops";
 import { readWork, type WorkOp } from "../work/shared";
 import { writeSessionWork } from "../work/writer";
@@ -16,27 +16,30 @@ const link = {
 
 /** The real work writer over an in-memory session: the metadata it would store comes back. */
 function memorySession(id = "ses_1") {
-  const state = { metadata: {} as Record<string, unknown>, updates: 0 };
-  const session = () => ({ id, metadata: state.metadata }) as unknown as SessionInfo;
-  const client = {
-    session: {
-      update: async (input: { metadata: Record<string, unknown> }) => {
-        state.metadata = input.metadata;
-        state.updates++;
-      },
-    },
+  const state: { metadata: NonNullable<SessionInfo["metadata"]>; updates: number } = {
+    metadata: {},
+    updates: 0,
+  };
+  const session = (): SessionInfo => ({
+    id,
+    metadata: state.metadata,
+    projectID: "project",
+    location: { directory: "/fixture" },
+    time: { created: 1, updated: 1 },
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  });
+  const client = makeClient({ url: "http://fixture.invalid" });
+  client.session.update = async ({ metadata }) => {
+    if (!metadata) throw new Error("Expected metadata");
+    state.metadata = metadata;
+    state.updates++;
   };
   const write: WriteWork = async (sessionID, ops: WorkOp[], signal) => {
     if (sessionID !== id)
       throw Object.assign(new Error("missing"), { _tag: "SessionNotFoundError" });
-    return (
-      await writeSessionWork(
-        client as never,
-        session(),
-        ops,
-        signal ?? new AbortController().signal,
-      )
-    ).after;
+    return (await writeSessionWork(client, session(), ops, signal ?? new AbortController().signal))
+      .after;
   };
   return { state, session, write };
 }
@@ -74,12 +77,9 @@ test("the op is work.link with the ref, kind and title only; a long title is cli
   await linkItem(capture, { ...link, title: "x".repeat(300) });
   const [[op]] = ops;
   expect(op).toMatchObject({ op: "work.link", link: { ref: link.ref, kind: "issue" } });
-  expect(Object.keys((op as Extract<WorkOp, { op: "work.link" }>).link).toSorted()).toEqual([
-    "kind",
-    "ref",
-    "title",
-  ]);
-  expect(Array.from((op as Extract<WorkOp, { op: "work.link" }>).link.title)).toHaveLength(120);
+  if (op.op !== "work.link") throw new Error("Expected work.link");
+  expect(Object.keys(op.link).toSorted()).toEqual(["kind", "ref", "title"]);
+  expect(Array.from(op.link.title)).toHaveLength(120);
 });
 
 test("an unknown session is a refusal, not an error", async () => {

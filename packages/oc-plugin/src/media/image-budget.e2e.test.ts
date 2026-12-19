@@ -111,7 +111,7 @@ test("the model gets an image at most MAX_EDGE wide while the session keeps the 
   const sent = JSON.stringify(requests.at(-1)!.body).match(IMAGE)!;
   // The attachment, then the tool's image.
   expect(sent.map(width)).toEqual([MAX_EDGE, MAX_EDGE]);
-  const [prompt] = JSON.parse(history) as { files?: { data: string }[] }[];
+  const [prompt]: { files?: { data: string }[] }[] = JSON.parse(history);
   expect(prompt.files!.map((file) => width(file.data))).toEqual([1900]);
   expect(history.match(IMAGE)!.map(width)).toEqual([2000]);
 }, 60_000);

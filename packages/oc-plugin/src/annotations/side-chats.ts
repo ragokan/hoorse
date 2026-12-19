@@ -47,15 +47,16 @@ function parseOwnerKey(key: string) {
     fork.length > maxEncodedSessionIDLength ||
     owner.length > maxEncodedSessionIDLength
   )
-    return;
+    return undefined;
   try {
     const forkID = decodeURIComponent(fork);
     const ownerID = decodeURIComponent(owner);
-    if (!isSessionID(forkID) || !isSessionID(ownerID)) return;
+    if (!isSessionID(forkID) || !isSessionID(ownerID)) return undefined;
     if (ownerKey(forkID, ownerID) === key) return { forkID, ownerID };
   } catch (error) {
     if (!(error instanceof URIError)) throw error;
   }
+  return undefined;
 }
 
 async function watchSideChats(client: OwnServiceClient) {
@@ -64,7 +65,7 @@ async function watchSideChats(client: OwnServiceClient) {
   // Keep only service-owned handles: callbacks enter a fresh Location after idle eviction.
   shared.ready ??= serviceSubscription(
     pluginService(),
-    async (signal, { ready, reconciled }) => {
+    async (signal, subscription) => {
       const reconcile = (input: { sessionID?: string; eventTime?: number }) =>
         client.rpc.call(
           {
@@ -80,9 +81,9 @@ async function watchSideChats(client: OwnServiceClient) {
         signal,
       })) {
         if (event.type === "server.connected") {
-          ready();
+          subscription.ready();
           await reconcile({});
-          reconciled();
+          subscription.reconciled();
         } else if (typeof event.data.sessionID === "string") {
           await reconcile({
             sessionID: event.data.sessionID,

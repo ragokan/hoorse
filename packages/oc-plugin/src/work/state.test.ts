@@ -118,18 +118,14 @@ test("git is read while gh status is still pending, not after it", async () => {
     location: { directory: fixture.dir },
     metadata: {},
   };
-  const started: string[] = [];
-  const spawn = Bun.spawn;
-  const spy = spyOn(Bun, "spawn").mockImplementation(((command: string[], ...rest: unknown[]) => {
-    started.push(command[0]);
-    return (spawn as (...args: unknown[]) => unknown)(command, ...rest);
-  }) as typeof Bun.spawn);
+  const spy = spyOn(Bun, "spawn");
+  const gitStarted = () =>
+    spy.mock.calls.some(([command]) => Array.isArray(command) && command[0] === "git");
   let overlapped = false;
   const gh = async () => {
     // A gh that answers once git has started; one that is asked first waits out the bound.
-    for (let waited = 0; waited < 3_000 && !started.includes("git"); waited += 10)
-      await Bun.sleep(10);
-    overlapped = started.includes("git");
+    for (let waited = 0; waited < 3_000 && !gitStarted(); waited += 10) await Bun.sleep(10);
+    overlapped = gitStarted();
     return "ok" as const;
   };
   try {

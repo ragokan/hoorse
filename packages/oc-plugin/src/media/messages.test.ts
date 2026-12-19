@@ -2,38 +2,56 @@ import { expect, test } from "bun:test";
 import type { SessionRequestMessage } from "@opencode/plugin/promise/session";
 import { photoPng } from "./fixtures/png";
 import { budgetMessages } from "./messages";
+import { isRecord } from "../shared/record";
 
 const MB = 1024 * 1024;
 
 /** The value at a path of keys and indexes, for reading nested request JSON in assertions. */
 const at = (value: unknown, ...path: (string | number)[]): unknown =>
-  path.reduce<unknown>((node, key) => (node as Record<string | number, unknown>)[key], value);
+  path.reduce<unknown>((node, key) => {
+    if (Array.isArray(node) && typeof key === "number") return node[key];
+    if (isRecord(node)) return node[key];
+    throw new Error("Expected a request object or array");
+  }, value);
 
 /** The shape of OpenCode's media asset the budget relies on. */
 class Asset {
-  readonly source: { type: string; data: string; mediaType: string };
-  readonly info?: unknown;
-  readonly native?: unknown;
-  constructor(input: { source: Asset["source"]; info?: unknown; native?: unknown }) {
+  readonly source: { type: "base64"; data: string; mediaType: string };
+  readonly info?: { name: string; format?: string };
+  readonly native?: { fixture: { a: number } };
+  constructor(input: Pick<Asset, "source" | "info" | "native">) {
     this.source = input.source;
     this.info = input.info;
     this.native = input.native;
   }
+  get mediaType() {
+    return this.source.mediaType;
+  }
+  get kind() {
+    return "image" as const;
+  }
+  get expiresAt() {
+    return undefined;
+  }
   inline() {
-    return { mediaType: this.source.mediaType, base64: this.source.data };
+    const { data, mediaType } = this.source;
+    return { mediaType, base64: data, dataUrl: `data:${mediaType};base64,${data}` };
+  }
+  toJSON() {
+    return { source: this.source, info: this.info, native: this.native };
   }
 }
 
 const attached = (mime: string, data: string, filename = "design.png") => ({
-  type: "media",
+  type: "media" as const,
   media: new Asset({
     source: { type: "base64", data, mediaType: mime },
     info: { name: "design" },
-    native: { a: 1 },
+    native: { fixture: { a: 1 } },
   }),
   filename,
 });
-const shot = (id: string, mime: string, data: string) => [
+const shot = (id: string, mime: string, data: string): SessionRequestMessage[] => [
   { role: "assistant", content: [{ type: "tool-call", id, name: "shot", input: {} }] },
   {
     role: "tool",
@@ -53,7 +71,8 @@ const shot = (id: string, mime: string, data: string) => [
     ],
   },
 ];
-const conversation = (...messages: unknown[]) => messages.flat() as SessionRequestMessage[];
+const conversation = (...messages: (SessionRequestMessage | SessionRequestMessage[])[]) =>
+  messages.flat();
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 
 test("older images become notes and the stored messages are not touched", async () => {
@@ -69,9 +88,7 @@ test("older images become notes and the stored messages are not touched", async 
     shot("c", "image/gif", big),
     shot("d", "image/gif", big),
   );
-  const stored = structuredClone(
-    messages.map((message) => (message as { content: unknown }).content),
-  );
+  const stored = structuredClone(messages.map((message) => message.content));
   const original = [...messages];
   expect(await budgetMessages(messages)).toEqual({
     removed: 2,
@@ -86,7 +103,7 @@ test("older images become notes and the stored messages are not touched", async 
   expect(text).not.toContain("design.png;");
   expect(messages[0]).toBe(original[0]);
   expect(messages[2]).not.toBe(original[2]);
-  expect(original.map((message) => (message as { content: unknown }).content)).toEqual(stored);
+  expect(original.map((message) => message.content)).toEqual(stored);
 });
 
 test("an attachment outside the current turn is replaced with its own note", async () => {
@@ -114,9 +131,10 @@ test("images are downscaled in the copy the model gets", async () => {
   );
   const result = await budgetMessages(messages);
   expect(result?.removed).toBe(0);
-  const media = at(messages, 0, "content", 1, "media") as Asset;
+  const media = at(messages, 0, "content", 1, "media");
+  if (!(media instanceof Asset)) throw new Error("Expected media asset");
   expect(media).toBeInstanceOf(Asset);
-  expect(media.native).toEqual({ a: 1 });
+  expect(media.native).toEqual({ fixture: { a: 1 } });
   expect(media.info).toEqual({ name: "design" });
   expect(media.source.mediaType).toBe("image/jpeg");
   const file = at(messages, 2, "content", 0, "result", "value", 1);

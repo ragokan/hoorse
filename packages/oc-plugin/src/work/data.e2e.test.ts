@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { json } from "../delegation/values.js";
 import { join } from "node:path";
 import { startOpenCode, registerService, type OpenCodeService } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
@@ -37,8 +38,6 @@ async function rpc(method: string, input: JsonValue) {
 }
 
 type Metadata = Record<string, JsonValue>;
-const meta = (value: Record<string, unknown>): Metadata => value as unknown as Metadata;
-const workValue = (record: WorkRecord): JsonValue => record as unknown as JsonValue;
 
 async function create(metadata?: Metadata) {
   return service.client.session.create({
@@ -91,11 +90,11 @@ test("a work-only write leaves the annotation key byte-identical and ignores exp
   const session = await create();
   const annotation = { v: 1, sessionID: session.id, rev: 4, unread: { at: 1_700_000_000_000 } };
   const work = workRecord(session.id, 2, true);
-  const seeded = meta({
+  const seeded = {
     other: { nested: ["keep", 7] },
     "opencode-improved": annotation,
-    [WORK_KEY]: work,
-  });
+    [WORK_KEY]: json(work),
+  };
   await service.client.session.update({ sessionID: session.id, metadata: seeded });
 
   const reply = await rpc("annotations.apply", {
@@ -138,7 +137,7 @@ test("a work-only batch never creates the annotation key", async () => {
 test("a no-op work-only write leaves existing metadata byte-identical and keeps rev", async () => {
   const session = await create({ other: "keep" });
   const work = workRecord(session.id, 2, true);
-  const seeded = meta({ other: "keep", [WORK_KEY]: work });
+  const seeded = { other: "keep", [WORK_KEY]: json(work) };
   await service.client.session.update({ sessionID: session.id, metadata: seeded });
   const before = JSON.stringify(
     (await service.client.session.get({ sessionID: session.id })).metadata,
@@ -178,7 +177,7 @@ test("a side-chat.open write leaves the work key intact and returns no work", as
   const work = workRecord(parent.id, 2, true);
   await service.client.session.update({
     sessionID: parent.id,
-    metadata: meta({ other: "keep", [WORK_KEY]: work }),
+    metadata: { other: "keep", [WORK_KEY]: json(work) },
   });
   const before = JSON.stringify(
     (await service.client.session.get({ sessionID: parent.id })).metadata?.[WORK_KEY],
@@ -203,7 +202,7 @@ test("a mixed batch applies the annotation and the work op and returns both", as
   const annotation = { v: 1, sessionID: parent.id, rev: 5 };
   await service.client.session.update({
     sessionID: parent.id,
-    metadata: meta({ "opencode-improved": annotation, [WORK_KEY]: work }),
+    metadata: { "opencode-improved": annotation, [WORK_KEY]: json(work) },
   });
   const reply = await rpc("annotations.apply", {
     sessionID: parent.id,
@@ -237,7 +236,7 @@ test("concurrent annotation and work-only writes keep both keys", async () => {
   const work = workRecord(session.id, 2, true);
   await service.client.session.update({
     sessionID: session.id,
-    metadata: meta({ [WORK_KEY]: work }),
+    metadata: { [WORK_KEY]: json(work) },
   });
   const [one, two] = await Promise.all([
     rpc("annotations.apply", {
@@ -283,7 +282,7 @@ test("a subagent child and a fork read as empty and start their own record", asy
   const work = workRecord(parent.id, 3, true);
   await service.client.session.update({
     sessionID: parent.id,
-    metadata: meta({ other: "keep", [WORK_KEY]: work }),
+    metadata: { other: "keep", [WORK_KEY]: json(work) },
   });
   const savedParent = await service.client.session.get({ sessionID: parent.id });
   const child = await service.client.session.create({ parentID: parent.id });
@@ -292,7 +291,7 @@ test("a subagent child and a fork read as empty and start their own record", asy
     // metadata here). Either way the copy reads as empty until it writes its own record.
     expect(readWork(copy)).toBeNull();
     if (copy.metadata?.[WORK_KEY] !== undefined)
-      expect(copy.metadata?.[WORK_KEY]).toEqual(workValue(work));
+      expect(copy.metadata?.[WORK_KEY]).toEqual(json(work));
     const reply = await rpc("annotations.apply", {
       sessionID: copy.id,
       ops: [{ op: "needs.resolve", id: "need_a" }],

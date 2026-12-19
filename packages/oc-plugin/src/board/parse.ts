@@ -326,11 +326,11 @@ function nodesOf(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter(isRecord) : [];
 }
 
-const SUBSCRIPTIONS = {
+const SUBSCRIPTIONS: Partial<Record<string, BoardItemDetail["subscription"]>> = {
   SUBSCRIBED: "subscribed",
   UNSUBSCRIBED: "unsubscribed",
   IGNORED: "ignored",
-} as const;
+};
 
 /** The item page's detail without its pull request part (`pull`), which only a pull request's own node carries. */
 export function parseDetail(node: unknown, viewer: string): BoardItemDetail | null {
@@ -339,7 +339,7 @@ export function parseDetail(node: unknown, viewer: string): BoardItemDetail | nu
   const id = text(node.id);
   if (!id) return null;
   const body = clipUtf8(text(node.body) ?? "", BOARD.bodyMaxBytes);
-  const subscription = SUBSCRIPTIONS[text(node.viewerSubscription) as keyof typeof SUBSCRIPTIONS];
+  const subscription = SUBSCRIPTIONS[text(node.viewerSubscription) ?? ""];
   return {
     ...item,
     id,
@@ -386,18 +386,18 @@ export function parseCheckRuns(node: Record<string, unknown>): BoardCheck[] {
   return runs;
 }
 
-const REVIEW_STATES = {
+const REVIEW_STATES: Partial<Record<string, BoardReview["state"]>> = {
   APPROVED: "approved",
   CHANGES_REQUESTED: "changes",
   COMMENTED: "commented",
   DISMISSED: "dismissed",
-} as const;
+};
 
 /** The latest review of each reviewer. A pending review (the viewer's own draft) isn't shown. */
 export function parseReviews(node: Record<string, unknown>): BoardReview[] {
   const reviews: BoardReview[] = [];
   for (const review of nodes(node.latestReviews)) {
-    const state = REVIEW_STATES[text(review.state) as keyof typeof REVIEW_STATES];
+    const state = REVIEW_STATES[text(review.state) ?? ""];
     const author = loginOf(review.author);
     const submitted = epoch(review.submittedAt);
     if (!state || !author || submitted === undefined) continue;

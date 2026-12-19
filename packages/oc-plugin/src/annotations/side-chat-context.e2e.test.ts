@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../shared/record";
 import { Database } from "bun:sqlite";
 import type { SessionInfo } from "@opencode/client";
 import { join } from "node:path";
@@ -24,8 +25,21 @@ const reconciliationTimeout = { timeout: 30_000 };
 // A case that restarts its service adds the start, the restart and that reconciliation.
 const restartTimeout = 90_000;
 const storedAnnotationPrefix = `plugin:${Buffer.from("opencode-improved", "utf16le").swap16().toString("hex")}:annotations/`;
-const transcript = (request: Fixture["model"]["requests"][number]) =>
-  (request.body as { messages: { role: string; content: string }[] }).messages;
+const transcript = (request: Fixture["model"]["requests"][number]) => {
+  const { body } = request;
+  if (
+    !isRecord(body) ||
+    !Array.isArray(body.messages) ||
+    !body.messages.every(
+      (message: unknown): message is { role: string; content: string } =>
+        isRecord(message) &&
+        typeof message.role === "string" &&
+        typeof message.content === "string",
+    )
+  )
+    throw new Error("Expected a chat transcript");
+  return body.messages;
+};
 
 async function prompt(service: Fixture, sessionID: string, text: string) {
   const before = service.model.requests.length;

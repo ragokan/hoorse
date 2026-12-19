@@ -1,5 +1,5 @@
 import type { Context } from "@opencode/plugin/promise/plugin";
-import { json } from "../delegation/values.js";
+import { isRecord, json } from "../delegation/values.js";
 import { locked } from "../runtime/locks.js";
 import { WorkError } from "./ops.js";
 import { WATCH, watchOf, type LinkKind, type WatchEvent } from "./shared.js";
@@ -39,9 +39,8 @@ function isKind(value: unknown): value is LinkKind {
   return value === "issue" || value === "pr";
 }
 
-function parseEntry(value: unknown): WatchEntry | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const raw = value as Record<string, unknown>;
+function parseEntry(raw: unknown): WatchEntry | undefined {
+  if (!isRecord(raw)) return undefined;
   if (typeof raw.sessionID !== "string" || !raw.sessionID) return undefined;
   if (typeof raw.ref !== "string" || !raw.ref) return undefined;
   if (!isKind(raw.kind)) return undefined;

@@ -93,15 +93,18 @@ export function currentWork(session: WorkSession): WorkRecord {
   return readWork(session) ?? { v: 1, sessionID: session.id, rev: 0, links: [], needs: [] };
 }
 
+// The SDK's JSON index signature needs object types for the record and its nested interfaces.
+type JsonFields<T> = { [K in keyof T]: JsonFields<T[K]> };
+
 /** The work key merged over the session's metadata; every other key is kept as read. */
 export function workMetadata(
   session: Pick<SessionInfo, "metadata">,
   record: WorkRecord,
 ): NonNullable<SessionInfo["metadata"]> {
-  // WorkRecord is plain JSON; the client types metadata values structurally.
+  const value: JsonFields<WorkRecord> = record;
   return {
     ...session.metadata,
-    [WORK_KEY]: record as unknown as NonNullable<SessionInfo["metadata"]>[string],
+    [WORK_KEY]: value,
   };
 }
 

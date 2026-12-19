@@ -5,6 +5,7 @@
 import { isAbsolute, resolve as resolvePath } from "node:path";
 import { isSessionNotFound } from "../delegation/native-errors";
 import { mapBounded } from "../shared/bounded";
+import { isRecord } from "../shared/record";
 import { workCache, type Cached } from "./cache";
 import { resolveRef, runGh, type ResolvedRef } from "./gh";
 import { githubRemote } from "./git";
@@ -105,7 +106,10 @@ export function createFolderRepos(
         .then((repos) => {
           known.set(key, { at: now(), repos });
           // The oldest folders go first: a long-lived host sees many.
-          while (known.size > 64) known.delete(known.keys().next().value as string);
+          while (known.size > 64) {
+            const [oldest] = known.keys();
+            known.delete(oldest);
+          }
           return repos;
         })
         .finally(() => first.delete(key));
@@ -148,32 +152,14 @@ const LIST_QUERY = [
   "}",
 ].join(" ");
 
-interface ListNode {
-  number?: unknown;
-  title?: unknown;
-  url?: unknown;
-  isDraft?: unknown;
-  createdAt?: unknown;
-}
-interface Connection {
-  nodes?: (ListNode | null)[] | null;
-}
-interface ListReply {
-  data?: {
-    repository?: {
-      nameWithOwner?: unknown;
-      issues?: Connection | null;
-      pullRequests?: Connection | null;
-      newestIssue?: Connection | null;
-      newestPull?: Connection | null;
-    } | null;
-  };
+function nodes(connection: unknown): unknown[] {
+  return isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes : [];
 }
 
-function rowsOf(connection: Connection | null | undefined, kind: LinkKind, repo: string): Row[] {
-  return (connection?.nodes ?? []).flatMap((node): Row[] => {
+function rowsOf(connection: unknown, kind: LinkKind, repo: string): Row[] {
+  return nodes(connection).flatMap((node): Row[] => {
     if (
-      !node ||
+      !isRecord(node) ||
       typeof node.number !== "number" ||
       typeof node.title !== "string" ||
       typeof node.url !== "string"
@@ -194,9 +180,9 @@ function rowsOf(connection: Connection | null | undefined, kind: LinkKind, repo:
   });
 }
 
-function highest(connection: Connection | null | undefined): number {
-  const [node] = connection?.nodes ?? [];
-  return typeof node?.number === "number" ? node.number : 0;
+function highest(connection: unknown): number {
+  const [node] = nodes(connection);
+  return isRecord(node) && typeof node.number === "number" ? node.number : 0;
 }
 
 function newestFirst(a: Row, b: Row): number {
@@ -220,14 +206,15 @@ async function readOpen(repo: string): Promise<RepoOpen | undefined> {
     `n=${HASH_SEARCH.listPerKind}`,
   ]);
   if (!result.ok) return undefined;
-  let parsed: ListReply;
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(result.value) as ListReply;
+    parsed = JSON.parse(result.value);
   } catch {
     return undefined;
   }
-  const found = parsed.data?.repository;
-  if (!found) return undefined;
+  if (!isRecord(parsed) || !isRecord(parsed.data)) return undefined;
+  const found = parsed.data.repository;
+  if (!isRecord(found)) return undefined;
   const name = typeof found.nameWithOwner === "string" ? found.nameWithOwner : repo;
   const items = [...rowsOf(found.issues, "issue", name), ...rowsOf(found.pullRequests, "pr", name)];
   items.sort(newestFirst);

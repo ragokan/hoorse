@@ -42,7 +42,7 @@ async function markdownFile(
     const text = await Bun.file(file).text();
     const match = /^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text);
     const data: unknown = match ? (frontmatter(match[1] ?? "") ?? {}) : {};
-    if (!object(data)) return;
+    if (!object(data)) return undefined;
     const id = path
       .relative(directory, file)
       .replaceAll("\\", "/")
@@ -53,6 +53,7 @@ async function markdownFile(
   } catch (error) {
     if (!(error instanceof SyntaxError) && !(error instanceof ConfigError) && !isEnoent(error))
       throw error;
+    return undefined;
   }
 }
 

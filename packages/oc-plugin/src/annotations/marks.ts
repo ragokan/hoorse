@@ -218,6 +218,20 @@ const mark = {
 } as const;
 
 const markVersion = { epoch: text, revision: revisionSchema } as const;
+function isMarkAction(action: unknown): action is MarkAction {
+  if (!isRecord(action)) return false;
+  switch (action.op) {
+    case "pin.set":
+      return typeof action.pinned === "boolean";
+    case "pin.move":
+      return typeof action.pinnedAt === "number";
+    case "done.set":
+      return typeof action.stay === "number";
+    default:
+      return false;
+  }
+}
+
 const actionSchema = {
   oneOf: [
     {
@@ -315,7 +329,9 @@ export function createMarksRpc(ctx: Plugin.Context) {
     "marks.snapshot": (_input, call) => guard(call, async (_client, store) => store.snapshot()),
     "marks.apply": (input, call) =>
       guard(call, async (client, store) => {
-        const { sessionID, action } = input as { sessionID: string; action: MarkAction };
+        if (!isRecord(input) || typeof input.sessionID !== "string" || !isMarkAction(input.action))
+          throw new AnnotationError("bad_request");
+        const { sessionID, action } = input;
         await watch(client, store);
         await locked(
           `marks:${sessionID}`,

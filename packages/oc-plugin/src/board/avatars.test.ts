@@ -161,7 +161,7 @@ test("a network error is absent, not null, and is asked again; an image that sta
   const gh = await harness.install({});
   const gone = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
   const refused = new URL("mira.png", gone.url).href;
-  gone.stop(true);
+  await gone.stop(true);
   const stalled = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -248,6 +248,7 @@ test("more than the limit is refused invalid_input, before anything is read", as
   const logins = Array.from({ length: BOARD.avatarsMax + 1 }, (_, index) => `user${index}`);
   const refused = await readAvatars(boardDeps(), { logins }).catch((error: unknown) => error);
   expect(refused).toBeInstanceOf(BoardPolicyError);
-  expect((refused as BoardPolicyError).code).toBe("invalid_input");
+  if (!(refused instanceof BoardPolicyError)) throw refused;
+  expect(refused.code).toBe("invalid_input");
   expect(gh.calls()).toHaveLength(0);
 });

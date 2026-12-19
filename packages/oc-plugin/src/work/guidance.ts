@@ -79,7 +79,7 @@ export async function registerWorkGuidance(ctx: Plugin.Context) {
       ),
     );
   }
-  return () => {
-    for (const registration of registrations) registration.dispose();
+  return async () => {
+    await Promise.all(registrations.map((registration) => registration.dispose()));
   };
 }

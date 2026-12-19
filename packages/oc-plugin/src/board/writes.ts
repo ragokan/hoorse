@@ -1,5 +1,6 @@
 // The Board's three writes (§1.11): a project Status, Assign to me, Watch on GitHub. Each is one
 // `gh api graphql` mutation; a refusal is answered by its code so the app can say why.
+import { isRecord } from "../shared/record";
 import type { GhFailure } from "../work/gh";
 import { parseRef } from "../work/refs";
 import type { BoardDeps } from "./deps";
@@ -15,11 +16,7 @@ function failureOf(
   return result.value.errors.length > 0 ? { errors: result.value.errors } : null;
 }
 
-async function mutate(
-  query: string,
-  vars: Record<string, string>,
-  field: string,
-): Promise<Record<string, unknown>> {
+async function mutate(query: string, vars: Record<string, string>, field: string): Promise<object> {
   const result = await graphql(query, vars);
   const failure = failureOf(result);
   if (failure) throw writeRefusal(failure);
@@ -27,7 +24,7 @@ async function mutate(
   const answer = data?.[field];
   if (!answer || typeof answer !== "object")
     throw new BoardPolicyError("failed", "GitHub did not confirm the change");
-  return answer as Record<string, unknown>;
+  return answer;
 }
 
 /** The node ids a write on `ref` needs: the item's and the viewer's. */
@@ -43,18 +40,20 @@ async function nodeOf(ref: string): Promise<{ item: string; viewer: string }> {
   });
   if (!result.ok) throw writeRefusal(result);
   const { data, errors } = result.value;
-  const repository = data?.repository as
-    | { issueOrPullRequest?: { id?: unknown } | null }
-    | null
-    | undefined;
-  const viewer = data?.viewer as { id?: unknown } | null | undefined;
-  const item = repository?.issueOrPullRequest?.id;
-  if (typeof item !== "string" || typeof viewer?.id !== "string") {
+  const repository = data?.repository;
+  const node = isRecord(repository) ? repository.issueOrPullRequest : undefined;
+  const viewer = data?.viewer;
+  if (
+    !isRecord(node) ||
+    typeof node.id !== "string" ||
+    !isRecord(viewer) ||
+    typeof viewer.id !== "string"
+  ) {
     if (errors.length > 0 && !errors.every((error) => error.type === "NOT_FOUND"))
       throw writeRefusal({ errors });
     throw new BoardPolicyError("not_found", "That issue or pull request was not found");
   }
-  return { item, viewer: viewer.id };
+  return { item: node.id, viewer: viewer.id };
 }
 
 /** What a write changed is read again: the item, and every list it can be on. */

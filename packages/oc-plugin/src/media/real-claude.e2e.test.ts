@@ -28,8 +28,8 @@ const KEY = "fixture-pool-key";
 interface Block {
   type: string;
   name?: string;
-  source?: { type: string; media_type?: string; data?: string; content?: unknown };
-  content?: unknown;
+  source?: { type: string; media_type?: string; data?: string; content?: Block[] | string };
+  content?: Block[] | string;
   text?: string;
 }
 interface Sent {
@@ -55,15 +55,15 @@ function width(bytes: Buffer, mime: string) {
 }
 
 function inspect(
-  body: { messages?: { role: string; content: unknown }[]; tools?: { name: string }[] },
+  body: { messages?: { role: string; content: Block[] | string }[]; tools?: { name: string }[] },
   raw: string,
 ): Sent {
   const images: Sent["images"] = [];
   let notes = 0;
   let shots = 0;
-  const visit = (blocks: unknown) => {
+  const visit = (blocks: Block[] | string | undefined) => {
     if (!Array.isArray(blocks)) return;
-    for (const block of blocks as Block[]) {
+    for (const block of blocks) {
       if (block.type === "image" && block.source?.type === "base64") {
         const data = Buffer.from(block.source.data!, "base64");
         images.push({
@@ -313,12 +313,11 @@ async function launch(poolUrl: string) {
     call,
     diagnose,
     async session() {
-      return (
-        await call("/api/session", {
-          location: { directory: service.directory },
-          model: { providerID: "claude-agent", id: model },
-        })
-      ).data.id as string;
+      const result: { data: { id: string } } = await call("/api/session", {
+        location: { directory: service.directory },
+        model: { providerID: "claude-agent", id: model },
+      });
+      return result.data.id;
     },
     async turn(session: string, text: string) {
       step("prompt");
@@ -407,9 +406,9 @@ test.skipIf(!claudePath)(
       pool.release();
       await turn;
       const outcome = async () => {
-        const context = (await harness.service.client.session.context({
+        const context = await harness.service.client.session.context({
           sessionID: session,
-        })) as unknown as { type: string; outcome?: string; error?: { message: string } }[];
+        });
         return context.findLast((entry) => entry.type === "idle");
       };
       // What the user sees: Claude's own connection error ends the turn.

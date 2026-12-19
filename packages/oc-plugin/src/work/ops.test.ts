@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { applyOps, applyOpsEach, WorkError } from "./ops.js";
-import { WATCH, WORK_LIMITS, type WatchEvent, type WorkRecord } from "./shared.js";
+import { WATCH, WORK_LIMITS, type WatchEvent, type WorkOp, type WorkRecord } from "./shared.js";
 
 const NOW = 1_700_000_000_000;
 
@@ -382,8 +382,9 @@ test("watch kind restrictions: an issue takes comment and close, and unknown eve
   try {
     issueChecks();
   } catch (error) {
-    expect((error as WorkError).code).toBe("work_invalid");
-    expect((error as WorkError).message).toBe("An issue can only watch comment and close");
+    if (!(error instanceof WorkError)) throw error;
+    expect(error.code).toBe("work_invalid");
+    expect(error.message).toBe("An issue can only watch comment and close");
   }
   const issueReview = () =>
     applyOps(
@@ -392,16 +393,13 @@ test("watch kind restrictions: an issue takes comment and close, and unknown eve
       NOW,
     );
   expect(issueReview).toThrow(/An issue can only watch comment and close/);
+  const unknownEvents: WatchEvent[] = JSON.parse('["bogus"]');
   const unknown = () =>
-    applyOps(empty(), [linkInput("acme/widget#1", { watch: ["bogus" as WatchEvent] })], NOW);
+    applyOps(empty(), [linkInput("acme/widget#1", { watch: unknownEvents })], NOW);
   expect(unknown).toThrow(WorkError);
   expect(unknown).toThrow(/Unknown watch event/);
-  const notAList = () =>
-    applyOps(
-      empty(),
-      [linkInput("acme/widget#1", { watch: "checks" as unknown as WatchEvent[] })],
-      NOW,
-    );
+  const scalar: Parameters<typeof linkInput>[1] = JSON.parse('{"watch":"checks"}');
+  const notAList = () => applyOps(empty(), [linkInput("acme/widget#1", scalar)], NOW);
   expect(notAList).toThrow(/list of events/);
   // No link is created when its watch is refused.
   expect(() =>
@@ -441,24 +439,21 @@ test("work.watch sets the exact watch of a linked ref, validates it, and clears 
   try {
     unlinked();
   } catch (error) {
-    expect((error as WorkError).code).toBe("work_invalid");
-    expect((error as WorkError).message).toContain("isn't linked");
+    if (!(error instanceof WorkError)) throw error;
+    expect(error.code).toBe("work_invalid");
+    expect(error.message).toContain("isn't linked");
   }
   expect(() =>
     applyOps(linked, [{ op: "work.watch", ref: "junk", watch: ["checks"] }], NOW),
   ).toThrow(/valid GitHub/);
-  expect(() =>
-    applyOps(linked, [{ op: "work.watch", ref: 5 as unknown as string, watch: ["checks"] }], NOW),
-  ).toThrow(/must be text/);
+  const numericRef: WorkOp = JSON.parse('{"op":"work.watch","ref":5,"watch":["checks"]}');
+  expect(() => applyOps(linked, [numericRef], NOW)).toThrow(/must be text/);
   expect(() =>
     applyOps(linked, [{ op: "work.watch", ref: "acme/widget#2", watch: ["checks"] }], NOW),
   ).toThrow("An issue can only watch comment and close");
+  const unknownEvents: WatchEvent[] = JSON.parse('["bogus"]');
   expect(() =>
-    applyOps(
-      linked,
-      [{ op: "work.watch", ref: "acme/widget#1", watch: ["bogus" as WatchEvent] }],
-      NOW,
-    ),
+    applyOps(linked, [{ op: "work.watch", ref: "acme/widget#1", watch: unknownEvents }], NOW),
   ).toThrow(/Unknown watch event/);
 });
 
@@ -478,10 +473,9 @@ test("the per-session watch limit counts links with a non-empty watch", () => {
   try {
     eleventh();
   } catch (error) {
-    expect((error as WorkError).code).toBe("work_limit");
-    expect((error as WorkError).message).toBe(
-      `A session can watch at most ${WATCH.perSession} items`,
-    );
+    if (!(error instanceof WorkError)) throw error;
+    expect(error.code).toBe("work_limit");
+    expect(error.message).toBe(`A session can watch at most ${WATCH.perSession} items`);
   }
   // Watching an already-linked unwatched ref is refused too.
   expect(() =>

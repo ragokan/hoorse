@@ -47,7 +47,7 @@ function reading(
       stale: false,
       state: "open",
       ...over.state,
-    } as LinkState,
+    } satisfies LinkState,
     comments: over.comments ?? 0,
     lastCommentBy: over.by ?? null,
   };

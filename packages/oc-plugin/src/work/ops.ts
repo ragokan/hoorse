@@ -67,11 +67,11 @@ function findLink(links: readonly WorkLink[], ref: string): WorkLink | undefined
 /** The watch events of an op, validated against the link's kind, unique and in WATCH_EVENTS order. */
 function normalizedWatch(raw: unknown, kind: LinkKind): WatchEvent[] {
   if (!Array.isArray(raw)) throw new WorkError("work_invalid", "watch must be a list of events");
-  const allowed = watchEventsFor(kind);
+  const allowed: readonly string[] = watchEventsFor(kind);
   for (const event of raw) {
     if (typeof event !== "string" || !(WATCH_EVENTS as readonly string[]).includes(event))
       throw new WorkError("work_invalid", `Unknown watch event; use ${WATCH_EVENTS.join(", ")}`);
-    if (!allowed.includes(event as WatchEvent))
+    if (!allowed.includes(event))
       throw new WorkError("work_invalid", `An ${kind} can only watch ${allowed.join(" and ")}`);
   }
   return WATCH_EVENTS.filter((event) => allowed.includes(event) && raw.includes(event));

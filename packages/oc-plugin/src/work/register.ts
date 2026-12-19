@@ -6,6 +6,7 @@ import type { Plugin } from "@opencode/plugin";
 import type { RpcHandlers } from "@opencode/plugin/promise/rpc";
 import type { RpcContribution } from "../index";
 import { ownService, OwnServiceError, type OwnServiceClient } from "../runtime/own-service";
+import { isRecord } from "../shared/record";
 import { ghStatus } from "./gh";
 import { workStateMethods } from "./rpc";
 import { createWorkState, WorkStateError, type WorkStateDeps } from "./state";
@@ -45,7 +46,9 @@ export function createWorkStateRpc(
   }> = {
     "work.state": async (input, context) => {
       try {
-        return await handler(input as { sessionID: string }, context.signal);
+        if (!isRecord(input) || typeof input.sessionID !== "string")
+          throw new WorkStateError("session_not_found", "Session not found");
+        return await handler({ sessionID: input.sessionID }, context.signal);
       } catch (error) {
         if (error instanceof WorkStateError)
           return context.error("work.policy", error.message, { code: error.code });

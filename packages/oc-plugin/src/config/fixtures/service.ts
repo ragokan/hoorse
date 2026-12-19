@@ -33,7 +33,7 @@ export async function startSettings(
         input,
         location: { directory },
       });
-      return output as T;
+      return output;
     },
   };
 }

@@ -8,7 +8,7 @@ import { startFakeModel } from "../../test-utils/opencode-model";
 import { installBoardGh, prNode, type BoardGh } from "./fixtures";
 import type { BoardMineResponse, BoardSourcesResponse } from "./shared";
 
-const cleanups: (() => Promise<unknown> | unknown)[] = [];
+const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) await cleanup();
 });
@@ -21,7 +21,7 @@ const authored = (number: number) => ({
 const mines = (gh: BoardGh) => gh.ops().filter((op) => op === "BoardMine").length;
 
 /** An OpenCode with the plugin and `boardRefresh` on, over a fake GitHub, with the loop shortened to a second or two. */
-async function boot(options: Record<string, unknown> = { boardRefresh: true }) {
+async function boot(options: Record<string, boolean> = { boardRefresh: true }) {
   const root = await mkdtemp(join(tmpdir(), "board-refresh-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const gh = installBoardGh(join(root, "bin"), authored(7));
@@ -31,7 +31,7 @@ async function boot(options: Record<string, unknown> = { boardRefresh: true }) {
   const service: OpenCodeService = await startOpenCode({
     config: model.config,
     // The plugin as the live host configures it, with the option.
-    plugins: [{ package: new URL(improvedPlugin).pathname, options }] as never,
+    plugins: [{ package: new URL(improvedPlugin).pathname, options }],
     plain: {
       env: {
         ...gh.env,
@@ -43,10 +43,10 @@ async function boot(options: Record<string, unknown> = { boardRefresh: true }) {
   });
   cleanups.push(() => service.stop());
   const api = requests(service);
-  const mine = () =>
-    api.rpc(service.directory, "board.mine", { since: SINCE }) as Promise<BoardMineResponse>;
-  const sources = () =>
-    api.rpc(service.directory, "board.sources.get", {}) as Promise<BoardSourcesResponse>;
+  const mine = (): Promise<BoardMineResponse> =>
+    api.rpc(service.directory, "board.mine", { since: SINCE });
+  const sources = (): Promise<BoardSourcesResponse> =>
+    api.rpc(service.directory, "board.sources.get", {});
   return { gh, service, mine, sources };
 }
 

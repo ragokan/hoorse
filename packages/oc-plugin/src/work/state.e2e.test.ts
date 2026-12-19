@@ -1,13 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
+import { object } from "../delegation/values.js";
 import { mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import type { JsonValue } from "@opencode/client";
 import { requests, improvedPlugin } from "../../test-utils/fixtures";
 import { startOpenCode, type OpenCodeService } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { installFakeGh } from "./fake-gh";
 import { createPlainFolder, createWorkTreeFixture, fixtureRoot } from "./repo-fixtures";
-import { WORK_KEY, type WorkRecord, type WorkStateResponse } from "./shared";
+import type { WorkRecord } from "./shared";
+import { workMetadata } from "./writer";
 
 const roots: string[] = [];
 const services: OpenCodeService[] = [];
@@ -124,15 +125,10 @@ test("work.state answers links with live state, the work tree and its branch PR 
   const current = await service.client.session.get({ sessionID: session.id });
   await service.client.session.update({
     sessionID: session.id,
-    metadata: {
-      ...current.metadata,
-      [WORK_KEY]: recordFor(session.id) as unknown as JsonValue,
-    },
+    metadata: workMetadata(current, recordFor(session.id)),
   });
   const api = requests(service);
-  const state = (await api.rpc(fixture.dir, "work.state", {
-    sessionID: session.id,
-  })) as WorkStateResponse;
+  const state = object(await api.rpc(fixture.dir, "work.state", { sessionID: session.id }));
 
   expect(state.gh).toBe("ok");
   expect(state.links).toEqual({
@@ -196,16 +192,17 @@ test("work.state answers links with live state, the work tree and its branch PR 
     "api graphql": { stderr: "HTTP 500: boom\n", code: 1 },
   });
   await Bun.sleep(260);
-  const stale = (await api.rpc(fixture.dir, "work.state", {
-    sessionID: session.id,
-  })) as WorkStateResponse;
+  const stale = object(await api.rpc(fixture.dir, "work.state", { sessionID: session.id }));
   expect(stale.gh).toBe("ok");
-  expect(stale.links["acme/widget#680"]).toMatchObject({
+  expect(object(stale.links)["acme/widget#680"]).toMatchObject({
     title: "Add the card",
     state: "open",
     stale: true,
   });
-  expect(stale.links["acme/widget#675"]).toMatchObject({ title: "Better Auth reads", stale: true });
+  expect(object(stale.links)["acme/widget#675"]).toMatchObject({
+    title: "Better Auth reads",
+    stale: true,
+  });
   expect(stale.repo).toMatchObject({
     kind: "tree",
     // The linked pull request stays, from the stale link reading.
@@ -263,19 +260,19 @@ test("gh missing on PATH: gh is missing, no gh process runs and links is empty w
   const current = await service.client.session.get({ sessionID: session.id });
   await service.client.session.update({
     sessionID: session.id,
-    metadata: { ...current.metadata, [WORK_KEY]: recordFor(session.id) as unknown as JsonValue },
+    metadata: workMetadata(current, recordFor(session.id)),
   });
   const api = requests(service);
-  const state = (await api.rpc(fixture.dir, "work.state", {
-    sessionID: session.id,
-  })) as WorkStateResponse;
+  const state = object(await api.rpc(fixture.dir, "work.state", { sessionID: session.id }));
   expect(state.gh).toBe("missing");
   expect(state.links).toEqual({});
-  expect(state.repo?.kind).toBe("tree");
-  if (state.repo?.kind === "tree") {
-    expect(state.repo.checkout.branch).toBe("feature/card");
+  const repo = object(state.repo);
+  expect(repo.kind).toBe("tree");
+  if (repo.kind === "tree") {
+    const checkout = object(repo.checkout);
+    expect(checkout.branch).toBe("feature/card");
     // Without a usable gh the linked PR cannot be read: no row.
-    expect(state.repo.checkout.pr).toBeUndefined();
+    expect(checkout.pr).toBeUndefined();
   }
   expect(offPath.calls()).toEqual([]);
 }, 60_000);
@@ -296,12 +293,10 @@ test("gh signed out: gh is signed-out, links is empty and no GraphQL process run
   const current = await service.client.session.get({ sessionID: session.id });
   await service.client.session.update({
     sessionID: session.id,
-    metadata: { ...current.metadata, [WORK_KEY]: recordFor(session.id) as unknown as JsonValue },
+    metadata: workMetadata(current, recordFor(session.id)),
   });
   const api = requests(service);
-  const state = (await api.rpc(folder, "work.state", {
-    sessionID: session.id,
-  })) as WorkStateResponse;
+  const state = object(await api.rpc(folder, "work.state", { sessionID: session.id }));
   expect(state).toEqual({ links: {}, repo: null, gh: "signed-out" });
   expect(fake.calls()).toEqual([["auth", "status"]]);
 }, 60_000);

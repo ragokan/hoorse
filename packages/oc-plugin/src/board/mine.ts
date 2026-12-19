@@ -7,7 +7,7 @@ export type MineLists = Partial<Record<MineAlias, readonly BoardItem[]>>;
 
 interface Seen {
   item: BoardItem;
-  from: Set<MineAlias>;
+  from: Set<string>;
 }
 
 const ORDER: MineGroup[] = ["needs", "waiting", "approved", "shipped"];
@@ -18,6 +18,8 @@ const isOpen = (item: BoardItem) => item.state === "open" || item.state === "dra
 function openPull(item: BoardItem): string | undefined {
   return item.closedBy?.find((pull) => pull.state === "open" || pull.state === "draft")?.ref;
 }
+
+type Searches = Pick<ReadonlySet<MineAlias>, "has">;
 
 interface Placement {
   group: MineGroup;
@@ -46,13 +48,13 @@ function mineWaits(item: BoardItem): Placement {
 }
 
 /** Rules 12 and 13. */
-function shipped(from: ReadonlySet<MineAlias>): Placement | undefined {
+function shipped(from: Searches): Placement | undefined {
   if (from.has("done")) return { group: "shipped", reason: "done" };
   if (from.has("merged")) return { group: "shipped", reason: "merged" };
   return undefined;
 }
 
-function placeIssue(item: BoardItem, from: ReadonlySet<MineAlias>): Placement | undefined {
+function placeIssue(item: BoardItem, from: Searches): Placement | undefined {
   if (!isOpen(item) || !from.has("assigned")) return shipped(from);
   // 7, else 6
   const waitsOn = openPull(item);
@@ -61,7 +63,7 @@ function placeIssue(item: BoardItem, from: ReadonlySet<MineAlias>): Placement | 
     : { group: "needs", reason: "assigned" };
 }
 
-function placePull(item: BoardItem, from: ReadonlySet<MineAlias>): Placement | undefined {
+function placePull(item: BoardItem, from: Searches): Placement | undefined {
   if (!isOpen(item)) return shipped(from);
   // 1
   if (from.has("requested")) return { group: "needs", reason: "review-requested" };
@@ -91,8 +93,8 @@ const byShipped = (a: MineEntry, b: MineEntry) =>
  */
 export function groupMine(lists: MineLists): MineEntry[] {
   const seen = new Map<string, Seen>();
-  for (const alias of Object.keys(lists) as MineAlias[]) {
-    for (const item of lists[alias] ?? []) {
+  for (const [alias, items] of Object.entries(lists)) {
+    for (const item of items ?? []) {
       const key = item.ref.toLowerCase();
       const entry = seen.get(key);
       if (entry) entry.from.add(alias);

@@ -28,7 +28,7 @@ function paeth(a: number, b: number, c: number) {
 function readChunks(png: Uint8Array): Header | undefined {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
   if (png.length < 33 || view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a)
-    return;
+    return undefined;
   const header: Header = {
     width: 0,
     height: 0,
@@ -85,7 +85,7 @@ function transparentShare(header: Header, raw: Uint8Array): number | undefined {
   const bpp = (header.color === 6 ? 4 : 2) * bytes;
   const alpha = bpp - bytes;
   const stride = width * bpp;
-  if (raw.length < (stride + 1) * height) return;
+  if (raw.length < (stride + 1) * height) return undefined;
   const columns = Math.min(SAMPLES, width);
   const rows = Math.min(SAMPLES, height);
   let previous = new Uint8Array(stride);
@@ -95,7 +95,7 @@ function transparentShare(header: Header, raw: Uint8Array): number | undefined {
   for (let y = 0; y < height && sample < rows; y++) {
     const start = y * (stride + 1);
     if (!unfilter(raw[start], raw.subarray(start + 1, start + 1 + stride), current, previous, bpp))
-      return;
+      return undefined;
     if (y === Math.floor(((sample + 0.5) * height) / rows)) {
       for (let column = 0; column < columns; column++) {
         const x = Math.floor(((column + 0.5) * width) / columns);

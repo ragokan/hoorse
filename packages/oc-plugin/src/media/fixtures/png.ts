@@ -91,13 +91,14 @@ export function noisePng(width: number, height: number, seed = 1) {
 
 /** Opaque gradients with grain, like a rendered page or a photo: JPEG beats PNG on it. */
 export function photoPng(width: number, height: number, seed = 1) {
+  const channel = (value: number) => Math.min(255, Math.round(value));
   return encodePng(width, height, (x, y) => {
     const grain = Math.imul((x * 2246822519) ^ (y * 3266489917) ^ seed, 0x9e3779b1) >>> 28;
     return [
-      (x * 255) / width + grain,
-      (y * 255) / height + grain,
-      ((x + y + seed * 40) % 256) / 2 + grain,
+      channel((x * 255) / width + grain),
+      channel((y * 255) / height + grain),
+      channel(((x + y + seed * 40) % 256) / 2 + grain),
       255,
-    ].map((value) => Math.min(255, Math.round(value))) as [number, number, number, number];
+    ];
   });
 }

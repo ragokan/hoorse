@@ -1,3 +1,4 @@
+import { isRecord } from "../shared/record.js";
 import { spawnCapture } from "./spawn.js";
 import type { GhStatus, LinkKind, LinkStateName } from "./shared.js";
 
@@ -77,10 +78,9 @@ export async function runGh(
       return failure("failed", `gh timed out after ${timeoutMs}ms`);
     case "error":
       return failure("failed", result.message);
-    case "exited":
-      if (result.code === 0) return { ok: true, value: result.stdout };
-      return classify(result.stderr, result.code, result.stdout);
   }
+  if (result.code === 0) return { ok: true, value: result.stdout };
+  return classify(result.stderr, result.code, result.stdout);
 }
 
 /** Whether gh is usable here: "ok" | "missing" | "signed-out"; cached 60 s per process. */
@@ -118,29 +118,6 @@ export interface ResolvedRef {
   state: LinkStateName;
 }
 
-interface GraphQlRef {
-  data?: {
-    repository?: {
-      nameWithOwner?: unknown;
-      issueOrPullRequest?: {
-        __typename?: unknown;
-        title?: unknown;
-        url?: unknown;
-        state?: unknown;
-        isDraft?: unknown;
-        merged?: unknown;
-      } | null;
-    } | null;
-  };
-  errors?: { message?: unknown }[];
-}
-
-function errorText(parsed: GraphQlRef): string {
-  return (parsed.errors ?? [])
-    .map((entry) => (typeof entry.message === "string" ? entry.message : ""))
-    .join("; ");
-}
-
 function pullState(node: { state?: unknown; isDraft?: unknown; merged?: unknown }): LinkStateName {
   const raw = typeof node.state === "string" ? node.state.toUpperCase() : "OPEN";
   if (node.merged === true || raw === "MERGED") return "merged";
@@ -150,12 +127,13 @@ function pullState(node: { state?: unknown; isDraft?: unknown; merged?: unknown 
 
 function mapResolved(
   ref: { repo: string; number: number },
-  parsed: GraphQlRef,
+  parsed: unknown,
 ): GhOk<ResolvedRef> | GhFailure {
-  const repository = parsed.data?.repository;
-  const node = repository?.issueOrPullRequest;
-  if (!repository || !node)
+  const data = isRecord(parsed) ? parsed.data : undefined;
+  const repository = isRecord(data) ? data.repository : undefined;
+  if (!isRecord(repository) || !isRecord(repository.issueOrPullRequest))
     return failure("not-found", "That GitHub issue or pull request was not found");
+  const node = repository.issueOrPullRequest;
   const nameWithOwner =
     typeof repository.nameWithOwner === "string" ? repository.nameWithOwner : ref.repo;
   const kind: LinkKind = node.__typename === "PullRequest" ? "pr" : "issue";
@@ -199,14 +177,16 @@ export async function resolveRef(
     { signal },
   );
   if (!result.ok) return result;
-  let parsed: GraphQlRef;
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(result.value) as GraphQlRef;
+    parsed = JSON.parse(result.value);
   } catch {
     return failure("failed", "gh returned an unreadable GitHub response");
   }
-  if (parsed.errors?.length) {
-    const message = errorText(parsed);
+  if (isRecord(parsed) && Array.isArray(parsed.errors) && parsed.errors.length) {
+    const message = parsed.errors
+      .map((entry) => (isRecord(entry) && typeof entry.message === "string" ? entry.message : ""))
+      .join("; ");
     if (/could not resolve to|not found/i.test(message))
       return failure("not-found", "That GitHub issue or pull request was not found");
     return failure("failed", message || "GitHub returned an error");

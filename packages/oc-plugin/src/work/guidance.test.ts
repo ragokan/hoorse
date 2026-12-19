@@ -1,27 +1,30 @@
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
+import { standIn } from "../../test-utils/stand-in";
 import { registerWorkGuidance, TODO_GUIDANCE, WORK_GUIDANCE } from "./guidance.js";
 
 test("the work guidance stays short: the prompt carries it in every root request", () => {
   expect(WORK_GUIDANCE.length).toBeLessThan(1000);
 });
 
+type Handler = (event: {
+  system: { type: string; text: string }[];
+  options: Record<string, unknown>;
+  tools: Record<string, unknown>;
+}) => void;
+
 /** Runs the hooks a Plugin.Context received for one request, as OpenCode does. */
 async function hooksOf() {
-  const hooks: { kind: string; providerID?: string; handler: (event: never) => void }[] = [];
+  const hooks: { kind: string; providerID?: string; handler: Handler }[] = [];
   const disposed: string[] = [];
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     session: {
-      hook: async (
-        kind: string,
-        handler: (event: never) => void,
-        options?: { providerID?: string },
-      ) => {
+      hook: async (kind: string, handler: Handler, options?: { providerID?: string }) => {
         hooks.push({ kind, providerID: options?.providerID, handler });
         return { dispose: async () => void disposed.push(kind) };
       },
     },
-  } as unknown as Plugin.Context;
+  });
   const release = await registerWorkGuidance(ctx);
   function request(kind: string, providerID: string, tools: Record<string, unknown>) {
     const event = {
@@ -31,7 +34,7 @@ async function hooksOf() {
     };
     for (const hook of hooks)
       if (hook.kind === kind && (hook.providerID === undefined || hook.providerID === providerID))
-        hook.handler(event as never);
+        hook.handler(event);
     return event;
   }
   return { request, release, disposed, kinds: new Set(hooks.map((hook) => hook.kind)) };
@@ -67,7 +70,7 @@ test("the guidance follows the request's own tools, in compaction as in context"
 
 test("releasing the guidance disposes every hook it registered", async () => {
   const { release, disposed } = await hooksOf();
-  release();
+  await release();
   expect(disposed.toSorted()).toEqual(["compaction", "compaction", "context", "context"]);
 });
 

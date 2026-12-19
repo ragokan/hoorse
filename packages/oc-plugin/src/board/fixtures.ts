@@ -4,7 +4,9 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "../shared/record";
 import { shellQuote } from "../shared/shell-quote";
+import { memoryStorage as pluginStorage } from "../runtime/fixtures/storage";
 import { createWorkCache } from "../work/cache";
 import type { BoardDeps } from "./deps";
 import { GRAPHQL_URL_ENV, resetGhToken } from "./gql";
@@ -249,9 +251,11 @@ export function detail(
     };
   } = {},
 ): Raw {
+  const { number } = node;
+  if (typeof number !== "number") throw new TypeError("Missing issue or pull request number");
   return {
     ...node,
-    id: o.id ?? `NODE_${node.number}`,
+    id: o.id ?? `NODE_${number}`,
     body: o.body ?? "body",
     viewerCanUpdate: o.canUpdate ?? true,
     viewerCanSubscribe: o.canSubscribe ?? true,
@@ -261,7 +265,7 @@ export function detail(
         author: { login: comment.login, __typename: comment.bot ? "Bot" : "User" },
         body: comment.body,
         createdAt: comment.at,
-        url: `https://github.com/acme/widget/issues/${node.number}#issuecomment-${index}`,
+        url: `https://github.com/acme/widget/issues/${number}#issuecomment-${index}`,
       })),
     },
     ...(o.project
@@ -342,17 +346,18 @@ export function syntheticProject(count: number, spread = 12, extra: Raw[] = []) 
 /** Plugin storage in memory, for readings kept across a restart: a new `boardDeps` on the same one is a restart. */
 export function memoryStorage(): KeptStorage & { values: Map<string, unknown>; writes: string[] } {
   const values = new Map<string, unknown>();
+  const storage = pluginStorage(values);
   const writes: string[] = [];
   return {
     values,
     /** The key of every `set`, in order. */
     writes,
-    get: async (key) => structuredClone(values.get(key)) as never,
+    get: storage.get,
     set: async (key, value) => {
       writes.push(key);
-      values.set(key, structuredClone(value));
+      await storage.set(key, value);
     },
-    remove: async (key) => void values.delete(key),
+    remove: storage.remove,
   };
 }
 
@@ -608,12 +613,20 @@ export function installBoardGh(
     async fetch(request) {
       const url = new URL(request.url);
       if (url.pathname.startsWith("/avatars/")) return avatarResponse(url);
-      const token = (JSON.parse(readFileSync(dataFile, "utf8")) as BoardGhData).token ?? "gho_fake";
+      const current: BoardGhData = JSON.parse(readFileSync(dataFile, "utf8"));
+      const token = current.token ?? "gho_fake";
       if (request.headers.get("authorization") !== `bearer ${token}`) {
         refused++;
         return Response.json({ message: "Bad credentials" }, { status: 401 });
       }
-      const body = (await request.json()) as { query: string; variables?: Record<string, unknown> };
+      const body: unknown = await request.json();
+      if (
+        !isRecord(body) ||
+        typeof body.query !== "string" ||
+        (body.variables !== undefined && !isRecord(body.variables))
+      ) {
+        return Response.json({ message: "Invalid GraphQL request" }, { status: 400 });
+      }
       const args = ["api", "graphql", "-f", `query=${body.query}`];
       for (const [name, value] of Object.entries(body.variables ?? {}))
         args.push(typeof value === "number" ? "-F" : "-f", `${name}=${String(value)}`);
@@ -638,7 +651,7 @@ export function installBoardGh(
       return readFileSync(callsFile, "utf8")
         .split("\n")
         .filter(Boolean)
-        .map((line) => JSON.parse(line) as ReturnType<BoardGh["calls"]>[number]);
+        .map((line): ReturnType<BoardGh["calls"]>[number] => JSON.parse(line));
     } catch {
       return [];
     }

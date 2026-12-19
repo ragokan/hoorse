@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { object, isRecord } from "../delegation/values.js";
 import { join } from "node:path";
 import { startOpenCode } from "../../test-utils/opencode";
 import { workStateMethods } from "./rpc";
@@ -22,8 +23,8 @@ test("work.state's strict output schema accepts the maximal response shapes and 
       expect(reply.output).toEqual(expected);
       // The maximal tree carries every optional link field, a linked PR and a remote.
       if (sessionID === "ses_tree_maximal") {
-        const output = reply.output as typeof expected;
-        expect(output.links["acme/widget#680"]).toMatchObject({
+        const output = object(reply.output);
+        expect(object(output.links)["acme/widget#680"]).toMatchObject({
           checks: { passed: 7, total: 9, state: "fail", failed: expect.any(Array) },
           review: "changes",
           merge: "review",
@@ -38,11 +39,12 @@ test("work.state's strict output schema accepts the maximal response shapes and 
         });
       }
       if (sessionID === "ses_checkouts_maximal") {
-        const output = reply.output as typeof expected;
+        const output = object(reply.output);
         expect(output.repo).toMatchObject({ kind: "checkouts", root: "rendair" });
-        if (output.repo?.kind !== "checkouts") throw new Error("expected checkouts");
-        expect(output.repo.shown).toHaveLength(2);
-        expect(output.repo.others).toHaveLength(2);
+        const repo = object(output.repo);
+        if (repo.kind !== "checkouts") throw new Error("expected checkouts");
+        expect(repo.shown).toHaveLength(2);
+        expect(repo.others).toHaveLength(2);
       }
     }
     // The host may strip undeclared output fields instead of refusing: either way they never reach the caller.
@@ -71,8 +73,8 @@ function objectSchemas(
     for (const item of schema) objectSchemas(item, out);
     return out;
   }
-  if (typeof schema !== "object" || schema === null) return out;
-  const node = schema as Record<string, unknown>;
+  if (!isRecord(schema)) return out;
+  const node = schema;
   // A map (arbitrary keys, like `links`) declares no properties and has a schema as its
   // additionalProperties: it is not strict itself, but the values it holds must be.
   const isMap =
@@ -91,7 +93,7 @@ function objectSchemas(
 }
 
 test("every object in work.state's output schema is strict (additionalProperties: false)", () => {
-  const output = workStateMethods["work.state"].output as Record<string, unknown>;
+  const output = workStateMethods["work.state"].output;
   expect(output.required).toEqual(["links", "repo", "gh"]);
   const nodes = objectSchemas(output);
   // Top level, LinkState, ChecksSummary, BranchPr, CheckoutState, otherCheckout and
@@ -99,7 +101,7 @@ test("every object in work.state's output schema is strict (additionalProperties
   expect(nodes.length).toBeGreaterThanOrEqual(9);
   for (const node of nodes) expect(node.additionalProperties).toBe(false);
   // The links map is keyed by ref and holds a strict LinkState as each value.
-  const links = (output.properties as Record<string, unknown>).links as Record<string, unknown>;
+  const links = output.properties.links;
   expect(links.additionalProperties).toMatchObject({ type: "object", additionalProperties: false });
-  expect(nodes).toContain(links.additionalProperties as Record<string, unknown>);
+  expect(nodes).toContain(links.additionalProperties);
 });

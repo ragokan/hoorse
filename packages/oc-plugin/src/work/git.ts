@@ -26,10 +26,9 @@ export async function runGit(
       return { ok: false, message: `git timed out after ${timeoutMs}ms` };
     case "error":
       return { ok: false, message: result.message };
-    case "exited":
-      if (result.code === 0) return { ok: true, stdout: result.stdout };
-      return { ok: false, message: result.stderr.trim() || `git exited with code ${result.code}` };
   }
+  if (result.code === 0) return { ok: true, stdout: result.stdout };
+  return { ok: false, message: result.stderr.trim() || `git exited with code ${result.code}` };
 }
 
 const GITHUB_HOST = /^(?:www\.)?github\.com$/i;

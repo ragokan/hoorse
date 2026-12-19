@@ -1,12 +1,17 @@
 import { expect, test } from "bun:test";
 import { budgetBody } from "./anthropic";
 import { NotJson } from "./json-spans";
+import { isRecord } from "../shared/record";
 
 const MB = 1024 * 1024;
 
 /** The value at a path of keys and indexes, for reading nested request JSON in assertions. */
 const at = (value: unknown, ...path: (string | number)[]): unknown =>
-  path.reduce<unknown>((node, key) => (node as Record<string | number, unknown>)[key], value);
+  path.reduce<unknown>((node, key) => {
+    if (Array.isArray(node) && typeof key === "number") return node[key];
+    if (isRecord(node)) return node[key];
+    throw new Error("Expected a request object or array");
+  }, value);
 const image = (bytes: number, extra: Record<string, unknown> = {}) => ({
   type: "image",
   source: { type: "base64", media_type: "image/png", data: "A".repeat(bytes) },
@@ -107,10 +112,10 @@ test("a checkpoint's documents hold history, and their images are trimmed first"
     ],
   };
   const { request: trimmed } = await trim(request, true);
-  const content = at(trimmed.messages, 0, "content") as {
+  const content: {
     type: string;
     source?: { content: { type: string }[] };
-  }[];
+  }[] = trimmed.messages[0].content;
   // The older document's image went; the newer one and the tool result's are the newest two.
   expect(content.map((block) => block.source?.content[0]!.type ?? block.type)).toEqual([
     "text",

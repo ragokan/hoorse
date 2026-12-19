@@ -284,10 +284,10 @@ test("claimSend loses when another poller's claim lands during the settle", asyn
     now: 1000,
     due: () => true,
     settle: async () => {
-      await states.update("ses_1", entry.ref, (current) => ({
-        ...(current as WatchState),
-        claim: { owner: "b", id: "msg_b", at: 1001, previousSentAt: 0 },
-      }));
+      await states.update("ses_1", entry.ref, (current) => {
+        if (!current) throw new Error("Missing watch state");
+        return { ...current, claim: { owner: "b", id: "msg_b", at: 1001, previousSentAt: 0 } };
+      });
     },
   });
   expect(result).toEqual({ result: "busy", claim: null });

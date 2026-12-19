@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import type { Schema } from "effect";
 import { clearWorkCache } from "../work/cache";
 import { resetProjectScope } from "../work/graphql";
 import {
@@ -16,7 +17,7 @@ import {
 import { knownGhStatus } from "./gql";
 import { parseProject, projectKey, readProject } from "./project";
 import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
-import { BOARD, type BoardItem } from "./shared";
+import { BOARD } from "./shared";
 
 const harness = fakeGhHarness();
 beforeEach(() => {
@@ -52,7 +53,7 @@ const cardIds = (gh: { calls(): { op: string; query: string }[] }) =>
   gh
     .calls()
     .filter((call) => call.op === "BoardCards")
-    .map((call) => JSON.parse(/nodes\(ids: (\[[^\]]*\])\)/.exec(call.query)![1]) as string[]);
+    .map((call): string[] => JSON.parse(/nodes\(ids: (\[[^\]]*\])\)/.exec(call.query)![1]));
 
 test("a project is ids by cursor, and its cards by id: 238 items are three pages and ten card calls", async () => {
   const gh = await harness.install(data(projectOf(238)));
@@ -113,7 +114,10 @@ test("columns follow the Status options in order with their counts; each shows i
   ]);
   expect(answer.items).toHaveLength(4 + 4 + 4 + BOARD.columnFirst);
   const done = answer.items.filter((entry) => entry.option === "opt_done");
-  const numbers = done.map((entry) => (entry.item as BoardItem).number);
+  const numbers = done.map(({ item }) => {
+    if (item.kind === "draft") throw new Error("Expected a numbered card");
+    return item.number;
+  });
   // The newest are the highest numbers (item n was updated n seconds in), newest first.
   expect(numbers[0]).toBe(238);
   expect(numbers).toEqual([...numbers].sort((a, b) => b - a));
@@ -178,7 +182,8 @@ test("items with no Status, or an option the field no longer has, are one No Sta
 });
 
 test("a project with no Status field is one No Status column", async () => {
-  await harness.install(data({ ...projectOf(3), noStatus: true } as never));
+  const project = { ...projectOf(3), noStatus: true };
+  await harness.install(data(project));
   const answer = await readProject(boardDeps(), { project: PROJECT });
   expect(answer.project!.statusField).toBeNull();
   expect(answer.columns).toEqual([
@@ -479,13 +484,14 @@ test("a write forgets the kept reading with the cached one, so the read after it
 
 test("a damaged kept reading is read past", async () => {
   await harness.install(data(projectOf(5)));
-  for (const value of [
+  const damaged: Schema.Json[] = [
     { v: 1, key: projectKey(PROJECT), at: 1_000_000, value: { kind: "ok" } },
     { v: 1, key: projectKey(PROJECT), at: 1_000_000 },
     "junk",
-  ]) {
+  ];
+  for (const value of damaged) {
     const storage = memoryStorage();
-    await storage.set("board/kept/v1/board:project:", value as never);
+    await storage.set("board/kept/v1/board:project:", value);
     const answer = await readProject(boardDeps({ now: () => 1_000_000, keep: storage }), {
       project: PROJECT,
     });
@@ -719,7 +725,8 @@ test("a pull request that closes an issue on the board is in that issue's card, 
   ]);
   expect(answer.facets!.labels.map((label) => label.value)).toEqual(["bug"]);
   // The issue carries its pull requests, each with what its row shows.
-  const issue = answer.items.find((entry) => entry.id === "i10")!.item as BoardItem;
+  const issue = answer.items.find((entry) => entry.id === "i10")!.item;
+  if (issue.kind === "draft") throw new Error("Expected an issue");
   expect(issue.closedBy).toEqual([
     {
       ref: "northwind/web#11",
