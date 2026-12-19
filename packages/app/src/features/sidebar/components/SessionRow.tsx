@@ -107,8 +107,10 @@ export interface RowLink {
   kind: WorkLink["kind"];
 }
 
-/** Links the line shows before "+N". */
-const LINKS_SHOWN = 3;
+/** Links the line shows at most; with more, or where they don't all fit, the last place is "+N". */
+const LINKS_MAX = 6;
+/** Links shown before the line's width and the probe's widths are known. */
+const LINKS_FIRST = 3;
 const NO_LINKS: readonly RowLink[] = [];
 /**
  * Each Work record's links, by the record object. A session that didn't change keeps its record object across list
@@ -447,16 +449,95 @@ function Timestamp(props: { node: SessionNode }) {
 /** The meta line's glyphs: 12 pt, 13 on touch. */
 const META_GLYPH = { touch: 13, pointer: 12 };
 
+/** The line's text widths, from `LinksProbe`: "#0", "#00"… by length, and "+0", "+00"… by length. */
+interface LinkTextWidths {
+  ref: readonly number[];
+  more: readonly number[];
+}
+const PROBE_REFS = ["#0", "#00", "#000", "#0000", "#00000", "#000000"];
+const PROBE_MORE = ["+0", "+00", "+000"];
+const linkTextWidths = signal<LinkTextWidths | null>(null);
+/** The last links line's width: a row the list mounts while scrolling fits to it before its own layout. */
+const linksLineWidth = signal(0);
+
+/** A text's width by its length, from widths measured at lengths 2, 3…; past the longest, each character adds the last step. */
+function widthByLength(widths: readonly number[], length: number): number {
+  const last = widths.length - 1;
+  const index = Math.max(0, length - 2);
+  return index <= last ? widths[index]! : widths[last]! + (index - last) * (widths[last]! - widths[last - 1]!);
+}
+
 /**
- * The third line of a session with Work links: each link's kind glyph and #number, in the Work card's order, the first
- * three and then "+N". On the meta line's rail, at its size and colour.
+ * How many links the line shows: every link when they fit (six at most); otherwise as many as fit before "+N", at most
+ * five, and at least one. A link is its glyph, 4 pt and its number, 8 pt after the link before; "+N" is 8 pt after the last.
+ */
+export function fitLinks(numbers: readonly string[], width: number, widths: LinkTextWidths | null, glyph: number): number {
+  if (!widths || width <= 0) return Math.min(numbers.length, LINKS_FIRST);
+  const room = width - 1;
+  const linkWidth = (index: number) => (index > 0 ? 8 : 0) + glyph + 4 + widthByLength(widths.ref, numbers[index]!.length);
+  let used = 0;
+  const ends: number[] = [];
+  for (let index = 0; index < Math.min(numbers.length, LINKS_MAX); index++) ends.push((used += linkWidth(index)));
+  if (numbers.length <= LINKS_MAX && used <= room) return numbers.length;
+  for (let shown = Math.min(ends.length, LINKS_MAX - 1, numbers.length - 1); shown > 1; shown--) {
+    if (ends[shown - 1]! + 8 + widthByLength(widths.more, String(numbers.length - shown).length + 1) <= room) return shown;
+  }
+  return 1;
+}
+
+/**
+ * Measures the links line's text once for the whole sidebar (and again when the text size changes): 0 is among the widest
+ * digits, so a line fitted with these widths never runs past its edge. Hidden, and out of the layout.
+ */
+export function LinksProbe() {
+  const measured = new Map<string, number>();
+  const report = (text: string, width: number) => {
+    measured.set(text, width);
+    if (measured.size < PROBE_REFS.length + PROBE_MORE.length) return;
+    linkTextWidths.set({ ref: PROBE_REFS.map((probe) => measured.get(probe)!), more: PROBE_MORE.map((probe) => measured.get(probe)!) });
+  };
+  return (
+    <View class="pointer-events-none absolute left-0 top-0 items-start opacity-0" accessibilityElementsHidden>
+      <Each of={[...PROBE_REFS, ...PROBE_MORE]} key={(probe) => probe}>
+        {(probe) => (
+          <View class="flex-row" onLayout={(e) => report(probe(), e.bounds.size.width)}>
+            <UiText size="sm" leading="sm" weight="book" numberOfLines={1}>
+              {probe()}
+            </UiText>
+          </View>
+        )}
+      </Each>
+    </View>
+  );
+}
+
+/**
+ * The third line of a session with Work links: each link's kind glyph and #number, in the Work card's order, as many as
+ * fit its width (six at most), then "+N" for the rest. On the meta line's rail, at its size and colour.
  */
 function LinksLine(props: { id: string; links: readonly RowLink[] }) {
-  const more = () => props.links.length - LINKS_SHOWN;
+  const width = signal(0);
+  const shown = computed(() =>
+    fitLinks(
+      props.links.map((link) => refNumber(link.ref)),
+      width() || linksLineWidth(),
+      linkTextWidths(),
+      sizedValue(META_GLYPH),
+    ),
+  );
+  const more = () => props.links.length - shown();
   return (
-    <View class="min-w-0 flex-row items-center overflow-hidden" style={{ height: rowLine() }} testID={`sidebar-session-links-${props.id}`}>
+    <View
+      class="min-w-0 flex-row items-center overflow-hidden"
+      style={{ height: rowLine() }}
+      onLayout={(e) => {
+        width.set(e.bounds.size.width);
+        linksLineWidth.set(e.bounds.size.width);
+      }}
+      testID={`sidebar-session-links-${props.id}`}
+    >
       {/* No view per link: its glyph and number sit in the line itself, 4 pt apart and 8 pt from the link before. */}
-      <Each of={props.links.slice(0, LINKS_SHOWN)} key={(link) => link.ref}>
+      <Each of={props.links.slice(0, shown())} key={(link) => link.ref}>
         {(link, index) => (
           <>
             <Icon

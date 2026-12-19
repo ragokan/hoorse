@@ -1,8 +1,8 @@
 // Work links on sidebar fixtures: the record a session's Work card keeps in its metadata, which the row's links line
 // reads (SessionRow's `LinksLine`).
 //   "links": the default fixture's first rows with 0 links (Harden the webhook dispatcher), 1 (Migrate billing tables),
-//   6 (Pick a caching strategy) and 3 under a long title (the review session).
-//   "links-300": 300 idle sessions (200 Aurora, 100 harbor-api), every third with 1, 3 or 6 links in turn.
+//   6 (Pick a caching strategy) and 8 under a long title (the review session).
+//   "links-300": 300 idle sessions (200 Aurora, 100 harbor-api), every third with 1, 8 or 6 links in turn.
 import { WORK_KEY, type WorkLink, type WorkRecord } from "@hoorse/protocol/work";
 import { buildFixture, fixtureIds, type FixtureSnapshot } from "../../../core/fixtures";
 import { buildLargeFixture } from "./large-fixture";
@@ -25,6 +25,11 @@ const LINKS: Record<string, Spec[]> = {
     [640, "issue", "Export invoices as CSV"],
     [702, "pr", "Export invoices as CSV from the reports app"],
     [703, "pr", "CSV export: keep the header order stable"],
+    [706, "issue", "Exports time out on large tenants"],
+    [712, "pr", "Stream the export instead of buffering it"],
+    [713, "pr", "Export: page through invoices 500 at a time"],
+    [715, "issue", "Export progress in the reports app"],
+    [718, "pr", "Show export progress"],
   ],
 };
 

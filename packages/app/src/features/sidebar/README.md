@@ -6,7 +6,7 @@ skeleton and empty states, the footer, host badges, the session shortcuts and th
 
 The view is fixed: grouped by status, newest activity first inside a group, every host and
 project listed, each row with its title, its branch, project and host, and its last activity. A session whose Work card links
-issues or pull requests has a third line of them, each its kind's glyph and #number in the card's order, three and then "+N"
+issues or pull requests has a third line of them, each its kind's glyph and #number in the card's order, up to six, past six five and then "+N"
 (`LinksLine`). It reads the Work record the session list already carries, so it costs no request, and a record change
 that keeps the links redraws nothing (`dev/links.test.tsx`). History's rows do not show it. There is no
 display menu, project grouping, sort, filter or manual order, and nothing saved for them (loading clears
