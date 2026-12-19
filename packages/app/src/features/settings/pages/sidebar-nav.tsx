@@ -1,5 +1,5 @@
 // Settings > Appearance > Sidebar (the restored sidebarNavItems preference): one switch per top
-// nav row, all shown by default. Hiding a row never takes its shortcut away (the actions live
+// nav row, all on by default except Automations. Hiding a row never takes its shortcut away (the actions live
 // outside the rows), and a saved preference from before the key was dropped applies again.
 import { type JSX } from "nsh";
 import { appearanceSettings, SettingsCard, SettingsRow, SettingsSection, Switch, updateAppearance } from "../../../ui";

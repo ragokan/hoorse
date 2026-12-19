@@ -14,7 +14,7 @@ display menu, project grouping, sort, filter or manual order, and nothing saved 
 
 The list shows top-level sessions only (a subagent's status rolls up onto its
 parent's row, `rollupSessionStatus`: an idle parent with a working child is "Waiting"); there is no
-disclosure chip, child row, indent or reveal-ancestors. The nav rows are fixed (New session, History, Automations, Machine; the footer's Usage pin), and nothing reads Settings › Sidebar. A row press warms its session (`warm.ts`: an 80 ms press, or the tap, opens its timeline for 2 s, which shows the page kept for it and
+disclosure chip, child row, indent or reveal-ancestors. The nav rows keep a fixed order (New session, History, Automations, Machine, Board; the footer's Usage pin). Settings › Appearance › Sidebar hides any of them, and Automations is off until turned on there (`nav-visibility.ts`); the palette opens it either way. A row press warms its session (`warm.ts`: an 80 ms press, or the tap, opens its timeline for 2 s, which shows the page kept for it and
 reads it). Opening a phone's drawer pulls each host's newest chats (`pullSidebarChats`, `HostStore.pullRoots`). A connecting or idle
 host's dot is a neutral ring (`components/marks.tsx`, `border-[1.5px] border-foreground-muted`).
 

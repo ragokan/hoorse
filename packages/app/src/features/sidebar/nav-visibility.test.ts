@@ -6,9 +6,12 @@ import { DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings, parseSidebarNavIt
 import { resolveVisibleSidebarNavItems, setSidebarNavItemVisible } from "./nav-visibility";
 
 const ALL = ["new-workspace", "history", "automations", "machine-snapshot", "board"];
+/** What shows with nothing saved: every item but Automations, which is off until the user turns it on. */
+const DEFAULT = ALL.filter((id) => id !== "automations");
 
-test("no saved preference shows every item", () => {
-  expect(resolveVisibleSidebarNavItems([])).toEqual(ALL);
+test("no saved preference shows every item but Automations; turning it on shows it", () => {
+  expect(resolveVisibleSidebarNavItems([])).toEqual(DEFAULT);
+  expect(resolveVisibleSidebarNavItems(setSidebarNavItemVisible([], "automations", true))).toEqual(ALL);
   expect(parseSidebarNavItems(undefined)).toEqual([]);
   expect(parseSidebarNavItems("nope")).toEqual([]);
 });
@@ -18,22 +21,22 @@ test("a saved preference (the pre-drop shape) hides its items and keeps the fixe
     { key: "machine-snapshot", visible: true },
     { key: "history", visible: false },
   ];
-  expect(resolveVisibleSidebarNavItems(prefs)).toEqual(["new-workspace", "automations", "machine-snapshot", "board"]);
+  expect(resolveVisibleSidebarNavItems(prefs)).toEqual(["new-workspace", "machine-snapshot", "board"]);
 });
 
 test("a saved entry for the removed Search row is ignored", () => {
-  expect(resolveVisibleSidebarNavItems([{ key: "search", visible: false }])).toEqual(ALL);
+  expect(resolveVisibleSidebarNavItems([{ key: "search", visible: false }])).toEqual(DEFAULT);
   expect(setSidebarNavItemVisible([{ key: "search", visible: false }], "history", false)).toEqual([
     { key: "new-workspace", visible: true },
     { key: "history", visible: false },
-    { key: "automations", visible: true },
+    { key: "automations", visible: false },
     { key: "machine-snapshot", visible: true },
     { key: "board", visible: true },
   ]);
 });
 
 test("the first entry for an item wins; the old schedules key is ignored", () => {
-  expect(resolveVisibleSidebarNavItems([{ key: "schedules", visible: false }])).toContain("automations");
+  expect(resolveVisibleSidebarNavItems([{ key: "schedules", visible: true }])).not.toContain("automations");
   expect(
     resolveVisibleSidebarNavItems([
       { key: "history", visible: false },
@@ -90,11 +93,11 @@ test("toggling one item writes every item in the fixed order, the others as they
   expect(next).toEqual([
     { key: "new-workspace", visible: true },
     { key: "history", visible: false },
-    { key: "automations", visible: true },
+    { key: "automations", visible: false },
     { key: "machine-snapshot", visible: false },
     { key: "board", visible: true },
   ]);
-  expect(resolveVisibleSidebarNavItems(next)).toEqual(["new-workspace", "automations", "board"]);
+  expect(resolveVisibleSidebarNavItems(next)).toEqual(["new-workspace", "board"]);
   const back = setSidebarNavItemVisible(next, "machine-snapshot", true);
   expect(resolveVisibleSidebarNavItems(back)).toContain("machine-snapshot");
 });

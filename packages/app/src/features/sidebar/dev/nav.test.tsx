@@ -4,13 +4,15 @@ import { expect, open, test, type App } from "nsh/test";
 import { navRowHitSlop } from "../components/NavRows";
 
 const ENTRY = "./Entry.tsx";
-const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
+/** Automations is off by default; these tests measure every row, so they turn it on. */
+const ALL_ROWS = { "@hoorse:app-settings": JSON.stringify({ sidebarNavItems: [{ key: "automations", visible: true }] }) };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800, storage: ALL_ROWS };
 const shown = (app: App, text: string) => app.texts().includes(text);
 const AURORA_FOLDER = "/Users/demo/code/aurora";
 const newRoute = (hostId: string, folder?: string) =>
   folder ? `/h/${hostId}/new?folder=${encodeURIComponent(folder)}` : `/h/${hostId}/new`;
 
-const PHONE = { clock: {}, platform: "android" as const, width: 384, height: 832, safeArea: { top: 24, bottom: 24 } };
+const PHONE = { clock: {}, platform: "android" as const, width: 384, height: 832, safeArea: { top: 24, bottom: 24 }, storage: ALL_ROWS };
 const drawerOpen = (app: App) => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
 
 /** The app on an Android phone with the session drawer open (it may open by itself at launch). */
@@ -133,7 +135,7 @@ test("the Mac and iPad sidebars keep their nav rows: 30 pt on a 31 pt pitch on t
   expect(Math.abs(macRows[1]!.y - macRows[0]!.y - 31)).toBeLessThan(0.5);
   expect(Math.abs(macRows[2]!.y - macRows[1]!.y - 31)).toBeLessThan(0.5);
   mac.dispose();
-  using ipad = await open(ENTRY, { clock: {}, platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } });
+  using ipad = await open(ENTRY, { clock: {}, platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 }, storage: ALL_ROWS });
   await ipad.waitFor("id:sidebar-history");
   const ipadRows = ["sidebar-new-agent", "sidebar-history", "sidebar-automations"].map((id) => ipad.layout(`id:${id}`)!);
   expect(ipadRows.map((box) => box.height)).toEqual([44, 44, 44]);
@@ -353,8 +355,15 @@ test("off a host's route, the New session row opens on the sidebar's host: the o
 /** A saved `sidebarNavItems` preference (the restored key): the named items hidden. */
 const navHiddenStorage = (hidden: readonly string[]) => ({
   "@hoorse:app-settings": JSON.stringify({
-    sidebarNavItems: hidden.map((key) => ({ key, visible: false })),
+    sidebarNavItems: [...hidden.map((key) => ({ key, visible: false })), { key: "automations", visible: true }],
   }),
+});
+
+test("Automations is off by default: no row until it is turned on", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: {} });
+  await app.waitFor("id:sidebar-history");
+  expect(app.count("id:sidebar-automations")).toBe(0);
+  expect(app.shows("id:sidebar-machine")).toBe(true);
 });
 
 test("hidden nav items are not rendered and leave no gap", async () => {
