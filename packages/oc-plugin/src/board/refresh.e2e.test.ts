@@ -13,7 +13,9 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) await cleanup();
 });
 
-const SINCE = Date.UTC(2026, 11, 18);
+// Today's UTC midnight: the refresh rolls a device's `since` forward by whole days to now (rollSince), so a fixed
+// past day would leave the refresh writing a newer key than the one this test reads.
+const SINCE = new Date().setUTCHours(0, 0, 0, 0);
 const authored = (number: number) => ({
   login: "octo",
   mine: { authored: [prNode({ number, repo: "acme-co/acme-web", title: `Pull ${number}` })] },
