@@ -1,6 +1,7 @@
 // The Project view as a Table (PLAN-v2 §1.7): NSH's DataTable over one flat list of Status groups and rows made from the same
 // `board.project` answer. An issue's pull requests are indented rows under it. A group folds (Done and all-closed groups start folded); Show N
 // more asks for the rest of a group through `expand`, as a column does. The columns keep their widths and the table scrolls sideways.
+// An issue's row, a pull request's (nested or a card of its own) and any other item's open the item menu on a right click.
 import { computed, signal, View, type JSX, type ViewRef } from "nsh";
 import { AvatarGroup, DataTable, type DataTableColumn, type DataTableContextMenu, type DataTableRef } from "nsh/base";
 import type { BoardItem, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
@@ -29,6 +30,7 @@ import {
   childPull,
   diffCell,
   foldKey,
+  pullBoardItem,
   reviewCell,
   rowPeople,
   rowPull,
@@ -69,6 +71,9 @@ function Dash(props: { size: ReturnType<typeof workLineSize> }): JSX.Element {
     </WorkText>
   );
 }
+
+/** A row's fill under the pointer, and while its menu is open: the Work card's link rows' (`hover:bg-interaction-highlight`, `open`). */
+const ROW_HOVER = "bg-interaction-highlight";
 
 /** An issue's pull request's row is indented this far: its glyph lines up with the issue's title. */
 const PULL_INDENT = 24;
@@ -223,6 +228,13 @@ function titleIdentity(row: TableRow): { testID: string; label: string } {
   }
 }
 
+/** What a row's item menu acts on: an item, or a pull request under its issue; none for a group, Show more or a draft (no page, nothing to start). */
+function menuItem(row: TableRow | undefined): BoardItem | null {
+  if (row?.type === "item") return boardItem(row.entry);
+  if (row?.type === "pull") return pullBoardItem(row.pull, row.issueUrl);
+  return null;
+}
+
 export function ProjectTable(props: {
   hostId: string;
   response: BoardProjectResponse;
@@ -238,14 +250,13 @@ export function ProjectTable(props: {
   const rows = computed(() => tableRows(props.response, props.who, folds()));
   const data = computed(() => rows().map(rowText));
   const rowClasses = computed(() => rows().map((row) => tableRowClass(row, props.who)));
-  // An issue's menu (the item menu, as the rows had it): the table reports where it was asked for, in the root view, and the
+  // An item's menu (the item menu, as the cards have it): the table reports where it was asked for, in the root view, and the
   // menu's trigger is a point there in the table's own box.
   const menu = signal<{ item: BoardItem; x: number; y: number } | null>(null);
   let box: ViewRef | undefined;
   let grid: DataTableRef | undefined;
   const openMenu = ({ row, x, y }: DataTableContextMenu) => {
-    const current = row == null ? undefined : rows()[row];
-    const item = current?.type === "item" ? boardItem(current.entry) : null;
+    const item = menuItem(row == null ? undefined : rows()[row]);
     if (item) void box?.measure().then((at) => at && menu.set({ item, x: x - at.pagePosition.x, y: y - at.pagePosition.y }));
   };
   const closeMenu = () => {
@@ -293,7 +304,7 @@ export function ProjectTable(props: {
         onRowPress={({ row }) => press(row)}
         onRowActivate={({ row }) => press(row)}
         accessibilityLabel="Project table"
-        classes={{ header: "text-foreground-muted", headerCell: "px-3" }}
+        classes={{ header: "text-foreground-muted", headerCell: "px-3", rowHover: ROW_HOVER, rowActive: ROW_HOVER }}
         ref={(node) => (grid = node)}
         onContextMenu={openMenu}
         class="min-h-0 flex-1"
@@ -345,10 +356,10 @@ function CellContent(props: {
             <>
               <Icon name={g().folded ? "chevron-right" : "chevron-down"} size={14} color="foreground-muted" />
               <StatusDot color={statusColor(g().color)} size={8} />
-              <UiText size="sm" weight="medium" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink">
+              <UiText size="picker" weight="medium" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink" testID={`table-group-name-${columnSlug(g().name)}`}>
                 {g().name}
               </UiText>
-              <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1} testID={`table-count-${columnSlug(g().name)}`}>
+              <UiText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1} testID={`table-count-${columnSlug(g().name)}`}>
                 {String(g().count)}
               </UiText>
             </>
@@ -404,7 +415,13 @@ function CellContent(props: {
         {(i) => (
           <>
             <StatusDot color={statusColor(i().color)} size={7} />
-            <WorkText size={s.secondary()} color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink">
+            <WorkText
+              size={s.primary()}
+              color="foreground-secondary"
+              numberOfLines={1}
+              class="min-w-0 shrink"
+              testID={`table-status-${boardItem(i().entry)?.ref ?? i().entry.id}`}
+            >
               {i().status}
             </WorkText>
           </>

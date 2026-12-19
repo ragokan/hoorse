@@ -28,15 +28,21 @@ export const TABLE_COLUMN_WIDTH: Record<TableColumnId, number> = {
   updated: 60,
 };
 
-/** A row's height: 36 pt, or the primary line plus 16 when the Work card's text is larger; touch is never under 44. */
+/** The padding above and below a row's primary line: the Board card's own vertical padding (`py-2.5`). */
+const ROW_PADDING = 10;
+
+/** A row's height: the primary line between the card's padding, 40 pt at the default Work card size and more as its text grows; touch is never under 44. */
 export function tableRowHeight(lineHeight: number, touch: boolean): number {
-  return Math.max(touch ? 44 : 36, Math.round(lineHeight) + 16);
+  return Math.max(touch ? 44 : 0, Math.round(lineHeight) + 2 * ROW_PADDING);
 }
 
-/** A row's classes in the DataTable: a group on surface1, and your rows tinted under Team and Not assigned (under Mine every row is yours, so none is). */
+/**
+ * A row's classes in the DataTable: a group on surface1, and your rows tinted under Team and Not assigned (under Mine every row is yours,
+ * so none is). The tint is the hover fill (`interaction-highlight`), so a tinted row takes the surface's next step under the pointer.
+ */
 export function tableRowClass(row: TableRow, who: ProjectWho): string {
   if (row.type === "group") return "bg-surface1";
-  return (row.type === "item" || row.type === "pull") && row.mine && who !== "mine" ? "bg-interaction-highlight" : "";
+  return (row.type === "item" || row.type === "pull") && row.mine && who !== "mine" ? "bg-interaction-highlight hover:bg-surface2" : "";
 }
 
 /** The key of a group in the folds map: its Status option id, "" for No Status (as `expand` spells it). */
@@ -58,8 +64,8 @@ export function defaultFolded(column: ProjectColumnModel): boolean {
 export type TableRow =
   | { type: "group"; key: string; option: string | null; name: string; color?: string; count: number; folded: boolean }
   | { type: "item"; key: string; entry: BoardProjectItem; status: string; color?: string; mine: boolean; pulls: number }
-  /** One of an issue's pull requests (`closedBy`), under the issue's row; tinted with it. */
-  | { type: "pull"; key: string; pull: BoardPrRef; mine: boolean }
+  /** One of an issue's pull requests (`closedBy`), under the issue's row; tinted with it. `issueUrl` is the issue's: the pull request is on its host. */
+  | { type: "pull"; key: string; pull: BoardPrRef; mine: boolean; issueUrl: string }
   /** `expand` is what Show more reads whole: the group's option, or each of To Do's that was cut. */
   | { type: "more"; key: string; name: string; hidden: number; expand: string[] };
 
@@ -83,10 +89,11 @@ export function tableRows(response: BoardProjectResponse, who: ProjectWho, folds
     if (folded) continue;
     for (const entry of group.items) {
       const mine = isMine(entry, response.login);
-      const pulls = entry.item.kind === "issue" ? (entry.item.closedBy ?? []) : [];
+      const issue = entry.item.kind === "issue" ? entry.item : null;
+      const pulls = issue?.closedBy ?? [];
       const own = group.folded?.find((column) => column.option === entry.option) ?? group.column;
       rows.push({ type: "item", key: `item:${entry.id}`, entry, status: own.name, ...(own.color === undefined ? {} : { color: own.color }), mine, pulls: pulls.length });
-      for (const pull of pulls) rows.push({ type: "pull", key: `pull:${entry.id}:${pull.ref}`, pull, mine });
+      if (issue) for (const pull of pulls) rows.push({ type: "pull", key: `pull:${entry.id}:${pull.ref}`, pull, mine, issueUrl: issue.url });
     }
     if (group.hidden > 0) rows.push({ type: "more", key: `more:${key}`, name, hidden: group.hidden, expand: group.expand });
   }
@@ -128,6 +135,31 @@ export function childPull(pull: BoardPrRef): TablePull {
     ...(pull.review ? { review: pull.review } : {}),
     ...(pull.added === undefined ? {} : { added: pull.added }),
     ...(pull.removed === undefined ? {} : { removed: pull.removed }),
+  };
+}
+
+/**
+ * What the item menu acts on for an issue's pull request's row: `closedBy` carries the ref, title and author only, so the rest is
+ * the ref's (`owner/repo#702`) and the page is on the issue's host. Null for a ref or url that doesn't read that way.
+ */
+export function pullBoardItem(pull: BoardPrRef, issueUrl: string): BoardItem | null {
+  const ref = /^(.+)#(\d+)$/.exec(pull.ref);
+  const origin = /^https?:\/\/[^/]+/.exec(issueUrl)?.[0];
+  if (!ref || !origin) return null;
+  const [, repo = "", number = ""] = ref;
+  return {
+    ref: pull.ref,
+    kind: "pr",
+    number: Number(number),
+    repo,
+    title: pull.title ?? pull.ref,
+    url: `${origin}/${repo}/pull/${number}`,
+    state: pull.state,
+    ...(pull.author ? { author: pull.author } : {}),
+    assignees: [],
+    labels: [],
+    comments: 0,
+    updated: 0,
   };
 }
 

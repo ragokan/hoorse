@@ -1,4 +1,4 @@
-// Frames of the Project view's Table over the fake Board source, drawn headless in Chrome:
+// Frames of the Project view's Table over the fake Board source, drawn headless in Chrome (07 hovered row, 08 a pull request's menu):
 //   nsh test --target web src/features/board/project/dev/table.screens.test.tsx
 // Saved to artifacts/board-table/.
 import { type App, open, test } from "nsh/test";
@@ -80,4 +80,21 @@ test("06 phone 390: the saved Table layout falls back to chips, with no switch",
   await app.waitFor("id:project-card-northwind/aurora#691");
   await app.wait(400);
   await shot(app, "06-phone-390-chips");
+});
+
+test("07 Mac 1440: a row under the pointer takes the Work card's link-row fill", async () => {
+  using app = await open(ENTRY, { ...MAC, width: 1440, storage: storage() });
+  await app.waitFor(ROW, { timeout: 20_000 });
+  await app.hover("id:table-row-northwind/aurora#640");
+  await app.wait(200);
+  await shot(app, "07-mac-1440-table-hover");
+});
+
+test("08 Mac 1440: a right click on an issue's pull request opens the item menu", async () => {
+  using app = await open(ENTRY, { ...MAC, width: 1440, storage: storage() });
+  await app.waitFor(ROW, { timeout: 20_000 });
+  await app.rightClick("id:table-pull-northwind/aurora#692");
+  await app.waitFor("id:board-start-in");
+  await app.wait(400);
+  await shot(app, "08-mac-1440-table-pull-menu");
 });

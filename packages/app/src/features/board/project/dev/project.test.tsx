@@ -52,6 +52,17 @@ test("the Team board groups the project into Status columns with their counts", 
   expect(app.shows("id:project-card-pull-northwind/aurora#702")).toBe(true);
 });
 
+test("a column's name and count are a step up from the interface's small text, on one line with the dot", async () => {
+  using app = await start("team");
+  await app.waitFor("id:project-column-code-review", { timeout: 20_000 });
+  // At the defaults on a pointer: the name was sm (13) and is picker (14), the count was xs (12.5) and is sm (13).
+  expect(app.spanStyle("id:project-column-code-review >> text:Code Review").fontSize).toBe(14);
+  expect(app.spanStyle("id:project-count-code-review >> text:4").fontSize).toBe(13);
+  const name = app.layout("id:project-name-code-review")!;
+  const count = app.layout("id:project-count-code-review")!;
+  expect(Math.abs(name.y + name.height / 2 - (count.y + count.height / 2))).toBeLessThanOrEqual(1);
+});
+
 test("Mine hides others' cards and switches every count to the server's Mine counts", async () => {
   using app = await start("team");
   await app.waitFor("id:project-card-northwind/aurora#691", { timeout: 20_000 });

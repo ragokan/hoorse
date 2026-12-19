@@ -1,7 +1,7 @@
 // The Project view as a Table (NSH's DataTable) over the A0 Board fixture: the layout switch and its saved preference,
 // groups with Done folded, Mine and Team (counts; the tint is table-model.test.ts's), Show more, row press, an issue's
-// pull requests as rows under it, the columns keeping their widths, the row height,
-// and the phone, which has no switch and no table. The DataTable's rows are its own: a row's test id is on its Title cell, and
+// pull requests as rows under it, the columns keeping their widths, the row height, the right click on every item row,
+// the status labels' sizes and the phone, which has no switch and no table. The DataTable's rows are its own: a row's test id is on its Title cell, and
 // the other cells are found by the line they sit on.
 //   nsh test src/features/board/project/dev/table.test.tsx
 import { expect, open, test, type App } from "nsh/test";
@@ -151,11 +151,10 @@ test("pressing a row opens the item", async () => {
   expect(app.texts()).toContain("northwind/aurora#691");
 });
 
-test("a right click on an issue's row opens the item menu at the pointer and its action runs; a group's row and a pull request's have none", async () => {
+test("a right click on an issue's row opens the item menu at the pointer and its action runs; a group's row has none", async () => {
   using app = await start();
   await app.waitFor(row(387), { timeout: 20_000 });
   await app.rightClick("id:table-group-done");
-  await app.rightClick("id:table-pull-northwind/aurora#702");
   expect(app.shows("id:board-start-in")).toBe(false);
   await app.rightClick(row(387));
   await app.waitFor("id:board-start-in");
@@ -175,6 +174,40 @@ test("a right click on an issue's row opens the item menu at the pointer and its
   await app.waitFor("id:board-start-in", { state: "gone" });
   await app.press(row(387));
   await app.waitFor("id:project-opened");
+});
+
+test("a right click on a pull request's row under its issue opens the item menu for the pull request, by its row", async () => {
+  using app = await start();
+  const pull = "id:table-pull-northwind/aurora#702";
+  await app.waitFor(pull, { timeout: 20_000 });
+  await app.rightClick(pull);
+  await app.waitFor("id:board-start-in");
+  for (const label of ["Start session in…", "Assign to me", "Watch on GitHub", "Open on GitHub"]) expect(app.shows(`text:${label}`)).toBe(true);
+  const line = app.layout(pull)!;
+  const first = app.layout("id:board-start-in")!;
+  expect(first.y).toBeGreaterThan(line.y - 8);
+  expect(first.y).toBeLessThan(line.y + 160);
+  // The menu is the pull request's own, not its issue's (#691): Watch writes #702.
+  await app.waitFor("text:Assign to me");
+  await app.press("id:board-watch");
+  await app.waitFor("text:Watching #702 on GitHub");
+  await app.waitFor("id:board-start-in", { state: "gone" });
+  // A press on the row still opens the pull request.
+  await app.press(pull);
+  await app.waitFor("id:project-opened");
+  expect(app.texts()).toContain("northwind/aurora#702");
+});
+
+test("a right click opens the item menu on a pull request that is a card of its own, and on every nested pull request", async () => {
+  using app = await start();
+  await app.waitFor(row(701), { timeout: 20_000 });
+  // #701 is a pull request on the board with no issue; #693 is one of #639's.
+  for (const target of [row(701), "id:table-pull-northwind/aurora#693"]) {
+    await app.rightClick(target);
+    await app.waitFor("id:board-start-in");
+    await app.keyboard.press("escape");
+    await app.waitFor("id:board-start-in", { state: "gone" });
+  }
 });
 
 test("an issue's pull requests are rows under it: number and title, checks, review, diff and session; the issue's row has none", async () => {
@@ -223,15 +256,35 @@ test("the columns keep their widths and the table scrolls sideways when they do 
   await app.waitFor("text:Updated");
 });
 
-test("a row is 36 pt at the default Work card size and grows with it", async () => {
+test("a row is 40 pt at the default Work card size and grows with it; a group's row is as tall", async () => {
   {
     using small = await start();
     await small.waitFor(row(691), { timeout: 20_000 });
-    expect(small.layout(row(691))?.height).toBe(36);
+    expect(small.layout(row(691))?.height).toBe(40);
+    expect(small.layout("id:table-pull-northwind/aurora#702")?.height).toBe(40);
+    expect(small.layout("id:table-group-done")?.height).toBe(40);
   }
   using large = await start(1600, { projectLayout: "table" }, { workFontSize: 21 });
   await large.waitFor(row(691), { timeout: 20_000 });
-  expect(large.layout(row(691))!.height).toBeGreaterThan(36);
+  expect(large.layout(row(691))!.height).toBeGreaterThan(40);
+  expect(large.layout("id:table-group-done")!.height).toBe(large.layout(row(691))!.height);
+});
+
+test("the status labels are a step up: a group's name and count, and a row's Status cell", async () => {
+  using app = await start();
+  await app.waitFor(row(691), { timeout: 20_000 });
+  // The interface ladder at its defaults on a pointer: a name was sm (13) and is picker (14), a count was xs (12.5) and is sm (13).
+  // The Status cell is the Work card's ladder: it was xs (13.5) and is sm (14), the row's primary line.
+  const group = "id:table-group-code-review";
+  expect(app.spanStyle(`${group} >> text:Code Review`).fontSize).toBe(14);
+  expect(app.spanStyle("id:table-count-code-review >> text:4").fontSize).toBe(13);
+  expect(app.spanStyle(`id:table-status-northwind/aurora#691 >> text:Code Review`).fontSize).toBe(14);
+  // The dot, the name and the count stay on the row's one line.
+  const line = app.layout(group)!;
+  for (const id of ["id:table-group-name-code-review", "id:table-count-code-review"]) {
+    const at = app.layout(id)!;
+    expect(Math.abs(at.y + at.height / 2 - (line.y + line.height / 2))).toBeLessThanOrEqual(1);
+  }
 });
 
 test("the phone has no layout switch and keeps the chips, whatever the saved layout", async () => {

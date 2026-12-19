@@ -8,6 +8,7 @@ import {
   defaultFolded,
   diffCell,
   foldKey,
+  pullBoardItem,
   reviewCell,
   rowPeople,
   rowPull,
@@ -165,12 +166,12 @@ test("the not-started options are one To Do group: each row keeps its own Status
   expect(kinds(tableRows(response(columns, items), "team", new Map([[foldKey("triage"), true]])))).toEqual(["g:To Do", "g:In Progress", "i:i1"]);
 });
 
-test("a row is 36 pt at the default size and grows with the Work card's text; touch never goes under 44", () => {
-  expect(tableRowHeight(20, false)).toBe(36);
-  expect(tableRowHeight(19.6, false)).toBe(36);
-  expect(tableRowHeight(30, false)).toBe(46);
+test("a row is 40 pt at the default size (the primary line between the card's 10 pt padding) and grows with the Work card's text; touch never goes under 44", () => {
+  expect(tableRowHeight(20, false)).toBe(40);
+  expect(tableRowHeight(19.6, false)).toBe(40);
+  expect(tableRowHeight(30, false)).toBe(50);
   expect(tableRowHeight(20, true)).toBe(44);
-  expect(tableRowHeight(30, true)).toBe(46);
+  expect(tableRowHeight(30, true)).toBe(50);
 });
 
 test("an issue's pull requests are rows under it, with its tint and their own cells; the issue's row has none and the count is cards", () => {
@@ -201,6 +202,8 @@ test("an issue's pull requests are rows under it, with its tint and their own ce
   // A pull request follows its issue: tinted with it under Team, there with it under Mine.
   const pulls = rows.filter((row): row is Extract<TableRow, { type: "pull" }> => row.type === "pull");
   expect(pulls.map((row) => row.mine)).toEqual([true, true]);
+  // A pull request's row knows its issue's page, which is on its host.
+  expect(pulls.map((row) => row.issueUrl)).toEqual(Array(2).fill("https://github.com/northwind/aurora/issues/691"));
   expect(tableRows(response(columns, [issue, pr]), "mine", new Map()).filter((row) => row.type === "pull")).toHaveLength(2);
   // The cells: a pull request's own row and each child are their own; an issue's row and a draft's have none.
   expect(rowPull(pr)).toMatchObject({ ref: "northwind/aurora#705", state: "open", review: "approved", added: 4, removed: 1 });
@@ -210,6 +213,29 @@ test("an issue's pull requests are rows under it, with its tint and their own ce
   expect(childPull(closers[1]!)).toEqual({ ref: "northwind/aurora#702", state: "open", checks: closers[1]!.checks, review: "required", added: 1351, removed: 30 });
   expect(childPull(closers[0]!)).toEqual({ ref: "northwind/aurora#640", state: "merged", review: "approved" });
 });
+test("an issue's pull request has an item for its menu: the ref's repo and number, on its issue's host", () => {
+  const pull = { ref: "northwind/aurora#702", state: "open" as const, author: "omar", title: "Move the product" };
+  expect(pullBoardItem(pull, "https://github.com/northwind/aurora/issues/691")).toMatchObject({
+    ref: "northwind/aurora#702",
+    kind: "pr",
+    number: 702,
+    repo: "northwind/aurora",
+    title: "Move the product",
+    url: "https://github.com/northwind/aurora/pull/702",
+    state: "open",
+    author: "omar",
+  });
+  // Another host (GitHub Enterprise) and another repository; a plugin without titles shows the ref.
+  expect(pullBoardItem({ ref: "northwind/api#9", state: "merged" }, "https://git.example.com/northwind/aurora/issues/691")).toMatchObject({
+    number: 9,
+    repo: "northwind/api",
+    title: "northwind/api#9",
+    url: "https://git.example.com/northwind/api/pull/9",
+  });
+  expect(pullBoardItem({ ref: "not a ref", state: "open" }, "https://github.com/a/b/issues/1")).toBeNull();
+  expect(pullBoardItem(pull, "")).toBeNull();
+});
+
 test("the review cell: Draft, Approved (by you), Changes requested, Review required, No review; nothing once the pull request is finished", () => {
   const base = { ref: "northwind/aurora#702", number: null, state: "open" as const };
   expect(reviewCell({ ...base, state: "draft" })).toEqual({ label: "Draft", variant: "muted" });
@@ -237,13 +263,15 @@ test("the assignee cell: the assignees, else a pull request's author, else nobod
   expect(rowPeople(entry("d", "x", { kind: "draft", title: "Spike", updated: NOW, assignees: ["mira"] }))).toEqual(["mira"]);
 });
 
-test("a group sits on surface1, and your rows are tinted under Team, with none tinted under Mine", () => {
+test("a group sits on surface1, and your rows are tinted under Team (and take the next step under the pointer), with none tinted under Mine", () => {
   const group: TableRow = { type: "group", key: "group:review", option: "review", name: "Code Review", count: 1, folded: false };
   const yours: TableRow = { type: "item", key: "item:a", entry: entry("a", "review", item(1)), status: "Code Review", mine: true, pulls: 0 };
   const theirs: TableRow = { ...yours, key: "item:b", mine: false };
-  const pull: TableRow = { type: "pull", key: "pull:a", pull: { ref: "northwind/aurora#702", state: "open" }, mine: true };
+  const pull: TableRow = { type: "pull", key: "pull:a", pull: { ref: "northwind/aurora#702", state: "open" }, mine: true, issueUrl: "https://github.com/northwind/aurora/issues/691" };
   const more: TableRow = { type: "more", key: "more:review", name: "Code Review", hidden: 3, expand: ["review"] };
-  expect([group, yours, theirs, pull, more].map((row) => tableRowClass(row, "team"))).toEqual(["bg-surface1", "bg-interaction-highlight", "", "bg-interaction-highlight", ""]);
+  // The tint is the hover fill the table gives every row (`interaction-highlight`), so a tinted row's own hover is surface2.
+  const TINT = "bg-interaction-highlight hover:bg-surface2";
+  expect([group, yours, theirs, pull, more].map((row) => tableRowClass(row, "team"))).toEqual(["bg-surface1", TINT, "", TINT, ""]);
   expect([group, yours, pull].map((row) => tableRowClass(row, "mine"))).toEqual(["bg-surface1", "", ""]);
-  expect([yours, theirs].map((row) => tableRowClass(row, "unassigned"))).toEqual(["bg-interaction-highlight", ""]);
+  expect([yours, theirs].map((row) => tableRowClass(row, "unassigned"))).toEqual([TINT, ""]);
 });
