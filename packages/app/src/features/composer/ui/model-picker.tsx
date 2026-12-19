@@ -9,7 +9,7 @@ import { Command, type CommandItem, type CommandRef } from "nsh/base";
 import type { Agent, CatalogModel, ModelRef, Provider } from "../../../core";
 import { compareModelOrder, modelKey, selectableModels } from "../../../core";
 import { isModeAgent } from "../../../core/ext";
-import { Button, cx, Icon, lineHeight, scopedInputWeightClass, Spinner, textSize, UiText } from "../../../ui";
+import { bareInputClass, Button, cx, Icon, lineHeight, Spinner, UiText } from "../../../ui";
 import { effortLabel, modelProviderBrand, permissionMode, resolveEffort, resolvePermissions } from "../logic/agent-controls";
 import {
   foldLabel,
@@ -254,7 +254,7 @@ export function ModelPickerBody(props: {
           </View>
         }
         searchBarClass="flex-row items-center gap-2 border-b border-border px-3"
-        searchClass={cx("m-0 min-w-0 flex-1 border-0 bg-transparent p-0 py-4 text-foreground placeholder:text-foreground-muted", textSize.base, lineHeight.base, scopedInputWeightClass())}
+        searchClass={cx(bareInputClass(), "min-w-0 flex-1 py-4", lineHeight.base)}
         itemClass="hover:bg-interaction-highlight focus:bg-interaction-highlight"
         renderGroup={(group) => {
           const provider = () => groupByLabel().get(group.heading);

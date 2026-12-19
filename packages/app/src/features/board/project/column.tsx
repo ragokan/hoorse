@@ -33,11 +33,11 @@ export function ProjectColumn(props: {
       <If when={showHeader()}>
         <View class="h-8 flex-row items-center gap-2 px-1">
           <StatusDot color={statusColor(c().column.color)} size={8} />
-          <UiText size="sm" weight="medium" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink">
+          <UiText size="picker" weight="medium" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink" testID={`project-name-${slug()}`}>
             {c().column.name}
           </UiText>
           <UiText
-            size="xs"
+            size="sm"
             color="foreground-muted"
             style={TABULAR}
             numberOfLines={1}

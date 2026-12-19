@@ -1,6 +1,9 @@
 // Real mobile rendering (the script supplies the device's viewport):
 // scripts/device-test.sh ios|android src/features/new-session/project-picker.screens.test.tsx
-import { open, test } from "nsh/test";
+// The Mac popover's pixels (a headless run draws nothing, so it stands down there):
+// nsh test --target web --browser <chrome-headless-shell> src/features/new-session/project-picker.screens.test.tsx
+import { expect, open, test } from "nsh/test";
+import { pngSize, readPng } from "../timeline/dev/png";
 
 const ENTRY = "../../../dev/MobileFixtureApp.tsx";
 
@@ -29,3 +32,41 @@ test("project picker search: one tap on a result picks it (keyboard up)", async 
   await app.wait(450);
   await app.screenshot("artifacts/mobile/android/project-picker-search-after.png");
 }, 120000);
+
+// The popover's search is NSH Command's field, which draws nothing of its own: unstyled, its text is the platform's
+// near-black on a dark theme. The headless runner cannot read an input's text colour, so this reads the pixels.
+test("the Mac popover's search text is drawn light on the dark popover", async () => {
+  using app = await open("../composer/dev/Entry.tsx", {
+    platform: "macos",
+    width: 1200,
+    height: 800,
+    storage: { "@hoorse:dev/composer-route": "new" },
+    colorScheme: "dark",
+  });
+  await app.waitFor("id:new-workspace-screen");
+  await app.press("id:new-workspace-project-picker-trigger");
+  await app.waitFor("label:Search projects");
+  // No project matches, so no row text sits in the field's box.
+  await app.type("label:Search projects", "zzqzzq");
+  await app.wait(300);
+  const box = app.layout("label:Search projects")!;
+  let shot: Uint8Array;
+  try {
+    shot = await app.screenshot();
+  } catch (error) {
+    if (/real platform/.test(String(error))) return;
+    throw error;
+  }
+  if (shot[25] !== 6 && shot[25] !== 2) return;
+  const scale = pngSize(shot).width / 1200;
+  const image = readPng(shot, { width: Math.round((box.x + box.width) * scale), height: Math.round((box.y + box.height) * scale) });
+  let light = 0;
+  for (let y = Math.round(box.y * scale); y < image.height; y++) {
+    for (let x = Math.round(box.x * scale); x < image.width; x++) {
+      const at = (y * image.width + x) * image.channels;
+      if (Math.min(image.data[at]!, image.data[at + 1]!, image.data[at + 2]!) >= 0xb0) light++;
+    }
+  }
+  console.log(`picker-search-text light pixels ${light} in ${JSON.stringify(box)} at ${scale}x`);
+  expect(light).toBeGreaterThan(40);
+}, 60000);

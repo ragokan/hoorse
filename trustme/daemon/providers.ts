@@ -14,6 +14,7 @@
 import { join } from "node:path";
 import { readJson, record, writeJson, type Json } from "./agent-settings-files";
 import { AgentError } from "./agents";
+import { GEMINI_AI_PROVIDER } from "../instance/config";
 
 const GEMINI_MODELS = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1";
 const TEST_TIMEOUT_MS = 20_000;
@@ -161,7 +162,7 @@ export class Providers {
     if (Object.keys(config).length === 0)
       throw new AgentError("This host's instance isn't set up yet");
     const providers = { ...record(config.providers) };
-    const entry = record(providers[id]) ?? { name: "Gemini AI" };
+    const entry: Json = record(providers[id]) ?? GEMINI_AI_PROVIDER;
     providers[id] = { ...entry, settings: { ...record(entry.settings), apiKey: key } };
     return { ...config, providers };
   }

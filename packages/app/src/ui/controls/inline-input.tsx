@@ -19,6 +19,15 @@ export interface BareInputProps extends Omit<InputProps, "class"> {
 
 
 /**
+ * The look of a bare text field: no box, `foreground` text at a ramp size, `foreground-muted` placeholder. NSH's
+ * `Command` draws nothing of its own, so its search field takes this as `searchClass`: without it the text is the
+ * platform's default colour, near-black on the dark themes. Tracked: read it in JSX.
+ */
+export function bareInputClass(size: TextSize = "base"): string {
+  return cx("m-0 border-0 bg-transparent p-0 text-foreground placeholder:text-foreground-muted", textSize[size], scopedInputWeightClass());
+}
+
+/**
  * Calls `onEscape()` on Escape while `active()` and no input method is `composing()`. An NSH input keeps its keys, so
  * this binds `escape` (`keymap`, `when: "always"`, `overFocused`) for as long as the field is active.
  */
@@ -57,13 +66,7 @@ export function BareInput(props: BareInputProps) {
       autoCorrect={false}
       autoCapitalize="none"
       {...rest}
-      class={cx(
-        "m-0 border-0 bg-transparent p-0 text-foreground",
-        "placeholder:text-foreground-muted",
-        textSize[own.size ?? "base"],
-        scopedInputWeightClass(),
-        own.class,
-      )}
+      class={cx(bareInputClass(own.size), own.class)}
       style={own.style}
       onFocus={() => {
         focused.set(true);

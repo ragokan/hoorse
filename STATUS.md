@@ -14,11 +14,13 @@ link menu and the Board's Not assigned ([changelog](CHANGELOG.md)). `MIN_DAEMON_
 the saved-host rows this build can't read (hidden, written back unchanged: [connected hosts](docs/connected-hosts.md))
 and the registry's row-embedded passwords from older builds.
 
-Beta 49 (`3f1e8c06`) is on every device: Beta 48's links line fitted to the row, readable Board Table headers and
-Automations off by default, plus plain model picker headings, a Work card link that keeps its parent when re-added
-without one, and OpenKodo's quota in Usage. The hosts' `~/coding/hoorse-live` plugin moves to `3f1e8c06` with the
-one-shot bump job (`~/.local/state/hoorse/oc-plugin-bump`), each host once its OpenCode is idle. OpenKodo
-reads each host's `~/.config/opencode-improved/openkodo-key`, which every host has.
+Beta 50 (`d3cbfa3a`) is on every device: Beta 49 plus readable search text in every picker, Board Table rows
+of 40 pt with a right-click menu on every item row, the Work card links' hover fill and larger status labels, and
+Trustme's Gemini Helium. Main has Beta 49 as one squashed commit (`9bbc4e5c`). The hosts' `~/coding/hoorse-live`
+plugin is on `3f1e8c06`; OpenKodo reads each host's `~/.config/opencode-improved/openkodo-key`, and a 0.1.4 daemon
+refuses its plugin method, so phones see the card only once the hosts' daemons update. Trustme's checkout is still
+0.1.1: Helium reached it as the same `gemini-helium` entry added to the live instance's `opencode.json` (OpenCode
+reloaded it with no restart; backup beside the file), which the next refresh's generator writes too.
 
 ## 0.1.4 (2026-12-18)
 
