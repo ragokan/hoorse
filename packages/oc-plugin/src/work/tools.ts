@@ -83,7 +83,7 @@ function shortRepo(input: string): boolean {
 }
 
 const EDIT_WORK_ITEMS_DESCRIPTION =
-  "Add, update and remove the GitHub issues and pull requests this session works on in its Work card, in one call. add takes refs (#123, owner/repo#123 or a GitHub URL), each as text or { ref, parent, watch }; kind and title come from gh. parent nests an item under another linked item or one added in the same call. Re-adding a ref updates its title and parent; omitting watch keeps its watch and [] stops it. watch reports changes into this session at most every 5 minutes (pull request: checks, review, comment, merge, close; issue: comment, close). remove unlinks refs and everything nested under them. The result lists what was added, updated, removed and refused, with reasons; a refusal doesn't stop the others.";
+  "Add, update and remove the GitHub issues and pull requests this session works on in its Work card, in one call. add takes refs (#123, owner/repo#123 or a GitHub URL), each as text or { ref, parent, watch }; kind and title come from gh. parent nests an item under another linked item or one added in the same call. Re-adding a ref updates its title and keeps an omitted parent or watch; watch [] stops it. Remove and re-add in one call to un-nest. watch reports changes into this session at most every 5 minutes (pull request: checks, review, comment, merge, close; issue: comment, close). remove unlinks refs and everything nested under them. The result lists what was added, updated, removed and refused, with reasons; a refusal doesn't stop the others.";
 
 /** The most items one `edit_work_items` call adds, and the most it removes. */
 const MOST_ITEMS = 20;
