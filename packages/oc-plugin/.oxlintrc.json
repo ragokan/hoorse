@@ -1,6 +1,6 @@
 {
   "options": {
-    "typeAware": false
+    "typeAware": true
   },
   "ignorePatterns": [".dev/**", "aot/**"],
   "plugins": ["react", "unicorn", "typescript", "oxc", "import", "promise"],
@@ -11,6 +11,10 @@
   },
   "rules": {
     "react/react-in-jsx-scope": "off",
+    // @types/bun 1.4.4 (the embedded Bun's) types `expect(x).rejects`, `.resolves` and `toThrow` on an async function as
+    // void, but the test runner's Bun returns a promise, and an unawaited one can settle after its test ends. The rule
+    // flags 173 of those awaits in tests, and Bun lint's overrides do not reach type-aware rules.
+    "typescript/await-thenable": "off",
 
     "no-await-in-loop": "off",
     // `__name` marks test-only exports and `_name` an unused parameter.

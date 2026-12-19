@@ -560,7 +560,12 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   unawaited one can settle after its test ends, and its failure lands in another test or in none. The type-aware
   `no-floating-promises` flags an unawaited `.rejects`/`.resolves`, but not `expect(asyncFn).toThrow()`, which Bun's
   types still type as `void`: look for an `expect(` line that starts without `await`. The oc-plugin's 1.4.4 types
-  return `void` for all of them, and its lint stays non-type-aware.
+  return `void` for all of them, so its lint (type-aware, with `@types/bun` 1.4.4) switches `await-thenable` off for
+  the whole package: Bun lint's `overrides` do not reach type-aware rules, so a tests-only override has no effect. Keep
+  every such `await` in the plugin's tests, and read a source `await` of a non-promise by eye.
+- The oc-plugin keeps `@types/bun` 1.4.4 (the embedded Bun's surface), so its type-aware lint types a source file
+  against that surface. A fake of the wide `Plugin.Context` is `standIn<Plugin.Context>({...})` from
+  `test-utils/stand-in.ts` (names checked, values not), the one place a cast is disabled for it.
 - Benchmarking a source start under two Bun versions: Bun keeps one transpile-cache entry per file, so the versions
   replace each other's entry and every start re-transpiles (+100 ms of CPU: the launcher read 180 ms instead of
   80). Give each version its own `BUN_RUNTIME_TRANSPILER_CACHE_PATH` ([process-start.ts](scripts/bench/process-start.ts)).
