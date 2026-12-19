@@ -10,7 +10,6 @@
 //
 // Exit codes: 0 all checks pass, 1 a check failed, 2 usage.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { request as httpRequest } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -189,43 +188,29 @@ interface RequestInput {
   timeoutMs?: number;
 }
 
-export function request(input: RequestInput): Promise<HttpReply> {
-  return new Promise((resolvePromise, reject) => {
-    const method = input.method ?? "GET";
-    const headers: Record<string, string> = { ...input.headers };
-    if (input.body !== undefined)
-      headers["content-type"] = headers["content-type"] ?? "application/json";
-    let hostHeader = input.hostHeader;
-    if (hostHeader === undefined) hostHeader = `127.0.0.1:${input.port}`;
-    headers.Host = hostHeader;
-    const req = httpRequest(
-      {
-        host: "127.0.0.1",
-        port: input.port,
-        path: input.path,
-        method,
-        headers,
-        setHost: false,
-        timeout: input.timeoutMs ?? 15_000,
-      },
-      (res) => {
-        let body = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk: string) => {
-          body += chunk;
-        });
-        res.on("end", () =>
-          resolvePromise({ status: res.statusCode ?? 0, headers: res.headers, body }),
-        );
-      },
-    );
-    req.on("timeout", () => {
-      req.destroy(new Error(`request timed out after ${input.timeoutMs ?? 15_000} ms`));
+export async function request(input: RequestInput): Promise<HttpReply> {
+  const timeoutMs = input.timeoutMs ?? 15_000;
+  const address = `127.0.0.1:${input.port}`;
+  const headers: Record<string, string> = { ...input.headers, Host: input.hostHeader ?? address };
+  if (input.body !== undefined) headers["content-type"] ??= "application/json";
+  try {
+    // proxy: false, or Bun judges an environment proxy against the address instead of the Host.
+    const response = await fetch(`http://${address}${input.path}`, {
+      method: input.method ?? "GET",
+      headers,
+      body: input.body,
+      proxy: false,
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    req.on("error", reject);
-    if (input.body !== undefined) req.write(input.body);
-    req.end();
-  });
+    const body = await response.text();
+    return { status: response.status, headers: Object.fromEntries(response.headers), body };
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError")
+      throw new Error(`request timed out after ${timeoutMs} ms`, { cause: error });
+    // fetch's own message names neither: "ECONNREFUSED: Unable to connect. …".
+    throw new Error(`${address}: ${errorMessage(error)}`, { cause: error });
+  }
 }
 
 /** Sends a real WebSocket upgrade request over a raw socket and returns the HTTP status code. */
