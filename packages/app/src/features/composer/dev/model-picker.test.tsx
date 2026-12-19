@@ -245,23 +245,23 @@ test("the speed remembered for a model comes back after a restart", async () => 
   app.dispose();
 });
 
-test("an OpenDesign model's heading and row show its mark", async () => {
+test("an OpenDesign model's row shows its mark; the heading is its name alone", async () => {
   const app = await open(ENTRY, EXTENDED);
   await openPicker(app);
   await app.waitFor("id:model-picker-provider-opendesign");
-  // The icon's testID names the brand it draws: OpenCode before the mapping, OpenDesign's mark after it.
-  expect(app.shows("id:model-picker-provider-icon-opendesign")).toBe(true);
+  expect(app.shows("id:model-picker-provider-opendesign >> text:OpenDesign")).toBe(true);
+  expect(app.count("id:model-picker-provider-icon-opendesign")).toBe(0);
   await app.waitFor("id:model-row-opendesign-deepseek-v4.1-flash");
   expect(app.shows("id:model-row-provider-icon-opendesign")).toBe(true);
   app.dispose();
 });
 
-test("the AI Gateway model's heading and row show the gateway mark", async () => {
+test("the AI Gateway model's row shows the gateway mark; the heading is its name alone", async () => {
   const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "ai-gateway" } });
   await openPicker(app);
   await app.waitFor("id:model-picker-provider-aigateway");
-  // The icon's testID names the brand it draws: OpenCode before the mapping, the gateway mark after it.
-  expect(app.shows("id:model-picker-provider-icon-gateway")).toBe(true);
+  expect(app.shows("id:model-picker-provider-aigateway >> text:AI Gateway")).toBe(true);
+  expect(app.count("id:model-picker-provider-icon-gateway")).toBe(0);
   await app.waitFor("id:model-row-aigateway-deepseek-v4.1-flash");
   expect(app.shows("id:model-row-provider-icon-gateway")).toBe(true);
   app.dispose();
@@ -366,7 +366,7 @@ test("the view logic: the Mac's list is every provider under its heading; a quer
     ["Anthropic", "anthropic/claude-opus-5-5"],
     ["Anthropic", "anthropic/claude-sonnet-5-5"],
   ]);
-  expect(browse[1]!.group).toEqual({ label: "Anthropic", providerID: "anthropic", shown: 2 });
+  expect(browse[1]!.group).toEqual({ label: "Anthropic", providerID: "anthropic" });
   // Agents head their results, and the models under them get a heading of their own.
   const search = listRows(input(), { query: "re", foldOverrides: {} });
   expect(search.map((row) => [row.group?.label, row.item.key])).toEqual([["Agents", "agent:reviewer"]]);

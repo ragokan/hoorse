@@ -262,15 +262,6 @@ export function ModelPickerBody(props: {
             <SectionHeading
               tall
               label={group.heading}
-              leading={
-                <If when={provider()?.providerID}>
-                  {(id) => {
-                    const brand = modelProviderBrand(id(), group.heading);
-                    return <Icon name={brand} size={14} color="foreground-muted" testID={`model-picker-provider-icon-${brand}`} />;
-                  }}
-                </If>
-              }
-              count={provider()?.shown}
               testID={provider()?.providerID ? `model-picker-provider-${provider()?.providerID}` : undefined}
             />
           );
@@ -304,21 +295,15 @@ export function ModelPickerBody(props: {
 }
 
 /**
- * ModelBrowserSectionHeading: px 12, pt 8, pb 4, `sm` muted, with the provider's mark and the models it shows when it heads one.
+ * ModelBrowserSectionHeading: px 12, pt 8, pb 4, `sm` muted, the name alone (each model row carries its provider's mark).
  * `tall`: a row's height with its text at the bottom, so the Mac's list keeps one grid (resolveModelPickerHeight).
  */
-export function SectionHeading(props: { label: string; leading?: JSX.Element; count?: number; tall?: boolean; testID?: string }) {
+export function SectionHeading(props: { label: string; tall?: boolean; testID?: string }) {
   return (
-    <View class={cx("flex-row gap-2 px-3 pb-1", props.tall ? "min-h-9 items-end" : "items-center pt-2")} testID={props.testID}>
-      {props.leading}
+    <View class={cx("flex-row px-3 pb-1", props.tall ? "min-h-9 items-end" : "items-center pt-2")} testID={props.testID}>
       <UiText size="sm" color="foreground-muted" class="flex-1">
         {props.label}
       </UiText>
-      <If when={props.count !== undefined}>
-        <UiText size="sm" color="foreground-muted" style={{ fontVariant: ["tabular-nums"] }}>
-          {String(props.count)}
-        </UiText>
-      </If>
     </View>
   );
 }
