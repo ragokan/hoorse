@@ -293,7 +293,7 @@ export function ProjectTable(props: {
         onRowPress={({ row }) => press(row)}
         onRowActivate={({ row }) => press(row)}
         accessibilityLabel="Project table"
-        classes={{ headerCell: "px-3" }}
+        classes={{ header: "text-foreground-muted", headerCell: "px-3" }}
         ref={(node) => (grid = node)}
         onContextMenu={openMenu}
         class="min-h-0 flex-1"

@@ -1,5 +1,5 @@
 // A session row's links line (SessionRow's LinksLine): the kind glyph and #number of each link in the session's Work
-// record, three at most and "+N" after; no line without links. What a record change costs, and the list's cost with
+// record, as many as fit its width (six at most) and "+N" for the rest; no line without links. What a record change costs, and the list's cost with
 // links on a third of 300 sessions.
 //   nsh test src/features/sidebar/dev/links.test.tsx
 import { expect, open, test, type App } from "nsh/test";
@@ -16,15 +16,32 @@ async function openScenario(scenario: string, width = 1200, height = 800): Promi
 
 /** The numbers the row's line shows, of `candidates`, in order. */
 const linkTexts = (app: App, id: string, candidates: readonly string[]) => candidates.filter((text) => app.shows(`${line(id)} >> text:${text}`));
-const NUMBERS = ["#77", "#80", "#81", "#82", "#90", "#91", "#201", "#205", "#640", "#702", "#703", "+1", "+2", "+3"];
+const NUMBERS = ["#77", "#80", "#81", "#82", "#90", "#91", "#201", "#205", "#640", "#702", "#703", "#706", "#712", "#713", "#715", "#718", "+1", "+2", "+3", "+4", "+5"];
 
-test("a row shows its links' numbers, three at most and +N after; a row without links keeps two lines", async () => {
+const QUESTION = ["#77", "#80", "#81", "#82", "#90", "#91"];
+const REVIEW = ["#640", "#702", "#703", "#706", "#712", "#713", "#715", "#718"];
+
+/** The row's line shows a first part of `all` in order, then "+N" for the rest, and ends inside its own width. */
+function expectFitted(app: App, id: string, all: readonly string[]): number {
+  const shown = linkTexts(app, id, all);
+  expect(shown).toEqual(all.slice(0, shown.length));
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown.length).toBeLessThanOrEqual(all.length > 6 ? 5 : 6);
+  const rest = all.length - shown.length;
+  expect(linkTexts(app, id, ["+1", "+2", "+3", "+4", "+5", "+6", "+7"])).toEqual(rest > 0 ? [`+${rest}`] : []);
+  const box = app.layout(line(id))!;
+  const end = app.layout(`${line(id)} >> text:${rest > 0 ? `+${rest}` : shown.at(-1)}`)!;
+  expect(end.x + end.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  return shown.length;
+}
+
+test("a row shows as many of its links' numbers as fit, six at most, then +N; a row without links keeps two lines", async () => {
   using app = await openScenario("links");
   await app.waitFor(line("ses_fx_question"));
+  await app.wait(300);
   expect(app.count(line("ses_fx_timeline"))).toBe(0);
   expect(linkTexts(app, "ses_fx_permission", NUMBERS)).toEqual(["#201"]);
-  expect(linkTexts(app, "ses_fx_review", NUMBERS)).toEqual(["#640", "#702", "#703"]);
-  expect(linkTexts(app, "ses_fx_question", NUMBERS)).toEqual(["#77", "#80", "#81", "+3"]);
+  console.log("FIT mac default sidebar", JSON.stringify({ question: expectFitted(app, "ses_fx_question", QUESTION), review: expectFitted(app, "ses_fx_review", REVIEW) }));
   // No titles: the line is numbers only.
   expect(app.shows("text:Cache search results in Redis")).toBe(false);
   // The line adds one line to the row: a row with links is taller by it, a row without stays as it was.
@@ -68,7 +85,9 @@ test("Android phone: the line shows in the drawer; a long press on it opens the 
   if (!drawerOpen(app)) await app.press("id:header-menu-button");
   await app.waitFor(line("ses_fx_question"));
   await app.wait(300);
-  expect(linkTexts(app, "ses_fx_question", NUMBERS)).toEqual(["#77", "#80", "#81", "+3"]);
+  // The phone's drawer is wide enough for all six two-digit links, and for five three-digit ones and "+3".
+  expect(expectFitted(app, "ses_fx_question", QUESTION)).toBe(6);
+  expect(expectFitted(app, "ses_fx_review", REVIEW)).toBe(5);
   await app.longPress(line("ses_fx_question"));
   await app.waitUntil(() => app.texts().includes("Archive"));
   await app.keyboard.press("Escape");

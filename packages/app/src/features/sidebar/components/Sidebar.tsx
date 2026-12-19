@@ -24,6 +24,7 @@ import {
 } from "./Placeholders";
 import { SessionsSectionHeader } from "./SectionHeader";
 import { SessionList } from "./SessionList";
+import { LinksProbe } from "./SessionRow";
 import { SessionRenameSheet } from "./RenameSheet";
 import { pullSidebarChats } from "../warm";
 import { DaemonOutdatedCalloutSource } from "../daemon-outdated-callout-source";
@@ -118,6 +119,7 @@ function SidebarList() {
               </View>
             }
           />
+          <LinksProbe />
         </View>
         <Each of={hosts()} key={(host) => host.id}>
           {(host) => <HostCallout host={host()} />}
