@@ -199,7 +199,6 @@ export interface WebSocketLike {
 }
 
 interface SessionConnectionBase {
-  permissionCeiling?: readonly DaemonPermission[];
   session: Session;
   principalId: string;
   sessionKey: string;
@@ -979,7 +978,6 @@ export class HoorseWebSocketServer {
       connectionLogger,
       admission: admitted,
     });
-    connection.permissionCeiling = message.sessionPermissions;
     this.sessions.set(ws, connection);
     this.externalSessionsByKey.set(sessionKey, connection);
     pending.identity.sessionId = connection.session.getSessionId();
@@ -1117,7 +1115,6 @@ export class HoorseWebSocketServer {
       clearTimeout(existing.externalDisconnectCleanupTimeout);
       existing.externalDisconnectCleanupTimeout = null;
     }
-    existing.permissionCeiling = message.sessionPermissions;
     existing.session.setPermissions(pending.admission!.permissions);
     const newAppVersion = message.appVersion ?? null;
     if (newAppVersion && newAppVersion !== existing.appVersion) {
