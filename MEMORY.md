@@ -526,7 +526,8 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   scripts; an unquoted string of filenames or PIDs is one zsh argument (a remote cleanup once killed nothing). Do not edit a script while a background Bash process is reading it. That includes `rb.sh`: zsh reads a script as it
   runs, so a run already waiting for a slot reads the new bytes at its old offsets and dies with `parse error near …`
   (it killed a Beta train's build). Write the edit to a copy and `mv` it over `rb.sh`: running instances keep the old file. zsh's builtin
-  `log` shadows macOS's: call `/usr/bin/log show` or `/usr/bin/log stream`. In scripts use `/bin/ls`:
+  `log` shadows macOS's: call `/usr/bin/log show` or `/usr/bin/log stream`. In a refspec write `"${S}:refs/heads/main"`:
+  zsh reads `$S:r…` as the `:r` modifier, so `git push origin $S:refs/heads/main` pushes nothing. In scripts use `/bin/ls`:
   a shell alias has hidden output before. macOS's system Python lacks `tomllib`; use a Homebrew
   Python when needed.
 - Run `ci-local.ts` with the NSH build `packages/app/nsh.lock` pins on `PATH` and `NSH_HOME` set: source that
@@ -589,6 +590,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 
 ## Trustme
 
+- OpenCode applies a model declared under `providers.<id>.models` after plugin transforms and reloads
+  `opencode.json` within seconds, so a running instance takes a new model with no restart and the plugin's model list
+  doesn't gate it. A `model.list` reply carries each provider's settings, API key included: never print it.
 - `package-macos.sh --beta` and `--trustme` swap `packages/app/nsh.json` in place for the length of the build (restored on exit), and an `nsh test` that starts then bundles Trustme's palette (a colour test sees `#eceae6`, a theme that is not the saved one). Do not run a packaging build and a hand-run `nsh test` in one checkout. The gate's Trustme builds use a copy and are not affected ([docs/testing.md](docs/testing.md)).
 
 - NSH's web app module cannot register a service worker (`navigator.serviceWorker.register` throws
