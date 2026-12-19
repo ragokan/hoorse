@@ -42,8 +42,9 @@ Tests are exempt.
 The common correct cases are a serial queue's tail (the caller gets the failure through the
 returned promise), closing a client or reader whose result is already decided, optional haptics,
 and best-effort cancels. If you cannot explain why dropping the failure is correct, log it.
-No type-aware floating-promise rule runs: `.oxlintrc.json` sets `typeAware: false`, so Bun lint
-leaves its 25 type-aware rules off.
+`no-floating-promises` runs in the root lint (`.oxlintrc.json` sets `typeAware: true`): a promise that runs
+detached is `void promise` with a comment saying why, never a bare call. The oc-plugin lints with its own config,
+where the type-aware rules stay off.
 
 ## Privacy and storage
 
