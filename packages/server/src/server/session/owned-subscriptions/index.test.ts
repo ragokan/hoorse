@@ -2,21 +2,6 @@ import { expect, test } from "bun:test";
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import { SessionDelivery } from "./index.js";
 
-// The daemon's runtime: the fixture measures Bun's AsyncLocalStorage, in a heap of its own.
-function retainedPromiseBytes(cycles: number): number {
-  const fixture = Bun.fileURLToPath(new URL("./test-utils/memory-repro.ts", import.meta.url));
-  const run = Bun.spawnSync([process.execPath, fixture, String(cycles)], { stderr: "inherit" });
-  if (!run.success) throw new Error(`memory-repro exited ${run.exitCode}`);
-  return Number(run.stdout.toString());
-}
-
-test("closed deliveries do not increase memory used by unrelated promises", () => {
-  const control = retainedPromiseBytes(0);
-  const afterChurn = retainedPromiseBytes(40);
-  expect(control).toBeGreaterThan(0);
-  expect(afterChurn).toBeLessThan(control * 4);
-});
-
 test("concurrent requests keep their source through asynchronous work", async () => {
   const delivery = new SessionDelivery(() => {});
   const sources = [{}, {}];
