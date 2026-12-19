@@ -14,7 +14,8 @@ link menu and the Board's Not assigned ([changelog](CHANGELOG.md)). `MIN_DAEMON_
 the saved-host rows this build can't read (hidden, written back unchanged: [connected hosts](docs/connected-hosts.md))
 and the registry's row-embedded passwords from older builds.
 
-At release, remove `-opencode.sidebar.context` from each host's `~/.config/opencode/cli.json` (ask first): the plugin
+When the plugin deploys, remove `-opencode.sidebar.context` from each host's `~/.config/opencode/cli.json` (approved
+2026-12-19): the plugin
 no longer draws its own Context section, so the entry leaves the TUI with none. The CI composite actions
 (`.github/actions/`) have passed actionlint but no real CI run yet.
 

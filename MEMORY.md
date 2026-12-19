@@ -347,8 +347,8 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
 - Flakes that wait on a real frame (fixed time windows, a paused clock freezing the frame that ends
   an opening, step counts that shift when rows measure late) reproduce by holding the frame's
   callbacks, not with machine load; see [determinism](docs/testing.md#determinism-and-evidence). A
-  fixed-date retention fixture can expire on the real clock; inject a clock or derive the date
-  from now.
+  fixed date in a test on the real clock expires (a retention fixture; the Board refresh e2e's `since`, which the
+  refresh rolls to today, broke the next day); inject a clock or derive the date from now.
 - Full app e2e under heavy load produces "OpenCode version probe timed out" flakes. Judge the load
   before suspecting a commit, and rerun solo on a quieter machine.
 - Agent shells may run Homebrew's bash 5.3; CI and the release script's tests run `/bin/bash` 3.2.
