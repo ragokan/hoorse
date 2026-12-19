@@ -237,7 +237,8 @@ runtime's process group, with absolute `ProgramArguments`, an explicit environme
 logs; `launchctl bootstrap` it after validation. A background shell child or `nohup` dies with its
 owner's process group. Verify the job has started before the agent exits, then observe its log and
 readiness from the other host or have the maintainer do so. A finished one-shot job's label stays
-loaded: boot it out before relaunching.
+loaded: boot it out before relaunching, and never while `launchctl print` shows it running, since that kills
+its rollback.
 
 For releases with Machine, verify the four rings and Mac model name on an isolated macOS daemon
 before installing. Compare a busy process with macOS top, Memory Used with Activity Monitor, and Disk
@@ -578,8 +579,10 @@ automation or turn running.
    (the GUI Git context), or as a one-shot LaunchAgent bootstrapped into `gui/<uid>` whose absolute
    `ProgramArguments` are `/usr/bin/env`, `-i`, `HOME=<home>`, `PATH=<server PATH>`,
    `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=echo` and the command, with output files in a temp
-   directory. Read them, then `launchctl bootout` the job and delete the plist and directory. The Mac
-   must be awake with its keychain unlocked. A prompt needs the maintainer's Keychain "Always Allow"
+   directory, and `BUN_INSTALL_CACHE_DIR` on the internal disk (`~/.bun/install/cache`): the repo's `bunfig.toml`
+   cache can sit on an external volume (a host's devcache), which a launchd job cannot read without a TCC grant,
+   and `bun install` then blocks without output. Read them, then `launchctl bootout` the job and delete the plist
+   and directory. The Mac must be awake with its keychain unlocked. A prompt needs the maintainer's Keychain "Always Allow"
    for the helper; stop and report it, never change ACLs. Never use SSH-protocol Git to GitHub, and
    never print a token. Then, without touching the working tree, check that `git status --porcelain`
    prints nothing (stop on a dirty tree) and `git cat-file -e <commit>^{commit}` succeeds for the
