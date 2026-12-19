@@ -2,17 +2,14 @@
 
 ## Prerequisites
 
-Use the Bun version in [scripts/bun-version.txt](../scripts/bun-version.txt) and the Node version CI
-pins in [scripts/ci-local.ts](../scripts/ci-local.ts) (`NODE`). `canary` means the latest Bun canary
-build from the GitHub `canary` release tag, always: the repo has no stable pin and does not move to a
-stable release when Bun 1.5.0 ships (`bun --revision` identifies each build). CI resolves it at run start
-and caches it by revision under `~/.cache/hoorse/tools`. On a development Mac the default `bun` and
-`bunx` are that canary: `~/.bun/bin/bun` links to `~/.bun-canary/bin/bun`, which a daily job moves to the
-newest build (it waits while the gate or a heavy test runs, keeps the previous build and never restarts a
-service), and release packaging uses `~/.bun-canary/bin/bun`. A package script runs the first `bun` on
-PATH, so keep `~/.bun/bin` ahead of any other Bun in a shell that builds, lints or typechecks this repo;
-`bun upgrade --canary` installs it on a machine that has no such job. Under Bun 1.4, `bun lint` is not a builtin:
-`lint` and `lint:fix` would run themselves again forever. Install dependencies with `bun install --frozen-lockfile`, then run
+Use the Bun version in [scripts/bun-version.txt](../scripts/bun-version.txt), a stable release, and the
+Node version CI pins in [scripts/ci-local.ts](../scripts/ci-local.ts) (`NODE`). The gate and `bun run t`
+install that Bun under `~/.cache/hoorse/tools/bun-<version>`, checked against the SHA-256 in the release's
+`SHASUMS256.txt`; release packaging uses that copy. A package script runs the first `bun` on PATH, so a
+development Mac's default `bun` (`~/.bun/bin/bun`, ahead of any other Bun in a shell that builds, lints or
+typechecks this repo) must report the pinned version. Don't `bun upgrade` it: it moves to the newest stable
+release, ahead of the pin. Under Bun 1.4, `bun lint` is not a builtin: `lint` and `lint:fix` would run
+themselves again forever. Install dependencies with `bun install --frozen-lockfile`, then run
 `bun run build:shared`. Installs, builds and test runs share the tool [cache](caching.md) under
 `~/.cache/hoorse`. Run package scripts with `bun run`. Leave Node on PATH for the
 [test runners](testing.md#runners) and Knip. TypeScript is the native 7.x: `tsc` emits the client and protocol
@@ -21,7 +18,7 @@ declarations (`bun check` is the typechecker and does not read the package). The
 
 ### Which Bun runs what
 
-What this repo runs itself is on the canary: the gate and CI, package scripts, the dev daemon and CLI,
+What this repo runs itself is on the pinned Bun: the gate and CI, package scripts, the dev daemon and CLI,
 and the release binaries (AOT, Apple silicon only). Two things stay on Bun 1.4:
 
 - **Code inside OpenCode.** OpenCode 2.6.4, the latest release, embeds Bun 1.4.4
@@ -29,9 +26,16 @@ and the release binaries (AOT, Apple silicon only). Two things stay on Bun 1.4:
   stays 1.4.4 so the typecheck rejects APIs from 1.5. `BUN_BE_BUN=1 <opencode> --no-env-file test --isolate <file>`
   (the binary `bun test-utils/opencode-binary.ts` installs) runs a plugin test file on that runtime.
   `packages/protocol` and `packages/client` use no Bun APIs: the app, the browser and OpenCode load them.
-- **`packages/server`'s types.** `@types/bun` publishes stable releases only (`bun-types` publishes daily
-  canaries, which would be a new dependency), so the server typechecks against 1.4.4 until the 1.5 line is
-  published; its exact pin keeps `bun update` off it.
+- **`packages/server`'s types.** `@types/bun` has no 1.5 release yet (its latest is 1.4.5), so the server
+  typechecks against 1.4.4 until the 1.5 line is published; its exact pin keeps `bun update` off it.
+
+### Bumping Bun
+
+A new Bun is one commit: `scripts/bun-version.txt` and `BUN_SHA256` in `scripts/ci-local.ts` (the
+`bun-darwin-aarch64.zip` line of the release's `SHASUMS256.txt`) change together, then `bun run format`
+(the formatter ships inside Bun, so it can change formatting) and the gate. Afterwards each Mac's default
+`bun` takes the new version by hand, and programs compiled with the old Bun (the release and beta binaries,
+the plugin's `claude-launcher`) keep it until they are rebuilt.
 
 ### Updating dependencies
 

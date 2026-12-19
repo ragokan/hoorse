@@ -379,10 +379,12 @@ test("an agent's shell runs through the computer shell, started first, with none
   expect(calls(root).match(/machine start/g)).toHaveLength(1);
   // Out of the folder, or a tool off the list: refused before anything runs.
   expect((await shell(root)).env.TRUSTME_COMPUTER_REFUSE).toBe(OUTSIDE_FOLDER);
-  expect(tool("execute", { code: "fetch('http://192.168.50.1')" })).rejects.toThrow(
+  await expect(tool("execute", { code: "fetch('http://192.168.50.1')" })).rejects.toThrow(
     "isn't available",
   );
-  expect(tool("read", { path: join(root, "host-secret.txt") })).rejects.toThrow(OUTSIDE_FOLDER);
+  await expect(tool("read", { path: join(root, "host-secret.txt") })).rejects.toThrow(
+    OUTSIDE_FOLDER,
+  );
   await tool("read", { path: "notes.txt" });
   // The shell is allowed while computers are on; webfetch's execute is the pinned one.
   expect((await permission("shell", "ls")).effect).toBe("allow");

@@ -41,9 +41,9 @@ expect_nonzero() { # expect_nonzero <label> <rc> <output>
 
 sandbox=$(mktemp -d "${TMPDIR:-/tmp}/hoorse-package-local-test.XXXXXX") || exit 1
 trap 'rm -rf "$sandbox"' EXIT INT TERM
-tree="$sandbox/tree"
+tree="$sandbox/repo/packages/app"
 bin="$sandbox/bin"
-mkdir -p "$tree/scripts" "$sandbox/client/src" "$bin" "$sandbox/home"
+mkdir -p "$tree/scripts" "$sandbox/repo/packages/client/src" "$sandbox/repo/scripts" "$bin" "$sandbox/home"
 cp "$root/scripts/package-macos.sh" "$root/scripts/package-mobile.sh" "$root/scripts/device-test.sh" "$root/scripts/mirror.sh" "$root/scripts/check-package-fakes.mjs" "$root/scripts/check-bundled-fonts.mjs" "$root/scripts/no-bundled-fonts.mjs" "$root/scripts/channel.mjs" "$tree/scripts/"
 cp "$root/nsh.json" "$root/trustme-theme.json" "$tree/"
 # A Trustme package writes its build's server into this file and puts the committed one back.
@@ -54,7 +54,7 @@ trustme_beta7=$(cd "$tree" && node scripts/channel.mjs trustme --get build --bet
 cat > "$tree/scripts/app-icon.mjs" <<'STUB'
 console.log("APP_ICON_ARGS: " + process.argv.slice(2).join(" "));
 STUB
-printf 'export const fromSharedClient = true;\n' > "$sandbox/client/src/daemon-client.ts"
+printf 'export const fromSharedClient = true;\n' > "$sandbox/repo/packages/client/src/daemon-client.ts"
 
 cat > "$bin/nsh" <<'STUB'
 #!/bin/sh
@@ -108,7 +108,7 @@ STUB
 cat > "$bin/bun" <<'STUB'
 #!/bin/sh
 case " $* " in
-  *" --revision "*) echo "1.5.0-canary.1+test"; exit 0 ;;
+  *" --revision "*) echo "1.5.0+test"; exit 0 ;;
   *" build:binaries "*)
     echo "BUN_BUILD_ARGS: $*"
     target=
@@ -121,9 +121,11 @@ case " $* " in
 esac
 echo "TESTIDENTITY123"
 STUB
-mkdir -p "$sandbox/home/.bun-canary/bin"
-cp "$bin/bun" "$sandbox/home/.bun-canary/bin/bun"
-chmod +x "$sandbox/home/.bun-canary/bin/bun"
+# The beta's AOT build runs the CI Bun for scripts/bun-version.txt, found in the cache under HOME.
+echo 1.5.0 > "$sandbox/repo/scripts/bun-version.txt"
+mkdir -p "$sandbox/home/.cache/hoorse/tools/bun-1.5.0"
+cp "$bin/bun" "$sandbox/home/.cache/hoorse/tools/bun-1.5.0/bun"
+chmod +x "$sandbox/home/.cache/hoorse/tools/bun-1.5.0/bun"
 cat > "$bin/codesign" <<'STUB'
 #!/bin/sh
 case "$1" in
@@ -152,7 +154,7 @@ done
 extra_env=
 run_case() {
   out=$(cd "$tree" && env -u CARGO_PROFILE_RUNNER_LTO -u CARGO_PROFILE_RUNNER_CODEGEN_UNITS -u CARGO_INCREMENTAL \
-    -u HOORSE_PHONE_ADB -u HOORSE_PHONE_WINDOW_END -u ANDROID_HOME -u ANDROID_SDK_ROOT \
+    -u HOORSE_PHONE_ADB -u HOORSE_PHONE_WINDOW_END -u ANDROID_HOME -u ANDROID_SDK_ROOT -u HOORSE_CACHE_DIR \
     PATH="$bin:$PATH" TMPDIR="$sandbox" HOME="$sandbox/home" HOORSE_NSH_MIRRORS="$sandbox/mirrors" HOORSE_NSH_ALLOW_NO_PUSH=1 \
     HOORSE_MAC_SIGN_IDENTITY=TESTIDENTITY123 HOORSE_IPAD_UDID=TESTIPAD HOORSE_APPLE_TEAM=TESTTEAM01 \
     IOS_PROFILE=/nonexistent/profile IOS_SIGN_IDENTITY=TESTIDENTITY123 LAUNCH_WAIT=0 $extra_env \
@@ -193,13 +195,13 @@ run_case scripts/package-macos.sh a b
 expect_rc "macos two OUTs exit 2" two "$rc" "$out"
 
 run_case scripts/package-macos.sh --beta --no-sign
-expect_rc "macos beta with canary succeeds" zero "$rc" "$out"
-expect_contains "macos beta logs bun --revision" "$out" "package-macos: bun 1.5.0-canary.1+test"
+expect_rc "macos beta with the CI Bun succeeds" zero "$rc" "$out"
+expect_contains "macos beta logs bun --revision" "$out" "package-macos: bun 1.5.0+test"
 expect_contains "macos beta builds AOT hardened host binary" "$out" "BUN_BUILD_ARGS: run build:binaries --ad-hoc --aot --aot-harden=bounds-checks darwin-"
-extra_env="BUN_CANARY=/nonexistent/bun"
+extra_env="HOORSE_CACHE_DIR=$sandbox/no-cache"
 run_case scripts/package-macos.sh --beta --no-sign
-expect_nonzero "macos beta without canary fails loudly" "$rc" "$out"
-expect_contains "macos beta missing-canary message" "$out" "needs the Bun 1.5 canary at /nonexistent/bun"
+expect_nonzero "macos beta without the CI Bun fails loudly" "$rc" "$out"
+expect_contains "macos beta missing-Bun message" "$out" "needs the CI Bun 1.5.0 at $sandbox/no-cache/tools/bun-1.5.0/bun"
 extra_env=
 
 # --- package-mobile.sh: iOS targets -------------------------------------------------------------------------

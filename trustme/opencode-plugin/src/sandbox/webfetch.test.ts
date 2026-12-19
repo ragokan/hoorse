@@ -84,7 +84,7 @@ test("a fetch connects to the address it checked, and the page keeps its name", 
   expect(fake.lookups).toEqual(["pin.example"]);
   expect(seen).toEqual([{ path: "/gzip", host: `pin.example:${port}` }]);
   // The name now answers a home address: refused before connecting.
-  expect(
+  await expect(
     pinnedFetch(`${base()}/gzip`, { ...fake, format: "text", timeoutMs: 5000 }),
   ).rejects.toThrow(NOT_PUBLIC);
 });
@@ -113,8 +113,8 @@ test("every redirect is asked about, checked and pinned again", async () => {
       throw new Error("denied by rule");
     },
   });
-  expect(denied).rejects.toThrow("denied by rule");
-  expect(
+  await expect(denied).rejects.toThrow("denied by rule");
+  await expect(
     pinnedFetch(`http://127.0.0.1:${port}/loop`, { ...net(), format: "text", timeoutMs: 5000 }),
   ).rejects.toThrow("Too many redirects");
 });
@@ -122,15 +122,14 @@ test("every redirect is asked about, checked and pinned again", async () => {
 test("credentials, other schemes, pictures, errors and slow pages are refused", async () => {
   const fetchOf = (url: string, timeoutMs = 5000) =>
     pinnedFetch(url, { ...net(), format: "markdown", timeoutMs });
-  expect(fetchOf(`http://user:pw@127.0.0.1:${port}/page`)).rejects.toThrow("credentials");
-  expect(fetchOf("file:///etc/passwd")).rejects.toThrow("http:// or https://");
-  expect(fetchOf("http://localhost/")).rejects.toThrow(NOT_PUBLIC);
-  expect(fetchOf(`http://127.0.0.1:${port}/picture`)).rejects.toThrow("image content type");
-  expect(fetchOf(`http://127.0.0.1:${port}/missing`)).rejects.toThrow("answered 404");
-  expect(fetchOf("http://unknown.example/")).rejects.toThrow("Couldn't find unknown.example");
+  await expect(fetchOf(`http://user:pw@127.0.0.1:${port}/page`)).rejects.toThrow("credentials");
+  await expect(fetchOf("file:///etc/passwd")).rejects.toThrow("http:// or https://");
+  await expect(fetchOf("http://localhost/")).rejects.toThrow(NOT_PUBLIC);
+  await expect(fetchOf(`http://127.0.0.1:${port}/picture`)).rejects.toThrow("image content type");
+  await expect(fetchOf(`http://127.0.0.1:${port}/missing`)).rejects.toThrow("answered 404");
+  await expect(fetchOf("http://unknown.example/")).rejects.toThrow("Couldn't find unknown.example");
   const started = Date.now();
-  expect(fetchOf(`http://127.0.0.1:${port}/slow`, 300)).rejects.toThrow("Request timed out");
-  await fetchOf(`http://127.0.0.1:${port}/slow`, 300).catch(() => undefined);
+  await expect(fetchOf(`http://127.0.0.1:${port}/slow`, 300)).rejects.toThrow("Request timed out");
   expect(Date.now() - started).toBeLessThan(3000);
 });
 

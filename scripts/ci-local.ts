@@ -92,18 +92,15 @@ export function recordRunInputs(out: string, sha: string) {
 
 /** CI's tools: the job PATH, and `bun run t`'s (scripts/cached.ts). */
 const NODE_SHA256 = "c9e1dbc748b33ed2d14f42445191ecaf14c56259c7a9a26d0042c49ec2b66428";
-// The Bun is the latest canary, always (scripts/bun-version.txt, no stable pin): each run resolves the
-// moving GitHub release tag's current commit, checks the zip against the asset's SHA-256 digest in the
-// release API, and caches the build by revision. The release's SHASUMS256.txt is signed by the daily
-// release job, not by each canary upload.
-const CANARY_RELEASE_URL = "https://api.github.com/repos/oven-sh/bun/releases/tags/canary";
-const CANARY_ASSET = "bun-darwin-aarch64.zip";
-let BUN_ID = "canary";
+// The Bun is the stable release named in scripts/bun-version.txt. Releases are immutable, so the zip hash is
+// the release's own SHASUMS256.txt line; a bump changes the file and this hash together (docs/development.md#bumping-bun).
+const BUN = fs.readFileSync(new URL("./bun-version.txt", import.meta.url), "utf8").trim();
+const BUN_SHA256 = "f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67";
 
 // rb.sh sets NSH_HOME and puts its selected nightly on PATH.
 const selectedNsh = process.env.NSH_HOME ? Bun.which("nsh") : null;
 export const TOOL_DIRS = {
-  bun: join(SHARED, "tools/bun-canary"),
+  bun: join(SHARED, `tools/bun-${BUN}`),
   node: join(SHARED, `tools/node-v${NODE}-darwin-arm64`),
   // The NSH toolchain the app job runs: a symlink to this machine's own install, made by
   // ensureTools() when one exists (studio and buildbox have it; laptop does not).
@@ -149,115 +146,21 @@ async function installTool(tool: Tool, root: string, log: (line: string) => void
   }
 }
 
-interface CanaryRelease {
-  url: string;
-  sha256: string;
-}
-
-async function fetchCanaryRelease(): Promise<CanaryRelease> {
-  const response = await fetch(CANARY_RELEASE_URL, {
-    headers: {
-      Accept: "application/vnd.github+json",
-      ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
-    },
-  });
-  if (!response.ok)
-    throw new Error(`cannot resolve Bun canary from ${CANARY_RELEASE_URL}: ${response.status}`);
-  const release = (await response.json()) as {
-    assets?: { name?: string; browser_download_url?: string; digest?: string | null }[];
-  };
-  const asset = release.assets?.find((entry) => entry.name === CANARY_ASSET);
-  const digest = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest ?? "")?.[1];
-  if (!asset?.browser_download_url || !digest)
-    throw new Error(`the Bun canary release has no SHA-256 digest for ${CANARY_ASSET}`);
-  return { url: asset.browser_download_url, sha256: digest };
-}
-
-/** The cached canary build for this zip digest, verified by running its binary. */
-function cachedCanary(root: string, digest: string) {
-  const tools = join(root, "tools");
-  for (const name of list(tools)) {
-    if (!name.startsWith("bun-")) continue;
-    const dir = join(tools, name);
-    let marker = "";
-    try {
-      marker = fs.readFileSync(join(dir, ".zip-sha256"), "utf8").trim();
-    } catch {}
-    if (marker !== digest) continue;
-    const id = name.slice("bun-".length);
-    if (output([join(dir, "bun"), "--revision"]) === id) return { dir, id };
-  }
-  return undefined;
-}
-
-function placeCanaryDir(unpacked: string, dir: string, id: string) {
-  if (fs.existsSync(dir)) {
-    if (output([join(dir, "bun"), "--revision"]) !== id) throw new Error(`${dir} is not Bun ${id}`);
-    return;
-  }
-  try {
-    fs.renameSync(unpacked, dir);
-  } catch (error) {
-    if (!fs.existsSync(dir)) throw error;
-  }
-}
-
-/** The current canary release, downloaded once per revision under tools/bun-<revision>. */
-async function ensureCanary(root: string, log: (line: string) => void) {
-  let failure: string | undefined;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const release = await fetchCanaryRelease();
-    const cached = cachedCanary(root, release.sha256);
-    if (cached) return cached;
-    log(`installing ${release.url}`);
-    const bytes = new Uint8Array(await (await fetch(release.url)).arrayBuffer());
-    if (sha256(bytes) !== release.sha256) {
-      // The release tag may have moved between its metadata and the download.
-      failure = `${release.url} fails its SHA-256`;
-      continue;
-    }
-    fs.mkdirSync(root, { recursive: true });
-    const stage = fs.mkdtempSync(join(root, ".stage-"));
-    try {
-      await unpackArchive(release.url, bytes, stage);
-      const unpacked = join(stage, "bun-darwin-aarch64");
-      const id = output([join(unpacked, "bun"), "--revision"]);
-      if (!id || !/^1\.\d+\.\d+-canary\.\d+\+[0-9a-f]+$/.test(id))
-        throw new Error(`${release.url} has no canary revision (got ${id || "none"})`);
-      const dir = join(root, "tools", `bun-${id}`);
-      fs.mkdirSync(dirname(dir), { recursive: true });
-      placeCanaryDir(unpacked, dir, id);
-      fs.writeFileSync(join(dir, ".zip-sha256"), `${release.sha256}\n`);
-      return { dir, id };
-    } finally {
-      remove(stage);
-    }
-  }
-  throw new Error(failure ?? "cannot install the Bun canary");
-}
-
 /** CI's Bun and Node under the cache, downloaded and checked once per tool revision. */
 export async function ensureTools(log = (line: string) => console.log(line)) {
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw new Error("the CI tools are macOS arm64");
   const [root, dirs] = [SHARED, TOOL_DIRS];
-  const bun = await ensureCanary(root, log);
-  // Keep tools/bun-canary pointing at the latest build for Trustme's refresh and --env.
-  const canaryLink = join(root, "tools/bun-canary");
-  const canaryStaged = join(root, "tools", `.bun-canary-${process.pid}`);
-  try {
-    fs.mkdirSync(dirname(canaryLink), { recursive: true });
-    fs.rmSync(canaryStaged, { force: true });
-    fs.symlinkSync(`bun-${bun.id}`, canaryStaged);
-    fs.renameSync(canaryStaged, canaryLink);
-  } catch {
-    try {
-      fs.rmSync(canaryStaged, { force: true });
-    } catch {}
-  }
-  TOOL_DIRS.bun = bun.dir;
-  BUN_ID = bun.id;
-  TOOLS = `bun ${BUN_ID}, node ${NODE}, ${process.platform}-${process.arch}`;
+  await installTool(
+    {
+      dir: dirs.bun,
+      url: `https://github.com/oven-sh/bun/releases/download/bun-v${BUN}/bun-darwin-aarch64.zip`,
+      sha256: BUN_SHA256,
+      unpacked: "bun-darwin-aarch64",
+    },
+    root,
+    log,
+  );
   try {
     fs.symlinkSync("bun", join(dirs.bun, "bunx"));
   } catch {}
@@ -287,8 +190,8 @@ export async function ensureTools(log = (line: string) => console.log(line)) {
       } catch {}
     }
   }
-  if (output([join(dirs.bun, "bun"), "--revision"]) !== BUN_ID)
-    throw new Error(`Bun ${BUN_ID} is missing`);
+  if (output([join(dirs.bun, "bun"), "--version"]) !== BUN)
+    throw new Error(`Bun ${BUN} is missing`);
   if (output([join(dirs.node, "bin/node"), "--version"]) !== `v${NODE}`)
     throw new Error(`Node ${NODE} is missing`);
   return dirs;
@@ -566,8 +469,8 @@ export function cargoTargetDir(tree: string, nshVersion: string | undefined) {
 // ---------------------------------------------------------------------------------------------
 // Unit keys.
 
-/** CI's tools, as keys name them; the canary revision is filled in by ensureTools(). */
-let TOOLS = `bun ${BUN_ID}, node ${NODE}, ${process.platform}-${process.arch}`;
+/** CI's tools, as keys name them. */
+const TOOLS = `bun ${BUN}, node ${NODE}, ${process.platform}-${process.arch}`;
 /** Jobs whose tests never boot OpenCode: the tested binary is not in their keys. */
 const WITHOUT_OPENCODE = new Set(["format", "scrub", "checks", "app"]);
 
