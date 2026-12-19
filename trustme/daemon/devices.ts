@@ -4,6 +4,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isRecord } from "../opencode-plugin/src/record";
 import { writeJson } from "./agent-settings-files";
 
 const NAME_MAX = 60;
@@ -44,6 +45,19 @@ export class DeviceError extends Error {
   }
 }
 
+function isDeviceRecord(row: unknown): row is DeviceRecord {
+  return (
+    isRecord(row) &&
+    typeof row.id === "string" &&
+    typeof row.person === "string" &&
+    typeof row.name === "string" &&
+    typeof row.platform === "string" &&
+    typeof row.tokenHash === "string" &&
+    typeof row.createdAt === "number" &&
+    (row.lastSeenAt === undefined || typeof row.lastSeenAt === "number")
+  );
+}
+
 function hash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -74,16 +88,11 @@ export class Devices {
   private load(): DeviceRecord[] {
     if (this.records) return this.records;
     if (!existsSync(this.file)) return (this.records = []);
-    const parsed = JSON.parse(readFileSync(this.file, "utf8")) as { devices?: unknown };
-    this.records = Array.isArray(parsed.devices)
-      ? (parsed.devices.filter(
-          (row) =>
-            typeof row === "object" &&
-            row !== null &&
-            typeof (row as DeviceRecord).tokenHash === "string" &&
-            typeof (row as DeviceRecord).person === "string",
-        ) as DeviceRecord[])
-      : [];
+    const parsed: unknown = JSON.parse(readFileSync(this.file, "utf8"));
+    this.records =
+      isRecord(parsed) && Array.isArray(parsed.devices)
+        ? parsed.devices.filter(isDeviceRecord)
+        : [];
     return this.records;
   }
 
@@ -97,10 +106,7 @@ export class Devices {
    * `input` may name the device and its platform.
    */
   issue(person: string, input: unknown): { token: string; deviceId: string } {
-    const body = (typeof input === "object" && input !== null ? input : {}) as Record<
-      string,
-      unknown
-    >;
+    const body: Record<string, unknown> = isRecord(input) ? input : {};
     const name =
       typeof body.name === "string" && body.name.trim()
         ? body.name.trim().slice(0, NAME_MAX)
@@ -151,7 +157,7 @@ export class Devices {
 
   /** Signs one of `person`'s devices out: its token stops working at once. Returns its id. */
   revoke(person: string, input: unknown): string {
-    const id = (input as { id?: unknown } | null)?.id;
+    const id = isRecord(input) ? input.id : undefined;
     if (typeof id !== "string") throw new DeviceError("id is required");
     const records = this.load();
     const record = records.find((candidate) => candidate.id === id);

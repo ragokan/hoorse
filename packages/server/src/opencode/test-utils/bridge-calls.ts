@@ -18,9 +18,11 @@ export const OWNER: readonly OpenCodePermission[] = [
 ];
 
 /** The JSON body of a bridge call that succeeded. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- each call site names the wire shape its route answers with; T is that declaration, not an inference
 export function json<T>(response: Awaited<ReturnType<OpenCodeBridge["call"]>>): T {
   expect(response.payload.error).toBeNull();
   if (response.payload.body.encoding !== "json") throw new Error("Expected a JSON body");
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the body is the JSON this test's own daemon just sent; the caller's declared shape is what the test asserts
   return response.payload.body.data as T;
 }
 

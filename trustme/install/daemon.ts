@@ -293,10 +293,15 @@ interface PasswordState {
   hash?: string;
 }
 
+function readConfig(file: string): Record<string, unknown> | undefined {
+  const config = readJsonFile(file);
+  return isRecord(config) ? config : undefined;
+}
+
 function passwordState(options: DaemonOptions, paths: DaemonPaths): PasswordState | DaemonResult {
   const plainExists = existsSync(options.passwordFile);
   const plain = plainExists ? readFileSync(options.passwordFile, "utf8").trim() : undefined;
-  const existingConfig = readJsonFile(paths.config) as Record<string, unknown> | undefined;
+  const existingConfig = readConfig(paths.config);
   const existingHash = readHash(existingConfig);
   if (!plainExists && typeof existingHash === "string" && !options.resetPassword) {
     return {
@@ -446,7 +451,7 @@ export async function installDaemon(options: DaemonOptions): Promise<DaemonResul
   if (!options.binary && !existsSync(options.entry)) lines.push(entryWarning(options, dry));
   const password = passwordState(options, paths);
   if ("code" in password) return password;
-  const existingConfig = readJsonFile(paths.config) as Record<string, unknown> | undefined;
+  const existingConfig = readConfig(paths.config);
   const config = desiredConfig(existingConfig, effective, password.hash ?? "");
   const plistText = daemonPlist(effective);
   const plan: DaemonPlan = {

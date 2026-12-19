@@ -30,7 +30,12 @@ export class BunPhysicalSocket {
   private pendingDrain?: ReturnType<typeof Promise.withResolvers<void>>;
   private textCompressor?: TextFrameCompressor;
 
-  constructor(private readonly raw: ServerWebSocket<PhysicalSocketData>) {}
+  constructor(
+    private readonly raw: Pick<
+      ServerWebSocket<PhysicalSocketData>,
+      "readyState" | "getBufferedAmount" | "send" | "close" | "terminate"
+    >,
+  ) {}
 
   handleDrain(): void {
     const drain = this.pendingDrain;

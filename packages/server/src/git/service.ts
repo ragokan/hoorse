@@ -139,5 +139,7 @@ export async function handleGitRequest(message: GitInboundRequest): Promise<GitO
         },
       };
     }
+    default:
+      return message satisfies never;
   }
 }

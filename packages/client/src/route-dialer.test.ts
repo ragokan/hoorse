@@ -25,7 +25,7 @@ function fakeClock() {
       return sequence;
     },
     clearTimeout(handle) {
-      timers.delete(handle as number);
+      if (typeof handle === "number") timers.delete(handle);
     },
   };
   return {
@@ -164,16 +164,16 @@ test("a primary that opens before the stagger wins and the backup never starts",
   const network = fakeNetwork(time);
   const { race, wins, failed } = dial(time, network);
   time.advance(600);
-  network.of("tailscale")[0]!.open();
+  network.of("tailscale")[0].open();
   time.advance(10_000);
   expect(wins).toHaveLength(1);
   expect(wins[0]).toMatchObject({ index: 0, openMs: 600, routeId: "tailscale" });
   expect(failed).toEqual([]);
   expect(network.of("cloudflare")).toEqual([]);
-  expect(wins[0]!.transport).toBe(network.transports[0]!);
-  expect(network.transports[0]!.closes).toEqual([]);
+  expect(wins[0].transport).toBe(network.transports[0]);
+  expect(network.transports[0].closes).toEqual([]);
   // The winner carries no dialer listener.
-  expect(network.transports[0]!.listenerCount).toBe(0);
+  expect(network.transports[0].listenerCount).toBe(0);
   expect(race.evidence()).toEqual([
     { routeId: "tailscale", index: 0, outcome: "won", startMs: 0, openMs: 600 },
     { routeId: "cloudflare", index: 1, outcome: "not_started", startMs: null, openMs: null },
@@ -189,13 +189,13 @@ test("a route's own stagger starts the next route sooner, as a LAN address does"
   time.advance(299);
   expect(network.of("tailscale")).toEqual([]);
   time.advance(1);
-  expect(network.of("tailscale")[0]!.createdAt).toBe(300);
+  expect(network.of("tailscale")[0].createdAt).toBe(300);
   // The next route keeps the dial's stagger.
   time.advance(999);
   expect(network.of("cloudflare")).toEqual([]);
   time.advance(1);
-  expect(network.of("cloudflare")[0]!.createdAt).toBe(1_300);
-  network.of("tailscale")[0]!.open();
+  expect(network.of("cloudflare")[0].createdAt).toBe(1_300);
+  network.of("tailscale")[0].open();
   expect(wins[0]).toMatchObject({ routeId: "tailscale", index: 1 });
 });
 
@@ -206,13 +206,13 @@ test("a silent primary lets the backup start at the stagger and win; the primary
   time.advance(999);
   expect(network.of("cloudflare")).toEqual([]);
   time.advance(1);
-  const backup = network.of("cloudflare")[0]!;
+  const backup = network.of("cloudflare")[0];
   expect(backup.createdAt).toBe(1_000);
   time.advance(200);
   backup.open();
   expect(wins).toHaveLength(1);
   expect(wins[0]).toMatchObject({ index: 1, openMs: 200, routeId: "cloudflare" });
-  const primary = network.of("tailscale")[0]!;
+  const primary = network.of("tailscale")[0];
   expect(primary.closes).toEqual([{ code: 1000, reason: "Another route opened" }]);
   expect(race.evidence()).toEqual([
     { routeId: "tailscale", index: 0, outcome: "superseded", startMs: 0, openMs: null },
@@ -228,8 +228,8 @@ test("a primary that fails fast starts the backup at once", () => {
   const network = fakeNetwork(time);
   const { race, wins, routeFailures } = dial(time, network);
   time.advance(50);
-  network.of("tailscale")[0]!.fail({ code: 1006, reason: "" });
-  const backup = network.of("cloudflare")[0]!;
+  network.of("tailscale")[0].fail({ code: 1006, reason: "" });
+  const backup = network.of("cloudflare")[0];
   expect(backup.createdAt).toBe(50);
   expect(routeFailures).toMatchObject([{ index: 0, kind: "close" }]);
   time.advance(100);
@@ -253,16 +253,16 @@ test("every route failing is one aggregated failure, last failure last", () => {
   const network = fakeNetwork(time);
   const { race, wins, failed } = dial(time, network);
   time.advance(1_000);
-  network.of("cloudflare")[0]!.fail({ code: 4003, reason: "e2ee_handshake_failed" });
+  network.of("cloudflare")[0].fail({ code: 4003, reason: "e2ee_handshake_failed" });
   expect(failed).toEqual([]);
   time.advance(3_000);
   expect(wins).toEqual([]);
   expect(failed).toHaveLength(1);
-  expect(failed[0]!.map((failure) => [failure.index, failure.kind])).toEqual([
+  expect(failed[0].map((failure) => [failure.index, failure.kind])).toEqual([
     [1, "close"],
     [0, "timeout"],
   ]);
-  expect(network.of("tailscale")[0]!.closes).toEqual([
+  expect(network.of("tailscale")[0].closes).toEqual([
     { code: 1001, reason: "Connection timed out" },
   ]);
   expect(race.evidence()).toEqual([
@@ -300,7 +300,7 @@ test("each route keeps its own open deadline from its own start", () => {
   time.advance(999);
   expect(failed).toEqual([]);
   time.advance(1);
-  expect(failed[0]!.map((failure) => failure.kind)).toEqual(["timeout", "timeout"]);
+  expect(failed[0].map((failure) => failure.kind)).toEqual(["timeout", "timeout"]);
 });
 
 test("a generic error starts the next route at once and waits briefly for the close that explains it", () => {
@@ -308,23 +308,23 @@ test("a generic error starts the next route at once and waits briefly for the cl
   const network = fakeNetwork(time);
   const { race, failed, routeFailures } = dial(time, network);
   time.advance(10);
-  const primary = network.of("tailscale")[0]!;
+  const primary = network.of("tailscale")[0];
   primary.error({ type: "error" });
-  expect(network.of("cloudflare")[0]!.createdAt).toBe(10);
+  expect(network.of("cloudflare")[0].createdAt).toBe(10);
   expect(routeFailures).toEqual([]);
   time.advance(20);
   primary.fail({ code: 1006 });
   expect(routeFailures).toMatchObject([
     { index: 0, kind: "close", reason: "Transport closed (code 1006)" },
   ]);
-  network.of("cloudflare")[0]!.error(new Error("connect ECONNREFUSED 203.0.113.9:443"));
+  network.of("cloudflare")[0].error(new Error("connect ECONNREFUSED 203.0.113.9:443"));
   expect(failed).toHaveLength(1);
   // The refusal is classified; the address in its text goes nowhere.
   expect(race.evidence().map((entry) => entry.failure)).toEqual([
     "closed_1006",
     "connection_refused",
   ]);
-  expect(failed[0]!.map((failure) => failure.reason)).toEqual([
+  expect(failed[0].map((failure) => failure.reason)).toEqual([
     "Transport closed (code 1006)",
     "ECONNREFUSED",
   ]);
@@ -334,13 +334,13 @@ test("a generic error starts the next route at once and waits briefly for the cl
 test("a generic error with no close fails its route after the grace period", () => {
   const time = fakeClock();
   const network = fakeNetwork(time);
-  const { failed, routeFailures } = dial(time, network, [routes[0]!]);
-  network.transports[0]!.error();
+  const { failed, routeFailures } = dial(time, network, [routes[0]]);
+  network.transports[0].error();
   time.advance(249);
   expect(routeFailures).toEqual([]);
   time.advance(1);
   expect(failed[0]).toMatchObject([{ kind: "error", reason: "Transport error" }]);
-  expect(network.transports[0]!.closes).toEqual([{ code: 1001, reason: "Reconnecting" }]);
+  expect(network.transports[0].closes).toEqual([{ code: 1001, reason: "Reconnecting" }]);
 });
 
 test("a factory that throws fails its route and starts the next one at once", () => {
@@ -362,7 +362,7 @@ test("a factory that throws fails its route and starts the next one at once", ()
   );
   race.start();
   expect(failures).toMatchObject([{ index: 0, kind: "connect_failed" }]);
-  network.of("cloudflare")[0]!.open();
+  network.of("cloudflare")[0].open();
   expect(wins[0]).toMatchObject({ index: 1 });
   expect(race.evidence()[0]).toMatchObject({ outcome: "failed", failure: "connect_failed" });
 });
@@ -375,7 +375,7 @@ test("three routes stagger in a chain and a failure skips the rest of the wait",
   time.advance(1_000);
   expect(network.transports.map((transport) => transport.createdAt)).toEqual([0, 1_000]);
   time.advance(300);
-  network.of("cloudflare")[0]!.fail({ code: 1006 });
+  network.of("cloudflare")[0].fail({ code: 1006 });
   expect(network.transports.map((transport) => transport.createdAt)).toEqual([0, 1_000, 1_300]);
 });
 
@@ -386,12 +386,12 @@ test("a loser that opens after the winner cannot win and carries no dialer liste
   time.advance(1_000);
   const [primary, backup] = network.transports;
   time.advance(300);
-  primary!.open();
+  primary.open();
   expect(wins).toHaveLength(1);
   // React Native ignored the close while connecting; its transport closes it when it opens.
-  expect(backup!.closes).toEqual([{ code: 1000, reason: "Another route opened" }]);
-  expect(backup!.listenerCount).toBe(0);
-  backup!.open();
+  expect(backup.closes).toEqual([{ code: 1000, reason: "Another route opened" }]);
+  expect(backup.listenerCount).toBe(0);
+  backup.open();
   expect(wins).toHaveLength(1);
 });
 
@@ -440,13 +440,13 @@ test("a React Native socket that ignores close while connecting is closed when i
   );
   race.start();
   time.advance(1_000);
-  sockets[1]!.emit("open");
+  sockets[1].emit("open");
   expect(wins).toMatchObject([{ index: 1 }]);
-  expect(sockets[0]!.readyState).toBe(0);
-  sockets[0]!.emit("open");
+  expect(sockets[0].readyState).toBe(0);
+  sockets[0].emit("open");
   expect(wins).toHaveLength(1);
-  expect(sockets[0]!.readyState).toBe(3);
-  expect(sockets[1]!.closes).toEqual([]);
+  expect(sockets[0].readyState).toBe(3);
+  expect(sockets[1].closes).toEqual([]);
 });
 
 test("cancel closes every route still connecting and reports nothing", () => {
@@ -459,7 +459,7 @@ test("cancel closes every route still connecting and reports nothing", () => {
     [{ code: 1001, reason: "Reconnecting" }],
     [{ code: 1001, reason: "Reconnecting" }],
   ]);
-  network.transports[1]!.open();
+  network.transports[1].open();
   time.advance(60_000);
   expect(wins).toEqual([]);
   expect(failed).toEqual([]);
@@ -479,7 +479,7 @@ test("dialRoutes resolves with the winner and evidence, passing each route its h
     },
   });
   time.advance(1_000);
-  network.of("cloudflare")[0]!.open();
+  network.of("cloudflare")[0].open();
   const result = await pending;
   expect(result.routeId).toBe("cloudflare");
   expect(Object.keys(result).toSorted()).toEqual([
@@ -491,8 +491,8 @@ test("dialRoutes resolves with the winner and evidence, passing each route its h
   ]);
   expect(result.routes.map((entry) => entry.outcome)).toEqual(["superseded", "won"]);
   expect(seen).toEqual([
-    { url: routes[0]!.url, headers: {} },
-    { url: routes[1]!.url, headers: { "CF-Access": "x" } },
+    { url: routes[0].url, headers: {} },
+    { url: routes[1].url, headers: { "CF-Access": "x" } },
   ]);
 });
 
@@ -505,14 +505,12 @@ test("dialRoutes rejects once when every route fails, and an abort closes what i
     clock: time.clock,
     transportFactoryForRoute: factory,
   });
-  network.transports[0]!.fail({ code: 1006 });
-  network.transports[1]!.fail({ code: 1006 });
+  network.transports[0].fail({ code: 1006 });
+  network.transports[1].fail({ code: 1006 });
   const error = await failing.catch((caught: unknown) => caught);
   expect(error).toBeInstanceOf(RouteDialError);
-  expect((error as RouteDialError).routes.map((entry) => entry.failure)).toEqual([
-    "closed_1006",
-    "closed_1006",
-  ]);
+  if (!(error instanceof RouteDialError)) throw new Error("expected a RouteDialError");
+  expect(error.routes.map((entry) => entry.failure)).toEqual(["closed_1006", "closed_1006"]);
 
   const controller = new AbortController();
   const aborted = dialRoutes(routes, {
@@ -523,7 +521,7 @@ test("dialRoutes rejects once when every route fails, and an abort closes what i
   });
   controller.abort(new Error("left the screen"));
   await expect(aborted).rejects.toThrow("left the screen");
-  expect(network.transports[2]!.closes).toEqual([{ code: 1000, reason: "Route dial aborted" }]);
+  expect(network.transports[2].closes).toEqual([{ code: 1000, reason: "Route dial aborted" }]);
 });
 
 test("a failure the user must act on speaks for the dial over a slower timeout", async () => {
@@ -540,12 +538,13 @@ test("a failure the user must act on speaks for the dial over a slower timeout",
   pending.catch(() => {});
   // The primary hangs; the backup's daemon does not hold the pinned key.
   time.advance(1_000);
-  network.of("cloudflare")[0]!.fail({ code: 4003, reason: "e2ee_handshake_failed" });
+  network.of("cloudflare")[0].fail({ code: 4003, reason: "e2ee_handshake_failed" });
   await Promise.resolve();
   expect(settled).toBe(false);
   time.advance(3_000);
-  const error = (await pending.catch((caught: unknown) => caught)) as RouteDialError;
+  const error = await pending.catch((caught: unknown) => caught);
   expect(error).toBeInstanceOf(RouteDialError);
+  if (!(error instanceof RouteDialError)) throw new Error("expected a RouteDialError");
   expect(error.message).toBe("Every route failed");
   expect(error.code).toBe("e2ee_handshake_failed");
   expect(error.routes.map((entry) => [entry.routeId, entry.outcome, entry.failure])).toEqual([
@@ -553,7 +552,12 @@ test("a failure the user must act on speaks for the dial over a slower timeout",
     ["cloudflare", "failed", "e2ee_handshake_failed"],
   ]);
   // Neither the error nor anything it carries names a URL, host or header.
-  const serialized = JSON.stringify({ ...error, message: error.message });
+  const serialized = JSON.stringify({
+    name: error.name,
+    code: error.code,
+    routes: error.routes,
+    message: error.message,
+  });
   for (const secret of ["100.64", "example.com", "CF-Access", "ws://", "wss://"])
     expect(serialized).not.toContain(secret);
 });

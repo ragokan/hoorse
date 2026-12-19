@@ -2,7 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "../server/logger.js";
-import { afterEach, describe, expect, test } from "bun:test";
+import type { PushNotifications } from "../server/push/index.js";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import { Session } from "../server/session.js";
 import { DaemonConfigStore } from "../server/daemon-config-store.js";
@@ -18,7 +19,7 @@ describe("usage.opendesign.get over the daemon socket", () => {
   const dirs: string[] = [];
   const caches: UsageCache[] = [];
   afterEach(async () => {
-    for (const cache of caches.splice(0)) await cache.close();
+    for (const cache of caches.splice(0)) cache.close();
     await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
@@ -47,12 +48,13 @@ describe("usage.opendesign.get over the daemon socket", () => {
       downloadTokenStore: new DownloadTokenStore({ ttlMs: 60_000 }),
       daemonConfigStore: new DaemonConfigStore(home, {}),
       pushNotifications: {
+        renew() {},
+        revoke() {},
+        send: async () => {},
+        close: async () => {},
         heartbeat() {},
         detach() {},
-        register() {},
-        unregister() {},
-        completion() {},
-      } as unknown as ConstructorParameters<typeof Session>[0]["pushNotifications"],
+      } satisfies PushNotifications,
       openDesignQuota: service,
       onMessage(message) {
         outbound.push(message);
@@ -138,12 +140,14 @@ describe("usage.opendesign.get over the daemon socket", () => {
   });
   test("a refresh request reaches the service, and a request without the field is a plain read", async () => {
     const asked: (boolean | undefined)[] = [];
-    const service = {
-      async read(refresh?: boolean) {
-        asked.push(refresh);
-        return { kind: "hidden" as const };
-      },
-    } as unknown as OpenDesignQuotaService;
+    const service = new OpenDesignQuotaService(
+      createLogger({ level: "silent" }),
+      await openCache(),
+    );
+    spyOn(service, "read").mockImplementation(async (refresh) => {
+      asked.push(refresh);
+      return { kind: "hidden" as const };
+    });
     const { session } = await sessionWith(service);
     await ask(session, true);
     await ask(session);

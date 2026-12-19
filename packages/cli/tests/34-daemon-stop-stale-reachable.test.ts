@@ -84,20 +84,20 @@ test("34-daemon-stop-stale-reachable", async () => {
   assert.strictEqual(statusBeforeStop.pid, null, "status should not claim a dead owner is running");
   assert(daemonProcess.pid && isProcessRunning(daemonProcess.pid), "daemon should be running");
 
-  const stopResult = await runLocalHoorse(
-    ["daemon", "stop", "--home", String(hoorseHome), "--json"],
-    { ...process.env, HOORSE_HOME: hoorseHome },
-  );
+  const stopResult = await runLocalHoorse(["daemon", "stop", "--home", hoorseHome, "--json"], {
+    ...process.env,
+    HOORSE_HOME: hoorseHome,
+  });
   assert.strictEqual(
     stopResult.exitCode,
     0,
     `stop should succeed: ${stopResult.stderr.toString()}`,
   );
-  const stopJson = JSON.parse(stopResult.stdout.toString()) as {
+  const stopJson: {
     action?: unknown;
     pid?: unknown;
     message?: unknown;
-  };
+  } = JSON.parse(stopResult.stdout.toString());
   assert.strictEqual(stopJson.action, "not_running");
   assert.strictEqual(stopJson.pid, stalePid);
   assert(

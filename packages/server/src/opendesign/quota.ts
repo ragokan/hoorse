@@ -10,8 +10,12 @@ export { OpenDesignUnavailable, readOpenDesignConfig } from "hoorse-oc-plugin/op
 
 // The card reader leaves out a window it cannot read, so every window here is complete.
 // The plugin owns that rule; quota.test.ts guards it through the card path.
+function isComplete(window: Window): window is Window & OpenDesignWindow {
+  return window.remaining !== null && window.resetsAt !== null;
+}
+
 function wireWindows(windows: readonly Window[]): OpenDesignWindow[] {
-  return windows.slice(0, 8) as OpenDesignWindow[];
+  return windows.filter(isComplete).slice(0, 8);
 }
 
 function wireQuota(quota: Usage): OpenDesignQuota {

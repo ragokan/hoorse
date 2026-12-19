@@ -89,15 +89,15 @@ function isAttentionType(type: string): type is SessionAttention["type"] {
 
 /** Read only this execution's text, never reasoning, tool output or an earlier turn's reply. */
 export function sessionAssistantPreview(page: unknown, eventID?: string): string | undefined {
-  if (!eventID?.startsWith("evt_")) return;
+  if (!eventID?.startsWith("evt_")) return undefined;
   const parsed = Messages(page);
-  if (parsed instanceof type.errors) return;
+  if (parsed instanceof type.errors) return undefined;
   // OpenCode 2.2.5 commits this projected idle marker before publishing the execution event.
   const idleID = `msg_${eventID.slice(4)}`;
   const end = parsed.data.findIndex(({ id, type }) => id === idleID && type === "idle");
-  if (end < 0) return;
+  if (end < 0) return undefined;
   for (const message of parsed.data.slice(end + 1)) {
-    if (message.type === "idle" || message.type === "user") return;
+    if (message.type === "idle" || message.type === "user") return undefined;
     if (message.type !== "assistant") continue;
     const text = message.content
       ?.filter((part) => part.type === "text")

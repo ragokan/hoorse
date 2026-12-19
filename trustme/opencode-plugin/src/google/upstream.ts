@@ -19,6 +19,16 @@ export interface GoogleMcpPart {
   [key: string]: unknown;
 }
 
+function isMcpPart(value: unknown): value is GoogleMcpPart {
+  return (
+    isRecord(value) &&
+    typeof value.type === "string" &&
+    (value.text === undefined || typeof value.text === "string") &&
+    (value.data === undefined || typeof value.data === "string") &&
+    (value.mimeType === undefined || typeof value.mimeType === "string")
+  );
+}
+
 export interface GoogleMcpResult {
   content: GoogleMcpPart[];
   structuredContent?: unknown;
@@ -216,9 +226,7 @@ export async function callGoogleTool(
   for (let round = 0; ; round++) {
     const result = await rpc("tools/call", { name, arguments: args, ...retry });
     if (result.resultType !== "input_required") {
-      const content = Array.isArray(result.content)
-        ? result.content.filter(isRecord).map((part) => part as GoogleMcpPart)
-        : [];
+      const content = Array.isArray(result.content) ? result.content.filter(isMcpPart) : [];
       return {
         content,
         ...(result.structuredContent === undefined
@@ -233,9 +241,9 @@ export async function callGoogleTool(
 }
 
 export function googleResultText(result: GoogleMcpResult): string {
-  const texts = result.content
-    .filter((part) => part.type === "text" && typeof part.text === "string")
-    .map((part) => part.text as string);
+  const texts = result.content.flatMap((part) =>
+    part.type === "text" && typeof part.text === "string" ? [part.text] : [],
+  );
   if (texts.length > 0) return texts.join("\n");
   if (result.structuredContent !== undefined) return JSON.stringify(result.structuredContent);
   return "";

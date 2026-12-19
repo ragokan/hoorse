@@ -4,6 +4,8 @@
 // A process-group kill is not enough. A child that is not a group leader answers ESRCH to
 // kill(-pid), and a descendant that called setsid is out of the group.
 
+import { errorCode } from "./errno.js";
+
 const PS_TIMEOUT_MS = 15_000;
 
 export interface ProcessLink {
@@ -62,7 +64,7 @@ export async function killProcessTree(
     try {
       signalPid(target, signal);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+      if (errorCode(error) !== "ESRCH") {
         refusals.push(error);
       }
     }

@@ -37,11 +37,11 @@ async function withFs<T>(
   patch: { [Name in keyof typeof nativeFs]?: (...args: never[]) => unknown },
   body: () => Promise<T>,
 ): Promise<T> {
-  mock.module("node:fs/promises", () => ({ ...nativeFs, ...patch }));
+  await mock.module("node:fs/promises", () => ({ ...nativeFs, ...patch }));
   try {
     return await body();
   } finally {
-    mock.module("node:fs/promises", () => nativeFs);
+    await mock.module("node:fs/promises", () => nativeFs);
   }
 }
 
@@ -673,10 +673,10 @@ describe("home search with excluded discovery paths", () => {
       await picker.ask({ query, requestId: query, limit: 30 });
     const responses = picker.replies;
     expect(responses).toHaveLength(2);
-    expect(responses[0]!.entries.map((entry) => entry.path)).toEqual([
+    expect(responses[0].entries.map((entry) => entry.path)).toEqual([
       path.join(homeDir, "projects", "public-needle"),
     ]);
-    expect(responses[1]!.entries[0]!.path).toBe(path.join(homeDir, "Desktop", "private-needle"));
+    expect(responses[1].entries[0].path).toBe(path.join(homeDir, "Desktop", "private-needle"));
   });
 
   // macOS asks the user before a process opens Desktop, Documents or Downloads, and Bun's
@@ -694,7 +694,8 @@ describe("home search with excluded discovery paths", () => {
         name,
         (...args: unknown[]) => {
           touched.push(String(args[0]));
-          return (nativeFs[name] as (...forwarded: unknown[]) => unknown)(...args);
+          const result: unknown = Reflect.apply(nativeFs[name], nativeFs, args);
+          return result;
         },
       ]),
     );
@@ -706,7 +707,7 @@ describe("home search with excluded discovery paths", () => {
     const messages = picker.replies;
     // The searches ran, and read the home folder...
     expect(messages.map((message) => message.error)).toEqual([null, null, null]);
-    expect(messages[0]!.entries.map((entry) => entry.path)).toEqual([
+    expect(messages[0].entries.map((entry) => entry.path)).toEqual([
       path.join(homeDir, "projects", "public-needle"),
     ]);
     expect(touched).toContain(homeDir);
@@ -878,14 +879,14 @@ describe("typed path search reads only the typed parent", () => {
       },
     );
     const [tilde, absolute] = searches;
-    expect(tilde!.entries).toEqual([{ path: path.join(parentDir, "z-target"), kind: "directory" }]);
-    expect(tilde!.error).toBeNull();
-    expect(tilde!.reads).toBeGreaterThan(0);
-    expect(tilde!.reads).toBeLessThanOrEqual(2);
-    expect(absolute!.entries).toEqual([{ path: "z-target", kind: "directory" }]);
-    expect(absolute!.error).toBeNull();
-    expect(absolute!.reads).toBeGreaterThan(0);
-    expect(absolute!.reads).toBeLessThanOrEqual(2);
+    expect(tilde.entries).toEqual([{ path: path.join(parentDir, "z-target"), kind: "directory" }]);
+    expect(tilde.error).toBeNull();
+    expect(tilde.reads).toBeGreaterThan(0);
+    expect(tilde.reads).toBeLessThanOrEqual(2);
+    expect(absolute.entries).toEqual([{ path: "z-target", kind: "directory" }]);
+    expect(absolute.error).toBeNull();
+    expect(absolute.reads).toBeGreaterThan(0);
+    expect(absolute.reads).toBeLessThanOrEqual(2);
   }, 30_000);
 });
 
@@ -1159,8 +1160,8 @@ describe("filesystem threads held by concurrent searches", () => {
   // must not cancel it for the search that is still waiting on it.
   it("cancelling one search that waits on a queued shared read leaves the other search intact", async () => {
     const [blockedA, blockedB, shared] = ["a", "b", "c"].map((name) => path.join(scanRoot, name));
-    for (const directory of [blockedA, blockedB, shared]) mkdirSync(directory!);
-    mkdirSync(path.join(shared!, "kept"));
+    for (const directory of [blockedA, blockedB, shared]) mkdirSync(directory);
+    mkdirSync(path.join(shared, "kept"));
     const stuck = new Set([blockedA, blockedB]);
     let release = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -1175,10 +1176,10 @@ describe("filesystem threads held by concurrent searches", () => {
     };
     async function searchBoth() {
       // Two stuck reads hold both filesystem slots.
-      const holders = [blockedA!, blockedB!].map((root) => searchAbsolute({ root, query: "none" }));
+      const holders = [blockedA, blockedB].map((root) => searchAbsolute({ root, query: "none" }));
       await Bun.sleep(50);
-      const expires = searchAbsolute({ root: shared!, query: "kept", timeoutMs: 20 });
-      const survives = searchAbsolute({ root: shared!, query: "kept" });
+      const expires = searchAbsolute({ root: shared, query: "kept", timeoutMs: 20 });
+      const survives = searchAbsolute({ root: shared, query: "kept" });
       const expired = await expires;
       release();
       const entries = await survives;
@@ -1188,7 +1189,7 @@ describe("filesystem threads held by concurrent searches", () => {
     const outcome = await withFs({ realpath }, searchBoth).finally(release);
     expect(outcome).toEqual({
       expired: [],
-      entries: [{ path: path.join(shared!, "kept"), kind: "directory" }],
+      entries: [{ path: path.join(shared, "kept"), kind: "directory" }],
       sharedCalls: 1,
     });
   });

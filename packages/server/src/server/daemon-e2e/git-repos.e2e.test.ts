@@ -311,10 +311,7 @@ describe("git.repos discovery", () => {
     await makeRepo(join(parent, "one"));
     const reader = await connect(["files.read"]);
     reader.send({ type: "git.repos.request", requestId: "r1", directory: parent });
-    const reply = (await reader.reply("git.repos.response", "r1", { timeout: 10_000 })) as Extract<
-      GitOutboundMessage,
-      { type: "git.repos.response" }
-    >;
+    const reply = await reader.reply("git.repos.response", "r1", { timeout: 10_000 });
     expect(reply.payload.repos!.map((repo) => repo.rel)).toEqual(["one"]);
   });
 });

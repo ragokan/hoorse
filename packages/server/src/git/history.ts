@@ -128,7 +128,7 @@ async function commitFiles(
   const stats = parseNumstat(numstat.stdout);
   const files: NonNullable<GitCommit["files"]> = [];
   for (let i = 0; i + 1 < nameParts.length && files.length < MAX_FILES_PER_COMMIT; i += 2) {
-    const filePath = nameParts[i + 1]!;
+    const filePath = nameParts[i + 1];
     const stat = stats.get(filePath);
     files.push({
       path: filePath,

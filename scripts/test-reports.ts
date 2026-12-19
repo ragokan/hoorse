@@ -4,8 +4,8 @@
 
 const suites = (xml: string) =>
   [...xml.matchAll(/<testsuite name="([^"]+)" file="\1"([^>]*)>/g)].map(([, file, attributes]) => ({
-    file: file!.replace(/^\.\//, ""),
-    attributes: attributes!,
+    file: file.replace(/^\.\//, ""),
+    attributes: attributes,
   }));
 const count = (attributes: string, name: string) =>
   Number(new RegExp(`\\b${name}="(\\d+)"`).exec(attributes)?.[1] ?? 0);
@@ -49,13 +49,13 @@ export function junitCauses(xml: string) {
   const suite = /<testsuite name="([^"]+)" file="\1"[^>]*>([\s\S]*?)<\/testsuite>/g;
   for (const [, file, body] of xml.matchAll(suite)) {
     const failed =
-      /<testcase name="([^"]*)"[^>]*>\s*<(?:failure|error)[^>]*?message="([^"]*)"/.exec(body!);
+      /<testcase name="([^"]*)"[^>]*>\s*<(?:failure|error)[^>]*?message="([^"]*)"/.exec(body);
     if (!failed) continue;
     const line =
-      unescape(failed[2]!)
+      unescape(failed[2])
         .split("\n")
         .find((text) => text.trim()) ?? "";
-    causes.set(file!.replace(/^\.\//, ""), `${unescape(failed[1]!)}: ${line.trim()}`.slice(0, 200));
+    causes.set(file.replace(/^\.\//, ""), `${unescape(failed[1])}: ${line.trim()}`.slice(0, 200));
   }
   return causes;
 }

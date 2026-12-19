@@ -98,18 +98,21 @@ const NO_MATCH_TIER = 5;
 const filesystemCalls = createLimit(2);
 // A shared call serves every search waiting on it, so it cannot carry one search's signal: each
 // search checks its own.
-const pendingFilesystemCalls = new Map<string, Promise<unknown>>();
+const pendingReaddirs = new Map<string, Promise<Dirent[]>>();
+const pendingRealpaths = new Map<string, Promise<string>>();
+const pendingStats = new Map<string, Promise<Stats>>();
 
 async function sharedFilesystemCall<T>(
+  pendingCalls: Map<string, Promise<T>>,
   key: string,
   call: () => Promise<T>,
   signal?: AbortSignal,
 ): Promise<T> {
   signal?.throwIfAborted();
-  let pending = pendingFilesystemCalls.get(key) as Promise<T> | undefined;
+  let pending = pendingCalls.get(key);
   if (!pending) {
-    pending = filesystemCalls(call).finally(() => pendingFilesystemCalls.delete(key));
-    pendingFilesystemCalls.set(key, pending);
+    pending = filesystemCalls(call).finally(() => pendingCalls.delete(key));
+    pendingCalls.set(key, pending);
   }
   const value = await pending;
   signal?.throwIfAborted();
@@ -118,6 +121,7 @@ async function sharedFilesystemCall<T>(
 
 function readdir(directory: string, signal?: AbortSignal): Promise<Dirent[]> {
   return sharedFilesystemCall(
+    pendingReaddirs,
     `readdir:${directory}`,
     () => fs.readdir(directory, { withFileTypes: true }),
     signal,
@@ -125,11 +129,16 @@ function readdir(directory: string, signal?: AbortSignal): Promise<Dirent[]> {
 }
 
 function realpath(target: string, signal?: AbortSignal): Promise<string> {
-  return sharedFilesystemCall(`realpath:${target}`, () => fs.realpath(target), signal);
+  return sharedFilesystemCall(
+    pendingRealpaths,
+    `realpath:${target}`,
+    () => fs.realpath(target),
+    signal,
+  );
 }
 
 function stat(target: string, signal?: AbortSignal): Promise<Stats> {
-  return sharedFilesystemCall(`stat:${target}`, () => fs.stat(target), signal);
+  return sharedFilesystemCall(pendingStats, `stat:${target}`, () => fs.stat(target), signal);
 }
 
 const IGNORED_DIRECTORY_NAMES = new Set([
@@ -243,6 +252,7 @@ async function withResolvedSpelling(
   while (visible !== resolved) {
     const entryPath = visible;
     const entry = await sharedFilesystemCall(
+      pendingStats,
       `lstat:${entryPath}`,
       () => fs.lstat(entryPath),
       signal,

@@ -20,20 +20,18 @@ export type Plan = Record<keyof typeof GITHUB_JOBS, boolean>;
  * their paths (ci-reach.ts), or one the workflow runs by path. `tracked` and `tree` are the checkout.
  */
 export function plan(changed: readonly string[], tracked: ReadonlySet<string>, tree: string): Plan {
-  const result = {} as Plan;
-  for (const [name, jobs] of Object.entries(GITHUB_JOBS) as [keyof Plan, readonly string[]][]) {
+  const affected = (jobs: readonly string[]) => {
     const inputs = jobs.flatMap((job) => {
       const found = JOBS.find((each) => each.name === job)?.inputs;
-      if (!Array.isArray(found)) throw new Error(`${job} has no path inputs`);
-      return found as string[];
+      if (found === undefined || typeof found === "string")
+        throw new Error(`${job} has no path inputs`);
+      return found;
     });
     const seeds = [...tracked].filter((path) => reads(path, inputs));
     const reached = reach(tree, tracked, seeds);
-    result[name] = changed.some(
-      (path) => reads(path, inputs) || reached.has(path) || WORKFLOW.test(path),
-    );
-  }
-  return result;
+    return changed.some((path) => reads(path, inputs) || reached.has(path) || WORKFLOW.test(path));
+  };
+  return { plugin: affected(GITHUB_JOBS.plugin), app: affected(GITHUB_JOBS.app) };
 }
 
 function git(args: string[]) {
@@ -52,7 +50,9 @@ if (import.meta.main) {
       console.error(`${changed.length} changed files`);
     }
   } catch (error) {
-    console.error(`ci-plan: ${(error as Error).message}; running everything`);
+    console.error(
+      `ci-plan: ${error instanceof Error ? error.message : String(error)}; running everything`,
+    );
   }
   for (const [name, run] of Object.entries(result)) console.log(`${name}=${run}`);
 }

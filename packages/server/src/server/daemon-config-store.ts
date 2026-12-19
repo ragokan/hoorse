@@ -1,4 +1,5 @@
 import { createLimit } from "../utils/limit.js";
+import { isRecord } from "@hoorse/protocol/guards";
 import { MutableDaemonConfigSchema, type MutableDaemonConfig } from "@hoorse/protocol/messages";
 import {
   loadPersistedConfigAsync,
@@ -21,14 +22,8 @@ export interface DaemonConfigReloadSource {
 }
 function changedPaths(before: unknown, after: unknown, prefix = ""): string[] {
   if (Bun.deepEquals(before, after)) return [];
-  const beforeObject =
-    before !== null && typeof before === "object" && !Array.isArray(before)
-      ? (before as Record<string, unknown>)
-      : undefined;
-  const afterObject =
-    after !== null && typeof after === "object" && !Array.isArray(after)
-      ? (after as Record<string, unknown>)
-      : undefined;
+  const beforeObject = isRecord(before) ? before : undefined;
+  const afterObject = isRecord(after) ? after : undefined;
   if (
     (beforeObject && (afterObject || after === undefined)) ||
     (afterObject && before === undefined)

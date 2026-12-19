@@ -497,7 +497,7 @@ const unitOf = (unit: string) => JOBS.find((job) => job.name === unit)!;
 const COMPILER_CACHE = ["RUSTC_WRAPPER", "SCCACHE_DIR", "SCCACHE_CACHE_SIZE"] as const;
 const compilerCache = (env: Record<string, string | undefined> = process.env) =>
   env.RUSTC_WRAPPER && fs.existsSync(env.RUSTC_WRAPPER)
-    ? Object.fromEntries(COMPILER_CACHE.flatMap((name) => (env[name] ? [[name, env[name]!]] : [])))
+    ? Object.fromEntries(COMPILER_CACHE.flatMap((name) => (env[name] ? [[name, env[name]]] : [])))
     : {};
 
 /**
@@ -559,7 +559,7 @@ function hashEntries(
 /** A unit's key from `git ls-tree -r` lines and the files its code reaches outside its paths. */
 export function inputKey(unit: string, entries: readonly string[], o: KeyOptions = {}) {
   const job = unitOf(unit);
-  const definition = `${KEYS}\0${o.tools ?? TOOLS}\0${JSON.stringify(job)}\0${jobEnv}`;
+  const definition = `${KEYS}\0${o.tools ?? TOOLS}\0${JSON.stringify(job)}\0${jobEnv.toString()}`;
   return hashEntries(
     definition,
     entries,
@@ -730,7 +730,6 @@ function sh(command: string) {
   return { ok: result.exitCode === 0, out: result.stdout.toString().trim() };
 }
 const read = (path: string) => (fs.existsSync(path) ? fs.readFileSync(path, "utf8") : undefined);
-const readJson = <T>(path: string) => JSON.parse(read(path) ?? "null") as T | undefined;
 const age = (path: string) => (fs.existsSync(path) ? Date.now() - fs.statSync(path).mtimeMs : 1e15);
 /** Copies a file or directory over to, cloning on APFS. */
 const copy = (from: string, to: string) => fs.existsSync(from) && (remove(to), clone(from, to));
@@ -744,8 +743,8 @@ async function acquire(count: number) {
   else freeSlots -= count;
   return () => {
     freeSlots += count;
-    while (waiting.length && freeSlots >= waiting[0]!.count) {
-      freeSlots -= waiting[0]!.count;
+    while (waiting.length && freeSlots >= waiting[0].count) {
+      freeSlots -= waiting[0].count;
       waiting.shift()!.grant();
     }
   };
@@ -782,6 +781,15 @@ interface Run {
   protocol?: number;
 }
 
+/** A Run once the orchestrator has chosen where it works. */
+type ActiveRun = Run & {
+  runId: string;
+  record: string;
+  out: string;
+  tree: string;
+  opencode: Record<string, string>;
+};
+
 /** Run only these tests, changed since `base`: the rest passed there on the same sources. */
 interface Since {
   base: string;
@@ -813,7 +821,7 @@ class JobRun {
   constructor(
     readonly job: Job,
     readonly tmp: string,
-    readonly run: Required<Run>,
+    readonly run: ActiveRun,
     readonly registry: string,
     /** An earlier failure's Steps on the same inputs. */
     readonly prior: Steps = {},
@@ -979,7 +987,10 @@ export async function install(j: JobRun) {
   const pool = "git ls-remote https://ragokan@github.com/ragokan/cc-proxy.git HEAD";
   const envFile = join(j.tmp, "opencode.env");
   const ready =
-    (await j.task("runner isolation", () => !leaks.length || j.write(`on PATH: ${leaks}`))) &&
+    (await j.task(
+      "runner isolation",
+      () => !leaks.length || j.write(`on PATH: ${leaks.join(",")}`),
+    )) &&
     // oc-plugin's private cc-proxy dependency authenticates through the HTTPS credential helper.
     (await j.step("cc-proxy access", pool)) &&
     (await j.step("dependencies", "bun install --frozen-lockfile")) &&
@@ -998,7 +1009,7 @@ export async function install(j: JobRun) {
   if (!ready) return;
   // The variables opencode-binary.ts writes reach every later job.
   for (const [, name, value] of read(envFile)!.matchAll(/^(\w+)=(.*)$/gm))
-    j.run.opencode[name!] = value!;
+    j.run.opencode[name] = value!;
 }
 
 /** Hosts the headless sweep shards run on: HOORSE_SWEEP_HOSTS, comma-separated. Unset: none, one local sweep. */
@@ -1173,7 +1184,7 @@ function watchGroups() {
 }
 
 export async function runJob(
-  run: Required<Run>,
+  run: ActiveRun,
   job: Job,
   body = gateJob,
   prior?: Steps,
@@ -1271,7 +1282,7 @@ function notRun(name: string, pass: Pass | undefined): Result {
 export function remoteCpu(text: string) {
   const byHost: Record<string, number> = {};
   for (const [, host, seconds] of text.matchAll(/^(\S+) ([\d.]+)$/gm))
-    byHost[host!] = (byHost[host!] ?? 0) + Number(seconds);
+    byHost[host] = (byHost[host] ?? 0) + Number(seconds);
   return byHost;
 }
 
@@ -1293,7 +1304,7 @@ export function cpuTotals(rows: readonly Result[]) {
 }
 
 /** Writes the summary and the verdict: `result` for the default gate, `result-full` for --full. */
-function summarize(run: Required<Run>, rows: Result[], base: string, ms: number, stopped: boolean) {
+function summarize(run: ActiveRun, rows: Result[], base: string, ms: number, stopped: boolean) {
   const result = stopped ? undefined : verdict(rows.map((row) => row.status));
   let mode = run.full ? "full" : "default";
   if (!run.full && run.quick) mode = "quick";
@@ -1372,14 +1383,15 @@ export function pruneShared(root = SHARED) {
 
 /** --run only under hold(): with the lock and a run record this runner's protocol writes. */
 function admitted(o: Run) {
-  if (o.protocol !== PROTOCOL || !o.record || !o.runId)
+  const { runId, record } = o;
+  if (o.protocol !== PROTOCOL || !record || !runId)
     die(
       `--run starts from scripts/ci-local.ts, under its lock and run record (protocol ${PROTOCOL})`,
     );
-  return o as Run & { runId: string };
+  return { ...o, runId, record };
 }
 
-async function orchestrate(o: Run & { runId: string }) {
+async function orchestrate(o: Run & { runId: string; record: string }) {
   const started = Date.now();
   const { runId } = o;
   const out = join(STATE, o.sha, runId);
@@ -1391,7 +1403,7 @@ async function orchestrate(o: Run & { runId: string }) {
   const tree = join(CACHE, "trees", o.sha.slice(0, 12), "gate");
   const texts = new Map<string, string>();
   const k = keyer(tree, entries, TOOLS);
-  const { paths, extra } = k;
+  const { paths } = k;
   const nshVersion = output([join(TOOL_DIRS.nsh, "nsh"), "--version"]);
   // The install step below reads the same directory: its environment has no HOORSE_TEST_OPENCODE_CACHE.
   const aot = await stagedOpenCode({ cacheRoot: join(SHARED, "opencode") }).catch((error: Error) =>
@@ -1400,24 +1412,25 @@ async function orchestrate(o: Run & { runId: string }) {
   const key = (unit: string, sources = false) =>
     unitKey(k, unit, { sources, suffix: keySuffix(unit, nshVersion, aot) });
   const keyDir = (unit: string) => join(STATE, "inputs", key(unit));
-  const passed = (unit: string) => readJson<Pass>(join(keyDir(unit), "pass"));
+  const passed = (unit: string): Pass | undefined =>
+    JSON.parse(read(join(keyDir(unit), "pass")) ?? "null");
   /** A job whose sources match an earlier pass runs only the tests changed since that commit. */
   const since = (job: Job) => {
-    if (o.force || o.noCache || typeof job.inputs === "string") return;
+    if (o.force || o.noCache || typeof job.inputs === "string") return undefined;
     const base = read(join(STATE, "inputs", key(job.name, true), "base"));
     const diff =
       base && base !== o.sha && sh(`git --git-dir=${o.common} diff --name-only ${base} ${o.sha}`);
-    if (!diff || !diff.ok) return;
-    const own = [...paths.filter((path) => reads(path, job.inputs)), ...extra(job.name)!];
+    if (!diff || !diff.ok) return undefined;
+    const own = [...paths.filter((path) => reads(path, job.inputs)), ...k.extra(job.name)!];
     const text = (path: string) =>
       texts.get(path) ?? texts.set(path, read(join(tree, path)) ?? "").get(path)!;
     const files = diff.out.split("\n").filter((path) => reads(path, job.inputs) && TEST.test(path));
     // A test that another file names, by path or by import, is that file's input as well.
     const stems = files.map((file) => [file, basename(file).replace(/\.[^.]+$/, "")]);
     if (
-      own.some((path) => stems.some(([file, stem]) => path !== file && text(path).includes(stem!)))
+      own.some((path) => stems.some(([file, stem]) => path !== file && text(path).includes(stem)))
     )
-      return;
+      return undefined;
     return { base, files: files.filter((path) => fs.existsSync(join(tree, path))) };
   };
   const changed = changedFiles(o);
@@ -1431,16 +1444,9 @@ async function orchestrate(o: Run & { runId: string }) {
   const plan = planGate(passed, o, changed.files, github);
   if (plan.run.some((job) => job.name === "app") && !nshVersion)
     note("no NSH install at ~/.nsh/bin/nsh: the app job will fail");
-  const run = {
-    ...o,
-    runId,
-    out,
-    tree,
-    nsh: nshVersion,
-    opencode: {},
-  } as Required<Run>;
-  const failure = (unit: string) =>
-    readJson<{ run?: string; steps: Steps }>(join(keyDir(unit), "fail"));
+  const run: ActiveRun = { ...o, runId, out, tree, nsh: nshVersion, opencode: {} };
+  const failure = (unit: string): { run?: string; steps: Steps } | undefined =>
+    JSON.parse(read(join(keyDir(unit), "fail")) ?? "null");
   let interrupted = false;
   const record = (unit: string, ok: boolean, steps: Steps = {}) => {
     const [dir, failed, at] = [keyDir(unit), join(keyDir(unit), "fail"), new Date().toISOString()];
@@ -1481,11 +1487,11 @@ async function orchestrate(o: Run & { runId: string }) {
       const row =
         results.get(job.name) ??
         (github.has(job.name)
-          ? ({
+          ? {
               name: job.name,
               status: "reused",
               notes: `passed on GitHub: ${github.get(job.name)}`,
-            } as Result)
+            }
           : notRun(job.name, passed(job.name)));
       // A job left to --full: its pass on these inputs, if any, still shows as reused.
       const leftToFull = row.status === "not run" && !selected(job, o, changed.files);
@@ -1705,11 +1711,15 @@ async function hold(o: Run) {
 if (import.meta.main) {
   loadDevicesEnv();
   const [first, second] = process.argv.slice(2);
-  if (first === "--run") await orchestrate(admitted(JSON.parse(second!) as Run));
-  else if (first === "--hold") await hold(JSON.parse(second!) as Run);
-  else if (first === "--env")
+  if (first === "--run") {
+    const options: Run = JSON.parse(second);
+    await orchestrate(admitted(options));
+  } else if (first === "--hold") {
+    const options: Run = JSON.parse(second);
+    await hold(options);
+  } else if (first === "--env")
     console.log(
-      Object.entries(jobEnv(second!))
+      Object.entries(jobEnv(second))
         .map((entry) => entry.join("="))
         .join("\n"),
     );

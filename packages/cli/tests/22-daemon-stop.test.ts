@@ -29,7 +29,7 @@ test("22-daemon-stop", async () => {
 
     try {
       const content = await readFile(pidPath, "utf-8");
-      const parsed = JSON.parse(content) as { pid?: unknown };
+      const parsed: { pid?: unknown } = JSON.parse(content);
       const pid =
         typeof parsed.pid === "number" && Number.isInteger(parsed.pid) && parsed.pid > 0
           ? parsed.pid
@@ -59,16 +59,16 @@ test("22-daemon-stop", async () => {
   assert.strictEqual(pidLockBeforeStop.pid, daemonPid, "pid lock should match status pid");
   assert.strictEqual(daemonPid, daemonProcess.pid, "pid lock pid should be the daemon process");
 
-  const stopResult = await runLocalHoorse(
-    ["daemon", "stop", "--home", String(hoorseHome), "--json"],
-    { ...process.env, HOORSE_HOME: hoorseHome },
-  );
+  const stopResult = await runLocalHoorse(["daemon", "stop", "--home", hoorseHome, "--json"], {
+    ...process.env,
+    HOORSE_HOME: hoorseHome,
+  });
   assert.strictEqual(
     stopResult.exitCode,
     0,
     `stop should succeed: ${stopResult.stderr.toString()}`,
   );
-  const stopJson = JSON.parse(stopResult.stdout.toString()) as { action?: unknown };
+  const stopJson: { action?: unknown } = JSON.parse(stopResult.stdout.toString());
   assert.strictEqual(stopJson.action, "stopped", "stop should report stopped action");
 
   await waitFor(
@@ -82,7 +82,7 @@ test("22-daemon-stop", async () => {
 
   if (daemonProcess.pid) {
     await waitFor(
-      () => !isProcessRunning(daemonProcess!.pid ?? -1),
+      () => !isProcessRunning(daemonProcess.pid ?? -1),
       15000,
       "daemon process remained running after stop",
     );

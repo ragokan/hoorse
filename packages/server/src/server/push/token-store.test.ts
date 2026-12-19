@@ -71,7 +71,8 @@ describe("PushTokenStore persistence", () => {
       48 * 60 * 60 * 1000,
       (_filePath, payload) => {
         if (rejectWrites) throw new Error("disk full");
-        persisted = String(payload);
+        if (typeof payload !== "string") throw new Error("expected the JSON text");
+        persisted = payload;
       },
     );
 
@@ -151,9 +152,9 @@ describe("PushTokenStore Board alerts", () => {
       "ExponentPushToken[old-app]",
       "ExponentPushToken[plain]",
     ]);
-    const saved = JSON.parse(readFileSync(tokenPath, "utf8")) as {
-      subscriptions: { token: string; boardAlerts?: boolean }[];
-    };
+    const saved: { subscriptions: { token: string; boardAlerts?: boolean }[] } = JSON.parse(
+      readFileSync(tokenPath, "utf8"),
+    );
     expect(saved.subscriptions.map((entry) => [entry.token, entry.boardAlerts])).toEqual([
       ["ExponentPushToken[alerts]", true],
       ["ExponentPushToken[plain]", undefined],

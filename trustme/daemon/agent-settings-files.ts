@@ -11,13 +11,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { isRecord } from "../opencode-plugin/src/record";
 
 export type Json = Record<string, unknown>;
 
 export function record(value: unknown): Json | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Json)
-    : undefined;
+  return isRecord(value) ? value : undefined;
 }
 
 export function ensureDir(path: string) {
@@ -84,7 +83,7 @@ export function claimFolder(
       chmodSync(path, 0o700);
       return { id, path };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
     }
   }
   throw new Error("Could not find a free folder name for this agent");

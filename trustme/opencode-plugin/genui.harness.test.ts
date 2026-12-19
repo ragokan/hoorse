@@ -64,18 +64,19 @@ test("the plugin offers the four GenUI tools and the fake model's calls are stor
 
       const context = await service.client.session.context({ sessionID: session.id });
       const assistant = context.filter((message) => message.type === "assistant");
-      const toolParts = assistant.flatMap(
-        (message) =>
-          message.content.filter((part) => part.type === "tool") as {
-            type: "tool";
-            id: string;
-            name: string;
-            state: {
-              status: string;
-              input?: Record<string, unknown>;
-              content?: { type: string; text?: string }[];
-            };
-          }[],
+      const toolParts: {
+        type: "tool";
+        id: string;
+        name: string;
+        state: {
+          status: string;
+          input?: Record<string, unknown>;
+          content?: { type: string; text?: string }[];
+        };
+      }[] = JSON.parse(
+        JSON.stringify(
+          assistant.flatMap((message) => message.content.filter((part) => part.type === "tool")),
+        ),
       );
       const names = toolParts.map((part) => part.name);
       expect(names).toEqual([
@@ -88,20 +89,20 @@ test("the plugin offers the four GenUI tools and the fake model's calls are stor
       for (const part of toolParts) expect(part.state.status).toBe("completed");
 
       // The calls are stored inputs, so the app replays the patch and the edit without any server state.
-      expect(toolParts[0]!.state.input).toEqual({ title: "Packing", spec: SPEC });
-      expect(toolParts[1]!.state.input).toEqual({
+      expect(toolParts[0].state.input).toEqual({ title: "Packing", spec: SPEC });
+      expect(toolParts[1].state.input).toEqual({
         title: "Packing",
         patches: [{ op: "replace", path: "/elements/title/props/text", value: "Trip packing" }],
       });
-      expect(toolParts[2]!.state.input).toEqual({ title: "Total", html: "<p>Total: 10</p>" });
-      expect(toolParts[3]!.state.input).toEqual({
+      expect(toolParts[2].state.input).toEqual({ title: "Total", html: "<p>Total: 10</p>" });
+      expect(toolParts[3].state.input).toEqual({
         title: "Total",
         edits: [{ old: "10", new: "12" }],
       });
-      expect(JSON.stringify(toolParts[4]!.state.content)).toContain(
+      expect(JSON.stringify(toolParts[4].state.content)).toContain(
         "## Component catalog (36 components)",
       );
-      expect(JSON.stringify(toolParts[0]!.state.content)).toContain("Shown to the person");
+      expect(JSON.stringify(toolParts[0].state.content)).toContain("Shown to the person");
 
       // The tools are direct, not Code Mode, and visible to the model.
       const primary = model.requests.find((request) => request.kind === "primary");
@@ -143,9 +144,9 @@ test("a bad spec is refused with feedback the model can fix from, and the stored
       await service.client.session.prompt({ sessionID: session.id, text: "Draw a card." });
       await service.client.experimental.session.wait({ sessionID: session.id });
       const context = await service.client.session.context({ sessionID: session.id });
-      const assistant = context.find((message) => message.type === "assistant") as {
+      const assistant: {
         content: { type: string; name?: string; state?: { status?: string; content?: unknown } }[];
-      };
+      } = JSON.parse(JSON.stringify(context.find((message) => message.type === "assistant")));
       const part = assistant.content.find(
         (entry) => entry.type === "tool" && entry.name === "render_spec",
       );

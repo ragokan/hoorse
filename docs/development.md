@@ -26,13 +26,17 @@ and the release binaries (AOT, Apple silicon only). Two things stay on Bun 1.4:
   stays 1.4.4 so the typecheck rejects APIs from 1.5. `BUN_BE_BUN=1 <opencode> --no-env-file test --isolate <file>`
   (the binary `bun test-utils/opencode-binary.ts` installs) runs a plugin test file on that runtime.
   `packages/protocol` and `packages/client` use no Bun APIs: the app, the browser and OpenCode load them.
-- **`packages/server`'s types.** `@types/bun` has no 1.5 release yet (its latest is 1.4.5), so the server
-  typechecks against 1.4.4 until the 1.5 line is published; its exact pin keeps `bun update` off it.
+- **Types.** The server, the CLI, the scripts and the tests typecheck against `@types/bun` 1.5.0 (the server's
+  devDependency); the plugin against 1.4.4. Bun hoists 1.5.0 to the root and keeps 1.4.4 under
+  `packages/oc-plugin/node_modules`. A program that resolves `"bun"` from the plugin's folder loads both and merges
+  their globals (a `test.each` overload error, an implicit `any` in a `Bun.build` plugin callback), so plugin code
+  uses the `Bun` global and never `import … from "bun"`.
 
 ### Bumping Bun
 
-A new Bun is one commit: `scripts/bun-version.txt` and `BUN_SHA256` in `scripts/ci-local.ts` (the
-`bun-darwin-aarch64.zip` line of the release's `SHASUMS256.txt`) change together, then `bun run format`
+A new Bun is one commit: `scripts/bun-version.txt`, `BUN_SHA256` in `scripts/ci-local.ts` (the
+`bun-darwin-aarch64.zip` line of the release's `SHASUMS256.txt`) and the server's `@types/bun` (`bun add -d --exact
+@types/bun@<version>` in `packages/server`) change together, then `bun run format`
 (the formatter ships inside Bun, so it can change formatting) and the gate. Afterwards each Mac's default
 `bun` takes the new version by hand, and programs compiled with the old Bun (the release and beta binaries,
 the plugin's `claude-launcher`) keep it until they are rebuilt.
@@ -54,7 +58,7 @@ below. To take a newer release of a pinned package, check the reason here first,
 | `effect`                       | exact                  | `@opencode/plugin` and `@opencode/client` pin it, and the plugin shares the host's copy.                                        |
 | `lucide`                       | exact                  | 1.94 redraws `send`; the app's icons are generated from this version (`src/ui/icons/generate-icons.mjs`).                       |
 | `typescript-6`                 | `~6.0`                 | An alias of TypeScript 6 for `ark emit`, which reads the JS compiler API ([precompiling](protocol-validation.md#precompiling)). |
-| `@types/bun`                   | exact                  | The plugin: the Bun OpenCode embeds. The server: the last stable release (both above).                                          |
+| `@types/bun`                   | exact                  | The plugin: the Bun OpenCode embeds. The server: the pinned Bun's release (both above).                                         |
 | `@types/node`                  | `^22`, plugin exact 24 | Node 22 for tooling, Node 24 for Electron.                                                                                      |
 
 Export build overrides in your shell. The root build and test aggregates ignore checkout dotenv

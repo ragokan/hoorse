@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
+import { createLogger } from "../../packages/server/src/server/logger";
 import { Agents, AgentError, canSee, type AgentsBackend } from "./agents";
 import { createTrustmeExtension } from "./extension";
 import { People } from "./people";
@@ -81,12 +82,12 @@ test("visibility: an agent is its owner's and the people it is shared with; nobo
   const h = await household();
   try {
     const [alex, sam, robin] = ["alex", "sam", "robin"].map((id) => h.people.byId(id)!);
-    expect(canSee(robin!, { owner: "sam", sharedWith: [] })).toBe(false);
-    expect(canSee(robin!, { owner: "sam", sharedWith: ["robin"] })).toBe(true);
-    expect((await h.agents.list(sam!)).map((agent) => agent.name)).toEqual(["Health - Sam"]);
-    expect((await h.agents.list(robin!)).map((agent) => agent.name)).toEqual(["garden"]);
+    expect(canSee(robin, { owner: "sam", sharedWith: [] })).toBe(false);
+    expect(canSee(robin, { owner: "sam", sharedWith: ["robin"] })).toBe(true);
+    expect((await h.agents.list(sam)).map((agent) => agent.name)).toEqual(["Health - Sam"]);
+    expect((await h.agents.list(robin)).map((agent) => agent.name)).toEqual(["garden"]);
     // The local person owns the folders agents.json doesn't place, and sees what is shared with them; no more.
-    expect((await h.agents.list(alex!)).map((agent) => agent.name)).toEqual([
+    expect((await h.agents.list(alex)).map((agent) => agent.name)).toEqual([
       "garden",
       "Health - Sam",
       "jobs-alex",
@@ -103,7 +104,7 @@ test("visibility: an agent is its owner's and the people it is shared with; nobo
     // Someone the household no longer lists sees no agent at all.
     expect(h.agents.hiddenFor(undefined).size).toBe(4);
     expect(h.agents.visibleFor(undefined).size).toBe(0);
-    const [health] = await h.agents.list(sam!);
+    const [health] = await h.agents.list(sam);
     expect(health).toEqual({
       directory: h.agent("health-sam"),
       name: "Health - Sam",
@@ -113,7 +114,7 @@ test("visibility: an agent is its owner's and the people it is shared with; nobo
       activity: { running: false, needsYou: 0, unread: 0 },
       private: true,
     });
-    expect(h.agents.personView(alex!)).toEqual({ id: "alex", name: "Alex", seesAll: false });
+    expect(h.agents.personView(alex)).toEqual({ id: "alex", name: "Alex", seesAll: false });
   } finally {
     await rm(h.root, { recursive: true, force: true });
   }
@@ -127,8 +128,8 @@ test("an archived agent is seen by nobody, its owner included, and its folder is
     const saved = JSON.parse(await readFile(file, "utf8"));
     saved.agents[h.agent("health-sam")].archived = true;
     await writeFile(file, JSON.stringify(saved));
-    expect(await h.agents.list(sam!)).toEqual([]);
-    expect((await h.agents.list(alex!)).map((agent) => agent.name)).toEqual([
+    expect(await h.agents.list(sam)).toEqual([]);
+    expect((await h.agents.list(alex)).map((agent) => agent.name)).toEqual([
       "garden",
       "jobs-alex",
       "notes",
@@ -136,10 +137,8 @@ test("an archived agent is seen by nobody, its owner included, and its folder is
     expect(h.agents.hiddenFor(sam).has(h.agent("health-sam"))).toBe(true);
     expect(h.agents.visibleFor(sam).size).toBe(0);
     expect(h.agents.audience(h.agent("health-sam"), "sam").size).toBe(0);
-    expect(() => h.agents.read(sam!, { directory: h.agent("health-sam") })).toThrow(
-      /No such agent/,
-    );
-    await expect(h.agents.main(sam!, { directory: h.agent("health-sam") })).rejects.toThrow(
+    expect(() => h.agents.read(sam, { directory: h.agent("health-sam") })).toThrow(/No such agent/);
+    await expect(h.agents.main(sam, { directory: h.agent("health-sam") })).rejects.toThrow(
       /No such agent/,
     );
   } finally {
@@ -211,7 +210,7 @@ test("an agent's main conversation is created once, even when two people open it
     expect(h.created).toEqual([directory]);
     expect(await h.agents.main(sam, { directory })).toBe(a);
     expect(h.created).toHaveLength(1);
-    expect((await h.agents.list(sam))[0]!.mainSessionId).toBe(a);
+    expect((await h.agents.list(sam))[0].mainSessionId).toBe(a);
     // A main session OpenCode no longer has is replaced.
     h.sessions.clear();
     expect(await h.agents.main(sam, { directory })).not.toBe(a);
@@ -230,19 +229,17 @@ test("the extension answers the agents RPCs as the connection's person and stamp
     const folders = new Map<string, string>();
     const running: Record<string, { type: "running" }> = {};
     let mainMessages: unknown[] = [];
-    let listener: ((event: { type: string; data?: unknown }) => void) | undefined;
+    let listener: Parameters<DaemonExtensionContext["bridge"]["observeEvents"]>[0] | undefined;
     const extension = createTrustmeExtension({ root: h.root });
-    const bridge = {
-      async forward(
-        _permissions: unknown,
-        input: { method: string; path: string; body?: unknown },
-      ) {
+    const bridge: DaemonExtensionContext["bridge"] = {
+      async forward(_permissions, input) {
         const ok = (data: unknown) => ({
+          type: "opencode.call.response" as const,
           payload: {
             requestId: "",
             status: 200,
             headers: {},
-            body: { encoding: "json", data },
+            body: { encoding: "json" as const, data },
             error: null,
           },
         });
@@ -266,11 +263,12 @@ test("the extension answers the agents RPCs as the connection's person and stamp
         if (sessionID && folders.has(sessionID))
           return ok({ data: { id: sessionID, location: { directory: folders.get(sessionID) } } });
         return {
+          type: "opencode.call.response" as const,
           payload: {
             requestId: "",
             status: 404,
             headers: {},
-            body: { encoding: "empty" },
+            body: { encoding: "empty" as const },
             error: null,
           },
         };
@@ -278,7 +276,7 @@ test("the extension answers the agents RPCs as the connection's person and stamp
       publish(event: unknown) {
         published.push(event);
       },
-      observeEvents(observe: typeof listener) {
+      observeEvents(observe) {
         listener = observe;
         return () => {
           listener = undefined;
@@ -290,8 +288,8 @@ test("the extension answers the agents RPCs as the connection's person and stamp
       serverId: "srv",
       daemonVersion: "0.0.0",
       e2eePublicKey: null,
-      bridge: bridge as unknown as DaemonExtensionContext["bridge"],
-      logger: { warn() {}, info() {} } as unknown as DaemonExtensionContext["logger"],
+      bridge,
+      logger: createLogger({ level: "silent" }),
       disconnect() {},
     });
     const robin = extension.openCodeScope!("robin")!;
@@ -326,22 +324,21 @@ test("the extension answers the agents RPCs as the connection's person and stamp
     expect(
       await rpc(robin, "trustme.agent.share", { directory: h.agent("garden"), sharedWith: [] }),
     ).toEqual({ status: 400, body: { error: "Only the owner can share this agent" } });
-    expect(
-      ((await rpc(owner, "trustme.people.list")) as { body: { output: { me: string } } }).body
-        .output.me,
-    ).toBe("alex");
+    expect(await rpc(owner, "trustme.people.list")).toMatchObject({
+      body: { output: { me: "alex" } },
+    });
     expect(await rpc(robin, "trustme.agent.main", { directory: h.agent("garden") })).toEqual({
       status: 200,
       body: { output: { sessionId: "ses_main1" } },
     });
     expect(published).toEqual([{ type: "trustme.agents.changed", data: {} }]);
     // The main conversation's activity, as Robin sees it, follows OpenCode's events.
-    const garden = async () =>
-      (
-        (await rpc(robin, "trustme.agents.list")) as {
-          body: { output: { agents: { activity: unknown }[] } };
-        }
-      ).body.output.agents[0]!.activity;
+    const garden = async () => {
+      const listed: { body: { output: { agents: { activity: unknown }[] } } } = JSON.parse(
+        JSON.stringify(await rpc(robin, "trustme.agents.list")),
+      );
+      return listed.body.output.agents[0].activity;
+    };
     folders.set("ses_main1", h.agent("garden"));
     running.ses_main1 = { type: "running" };
     mainMessages = [
@@ -381,7 +378,7 @@ test("the extension answers the agents RPCs as the connection's person and stamp
       status: 200,
       body: { output: { ok: true } },
     });
-    expect(((await garden()) as { unread: number }).unread).toBe(0);
+    expect(await garden()).toMatchObject({ unread: 0 });
     expect(
       (await rpc(robin, "trustme.agent.read", { directory: h.agent("health-sam") }))?.status,
     ).toBe(400);

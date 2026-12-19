@@ -7,5 +7,8 @@ const command = Bun.spawn(process.argv.slice(2), { stdio: ["inherit", "inherit",
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   process.on(signal, () => command.kill(signal));
 const code = await command.exited;
-const by = command.signalCode as keyof typeof constants.signals | null;
-process.exit(by ? 128 + constants.signals[by] : code);
+const by = command.signalCode;
+let status = code;
+if (typeof by === "number") status = 128 + by;
+else if (by) status = 128 + constants.signals[by];
+process.exit(status);

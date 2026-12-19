@@ -15,7 +15,7 @@ export function activePoolResumeRows(value: unknown, sessionID: string): PoolRes
   for (const candidate of value) {
     // The plugin's own ownership test: a one-shot automation that prompts the session it belongs to.
     if (!isOwnedPoolResume(candidate, sessionID)) continue;
-    const { id, status, nextDueAt } = candidate as Record<string, unknown>;
+    const { id, status, nextDueAt }: Record<string, unknown> = candidate;
     if (typeof id !== "string" || id.trim().length === 0 || status !== "active") continue;
     const validDeadline =
       typeof nextDueAt === "number" &&

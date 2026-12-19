@@ -11,6 +11,8 @@ import {
 import { daemonLaunchEnvironment } from "./config-environment.js";
 import { readLogFileSettings } from "./log-file-settings.js";
 
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
+import { errorCode } from "../utils/errno.js";
 import { killProcessTree } from "../utils/process-tree.js";
 import { DETACHED_DAEMON_FLAG } from "./runtime.js";
 
@@ -126,7 +128,7 @@ function requestInstanceStop(instance: PidLockInfo): void {
   try {
     process.kill(instance.pid, "SIGTERM");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if (errorCode(error) !== "ESRCH") throw error;
   }
 }
 
@@ -219,10 +221,10 @@ export async function startDaemonInstance(input: {
     const executable = Bun.which(input.command, { PATH: env.PATH });
     if (!executable) throw new Error(`Unable to resolve daemon command: ${input.command}`);
     // Bun supports execve; the package's Node 20 process types predate it.
-    const runtime = process as typeof process & {
-      execve(file: string, args: string[], env: NodeJS.ProcessEnv): never;
-    };
-    runtime.execve(executable, [executable, ...input.args], env);
+    const execve: unknown = Reflect.get(process, "execve");
+    if (typeof execve !== "function")
+      throw new Error("This runtime cannot replace the daemon process");
+    Reflect.apply(execve, process, [executable, [executable, ...input.args], env]);
   }
   const { timeoutMs = 600_000, signal, onAcquired = () => {}, onReady = () => {} } = input;
   // Nothing relaunches a daemon started here, so it relaunches itself when it restarts.
@@ -235,7 +237,7 @@ export async function startDaemonInstance(input: {
       env: daemonLaunchEnvironment(input),
     });
   } catch (error) {
-    throw await startFailed(input.home, (error as Error).message);
+    throw await startFailed(input.home, getErrorMessage(error));
   }
   // A daemon that dies of a signal exits with 128 plus the signal number.
   let exitCode: number | undefined;

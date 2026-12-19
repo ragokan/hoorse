@@ -117,10 +117,8 @@ function receiveFileTransfer(source: WebSocket, requestId: string) {
         reject(new Error("Timed out waiting for file transfer"));
       }, TEST_TIMEOUT_MS);
       const onMessage = (event: MessageEvent) => {
-        const data = typeof event.data === "string" ? event.data : Buffer.from(event.data);
-        const isBinary = typeof event.data !== "string";
-        if (!isBinary) return;
-        const frame = decodeFileTransferFrame(new Uint8Array(data as Buffer));
+        if (typeof event.data === "string") return;
+        const frame = decodeFileTransferFrame(new Uint8Array(Buffer.from(event.data)));
         if (!frame || frame.requestId !== requestId) return;
         frames.push(frame);
         if (frame.opcode === FileTransferOpcode.FileEnd) {

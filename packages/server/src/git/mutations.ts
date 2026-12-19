@@ -104,7 +104,7 @@ async function statusOf(
   const unmerged: string[] = [];
   const codes = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
   for (let i = 0; i < entries.length; i++) {
-    const entry = entries[i]!;
+    const entry = entries[i];
     if (entry.startsWith("?? ")) untracked.push(entry.slice(3));
     else if (entry.startsWith("u ")) unmerged.push(entry.slice(2));
     else if (entry.startsWith("!! ")) continue;

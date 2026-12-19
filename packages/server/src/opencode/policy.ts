@@ -17,7 +17,7 @@ import {
   type OpenCodePermission,
 } from "@hoorse/protocol/opencode-routes";
 
-import { field } from "@hoorse/protocol/guards";
+import { field, isNonNullObject } from "@hoorse/protocol/guards";
 import { errorCode } from "../utils/errno.js";
 export type { OpenCodeRpcMethod } from "@hoorse/protocol/opencode-rpc-methods";
 
@@ -201,13 +201,13 @@ function matchRoute(method: string, path: string): Matched | undefined {
     const rebuilt: string[] = [];
     let matched = true;
     for (let index = 0; index < fixed && matched; index++) {
-      const segment = template.segments[index]!;
+      const segment = template.segments[index];
       if (!segment.startsWith("{")) {
         matched = raw[index] === segment;
         rebuilt.push(segment);
         continue;
       }
-      const value = decodeParam(raw[index]!, false);
+      const value = decodeParam(raw[index], false);
       params.push(value);
       rebuilt.push(encodeURIComponent(value));
     }
@@ -243,14 +243,14 @@ export async function prepareCall(
   if (!matched) notAllowed("route_not_allowlisted");
   identify(matched.route.operation, matched.route.path);
   if (matched.route.operation === "rpc.call")
-    return prepareRpc(policy, held, request, matched.params[0]!, matched.params[1]!, (operation) =>
+    return prepareRpc(policy, held, request, matched.params[0], matched.params[1], (operation) =>
       identify(operation, matched.route.path),
     );
   const { route, params } = matched;
   requirePermissions(held, route.permissions);
   if (
     route.path.startsWith("/api/integration/{integrationID}") &&
-    MANAGED_INTEGRATION.test(params[0]!)
+    MANAGED_INTEGRATION.test(params[0])
   )
     notAllowed(
       "managed_integration",
@@ -456,7 +456,7 @@ async function confineFile(
 ): Promise<string> {
   const folder = await realpath(query.get(LOCATION)!);
   const read = matched.route.path.startsWith("/api/fs/read/");
-  const requested = read ? matched.params[0]! : (query.get("path") ?? ".");
+  const requested = read ? matched.params[0] : (query.get("path") ?? ".");
   let file: string;
   try {
     file = await realpath(resolve(folder, requested));
@@ -500,7 +500,8 @@ export async function withholdPrivatePatches(
   const real = await realpath(folder).catch(() => folder);
   const root = await worktreeRoot(real);
   const bases = root === undefined || root === real ? [real] : [real, root];
-  for (const row of rows) {
+  const entries: unknown[] = rows;
+  for (const row of entries) {
     const file = field(row, "file");
     if (typeof file !== "string" || typeof field(row, "patch") !== "string")
       throw new OpenCodePolicyFault("invalid_diff", "invalid_diff_shape", "Unexpected diff shape");
@@ -510,6 +511,6 @@ export async function withholdPrivatePatches(
     const paths = typeof oldPath === "string" ? [file, oldPath] : [file];
     const candidates = paths.flatMap((path) => bases.map((base) => resolve(base, path)));
     const hidden = await Promise.all(candidates.map((candidate) => isPrivate(candidate, roots)));
-    if (hidden.some(Boolean)) Reflect.set(row as object, "patch", "");
+    if (hidden.some(Boolean) && isNonNullObject(row)) Reflect.set(row, "patch", "");
   }
 }

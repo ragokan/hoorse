@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
-import type { ServerWebSocket } from "bun";
 import {
   BunPhysicalSocket,
-  type PhysicalSocketData,
   APPLICATION_SOCKET_LEASE_MS,
   ApplicationSocketLease,
   MAX_PHYSICAL_SOCKET_BUFFERED_BYTES,
@@ -10,6 +8,18 @@ import {
   sendPhysicalFrameAndWait,
 } from "./physical-socket.js";
 import { TextFrameStreamReader } from "@hoorse/protocol/binary-frames/compressed-text-stream";
+
+type RawSocket = ConstructorParameters<typeof BunPhysicalSocket>[0];
+
+/** A Bun socket that is open, empty and accepts every frame, but for what a test says. */
+const fakeRaw = (parts: Partial<RawSocket> = {}): RawSocket => ({
+  readyState: 1,
+  getBufferedAmount: () => 0,
+  send: () => 1,
+  close: () => {},
+  terminate: () => {},
+  ...parts,
+});
 
 test("sockets remain exempt until they send an application ping", () => {
   let now = 0;
@@ -120,11 +130,7 @@ test("virtual host sends still await their asynchronous completion", async () =>
 });
 
 test("concurrent backpressure waiters share one pending drain", async () => {
-  const raw = {
-    readyState: 1,
-    getBufferedAmount: () => 1024,
-  } as ServerWebSocket<PhysicalSocketData>;
-  const socket = new BunPhysicalSocket(raw);
+  const socket = new BunPhysicalSocket(fakeRaw({ getBufferedAmount: () => 1024 }));
   const waiting = Array.from({ length: 20 }, () => socket.waitForDrain());
   expect(new Set(waiting).size).toBe(1);
   socket.handleDrain();
@@ -138,17 +144,15 @@ test("concurrent backpressure waiters share one pending drain", async () => {
 });
 
 test("a close or error nobody listens for is ignored, and a close settles `closed`", async () => {
-  const socket = new BunPhysicalSocket({
-    readyState: 1,
-    getBufferedAmount: () => 1,
-  } as ServerWebSocket<PhysicalSocketData>);
+  const socket = new BunPhysicalSocket(fakeRaw({ getBufferedAmount: () => 1 }));
   const pending = socket.waitForDrain();
   socket.handleError(new Error("boom"));
   await expect(pending).rejects.toThrow("boom");
   const events: unknown[] = [];
   socket.onMessage = (data) => events.push(["message", data]);
   socket.onClose = (code, reason) => events.push(["close", code, reason]);
-  socket.onError = (error) => events.push(["error", (error as Error).message]);
+  socket.onError = (error) =>
+    events.push(["error", error instanceof Error ? error.message : undefined]);
   socket.onMessage("hello");
   socket.handleError(new Error("boom"));
   socket.handleClose(1006, "gone");
@@ -161,14 +165,15 @@ test("a close or error nobody listens for is ignored, and a close settles `close
 });
 
 test("physical compression applies only to text of at least 8 KiB", () => {
-  const compressed: boolean[] = [];
-  const raw = {
-    send: (_data: string | Uint8Array | ArrayBuffer, compress: boolean) => {
-      compressed.push(compress);
-      return 1;
-    },
-  } as ServerWebSocket<PhysicalSocketData>;
-  const socket = new BunPhysicalSocket(raw);
+  const compressed: (boolean | undefined)[] = [];
+  const socket = new BunPhysicalSocket(
+    fakeRaw({
+      send: (_data, compress) => {
+        compressed.push(compress);
+        return 1;
+      },
+    }),
+  );
   socket.send("a".repeat(8191));
   socket.send("a".repeat(8192));
   socket.send("😀".repeat(2048));
@@ -177,19 +182,25 @@ test("physical compression applies only to text of at least 8 KiB", () => {
   expect(compressed).toEqual([false, true, true, false, false]);
 });
 
+/** The bytes of a binary frame, which these tests never send as text. */
+function binaryFrame(data: Parameters<RawSocket["send"]>[0]): Uint8Array {
+  if (data instanceof Uint8Array) return data;
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  throw new Error("expected a binary frame");
+}
+
 function rawSocket(result: () => number) {
-  const sent: { data: string | Uint8Array | ArrayBuffer; compress: boolean }[] = [];
+  const sent: { data: Parameters<RawSocket["send"]>[0]; compress: boolean | undefined }[] = [];
   let terminated = 0;
-  const raw = {
-    data: { metadata: {} },
-    send: (data: string | Uint8Array | ArrayBuffer, compress: boolean) => {
+  const raw = fakeRaw({
+    send: (data, compress) => {
       sent.push({ data, compress });
       return result();
     },
     terminate: () => {
       terminated += 1;
     },
-  } as unknown as ServerWebSocket<PhysicalSocketData>;
+  });
   return { raw, sent, terminated: () => terminated };
 }
 
@@ -213,13 +224,13 @@ test("once admitted, compressed text goes out as binary frames the app reads in 
   // Every frame is binary and none goes through permessage-deflate.
   expect(sent.every((frame) => typeof frame.data !== "string" && !frame.compress)).toBe(true);
   expect(sent).toHaveLength(texts.length + 1);
-  const frames = sent.slice(0, texts.length).map((frame) => frame.data as Uint8Array);
+  const frames = sent.slice(0, texts.length).map((frame) => binaryFrame(frame.data));
   const decoded: string[] = [];
   for (const frame of frames) decoded.push(await reader.read(frame));
   expect(decoded).toEqual(texts);
   // Each delta compresses against the ones before it.
-  expect(frames[20]!.byteLength).toBeLessThan(Buffer.byteLength(texts[20]!) / 4);
-  expect([...(sent.at(-1)!.data as Uint8Array)]).toEqual([0x11, 1, 2]);
+  expect(frames[20].byteLength).toBeLessThan(Buffer.byteLength(texts[20]) / 4);
+  expect([...binaryFrame(sent.at(-1)!.data)]).toEqual([0x11, 1, 2]);
 });
 
 test("a compressed frame Bun drops terminates the socket", () => {
@@ -238,6 +249,6 @@ test("a compressed frame Bun drops terminates the socket", () => {
 });
 
 test("a physical error before the encrypted handshake has a consumer does not throw", () => {
-  const socket = new BunPhysicalSocket({ readyState: 1 } as ServerWebSocket<PhysicalSocketData>);
+  const socket = new BunPhysicalSocket(fakeRaw());
   expect(() => socket.handleError(new Error("handshake interrupted"))).not.toThrow();
 });

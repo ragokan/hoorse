@@ -325,7 +325,7 @@ describe("widget replay and frame", () => {
     expect(frame.written).toEqual(["<p>Dinner</p>"]);
     // The widget's page posts through window.nsh, which document.write leaves in place.
     const resize = JSON.stringify({ type: "resize", height: 40 });
-    const send = frame.window.nsh!.postMessage;
+    const send = frame.window.nsh!.postMessage.bind(frame.window.nsh);
     send(resize);
     expect(widgetFrameTagged(frame.posted[1], tag)).toBe(resize);
     expect(widgetFrameTagged({ tag, data: 1 }, tag)).toBeUndefined();
@@ -397,7 +397,7 @@ describe("checklist ticks", () => {
 
 /** Runs the frame page's script against a stand-in window, location and document. */
 function runFramePage(hash: string, nsh?: { postMessage(data: string): void }) {
-  const script = /<script>([\s\S]*)<\/script>/.exec(widgetFramePage())![1]!;
+  const script = /<script>([\s\S]*)<\/script>/.exec(widgetFramePage())![1];
   const posted: unknown[] = [];
   const written: string[] = [];
   const listeners: ((event: { data: unknown }) => void)[] = [];
@@ -409,6 +409,7 @@ function runFramePage(hash: string, nsh?: { postMessage(data: string): void }) {
     removeEventListener: () => {},
   };
   const document = { open() {}, write: (html: string) => written.push(html), close() {} };
+  // oxlint-disable-next-line typescript/no-implied-eval -- the test runs the frame's script the way the web view does
   new Function("window", "location", "document", script)(window, { hash }, document);
   return {
     window,

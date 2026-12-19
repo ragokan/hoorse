@@ -3,8 +3,10 @@ import * as fs from "node:fs/promises";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Plugin } from "@opencode/plugin";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { toolResultAttachment } from "../../../packages/protocol/src/opencode/tool-attachment";
+import { standIn } from "./stand-in";
 import { createShowImageTool, MAX_SHOWN_IMAGES, type ShownImage } from "./show-image";
 
 // A 1 × 1 PNG, and a GIF header that says 3 × 2.
@@ -35,20 +37,23 @@ beforeEach(async () => {
 });
 afterEach(() => rm(base, { recursive: true, force: true }));
 
-const context = { sessionID: "ses_alex" } as unknown as ToolContext;
+const context = standIn<ToolContext>({ sessionID: "ses_alex" });
 function tool(parentID?: string) {
-  const ctx = {
-    location: { directory: folder },
-    session: { get: async () => ({ id: "ses_alex", parentID }) },
-  };
-  return createShowImageTool(ctx as unknown as Parameters<typeof createShowImageTool>[0]);
+  return createShowImageTool(
+    standIn<Plugin.Context>({
+      location: { directory: folder },
+      session: { get: async () => ({ id: "ses_alex", parentID }) },
+    }),
+  );
 }
 interface Result {
   content: { type: string; text?: string; uri?: string; mime?: string; name?: string }[];
   metadata: { images: ShownImage[]; caption?: string };
 }
-const show = (input: unknown, parentID?: string) =>
-  tool(parentID).execute(input as never, context) as unknown as Promise<Result>;
+const show = async (input: unknown, parentID?: string): Promise<Result> => {
+  const shown: Result = JSON.parse(JSON.stringify(await tool(parentID).execute(input, context)));
+  return shown;
+};
 
 test("pictures in the agent's folder come back as files the app draws, with their sizes and the caption", async () => {
   const result = await show({
@@ -112,7 +117,7 @@ test("a picture swapped for a link after its path was checked is refused, not fo
   const daisy = join(folder, "images", "daisy.png");
   // The swap lands right after the tool resolves the picture's path, before it opens the file.
   let swapped = false;
-  const swap = spyOn(fs, "realpath").mockImplementation((async (path: string) => {
+  const swapAfter = async (path: string) => {
     const real = await realpath(path);
     // The temporary folder's real path can differ (/var is /private/var on a Mac).
     if (!real.endsWith(join("agent", "images", "daisy.png")) || swapped) return real;
@@ -120,7 +125,9 @@ test("a picture swapped for a link after its path was checked is refused, not fo
     await rm(daisy);
     await symlink(join(base, "photos", "beach.png"), daisy);
     return real;
-  }) as typeof fs.realpath);
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- spyOn wants every overload of fs.realpath; the swap answers the string one the tool calls
+  const swap = spyOn(fs, "realpath").mockImplementation(swapAfter as typeof fs.realpath);
   try {
     await expect(show({ paths: ["images/daisy.png"] })).rejects.toThrow(
       "images/daisy.png is outside this agent's folder.",

@@ -64,7 +64,9 @@ class ObservationControls implements FileObserverDependencies {
   }
 
   async tickIntervals(): Promise<void> {
-    await Promise.all([...this.intervalCallbacks.values()].map((callback) => callback()));
+    await Promise.all(
+      [...this.intervalCallbacks.values()].map((callback) => Promise.resolve(callback())),
+    );
   }
 }
 
@@ -208,10 +210,10 @@ describe("FileObserver", () => {
     expect(controls.intervals).toBe(1);
     const originalOpen = fileSystem.open;
     let opens = 0;
-    fileSystem.open = (async (...args: Parameters<typeof originalOpen>) => {
+    fileSystem.open = async (...args: Parameters<typeof originalOpen>) => {
       opens += 1;
       return originalOpen(...args);
-    }) as typeof originalOpen;
+    };
     try {
       await controls.tickIntervals();
       await controls.tickIntervals();

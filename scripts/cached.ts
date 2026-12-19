@@ -37,8 +37,11 @@ async function spawnForwarding(
   for (const signal of FORWARDED) process.on(signal, forward);
   try {
     const code = await child.exited;
-    const by = child.signalCode as keyof typeof constants.signals | null;
-    return { code: by ? 128 + (constants.signals[by] ?? 0) : code, caught };
+    const by = child.signalCode;
+    return {
+      code: by ? 128 + (typeof by === "string" ? (constants.signals[by] ?? 0) : 0) : code,
+      caught,
+    };
   } finally {
     for (const signal of FORWARDED) process.off(signal, forward);
   }
@@ -65,7 +68,7 @@ const BUILDS: Record<string, { script: string; label: string }> = {
  * that the commands it starts inherit (admit() sets HOORSE_HEAVY_ADMITTED). The script's code.
  */
 async function build(command: string, args: readonly string[], cwd = process.cwd()) {
-  const { script, label } = BUILDS[command]!;
+  const { script, label } = BUILDS[command];
   const slot = await admitAdvisory(label);
   try {
     const argv = [process.execPath, "run", script, ...args];
@@ -103,9 +106,14 @@ function testFiles(root: string, inputs: readonly string[]) {
     return relative(root, fs.existsSync(path) ? fs.realpathSync(path) : path);
   });
   const files = [...new Set(resolved)];
-  const tests = files.map((file) => classify(file));
-  const unknown = files.filter((_, i) => !tests[i]);
-  if (files.length && !unknown.length) return { files, tests: tests as TestFile[] };
+  const tests: TestFile[] = [];
+  const unknown: string[] = [];
+  for (const file of files) {
+    const classified = classify(file);
+    if (classified) tests.push(classified);
+    else unknown.push(file);
+  }
+  if (files.length && !unknown.length) return { files, tests };
   log(`t: ${unknown.length ? `no runner for ${unknown.join(" ")}` : "name test files"}`);
   log(
     "t: Bun *.test.ts(x) files under packages/ (app tests run under nsh test), scripts/ and test-utils/",
@@ -123,7 +131,9 @@ async function pinnedTools() {
     const dirs = await ensureTools((line) => log(`t: ${line}`));
     return { bun: join(dirs.bun, "bun") };
   } catch (error) {
-    log(`t: CI's tools are unavailable (${(error as Error).message}); using Bun ${Bun.version}`);
+    log(
+      `t: CI's tools are unavailable (${error instanceof Error ? error.message : String(error)}); using Bun ${Bun.version}`,
+    );
     return undefined;
   }
 }
@@ -210,7 +220,7 @@ async function test(root: string, inputs: readonly string[], args: readonly stri
 function fileList(inputs: readonly string[]) {
   const files: string[] = [];
   for (let i = 0; i < inputs.length; i++) {
-    const input = inputs[i]!;
+    const input = inputs[i];
     if (input === "--files-from" || input.startsWith("--files-from=")) {
       const list = input === "--files-from" ? inputs[++i] : input.slice("--files-from=".length);
       if (!list) {
@@ -221,7 +231,7 @@ function fileList(inputs: readonly string[]) {
       try {
         text = fs.readFileSync(resolve(list), "utf8");
       } catch (error) {
-        log(`t: cannot read ${list}: ${(error as Error).message}`);
+        log(`t: cannot read ${list}: ${error instanceof Error ? error.message : String(error)}`);
         return undefined;
       }
       files.push(...text.split(/\r?\n/).filter(Boolean));

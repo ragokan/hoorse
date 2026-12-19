@@ -16,6 +16,7 @@ import { betaInitialConfig, productionDaemonHome } from "./beta-config.js";
 import { cliIdentity } from "./cli-identity.js";
 import { isNotFound } from "../utils/errno.js";
 import { getErrorMessage } from "@hoorse/protocol/error-utils";
+import { isRecord } from "@hoorse/protocol/guards";
 
 export const LogLevelSchema = type("'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal'");
 
@@ -255,7 +256,7 @@ function configPathParts(field: string): string[] {
         `Unknown configuration path: ${field}. Replace its containing object with JSON for dynamic keys.`,
       );
     }
-    definition = (fields as Record<string, unknown>)[key];
+    definition = Reflect.get(fields, key);
   }
   return parts;
 }
@@ -265,8 +266,7 @@ export function valueAt(config: unknown, dottedPath: string): unknown {
   return dottedPath
     .split(".")
     .reduce<unknown>(
-      (value, key) =>
-        value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined,
+      (value, key) => (value && typeof value === "object" ? Reflect.get(value, key) : undefined),
       config,
     );
 }
@@ -286,18 +286,17 @@ export function editPersistedConfig(
     throw new Error("Use daemon set-password to change the daemon password.");
   }
   const config = readPersistedConfig(hoorseHome, { defaultsIfMissing: true });
-  let object = config as Record<string, unknown>;
+  let object: Record<string, unknown> = config;
   for (const part of parts.slice(0, -1)) {
     object[part] ??= {};
-    object = object[part] as Record<string, unknown>;
+    const child = object[part];
+    if (!isRecord(child)) throw new Error(`Invalid configuration path: ${field}`);
+    object = child;
   }
   const key = parts.at(-1)!;
   if (field === "daemon") {
     const previousAuth = config.daemon?.auth;
-    const nextAuth =
-      "value" in edit && edit.value && typeof edit.value === "object"
-        ? (edit.value as Record<string, unknown>).auth
-        : undefined;
+    const nextAuth = "value" in edit && isRecord(edit.value) ? edit.value.auth : undefined;
     if (!Bun.deepEquals(previousAuth, nextAuth))
       throw new Error("Use daemon set-password to change the daemon password.");
   }

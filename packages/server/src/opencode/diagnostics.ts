@@ -31,8 +31,7 @@ export class EventStreamDiagnostics {
     const logger = this.connection.logger;
     if (this.downAt !== undefined) {
       // Keep the completed incident in Settings → Logs too. Brief reconnects stay INFO.
-      (this.warned ? logger?.warn : logger?.info)?.call(
-        logger,
+      logger?.[this.warned ? "warn" : "info"](
         {
           ...this.lastContext,
           code: "opencode.events.recovered",

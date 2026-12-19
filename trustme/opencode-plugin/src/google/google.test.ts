@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
+import { standIn } from "../stand-in";
 import { createGoogleTools, GOOGLE_TOOL_NAMES } from "./tools";
 import type { TrustmeToolsOptions } from "../settings/options";
 
@@ -39,20 +40,22 @@ let options: TrustmeToolsOptions;
 
 interface FakeContext {
   ctx: Plugin.Context;
+  location: { directory: string };
   permissions: Array<Record<string, unknown>>;
   rejectPermission: Error | undefined;
   author: string | undefined;
 }
 
 function fakeContext(author: string | undefined): FakeContext {
-  const state: FakeContext = {
-    ctx: undefined as unknown as Plugin.Context,
+  const location = { directory: agentDir };
+  const state: Omit<FakeContext, "ctx"> = {
+    location,
     permissions: [],
     rejectPermission: undefined,
     author,
   };
-  const ctx = {
-    location: { directory: agentDir },
+  const ctx = standIn<Plugin.Context>({
+    location,
     options: {},
     session: {
       context: async () =>
@@ -67,19 +70,18 @@ function fakeContext(author: string | undefined): FakeContext {
         if (state.rejectPermission) throw state.rejectPermission;
       },
     },
-  };
-  state.ctx = ctx as unknown as Plugin.Context;
-  return state;
+  });
+  return Object.assign(state, { ctx });
 }
 
 function toolContext(): ToolContext {
-  return {
+  return standIn<ToolContext>({
     sessionID: "ses_test",
     agent: "trustme",
     messageID: "msg_1",
     id: "call_1",
     signal: new AbortController().signal,
-  } as unknown as ToolContext;
+  });
 }
 
 async function tokenResponse(request: Request): Promise<Response> {
@@ -131,7 +133,7 @@ function confirmationRequired(id: unknown): Response {
 }
 
 async function mcpResponse(endpoint: "gmail" | "calendar", request: Request): Promise<Response> {
-  const body = (await request.json()) as {
+  const body: {
     id?: unknown;
     params: {
       name?: string;
@@ -140,7 +142,7 @@ async function mcpResponse(endpoint: "gmail" | "calendar", request: Request): Pr
       inputResponses?: Record<string, unknown>;
       _meta?: unknown;
     };
-  };
+  } = await request.json();
   const call: RecordedCall = {
     endpoint,
     authorization: request.headers.get("authorization") ?? "",
@@ -327,9 +329,7 @@ test("a Gmail call uses the turn author's own Google connection and the stateles
     name: "search_threads",
     args: { query: "is:unread", pageSize: 5 },
   });
-  expect(
-    (calls[0]!.meta as Record<string, unknown>)["io.modelcontextprotocol/protocolVersion"],
-  ).toBe("2026-07-28");
+  expect(calls[0].meta).toMatchObject({ "io.modelcontextprotocol/protocolVersion": "2026-07-28" });
   expect(state.permissions).toEqual([]);
 });
 
@@ -458,12 +458,12 @@ test("Google tool availability follows trustme-agents.json per agent folder", as
   const otherAgent = join(root, "agents", "trip-research");
   await mkdir(otherAgent, { recursive: true });
   const settingsText = await readFile(settingsFile, "utf8");
-  const parsed = JSON.parse(settingsText) as { agents: Record<string, unknown> };
+  const parsed: { agents: Record<string, unknown> } = JSON.parse(settingsText);
   parsed.agents[otherAgent] = { google: { gmail: false, calendar: true } };
   await writeFile(settingsFile, JSON.stringify(parsed), { mode: 0o600 });
   const state = fakeContext("alex");
-  const original = state.ctx.location.directory;
-  (state.ctx as unknown as { location: { directory: string } }).location.directory = otherAgent;
+  const original = state.location.directory;
+  state.location.directory = otherAgent;
   const plugins = createGoogleTools(state.ctx, options);
   calls.length = 0;
   await expect(toolFor(plugins, "gmail_list_labels").execute({}, toolContext())).rejects.toThrow(
@@ -472,7 +472,7 @@ test("Google tool availability follows trustme-agents.json per agent folder", as
   expect(calls).toEqual([]);
   await toolFor(plugins, "calendar_list_calendars").execute({}, toolContext());
   expect(calls.at(-1)).toMatchObject({ endpoint: "calendar", name: "list_calendars" });
-  (state.ctx as unknown as { location: { directory: string } }).location.directory = original;
+  state.location.directory = original;
   await writeFile(
     settingsFile,
     JSON.stringify({ agents: { [agentDir]: { google: { gmail: true, calendar: true } } } }),

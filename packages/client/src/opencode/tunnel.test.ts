@@ -67,9 +67,11 @@ function wire(initial: ConnectionState = { status: "connected" }) {
       for (const listener of statuses) listener(next);
     },
     last<Type extends OpenCodeInbound["type"]>(type: Type) {
-      const found = sent.findLast((message) => message.type === type);
+      const found = sent.findLast(
+        (message): message is Extract<OpenCodeInbound, { type: Type }> => message.type === type,
+      );
       if (!found) throw new Error(`Nothing sent of type ${type}`);
-      return found as Extract<OpenCodeInbound, { type: Type }>;
+      return found;
     },
     count(type: OpenCodeInbound["type"]) {
       return sent.filter((message) => message.type === type).length;

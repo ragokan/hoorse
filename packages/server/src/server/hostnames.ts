@@ -20,7 +20,7 @@ function parseStrictHostname(hostHeader: string): string | null {
   }
   const match = /^([^:]+)(?::\d{1,5})?$/.exec(trimmed);
   if (!match) return null;
-  const hostname = normalizeHostname(match[1]!);
+  const hostname = normalizeHostname(match[1]);
   return HOSTNAME.test(hostname) ? hostname : null;
 }
 

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { startOpenCode } from "../../../../test-utils/opencode";
 import { startFakeModel } from "../../../../test-utils/opencode-model";
+import { field, isRecord } from "@hoorse/protocol/guards";
 
 // What the app's "Move to background" offer reads from OpenCode, on the version under test, and what
 // `session.background` moves (app: core/model/background-command.ts). With `full_codemode` the model has no
@@ -16,14 +17,29 @@ interface Message {
   text?: string;
   content?: Part[];
 }
+function isMessage(value: unknown): value is Message {
+  return (
+    isRecord(value) &&
+    typeof value.type === "string" &&
+    (value.text === undefined || typeof value.text === "string") &&
+    (value.content === undefined || (Array.isArray(value.content) && value.content.every(isPart)))
+  );
+}
+function isPart(value: unknown): value is Part {
+  return isRecord(value) && typeof value.type === "string";
+}
 
 // The synthetic message OpenCode adds when `session.background` moved work: the positive case of the second test's absence.
 const MOVED = "User requested that active blocking work be moved to the background.";
 
-const toolNames = (body: unknown) =>
-  ((body as { tools?: { function?: { name?: string } }[] }).tools ?? []).map(
-    (tool) => tool.function?.name,
-  );
+const toolNames = (body: unknown): (string | undefined)[] => {
+  const tools: unknown = isRecord(body) ? body.tools : undefined;
+  if (!Array.isArray(tools)) return [];
+  return tools.map((tool: unknown) => {
+    const name = field(field(tool, "function"), "name");
+    return typeof name === "string" ? name : undefined;
+  });
+};
 
 async function until<T>(
   read: () => Promise<T | undefined>,
@@ -48,14 +64,17 @@ async function start(model: ReturnType<typeof startFakeModel>, fullCodeMode: boo
         worker: { mode: "subagent", description: "worker", model: "hoorse-test/worker" },
       },
       experimental: fullCodeMode ? { full_codemode: true } : {},
-    } as never,
+    },
   });
   const session = await service.client.session.create({
     location: { directory: service.directory },
   });
-  const messages = async () =>
-    (await service.client.message.list({ sessionID: session.id, order: "asc", limit: 50 }))
-      .data as unknown as Message[];
+  const messages = async (): Promise<Message[]> => {
+    const list: readonly unknown[] = (
+      await service.client.message.list({ sessionID: session.id, order: "asc", limit: 50 })
+    ).data;
+    return list.filter(isMessage);
+  };
   const toolPart = async (name: string) =>
     (await messages())
       .flatMap((message) => message.content ?? [])
@@ -130,7 +149,7 @@ test("a running Code Mode script carries what the offer reads, and session.backg
         (await messages()).find(
           (message) =>
             message.type === "synthetic" &&
-            message.text?.includes(`<background-result kind="codemode" id="${jobID}"`),
+            message.text?.includes(`<background-result kind="codemode" id="${String(jobID)}"`),
         ),
       "the script's result",
     );

@@ -418,7 +418,7 @@ describe("file explorer delete to Trash", () => {
       ...MAC,
       runCommand: async (executable, args) => {
         calls.push({ executable, args });
-        const target = args[0]!;
+        const target = args[0];
         await fs.rename(target, path.join(trashDir, path.basename(target)));
         return { exitCode: 0, stdout: "", stderr: "" };
       },
@@ -458,7 +458,7 @@ describe("file explorer delete to Trash", () => {
       },
       runCommand: async (executable, args) => {
         calls.push({ executable, args });
-        const moved = args[1]!;
+        const moved = args[1];
         await fs.rename(moved, path.join(trashDir, path.basename(moved)));
         return { exitCode: 0, stdout: "", stderr: "" };
       },

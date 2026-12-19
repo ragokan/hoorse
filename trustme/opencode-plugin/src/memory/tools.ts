@@ -68,13 +68,12 @@ const textSchema = {
   description: "One lasting fact, preference or plan, in one line.",
 } as const;
 
-const object = (properties: Record<string, unknown>, required: string[]) =>
-  ({
-    type: "object",
-    properties,
-    required,
-    additionalProperties: false,
-  }) as unknown as Info["input"];
+const object = (properties: Record<string, unknown>, required: string[]): Info["input"] => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+});
 
 export function createMemoryTools(ctx: Plugin.Context, options: TrustmeToolsOptions): Info[] {
   const agentDir = ctx.location.directory;

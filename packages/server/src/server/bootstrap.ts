@@ -237,8 +237,8 @@ export async function createHoorseDaemon(
   let boundListenTarget: ListenTarget | null = null;
 
   let configuredHostnames = config.hostnames;
-  daemonConfigStore.onFieldChange("hostnames", (value) => {
-    configuredHostnames = value as HostnamesConfig | undefined;
+  daemonConfigStore.onFieldChange("hostnames", () => {
+    configuredHostnames = daemonConfigStore.get().hostnames;
   });
   let wsServer: HoorseWebSocketServer | null = null;
   let openCodeBridge: OpenCodeBridge | undefined;
@@ -256,9 +256,10 @@ export async function createHoorseDaemon(
       : []),
   ];
   const allowedOrigins = new Set([...config.corsAllowedOrigins, ...fixedAllowedOrigins]);
-  daemonConfigStore.onFieldChange("cors.allowedOrigins", (value) => {
+  daemonConfigStore.onFieldChange("cors.allowedOrigins", () => {
     allowedOrigins.clear();
-    for (const origin of [...((value as string[] | undefined) ?? []), ...fixedAllowedOrigins]) {
+    const configured = daemonConfigStore.get().cors?.allowedOrigins ?? [];
+    for (const origin of [...configured, ...fixedAllowedOrigins]) {
       allowedOrigins.add(origin);
     }
   });

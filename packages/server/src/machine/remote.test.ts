@@ -163,14 +163,15 @@ test("reports ssh's last error line as the reason", () => {
   expect(exitReason("box", 0, "")).toBe("Lost the SSH session to box (exit 0)");
 });
 
-type Answer = string | "hang";
+// A command answered "hang" gets no reply.
+type Answer = string;
 
-class FakeSsh {
+class FakeSsh implements SshChild {
   readonly commands: string[] = [];
   ended = false;
   killed = false;
-  readonly stdout: ReadableStream<Uint8Array>;
-  readonly stderr: ReadableStream<Uint8Array>;
+  readonly stdout: ReadableStream<Uint8Array<ArrayBuffer>>;
+  readonly stderr: ReadableStream<Uint8Array<ArrayBuffer>>;
   readonly exited: Promise<number>;
   private out!: ReadableStreamDefaultController<Uint8Array>;
   private err!: ReadableStreamDefaultController<Uint8Array>;
@@ -185,17 +186,22 @@ class FakeSsh {
 
   readonly stdin = {
     write: (chunk: string) => {
-      if (chunk === REMOTE_SCRIPT) return;
+      if (chunk === REMOTE_SCRIPT) return chunk.length;
       const command = chunk.trim();
       this.commands.push(command);
       const answer = this.answer(command);
       if (answer !== "hang") queueMicrotask(() => this.send(answer + "@@end\n"));
+      return chunk.length;
     },
     flush: () => 0,
     end: () => {
       this.ended = true;
       this.finish(0);
+      return 0;
     },
+    start: () => {},
+    ref: () => {},
+    unref: () => {},
   };
 
   kill() {
@@ -232,7 +238,7 @@ function machines(
     spawn: () => {
       const child = new FakeSsh(answer);
       spawned.push(child);
-      return child as unknown as SshChild;
+      return child;
     },
     idleMs: options.idleMs ?? 60_000,
     timeoutMs: options.timeoutMs ?? 40,
@@ -277,7 +283,7 @@ test("coalesces concurrent samples while keeping each watcher's baseline", async
   let sampleIndex = 0;
   const { remote, spawned } = machines(
     (command) =>
-      command === "identity" ? IDENTITY : samples[Math.min(sampleIndex++, samples.length - 1)]!,
+      command === "identity" ? IDENTITY : samples[Math.min(sampleIndex++, samples.length - 1)],
     { now: () => now },
   );
   const one = {};
@@ -352,7 +358,7 @@ test("an unreachable machine reports why and backs off without blocking", async 
       queueMicrotask(() =>
         child.finish(255, "ssh: connect to host 100.64.0.10 port 22: Operation timed out\n"),
       );
-      return child as unknown as SshChild;
+      return child;
     },
     timeoutMs: 5000,
     retryMs: 1000,
@@ -379,7 +385,7 @@ test("refuses a destination the config doesn't name and closes a removed one", a
     spawn: () => {
       const child = new FakeSsh(answers);
       spawned.push(child);
-      return child as unknown as SshChild;
+      return child;
     },
   });
   expect(await remote.snapshot("elsewhere", {}, "memory")).toEqual({

@@ -71,7 +71,7 @@ test("two Hoorse clients share OpenCode marks and recover them only on the same 
         payload: { error: null },
       });
     }
-    const [first, second] = [sockets[0]!, sockets[1]!];
+    const [first, second] = [sockets[0], sockets[1]];
     const marks = async (
       socket: typeof first,
       method: "snapshot" | "apply",
@@ -110,14 +110,14 @@ test("two Hoorse clients share OpenCode marks and recover them only on the same 
       expect((await pin(first, row.id)).payload.status).toBe(200);
 
     const done = await marks(first, "apply", {
-      sessionID: rows[19]!.id,
-      action: { op: "done.set", stay: rows[19]!.time.created },
+      sessionID: rows[19].id,
+      action: { op: "done.set", stay: rows[19].time.created },
     });
     expect(JSON.stringify(done.payload.body)).toContain(
       "Only an Idle session can be marked as done",
     );
 
-    const race = await Promise.all([pin(first, rows[19]!.id), pin(second, rows[20]!.id)]);
+    const race = await Promise.all([pin(first, rows[19].id), pin(second, rows[20].id)]);
     expect(race.filter(({ payload }) => payload.status === 200)).toHaveLength(1);
     expect(
       JSON.stringify(race.find(({ payload }) => payload.status !== 200)?.payload.body),
@@ -140,7 +140,7 @@ test("two Hoorse clients share OpenCode marks and recover them only on the same 
     const competing = new Set(rows.slice(19).map((row) => row.id));
     const winners = snapshot.rows.filter(({ sessionID }) => competing.has(sessionID));
     expect(winners).toHaveLength(1);
-    const winner = winners[0]!.sessionID;
+    const winner = winners[0].sessionID;
     for (const socket of [first, second]) {
       await waitFor(() =>
         expect(

@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "bun:test";
 import { setImmediate } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
-import { advanceTimersByTimeAsync, waitFor } from "./bun";
+import { waitFor } from "./bun";
 
 afterEach(() => vi.useRealTimers());
 
@@ -68,9 +68,9 @@ test("timer advancement interleaves asynchronous timer chains", async () => {
     await setImmediate();
     setTimeout(() => events.push(2), 5);
   }, 5);
-  await advanceTimersByTimeAsync(9);
+  await vi.advanceTimersByTimeAsync(9);
   expect(events).toEqual([1]);
-  await advanceTimersByTimeAsync(1);
+  await vi.advanceTimersByTimeAsync(1);
   expect(events).toEqual([1, 2]);
 });
 
@@ -80,7 +80,7 @@ test("zero-time advancement flushes timers already due", async () => {
   setTimeout(() => {
     called = true;
   }, 0);
-  await advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(0);
   expect(called).toBe(true);
 });
 

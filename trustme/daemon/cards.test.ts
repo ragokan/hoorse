@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
+import { createLogger } from "../../packages/server/src/server/logger";
 import { createTrustmeExtension } from "./extension";
 
 const roots: string[] = [];
@@ -42,21 +43,22 @@ async function start() {
     join(garden, "dashboard-cards.json"),
     JSON.stringify({ cards: [card("a"), card("b"), card("c")] }),
   );
-  const published: unknown[] = [];
+  const published: { type: string }[] = [];
   const extension = createTrustmeExtension({ root });
-  const bridge = {
+  const bridge: DaemonExtensionContext["bridge"] = {
     async forward() {
       return {
+        type: "opencode.call.response" as const,
         payload: {
           requestId: "",
           status: 404,
           headers: {},
-          body: { encoding: "empty" },
+          body: { encoding: "empty" as const },
           error: null,
         },
       };
     },
-    publish: (event: unknown) => published.push(event),
+    publish: (event: { type: string }) => published.push(event),
     observeEvents: () => () => undefined,
   };
   await extension.start!({
@@ -64,39 +66,45 @@ async function start() {
     serverId: "srv",
     daemonVersion: "0.0.0",
     e2eePublicKey: null,
-    bridge: bridge as unknown as DaemonExtensionContext["bridge"],
-    logger: { warn() {}, info() {} } as unknown as DaemonExtensionContext["logger"],
+    bridge,
+    logger: createLogger({ level: "silent" }),
     disconnect() {},
   });
-  const rpc = (who: string, method: string, input: unknown = {}) =>
-    extension.openCodeScope!(who)!.answer!({
-      type: "opencode.call.request",
-      requestId: "r",
-      method: "POST",
-      path: `/api/rpc/opencode-improved/${method}`,
-      body: { input },
-    }) as Promise<{ status: number; body: { output?: unknown; error?: string } }>;
-  const ids = async (who: string) =>
-    (
-      (await rpc(who, "trustme.cards.list")).body.output as {
-        cards: { id: string; directory: string }[];
-      }
-    ).cards.map((entry) => entry.id);
-  const stored = async () =>
-    (
-      JSON.parse(await readFile(join(garden, "dashboard-cards.json"), "utf8")) as {
-        cards: { id: string; size: string }[];
-      }
-    ).cards;
+  const rpc = async (who: string, method: string, input: unknown = {}) => {
+    const reply: { status: number; body: { output?: unknown; error?: string } } = JSON.parse(
+      JSON.stringify(
+        await extension.openCodeScope!(who)!.answer!({
+          type: "opencode.call.request",
+          requestId: "r",
+          method: "POST",
+          path: `/api/rpc/opencode-improved/${method}`,
+          body: { input },
+        }),
+      ),
+    );
+    return reply;
+  };
+  const ids = async (who: string) => {
+    const listed: { cards: { id: string; directory: string }[] } = JSON.parse(
+      JSON.stringify((await rpc(who, "trustme.cards.list")).body.output),
+    );
+    return listed.cards.map((entry) => entry.id);
+  };
+  const stored = async () => {
+    const file: { cards: { id: string; size: string }[] } = JSON.parse(
+      await readFile(join(garden, "dashboard-cards.json"), "utf8"),
+    );
+    return file.cards;
+  };
   return { garden, rpc, ids, stored, published };
 }
 
 test("a person gets the cards of the agents they see, with the agent's folder; the others' agents' cards stay hidden", async () => {
   const { garden, rpc, ids } = await start();
   expect(await ids("sam")).toEqual(["a", "b", "c"]);
-  const listed = (await rpc("sam", "trustme.cards.list")).body.output as {
-    cards: { directory: string; size: string }[];
-  };
+  const listed: { cards: { directory: string; size: string }[] } = JSON.parse(
+    JSON.stringify((await rpc("sam", "trustme.cards.list")).body.output),
+  );
   expect(listed.cards[0]).toMatchObject({ directory: garden, size: "small" });
   expect(await ids("robin")).toEqual([]);
 });
@@ -111,9 +119,7 @@ test("a person removes, resizes and moves a card of an agent they see; the file 
   expect(await ids("sam")).toEqual(["a", "c", "b"]);
   expect((await edit({ op: "remove", id: "a" })).status).toBe(200);
   expect(await ids("sam")).toEqual(["c", "b"]);
-  expect(
-    published.filter((event) => (event as { type: string }).type === "trustme.cards.changed"),
-  ).toHaveLength(3);
+  expect(published.filter((event) => event.type === "trustme.cards.changed")).toHaveLength(3);
 });
 
 test("an edit is refused for an agent the person doesn't see, an unknown card, or a malformed edit, and changes nothing", async () => {

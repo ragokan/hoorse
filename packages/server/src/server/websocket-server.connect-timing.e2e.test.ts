@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test";
 import { createTestHoorseDaemon, type TestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
 import { BunWebSocket } from "./test-utils/bun-websocket.js";
 
-const cleanup: Array<() => Promise<unknown> | unknown> = [];
+const cleanup: Array<() => unknown> = [];
 afterEach(async () => {
   for (const step of cleanup.splice(0).toReversed()) await step();
 });
@@ -66,10 +66,10 @@ test("a hello the client held back for over a second is logged at info with the 
   const slow = records.filter((record) => record.msg === "ws_slow_connect");
   expect(slow).toHaveLength(1);
   expect(slow[0]).toMatchObject({ level: 30, clientId: "late-hello", resumed: false });
-  expect(Number(slow[0]!.helloWaitMs)).toBeGreaterThanOrEqual(1200);
+  expect(Number(slow[0].helloWaitMs)).toBeGreaterThanOrEqual(1200);
   expect(Number(connected.helloWaitMs)).toBeGreaterThanOrEqual(1200);
   // The held second is the hello's: admission starts after the client sent it.
-  expect(Number(slow[0]!.admissionMs)).toBeLessThanOrEqual(
+  expect(Number(slow[0].admissionMs)).toBeLessThanOrEqual(
     Math.ceil(Number(connected.writtenAt) - sentAt),
   );
   expect(Number(connected.helloWaitMs) + Number(connected.admissionMs)).toBeLessThanOrEqual(

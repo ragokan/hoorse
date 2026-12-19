@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Logger } from "../server/logger.js";
+import { isRecord } from "@hoorse/protocol/guards";
+import type { LogMethod, Logger } from "../server/logger.js";
 import { fetchOpenDesignQuota, OpenDesignUnavailable, readOpenDesignConfig } from "./quota.js";
 import { OpenDesignQuotaService } from "./service.js";
 import { UsageCache } from "../utils/usage-cache.js";
@@ -13,6 +14,24 @@ import { UsageCache } from "../utils/usage-cache.js";
 const KEY = "vela_ctrl_0123456789abcdef0123456789abcdef";
 const REAL_ORIGIN = "https://amr-api.open-design.ai";
 const WORKSPACE = "/api/v1/workspaces/ws_1/billing/preflight";
+
+// A logger whose warnings go to `warn`; the other levels are silent.
+function fakeLogger(warn: LogMethod): Logger {
+  const silent: LogMethod = () => {};
+  const logger: Logger = {
+    trace: silent,
+    debug: silent,
+    info: silent,
+    warn,
+    error: silent,
+    fatal: silent,
+    child: () => logger,
+    isLevelEnabled: () => false,
+    flush: () => {},
+    level: "silent",
+  };
+  return logger;
+}
 
 // Each service gets its own usage cache file, in a temp dir that goes with the test.
 const cacheDirs: string[] = [];
@@ -24,7 +43,7 @@ function cacheIn(dir = mkdtempSync(join(tmpdir(), "opendesign-cache-"))) {
   return cache;
 }
 afterEach(async () => {
-  for (const cache of openCaches.splice(0)) await cache.close();
+  for (const cache of openCaches.splice(0)) cache.close();
   for (const dir of cacheDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -239,9 +258,9 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
   });
 
   it("leaves out a window it cannot read, and shows one window per duration", async () => {
-    const window = WINDOWS[0]!;
+    const window = WINDOWS[0];
     // The card keeps the first window it sees for a duration, so an unreadable 5-hour window hides the later one.
-    const windows = [{ ...window, usedCredits: "abc" }, { ...window, policyId: "a" }, WINDOWS[1]!];
+    const windows = [{ ...window, usedCredits: "abc" }, { ...window, policyId: "a" }, WINDOWS[1]];
     await using api = fakeAccountApi((seen, reply) =>
       reply(
         200,
@@ -258,7 +277,7 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
     ["remaining credits", { remainingCredits: undefined }],
     ["reset time", { resetsAt: undefined }],
   ])("leaves out a card window with no %s, and keeps the other duration", async (_, gap) => {
-    const windows = [{ ...WINDOWS[0]!, ...gap }, WINDOWS[1]!];
+    const windows = [{ ...WINDOWS[0], ...gap }, WINDOWS[1]];
     await using api = fakeAccountApi((seen, reply) =>
       reply(
         200,
@@ -314,19 +333,22 @@ describe("the real chain: config file, host check and request", () => {
     const requests: {
       url: string;
       method: string;
-      headers: Record<string, string>;
+      headers: Record<string, unknown>;
       redirect: RequestInit["redirect"];
     }[] = [];
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-      const url = requestedUrl(input);
-      const headers = Object.fromEntries(
-        Object.entries((init?.headers as Record<string, string> | undefined) ?? {}),
-      );
-      requests.push({ url, method: init?.method ?? "GET", headers, redirect: init?.redirect });
-      const body = url.endsWith("/workspaces/current") ? CURRENT : PREFLIGHT;
-      return new Response(JSON.stringify(body), { status: 200 });
-    }) as typeof fetch;
+    globalThis.fetch = Object.assign(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = requestedUrl(input);
+        const headers = Object.fromEntries(
+          Object.entries(isRecord(init?.headers) ? init.headers : {}),
+        );
+        requests.push({ url, method: init?.method ?? "GET", headers, redirect: init?.redirect });
+        const body = url.endsWith("/workspaces/current") ? CURRENT : PREFLIGHT;
+        return new Response(JSON.stringify(body), { status: 200 });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
     try {
       const config = await readOpenDesignConfig(configPath);
       const quota = await fetchOpenDesignQuota(config);
@@ -354,10 +376,13 @@ describe("the real chain: config file, host check and request", () => {
     await writeFile(configPath, configFile({ apiUrl: "https://evil.example/" }));
     let fetched = 0;
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () => {
-      fetched++;
-      return new Response("{}", { status: 200 });
-    }) as unknown as typeof fetch;
+    globalThis.fetch = Object.assign(
+      async () => {
+        fetched++;
+        return new Response("{}", { status: 200 });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
     try {
       await expect(readOpenDesignConfig(configPath)).rejects.toBeInstanceOf(OpenDesignUnavailable);
       expect(fetched).toBe(0);
@@ -369,8 +394,10 @@ describe("the real chain: config file, host check and request", () => {
 
 it("times out a server that never answers, without logging the key", async () => {
   await using api = fakeAccountApi(() => {});
-  const lines: string[] = [];
-  const logger = { warn: (line: string) => lines.push(line) } as unknown as Logger;
+  const lines: unknown[] = [];
+  const logger = fakeLogger((line: unknown) => {
+    lines.push(line);
+  });
   const service = new OpenDesignQuotaService(logger, cacheIn(), fetchOpenDesignQuota, async () => ({
     controlKey: KEY,
     apiUrl: api.origin,
@@ -414,8 +441,10 @@ it("follows no redirect: the second server gets nothing and the log stays free o
     port: 0,
     fetch: () => Response.redirect(`${second.origin}/elsewhere`, 302),
   });
-  const lines: string[] = [];
-  const logger = { warn: (line: string) => lines.push(line) } as unknown as Logger;
+  const lines: unknown[] = [];
+  const logger = fakeLogger((line: unknown) => {
+    lines.push(line);
+  });
   const service = new OpenDesignQuotaService(logger, cacheIn(), fetchOpenDesignQuota, async () => ({
     controlKey: KEY,
     apiUrl: first.url.origin,
@@ -429,12 +458,7 @@ it("follows no redirect: the second server gets nothing and the log stays free o
 const realNow = Date.now.bind(Date);
 
 describe("OpenDesignQuotaService", () => {
-  const quiet: Logger = {
-    warn() {},
-    info() {},
-    error() {},
-    debug() {},
-  } as unknown as Logger;
+  const quiet = fakeLogger(() => {});
 
   it("answers hidden, without asking the network, when the config is missing", async () => {
     const asked: string[] = [];
@@ -455,7 +479,7 @@ describe("OpenDesignQuotaService", () => {
 
   it("never writes the key to the log, even when an error message carries it", async () => {
     const lines: unknown[] = [];
-    const logger = { warn: (value: unknown) => lines.push(value) } as unknown as Logger;
+    const logger = fakeLogger((value: unknown) => lines.push(value));
     const service = new OpenDesignQuotaService(
       logger,
       cacheIn(),
@@ -472,7 +496,7 @@ describe("OpenDesignQuotaService", () => {
     let present = true;
     let fails = false;
     const service = new OpenDesignQuotaService(
-      { warn() {} } as unknown as Logger,
+      fakeLogger(() => {}),
       cacheIn(),
       async () => {
         if (fails) throw new Error("down");
@@ -499,7 +523,7 @@ describe("OpenDesignQuotaService", () => {
     let key = KEY;
     let fails = false;
     const service = new OpenDesignQuotaService(
-      { warn() {} } as unknown as Logger,
+      fakeLogger(() => {}),
       cacheIn(),
       async () => {
         if (fails) throw new Error("down");
@@ -555,7 +579,7 @@ describe("OpenDesignQuotaService", () => {
       async () => account,
     );
     expect(await first.read()).toEqual({ kind: "ready", quota: quotaOf("go") });
-    await openCaches.pop()!.close();
+    openCaches.pop()!.close();
     const restarted = new OpenDesignQuotaService(
       quiet,
       cacheIn(dir),
@@ -565,7 +589,7 @@ describe("OpenDesignQuotaService", () => {
       async () => account,
     );
     expect(await restarted.read()).toEqual({ kind: "ready", quota: quotaOf("go") });
-    await openCaches.pop()!.close();
+    openCaches.pop()!.close();
     const db = new Database(join(dir, "usage-cache.sqlite"), { readonly: true });
     const rows = db.query("SELECT * FROM usage_cache").all();
     db.close();

@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createServer, type Server } from "node:http";
 import { gzipSync } from "node:zlib";
+import type { Plugin } from "@opencode/plugin";
+import type { ToolContext } from "@opencode/plugin/promise/tool";
+import { standIn } from "../stand-in";
 import { NOT_PUBLIC, type Net, privateAddress } from "./network";
 import { FetchRefused, htmlToMarkdown, pinnedExecute, pinnedFetch } from "./webfetch";
 
@@ -44,7 +47,9 @@ beforeAll(async () => {
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  port = (server.address() as { port: number }).port;
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("the test server has no port");
+  port = address.port;
 });
 
 afterAll(() => server.closeAllConnections());
@@ -102,7 +107,7 @@ test("every redirect is asked about, checked and pinned again", async () => {
     check,
   }).catch((error: Error) => error);
   expect(refused).toBeInstanceOf(FetchRefused);
-  expect((refused as Error).message).toBe(NOT_PUBLIC);
+  expect(refused instanceof Error && refused.message).toBe(NOT_PUBLIC);
   expect(asked).toEqual([`http://inside.example:${port}/page`]);
   // A redirect the permission refuses stops there.
   const denied = pinnedFetch(`http://127.0.0.1:${port}/to-page`, {
@@ -149,26 +154,29 @@ const steady = () => `http://steady.example:${port}`;
 test("the tool asks the permission for the page, and returns what OpenCode's webfetch returns", async () => {
   const asked: unknown[] = [];
   const execute = pinnedExecute(
-    {
+    standIn<Pick<Plugin.Context, "permission">>({
       permission: {
         assert: async (input: unknown) => {
           asked.push(input);
         },
       },
-    } as never,
+    }),
     net(),
   );
-  const result = await execute({ url: `${steady()}/to-page#top`, format: "markdown" }, {
-    sessionID: "ses_1",
-    agent: "alpha",
-    messageID: "msg_1",
-    id: "call_1",
-    signal: new AbortController().signal,
-  } as never);
+  const result = await execute(
+    { url: `${steady()}/to-page#top`, format: "markdown" },
+    standIn<ToolContext>({
+      sessionID: "ses_1",
+      agent: "alpha",
+      messageID: "msg_1",
+      id: "call_1",
+      signal: new AbortController().signal,
+    }),
+  );
   expect(result.content).toBe(`# Tea\n\nGreen & [black](${steady()}/more).\n\n- one\n- two`);
   expect(result.output).toEqual({
     contentType: "text/html; charset=utf-8",
-    output: result.content as string,
+    output: result.content,
   });
   expect(asked).toEqual([
     {

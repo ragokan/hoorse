@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
+import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { TRUSTME_AGENT } from "./src/agents/base";
+import { standIn } from "./src/stand-in";
 import { createGenuiTools, registerGenui } from "./src/genui/tools";
 import { genuiGuide, UI_SHOWN } from "./src/genui/guide";
 import {
@@ -38,22 +40,24 @@ interface FakeMessage {
 }
 
 function fakeContext(messages: FakeMessage[] = [], parentID?: string) {
-  const ctx = {
+  return standIn<Plugin.Context>({
     session: {
       context: async () => messages,
       get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, parentID }),
     },
-  } as unknown as Plugin.Context;
-  return ctx;
+  });
 }
 
 const callContext = (id = "call_1", sessionID = "ses_1") =>
-  ({ id, sessionID, signal: new AbortController().signal }) as never;
+  standIn<ToolContext>({ id, sessionID, signal: new AbortController().signal });
 
 interface Result {
   content: { type: string; text: string }[];
 }
-const textOf = (result: unknown) => (result as Result).content.map((part) => part.text).join("");
+const textOf = (result: unknown) => {
+  const parsed: Result = JSON.parse(JSON.stringify(result));
+  return parsed.content.map((part) => part.text).join("");
+};
 
 async function failure(promise: Promise<unknown>): Promise<string> {
   try {
@@ -72,13 +76,13 @@ function tool(tools: ReturnType<typeof createGenuiTools>, name: string) {
 
 test("registerGenui adds the four GenUI tools through ctx.tool.transform", async () => {
   const added: string[] = [];
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     ...fakeContext(),
     tool: {
       transform: async (edit: (editor: { add: (value: { name: string }) => void }) => void) =>
         edit({ add: (value) => added.push(value.name) }),
     },
-  } as unknown as Plugin.Context;
+  });
   await registerGenui(ctx);
   expect(added).toEqual(["render_spec", "show_widget", "edit_widget", "read_me"]);
 });
@@ -86,22 +90,20 @@ test("registerGenui adds the four GenUI tools through ctx.tool.transform", async
 test("render_spec accepts a valid spec and rejects each malformed input with fixable feedback", async () => {
   const tools = createGenuiTools(fakeContext());
   const render = tool(tools, "render_spec");
-  const ok = await render.execute({ title: "Trip", spec: TRIP } as never, callContext());
+  const ok = await render.execute({ title: "Trip", spec: TRIP }, callContext());
   expect(textOf(ok)).toBe(UI_SHOWN);
 
-  expect(
-    await failure(render.execute({ title: "", spec: TRIP } as never, callContext())),
-  ).toContain("title must be 1 to 120");
-  expect(
-    await failure(render.execute({ title: "Trip\nX", spec: TRIP } as never, callContext())),
-  ).toContain("one line");
-  expect(await failure(render.execute({ title: "Trip" } as never, callContext()))).toContain(
+  expect(await failure(render.execute({ title: "", spec: TRIP }, callContext()))).toContain(
+    "title must be 1 to 120",
+  );
+  expect(await failure(render.execute({ title: "Trip\nX", spec: TRIP }, callContext()))).toContain(
+    "one line",
+  );
+  expect(await failure(render.execute({ title: "Trip" }, callContext()))).toContain(
     "exactly one of spec or patches",
   );
   expect(
-    await failure(
-      render.execute({ title: "Trip", spec: TRIP, patches: [] } as never, callContext()),
-    ),
+    await failure(render.execute({ title: "Trip", spec: TRIP, patches: [] }, callContext())),
   ).toContain("exactly one of spec or patches");
   expect(
     await failure(
@@ -109,7 +111,7 @@ test("render_spec accepts a valid spec and rejects each malformed input with fix
         {
           title: "Bad",
           spec: { root: "a", elements: { a: { type: "Header", props: {} } } },
-        } as never,
+        },
         callContext(),
       ),
     ),
@@ -117,7 +119,7 @@ test("render_spec accepts a valid spec and rejects each malformed input with fix
   expect(
     await failure(
       render.execute(
-        { title: "Bad", spec: { root: "a", elements: { a: { type: "Nope" } } } } as never,
+        { title: "Bad", spec: { root: "a", elements: { a: { type: "Nope" } } } },
         callContext(),
       ),
     ),
@@ -128,7 +130,7 @@ test("render_spec accepts a valid spec and rejects each malformed input with fix
         {
           title: "P",
           patches: [{ op: "replace", path: "/elements/title/props/text", value: "x" }],
-        } as never,
+        },
         callContext(),
       ),
     ),
@@ -136,7 +138,7 @@ test("render_spec accepts a valid spec and rejects each malformed input with fix
   expect(
     await failure(
       render.execute(
-        { title: "P", patches: [{ op: "move", path: "/elements/title" }] } as never,
+        { title: "P", patches: [{ op: "move", path: "/elements/title" }] },
         callContext(),
       ),
     ),
@@ -146,12 +148,12 @@ test("render_spec accepts a valid spec and rejects each malformed input with fix
 test("render_spec patches build on the latest spec with the same title, cached and after a restart", async () => {
   const tools = createGenuiTools(fakeContext());
   const render = tool(tools, "render_spec");
-  await render.execute({ title: "Trip", spec: TRIP } as never, callContext("call_1"));
+  await render.execute({ title: "Trip", spec: TRIP }, callContext("call_1"));
   const patched = await render.execute(
     {
       title: "Trip",
       patches: [{ op: "replace", path: "/elements/title/props/text", value: "Pick a city" }],
-    } as never,
+    },
     callContext("call_2"),
   );
   expect(textOf(patched)).toBe(UI_SHOWN);
@@ -162,7 +164,7 @@ test("render_spec patches build on the latest spec with the same title, cached a
         {
           title: "Other",
           patches: [{ op: "replace", path: "/elements/title/props/text", value: "x" }],
-        } as never,
+        },
         callContext("call_3"),
       ),
     ),
@@ -195,7 +197,7 @@ test("render_spec patches build on the latest spec with the same title, cached a
         },
         { op: "add", path: "/elements/card/children/-", value: "note" },
       ],
-    } as never,
+    },
     callContext("call_3"),
   );
   expect(textOf(next)).toBe(UI_SHOWN);
@@ -221,7 +223,7 @@ test("render_spec patches build on the latest spec with the same title, cached a
       {
         title: "Trip",
         patches: [{ op: "replace", path: "/elements/title/props/text", value: "x" }],
-      } as never,
+      },
       callContext("prt_2"),
     ),
   ).toBeDefined();
@@ -231,35 +233,30 @@ test("show_widget and edit_widget apply edits to the latest widget with the same
   const tools = createGenuiTools(fakeContext());
   const show = tool(tools, "show_widget");
   const edit = tool(tools, "edit_widget");
-  await show.execute({ title: "Tip", html: "<p>Total: 10</p>" } as never, callContext("w1"));
+  await show.execute({ title: "Tip", html: "<p>Total: 10</p>" }, callContext("w1"));
   const edited = await edit.execute(
-    { title: "Tip", edits: [{ old: "10", new: "12" }] } as never,
+    { title: "Tip", edits: [{ old: "10", new: "12" }] },
     callContext("w2"),
   );
   expect(textOf(edited)).toContain('Updated "Tip" (1 edits)');
   expect(
     await failure(
-      edit.execute(
-        { title: "Tip", edits: [{ old: "missing", new: "x" }] } as never,
-        callContext("w3"),
-      ),
+      edit.execute({ title: "Tip", edits: [{ old: "missing", new: "x" }] }, callContext("w3")),
     ),
   ).toContain("edit 1: old text was not found");
   expect(
     await failure(
-      edit.execute({ title: "None", edits: [{ old: "a", new: "b" }] } as never, callContext("w4")),
+      edit.execute({ title: "None", edits: [{ old: "a", new: "b" }] }, callContext("w4")),
     ),
   ).toContain("No widget titled");
+  expect(await failure(show.execute({ title: "Tip", html: "   " }, callContext("w5")))).toContain(
+    "html must be non-empty",
+  );
+  expect(await failure(edit.execute({ title: "Tip", edits: [] }, callContext("w6")))).toContain(
+    "1 to 50 edits",
+  );
   expect(
-    await failure(show.execute({ title: "Tip", html: "   " } as never, callContext("w5"))),
-  ).toContain("html must be non-empty");
-  expect(
-    await failure(edit.execute({ title: "Tip", edits: [] } as never, callContext("w6"))),
-  ).toContain("1 to 50 edits");
-  expect(
-    await failure(
-      show.execute({ title: "Big", html: "x".repeat(70_000) } as never, callContext("w7")),
-    ),
+    await failure(show.execute({ title: "Big", html: "x".repeat(70_000) }, callContext("w7"))),
   ).toContain("65536 bytes");
 });
 
@@ -280,7 +277,7 @@ test("edit_widget seeds its base from stored calls after a restart", async () =>
   ];
   const tools = createGenuiTools(fakeContext(stored));
   const ok = await tool(tools, "edit_widget").execute(
-    { title: "Clock", edits: [{ old: "One", new: "Two" }] } as never,
+    { title: "Clock", edits: [{ old: "One", new: "Two" }] },
     callContext("prt_w2"),
   );
   expect(textOf(ok)).toContain("Updated");
@@ -289,15 +286,15 @@ test("edit_widget seeds its base from stored calls after a restart", async () =>
 test("subagents cannot show UI; primary sessions can, and read_me returns the catalog guide", async () => {
   const child = createGenuiTools(fakeContext([], "ses_parent"));
   const deny = await failure(
-    tool(child, "render_spec").execute({ title: "Trip", spec: TRIP } as never, callContext()),
+    tool(child, "render_spec").execute({ title: "Trip", spec: TRIP }, callContext()),
   );
   expect(deny).toContain("Subagents can't show UI");
-  expect(await failure(tool(child, "read_me").execute({} as never, callContext()))).toContain(
+  expect(await failure(tool(child, "read_me").execute({}, callContext()))).toContain(
     "Subagents can't show UI",
   );
 
   const primary = createGenuiTools(fakeContext());
-  const guide = await tool(primary, "read_me").execute({} as never, callContext());
+  const guide = await tool(primary, "read_me").execute({}, callContext());
   const text = textOf(guide);
   expect(text).toContain("## Component catalog (36 components)");
   expect(text).toContain("CheckboxGroup");
@@ -311,10 +308,9 @@ test("the guide's example spec is valid against the catalog", () => {
   const start = guide.indexOf(heading);
   expect(start).toBeGreaterThan(0);
   const end = guide.indexOf("\n\n## Component catalog", start);
-  const parsed = JSON.parse(guide.slice(start + heading.length, end)) as {
-    title: string;
-    spec: GenuiSpec;
-  };
+  const parsed: { title: string; spec: GenuiSpec } = JSON.parse(
+    guide.slice(start + heading.length, end),
+  );
   expect(parsed.title).toBe("Trip");
   expect(validateGenuiSpec(parsed.spec)).toEqual([]);
 });

@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "@hoorse/protocol/guards";
 import {
   isOpenCodeFolderMissing,
   type OpenCodeCallRequest,
@@ -77,7 +78,10 @@ async function call(
     );
   return response;
 }
-function native(path: string, init: RequestInit = {}) {
+function native(
+  path: string,
+  init: Omit<RequestInit, "headers"> & { headers?: Record<string, string> } = {},
+) {
   return fetch(`${service.url}${path}`, {
     ...init,
     headers: { ...service.headers, "content-type": "application/json", ...init.headers },
@@ -96,8 +100,12 @@ async function createSession(title: string) {
 }
 
 type Message = OpenCodeOutbound;
+function isCallMethod(value: string): value is OpenCodeCallRequest["method"] {
+  return ["DELETE", "GET", "PATCH", "POST", "PUT"].includes(value);
+}
 function sessionOf(event: OpenCodeNativeEvent) {
-  return (event.data as { sessionID?: string }).sessionID;
+  const { data } = event;
+  return isRecord(data) && typeof data.sessionID === "string" ? data.sessionID : undefined;
 }
 async function subscribe(
   connectionID: string,
@@ -140,9 +148,9 @@ function started(messages: Message[]) {
 }
 
 test("the route table lists only served operations and every other one fails closed", async () => {
-  const document = (await native("/openapi.json").then((response) => response.json())) as {
-    paths: Record<string, Record<string, unknown>>;
-  };
+  const document: { paths: Record<string, Record<string, unknown>> } = await native(
+    "/openapi.json",
+  ).then((response) => response.json());
   const served = Object.entries(document.paths)
     .flatMap(([path, operations]) =>
       Object.keys(operations)
@@ -155,7 +163,8 @@ test("the route table lists only served operations and every other one fails clo
   expect(served).toEqual(expect.arrayContaining(allowed));
   // A new native route that fits an allowed `{parameter}` template would be forwarded as that route.
   for (const operation of served.filter((entry) => !allowed.includes(entry))) {
-    const [method, path] = operation.split(" ") as [OpenCodeCallRequest["method"], string];
+    const [method, path] = operation.split(" ");
+    if (!isCallMethod(method)) throw new Error(`unexpected method in ${operation}`);
     const refused = await call({ method, path: path.replace(/\{[^}]+\}|\*$/g, "x") });
     expect([operation, refused.payload.error?.code]).toEqual([operation, "not_allowed"]);
   }
@@ -522,7 +531,8 @@ test("a typed form answer reaches the session's viewer; discovery only learns it
     body: JSON.stringify({ title: "Token?", fields: [{ key: "token", type: "string" }] }),
   });
   expect(created.status).toBe(200);
-  const formID = ((await created.json()) as { data: { id: string } }).data.id;
+  const formBody: { data: { id: string } } = await created.json();
+  const formID = formBody.data.id;
   const reply = await call({
     method: "POST",
     path: `/api/session/${sessionID}/form/${formID}/reply`,
@@ -635,7 +645,7 @@ test("files keep bytes, Range, validators and native errors", async () => {
   expect(partial.payload.headers["content-range"]).toBe("bytes 1-4/8");
   const cached = await call({
     ...read,
-    headers: { "if-none-match": partial.payload.headers.etag! },
+    headers: { "if-none-match": partial.payload.headers.etag },
   });
   expect(cached.payload.status).toBe(304);
   expect(cached.payload.body).toEqual({ encoding: "empty" });
@@ -854,7 +864,7 @@ test("a working-copy diff withholds the patch of a changed opencode.jsonc", asyn
   const rows = json<{ data: { file: string; patch: string; additions: number }[] }>(reply).data;
   const byFile = Object.fromEntries(rows.map((row) => [row.file, row]));
   expect(byFile["opencode.jsonc"]).toMatchObject({ patch: "", additions: 1 });
-  expect(byFile["src/app.ts"]!.patch).toContain("export const ok = 2;");
+  expect(byFile["src/app.ts"].patch).toContain("export const ok = 2;");
   expect(JSON.stringify(reply)).not.toContain(key);
 });
 
@@ -894,8 +904,8 @@ test("a branch diff against a default branch with no merge base passes OpenCode'
     { timeout: 10_000, interval: 100 },
   );
   const lines: { level: string; fields: Record<string, unknown>; message: string }[] = [];
-  const record = (level: string) => (fields: object, message: string) =>
-    lines.push({ level, fields: fields as Record<string, unknown>, message });
+  const record = (level: string) => (fields: Record<string, unknown>, message: string) =>
+    lines.push({ level, fields, message });
   await using logged = closing(
     new OpenCodeBridge({
       serviceFile: service.serviceFile,
@@ -971,7 +981,7 @@ test("referenced media keeps bytes and validators", async () => {
   const cached = await call({
     method: "GET",
     path: `/api/experimental/media/${hash}`,
-    headers: { "if-none-match": reply.payload.headers.etag! },
+    headers: { "if-none-match": reply.payload.headers.etag },
   });
   expect(cached.payload.status).toBe(304);
 });
@@ -999,7 +1009,8 @@ test("a stored blob's bytes pass through, and OpenCode's blob catalog and machin
     body: bytes,
   });
   expect(stored.status).toBe(200);
-  const { id } = ((await stored.json()) as { data: { id: string } }).data;
+  const storedBody: { data: { id: string } } = await stored.json();
+  const { id } = storedBody.data;
   const content = await call({ method: "GET", path: `/api/experimental/blob/${id}/content` });
   expect(content.payload).toMatchObject({ status: 200, error: null });
   expect(content.payload.body).toEqual({ encoding: "base64", data: bytes.toString("base64") });
@@ -1024,7 +1035,8 @@ test("a stored blob's bytes pass through, and OpenCode's blob catalog and machin
   }
   // The refused edits never reached OpenCode.
   const info = await native(`/api/experimental/blob/${id}`);
-  expect(((await info.json()) as { data: { name?: string } }).data.name).toBe("fixture.txt");
+  const infoBody: { data: { name?: string } } = await info.json();
+  expect(infoBody.data.name).toBe("fixture.txt");
 });
 
 // OpenCode 2.6.0's `automation.update`: the PATCH edits in place (id, session and run count stay) and its own
@@ -1041,7 +1053,8 @@ test("an automation is edited in place through the tunnel, and OpenCode's refusa
     }),
   });
   expect(created.status).toBe(200);
-  const { id } = ((await created.json()) as { data: { id: string } }).data;
+  const createdBody: { data: { id: string } } = await created.json();
+  const { id } = createdBody.data;
   const path = `/api/experimental/automation/${id}`;
   try {
     const edited = await call({
@@ -1068,9 +1081,7 @@ test("an automation is edited in place through the tunnel, and OpenCode's refusa
       const denied = await call({ method: "PATCH", path, body: { name: "Denied" } }, permissions);
       expect(denied.payload.error?.code).toBe("permission_denied");
     }
-    const after = (await (await native(path)).json()) as {
-      data: { name: string; expires?: number };
-    };
+    const after: { data: { name: string; expires?: number } } = await (await native(path)).json();
     expect(after.data).toMatchObject({ name: "Resume tomorrow", expires: data.expires });
   } finally {
     await native(path, { method: "DELETE" });
@@ -1381,7 +1392,7 @@ test("the composer's # search runs through the hashBridge for a reader, a write-
     ).output;
     expect(found.gh).toBe("ok");
     expect(found.items.map((item) => item.number)).toEqual([672, 671]);
-    expect(found.items[0]!.url).toBe("https://github.com/acme/api/pull/672");
+    expect(found.items[0].url).toBe("https://github.com/acme/api/pull/672");
     const resolved = json<{ output: { refs: Record<string, unknown[]> } }>(
       await rpc(["session.read"], "work.resolve", { sessionID, numbers: [671, 5] }),
     ).output;
@@ -1524,7 +1535,8 @@ test("background shell controls admit native jobs and bounded output, and Stop r
     }),
   });
   expect(spawned.status).toBe(200);
-  const id = ((await spawned.json()) as { data: { id: string } }).data.id;
+  const spawnedBody: { data: { id: string } } = await spawned.json();
+  const id = spawnedBody.data.id;
   try {
     const details = await call({ method: "GET", path: `/api/shell/${id}`, query }, [
       "session.read",

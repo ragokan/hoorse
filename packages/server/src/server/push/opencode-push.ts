@@ -15,6 +15,7 @@ import {
   ObservedCompletions,
 } from "./observed-completions.js";
 import { endedTurn, pendingRequests, requestIdentity, sessionInventory } from "./catch-up.js";
+import { field } from "@hoorse/protocol/guards";
 import { isParentQuestion } from "@hoorse/protocol/question-audience";
 import type {
   BoardNotificationMessage,
@@ -218,10 +219,7 @@ export class OpenCodePush {
     this.completions.observe(event);
     const attention = readSessionAttention(event);
     if (!attention) return;
-    if (
-      attention.type === "form.created" &&
-      isParentQuestion((event.data as { form?: unknown } | null)?.form)
-    )
+    if (attention.type === "form.created" && isParentQuestion(field(event.data, "form")))
       this.questions.add(attention);
     try {
       if (attention.eventID && attention.type.startsWith("session.execution."))
@@ -239,7 +237,7 @@ export class OpenCodePush {
   /** Counted on arrival, before the event waits for restore, so a catch-up sees it at once. */
   private noteExecution(event: OpenCodeNativeEvent): void {
     if (!event.type.startsWith("session.execution.")) return;
-    const sessionID = (event.data as { sessionID?: unknown } | null)?.sessionID;
+    const sessionID = field(event.data, "sessionID");
     if (typeof sessionID !== "string") return;
     this.lastExecution.delete(sessionID);
     this.lastExecution.set(sessionID, ++this.executions);
@@ -957,7 +955,7 @@ export class OpenCodePush {
     attention: SessionAttention,
     signal: AbortSignal,
   ): Promise<string | undefined> {
-    if (!attention.eventID?.startsWith("evt_")) return;
+    if (!attention.eventID?.startsWith("evt_")) return undefined;
     const previewSignal = AbortSignal.any([signal, AbortSignal.timeout(500)]);
     try {
       const page = await this.opencode.message.list(
@@ -968,7 +966,7 @@ export class OpenCodePush {
     } catch {
       /* Optional desktop preview, never required for completion. */
     }
-    return;
+    return undefined;
   }
 
   private async settled(sessionID: string, signal: AbortSignal): Promise<boolean> {

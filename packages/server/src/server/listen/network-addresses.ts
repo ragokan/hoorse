@@ -101,8 +101,9 @@ function isAutoListenAddress(entry: NetworkAddress): boolean {
     case "tailscale":
       return true;
     case "other":
-      return false;
+      break;
   }
+  return false;
 }
 
 /** Where a daemon bound to one explicit host accepts connections. */

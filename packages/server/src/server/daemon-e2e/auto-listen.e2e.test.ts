@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import net from "node:net";
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
-import { DaemonClient, type WebSocketLike } from "@hoorse/client/internal/daemon-client";
+import { DaemonClient } from "@hoorse/client/internal/daemon-client";
 import { hashDaemonPassword } from "../auth.js";
 import { parseListenString } from "@hoorse/protocol/listen-address";
 import {
@@ -31,7 +31,6 @@ function client(address: string, port: number): DaemonClient {
     url: `ws://${endpoint(address, port)}/ws`,
     clientId: `clid_auto_listen_${randomBytes(4).toString("hex")}`,
     password: PASSWORD,
-    webSocketFactory: (url) => new WebSocket(url) as unknown as WebSocketLike,
     reconnect: { enabled: false },
     connectTimeoutMs: 5_000,
   });
@@ -69,7 +68,9 @@ async function rawTcpSelfRoute(address: string): Promise<string> {
       servers.push(server);
       server.listen(port, host);
       await once(server, "listening");
-      port = (server.address() as net.AddressInfo).port;
+      const bound = server.address();
+      if (!bound || typeof bound === "string") throw new Error("no TCP address");
+      port = bound.port;
     }
     return await new Promise<string>((resolve) => {
       const socket = net.connect({ host: address, port });

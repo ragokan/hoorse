@@ -101,7 +101,7 @@ test("daemon starts with an ignored proxy and writes one redacted warning to dae
       .split("\n")
       .filter((line) => line.includes("Ignoring invalid or unsupported HTTP proxy variable"));
     expect(warnings).toHaveLength(1);
-    expect(JSON.parse(warnings[0]!).variable).toBe("https_proxy");
+    expect(JSON.parse(warnings[0]).variable).toBe("https_proxy");
     expect(warnings[0]).not.toContain("secret");
   } finally {
     await daemon?.stop();
@@ -209,8 +209,8 @@ async function route(url: string, a: RecordingProxy, b: RecordingProxy) {
   await fetch(url, { signal: AbortSignal.timeout(250) })
     .then((response) => response.arrayBuffer())
     .catch(() => undefined);
-  if (a.tunnels.length > before[0]!) return "A";
-  if (b.tunnels.length > before[1]!) return "B";
+  if (a.tunnels.length > before[0]) return "A";
+  if (b.tunnels.length > before[1]) return "B";
   return "direct";
 }
 
@@ -331,7 +331,9 @@ test("children inherit the proxy variables exactly as the daemon got them", asyn
     const child = Bun.spawn([process.execPath, "-e", "console.log(JSON.stringify(process.env))"], {
       stdout: "pipe",
     });
-    const all = JSON.parse(await new Response(child.stdout).text()) as Record<string, string>;
+    const all: unknown = JSON.parse(await new Response(child.stdout).text());
+    if (typeof all !== "object" || all === null)
+      throw new Error("the child printed no environment");
     return Object.fromEntries(Object.entries(all).filter(([key]) => PROXY_NAME.test(key)));
   });
   expect(inherited).toEqual(env);
@@ -381,7 +383,7 @@ test("the daemon reaches a local OpenCode directly with every proxy variable set
     expect(recorder.tunnels).toEqual([]);
   } finally {
     await daemon?.stop();
-    opencode.stop(true);
+    await opencode.stop(true);
     await rm(home, { recursive: true, force: true });
   }
 }, 60_000);

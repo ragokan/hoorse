@@ -1,4 +1,5 @@
 import { access, constants } from "node:fs/promises";
+import { errorCode } from "../../utils/errno.js";
 
 /** What a Trash command wrote; `exitCode` is null when a signal ended it. */
 interface TrashCommandResult {
@@ -55,8 +56,8 @@ async function defaultRunCommand(executable: string, args: string[]): Promise<Tr
       stderr: "pipe",
     });
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (typeof code === "string" && code.startsWith("E")) {
+    const code = errorCode(error);
+    if (code?.startsWith("E")) {
       throw Object.assign(new Error(`spawn ${executable} ${code}`), { code });
     }
     throw error;

@@ -196,7 +196,10 @@ test("config reload refuses hostnames a proxy could serve on a daemon with no pa
   const refusalOf = (call: Promise<unknown>) =>
     call.then(
       () => null,
-      (error: { userMessage?: string }) => error.userMessage ?? String(error),
+      (error: unknown) =>
+        error instanceof Error && "userMessage" in error && typeof error.userMessage === "string"
+          ? error.userMessage
+          : String(error),
     );
   const refusedOrigins = { allowedOrigins: ["https://refused.example.test"] };
   try {

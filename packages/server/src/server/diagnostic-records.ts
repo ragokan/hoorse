@@ -64,7 +64,7 @@ export function nativeDiagnostic(record: string): DiagnosticMetadata | null {
       typeof (Reflect.get(value, "msg") ?? Reflect.get(value, "message")) !== "string"
     )
       return null;
-    return { kind: "log_record", nativeLevel: LEVELS[index]! };
+    return { kind: "log_record", nativeLevel: LEVELS[index] };
   } catch {
     return null;
   }

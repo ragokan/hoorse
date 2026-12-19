@@ -133,11 +133,8 @@ async function harness(
   };
   cleanups.push(done);
   await Promise.all([waitForFile(readyInstance), waitForFile(readyCoding)]);
-  const instanceReg = JSON.parse(readFileSync(registration, "utf8")) as {
-    url: string;
-    pid: number;
-  };
-  const codingReg = JSON.parse(readFileSync(codingRegistration, "utf8")) as { pid: number };
+  const instanceReg: { url: string; pid: number } = JSON.parse(readFileSync(registration, "utf8"));
+  const codingReg: { pid: number } = JSON.parse(readFileSync(codingRegistration, "utf8"));
   const instancePort = Number(new URL(instanceReg.url).port);
   const options: ChecksOptions = {
     root: fakeRoot,
@@ -212,11 +209,9 @@ describe("trustme acceptance checks", () => {
       "tunnel-plain-routes-refused",
       "bootstrap-and-shell-with-jwt",
     ]);
-    const state = JSON.parse(readFileSync(h.stateFile, "utf8")) as {
-      prompts: unknown[];
-      modelsSwitched: unknown[];
-      deletes: number;
-    };
+    const state: { prompts: unknown[]; modelsSwitched: unknown[]; deletes: number } = JSON.parse(
+      readFileSync(h.stateFile, "utf8"),
+    );
     expect(state.prompts.length).toBe(1);
     expect(state.modelsSwitched.length).toBe(1);
     expect(state.deletes).toBe(1);
@@ -247,10 +242,9 @@ describe("trustme acceptance checks", () => {
     h.options.keepSession = true;
     const results = await runChecks(h.options, {});
     expect(results.every((entry) => entry.ok)).toBe(true);
-    const state = JSON.parse(readFileSync(h.stateFile, "utf8")) as {
-      prompts: Array<{ text: string }>;
-      deletes: number;
-    };
+    const state: { prompts: Array<{ text: string }>; deletes: number } = JSON.parse(
+      readFileSync(h.stateFile, "utf8"),
+    );
     expect(state.deletes).toBe(0);
     expect(state.prompts[0]?.text).toContain("TRUSTME-OK");
   });
@@ -271,7 +265,7 @@ describe("trustme acceptance checks", () => {
     const results = await runChecks(h.options, {});
     expect(results.find((entry) => entry.name === "plugins-active")!.ok).toBe(true);
     expect(results.find((entry) => entry.name === "claude-turn")!.ok).toBe(true);
-    const state = JSON.parse(readFileSync(h.stateFile, "utf8")) as { pluginQueries: number };
+    const state: { pluginQueries: number } = JSON.parse(readFileSync(h.stateFile, "utf8"));
     expect(state.pluginQueries).toBeGreaterThan(3);
   });
 
@@ -358,7 +352,24 @@ describe("trustme acceptance checks", () => {
     const root = join(base, "trustme");
     const ocPlugin = join(base, "oc-plugin");
     const wrapperDir = join(base, "tmp");
-    const options = { root, ocPlugin, wrapperDir } as Partial<ChecksOptions> as ChecksOptions;
+    const options: ChecksOptions = {
+      root,
+      checkout: base,
+      ocPlugin,
+      hostname: "trustme.example.test",
+      home: base,
+      daemonPort: 3739,
+      instancePort: 3738,
+      daemonPasswordFile: join(base, "password"),
+      codingRegistration: join(base, "coding.json"),
+      webRoot: base,
+      acceptDir: base,
+      model: "unused",
+      turnTimeoutMs: 1000,
+      keepSession: false,
+      dryRun: false,
+      wrapperDir,
+    };
     expect(checkClaudeLauncher(options)).toEqual({
       name: "claude-launcher",
       ok: true,

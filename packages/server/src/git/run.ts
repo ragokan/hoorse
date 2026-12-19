@@ -37,7 +37,7 @@ export async function runGit(
   args: readonly string[],
   options: { timeoutMs?: number; env?: Record<string, string> } = {},
 ): Promise<GitResult> {
-  let proc: ReturnType<typeof Bun.spawn>;
+  let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
   try {
     proc = Bun.spawn(["git", ...args], {
       cwd,
@@ -56,8 +56,8 @@ export async function runGit(
     };
   }
   const [stdout, stderr, code] = await Promise.all([
-    readCapped(proc.stdout as ReadableStream<Uint8Array>),
-    new Response(proc.stderr as ReadableStream<Uint8Array>).text(),
+    readCapped(proc.stdout),
+    new Response(proc.stderr).text(),
     proc.exited,
   ]);
   return {

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
+import { standIn } from "../stand-in";
 import { authorFromMetadata, resolveAuthor } from "./author";
 
 test("authorFromMetadata reads metadata.trustme.author and rejects malformed ids", () => {
@@ -19,7 +20,7 @@ interface Session {
 }
 
 function contextWith(sessions: Record<string, Session>): Plugin.Context {
-  return {
+  return standIn<Plugin.Context>({
     session: {
       get: async ({ sessionID }: { sessionID: string }) => {
         const session = sessions[sessionID];
@@ -32,7 +33,7 @@ function contextWith(sessions: Record<string, Session>): Plugin.Context {
         return session.messages;
       },
     },
-  } as unknown as Plugin.Context;
+  });
 }
 
 const user = (author?: string) => ({

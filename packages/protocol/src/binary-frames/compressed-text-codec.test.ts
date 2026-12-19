@@ -22,7 +22,7 @@ function random(seed: number): (n: number) => number {
 }
 
 function sample(next: (n: number) => number): Buffer {
-  const size = [0, 1, 17, 300, 5_000, 70_000][next(6)]!;
+  const size = [0, 1, 17, 300, 5_000, 70_000][next(6)];
   switch (next(4)) {
     case 0:
       return Buffer.from(Array.from({ length: size }, () => next(256)));
@@ -50,7 +50,7 @@ describe("TextFrameWindow", () => {
     const next = random(3);
     for (let i = 0; i < 200; i++) {
       const chunk = Buffer.from(
-        Array.from({ length: [1, 100, 5_000, 40_000][next(4)]! }, () => next(256)),
+        Array.from({ length: [1, 100, 5_000, 40_000][next(4)] }, () => next(256)),
       );
       window.append(chunk);
       all = Buffer.concat([all, chunk]).subarray(-TEXT_COMPRESSION_WINDOW_BYTES);
@@ -105,7 +105,7 @@ describe("compressed text frames", () => {
       sizes.push(frame.length);
     }
     // Later deltas compress against the earlier ones.
-    expect(sizes[40]!).toBeLessThan(Buffer.byteLength(TEXTS[40]!) / 4);
+    expect(sizes[40]).toBeLessThan(Buffer.byteLength(TEXTS[40]) / 4);
   });
 
   test("a frame with a wrong checksum fails, and so does every frame after it", async () => {
@@ -113,7 +113,7 @@ describe("compressed text frames", () => {
     const read = createReader();
     expect(await read(encode('{"n":1}'))).toBe('{"n":1}');
     const bad = encode('{"n":2}');
-    bad[8]! ^= 1;
+    bad[8] ^= 1;
     await expect(read(bad)).rejects.toBeInstanceOf(InflateError);
     await expect(read(encode('{"n":3}'))).rejects.toBeInstanceOf(InflateError);
   });

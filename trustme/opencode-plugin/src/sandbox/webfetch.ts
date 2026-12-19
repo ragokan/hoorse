@@ -105,9 +105,7 @@ function getOnce(
 }
 
 function decoded(response: Response): Buffer {
-  const encoding = String(response.headers["content-encoding"] ?? "")
-    .trim()
-    .toLowerCase();
+  const encoding = (response.headers["content-encoding"] ?? "").trim().toLowerCase();
   const limit = { maxOutputLength: MAX_BYTES };
   if (encoding === "gzip" || encoding === "x-gzip") return gunzipSync(response.body, limit);
   if (encoding === "deflate") return inflateSync(response.body, limit);
@@ -157,8 +155,8 @@ export async function pinnedFetch(
     }
     if (response.status < 200 || response.status >= 300)
       throw new Error(`The page answered ${response.status}.`);
-    const contentType = String(response.headers["content-type"] ?? "");
-    const mime = contentType.split(";")[0]!.trim().toLowerCase();
+    const contentType = response.headers["content-type"] ?? "";
+    const mime = contentType.split(";")[0].trim().toLowerCase();
     if (mime.startsWith("image/"))
       throw new Error(`Unsupported fetched image content type: ${mime}`);
     if (mime && !isTextual(mime)) throw new Error(`Unsupported fetched file content type: ${mime}`);
@@ -356,8 +354,7 @@ export async function htmlToMarkdown(html: string, base: string, plain = false):
     plain,
     preformatted: 0,
   };
-  const Rewriter = (globalThis as unknown as { HTMLRewriter: new () => HTMLRewriterLike })
-    .HTMLRewriter;
+  const Rewriter: new () => HTMLRewriterLike = HTMLRewriter;
   const rewriter = new Rewriter()
     .on("*", {
       element(element: HtmlElement) {
@@ -413,8 +410,9 @@ export function pinnedExecute(
   net: Net = {},
 ): Info["execute"] {
   return async (input, context) => {
-    const fields = input as { url: string; format?: Format; timeout?: number };
-    const url = fields.url.split("#")[0]!;
+    // OpenCode's own webfetch schema, which the update keeps, has already checked the input.
+    const fields: { url: string; format?: Format; timeout?: number } = input;
+    const url = fields.url.split("#")[0];
     const format: Format = fields.format ?? "markdown";
     checkUrl(url);
     const invocation = {

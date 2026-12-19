@@ -96,7 +96,7 @@ export function createMessagingTools(ctx: Plugin.Context, options: TrustmeToolsO
     name: "message_agent",
     description:
       "Send a message to another agent's main conversation. Only agents this one is allowed to reach are accepted. The message starts an authorless turn in that agent's main session; it is not from a person.",
-    input: schema as unknown as Info["input"],
+    input: schema,
     async execute(rawInput: unknown, _context: ToolContext) {
       if (!isRecord(rawInput)) throw new Error("Give to (an agent name or folder) and text.");
       const to = rawInput.to;

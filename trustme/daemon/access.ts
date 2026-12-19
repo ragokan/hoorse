@@ -1,25 +1,16 @@
 // Cloudflare Access identity on the tunnel host (INTERFACES.md §2): the Cf-Access-Jwt-Assertion header, RS256 signed by
 // a key from https://<team>/cdn-cgi/access/certs. A person signs in with their email; a native app without a sign-in
 // sends its person's service token, which Access turns into a JWT whose common_name is the token's client id.
+import { isRecord } from "../opencode-plugin/src/record";
 import type { People, Person } from "./people";
 
 const LEEWAY_S = 60;
 const REFETCH_MS = 60_000;
 
-interface Jwk {
-  kid?: string;
-  kty?: string;
-  alg?: string;
-  n?: string;
-  e?: string;
-}
-
 function base64urlJson(part: string): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined;
+    return isRecord(value) ? value : undefined;
   } catch {
     return undefined;
   }
@@ -50,29 +41,33 @@ export class AccessCerts {
 
   private async refresh(team: string) {
     this.fetchedAt = this.now();
-    let body: { keys?: Jwk[] };
+    let body: unknown;
     try {
       const response = await this.fetchImpl(this.certsUrl(team), {
         signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) throw new Error(`Access certs answered ${response.status}`);
-      body = (await response.json()) as { keys?: Jwk[] };
+      body = await response.json();
     } catch (error) {
       // A failed fetch may be retried after a few seconds, not a minute.
       this.fetchedAt = this.now() - REFETCH_MS + 5_000;
       throw error;
     }
     const next = new Map<string, CryptoKey>();
-    for (const jwk of body.keys ?? []) {
-      if (!jwk.kid || jwk.kty !== "RSA" || !jwk.n || !jwk.e) continue;
+    const keys: unknown[] = isRecord(body) && Array.isArray(body.keys) ? body.keys : [];
+    for (const jwk of keys) {
+      if (!isRecord(jwk)) continue;
+      const { kid, kty, n, e } = jwk;
+      if (typeof kid !== "string" || !kid || kty !== "RSA") continue;
+      if (typeof n !== "string" || !n || typeof e !== "string" || !e) continue;
       const key = await crypto.subtle.importKey(
         "jwk",
-        { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
+        { kty: "RSA", n, e, alg: "RS256", ext: true },
         { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
         false,
         ["verify"],
       );
-      next.set(`${team} ${jwk.kid}`, key);
+      next.set(`${team} ${kid}`, key);
     }
     this.keys = next;
   }
@@ -89,9 +84,14 @@ export async function verifyAccess(
 ): Promise<AccessResult> {
   if (!token) return { refused: "no Access assertion" };
   const config = people.current();
-  const parts = token.split(".");
-  if (parts.length !== 3) return { refused: "malformed Access assertion" };
-  const [headerPart, payloadPart, signaturePart] = parts as [string, string, string];
+  const [headerPart, payloadPart, signaturePart, extra] = token.split(".");
+  if (
+    headerPart === undefined ||
+    payloadPart === undefined ||
+    signaturePart === undefined ||
+    extra !== undefined
+  )
+    return { refused: "malformed Access assertion" };
   const header = base64urlJson(headerPart);
   const claims = base64urlJson(payloadPart);
   if (!header || !claims) return { refused: "malformed Access assertion" };

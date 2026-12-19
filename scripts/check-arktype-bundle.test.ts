@@ -11,7 +11,7 @@ function closure(entry: string) {
     seen.add(file);
     const source = readFileSync(file, "utf8");
     for (const [, specifier] of source.matchAll(/(?:from|import)\s*["'](\.[^"']+)["']/g))
-      walk(resolve(dirname(file), specifier!));
+      walk(resolve(dirname(file), specifier));
   };
   walk(entry);
   return [...seen].map((file) => readFileSync(file, "utf8")).join("\n");

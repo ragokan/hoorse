@@ -131,7 +131,7 @@ describe("grouping", () => {
     addProblem(log, occurrence({ at: new Date("2026-10-30T10:00:00Z") }));
     const [entry] = listProblems(log);
     const result = mergeProblem(log, {
-      ...entry!,
+      ...entry,
       id: "chosen-by-the-client",
       count: 7,
       lastSeenAt: "2026-10-30T11:00:00.000Z",
@@ -602,7 +602,8 @@ describe("redaction inside serialized JSON", () => {
 
       let unwrapped = redactText(json);
       for (let level = 0; level < depth; level += 1) {
-        unwrapped = (JSON.parse(unwrapped) as { msg: string }).msg;
+        const parsed: { msg: string } = JSON.parse(unwrapped);
+        unwrapped = parsed.msg;
       }
 
       expect(JSON.parse(unwrapped)).toEqual({ password: "[redacted]", user: "bob" });
@@ -629,40 +630,41 @@ describe("secrets in company", () => {
 
   // Each shape is a place a secret sits, as a flag, a key, JSON, YAML, a header or a URL, whole or
   // with a quote that never closes. Every secret has a name of its own, so a leak says which.
+  const SHAPE_TEMPLATES: Array<[string, (s: string) => string]> = [
+    ["a bare assignment", (s: string) => `password=${s}`],
+    ["a quoted assignment", (s: string) => `PASSWORD="${s} and more"`],
+    ["an exported single-quoted value", (s: string) => `export TOKEN='${s}'`],
+    ["a flag", (s: string) => `run --password ${s}`],
+    ["a quoted flag", (s: string) => `run --token "${s} two"`],
+    ["a JSON field", (s: string) => `{"password":"${s}"}`],
+    ["a JSON field on the next line", (s: string) => `{"password":\n "${s}"}`],
+    ["JSON inside JSON", (s: string) => `{"msg":"{\\"password\\":\\"${s}\\"}"}`],
+    ["a YAML value on the next line", (s: string) => `password:\n  ${s}`],
+    ["a quoted YAML value on the next line", (s: string) => `secret:\n  "${s}"`],
+    ["a block scalar", (s: string) => `password: |\n  ${s}\n  more ${s}`],
+    ["a block scalar with a sibling", (s: string) => `- password: |\n    ${s}\n  host: useful`],
+    ["a block scalar under a quoted key", (s: string) => `"password": |\n  ${s}`],
+    ["a folded block scalar", (s: string) => `token: >-\n  ${s}`],
+    ["an underscored key", (s: string) => `db_password: ${s}`],
+    ["an Authorization header", (s: string) => `Authorization: Bearer ${s}`],
+    ["a proxy header", (s: string) => `Proxy-Authorization: Negotiate ${s}`],
+    ["a Cookie header", (s: string) => `Cookie: a=b; sid=${s}`],
+    ["a Set-Cookie header", (s: string) => `Set-Cookie: sid=${s}; Path=/`],
+    ["a Cookie header with a folded line", (s: string) => `Cookie: a=b;\n sid=${s}`],
+    [
+      "a header in a quoted string",
+      (s: string) => `curl -H "Cookie: a=\\"x\\"; sid=${s}" https://example.test`,
+    ],
+    ["a password in a URL", (s: string) => `postgres://app:${s}@db/app`],
+    ["a flag whose quote never closes", (s: string) => `run --password "${s}`],
+    ["an assignment whose quote never closes", (s: string) => `password="${s}`],
+  ];
   const SHAPES: Shape[] = [
-    ...[
-      ["a bare assignment", (s: string) => `password=${s}`],
-      ["a quoted assignment", (s: string) => `PASSWORD="${s} and more"`],
-      ["an exported single-quoted value", (s: string) => `export TOKEN='${s}'`],
-      ["a flag", (s: string) => `run --password ${s}`],
-      ["a quoted flag", (s: string) => `run --token "${s} two"`],
-      ["a JSON field", (s: string) => `{"password":"${s}"}`],
-      ["a JSON field on the next line", (s: string) => `{"password":\n "${s}"}`],
-      ["JSON inside JSON", (s: string) => `{"msg":"{\\"password\\":\\"${s}\\"}"}`],
-      ["a YAML value on the next line", (s: string) => `password:\n  ${s}`],
-      ["a quoted YAML value on the next line", (s: string) => `secret:\n  "${s}"`],
-      ["a block scalar", (s: string) => `password: |\n  ${s}\n  more ${s}`],
-      ["a block scalar with a sibling", (s: string) => `- password: |\n    ${s}\n  host: useful`],
-      ["a block scalar under a quoted key", (s: string) => `"password": |\n  ${s}`],
-      ["a folded block scalar", (s: string) => `token: >-\n  ${s}`],
-      ["an underscored key", (s: string) => `db_password: ${s}`],
-      ["an Authorization header", (s: string) => `Authorization: Bearer ${s}`],
-      ["a proxy header", (s: string) => `Proxy-Authorization: Negotiate ${s}`],
-      ["a Cookie header", (s: string) => `Cookie: a=b; sid=${s}`],
-      ["a Set-Cookie header", (s: string) => `Set-Cookie: sid=${s}; Path=/`],
-      ["a Cookie header with a folded line", (s: string) => `Cookie: a=b;\n sid=${s}`],
-      [
-        "a header in a quoted string",
-        (s: string) => `curl -H "Cookie: a=\\"x\\"; sid=${s}" https://example.test`,
-      ],
-      ["a password in a URL", (s: string) => `postgres://app:${s}@db/app`],
-      ["a flag whose quote never closes", (s: string) => `run --password "${s}`],
-      ["an assignment whose quote never closes", (s: string) => `password="${s}`],
-    ].map(([name, make], index) => {
+    ...SHAPE_TEMPLATES.map(([name, make], index) => {
       const secret = `secret${index}Value`;
       return {
-        name: name as string,
-        text: (make as (s: string) => string)(secret),
+        name,
+        text: make(secret),
         secrets: [secret],
       };
     }),
@@ -718,7 +720,7 @@ describe("secrets in company", () => {
             ];
             const exposed = leaked(redactText(text), alone);
             if (exposed.length > 0)
-              failures.push(`${index}: ${first.name} + ${second.name}: ${exposed}`);
+              failures.push(`${index}: ${first.name} + ${second.name}: ${exposed.join(",")}`);
           }
         }
       }
@@ -747,7 +749,7 @@ describe("secrets in company", () => {
           : [],
       );
       const exposed = leaked(redactText(text), hidden);
-      if (exposed.length > 0) failures.push(`${JSON.stringify(text)}: ${exposed}`);
+      if (exposed.length > 0) failures.push(`${JSON.stringify(text)}: ${exposed.join(",")}`);
     }
 
     expect(failures).toEqual([]);
@@ -924,7 +926,7 @@ describe("ceiling", () => {
     expect(addProblem(log, occurrence({ message: "second" }))).toBe("refused");
 
     const [entry] = listProblems(log);
-    expect(deleteProblems(log, [entry!.id, "missing"])).toEqual([entry!.id]);
+    expect(deleteProblems(log, [entry.id, "missing"])).toEqual([entry.id]);
     expect(log.bytes).toBe(0);
     expect(addProblem(log, occurrence({ message: "second" }))).toBe("added");
 
@@ -971,7 +973,7 @@ describe("file", () => {
       log,
       occurrence({ error: new Error("boom"), fields: { serverId: "srv_1" }, at: new Date(0) }),
     );
-    const text = formatProblemAsText(listProblems(log)[0]!);
+    const text = formatProblemAsText(listProblems(log)[0]);
     expect(text).toContain("[error] app: Timeline load failed: boom");
     expect(text).toContain("Seen 1 time, first 1970-01-01T00:00:00.000Z");
     expect(text).toContain("Stack:\nError: boom\n    at ");
@@ -1018,7 +1020,7 @@ describe("expiry", () => {
     log.refused = 3;
     addProblem(log, occurrence({ level: "warn", message: "Odd time", at: daysAgo(1) }));
     const [entry] = listProblems(log);
-    log.entries.set(entry!.id, { ...entry!, lastSeenAt: "not a time" });
+    log.entries.set(entry.id, { ...entry, lastSeenAt: "not a time" });
 
     expect(expireProblems(log, now)).toEqual([]);
     expect(log.refused).toBe(3);

@@ -230,7 +230,7 @@ function buildDiffFile(
   const numstat = numstatKind(numstatStdout);
   const statusParts = nameStatusStdout.split("\0").filter((part) => part.length > 0);
   const status: GitFileChangeKind =
-    statusParts.length > 0 ? kindFromNameStatus(statusParts[0]!) : "modified";
+    statusParts.length > 0 ? kindFromNameStatus(statusParts[0]) : "modified";
   const base = {
     path: filePath,
     ...(originalPath && originalPath !== filePath ? { originalPath } : {}),
@@ -281,8 +281,8 @@ export async function readCommitDiff(
   const maxFiles = 200;
   let truncated = parts.length / 2 > maxFiles;
   for (let i = 0; i + 1 < parts.length && files.length < maxFiles; i += 2) {
-    const status = kindFromNameStatus(parts[i]!);
-    const filePath = parts[i + 1]!;
+    const status = kindFromNameStatus(parts[i]);
+    const filePath = parts[i + 1];
     const diff = await runGit(root, [
       "show",
       "--no-ext-diff",

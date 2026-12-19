@@ -125,9 +125,9 @@ describe("trustme tunnel switch", () => {
       expect(cloudflare.config()["warp-routing"]).toEqual({ enabled: false });
       expect(cloudflare.calls.map((call) => call.method)).toEqual(["GET", "PUT", "GET"]);
       // The PUT body carried every rule, including the Access originRequest, not just the changed one.
-      const put = cloudflare.calls.find((call) => call.method === "PUT")!.body as {
-        config: { ingress: IngressRule[] };
-      };
+      const put: { config: { ingress: IngressRule[] } } = JSON.parse(
+        JSON.stringify(cloudflare.calls.find((call) => call.method === "PUT")!.body),
+      );
       expect(put.config.ingress).toEqual(cloudflare.config().ingress);
       expect(put.config.ingress[0]?.originRequest).toEqual(initial.ingress[0]?.originRequest);
 

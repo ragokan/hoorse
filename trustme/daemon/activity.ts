@@ -98,9 +98,10 @@ export function plainText(text: string): string {
 function assistantText(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
-    .map((part) => record(part))
-    .filter((part) => part?.type === "text" && typeof part.text === "string")
-    .map((part) => part!.text as string)
+    .flatMap((part) => {
+      const item = record(part);
+      return item?.type === "text" && typeof item.text === "string" ? [item.text] : [];
+    })
     .join("\n");
 }
 
@@ -163,8 +164,10 @@ class Reads {
     const reads: Record<string, Record<string, number>> = {};
     for (const [person, sessions] of Object.entries(record(parsed?.reads) ?? {})) {
       const kept: Record<string, number> = {};
-      for (const [session, at] of Object.entries(record(sessions) ?? {}))
-        if (finite(at) !== undefined) kept[session] = at as number;
+      for (const [session, at] of Object.entries(record(sessions) ?? {})) {
+        const time = finite(at);
+        if (time !== undefined) kept[session] = time;
+      }
       reads[person] = kept;
     }
     this.data = reads;

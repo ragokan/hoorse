@@ -12,6 +12,7 @@ import {
   LOCAL_CREDENTIAL_FILE,
   isLocalDaemonCredential,
 } from "@hoorse/protocol/local-daemon";
+import { field } from "@hoorse/protocol/guards";
 import { writePrivateFileAtomic } from "./private-files.js";
 import { isNotFound } from "../utils/errno.js";
 
@@ -63,12 +64,10 @@ function normalizeTarget(target: string): string | null {
 
 export function readLocalCredentialForTarget(home: string, target: string): string | null {
   try {
-    const lock = JSON.parse(readFileSync(join(home, DAEMON_PID_FILE), "utf8")) as {
-      listen?: unknown;
-    };
-    if (typeof lock.listen !== "string") return null;
+    const listen = field(JSON.parse(readFileSync(join(home, DAEMON_PID_FILE), "utf8")), "listen");
+    if (typeof listen !== "string") return null;
     const selected = normalizeTarget(target);
-    const listening = normalizeTarget(lock.listen);
+    const listening = normalizeTarget(listen);
     if (!selected || !listening || selected !== listening) return null;
     return readLocalCredential(home);
   } catch {

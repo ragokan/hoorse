@@ -22,11 +22,11 @@ async function startDaemon(home: string) {
   };
   delete env.HOORSE_PASSWORD;
   const daemon = await startDaemonProcess(env);
-  cleanup.push(daemon.stop);
+  cleanup.push(() => daemon.stop());
   const client = createHostClient(daemon.listen, { clientId: crypto.randomUUID() });
   cleanup.push(() => client.close());
   await client.connect();
-  return { client, stop: daemon.stop };
+  return { client, stop: () => daemon.stop() };
 }
 
 test("a daemon error lands in its problem log with the stack and secrets redacted, and survives a restart", async () => {

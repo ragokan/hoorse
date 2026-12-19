@@ -60,14 +60,14 @@ test("native message recovery chunks preserve file bytes, native cursors and the
     const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
     const call = async (content?: { id: string; sha256: string; offset: number }) => {
       if (!service) throw new Error("Private native service not started");
-      return (
-        await service.client.rpc.call({
-          rpcID: "opencode-improved",
-          method: "sessions.message_index",
-          input: { ...scope, ...(content ? { content } : {}) },
-          location: { directory: service.directory },
-        })
-      ).output as MessageIndexOutput;
+      const result = await service.client.rpc.call({
+        rpcID: "opencode-improved",
+        method: "sessions.message_index",
+        input: { ...scope, ...(content ? { content } : {}) },
+        location: { directory: service.directory },
+      });
+      const output: MessageIndexOutput = result.output;
+      return output;
     };
     const indexed = await call();
     const entry = indexed.data[0];

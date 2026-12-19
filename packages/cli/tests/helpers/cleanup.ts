@@ -3,6 +3,7 @@ import { lstatSync, realpathSync, rmSync } from "node:fs";
 import { mkdtemp, rm, stat as statFile } from "node:fs/promises";
 import { constants, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { field } from "@hoorse/protocol/guards";
 import { readDaemonInstance, stopDaemonInstance } from "@hoorse/server/daemon-control";
 
 // A CLI test leaves nothing it started running, however it ends, and stops nothing else. A failed
@@ -231,7 +232,7 @@ function signal(target: number, name: NodeJS.Signals): void {
   try {
     process.kill(target, name);
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
+    const code = field(error, "code");
     if (code === "ESRCH") return;
     // macOS refuses to signal a group whose members have all exited and await reaping.
     const live = [...listProcesses().values()].some(
@@ -351,7 +352,7 @@ export function cleanUpOnInterruption(): void {
         clearTimeout(timer);
         removeFileDirectories();
         for (const [index, other] of names.entries())
-          process.removeListener(other, listeners[index]!);
+          process.removeListener(other, listeners[index]);
         process.kill(process.pid, name);
       });
     };

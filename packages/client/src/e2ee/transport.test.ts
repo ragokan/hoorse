@@ -100,7 +100,8 @@ function setup(
     },
   };
   socket.setOnSend((data) => {
-    const bytes = new Uint8Array(data as ArrayBuffer);
+    if (!(data instanceof ArrayBuffer)) throw new Error("expected an encrypted frame");
+    const bytes = new Uint8Array(data);
     if (!server.channel) {
       try {
         const accepted = acceptE2eeHandshake(daemon, bytes, nobleE2eePrimitives);
@@ -119,21 +120,27 @@ function setup(
 }
 
 describe("encrypted transport", () => {
-  test("opens only after the daemon proves its key, then carries frames with their kind", () => {
+  test("opens only after the daemon proves its key, then carries frames with their kind", async () => {
     const { socket, client, events, server } = setup();
     expect(() => client.send("early")).toThrow("not open");
     socket.open();
     // The socket is open, message 1 went out and message 2 came back synchronously.
     expect(socket.sent).toHaveLength(1);
-    expect((socket.sent[0] as ArrayBuffer).byteLength).toBe(48);
+    const [handshake] = socket.sent;
+    if (!(handshake instanceof ArrayBuffer))
+      throw new Error("expected an encrypted handshake frame");
+    expect(handshake.byteLength).toBe(48);
     expect(events.opened).toBe(1);
 
-    client.send(JSON.stringify({ type: "hello" }));
-    client.send(new Uint8Array([1, 2, 3]));
-    client.send(new Uint8Array([4, 5]).buffer);
+    await client.send(JSON.stringify({ type: "hello" }));
+    await client.send(new Uint8Array([1, 2, 3]));
+    await client.send(new Uint8Array([4, 5]).buffer);
     expect(server.received[0]).toBe('{"type":"hello"}');
-    expect(new Uint8Array(server.received[1] as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3]));
-    expect(new Uint8Array(server.received[2] as ArrayBuffer)).toEqual(new Uint8Array([4, 5]));
+    const [, first, second] = server.received;
+    if (!(first instanceof ArrayBuffer) || !(second instanceof ArrayBuffer))
+      throw new Error("expected binary frames");
+    expect(new Uint8Array(first)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(new Uint8Array(second)).toEqual(new Uint8Array([4, 5]));
     // Every frame on the wire is binary ciphertext.
     for (const frame of socket.sent) expect(frame).toBeInstanceOf(ArrayBuffer);
 
@@ -201,7 +208,9 @@ describe("encrypted transport", () => {
     expect(closes).toEqual([{ code: 1001, reason: "Server shutting down" }]);
   });
 
-  const recordAttacks: Array<[string, (context: ReturnType<typeof setup>) => void]> = [
+  const recordAttacks: Array<
+    [string, (context: ReturnType<typeof setup>) => void | Promise<void>]
+  > = [
     [
       "a replayed record",
       ({ socket, server }) => {
@@ -211,9 +220,9 @@ describe("encrypted transport", () => {
     ],
     [
       "the client's own record reflected back",
-      ({ socket, client, server }) => {
+      async ({ socket, client, server }) => {
         server.send("one");
-        client.send("reflect me");
+        await client.send("reflect me");
         socket.deliver(bufferOf(server.records.at(-1)!), true);
       },
     ],
@@ -228,10 +237,10 @@ describe("encrypted transport", () => {
 
   test.each(recordAttacks)(
     "%s closes the socket with 4003 and delivers nothing from it",
-    (_label, attack) => {
+    async (_label, attack) => {
       const context = setup();
       context.socket.open();
-      attack(context);
+      await attack(context);
       expect(context.events.messages).toEqual([{ data: "one", isBinary: false }]);
       expect(context.socket.closeCalls).toEqual([
         { code: E2EE_CLOSE_CODE, reason: E2EE_RECORD_REJECTED },
@@ -243,13 +252,13 @@ describe("encrypted transport", () => {
     },
   );
 
-  test("an oversized frame is refused before its nonce is spent and the connection stays usable", () => {
+  test("an oversized frame is refused before its nonce is spent and the connection stays usable", async () => {
     const { socket, client, server } = setup();
     socket.open();
     expect(() => client.send(new Uint8Array(MAX_WEBSOCKET_MESSAGE_BYTES))).toThrow(
       DaemonMessageTooLargeError,
     );
-    client.send("still here");
+    await client.send("still here");
     expect(server.received).toEqual(["still here"]);
     expect(socket.closeCalls).toEqual([]);
   });
@@ -342,7 +351,7 @@ describe("encrypted transport", () => {
     expect(closes).toEqual([{ code: E2EE_CLOSE_CODE, reason: E2EE_RANDOMNESS_UNAVAILABLE }]);
   });
 
-  test("runs the handshake and every record through the primitives it was given", () => {
+  test("runs the handshake and every record through the primitives it was given", async () => {
     const calls: string[] = [];
     let refuseOpen = false;
     const primitives: E2eePrimitives = {
@@ -372,7 +381,7 @@ describe("encrypted transport", () => {
     expect(calls).toEqual(["publicKey", "shared", "seal", "shared", "open"]);
 
     calls.length = 0;
-    client.send("hello");
+    await client.send("hello");
     server.send("server_info");
     expect(server.received).toEqual(["hello"]);
     expect(events.messages).toEqual([{ data: "server_info", isBinary: false }]);
@@ -417,7 +426,7 @@ describe("encrypted transport", () => {
     },
   );
 
-  test("a record seal that throws reaches neither the peer nor the caller with its text", () => {
+  test("a record seal that throws reaches neither the peer nor the caller with its text", async () => {
     let failSeal = false;
     const { socket, client, events } = setup({
       primitives: {
@@ -433,13 +442,14 @@ describe("encrypted transport", () => {
     failSeal = true;
     let caught: unknown;
     try {
-      client.send("hello");
+      await client.send("hello");
     } catch (error) {
       caught = error;
     }
     expect(caught).toBeInstanceOf(NoiseProtocolError);
-    expect((caught as Error).cause).toBeUndefined();
-    expect(String((caught as Error).stack)).not.toContain("MARKER");
+    if (!(caught instanceof NoiseProtocolError)) throw new Error("expected a NoiseProtocolError");
+    expect(caught.cause).toBeUndefined();
+    expect(String(caught.stack)).not.toContain("MARKER");
     expect(String(caught)).not.toContain("MARKER");
     expect(socket.sent).toHaveLength(1);
     expect(socket.closeCalls).toEqual([{ code: E2EE_CLOSE_CODE, reason: E2EE_RECORD_REJECTED }]);

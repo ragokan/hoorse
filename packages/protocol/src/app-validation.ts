@@ -10,16 +10,19 @@ import { type } from "arktype";
  * one; ArkType keeps it as an own property (the prototype stays untouched), which nothing the app stores
  * or forwards should hold.
  */
-const withoutProtoKeys = <T>(value: T): T => {
-  if (Array.isArray(value)) return value.map(withoutProtoKeys) as T;
+function withoutProtoKeys<T>(value: T): T;
+function withoutProtoKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutProtoKeys);
   if (value === null || typeof value !== "object") return value;
   const entries = Object.entries(value).filter(([key]) => key !== "__proto__");
-  return Object.fromEntries(entries.map(([key, item]) => [key, withoutProtoKeys(item)])) as T;
-};
+  return Object.fromEntries(entries.map(([key, item]) => [key, withoutProtoKeys(item)]));
+}
 
 /** A copy of `record` without its own `__proto__` key; its values are untouched. */
-const withoutProtoKey = <T extends object>(record: T): T =>
-  Object.fromEntries(Object.entries(record).filter(([key]) => key !== "__proto__")) as T;
+function withoutProtoKey<T extends object>(record: T): T;
+function withoutProtoKey(record: object): object {
+  return Object.fromEntries(Object.entries(record).filter(([key]) => key !== "__proto__"));
+}
 
 // A job as OpenCode lists it (`experimental.job.list`, `experimental.job.updated`). Undeclared keys
 // are deleted, as zod's `z.object` did.

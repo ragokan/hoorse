@@ -550,10 +550,17 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - `rb.sh` holds a run back on a host with under 6 GiB of free memory while another run is on it ("skipping it"), so a
   short job can queue for half an hour on a busy night. `RB_MEMMIN=0` lifts the floor; it protects the other lanes' runs,
   so ask first.
-- `bun run lint` (Bun lint) prints nothing on success.
+- `bun run lint` (Bun lint) prints nothing on success. It runs type-aware and types each file with a `tsconfig.json`:
+  the root `tsconfig.json` lists the files no package config includes (`scripts/`, `test-utils/`, `trustme/`, the
+  tests the cli, client and protocol configs exclude) and extends the tests config, so Bun's types and strictness are
+  there. Lint typed through the old root config (no `types`, no strictness) reported 15 problems that are not there and
+  let `--fix` strip a `!` the code needs (`Bun.which("x")!`), so check the root config first when a type rule
+  disagrees with the editor.
 - Bun 1.5: `expect(p).rejects`, `.resolves` and `toThrow` on an async function return a promise. `await` each one: an
-  unawaited one can settle after its test ends, and its failure lands in another test or in none. No lint rule sees it (Bun's types return `void`,
-  and `--type-aware` flags the `await` instead), so look for an `expect(` line that starts without `await`.
+  unawaited one can settle after its test ends, and its failure lands in another test or in none. The type-aware
+  `no-floating-promises` flags an unawaited `.rejects`/`.resolves`, but not `expect(asyncFn).toThrow()`, which Bun's
+  types still type as `void`: look for an `expect(` line that starts without `await`. The oc-plugin's 1.4.4 types
+  return `void` for all of them, and its lint stays non-type-aware.
 - Benchmarking a source start under two Bun versions: Bun keeps one transpile-cache entry per file, so the versions
   replace each other's entry and every start re-transpiles (+100 ms of CPU: the launcher read 180 ms instead of
   80). Give each version its own `BUN_RUNTIME_TRANSPILER_CACHE_PATH` ([process-start.ts](scripts/bench/process-start.ts)).

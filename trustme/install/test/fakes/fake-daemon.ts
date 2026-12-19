@@ -74,7 +74,8 @@ export function startFakeDaemon(options: {
     port: server.port!,
     requests,
     stop() {
-      server.stop(true);
+      // Teardown of a test fake: nothing waits for the listener to close.
+      void server.stop(true);
     },
   };
 }

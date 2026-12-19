@@ -110,7 +110,7 @@ function startFakeExpo(reply: (messages: ExpoMessage[]) => ExpoReply): FakeExpo 
       if (request.method !== "POST" || url.pathname !== "/--/api/v2/push/send") {
         return new Response("not found", { status: 404 });
       }
-      const messages = (await request.json()) as ExpoMessage[];
+      const messages: ExpoMessage[] = await request.json();
       const result = reply(messages);
       requests.push({
         authorization: request.headers.get("authorization"),
@@ -353,9 +353,9 @@ describe("push notifications through Expo", () => {
     await pushNotifications.send(PAYLOAD);
 
     expect(expo.requests.map((request) => request.authorization)).toEqual(["Bearer expo-secret"]);
-    const stored = JSON.parse(readFileSync(filePath, "utf8")) as {
-      subscriptions: Array<{ token: string }>;
-    };
+    const stored: { subscriptions: Array<{ token: string }> } = JSON.parse(
+      readFileSync(filePath, "utf8"),
+    );
     expect(stored.subscriptions.map((subscription) => subscription.token)).toEqual([live]);
   });
 });

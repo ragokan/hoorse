@@ -66,10 +66,10 @@ function stampOf(file: string, plugin: PluginLauncher): string | undefined {
 async function loadPlugin(
   ocPlugin: string,
 ): Promise<{ launcher: PluginLauncher; lookup: PluginLookup }> {
-  const launcher = (await import(
+  const launcher: PluginLauncher = await import(
     join(ocPlugin, "src/accounts/claude/launcher-binary.ts")
-  )) as PluginLauncher;
-  const lookup = (await import(join(ocPlugin, "src/shared/installed-binary.ts"))) as PluginLookup;
+  );
+  const lookup: PluginLookup = await import(join(ocPlugin, "src/shared/installed-binary.ts"));
   return { launcher, lookup };
 }
 

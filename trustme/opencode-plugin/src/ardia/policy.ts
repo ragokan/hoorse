@@ -523,14 +523,14 @@ function parse(
   const options: Array<readonly [string, string | undefined]> = [];
   const positionals: string[] = [];
   for (let i = 0; i < words.length; i++) {
-    const word = words[i]!;
+    const word = words[i];
     if (word === "--") {
       positionals.push(...words.slice(i + 1));
       break;
     }
     const withValue = word.startsWith("--") && word.includes("=");
     const written = withValue ? word.slice(0, word.indexOf("=")) : word;
-    const name = Object.hasOwn(aliases, written) ? aliases[written]! : written;
+    const name = Object.hasOwn(aliases, written) ? aliases[written] : written;
     const kind = Object.hasOwn(flags, name) ? flags[name] : undefined;
     if (kind !== undefined) {
       if (kind === "bool") {
@@ -624,10 +624,10 @@ function screenshotTarget(p: Parsed): { selector?: string; path?: string } | str
 /** The command's own name and spec, or why it's refused. */
 function specOf(input: string): { command: string; spec: Spec } | string {
   const lowered = input.toLowerCase();
-  const command = Object.hasOwn(ALIASES, lowered) ? ALIASES[lowered]! : lowered;
+  const command = Object.hasOwn(ALIASES, lowered) ? ALIASES[lowered] : lowered;
   // Only a batch's lines get here: a batch itself is checked by checkBatch.
   if (command === "batch") return "A batch can't hold another batch.";
-  if (Object.hasOwn(REFUSED, command)) return REFUSED[command]!;
+  if (Object.hasOwn(REFUSED, command)) return REFUSED[command];
   const spec = Object.hasOwn(SPECS, command) ? SPECS[command] : undefined;
   if (spec === undefined)
     return (
@@ -649,7 +649,7 @@ function subOf(command: string, spec: Spec, words: readonly string[]): { sub?: s
     return {};
   }
   if (spec.refusedSubs && Object.hasOwn(spec.refusedSubs, candidate))
-    return spec.refusedSubs[candidate]!;
+    return spec.refusedSubs[candidate];
   if (spec.subs && Object.hasOwn(spec.subs, candidate)) return { sub: candidate };
   if (spec.subs && !spec.optionalSub)
     return command + " takes one of these first: " + Object.keys(spec.subs).join(", ") + ".";
@@ -678,20 +678,20 @@ function uploadArgs(parsed: Parsed): Arg[] | string {
   if (files.some((file) => !validPath(file))) return PATH_REFUSED;
   return [
     ...optionWords(parsed.options),
-    ...tail([selector!, ...files.map((upload) => ({ upload }))]),
+    ...tail([selector, ...files.map((upload) => ({ upload }))]),
   ];
 }
 
 function downloadArgs(parsed: Parsed): Arg[] | string {
   const [selector, path] = parsed.positionals;
-  if (!validPath(path!)) return PATH_REFUSED;
-  return [...optionWords(parsed.options), ...tail([selector!, { output: path! }])];
+  if (!validPath(path)) return PATH_REFUSED;
+  return [...optionWords(parsed.options), ...tail([selector, { output: path }])];
 }
 
 function pdfArgs(parsed: Parsed): Arg[] | string {
   const [path] = parsed.positionals;
-  if (!validPath(path!)) return PATH_REFUSED;
-  return [...optionWords(parsed.options), { output: path! }];
+  if (!validPath(path)) return PATH_REFUSED;
+  return [...optionWords(parsed.options), { output: path }];
 }
 
 function screenshotArgs(parsed: Parsed): Arg[] | string {
@@ -800,7 +800,7 @@ export function shellWords(line: string): string[] | undefined {
   let word = "";
   let inWord = false;
   for (let i = 0; i < line.length;) {
-    const c = line[i]!;
+    const c = line[i];
     if (c === " " || c === "\t" || c === "\r" || c === "\n") {
       if (inWord) words.push(word);
       word = "";
@@ -818,7 +818,7 @@ export function shellWords(line: string): string[] | undefined {
       i++;
       let closed = false;
       while (i < line.length) {
-        const d = line[i]!;
+        const d = line[i];
         if (d === '"') {
           closed = true;
           i++;
@@ -857,7 +857,7 @@ function lineWords(line: string): string[] | string {
     }
     if (!Array.isArray(value) || value.length === 0 || !value.every((w) => typeof w === "string"))
       return "isn't a JSON array of strings";
-    return value as string[];
+    return value;
   }
   const words = shellWords(line);
   if (words === undefined) return "has a quote that isn't closed";

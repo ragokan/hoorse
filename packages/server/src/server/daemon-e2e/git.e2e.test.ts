@@ -317,7 +317,7 @@ describe("git daemon RPCs", () => {
     expect(commits.payload.baseRef).toBe("origin/main");
     expect(commits.payload.commits!.map((commit) => commit.sha)).toEqual([headSha]);
     expect(commits.payload.commits![0]).toMatchObject({ subject: "third line", isOnRemote: false });
-    expect(commits.payload.commits![0]!.files!.map((file) => file.path)).toEqual(["hello.txt"]);
+    expect(commits.payload.commits![0].files!.map((file) => file.path)).toEqual(["hello.txt"]);
 
     const commitDiff = await ask<Extract<GitOutboundMessage, { type: "git.commitDiff.response" }>>({
       type: "git.commitDiff.request",
@@ -326,7 +326,7 @@ describe("git daemon RPCs", () => {
       sha: headSha,
     });
     expect(commitDiff.payload.error).toBeNull();
-    expect(commitDiff.payload.files![0]!.patch).toContain("+three");
+    expect(commitDiff.payload.files![0].patch).toContain("+three");
 
     // Push publishes the commit; the same commit now reads as on the remote.
     const pushed = await ask<Extract<GitOutboundMessage, { type: "git.sync.response" }>>({

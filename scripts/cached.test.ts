@@ -90,7 +90,7 @@ describe("build wrappers", () => {
 echo "$name [$*] foo=$FOO preload=$NODE_OPTIONS node=$(command -v node) admitted=$HOORSE_HEAVY_ADMITTED"
 echo "$name on stderr" >&2
 echo $name >> ${counter}
-exit ${"$"}{FAIL:-0}
+exit \${FAIL:-0}
 `;
     const root = repo({
       "tool.sh": tool,

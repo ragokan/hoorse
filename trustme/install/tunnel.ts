@@ -27,6 +27,7 @@ import {
   expandHome,
   fail,
   homeDir,
+  isRecord,
 } from "./lib";
 
 export const EXIT_REFUSED = 3;
@@ -161,7 +162,7 @@ export function repointIngress(
   if (matches.length !== 1) {
     throw new Refusal(`expected exactly one ingress rule for ${hostname}, found ${matches.length}`);
   }
-  const rule = matches[0]!;
+  const rule = matches[0];
   if (rule.service === toUrl)
     return { ingress: ingress.map((item) => ({ ...item })), changed: false };
   if (rule.service !== fromUrl) {
@@ -194,6 +195,18 @@ interface ApiEnvelope {
   result_info?: unknown;
 }
 
+function envelopeOf(value: unknown): ApiEnvelope {
+  if (!isRecord(value)) return {};
+  const errors = Array.isArray(value.errors) ? value.errors.filter(isRecord) : [];
+  return {
+    ...(typeof value.success === "boolean" ? { success: value.success } : {}),
+    result: value.result,
+    errors: errors.map((entry) =>
+      typeof entry.message === "string" ? { message: entry.message } : {},
+    ),
+  };
+}
+
 async function api(options: TunnelOptions, init: RequestInit): Promise<ApiEnvelope> {
   requireIds(options);
   const url = new URL(
@@ -206,7 +219,7 @@ async function api(options: TunnelOptions, init: RequestInit): Promise<ApiEnvelo
   const text = await response.text();
   let body: ApiEnvelope;
   try {
-    body = JSON.parse(text) as ApiEnvelope;
+    body = envelopeOf(JSON.parse(text));
   } catch {
     throw new Error(
       `Cloudflare API ${init.method ?? "GET"} returned ${response.status} with a non-JSON body`,
@@ -231,11 +244,27 @@ async function api(options: TunnelOptions, init: RequestInit): Promise<ApiEnvelo
 
 export class TokenRefused extends Error {}
 
+function configOf(body: ApiEnvelope): Record<string, unknown> | undefined {
+  return isRecord(body.result) && isRecord(body.result.config) ? body.result.config : undefined;
+}
+
+function isIngressRule(value: unknown): value is IngressRule {
+  return (
+    isRecord(value) &&
+    (value.hostname === undefined || typeof value.hostname === "string") &&
+    (value.service === undefined || typeof value.service === "string")
+  );
+}
+
 export function ingressOf(body: ApiEnvelope): IngressRule[] {
-  const result = body.result as { config?: { ingress?: unknown } } | undefined;
-  const ingress = result?.config?.ingress;
+  const ingress = configOf(body)?.ingress;
   if (!Array.isArray(ingress)) throw new Refusal("tunnel configuration has no ingress rules");
-  return ingress as IngressRule[];
+  // Written back as read: a rule this script can't read is refused, never dropped.
+  if (!ingress.every(isIngressRule))
+    throw new Refusal(
+      "tunnel configuration has an ingress rule without a text hostname or service",
+    );
+  return ingress;
 }
 
 /** Runs the switch. Exits: 0 ok, 3 refused, 4 no token. */
@@ -308,7 +337,7 @@ export async function switchTunnel(options: TunnelOptions): Promise<TunnelResult
 
   const body = {
     config: {
-      ...(before.result as { config?: Record<string, unknown> })?.config,
+      ...configOf(before),
       ingress: plan.ingress,
     },
   };

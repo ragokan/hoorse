@@ -9,6 +9,7 @@ import { BunWebSocket } from "./test-utils/bun-websocket.js";
 import { DaemonAuthenticationError, DaemonClient } from "@hoorse/client/internal/daemon-client";
 import { encodeFileTransferFrame, FileTransferOpcode } from "@hoorse/protocol/binary-frames/index";
 import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@hoorse/protocol/websocket-message-limit";
+import { field } from "@hoorse/protocol/guards";
 import { readLocalCredentialForTarget } from "./local-credential.js";
 import { closing } from "../../../../test-utils/closing.js";
 
@@ -415,8 +416,7 @@ function hello(overrides: Record<string, unknown> = {}): string {
 }
 
 function isServerInfo(frame: unknown): boolean {
-  const message = (frame as { message?: { payload?: { status?: string } } }).message;
-  return message?.payload?.status === "server_info";
+  return field(field(field(frame, "message"), "payload"), "status") === "server_info";
 }
 
 /** Resolves with the close, or fails fast when the daemon leaves a misbehaving socket open. */
@@ -532,7 +532,8 @@ function captureLogLines(): { logger: Logger; lines: LogLine[]; longestLine: () 
     {
       write: (chunk: string) => {
         longest = Math.max(longest, chunk.length);
-        lines.push(JSON.parse(chunk) as LogLine);
+        const line: LogLine = JSON.parse(chunk);
+        lines.push(line);
       },
     },
   );
@@ -753,10 +754,11 @@ describe("frames before admission", () => {
       ),
     );
     const failure = lines.find(({ msg }) => msg === "WS inbound message validation failed");
+    const issuePaths = Array.isArray(failure?.issuePaths) ? failure.issuePaths : undefined;
     expect({
       issueCount: failure?.issueCount,
-      firstPath: (failure?.issuePaths as string[] | undefined)?.[0],
-      pathCount: (failure?.issuePaths as string[] | undefined)?.length,
+      firstPath: issuePaths?.[0],
+      pathCount: issuePaths?.length,
     }).toEqual({
       issueCount: 5_000,
       firstPath: "message.query.k0",
@@ -764,9 +766,10 @@ describe("frames before admission", () => {
     });
     expect(longestLine()).toBeLessThan(2_000);
     const rpcError = socket.frames.find(
-      (frame) => (frame as { message?: { type?: string } }).message?.type === "rpc_error",
-    ) as { message: { payload: { error: string } } };
-    expect(rpcError.message.payload.error.length).toBeLessThan(1_000);
+      (frame) => field(field(frame, "message"), "type") === "rpc_error",
+    );
+    const rpcErrorText = field(field(field(rpcError, "message"), "payload"), "error");
+    expect(typeof rpcErrorText === "string" ? rpcErrorText.length : undefined).toBeLessThan(1_000);
     socket.ws.close();
   });
 });

@@ -158,7 +158,8 @@ describe("startProcessTree", () => {
     );
 
     expect(failure).toBeInstanceOf(ProcessTreeStartError);
-    const { startedPids, message } = failure as ProcessTreeStartError;
+    if (!(failure instanceof ProcessTreeStartError)) throw new Error("expected a start failure");
+    const { startedPids, message } = failure;
     expect(message).toContain("tree did not start every level in time");
     expect(startedPids).toHaveLength(2); // the owner and level 1
     await expectAllStopped(startedPids, "a level that started survived the failed startup");

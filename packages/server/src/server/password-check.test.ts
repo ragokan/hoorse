@@ -131,7 +131,7 @@ describe("daemon password check", () => {
       const outcome = track(check.check({ password: `guess-${attempt}`, peer: "10.0.0.9" }));
       await settle();
       const sleptBefore = clock.sleeps.length;
-      delays.push(sleptBefore === 0 ? 0 : clock.sleeps[sleptBefore - 1]!);
+      delays.push(sleptBefore === 0 ? 0 : clock.sleeps[sleptBefore - 1]);
       if (verifier.running() === 0) clock.advance(clock.sleeps.at(-1)!);
       await settle();
       expect(verifier.running()).toBe(1);

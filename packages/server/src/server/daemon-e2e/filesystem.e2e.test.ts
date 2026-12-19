@@ -17,7 +17,6 @@ import {
 } from "../test-utils/daemon-test-context.js";
 import { openSessionSocket } from "../test-utils/websocket-client.js";
 import { getExplorerFileVersion } from "../file-explorer/service.js";
-import type { SessionInboundMessage } from "@hoorse/protocol/messages";
 import { waitFor } from "../../../../../test-utils/bun.js";
 import { removeAfter } from "../../../../../test-utils/remove-after.js";
 import { closing } from "../../../../../test-utils/closing.js";
@@ -73,7 +72,7 @@ describe("file explorer", () => {
     ];
     for (const request of requests) {
       // These requests left the protocol, so only an older app's frame can carry them.
-      oldApp.send(request as unknown as SessionInboundMessage);
+      oldApp.sendRemoved(request);
       const refusal = await oldApp.reply("rpc_error", request.requestId, { timeout: 5_000 });
       expect(refusal.payload).toMatchObject({
         requestType: request.type,

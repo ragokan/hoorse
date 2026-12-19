@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
+import { standIn } from "../stand-in";
 import { BURST_MESSAGES, memoryPrompt, parseCandidates, registerAutoMemory } from "./auto";
 
 let root = "";
@@ -31,7 +32,7 @@ const assistant = (time: number, text: string) => ({
 function fake(sessions: Record<string, FakeSession>, replies: string[]) {
   const prompts: { sessionID: string; prompt: string }[] = [];
   const hooks: ((input: { sessionID: string }) => Promise<void>)[] = [];
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     location: { directory: agentDir },
     options: {},
     session: {
@@ -55,7 +56,7 @@ function fake(sessions: Record<string, FakeSession>, replies: string[]) {
         return { dispose: async () => undefined };
       },
     },
-  } as unknown as Plugin.Context;
+  });
   return { ctx, prompts, hooks };
 }
 

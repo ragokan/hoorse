@@ -154,7 +154,7 @@ describe("encrypted route on a real daemon", () => {
       const stream = new TextFrameStreamReader();
       return {
         read: (frame) => {
-          compressedFrames[label]! += 1;
+          compressedFrames[label] += 1;
           return stream.read(frame);
         },
       };

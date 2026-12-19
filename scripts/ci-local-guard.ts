@@ -334,7 +334,7 @@ export function addRegistry(record: string, name: string) {
 
 function readRecord(dir: string) {
   try {
-    const record = JSON.parse(fs.readFileSync(path.join(dir, "record.json"), "utf8")) as RunRecord;
+    const record: RunRecord = JSON.parse(fs.readFileSync(path.join(dir, "record.json"), "utf8"));
     const { pid, started } = record.holder;
     const valid = record.protocol === PROTOCOL && typeof record.boot === "string";
     return valid && Number.isSafeInteger(pid) && pid > 1 && START.test(started)
@@ -472,7 +472,8 @@ export async function guard(
   })();
   const code = await child.exited;
   await stop();
-  if (joined) for await (const _ of Bun.file(child.stdio[3] as number).stream());
+  const joinFd = child.stdio[3];
+  if (joined && typeof joinFd === "number") for await (const _ of Bun.file(joinFd).stream());
   // Nothing of the guardian keeps a caller that goes on (hold()) alive.
   for (const signal of SIGNALS) process.off(signal, stop);
   await stdin?.cancel();

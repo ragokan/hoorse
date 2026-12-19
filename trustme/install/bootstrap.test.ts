@@ -169,7 +169,19 @@ describe("trustme instance bootstrap", () => {
     const f = fixture();
     try {
       const opts = optionsFor(f);
-      const path = instanceOptionsFrom(opts, {} as InstanceGenerator, "pw").path;
+      const generator: InstanceGenerator = {
+        TRUSTME_OPENCODE_LABEL: "",
+        instancePaths() {
+          throw new Error("not used by this test");
+        },
+        instanceFiles() {
+          throw new Error("not used by this test");
+        },
+        writeInstance() {
+          throw new Error("not used by this test");
+        },
+      };
+      const path = instanceOptionsFrom(opts, generator, "pw").path;
       expect(String(path).split(":")).toContain(join(opts.home, ".bun/bin"));
     } finally {
       rmSync(f.root, { recursive: true, force: true });

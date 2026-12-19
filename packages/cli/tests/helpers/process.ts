@@ -68,7 +68,7 @@ export async function readDaemonStatus(hoorseHome: string): Promise<DaemonStatus
   });
   if (result.exitCode !== 0) return unknown;
   try {
-    const parsed = JSON.parse(result.stdout.toString()) as Record<string, unknown>;
+    const parsed: Record<string, unknown> = JSON.parse(result.stdout.toString());
     const text = (value: unknown) => (typeof value === "string" ? value : null);
     return {
       localDaemon: text(parsed.localDaemon),

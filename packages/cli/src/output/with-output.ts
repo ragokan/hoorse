@@ -29,6 +29,13 @@ function normalizeFormat(raw: unknown): OutputOptions["format"] {
   throw error;
 }
 
+/** What `withGlobalOptions` puts in front of the Command. */
+function isCommandOptions(value: unknown): value is CommandOptions {
+  return (
+    typeof value === "object" && value !== null && "daemonTarget" in value && "identity" in value
+  );
+}
+
 function extractOutputOptions(options: CommandOptions): OutputOptions {
   return {
     format: options.json ? "json" : normalizeFormat(options.format ?? defaultOutputOptions.format),
@@ -49,7 +56,9 @@ export function withOutput<T, Args extends unknown[]>(
   handler: (...args: [...Args, CommandOptions, Command]) => Promise<SingleResult<T>>,
 ): (...args: [...Args, CommandOptions, Command]) => Promise<void> {
   return withGlobalOptions(async (...args) => {
-    const options = args[args.length - 2] as CommandOptions;
+    const options = args[args.length - 2];
+    if (!isCommandOptions(options))
+      throw new TypeError("An action receives its options before its Command");
     const outputOptions = extractOutputOptions(options);
 
     try {
