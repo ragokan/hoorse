@@ -3,7 +3,7 @@ import { expect, mock, test } from "bun:test";
 // The first read of a lane holds it until released; later reads answer at once.
 const held = Promise.withResolvers<void>();
 let permissionReads = 0;
-mock.module("../runtime/own-service", () => ({
+await mock.module("../runtime/own-service", () => ({
   NativeTransportError: class extends Error {},
   ownService: async () => ({
     debug: { location: { list: async () => [{ directory: "/work" }] } },

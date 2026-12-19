@@ -32,8 +32,8 @@ test("a failure stops new work, joins what is in flight and throws the first err
     }),
   ).rejects.toBe(failure);
   // Nothing is left running behind the rejection, and later items never started.
-  expect([...started].sort()).toEqual([0, 1, 2]);
-  expect([...finished].sort()).toEqual([0, 2]);
+  expect([...started].sort((a, b) => a - b)).toEqual([0, 1, 2]);
+  expect([...finished].sort((a, b) => a - b)).toEqual([0, 2]);
 });
 
 test("an aborted signal stops the pool before the next item", async () => {

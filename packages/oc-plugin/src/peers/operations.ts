@@ -58,6 +58,7 @@ export async function readOperation(ctx: Storage, key: string, id: string, direc
   const prefix = operationPrefix(key);
   if ((await ctx.storage.get(prefix + "archive/" + id)) === direction) return "archived";
   if ((await ctx.storage.get(prefix + "recent/" + id)) === direction) return "recent";
+  return undefined;
 }
 
 export async function requireArchiveSpace(ctx: Storage, key: string) {

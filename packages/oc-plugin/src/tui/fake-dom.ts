@@ -8,11 +8,22 @@ export interface Node {
   children: Node[];
 }
 
+function isNode(value: object): value is Node {
+  return "props" in value && "children" in value;
+}
+
 export const dom: Dom = {
   createElement: (tag) => ({ tag, props: {}, children: [] }),
   createTextNode: (text) => ({ text, props: {}, children: [] }),
-  insertNode: (parent, node) => (parent as Node).children.push(node as Node),
-  setProp: (node, name, value) => ((node as Node).props[name] = value),
+  insertNode: (parent, node) => {
+    if (!isNode(parent) || !isNode(node))
+      throw new TypeError("The fake DOM holds only its own nodes");
+    parent.children.push(node);
+  },
+  setProp: (node, name, value) => {
+    if (!isNode(node)) throw new TypeError("The fake DOM holds only its own nodes");
+    return (node.props[name] = value);
+  },
 };
 
 export const flat = (node: Node): string =>

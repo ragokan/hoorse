@@ -1,8 +1,25 @@
 import type { SessionInfo } from "@opencode/client";
 import { NativeTransportError, ownService } from "../runtime/own-service";
 import { locked } from "../runtime/locks";
+import { isRecord } from "../shared/record";
 
 const LANES = 8;
+
+function isPendingRequest(
+  input: unknown,
+): input is { sessions: Pick<SessionInfo, "id" | "location">[] } {
+  return (
+    isRecord(input) &&
+    Array.isArray(input.sessions) &&
+    input.sessions.every(
+      (session: unknown) =>
+        isRecord(session) &&
+        typeof session.id === "string" &&
+        isRecord(session.location) &&
+        typeof session.location.directory === "string",
+    )
+  );
+}
 
 async function availableInputs<Value>(
   read: () => Promise<Value[]>,
@@ -76,7 +93,8 @@ export function createPendingInputsRpc() {
     },
     handlers: {
       async "sessions.pending.list"(input: unknown, context: { signal: AbortSignal }) {
-        const { sessions } = input as { sessions: Pick<SessionInfo, "id" | "location">[] };
+        if (!isPendingRequest(input)) throw new Error("Expected sessions");
+        const { sessions } = input;
         if (sessions.some((session) => session.id === "global"))
           throw new Error("Global forms require a selected folder");
         const service = await ownService();

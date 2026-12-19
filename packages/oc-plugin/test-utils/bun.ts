@@ -5,12 +5,17 @@ import { runInNewContext } from "node:vm";
 // Bun freezes the test realm's monotonic clocks too. A separate realm keeps a real deadline
 // without advancing the timers under test. Invoke Date.now inside that realm: extracting the
 // builtin can return the caller's frozen clock after repeated calls in Bun/JSC.
-const realNow = runInNewContext("() => Date.now()") as () => number;
+function isClock(value: unknown): value is () => number {
+  return typeof value === "function" && typeof value() === "number";
+}
+const clock: unknown = runInNewContext("() => Date.now()");
+if (!isClock(clock)) throw new Error("Expected a real clock");
+const realNow = clock;
 // Yield real I/O without spinning the CPU once the initial microtask work has settled.
 const FAST_TURNS = 200;
 
 export async function waitFor(
-  assertion: () => unknown | Promise<unknown>,
+  assertion: () => unknown,
   {
     timeout = 1_000,
     interval = 10,

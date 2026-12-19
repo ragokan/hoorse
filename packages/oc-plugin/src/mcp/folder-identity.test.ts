@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import type { Plugin, Rpc } from "@opencode/plugin";
-import type { RpcRegistration } from "@opencode/plugin/promise/rpc";
+import { Location } from "@opencode/plugin";
+import { Schema } from "effect";
+import { memoryContext } from "../runtime/fixtures/storage.js";
 import path from "node:path";
 import { startOpenCode } from "../delegation-catalog/test-server";
 import { createFolderMcp } from "./register";
@@ -10,44 +11,57 @@ import { locked } from "../runtime/locks";
 
 async function policyFixture() {
   const directory = await realpath(await mkdtemp(path.join(tmpdir(), "mcp-policy-")));
-  const saved = new Map<string, unknown>();
+  const ctx = memoryContext();
   const events: string[] = [];
   let failWrite = false;
-  let list = async () => ({ data: [] });
+  let list = async () => ({ location: { directory }, data: [] });
   const folder = await createFolderMcp({
-    location: { directory },
+    ...ctx,
+    location: Schema.decodeUnknownSync(Location.Info)({
+      directory,
+      project: { id: "global", directory, canonical: directory },
+    }),
     storage: {
+      ...ctx.storage,
       scan: async () => ({ entries: [] }),
-      get: async (key: string) => saved.get(key),
-      set: async (key: string, value: unknown) => {
+      set: async (key, value) => {
         if (failWrite && key.startsWith("mcp.folder/")) throw new Error("fixture write failed");
-        saved.set(key, value);
+        await ctx.storage.set(key, value);
       },
       remove: async (key: string) => {
         if (failWrite) throw new Error("fixture write failed");
-        saved.delete(key);
+        await ctx.storage.remove(key);
       },
     },
     mcp: {
-      transform: async (apply: (editor: unknown) => void) =>
-        apply({ list: () => [["fixture", { disabled: true }]], update: () => {} }),
+      transform: async (apply) => {
+        apply({
+          list: () => [["fixture", { type: "local", command: ["fixture"], disabled: true }]],
+          get: () => undefined,
+          set: () => {},
+          remove: () => {},
+          update: () => {},
+        });
+        return { dispose: async () => {} };
+      },
       list: () => list(),
       reload: async () => {},
     },
-  } as unknown as Plugin.Context);
+  });
   folder.onRegistered({
+    dispose: async () => {},
     events: {
       emit: async (name: string) => {
         events.push(name);
       },
     },
-  } as unknown as RpcRegistration<Rpc.PortableDefinition>);
-  const context = {
+  });
+  const context: Parameters<(typeof folder.handlers)["mcp.folder.set"]>[1] = {
     signal: new AbortController().signal,
-    error: (_type: string, message: string) => {
+    error: (...[, message]) => {
       throw new Error(message);
     },
-  } as unknown as Parameters<(typeof folder.handlers)["mcp.folder.set"]>[1];
+  };
   return {
     directory,
     events,
@@ -65,7 +79,7 @@ async function policyFixture() {
       list = async () => {
         entered.resolve();
         await gate;
-        return { data: [] };
+        return { location: { directory }, data: [] };
       };
       return entered.promise;
     },

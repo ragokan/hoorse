@@ -266,7 +266,7 @@ export function createPeerTools(ctx: Context): Info[] {
               signal,
               false,
             );
-            if (typeof operationID !== "string") return;
+            if (typeof operationID !== "string") return undefined;
             const saved = await readOperation(
               ctx,
               key,

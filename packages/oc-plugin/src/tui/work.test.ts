@@ -3,14 +3,15 @@
 // the shown session has links or a repository, and rebuilds only when the drawn text changes.
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin/tui";
+import { standIn } from "../../test-utils/stand-in";
 import { dom, flat, type Node } from "./fake-dom";
 import { registerUsageSidebar } from "./sidebar";
 import type { WorkStateResponse } from "../work/shared";
 
 /** The lines a prepended claim's node list draws: a section box becomes its title and row lines. */
-function lines(nodes: object[]): string[] {
+function lines(nodes: Node[]): string[] {
   const out: string[] = [];
-  for (const node of nodes as Node[]) {
+  for (const node of nodes) {
     if (node.tag === "box") {
       for (const child of node.children) out.push(flat(child));
     } else out.push(flat(node));
@@ -121,7 +122,10 @@ function fakeContext(
     const entryRef = entry;
     return [entryRef.value, (mutate: (draft: object) => void) => mutate(entryRef.value)];
   };
-  const claims: { placement: string; render: (input: { sessionID: string }) => unknown }[] = [];
+  const claims: {
+    placement: string;
+    render: (input: { sessionID: string }) => (() => Node[]) | null;
+  }[] = [];
   const context = {
     location: { directory: "/work" },
     theme: {
@@ -183,15 +187,15 @@ function fakeContext(
           return false;
         },
       },
-      slot(claim: Record<string, unknown>) {
+      slot(claim: Pick<(typeof claims)[number], "render">) {
         const placement = "prepend" in claim ? "prepend" : "append";
-        claims.push({ placement, render: claim.render as (typeof claims)[number]["render"] });
+        claims.push({ placement, render: claim.render });
         return () => {};
       },
     },
   };
   return {
-    context: context as unknown as Plugin.Context,
+    context: standIn<Plugin.Context>(context),
     claims,
     workCalls,
     notifications,
@@ -207,9 +211,11 @@ function fakeContext(
   };
 }
 
-function mount(claim: { render: (input: { sessionID: string }) => unknown }, sessionID = "ses_1") {
-  const contents = claim.render({ sessionID });
-  return contents === null ? null : (contents as () => Node[]);
+function mount(
+  claim: { render: (input: { sessionID: string }) => (() => Node[]) | null },
+  sessionID = "ses_1",
+) {
+  return claim.render({ sessionID });
 }
 
 let every: { run: () => Promise<void>; ms: number } | undefined;
@@ -290,18 +296,19 @@ test("clicking a need opens the dialog, clicking a link opens its url", async ()
   const links = boxOf("Links")!;
   expect(links).toBeDefined();
   const issueRow = links.children[1];
-  const issue = issueRow.props.onMouseUp as (() => void) | undefined;
+  const issue = issueRow.props.onMouseUp;
   expect(typeof issue).toBe("function");
-  issue!();
+  if (typeof issue !== "function") throw new Error("Expected a link handler");
+  issue();
   expect(fake.opened).toEqual(["https://x/675"]);
   const needs = boxOf("Attention")!;
   const needRow = needs.children[1];
-  const open = needRow.props.onMouseUp as () => void;
+  const { onMouseUp: open, onMouseOver: over, onMouseOut: out } = needRow.props;
+  if (typeof open !== "function" || typeof over !== "function" || typeof out !== "function")
+    throw new Error("Expected row handlers");
   open();
   expect(fake.dialogs.map((dialog) => dialog.title)).toEqual(["Pick the admin route slug"]);
   // A hovered row gets the hover background and loses it on mouse out.
-  const over = needRow.props.onMouseOver as () => void;
-  const out = needRow.props.onMouseOut as () => void;
   over();
   expect(needRow.props.backgroundColor).toBe("hovered");
   out();

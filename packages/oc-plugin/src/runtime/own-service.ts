@@ -375,25 +375,28 @@ function native(error: unknown, signal?: AbortSignal): unknown {
   });
 }
 
-type Call = (...args: unknown[]) => Promise<unknown>;
-
 /** The client with every call reporting its failures through `native`. */
-function guarded<Client extends object>(client: Client): Client {
+function guarded<Client extends object>(client: Client): Client;
+function guarded(client: object): object {
   const copy: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(client)) {
+  const members: [string, unknown][] = Object.entries(client);
+  for (const [key, value] of members) {
     if (typeof value === "function")
       // `rpc` is a function that also carries `call`.
       copy[key] = Object.assign(async (...args: unknown[]) => {
         try {
-          return await (value as Call)(...args);
+          return await value(...args);
         } catch (error) {
           const options = args.at(-1);
-          throw native(error, isRecord(options) ? (options.signal as AbortSignal) : undefined);
+          throw native(
+            error,
+            isRecord(options) && options.signal instanceof AbortSignal ? options.signal : undefined,
+          );
         }
       }, guarded(value));
     else copy[key] = isRecord(value) ? guarded(value) : value;
   }
-  return copy as Client;
+  return copy;
 }
 
 export function makeClient(info: {
@@ -413,11 +416,16 @@ export function makeClient(info: {
     OpenCode.make({
       baseUrl: base.href,
       headers,
-      fetch: ((input, init) =>
-        send(new URL(String(input)), init ?? {}).catch((error: unknown) => {
-          if (typeof error === "object" && error !== null) thrown.add(error);
-          throw error;
-        })) as typeof globalThis.fetch,
+      fetch: Object.assign(
+        (input: string | URL | Request, init?: RequestInit) =>
+          send(new URL(input instanceof Request ? input.url : input), init ?? {}).catch(
+            (error: unknown) => {
+              if (typeof error === "object" && error !== null) thrown.add(error);
+              throw error;
+            },
+          ),
+        { preconnect: globalThis.fetch.preconnect },
+      ),
     }),
   );
   return {
@@ -452,6 +460,7 @@ export function makeClient(info: {
           signal: options?.signal ?? signal,
         });
         return sdk.rpc.call(
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the wire is JSON.stringify: callers hand over typed payloads whose optional fields it drops, which JsonValue cannot type
           { rpcID, method, input: input as JsonValue, location },
           withPolicy({ signal: options?.signal ?? signal }, { errorStatuses: RPC_ERRORS }),
         );

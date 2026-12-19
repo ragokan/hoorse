@@ -27,7 +27,12 @@ export function exists(target: number) {
   try {
     return process.kill(target, 0);
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    return !(
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ESRCH"
+    );
   }
 }
 
@@ -37,10 +42,7 @@ export function startedAt(pid: number): string | null | undefined {
   if (!exists(pid)) return null;
   const env = { ...process.env, LC_ALL: "C" };
   const ps = spawnSync("/bin/ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env });
-  const started = String(ps.stdout ?? "")
-    .trim()
-    .split(/\s+/)
-    .join(" ");
+  const started = (ps.stdout ?? "").trim().split(/\s+/).join(" ");
   if (ps.status === 0 && START.test(started)) return started;
   return exists(pid) ? undefined : null;
 }

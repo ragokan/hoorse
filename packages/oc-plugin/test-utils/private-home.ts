@@ -27,7 +27,10 @@ export function privateHome(root: string, bun = process.execPath): Record<string
     try {
       symlinkSync(target, join(bin, name));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (
+        !(typeof error === "object" && error !== null && "code" in error && error.code === "EEXIST")
+      )
+        throw error;
     }
   return {
     HOME: dir("home"),

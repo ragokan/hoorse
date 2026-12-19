@@ -627,7 +627,7 @@ test("native archive during held admission cancels the pending message without w
     refused(await status(service, b, a), "Ask the user to paste");
   } finally {
     release.resolve();
-    gate.stop(true);
+    await gate.stop(true);
     await shared.release(service);
   }
 }, 60_000);
@@ -722,7 +722,7 @@ async function cancelAtWake(afterCheck: boolean) {
     refused(await status(service, b, a), "Ask the user to paste");
   } finally {
     release.resolve();
-    gate.stop(true);
+    await gate.stop(true);
     await shared.release(service);
   }
 }

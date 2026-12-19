@@ -43,6 +43,7 @@ function cliBoolean(value: string | undefined): boolean | undefined {
     case "off":
       return false;
   }
+  return undefined;
 }
 
 function serveRole(args: readonly string[]): ServiceRole {

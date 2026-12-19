@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin/tui";
+import { standIn } from "../../test-utils/stand-in";
 import type { UsageSource } from "../usage-sidebar/rpc";
+import { isRecord } from "../shared/record";
 import { dom, type Node } from "./fake-dom";
 import { registerUsageSidebar } from "./sidebar";
 
@@ -14,8 +16,10 @@ function lines(section: Node): string[] {
     if (node.tag === "b") return node.children.map((child) => flat(child, true)).join("");
     const inner = node.children.map((child) => flat(child)).join("");
     if (node.tag !== "span") return inner;
-    const style = node.props.style as { fg?: unknown } | undefined;
-    const color = style?.fg === undefined || style.fg === "muted" ? undefined : String(style.fg);
+    const style = node.props.style;
+    const fg = isRecord(style) ? style.fg : undefined;
+    if (fg !== undefined && typeof fg !== "string") throw new Error("Expected a color token");
+    const color = fg === "muted" ? undefined : fg;
     const marks = [color, bold ? "bold" : undefined].filter(Boolean).join("+");
     return marks ? `[${marks}:${inner}]` : inner;
   };
@@ -46,13 +50,21 @@ const SOURCES: UsageSource[] = [
 type Answer<T> = () => Promise<T>;
 const down = () => Promise.reject(new Error("down"));
 
+interface RetiredSource extends Omit<UsageSource, "id" | "unit"> {
+  id: "azure";
+  unit: "usd";
+}
+
 function fakeContext(
-  answers: Answer<{ sources: UsageSource[] }>[],
+  answers: Answer<{ sources: (UsageSource | RetiredSource)[] }>[],
   limitsAnswers: Answer<unknown>[] = [],
 ) {
   const store = { sources: [] as UsageSource[], opencode: null as unknown };
   const limitsCalls: unknown[] = [];
-  const claims: { placement: string; render: (input: { sessionID: string }) => unknown }[] = [];
+  const claims: {
+    placement: string;
+    render: (input: { sessionID: string }) => (() => Node[]) | null;
+  }[] = [];
   const calls: unknown[] = [];
   const context = {
     location: { directory: "/work" },
@@ -108,15 +120,15 @@ function fakeContext(
     attention: { notify: async () => ({ ok: true, notification: false, sound: false }) },
     ui: {
       router: { navigate: () => {} },
-      slot(claim: Record<string, unknown>) {
+      slot(claim: Pick<(typeof claims)[number], "render">) {
         const placement = "prepend" in claim ? "prepend" : "append";
-        claims.push({ placement, render: claim.render as (typeof claims)[number]["render"] });
+        claims.push({ placement, render: claim.render });
         return () => {};
       },
     },
   };
   return {
-    context: context as unknown as Plugin.Context,
+    context: standIn<Plugin.Context>(context),
     claims,
     calls,
     limitsCalls,
@@ -132,9 +144,8 @@ async function settled(view: () => Node[]) {
 }
 
 /** Mounts one claim and returns its accessor's nodes, as the slot's children memo reads them. */
-function mount(claim: { render: (input: { sessionID: string }) => unknown }) {
-  const contents = claim.render({ sessionID: "ses_1" });
-  return contents === null ? null : (contents as () => Node[]);
+function mount(claim: { render: (input: { sessionID: string }) => (() => Node[]) | null }) {
+  return claim.render({ sessionID: "ses_1" });
 }
 
 test("the Work sections are prepended and Usage appended, so OpenCode's own sections sit between them", async () => {
@@ -252,15 +263,13 @@ test("OpenCode Go comes before OpenDesign, keeps its figures through a failed re
 });
 
 test("a source this version does not draw, such as the Azure costs an older plugin still answers, is left out", async () => {
-  const retired = {
+  const retired: RetiredSource = {
     id: "azure",
     label: "Azure",
     unit: "usd",
     windows: [{ label: "1d", value: 10.2 }],
   };
-  const fake = fakeContext([
-    async () => ({ sources: [SOURCES[0], retired as unknown as UsageSource] }),
-  ]);
+  const fake = fakeContext([async () => ({ sources: [SOURCES[0], retired] })]);
   const stop = registerUsageSidebar(fake.context, dom);
   await Bun.sleep(0);
   expect(fake.store.sources.map((source) => source.id)).toEqual(["claude"]);

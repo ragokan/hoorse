@@ -41,7 +41,14 @@ export async function spawnTestProcess(
   void closed.catch(() => undefined);
   try {
     const pid = await new Promise<number>((resolve, reject) => {
-      const channel = owner.stdio[3] as Readable;
+      owner.once("error", reject);
+      const channel = owner.stdio[3];
+      if (!channel) {
+        owner.once("close", () =>
+          reject(new Error("Test process exited before publishing its PID")),
+        );
+        return;
+      }
       let output = "";
       channel.on("data", (chunk: Buffer) => {
         output += chunk.toString();
@@ -52,7 +59,6 @@ export async function spawnTestProcess(
       });
       channel.once("error", reject);
       channel.once("end", () => reject(new Error("Test process exited before publishing its PID")));
-      owner.once("error", reject);
     });
     return {
       pid,
@@ -147,4 +153,7 @@ function guard(launch: Launch, registry?: string) {
   });
 }
 
-if (import.meta.main) guard(JSON.parse(process.argv[2]) as Launch, process.argv[3]);
+if (import.meta.main) {
+  const launch: Launch = JSON.parse(process.argv[2]);
+  guard(launch, process.argv[3]);
+}

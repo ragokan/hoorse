@@ -8,7 +8,7 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]+/g;
 
 export interface TitleRenderer {
   readonly isDestroyed?: boolean;
-  setTerminalTitle(title: string): void;
+  setTerminalTitle: (title: string) => void;
 }
 
 export type TitleRoute =

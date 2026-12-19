@@ -102,7 +102,7 @@ test("one failure ends every subscriber and is reported once; the next subscribe
   for (const subscriber of subscribers) {
     const error = await take(subscriber).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(SharedEventStreamError);
-    expect((error as SharedEventStreamError).connected).toBe(true);
+    expect(error).toHaveProperty("connected", true);
   }
   await Bun.sleep(0);
   expect(closed).toHaveLength(1);
@@ -132,8 +132,8 @@ test("an open that never connects ends at the connect bound as a failure that ne
   )[Symbol.asyncIterator]();
   const error = await take(iterator).catch((cause: unknown) => cause);
   expect(error).toBeInstanceOf(SharedEventStreamError);
-  expect((error as SharedEventStreamError).connected).toBe(false);
-  expect((error as SharedEventStreamError).cause).toMatchObject({ name: "TimeoutError" });
+  expect(error).toHaveProperty("connected", false);
+  expect(error).toMatchObject({ cause: { name: "TimeoutError" } });
   await Bun.sleep(0);
   expect(closed).toHaveLength(1);
   expect(native.opened[0].signal.aborted).toBe(true);

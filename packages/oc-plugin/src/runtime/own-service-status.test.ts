@@ -67,7 +67,9 @@ async function rawServer(answer: (socket: Socket, request: number) => void) {
     socket.on("error", () => {});
   });
   await new Promise<void>((resolve) => raw.listen(0, "127.0.0.1", resolve));
-  const { port } = raw.address() as { port: number };
+  const address = raw.address();
+  if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
+  const { port } = address;
   return {
     client: makeClient({ url: `http://127.0.0.1:${port}` }),
     connections: () => connections,

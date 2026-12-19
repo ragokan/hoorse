@@ -16,9 +16,31 @@ function fake(answer: boolean | undefined, applies: () => Promise<unknown> = asy
     [];
   const toasts: unknown[] = [];
   const applied: unknown[] = [];
-  const context = {
+  function unexpected(): never {
+    throw new Error("Unexpected UI call");
+  }
+  const context: Pick<Plugin.Context, "ui"> = {
     ui: {
+      format: { path: unexpected },
+      router: { register: unexpected, navigate: unexpected, current: unexpected },
+      panel: { open: unexpected, close: unexpected, current: unexpected },
+      tabs: {
+        enabled: unexpected,
+        list: unexpected,
+        open: unexpected,
+        focus: unexpected,
+        move: unexpected,
+        close: unexpected,
+      },
+      model: { current: unexpected, variant: { list: unexpected, set: unexpected } },
+      slot: unexpected,
       dialog: {
+        show: unexpected,
+        set: unexpected,
+        clear: unexpected,
+        alert: unexpected,
+        prompt: unexpected,
+        select: unexpected,
         confirm: async (options: (typeof shown)[number]) => {
           shown.push(options);
           return answer;
@@ -26,7 +48,7 @@ function fake(answer: boolean | undefined, applies: () => Promise<unknown> = asy
       },
       toast: { show: (options: unknown) => toasts.push(options) },
     },
-  } as unknown as Pick<Plugin.Context, "ui">;
+  };
   const rpc = {
     "annotations.apply": async (input: unknown) => {
       applied.push(input);

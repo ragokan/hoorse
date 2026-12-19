@@ -46,8 +46,8 @@ export function startProcessLoop<T>(
   const holder = { ctx };
   let running = globals[key];
   if (!running) {
-    const holders = new Set<{ ctx: unknown }>();
-    const current = () => [...holders].at(-1)!.ctx as T;
+    const holders = new Set<{ ctx: T }>();
+    const current = () => [...holders].at(-1)!.ctx;
     const controller = new AbortController();
     running = { holders, outlives: outlive, stop: () => controller.abort() };
     holders.add(holder);

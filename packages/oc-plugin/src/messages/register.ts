@@ -1,5 +1,6 @@
 import type { MessageListInput, SessionMessageInfo } from "@opencode/client";
 import { ownService } from "../runtime/own-service";
+import { isRecord } from "../shared/record";
 
 const CONTENT_LIMIT = 32 * 1024 * 1024;
 const CHUNK_LIMIT = 2 * 1024 * 1024;
@@ -60,6 +61,23 @@ export function createMessageIndexRpc() {
     "compaction",
     "idle",
   ] as const;
+  type Scope = Omit<MessageListInput, "limit"> & {
+    content?: { id: string; sha256: string; offset: number };
+  };
+  function isScope(input: unknown): input is Scope {
+    if (!isRecord(input) || typeof input.sessionID !== "string") return false;
+    const { cursor, order, type, content } = input;
+    return (
+      (cursor === undefined || typeof cursor === "string") &&
+      (order === undefined || order === "asc" || order === "desc") &&
+      (type === undefined || types.some((name) => name === type)) &&
+      (content === undefined ||
+        (isRecord(content) &&
+          typeof content.id === "string" &&
+          typeof content.sha256 === "string" &&
+          typeof content.offset === "number"))
+    );
+  }
   return {
     methods: {
       "sessions.message_index": {
@@ -153,10 +171,8 @@ export function createMessageIndexRpc() {
       },
     },
     handlers: {
-      async "sessions.message_index"(input: unknown, context: { signal: AbortSignal }) {
-        const scope = input as Omit<MessageListInput, "limit"> & {
-          content?: { id: string; sha256: string; offset: number };
-        };
+      async "sessions.message_index"(scope: unknown, context: { signal: AbortSignal }) {
+        if (!isScope(scope)) throw new TypeError("Invalid sessions.message_index input");
         const { sessionID, cursor, order = "desc", type } = scope;
         const page = await (
           await ownService()

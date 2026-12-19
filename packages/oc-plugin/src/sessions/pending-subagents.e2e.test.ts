@@ -5,7 +5,7 @@ import { startService } from "../delegation/fixture-service.js";
 import { callTool } from "../delegation/fixture-tools.js";
 import { callRPC } from "../delegation/fixture-rpc.js";
 import { childTitled, settled } from "../delegation/subagent-fixture.js";
-import { eventually, repository } from "../../test-utils/fixtures";
+import { eventually, repository, pendingInputs } from "../../test-utils/fixtures";
 
 /**
  * `sessions.pending.list` answers with one native read per live Location. These cases run it
@@ -35,17 +35,10 @@ test("a Location read returns exactly the asked sessions' pending input, in the 
       await settled(service, child.id);
       children.push(child);
     }
-    const [asker, requester, idle] = children as [
-      (typeof children)[number],
-      (typeof children)[number],
-      (typeof children)[number],
-    ];
+    const [asker, requester, idle] = children;
     const bystander = await service.client.session.create({ location });
     const pending = async (sessions: { id: string; location: { directory: string } }[]) =>
-      (await callRPC(service, "sessions.pending.list", { sessions })) as {
-        permissions: { id: string; sessionID: string }[];
-        forms: { id: string; sessionID: string; title: string }[];
-      };
+      pendingInputs(await callRPC(service, "sessions.pending.list", { sessions }));
 
     const parentForm = await service.client.session.form.create({
       sessionID: parent.id,
@@ -159,10 +152,7 @@ test("a worktree child's pending input is read from the worktree's own Location"
       fields: [{ key: "answer", type: "string" }],
     });
     const read = async (sessions: { id: string; location: { directory: string } }[]) =>
-      (await callRPC(service, "sessions.pending.list", { sessions })) as {
-        permissions: { id: string }[];
-        forms: { id: string }[];
-      };
+      pendingInputs(await callRPC(service, "sessions.pending.list", { sessions }));
     // Each session is read from the Location it actually lives in, in the order asked.
     expect(
       (

@@ -55,7 +55,7 @@ test("cleanup leaves a later wrapper in place", () => {
   const later = (title: string) => renderer.titles.push(`later:${title}`);
   renderer.setTerminalTitle = later;
   restore();
-  expect(renderer.setTerminalTitle).toBe(later);
+  expect(Object.getOwnPropertyDescriptor(renderer, "setTerminalTitle")?.value).toBe(later);
 });
 
 test("routeTitle mirrors the titles OpenCode prefixes", () => {

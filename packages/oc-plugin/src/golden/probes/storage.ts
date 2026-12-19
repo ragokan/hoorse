@@ -1,3 +1,4 @@
+import type { JsonValue } from "@opencode/client";
 import { poolRetryDelay } from "../../accounts/claude/quota-delay";
 import { readAnnotation, readSideChats } from "../../annotations/record";
 import { agent, keepSaved, secret, selection, server } from "../../config/validate";
@@ -5,7 +6,8 @@ import { modelName } from "../../config/values";
 import { readEdge } from "../../delegation/state";
 import { readPair } from "../../peers/state";
 import { mutations, roots, values } from "cc-proxy/testing/golden";
-import { storage, type Probe } from "../probe";
+import { memoryStorage } from "../../runtime/fixtures/storage";
+import type { Probe } from "../probe";
 
 const NOW = 1_800_000_000_000;
 const HASH = "a".repeat(64);
@@ -81,6 +83,13 @@ const rateLimited = {
   retryAfterMs: 5000,
 };
 
+function annotationSession(value: JsonValue | undefined) {
+  return {
+    id: "ses_1",
+    metadata: value === undefined ? undefined : { "opencode-improved": value },
+  };
+}
+
 export const storageProbes: Record<string, Probe> = {
   "delegation.readEdge": {
     cases: () => [
@@ -100,7 +109,16 @@ export const storageProbes: Record<string, Probe> = {
       ),
       ...roots,
     ],
-    run: (value) => readPair(storage({ k: value }) as never, "k"),
+    run: (value: JsonValue | undefined) =>
+      readPair(
+        {
+          storage: {
+            ...memoryStorage(),
+            get: async (key) => (key === "k" ? structuredClone(value) : undefined),
+          },
+        },
+        "k",
+      ),
   },
   "annotations.read": {
     cases: () => [
@@ -112,13 +130,11 @@ export const storageProbes: Record<string, Probe> = {
       ...values("full", annotation, ["sideChats"], [[], ["a", "a"], ["", "b"], [1]]),
       ...values("full", annotation, ["sessionID"], ["ses_other"]),
     ],
-    run: (value) =>
-      readAnnotation({ id: "ses_1", metadata: { "opencode-improved": value } } as never),
+    run: (value: JsonValue | undefined) => readAnnotation(annotationSession(value)),
   },
   "annotations.sideChats": {
     cases: () => [...mutations("full", annotation, 4, "none"), ...roots],
-    run: (value) =>
-      readSideChats({ id: "ses_1", metadata: { "opencode-improved": value } } as never),
+    run: (value: JsonValue | undefined) => readSideChats(annotationSession(value)),
   },
   "config.agent": {
     cases: () => [

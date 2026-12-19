@@ -7,6 +7,8 @@ import path from "node:path";
 import { startOpenCode } from "../../test-utils/opencode";
 import { testOpenCodeVersion } from "../../test-utils/opencode-binary";
 import { copyPlugin } from "../delegation-catalog/fixtures/plugin-copy";
+import { isRecord } from "../shared/record";
+import { isProblem, pendingInputs } from "../../test-utils/fixtures";
 import { waitFor } from "../../test-utils/bun";
 import { makeClient, NativeTransportError } from "./own-service";
 import { createServer } from "node:http";
@@ -319,11 +321,9 @@ test("runtime locks serialize folders, and the process keeps the latest hundred 
     const codes = Array.from({ length: 100 }, (_, index) => `new-${index}`);
     await Promise.all(codes.map((code, index) => call("test.problem", code, index)));
     const recent = await call("test.problems", null, 1);
-    const problems = (
-      recent as {
-        problems: { code: string; message: string; directory: string; at: string }[];
-      }
-    ).problems;
+    if (!isRecord(recent) || !Array.isArray(recent.problems) || !recent.problems.every(isProblem))
+      throw new Error("Invalid problems");
+    const { problems } = recent;
     expect(problems).toHaveLength(100);
     // A failed launch through the harness's Claude stand-in can take one slot in the buffer.
     const explicit = problems.filter(
@@ -336,6 +336,7 @@ test("runtime locks serialize folders, and the process keeps the latest hundred 
     for (const problem of explicit) {
       expect(codes).toContain(problem.code);
       expect(problem.message).toBe(`Problem ${problem.code}`);
+      if (problem.directory === undefined) throw new Error("Missing problem directory");
       expect(folders).toContain(problem.directory);
       expect(Number.isFinite(Date.parse(problem.at))).toBe(true);
     }
@@ -495,7 +496,10 @@ async function pendingFixture(
       response.on("close", () => controller.abort());
       try {
         const result = await fetch(url, {
-          headers: request.headers as Record<string, string>,
+          headers: Object.entries(request.headers).flatMap(([key, value]): [string, string][] => {
+            if (value === undefined) return [];
+            return Array.isArray(value) ? value.map((item) => [key, item]) : [[key, value]];
+          }),
           signal: controller.signal,
         });
         response.writeHead(result.status, { "content-type": result.headers.get("content-type")! });
@@ -578,13 +582,7 @@ async function pendingFixture(
           input: { sessions: input },
           location: { directory: folders[index % folderCount] },
         })
-        .then(
-          (reply) =>
-            reply.output as {
-              permissions: { id: string; sessionID: string }[];
-              forms: { id: string; sessionID: string }[];
-            },
-        );
+        .then((reply) => pendingInputs(reply.output));
     return {
       state,
       sessions,
@@ -718,14 +716,16 @@ test("a pending snapshot still answers for a live Location whose folder was dele
       fields: [{ key: "answer", type: "string" }],
     });
     const snapshot = async () =>
-      (
-        await service.client.rpc.call({
-          rpcID: "opencode-improved",
-          method: "sessions.pending.list",
-          input: { sessions: [{ id: session.id, location: { directory } }] },
-          location: { directory: service.directory },
-        })
-      ).output as { permissions: { id: string }[]; forms: { id: string }[] };
+      pendingInputs(
+        (
+          await service.client.rpc.call({
+            rpcID: "opencode-improved",
+            method: "sessions.pending.list",
+            input: { sessions: [{ id: session.id, location: { directory } }] },
+            location: { directory: service.directory },
+          })
+        ).output,
+      );
     await rm(directory, { recursive: true, force: true });
     expect(await snapshot()).toMatchObject({
       permissions: [{ id: request.id }],

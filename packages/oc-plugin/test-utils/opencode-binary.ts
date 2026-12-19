@@ -136,7 +136,9 @@ function verifyIntegrity(archive: Buffer, integrity: string): void {
       "Unsupported OpenCode tarball integrity; expected sha256 or sha512",
     );
   const expected = Buffer.from(match[2], "base64");
-  const actual = new Bun.CryptoHasher(match[1] as "sha256" | "sha512").update(archive).digest();
+  const actual = new Bun.CryptoHasher(match[1] === "sha256" ? "sha256" : "sha512")
+    .update(archive)
+    .digest();
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
     throw new OpenCodeInstallError("OpenCode tarball integrity mismatch");
   }
@@ -160,7 +162,8 @@ async function download(
   const count = await new Bun.Archive(archive)
     .extract(stage, { glob: metadata.member })
     .catch((error: unknown) => {
-      throw new OpenCodeInstallError(`Extracting OpenCode: ${(error as Error).message}`);
+      const message = error instanceof Error ? error.message : undefined;
+      throw new OpenCodeInstallError(`Extracting OpenCode: ${message}`);
     });
   if (count === 0) throw new OpenCodeInstallError(`OpenCode tarball has no ${metadata.member}`);
   const extracted = join(stage, metadata.member);

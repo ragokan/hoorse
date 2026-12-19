@@ -205,12 +205,10 @@ export function createWorkSidebar(
   const navigate =
     options.navigate ??
     ((sessionID: string) => context.ui.router.navigate({ type: "session", sessionID }));
-  const [state, setState] = context.storage.memory("work-sidebar", {
-    initial: { states: {}, clock: 0 },
-  }) as [
-    { states: Record<string, WorkStateResponse>; clock: number },
-    (mutate: (draft: { states: Record<string, WorkStateResponse>; clock: number }) => void) => void,
-  ];
+  const [state, setState] = context.storage.memory<{
+    states: Record<string, WorkStateResponse>;
+    clock: number;
+  }>("work-sidebar", { initial: { states: {}, clock: 0 } });
   let stopped = false;
   let shownSession: string | undefined;
   const inFlight = new Set<string>();
@@ -344,7 +342,7 @@ export function createWorkSidebar(
         watch(current);
       }
       const record = recordOf(current);
-      const live = state.states[current] ?? null;
+      const live: WorkStateResponse | null = state.states[current] ?? null;
       // Reading the store's clock makes the 30 s tick redraw the ages.
       const clock = state.clock;
       const at = clock > 0 ? clock : now();

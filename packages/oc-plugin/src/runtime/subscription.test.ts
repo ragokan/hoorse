@@ -54,8 +54,8 @@ test("failed connection startup releases its child and the owner can retry", asy
   try {
     await serviceSubscription(
       owner,
-      async (signal, { ready }) => {
-        ready();
+      async (signal, connection) => {
+        connection.ready();
         try {
           await new Promise<void>((resolve) =>
             signal.addEventListener("abort", () => resolve(), { once: true }),
@@ -81,13 +81,13 @@ test("successful reconciliation resets the retry delay after earlier failures", 
   try {
     await serviceSubscription(
       owner,
-      async (signal, { ready, reconciled }) => {
-        ready();
+      async (signal, connection) => {
+        connection.ready();
         if (delays.length === 4) {
           await waitForAbort(signal);
           return;
         }
-        if (++attempts === 3) reconciled();
+        if (++attempts === 3) connection.reconciled();
         throw new Error("Stream ended");
       },
       {

@@ -86,5 +86,6 @@ export default Plugin.define({
           },
         )
         .pipe(Effect.orDie);
+      return undefined;
     }),
 });
