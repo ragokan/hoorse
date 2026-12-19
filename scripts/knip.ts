@@ -8,18 +8,34 @@ import { join, resolve } from "node:path";
 
 export const APP = "packages/app";
 
+interface KnipConfig {
+  ignore?: string[];
+  ignoreBinaries?: string[];
+  workspaces?: Record<string, unknown>;
+}
+
+function isStrings(value: unknown) {
+  return value === undefined || (Array.isArray(value) && value.every((v) => typeof v === "string"));
+}
+
+function isKnipConfig(value: unknown): value is KnipConfig {
+  if (typeof value !== "object" || value === null) return false;
+  const workspaces = Reflect.get(value, "workspaces");
+  return (
+    isStrings(Reflect.get(value, "ignore")) &&
+    isStrings(Reflect.get(value, "ignoreBinaries")) &&
+    (workspaces === undefined || (typeof workspaces === "object" && workspaces !== null))
+  );
+}
+
 /**
  * knip.json (JSONC) as it should be read: with the app's generated types missing, the app left out. Its workspace
  * goes, and its folder is ignored (the root workspace's `**\/*.test.ts` entries would otherwise read it as part of
  * the root); `nsh`, which only the app's scripts call, leaves ignoreBinaries (knip reports an unused entry).
  */
 export function configFor(text: string, appHasTypes: boolean) {
-  const config = Bun.JSONC.parse(text) as {
-    ignore?: string[];
-    ignoreBinaries?: string[];
-    workspaces?: Record<string, unknown>;
-  };
-  if (appHasTypes || !config.workspaces?.[APP]) return undefined;
+  const config = Bun.JSONC.parse(text);
+  if (!isKnipConfig(config) || appHasTypes || !config.workspaces?.[APP]) return undefined;
   const { [APP]: _app, ...workspaces } = config.workspaces;
   return {
     ...config,

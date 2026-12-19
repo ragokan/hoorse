@@ -46,11 +46,18 @@ planTest(
 // The app job reads only the plugin files its sources import by package name (PLUGIN_FOR_APP in ci-local.ts); ci-reach.ts
 // follows relative imports, never `hoorse-oc-plugin/<export>`, so this is what notices a new one.
 const IMPORT = /["'`]hoorse-oc-plugin(?:\/([^"'`\s]*))?["'`]/g;
+function appInputs() {
+  const { inputs } = JOBS.find((job) => job.name === "app")!;
+  if (typeof inputs === "string") throw new Error("the app job has no path inputs");
+  return inputs;
+}
+
 planTest("the app job reads every plugin file its sources import by package name", () => {
-  const inputs = JOBS.find((job) => job.name === "app")!.inputs as string[];
+  const inputs = appInputs();
   const plugin = "packages/oc-plugin/";
-  const exports = JSON.parse(readFileSync(join(root, plugin, "package.json"), "utf8"))
-    .exports as Record<string, string>;
+  const { exports }: { exports: Record<string, string> } = JSON.parse(
+    readFileSync(join(root, plugin, "package.json"), "utf8"),
+  );
   // The source a generated `aot/**.js` export is emitted from (scripts/aot.ts).
   const source = (target: string) => target.replace(/^\.\/aot\/(.*)\.js$/, "./$1.ts").slice(2);
   const imported = new Map<string, string>();
@@ -80,8 +87,7 @@ planTest("the app job reads every plugin file its sources import by package name
 });
 
 planTest("every plugin path the app job lists is a tracked file or the start of one", () => {
-  const inputs = JOBS.find((job) => job.name === "app")!.inputs as string[];
-  for (const input of inputs.filter((each) => each.startsWith("packages/oc-plugin/")))
+  for (const input of appInputs().filter((each) => each.startsWith("packages/oc-plugin/")))
     expect(
       [...tracked].some((path) => path.startsWith(input)),
       input,

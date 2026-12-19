@@ -23,7 +23,12 @@ describe("splitFiles", () => {
   ];
 
   test("every file in exactly one list, the heavy ones apart, about equal in duration", () => {
-    const millis = { "a.test.ts": 90, "b.test.ts": 60, "c.test.ts": 30, "d.test.ts": 30 };
+    const millis: Record<string, number> = {
+      "a.test.ts": 90,
+      "b.test.ts": 60,
+      "c.test.ts": 30,
+      "d.test.ts": 30,
+    };
     const [one, two] = splitFiles(command, millis, 2);
     expect([...one, ...two].sort()).toEqual([
       "./a.test.ts",
@@ -34,8 +39,8 @@ describe("splitFiles", () => {
     ]);
     // The unknown file counts as the median (60): 90 + 30 against 60 + 60 + 30.
     const load = (list: string[]) =>
-      list.reduce((sum, file) => sum + (millis[file.slice(2) as keyof typeof millis] ?? 60), 0);
-    expect([load(one), load(two)].sort()).toEqual([120, 150]);
+      list.reduce((sum, file) => sum + (millis[file.slice(2)] ?? 60), 0);
+    expect([load(one), load(two)].sort((x, y) => x - y)).toEqual([120, 150]);
     expect(one).not.toContain("./b.test.ts");
   });
 

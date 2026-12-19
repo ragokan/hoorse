@@ -13,11 +13,8 @@ const text = `{
 }`;
 
 test("without the app's generated types knip reads the root workspaces only", () => {
-  const config = configFor(text, false) as {
-    ignore: string[];
-    ignoreBinaries: string[];
-    workspaces: object;
-  };
+  const config = configFor(text, false);
+  if (!config) throw new Error("expected a config without the app");
   expect(Object.keys(config.workspaces)).toEqual([".", "packages/server"]);
   expect(config.ignore).toEqual(["packages/app/**"]);
   expect(config.ignoreBinaries).toEqual([]);

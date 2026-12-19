@@ -64,5 +64,5 @@ export function checkRuns(gitDir: string, sha: string): CheckRun[] | undefined {
     .toString()
     .split("\n")
     .filter(Boolean)
-    .map((line) => JSON.parse(line) as CheckRun);
+    .map((line): CheckRun => JSON.parse(line));
 }

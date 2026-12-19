@@ -126,8 +126,8 @@ test("the compiled manager-output role supports the daemon service's private col
       stdout: "ignore",
       stderr: "pipe",
     });
-    child.stdin.write("Listening on compiled fixture sentinel\n");
-    child.stdin.end();
+    await child.stdin.write("Listening on compiled fixture sentinel\n");
+    await child.stdin.end();
     const error = await new Response(child.stderr).text();
     expect(await child.exited).toBe(0);
     expect(error).toBe("");

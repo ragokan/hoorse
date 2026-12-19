@@ -369,8 +369,8 @@ describe("content-addressed test cache", () => {
       expect(lb.state.key).toBe(la.state.key);
       expect(la.state.testClosureHash).toBe(lb.state.testClosureHash);
     }
-    const ga = await ca.globals;
-    expect(ga).toBe(await cb.globals);
+    const ga = ca.globals;
+    expect(ga).toBe(cb.globals);
   });
 
   test("9. NSH bundle maps and bundled lines give the observation", async () => {
@@ -417,7 +417,7 @@ describe("content-addressed test cache", () => {
     await observe(cache, file);
     const l1 = await cache.lookup(file);
     expect(l1.kind).toBe("run");
-    expect(await greenSummary("✓ 1 test: 1 passed, 0 failed (0.1s)\n")).toEqual({ tests: 1 });
+    expect(greenSummary("✓ 1 test: 1 passed, 0 failed (0.1s)\n")).toEqual({ tests: 1 });
     expect(greenSummary("✗ 1 test: 0 passed, 1 failed (0.1s)\n")).toBeNull();
     // A failing summary stores nothing, even with exit code 0 text.
     expect(

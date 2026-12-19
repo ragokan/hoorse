@@ -140,7 +140,7 @@ const ppid = (pid: number) =>
 /** A record's holder, and a way to make it one that is gone. */
 function holderOf(record: string) {
   const file = join(record, "record.json");
-  const json = JSON.parse(fs.readFileSync(file, "utf8")) as { holder: Identity; boot: string };
+  const json: { holder: Identity; boot: string } = JSON.parse(fs.readFileSync(file, "utf8"));
   const gone = { ...json, holder: { ...json.holder, started: "Mon Jan 1 00:00:00 2001" } };
   return { json, gone: () => fs.writeFileSync(file, JSON.stringify(gone)) };
 }
@@ -151,11 +151,11 @@ async function until(done: () => boolean, what: string, seconds = 60) {
 }
 
 /** A stream's text so far. */
-function collect(stream: ReadableStream<Uint8Array>) {
+function collect(stream: ReadableStream<Uint8Array> | undefined) {
   const out = { text: "" };
   const decoder = new TextDecoder();
   void (async () => {
-    for await (const chunk of stream) out.text += decoder.decode(chunk);
+    for await (const chunk of stream ?? []) out.text += decoder.decode(chunk);
   })();
   return out;
 }
@@ -310,7 +310,7 @@ test("a second run waits for the lock, and a cancelled one leaves at once", asyn
   const run = await start();
   const second = launch("pipe");
   own(second.pid);
-  const out = collect(second.stdout as ReadableStream<Uint8Array>);
+  const out = collect(second.stdout);
   await until(() => out.text.includes("waiting for the running CI"), "the second run to wait");
   second.kill("SIGINT");
   expect(await second.exited).toBe(130);
@@ -502,7 +502,12 @@ for (;;) {
   // start the Perl parent's late child, which at 8 (400 ms) it did not always (the child outlived the reap).
   const { left, clean } = await reapRun(record, [], { grace: 2, deadline: 18, send });
   const numbers = (file: string) =>
-    fs.readFileSync(join(dir, file), "utf8").trim().split("\n").map(Number).sort();
+    fs
+      .readFileSync(join(dir, file), "utf8")
+      .trim()
+      .split("\n")
+      .map(Number)
+      .sort((a, b) => a - b);
   const children = numbers("children");
   expect(children).toHaveLength(2);
   expect(numbers("term")).toEqual(children);

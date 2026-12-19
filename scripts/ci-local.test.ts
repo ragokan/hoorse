@@ -45,6 +45,51 @@ import { output as commandOutput } from "./heavy-slots";
 import { readStage, recordStage, stageKey } from "./test-cache";
 import { removeAfter } from "../test-utils/remove-after";
 
+type JobRunLike = Parameters<typeof gateJob>[0];
+type ActiveRunLike = Parameters<typeof runJob>[0];
+
+/** A run with the directories a test sets: what JobRun and runJob read of it, and nothing more. */
+function fakeRun(overrides: Partial<ActiveRunLike> = {}): ActiveRunLike {
+  return {
+    sha: "",
+    common: "",
+    runId: "",
+    record: "",
+    out: "",
+    tree: "",
+    opencode: {},
+    ...overrides,
+  };
+}
+
+/** A job run that does nothing and passes: a test overrides what the code under test reads or calls. */
+function fakeJobRun(overrides: Partial<JobRunLike> = {}): JobRunLike {
+  return {
+    job: { name: "fake", inputs: "code", steps: [] },
+    tmp: "",
+    run: fakeRun(),
+    registry: "",
+    prior: {},
+    since: undefined,
+    failed: [],
+    flaky: [],
+    later: [],
+    outcome: {},
+    cpu: 0,
+    stopped: "",
+    current: "setup",
+    guards: new Set(),
+    log: -1,
+    env: {},
+    write: () => true,
+    flake: () => {},
+    stop: () => {},
+    task: async () => true,
+    step: async () => true,
+    ...overrides,
+  };
+}
+
 test("same-second CI runs keep separate IDs and bind their inputs", () => {
   const root = mkdtempSync(join(tmpdir(), "hoorse-ci-inputs-"));
   using _removal = removeAfter(root);
@@ -405,7 +450,9 @@ function layoutOf(cwd: string, into: string) {
   const settings = section.filter(([key]) => key !== "preload");
   const unknown = settings.map(([key]) => key).filter((key) => !FILE_SETTINGS.has(key));
   if (unknown.length > 0)
-    throw new Error(`${cwd}/bunfig.toml sets test.${unknown}: say here whether it chooses files`);
+    throw new Error(
+      `${cwd}/bunfig.toml sets test.${unknown.join(",")}: say here whether it chooses files`,
+    );
   const lines = settings.map(([key, value]) => `${key} = ${JSON.stringify(value)}`);
   writeFileSync(join(into, "bunfig.toml"), `[test]\n${lines.join("\n")}\n`);
 }
@@ -457,7 +504,7 @@ function bunTestFiles(cwd: string, args: string[]): string[] {
   ];
   if (other.length > 0 || searched.length !== 1 || Number(searched[0]) !== listed.length)
     throw new Error(
-      `bun test ${args.join(" ")} in ${cwd} did more than list ${listed.length} files:\n${listing.stdout}${listing.stderr}`,
+      `bun test ${args.join(" ")} in ${cwd} did more than list ${listed.length} files:\n${listing.stdout.toString()}${listing.stderr.toString()}`,
     );
   return listed;
 }
@@ -816,26 +863,18 @@ describe("reruns of failed files", () => {
       const commands: string[] = [];
       const log = join(dir, "x.log");
       writeFileSync(log, "");
-      const j = {
+      const j = fakeJobRun({
         job: {
           name: "x",
           inputs: "code",
           steps: [["unit", "", 1, "bun test --parallel=3 ./a.test.ts ./b.test.ts"]],
         },
         tmp: dir,
-        run: { out: dir, tree: dir },
+        run: fakeRun({ out: dir, tree: dir }),
         // A run narrowed by --changed: its rerun must not be.
         since: { base: "abc", files: [] },
-        prior: {},
-        outcome: {} as Record<string, string[]>,
-        failed: [] as string[],
-        flaky: [] as { step: string; file: string; reason: string }[],
-        later: [] as (() => Promise<void>)[],
-        stopped: undefined,
-        write: () => true,
-        flake: (step: string, file: string, reason: string) => j.flaky.push({ step, file, reason }),
-        task: async () => true,
-        step: async (label: string, command: string, ...rest: unknown[]) => {
+        flake: (step, file, reason) => j.flaky.push({ step, file, reason }),
+        step: async (label, command, _cwd, _slots, _env, fd) => {
           commands.push(command);
           const passes = commands.length > 1 && secondPasses;
           const out = /--reporter-outfile=(\S+)/.exec(command)![1];
@@ -843,23 +882,12 @@ describe("reruns of failed files", () => {
           // The step's own output, and another lane's summary in the job's log, which a lane's
           // retry must not read as its own.
           appendFileSync(log, "Ran 149 tests across 21 files.\n");
-          appendFileSync((rest[3] as number | undefined) ?? log, "Ran 1 test across 1 file.\n");
+          appendFileSync(fd ?? log, "Ran 1 test across 1 file.\n");
           if (!passes) j.failed.push(label);
           return passes;
         },
-      };
-      const ran = {
-        ...j,
-        step: (
-          label: string,
-          command: string,
-          cwd: string,
-          slots: number,
-          env: object,
-          fd: number,
-        ) => j.step(label, command, cwd, slots, env, fd),
-      };
-      await gateJob(ran as unknown as Parameters<typeof gateJob>[0]);
+      });
+      await gateJob(j);
       return { j, commands };
     };
     const flaky = await run(true);
@@ -885,7 +913,7 @@ describe("reruns of failed files", () => {
     const order: string[] = [];
     const failing = `<testsuites><testsuite name="a.test.ts" file="a.test.ts" tests="1" failures="1" skipped="0" time="0" hostname="h">
 <testcase name="case" classname="" time="0" file="a.test.ts" line="1" assertions="0"><failure type="Error" message="boom">x</failure></testcase></testsuite></testsuites>`;
-    const j = {
+    const j = fakeJobRun({
       job: {
         name: "x",
         inputs: "code",
@@ -896,18 +924,9 @@ describe("reruns of failed files", () => {
         lanes: [["unit"], ["slow"]],
       },
       tmp: dir,
-      run: { out: dir, tree: dir },
-      prior: {},
-      outcome: {} as Record<string, string[]>,
-      failed: [] as string[],
-      flaky: [] as { step: string; file: string; reason: string }[],
-      later: [] as (() => Promise<void>)[],
-      stopped: undefined,
-      write: () => true,
-      flake: (step: string, file: string, reason: string) => j.flaky.push({ step, file, reason }),
-      task: async () => true,
-      step: async (label: string, command: string, ..._rest: unknown[]) => {
-        const fd = _rest[3] as number;
+      run: fakeRun({ out: dir, tree: dir }),
+      flake: (step, file, reason) => j.flaky.push({ step, file, reason }),
+      step: async (label, command, _cwd, _slots, _env, fd = j.log) => {
         if (label === "slow") {
           await Bun.sleep(100);
           appendFileSync(fd, "Ran 1 test across 1 file.\n");
@@ -922,8 +941,8 @@ describe("reruns of failed files", () => {
         if (!again) j.failed.push(label);
         return again;
       },
-    };
-    await gateJob(j as unknown as Parameters<typeof gateJob>[0]);
+    });
+    await gateJob(j);
     // The failing lane ends first, but its rerun starts only after the slow lane.
     expect(order).toEqual(["unit failed", "slow ended", "unit rerun"]);
     expect(j.failed).toEqual([]);
@@ -953,10 +972,10 @@ test("the runner gives a job the time limit it sets, and ten minutes otherwise",
   using _removal = removeAfter(dir);
   using timer = spyOn(globalThis, "setTimeout");
   // Only what runJob reads of a run: where it logs and records the job's temp directory.
-  const run = { out: dir, record: dir, tree: dir, full: false, opencode: {} };
+  const run = fakeRun({ out: dir, record: dir, tree: dir, full: false });
   const limits = async (job: typeof app) => {
     timer.mockClear();
-    await runJob(run as unknown as Parameters<typeof runJob>[0], job, async () => {});
+    await runJob(run, job, async () => {});
     // The job's deadline is the one timer of a minute or more that runJob arms.
     return timer.mock.calls.map(([, ms]) => Number(ms)).filter((ms) => ms >= 60_000);
   };
@@ -970,18 +989,13 @@ test("a rerun repeats only the steps that did not pass", async () => {
   const stepsRun = async (name: string, passed: readonly string[]) => {
     const ran: string[] = [];
     // Only what gateJob reads of a job run; a step only records its label.
-    const j = {
+    const j = fakeJobRun({
       job: job(name),
-      run: { tree: tmpdir(), out: tmpdir() },
+      run: fakeRun({ tree: tmpdir(), out: tmpdir() }),
       prior: Object.fromEntries(passed.map((label) => [label, []])),
-      outcome: {},
-      failed: [],
-      later: [],
-      write: () => true,
-      task: async () => true,
-      step: async (label: string) => ran.push(label) > 0,
-    };
-    await gateJob(j as unknown as Parameters<typeof gateJob>[0]);
+      step: async (label) => ran.push(label) > 0,
+    });
+    await gateJob(j);
     return ran;
   };
   // Steps that hand nothing on still pass once.
@@ -1021,22 +1035,16 @@ test("a job's lanes name its steps at most once, the lanes run side by side, the
   const started: string[] = [];
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
-  const j = {
+  const j = fakeJobRun({
     job,
-    run: { tree: tmpdir(), out: tmpdir() },
-    prior: {},
-    outcome: {},
-    failed: [],
-    later: [],
-    write: () => true,
-    task: async () => true,
-    step: async (label: string) => {
+    run: fakeRun({ tree: tmpdir(), out: tmpdir() }),
+    step: async (label) => {
       started.push(label);
       await held;
       return true;
     },
-  };
-  const done = gateJob(j as unknown as Parameters<typeof gateJob>[0]);
+  });
+  const done = gateJob(j);
   await Bun.sleep(0);
   expect(started).toEqual(["knip", "typecheck"]);
   release();
@@ -1053,20 +1061,14 @@ test("a test-only change gives its changed tests only to the steps that run test
     roots.push(out);
     writeFileSync(join(out, `${narrowed.name}.log`), "");
     // Only what gateJob reads of a job run; a step only records its command.
-    const j = {
+    const j = fakeJobRun({
       job: narrowed,
-      run: { tree: tmpdir(), out },
+      run: fakeRun({ tree: tmpdir(), out }),
       tmp: tmpdir(),
       since: { base: "base", files },
-      prior: {},
-      outcome: {},
-      failed: [],
-      later: [],
-      write: () => true,
-      task: async () => true,
-      step: async (_label: string, command: string) => ran.push(command) > 0,
-    };
-    await gateJob(j as unknown as Parameters<typeof gateJob>[0]);
+      step: async (_label, command) => ran.push(command) > 0,
+    });
+    await gateJob(j);
     return ran;
   };
   // The app's steps take no test path: an app test reruns them whole. A test outside
@@ -1103,25 +1105,16 @@ test("nsh check reuses a cached green by content key, and any red deletes it", a
   let result = true;
   let calls = 0;
   const logs: string[] = [];
-  const j = {
-    run: { sha: "sha-one", tree: root, nsh: nshVersion, noCache: false },
+  const j = fakeJobRun({
+    run: fakeRun({ sha: "sha-one", tree: root, nsh: nshVersion, noCache: false }),
     env,
-    outcome: {} as Record<string, string[]>,
-    failed: [] as string[],
-    write: (line: string) => logs.push(line),
+    write: (line) => logs.push(line) > 0,
     step: async () => {
       calls++;
       return result;
     },
-  };
-  const step = () =>
-    nshCheckStep(
-      j as unknown as Parameters<typeof nshCheckStep>[0],
-      "app check",
-      "packages/app",
-      1,
-      {},
-    );
+  });
+  const step = () => nshCheckStep(j, "app check", "packages/app", 1, {});
   expect(await step()).toBe(true);
   expect([calls, readStage("nsh check", key, env)?.sha]).toEqual([1, "sha-one"]);
   logs.length = 0;
@@ -1173,16 +1166,12 @@ test.skipIf(!nshFound)(
     recordStage("nsh check", { key, sha: "sha-earlier", ms: 1 }, env);
     const generated = join(root, "packages/app/.nsh/tsconfig.json");
     // Only what install reads of a job run; a step leaves what its command would.
-    const j = {
+    const j = fakeJobRun({
       tmp,
       env,
-      run: { sha: "sha-now", tree: root, nsh: nshVersion, noCache: false, opencode: {} },
-      outcome: {},
-      failed: [],
-      later: [],
-      write: () => true,
-      task: async (_label: string, body: () => Promise<boolean> | boolean) => body(),
-      step: async (_label: string, command: string) => {
+      run: fakeRun({ sha: "sha-now", tree: root, nsh: nshVersion, noCache: false }),
+      task: async (_label, body) => body(),
+      step: async (_label, command) => {
         if (command === "nsh check") {
           mkdirSync(dirname(generated), { recursive: true });
           writeFileSync(generated, "{}\n");
@@ -1191,8 +1180,8 @@ test.skipIf(!nshFound)(
           writeFileSync(join(tmp, "opencode.env"), "OPENCODE_BIN=/opencode\n");
         return true;
       },
-    };
-    await install(j as unknown as Parameters<typeof install>[0]);
+    });
+    await install(j);
     // knip, in the checks job, resolves the app's nsh imports through the generated tsconfig.
     expect(existsSync(generated)).toBe(true);
     expect(j.run.opencode).toEqual({ OPENCODE_BIN: "/opencode" });
@@ -1222,15 +1211,12 @@ test.skipIf(!nshFound)(
         HOORSE_TEST_RESULTS_SHARED: "off",
       };
       const checks: string[] = [];
-      const j = {
+      const j = fakeJobRun({
         tmp,
         env,
-        run: { sha: name, tree: root, nsh: nshVersion, noCache, opencode: {} },
-        outcome: {},
-        failed: [],
-        write: () => true,
-        task: async (_label: string, body: () => Promise<boolean> | boolean) => body(),
-        step: async (_label: string, command: string) => {
+        run: fakeRun({ sha: name, tree: root, nsh: nshVersion, noCache }),
+        task: async (_label, body) => body(),
+        step: async (_label, command) => {
           if (command === "nsh check") {
             checks.push(name);
             mkdirSync(join(root, "packages/app/.nsh/types"), { recursive: true });
@@ -1244,8 +1230,8 @@ test.skipIf(!nshFound)(
             writeFileSync(join(tmp, "opencode.env"), "OPENCODE_BIN=/opencode\n");
           return true;
         },
-      };
-      await install(j as unknown as Parameters<typeof install>[0]);
+      });
+      await install(j);
       return { root, checks };
     };
     expect((await fresh("one")).checks).toEqual(["one"]);

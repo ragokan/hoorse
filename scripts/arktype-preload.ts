@@ -14,11 +14,10 @@ const checkout = join(import.meta.dir, "..");
 
 // A process given it both ways registers the plugin once.
 const registered = Symbol.for("hoorse.arktype-precompile");
-const state = globalThis as { [registered]?: true };
-if (!compiled && !state[registered]) {
-  state[registered] = true;
+if (!compiled && !Reflect.get(globalThis, registered)) {
+  Reflect.set(globalThis, registered, true);
   const { precompile } = await import("@ark/aot/bun");
-  Bun.plugin(withinCheckout(precompile({ cwd: settingsDirectory() })));
+  await Bun.plugin(withinCheckout(precompile({ cwd: settingsDirectory() })));
 }
 
 /**

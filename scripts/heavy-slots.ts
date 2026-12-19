@@ -170,7 +170,7 @@ const alive = (pid: number) => {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return error instanceof Error && "code" in error && error.code === "EPERM";
   }
 };
 /** Who holds a slot: tryLock()'s line while its process lives, else a `lockf`, which writes none. */
@@ -252,7 +252,9 @@ export async function admitAdvisory(label: string, o: Parameters<typeof admit>[1
     return await admit(label, o);
   } catch (error) {
     const log = o.log ?? ((line: string) => console.error(line));
-    log(`heavy: ${label} runs without a heavy slot: ${(error as Error).message}`);
+    log(
+      `heavy: ${label} runs without a heavy slot: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return { release() {} };
   }
 }

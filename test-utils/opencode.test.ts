@@ -90,7 +90,10 @@ test("the fixture client sends no POST over a connection the server may be closi
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
-    const { port } = server.address() as { port: number };
+    const address = server.address();
+    if (address === null || typeof address === "string")
+      throw new Error("the fixture server is not listening on a port");
+    const { port } = address;
     const client = openCodeClient(`http://127.0.0.1:${port}`, {});
     for (let index = 0; index < 3; index++)
       await client.experimental.session.wait({ sessionID: "ses_db5ae061cffet8SqbOPfgILa0C" });

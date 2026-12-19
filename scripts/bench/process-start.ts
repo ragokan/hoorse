@@ -166,7 +166,7 @@ async function launcherReport() {
     });
     const wallMs = performance.now() - started;
     if (done.exitCode !== 0)
-      throw new Error(`${form.name} exited ${done.exitCode}: ${done.stderr}`);
+      throw new Error(`${form.name} exited ${done.exitCode}: ${done.stderr.toString()}`);
     return { wallMs, ...usageOf(done.resourceUsage) };
   });
   // execve replaces the launcher with cc-proxy, and the peak resident size of the process then

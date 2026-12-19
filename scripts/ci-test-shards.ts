@@ -182,15 +182,15 @@ if (import.meta.main) {
   if (!twin || !others.length) process.exit(alone());
   // This host's list first, then each other host's, balanced by the checked-in durations.
   const hosts = [local, ...others];
-  const millis = existsSync(timings)
-    ? (JSON.parse(readFileSync(timings, "utf8")).files as Record<string, number>)
+  const millis: Record<string, number> = existsSync(timings)
+    ? JSON.parse(readFileSync(timings, "utf8")).files
     : {};
   const lists = splitFiles(command, millis, hosts.length);
   const count = hosts.length;
-  const collect = async (proc: ReturnType<typeof Bun.spawn>) => {
+  const collect = async (proc: Bun.ReadableSubprocess) => {
     const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout as ReadableStream).text(),
-      new Response(proc.stderr as ReadableStream).text(),
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
       proc.exited,
     ]);
     return { code, text: stdout + stderr };
