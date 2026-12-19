@@ -21,7 +21,7 @@ import { isCompact } from "../../app/platform/form-factor";
 import { dismissKeyboardOnOpen } from "../mobile/keyboard";
 import { HideTooltipsWhile } from "./tooltip";
 import { Dialog } from "./dialog";
-import { SearchInput } from "./inline-input";
+import { bareInputClass, SearchInput } from "./inline-input";
 
 export interface ComboboxOption extends SelectOption {
   /** More text the search matches, not shown. */
@@ -352,7 +352,7 @@ function ComboboxList(props: ComboboxPopoverProps & { choose: (value: string) =>
         placeholder={props.searchPlaceholder ?? "Search..."}
         searchAccessibilityLabel={props.searchAccessibilityLabel ?? props.searchPlaceholder ?? "Search..."}
         searchBarClass={cx(COMBOBOX_SEARCH_ROW_CLASS, "min-h-[43px]")}
-        searchClass="min-w-0 flex-1 py-3"
+        searchClass={cx(bareInputClass(), "min-w-0 flex-1 py-3")}
         searchPrefix={<Icon name="search" size={16} color="foreground-muted" />}
         listClass="min-h-0 shrink py-1"
         itemClass={cx(COMBOBOX_ITEM_CLASS, props.touchRows && "mx-1 mb-1")}
