@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../../shared/record";
 import type { OpenCodeService } from "../../../test-utils/opencode";
 import { startTransientRecovery } from "./fixtures/transient";
 import { pluginRPC } from "./fixtures/provenance";
@@ -18,8 +19,40 @@ interface Probe {
   pointer: { scheduleID: string; wakeID?: string } | null;
   scan: { keys: string[]; visited: string[] } | null;
 }
+function isProbe(value: unknown): value is Probe {
+  return (
+    isRecord(value) &&
+    typeof value.failures === "number" &&
+    Array.isArray(value.connections) &&
+    value.connections.every((n) => typeof n === "number") &&
+    Array.isArray(value.calls) &&
+    value.calls.every(
+      (call) =>
+        isRecord(call) &&
+        typeof call.started === "number" &&
+        (call.sessionID === undefined || typeof call.sessionID === "string") &&
+        (call.finished === undefined || typeof call.finished === "number") &&
+        (call.rejected === undefined || typeof call.rejected === "boolean") &&
+        (call.event === undefined ||
+          (isRecord(call.event) &&
+            typeof call.event.type === "string" &&
+            typeof call.event.created === "number")),
+    ) &&
+    (value.pointer === null ||
+      (isRecord(value.pointer) &&
+        typeof value.pointer.scheduleID === "string" &&
+        (value.pointer.wakeID === undefined || typeof value.pointer.wakeID === "string"))) &&
+    (value.scan === null ||
+      (isRecord(value.scan) &&
+        [value.scan.keys, value.scan.visited].every(
+          (list) => Array.isArray(list) && list.every((key) => typeof key === "string"),
+        )))
+  );
+}
 async function probe(service: OpenCodeService) {
-  return (await pluginRPC(service, "fixture.transient.probe")) as unknown as Probe;
+  const value = await pluginRPC(service, "fixture.transient.probe");
+  if (!isProbe(value)) throw new Error("Invalid transient probe");
+  return value;
 }
 
 for (const fault of ["read"] as const) {

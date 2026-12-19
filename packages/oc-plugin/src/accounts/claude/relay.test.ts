@@ -322,7 +322,8 @@ test("a relay that stops mid-answer cuts the stream and refuses the next request
         for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read());
         return "ended";
       } catch (error) {
-        return (error as Error).name;
+        if (!(error instanceof Error)) throw error;
+        return error.name;
       }
     })();
     expect(cut).not.toBe("ended");

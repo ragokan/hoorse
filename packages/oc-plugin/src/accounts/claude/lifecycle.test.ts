@@ -19,7 +19,6 @@ const symbols = [
   "opencode-improved.cc-proxy.inprocess.v1",
   "opencode-improved.cc-proxy.owner.v1",
 ];
-const globals = globalThis as unknown as Record<symbol, unknown>;
 let root: string;
 let previous: string | undefined;
 let app: Awaited<ReturnType<typeof startApp>> | undefined;
@@ -33,7 +32,7 @@ function reloadLifecycle() {
   return import("./lifecycle");
 }
 async function captureRole() {
-  delete globals[Symbol.for("opencode-improved.cc-proxy.owner.v1")];
+  Reflect.deleteProperty(globalThis, Symbol.for("opencode-improved.cc-proxy.owner.v1"));
   ({ startProxyLifecycle } = await reloadLifecycle());
 }
 /** Start dependencies that run the real proxy app and count how often it was started. */
@@ -69,7 +68,7 @@ afterEach(async () => {
   await shutdownPluginService();
   await app?.stop();
   app = undefined;
-  for (const key of symbols) delete globals[Symbol.for(key)];
+  for (const key of symbols) Reflect.deleteProperty(globalThis, Symbol.for(key));
   warnings.mockRestore();
   if (previous === undefined) delete process.env.OPENCODE_TEST_HOME;
   else process.env.OPENCODE_TEST_HOME = previous;
@@ -161,7 +160,7 @@ test("external activation reads the pool host that ccProxyUrl or config.json nam
     join(root, "config.json"),
     JSON.stringify({ port: 45678, upstream: "http://127.0.0.1:12345" }),
   );
-  delete globals[Symbol.for("opencode-improved.cc-proxy.owner.v1")];
+  Reflect.deleteProperty(globalThis, Symbol.for("opencode-improved.cc-proxy.owner.v1"));
   const lifecycle = await reloadLifecycle();
   const deps = starter();
   expect(lifecycle.activeProxyPool()).toBeUndefined();
@@ -182,7 +181,7 @@ test("external activation reads the pool host that ccProxyUrl or config.json nam
 test("external activation prefers ccProxyUrl, and fails with a problem when it has no port to read", async () => {
   process.argv = nativeArgv("serve", "--service");
   process.env.OPENCODE_IMPROVED_CC_PROXY_OWNER = "external";
-  delete globals[Symbol.for("opencode-improved.cc-proxy.owner.v1")];
+  Reflect.deleteProperty(globalThis, Symbol.for("opencode-improved.cc-proxy.owner.v1"));
   let lifecycle = await reloadLifecycle();
   expect(
     await lifecycle.startProxyLifecycle(
@@ -192,8 +191,8 @@ test("external activation prefers ccProxyUrl, and fails with a problem when it h
   ).toBe("started");
   expect(await lifecycle.activeProxyUrl()).toBe("http://127.0.0.1:45679");
   // No config.json to read the port from.
-  delete globals[Symbol.for("opencode-improved.cc-proxy.inprocess.v1")];
-  delete globals[Symbol.for("opencode-improved.cc-proxy.owner.v1")];
+  Reflect.deleteProperty(globalThis, Symbol.for("opencode-improved.cc-proxy.inprocess.v1"));
+  Reflect.deleteProperty(globalThis, Symbol.for("opencode-improved.cc-proxy.owner.v1"));
   rmSync(join(root, "config.json"));
   const problems = captureProblems();
   lifecycle = await reloadLifecycle();
@@ -418,17 +417,19 @@ test("the proxy's upstream transport carries the image budget", async () => {
       type: "image",
       source: { type: "base64", media_type: "image/png", data: "A".repeat(3 << 20) },
     };
-    const messages = [{ role: "user", content: [{ type: "text", text: "Look" }] }];
+    const messages: { role: string; content: Record<string, string | object>[] }[] = [
+      { role: "user", content: [{ type: "text", text: "Look" }] },
+    ];
     for (const id of ["a", "b", "c", "d"])
       messages.push(
         {
           role: "assistant",
           content: [{ type: "tool_use", id, name: "shot", input: {} }],
-        } as never,
+        },
         {
           role: "user",
           content: [{ type: "tool_result", tool_use_id: id, content: [image] }],
-        } as never,
+        },
       );
     await options!.fetch!(`http://127.0.0.1:${upstream.port}/v1/messages`, {
       method: "POST",

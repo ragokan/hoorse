@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { proxyInvocation } from "./invocation";
 import { sweepStaleReplays } from "./replay";
-import { REMOTE_RELAY_ENV } from "cc-proxy/control";
+import { isEnoent, REMOTE_RELAY_ENV } from "cc-proxy/control";
 import { rememberTransport } from "./transport";
 
 // launcher-binary.ts asks a compiled launcher which source it was built from, and runs it from source
@@ -17,13 +17,13 @@ if (process.argv[2] === "--hoorse-launcher-stamp") {
 // OpenCode's startup model probe can launch before plugin setup has published ccProxyPath.
 function published() {
   const file = process.env.OPENCODE_IMPROVED_CC_PROXY_OPTIONS;
-  if (!file) return;
+  if (!file) return undefined;
   const end = Date.now() + (Number(process.env.OPENCODE_IMPROVED_CC_PROXY_WAIT_MS) || 20_000);
   for (;;) {
     try {
       return readFileSync(file, "utf8");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (!isEnoent(error)) throw error;
     }
     if (Date.now() >= end) break;
     Bun.sleepSync(50);
@@ -32,6 +32,7 @@ function published() {
   try {
     writeFileSync(`${file}.missed`, "");
   } catch {}
+  return undefined;
 }
 const saved = published();
 const options: { path: string; root?: string; relay?: string } = saved?.startsWith("{")

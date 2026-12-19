@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../../shared/record";
 import { join } from "node:path";
 import {
   call,
@@ -172,7 +173,7 @@ test("a Claude pool 429 schedules recovery and releases its worker, unlike an or
         process.kill(launch.pid, 0);
         return false;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+        if (!isRecord(error) || error.code !== "ESRCH") throw error;
         return true;
       }
     }, 5_000);
@@ -224,7 +225,7 @@ test("a remote pool host's refusal schedules recovery at its reset and releases 
         process.kill(launch.pid, 0);
         return false;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+        if (!isRecord(error) || error.code !== "ESRCH") throw error;
         return true;
       }
     }, 5_000);
@@ -357,7 +358,9 @@ for (const exhausted of [false, true]) {
 
       if (exhausted) await Bun.write(service.env.S1_RESULT_ERROR, POOL_REFUSAL_429);
 
-      const late = (await call(service, "fixture.release_create")) as { id: string };
+      const late = await call(service, "fixture.release_create");
+      if (!isRecord(late) || typeof late.id !== "string")
+        throw new Error("Missing late schedule ID");
       await until(async () =>
         (await service.client.session.context({ sessionID: id })).some((message) => {
           const schedule = message.metadata?.automation;
@@ -598,12 +601,8 @@ test("a child's usage-limit report waits for the reset and then wakes its Claude
         (await childNotices(service, parentID, childID)).length > 0,
     );
     await service.client.experimental.session.wait({ sessionID: parentID });
-    const messages = async () =>
-      (await service.call(`/api/session/${parentID}/message`)).data as {
-        type: string;
-        outcome?: string;
-        error?: unknown;
-      }[];
+    const messages = async (): Promise<{ type: string; outcome?: string; error?: unknown }[]> =>
+      (await service.call(`/api/session/${parentID}/message`)).data;
     // Before the reset: no parent turn, no report in its history, nothing that reads as a stop.
     expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\n");
     const held = await holdRow();

@@ -109,7 +109,7 @@ async function startProcess(scratch: string, env: Record<string, string> = {}, h
     path,
     folder: dirname(path),
     async end() {
-      run.stdin.end();
+      await run.stdin.end();
       const [exit, error] = await Promise.all([run.exited, new Response(run.stderr).text()]);
       expect({ exit, error }).toEqual({ exit: 0, error: "" });
     },

@@ -8,7 +8,7 @@ const ps = promisify(execFile);
 const transportToken = "OPENCODE_IMPROVED_CLAUDE_TRANSPORT";
 
 function recordPath(options: string, sessionID: string) {
-  if (!/^ses_[\w-]+$/u.test(sessionID)) return;
+  if (!/^ses_[\w-]+$/u.test(sessionID)) return undefined;
   return join(dirname(options), `${sessionID}.transport`);
 }
 

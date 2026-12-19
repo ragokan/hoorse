@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../../shared/record";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { startIsolated, until, type IsolatedOptions } from "./isolated";
@@ -22,7 +23,7 @@ const listing = (list: ModelList) =>
     variants: efforts,
   }));
 const pluginStorageKey = (id: string, key: string) =>
-  `plugin:${[...id].map((char) => char.charCodeAt(0).toString(16).padStart(4, "0")).join("")}:${key}`;
+  `plugin:${Array.from(id, (char) => char.charCodeAt(0).toString(16).padStart(4, "0")).join("")}:${key}`;
 const catalogKey = pluginStorageKey("opencode.provider.claude-agent", "models");
 const verifiedKey = pluginStorageKey("opencode-improved", "claude.catalog.v1");
 // What a probe of plain `claude` saved on the hosts: Claude Code's built-in aliases, each with a
@@ -50,7 +51,7 @@ type Service = Awaited<ReturnType<typeof start>>;
 
 async function catalog(service: Service) {
   const query = `?location[directory]=${encodeURIComponent(service.root)}`;
-  const response = (await service.call(`/api/model${query}`)) as {
+  const response: {
     data: {
       providerID: string;
       id: string;
@@ -59,7 +60,7 @@ async function catalog(service: Service) {
       variants?: { id: string }[];
       status?: string;
     }[];
-  };
+  } = await service.call(`/api/model${query}`);
   return response.data
     .filter((model) => model.providerID === "claude-agent" && model.status !== "deprecated")
     .map((model) => ({
@@ -72,9 +73,9 @@ async function catalog(service: Service) {
 
 async function defaultModel(service: Service) {
   const query = `?location[directory]=${encodeURIComponent(service.root)}`;
-  const response = (await service.call(`/api/model/default${query}`)) as {
+  const response: {
     data: { providerID: string; id: string } | null;
-  };
+  } = await service.call(`/api/model/default${query}`);
   return response.data && `${response.data.providerID}/${response.data.id}`;
 }
 
@@ -100,8 +101,8 @@ async function expectCatalog(service: Service, list = models) {
 async function expectVerified(service: Service, list = models) {
   const expected = JSON.stringify(
     listing(list)
-      .map(({ id, context }) => [id, context])
-      .sort(),
+      .map(({ id, context }) => [id, context] as const)
+      .sort(([a], [b]) => a.localeCompare(b)),
   );
   using database = new Database(join(service.root, "opencode.db"), { readonly: true });
   const read = database.query<{ value: string }, [string]>("SELECT value FROM kv WHERE key = ?");
@@ -129,7 +130,8 @@ async function checkStopped(service: Service) {
       input: {},
       location: { directory: service.root },
     });
-    const state = output as { done: boolean; running: boolean; observation: string | null };
+    if (!isRecord(output)) throw new Error("Invalid catalog check");
+    const state = output;
     if (state.done || (state.observation !== null && !state.running)) return state;
     if (Date.now() > end)
       throw new Error(`The model list check never stopped: ${JSON.stringify(state)}`);
@@ -139,9 +141,9 @@ async function checkStopped(service: Service) {
 
 async function connections(service: Service) {
   const query = `?location[directory]=${encodeURIComponent(service.root)}`;
-  const response = (await service.call(`/api/integration/claude-agent${query}`)) as {
+  const response: {
     data: { connections: { type: string; id?: string }[] };
-  };
+  } = await service.call(`/api/integration/claude-agent${query}`);
   return response.data.connections.map((connection) => connection.id);
 }
 
@@ -160,18 +162,16 @@ function setSavedCatalog(database: Database, value: unknown) {
 async function chat(service: Service) {
   const listed = (await catalog(service)).map((model) => model.id);
   const id = listed.includes("claude-opus-5-5") ? "claude-opus-5-5" : listed[0];
-  const session = (
-    (await service.call("/api/session", {
-      title: "Catalog check",
-      location: { directory: service.root },
-      model: { providerID: "claude-agent", id },
-    })) as { data: { id: string } }
-  ).data.id;
+  const response: { data: { id: string } } = await service.call("/api/session", {
+    title: "Catalog check",
+    location: { directory: service.root },
+    model: { providerID: "claude-agent", id },
+  });
+  const session = response.data.id;
   await service.call(`/api/session/${session}/prompt`, { text: "Reply OK." });
   await service.call(`/api/experimental/session/${session}/wait`, {});
-  expect(
-    ((await service.call(`/api/session/${session}`)) as { data: { outcome: string } }).data.outcome,
-  ).toBe("succeeded");
+  const result: { data: { outcome: string } } = await service.call(`/api/session/${session}`);
+  expect(result.data.outcome).toBe("succeeded");
 }
 
 // The launcher, its feeder and cc-proxy exec in place, so a proxied Claude keeps cc-proxy's PID.
@@ -362,7 +362,7 @@ test("native per-model limits preserve discovered Claude and OpenAI output when 
         limit: { context: number; input?: number; output: number };
       }[] = [];
       await until(async () => {
-        data = ((await service.call(`/api/model${query}`)) as { data: typeof data }).data;
+        data = (await service.call(`/api/model${query}`)).data;
         return data.some(
           (model) =>
             model.providerID === "claude-agent" &&
@@ -421,8 +421,7 @@ test("explicit Claude output zero avoids the pre-discovery fallback output", asy
         id: string;
         limit: { context: number; output: number };
       }
-      const read = async () =>
-        ((await service.call(`/api/model${query}`)) as { data: Entry[] }).data;
+      const read = async (): Promise<Entry[]> => (await service.call(`/api/model${query}`)).data;
       let before: Entry[] = [];
       await until(async () => {
         before = await read();

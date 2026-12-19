@@ -53,7 +53,7 @@ test("quota is what the last refresh read, and there is none before it", async (
   const external = externalPool({ url: pool.url, tokenPath: tokenPath() });
   expect(() => external.quota()).toThrow("has not been read");
   await external.refresh!();
-  expect(external.quota()).toEqual(quota as never);
+  expect<typeof quota>(external.quota()).toEqual(quota);
   expect(pool.seen).toEqual([{ method: "GET", path: "/quota", authorization: "Bearer secret" }]);
 });
 
@@ -67,10 +67,10 @@ test("a refresh that the host cannot answer fails and keeps the last quota", asy
   await external.refresh!();
   up = false;
   await expect(external.refresh!()).rejects.toMatchObject({ status: 503 });
-  expect(external.quota()).toEqual(quota as never);
+  expect<typeof quota>(external.quota()).toEqual(quota);
   await servers[0].stop(true);
   await expect(external.refresh!()).rejects.toBeDefined();
-  expect(external.quota()).toEqual(quota as never);
+  expect<typeof quota>(external.quota()).toEqual(quota);
 });
 
 test("a reply that is not a quota is a failed read, not a quota", async () => {
@@ -109,7 +109,8 @@ test("a check posts the account, escaped, and says when Claude Code failed to si
       : undefined,
   );
   const external = externalPool({ url: pool.url, tokenPath: tokenPath() });
-  expect(await external.check("a/1")).toEqual({ accountId: "a/1" } as never);
+  const result: { accountId: string } = await external.check("a/1");
+  expect(result).toEqual({ accountId: "a/1" });
   await external.check("a/1", { claudeAuthError: true });
   await external.check("a/1", { claudeAuthError: false });
   expect(pool.seen.map((r) => [r.method, r.path])).toEqual([
@@ -167,9 +168,8 @@ test("a real pool host answers each read the plugin makes", async () => {
     deadlineMs: 5000,
   });
   expect("accountId" in launch).toBe(true);
-  expect(await external.launchedAccount("session-1")).toBe(
-    (launch as { accountId: string }).accountId,
-  );
+  if (!("accountId" in launch)) throw new Error("Missing account ID");
+  expect(await external.launchedAccount("session-1")).toBe(launch.accountId);
   expect(await external.auth.failed("a")).toBe(false);
   await expect(external.check("nobody")).rejects.toMatchObject({ status: 404 });
 });

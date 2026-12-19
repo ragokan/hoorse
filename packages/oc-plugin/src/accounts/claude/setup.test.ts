@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
+import { standIn } from "../../../test-utils/stand-in";
 import { sessionGenerations } from "./events";
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import * as os from "node:os";
@@ -73,7 +74,7 @@ test("reloading Claude setup reuses an existing launcher without losing independ
   // The default root is under the home directory, and Bun reads $HOME once at start. A host's real
   // ~/.cc-proxy must not decide the published options (a remote pool there adds a relay).
   const home = mkdtempSync(join(tmpdir(), "oi-proxy-home-"));
-  mock.module("node:os", () => ({ ...os, homedir: () => home }));
+  await mock.module("node:os", () => ({ ...os, homedir: () => home }));
   let streamCloses = 0;
   const hooks: string[] = [];
   const launcher = {
@@ -89,7 +90,7 @@ test("reloading Claude setup reuses an existing launcher without losing independ
   };
   seedLauncher(launcher);
   Reflect.set(globalThis, catalogKey, { done: true });
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     options,
     session: {
       hook: async (kind: string) => {
@@ -97,7 +98,7 @@ test("reloading Claude setup reuses an existing launcher without losing independ
       },
     },
     integration: { connection: { active: async () => ({ type: "credential", id: "fixture" }) } },
-  } as unknown as Plugin.Context;
+  });
   let first: (() => Promise<void>) | undefined;
   let second: (() => Promise<void>) | undefined;
   try {
@@ -134,7 +135,7 @@ test("reloading Claude setup reuses an existing launcher without losing independ
   } finally {
     await first?.();
     await second?.();
-    mock.module("node:os", () => os);
+    await mock.module("node:os", () => os);
     rmSync(home, { recursive: true, force: true });
   }
 });
@@ -174,11 +175,15 @@ test("a non-owner subscribes to the configured root port without a ccProxyUrl ov
     );
     delete require.cache[require.resolve("./setup")];
     const { setupClaude } = await import("./setup");
-    close = await setupClaude({
-      options: { ccProxyRoot: root, ccProxyPath: "fixture-proxy" },
-      session: { hook: async () => {} },
-      integration: { connection: { active: async () => ({ type: "credential", id: "fixture" }) } },
-    } as unknown as Plugin.Context);
+    close = await setupClaude(
+      standIn<Plugin.Context>({
+        options: { ccProxyRoot: root, ccProxyPath: "fixture-proxy" },
+        session: { hook: async () => {} },
+        integration: {
+          connection: { active: async () => ({ type: "credential", id: "fixture" }) },
+        },
+      }),
+    );
     expect(await Promise.race([seen.promise, Bun.sleep(1000).then(() => "not connected")])).toBe(
       "/cc/v1/events",
     );
@@ -213,12 +218,18 @@ test("a remote pool host follows no event stream but still launches through cc-p
     );
     delete require.cache[require.resolve("./setup")];
     const { setupClaude } = await import("./setup");
-    close = await setupClaude({
-      options: { ccProxyRoot: root, ccProxyPath: "fixture-proxy" },
-      session: { hook: async () => {} },
-      integration: { connection: { active: async () => ({ type: "credential", id: "fixture" }) } },
-    } as unknown as Plugin.Context);
-    const launchers = Reflect.get(globalThis, key) as Map<string, { events?: unknown }>;
+    close = await setupClaude(
+      standIn<Plugin.Context>({
+        options: { ccProxyRoot: root, ccProxyPath: "fixture-proxy" },
+        session: { hook: async () => {} },
+        integration: {
+          connection: { active: async () => ({ type: "credential", id: "fixture" }) },
+        },
+      }),
+    );
+    const globals: typeof globalThis & { [key]?: Map<string, { events?: unknown }> } = globalThis;
+    const launchers = globals[key];
+    if (!launchers) throw new Error("Missing launchers");
     expect([...launchers.values()].map((launcher) => launcher.events)).toEqual([undefined]);
     const published = readFileSync(
       join(dirname(process.env.OPENCODE_CLAUDE_PATH!), "cc-proxy-path"),
@@ -241,12 +252,17 @@ test("a remote pool host follows no event stream but still launches through cc-p
 
 test("a remote pool client keeps one generation across user turns until its placement changes", async () => {
   const root = mkdtempSync(join(tmpdir(), "oi-proxy-setup-"));
-  const handlers = new Map<string, (event: never) => Promise<void>>();
+  type Handler = (event: {
+    sessionID: string;
+    options: Record<string, unknown>;
+    messages: { id: string; role: string; content: string; metadata: { turnID: string } }[];
+  }) => Promise<void>;
+  const handlers = new Map<string, Handler>();
   let messages: unknown[] = [];
   let historyReads = 0;
   let placementChanged: (() => void) | undefined;
   let followStops = 0;
-  mock.module("./remote", () => ({
+  await mock.module("./remote", () => ({
     ...remoteModule,
     followRemotePlacement: (_root: string, _remote: { url: string }, changed: () => void) => {
       placementChanged = changed;
@@ -268,22 +284,26 @@ test("a remote pool client keeps one generation across user turns until its plac
     );
     delete require.cache[require.resolve("./setup")];
     const { setupClaude } = await import("./setup");
-    close = await setupClaude({
-      options: { ccProxyRoot: root, ccProxyPath: "fixture-proxy" },
-      session: {
-        hook: async (kind: string, handler: (event: never) => Promise<void>) => {
-          handlers.set(kind, handler);
+    close = await setupClaude(
+      standIn<Plugin.Context>({
+        options: { ccProxyRoot: root, ccProxyPath: "fixture-proxy" },
+        session: {
+          hook: async (kind: string, handler: Handler) => {
+            handlers.set(kind, handler);
+          },
+          get: async () => ({}),
+          // The whole history, which grows with the session: no step reads it. `messages` is what a
+          // read would return, so only the count tells a read from none.
+          context: async () => {
+            historyReads++;
+            return messages;
+          },
         },
-        get: async () => ({}),
-        // The whole history, which grows with the session: no step reads it. `messages` is what a
-        // read would return, so only the count tells a read from none.
-        context: async () => {
-          historyReads++;
-          return messages;
+        integration: {
+          connection: { active: async () => ({ type: "credential", id: "fixture" }) },
         },
-      },
-      integration: { connection: { active: async () => ({ type: "credential", id: "fixture" }) } },
-    } as unknown as Plugin.Context);
+      }),
+    );
     async function generationAt(messageID: string) {
       messages = [{ id: messageID, type: "user" }];
       // A step as OpenCode hands it to the hook: the messages it assembled, the prompt carrying its stamp.
@@ -294,7 +314,7 @@ test("a remote pool client keeps one generation across user turns until its plac
           { id: messageID, role: "user", content: "Reply OK.", metadata: { turnID: messageID } },
         ],
       };
-      await handlers.get("context")!(event as never);
+      await handlers.get("context")!(event);
       return stripMarkers([], String(event.options.claudeCodeInstructions)).routing?.generation;
     }
     const first = await generationAt("m1");
@@ -314,7 +334,7 @@ test("a remote pool client keeps one generation across user turns until its plac
     expect(followStops).toBe(1);
   } finally {
     await close?.();
-    mock.module("./remote", () => ({
+    await mock.module("./remote", () => ({
       ...remoteModule,
       followRemotePlacement: realFollowRemotePlacement,
     }));
@@ -331,7 +351,7 @@ test("closing Claude setup joins its catalog verification and nothing mutates af
   const gate = Promise.withResolvers<void>();
   const mutations: string[] = [];
   let calls = 0;
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     options,
     session: { hook: async () => {} },
     storage: { get: async () => undefined, set: async () => {} },
@@ -363,7 +383,7 @@ test("closing Claude setup joins its catalog verification and nothing mutates af
         mutations.push("activate");
       },
     },
-  } as unknown as Plugin.Context;
+  });
   let close: (() => Promise<void>) | undefined;
   try {
     const { setupClaude } = await import("./setup");
@@ -389,23 +409,25 @@ test("Claude setup waits for its integration to appear without blocking plugin a
   let active = false;
   let reads = 0;
   const { setupClaude } = await import("./setup");
-  const close = await setupClaude({
-    options,
-    session: { hook: async () => {} },
-    integration: {
-      connection: { active: async () => (active ? { type: "credential", id: "fixture" } : null) },
-      list: async () => ({
-        data: ++reads > 1 ? [{ id: "claude-agent" }] : [{ id: "a-different-integration" }],
-      }),
-      connect: {
-        external: async () => {
-          expect(reads).toBeGreaterThan(1);
-          active = true;
-          connected.resolve();
+  const close = await setupClaude(
+    standIn<Plugin.Context>({
+      options,
+      session: { hook: async () => {} },
+      integration: {
+        connection: { active: async () => (active ? { type: "credential", id: "fixture" } : null) },
+        list: async () => ({
+          data: ++reads > 1 ? [{ id: "claude-agent" }] : [{ id: "a-different-integration" }],
+        }),
+        connect: {
+          external: async () => {
+            expect(reads).toBeGreaterThan(1);
+            active = true;
+            connected.resolve();
+          },
         },
       },
-    },
-  } as unknown as Plugin.Context);
+    }),
+  );
   try {
     expect(active).toBe(false);
     await connected.promise;
@@ -425,7 +447,7 @@ test("when the Location that owns the catalog check closes first, the other Loca
     const mutations: string[] = [];
     let reads = 0;
     let switched = false;
-    const ctx = {
+    const ctx = standIn<Plugin.Context>({
       options,
       session: { hook: async () => {} },
       storage: { get: async () => undefined, set: async () => {} },
@@ -458,7 +480,7 @@ test("when the Location that owns the catalog check closes first, the other Loca
         },
       },
       credential: { activate: async () => mutations.push("activate") },
-    } as unknown as Plugin.Context;
+    });
     return { ctx, mutations };
   }
   const owner = location(true);
@@ -486,7 +508,14 @@ test("when the Location that owns the catalog check closes first, the other Loca
 for (const order of ["guidance first", "guidance last"] as const)
   test(`the routing marker stays last with the Work guidance hook registered ${order}`, async () => {
     const root = mkdtempSync(join(tmpdir(), "oi-proxy-setup-"));
-    const hooks: { kind: string; handler: (event: never) => unknown }[] = [];
+    type Handler = (event: {
+      sessionID: string;
+      options: Record<string, unknown>;
+      system: { type: string; text: string }[];
+      messages: unknown[];
+      tools: Record<string, unknown>;
+    }) => unknown;
+    const hooks: { kind: string; handler: Handler }[] = [];
     let close: (() => Promise<void>) | undefined;
     let release: (() => void) | undefined;
     try {
@@ -501,10 +530,10 @@ for (const order of ["guidance first", "guidance last"] as const)
       );
       delete require.cache[require.resolve("./setup")];
       const { setupClaude } = await import("./setup");
-      const ctx = {
+      const ctx = standIn<Plugin.Context>({
         options: { ccProxyRoot: root, ccProxyPath: "fixture-proxy" },
         session: {
-          hook: async (kind: string, handler: (event: never) => unknown) => {
+          hook: async (kind: string, handler: Handler) => {
             hooks.push({ kind, handler });
             return { dispose() {} };
           },
@@ -513,7 +542,7 @@ for (const order of ["guidance first", "guidance last"] as const)
         integration: {
           connection: { active: async () => ({ type: "credential", id: "fixture" }) },
         },
-      } as unknown as Plugin.Context;
+      });
       if (order === "guidance first") release = await registerWorkGuidance(ctx);
       close = await setupClaude(ctx);
       if (order === "guidance last") release = await registerWorkGuidance(ctx);
@@ -526,7 +555,7 @@ for (const order of ["guidance first", "guidance last"] as const)
           messages: [] as unknown[],
           tools,
         };
-        for (const hook of hooks) if (hook.kind === kind) await hook.handler(event as never);
+        for (const hook of hooks) if (hook.kind === kind) await hook.handler(event);
         return event;
       }
       const first = await run("context", { needs_user: {} });

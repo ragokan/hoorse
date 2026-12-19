@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../../shared/record";
 import { provenanceFixture, pluginRPC, provenanceState } from "./fixtures/provenance";
 import { until } from "./isolated";
 
@@ -149,9 +150,10 @@ test("review A1-R: a real native scheduled wake preserves the spent budget", asy
     });
     // OpenCode 2.6.0 delivers the wake as a synthetic message, which runs no prompt hook.
     const wake = async () =>
-      (await source.client.session.context({ sessionID: session.id })).find(
-        (message) => (message.metadata?.automation as { id?: string } | undefined)?.id === row.id,
-      );
+      (await source.client.session.context({ sessionID: session.id })).find((message) => {
+        const automation = message.metadata?.automation;
+        return isRecord(automation) && automation.id === row.id;
+      });
     await until(async () => (await wake()) !== undefined);
     await source.client.experimental.session.wait({ sessionID: session.id });
     expect(await wake()).toMatchObject({

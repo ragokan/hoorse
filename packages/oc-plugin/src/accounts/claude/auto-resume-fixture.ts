@@ -7,6 +7,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startIsolated, until } from "./isolated";
 import type { OpenCodeConfig } from "../../../test-utils/opencode";
+import { isRecord } from "../../shared/record";
 
 export type Service = Awaited<ReturnType<typeof fixture>>;
 export async function fixture(
@@ -64,15 +65,20 @@ ${script}`,
     },
   };
 }
-export async function rows(service: Service, sessionID: string) {
-  return (await service.call(`/api/experimental/automation?sessionID=${sessionID}`)).data as {
+export async function rows(
+  service: Service,
+  sessionID: string,
+): Promise<
+  {
     id: string;
     status: string;
     nextDueAt: number;
     name: string;
     action: { prompt: string };
     runCount: number;
-  }[];
+  }[]
+> {
+  return (await service.call(`/api/experimental/automation?sessionID=${sessionID}`)).data;
 }
 export async function refuse(service: Service, sessionID: string) {
   await service.call(`/api/session/${sessionID}/prompt`, { text: "Finish the interrupted task." });
@@ -114,18 +120,27 @@ export async function call(
 export function reconcile(service: Service, sessionID?: string) {
   return call(service, "claude.auto_resume.reconcile", sessionID ? { sessionID } : {});
 }
+function isState(value: unknown): value is { value: unknown; running: boolean; chain: unknown } {
+  return (
+    isRecord(value) && "value" in value && "chain" in value && typeof value.running === "boolean"
+  );
+}
 export async function state(service: Service, sessionID: string) {
-  return (await call(service, "fixture.recovery_state", { sessionID })) as {
-    value: unknown;
-    running: boolean;
-    chain: unknown;
-  };
+  const result = await call(service, "fixture.recovery_state", { sessionID });
+  if (!isState(result)) throw new Error("Invalid recovery state");
+  return result;
+}
+function isPointer(value: unknown): value is { held: boolean; admissionPending: boolean } {
+  return (
+    isRecord(value) &&
+    typeof value.held === "boolean" &&
+    typeof value.admissionPending === "boolean"
+  );
 }
 export async function pointer(service: Service, sessionID: string) {
-  return (await call(service, "fixture.recovery_pointer", { sessionID })) as {
-    held: boolean;
-    admissionPending: boolean;
-  };
+  const result = await call(service, "fixture.recovery_pointer", { sessionID });
+  if (!isPointer(result)) throw new Error("Invalid recovery pointer");
+  return result;
 }
 
 /** The native subagent reports a parent received for one child. */

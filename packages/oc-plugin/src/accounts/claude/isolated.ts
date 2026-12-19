@@ -138,7 +138,7 @@ export async function startIsolated(options: IsolatedOptions = {}) {
       ...(options.plain ? { plain: {} } : {}),
     });
   } catch (error) {
-    events.stop(true);
+    await events.stop(true);
     await rm(root, { recursive: true, force: true });
     throw error;
   }
@@ -236,7 +236,7 @@ export async function startIsolated(options: IsolatedOptions = {}) {
       try {
         await service.stop();
       } finally {
-        events.stop(true);
+        await events.stop(true);
         await rm(root, { recursive: true, force: true });
       }
     },

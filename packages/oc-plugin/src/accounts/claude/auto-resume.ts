@@ -46,6 +46,14 @@ interface Event {
   created: number;
   reason?: string;
 }
+function isEvent(value: unknown): value is Event {
+  return (
+    object(value) &&
+    typeof value.type === "string" &&
+    typeof value.created === "number" &&
+    (value.reason === undefined || typeof value.reason === "string")
+  );
+}
 class SchedulingError extends Error {
   constructor(
     readonly stage: string,
@@ -77,6 +85,7 @@ const missing = (error: unknown) =>
 function nativeWake(metadata: Record<string, unknown> | undefined) {
   const wake = metadata?.automation;
   if (object(wake) && typeof wake.id === "string") return { id: wake.id, name: wake.name };
+  return undefined;
 }
 /**
  * The input that started the latest execution: the latest prompt, or a newer automation wake. OpenCode 2.6.0 delivers
@@ -541,7 +550,7 @@ async function watch() {
   const directory = controlFolder();
   shared.ready ??= serviceSubscription(
     pluginService(),
-    async (signal, { ready, reconciled }) => {
+    async (signal, subscription) => {
       const client = await ownService();
       const call = (sessionID?: string, event?: Event) =>
         client.rpc.call(
@@ -567,9 +576,9 @@ async function watch() {
         signal,
       })) {
         if (event.type === "server.connected") {
-          ready();
+          subscription.ready();
           await call();
-          reconciled();
+          subscription.reconciled();
         } else if (event.type === "config.updated") {
           await call();
         } else if (typeof event.data.sessionID === "string")
@@ -613,11 +622,7 @@ export function createClaudeAutoResumeRpc(ctx: Plugin.Context) {
     handlers: {
       async "claude.auto_resume.reconcile"(input: unknown) {
         if (object(input) && typeof input.sessionID === "string")
-          await reconcileOne(
-            ctx,
-            input.sessionID,
-            object(input.event) ? (input.event as unknown as Event) : undefined,
-          );
+          await reconcileOne(ctx, input.sessionID, isEvent(input.event) ? input.event : undefined);
         else {
           let failures = 0;
           for await (const entry of scanEntries(ctx, prefix)) {

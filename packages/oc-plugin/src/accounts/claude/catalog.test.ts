@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
+import { standIn } from "../../../test-utils/stand-in";
 import { verifyClaudeCatalog } from "./catalog";
 import { captureProblems, captureDiagnostics } from "../../runtime/fixtures/problems";
 import type { Diagnostic } from "../../runtime/diagnostics";
@@ -8,12 +9,16 @@ import { memoryContext } from "../../runtime/fixtures/storage";
 const catalogKey = Symbol.for("opencode-improved.claude-catalog.v1");
 interface CatalogState {
   done: boolean;
-  running?: Promise<void>;
   switched?: unknown;
   observation?: string;
   cancelled?: number;
 }
-const processState = () => Reflect.get(globalThis, catalogKey) as CatalogState;
+const globals: typeof globalThis & { [catalogKey]?: CatalogState } = globalThis;
+function processState() {
+  const state = globals[catalogKey];
+  if (!state) throw new Error("Missing catalog state");
+  return state;
+}
 // The check is process-wide: every test starts and ends without one.
 beforeEach(() => Reflect.deleteProperty(globalThis, catalogKey));
 afterEach(() => Reflect.deleteProperty(globalThis, catalogKey));
@@ -25,7 +30,7 @@ test("native failed Claude probes retain uncertainty and observe recovery withou
   let healthy = false;
   let reads = 0;
   let switches = 0;
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     ...memoryContext(data),
     model: {
       list: async () => {
@@ -56,10 +61,9 @@ test("native failed Claude probes retain uncertainty and observe recovery withou
         },
       },
     },
-  } as unknown as Plugin.Context;
+  });
   const check = async () => {
-    verifyClaudeCatalog(ctx, new AbortController().signal, { diagnostic: () => {} });
-    await processState().running;
+    await verifyClaudeCatalog(ctx, new AbortController().signal, { diagnostic: () => {} });
   };
   await check();
   expect(problems().map((entry) => entry.code)).toEqual(["claude.catalog"]);
@@ -86,7 +90,7 @@ test("a list that fills while the check waits for the first native probe is reco
   const data = new Map<string, unknown>();
   let reads = 0;
   let switches = 0;
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     ...memoryContext(data),
     model: {
       list: async () => ({
@@ -108,7 +112,7 @@ test("a list that fills while the check waits for the first native probe is reco
         },
       },
     },
-  } as unknown as Plugin.Context;
+  });
   await verifyClaudeCatalog(ctx, new AbortController().signal, { diagnostic: () => {} });
   // No window value says "not learned" (a model's real window can be 200k or 1M), so a list that
   // appeared on its own is the probe's: native learns the rest after the next chat.
@@ -129,7 +133,7 @@ test("Claude catalog failures are retained once with a safe reason and recover w
   ]);
   const diagnostics: Diagnostic[] = [];
   let calls = 0;
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     ...memoryContext(data),
     model: {
       list: async () => {
@@ -140,15 +144,14 @@ test("Claude catalog failures are retained once with a safe reason and recover w
         };
       },
     },
-  } as unknown as Plugin.Context;
+  });
   const raw = vi.spyOn(console, "error").mockImplementation(() => {});
   const check = async () => {
-    verifyClaudeCatalog(ctx, new AbortController().signal, {
+    await verifyClaudeCatalog(ctx, new AbortController().signal, {
       diagnostic: (entry) => {
         diagnostics.push(entry);
       },
     });
-    await processState().running;
   };
   try {
     for (let attempt = 0; attempt < 3; attempt++) await check();
@@ -176,7 +179,7 @@ test("a verification aborted before its mutation neither switches the connection
   const entered = Promise.withResolvers<void>();
   const gate = Promise.withResolvers<void>();
   const mutations: string[] = [];
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     storage: {
       get: async (name: string) => structuredClone(data.get(name)),
       set: async (name: string, value: unknown) => {
@@ -210,10 +213,9 @@ test("a verification aborted before its mutation neither switches the connection
         mutations.push("activate");
       },
     },
-  } as unknown as Plugin.Context;
+  });
   const controller = new AbortController();
-  verifyClaudeCatalog(ctx, controller.signal, { diagnostic: () => {} });
-  const running = processState().running;
+  const running = verifyClaudeCatalog(ctx, controller.signal, { diagnostic: () => {} });
   await entered.promise;
   // The Location closes while the check is between reading the connection and switching it.
   controller.abort();
@@ -228,7 +230,7 @@ function location(options: { gate?: Promise<void>; entered?: () => void; probeFa
   const mutations: string[] = [];
   let reads = 0;
   let switched = false;
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     storage: { get: async () => undefined, set: async () => {} },
     model: {
       list: async () => {
@@ -266,7 +268,7 @@ function location(options: { gate?: Promise<void>; entered?: () => void; probeFa
       },
     },
     credential: { activate: async () => mutations.push("activate") },
-  } as unknown as Plugin.Context;
+  });
   return { ctx, mutations, reads: () => reads };
 }
 
@@ -369,7 +371,7 @@ function sharedNative(options: {
     if (!options.slowProbe) finish();
   }
   const view = () =>
-    ({
+    standIn<Plugin.Context>({
       storage: {
         get: async (name: string) => structuredClone(data.get(name)),
         set: async (name: string, value: unknown) => {
@@ -406,7 +408,7 @@ function sharedNative(options: {
         connect: { external: switchConnection },
       },
       credential: { activate: switchConnection },
-    }) as unknown as Plugin.Context;
+    });
   return { native, view, finish };
 }
 
@@ -494,7 +496,7 @@ test.each([
 test("a model list that keeps failing after the switch gives up as unverified, still without a second switch", async () => {
   const shared = sharedNative({ spare: false, listFailures: Number.POSITIVE_INFINITY });
   for (let attempt = 0; attempt < 3; attempt++) {
-    expect(processState()?.observation).toBeUndefined();
+    expect(globals[catalogKey]?.observation).toBeUndefined();
     await verifyOnce(shared.view());
   }
   // Enough failed observations: an unverified outcome is recorded and the switch is forgotten,
@@ -513,7 +515,7 @@ test("a model list that keeps failing after the switch gives up as unverified, s
 // only wait for the probe to fill the list, and the deadline decides when it gives up.
 function silentProbe(onRead: () => void | Promise<void>) {
   const data = new Map<string, unknown>();
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     ...memoryContext(data),
     model: {
       list: async () => {
@@ -525,7 +527,7 @@ function silentProbe(onRead: () => void | Promise<void>) {
       connection: { active: async () => ({ type: "credential", id: "fixture" }) },
       get: async () => ({ data: { connections: [{ type: "credential", id: "fixture" }] } }),
     },
-  } as unknown as Plugin.Context;
+  });
   return ctx;
 }
 

@@ -202,11 +202,11 @@ test("launcher preserves PID, trailing bytes and the still-open SDK input pipe",
     stderr: "pipe",
   });
   const token = marker({ sessionID: "session", utility: false, generation: 0 });
-  child.stdin.write(`init${token}\ntrailing\n`);
+  await child.stdin.write(`init${token}\ntrailing\n`);
   await child.stdin.flush();
   await Bun.sleep(30);
-  child.stdin.write("later\n");
-  child.stdin.end();
+  await child.stdin.write("later\n");
+  await child.stdin.end();
   const output = await new Response(child.stdout).json();
   expect(await child.exited).toBe(0);
   expect(output).toMatchObject({

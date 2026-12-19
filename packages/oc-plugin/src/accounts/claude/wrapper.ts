@@ -120,4 +120,5 @@ export function takeMissedLaunch() {
 export function closeClaudeTransport(sessionID: string) {
   const options = globals[key]?.options;
   if (options) return closeTransport(options, sessionID);
+  return undefined;
 }

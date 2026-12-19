@@ -13,7 +13,7 @@ function encode(id: string) {
   if (
     !id ||
     Buffer.byteLength(id) > 1024 ||
-    [...id].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
+    Array.from(id).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
   )
     throw new Error("Invalid cc-proxy routing ID");
   return Buffer.from(id).toString("base64url");

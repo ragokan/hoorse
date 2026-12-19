@@ -1,10 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
+import { CcProxyQuotaSchema } from "#aot/src/accounts/claude/ccproxy.schema.js";
 import type { Plugin, Rpc } from "@opencode/plugin";
 import type { RpcRegistration } from "@opencode/plugin/promise/rpc";
 import { fakePool as ccProxyPool } from "cc-proxy/testing";
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "../../../test-utils/stand-in";
 import { createCcProxyRpc, type ProxyPoolSource } from "./proxy-rpc";
 import {
   followRemotePlacement,
@@ -22,9 +24,24 @@ afterEach(() => {
   ];
 });
 
-const quota = {
+const quota: ReturnType<Pool["quota"]> = {
   at: "2026-12-04T00:00:00.000Z",
-  accounts: [{ id: "a1" }],
+  accounts: [
+    {
+      id: "a1",
+      label: "One",
+      email: null,
+      plan: null,
+      accountUuid: null,
+      enabled: true,
+      state: "ok",
+      reason: null,
+      eligible: true,
+      windows: [],
+      cooldowns: [],
+      activeSessions: 0,
+    },
+  ],
   pool: { accounts: 1, eligible: 1, activeSessions: 0, nextResetAt: null },
 };
 function fakePool() {
@@ -43,7 +60,7 @@ function fakePool() {
     emit: (event: PoolEvent) => listeners.forEach((listener) => listener(event)),
     listeners,
   };
-  return pool as unknown as Pool & typeof pool;
+  return pool;
 }
 function source(initial: Pool | "off" | "failed") {
   let current = initial;
@@ -61,23 +78,27 @@ function source(initial: Pool | "off" | "failed") {
     },
   } satisfies ProxyPoolSource & { set(next: Pool | "off" | "failed"): void };
 }
-const ctx = (options: Record<string, unknown> = { ccProxyRoot: "/private/cc" }) =>
-  ({ options }) as unknown as Plugin.Context;
-const call = {
+const ctx = (options: Plugin.Context["options"] = { ccProxyRoot: "/private/cc" }) => ({
+  options,
+});
+const call = standIn<
+  Parameters<ReturnType<typeof createCcProxyRpc>["handlers"]["ccproxy.quota.get"]>[1]
+>({
   signal: new AbortController().signal,
   error: (type: string, message: string, data: unknown) => ({ failed: { type, message, data } }),
-} as never;
+});
 function registration() {
   const emitted: unknown[] = [];
   return {
     emitted,
     registration: {
+      dispose: async () => {},
       events: {
         emit: async (name: string, data: unknown) => {
           emitted.push([name, data]);
         },
       },
-    } as unknown as RpcRegistration<Rpc.PortableDefinition>,
+    } satisfies RpcRegistration<Rpc.PortableDefinition>,
   };
 }
 
@@ -176,9 +197,7 @@ test("the owned source reads a real pool host's client listener", async () => {
     writeFileSync(join(root, "secrets/pool-key"), listener.key, { mode: 0o600 });
     writeFileSync(join(root, "config.json"), JSON.stringify({ remotePool: { url: listener.url } }));
     const rpc = createCcProxyRpc(ctx({ ccProxyRoot: root }));
-    const read = (await rpc.handlers["ccproxy.quota.get"]({}, call)) as {
-      accounts: { id: string; label: string; email: string | null }[];
-    };
+    const read = CcProxyQuotaSchema.assert(await rpc.handlers["ccproxy.quota.get"]({}, call));
     expect(read.accounts.map((account) => [account.label, account.email])).toEqual([
       ["a", null],
       ["b", null],
@@ -283,44 +302,43 @@ test("remote placement ignores window ticks but fires on placement, an outage an
   type Status = Parameters<typeof remotePlacement>[0];
   const status = (
     utilization: number,
-    state: string,
+    state: Status["accounts"][number]["state"],
     eligible: boolean,
     spentUntil: string | null,
-  ): Status =>
-    ({
-      at: at(),
-      accounts: [
-        {
-          id: "a",
-          label: "Account 1",
-          enabled: true,
-          state,
-          eligible,
-          windows: [
-            {
-              key: "5h",
-              utilization,
-              resetAt: null,
-              status: null,
-              observedAt: at(),
-              source: "header",
-              fresh: true,
-              threshold: 0.9,
-            },
-          ],
-        },
-      ],
-      spentUntil,
-    }) as Status;
+  ): Status => ({
+    at: at(),
+    accounts: [
+      {
+        id: "a",
+        label: "Account 1",
+        enabled: true,
+        state,
+        eligible,
+        windows: [
+          {
+            key: "5h",
+            utilization,
+            resetAt: null,
+            status: null,
+            observedAt: at(),
+            source: "header",
+            fresh: true,
+            threshold: 0.9,
+          },
+        ],
+      },
+    ],
+    spentUntil,
+  });
   const replies: Array<() => Status> = [
     () => status(0.1, "ok", true, null),
     // A window tick alone is not a placement change.
     () => status(0.9, "ok", true, null),
-    () => status(0.9, "spent", false, at()),
+    () => status(0.9, "limited", false, at()),
     () => {
       throw new Error("unreachable");
     },
-    () => status(0.9, "spent", false, at()),
+    () => status(0.9, "limited", false, at()),
   ];
   expect(remotePlacement(replies[1]())).toEqual(remotePlacement(replies[0]()));
   expect(remotePlacement(replies[2]())).not.toEqual(remotePlacement(replies[0]()));

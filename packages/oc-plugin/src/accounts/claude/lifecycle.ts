@@ -215,7 +215,8 @@ export async function startProxyLifecycle(
       },
     });
   });
-  const release = (instance: Awaited<ReturnType<typeof startApp>>) => Effect.promise(instance.stop);
+  const release = (instance: Awaited<ReturnType<typeof startApp>>) =>
+    Effect.promise(() => instance.stop());
   const retryable = (failure: unknown) => isBindFailure(failure) || isStateBusy(failure);
   let failures = 0;
   // One fiber, one scoped acquisition per attempt: a failed attempt has released everything it

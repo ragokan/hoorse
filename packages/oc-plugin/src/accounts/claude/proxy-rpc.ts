@@ -1,5 +1,6 @@
 import type { Plugin, Rpc } from "@opencode/plugin";
 import type { RpcCallContext, RpcHandlers, RpcRegistration } from "@opencode/plugin/promise/rpc";
+import { isRecord } from "../../shared/record";
 import { reportProblem } from "../../runtime/problems";
 import { activeProxyPool, observeProxyPool, readyProxyPool } from "./lifecycle";
 import type { ProxyPool } from "./external";
@@ -13,7 +14,7 @@ import { CcProxyCheckOutput, CcProxyQuotaOutput } from "#aot/src/accounts/claude
 type Pool = Pick<ProxyPool, "quota" | "check" | "subscribe" | "refresh">;
 type PoolEvent = Parameters<Parameters<Pool["subscribe"]>[0]>[0];
 
-type RemotePool = Pick<Pool, "quota" | "check">;
+type RemotePool = Pick<Pool, "quota" | "check" | "refresh">;
 
 /** Where the RPC finds the pool. Unit fixtures replace it. */
 export interface ProxyPoolSource {
@@ -158,14 +159,14 @@ export async function resolvePool(
   if (typeof running === "string") return "unavailable";
   // A pool in another process is read each time, so its quota is as new as the read.
   try {
-    await (running as Pool).refresh?.();
+    await running.refresh?.();
   } catch {
     return "unavailable";
   }
   return running;
 }
 
-export function createCcProxyRpc(ctx: Plugin.Context, source = ownedPool) {
+export function createCcProxyRpc(ctx: Pick<Plugin.Context, "options">, source = ownedPool) {
   const root = typeof ctx.options.ccProxyRoot === "string" ? ctx.options.ccProxyRoot : undefined;
   async function pool(call: Call) {
     const running = await resolvePool(ctx.options, source);
@@ -174,7 +175,7 @@ export function createCcProxyRpc(ctx: Plugin.Context, source = ownedPool) {
   function failure(call: Call, code: keyof typeof MESSAGES) {
     return call.error("ccproxy.unavailable", MESSAGES[code], { code });
   }
-  const handlers: RpcHandlers<Definition> = {
+  const handlers: RpcHandlers<Rpc.PortableDefinition> = {
     async "ccproxy.quota.get"(_input, call) {
       const running = await pool(call);
       return "quota" in running ? running.quota() : running;
@@ -182,17 +183,16 @@ export function createCcProxyRpc(ctx: Plugin.Context, source = ownedPool) {
     async "ccproxy.accounts.check"(input: unknown, call) {
       const running = await pool(call);
       if (!("check" in running)) return running;
-      // The native input schema already requires a nonempty `accountID`.
-      const id = (input as { accountID: string }).accountID;
-      if (!running.quota().accounts.some((item) => item.id === id))
-        return failure(call, "not_found");
-      return running.check(id);
+      const id = isRecord(input) ? input.accountID : undefined;
+      const account = running.quota().accounts.find((item) => item.id === id);
+      if (!account) return failure(call, "not_found");
+      return running.check(account.id);
     },
-  };
+  } satisfies RpcHandlers<Definition>;
   let registered: RpcRegistration<Rpc.PortableDefinition> | undefined;
   return {
     methods,
-    handlers: handlers as unknown as RpcHandlers<Rpc.PortableDefinition>,
+    handlers,
     events,
     onRegistered(registration: RpcRegistration<Rpc.PortableDefinition>) {
       const relay = (globals[relayKey] ??= { source, registrations: new Set() });
