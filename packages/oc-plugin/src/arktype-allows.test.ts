@@ -123,7 +123,7 @@ test("each .allows() call in src reads a Type the test above covers", () => {
     const file = join(entry.parentPath, entry.name);
     if (file.includes("/golden/")) continue;
     for (const [, name] of readFileSync(file, "utf8").matchAll(/\b([A-Z]\w*)\.allows\(/g))
-      called.add(name!);
+      called.add(name);
   }
   expect([...called].filter((name) => !(name in allowed)).sort()).toEqual([]);
 });

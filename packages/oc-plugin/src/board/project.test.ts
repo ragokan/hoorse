@@ -52,7 +52,7 @@ const cardIds = (gh: { calls(): { op: string; query: string }[] }) =>
   gh
     .calls()
     .filter((call) => call.op === "BoardCards")
-    .map((call) => JSON.parse(/nodes\(ids: (\[[^\]]*\])\)/.exec(call.query)![1]!) as string[]);
+    .map((call) => JSON.parse(/nodes\(ids: (\[[^\]]*\])\)/.exec(call.query)![1]) as string[]);
 
 test("a project is ids by cursor, and its cards by id: 238 items are three pages and ten card calls", async () => {
   const gh = await harness.install(data(projectOf(238)));
@@ -326,7 +326,7 @@ test("a page's cards are asked for as soon as its ids arrive, before the next pa
   // The first page's cards start beside the second page, so they are asked for before the third.
   const third = ops
     .map((op, index) => [op, index] as const)
-    .filter(([op]) => op === "BoardProject")[2]![1];
+    .filter(([op]) => op === "BoardProject")[2][1];
   expect(ops.indexOf("BoardCards")).toBeLessThan(third);
   expect(cardIds(gh).flat().toSorted()).toEqual(
     Array.from({ length: 238 }, (_, index) => `PVTI_${index}`).toSorted(),

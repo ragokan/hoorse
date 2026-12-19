@@ -48,7 +48,7 @@ export function registerUsageSidebar(
   options: { every?: Every; work?: WorkSidebarOptions } = {},
 ) {
   const [usage, setUsage] = context.storage.memory("usage-sidebar", {
-    initial: { sources: [], opencode: null } as Usage,
+    initial: { sources: [], opencode: null },
   });
   let stopped = false;
   // Each read keeps the last figures until the server answers again.

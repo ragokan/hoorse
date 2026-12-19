@@ -36,10 +36,10 @@ export function selection(value: unknown): string {
 }
 /** An Agent edit, returned as given. */
 export function agent(value: unknown): Record<string, unknown> {
-  return checked(value, AgentEdit) as Record<string, unknown>;
+  return checked(value, AgentEdit);
 }
 export function markdownRequest(value: unknown): Record<string, unknown> {
-  return checked(value, MarkdownRequest) as Record<string, unknown>;
+  return checked(value, MarkdownRequest);
 }
 export function keepSaved(value: unknown): boolean {
   return KeepSaved.allows(value);
@@ -52,5 +52,5 @@ export function secret(value: unknown, previous: unknown): string | null | undef
 }
 /** An MCP server edit, returned as given. */
 export function server(value: unknown): Record<string, unknown> {
-  return checked(value, Server) as Record<string, unknown>;
+  return checked(value, Server);
 }

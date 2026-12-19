@@ -68,7 +68,7 @@ test("a refresh that the host cannot answer fails and keeps the last quota", asy
   up = false;
   await expect(external.refresh!()).rejects.toMatchObject({ status: 503 });
   expect(external.quota()).toEqual(quota as never);
-  await servers[0]!.stop(true);
+  await servers[0].stop(true);
   await expect(external.refresh!()).rejects.toBeDefined();
   expect(external.quota()).toEqual(quota as never);
 });
@@ -117,7 +117,7 @@ test("a check posts the account, escaped, and says when Claude Code failed to si
     ["POST", "/accounts/a%2F1/check?claudeAuthError=true"],
     ["POST", "/accounts/a%2F1/check"],
   ]);
-  await servers[0]!.stop(true);
+  await servers[0].stop(true);
   await expect(external.check("a")).rejects.toBeDefined();
 });
 
@@ -140,7 +140,7 @@ test("a session's launched account and an account's failed login are the host's 
   up = false;
   expect(await external.launchedAccount("s 1")).toBeNull();
   expect(await external.auth.failed("a")).toBe(false);
-  await servers[0]!.stop(true);
+  await servers[0].stop(true);
   expect(await external.launchedAccount("s 1")).toBeNull();
   expect(await external.auth.failed("a")).toBe(false);
 });
@@ -187,7 +187,7 @@ test("a real pool host's connection asks a subscriber to read again, and stoppin
   cleanups.push(stop);
   const deadline = Date.now() + 3000;
   while (Date.now() < deadline && events.length === 0) await Bun.sleep(10);
-  expect(events[0]!.type).toBe("quota");
+  expect(events[0].type).toBe("quota");
   stop();
   cleanups.pop();
   const after = events.length;

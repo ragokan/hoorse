@@ -79,8 +79,8 @@ function toolMedia(message: PromptMessage) {
   return (
     message.role === "user" &&
     message.content.length > 1 &&
-    message.content[0]!.type === "text" &&
-    message.content[0]!.text === "Attached media from tool result:" &&
+    message.content[0].type === "text" &&
+    message.content[0].text === "Attached media from tool result:" &&
     message.content.slice(1).every((part) => part.type === "file")
   );
 }
@@ -97,7 +97,7 @@ function groups(prompt: PromptMessage[], stored: StoredEntry[] = []) {
   const out: Group[] = [];
   let at = 0;
   while (at < prompt.length) {
-    const message = prompt[at]!;
+    const message = prompt[at];
     const start = at;
     at++;
     if (message.role === "system") continue;
@@ -109,7 +109,7 @@ function groups(prompt: PromptMessage[], stored: StoredEntry[] = []) {
         const entry = stored[out.length];
         if (entry && digest({ role: message.role, members: hashes.toSorted() }) === entry.hash)
           break;
-        const next = prompt[at]!;
+        const next = prompt[at];
         if (next.role !== "user") break;
         hashes.push(digest(counted(next)));
         at++;
@@ -144,8 +144,7 @@ export function resumeKind(prompt: PromptMessage[], previous: { history: StoredE
   const now = groups(prompt);
   if (stored.length === 0) return "fresh";
   let same = 0;
-  while (same < stored.length && same < now.length && stored[same]!.hash === now[same]!.hash)
-    same++;
+  while (same < stored.length && same < now.length && stored[same].hash === now[same].hash) same++;
   if (same === 0) return "fresh";
   if (same < stored.length) return "changed";
   return now.slice(same).some((group) => group.role !== "user") ? "catch-up" : "continue";

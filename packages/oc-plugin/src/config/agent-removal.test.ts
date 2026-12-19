@@ -12,7 +12,7 @@ const applied = (current: AgentInfo) =>
   removedAgentsApplied([current], new Set([id]), [], new Map([[id, builtin]]), before);
 const withBody = (body: Record<string, unknown>): AgentInfo => {
   const row = structuredClone(builtin);
-  row.request.body = body as AgentInfo["request"]["body"];
+  row.request.body = body;
   return row;
 };
 

@@ -34,7 +34,7 @@ async function ask(service: Fixture, sessionID: string, turns: ModelTurn[]) {
   await service.client.session.prompt({ sessionID, text: "Go" });
   await service.client.experimental.session.wait({ sessionID });
   const body = record(
-    service.model.requests.filter((request) => request.model === "scripted")[index]!.body,
+    service.model.requests.filter((request) => request.model === "scripted")[index].body,
   );
   const tools = body.tools as {
     function: { name: string; description: string; parameters: unknown };
@@ -71,7 +71,7 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
       group: "cm",
     });
     expect(launched.status).toBe("completed");
-    const child = (await service.client.session.list({ parentID: parent.id })).data[0]!;
+    const child = (await service.client.session.list({ parentID: parent.id })).data[0];
     await service.client.experimental.session.wait({ sessionID: child.id });
 
     // The model is sent the action tools and `execute`, and a catalog that lists the two tools it
@@ -409,14 +409,14 @@ test("cancel and archive give the same outcome when a script repeats them or run
     const [archived, repeated] = results(
       await callTool(service.client, parent.id, "execute", { code: archive }),
     );
-    expect(JSON.parse(archived!)).toEqual({ status: "archived", sessionIDs: [finished.id] });
+    expect(JSON.parse(archived)).toEqual({ status: "archived", sessionIDs: [finished.id] });
     // The revision it confirmed no longer describes the tree, so the repeat is refused.
     expect(repeated).toContain("descendant tree changed");
     const stamp = (await service.client.session.get({ sessionID: finished.id })).time.archived;
     expect(stamp).toBeDefined();
     // Running the program again re-inspects and archives nothing a second time.
     const rerun = results(await callTool(service.client, parent.id, "execute", { code: archive }));
-    expect(JSON.parse(rerun[0]!)).toMatchObject({ status: "archived" });
+    expect(JSON.parse(rerun[0])).toMatchObject({ status: "archived" });
     expect((await service.client.session.get({ sessionID: finished.id })).time.archived).toBe(
       stamp,
     );

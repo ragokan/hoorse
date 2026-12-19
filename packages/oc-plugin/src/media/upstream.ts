@@ -114,5 +114,5 @@ export function imageBudgetFetch(
     return base(input, sending(init!, hard.body));
   };
   const preconnect: typeof fetch.preconnect = (url, options) => fetch.preconnect(url, options);
-  return Object.assign(wrapped, { preconnect }) as typeof fetch;
+  return Object.assign(wrapped, { preconnect });
 }

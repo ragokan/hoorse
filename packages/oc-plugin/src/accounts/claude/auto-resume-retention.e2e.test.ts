@@ -19,7 +19,7 @@ test("review A5: successor ownership is durable before predecessor retirement ac
     const first = await refuse(service, id);
     await fireAfterRestart(service, first.id);
     await until(async () => (await service.records(".retired")).length === 1);
-    const successor = (await rows(service, id))[0]!;
+    const successor = (await rows(service, id))[0];
     expect(successor.id).not.toBe(first.id);
     expect((await state(service, id)).value).toMatchObject({ scheduleID: successor.id });
     expect((await state(service, id)).chain).toMatchObject({ attempts: 2 });
@@ -54,7 +54,7 @@ test("review A5: total owned rows stay bounded over recovery cycles, successor h
       );
       expect(owned).toHaveLength(1);
       if (cycle === 0) {
-        const previous = owned[0]!;
+        const previous = owned[0];
         await fireAfterRestart(service, previous.id);
         await until(async () =>
           (await rows(service, id)).some(
@@ -74,7 +74,7 @@ test("review A5: total owned rows stay bounded over recovery cycles, successor h
         expect(owned).toHaveLength(1);
       }
       await service.recover();
-      await fireAfterRestart(service, owned[0]!.id);
+      await fireAfterRestart(service, owned[0].id);
       await until(async () => (await state(service, id)).value === null);
       expect(
         (await rows(service, id)).filter((candidate) => candidate.name === POOL_RESUME_NAME),

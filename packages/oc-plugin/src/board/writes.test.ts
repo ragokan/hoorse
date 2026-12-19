@@ -42,24 +42,24 @@ test("the Status write is one mutation with the ids as variables", async () => {
   await setStatus(boardDeps(), status);
   expect(gh.calls()).toHaveLength(1);
   const [call] = gh.calls();
-  expect(call!.op).toBe("BoardStatus");
-  expect(call!.vars).toEqual(status);
-  expect(call!.query).toContain(
+  expect(call.op).toBe("BoardStatus");
+  expect(call.vars).toEqual(status);
+  expect(call.query).toContain(
     "updateProjectV2ItemFieldValue(input: {projectId: $projectId, itemId: $itemId, fieldId: $fieldId, value: {singleSelectOptionId: $optionId}})",
   );
-  expect(call!.query).toContain("projectV2Item { id }");
+  expect(call.query).toContain("projectV2Item { id }");
 });
 
 test("assign reads the item's and your node id, then adds you as an assignee", async () => {
   const gh = await harness.install({ items });
   await assignToMe(boardDeps(), { ref: `${REPO}#387` });
   expect(gh.ops()).toEqual(["BoardNode", "BoardAssign"]);
-  expect(gh.calls()[0]!.vars).toEqual({
+  expect(gh.calls()[0].vars).toEqual({
     owner: "acme-co",
     name: "acme-web",
     number: "387",
   });
-  const mutation = gh.calls()[1]!.query;
+  const mutation = gh.calls()[1].query;
   expect(mutation).toContain(
     'addAssigneesToAssignable(input: {assignableId: "ISSUE_387", assigneeIds: ["U_viewer"]})',
   );
@@ -71,9 +71,9 @@ test("watch on and off is updateSubscription with the state", async () => {
   await subscribeTo(deps, { ref: `${REPO}#702`, on: true });
   await subscribeTo(deps, { ref: `${REPO}#702`, on: false });
   expect(gh.ops()).toEqual(["BoardNode", "BoardSubscribe", "BoardNode", "BoardSubscribe"]);
-  expect(gh.calls()[1]!.vars).toEqual({ subscribable: "PR_702", state: "SUBSCRIBED" });
-  expect(gh.calls()[3]!.vars).toEqual({ subscribable: "PR_702", state: "UNSUBSCRIBED" });
-  expect(gh.calls()[1]!.query).toContain(
+  expect(gh.calls()[1].vars).toEqual({ subscribable: "PR_702", state: "SUBSCRIBED" });
+  expect(gh.calls()[3].vars).toEqual({ subscribable: "PR_702", state: "UNSUBSCRIBED" });
+  expect(gh.calls()[1].query).toContain(
     "updateSubscription(input: {subscribableId: $subscribable, state: $state})",
   );
 });

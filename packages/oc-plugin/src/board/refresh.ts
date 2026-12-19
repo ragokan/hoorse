@@ -128,7 +128,7 @@ export function createBoardRefresh(env: RefreshEnv) {
       let failed: GhFailure | undefined;
       for (const { slot, key } of due) {
         if (signal.aborted) break;
-        const read = await refreshers[slot]!({ deps, sources, now: env.now(), signal }, key);
+        const read = await refreshers[slot]({ deps, sources, now: env.now(), signal }, key);
         if (read === undefined) continue;
         const failure = failureOf(read);
         if (!failure) continue;

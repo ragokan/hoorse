@@ -57,14 +57,14 @@ class SchedulingError extends Error {
 /** The stored pointer as written; its optional fields pass through unchecked. */
 async function load(ctx: Plugin.Context, sessionID: string): Promise<Pointer | undefined> {
   const value: unknown = await ctx.storage.get(prefix + sessionID);
-  return PoolPointer.allows(value) ? (value as Pointer) : undefined;
+  return PoolPointer.allows(value) ? value : undefined;
 }
 export async function loadChain(
   ctx: Plugin.Context,
   sessionID: string,
 ): Promise<Chain | undefined> {
   const value = await ctx.storage.get(chainPrefix + sessionID);
-  return PoolChain.allows(value) ? (value as unknown as Chain) : undefined;
+  return PoolChain.allows(value) ? value : undefined;
 }
 const missing = (error: unknown) =>
   object(error) &&

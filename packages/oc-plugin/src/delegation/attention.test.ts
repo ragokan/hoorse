@@ -528,7 +528,7 @@ test("question routes are one bounded record per root, replaced atomically", asy
   );
   expect((await observe()).attentionComplete).toBe(false);
   expect(targetKeys()).toHaveLength(1);
-  const record = data.get(targetKeys()[0]!) as { targets: { formID: string }[] };
+  const record = data.get(targetKeys()[0]) as { targets: { formID: string }[] };
   expect(record.targets.length).toBeLessThanOrEqual(128);
   expect(await observedQuestionTarget(ctx, ROOT, "new_99")).toBeDefined();
   expect(await observedQuestionTarget(ctx, ROOT, "frm_127")).toBeDefined();
@@ -553,7 +553,7 @@ test("an incomplete observation keeps prior routes and a complete one prunes set
   forms.set(ROOT, []);
   await observe();
   expect(targetKeys()).toEqual([`delegation/question-targets/${ROOT}`]);
-  expect(data.get(targetKeys()[0]!)).toEqual({ generation: expect.any(Number), targets: [] });
+  expect(data.get(targetKeys()[0])).toEqual({ generation: expect.any(Number), targets: [] });
 });
 
 test("an ambiguous route stays ambiguous until a complete observation resolves it", async () => {
@@ -702,7 +702,7 @@ test("an outstanding entry exists before admission, so an uncertain write is ret
   const edge = edgeFixture();
   faults.synthetic = true;
   await expect(deliverAttention(ctx, edge, snapshot([pending]))).rejects.toThrow("Injected");
-  const first = admissions[0]!;
+  const first = admissions[0];
   expect(first.indexed).toBe(true);
   expect(first.receipt).toBe("pending");
   const index = `delegation/input-outstanding/parent/peer/child/${first.id}`;
@@ -951,8 +951,8 @@ test("a native owner's omitted pending form invalidates its proof rather than re
   incomplete(true);
   const first = await observe();
   await deliverAttention(ctx, edge, first);
-  const notice = inbox[0]!.id;
-  const owner = { hostID: first.pendingInput[0]!.hostID, sessionID: ROOT };
+  const notice = inbox[0].id;
+  const owner = { hostID: first.pendingInput[0].hostID, sessionID: ROOT };
   forms.set(ROOT, [
     ...Array.from({ length: 128 }, (_, i) => form(`frm_other_${i}`)),
     form("frm_still_pending"),
@@ -1029,7 +1029,7 @@ for (const failure of ["form", "permission"] as const) {
     const edge = edgeFixture({ sessionID: ROOT });
     forms.set(ROOT, [form("frm_native")]);
     const first = await observe();
-    const owner = { hostID: first.pendingInput[0]!.hostID, sessionID: ROOT };
+    const owner = { hostID: first.pendingInput[0].hostID, sessionID: ROOT };
     expect(first.attentionCompleteOwners).toContainEqual(owner);
     await deliverAttention(ctx, edge, first);
     forms.set(ROOT, []);
@@ -1064,7 +1064,7 @@ for (const read of ["form", "permission"] as const) {
     const edge = edgeFixture({ sessionID: ROOT });
     forms.set(ROOT, [form("frm_native")]);
     const first = await observe();
-    const owner = { hostID: first.pendingInput[0]!.hostID, sessionID: ROOT };
+    const owner = { hostID: first.pendingInput[0].hostID, sessionID: ROOT };
     expect(first.attentionCompleteOwners).toContainEqual(owner);
     await deliverAttention(ctx, edge, first);
     expect(activeKeys()).toHaveLength(1);
@@ -1138,7 +1138,7 @@ test("legacy underidentified cleanup and active rows remain until complete nativ
   const notice = await admit(edge);
   const entry = data.get(notice.index) as Record<string, unknown>;
   delete entry.requestHostID;
-  delete inbox[0]!.payload.metadata.requestHostID;
+  delete inbox[0].payload.metadata.requestHostID;
   data.set("delegation/answer-cleanup/parent/frm_1", { formID: "frm_1" });
   await retireAnsweredQuestion(ctx, "parent", identity(pending));
   expect(inbox).toHaveLength(1);
@@ -1215,7 +1215,7 @@ test("129 concurrent genuinely pending inputs keep every admitted slot and warn 
   expect(admitted.some((row) => row.payload.metadata.requestID === record.blocked!.requestID)).toBe(
     false,
   );
-  const text = overflowNotices()[0]!.payload.text!;
+  const text = overflowNotices()[0].payload.text!;
   expect(text).toContain("incomplete");
   expect(text).toContain("128");
   expect(text).toContain("remain pending");
@@ -1242,7 +1242,7 @@ test("a warning reports an unknown omitted identity without pretending root pend
   await deliverAttention(ctx, edge, view);
   expect(view.attentionOverflow).toEqual(await readOverflow());
   expect((await readOverflow())!.blocked).toBeUndefined();
-  const text = overflowNotices()[0]!.payload.text!;
+  const text = overflowNotices()[0].payload.text!;
   expect(text).toContain("Inspect the native child and its descendants");
   expect(text).toContain("not a complete inventory");
   expect(text).not.toContain("subagent_status");
@@ -1259,7 +1259,7 @@ test("a delivery-bound omitted identity is exact and gets no withheld-form recei
     sessionID: "child",
     requestID: "frm_128",
   });
-  const warning = overflowNotices()[0]!.payload.text!;
+  const warning = overflowNotices()[0].payload.text!;
   expect(warning).toContain('"formID":"frm_128"');
   expect(warning).toContain("tools.delegation.subagent_status({");
   expect(warning).toContain("inside execute, or delegation_subagent_status as a direct tool");
@@ -1280,8 +1280,8 @@ test("an uncertain warning acknowledgment reconciles after restart and continuat
   );
   const pendingRecord = (await readOverflow())!;
   expect(pendingRecord.status).toBe("pending");
-  expect(admissions[0]!.resume).toBe(true);
-  expect(admissions[0]!.indexed).toBe(false);
+  expect(admissions[0].resume).toBe(true);
+  expect(admissions[0].indexed).toBe(false);
   expect(overflowNotices()).toHaveLength(1);
   expect(data.get(overflowStorageKey)).toMatchObject({ status: "pending" });
 
@@ -1385,7 +1385,7 @@ test("warnings wake the parent, but stale or archived edges cannot admit a warni
   expect(admissions).toHaveLength(0);
   sessions.delete("parent");
   await deliverAttention(ctx, edge, limitedSnapshot());
-  expect(admissions[0]!.resume).toBe(true);
+  expect(admissions[0].resume).toBe(true);
   expect(steers).toHaveLength(0);
   expect(await readOverflow()).toMatchObject({ resume: true });
   sessions.set("parent", { id: "parent", title: "Archived", time: { archived: 2 } });

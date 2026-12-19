@@ -37,10 +37,10 @@ export function parseRef(input: string, defaultRepo?: string): ParsedRef | null 
   if (!text || /\s/.test(text)) return null;
 
   const hash = /^#([1-9][0-9]*)$/.exec(text);
-  if (hash) return defaultRepo ? shortRef(defaultRepo, hash[1]!) : null;
+  if (hash) return defaultRepo ? shortRef(defaultRepo, hash[1]) : null;
 
   const short = /^([^/#]+)\/([^/#]+)#([1-9][0-9]*)$/.exec(text);
-  if (short) return shortRef(`${short[1]}/${short[2]}`, short[3]!);
+  if (short) return shortRef(`${short[1]}/${short[2]}`, short[3]);
 
   return parseUrlRef(text);
 }

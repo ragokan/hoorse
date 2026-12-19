@@ -26,7 +26,7 @@ const prefix = ["bun", "/$bunfs/root/opencode"];
 // A Bun 1.5 AOT build names its embedded entry index.ts where the JIT build names it opencode; the arguments after it are the contract.
 const entryName = (argv: readonly string[] | undefined) =>
   argv?.map((arg, index) =>
-    index === 1 && /^\/\$bunfs\/root\/(opencode|index\.ts)$/.test(arg) ? prefix[1]! : arg,
+    index === 1 && /^\/\$bunfs\/root\/(opencode|index\.ts)$/.test(arg) ? prefix[1] : arg,
   );
 
 test.each([

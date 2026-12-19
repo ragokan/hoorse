@@ -84,14 +84,14 @@ function registration() {
 test("quota and Check answer from the in-process pool", async () => {
   const pool = fakePool();
   const rpc = createCcProxyRpc(ctx(), source(pool));
-  expect(await rpc.handlers["ccproxy.quota.get"]!({}, call)).toEqual(quota);
-  expect(await rpc.handlers["ccproxy.accounts.check"]!({ accountID: "a1" }, call)).toEqual({
+  expect(await rpc.handlers["ccproxy.quota.get"]({}, call)).toEqual(quota);
+  expect(await rpc.handlers["ccproxy.accounts.check"]({ accountID: "a1" }, call)).toEqual({
     accountId: "a1",
     ok: true,
     steps: [],
     account: null,
   });
-  expect(await rpc.handlers["ccproxy.accounts.check"]!({ accountID: "nope" }, call)).toEqual({
+  expect(await rpc.handlers["ccproxy.accounts.check"]({ accountID: "nope" }, call)).toEqual({
     failed: {
       type: "ccproxy.unavailable",
       message: "Unknown cc-proxy account",
@@ -112,33 +112,33 @@ test("a pool in another process is read again before each answer, and one that c
     },
   };
   const rpc = createCcProxyRpc(ctx(), source(external));
-  expect(await rpc.handlers["ccproxy.quota.get"]!({}, call)).toEqual(quota);
-  expect(await rpc.handlers["ccproxy.accounts.check"]!({ accountID: "a1" }, call)).toMatchObject({
+  expect(await rpc.handlers["ccproxy.quota.get"]({}, call)).toEqual(quota);
+  expect(await rpc.handlers["ccproxy.accounts.check"]({ accountID: "a1" }, call)).toMatchObject({
     accountId: "a1",
   });
   expect(reads).toBe(2);
   up = false;
-  expect(await rpc.handlers["ccproxy.quota.get"]!({}, call)).toMatchObject({
+  expect(await rpc.handlers["ccproxy.quota.get"]({}, call)).toMatchObject({
     failed: { data: { code: "unavailable" } },
   });
-  expect(await rpc.handlers["ccproxy.accounts.check"]!({ accountID: "a1" }, call)).toMatchObject({
+  expect(await rpc.handlers["ccproxy.accounts.check"]({ accountID: "a1" }, call)).toMatchObject({
     failed: { data: { code: "unavailable" } },
   });
 });
 
 test("a host without cc-proxy, and a proxy that is not running, are told apart", async () => {
   const off = createCcProxyRpc(ctx({}), source(fakePool()));
-  expect(await off.handlers["ccproxy.quota.get"]!({}, call)).toMatchObject({
+  expect(await off.handlers["ccproxy.quota.get"]({}, call)).toMatchObject({
     failed: { data: { code: "not_configured" } },
   });
   for (const state of ["off", "failed"] as const) {
     const down = createCcProxyRpc(ctx(), source(state));
-    expect(await down.handlers["ccproxy.quota.get"]!({}, call)).toMatchObject({
+    expect(await down.handlers["ccproxy.quota.get"]({}, call)).toMatchObject({
       failed: { message: "cc-proxy is unavailable on this host", data: { code: "unavailable" } },
     });
-    expect(await down.handlers["ccproxy.accounts.check"]!({ accountID: "a1" }, call)).toMatchObject(
-      { failed: { data: { code: "unavailable" } } },
-    );
+    expect(await down.handlers["ccproxy.accounts.check"]({ accountID: "a1" }, call)).toMatchObject({
+      failed: { data: { code: "unavailable" } },
+    });
   }
 });
 
@@ -152,8 +152,8 @@ test("on a remote pool host, each read asks the pool host instead of the in-proc
       return Promise.resolve(remote);
     },
   });
-  expect(await rpc.handlers["ccproxy.quota.get"]!({}, call)).toEqual(quota);
-  expect(await rpc.handlers["ccproxy.accounts.check"]!({ accountID: "a1" }, call)).toMatchObject({
+  expect(await rpc.handlers["ccproxy.quota.get"]({}, call)).toEqual(quota);
+  expect(await rpc.handlers["ccproxy.accounts.check"]({ accountID: "a1" }, call)).toMatchObject({
     accountId: "a1",
     ok: true,
   });
@@ -162,7 +162,7 @@ test("on a remote pool host, each read asks the pool host instead of the in-proc
     ...source(fakePool()),
     remote: () => Promise.resolve("failed" as const),
   });
-  expect(await down.handlers["ccproxy.quota.get"]!({}, call)).toMatchObject({
+  expect(await down.handlers["ccproxy.quota.get"]({}, call)).toMatchObject({
     failed: { data: { code: "unavailable" } },
   });
 });
@@ -176,20 +176,20 @@ test("the owned source reads a real pool host's client listener", async () => {
     writeFileSync(join(root, "secrets/pool-key"), listener.key, { mode: 0o600 });
     writeFileSync(join(root, "config.json"), JSON.stringify({ remotePool: { url: listener.url } }));
     const rpc = createCcProxyRpc(ctx({ ccProxyRoot: root }));
-    const read = (await rpc.handlers["ccproxy.quota.get"]!({}, call)) as {
+    const read = (await rpc.handlers["ccproxy.quota.get"]({}, call)) as {
       accounts: { id: string; label: string; email: string | null }[];
     };
     expect(read.accounts.map((account) => [account.label, account.email])).toEqual([
       ["a", null],
       ["b", null],
     ]);
-    const id = read.accounts[0]!.id;
-    expect(await rpc.handlers["ccproxy.accounts.check"]!({ accountID: id }, call)).toMatchObject({
+    const id = read.accounts[0].id;
+    expect(await rpc.handlers["ccproxy.accounts.check"]({ accountID: id }, call)).toMatchObject({
       accountId: id,
       ok: true,
     });
     await listener.cleanup();
-    expect(await rpc.handlers["ccproxy.quota.get"]!({}, call)).toMatchObject({
+    expect(await rpc.handlers["ccproxy.quota.get"]({}, call)).toMatchObject({
       failed: { data: { code: "unavailable" } },
     });
   } finally {
@@ -265,7 +265,7 @@ test("following a pool host reports a status change, an outage and the return, n
   let reads = 0;
   let changes = 0;
   const stop = followRemoteStatus({
-    read: async () => replies[Math.min(reads++, replies.length - 1)]!(),
+    read: async () => replies[Math.min(reads++, replies.length - 1)](),
     changed: () => changes++,
     intervalMs: 5,
   });
@@ -322,14 +322,14 @@ test("remote placement ignores window ticks but fires on placement, an outage an
     },
     () => status(0.9, "spent", false, at()),
   ];
-  expect(remotePlacement(replies[1]!())).toEqual(remotePlacement(replies[0]!()));
-  expect(remotePlacement(replies[2]!())).not.toEqual(remotePlacement(replies[0]!()));
+  expect(remotePlacement(replies[1]())).toEqual(remotePlacement(replies[0]()));
+  expect(remotePlacement(replies[2]())).not.toEqual(remotePlacement(replies[0]()));
   let reads = 0;
   let changes = 0;
   const stop = followRemoteStatus({
     read: async () => ({
       at: "",
-      ...remotePlacement(replies[Math.min(reads++, replies.length - 1)]!()),
+      ...remotePlacement(replies[Math.min(reads++, replies.length - 1)]()),
     }),
     changed: () => changes++,
     intervalMs: 5,

@@ -11,7 +11,7 @@ test.each([true, "async"] as const)(
   async (authFeedback) => {
     const service = await fixture({ authFeedback });
     try {
-      await Bun.write(service.env.S1_RESULT_ERROR!, AUTH_EXPIRED);
+      await Bun.write(service.env.S1_RESULT_ERROR, AUTH_EXPIRED);
       const id = await service.create();
       await service.call(`/api/session/${id}/prompt`, { text: "Use a dead login" });
       await service.call(`/api/experimental/session/${id}/wait`, {});
@@ -32,7 +32,7 @@ test.each([true, "async"] as const)(
 test("ordinary Claude errors never check an account", async () => {
   const service = await fixture({ authFeedback: true });
   try {
-    await Bun.write(service.env.S1_RESULT_ERROR!, "API Error: 500 upstream exploded");
+    await Bun.write(service.env.S1_RESULT_ERROR, "API Error: 500 upstream exploded");
     const id = await service.create();
     await service.call(`/api/session/${id}/prompt`, { text: "Ordinary failure" });
     await service.call(`/api/experimental/session/${id}/wait`, {});
@@ -45,7 +45,7 @@ test("ordinary Claude errors never check an account", async () => {
 test("an auth error after a tool ran still checks the account but never replays the turn", async () => {
   const service = await fixture({ authFeedback: true });
   try {
-    await Bun.write(service.env.S1_RESULT_ERROR!, AUTH_EXPIRED);
+    await Bun.write(service.env.S1_RESULT_ERROR, AUTH_EXPIRED);
     // The fixture's read tool runs at once instead of parking.
     await Bun.write(join(service.root, "parked.txt"), "READ");
     await Bun.write(service.env.S1_LOG + ".release", "ready");

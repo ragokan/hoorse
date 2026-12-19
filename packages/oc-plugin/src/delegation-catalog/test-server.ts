@@ -50,7 +50,7 @@ export async function startOpenCode(options: TestOptions = {}) {
     // A group of its own. In CI it registers itself before it runs (test-utils/ci-registry.ts), and
     // the gate stops it by that when a run is cut short.
     const [file, ...clientArgs] = ciCommand([command, ...argv, "--server", service.url]);
-    const client = spawn(file!, clientArgs, {
+    const client = spawn(file, clientArgs, {
       cwd: service.directory,
       env,
       detached: true,
@@ -90,7 +90,7 @@ export async function startOpenCode(options: TestOptions = {}) {
         base: new URL(`${service.url}/`),
         headers: { authorization },
         directory: folder,
-        pluginID: decodeURIComponent(route.split("/")[3]!),
+        pluginID: decodeURIComponent(route.split("/")[3]),
       });
     const endpoint = new URL(route, service.url);
     endpoint.searchParams.set("location[directory]", folder);

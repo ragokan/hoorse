@@ -162,7 +162,7 @@ test("a remote pool launch keeps its PID and token from the launcher through cc-
     );
     expect(seen.pid).toBe(child.pid);
     expect(Number(pid)).toBe(child.pid);
-    expect(seen.env.OPENCODE_IMPROVED_CLAUDE_TRANSPORT).toBe(token!);
+    expect(seen.env.OPENCODE_IMPROVED_CLAUDE_TRANSPORT).toBe(token);
     expect(seen.env.ANTHROPIC_BASE_URL).toBe(pool.url.origin);
     await closeTransport(options, "ses_remote");
     expect(await child.exited).not.toBe(0);

@@ -66,14 +66,14 @@ function unfilter(
 ) {
   if (filter > 4) return false;
   for (let i = 0; i < row.length; i++) {
-    const left = i >= bpp ? current[i - bpp]! : 0;
-    const up = previous[i]!;
+    const left = i >= bpp ? current[i - bpp] : 0;
+    const up = previous[i];
     let predicted = 0;
     if (filter === 1) predicted = left;
     else if (filter === 2) predicted = up;
     else if (filter === 3) predicted = (left + up) >> 1;
-    else if (filter === 4) predicted = paeth(left, up, i >= bpp ? previous[i - bpp]! : 0);
-    current[i] = row[i]! + predicted;
+    else if (filter === 4) predicted = paeth(left, up, i >= bpp ? previous[i - bpp] : 0);
+    current[i] = row[i] + predicted;
   }
   return true;
 }
@@ -94,12 +94,12 @@ function transparentShare(header: Header, raw: Uint8Array): number | undefined {
   let sample = 0;
   for (let y = 0; y < height && sample < rows; y++) {
     const start = y * (stride + 1);
-    if (!unfilter(raw[start]!, raw.subarray(start + 1, start + 1 + stride), current, previous, bpp))
+    if (!unfilter(raw[start], raw.subarray(start + 1, start + 1 + stride), current, previous, bpp))
       return;
     if (y === Math.floor(((sample + 0.5) * height) / rows)) {
       for (let column = 0; column < columns; column++) {
         const x = Math.floor(((column + 0.5) * width) / columns);
-        if (current[x * bpp + alpha]! < OPAQUE) transparent++;
+        if (current[x * bpp + alpha] < OPAQUE) transparent++;
       }
       sample++;
     }

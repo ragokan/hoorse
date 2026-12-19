@@ -43,9 +43,9 @@ test("the note names the item and says it is automatic and approves nothing", ()
   const [first, second, ...rest] = odd.split("\n");
   expect(rest).toEqual([]);
   expect(second).toBe(NOTICE);
-  expect(first!.startsWith("The user resolved: Line one Line two")).toBe(true);
+  expect(first.startsWith("The user resolved: Line one Line two")).toBe(true);
   expect(first).not.toContain("\u0000");
-  expect(Array.from(first!).length).toBeLessThanOrEqual("The user resolved: ".length + 120);
+  expect(Array.from(first).length).toBeLessThanOrEqual("The user resolved: ".length + 120);
 });
 
 test("a root session gets one queued, waking, automatic note per resolved item", async () => {
@@ -64,18 +64,18 @@ test("a root session gets one queued, waking, automatic note per resolved item",
       needID: "need_aa11",
     },
   });
-  expect(sent[0]!.id).toMatch(/^msg_[0-9a-f]{26}$/);
+  expect(sent[0].id).toMatch(/^msg_[0-9a-f]{26}$/);
   // The same item always has the same message id, so a repeat is not a second message.
   await noteUserResolved(client, root, [need()], AbortSignal.timeout(5_000));
-  expect(sent[1]!.id).toBe(sent[0]!.id);
+  expect(sent[1].id).toBe(sent[0].id);
   await noteUserResolved(client, root, [need({ id: "need_bb22" })], AbortSignal.timeout(5_000));
-  expect(sent[2]!.id).not.toBe(sent[0]!.id);
+  expect(sent[2].id).not.toBe(sent[0].id);
 });
 
 test("the note never starts new work: it is an automatic input, so Claude's auto-resume budget stays as it was", async () => {
   const { client, sent } = harness();
   await noteUserResolved(client, root, [need()], AbortSignal.timeout(5_000));
-  expect(isNewWorkInput(sent[0]!.metadata)).toBe(false);
+  expect(isNewWorkInput(sent[0].metadata)).toBe(false);
 });
 
 test("a subagent and an archived session get no note, and a staged rewind holds it unwoken", async () => {

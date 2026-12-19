@@ -64,7 +64,7 @@ test("review A1: synthetic executions sharing a user input cannot reuse a spent 
     const id = await service.create();
     await refuse(service, id);
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const row = (await rows(service, id))[0]!;
+      const row = (await rows(service, id))[0];
       await service.client.experimental.automation.delete({ automationID: row.id });
       await reconcile(service, id);
       await service.client.session.synthetic({
@@ -92,7 +92,7 @@ test("review A1 integration: a later synthetic execution after successful recove
     await service.recover();
     await fireAfterRestart(service, first.id);
     await until(async () => (await state(service, id)).value === null);
-    await Bun.write(service.env.S1_RESULT_ERROR!, POOL_REFUSAL_429);
+    await Bun.write(service.env.S1_RESULT_ERROR, POOL_REFUSAL_429);
     await service.client.session.synthetic({
       sessionID: id,
       text: "Legitimate automatic follow-up",
@@ -153,12 +153,12 @@ test("a later reset replaces the old deadline even when reconciliation is delaye
     await service.client.experimental.session.wait({ sessionID: id });
     const active = (await rows(service, id)).filter((row) => row.status === "active");
     expect(active).toHaveLength(1);
-    expect(active[0]!.id).not.toBe(first.id);
-    expect(active[0]!.nextDueAt).toBeGreaterThan(first.nextDueAt);
+    expect(active[0].id).not.toBe(first.id);
+    expect(active[0].nextDueAt).toBeGreaterThan(first.nextDueAt);
     expect((await state(service, id)).chain).toMatchObject({ attempts: 2 });
-    await Bun.write(service.env.S1_LOG! + ".resume-reconcile", "ready");
+    await Bun.write(service.env.S1_LOG + ".resume-reconcile", "ready");
     await reconcile(service, id);
-    expect((await rows(service, id)).map((row) => row.id)).toEqual([active[0]!.id]);
+    expect((await rows(service, id)).map((row) => row.id)).toEqual([active[0].id]);
   } finally {
     await service.cleanup();
   }

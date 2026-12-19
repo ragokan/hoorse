@@ -223,7 +223,7 @@ test("retained overlapping depth-eight trees have bounded native requests and fa
   const initialSeen = new Set(initial.flatMap((result) => result.checked));
   for (let i = 0; i < 84; i++)
     expect(initialSeen.has(`leaf-${String(i).padStart(2, "0")}`)).toBe(true);
-  expect(new Set(passes[0]!.checked)).not.toEqual(new Set(passes[1]!.checked));
+  expect(new Set(passes[0].checked)).not.toEqual(new Set(passes[1].checked));
   // A 91-member ancestor needs 273 credits: eight per pass funds it on pass 35.
   // Its fresh whole-tree preliminary read is larger than an ordinary pass.
   for (const method of [
@@ -476,14 +476,14 @@ test("a clean tree larger than one admission budget eventually archives its root
     passes.push(metric());
   }
   expect(writes).toContain("large-root");
-  expect(passes[7]!.checked).toContain("large-root");
+  expect(passes[7].checked).toContain("large-root");
   expect(passes.slice(0, 7).some((result) => result.checked.includes("large-root"))).toBe(false);
   // Fresh pending/late-confirmation reads cost at most twice the three charged member slots.
   // The guarantee is amortized: a fully funded large attempt may exceed an ordinary sweep.
   expect(
     passes.reduce((total, result) => total + (result.methods["schedule.list"] ?? 0), 0),
   ).toBeLessThanOrEqual(2 * 64 * passes.length);
-  expect(passes[7]!.methods["schedule.list"]).toBeGreaterThan(96);
+  expect(passes[7].methods["schedule.list"]).toBeGreaterThan(96);
 });
 
 test("native growth after the preliminary catalog cannot bypass the archive request budget", async () => {

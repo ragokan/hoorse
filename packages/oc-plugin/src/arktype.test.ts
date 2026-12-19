@@ -85,7 +85,7 @@ test("precompiled modules import arktype/runtime, Node built-ins and each other 
     .flatMap((entry) => {
       const file = join(entry.parentPath, entry.name);
       return [...readFileSync(file, "utf8").matchAll(/(?:from|import) "([^"]+)"/g)].map(
-        ([, specifier]) => ({ file, specifier: specifier! }),
+        ([, specifier]) => ({ file, specifier: specifier }),
       );
     });
   expect(specifiers.length).toBeGreaterThan(0);

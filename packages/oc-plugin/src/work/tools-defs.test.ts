@@ -45,20 +45,20 @@ test("edit_work_items describes and declares its add, remove and watch inputs", 
   expect(Object.keys(schema(byName("edit_work_items")).properties)).toEqual(["add", "remove"]);
   expect(add).toMatchObject({ type: "array", maxItems: 20 });
   expect(remove).toMatchObject({ type: "array", maxItems: 20, items: { type: "string" } });
-  expect(typeof add!.description).toBe("string");
+  expect(typeof add.description).toBe("string");
   // An item is a ref, or an object with a ref and an optional parent and watch.
-  const [text, object] = add!.items.anyOf as {
+  const [text, object] = add.items.anyOf as {
     type: string;
     required?: string[];
     properties?: Record<string, Record<string, unknown>>;
   }[];
   expect(text).toMatchObject({ type: "string", minLength: 1 });
   expect(object).toMatchObject({ type: "object", required: ["ref"], additionalProperties: false });
-  expect(Object.keys(object!.properties!)).toEqual(["ref", "parent", "watch"]);
-  expect(object!.properties!.watch).toMatchObject({
+  expect(Object.keys(object.properties!)).toEqual(["ref", "parent", "watch"]);
+  expect(object.properties!.watch).toMatchObject({
     type: "array",
     items: { enum: ["checks", "review", "comment", "merge", "close"] },
     uniqueItems: true,
   });
-  expect((object!.properties!.watch!.description as string).length).toBeGreaterThan(0);
+  expect((object.properties!.watch.description as string).length).toBeGreaterThan(0);
 });

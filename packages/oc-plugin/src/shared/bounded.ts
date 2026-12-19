@@ -21,7 +21,7 @@ export async function mapBounded<T, R>(
       if (index >= items.length) return;
       try {
         signal?.throwIfAborted();
-        results[index] = await run(items[index]!);
+        results[index] = await run(items[index]);
       } catch (error) {
         failures.push(error);
       }

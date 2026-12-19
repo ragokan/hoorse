@@ -82,7 +82,7 @@ test("a Location read returns exactly the asked sessions' pending input, in the 
     expect(ids(snapshot.forms)).toEqual([parentForm.id, childForm.id]);
     expect(snapshot.forms.map((form) => form.sessionID)).toEqual([parent.id, asker.id]);
     // A repeated ID answers once; a session that no longer exists answers with nothing.
-    const repeated = await pending([...asked, asked[1]!, { id: "ses_missing", location }]);
+    const repeated = await pending([...asked, asked[1], { id: "ses_missing", location }]);
     expect(ids(repeated.forms)).toEqual([parentForm.id, childForm.id]);
     expect(ids(repeated.permissions)).toEqual([request.id]);
     // Asking in another order answers in that order.

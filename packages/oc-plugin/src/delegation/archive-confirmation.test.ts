@@ -336,7 +336,7 @@ for (const boundary of ["local", "earlier local"] as const)
     if (boundary === "earlier local") seed("leaf", "root");
     for (let index = 0; index < 1_000; index++)
       recorded.push({
-        ...recorded[0]!,
+        ...recorded[0],
         sessionID: `unrelated-${index}`,
         parentSessionID: "unrelated-parent",
         operationID: `unrelated-${index.toString().padStart(4, "0")}`,
@@ -387,7 +387,7 @@ test("each guard of an automatic archive reads the whole edge history, and none 
   seed();
   for (let index = 0; index < 1_000; index++)
     recorded.push({
-      ...recorded[0]!,
+      ...recorded[0],
       sessionID: `unrelated-${index}`,
       parentSessionID: "unrelated-parent",
       operationID: `unrelated-${index.toString().padStart(4, "0")}`,

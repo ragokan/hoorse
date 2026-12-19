@@ -249,7 +249,7 @@ test("a checks flip sends one message, with exactly the contract's text and meta
   const [first] = h.messages();
   expect(first).toEqual({
     sessionID: "ses_1",
-    id: first!.id,
+    id: first.id,
     text: [`Watch update for ${REF} (pull request): checks passed (9/9). ${URL679}`, NOTICE].join(
       "\n",
     ),

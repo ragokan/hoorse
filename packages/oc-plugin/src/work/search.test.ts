@@ -462,7 +462,7 @@ test("resolve names the repositories that have a number: one is a link, two are 
   const answer = await api.resolve({ sessionID: "ses_a", numbers: [671, 5, 674, 8, 9999] });
   expect(answer).toMatchObject({ gh: "ok", repos: 2, complete: true });
   expect(Object.keys(answer.refs).sort()).toEqual(["5", "671", "674"]);
-  expect(answer.refs["671"]!.map((entry) => entry.repo)).toEqual(["acme/gadget", "acme/widget"]);
+  expect(answer.refs["671"].map((entry) => entry.repo)).toEqual(["acme/gadget", "acme/widget"]);
   expect(answer.refs["5"]).toEqual([
     {
       repo: "acme/gadget",

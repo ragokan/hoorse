@@ -272,7 +272,7 @@ test("when the fork notice is absent, inserts before the first local message, pa
     let before = service.model.requests.length;
     await client.session.generate({ sessionID: fork.id, prompt: "One-shot question" });
     expect(service.model.requests).toHaveLength(before + 1);
-    expect(transcript(service.model.requests[before]!)).not.toContainEqual(notice);
+    expect(transcript(service.model.requests[before])).not.toContainEqual(notice);
     before = service.model.requests.length;
     await client.session.compact({ sessionID: fork.id });
     await client.experimental.session.wait({ sessionID: fork.id });

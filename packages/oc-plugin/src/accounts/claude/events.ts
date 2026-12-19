@@ -37,7 +37,7 @@ export function stampTurn(event: {
 export function userTurn(messages: SessionContext["messages"]) {
   let turn: string | undefined;
   for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i]!;
+    const message = messages[i];
     if (message.role === "assistant") {
       // Steering may follow this assistant while its tool results are still parked in Claude.
       if (message.content.some((part) => part.type === "tool-call" && !part.providerExecuted))

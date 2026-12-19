@@ -96,7 +96,7 @@ test("review A1-R: native prompt admission preserves a spent budget for automati
     // This route must reach the real prompt hook; synthetic-only coverage can
     // pass hollow-green on native versions that bypass that hook for synthetics.
     expect(observed.prompts).toHaveLength(1);
-    expect(observed.prompts[0]!.metadata).toMatchObject(automatic("completion"));
+    expect(observed.prompts[0].metadata).toMatchObject(automatic("completion"));
     expect((await source.client.session.get({ sessionID: session.id })).outcome).toBe("succeeded");
     expect(observed.chain).toEqual(spent);
   } finally {
@@ -182,7 +182,7 @@ test("review A1-R: an actual unmarked user prompt still resets the spent budget"
     const observed = await provenanceState(source, session.id);
     expect(observed.prompts).toHaveLength(1);
     expect(observed.chain).toEqual({
-      generation: observed.prompts[0]!.messageID,
+      generation: observed.prompts[0].messageID,
       attempts: 0,
     });
   } finally {

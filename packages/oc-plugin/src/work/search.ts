@@ -368,7 +368,7 @@ export function createWorkSearch(deps: WorkSearchDeps) {
   }
 
   async function ghOf(signal: AbortSignal): Promise<GhStatus> {
-    return until(signal, deps.ghStatus(signal), "ok" as GhStatus);
+    return until(signal, deps.ghStatus(signal), "ok");
   }
 
   async function search(

@@ -262,7 +262,7 @@ export function clipUtf8(value: string, max: number): { text: string; clipped: b
   if (bytes.length <= max) return { text: value, clipped: false };
   let end = max;
   // A byte of the form 10xxxxxx continues a character: step back to where it starts.
-  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
+  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--;
   return { text: new TextDecoder().decode(bytes.subarray(0, end)), clipped: true };
 }
 

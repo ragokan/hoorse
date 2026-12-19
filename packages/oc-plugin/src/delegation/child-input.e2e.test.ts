@@ -33,7 +33,7 @@ test("native notice overflow is explicit in status, preserves human forms and cl
     await eventually(async () => {
       const child = (await service.client.session.list({ parentID: parent.id })).data[0];
       expect(child).toBeDefined();
-      childID = child!.id;
+      childID = child.id;
     });
     const parentTurns = modelRequests(service, "scripted");
     service.turns[parentTurns] = {
@@ -144,7 +144,7 @@ test("top-level native questions remain human-facing and resume on a direct form
     await eventually(async () => {
       const forms = await service.client.session.form.list({ sessionID });
       expect(forms).toHaveLength(1);
-      const form = forms[0]!;
+      const form = forms[0];
       expect(JSON.stringify(form)).toContain(question);
       expect(JSON.stringify(form)).toContain("North");
       expect(JSON.stringify(form)).toContain("South");
@@ -223,7 +223,7 @@ for (const explicitWait of [false, true]) {
       await eventually(async () => {
         const forms = await target.client.session.form.list({ sessionID: childID });
         expect(forms).toHaveLength(1);
-        const form = forms[0]!;
+        const form = forms[0];
         formID = form.id;
         const field = form.fields[0];
         fieldKey = field.key;
@@ -386,7 +386,7 @@ test(`local human-only permission is surfaced but cannot be answered by subagent
     await eventually(async () => {
       const permissions = await target.client.permission.list({ sessionID: childID });
       expect(permissions).toHaveLength(1);
-      permissionID = permissions[0]!.id;
+      permissionID = permissions[0].id;
     }, 5000);
     await eventually(async () => {
       const notices = (

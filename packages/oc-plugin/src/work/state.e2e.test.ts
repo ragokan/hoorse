@@ -184,8 +184,8 @@ test("work.state answers links with live state, the work tree and its branch PR 
   const calls = fake.calls();
   expect(calls).toHaveLength(2);
   expect(calls[0]).toEqual(["auth", "status"]);
-  expect(calls[1]!.slice(0, 2)).toEqual(["api", "graphql"]);
-  const query = calls[1]!.find((arg) => arg.startsWith("query=")) ?? "";
+  expect(calls[1].slice(0, 2)).toEqual(["api", "graphql"]);
+  const query = calls[1].find((arg) => arg.startsWith("query=")) ?? "";
   expect(query).toContain("issueOrPullRequest(number: 680)");
   expect(query).toContain("issueOrPullRequest(number: 675)");
   expect(query).not.toContain("pullRequests(");

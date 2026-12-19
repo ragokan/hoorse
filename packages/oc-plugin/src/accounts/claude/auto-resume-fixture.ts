@@ -82,8 +82,8 @@ export async function refuse(service: Service, sessionID: string) {
   await until(async () => (await rows(service, sessionID)).length > 0);
   const list = await rows(service, sessionID);
   expect(list).toHaveLength(1);
-  expect(list[0]!.status).toBe("active");
-  return list[0]!;
+  expect(list[0].status).toBe("active");
+  return list[0];
 }
 /** Restarts the service and loads the plugin again in the fixture's Location. */
 export async function reopen(service: Service, between?: Parameters<Service["restart"]>[0]) {

@@ -206,7 +206,7 @@ export function createWorkSidebar(
     options.navigate ??
     ((sessionID: string) => context.ui.router.navigate({ type: "session", sessionID }));
   const [state, setState] = context.storage.memory("work-sidebar", {
-    initial: { states: {} as Record<string, WorkStateResponse>, clock: 0 },
+    initial: { states: {}, clock: 0 },
   }) as [
     { states: Record<string, WorkStateResponse>; clock: number },
     (mutate: (draft: { states: Record<string, WorkStateResponse>; clock: number }) => void) => void,

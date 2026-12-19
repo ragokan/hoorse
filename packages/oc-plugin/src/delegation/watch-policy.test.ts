@@ -79,7 +79,7 @@ function fixture(onRead?: (key: string) => void) {
     inputID: "input-new",
     createdAt: 2,
   };
-  const key = `delegation/current/${old.parentSessionID}/${"local"}/${old.sessionID}`;
+  const key = `delegation/current/${old.parentSessionID}/local/${old.sessionID}`;
   data.set(`delegation/edge/${old.operationID}`, old);
   data.set(`delegation/edge/${current.operationID}`, current);
   return { ctx, data, old, current, key };
@@ -97,7 +97,7 @@ function answeredNotice(
     requestHostID: "local",
     requestSessionID: current.sessionID,
   };
-  const noticeKey = `delegation/input-notice/${current.parentSessionID}/${"local"}/${current.sessionID}/${noticeID}`;
+  const noticeKey = `delegation/input-notice/${current.parentSessionID}/local/${current.sessionID}/${noticeID}`;
   const suffix = `${current.parentSessionID}/${identity.requestHostID}/${identity.requestSessionID}/${formID}`;
   data.set(noticeKey, {
     parentSessionID: current.parentSessionID,

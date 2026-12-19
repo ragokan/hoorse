@@ -100,7 +100,7 @@ async function snapshotInput(
       signal,
     );
     for (const [index, input] of inputs.entries()) {
-      const member = batch[index]!;
+      const member = batch[index];
       if (input.forms === undefined || input.permissions === undefined) {
         if (!notification || member.id === rootID || !retireMissingMember(member, input)) return;
         retired.push(member);

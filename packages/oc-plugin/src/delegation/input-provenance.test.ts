@@ -110,7 +110,7 @@ test.each(["queue", "steer"])(
         delivery,
         metadata: { opencodeImprovedInput: { type: "parent-work", kind: "parent-send" } },
       });
-      expect(data.get(`delegation/send/${prompts[0]!.id}`)).toEqual(prompts[0]);
+      expect(data.get(`delegation/send/${prompts[0].id}`)).toEqual(prompts[0]);
     } finally {
       await delegation.close();
     }

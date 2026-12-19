@@ -19,7 +19,7 @@ test("an active native automation holds a failed child until deleted without hol
       prompt: "Fail",
     };
     await callTool(service.client, parent.id, "subagent", input);
-    const scheduled = (await service.client.session.list({ parentID: parent.id })).data[0]!;
+    const scheduled = (await service.client.session.list({ parentID: parent.id })).data[0];
     const automation = await service.client.experimental.automation.create({
       sessionID: scheduled.id,
       name: "Resume later",

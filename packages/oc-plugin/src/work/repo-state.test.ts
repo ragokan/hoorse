@@ -417,7 +417,7 @@ test("a main repository with three linked worktrees is one entry: a count and th
   expect(all.toSorted()).toEqual(["main", "solo"]);
   // The clean main shows because two of its worktrees have work; the busiest first.
   expect(state.shown.map((c) => c.name)).toEqual(["main"]);
-  const main = state.shown[0]!;
+  const main = state.shown[0];
   expect(main.worktrees).toBe(3);
   // Listed under it: the ones with work first (busiest first), then the rest.
   expect(main.worktreeList).toEqual([
@@ -472,7 +472,7 @@ test("a main repository outside the scanned folder stays one grouped row for tha
   if (state.kind !== "checkouts") throw new Error("expected checkouts");
   expect(state.others).toEqual([]);
   expect(state.shown).toHaveLength(1);
-  const row = state.shown[0]!;
+  const row = state.shown[0];
   expect(row.name).toBe("elsewhere");
   expect(row.rel).toBe("../elsewhere");
   expect(row.worktrees).toBe(2);

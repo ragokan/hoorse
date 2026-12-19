@@ -75,7 +75,7 @@ test("with owners set the six My work searches each end in a user: qualifier per
   const one = mineSearches(MIDNIGHT, ALL, ["northwind"]);
   expect(one.map((entry) => entry.alias)).toEqual(v1.map((entry) => entry.alias));
   for (const [index, entry] of one.entries())
-    expect(entry.query).toBe(v1[index]!.query + " user:northwind");
+    expect(entry.query).toBe(v1[index].query + " user:northwind");
   for (const entry of mineSearches(MIDNIGHT, ALL, ["northwind", "harbor"]))
     expect(entry.query.endsWith(" user:northwind user:harbor")).toBe(true);
   // The qualifier reaches the query text, and unset adds nothing.
@@ -210,7 +210,7 @@ test("board.mine is one gh call; its answer is the groups, the login and the rep
     [2, "needs", "checks-failing"],
     [1, "needs", "assigned"],
   ]);
-  expect(gh.calls()[0]!.query).toContain("merged:>=2026-12-16T21:00:00+00:00");
+  expect(gh.calls()[0].query).toContain("merged:>=2026-12-16T21:00:00+00:00");
 });
 
 test("a second read inside the minute costs no gh call; another day's midnight or sources revision does", async () => {
@@ -291,13 +291,13 @@ test("a token without read:project reads again without the project fields, then 
   expect(answer.error).toBeUndefined();
   expect(gh.ops()).toEqual(["BoardMine", "BoardMine"]);
   const [first, second] = gh.calls();
-  expect(first!.query).toContain("projectItems(");
-  expect(second!.query).not.toContain("projectItems(");
+  expect(first.query).toContain("projectItems(");
+  expect(second.query).not.toContain("projectItems(");
   // The next read, past the cache, goes straight to the query without them.
   deps.reader.forget("board:");
   await readMine(deps, { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
   expect(gh.ops()).toEqual(["BoardMine", "BoardMine", "BoardMine"]);
-  expect(gh.calls()[2]!.query).not.toContain("projectItems(");
+  expect(gh.calls()[2].query).not.toContain("projectItems(");
 });
 
 test("My work past its minute answers at once and reads again behind the answer", async () => {

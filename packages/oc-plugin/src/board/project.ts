@@ -26,7 +26,7 @@ import {
 /** `owner/projects/N`, the one spelling the Board uses. */
 export function parseProject(value: string): { owner: string; number: number } | null {
   const match = /^([\w.-]+)\/projects\/([1-9]\d{0,8})$/.exec(value.trim());
-  return match ? { owner: match[1]!, number: Number(match[2]) } : null;
+  return match ? { owner: match[1], number: Number(match[2]) } : null;
 }
 
 interface StatusOption {

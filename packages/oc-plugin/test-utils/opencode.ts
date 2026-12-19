@@ -414,7 +414,7 @@ function callerFetch(url: string, headers: Record<string, string>): typeof fetch
           base,
           headers,
           directory: target.searchParams.get("location[directory]") ?? undefined,
-          pluginID: decodeURIComponent(target.pathname.split("/")[3]!),
+          pluginID: decodeURIComponent(target.pathname.split("/")[3]),
           signal: request.signal,
         });
       return fetch(request);

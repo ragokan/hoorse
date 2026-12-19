@@ -30,7 +30,7 @@ function carried(body: unknown) {
 async function run(turns: ModelTurn[], attach?: Uint8Array) {
   const model = startFakeModel({ turns });
   const config = structuredClone(model.config);
-  const scripted = config.providers!["hoorse-test"]!.models!.scripted!;
+  const scripted = config.providers!["hoorse-test"].models!.scripted;
   scripted.capabilities = { ...scripted.capabilities, input: ["text", "image"] };
   const server = await startOpenCode({ config, plugins: [improvedPlugin, imageTool] });
   try {
@@ -66,14 +66,14 @@ test("a native request replaces the oldest images once they pass the budget, at 
   const sent = requests.map((request) => carried(request.body));
   // Under the budget every image goes, so the cached prefix holds.
   for (const request of sent.slice(0, 6)) expect(request.removed).toEqual([]);
-  expect(sent[5]!.count).toBe(5);
+  expect(sent[5].count).toBe(5);
   // The sixth image passes TRIM_ABOVE: the oldest go until about TRIM_TO is left, and the next
   // request cuts at the same place instead of moving the prefix again.
   for (const request of sent.slice(6)) {
     expect(request.removed).toEqual(["shot-1.png", "shot-2.png", "shot-3.png", "shot-4.png"]);
     expect(request.characters).toBeLessThan(TRIM_ABOVE);
   }
-  expect(sent[7]!.count).toBe(3);
+  expect(sent[7].count).toBe(3);
   // The session keeps every original.
   expect(history.match(IMAGE)).toHaveLength(7);
 }, 60_000);
@@ -89,8 +89,8 @@ test("a request refused as too large is recovered by core, and the plugin adds n
   ]);
   // The refused request and core's one retry; nothing else is sent.
   expect(requests).toHaveLength(5);
-  expect(carried(requests[3]!.body)).toMatchObject({ count: 3, removed: [] });
-  const retried = carried(requests[4]!.body);
+  expect(carried(requests[3].body)).toMatchObject({ count: 3, removed: [] });
+  const retried = carried(requests[4].body);
   expect(retried.count).toBeLessThan(3);
   // Core's own trim, not the plugin's note.
   expect(retried.removed).toEqual([]);
@@ -112,6 +112,6 @@ test("the model gets an image at most MAX_EDGE wide while the session keeps the 
   // The attachment, then the tool's image.
   expect(sent.map(width)).toEqual([MAX_EDGE, MAX_EDGE]);
   const [prompt] = JSON.parse(history) as { files?: { data: string }[] }[];
-  expect(prompt!.files!.map((file) => width(file.data))).toEqual([1900]);
+  expect(prompt.files!.map((file) => width(file.data))).toEqual([1900]);
   expect(history.match(IMAGE)!.map(width)).toEqual([2000]);
 }, 60_000);

@@ -242,7 +242,7 @@ test("readiness polls for one Location are paced and concurrent waiters share th
     expect(fixture.seen).toHaveLength(round * 2);
   };
   const release = (folder: string, round: number, success = false) => {
-    const response = responses.get(folder)![round - 1]!;
+    const response = responses.get(folder)![round - 1];
     response.resolve(Response.json(success ? READY : UNRELATED));
   };
   const sleeping = async (due: number, count: number, time: number, requests: number) => {

@@ -56,7 +56,7 @@ test("it is reported again once its quiet period has passed", () => {
   const problems = captureProblems();
   const problem = { code: "peer_incompatible", message: "Peer A" };
   reportProblemOnce(problem, 60_000);
-  problems()[0]!.at = new Date(Date.now() - 61_000).toISOString();
+  problems()[0].at = new Date(Date.now() - 61_000).toISOString();
   expect(reportProblemOnce(problem, 60_000)).toBeDefined();
   expect(problems()).toHaveLength(2);
 });

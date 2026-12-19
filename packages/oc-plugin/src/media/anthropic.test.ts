@@ -71,10 +71,13 @@ test("older tool images become a note that names the tool and keeps the cache br
 
 test("an attached image outside the current turn is trimmed with its own note", async () => {
   const request = body();
-  request.messages.push({ role: "assistant", content: [{ type: "text", text: "Done" }] } as never, {
-    role: "user",
-    content: [{ type: "text", text: "Next" }],
-  });
+  request.messages.push(
+    { role: "assistant", content: [{ type: "text", text: "Done" }] },
+    {
+      role: "user",
+      content: [{ type: "text", text: "Next" }],
+    },
+  );
   const trimmed = (await trim(request)).request;
   expect(at(trimmed.messages, 0, "content", 1)).toEqual({
     type: "text",

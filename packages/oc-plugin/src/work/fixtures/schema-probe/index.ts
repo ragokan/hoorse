@@ -20,8 +20,8 @@ export default Plugin.define({
         async "work.state"(input) {
           const { sessionID } = input as { sessionID: string };
           // A declared shape with an undeclared field: the strict schema must refuse it.
-          if (sessionID === "ses_extra") return { ...schemaProbeResponses.ses_none!, extra: true };
-          return schemaProbeResponses[sessionID] ?? schemaProbeResponses.ses_none!;
+          if (sessionID === "ses_extra") return { ...schemaProbeResponses.ses_none, extra: true };
+          return schemaProbeResponses[sessionID] ?? schemaProbeResponses.ses_none;
         },
       },
     );

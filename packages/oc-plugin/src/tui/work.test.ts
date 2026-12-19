@@ -283,21 +283,19 @@ test("clicking a need opens the dialog, clicking a link opens its url", async ()
   const view = mount(prepend)!;
   view();
   await Bun.sleep(0);
-  const nodes = view() as Node[];
+  const nodes = view();
   // The Links section is the box with title "Links": its rows are boxes carrying onMouseUp.
   const boxOf = (title: string) =>
-    nodes.find((node) => node.tag === "box" && flat(node.children[0]!) === title) as
-      | Node
-      | undefined;
+    nodes.find((node) => node.tag === "box" && flat(node.children[0]) === title);
   const links = boxOf("Links")!;
   expect(links).toBeDefined();
-  const issueRow = links.children[1]!;
+  const issueRow = links.children[1];
   const issue = issueRow.props.onMouseUp as (() => void) | undefined;
   expect(typeof issue).toBe("function");
   issue!();
   expect(fake.opened).toEqual(["https://x/675"]);
   const needs = boxOf("Attention")!;
-  const needRow = needs.children[1]!;
+  const needRow = needs.children[1];
   const open = needRow.props.onMouseUp as () => void;
   open();
   expect(fake.dialogs.map((dialog) => dialog.title)).toEqual(["Pick the admin route slug"]);
@@ -377,8 +375,8 @@ test("native permissions, forms and needs_user items are listed and none plays a
   await Bun.sleep(0);
   expect(fake.notifications).toEqual([]);
   // A permission and a form arrive: they are drawn, and nothing sounds.
-  (fake.permissions as unknown[]).push({ id: "perm_1", action: "bash", resources: ["Shell"] });
-  (fake.forms as unknown[]).push({ id: "form_1", title: "Which branch?" });
+  fake.permissions.push({ id: "perm_1", action: "bash", resources: ["Shell"] });
+  fake.forms.push({ id: "form_1", title: "Which branch?" });
   const out = lines(view());
   expect(out).toContain("● Permission · Shell             now");
   expect(out).toContain("● Question · Which branch?       now");

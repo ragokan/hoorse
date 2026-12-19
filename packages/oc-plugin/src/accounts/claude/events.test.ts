@@ -453,7 +453,7 @@ test("proxy client token, HTTP and malformed-event failures coalesce and retain 
       { state: "failed" },
       { state: "recovered", reason: "invalid_event" },
     ]);
-    expect(diagnostics[1]!.attempts).toBeGreaterThanOrEqual(5);
+    expect(diagnostics[1].attempts).toBeGreaterThanOrEqual(5);
     const saved = JSON.stringify([problems(), diagnostics]);
     for (const secret of [
       "SENTINEL_PRIVATE_TOKEN_PATH",
@@ -664,16 +664,16 @@ test("reconnect waits double up to the retry cap and start over after the proxy 
   });
   try {
     await until(() => requests.length >= 6);
-    const gaps = requests.slice(1).map((at, index) => at - requests[index]!);
+    const gaps = requests.slice(1).map((at, index) => at - requests[index]);
     expect(events).toHaveLength(1);
     // 40 ms, then 80 ms; the event resets the wait to 40 ms (160 ms without a reset), after which
     // it doubles again to 80 ms. Timers only run late, so each lower bound is exact.
-    expect(gaps[0]!).toBeGreaterThanOrEqual(35);
-    expect(gaps[1]!).toBeGreaterThanOrEqual(75);
-    expect(gaps[2]!).toBeGreaterThanOrEqual(35);
-    expect(gaps[2]!).toBeLessThan(120);
-    expect(gaps[3]!).toBeGreaterThanOrEqual(75);
-    expect(gaps[3]!).toBeLessThan(200);
+    expect(gaps[0]).toBeGreaterThanOrEqual(35);
+    expect(gaps[1]).toBeGreaterThanOrEqual(75);
+    expect(gaps[2]).toBeGreaterThanOrEqual(35);
+    expect(gaps[2]).toBeLessThan(120);
+    expect(gaps[3]).toBeGreaterThanOrEqual(75);
+    expect(gaps[3]).toBeLessThan(200);
   } finally {
     await subscription.close();
     await server.stop(true);

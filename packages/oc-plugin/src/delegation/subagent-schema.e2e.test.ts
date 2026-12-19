@@ -29,7 +29,7 @@ test("the closed launch schema strips retired arguments and leaves them out of e
     expect(await Bun.file(join(service.root, "subagent-input.json")).json()).toEqual(task);
     const children = await childrenOf(service, parent.id);
     expect(children).toHaveLength(1);
-    const child = children[0]!;
+    const child = children[0];
     await settled(service, child.id);
     expect((await service.client.session.get({ sessionID: child.id })).outcome).toBe("succeeded");
     await eventually(async () =>

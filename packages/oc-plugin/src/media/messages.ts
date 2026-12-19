@@ -128,10 +128,10 @@ export async function budgetMessages(messages: SessionRequestMessage[]): Promise
   if (changed.length === 0) return summary;
   const copies = new Map<number, Part[]>();
   for (const ref of changed) {
-    const parts = copies.get(ref.message) ?? [...content(messages[ref.message]!)!];
+    const parts = copies.get(ref.message) ?? [...content(messages[ref.message])!];
     copies.set(ref.message, parts);
     const drop = removed.has(refs.indexOf(ref));
-    const part = parts[ref.part]!;
+    const part = parts[ref.part];
     if (ref.item === undefined) {
       parts[ref.part] = replacement(part, ref, drop);
       continue;
@@ -148,6 +148,6 @@ export async function budgetMessages(messages: SessionRequestMessage[]): Promise
     parts[ref.part] = { ...part, result: { ...result, value } };
   }
   for (const [index, parts] of copies)
-    messages[index] = { ...messages[index]!, content: parts } as SessionRequestMessage;
+    messages[index] = { ...messages[index], content: parts } as SessionRequestMessage;
   return summary;
 }

@@ -23,7 +23,7 @@ export async function markTemporaryProjects<T>(
     if (!project || project.temporary === true || !isTemporaryPath(project.canonical, roots))
       return row;
     changed = true;
-    return { ...project, temporary: true } as T;
+    return { ...project, temporary: true };
   });
   return changed ? marked : rows;
 }

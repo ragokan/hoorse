@@ -129,7 +129,7 @@ test("a compaction summary longer than Claude Code's default output cap still co
     const session = await service.claudeSession({ title: "Long summary" });
     await service.call(`/api/session/${session}/prompt`, { text: "Reply OK." });
     await service.call(`/api/experimental/session/${session}/wait`, {});
-    await Bun.write(service.env.S1_OUTPUT_TOKENS!, "40000");
+    await Bun.write(service.env.S1_OUTPUT_TOKENS, "40000");
     await service.call(`/api/session/${session}/compact`, {});
     await service.call(`/api/experimental/session/${session}/wait`, {});
     const messages: { type: string; status?: string }[] = (

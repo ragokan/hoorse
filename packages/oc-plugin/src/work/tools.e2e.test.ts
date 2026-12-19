@@ -666,7 +666,7 @@ test("a long GitHub title is truncated to 120 code points with a trailing ellips
   const fake = await fakeGh({ ...LOGGED_IN, ...graphql({ title: long }) });
   const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
   const result = output(await edit(service, sessionID, { add: ["Acme/Widget#12"] }));
-  const title = Array.from(String((result.added as { title: string }[])[0]!.title));
+  const title = Array.from(String((result.added as { title: string }[])[0].title));
   expect(title).toHaveLength(120);
   expect(title.at(-1)).toBe("…");
   const record = await stored(service.client, sessionID);

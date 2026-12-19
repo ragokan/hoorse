@@ -18,6 +18,6 @@ export async function prepareQuestionAnswer(
     throw new ToolError({ message: "This form is already settled" });
   const answer = FormAnswerShape(object(value));
   if (answer instanceof ArkErrors)
-    throw new ToolError({ message: `Invalid form answer: ${String(answer.issues[0]!.path[0])}` });
+    throw new ToolError({ message: `Invalid form answer: ${String(answer.issues[0].path[0])}` });
   return answer as FormAnswer;
 }

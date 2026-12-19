@@ -121,11 +121,11 @@ test.each(["general", "explore"] as const)(
       expect(children).toHaveLength(1);
       expect(children[0].agent).toBe(agent);
       expect(children[0].model).toMatchObject({ providerID: "hoorse-test", id: "scripted" });
-      await server.client.experimental.session.wait({ sessionID: children[0]!.id });
-      expect((await server.client.session.get({ sessionID: children[0]!.id })).outcome).toBe(
+      await server.client.experimental.session.wait({ sessionID: children[0].id });
+      expect((await server.client.session.get({ sessionID: children[0].id })).outcome).toBe(
         "succeeded",
       );
-      const context = await server.client.session.context({ sessionID: children[0]!.id });
+      const context = await server.client.session.context({ sessionID: children[0].id });
       expect(JSON.stringify(context)).toContain("Allowed child");
       await waitFor(
         async () => {
@@ -134,7 +134,7 @@ test.each(["general", "explore"] as const)(
           );
           expect(reports).toMatchObject([
             {
-              metadata: { childID: children[0]!.id, state: "completed" },
+              metadata: { childID: children[0].id, state: "completed" },
               text: expect.stringContaining("Allowed child"),
             },
           ]);

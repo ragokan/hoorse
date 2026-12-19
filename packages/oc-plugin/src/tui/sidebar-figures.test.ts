@@ -83,7 +83,7 @@ test("percent rows round and take the tone of the percent used, and the columns 
       windows: [{ label: "5h", value: null }],
     },
   ]);
-  expect(unknown[0]!.windows[0]!.text).toBe("%–");
+  expect(unknown[0].windows[0].text).toBe("%–");
 });
 
 test("the tone is the percent used, rounded: grey under 60, warning 60 to 85, bolder 86 to 99, danger at 100", () => {
@@ -131,5 +131,5 @@ test("the Claude pool's tone: no eligible account is danger, and an ineligible o
       ],
     },
   ]);
-  expect(row!.windows.map((window) => window.tone)).toEqual(["danger", "danger"]);
+  expect(row.windows.map((window) => window.tone)).toEqual(["danger", "danger"]);
 });

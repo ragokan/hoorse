@@ -159,7 +159,7 @@ function setSavedCatalog(database: Database, value: unknown) {
 // Chats with Opus 5.5 when listed, else with what the stale list offers, as a user would.
 async function chat(service: Service) {
   const listed = (await catalog(service)).map((model) => model.id);
-  const id = listed.includes("claude-opus-5-5") ? "claude-opus-5-5" : listed[0]!;
+  const id = listed.includes("claude-opus-5-5") ? "claude-opus-5-5" : listed[0];
   const session = (
     (await service.call("/api/session", {
       title: "Catalog check",
@@ -277,7 +277,7 @@ test("a model cc-proxy adds later gets its context by the next start", async () 
         { model: "claude-opus-6", label: "Claude Opus 6", behavesAs: "claude-opus-5-5" },
       ],
     };
-    await Bun.write(service.env.S1_MODELS!, JSON.stringify(added));
+    await Bun.write(service.env.S1_MODELS, JSON.stringify(added));
     // The chat's report lists the new model, without a window for it: OpenCode 2.6.0's fallback.
     await chat(service);
     expect((await catalog(service)).find((model) => model.id === "claude-opus-6")?.context).toBe(
@@ -295,12 +295,12 @@ test("a startup probe that cc-proxy fails is left to the next start, without a c
   try {
     await expectCatalog(service);
     const before = { probes: await probes(service), connections: await connections(service) };
-    await Bun.write(service.env.S1_FAIL_PROBES!, "1");
+    await Bun.write(service.env.S1_FAIL_PROBES, "1");
     await service.restart((database) => setSavedCatalog(database, undefined));
     // OpenCode activates a Location, and with it the startup probe, on its first request.
     await until(async () => {
       await catalog(service);
-      return (await Bun.file(service.env.S1_FAIL_PROBES!).text()) === "0";
+      return (await Bun.file(service.env.S1_FAIL_PROBES).text()) === "0";
     });
     // A retry would fail the same way: the check records the failure and stops, without a retry.
     expect(await checkStopped(service)).toMatchObject({ observation: "native_probe_failed" });
@@ -439,7 +439,7 @@ test("explicit Claude output zero avoids the pre-discovery fallback output", asy
         before.find((item) => item.providerID === "claude-agent" && item.id === "claude-opus-5-5")
           ?.limit,
       ).toEqual({ context: 730_000, output: explicitOutput ? 0 : 32_000 });
-      await Bun.write(service.env.S1_PROBE_GATE!, "release");
+      await Bun.write(service.env.S1_PROBE_GATE, "release");
       let after: Entry[] = [];
       await until(async () => {
         after = await read();
@@ -464,7 +464,7 @@ test("explicit Claude output zero avoids the pre-discovery fallback output", asy
         }),
       );
     } finally {
-      await Bun.write(service.env.S1_PROBE_GATE!, "release");
+      await Bun.write(service.env.S1_PROBE_GATE, "release");
       await service.cleanup();
     }
   }

@@ -67,7 +67,7 @@ test("every supported launch returns immediately and records policy and a notice
         const found = await completionNotices(service, parent.id, child.id);
         expect(found).toHaveLength(1);
         expect(found[0]).toMatchObject({ state: "completed" });
-        expect(found[0]!.text).toContain(`${variant.description} answer`);
+        expect(found[0].text).toContain(`${variant.description} answer`);
       });
       await settled(service, parent.id);
     }

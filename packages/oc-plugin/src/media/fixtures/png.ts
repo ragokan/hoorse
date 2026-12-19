@@ -25,8 +25,8 @@ export function encodePng(
     for (let x = 0; x < width; x++) {
       const value = pixel(x, y);
       for (let c = 0; c < 4; c++) {
-        const left = x > 0 ? pixel(x - 1, y)[c]! : 0;
-        raw[row + 1 + x * 4 + c] = filter === 1 ? (value[c]! - left) & 0xff : value[c]!;
+        const left = x > 0 ? pixel(x - 1, y)[c] : 0;
+        raw[row + 1 + x * 4 + c] = filter === 1 ? (value[c] - left) & 0xff : value[c];
       }
     }
   }

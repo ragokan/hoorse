@@ -28,7 +28,7 @@ export async function spawnTestProcess(
   const registry = process.env[REGISTRY];
   const guardian = [process.execPath, fileURLToPath(import.meta.url), JSON.stringify(launch)];
   const [file, ...args] = ciCommand(registry ? [...guardian, registry] : guardian, registry);
-  const owner = spawn(file!, args, {
+  const owner = spawn(file, args, {
     ...options,
     detached: true,
     stdio: ["pipe", "pipe", "pipe", "pipe"],
@@ -57,8 +57,8 @@ export async function spawnTestProcess(
     return {
       pid,
       owner,
-      stdout: owner.stdout!,
-      stderr: owner.stderr!,
+      stdout: owner.stdout,
+      stderr: owner.stderr,
       async stop() {
         owner.stdin?.end();
         await closed;
@@ -117,7 +117,7 @@ function guard(launch: Launch, registry?: string) {
     ["/bin/sh", "-c", WATCHDOG, "watchdog", String(process.pid), launch.binary, ...launch.args],
     registry,
   );
-  const child = spawn(file!, args, {
+  const child = spawn(file, args, {
     detached: true,
     stdio: ["pipe", "inherit", "inherit"],
   });
@@ -147,4 +147,4 @@ function guard(launch: Launch, registry?: string) {
   });
 }
 
-if (import.meta.main) guard(JSON.parse(process.argv[2]!) as Launch, process.argv[3]);
+if (import.meta.main) guard(JSON.parse(process.argv[2]) as Launch, process.argv[3]);

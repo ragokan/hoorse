@@ -57,7 +57,7 @@ test("reserveWatchEntries sets new or changed watches with their kind, events an
     kind: "pr",
     events: ["checks", "review"],
   });
-  expect(entries[0]!.since).toBeGreaterThanOrEqual(started);
+  expect(entries[0].since).toBeGreaterThanOrEqual(started);
 
   // Replacing the events replaces the one entry.
   await reserveWatchEntries(
@@ -68,7 +68,7 @@ test("reserveWatchEntries sets new or changed watches with their kind, events an
   );
   const replaced = await index.list();
   expect(replaced).toHaveLength(1);
-  expect(replaced[0]!.events).toEqual(["comment", "merge"]);
+  expect(replaced[0].events).toEqual(["comment", "merge"]);
 });
 
 test("an unchanged watch leaves its entry, including its since, alone", async () => {
@@ -376,7 +376,7 @@ test("a tolerant write writes the ops that apply once, and reports the ones that
   const refusedOnly = await writeSessionWork(
     none.client,
     sessionWith(),
-    [ops[1]!],
+    [ops[1]],
     new AbortController().signal,
     undefined,
     true,

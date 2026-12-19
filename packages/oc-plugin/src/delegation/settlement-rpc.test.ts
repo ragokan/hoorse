@@ -202,10 +202,10 @@ test("unobservable live descendants retain their conservative bound", async () =
 test("finished history still reveals queued input or resumed execution", async () => {
   archivedHistory = false;
   try {
-    pendingChild = historical[299]!.id;
+    pendingChild = historical[299].id;
     expect(await proof()).toMatchObject({ settled: false });
     pendingChild = undefined;
-    activeChild = historical[299]!.id;
+    activeChild = historical[299].id;
     expect(await proof()).toMatchObject({ settled: false, running: true });
     activeChild = undefined;
     expect(await proof()).toMatchObject({ settled: true, running: false });
@@ -235,7 +235,7 @@ test.each([
 
 test("an idle completed descendant whose own Location is gone retires for notification proof only", async () => {
   archivedHistory = false;
-  const child = historical[299]!.id;
+  const child = historical[299].id;
   vanished = new Map(
     historical.slice(-3).map((member) => [member.id, ["form", "permission"]] as const),
   );
@@ -283,7 +283,7 @@ test.each(["unfinished", "busy-marker", "inbox", "permission", "unreadable-jobs"
   "a missing descendant is not retired with %s evidence",
   async (condition) => {
     archivedHistory = false;
-    const child = historical[299]!.id;
+    const child = historical[299].id;
     vanished = new Map([[child, ["form"]]]);
     clearInfo();
     if (condition === "unfinished") unfinishedChild = child;
@@ -306,7 +306,7 @@ test.each(["inbox", "recovery"] as const)(
   "unreadable %s proof never retires a missing descendant",
   async (kind) => {
     archivedHistory = false;
-    vanished = new Map([[historical[299]!.id, ["form"]]]);
+    vanished = new Map([[historical[299].id, ["form"]]]);
     const failure = new NativeTransportError("Unreadable idle proof");
     if (kind === "inbox") inboxFailure = failure;
     const ctx =
@@ -335,7 +335,7 @@ test.each(["inbox", "recovery"] as const)(
 test.each(["active", "job", "recovery"] as const)(
   "a missing descendant with %s work is never retired",
   async (kind) => {
-    const child = historical[299]!.id;
+    const child = historical[299].id;
     archivedHistory = false;
     vanished = new Map([[child, ["form", "permission"]]]);
     clearInfo();
@@ -358,7 +358,7 @@ test.each(["active", "job", "recovery"] as const)(
 test("running work is still reported while another member's Location is gone", async () => {
   archivedHistory = false;
   vanished = new Map([["root", ["permission"]]]);
-  activeChild = historical[299]!.id;
+  activeChild = historical[299].id;
   try {
     expect(await proof()).toMatchObject({ settled: false, running: true });
   } finally {
@@ -392,7 +392,7 @@ test("a root deleted during its proof is classified unknown", async () => {
   expect(await proof()).toMatchObject({ settled: true });
 });
 
-test.each(["root", historical[299]!.id])(
+test.each(["root", historical[299].id])(
   "a session deleted before its input is read is classified unknown (%s)",
   async (sessionID) => {
     archivedHistory = false;
@@ -650,7 +650,7 @@ test("a later member's recovery hold still reads as running behind an earlier un
   archivedHistory = false;
   vanished = new Map([["root", ["permission"]]]);
   try {
-    expect(await proofWith(holding(historical[299]!.id))).toMatchObject({
+    expect(await proofWith(holding(historical[299].id))).toMatchObject({
       settled: false,
       running: true,
     });
@@ -661,9 +661,9 @@ test("a later member's recovery hold still reads as running behind an earlier un
 
 test("a later member's recovery hold still reads as running behind an earlier member with queued input", async () => {
   archivedHistory = false;
-  pendingChild = historical[0]!.id;
+  pendingChild = historical[0].id;
   try {
-    expect(await proofWith(holding(historical[299]!.id))).toMatchObject({
+    expect(await proofWith(holding(historical[299].id))).toMatchObject({
       settled: false,
       running: true,
     });
@@ -695,7 +695,7 @@ test.each([
 
 test("a descendant's error is matched against that descendant's own Location, not the root's", async () => {
   archivedHistory = false;
-  const child = historical[299]!.id;
+  const child = historical[299].id;
   vanished = new Map([[child, ["form"]]]);
   try {
     named = () => ({ location: here("root") });
@@ -726,7 +726,7 @@ async function proofWithJobs(list: Record<string, unknown>[], failure?: unknown)
 
 test.each([
   ["the root", "root"],
-  ["a descendant", historical[299]!.id],
+  ["a descendant", historical[299].id],
 ])(
   "a running background job on %s is running work, though no session is active",
   async (_n, id) => {
@@ -740,17 +740,17 @@ test("the job list is process-wide: only a member's job holds the tree", async (
     running: false,
     settled: true,
   });
-  expect(await proofWithJobs([job(stranger), job(historical[7]!.id)])).toEqual(running);
+  expect(await proofWithJobs([job(stranger), job(historical[7].id)])).toEqual(running);
 });
 
 test("running evidence still wins over an unreadable job list", async () => {
   archivedHistory = false;
   jobFailure = new Error("connection reset");
   try {
-    activeChild = historical[299]!.id;
+    activeChild = historical[299].id;
     expect(await proof()).toEqual(running);
     activeChild = undefined;
-    expect(await proofWith(holding(historical[299]!.id))).toEqual(running);
+    expect(await proofWith(holding(historical[299].id))).toEqual(running);
     expect(await proof()).toEqual(unknown);
   } finally {
     jobFailure = undefined;
@@ -773,6 +773,6 @@ test("retirement INFO counts are coalesced per proof root and capped", async () 
   expect(retired[0]?.message).toContain("retired from this notification proof: 300.");
   for (let index = 0; index < 2 * RETIREMENT_INFO_LIMIT; index++)
     await reportRetiredMembers(emptyContext, `retirement-capped-root-${index}`, 300);
-  retired = (reported("diagnostics") ?? []) as typeof retired;
+  retired = reported("diagnostics") ?? [];
   expect(retired.length).toBeLessThanOrEqual(RETIREMENT_INFO_LIMIT);
 });

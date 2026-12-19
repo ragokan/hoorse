@@ -19,8 +19,8 @@ async function run(
   const backup = startFakeModel({ turns: scripts.backup });
   const spare = startFakeModel({ turns: scripts.spare ?? [] });
   const config: OpenCodeConfig = structuredClone(primary.config);
-  config.providers!.backup = structuredClone(backup.config.providers!["hoorse-test"]!);
-  config.providers!.spare = structuredClone(spare.config.providers!["hoorse-test"]!);
+  config.providers!.backup = structuredClone(backup.config.providers!["hoorse-test"]);
+  config.providers!.spare = structuredClone(spare.config.providers!["hoorse-test"]);
   const modelFallback = {
     chains: [fallback.chain ?? []],
     cooldownSeconds: fallback.cooldownSeconds ?? 300,
@@ -77,8 +77,8 @@ test("any error moves on, past every failing model of the chain", async () => {
     [{ text: "Hello" }],
     { chain: CHAIN },
   );
-  expect(result.answers[0]!.model).toBe("spare/scripted");
-  expect(result.answers[0]!.text).toContain("Answer from spare");
+  expect(result.answers[0].model).toBe("spare/scripted");
+  expect(result.answers[0].text).toContain("Answer from spare");
   expect(result.requests).toEqual({ primary: 1, backup: 1, spare: 1 });
 }, 60_000);
 
@@ -92,7 +92,7 @@ test("the next prompt after the cooldown goes back to the session's own model", 
     "backup/scripted",
     "hoorse-test/scripted",
   ]);
-  expect(result.answers[1]!.text).toContain("Primary is back");
+  expect(result.answers[1].text).toContain("Primary is back");
   expect(result.model).toBe("hoorse-test/scripted");
   expect(result.requests).toEqual({ primary: 2, backup: 1, spare: 0 });
 }, 60_000);
@@ -116,8 +116,8 @@ test("a model outside every chain keeps OpenCode's own retry", async () => {
     [{ text: "Hello" }],
     { chain: ["backup/scripted", "spare/scripted"] },
   );
-  expect(result.answers[0]!.model).toBe("hoorse-test/scripted");
-  expect(result.answers[0]!.text).toContain("Retried by OpenCode");
+  expect(result.answers[0].model).toBe("hoorse-test/scripted");
+  expect(result.answers[0].text).toContain("Retried by OpenCode");
   expect(result.requests).toEqual({ primary: 2, backup: 0, spare: 0 });
 }, 60_000);
 test("a model picked by hand after a fallback stays when the cooldown ends", async () => {

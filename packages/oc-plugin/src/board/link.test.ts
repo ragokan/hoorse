@@ -54,7 +54,7 @@ test("the link lands in the session's Work record, with no agent and no message 
   expect(record.links[0]).not.toHaveProperty("agent");
   expect(record.links[0]).not.toHaveProperty("messageID");
   expect(record.links[0]).not.toHaveProperty("callID");
-  expect(record.links[0]!.added).toBeGreaterThan(0);
+  expect(record.links[0].added).toBeGreaterThan(0);
 });
 
 test("linking the same item again changes nothing", async () => {

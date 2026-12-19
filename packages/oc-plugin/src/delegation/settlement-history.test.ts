@@ -105,12 +105,7 @@ function observe(notification: boolean) {
 test("a live descendant under an archived intermediate is part of the notification subtree", async () => {
   row("middle", "root", "archived");
   row("leaf", "middle", "live");
-  const members = await subtree(
-    "root",
-    new AbortController().signal,
-    256,
-    client as OwnServiceClient,
-  );
+  const members = await subtree("root", new AbortController().signal, 256, client);
   expect(members.map((member) => member.id)).toEqual(["leaf"]);
 });
 

@@ -96,7 +96,7 @@ export function requests(service: OpenCodeService) {
         base: new URL(`${service.url}/`),
         headers: { authorization },
         directory,
-        pluginID: decodeURIComponent(path.split("/")[3]!),
+        pluginID: decodeURIComponent(path.split("/")[3]),
         signal,
       });
     const headers: Record<string, string> = { authorization };

@@ -121,7 +121,7 @@ test("git is read while gh status is still pending, not after it", async () => {
   const started: string[] = [];
   const spawn = Bun.spawn;
   const spy = spyOn(Bun, "spawn").mockImplementation(((command: string[], ...rest: unknown[]) => {
-    started.push(command[0]!);
+    started.push(command[0]);
     return (spawn as (...args: unknown[]) => unknown)(command, ...rest);
   }) as typeof Bun.spawn);
   let overlapped = false;

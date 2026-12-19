@@ -136,11 +136,11 @@ for (const fault of ["read"] as const) {
       expect(recovered).toBe(true);
       expect(final?.rejected).toBe(true);
       expect(after.connections).toHaveLength(2);
-      expect(after.connections[1]! - final!.finished!).toBeGreaterThanOrEqual(900);
+      expect(after.connections[1] - final!.finished!).toBeGreaterThanOrEqual(900);
       expect(
         after.calls.some(
           (call) =>
-            !call.sessionID && call.started >= after.connections[1]! && call.finished !== undefined,
+            !call.sessionID && call.started >= after.connections[1] && call.finished !== undefined,
         ),
       ).toBe(true);
       expect(after.pointer).toBeNull();

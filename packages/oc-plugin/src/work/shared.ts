@@ -451,7 +451,7 @@ export function trimSharedPrefix(parentTitle: string, title: string): string {
   while (
     shared < parent.length &&
     shared < words.length &&
-    parent[shared]!.toLowerCase() === words[shared]!.toLowerCase()
+    parent[shared].toLowerCase() === words[shared].toLowerCase()
   )
     shared++;
   if (shared < Math.min(2, parent.length)) return title;
@@ -459,7 +459,7 @@ export function trimSharedPrefix(parentTitle: string, title: string): string {
     .slice(shared)
     .join(" ")
     .replace(/^[\s:\-–—·|/]+/, "");
-  return hasWords(rest) ? rest[0]!.toUpperCase() + rest.slice(1) : title;
+  return hasWords(rest) ? rest[0].toUpperCase() + rest.slice(1) : title;
 }
 
 // The composer's `#` shortcut: `work.search` and `work.resolve`.

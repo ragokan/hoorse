@@ -184,7 +184,7 @@ export async function startProxyLifecycle(
     await report("cc-proxy.activation", "cc-proxy: activation failed; invalid ccProxyRoot");
     return "failed";
   }
-  const root = resolve(options.ccProxyRoot as string);
+  const root = resolve(options.ccProxyRoot);
   // A remote pool host launches Claude straight at the pool host and owns nothing here.
   if (remotePoolOf(root)) return "off";
   const existing = globals[slot];

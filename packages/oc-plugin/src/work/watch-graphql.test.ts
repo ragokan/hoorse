@@ -475,5 +475,5 @@ test("a token without read:project reads the watched items again without the boa
   // The next poll does not ask for the board again.
   await readWatched(["acme/widget#691"]);
   expect(gh.calls()).toHaveLength(3);
-  expect(gh.calls()[2]!.join(" ")).not.toContain("projectItems");
+  expect(gh.calls()[2].join(" ")).not.toContain("projectItems");
 });

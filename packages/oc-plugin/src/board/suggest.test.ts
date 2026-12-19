@@ -85,7 +85,7 @@ test("the suggestion is read from the viewer's open items, each counted once, wh
   expect(await suggestProject(boardDeps())).toBe("other/projects/2");
   expect(gh.ops()).toEqual(["BoardSuggest"]);
   // Only assigned and authored are asked for.
-  const query = gh.calls()[0]!.query;
+  const query = gh.calls()[0].query;
   expect(query).toContain("assigned: search");
   expect(query).toContain("authored: search");
   expect(query).not.toContain("review-requested");
@@ -156,7 +156,7 @@ test("with owners set the suggestion is searched under them, and a harbor projec
   // The search carries the qualifier; the first read didn't.
   const [before, after] = gh.calls().map((call) => call.query);
   expect(before).not.toContain("user:");
-  expect(after!.match(/ user:northwind"/g)).toHaveLength(2);
+  expect(after.match(/ user:northwind"/g)).toHaveLength(2);
 });
 
 test("the suggestion is kept per owners: a changed list is read again", async () => {

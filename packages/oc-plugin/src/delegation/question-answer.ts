@@ -77,7 +77,7 @@ async function resolveQuestionRoute(
       });
   }
   if (local.length > 1) throw new ToolError({ message: AMBIGUOUS_ROUTE });
-  if (local.length === 1) return local[0]!;
+  if (local.length === 1) return local[0];
   throw new ToolError({ message: "Question not found in delegated subtree" });
 }
 
@@ -145,7 +145,7 @@ function formLookup(
     form === null ||
     Array.isArray(form) ||
     Reflect.get(form, "id") !== formID ||
-    !matchesQuestion(expected, sessionID as string)
+    !matchesQuestion(expected, sessionID)
   )
     throw new ToolError({ message: "Question form could not be read" });
   return { hostID: owner, sessionID, form };

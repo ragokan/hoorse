@@ -21,7 +21,7 @@ const PROVIDED = new Set(["@opentui/solid"]);
 
 function packageName(specifier: string) {
   const [scope, name] = specifier.split("/");
-  return specifier.startsWith("@") ? `${scope}/${name}` : scope!;
+  return specifier.startsWith("@") ? `${scope}/${name}` : scope;
 }
 
 function refusal(file: string, specifier: string) {

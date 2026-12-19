@@ -67,6 +67,6 @@ test("a native session still gets its images downscaled in the hook", async () =
   const messages = steps(png, 1);
   await context("anthropic", messages);
   const file = (messages[2] as unknown as { content: { result: { value: { mime: string }[] } }[] })
-    .content[0]!.result.value[0]!;
+    .content[0].result.value[0];
   expect(file.mime).toBe("image/jpeg");
 }, 30_000);

@@ -144,10 +144,10 @@ test("the Work sections are prepended and Usage appended, so OpenCode's own sect
   expect(fake.calls).toEqual([[{}, { location: { directory: "/work" } }]]);
   expect(fake.limitsCalls).toEqual([{ location: { directory: "/work" } }]);
   const [prepend, append] = fake.claims;
-  expect([prepend!.placement, append!.placement]).toEqual(["prepend", "append"]);
+  expect([prepend.placement, append.placement]).toEqual(["prepend", "append"]);
   // A session with no work draws none of the Work sections.
-  expect(mount(prepend!)!()).toEqual([]);
-  expect((await settled(mount(append!)!)).map(lines)).toEqual([
+  expect(mount(prepend)!()).toEqual([]);
+  expect((await settled(mount(append)!)).map(lines)).toEqual([
     ["Usage", "Claude     5h %29 / 7d [warning:%80]", "OpenDesign 5h %12 / 7d %40"],
   ]);
   stop();
@@ -182,8 +182,8 @@ test("a Usage figure takes its tone from the percent used: grey at 40, warning a
   await Bun.sleep(0);
   const [prepend, append] = fake.claims;
   // The prepend claim always draws the Work sections; a session with no work draws none of them.
-  expect(mount(prepend!)!()).toEqual([]);
-  expect(mount(append!)!().map(lines)).toEqual([
+  expect(mount(prepend)!()).toEqual([]);
+  expect(mount(append)!().map(lines)).toEqual([
     [
       "Usage",
       "Claude     5h [warning+bold:%92] / 7d [error:%100]",
@@ -208,7 +208,7 @@ test("Usage nodes are kept while the figures hold, rebuilt when one changes, and
     every: (run) => ((tick = run), () => {}),
   });
   await Bun.sleep(0);
-  const view = mount(fake.claims[1]!)!;
+  const view = mount(fake.claims[1])!;
   const first = view();
   expect(first.map(lines)).toEqual([["Usage", "OpenDesign 5h %12"]]);
   // A poll that brings the same figures re-runs the accessor without new nodes.
@@ -233,7 +233,7 @@ test("OpenCode Go comes before OpenDesign, keeps its figures through a failed re
     every: (run) => ((tick = run), () => {}),
   });
   await Bun.sleep(0);
-  const view = mount(fake.claims[1]!)!;
+  const view = mount(fake.claims[1])!;
   const withGo = [
     "Usage",
     "Claude     5h %29 / 7d [warning:%80]",
@@ -259,12 +259,12 @@ test("a source this version does not draw, such as the Azure costs an older plug
     windows: [{ label: "1d", value: 10.2 }],
   };
   const fake = fakeContext([
-    async () => ({ sources: [SOURCES[0]!, retired as unknown as UsageSource] }),
+    async () => ({ sources: [SOURCES[0], retired as unknown as UsageSource] }),
   ]);
   const stop = registerUsageSidebar(fake.context, dom);
   await Bun.sleep(0);
   expect(fake.store.sources.map((source) => source.id)).toEqual(["claude"]);
-  expect(mount(fake.claims[1]!)!().map(lines)).toEqual([
+  expect(mount(fake.claims[1])!().map(lines)).toEqual([
     ["Usage", "Claude 5h %29 / 7d [warning:%80]"],
   ]);
   stop();

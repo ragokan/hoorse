@@ -160,7 +160,7 @@ function applyLink(links: WorkLink[], op: Extract<WorkOp, { op: "work.link" }>, 
   const parent = resolveParent(links, op.link.parent, ref);
   const existingIndex = links.findIndex((link) => sameRef(link.ref, ref));
   if (existingIndex >= 0) {
-    const existing = links[existingIndex]!;
+    const existing = links[existingIndex];
     // An omitted watch keeps the existing one, narrowed to what the (possibly changed) kind allows.
     let mergedWatch: WatchEvent[] | "keep";
     if (watch !== undefined) mergedWatch = watch;
@@ -227,7 +227,7 @@ function applyUnlink(links: WorkLink[], op: Extract<WorkOp, { op: "work.unlink" 
     }
   }
   for (let index = links.length - 1; index >= 0; index--)
-    if (removed.has(links[index]!.ref.toLowerCase())) links.splice(index, 1);
+    if (removed.has(links[index].ref.toLowerCase())) links.splice(index, 1);
 }
 
 function applyNeedAdd(needs: WorkNeed[], op: Extract<WorkOp, { op: "needs.add" }>, now: number) {
@@ -241,7 +241,7 @@ function applyNeedAdd(needs: WorkNeed[], op: Extract<WorkOp, { op: "needs.add" }
   const agent = optionalText(op.need.agent);
   const existingIndex = needs.findIndex((need) => need.id === id);
   if (existingIndex >= 0) {
-    const existing = needs[existingIndex]!;
+    const existing = needs[existingIndex];
     needs[existingIndex] = {
       id,
       title,

@@ -228,8 +228,8 @@ test("a busy descendant holds its failed ancestor", async () => {
 test("a stored archive exemption on a child or descendant is ignored", async () => {
   seed();
   seed("descendant", "failed", "child");
-  Object.assign(recorded[0]!, { permanent: true });
-  Object.assign(recorded[1]!, { permanent: true });
+  Object.assign(recorded[0], { permanent: true });
+  Object.assign(recorded[1], { permanent: true });
   await run();
   expect(archives).toHaveLength(4);
 });

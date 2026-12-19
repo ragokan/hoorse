@@ -35,8 +35,8 @@ export async function startIsolated(options: IsolatedOptions = {}) {
     [join(proxyBin, "cc-proxy"), "fixtures/cc-proxy.ts"],
   ])
     await writeFile(
-      path!,
-      `#!/usr/bin/env bash\nexec bun ${shellQuote(join(import.meta.dir, entry!))} "$@"\n`,
+      path,
+      `#!/usr/bin/env bash\nexec bun ${shellQuote(join(import.meta.dir, entry))} "$@"\n`,
       { mode: 0o700 },
     );
   // Shadows any installed cc-proxy: a launch that resolves it by name fails and is recorded.

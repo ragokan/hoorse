@@ -85,8 +85,8 @@ test("a scheduled wake that is still exhausted replaces the spent schedule with 
     );
     const active = (await rows(service, id)).filter((r) => r.status === "active");
     expect(active).toHaveLength(1);
-    expect(active[0]!.nextDueAt).toBeGreaterThanOrEqual(before + 3_798_000 + 60_000);
-    expect(active[0]!.nextDueAt).toBeLessThanOrEqual(Date.now() + 3_798_000 + 90_000);
+    expect(active[0].nextDueAt).toBeGreaterThanOrEqual(before + 3_798_000 + 60_000);
+    expect(active[0].nextDueAt).toBeLessThanOrEqual(Date.now() + 3_798_000 + 90_000);
     expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\nattempt\n");
     expect((await service.call(`/api/session/${id}`)).data.outcome).toBe("failed");
   } finally {
@@ -157,7 +157,7 @@ test("ordinary launch errors do not schedule recovery", async () => {
 test("a Claude pool 429 schedules recovery and releases its worker, unlike an ordinary 429", async () => {
   const service = await fixture();
   try {
-    await Bun.write(service.env.S1_RESULT_ERROR!, POOL_REFUSAL_429);
+    await Bun.write(service.env.S1_RESULT_ERROR, POOL_REFUSAL_429);
     const id = await service.create();
     const before = Date.now();
     const row = await refuse(service, id);
@@ -176,13 +176,13 @@ test("a Claude pool 429 schedules recovery and releases its worker, unlike an or
         return true;
       }
     }, 5_000);
-    await Bun.write(service.env.S1_RESULT_ERROR!, "");
+    await Bun.write(service.env.S1_RESULT_ERROR, "");
     await service.client.session.prompt({ sessionID: id, text: "Continue the interrupted task" });
     await service.client.experimental.session.wait({ sessionID: id });
     expect((await service.client.session.get({ sessionID: id })).outcome).toBe("succeeded");
     expect(await rows(service, id)).toEqual([]);
     await Bun.write(
-      service.env.S1_RESULT_ERROR!,
+      service.env.S1_RESULT_ERROR,
       "API Error: 429 Server is temporarily limiting requests",
     );
     const ordinary = await service.create();
@@ -200,10 +200,7 @@ test("a remote pool host's refusal schedules recovery at its reset and releases 
   try {
     // A remote pool client's Claude reaches the pool host, which names the reset time instead of a countdown.
     const reset = new Date(Date.now() + 90_000).toISOString();
-    await Bun.write(
-      service.env.S1_RESULT_ERROR!,
-      `cc-proxy: all accounts are spent until ${reset}`,
-    );
+    await Bun.write(service.env.S1_RESULT_ERROR, `cc-proxy: all accounts are spent until ${reset}`);
     const id = await service.create();
     const row = await refuse(service, id);
     expect(row.nextDueAt).toBeGreaterThanOrEqual(Date.parse(reset) + 60_000 - 1_000);
@@ -324,7 +321,7 @@ test("missed completion keeps recovery ownership until reconciliation, without d
       value: { wakeID: expect.any(String) },
       running: true,
     });
-    await Bun.write(service.env.S1_LOG! + ".resume-reconcile", "ready");
+    await Bun.write(service.env.S1_LOG + ".resume-reconcile", "ready");
     await reconcile(service, id);
     expect((await state(service, id)).value).toBeNull();
     expect(
@@ -358,7 +355,7 @@ for (const exhausted of [false, true]) {
       expect((await state(service, id)).value).toMatchObject({ scheduleID: "", cancelled: true });
       expect(await service.records(".prompts")).toHaveLength(1);
 
-      if (exhausted) await Bun.write(service.env.S1_RESULT_ERROR!, POOL_REFUSAL_429);
+      if (exhausted) await Bun.write(service.env.S1_RESULT_ERROR, POOL_REFUSAL_429);
 
       const late = (await call(service, "fixture.release_create")) as { id: string };
       await until(async () =>
@@ -376,8 +373,8 @@ for (const exhausted of [false, true]) {
       expect((await service.client.session.get({ sessionID: id })).outcome).toBe(
         exhausted ? "failed" : "succeeded",
       );
-      await Bun.write(service.env.S1_LOG! + ".release-reconcile", "ready");
-      await Bun.write(service.env.S1_RESULT_ERROR!, "");
+      await Bun.write(service.env.S1_LOG + ".release-reconcile", "ready");
+      await Bun.write(service.env.S1_RESULT_ERROR, "");
       const witnessID = await service.create();
       await service.client.experimental.automation.create({
         sessionID: witnessID,
@@ -543,10 +540,10 @@ test("native background child reports failure/recovery and cleans up ownership",
       text: "Delegate and wait for the child",
     });
     await service.client.experimental.session.wait({ sessionID: parent.id });
-    const child = (await service.client.session.list({ parentID: parent.id })).data[0]!;
+    const child = (await service.client.session.list({ parentID: parent.id })).data[0];
     await until(async () => (await rows(service, child.id)).length === 1);
     await service.client.experimental.session.wait({ sessionID: child.id });
-    const row = (await rows(service, child.id))[0]!;
+    const row = (await rows(service, child.id))[0];
     expect(
       (await service.client.session.get({ sessionID: child.id })).time.archived,
     ).toBeUndefined();

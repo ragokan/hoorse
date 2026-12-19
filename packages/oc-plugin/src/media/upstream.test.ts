@@ -70,9 +70,9 @@ test("a Messages request over the budget goes with its oldest images as notes", 
   const { sent, fetch } = upstream();
   expect((await fetch(MESSAGES, request(4, 3 * MB))).status).toBe(200);
   expect(sent).toHaveLength(1);
-  expect(notes(sent[0]!.body)).toBe(2);
-  expect(images(sent[0]!.body)).toBe(2);
-  expect(Number(sent[0]!.length)).toBe(new TextEncoder().encode(sent[0]!.body).length);
+  expect(notes(sent[0].body)).toBe(2);
+  expect(images(sent[0].body)).toBe(2);
+  expect(Number(sent[0].length)).toBe(new TextEncoder().encode(sent[0].body).length);
 });
 
 test("a request refused with 413 is sent once more with only the newest images", async () => {
@@ -143,10 +143,10 @@ test("images inside a checkpoint's documents are budgeted like any other", async
   const { sent, fetch } = upstream();
   const init = { method: "POST", body: encode({ model: "m", messages: checkpointRequest(30, 4) }) };
   expect((await fetch(MESSAGES, init)).status).toBe(200);
-  const body = JSON.parse(sent[0]!.body) as { messages: Json[] };
+  const body = JSON.parse(sent[0].body) as { messages: Json[] };
   expect(total(imageSizes(body))).toBeLessThanOrEqual(TRIM_ABOVE);
   // The documents stay documents, now holding a note.
-  const documents = (body.messages[0]!.content as Json[]).filter((b) => b.type === "document");
+  const documents = (body.messages[0].content as Json[]).filter((b) => b.type === "document");
   expect(documents).toHaveLength(30);
   expect(JSON.stringify(documents[0])).toContain("image removed to keep the request small");
 });
@@ -179,7 +179,7 @@ test("a hard trim keeps the images of the newest user message", async () => {
   await fetch(MESSAGES, { method: "POST", body: encode({ model: "m", messages }) });
   expect(sent).toHaveLength(2);
   // Two from the tool result go; all four the user just attached stay.
-  expect(imageSizes(JSON.parse(sent[1]!.body))).toHaveLength(4);
+  expect(imageSizes(JSON.parse(sent[1].body))).toHaveLength(4);
 });
 
 test("a body is edited only where an image was, every other byte as it came", async () => {
@@ -191,7 +191,7 @@ test("a body is edited only where an image was, every other byte as it came", as
     );
   const { sent, fetch } = upstream();
   await fetch(MESSAGES, { method: "POST", body: new TextEncoder().encode(text) });
-  const body = sent[0]!.body;
+  const body = sent[0].body;
   expect(body).not.toBe(text);
   for (const kept of [
     '"n":1234567890123456789,"f":1.0,"e":"\\u00e9\\/\\"",',
@@ -230,7 +230,7 @@ test("a null block in a message is not an error", async () => {
     ...shotPair("b", [png(5 * MB)]),
   ];
   expect((await fetch(MESSAGES, { method: "POST", body: encode({ messages }) })).status).toBe(200);
-  expect(imageSizes(JSON.parse(sent[0]!.body))).toHaveLength(1);
+  expect(imageSizes(JSON.parse(sent[0].body))).toHaveLength(1);
 });
 
 test("a body that is not JSON, not UTF-8 or compressed passes through, noted once at debug", async () => {
@@ -278,15 +278,15 @@ test("a Claude request's screenshots are downscaled in the transport, the same a
   await fetch(MESSAGES, second);
   const [one, two] = sent.map((entry) => JSON.parse(entry.body) as { messages: Json[] });
   const image = (parsed: { messages: Json[] }, at: number) =>
-    ((parsed.messages[at]!.content as Json[])[0] as { content: Json[] }).content[0] as {
+    ((parsed.messages[at].content as Json[])[0] as { content: Json[] }).content[0] as {
       source: { media_type: string; data: string };
     };
-  expect(image(one!, 2).source.media_type).toBe("image/jpeg");
+  expect(image(one, 2).source.media_type).toBe("image/jpeg");
   const { width } = await new Bun.Image(
-    Buffer.from(image(one!, 2).source.data, "base64"),
+    Buffer.from(image(one, 2).source.data, "base64"),
   ).metadata();
   expect(width).toBe(1568);
   // The earlier screenshot goes out byte for byte as it did a step before.
-  expect(image(two!, 2).source.data).toBe(image(one!, 2).source.data);
-  expect(image(two!, 4).source.data).toBe(image(one!, 2).source.data);
+  expect(image(two, 2).source.data).toBe(image(one, 2).source.data);
+  expect(image(two, 4).source.data).toBe(image(one, 2).source.data);
 }, 30_000);

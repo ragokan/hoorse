@@ -112,7 +112,7 @@ function parseValue(text: string, from: number, depth: number): Node {
     }
   }
   let end = start;
-  while (end < text.length && !DELIMITER.test(text[end]!)) end++;
+  while (end < text.length && !DELIMITER.test(text[end])) end++;
   if (end === start) throw new NotJson("expected a value");
   return { kind: "other", start, end };
 }

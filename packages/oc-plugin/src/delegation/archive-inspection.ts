@@ -138,7 +138,7 @@ async function assertNoNewTurn(
   );
   if (
     now.some(
-      (session, index) => !session || turnMarker(session) !== turnMarker(inspected[index]!.session),
+      (session, index) => !session || turnMarker(session) !== turnMarker(inspected[index].session),
     )
   )
     throw new ArchiveError("automatic_archive_held");

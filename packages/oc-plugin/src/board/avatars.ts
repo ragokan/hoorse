@@ -90,7 +90,7 @@ async function fetchImage(
     });
     if (response.status === 429 || response.status >= 500) return undefined;
     if (!response.ok) return null;
-    const mime = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     if (!IMAGE_TYPES.has(mime)) return null;
     const bytes = await readCapped(response, BOARD.avatarMaxBytes);
     return bytes ? { mime, data: bytes.toString("base64") } : null;

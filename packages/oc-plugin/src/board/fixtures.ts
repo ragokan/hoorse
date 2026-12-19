@@ -329,7 +329,7 @@ export function syntheticProject(count: number, spread = 12, extra: Raw[] = []) 
   const items = Array.from({ length: count }, (_, index) =>
     projectEntry({
       id: `PVTI_${index}`,
-      option: index < spread ? options[index % 3]! : "opt_done",
+      option: index < spread ? options[index % 3] : "opt_done",
       content: issueNode({ number: index + 1, repo: "acme-co/acme-web" }),
     }),
   );

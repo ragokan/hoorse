@@ -75,7 +75,7 @@ test("an edge with retired fields loads without interpreting them or rewriting s
   expect(edge).not.toHaveProperty("keepAlive");
   expect(edge).not.toHaveProperty("hidden");
   expect(edge).not.toHaveProperty("notifyOnFinish");
-  expect(await currentEdges(ctx)).toEqual([edge!]);
+  expect(await currentEdges(ctx)).toEqual([edge]);
   expect([...data]).toEqual(before);
 });
 

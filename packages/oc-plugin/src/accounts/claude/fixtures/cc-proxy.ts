@@ -39,7 +39,7 @@ const input = claude[claude.indexOf("--input-format") + 1];
 if (models && claude.includes("--input-format") && input === "stream-json") {
   const options = JSON.parse(readFileSync(models, "utf8")).list;
   const index = claude.indexOf("--settings");
-  const settings = index < 0 ? {} : JSON.parse(claude[index + 1]!);
+  const settings = index < 0 ? {} : JSON.parse(claude[index + 1]);
   const merged = JSON.stringify({
     ...settings,
     modelPicker: { ...settings.modelPicker, options, replaceBuiltInOptions: true },

@@ -111,7 +111,7 @@ export async function childTitled(service: Fixture, parentID: string, title: str
   const found = (await childrenOf(service, parentID)).filter((child) => child.title === title);
   if (found.length !== 1)
     throw new Error(`Expected one child titled ${title}, found ${found.length}`);
-  return found[0]!;
+  return found[0];
 }
 
 /** The plugin's recorded delegation edges (all of them, or those touching `sessionIDs`), read from its storage rows. */

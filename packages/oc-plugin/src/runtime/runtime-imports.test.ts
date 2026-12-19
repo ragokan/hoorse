@@ -36,7 +36,7 @@ test("the plugin entry loads only its runtime dependencies", async () => {
       else if (specifier.startsWith(".")) queue.push(resolveSource(file, specifier));
       else if (!/^(node:|bun$|bun:)/.test(specifier)) {
         const parts = specifier.split("/");
-        const name = specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0]!;
+        const name = specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
         if (!allowed.has(name)) outside.push(`${path.relative(root, file)}: ${specifier}`);
       }
     }

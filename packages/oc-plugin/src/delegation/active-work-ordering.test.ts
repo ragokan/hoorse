@@ -62,9 +62,9 @@ async function run(handoff: World[], steps: [number, number], order: Order) {
     const response = answered.length;
     if (response >= steps[0] && state < 1) state = 1;
     if (response >= steps[1] && state < 2) state = 2;
-    const next = pending.splice(order === "first-requested" ? 0 : pending.length - 1, 1)[0]!;
+    const next = pending.splice(order === "first-requested" ? 0 : pending.length - 1, 1)[0];
     answered.push(next.kind);
-    next.resolve(answerFor(next.kind, handoff[state]!));
+    next.resolve(answerFor(next.kind, handoff[state]));
   }
   return await reading;
 }

@@ -20,7 +20,7 @@ const head = Bun.spawnSync(["git", "rev-parse", "--short=12", "HEAD"], {
   stderr: "inherit",
 });
 await buildCli(
-  values.outfile!,
+  values.outfile,
   `hoorse ${head.stdout.toString().trim()}`,
   mode,
   join(import.meta.dir, "pool-host-entry.ts"),

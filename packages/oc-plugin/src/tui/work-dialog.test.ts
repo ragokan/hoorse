@@ -75,7 +75,7 @@ test("an item with no detail, agent or session title shows only its age as the s
     rpc,
     now: () => NOW,
   });
-  expect(shown[0]!.message).toBe("From just now");
+  expect(shown[0].message).toBe("From just now");
 });
 
 test("Dismiss sends needs.resolve for the item; Close and esc send nothing", async () => {

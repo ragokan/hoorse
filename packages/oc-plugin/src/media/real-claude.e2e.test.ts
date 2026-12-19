@@ -46,7 +46,7 @@ function width(bytes: Buffer, mime: string) {
   if (mime === "image/png") return bytes.readUInt32BE(16);
   for (let at = 2; at + 9 < bytes.length;) {
     if (bytes[at] !== 0xff) return -1;
-    const marker = bytes[at + 1]!;
+    const marker = bytes[at + 1];
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
       return bytes.readUInt16BE(at + 7);
     at += 2 + bytes.readUInt16BE(at + 2);
@@ -200,7 +200,7 @@ function poolHost(o: { shots: number; holdAt?: number }) {
       ]);
       const stream = new ReadableStream<Uint8Array>({
         async start(controller) {
-          controller.enqueue(encoder.encode(opening!));
+          controller.enqueue(encoder.encode(opening));
           if (hold) {
             held.resolve();
             await release.promise;
