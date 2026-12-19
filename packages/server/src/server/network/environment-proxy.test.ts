@@ -4,7 +4,7 @@ import path from "node:path";
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { afterEach, describe, expect, test } from "bun:test";
-import { initializeEnvironmentProxy, proxyForUrl } from "./environment-proxy.js";
+import { initializeEnvironmentProxy } from "./environment-proxy.js";
 import { startRecordingProxy, type RecordingProxy } from "../test-utils/recording-proxy.js";
 import { startDaemonProcess, type RunningDaemonProcess } from "../test-utils/daemon-process.js";
 
@@ -36,46 +36,6 @@ async function proxy() {
   recorders.push(recorder);
   return recorder;
 }
-async function directServer() {
-  const server = Bun.serve({
-    development: true,
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch() {
-      return new Response("direct");
-    },
-  });
-  return { address: `127.0.0.1:${server.port}`, stop: () => server.stop(true) };
-}
-
-test("loopback fetch bypasses HTTP_PROXY with empty NO_PROXY", async () => {
-  const recorder = await proxy();
-  initializeEnvironmentProxy({ HTTP_PROXY: recorder.url, NO_PROXY: "" });
-  const server = await directServer();
-  try {
-    expect(await (await fetch(`http://${server.address}`)).text()).toBe("direct");
-  } finally {
-    server.stop();
-  }
-  for (const host of ["localhost", "127.0.0.1", "127.8.0.1", "[::1]", "[::ffff:127.0.0.1]"])
-    expect(proxyForUrl(`http://${host}:1234`)).toBeUndefined();
-  expect(recorder.tunnels).toEqual([]);
-});
-
-test("Tailscale addresses bypass the proxy", async () => {
-  const recorder = await proxy();
-  initializeEnvironmentProxy({ HTTPS_PROXY: recorder.url, HTTP_PROXY: recorder.url });
-  for (const url of [
-    "http://100.64.0.10:3737/",
-    "https://100.64.0.1/",
-    "http://100.127.255.254/",
-    "http://[fd7a:115c:a1e0::3238:e073]:3737/",
-  ])
-    expect(proxyForUrl(url)).toBeUndefined();
-  expect(proxyForUrl("http://100.128.0.1:3737/")).toBe(`${recorder.url}/`);
-  expect(proxyForUrl("http://10.0.0.4:3737/")).toBe(`${recorder.url}/`);
-});
-
 test("fetch sends non-loopback traffic through CONNECT", async () => {
   const recorder = await proxy();
   initializeEnvironmentProxy({ http_proxy: recorder.url });
@@ -83,35 +43,6 @@ test("fetch sends non-loopback traffic through CONNECT", async () => {
     fetch("https://vendor.invalid/", { signal: AbortSignal.timeout(500) }),
   ).rejects.toThrow();
   expect(recorder.tunnels).toContain("vendor.invalid:443");
-});
-
-test("NO_PROXY and absent variables keep matching traffic direct", async () => {
-  const recorder = await proxy();
-  initializeEnvironmentProxy({
-    HTTPS_PROXY: recorder.url,
-    NO_PROXY: "vendor.invalid,.example.invalid:443,10.1.0.0/16",
-  });
-  expect(proxyForUrl("https://vendor.invalid")).toBeUndefined();
-  await expect(
-    fetch("https://vendor.invalid/", { signal: AbortSignal.timeout(500) }),
-  ).rejects.toThrow();
-  expect(proxyForUrl("https://sub.example.invalid")).toBeUndefined();
-  expect(proxyForUrl("https://example.invalid:444")).toBeDefined();
-  expect(proxyForUrl("https://10.1.2.3")).toBeUndefined();
-  expect(proxyForUrl("https://10.2.0.1")).toBeDefined();
-  initializeEnvironmentProxy({ HTTPS_PROXY: recorder.url, NO_PROXY: "0.0.4" });
-  expect(proxyForUrl("https://10.0.0.4")).toBeDefined();
-  initializeEnvironmentProxy({ HTTP_PROXY: recorder.url, no_proxy: "*" });
-  expect(proxyForUrl("http://vendor.invalid")).toBeUndefined();
-  initializeEnvironmentProxy({});
-  expect(proxyForUrl("https://vendor.invalid")).toBeUndefined();
-  const server = await directServer();
-  try {
-    expect(await (await fetch(`http://${server.address}`)).text()).toBe("direct");
-  } finally {
-    server.stop();
-  }
-  expect(recorder.tunnels).toEqual([]);
 });
 
 test("scheme-less 127.0.0.1 proxy works for fetch", async () => {
@@ -128,7 +59,6 @@ test.each(["localhost:3128", "proxy.corp:8080"])(
   "a scheme-less proxy hostname %s is parsed without a network dial",
   (value) => {
     expect(initializeEnvironmentProxy({ https_proxy: value })).toEqual([]);
-    expect(proxyForUrl("https://vendor.invalid")).toBe(`http://${value}/`);
   },
 );
 
@@ -142,7 +72,6 @@ test.each([
   expect(initializeEnvironmentProxy({ HTTP_PROXY: recorder.url, https_proxy: value })).toEqual([
     "https_proxy",
   ]);
-  expect(proxyForUrl("https://vendor.invalid")).toBeDefined();
   await expect(
     fetch("https://vendor.invalid", { signal: AbortSignal.timeout(500) }),
   ).rejects.toThrow();
@@ -204,33 +133,6 @@ test("case-insensitive environment access reports a variable only once", () => {
     },
   );
   expect(initializeEnvironmentProxy(env)).toEqual(["https_proxy"]);
-});
-
-test.each(["corp.internal,*", "vendor.invalid:0443"])(
-  "fetch follows NO_PROXY=%s",
-  async (noProxy) => {
-    const recorder = await proxy();
-    initializeEnvironmentProxy({ HTTPS_PROXY: recorder.url, NO_PROXY: noProxy });
-    expect(proxyForUrl("https://vendor.invalid")).toBeUndefined();
-    await expect(
-      fetch("https://vendor.invalid", { signal: AbortSignal.timeout(500) }),
-    ).rejects.toThrow();
-    expect(recorder.tunnels).toEqual([]);
-  },
-);
-
-test("mixed-case names do not override standard proxy names", async () => {
-  const recorder = await proxy();
-  initializeEnvironmentProxy({
-    Https_Proxy: recorder.url,
-    HTTPS_PROXY: recorder.url,
-    No_Proxy: "*",
-  });
-  expect(proxyForUrl("https://vendor.invalid")).toBeDefined();
-  await expect(
-    fetch("https://vendor.invalid", { signal: AbortSignal.timeout(500) }),
-  ).rejects.toThrow();
-  expect(recorder.tunnels).toEqual(["vendor.invalid:443"]);
 });
 
 test("an explicit fetch proxy option wins over the policy", async () => {
@@ -316,6 +218,7 @@ type Row = [env: Record<string, string>, url: string, expected: "A" | "B" | "dir
 const PROXIED = { HTTP_PROXY: "A", HTTPS_PROXY: "A" };
 
 const ROWS: Row[] = [
+  [{}, "https://vendor.invalid/", "direct"],
   // Local and Tailscale traffic stays direct with an empty NO_PROXY.
   [PROXIED, "http://localhost:1/", "direct"],
   [PROXIED, "http://app.localhost:1/", "direct"],
@@ -364,9 +267,10 @@ const ROWS: Row[] = [
   [{ HTTP_PROXY: "A", HTTPS_PROXY: "B" }, "https://vendor.invalid/", "B"],
   [{ Https_Proxy: "A" }, "https://vendor.invalid/", "direct"],
   [{ https_proxy: "127.0.0.1:A_PORT" }, "https://vendor.invalid/", "A"],
-  // ALL_PROXY.
-  [{ ALL_PROXY: "A" }, "https://vendor.invalid/", "direct"],
-  [{ all_proxy: "A" }, "http://vendor.invalid/", "direct"],
+  // ALL_PROXY applies after the scheme's own variables, as in curl and Bun.
+  [{ ALL_PROXY: "A" }, "https://vendor.invalid/", "A"],
+  [{ all_proxy: "A" }, "http://vendor.invalid/", "A"],
+  [{ HTTP_PROXY: "A", ALL_PROXY: "B" }, "https://vendor.invalid/", "A"],
   [{ HTTPS_PROXY: "A", ALL_PROXY: "B" }, "https://vendor.invalid/", "A"],
   [{ ALL_PROXY: "A", NO_PROXY: "vendor.invalid" }, "https://vendor.invalid/", "direct"],
   [{ ALL_PROXY: "A" }, "http://127.0.0.1:1/", "direct"],
