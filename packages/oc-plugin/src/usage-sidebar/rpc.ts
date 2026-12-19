@@ -1,7 +1,8 @@
-// The `usage.sidebar.get` method, shared by the server part that answers it and the TUI that asks.
+// The `usage.sidebar.get` method, shared by the server part that answers it and the TUI that asks, and
+// `openkodo.usage.get`, which Hoorse reads.
 /** One line of the TUI's Usage section: a source and its windows, each a percent used. */
 export interface UsageSource {
-  id: "claude" | "opendesign";
+  id: "claude" | "opendesign" | "openkodo";
   label: string;
   unit: "percent";
   /** The Claude pool's enabled accounts and how many of them are eligible now. Only Claude has it. */
@@ -15,7 +16,7 @@ const source = {
   additionalProperties: false,
   required: ["id", "label", "unit", "windows"],
   properties: {
-    id: { enum: ["claude", "opendesign"] },
+    id: { enum: ["claude", "opendesign", "openkodo"] },
     label: { type: "string" },
     unit: { enum: ["percent"] },
     pool: {
@@ -35,6 +36,22 @@ const source = {
     },
   },
 } as const;
+const meter = {
+  type: "object",
+  additionalProperties: false,
+  required: ["percent", "limited", "resetsAt"],
+  properties: {
+    percent: { type: "number" },
+    limited: { type: "boolean" },
+    resetsAt: { type: "number" },
+  },
+} as const;
+const openKodoQuota = {
+  type: "object",
+  additionalProperties: false,
+  required: ["rolling", "weekly"],
+  properties: { rolling: meter, weekly: meter },
+} as const;
 export const usageSidebarMethods = {
   "usage.sidebar.get": {
     input: { type: "object", additionalProperties: false },
@@ -43,6 +60,16 @@ export const usageSidebarMethods = {
       additionalProperties: false,
       required: ["sources"],
       properties: { sources: { type: "array", items: source } },
+    },
+  },
+  /** OpenKodo's 5-hour and weekly windows as OpenCode Go meters; quota is null without a key. */
+  "openkodo.usage.get": {
+    input: { type: "object", additionalProperties: false },
+    output: {
+      type: "object",
+      additionalProperties: false,
+      required: ["quota"],
+      properties: { quota: { anyOf: [openKodoQuota, { type: "null" }] } },
     },
   },
 } as const;

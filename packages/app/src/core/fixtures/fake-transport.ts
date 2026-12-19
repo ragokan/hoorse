@@ -253,6 +253,8 @@ export class FakeTransport implements HostTransport {
   ccProxyQuota: unknown = null;
   /** `ccproxy.quota.get` calls. */
   ccProxyQuotaReads = 0;
+  /** The plugin's `openkodo.usage.get` quota: Go meters, an Error to refuse with, or null (the default: no key). */
+  openKodoUsage: unknown = null;
   /**
    * What `GET /api/experimental/usage/limits` answers: a reply object (a `go` reading, a `data: null`
    * no-workspace reply, a reply without `go`), an Error to refuse with, or null (the default: not
@@ -1717,6 +1719,9 @@ export class FakeTransport implements HostTransport {
         return this.data.projects;
       case "projects.hidden.list":
         return { projectIDs: [...this.hiddenProjectIDs], rev: this.hiddenRev };
+      case "openkodo.usage.get":
+        if (this.openKodoUsage instanceof Error) throw this.openKodoUsage;
+        return { quota: this.openKodoUsage };
       case "ccproxy.quota.get":
         if (this.ccProxyQuota === null) break;
         this.ccProxyQuotaReads++;

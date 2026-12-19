@@ -23,6 +23,8 @@
 //   reading (rolling 23%, weekly 41%), "hidden" `data: null` (no workspace), "nogo" a workspace without
 //   Go, "error" every read failing, "failafter" a Go reading whose later reads fail (the last-known
 //   note). Default "hidden".
+// Storage "@hoorse:dev/usage-openkodo": "quota" makes the plugin's `openkodo.usage.get` answer a reading (5-hour
+//   12%, weekly 28%); default unset: no key (`quota: null`).
 // Storage "@hoorse:dev/usage-reads": "hold" never answers the OpenCode usage read (the modal stays
 //   loading), "fail" makes every usage read fail, "partial" makes only the OpenCode usage read fail
 //   while the other sources keep their settings. Default: each source's own setting.
@@ -43,6 +45,7 @@ export const HOSTS_KEY = "@hoorse:dev/usage-hosts";
 export const OPENDESIGN_KEY = "@hoorse:dev/usage-opendesign";
 export const OPENCODE_KEY = "@hoorse:dev/usage-opencode";
 export const READS_KEY = "@hoorse:dev/usage-reads";
+export const OPENKODO_KEY = "@hoorse:dev/usage-openkodo";
 const TONE_KEY = "@hoorse:dev/usage-tone";
 export const UNSUPPORTED = { code: "unsupported", message: "This host reads the Claude pool through OpenCode now" };
 
@@ -97,9 +100,10 @@ void Promise.all([
   Storage.getItem(OPENCODE_KEY),
   Storage.getItem(READS_KEY),
   Storage.getItem(TONE_KEY),
+  Storage.getItem(OPENKODO_KEY),
 ])
-  .catch(() => [null, null, null, null, null, null, null, null, null] as const)
-  .then(([rawRoute, open, pool, grants, hosts, opendesign, opencode, reads, tone]) => {
+  .catch(() => [null, null, null, null, null, null, null, null, null, null] as const)
+  .then(([rawRoute, open, pool, grants, hosts, opendesign, opencode, reads, tone, openkodo]) => {
     let target: Route | null = null;
     try {
       if (rawRoute) target = JSON.parse(rawRoute) as Route;
@@ -154,6 +158,11 @@ void Promise.all([
     if (opendesign === "error") fixture.daemon.opendesign = "error";
     if (grants === "read-only") fixture.daemon.grants.set(fixture.daemon.grants().filter((grant) => grant !== "daemon.manage"));
     const transport = fixtureTransport(core);
+    if (openkodo === "quota")
+      transport.openKodoUsage = {
+        rolling: { percent: 12, limited: false, resetsAt: Date.parse("2026-12-08T17:06:36Z") },
+        weekly: { percent: 28, limited: false, resetsAt: Date.parse("2026-12-12T15:06:36Z") },
+      };
     // OpenCode Go over the route tunnel: "go" a reading, "hidden" (default) data null, "nogo" a
     // workspace without Go, "error" every read failing, "failafter" a reading then failing reads
     // (the card keeps it with its last-known note).

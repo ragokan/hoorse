@@ -4,11 +4,13 @@
 // like OpenDesign's (pinUsageWindow, sourceId "opencode"); the strip's default is the weekly
 // window. "Showing last known quota" after a failed read keeps an earlier reading.
 // A host without a workspace or without Go shows nothing, never an empty card or an error.
+// OpenKodo's quota is the same card with its own mark, name, pins ("openkodo") and test IDs (OPENKODO).
 import { effect, untracked, type JSX, View } from "nsh";
 import { retainWhileAppDataActive } from "../../app";
 import {
   openCodeMeterUsed,
   openCodeUsage,
+  openKodoUsage,
   openCodeWindowLabel,
   pinUsageWindow,
   pinnedOpenCodeWindow,
@@ -16,6 +18,7 @@ import {
   type OpenCodeMeter,
   type OpenCodeUsage,
   type OpenCodeWindowId,
+  type MeterSourceId,
   type ReadState,
   type UsagePreferences,
 } from "../../core/ext";
@@ -30,6 +33,15 @@ const WINDOWS: readonly { id: OpenCodeWindowId; label: string }[] = [
   { id: "7d", label: "Weekly" },
 ];
 
+/** A source drawn with this card: its pin and test-ID id, its name, and its shared per-host source. */
+export interface MeterSource {
+  id: MeterSourceId;
+  label: string;
+  usage: typeof openCodeUsage;
+}
+export const OPENCODE: MeterSource = { id: "opencode", label: "OpenCode", usage: openCodeUsage };
+export const OPENKODO: MeterSource = { id: "openkodo", label: "OpenKodo", usage: openKodoUsage };
+
 function meterOf(go: OpenCodeGoUsage, id: OpenCodeWindowId): OpenCodeMeter {
   return id === "7d" ? go.weekly : go.rolling;
 }
@@ -39,6 +51,7 @@ function meterOf(go: OpenCodeGoUsage, id: OpenCodeWindowId): OpenCodeMeter {
  * retained is the last good reading after a failed read; refreshing and refreshError are the card's own Refresh.
  */
 export function OpenCodeQuotaCard(props: {
+  source?: MeterSource;
   go: OpenCodeGoUsage;
   retained?: boolean;
   refreshing?: boolean;
@@ -46,26 +59,27 @@ export function OpenCodeQuotaCard(props: {
   refreshDisabled?: boolean;
   onRefresh: () => void;
 }) {
+  const source = (): MeterSource => props.source ?? OPENCODE;
   const displayAs = (): UsagePreferences["displayAs"] => usagePreferences().displayAs;
-  const pinnedId = (): OpenCodeWindowId => pinnedOpenCodeWindow(props.go, usagePreferences()).id;
+  const pinnedId = (): OpenCodeWindowId => pinnedOpenCodeWindow(props.go, usagePreferences(), source().id).id;
   return (
-    <View class="gap-2" testID="usage-opencode">
+    <View class="gap-2" testID={`usage-${source().id}`}>
       <View class="flex-row items-center gap-2">
-        <UsageSourceIcon sourceId="opencode" size={14} />
+        <UsageSourceIcon sourceId={source().id} size={14} />
         <UiText size="base" style={usageTextStyle()} numberOfLines={1} class="shrink">
-          OpenCode
+          {source().label}
         </UiText>
         <View class="flex-1" />
         <CardRefreshButton
-          label="Refresh OpenCode"
+          label={`Refresh ${source().label}`}
           pending={props.refreshing === true}
           disabled={props.refreshDisabled === true}
-          tooltip={props.refreshDisabled ? REFRESH_OFFLINE_REASON : "Refresh OpenCode"}
-          testID="usage-opencode-refresh"
+          tooltip={props.refreshDisabled ? REFRESH_OFFLINE_REASON : `Refresh ${source().label}`}
+          testID={`usage-${source().id}-refresh`}
           onPress={props.onRefresh}
         />
       </View>
-      <CardRefreshError message={props.refreshError ?? null} testID="usage-opencode-refresh-error" />
+      <CardRefreshError message={props.refreshError ?? null} testID={`usage-${source().id}-refresh-error`} />
       <Each of={WINDOWS} key={(window) => window.id}>
         {(entry) => {
           const windowId = entry().id;
@@ -77,16 +91,16 @@ export function OpenCodeQuotaCard(props: {
               displayAs={displayAs()}
               pinned={pinnedId() === windowId}
               pinnable={true}
-              onPin={() => updateUsagePreferences((current) => pinUsageWindow({ preferences: current, pin: { sourceId: "opencode", windowId } }))}
-              pinLabel={`Pin OpenCode ${openCodeWindowLabel(windowId)}`}
-              pinTestID={`usage-pin-opencode-${windowId}`}
-              resetTestID={`usage-opencode-${windowId}-reset`}
+              onPin={() => updateUsagePreferences((current) => pinUsageWindow({ preferences: current, pin: { sourceId: source().id, windowId } }))}
+              pinLabel={`Pin ${source().label} ${openCodeWindowLabel(windowId)}`}
+              pinTestID={`usage-pin-${source().id}-${windowId}`}
+              resetTestID={`usage-${source().id}-${windowId}-reset`}
             />
           );
         }}
       </Each>
       <If when={props.retained === true}>
-        <UiText size="sm" color="foreground-muted" style={usageTextStyle()} testID="usage-opencode-retained">
+        <UiText size="sm" color="foreground-muted" style={usageTextStyle()} testID={`usage-${source().id}-retained`}>
           Showing last known quota
         </UiText>
       </If>
@@ -101,8 +115,8 @@ export function OpenCodeQuotaCard(props: {
  * the strip retains it permanently, so a mounted card must refresh it instead of keeping the
  * strip's reading; a read already in flight is shared, not duplicated.
  */
-export function useOpenCodeUsage(host: HostStore, when?: () => boolean) {
-  const source = retainWhileAppDataActive(openCodeUsage(host), { when });
+export function useOpenCodeUsage(host: HostStore, when?: () => boolean, meter: MeterSource = OPENCODE) {
+  const source = retainWhileAppDataActive(meter.usage(host), { when });
   effect(() => {
     untracked(() => {
       if (source.state().phase !== "loading") void source.refresh();
@@ -118,13 +132,13 @@ export function useOpenCodeUsage(host: HostStore, when?: () => boolean) {
  * failed (the last reading is kept through a failed read; until one has succeeded there is none):
  * there is never an empty card or an error where the card would be.
  */
-export function OpenCodeSection(props: { state: () => ReadState<OpenCodeUsage>; refresh: () => Promise<unknown> }) {
+export function OpenCodeSection(props: { source?: MeterSource; state: () => ReadState<OpenCodeUsage>; refresh: () => Promise<unknown> }) {
   const refresh = cardRefresh({
     refresh: props.refresh,
     failure: () => readFailure(props.state()),
     reading: () => props.state().phase === "loading",
     disconnected: () => props.state().phase === "disconnected",
-    message: "Unable to refresh OpenCode usage",
+    message: `Unable to refresh ${(props.source ?? OPENCODE).label} usage`,
   });
   const content = (): JSX.Element | null => {
     const current = props.state().data;
@@ -134,6 +148,7 @@ export function OpenCodeSection(props: { state: () => ReadState<OpenCodeUsage>; 
       <SettingsCard>
         <View class="p-4">
           <OpenCodeQuotaCard
+            source={props.source}
             go={current.go}
             retained={retained}
             refreshing={refresh.pending()}

@@ -30,7 +30,7 @@ function isSource(value: unknown): value is UsageSource {
     typeof value === "object" &&
     value !== null &&
     "id" in value &&
-    (value.id === "claude" || value.id === "opendesign") &&
+    (value.id === "claude" || value.id === "opendesign" || value.id === "openkodo") &&
     "label" in value &&
     "windows" in value
   );
@@ -38,7 +38,7 @@ function isSource(value: unknown): value is UsageSource {
 
 /**
  * The sidebar's Usage section and the Work sections. Usage is Hoorse's usage figures (Claude pool,
- * OpenDesign) from `usage.sidebar.get` and OpenCode Go's from `experimental.usage.limits`, each read
+ * OpenDesign, OpenKodo) from `usage.sidebar.get` and OpenCode Go's from `experimental.usage.limits`, each read
  * every minute and kept through a failed read. The Work sections go before OpenCode's own sections
  * (a prepend claim) and Usage after them (an append claim); Context is OpenCode's own.
  */
