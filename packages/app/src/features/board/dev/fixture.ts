@@ -77,6 +77,8 @@ export interface BoardFixtureOptions {
    * and Todo, and Triage and Backlog each hold more cards than the answer shows.
    */
   longTodo?: boolean;
+  /** Issue #584 has six assignees, two of them bots: the Table's people cell shows three and "+3". */
+  crowd?: boolean;
 }
 
 const STATUS = [
@@ -204,7 +206,7 @@ function mineEntries(items: Map<string, BoardItem>): MineEntry[] {
 }
 
 /** The project's items: what each column shows first, and Done's other 222 for `expand`. */
-function projectItems(items: Map<string, BoardItem>, now: number, longTodo: boolean): BoardProjectItem[] {
+function projectItems(items: Map<string, BoardItem>, now: number, longTodo: boolean, crowd = false): BoardProjectItem[] {
   const other = (number: number, kind: BoardItem["kind"], title: string, who: string, extra: Partial<BoardItem> = {}): BoardItem => ({
     ref: `${AURORA}#${number}`,
     kind,
@@ -287,7 +289,10 @@ function projectItems(items: Map<string, BoardItem>, now: number, longTodo: bool
   const queued = (option: string, count: number, from: number) =>
     Array.from({ length: count }, (_, at) => placed(option, other(from + at, "issue", `Queued item ${from + at}`, ["mira", "tomas", "ines"][at % 3]!, { updated: now - (5 + at) * HOUR })));
   const long = longTodo ? [...queued("opt_triage", 4, 800), ...queued("opt_backlog", 8, 820), ...queued("opt_planning", 1, 840)] : [];
-  return [...shown, ...long, ...rest];
+  const crowded = crowd
+    ? shown.map((entry) => (entry.item.kind !== "draft" && entry.item.number === 584 ? { ...entry, item: { ...entry.item, assignees: ["mira", "tomas", "ines", "review-bot", "sam", "dependabot[bot]"] } } : entry))
+    : shown;
+  return [...crowded, ...long, ...rest];
 }
 
 function projectInfo(project: string) {
@@ -325,7 +330,7 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
   const gh = opts.gh ?? "ok";
   const scopeOk = (opts.scope ?? "ok") === "ok";
   const items = boardItems(now);
-  const placed = projectItems(items, now, opts.longTodo === true);
+  const placed = projectItems(items, now, opts.longTodo === true, opts.crowd === true);
   const statusOptions = opts.longTodo ? LONG_TODO_STATUS : STATUS;
   const subscribed = new Set<string>([`${AURORA}#691`]);
   let sources: BoardSources = { ...DEFAULT_BOARD_SOURCES, ...opts.sources };

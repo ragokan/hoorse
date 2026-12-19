@@ -18,7 +18,8 @@ type DetailState =
   | { phase: "ready"; detail: BoardItemDetail; login: string | null }
   | { phase: "unavailable"; reason: string };
 
-export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: "context" | "press"; children: JSX.Element }) {
+/** `open`: the app opens the context menu (a table's row asks for it at its pointer) and closes it in `onClose`. */
+export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: "context" | "press"; children: JSX.Element; open?: boolean; onClose?: () => void }) {
   const core = useCore();
   const detail = signal<DetailState>({ phase: "idle" });
   // The folder a session is being created in: a toast says so, and the Start rows wait.
@@ -52,6 +53,8 @@ export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: 
     for (const other of core.hosts()) if (other !== read && other.connected()) ensureFolders(other);
     void readDetail(read);
   }
+  // An app that opens it hears no `onOpenChange`, and a signal is not written while the menu renders.
+  if (props.open) queueMicrotask(opened);
 
   async function begin(hostId: string, folder: string) {
     if (untracked(starting)) return;
@@ -197,7 +200,7 @@ export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: 
   );
 
   return props.mode === "context" ? (
-    <ContextMenu items={items} width={280} sheetTitle={title()} testID="board-item-menu" onOpenChange={(open) => open && opened()}>
+    <ContextMenu items={items} width={280} sheetTitle={title()} testID="board-item-menu" open={props.open} onOpenChange={(open) => (open ? opened() : props.onClose?.())}>
       {props.children}
     </ContextMenu>
   ) : (

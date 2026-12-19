@@ -1,5 +1,5 @@
 // The Table's rules: group order, default folding, the flat rows under Mine and Team with each issue's pull requests
-// under it, which columns fit, the row height and the pull request, checks and review cells.
+// under it, the row height and the pull request, checks and review cells.
 //   nsh test src/features/board/project/table-model.test.ts
 import { expect, test } from "nsh/test";
 import type { BoardColumn, BoardDraft, BoardItem, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
@@ -11,13 +11,9 @@ import {
   reviewCell,
   rowPeople,
   rowPull,
-  tableColumns,
+  tableRowClass,
   tableRowHeight,
   tableRows,
-  TABLE_COLUMN_IDS,
-  TABLE_COLUMN_WIDTH,
-  TABLE_GAP,
-  TABLE_ROW_PAD,
   type TableRow,
 } from "./table-model";
 import { groupProject } from "./model";
@@ -169,23 +165,6 @@ test("the not-started options are one To Do group: each row keeps its own Status
   expect(kinds(tableRows(response(columns, items), "team", new Map([[foldKey("triage"), true]])))).toEqual(["g:To Do", "g:In Progress", "i:i1"]);
 });
 
-test("columns drop as the table narrows: Session first, then Pull request, then Review", () => {
-  expect(tableColumns(1100)).toEqual([...TABLE_COLUMN_IDS]);
-  expect(tableColumns(1099)).not.toContain("session");
-  expect(tableColumns(1099)).toContain("pull");
-  // 1000 pt of main width: Session is gone, the rest stay.
-  expect(tableColumns(1000)).toEqual(["status", "assignee", "pull", "checks", "review", "updated"]);
-  // Each drop frees the column's width and its gap.
-  const gone = (id: keyof typeof TABLE_COLUMN_WIDTH) => TABLE_COLUMN_WIDTH[id] + TABLE_GAP;
-  expect(tableColumns(1100 - gone("session"))).toContain("pull");
-  expect(tableColumns(1100 - gone("session") - 1)).not.toContain("pull");
-  expect(tableColumns(1100 - gone("session") - gone("pull"))).toContain("review");
-  expect(tableColumns(1100 - gone("session") - gone("pull") - 1)).toEqual(["status", "assignee", "checks", "updated"]);
-  // Never below the Title, Status, Assignee, Checks and Updated.
-  expect(tableColumns(0)).toEqual(["status", "assignee", "checks", "updated"]);
-  expect(TABLE_ROW_PAD).toBeGreaterThan(0);
-});
-
 test("a row is 36 pt at the default size and grows with the Work card's text; touch never goes under 44", () => {
   expect(tableRowHeight(20, false)).toBe(36);
   expect(tableRowHeight(19.6, false)).toBe(36);
@@ -256,4 +235,15 @@ test("the assignee cell: the assignees, else a pull request's author, else nobod
   expect(rowPeople(entry("b", "x", item(2, { kind: "pr", author: "omar" })))).toEqual(["omar"]);
   expect(rowPeople(entry("c", "x", item(3, { author: "omar" })))).toEqual([]);
   expect(rowPeople(entry("d", "x", { kind: "draft", title: "Spike", updated: NOW, assignees: ["mira"] }))).toEqual(["mira"]);
+});
+
+test("a group sits on surface1, and your rows are tinted under Team, with none tinted under Mine", () => {
+  const group: TableRow = { type: "group", key: "group:review", option: "review", name: "Code Review", count: 1, folded: false };
+  const yours: TableRow = { type: "item", key: "item:a", entry: entry("a", "review", item(1)), status: "Code Review", mine: true, pulls: 0 };
+  const theirs: TableRow = { ...yours, key: "item:b", mine: false };
+  const pull: TableRow = { type: "pull", key: "pull:a", pull: { ref: "northwind/aurora#702", state: "open" }, mine: true };
+  const more: TableRow = { type: "more", key: "more:review", name: "Code Review", hidden: 3, expand: ["review"] };
+  expect([group, yours, theirs, pull, more].map((row) => tableRowClass(row, "team"))).toEqual(["bg-surface1", "bg-interaction-highlight", "", "bg-interaction-highlight", ""]);
+  expect([group, yours, pull].map((row) => tableRowClass(row, "mine"))).toEqual(["bg-surface1", "", ""]);
+  expect([yours, theirs].map((row) => tableRowClass(row, "unassigned"))).toEqual(["bg-interaction-highlight", ""]);
 });

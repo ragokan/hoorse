@@ -388,7 +388,6 @@ function CompactModelPage(props: {
   const row = (item: () => ComposerPickerItem, inSearch: boolean): JSX.Element => (
     <PickerItemRow
       item={item()}
-      active={false}
       selected={item().kind === "model" && item().key === props.input.selectedKey}
       inSearch={inSearch}
       onSelectModel={props.onSelectModel}

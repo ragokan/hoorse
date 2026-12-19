@@ -46,11 +46,12 @@ handler for `composer.add-file` (Add to chat) for every session's draft, mounted
 
 ### Picker and tracks
 
-- The wide picker has a 192 pt providers rail in its 560 pt two-pane layout (360 pt for a single
-  provider). It opens on the selected model's provider, else the first one. Search spans all
-  providers and the configured Agents, including folded models tagged **Older**. Arrows and Enter
-  navigate and select; Escape clears the query, then closes.
-- **No Agents entry and no Create Agent** (a product decision): the rail lists providers only, and the Agents pane (its heading,
+- The wide picker is NSH's `Command`: one 368 pt list with a heading per provider (its mark and the
+  models it shows). The highlight opens on the selected model, else the first row. Search spans all
+  providers and the configured Agents, including folded models tagged **Older**; the app ranks it
+  (`filterable={false}`), since Command's own filter matches substrings only. Command owns the
+  arrows, Enter and what a screen reader hears; Escape clears the query, then closes.
+- **No Agents entry and no Create Agent** (a product decision): the list shows providers only, and the Agents pane (its heading,
   the edit pencil and Create Agent) is gone. A configured Agent is reached by searching for it. `New agent`
   in the sidebar and the shortcuts still starts a new chat and is unaffected.
 - The toolbar measures its available width: carets, labels and then individual controls give way
@@ -148,12 +149,12 @@ The tests use `createFixtureCore()` via `dev/Entry.tsx`. Its FakeTransport recor
 | File | Covers |
 |---|---|
 | `dev/composer.entry-a.test.tsx` (composer.test, focus-hint and draft-toggle describes) | Send, newline and the Enter shortcuts, Stop, queue delivery, recall, draft persistence, focus hint and dock; rewind failure renders the red inline alert and clears on send |
-| `dev/composer.entry-b.test.tsx` (controls, phone-model-list and picker-list describes) | Wide rail geometry (providers only: no Agents entry, no Create Agent), cross-provider and Agent search (a configured Agent is reached through search), model selection, Thinking, Mode, file/image attachments, lightbox, context meter (an OpenAI model's details show no account usage), Add to chat |
+| `dev/composer.entry-b.test.tsx` (controls, phone-model-list and picker-list describes) | Wide list geometry (a heading per provider: no Agents entry, no Create Agent), cross-provider and Agent search (a configured Agent is reached through search), model selection, Thinking, Mode, file/image attachments, lightbox, context meter (an OpenAI model's details show no account usage), Add to chat |
 | `dev/composer.completions.test.tsx` (completions describe) | `/` lists commands only, filter, press picks, send → `/command`; Up/Enter/Escape; `$` lists skills, Tab inserts `$id `, the prompt attaches it at its mention; `$5`, `$HOME`, `US$x` and `$x` in code stay text; no `$word`, no skill read; `/` only at the start; an unknown leading `/name` goes out as a command; Escape closes the `$` list; `@` file search, pick inserts the path and attaches the file read through the folder service (inline) |
 | `dev/composer.completions.test.tsx` (`#` describe) | `#` lists the open issues and pull requests (fixture `@hoorse:dev/composer-hash`), digits narrow by number, words by title, a draft says so; a pick inserts `#N ` and the send adds its address with no lookup; Tab and Escape; a typed `#N` is linked when one repository has it and goes as typed with two, none, an unsure lookup or no `gh`; a heading, `C#`, `a#b`, a URL fragment and code are text with no lookup; two repositories name theirs and keep each pick's address; no `gh`, no repository and no such number say so; 44 pt rows on the phone |
 | `dev/composer.completions.test.tsx` (client-commands describe) | The app's commands first in the list, aliases; /account explains and clears; /btw and /side validate; /btw asks `session.generate` and opens the side question tab (Send to main chat); /side forks into a Side chat tab; /exit from the list archives at once; /clear archives and opens a fresh draft in the project with its model; `/exit now` goes to the agent; /compact from the list (`session.compact`, draft cleared) and sent mid-turn (the toast) |
 | `dev/composer.entry-a.test.tsx` (queue-first describe) | Queue first admits ahead of the queued prompt and cancels the original; Alt+Enter while running, steer when idle; refuses a native command, and any leading `/name` without reading the catalog; failed cleanup shows its note and Retry |
-| `dev/model-picker.test.tsx` | Wide keys and Older models; narrow settings and accordion (no Agents section), bottom search, three-stage Escape, keyboard toggle, Thinking/Speed/Mode picks, and remembered speed; the view logic without an app: the picker opens on the selected model's provider (else the first), the rail lists providers only, the keyboard still crosses and walks it, and the phone page stacks providers |
+| `dev/model-picker.test.tsx` | Wide keys and Older models; narrow settings and accordion (no Agents section), bottom search, three-stage Escape, keyboard toggle, Thinking/Speed/Mode picks, and remembered speed; the view logic without an app: the picker opens on the selected model's provider (else the first), the phone's sections list providers only, the Mac's list is every provider under its heading, and the phone page stacks providers |
 | `dev/tracks.test.tsx`, `dev/composer.entry-a.test.tsx` (focus-hint describe) | Pill geometry, tasks and subagents (a row's archive action is a toolbar button: tooltip after 300 ms, its glyph a fixed `foreground-muted`), MCP, job controls and incremental output, Move to background (⌘B), Git gating, event refresh and visibility-aware polling, and the diff pill in a folder whose `filesystem.changed` events keep coming while its first read is in flight (a read in flight restarts only once there are totals, as TanStack's `invalidateQueries`); focus hint at wide and narrow widths, the placeholder's one short copy at every width, and the resting look (border, hint) while the window isn't key |
 | `dev/attachments-entry.test.tsx` (attachments describe) | A small paste is inlined; a file over 256 KiB is uploaded (`file:` URI, the host's id); a copied local file (`file:` URL) is read on this device and inlined or uploaded like a picked file; past 4 MiB the attachment error, nothing uploaded. Fails against the previous inline-only `attachments.ts`. Paste image (`readClipboardImage`, clipboard-image.ts): an empty clipboard is never read (`hasImage` first), an image becomes `clipboard.png` with its bytes |
 | `dev/attachments-entry.test.tsx` (add-to-chat describe) | Add to chat without a mounted composer: a line range goes into the saved draft and the composer that opens later adopts it; a missing file shows as the attachment error; an unknown host is refused |
@@ -175,7 +176,7 @@ The native captures use the harness's input paste, which does not exercise the s
   `src/app/README.md`). **/side** forks the composer's session into a Side chat tab listed under the
   route's session, so a Side chat's own composer forks itself as the panel's `session.side-chat` does.
 - **Editing a queued prompt** stays disabled ("OpenCode does not support editing queued messages.").
-- **Model picker:** no Agents entry in the rail, no Agents pane, no Create Agent row and no Agent
+- **Model picker:** no Agents entry, no Agents pane, no Create Agent row and no Agent
   editor (see "Picker and tracks"). A configured Agent is found through search.
 - **Desktop input:** NSH reports Return as a submit event. Held-Return and AppKit IME are unverified.
 - **Native photo normalization:** the NSH picker has one quality per request, so an oversized JPEG is not

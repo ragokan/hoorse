@@ -58,14 +58,14 @@ test("03 Mac 1440: the Table, Mine", async () => {
   await shot(app, "03-mac-1440-table-mine");
 });
 
-test("04 Mac 1000: Session goes first", async () => {
+test("04 Mac 1000: the table scrolls sideways", async () => {
   using app = await open(ENTRY, { ...MAC, width: 1000, storage: storage() });
   await app.waitFor(ROW, { timeout: 20_000 });
   await app.wait(400);
   await shot(app, "04-mac-1000-table");
 });
 
-test("05 Mac 900: Pull request goes next", async () => {
+test("05 Mac 900: the table scrolls sideways", async () => {
   using app = await open(ENTRY, { ...MAC, width: 900, storage: storage() });
   await app.waitFor(ROW, { timeout: 20_000 });
   await app.wait(400);

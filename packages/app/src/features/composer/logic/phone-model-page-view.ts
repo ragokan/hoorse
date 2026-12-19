@@ -1,7 +1,7 @@
 import {
-  createModelPickerState,
   projectModelPicker,
   providerRailKey,
+  resolveInitialRailKey,
   type ModelPickerInput,
   type PickerAgent,
   type PickerItem,
@@ -13,8 +13,8 @@ import {
  * The phone Model page: one section per provider, stacked as an accordion, the selected model's
  * provider open first. At most one section is open, and tapping the open one collapses it.
  * A query replaces the accordion with ranked results from every provider and the configured
- * Agents, folded models included. It projects through the wide picker, so both order, fold, rank
- * and search the same way.
+ * Agents, folded models included. It projects through the same view as the Mac's list, so both order,
+ * fold, rank and search the same way.
  */
 
 export interface PhoneModelPageState {
@@ -69,7 +69,7 @@ export type PhoneModelPageProjection<
   | { kind: "empty" };
 
 export function createPhoneModelPageState(input: ModelPickerInput): PhoneModelPageState {
-  return { query: "", expandedKey: createModelPickerState(input).railKey, foldOverrides: {} };
+  return { query: "", expandedKey: resolveInitialRailKey(input), foldOverrides: {} };
 }
 
 export function reducePhoneModelPage(
@@ -96,8 +96,6 @@ export function projectPhoneModelPage<Model extends PickerModel, Agent extends P
   const picker = projectModelPicker(input, {
     query: state.query,
     railKey: state.expandedKey ?? "",
-    focus: "list",
-    activeKey: null,
     foldOverrides: state.foldOverrides,
   });
   const { pane } = picker;
@@ -106,13 +104,13 @@ export function projectPhoneModelPage<Model extends PickerModel, Agent extends P
     return { kind: "search", agents: pane.agents, models: pane.models, items: pane.items };
   if (pane.kind === "empty") return { kind: "empty" };
   const sections: PhoneSection[] = [];
-  if (picker.layout === "twoPane") {
+  if (picker.layout === "sections") {
     for (const item of picker.rail) sections.push(providerSection(input, item.providerID, item.count));
   } else {
     const provider = input.providers[0];
     if (provider) sections.push(providerSection(input, provider.id, provider.models.length));
   }
-  const showSectionHeaders = sections.length > 1 || picker.layout === "twoPane";
+  const showSectionHeaders = sections.length > 1 || picker.layout === "sections";
   const expandedKey = showSectionHeaders && state.expandedKey === null ? null : picker.railKey;
   for (const section of sections) section.expanded = section.key === expandedKey;
   return {

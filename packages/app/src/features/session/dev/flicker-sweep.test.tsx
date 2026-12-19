@@ -20,7 +20,7 @@ const STREAMED_KEY = "@hoorse:dev/session-streamed";
 const LAST_MESSAGE = "Finish the loop conversion and run the whole suite.";
 const SIDEBAR_ROWS = [fixtureIds.idle, fixtureIds.needsPermission, fixtureIds.working];
 const OLDER_TURNS = 80;
-const PICKER_RAIL = ["openai", "anthropic", "opendesign"].map((p) => "id:model-picker-rail-provider-" + p);
+const PICKER_HEADINGS = ["openai", "anthropic", "opendesign"].map((p) => "id:model-picker-provider-" + p);
 const REPLY = Array.from({ length: 40 }, (_, i) => "Paragraph " + (i + 1) + ": the dispatcher now applies full jitter to each retry, so deliveries that failed together no longer wake at the same instant.\n\n").join("") + "```ts\nexport function backoff(attempt: number): number {\n  return attempt;\n}\n```\n";
 
 await warmUp(ENTRY, MAC);
@@ -189,10 +189,10 @@ test("transcript: a long reply past the render cap streams in; the composer, hea
   app.dispose();
 }, 240_000);
 
-test("composer: the model picker opens, its search is typed and cleared; the rail never blanks and the composer holds", async () => {
+test("composer: the model picker opens, its search is typed and cleared; the headings never blank and the composer holds", async () => {
   const app = await openSwept();
   const probe: SweepProbe = {
-    counts: { railProviders: () => PICKER_RAIL.filter((id) => app.count(id) > 0).length },
+    counts: { providerHeadings: () => PICKER_HEADINGS.filter((id) => app.count(id) > 0).length },
     anchors: { composer: "id:session-composer", header: "id:session-header", picker: "id:model-picker" },
   };
   const rec = recorder(app, probe);
@@ -205,10 +205,10 @@ test("composer: the model picker opens, its search is typed and cleared; the rai
   rec.phase("picker settled", true);
   await rec.run(10);
   rec.phase("type claude", false);
-  await app.type("id:model-search-input", "claude");
+  await app.type("label:Search models", "claude");
   await rec.run(30);
   rec.phase("clear search", false);
-  await app.clear("id:model-search-input");
+  await app.clear("label:Search models");
   await rec.run(30);
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   report("composer model picker", rec.frames, flickers);

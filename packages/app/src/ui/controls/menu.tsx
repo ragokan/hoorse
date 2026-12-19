@@ -168,6 +168,8 @@ export interface ContextMenuProps {
   width?: number;
   /** No menu: the secondary button and a held finger do nothing (a row with no actions yet). */
   disabled?: boolean;
+  /** Open (controlled), as from the keyboard: below the trigger, the focus on its first item. The app closes it in `onOpenChange`. */
+  open?: boolean;
   onOpenChange?: (open: boolean) => void;
   testID?: string;
   /**
@@ -223,7 +225,7 @@ export function ContextMenu(props: ContextMenuProps) {
   const state = popupOpenState(() => undefined);
   // With closeOnPressOutside false NSH leaves a press outside to the app: it reports it to onCancel without closing,
   // so the menu is controlled here and onCancel closes it (a secondary click on another context menu still opens that one).
-  const controlledOpen = () => (props.closeOnPressOutside === false ? state.open() : undefined);
+  const controlledOpen = () => props.open ?? (props.closeOnPressOutside === false ? state.open() : undefined);
   const compactMode = (): MenuCompactMode => "sheet";
   return (
     <BaseContextMenu
