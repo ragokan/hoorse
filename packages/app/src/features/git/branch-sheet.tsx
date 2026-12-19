@@ -9,22 +9,7 @@
 
 import { computed, effect, resource, signal, untracked, View } from "nsh";
 import { Command, type CommandItem } from "nsh/base";
-import {
-  Alert,
-  Button,
-  controlSizing,
-  cx,
-  Dialog,
-  Icon,
-  lineHeight,
-  Pressable,
-  scopedInputWeightClass,
-  Spinner,
-  TextField,
-  textSize,
-  toast,
-  UiText,
-} from "../../ui";
+import { Alert, bareInputClass, Button, controlSizing, cx, Dialog, Icon, lineHeight, Pressable, Spinner, TextField, toast, UiText } from "../../ui";
 import type { BranchButtonProps } from "./contracts";
 import {
   branchNameProblem,
@@ -355,7 +340,7 @@ export function BranchSheet(props: BranchSheetProps) {
             autoFocus={controlSizing() !== "touch"}
             searchPrefix={<Icon name="search" size={16} color="foreground-muted" />}
             searchBarClass="flex-row items-center gap-2 border-b border-border px-6 pb-3"
-            searchClass={cx("m-0 min-w-0 flex-1 border-0 bg-transparent p-0 py-2 text-foreground placeholder:text-foreground-muted", textSize.base, lineHeight.base, scopedInputWeightClass())}
+            searchClass={cx(bareInputClass(), "min-w-0 flex-1 py-2", lineHeight.base)}
             class="min-h-0 flex-1"
             listClass="min-h-0 flex-1"
             // The highlight is the keys' on a pointer; on touch no row is lit while none was touched.
