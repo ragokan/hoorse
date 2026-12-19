@@ -380,8 +380,10 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
   count of legacy radii in `scripts/radius.test.mjs` may only fall, so new code takes a role token (`control`,
   `container`, `small`, `round`). Run them before handing a branch over; a branch's own gate can pass without them.
 - A `*.screens.test.*` file needs a real platform: headless `nsh test` fails with "a screenshot needs a real
-  platform", and the build host has no Chrome for `--target web`. `nsh test --target macos` runs there through
-  `rb.sh` (a GUI slot). Create the `artifacts/<dir>` the test saves to first (git-ignored, so not mirrored, and
+  platform". Through `rb.sh`, use `nsh test --target web --browser` with Playwright's
+  `~/Library/Caches/ms-playwright/chromium_headless_shell-<n>/chrome-headless-shell-mac-arm64/chrome-headless-shell`, or
+  `--target macos` (a GUI slot). The web target refuses `platform: "android"` and `"ios"`: draw a phone frame with
+  the default platform at 390×844. Create the `artifacts/<dir>` the test saves to first (git-ignored, so not mirrored, and
   `screenshot` does not create it) and `--pull` the frames. Compare two trees' frames byte for byte, then with `readPng`
   (`features/timeline/dev/png.ts`).
 

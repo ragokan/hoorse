@@ -14,10 +14,11 @@ link menu and the Board's Not assigned ([changelog](CHANGELOG.md)). `MIN_DAEMON_
 the saved-host rows this build can't read (hidden, written back unchanged: [connected hosts](docs/connected-hosts.md))
 and the registry's row-embedded passwords from older builds.
 
-Beta 47 (`84339b56`) is on every device, and its plugin on every host's `~/coding/hoorse-live`, with
-`-opencode.sidebar.context` gone from each `cli.json`. GitHub CI, composite actions included, passed on `84339b56`.
-Since Beta 47, beta adds the links line fitted to the row's width, readable Board Table headers in dark mode and
-Automations off in the sidebar by default; no Beta is built from them yet.
+Beta 49 (`3f1e8c06`) is on every device: Beta 48's links line fitted to the row, readable Board Table headers and
+Automations off by default, plus plain model picker headings, a Work card link that keeps its parent when re-added
+without one, and OpenKodo's quota in Usage. The hosts' `~/coding/hoorse-live` plugin moves to `3f1e8c06` with the
+one-shot bump job (`~/.local/state/hoorse/oc-plugin-bump`), each host once its OpenCode is idle. OpenKodo
+reads each host's `~/.config/opencode-improved/openkodo-key`, which every host has.
 
 ## 0.1.4 (2026-12-18)
 
