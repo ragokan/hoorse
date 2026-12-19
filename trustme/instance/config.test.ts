@@ -15,6 +15,7 @@ import {
   instancePaths,
   openCodeConfig,
   readImageProvider,
+  GEMINI_AI_PROVIDER,
   readNeonProvider,
   writeInstance,
 } from "./config";
@@ -95,7 +96,7 @@ test("Gemini AI is OpenCode's own Google provider with the host's key, beside th
   });
   expect(config.enabled_providers).toEqual(["claude-agent", "google", "aigateway"]);
   expect(config.providers?.google).toEqual({
-    name: "Gemini AI",
+    ...GEMINI_AI_PROVIDER,
     settings: { apiKey: "fixture-neon-key" },
   });
   expect(Object.keys(config.providers ?? {})).toEqual(["google", "aigateway"]);
