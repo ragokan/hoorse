@@ -4,6 +4,7 @@ import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { awaitLocationActivation, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
+import { GEMINI_AI_PROVIDER } from "../instance/config";
 import { TRUSTME_AGENT } from "./src/agents";
 
 const plugin = pathToFileURL(import.meta.dir).href;
@@ -73,13 +74,13 @@ test("Trustme's plugin adds the trustme Agent as the default, and a new session 
   }
 }, 90_000);
 
-test("the google provider shows as Gemini AI and lists only Gemini 4 Neon, however many models OpenCode's catalog has for it", async () => {
-  // The instance's own shape (trustme/instance/config.ts): the name it writes and a fake key. The instance
-  // writes enabled_providers too, which OpenCodeConfig doesn't type, so this stays a variable, not a literal.
+test("the google provider shows as Gemini AI and lists only Gemini 4 Neon and Gemini Helium, however many models OpenCode's catalog has for it", async () => {
+  // The instance's own entry (trustme/instance/config.ts) with a fake key. The instance writes enabled_providers too,
+  // which OpenCodeConfig doesn't type, so this stays a variable, not a literal.
   const config = {
     enabled_providers: ["google"],
     providers: {
-      google: { name: "Gemini AI", settings: { apiKey: "fake-gemini-key-for-tests" } },
+      google: { ...GEMINI_AI_PROVIDER, settings: { apiKey: "fake-gemini-key-for-tests" } },
     },
   };
   const service = await startOpenCode({ config, plugins: [plugin] });
@@ -95,9 +96,29 @@ test("the google provider shows as Gemini AI and lists only Gemini 4 Neon, howev
     ).toEqual(["Gemini AI"]);
     const models = await service.client.model.list({ location });
     expect(
-      models.data.filter((model) => model.providerID === "google").map((model) => model.id),
-    ).toEqual(["gemini-4-neon"]);
-    expect(models.data.find((model) => model.id === "gemini-4-neon")?.name).toBe("Gemini 4 Neon");
+      models.data
+        .filter((model) => model.providerID === "google")
+        .map((model) => model.id)
+        .toSorted(),
+    ).toEqual(["gemini-4-neon", "gemini-helium"]);
+    const neon = models.data.find((model) => model.id === "gemini-4-neon");
+    const helium = models.data.find((model) => model.id === "gemini-helium");
+    expect(neon?.name).toBe("Gemini 4 Neon");
+    // The tested OpenCode's catalog predates Helium, so this is the instance config's: Neon's package, thinking levels
+    // and limits, at Helium's price, on the provider's key.
+    expect(helium).toMatchObject({
+      name: "Gemini Helium",
+      package: neon?.package,
+      limit: neon?.limit,
+      cost: [{ input: 1.5, output: 7.5, cache: { read: 0.075, write: 0 } }],
+    });
+    expect(helium?.variants.map((variant) => variant.id)).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+    ]);
+    expect(helium?.settings).toEqual(neon?.settings);
   } finally {
     await service.stop();
   }

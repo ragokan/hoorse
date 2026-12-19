@@ -9,7 +9,7 @@ import {
   type TrustmeAgentEditor,
 } from "./agents/register";
 import { registerGenui } from "./genui/tools";
-import { keepGeminiNeonOnly } from "./gemini";
+import { keepGeminiModels } from "./gemini";
 import { keepImageModelsOf, saveImagesInAgentFolder } from "./images";
 import { registerSandbox } from "./sandbox/index";
 import { register } from "./settings/index";
@@ -36,7 +36,7 @@ const plugin: Plugin.Plugin = {
       registerTrustmeAgents(editor, { computers: sandboxed });
       editor.default(TRUSTME_AGENT.id);
     });
-    await ctx.provider.transform(keepGeminiNeonOnly);
+    await ctx.provider.transform(keepGeminiModels);
     if (imageProvider)
       await ctx.provider.transform((editor) => keepImageModelsOf(editor, imageProvider));
     await saveImagesInAgentFolder(ctx);
