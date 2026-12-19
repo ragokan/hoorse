@@ -1,14 +1,12 @@
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "bun:test";
 import { SessionDelivery } from "./index.js";
 
+// The daemon's runtime: the fixture measures Bun's AsyncLocalStorage, in a heap of its own.
 function retainedPromiseBytes(cycles: number): number {
-  const fixture = fileURLToPath(new URL("./test-utils/memory-repro.ts", import.meta.url));
-  const output = execFileSync("node", ["--expose-gc", "--import", "tsx", fixture, String(cycles)], {
-    encoding: "utf8",
-  });
-  return Number(output);
+  const fixture = Bun.fileURLToPath(new URL("./test-utils/memory-repro.ts", import.meta.url));
+  const run = Bun.spawnSync([process.execPath, fixture, String(cycles)], { stderr: "inherit" });
+  if (!run.success) throw new Error(`memory-repro exited ${run.exitCode}`);
+  return Number(run.stdout.toString());
 }
 
 test("closed deliveries do not increase memory used by unrelated promises", () => {
