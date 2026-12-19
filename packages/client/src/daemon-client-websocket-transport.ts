@@ -30,11 +30,8 @@ export function defaultWebSocketFactory(
   if (headers && Object.keys(headers).length > 0) {
     if (typeof (globalThis as { Bun?: unknown }).Bun === "undefined")
       throw new Error("This runtime's WebSocket cannot send route headers");
-    const BunWebSocket = globalWs as unknown as new (
-      url: string,
-      options: { headers: Record<string, string>; protocols?: string[] },
-    ) => WebSocketLike;
-    return new BunWebSocket(url, { headers, protocols: options?.protocols });
+    // The global's declared type is the compiling program's (DOM and Node types take no options).
+    return Reflect.construct(globalWs, [url, { headers, protocols: options?.protocols }]);
   }
   if (options?.protocols === undefined) {
     return new globalWs(url);
@@ -77,7 +74,7 @@ export function createWebSocketTransportFactory(
           throw new Error(`WebSocket not open (readyState=${ws.readyState})`);
         }
         ws.send(data);
-        if ((ws.bufferedAmount ?? 0) <= DRAINED_BYTES) return;
+        if ((ws.bufferedAmount ?? 0) <= DRAINED_BYTES) return undefined;
         // The browser's WebSocket has no drain event, so it is polled; the native sockets (hosts/websocket.ts)
         // tell when a write finished. A stuck TCP path can leave readyState open for minutes, so shrinking
         // buffered output renews the no-progress deadline.
@@ -209,12 +206,11 @@ function bindWsHandler(
     };
   }
   const prop = `on${event}`;
-  const wsRecord = ws as unknown as Record<string, unknown>;
-  const previous = wsRecord[prop];
-  wsRecord[prop] = handler;
+  const previous = Reflect.get(ws, prop);
+  Reflect.set(ws, prop, handler);
   return () => {
-    if (wsRecord[prop] === handler) {
-      wsRecord[prop] = previous ?? null;
+    if (Reflect.get(ws, prop) === handler) {
+      Reflect.set(ws, prop, previous ?? null);
     }
   };
 }

@@ -11,13 +11,17 @@
  * a plugin hook's messages to the provider prompt: the field renames only, with image bytes
  * passed through as they are. Re-copy the functions when OpenCode changes them.
  */
+import type { SessionRequestMessage } from "@opencode/plugin/promise/session";
 import { canonical } from "../../delegation/values";
 
 type Json = unknown;
-interface Part {
-  type: string;
-  [key: string]: unknown;
-}
+type RequestPart = SessionRequestMessage["content"][number];
+type Result = Extract<RequestPart, { type: "tool-result" }>["result"];
+type Part =
+  | Exclude<RequestPart, { type: "tool-call" | "tool-result" | "media" }>
+  | { type: "file"; mediaType: string; data: URL | string | Uint8Array }
+  | { type: "tool-call"; toolCallId: string; toolName: string; input: Json }
+  | { type: "tool-result"; toolCallId: string; toolName: string; output: Result };
 export interface PromptMessage {
   role: string;
   content: Part[];
@@ -41,7 +45,7 @@ function counted(message: PromptMessage) {
   for (const part of message.content) {
     if (part.type === "reasoning") continue;
     if (part.type === "text") {
-      text += part.text as string;
+      text += part.text;
       continue;
     }
     if (text) out.push({ type: "text", text });
@@ -50,7 +54,7 @@ function counted(message: PromptMessage) {
       let data: string;
       if (part.data instanceof URL) data = part.data.href;
       else if (typeof part.data === "string") data = part.data;
-      else data = Buffer.from(part.data as Uint8Array).toString("base64");
+      else data = Buffer.from(part.data).toString("base64");
       out.push({ type: part.type, mediaType: part.mediaType, data });
       continue;
     }
@@ -59,11 +63,11 @@ function counted(message: PromptMessage) {
       continue;
     }
     if (part.type === "tool-result") {
-      const output = { ...(part.output as Record<string, Json>) };
+      const output: Record<string, Json> = { ...part.output };
       delete output.providerOptions;
-      if (output.type === "content")
-        output.value = (output.value as Record<string, Json>[]).map((item) => {
-          const copy = Object.assign({}, item);
+      if (part.output.type === "content")
+        output.value = part.output.value.map((item) => {
+          const copy: Record<string, Json> = { ...item };
           delete copy.providerOptions;
           return copy;
         });
@@ -79,8 +83,8 @@ function toolMedia(message: PromptMessage) {
   return (
     message.role === "user" &&
     message.content.length > 1 &&
-    message.content[0]!.type === "text" &&
-    message.content[0]!.text === "Attached media from tool result:" &&
+    message.content[0].type === "text" &&
+    message.content[0].text === "Attached media from tool result:" &&
     message.content.slice(1).every((part) => part.type === "file")
   );
 }
@@ -97,7 +101,7 @@ function groups(prompt: PromptMessage[], stored: StoredEntry[] = []) {
   const out: Group[] = [];
   let at = 0;
   while (at < prompt.length) {
-    const message = prompt[at]!;
+    const message = prompt[at];
     const start = at;
     at++;
     if (message.role === "system") continue;
@@ -109,7 +113,7 @@ function groups(prompt: PromptMessage[], stored: StoredEntry[] = []) {
         const entry = stored[out.length];
         if (entry && digest({ role: message.role, members: hashes.toSorted() }) === entry.hash)
           break;
-        const next = prompt[at]!;
+        const next = prompt[at];
         if (next.role !== "user") break;
         hashes.push(digest(counted(next)));
         at++;
@@ -144,16 +148,15 @@ export function resumeKind(prompt: PromptMessage[], previous: { history: StoredE
   const now = groups(prompt);
   if (stored.length === 0) return "fresh";
   let same = 0;
-  while (same < stored.length && same < now.length && stored[same]!.hash === now[same]!.hash)
-    same++;
+  while (same < stored.length && same < now.length && stored[same].hash === now[same].hash) same++;
   if (same === 0) return "fresh";
   if (same < stored.length) return "changed";
   return now.slice(same).some((group) => group.role !== "user") ? "catch-up" : "continue";
 }
 
 /** The plugin hook's messages as a provider prompt: field renames, image bytes untouched. */
-export function toPrompt(messages: readonly unknown[]): PromptMessage[] {
-  return (messages as { role: string; content: Part[] }[]).map((message) => ({
+export function toPrompt(messages: readonly SessionRequestMessage[]): PromptMessage[] {
+  return messages.map((message) => ({
     role: message.role,
     content: message.content.map((part): Part => {
       if (part.type === "tool-call")
@@ -161,7 +164,8 @@ export function toPrompt(messages: readonly unknown[]): PromptMessage[] {
       if (part.type === "tool-result")
         return { type: part.type, toolCallId: part.id, toolName: part.name, output: part.result };
       if (part.type === "media") {
-        const inline = (part.media as { inline(): { mediaType: string; base64: string } }).inline();
+        const inline = part.media.inline();
+        if (!inline) throw new TypeError("Expected inline media");
         return { type: "file", mediaType: inline.mediaType, data: inline.base64 };
       }
       return part;

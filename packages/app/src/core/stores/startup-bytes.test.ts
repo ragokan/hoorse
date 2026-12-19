@@ -1,5 +1,4 @@
-// Deterministic cold-start payload count: a host with 2,000 delegation edges must not pay for
-// edges.list before anything retained it, and the whole sync stays well under its bytes.
+// Deterministic cold-start payload count: the whole sync stays well under its bytes.
 import { describe, expect, test } from "nsh/test";
 import { buildFixture, FakeLink, FakeTransport, fixtureIds } from "../fixtures";
 import { until } from "../fixtures/test-helpers";
@@ -17,20 +16,14 @@ function replyBytes(result: OpenCodeCallResult): number {
   return 0;
 }
 
-describe("cold-start bytes with 2,000 edges", () => {
-  test("the cold start issues no edges.list and stays below the dead-edge payload", async () => {
+describe("cold-start bytes", () => {
+  test("the cold start stays below its payload budget", async () => {
     const fixture = buildFixture(NOW);
-    fixture.edges = Array.from({ length: 2000 }, (_, index) => ({
-      parentSessionID: fixtureIds.parent,
-      sessionID: `ses_fx_edge_${index}`,
-      operationID: `op_fx_${index}`,
-    }));
     const fake = new FakeTransport(fixture, { streamDelayMs: 1 });
     const original = fake.call.bind(fake);
     let recording = true;
     let requestBytes = 0;
     let replyBytesTotal = 0;
-    let edgeReplyBytes = 0;
     let calls = 0;
     fake.call = async (input: OpenCodeCall, options?: { signal?: AbortSignal; share?: boolean }): Promise<OpenCodeCallResult> => {
       const request = utf8Bytes(JSON.stringify(input));
@@ -40,7 +33,6 @@ describe("cold-start bytes with 2,000 edges", () => {
         calls += 1;
         requestBytes += request;
         replyBytesTotal += reply;
-        if (input.path === "/api/rpc/opencode-improved/edges.list") edgeReplyBytes += reply;
       }
       return result;
     };
@@ -59,11 +51,8 @@ describe("cold-start bytes with 2,000 edges", () => {
       await until(() => host.sessionPermissions(fixtureIds.needsPermission).length > 0, "the pending inputs");
       recording = false;
 
-      const edgeCalls = fake.calls.filter((call) => call.path === "/api/rpc/opencode-improved/edges.list").length;
       const total = requestBytes + replyBytesTotal;
-      console.log("COLD_BYTES " + JSON.stringify({ calls, requestBytes, replyBytes: replyBytesTotal, total, edgeCalls, edgeReplyBytes }));
-      expect(edgeCalls).toBe(0);
-      expect(edgeReplyBytes).toBe(0);
+      console.log("COLD_BYTES " + JSON.stringify({ calls, requestBytes, replyBytes: replyBytesTotal, total }));
       expect(total).toBeLessThan(100_000);
     } finally {
       host.dispose();

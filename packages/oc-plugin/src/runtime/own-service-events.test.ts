@@ -28,10 +28,15 @@ function peer(options: { signal?: AbortSignal; types?: readonly string[] } = {})
     },
     { highWaterMark: 0 },
   );
-  const fetch = spyOn(globalThis, "fetch").mockImplementation((async (_input, init) => {
-    signal = init?.signal ?? undefined;
-    return new Response(body, { headers: { "content-type": "text/event-stream" } });
-  }) as typeof globalThis.fetch);
+  const fetch = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async (_input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
+        signal = init?.signal ?? undefined;
+        return new Response(body, { headers: { "content-type": "text/event-stream" } });
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ),
+  );
   const events = makeClient({ url: "http://native-events.invalid" }).event.subscribe(options);
   const stream = events[Symbol.asyncIterator]();
   return {
@@ -102,9 +107,10 @@ test("comment heartbeat chunks keep native events alive without being yielded", 
     await fixture.reading;
     fixture.send(`data: ${JSON.stringify(ready)}\r\n\r\n`);
     expect(await first).toEqual({ done: false, value: ready });
-    expect(new URL(String(fixture.fetch.mock.calls[0]?.[0])).searchParams.getAll("types")).toEqual([
-      "probe.changed",
-    ]);
+    const input = fixture.fetch.mock.calls[0][0];
+    expect(
+      new URL(input instanceof Request ? input.url : input).searchParams.getAll("types"),
+    ).toEqual(["probe.changed"]);
 
     let settled = false;
     const next = fixture.stream.next().then(
@@ -147,9 +153,11 @@ test("a native event beyond the 16 MiB SDK bound ends the stream as a transport 
     const next = fixture.stream.next().catch((error: unknown) => ({ error }));
     await fixture.reading;
     fixture.send(`data: ${"x".repeat(16 * 1024 * 1024 + 1)}\n\n`);
-    const { error } = (await next) as { error: Error };
+    const result = await next;
+    if (!("error" in result)) throw new Error("Expected a transport failure");
+    const { error } = result;
     expect(error).toBeInstanceOf(NativeTransportError);
-    expect(error.message).toBe("Native event exceeds the 16 MiB SDK limit");
+    expect(error).toHaveProperty("message", "Native event exceeds the 16 MiB SDK limit");
     expect(fixture.canceled).toBe(true);
     expect(fixture.locked).toBe(false);
   } finally {
@@ -218,15 +226,18 @@ test.each(["idle deadline", "caller cancellation"] as const)(
     const reason = new Error("Caller left before headers");
     const opening = Promise.withResolvers<AbortSignal>();
     const fetch = spyOn(globalThis, "fetch").mockImplementation(
-      ((_input, init) =>
-        new Promise<Response>((_resolve, reject) => {
-          const signal = init?.signal;
-          if (!signal) throw new Error("Expected an abortable event request");
-          opening.resolve(signal);
-          const abort = () => reject(signal.reason);
-          if (signal.aborted) abort();
-          else signal.addEventListener("abort", abort, { once: true });
-        })) as typeof globalThis.fetch,
+      Object.assign(
+        (_input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            const signal = init?.signal;
+            if (!signal) throw new Error("Expected an abortable event request");
+            opening.resolve(signal);
+            const abort = () => reject(signal.reason);
+            if (signal.aborted) abort();
+            else signal.addEventListener("abort", abort, { once: true });
+          }),
+        { preconnect: globalThis.fetch.preconnect },
+      ),
     );
     const events = makeClient({ url: "http://native-events.invalid" }).event.subscribe({
       signal: caller.signal,

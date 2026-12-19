@@ -64,12 +64,6 @@ test("a query narrows the list, and Return jumps to the highlighted prompt", asy
   await app.waitFor("text:/closed/");
 });
 
-test("the picker at phone width", async () => {
-  const app = await open("./PromptJumpPhoneEntry.tsx", { platform: "macos", width: 390, height: 844 });
-  await app.waitFor("text:/prompt 150 of 150/");
-  await shot(app, "prompt-jump-phone");
-});
-
 test("at phone width the last prompt is reachable at the 65 % rest", async () => {
   const app = await open("./PromptJumpPadEntry.tsx", { platform: "macos", width: 390, height: 844 });
   await app.waitFor("text:/prompt 20 of 20/");

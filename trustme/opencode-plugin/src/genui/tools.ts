@@ -31,6 +31,32 @@ function cap(text: string, max = 4000): string {
   return text.length > max ? text.slice(0, max - 1) + "…" : text;
 }
 
+function parsePatches(raw: readonly unknown[]): JsonPatchOp[] {
+  const patches: JsonPatchOp[] = [];
+  for (const [index, patch] of raw.entries()) {
+    if (!isRecord(patch))
+      throw new Error(`Fix the input and call again: patches[${index}] must be an object`);
+    if (patch.op !== "add" && patch.op !== "replace" && patch.op !== "remove")
+      throw new Error(
+        `Fix the input and call again: patches[${index}].op must be add, replace or remove`,
+      );
+    if (typeof patch.path !== "string" || (patch.path !== "" && !patch.path.startsWith("/")))
+      throw new Error(
+        `Fix the input and call again: patches[${index}].path must be a JSON Pointer`,
+      );
+    if (patch.op !== "remove" && patch.value === undefined)
+      throw new Error(
+        `Fix the input and call again: patches[${index}].value is required for ${patch.op}`,
+      );
+    patches.push({
+      op: patch.op,
+      path: patch.path,
+      ...(patch.value === undefined ? {} : { value: patch.value }),
+    });
+  }
+  return patches;
+}
+
 function titleOf(input: unknown): string {
   const title = isRecord(input) ? input.title : undefined;
   if (typeof title !== "string") throw new Error("Fix the input and call again: title is required");
@@ -181,7 +207,7 @@ export function createGenuiTools(ctx: Plugin.Context): Info[] {
       await refuseSubagent(context);
       const title = titleOf(input);
       checkSize(input, "the render_spec input");
-      const args = input as { spec?: unknown; patches?: unknown };
+      const args = isRecord(input) ? input : {};
       const hasSpec = args.spec !== undefined;
       const hasPatches = args.patches !== undefined;
       if (hasSpec === hasPatches)
@@ -205,23 +231,7 @@ export function createGenuiTools(ctx: Plugin.Context): Info[] {
       }
       if (!Array.isArray(args.patches))
         throw new Error("Fix the input and call again: patches must be an array");
-      const patches = args.patches as JsonPatchOp[];
-      for (const [index, patch] of patches.entries()) {
-        if (!isRecord(patch))
-          throw new Error(`Fix the input and call again: patches[${index}] must be an object`);
-        if (patch.op !== "add" && patch.op !== "replace" && patch.op !== "remove")
-          throw new Error(
-            `Fix the input and call again: patches[${index}].op must be add, replace or remove`,
-          );
-        if (typeof patch.path !== "string" || (patch.path !== "" && !patch.path.startsWith("/")))
-          throw new Error(
-            `Fix the input and call again: patches[${index}].path must be a JSON Pointer`,
-          );
-        if (patch.op !== "remove" && patch.value === undefined)
-          throw new Error(
-            `Fix the input and call again: patches[${index}].value is required for ${patch.op}`,
-          );
-      }
+      const patches = parsePatches(args.patches);
       const base = await ensureSpecBase(context.sessionID, title, context.id);
       if (!base)
         throw new Error(
@@ -265,7 +275,7 @@ export function createGenuiTools(ctx: Plugin.Context): Info[] {
       await refuseSubagent(context);
       const title = titleOf(input);
       checkSize(input, "the show_widget input");
-      const html = (input as { html?: unknown }).html;
+      const html = isRecord(input) ? input.html : undefined;
       if (typeof html !== "string" || html.trim() === "")
         throw new Error("Fix the input and call again: html must be non-empty HTML");
       const key = cacheKey(context.sessionID, title);
@@ -308,7 +318,7 @@ export function createGenuiTools(ctx: Plugin.Context): Info[] {
       await refuseSubagent(context);
       const title = titleOf(input);
       checkSize(input, "the edit_widget input");
-      const edits = (input as { edits?: unknown }).edits;
+      const edits = isRecord(input) ? input.edits : undefined;
       if (!Array.isArray(edits) || edits.length < 1 || edits.length > 50)
         throw new Error("Fix the input and call again: edits must contain 1 to 50 edits");
       const base = await ensureWidgetBase(context.sessionID, title, context.id);
@@ -316,7 +326,15 @@ export function createGenuiTools(ctx: Plugin.Context): Info[] {
         throw new Error(
           `No widget titled "${title}" was found to edit. Call show_widget with that title first.`,
         );
-      const applied = applyWidgetEdits(base, edits as WidgetEdit[]);
+      const widgetEdits: WidgetEdit[] = [];
+      for (const [index, edit] of edits.entries()) {
+        if (!isRecord(edit) || typeof edit.old !== "string" || typeof edit.new !== "string")
+          throw new Error(
+            `Fix the edits and call again: edit ${index + 1}: old and new must be strings`,
+          );
+        widgetEdits.push({ old: edit.old, new: edit.new });
+      }
+      const applied = applyWidgetEdits(base, widgetEdits);
       if (!applied.ok) throw new Error(`Fix the edits and call again: ${applied.error}`);
       const key = cacheKey(context.sessionID, title);
       cache.set(key, { ...cache.get(key), widget: applied.code });

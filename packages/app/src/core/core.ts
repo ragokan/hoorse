@@ -90,7 +90,7 @@ export function createCore(options: CreateCoreOptions = {}): Core {
     persist: options.persist,
     secureStore: options.secureStore,
   });
-  const sidebar = new SidebarPrefs(options.persist ?? true);
+  const sidebar = new SidebarPrefs();
   const stores = new Map<string, { store: HostStore; link: HostConnection }>();
   const hostsSignal = signal<HostStore[]>([]);
   const appState = appStateTracker();
@@ -189,7 +189,7 @@ export function coreFromStores(input: {
     registry: input.registry ?? new HostRegistry({ includeLocal: false, persist: false }),
     hosts: () => hostsSignal(),
     host: (id) => hostsSignal().find((store) => store.id === id),
-    sidebar: input.sidebar ?? new SidebarPrefs(false),
+    sidebar: input.sidebar ?? new SidebarPrefs(),
     fixture: input.fixture ?? false,
     setAppState(state) {
       appState.set(state, hostsSignal().flatMap((store) => [store.link, store]));

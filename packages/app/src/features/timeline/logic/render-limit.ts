@@ -16,17 +16,9 @@ export function capAssistantMessageForRender(message: string): CappedAssistantMe
   return { text: message.slice(0, end), capped: true };
 }
 
-/** The UTF-8 size of `text`, without `TextEncoder`. */
+const encoder = new TextEncoder();
+
+/** The UTF-8 size of `text`. */
 export function getUtf8ByteLength(text: string): number {
-  let bytes = 0;
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index);
-    if (code < 0x80) bytes += 1;
-    else if (code < 0x800) bytes += 2;
-    else if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
-      bytes += 4;
-      index++;
-    } else bytes += 3;
-  }
-  return bytes;
+  return encoder.encode(text).length;
 }

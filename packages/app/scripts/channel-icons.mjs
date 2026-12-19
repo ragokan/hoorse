@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { crc32, deflateSync } from "node:zlib";
+import { encode } from "fast-png";
 
 /** The channels whose icons this script makes: the mark, the tile colour and the output folder (under assets/images). */
 export const CHANNEL_ICONS = {
@@ -108,33 +108,12 @@ export function inkBox({ width, height, rgba }) {
 /** A PNG of `image`: RGB when `opaque` (iOS's icon has no alpha channel; any transparency is an error), else RGBA. */
 export function encodePng({ width, height, rgba }, opaque = false) {
   const channels = opaque ? 3 : 4;
-  const raw = Buffer.alloc((width * channels + 1) * height);
-  for (let y = 0; y < height; y++) {
-    const row = y * (width * channels + 1);
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4;
-      if (opaque && rgba[i + 3] !== 255) throw new Error("channel-icons: an opaque icon has a transparent pixel");
-      rgba.copy(raw, row + 1 + x * channels, i, i + channels);
-    }
+  const data = new Uint8Array(width * height * channels);
+  for (let pixel = 0; pixel < width * height; pixel++) {
+    if (opaque && rgba[pixel * 4 + 3] !== 255) throw new Error("channel-icons: an opaque icon has a transparent pixel");
+    data.set(rgba.subarray(pixel * 4, pixel * 4 + channels), pixel * channels);
   }
-  const chunk = (type, data) => {
-    const out = Buffer.alloc(12 + data.length);
-    out.writeUInt32BE(data.length, 0);
-    out.write(type, 4, "latin1");
-    data.copy(out, 8);
-    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header.set([8, opaque ? 2 : 6, 0, 0, 0], 8);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(raw, { level: 9 })),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
+  return Buffer.from(encode({ width, height, data, depth: 8, channels, zlib: { level: 9 } }));
 }
 
 /** Write every asset of `channel` into `out` (default: assets/images/<dir>/). */

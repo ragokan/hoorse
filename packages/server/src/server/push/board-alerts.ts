@@ -14,6 +14,7 @@ import { writePrivateFileAtomicSync } from "../private-files.js";
 import { loadPrivateJsonFile } from "./completion-store.js";
 import { PRESENCE_MS, type Presence } from "./opencode-push.js";
 import type { PushPayload } from "./push-service.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 // What the state file keeps, and what one read may send: the rest of a burst is recorded, not sent.
 const MAX_KEYS = 500;
@@ -83,15 +84,6 @@ export function readBoardMine(bridge: Pick<OpenCodeBridge, "call">): BoardAlerts
     )?.output;
 }
 
-/** What an older plugin answers for a method it never registered. */
-function unknownMethod(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  return (
-    Reflect.get(error, "type") === "rpc.method_not_found" ||
-    /unknown rpc method/i.test(error.message)
-  );
-}
-
 function localMidnight(at: number): number {
   const midnight = new Date(at);
   midnight.setHours(0, 0, 0, 0);
@@ -147,8 +139,6 @@ export class BoardAlerts {
   private cancel: (() => void) | undefined;
   private running: Promise<void> | undefined;
   private lastRead: number | undefined;
-  /** The plugin doesn't know `board.mine`: no more reads until the daemon restarts. */
-  private outdated = false;
   private closed = false;
   private failure: string | undefined;
   private state: Promise<State | undefined> | undefined;
@@ -164,7 +154,7 @@ export class BoardAlerts {
 
   /** A device may have opted in: make sure a read is coming. Cheap, and safe to call on every heartbeat. */
   wake(): void {
-    if (this.closed || this.outdated || this.cancel || this.running || !this.audience()) return;
+    if (this.closed || this.cancel || this.running || !this.audience()) return;
     const due =
       this.lastRead === undefined
         ? 0
@@ -176,7 +166,7 @@ export class BoardAlerts {
   poll(): Promise<void> {
     this.running ??= this.pass().finally(() => {
       this.running = undefined;
-      if (!this.closed && !this.outdated && this.audience()) this.schedule(BOARD.navPollMs);
+      if (!this.closed && this.audience()) this.schedule(BOARD.navPollMs);
     });
     return this.running;
   }
@@ -234,7 +224,7 @@ export class BoardAlerts {
   }
 
   private async pass(): Promise<void> {
-    if (this.closed || this.outdated || !this.audience()) return;
+    if (this.closed || !this.audience()) return;
     const previous = await this.loadState();
     const mine = await this.readMine();
     if (this.closed || !mine) return;
@@ -267,15 +257,8 @@ export class BoardAlerts {
       );
     } catch (err) {
       if (this.closed) return undefined;
-      if (unknownMethod(err)) {
-        this.outdated = true;
-        logger.info(
-          "This host's plugin has no board.mine; Board alerts are off until the daemon restarts",
-        );
-        return undefined;
-      }
       // One line per kind of failure, not one every five minutes.
-      const message = err instanceof Error ? err.message : String(err);
+      const message = getErrorMessage(err);
       if (message !== this.failure) logger.warn({ err }, "Board alerts could not read My work");
       this.failure = message;
       return undefined;

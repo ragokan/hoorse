@@ -26,8 +26,8 @@ export async function* history(
 
 /** Grants use live rows, not stored copies of IDs. Forks copy their timestamps. */
 function humanText(message: SessionMessageInfo, session: SessionInfo): string | undefined {
-  if (message.type !== "user" || !message.text.trim()) return;
-  if (session.fork && message.time.created <= session.time.created) return;
+  if (message.type !== "user" || !message.text.trim()) return undefined;
+  if (session.fork && message.time.created <= session.time.created) return undefined;
   const metadata = message.metadata ?? {};
   if (
     "automation" in metadata ||
@@ -35,7 +35,7 @@ function humanText(message: SessionMessageInfo, session: SessionInfo): string | 
     "opencodeImprovedInput" in metadata ||
     message.text.startsWith("You are a subagent spawned by another session.\n")
   )
-    return;
+    return undefined;
   return message.text;
 }
 

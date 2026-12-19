@@ -40,7 +40,7 @@ export interface SessionOptions {
   machineIcons?: MachineIconCache;
   remoteMachines?: RemoteMachines;
   openDesignQuota?: OpenDesignQuotaService;
-  opencodeBridge?: OpenCodeBridge;
+  opencodeBridge?: Pick<OpenCodeBridge, "call" | "detach" | "handle">;
   // What this client may see through the tunnel when the daemon serves several people; absent sees everything.
   opencodeScope?: OpenCodeScope;
   // The admitted person, which owns the client's push token and presence when the daemon serves several.
@@ -70,6 +70,12 @@ function sessionRequestId(message: SessionInboundMessage): string | null {
     return message.requestId;
   }
   return null;
+}
+
+type GitRequestMessage = Extract<SessionInboundMessage, { type: `git.${string}.request` }>;
+
+function isGitRequest(message: SessionInboundMessage): message is GitRequestMessage {
+  return message.type.startsWith("git.") && message.type.endsWith(".request");
 }
 
 export class Session {
@@ -328,7 +334,8 @@ export class Session {
   private emitForSource(msg: SessionOutboundMessage, source?: object): void {
     if (source && this.onMessageToSource) {
       msg = this.delivery.authorizeReply(msg, source);
-      this.onMessageToSource(source, msg);
+      // observeSourceSend already handles the rejection; the transport reports send failures.
+      void this.onMessageToSource(source, msg);
       return;
     }
     this.emit(msg);
@@ -375,11 +382,7 @@ export class Session {
     this.onMessage(msg);
   }
   private dispatchDaemonMessage(msg: SessionInboundMessage): Promise<void> | undefined {
-    if (msg.type.startsWith("git.") && msg.type.endsWith(".request")) {
-      return this.handleGit(
-        msg as Extract<SessionInboundMessage, { type: `git.${string}.request` }>,
-      );
-    }
+    if (isGitRequest(msg)) return this.handleGit(msg);
     switch (msg.type) {
       case "machine.snapshot.request":
       case "machine.icon.request":
@@ -451,9 +454,7 @@ export class Session {
       payload: { requestId: msg.requestId, quota },
     });
   }
-  private async handleGit(
-    msg: Extract<SessionInboundMessage, { type: `git.${string}.request` }>,
-  ): Promise<void> {
+  private async handleGit(msg: GitRequestMessage): Promise<void> {
     // Expected git refusals come back as the reply's error field, never as an rpc_error.
     const reply = await handleGitRequest(msg);
     this.emit(reply);

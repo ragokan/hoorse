@@ -39,8 +39,8 @@ test("each login's image comes from one aliased query and a GET of its URL, keye
   });
   expect(asked(gh)).toHaveLength(1);
   expect(asked(gh)[0]).toMatchObject({ via: "http" });
-  expect(named(asked(gh)[0]!.query)).toEqual(["mira", "sam"]);
-  expect(asked(gh)[0]!.query).toContain(`avatarUrl(size: ${BOARD.avatarSize})`);
+  expect(named(asked(gh)[0].query)).toEqual(["mira", "sam"]);
+  expect(asked(gh)[0].query).toContain(`avatarUrl(size: ${BOARD.avatarSize})`);
 });
 
 test("logins are de-duplicated without regard to case, and 50 of them are one query", async () => {
@@ -50,9 +50,9 @@ test("logins are de-duplicated without regard to case, and 50 of them are one qu
   const answer = await readAvatars(boardDeps(), { logins });
   expect(Object.keys(answer.avatars).sort()).toEqual([...logins].sort());
   expect(asked(gh)).toHaveLength(1);
-  expect(named(asked(gh)[0]!.query)).toHaveLength(50);
+  expect(named(asked(gh)[0].query)).toHaveLength(50);
   await readAvatars(boardDeps(), { logins: ["Mira", "mira", "MIRA"] });
-  expect(named(asked(gh)[1]!.query)).toEqual(["mira"]);
+  expect(named(asked(gh)[1].query)).toEqual(["mira"]);
 });
 
 test("a bot is never asked and is not in the answer", async () => {
@@ -62,7 +62,7 @@ test("a bot is never asked and is not in the answer", async () => {
     logins: ["dependabot[bot]", "Mira", "Copilot[BOT]"],
   });
   expect(Object.keys(answer.avatars)).toEqual(["mira"]);
-  expect(named(asked(gh)[0]!.query)).toEqual(["mira"]);
+  expect(named(asked(gh)[0].query)).toEqual(["mira"]);
   // Only bots: nothing to ask.
   await readAvatars(boardDeps(), { logins: ["dependabot[bot]"] });
   expect(asked(gh)).toHaveLength(1);
@@ -78,7 +78,7 @@ test("a login that can't be a GitHub login is no user, and never reaches the que
   expect(answer.avatars[evil.toLowerCase()]).toBeNull();
   expect(answer.avatars["-lead"]).toBeNull();
   expect(answer.avatars["a".repeat(40)]).toBeNull();
-  expect(named(asked(gh)[0]!.query)).toEqual(["mira"]);
+  expect(named(asked(gh)[0].query)).toEqual(["mira"]);
 });
 
 test("no such user, no image, an image that is too large or not an image are null; a server error is absent", async () => {
@@ -117,7 +117,7 @@ test("only png, jpeg, gif and webp are images: another type, or an empty body, i
     port: 0,
     hostname: "127.0.0.1",
     fetch: (request) => {
-      const [type, body] = bodies[new URL(request.url).pathname.slice(1)]!;
+      const [type, body] = bodies[new URL(request.url).pathname.slice(1)];
       return new Response(body, { headers: { "content-type": type } });
     },
   });
@@ -161,7 +161,7 @@ test("a network error is absent, not null, and is asked again; an image that sta
   const gh = await harness.install({});
   const gone = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
   const refused = new URL("mira.png", gone.url).href;
-  gone.stop(true);
+  await gone.stop(true);
   const stalled = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -221,7 +221,7 @@ test("only the logins not kept are asked, and two reads at once ask for a login 
   expect(asked(gh)).toHaveLength(1);
   await readAvatars(deps, { logins: ["mira", "ines", "sam"] });
   expect(asked(gh)).toHaveLength(2);
-  expect(named(asked(gh)[1]!.query)).toEqual(["ines"]);
+  expect(named(asked(gh)[1].query)).toEqual(["ines"]);
 });
 
 test("500 answers are kept, and the one used longest ago goes first", async () => {
@@ -240,7 +240,7 @@ test("500 answers are kept, and the one used longest ago goes first", async () =
   expect(asked(gh)).toHaveLength(11);
   await read(["user1"]);
   expect(asked(gh)).toHaveLength(12);
-  expect(named(asked(gh)[11]!.query)).toEqual(["user1"]);
+  expect(named(asked(gh)[11].query)).toEqual(["user1"]);
 }, 60_000);
 
 test("more than the limit is refused invalid_input, before anything is read", async () => {
@@ -248,6 +248,7 @@ test("more than the limit is refused invalid_input, before anything is read", as
   const logins = Array.from({ length: BOARD.avatarsMax + 1 }, (_, index) => `user${index}`);
   const refused = await readAvatars(boardDeps(), { logins }).catch((error: unknown) => error);
   expect(refused).toBeInstanceOf(BoardPolicyError);
-  expect((refused as BoardPolicyError).code).toBe("invalid_input");
+  if (!(refused instanceof BoardPolicyError)) throw refused;
+  expect(refused.code).toBe("invalid_input");
   expect(gh.calls()).toHaveLength(0);
 });

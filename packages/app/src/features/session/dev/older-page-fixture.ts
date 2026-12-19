@@ -1,6 +1,7 @@
 // Dev fixture for the older-page scroll anchor sweep (older-page-anchor.test.tsx): a long chat whose rows have
 // unique text markers, mixed heights, tool cards and groups, code blocks and screenshots, so a test can name the
 // row it is watching across an older-page prepend.
+import type { App } from "nsh/test";
 import type { AssistantContent, AssistantMessage, MessageInfo, ToolState } from "../../../core";
 import { gradientPng } from "../../timeline/dev/png";
 
@@ -19,6 +20,48 @@ function messageID(at: number): string {
 /** The unique marker of turn `turn`'s row `kind` (U: prompt, A: reply, T<call>: tool call). */
 export function olderPageMarker(turn: number, kind: string): string {
   return `PG-${String(turn).padStart(4, "0")}-${kind}`;
+}
+
+export interface MarkerRow {
+  marker: string;
+  turn: number;
+  y: number;
+  height: number;
+}
+
+export interface Sample {
+  rows: MarkerRow[];
+  /** The most blank space between two neighbouring mounted rows that lies inside the viewport, in pt (a row not bound). */
+  hole: number;
+  listHeight: number;
+}
+
+/** The mounted stream rows with a PG-####-X marker, top first, relative to the list's top; and any hole between rows. */
+export function sample(app: App): Sample {
+  const list = app.layout("id:agent-stream-list");
+  const top = list?.y ?? 0;
+  const all: { y: number; height: number; marker: string | null }[] = [];
+  for (let i = 0; i < app.count("id:stream-row"); i++) {
+    const box = app.layout("id:stream-row >> nth=" + i);
+    if (!box || box.hidden) continue;
+    const match = (app.accessibility("id:stream-row >> nth=" + i)?.name ?? "").match(/PG-\d{4}-[A-Z0-9]+/);
+    all.push({ y: box.y - top, height: box.height, marker: match ? match[0] : null });
+  }
+  all.sort((a, b) => a.y - b.y);
+  const listHeight = list?.height ?? 0;
+  let hole = 0;
+  for (let i = 1; i < all.length; i++) {
+    const from = Math.max(all[i - 1]!.y + all[i - 1]!.height, 0);
+    const to = Math.min(all[i]!.y, listHeight);
+    hole = Math.max(hole, to - from);
+  }
+  const rows = all.filter((row) => row.marker !== null).map((row) => ({ marker: row.marker!, turn: Number(row.marker!.slice(3, 7)), y: row.y, height: row.height }));
+  return { rows, hole, listHeight };
+}
+
+/** The sampled rows that are at least partly inside the viewport. */
+export function shown(s: Sample): MarkerRow[] {
+  return s.rows.filter((row) => row.y + row.height > 0 && row.y < s.listHeight);
 }
 
 function text(value: string): AssistantContent {

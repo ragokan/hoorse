@@ -1,3 +1,4 @@
+import type { JsonValue } from "@opencode/client";
 import {
   hasPendingPoolAdmission,
   hasPoolRecovery,
@@ -8,7 +9,8 @@ import { overflowID, overflowRecord } from "../../delegation/attention-overflow"
 import { currentRetry, sweepRetry as readSweepRetry } from "../../delegation/cleanup";
 import { observedQuestionTarget, recordQuestionTargets } from "../../delegation/question-targets";
 import { mutations, roots, values, type Sweep } from "cc-proxy/testing/golden";
-import { outcome, storage, type Probe } from "../probe";
+import { outcome, type Probe } from "../probe";
+import { seededContext } from "./seeded";
 
 const NOW = 1_800_000_000_000;
 const notice = {
@@ -53,7 +55,7 @@ const targets = {
   generation: 4,
   targets: [
     { formID: "que_1", hostID: "h", sessionID: "s" },
-    { formID: "que_2", hostID: "h2", sessionID: "s2", ambiguous: true, route: [] },
+    { formID: "que_2", hostID: "h2", sessionID: "s2", ambiguous: true },
   ],
 };
 const pointer = { scheduleID: "aut_1", inputID: "in_1", busyAt: NOW, wakeID: "w" };
@@ -154,10 +156,8 @@ export const delegationProbes: Record<string, Probe> = {
       ],
       ["root", { value: undefined, proof: undefined }],
     ],
-    run: (input) => {
-      const { value, proof: owners } = input as { value: unknown; proof: unknown };
-      return boundedAttention(value, owners);
-    },
+    run: ({ value, proof: owners }: { value: unknown; proof: unknown }) =>
+      boundedAttention(value, owners),
   },
   "overflow.record": {
     cases: () => [
@@ -203,7 +203,6 @@ export const delegationProbes: Record<string, Probe> = {
         /\.(formID|hostID|sessionID)$/.test(path) ? "none" : "types",
       ),
       ...roots,
-      ...values("targets", targets, ["targets", 0, "route"], [[], ["x"], "x"]),
       ...values("targets", targets, ["generation"], [Infinity, 5, 6]),
       [
         "many targets",
@@ -217,12 +216,12 @@ export const delegationProbes: Record<string, Probe> = {
         },
       ],
     ],
-    run: async (value) => {
-      const fake = storage({ "delegation/question-targets/root": value });
-      const found = await outcome(() => observedQuestionTarget(fake as never, "root", "que_2"));
-      const first = await outcome(() => observedQuestionTarget(fake as never, "root", "que_1"));
-      await recordQuestionTargets(fake as never, "root", 5, [], false);
-      return { found, first, writes: fake.writes };
+    run: async (value: JsonValue | undefined) => {
+      const { ctx, writes } = seededContext("delegation/question-targets/root", value);
+      const found = await outcome(() => observedQuestionTarget(ctx, "root", "que_2"));
+      const first = await outcome(() => observedQuestionTarget(ctx, "root", "que_1"));
+      await recordQuestionTargets(ctx, "root", 5, [], false);
+      return { found, first, writes };
     },
   },
   "autoResume.pointer": {
@@ -234,11 +233,11 @@ export const delegationProbes: Record<string, Probe> = {
       ...values("pointer", pointer, ["released"], [true, 1]),
       ["array pointer", Object.assign([], pointer)],
     ],
-    run: async (value) => {
-      const fake = storage({ "claude/auto-resume/ses_1": value });
+    run: async (value: JsonValue | undefined) => {
+      const { ctx } = seededContext("claude/auto-resume/ses_1", value);
       return {
-        recovery: await hasPoolRecovery(fake as never, "ses_1"),
-        admission: await hasPendingPoolAdmission(fake as never, "ses_1"),
+        recovery: await hasPoolRecovery(ctx, "ses_1"),
+        admission: await hasPendingPoolAdmission(ctx, "ses_1"),
       };
     },
   },
@@ -250,9 +249,9 @@ export const delegationProbes: Record<string, Probe> = {
       ...roots,
       ...values("chain", chain, ["attempts"], [0, 2 ** 53, -1, 1.5, "2"]),
     ],
-    run: async (value) => {
-      const fake = storage({ "claude/auto-resume-chain/ses_1": value });
-      return loadChain(fake as never, "ses_1");
+    run: async (value: JsonValue | undefined) => {
+      const { ctx } = seededContext("claude/auto-resume-chain/ses_1", value);
+      return loadChain(ctx, "ses_1");
     },
   },
 };

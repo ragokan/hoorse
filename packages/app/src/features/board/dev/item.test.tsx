@@ -141,10 +141,7 @@ test("a thread GitHub cuts says how many earlier comments there are; a cut descr
   await clipped.waitFor("id:board-item-body-clipped", { timeout: 20_000 });
 });
 
-test("an older host says to update it; gh signed out says so by the host's name", async () => {
-  using old = await start({ outdated: true });
-  await old.waitFor("id:board-item-note", { timeout: 20_000 });
-  expect(old.texts()).toContain("Update Hoorse on this host to use the Board");
+test("gh signed out says so by the host's name", async () => {
   using out = await start({ gh: "signed-out" });
   await out.waitFor("id:board-item-note", { timeout: 20_000 });
   expect(out.texts().some((line) => /^gh isn't signed in on .+\. Run gh auth login there$/.test(line))).toBe(true);

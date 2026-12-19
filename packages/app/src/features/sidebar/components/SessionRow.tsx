@@ -1,8 +1,10 @@
-// A session row: press opens the session; right click and the kebab open the session menu. The sidebar lists
+// A session row: press opens the session; right click and the kebab open the session menu. A session with Work links
+// has a third line of their numbers. The sidebar lists
 // top-level sessions only: a subagent's status shows on its parent's row.
 import { computed, type Edges, signal, View, type ViewRef } from "nsh";
 import { isNative, shortcutBadgesVisible, shortcutOf } from "../../../app";
-import { describeCompactTimeAgo, folderName, nowMinute, projectIdentityKey, type HostBadgeModel, type SessionNode } from "../../../core";
+import { WORK_KEY, readWork, type WorkLink } from "@hoorse/protocol/work";
+import { describeCompactTimeAgo, folderName, nowMinute, projectIdentityKey, type HostBadgeModel, type SessionInfo, type SessionNode } from "../../../core";
 import {
   ContextMenu,
   Icon,
@@ -36,6 +38,7 @@ import { onRecycle, useSidebar } from "../state";
 import { applyPickedProjectImage, applyProjectColor, ProjectColorDialog } from "../../project-colour";
 import { dotColor, HostBadge, LEADING_SLOT_CLASS, ProjectStatusIndicator, ROW_GAP_CLASS, ROW_PAD_CLASS, TrailingScrim } from "./marks";
 import { SessionHoverCard } from "./SessionHoverCard";
+import { refNumber } from "../../work/link-row";
 
 /**
  * The kebab's box (the mockup's `.rmenu`): 20 pt, radius 6, 4 pt past the row's padding on a pointer; 32 pt on touch,
@@ -98,6 +101,40 @@ export function keysOf(actionId: string): string[] | undefined {
   return first ? first.split("+") : undefined;
 }
 
+/** A link on a row's links line: its kind and ref. */
+export interface RowLink {
+  ref: string;
+  kind: WorkLink["kind"];
+}
+
+/** Links the line shows at most; with more, or where they don't all fit, the last place is "+N". */
+const LINKS_MAX = 6;
+/** Links shown before the line's width and the probe's widths are known. */
+const LINKS_FIRST = 3;
+const NO_LINKS: readonly RowLink[] = [];
+/**
+ * Each Work record's links, by the record object. A session that didn't change keeps its record object across list
+ * updates, so only the changed session's record is parsed again.
+ */
+const linksByRecord = new WeakMap<object, readonly RowLink[]>();
+
+/** The session's Work links, in the Work card's order: read from its metadata, which the session list already holds. */
+export function sessionRowLinks(session: Pick<SessionInfo, "id" | "metadata">): readonly RowLink[] {
+  const record = session.metadata?.[WORK_KEY];
+  if (!record || typeof record !== "object") return NO_LINKS;
+  let links = linksByRecord.get(record);
+  if (!links) {
+    const read = readWork(session)?.links ?? [];
+    links = read.length ? read.map((link) => ({ ref: link.ref, kind: link.kind })) : NO_LINKS;
+    linksByRecord.set(record, links);
+  }
+  return links;
+}
+
+/** Same refs and kinds in the same order: a record change that keeps them leaves the line untouched. */
+const sameLinks = (a: readonly RowLink[], b: readonly RowLink[]) =>
+  a === b || (a.length === b.length && a.every((link, index) => link.ref === b[index]!.ref && link.kind === b[index]!.kind));
+
 /** A session's row. */
 export function SessionRow(props: { node: SessionNode }) {
   const state = useSidebar();
@@ -130,6 +167,7 @@ export function SessionRow(props: { node: SessionNode }) {
   const folder = () => project()?.name || folderName(directory());
   const branch = () => state.branch(props.node.serverId, directory(), props.node.session.projectID);
   const title = () => props.node.session.title ?? "Untitled session";
+  const links = computed(() => sessionRowLinks(props.node.session), { equals: sameLinks });
   const hostBadge = () => state.hostBadge(props.node);
   // No shortcut badges on iOS and Android (the source shows hints only with a hardware keyboard it can detect).
   const shortcutNumber = computed(() => (!isNative && shortcutBadgesVisible() ? state.shortcutNumber(props.node) : null));
@@ -337,6 +375,9 @@ export function SessionRow(props: { node: SessionNode }) {
                           </View>
                         </If>
                       </View>
+                      <If when={links().length > 0}>
+                        <LinksLine id={id()} links={links()} />
+                      </If>
                     </View>
                   </View>
                   <If when={shortcutNumber()}>
@@ -407,6 +448,118 @@ function Timestamp(props: { node: SessionNode }) {
 
 /** The meta line's glyphs: 12 pt, 13 on touch. */
 const META_GLYPH = { touch: 13, pointer: 12 };
+
+/** The line's text widths, from `LinksProbe`: "#0", "#00"… by length, and "+0", "+00"… by length. */
+interface LinkTextWidths {
+  ref: readonly number[];
+  more: readonly number[];
+}
+const PROBE_REFS = ["#0", "#00", "#000", "#0000", "#00000", "#000000"];
+const PROBE_MORE = ["+0", "+00", "+000"];
+const linkTextWidths = signal<LinkTextWidths | null>(null);
+/** The last links line's width: a row the list mounts while scrolling fits to it before its own layout. */
+const linksLineWidth = signal(0);
+
+/** A text's width by its length, from widths measured at lengths 2, 3…; past the longest, each character adds the last step. */
+function widthByLength(widths: readonly number[], length: number): number {
+  const last = widths.length - 1;
+  const index = Math.max(0, length - 2);
+  return index <= last ? widths[index]! : widths[last]! + (index - last) * (widths[last]! - widths[last - 1]!);
+}
+
+/**
+ * How many links the line shows: every link when they fit (six at most); otherwise as many as fit before "+N", at most
+ * five, and at least one. A link is its glyph, 4 pt and its number, 8 pt after the link before; "+N" is 8 pt after the last.
+ */
+export function fitLinks(numbers: readonly string[], width: number, widths: LinkTextWidths | null, glyph: number): number {
+  if (!widths || width <= 0) return Math.min(numbers.length, LINKS_FIRST);
+  const room = width - 1;
+  const linkWidth = (index: number) => (index > 0 ? 8 : 0) + glyph + 4 + widthByLength(widths.ref, numbers[index]!.length);
+  let used = 0;
+  const ends: number[] = [];
+  for (let index = 0; index < Math.min(numbers.length, LINKS_MAX); index++) ends.push((used += linkWidth(index)));
+  if (numbers.length <= LINKS_MAX && used <= room) return numbers.length;
+  for (let shown = Math.min(ends.length, LINKS_MAX - 1, numbers.length - 1); shown > 1; shown--) {
+    if (ends[shown - 1]! + 8 + widthByLength(widths.more, String(numbers.length - shown).length + 1) <= room) return shown;
+  }
+  return 1;
+}
+
+/**
+ * Measures the links line's text once for the whole sidebar (and again when the text size changes): 0 is among the widest
+ * digits, so a line fitted with these widths never runs past its edge. Hidden, and out of the layout.
+ */
+export function LinksProbe() {
+  const measured = new Map<string, number>();
+  const report = (text: string, width: number) => {
+    measured.set(text, width);
+    if (measured.size < PROBE_REFS.length + PROBE_MORE.length) return;
+    linkTextWidths.set({ ref: PROBE_REFS.map((probe) => measured.get(probe)!), more: PROBE_MORE.map((probe) => measured.get(probe)!) });
+  };
+  return (
+    <View class="pointer-events-none absolute left-0 top-0 items-start opacity-0" accessibilityElementsHidden>
+      <Each of={[...PROBE_REFS, ...PROBE_MORE]} key={(probe) => probe}>
+        {(probe) => (
+          <View class="flex-row" onLayout={(e) => report(probe(), e.bounds.size.width)}>
+            <UiText size="sm" leading="sm" weight="book" numberOfLines={1}>
+              {probe()}
+            </UiText>
+          </View>
+        )}
+      </Each>
+    </View>
+  );
+}
+
+/**
+ * The third line of a session with Work links: each link's kind glyph and #number, in the Work card's order, as many as
+ * fit its width (six at most), then "+N" for the rest. On the meta line's rail, at its size and colour.
+ */
+function LinksLine(props: { id: string; links: readonly RowLink[] }) {
+  const width = signal(0);
+  const shown = computed(() =>
+    fitLinks(
+      props.links.map((link) => refNumber(link.ref)),
+      width() || linksLineWidth(),
+      linkTextWidths(),
+      sizedValue(META_GLYPH),
+    ),
+  );
+  const more = () => props.links.length - shown();
+  return (
+    <View
+      class="min-w-0 flex-row items-center overflow-hidden"
+      style={{ height: rowLine() }}
+      onLayout={(e) => {
+        width.set(e.bounds.size.width);
+        linksLineWidth.set(e.bounds.size.width);
+      }}
+      testID={`sidebar-session-links-${props.id}`}
+    >
+      {/* No view per link: its glyph and number sit in the line itself, 4 pt apart and 8 pt from the link before. */}
+      <Each of={props.links.slice(0, shown())} key={(link) => link.ref}>
+        {(link, index) => (
+          <>
+            <Icon
+              name={link().kind === "issue" ? "circle-dot" : "git-pull-request"}
+              size={sizedValue(META_GLYPH)}
+              color="foreground-muted"
+              class={cx("shrink-0", index() > 0 && "ml-2")}
+            />
+            <UiText size="sm" leading="sm" weight="book" color="foreground-muted" numberOfLines={1} class="ml-1 shrink-0">
+              {refNumber(link().ref)}
+            </UiText>
+          </>
+        )}
+      </Each>
+      <If when={more() > 0}>
+        <UiText size="sm" leading="sm" weight="book" color="foreground-muted" class="ml-2 shrink-0">
+          {`+${more()}`}
+        </UiText>
+      </If>
+    </View>
+  );
+}
 
 /** The meta line's items (host, project folder, branch), peers separated by a dot at 60 % (the mockup's `.sep`). */
 function MetaRow(props: { branch: string; projectName: string; hostBadge: HostBadgeModel | null }) {

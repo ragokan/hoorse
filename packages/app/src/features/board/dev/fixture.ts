@@ -24,7 +24,7 @@ import { WORK_KEY, type WorkRecord } from "@hoorse/protocol/work";
 import { FakeCallError, fixtureTokens, FOLDERS, type FakeTransport } from "../../../core/fixtures";
 import type { SessionInfo } from "../../../core";
 import { avatarsAnswer } from "./fixture-avatars";
-import { isMine } from "../project/model";
+import { isMine, isUnassigned } from "../project/model";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -49,8 +49,6 @@ export const BOARD_FIXTURE = {
 } as const;
 
 export interface BoardFixtureOptions {
-  /** Every board.* call answers as a plugin without the Board does. */
-  outdated?: boolean;
   /** gh on the host: reads answer this with no data when it isn't "ok". Default "ok". */
   gh?: GhStatus;
   /** "missing": the token lacks read:project (no project data, the Project view's scope message). Default "ok". */
@@ -79,6 +77,8 @@ export interface BoardFixtureOptions {
    * and Todo, and Triage and Backlog each hold more cards than the answer shows.
    */
   longTodo?: boolean;
+  /** Issue #584 has six assignees, two of them bots: the Table's people cell shows three and "+3". */
+  crowd?: boolean;
 }
 
 const STATUS = [
@@ -206,7 +206,7 @@ function mineEntries(items: Map<string, BoardItem>): MineEntry[] {
 }
 
 /** The project's items: what each column shows first, and Done's other 222 for `expand`. */
-function projectItems(items: Map<string, BoardItem>, now: number, longTodo: boolean): BoardProjectItem[] {
+function projectItems(items: Map<string, BoardItem>, now: number, longTodo: boolean, crowd = false): BoardProjectItem[] {
   const other = (number: number, kind: BoardItem["kind"], title: string, who: string, extra: Partial<BoardItem> = {}): BoardItem => ({
     ref: `${AURORA}#${number}`,
     kind,
@@ -289,7 +289,10 @@ function projectItems(items: Map<string, BoardItem>, now: number, longTodo: bool
   const queued = (option: string, count: number, from: number) =>
     Array.from({ length: count }, (_, at) => placed(option, other(from + at, "issue", `Queued item ${from + at}`, ["mira", "tomas", "ines"][at % 3]!, { updated: now - (5 + at) * HOUR })));
   const long = longTodo ? [...queued("opt_triage", 4, 800), ...queued("opt_backlog", 8, 820), ...queued("opt_planning", 1, 840)] : [];
-  return [...shown, ...long, ...rest];
+  const crowded = crowd
+    ? shown.map((entry) => (entry.item.kind !== "draft" && entry.item.number === 584 ? { ...entry, item: { ...entry.item, assignees: ["mira", "tomas", "ines", "review-bot", "sam", "dependabot[bot]"] } } : entry))
+    : shown;
+  return [...crowded, ...long, ...rest];
 }
 
 function projectInfo(project: string) {
@@ -327,7 +330,7 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
   const gh = opts.gh ?? "ok";
   const scopeOk = (opts.scope ?? "ok") === "ok";
   const items = boardItems(now);
-  const placed = projectItems(items, now, opts.longTodo === true);
+  const placed = projectItems(items, now, opts.longTodo === true, opts.crowd === true);
   const statusOptions = opts.longTodo ? LONG_TODO_STATUS : STATUS;
   const subscribed = new Set<string>([`${AURORA}#691`]);
   let sources: BoardSources = { ...DEFAULT_BOARD_SOURCES, ...opts.sources };
@@ -430,7 +433,8 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
         const columns: BoardColumn[] = statusOptions.map((option) => {
           const here = pass.filter((entry) => entry.option === option.id);
           const mine = here.filter((entry) => isMine(entry, BOARD_LOGIN)).length;
-          return { option: option.id, name: option.name, color: option.color, count: here.length, mine };
+          const unassigned = here.filter(isUnassigned).length;
+          return { option: option.id, name: option.name, color: option.color, count: here.length, mine, unassigned };
         });
         // Each column's first five, as the plugin slices its cache (it shows 50); Done holds more than it shows unless expanded.
         const first = new Set(statusOptions.flatMap((option) => pass.filter((entry) => entry.option === option.id).slice(0, 5)));
@@ -494,8 +498,6 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
 
   const offBoard = transport.addRpcHandler((method, input) => {
     if (!method.startsWith("board.")) return undefined;
-    if (opts.outdated)
-      throw new FakeCallError(400, { _tag: "RpcError", type: "rpc.method_not_found", message: `Unknown RPC method: opencode-improved.${method}` });
     const output = answer(method, input);
     return output === undefined ? undefined : { output };
   });

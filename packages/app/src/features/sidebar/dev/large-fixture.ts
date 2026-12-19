@@ -11,7 +11,7 @@ export const LARGE_COUNTS = { aurora: 320, harbor: 120, labDone: 80 } as const;
 export const largeSessionId = (group: keyof typeof LARGE_COUNTS, index: number) =>
   `ses_fx_${group}_${String(index).padStart(3, "0")}`;
 
-export function buildLargeFixture(now = Date.now()): FixtureSnapshot {
+export function buildLargeFixture(now = Date.now(), counts: Record<keyof typeof LARGE_COUNTS, number> = LARGE_COUNTS): FixtureSnapshot {
   const data = buildFixture(now);
   const idle = data.sessions.find((session) => session.id === "ses_fx_idle");
   const done = data.sessions.find((session) => session.id === "ses_fx_done");
@@ -19,7 +19,7 @@ export function buildLargeFixture(now = Date.now()): FixtureSnapshot {
   const harbor = data.sessions.find((session) => session.location.directory === FOLDERS.harbor);
   if (!idle || !done || !harbor) throw new Error("buildLargeFixture: the base fixture changed");
   const add = (group: keyof typeof LARGE_COUNTS, template: typeof idle, title: string, directory: string, projectID: string) => {
-    for (let i = 0; i < LARGE_COUNTS[group]; i++) {
+    for (let i = 0; i < counts[group]; i++) {
       // Newest first by index; the done ones are days old (done by age).
       const at = now - (group === "labDone" ? 4 * 24 : 6) * 3_600_000 - (i + 1) * 60_000;
       data.sessions.push({

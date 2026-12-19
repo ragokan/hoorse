@@ -23,9 +23,9 @@ export interface SweepReport {
 
 export function parseShardOutput(text: string) {
   const cached = [...text.matchAll(/^cached: (\S+) green at (\S+) (\S+)$/gm)].map((match) => ({
-    file: match[1]!,
-    sha: match[2]!,
-    at: match[3]!,
+    file: match[1],
+    sha: match[2],
+    at: match[3],
   }));
   const summary =
     /^test-headless: (\d+) files \((\d+) run, (\d+) cached\)(?:; failed: (.*))?$/m.exec(text);
@@ -249,9 +249,9 @@ if (import.meta.main) {
   const free = (host: string) =>
     freeHosts([host], rb, env, remoteApp).then((found) => found.length > 0);
   const hosts = sharding
-    ? await Promise.all(configured.map((host) => host === localHost || free(host))).then((up) =>
-        configured.filter((_, index) => up[index]),
-      )
+    ? await Promise.all(
+        configured.map(async (host) => host === localHost || (await free(host))),
+      ).then((up) => configured.filter((_, index) => up[index]))
     : configured;
   for (const host of configured.filter((name) => !hosts.includes(name)))
     console.log(
@@ -281,10 +281,10 @@ if (import.meta.main) {
       ? `HOORSE_TEST_RESULTS_SHARED=${env.HOORSE_TEST_RESULTS_SHARED}`
       : "",
   ].filter(Boolean);
-  const collect = async (proc: ReturnType<typeof Bun.spawn>) => {
+  const collect = async (proc: Bun.ReadableSubprocess) => {
     const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout as ReadableStream).text(),
-      new Response(proc.stderr as ReadableStream).text(),
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
       proc.exited,
     ]);
     return { code, text: stdout + stderr };

@@ -4,6 +4,8 @@ import path from "node:path";
 
 import type { LogFileSettings } from "./log-file-settings.js";
 import { PRIVATE_FILE_MODE } from "./private-files.js";
+import { isNotFound } from "../utils/errno.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 const DEFAULT_DAEMON_LOG_FILENAME = "daemon.log";
 const DEFAULT_LOG_ROTATE_SIZE = "10m";
@@ -76,7 +78,7 @@ export function createDurableLog(logFile: DaemonLogFile, reportFailure: (message
   function reportOnce(error: unknown): void {
     if (failing) return;
     failing = true;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = getErrorMessage(error);
     reportFailure(`Cannot write ${logPath}, will retry on the next log line: ${message}`);
   }
 
@@ -84,7 +86,7 @@ export function createDurableLog(logFile: DaemonLogFile, reportFailure: (message
     try {
       return await open(logPath, "a");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (!isNotFound(error)) throw error;
       await mkdir(path.dirname(logPath), { recursive: true });
       return await open(logPath, "a");
     }
@@ -108,7 +110,7 @@ export function createDurableLog(logFile: DaemonLogFile, reportFailure: (message
     try {
       return (await Bun.file(historyPath).text()).split("\n").filter((line) => line.length > 0);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      if (isNotFound(error)) return [];
       throw error;
     }
   }
@@ -121,7 +123,7 @@ export function createDurableLog(logFile: DaemonLogFile, reportFailure: (message
         const stats = await Bun.file(name).stat();
         if (stats.isFile()) entries.push({ name, size: stats.size, time: stats.mtimeMs });
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        if (!isNotFound(error)) throw error;
       }
     }
     entries.sort((a, b) => a.time - b.time);
@@ -195,8 +197,7 @@ export function createDurableLog(logFile: DaemonLogFile, reportFailure: (message
           batchBytes += chunk.bytes;
           if (size + batchBytes >= maxSize) break;
         }
-        const text =
-          batch.length === 1 ? batch[0]!.text : batch.map((chunk) => chunk.text).join("");
+        const text = batch.length === 1 ? batch[0].text : batch.map((chunk) => chunk.text).join("");
         await writeText(file, text, batchBytes);
         size += batchBytes;
         failing = false;

@@ -320,15 +320,12 @@ test("wide window: the overflow menu is an anchored popover, not a full-window b
   expect(callsOf(app, "sync")).toHaveLength(0);
 });
 
-test("Track C's shared helpers: repo name from a trailing-slash root, and sync counts leave out zeroes", async () => {
-  const { repoName, errorText } = await import("../shared");
+test("Track C's shared helpers: folder name from a trailing-slash root, and sync counts leave out zeroes", async () => {
+  const { folderName } = await import("../../../core");
   const { syncCounts, canPush, commitMessageProblem } = await import("../branch-logic");
-  expect(repoName("/Users/demo/code/aurora/")).toBe("aurora");
-  expect(repoName("/")).toBe("/");
-  expect(repoName("")).toBe("");
-  expect(errorText(new Error("boom"))).toBe("boom");
-  expect(errorText("plain")).toBe("plain");
-  expect(errorText(null)).toBe("Something went wrong.");
+  expect(folderName("/Users/demo/code/aurora/")).toBe("aurora");
+  expect(folderName("/")).toBe("/");
+  expect(folderName("")).toBe("");
   expect(syncCounts(2, 1)).toBe("↑2 ↓1");
   expect(syncCounts(2, 0)).toBe("↑2");
   expect(syncCounts(0, 3)).toBe("↓3");

@@ -158,7 +158,9 @@ export function startupHints(siteDir, index) {
       links.push(`<link rel="preload" as="script" crossorigin href="/${bridge}/${name}">`);
     }
   }
-  for (const path of [...modules].sort()) links.push(`<link rel="modulepreload" href="/${path}">`);
+  // Code-unit order, as sort() without a compare function gives.
+  for (const path of [...modules].sort((a, b) => Number(a > b) - Number(a < b)))
+    links.push(`<link rel="modulepreload" href="/${path}">`);
   return links.join("\n");
 }
 

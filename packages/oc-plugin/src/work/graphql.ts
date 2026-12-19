@@ -526,7 +526,7 @@ export async function readLiveState(
   const keys = [...byKey.keys()];
   const links = new Map<string, Cached<LinkReading>>();
   if (keys.length === 0) return { links };
-  const read = await cache.read<unknown>(keys, async (missing) => {
+  const read = await cache.read<LinkReading>(keys, async (missing) => {
     const groups = new Map<string, { repo: string; numbers: number[] }>();
     for (const key of missing) {
       const info = byKey.get(key);
@@ -544,7 +544,7 @@ export async function readLiveState(
         result: await queryRepository(group, { now: opts.now }),
       })),
     );
-    const values = new Map<string, unknown>();
+    const values = new Map<string, LinkReading>();
     for (const { group, result } of results) {
       if (!result.ok) continue;
       const reading = result.value;
@@ -559,7 +559,7 @@ export async function readLiveState(
   });
   for (const key of keys) {
     const cached = read.get(key);
-    if (cached) links.set(key, cached as Cached<LinkReading>);
+    if (cached) links.set(key, cached);
   }
   return { links };
 }

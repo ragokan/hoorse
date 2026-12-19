@@ -25,7 +25,7 @@ export async function registerChildQuestions(ctx: Context) {
       const registration = await ctx.session.hook(hook, describe);
       cleanup.add(() => registration.dispose());
     }
-    return cleanup.close;
+    return () => cleanup.close();
   } catch (error) {
     await cleanup.close();
     throw error;

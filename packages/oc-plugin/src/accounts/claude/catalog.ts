@@ -324,9 +324,9 @@ export function verifyClaudeCatalog(
  */
 function giveUpAfter(state: State): Unverified | undefined {
   const switched = state.switched;
-  if (!switched) return;
+  if (!switched) return undefined;
   switched.failures = (switched.failures ?? 0) + 1;
-  if (switched.failures < MAX_OBSERVE_FAILURES) return;
+  if (switched.failures < MAX_OBSERVE_FAILURES) return undefined;
   state.observation = "catalog_unverified";
   state.switched = undefined;
   return state.observation;

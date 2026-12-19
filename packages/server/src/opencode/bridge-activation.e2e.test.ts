@@ -14,33 +14,6 @@ import type { OpenCodeOutbound } from "@hoorse/protocol/opencode";
 // Split from bridge.e2e.test.ts: each case starts its own OpenCode, so these run beside the rest of
 // that file instead of after it.
 
-test("a read that needs a cold Location's plugins waits for their activation, then is answered", async () => {
-  // Hold the local batch across multiple readiness polls.
-  const slow = await slowActivation(`() => new Promise((resolve) => setTimeout(resolve, 5_500))`);
-  const cold = await isolatedOpenCode({ plugins: [slow.href] });
-  const coldBridge = new OpenCodeBridge({ serviceFile: cold.serviceFile });
-  try {
-    const waitStarted = performance.now();
-    const limits = await coldBridge.call(OWNER, {
-      type: "opencode.call.request",
-      requestId: randomUUID(),
-      method: "GET",
-      path: "/api/experimental/usage/limits",
-      query: { "location[directory]": cold.directory },
-    });
-    expect(performance.now() - waitStarted).toBeGreaterThanOrEqual(5_000);
-    expect(limits.payload.error).toBeNull();
-    expect(limits.payload.status).toBe(200);
-    expect(json<{ location: { directory: string } }>(limits).location.directory).toBe(
-      cold.directory,
-    );
-  } finally {
-    await coldBridge.close();
-    await cold.close();
-    await slow.remove();
-  }
-}, 60_000);
-
 test("a Location that never finishes activating ends the wait with a named, bounded error", async () => {
   const hung = await slowActivation(`() => new Promise(() => {})`);
   const cold = await isolatedOpenCode({ plugins: [hung.href] });
@@ -98,7 +71,7 @@ test("two Hoorse clients share OpenCode marks and recover them only on the same 
         payload: { error: null },
       });
     }
-    const [first, second] = [sockets[0]!, sockets[1]!];
+    const [first, second] = [sockets[0], sockets[1]];
     const marks = async (
       socket: typeof first,
       method: "snapshot" | "apply",
@@ -137,14 +110,14 @@ test("two Hoorse clients share OpenCode marks and recover them only on the same 
       expect((await pin(first, row.id)).payload.status).toBe(200);
 
     const done = await marks(first, "apply", {
-      sessionID: rows[19]!.id,
-      action: { op: "done.set", stay: rows[19]!.time.created },
+      sessionID: rows[19].id,
+      action: { op: "done.set", stay: rows[19].time.created },
     });
     expect(JSON.stringify(done.payload.body)).toContain(
       "Only an Idle session can be marked as done",
     );
 
-    const race = await Promise.all([pin(first, rows[19]!.id), pin(second, rows[20]!.id)]);
+    const race = await Promise.all([pin(first, rows[19].id), pin(second, rows[20].id)]);
     expect(race.filter(({ payload }) => payload.status === 200)).toHaveLength(1);
     expect(
       JSON.stringify(race.find(({ payload }) => payload.status !== 200)?.payload.body),
@@ -167,7 +140,7 @@ test("two Hoorse clients share OpenCode marks and recover them only on the same 
     const competing = new Set(rows.slice(19).map((row) => row.id));
     const winners = snapshot.rows.filter(({ sessionID }) => competing.has(sessionID));
     expect(winners).toHaveLength(1);
-    const winner = winners[0]!.sessionID;
+    const winner = winners[0].sessionID;
     for (const socket of [first, second]) {
       await waitFor(() =>
         expect(

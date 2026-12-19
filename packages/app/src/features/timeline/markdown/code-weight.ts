@@ -6,13 +6,13 @@
 // bold), heavier than 600. TextView styles every inline code span alike (its `code` part), so code in those places becomes a
 // `keyboard` node, which the timeline draws as inline code at the bold weight, set in its part style (markdown.tsx
 // `partClasses`/`partStyles`), so the web and the native engines agree.
-// The text has none of its own: its `<kbd>` tags are gone (normalize-html.ts) and the rest of its HTML reads as text.
+// A reply's own `<kbd>` keys draw the same way.
 import type { TextViewBlock, TextViewDocument, TextViewInline } from "nsh/base";
 import { mapChildBlocks, mapDocumentBlocks, mapEach } from "./tree";
 
-// A heading (ATX or setext), bold text (`**`, `__`; normalize-html.ts writes `<b>` and `<strong>` so) or a table (a
-// `|`). Loose: a false hit costs a parse.
-const BOLD_CONTEXT = /#|^[ \t>]*(?:=+|-+)[ \t]*$|\*\*|__|\|/im;
+// A heading (ATX or setext), bold text (`**`, `__`), a table (a `|`), or their HTML (`<h2>`, `<b>`, `<strong>`,
+// `<dt>`, `<th>`, `<summary>`). Loose: a false hit costs a parse.
+const BOLD_CONTEXT = /#|^[ \t>]*(?:=+|-+)[ \t]*$|\*\*|__|\||<(?:h[1-6]|b|strong|dt|th|summary)\b/im;
 
 /** Whether the text may have inline code in a heading, bold text or a table header (the cheap test before a parse). */
 export function mayRestyleInlineCode(source: string): boolean {
@@ -61,7 +61,8 @@ function blockWithWeights(block: TextViewBlock): TextViewBlock {
       return content === block.content ? block : { ...block, content };
     }
     case "details": {
-      const summary = inlines(block.summary, false);
+      // A summary draws as strong text (markdown.tsx `summary`).
+      const summary = inlines(block.summary, true);
       const opened = mapChildBlocks(block, blocks);
       return summary === block.summary ? opened : { ...opened, summary };
     }

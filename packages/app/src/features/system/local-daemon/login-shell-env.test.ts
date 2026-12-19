@@ -447,6 +447,19 @@ describe("login shell env retry behavior", () => {
     });
   });
 
+  test("a shell without its own command (nu, xonsh) runs the common one with -i -l -c", async () => {
+    for (const shell of ["/opt/homebrew/bin/nu", "/opt/homebrew/bin/xonsh"]) {
+      const env: ProcessEnv = { ...createEnv(fakeHome), SHELL: shell };
+      const { calls, runShell } = recordingShell((call) => successResult(commandOf(call), { ...env, PATH: "/login/bin:/usr/bin" }));
+
+      await inheritLoginShellEnv({ env, logger: new RecordingLoginShellLogger(), runShell });
+
+      expect(env.PATH).toBe("/login/bin:/usr/bin");
+      expect(shellArgsFromRecordedCall(calls[0])).toEqual(["-i", "-l", "-c"]);
+      expect(commandOf(calls[0]!)).toMatch(/^printf '%s' '.+'; \/usr\/bin\/env -0; printf '%s' '.+'$/);
+    }
+  });
+
   test("takes the account's shell when SHELL is unset, else zsh", async () => {
     const asked: string[] = [];
     const runShell: RunShell = async (shell, args) => {

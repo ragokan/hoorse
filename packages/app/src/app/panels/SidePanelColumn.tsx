@@ -5,7 +5,7 @@ import { computed, effect, signal, Text, untracked, View } from "nsh";
 import { HEADER_INNER_HEIGHT } from "../constants";
 import { safeInsets } from "../platform/safe-area";
 import { SidePanelHeaderActionSlot, SidePanelTabRowSlot } from "../layout/slots";
-import { BookTextProvider, cx, Tabs, textSize, type TabItem } from "../ui";
+import { BookTextProvider, cx, Tabs, textSize, type TabItem } from "../../ui";
 import { activeSidePanelScope, sidePanelColumnVisible } from "./active";
 import { requestCloseSidePanelTab } from "./close";
 import {

@@ -14,7 +14,6 @@ import { ISSUE, installActionsFixture, PULL, type ActionsFixtureOptions } from "
 import { boardPrefs, updateBoardPrefs } from "../prefs";
 import { askedFolders, ensureFolders, foldersLoading, repoOfRef } from "../folders";
 import {
-  bindStartCore,
   parentLabel,
   rankStartFolders,
   sessionTitle,
@@ -41,7 +40,6 @@ async function ready(options?: ActionsFixtureOptions) {
     return undefined;
   });
   const board = installActionsFixture(fake, options);
-  bindStartCore(core);
   updateBoardPrefs({ startFolders: {} });
   return { core, host, fake, board, atLink };
 }
@@ -128,18 +126,6 @@ test("the host's folder map comes from board.folders once, covers the nested che
   core.dispose();
 });
 
-test("a host that predates the Board has no folders and says so once; a failed ask is read again later", async () => {
-  const { core, host, board } = await ready({ outdated: true });
-  ensureFolders(host);
-  await until(() => !foldersLoading(host), "the answer");
-  expect(startTarget(host, REPO)).toEqual({ folder: null, candidates: [], loading: false });
-  ensureFolders(host);
-  expect(board.calls).toHaveLength(1);
-  core.dispose();
-});
-
-// ---- the session ----
-
 test("Start session creates the session, links the item in its Work card, fills the composer without sending, then opens it", async () => {
   const { core, host, fake, board, atLink } = await ready();
   // The order the writes reach storage in.
@@ -206,21 +192,6 @@ test("a link the plugin refuses leaves the session, the prompt and the route, an
   core.dispose();
 });
 
-test("an older plugin still gets its session, with a toast that the Board needs an update", async () => {
-  const { core, host } = await ready({ outdated: true });
-  const result = await startSession({ hostId: "local", folder: FOLDERS.lab, item: PULL, host });
-  expect(result.linked).toBe(false);
-  expect(host.session(result.sessionId)).toBeDefined();
-  expect(String(toast.current()?.message)).toBe("Couldn't link #702 in the Work card: Update Hoorse on this host to use the Board");
-  const draft = sessionDraft("local", result.sessionId, async () => undefined);
-  await draft.ready;
-  expect(draft.text()).toBe(startPrompt(PULL));
-  resetComposerDrafts();
-  await Storage.removeItem(DRAFT_STORAGE_PREFIX + draftKey("local", result.sessionId));
-  toast.dismiss();
-  core.dispose();
-});
-
 test("a session that can't be created changes nothing: no link, no draft, the route stays", async () => {
   const { core, host, fake, board } = await ready();
   fake.failures.set("POST /api/session", new FakeCallError(500, { message: "Folder is read-only" }));
@@ -233,4 +204,3 @@ test("a session that can't be created changes nothing: no link, no draft, the ro
   expect(boardPrefs().startFolders).toEqual({});
   core.dispose();
 });
-

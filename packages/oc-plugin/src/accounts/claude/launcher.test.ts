@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { shellQuote } from "../../shared/shell-quote";
 import { marker } from "./marker";
 import { proxyInvocation } from "./invocation";
 import { launcherStamp, STAMP_ARGUMENT } from "./launcher-binary";
@@ -21,13 +22,12 @@ async function scratch() {
   return root;
 }
 
-const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
 /** A cc-proxy stand-in that reports its PID, argv, environment and input (fixtures/env.ts). */
 async function envProxy(path: string) {
   const fixture = join(import.meta.dir, "fixtures/env.ts");
   await writeFile(
     path,
-    `#!/usr/bin/env bash\nexec ${quote(process.execPath)} ${quote(fixture)} "$@"\n`,
+    `#!/usr/bin/env bash\nexec ${shellQuote(process.execPath)} ${shellQuote(fixture)} "$@"\n`,
     {
       mode: 0o700,
     },
@@ -202,11 +202,11 @@ test("launcher preserves PID, trailing bytes and the still-open SDK input pipe",
     stderr: "pipe",
   });
   const token = marker({ sessionID: "session", utility: false, generation: 0 });
-  child.stdin.write(`init${token}\ntrailing\n`);
+  await child.stdin.write(`init${token}\ntrailing\n`);
   await child.stdin.flush();
   await Bun.sleep(30);
-  child.stdin.write("later\n");
-  child.stdin.end();
+  await child.stdin.write("later\n");
+  await child.stdin.end();
   const output = await new Response(child.stdout).json();
   expect(await child.exited).toBe(0);
   expect(output).toMatchObject({

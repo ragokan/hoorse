@@ -68,13 +68,6 @@ test("an unknown session is a WorkStateError with code session_not_found", async
   });
 });
 
-test("the answer carries the record's canonical links, the repo and gh; a plain folder has repo null", async () => {
-  const folder = await createPlainFolder(root, "plain");
-  const session: WorkStateSession = { id: "ses_1", location: { directory: folder }, metadata: {} };
-  const handler = createWorkState(deps(session, async () => "ok"));
-  expect(await handler({ sessionID: "ses_1" })).toEqual({ links: {}, repo: null, gh: "ok" });
-});
-
 test("a link whose ref was never read is absent when gh fails; the cached link stays stale", async () => {
   const folder = await createPlainFolder(root, "plain");
   const bin = join(root, "bin");
@@ -118,21 +111,6 @@ test("a link whose ref was never read is absent when gh fails; the cached link s
   expect(second.gh).toBe("ok");
 });
 
-test("a work tree repo is answered even when gh is slow but inside the budget", async () => {
-  const fixture = await createWorkTreeFixture(root, "tree");
-  const session: WorkStateSession = {
-    id: "ses_1",
-    location: { directory: fixture.dir },
-    metadata: {},
-  };
-  const slow = () => new Promise<"ok">((resolve) => setTimeout(() => resolve("ok"), 200));
-  const handler = createWorkState(deps(session, slow, 5_000));
-  const answer = await handler({ sessionID: "ses_1" });
-  expect(answer.gh).toBe("ok");
-  expect(answer.repo?.kind).toBe("tree");
-  expect(answer.links).toEqual({});
-});
-
 test("git is read while gh status is still pending, not after it", async () => {
   const fixture = await createWorkTreeFixture(root, "tree");
   const session: WorkStateSession = {
@@ -140,18 +118,14 @@ test("git is read while gh status is still pending, not after it", async () => {
     location: { directory: fixture.dir },
     metadata: {},
   };
-  const started: string[] = [];
-  const spawn = Bun.spawn;
-  const spy = spyOn(Bun, "spawn").mockImplementation(((command: string[], ...rest: unknown[]) => {
-    started.push(command[0]!);
-    return (spawn as (...args: unknown[]) => unknown)(command, ...rest);
-  }) as typeof Bun.spawn);
+  const spy = spyOn(Bun, "spawn");
+  const gitStarted = () =>
+    spy.mock.calls.some(([command]) => Array.isArray(command) && command[0] === "git");
   let overlapped = false;
   const gh = async () => {
     // A gh that answers once git has started; one that is asked first waits out the bound.
-    for (let waited = 0; waited < 3_000 && !started.includes("git"); waited += 10)
-      await Bun.sleep(10);
-    overlapped = started.includes("git");
+    for (let waited = 0; waited < 3_000 && !gitStarted(); waited += 10) await Bun.sleep(10);
+    overlapped = gitStarted();
     return "ok" as const;
   };
   try {

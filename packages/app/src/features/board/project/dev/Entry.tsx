@@ -1,5 +1,5 @@
 // Dev entry for the Project view over the Board fixture (northwind/projects/1, Aurora v2). Storage
-// "@hoorse:dev/board-project" holds JSON { variant }: "team" (default) | "mine" | "scope" | "outdated" | "gh" | "two-folders" | "long-todo".
+// "@hoorse:dev/board-project" holds JSON { variant }: "team" (default) | "mine" | "scope" | "gh" | "two-folders" | "long-todo" | "crowd".
 // A card press writes the ref to a probe. The Board header is the screen's (dev/Entry.tsx at view=project).
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
@@ -7,7 +7,7 @@ import { isCompact } from "../../../../app";
 import { CoreContext } from "../../../../core";
 import { createFixtureCore, fixtureTransport } from "../../../../core/fixtures";
 import { AppearanceProvider } from "../../../../ui/appearance";
-import { UiText } from "../../../../ui";
+import { ToastHost, UiText } from "../../../../ui";
 import { BOARD_FIXTURE, installBoardFixture } from "../../dev/fixture";
 import { ProjectView } from "../view";
 
@@ -27,10 +27,10 @@ async function start() {
   const variant = config().variant;
   installBoardFixture(fake, {
     ...(variant === "scope" ? { scope: "missing" as const } : {}),
-    ...(variant === "outdated" ? { outdated: true } : {}),
     ...(variant === "gh" ? { gh: "signed-out" as const } : {}),
     ...(variant === "two-folders" ? { secondFolder: true } : {}),
     ...(variant === "long-todo" ? { longTodo: true } : {}),
+    ...(variant === "crowd" ? { crowd: true } : {}),
   });
   await host.sync();
   ready.set(true);
@@ -49,6 +49,7 @@ function Page() {
           onOpenSources={() => {}}
         />
       </If>
+      <ToastHost />
       <If when={opened()}>
         {(ref) => (
           <View class="absolute bottom-2 left-2 rounded-(--radius-control) bg-surface2 px-2 py-1">

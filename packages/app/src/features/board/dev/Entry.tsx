@@ -1,6 +1,6 @@
 // Dev entry for the Board: the whole app over the fixture Core with the fake Board source (dev/fixture.ts) installed
 // before the first host sync, so its linked session is listed. Storage "@hoorse:dev/board" holds JSON
-// BoardFixtureOptions (`outdated`, `gh`, `scope`, `denyWrites`, `sources`). Each `board.mine` call adds one to Storage
+// BoardFixtureOptions (`gh`, `scope`, `denyWrites`, `sources`). Each `board.mine` call adds one to Storage
 // "@hoorse:dev/board-mine-reads", and each `board.project` call one to "@hoorse:dev/board-project-reads", for the polling tests.
 // "@hoorse:dev/board-history" holds the router's history as JSON, for the flow tests.
 //   nsh test src/features/board/dev/board.test.tsx

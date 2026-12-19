@@ -28,7 +28,7 @@ function paeth(a: number, b: number, c: number) {
 function readChunks(png: Uint8Array): Header | undefined {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
   if (png.length < 33 || view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a)
-    return;
+    return undefined;
   const header: Header = {
     width: 0,
     height: 0,
@@ -66,14 +66,14 @@ function unfilter(
 ) {
   if (filter > 4) return false;
   for (let i = 0; i < row.length; i++) {
-    const left = i >= bpp ? current[i - bpp]! : 0;
-    const up = previous[i]!;
+    const left = i >= bpp ? current[i - bpp] : 0;
+    const up = previous[i];
     let predicted = 0;
     if (filter === 1) predicted = left;
     else if (filter === 2) predicted = up;
     else if (filter === 3) predicted = (left + up) >> 1;
-    else if (filter === 4) predicted = paeth(left, up, i >= bpp ? previous[i - bpp]! : 0);
-    current[i] = row[i]! + predicted;
+    else if (filter === 4) predicted = paeth(left, up, i >= bpp ? previous[i - bpp] : 0);
+    current[i] = row[i] + predicted;
   }
   return true;
 }
@@ -85,7 +85,7 @@ function transparentShare(header: Header, raw: Uint8Array): number | undefined {
   const bpp = (header.color === 6 ? 4 : 2) * bytes;
   const alpha = bpp - bytes;
   const stride = width * bpp;
-  if (raw.length < (stride + 1) * height) return;
+  if (raw.length < (stride + 1) * height) return undefined;
   const columns = Math.min(SAMPLES, width);
   const rows = Math.min(SAMPLES, height);
   let previous = new Uint8Array(stride);
@@ -94,12 +94,12 @@ function transparentShare(header: Header, raw: Uint8Array): number | undefined {
   let sample = 0;
   for (let y = 0; y < height && sample < rows; y++) {
     const start = y * (stride + 1);
-    if (!unfilter(raw[start]!, raw.subarray(start + 1, start + 1 + stride), current, previous, bpp))
-      return;
+    if (!unfilter(raw[start], raw.subarray(start + 1, start + 1 + stride), current, previous, bpp))
+      return undefined;
     if (y === Math.floor(((sample + 0.5) * height) / rows)) {
       for (let column = 0; column < columns; column++) {
         const x = Math.floor(((column + 0.5) * width) / columns);
-        if (current[x * bpp + alpha]! < OPAQUE) transparent++;
+        if (current[x * bpp + alpha] < OPAQUE) transparent++;
       }
       sample++;
     }

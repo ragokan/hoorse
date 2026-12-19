@@ -13,6 +13,10 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   Board the My work, Pull requests and Sessions views, the view switch, the sidebar GitHub section and the Board row's
   count (0.1.3), and New session's New worktree (0.1.4: agents create worktrees through OpenCode when a task needs
   one). Remove worktree, through OpenCode's worktree API, stays at the maintainer's request, and no more than that.
+- **Cost beats saved lines.** A change that noticeably raises network traffic, reconnects, wakeups, CPU, battery,
+  memory, phone bundle size or start time, or makes anything slower or worse, is not worth its saved lines. Removing a
+  fallback must not start retries, polling or re-fetching of what the fallback settled (a reader for old cached data
+  must not make every launch refetch it from the host). The report for such a change names its cost.
 - Keep [project catalog reads](docs/data-model.md#plugin-storage) free of Git and native Location
   probes. Native Location reads can activate a project.
 - **Never edit, switch branches, pull, rebase, reset, stash or install in the live checkout** that
@@ -242,7 +246,9 @@ files. Trial-merge, verify the combined tree, then land.
    with the owners' branches: conflict resolutions can silently revert logic and delete tests while
    the remaining checks pass. Run the repo gates and the tests for callers affected by deleted
    exports, changed fakes or new imports. After a removal, grep the tests for the removed test IDs,
-   labels and files. [Testing](docs/testing.md) owns commands and [QA](docs/qa.md) the evidence bar.
+   labels and files. A plugin or protocol type change also needs the app's `nsh check`: a branch whose own checks
+   passed made a field non-nullable and broke the app's fixtures. [Testing](docs/testing.md) owns commands and
+   [QA](docs/qa.md) the evidence bar.
 4. If a trial is red, keep its failure log, back out only the unpublished trial and return the
    failure to the owner. Don't weaken the regression or push the red trial.
 5. Run [CI](docs/testing.md#ci) on the verified head (`bun scripts/ci-local.ts <sha>`) and record its
@@ -341,8 +347,8 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
 - Flakes that wait on a real frame (fixed time windows, a paused clock freezing the frame that ends
   an opening, step counts that shift when rows measure late) reproduce by holding the frame's
   callbacks, not with machine load; see [determinism](docs/testing.md#determinism-and-evidence). A
-  fixed-date retention fixture can expire on the real clock; inject a clock or derive the date
-  from now.
+  fixed date in a test on the real clock expires (a retention fixture; the Board refresh e2e's `since`, which the
+  refresh rolls to today, broke the next day); inject a clock or derive the date from now.
 - Full app e2e under heavy load produces "OpenCode version probe timed out" flakes. Judge the load
   before suspecting a commit, and rerun solo on a quieter machine.
 - Agent shells may run Homebrew's bash 5.3; CI and the release script's tests run `/bin/bash` 3.2.
@@ -370,16 +376,14 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
   count requests and response bytes in resume QA.
 - Keep network-failure work in isolated fixtures; [ad-hoc testing](docs/ad-hoc-daemon-testing.md)
   owns service isolation.
-- `scripts/ci-local.ts` resolves the Bun canary through the unauthenticated GitHub API on every run: 60 requests an hour
-  per address, shared by every lane. At 0 every gate stops with `cannot resolve Bun canary … 403` before any job runs
-  (`GITHUB_TOKEN` is read when set). Read the reset time from `https://api.github.com/rate_limit`, which costs nothing,
-  and start the gate when it passes.
 - The app job's script tests (`sh scripts/test-scripts.sh` in `packages/app`) hold ratchets no feature test runs: the
   count of legacy radii in `scripts/radius.test.mjs` may only fall, so new code takes a role token (`control`,
   `container`, `small`, `round`). Run them before handing a branch over; a branch's own gate can pass without them.
 - A `*.screens.test.*` file needs a real platform: headless `nsh test` fails with "a screenshot needs a real
-  platform", and the build host has no Chrome for `--target web`. `nsh test --target macos` runs there through
-  `rb.sh` (a GUI slot). Create the `artifacts/<dir>` the test saves to first (git-ignored, so not mirrored, and
+  platform". Through `rb.sh`, use `nsh test --target web --browser` with Playwright's
+  `~/Library/Caches/ms-playwright/chromium_headless_shell-<n>/chrome-headless-shell-mac-arm64/chrome-headless-shell`, or
+  `--target macos` (a GUI slot). The web target refuses `platform: "android"` and `"ios"`: draw a phone frame with
+  the default platform at 390×844. Create the `artifacts/<dir>` the test saves to first (git-ignored, so not mirrored, and
   `screenshot` does not create it) and `--pull` the frames. Compare two trees' frames byte for byte, then with `readPng`
   (`features/timeline/dev/png.ts`).
 
@@ -485,6 +489,10 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 
 ## Tooling gotchas
 
+- `bun run knip` skips `packages/app` unless `nsh check` has written `.nsh/tsconfig.json`, so an unused app export
+  passes. Run `nsh check` first, in the same `rb.sh` command.
+- `Bun.JSONL.parse` skips a malformed or partial line where `JSON.parse` throws. Keep `JSON.parse` where a corrupt
+  line must fail the test, such as a call log behind a "never called" assertion.
 - `rb.sh --pull <path>` resolves the path from the command's directory, not the worktree root. Run from
   `packages/app` and pull `artifacts/x.png`. A wrong path fails rsync and makes `rb.sh` exit 1 after the
   tests passed.
@@ -536,26 +544,37 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - After changing a dependency patch, reinstall the patched package. Invalidate any runner cache that
   prebundles it; cache keys may not track patch bodies
   ([dependency patches](docs/development.md#dependency-patches)). Use `nsh test` for the app.
-- `Bun.write(path, data, { mode })` ignores `mode` and creates the file 0644 (Bun 1.5 canary), where `fs.writeFile` applies
-  it; it also creates missing parent folders, where `writeFile` fails with ENOENT. Keep `writeFile` (or
+- `Bun.write(path, data, { mode })` creates missing parent folders, where `fs.writeFile` fails with ENOENT. Bun 1.5.0
+  applies `mode`; an earlier 1.5 build created the file 0644. Keep `writeFile` (or
   `createPrivateFileExclusive`) for every private file: the CLI client id, key files and an OpenCode registration (the
   daemon refuses one that is not private). The `org-bun` swaps lost the mode on the client id and on two fixtures, and
   only one fixture's test failed.
 - `rb.sh` holds a run back on a host with under 6 GiB of free memory while another run is on it ("skipping it"), so a
   short job can queue for half an hour on a busy night. `RB_MEMMIN=0` lifts the floor; it protects the other lanes' runs,
   so ask first.
-- `bun run lint` (Bun lint) prints nothing on success.
+- `bun run lint` (Bun lint) prints nothing on success. It runs type-aware and types each file with a `tsconfig.json`:
+  the root `tsconfig.json` lists the files no package config includes (`scripts/`, `test-utils/`, `trustme/`, the
+  tests the cli, client and protocol configs exclude) and extends the tests config, so Bun's types and strictness are
+  there. Lint typed through the old root config (no `types`, no strictness) reported 15 problems that are not there and
+  let `--fix` strip a `!` the code needs (`Bun.which("x")!`), so check the root config first when a type rule
+  disagrees with the editor.
+- Bun 1.5: `expect(p).rejects`, `.resolves` and `toThrow` on an async function return a promise. `await` each one: an
+  unawaited one can settle after its test ends, and its failure lands in another test or in none. The type-aware
+  `no-floating-promises` flags an unawaited `.rejects`/`.resolves`, but not `expect(asyncFn).toThrow()`, which Bun's
+  types still type as `void`: look for an `expect(` line that starts without `await`. The oc-plugin's 1.4.4 types
+  return `void` for all of them, so its lint (type-aware, with `@types/bun` 1.4.4) switches `await-thenable` off for
+  the whole package: Bun lint's `overrides` do not reach type-aware rules, so a tests-only override has no effect. Keep
+  every such `await` in the plugin's tests, and read a source `await` of a non-promise by eye.
+- The oc-plugin keeps `@types/bun` 1.4.4 (the embedded Bun's surface), so its type-aware lint types a source file
+  against that surface. A fake of the wide `Plugin.Context` is `standIn<Plugin.Context>({...})` from
+  `test-utils/stand-in.ts` (names checked, values not), the one place a cast is disabled for it.
 - Benchmarking a source start under two Bun versions: Bun keeps one transpile-cache entry per file, so the versions
   replace each other's entry and every start re-transpiles (+100 ms of CPU: the launcher read 180 ms instead of
   80). Give each version its own `BUN_RUNTIME_TRANSPILER_CACHE_PATH` ([process-start.ts](scripts/bench/process-start.ts)).
   A wait4 peak RSS of a launcher that ends in `exec` is the next program's: stop it before the exec to read the launcher's own.
 - `bun fmt` on a 100 KB+ file once truncated it, so edit large files by hand and check the size.
-- The canary Bun reports one version for every build (`1.5.0` until 1.5.0 ships): key a cache on `Bun.revision` too.
-  Every Mac runs the latest canary as its one default Bun (`~/.bun/bin/bun` links to `~/.bun-canary/bin/bun`; a
-  daily job moves it and skips while the gate or a heavy test runs), so a run that must hold one build for its whole
-  length should not resolve `bun` from PATH mid-run: the gate resolves its own by revision. An AOT binary
-  ignores `.env` and bunfig, so a service gets settings such as `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0` from
-  its launchd plist.
+- An AOT binary ignores `.env` and bunfig, so a service gets settings such as `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0`
+  from its launchd plist.
 - Use the [CI Bun](docs/development.md#prerequisites) for release builds. NSH's
   `package-mobile.sh` falls back to a JDK 21 in `~/Library/Java/JavaVirtualMachines` if `JAVA_HOME` is
   unset and one is installed. Push build glue reads `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then

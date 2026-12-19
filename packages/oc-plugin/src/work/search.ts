@@ -4,11 +4,13 @@
 // Never throws for gh or git trouble: what could not be read is counted in `failed` or left out.
 import { isAbsolute, resolve as resolvePath } from "node:path";
 import { isSessionNotFound } from "../delegation/native-errors";
+import { mapBounded } from "../shared/bounded";
+import { isRecord } from "../shared/record";
 import { workCache, type Cached } from "./cache";
 import { resolveRef, runGh, type ResolvedRef } from "./gh";
 import { githubRemote } from "./git";
 import { isGuardedFolder, scanCheckouts } from "./repo-scan";
-import { mapPool, workTreeRoot } from "./repo-state";
+import { workTreeRoot } from "./repo-state";
 import {
   HASH_SEARCH,
   type HashItem,
@@ -36,7 +38,9 @@ export async function readFolderRepos(folder: string, signal?: AbortSignal): Pro
   if (tree.gitMissing) return [];
   const nested = (await scanCheckouts(folder, { signal })).map((checkout) => checkout.path);
   const roots = tree.root ? [tree.root, ...nested] : nested;
-  const remotes = await mapPool(roots, 8, (root) => githubRemote(root, signal).catch(() => null));
+  const remotes = await mapBounded(roots, 8, (root) =>
+    githubRemote(root, signal).catch(() => null),
+  );
   const seen = new Set<string>();
   const repos: string[] = [];
   for (const remote of remotes) {
@@ -102,7 +106,10 @@ export function createFolderRepos(
         .then((repos) => {
           known.set(key, { at: now(), repos });
           // The oldest folders go first: a long-lived host sees many.
-          while (known.size > 64) known.delete(known.keys().next().value as string);
+          while (known.size > 64) {
+            const [oldest] = known.keys();
+            known.delete(oldest);
+          }
           return repos;
         })
         .finally(() => first.delete(key));
@@ -145,32 +152,14 @@ const LIST_QUERY = [
   "}",
 ].join(" ");
 
-interface ListNode {
-  number?: unknown;
-  title?: unknown;
-  url?: unknown;
-  isDraft?: unknown;
-  createdAt?: unknown;
-}
-interface Connection {
-  nodes?: (ListNode | null)[] | null;
-}
-interface ListReply {
-  data?: {
-    repository?: {
-      nameWithOwner?: unknown;
-      issues?: Connection | null;
-      pullRequests?: Connection | null;
-      newestIssue?: Connection | null;
-      newestPull?: Connection | null;
-    } | null;
-  };
+function nodes(connection: unknown): unknown[] {
+  return isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes : [];
 }
 
-function rowsOf(connection: Connection | null | undefined, kind: LinkKind, repo: string): Row[] {
-  return (connection?.nodes ?? []).flatMap((node): Row[] => {
+function rowsOf(connection: unknown, kind: LinkKind, repo: string): Row[] {
+  return nodes(connection).flatMap((node): Row[] => {
     if (
-      !node ||
+      !isRecord(node) ||
       typeof node.number !== "number" ||
       typeof node.title !== "string" ||
       typeof node.url !== "string"
@@ -191,9 +180,9 @@ function rowsOf(connection: Connection | null | undefined, kind: LinkKind, repo:
   });
 }
 
-function highest(connection: Connection | null | undefined): number {
-  const [node] = connection?.nodes ?? [];
-  return typeof node?.number === "number" ? node.number : 0;
+function highest(connection: unknown): number {
+  const [node] = nodes(connection);
+  return isRecord(node) && typeof node.number === "number" ? node.number : 0;
 }
 
 function newestFirst(a: Row, b: Row): number {
@@ -217,14 +206,15 @@ async function readOpen(repo: string): Promise<RepoOpen | undefined> {
     `n=${HASH_SEARCH.listPerKind}`,
   ]);
   if (!result.ok) return undefined;
-  let parsed: ListReply;
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(result.value) as ListReply;
+    parsed = JSON.parse(result.value);
   } catch {
     return undefined;
   }
-  const found = parsed.data?.repository;
-  if (!found) return undefined;
+  if (!isRecord(parsed) || !isRecord(parsed.data)) return undefined;
+  const found = parsed.data.repository;
+  if (!isRecord(found)) return undefined;
   const name = typeof found.nameWithOwner === "string" ? found.nameWithOwner : repo;
   const items = [...rowsOf(found.issues, "issue", name), ...rowsOf(found.pullRequests, "pr", name)];
   items.sort(newestFirst);
@@ -365,7 +355,7 @@ export function createWorkSearch(deps: WorkSearchDeps) {
   }
 
   async function ghOf(signal: AbortSignal): Promise<GhStatus> {
-    return until(signal, deps.ghStatus(signal), "ok" as GhStatus);
+    return until(signal, deps.ghStatus(signal), "ok");
   }
 
   async function search(
@@ -386,7 +376,7 @@ export function createWorkSearch(deps: WorkSearchDeps) {
     const lists = new Map<string, Cached<RepoOpen> | undefined>();
     await until(
       signal,
-      mapPool(read, HASH_SEARCH.pool, async (repo) => {
+      mapBounded(read, HASH_SEARCH.pool, async (repo) => {
         if (!signal.aborted) lists.set(repo, await openList(repo));
       }),
       undefined,
@@ -405,7 +395,7 @@ export function createWorkSearch(deps: WorkSearchDeps) {
     if (number !== undefined) {
       await until(
         signal,
-        mapPool(read, HASH_SEARCH.pool, async (repo) => {
+        mapBounded(read, HASH_SEARCH.pool, async (repo) => {
           if (signal.aborted) return;
           const hit = await lookupNumber(repo, number, lists.get(repo)?.value);
           if (hit && !rows.some((row) => row.repo === hit.repo && row.number === number))
@@ -445,7 +435,7 @@ export function createWorkSearch(deps: WorkSearchDeps) {
     const jobs = numbers.flatMap((number) => read.map((repo) => ({ repo, number })));
     await until(
       signal,
-      mapPool(jobs, HASH_SEARCH.pool, async ({ repo, number }) => {
+      mapBounded(jobs, HASH_SEARCH.pool, async ({ repo, number }) => {
         if (signal.aborted) return;
         const hit = await lookupNumber(repo, number, peekList(repo));
         if (hit) hits.set(number, [...(hits.get(number) ?? []), hit]);

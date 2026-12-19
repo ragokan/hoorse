@@ -85,7 +85,7 @@ export function ensureRelay(target: string, o: RelayOptions = {}): string | unde
   const service = pluginService();
   if (service.closed) return undefined;
   try {
-    const transport = o.transport ?? (imageBudgetFetch() as Transport);
+    const transport = o.transport ?? imageBudgetFetch();
     let address = target;
     const server = (o.serve ?? Bun.serve)({
       hostname: "127.0.0.1",

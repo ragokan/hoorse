@@ -1,4 +1,5 @@
 // Native VCS shapes for the branch label and the composer diff count.
+import { isRecord } from "@hoorse/protocol/guards";
 import type { VcsInfo as ClientVcsInfo } from "@opencode/client";
 
 export type VcsDiffMode = "working" | "branch" | "committed";
@@ -14,8 +15,6 @@ export class GitResponseError extends Error {
   }
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
 const optionalString = (value: unknown) => value === undefined || typeof value === "string";
 
 /** The current branch out of a VCS reply (`{ location, data: { branch: { current } } }`). */
@@ -25,8 +24,8 @@ export function branchOf(value: unknown): string {
 }
 
 export function parseVcsInfo(value: unknown): VcsInfo {
-  const data = isObject(value) ? value.data : undefined;
-  if (!isObject(data) || !optionalString(data.provider) || !isObject(data.branch)) throw new GitResponseError("vcs");
+  const data = isRecord(value) ? value.data : undefined;
+  if (!isRecord(data) || !optionalString(data.provider) || !isRecord(data.branch)) throw new GitResponseError("vcs");
   const branch = data.branch;
   if (!optionalString(branch.current) || !optionalString(branch.default)) throw new GitResponseError("vcs");
   return {

@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import type { ProviderEditor } from "@opencode/plugin/promise/provider";
+import { isRecord } from "./record";
 
 /** Removes every image model that isn't the image provider's. */
 export function keepImageModelsOf(editor: ProviderEditor, imageProvider: string) {
@@ -36,8 +37,8 @@ export function saveImagesInAgentFolder(
   return ctx.tool.hook("execute.before", (event) => {
     if (event.tool !== IMAGE_TOOL) return;
     const input = event.input;
-    if (input === null || typeof input !== "object" || Array.isArray(input)) return;
-    const path = (input as Record<string, unknown>).path;
+    if (!isRecord(input)) return;
+    const path = input.path;
     if (typeof path === "string" && path.trim()) return;
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     event.input = { ...input, path: join(folder, `image-${stamp(now())}-${event.id.slice(-6)}`) };

@@ -164,7 +164,7 @@ export function createFixtureCore(options: FixtureCoreOptions = {}): Core {
     // Show it with last-known data and "Unknown" statuses, like a host that dropped.
     void store.sync().then(() => link.setStatus("offline"));
   }
-  const core = coreFromStores({ stores, sidebar: new SidebarPrefs(false), fixture: true });
+  const core = coreFromStores({ stores, sidebar: new SidebarPrefs(), fixture: true });
   fixtureCores.push(core);
   return core;
 }

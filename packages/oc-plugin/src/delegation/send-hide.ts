@@ -19,7 +19,7 @@ export async function registerSendWithSubagent(ctx: Plugin.Context) {
   };
   for (const kind of ["context", "compaction", "generate"] as const)
     registrations.push(await ctx.session.hook(kind, hide));
-  return () => {
-    for (const registration of registrations) registration.dispose();
+  return async () => {
+    await Promise.all(registrations.map((registration) => registration.dispose()));
   };
 }

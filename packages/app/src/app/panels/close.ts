@@ -2,7 +2,7 @@
 // `beforeClose` may keep it (a side chat archives first).
 // `closeSidePanelTabs` stays the unconditional removal (reconciles, purges).
 import { untracked } from "nsh";
-import { toast } from "../ui";
+import { toast } from "../../ui";
 import { closeSidePanelTabs, isFixedTabId, scopeKey, sidePanel, type SidePanelScope } from "./side-panel-store";
 import { panelTabKind } from "./tab-kinds";
 

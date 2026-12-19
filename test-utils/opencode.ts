@@ -25,15 +25,18 @@ export function openCodeClient(baseUrl: string, headers: Record<string, string>)
   return OpenCode.make({
     baseUrl,
     headers,
-    fetch: ((input: string | URL | Request, init?: RequestInit) => {
-      const method = (
-        init?.method ?? (input instanceof Request ? input.method : "GET")
-      ).toUpperCase();
-      return fetch(
-        input,
-        method === "GET" || method === "HEAD" ? init : { ...init, keepalive: false },
-      );
-    }) as typeof globalThis.fetch,
+    fetch: Object.assign(
+      (input: string | URL | Request, init?: RequestInit) => {
+        const method = (
+          init?.method ?? (input instanceof Request ? input.method : "GET")
+        ).toUpperCase();
+        return fetch(
+          input,
+          method === "GET" || method === "HEAD" ? init : { ...init, keepalive: false },
+        );
+      },
+      { preconnect: fetch.preconnect },
+    ),
   });
 }
 

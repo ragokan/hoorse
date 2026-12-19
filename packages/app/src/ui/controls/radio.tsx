@@ -1,29 +1,20 @@
 // Radio groups with the WAI-ARIA keyboard: a roving tab stop on the checked option, the arrow keys move the focus
 // to the next or previous option, wrapping, and check it.
 import { split, View } from "nsh";
-import {
-  Radio as BaseRadio,
-  RadioGroup as BaseRadioGroup,
-  type RadioGroupProps as BaseRadioGroupProps,
-  type RadioProps as BaseRadioProps,
-} from "nsh/base";
+import { Radio as BaseRadio, type RadioProps as BaseRadioProps } from "nsh/base";
 import { Icon } from "../icons/Icon";
 import { sizingClass } from "../mobile/sizing";
 import { PRESSABLE_FOCUS_RING } from "./pressable";
 import { cx } from "./shared";
 
-export type RadioGroupProps = BaseRadioGroupProps;
-
 /**
- * A set of `RadioOption`s, one stop of the keyboard focus (macOS): Tab enters at the checked option (the
- * first enabled one while none is); the arrow keys move the focus to the next or previous option, from
- * the last to the first and back, skipping disabled ones, and check it; Space checks the focused one.
+ * NSH's `RadioGroup`, re-exported: a set of `RadioOption`s, one stop of the keyboard focus (macOS): Tab enters at the
+ * checked option (the first enabled one while none is); the arrow keys move the focus to the next or previous
+ * option, from the last to the first and back, skipping disabled ones, and check it; Space checks the focused one.
  * `axis` picks the arrow pair (`vertical`: Up and Down; without it both). It lays nothing out: `class`
- * does (options are a column, gap 4: `gap-1`). Every `nsh/base` RadioGroup prop passes.
+ * does (options are a column, gap 4: `gap-1`).
  */
-export function RadioGroup(props: RadioGroupProps) {
-  return <BaseRadioGroup {...props} />;
-}
+export { RadioGroup } from "nsh/base";
 
 /**
  * The question option row (`optionItem`, the mockup's `.opt`): radius 8, 46 pt tall touch-sized, 10 in at the sides (9

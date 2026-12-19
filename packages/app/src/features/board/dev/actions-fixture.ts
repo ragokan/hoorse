@@ -53,8 +53,6 @@ function policy(code: string, message: string): FakeCallError {
 }
 
 export interface ActionsFixtureOptions {
-  /** The plugin predates the Board: every `board.*` method is an unknown method. */
-  outdated?: boolean;
   /** folder → lower-cased `owner/repo` list `board.folders` answers (only for the folders it is asked about). */
   repos?: Record<string, string[]>;
   /** `board.link` refuses with this message. */
@@ -90,8 +88,6 @@ export function installActionsFixture(fake: FakeTransport, options: ActionsFixtu
   const remove = fake.addRpcHandler(async (method, input) => {
     if (!method.startsWith("board.")) return undefined;
     calls.push({ method, input });
-    if (options.outdated)
-      throw new FakeCallError(400, { _tag: "RpcError", type: "rpc.method_not_found", message: `Unknown RPC method: opencode-improved.${method}` });
     switch (method) {
       case "board.folders": {
         if (options.foldersDelayMs) await new Promise((resolve) => setTimeout(resolve, options.foldersDelayMs));

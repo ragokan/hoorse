@@ -57,7 +57,7 @@ export function staysInside(path: string, folder: string, base: string = folder)
   const resolved = real(existing)!;
   // A dangling link on the way would be created through: refuse a missing name whose parent is a link.
   try {
-    if (missing.length > 0 && lstatSync(join(existing, missing[0]!)).isSymbolicLink()) return false;
+    if (missing.length > 0 && lstatSync(join(existing, missing[0])).isSymbolicLink()) return false;
   } catch {
     // Absent, as expected.
   }
@@ -71,7 +71,7 @@ export function patchPaths(patch: string): string[] {
     const match = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/.exec(
       line.trimEnd(),
     );
-    if (match) paths.push(match[1]!.trim());
+    if (match) paths.push(match[1].trim());
   }
   return paths;
 }

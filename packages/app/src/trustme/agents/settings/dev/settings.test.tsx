@@ -1,5 +1,6 @@
 // Headless tests of the agent settings sheet, the new agent dialog and sharing over the fixture daemon.
 import { expect, open, test } from "nsh/test";
+import { alertShown, cancelAlerts, confirmAlerts } from "../../../../testing/alerts";
 import { FOLDERS } from "../../../../core/fixtures";
 import { warmUp } from "../../../../testing/warm-up";
 
@@ -74,9 +75,9 @@ test("the owner shares per person at once and archives after confirming", async 
   await app.press("id:trustme-share-switch-sam");
   await app.waitUntil(() => (lastCall(app, "trustme.agent.share")?.sharedWith as string[]).length === 1);
   expect(lastCall(app, "trustme.agent.share")).toEqual({ directory: FOLDERS.harbor, sharedWith: ["robin"] });
+  confirmAlerts(app);
   await app.press("id:trustme-settings-archive-button");
-  await app.waitFor("id:confirm-dialog-confirm");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
   expect(lastCall(app, "trustme.agent.archive")).toEqual({ directory: FOLDERS.harbor, archived: true });
   app.dispose();
@@ -90,16 +91,15 @@ test("the owner deletes after a confirmation that names the agent and says its c
   await app.press("id:trustme-settings-tab-sharing");
   await app.waitFor("id:trustme-settings-delete-button");
   expect(app.texts()).toContain("Deletes this agent for everyone, with its chats and memories.");
+  cancelAlerts(app);
   await app.press("id:trustme-settings-delete-button");
-  await app.waitFor("id:confirm-dialog-cancel");
-  expect(app.texts()).toContain("Delete Harbor Assistant?");
-  expect(app.texts()).toContain("Harbor Assistant, its chats and its memories are deleted for everyone it's shared with. Running chats stop first.");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitFor("id:confirm-dialog-cancel", { state: "gone" });
+  const alert = await alertShown(app);
+  expect(alert.title).toBe("Delete Harbor Assistant?");
+  expect(alert.message).toBe("Harbor Assistant, its chats and its memories are deleted for everyone it's shared with. Running chats stop first.");
   expect(lastCall(app, "trustme.agent.delete")).toBeUndefined();
+  confirmAlerts(app);
   await app.press("id:trustme-settings-delete-button");
-  await app.waitFor("id:confirm-dialog-confirm");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
   expect(lastCall(app, "trustme.agent.delete")).toEqual({ directory: FOLDERS.harbor });
   expect(lastCall(app, "trustme.agent.archive")).toBeUndefined();
@@ -133,17 +133,6 @@ test("a refused save shows the daemon's text and keeps the sheet open", async ()
   expect(app.shows("id:trustme-settings-dialog")).toBe(true);
   await app.press("id:trustme-settings-save");
   await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
-  app.dispose();
-});
-
-test("the sharing dialog from the sidebar lists people and saves per switch", async () => {
-  const app = await open(ENTRY, at("share"));
-  await app.waitFor("id:trustme-share-dialog");
-  await app.waitFor("id:trustme-share-person-robin");
-  await app.press("id:trustme-share-switch-robin");
-  await app.waitUntil(() => lastCall(app, "trustme.agent.share") !== undefined);
-  await app.press("id:trustme-share-done");
-  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
   app.dispose();
 });
 

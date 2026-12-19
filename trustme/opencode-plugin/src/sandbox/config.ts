@@ -7,6 +7,7 @@
 //     "maxRunning": 3, "memoryMiB": 768, "cpus": 2, "idleMinutes": 10 }
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { isRecord } from "../record";
 import { COMPUTER_DEFAULTS, type ComputerOptions, fileLog, removeComputer } from "./computer";
 
 export const COMPUTERS_FILE = "computers.json";
@@ -32,9 +33,8 @@ export function parseComputers(text: string, root: string): ComputersSetting {
   } catch {
     return { on: false, reason: `${COMPUTERS_FILE} is not valid JSON` };
   }
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw))
-    return { on: false, reason: `${COMPUTERS_FILE} is not an object` };
-  const value = raw as Record<string, unknown>;
+  if (!isRecord(raw)) return { on: false, reason: `${COMPUTERS_FILE} is not an object` };
+  const value = raw;
   const smolvm =
     typeof value.smolvm === "string" && isAbsolute(value.smolvm) ? value.smolvm : undefined;
   const known = smolvm ? { options: { smolvm, stateDir } } : {};

@@ -20,25 +20,20 @@ import {
 import type { BoardPrRef, BoardProjectItem } from "@hoorse/protocol/board";
 import { checksLabel } from "@hoorse/protocol/work";
 import { lineHeightOf } from "../../../ui/appearance";
-import { WorkText } from "../../work/text";
+import { refNumber } from "../../work/link-row";
+import { TABULAR, WorkText } from "../../work/text";
 import { ItemActionsMenu } from "../actions/menu";
 import { boardLine } from "../line";
 import { DiffFigure, kindGlyph } from "../figures";
-import { BoardAvatar, isViewer } from "../avatar";
+import { BoardAvatar, isBot, isViewer } from "../avatar";
 import { spansFolders, type BoardSession } from "../sessions";
 import { isQuiet } from "./model";
-import { TABULAR } from "./tab";
 
 type BoardItemValue = Extract<BoardProjectItem["item"], { ref: string }>;
 type ChecksValue = NonNullable<BoardItemValue["checks"]>;
 type ReviewValue = NonNullable<BoardItemValue["review"]>;
 
 const AVATAR_SIZE = 18;
-
-function refNumber(ref: string): string {
-  const at = ref.lastIndexOf("#");
-  return at >= 0 ? ref.slice(at) : ref;
-}
 
 /** The pull requests that show under an issue's card: the ones that close it. */
 function cardPulls(entry: BoardProjectItem): BoardPrRef[] {
@@ -57,10 +52,6 @@ function reviewPill(review: ReviewValue | undefined, viewerReview: BoardItemValu
 function folderInitial(folder: string): string {
   const name = folderName(folder).trim();
   return name ? name.charAt(0).toUpperCase() : "/";
-}
-
-function isBot(login: string): boolean {
-  return login.endsWith("[bot]") || login.endsWith("-bot");
 }
 
 function Checks(props: { checks: ChecksValue | undefined }): JSX.Element {

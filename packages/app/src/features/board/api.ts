@@ -20,11 +20,7 @@ import type {
   BoardWriteResult,
   GhStatus,
 } from "@hoorse/protocol/board";
-import { ApiError, errorMessage, UnsupportedPluginMethodError, type HostStore } from "../../core";
-import { APP_NAME } from "../../core/native/app-channel";
-
-/** The one line an older host shows where the Board's content goes. */
-export const BOARD_OUTDATED = `Update ${APP_NAME} on this host to use the Board`;
+import { ApiError, errorMessage, type HostStore } from "../../core";
 
 export interface BoardApi {
   mine(input: BoardMineRequest, signal?: AbortSignal): Promise<BoardMineResponse>;
@@ -59,20 +55,13 @@ export function boardApi(host: HostStore): BoardApi {
 }
 
 /**
- * A failed `board.*` call as the Board shows it. `outdated`: the plugin doesn't know the method, or the daemon's
- * allowlist doesn't hold it (an older host either way). `refused`: the plugin's `board.policy` refusal and its `code`
+ * A failed `board.*` call as the Board shows it. `refused`: the plugin's `board.policy` refusal and its `code`
  * (`scope`, `forbidden`, `not_found`, `failed`, `stale_rev`, `cancelled` or a work-area code).
  */
-export type BoardFailure =
-  | { kind: "outdated" }
-  | { kind: "refused"; code: string; message: string }
-  | { kind: "error"; message: string };
+export type BoardFailure = { kind: "refused"; code: string; message: string } | { kind: "error"; message: string };
 
 export function boardFailure(error: unknown): BoardFailure {
-  if (error instanceof UnsupportedPluginMethodError) return { kind: "outdated" };
   if (error instanceof ApiError) {
-    // Only board.* calls come here, so the daemon's allowlist refusal means it predates the Board.
-    if (error.code === "not_allowed") return { kind: "outdated" };
     const body = error.data as { type?: unknown; code?: unknown; data?: { code?: unknown } } | undefined;
     const code = body?.data?.code ?? body?.code;
     if (typeof code === "string") return { kind: "refused", code, message: errorMessage(error) };

@@ -16,7 +16,7 @@ While focus is in the `registerOverlay` dialog, the overlay focus scope owns Esc
 
 ## iPad and Android
 
-On iOS and Android, the Command Center omits the "Keyboard shortcuts" row (`useHardwareKeyboardPresent` is false), and `Kbd` draws no chips ([palette README](../palette/README.md)). `formatShortcut` follows `getShortcutOs`: iOS uses Mac spelling and Android uses non-Mac spelling (e.g. `Ctrl+Shift+K`). In compact layout, the dialog is a sheet. The search field starts 16 + 8 pt in from the content's padding and extends to its right edge.
+On iOS and Android, the Command Center omits the "Keyboard shortcuts" row (`useHardwareKeyboardPresent` is false), and `Kbd` draws no chips ([palette README](../palette/README.md)). `formatShortcut` is `keymap.label`: Apple platforms spell ⇧⌘K, others `Ctrl+Shift+K`. In compact layout, the dialog is a sheet. The search field starts 16 + 8 pt in from the content's padding and extends to its right edge.
 
 ## Checks
 

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { JsonValue } from "@opencode/client";
-import type { Plugin } from "@opencode/plugin";
+import { memoryContext } from "../runtime/fixtures/storage";
 import { createHash } from "node:crypto";
 import {
   chmod,
@@ -554,14 +554,17 @@ test("a failed MCP metadata write reports an incomplete save and invalidates eit
     '{"mcp":{"servers":{"tools":{"type":"local","command":["before"],"disabled":true}}}}';
   const file = path.join(root, "opencode/opencode.jsonc");
   await mkdir(path.dirname(file), { recursive: true });
+  const base = memoryContext();
   const ctx = {
+    ...base,
     storage: {
+      ...base.storage,
       get: async () => undefined,
       set: async () => {
         throw new Error("Fixture metadata write failed");
       },
     },
-  } as unknown as Plugin.Context;
+  };
   try {
     for (const command of ["before", "after"]) {
       await Bun.write(file, source);
@@ -586,13 +589,10 @@ test("a failed MCP metadata write reports an incomplete save and invalidates eit
         ),
       ).rejects.toMatchObject({ code: "config_update_incomplete" });
       expect(notifications).toBe(1);
-      expect(
-        (
-          parse(await Bun.file(file).text()) as {
-            mcp: { servers: { tools: { command: string[] } } };
-          }
-        ).mcp.servers.tools.command,
-      ).toEqual([command]);
+      const saved: { mcp: { servers: { tools: { command: string[] } } } } = parse(
+        await Bun.file(file).text(),
+      );
+      expect(saved.mcp.servers.tools.command).toEqual([command]);
     }
   } finally {
     if (previousConfig === undefined) delete process.env.XDG_CONFIG_HOME;

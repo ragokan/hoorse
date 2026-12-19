@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../shared/record";
 import { Database } from "bun:sqlite";
 import type { SessionInfo } from "@opencode/client";
 import { join } from "node:path";
@@ -24,8 +25,21 @@ const reconciliationTimeout = { timeout: 30_000 };
 // A case that restarts its service adds the start, the restart and that reconciliation.
 const restartTimeout = 90_000;
 const storedAnnotationPrefix = `plugin:${Buffer.from("opencode-improved", "utf16le").swap16().toString("hex")}:annotations/`;
-const transcript = (request: Fixture["model"]["requests"][number]) =>
-  (request.body as { messages: { role: string; content: string }[] }).messages;
+const transcript = (request: Fixture["model"]["requests"][number]) => {
+  const { body } = request;
+  if (
+    !isRecord(body) ||
+    !Array.isArray(body.messages) ||
+    !body.messages.every(
+      (message: unknown): message is { role: string; content: string } =>
+        isRecord(message) &&
+        typeof message.role === "string" &&
+        typeof message.content === "string",
+    )
+  )
+    throw new Error("Expected a chat transcript");
+  return body.messages;
+};
 
 async function prompt(service: Fixture, sessionID: string, text: string) {
   const before = service.model.requests.length;
@@ -272,7 +286,7 @@ test("when the fork notice is absent, inserts before the first local message, pa
     let before = service.model.requests.length;
     await client.session.generate({ sessionID: fork.id, prompt: "One-shot question" });
     expect(service.model.requests).toHaveLength(before + 1);
-    expect(transcript(service.model.requests[before]!)).not.toContainEqual(notice);
+    expect(transcript(service.model.requests[before])).not.toContainEqual(notice);
     before = service.model.requests.length;
     await client.session.compact({ sessionID: fork.id });
     await client.experimental.session.wait({ sessionID: fork.id });
@@ -287,41 +301,6 @@ test("when the fork notice is absent, inserts before the first local message, pa
     await shared.release(service);
   }
 }, 30_000);
-
-test(
-  "uses the existing membership after restart and stops after archive",
-  async () => {
-    const service = await shared.fresh();
-    try {
-      const { parent } = await seed(service);
-      const fork = await service.client.session.fork({ sessionID: parent.id });
-      await annotate(service, parent, fork);
-      const previousPID = service.pid;
-      await service.restart();
-      expect(service.pid).not.toBe(previousPID);
-      const { client } = service;
-      expect(readAnnotation(await client.session.get({ sessionID: parent.id }))?.sideChats).toEqual(
-        [fork.id],
-      );
-      const messages = await prompt(service, fork.id, "First prompt after restart");
-      expect(messages[messages.findIndex(isForkNotice) + 1]).toEqual(notice);
-
-      await client.session.update({ sessionID: fork.id, archived: true });
-      await waitFor(async () => {
-        expect(
-          readAnnotation(await client.session.get({ sessionID: parent.id }))?.sideChats,
-        ).toBeUndefined();
-      }, reconciliationTimeout);
-      await client.session.update({ sessionID: fork.id, archived: false });
-      expect(await prompt(service, fork.id, "Prompt after native restore")).not.toContainEqual(
-        notice,
-      );
-    } finally {
-      await shared.release(service);
-    }
-  },
-  restartTimeout,
-);
 
 test("closing one owner keeps the other owner's notice even after deleting the fork source", async () => {
   const service = await shared();

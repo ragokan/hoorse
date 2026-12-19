@@ -19,6 +19,18 @@ export interface BareInputProps extends Omit<InputProps, "class"> {
 
 
 /**
+ * Calls `onEscape()` on Escape while `active()` and no input method is `composing()`. An NSH input keeps its keys, so
+ * this binds `escape` (`keymap`, `when: "always"`, `overFocused`) for as long as the field is active.
+ */
+export function bindFieldEscape(onEscape: () => (() => void) | undefined, active: () => boolean, composing: () => boolean): void {
+  effect(() => {
+    const handler = onEscape();
+    if (!handler || !active() || composing()) return;
+    return keymap.bind("escape", () => handler(), { when: "always", overFocused: true });
+  });
+}
+
+/**
  * The autocorrect and autocapitalization of an input whose source sets neither (its `EditingTextInput`, which
  * passes props straight to React Native's TextInput). On iOS (iPhone and iPad) and Android they are sentences and
  * autocorrect on, set here rather than left to the platform default; on the Mac and the web none and off, as before.
@@ -39,11 +51,7 @@ export function BareInput(props: BareInputProps) {
   const [own, rest] = split(props, ["class", "style", "size", "onEscape", "onFocus", "onBlur", "onCompositionChange"]);
   const focused = signal(false);
   const composing = signal(false);
-  effect(() => {
-    const onEscape = own.onEscape;
-    if (!onEscape || !focused() || composing()) return;
-    return keymap.bind("escape", () => onEscape(), { when: "always", overFocused: true });
-  });
+  bindFieldEscape(() => own.onEscape, focused, composing);
   return (
     <Input
       autoCorrect={false}

@@ -4,12 +4,12 @@ import { untracked } from "nsh";
 import type { BoardItem } from "@hoorse/protocol/board";
 import { navigate, route } from "../../../app";
 import { isCompact } from "../../../app/platform/form-factor";
-import { errorMessage, useCore, worktreeOwner, type Core, type HostStore } from "../../../core";
+import { errorMessage, useCore, worktreeOwner, type HostStore } from "../../../core";
 import { toast } from "../../../ui";
 import { resolvePermissions } from "../../composer/logic/agent-controls";
 import { prefillSessionDraft } from "../../composer/draft";
 import { loadNewSessionPreferences, rememberedSelection } from "../../new-session/preferences";
-import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
+import { boardApi, boardFailure } from "../api";
 import { ensureFolders, folderRepos, foldersLoading, repoOfRef } from "../folders";
 import { boardPrefs, startFolderKey, updateBoardPrefs } from "../prefs";
 
@@ -90,19 +90,12 @@ export function startTarget(host: HostStore, repo: string): StartTarget {
   return { folder: candidates[0] ?? null, candidates, loading: foldersLoading(host) };
 }
 
-// The Core startSession finds the host in: any component that asks for a start (the menu, useStartTarget) binds it.
-let boundCore: Core | undefined;
-export function bindStartCore(core: Core): void {
-  boundCore = core;
-}
-
 /**
  * Where "Start session in <folder>" goes for `repo` on a host: read it in a binding (`target().folder`); it asks the
  * host once per 5 minutes however many rows ask, and `loading` is true until it answers.
  */
 export function useStartTarget(hostId: string, repo: string): () => StartTarget {
   const core = useCore();
-  bindStartCore(core);
   const host = core.host(hostId);
   if (host) ensureFolders(host);
   return () => {
@@ -137,7 +130,7 @@ export interface StartInput {
   hostId: string;
   folder: string;
   item: StartItem;
-  /** The host to create it on; found through the Core a menu or `useStartTarget` bound when absent. */
+  /** The host to create it on; none throws "The host is not connected." */
   host?: HostStore;
 }
 
@@ -150,9 +143,8 @@ const START_HINT_MS = 4_000;
  * throws, and nothing else has happened.
  */
 export async function startSession(input: StartInput): Promise<{ sessionId: string; linked: boolean }> {
-  const host = input.host ?? boundCore?.host(input.hostId);
+  const { host, item, hostId, folder } = input;
   if (!host) throw new Error("The host is not connected.");
-  const { item, hostId, folder } = input;
   await loadNewSessionPreferences().catch(() => undefined);
   const selection = rememberedSelection(hostId);
   const session = await host.createSession({
@@ -170,10 +162,8 @@ export async function startSession(input: StartInput): Promise<{ sessionId: stri
     await boardApi(host).link({ sessionID: session.id, ref: item.ref, kind: item.kind, title: item.title });
     linked = true;
   } catch (error) {
-    const failure = boardFailure(error);
-    const reason = failure.kind === "outdated" ? BOARD_OUTDATED : failure.message;
     failed = true;
-    toast.error(`Couldn't link #${item.number} in the Work card: ${reason}`);
+    toast.error(`Couldn't link #${item.number} in the Work card: ${boardFailure(error).message}`);
   }
 
   try {

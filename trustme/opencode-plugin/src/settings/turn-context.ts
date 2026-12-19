@@ -17,6 +17,7 @@ import {
 } from "../memory/store";
 import { isAgentFolder } from "./agents";
 import { authorFromMetadata } from "./author";
+import { isRecord } from "../record";
 import type { TrustmeToolsOptions } from "./options";
 
 /** How much of a person's memories a request carries; the newest are kept. */
@@ -48,8 +49,7 @@ async function readJson(path: string): Promise<unknown> {
   }
 }
 
-const field = (value: unknown, key: string): unknown =>
-  value !== null && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+const field = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined);
 
 /** The entry lines of `author`'s memories, newest kept within the cap; undefined when there are none. */
 async function personMemories(root: string, author: string): Promise<string | undefined> {

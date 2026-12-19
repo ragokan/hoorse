@@ -1,31 +1,55 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../shared/record";
 import path from "node:path";
 import { startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { awaitLocationPlugins } from "../runtime/activation";
 import { createCatalogRpc } from "./register";
-import type { Plugin } from "@opencode/plugin";
+import { memoryContext } from "../runtime/fixtures/storage";
 
 test("the model catalog does not expose experimental metadata", async () => {
   const speed = { base: "scripted", id: "fast", faster: true };
-  const cost = [{ input: 2, output: 4 }];
+  const cost = [{ input: 2, output: 4, cache: { read: 0, write: 0 } }];
   const location = { directory: "/fixture" };
+  const model = {
+    providerID: "fixture",
+    name: "scripted",
+    modelID: "scripted",
+    time: { released: 1 },
+    cost,
+    status: "active" as const,
+    enabled: true,
+    limit: { context: 1000, output: 100 },
+    capabilities: { tools: false, input: ["text"], output: ["text"] },
+  };
+  const unused = async (): Promise<never> => {
+    throw new Error("Unexpected model operation");
+  };
   const ctx = {
+    ...memoryContext(),
     model: {
+      transform: unused,
+      reload: unused,
+      default: unused,
       list: async () => ({
         location,
         data: [
-          { id: "scripted", variants: [], experimental: { private: "not public" } },
           {
+            ...model,
+            id: "scripted",
+            variants: [],
+            experimental: { speed: undefined, private: "not public" },
+          },
+          {
+            ...model,
             id: "scripted-fast",
             variants: [],
-            cost,
             experimental: { speed: { ...speed, private: "not public" }, private: "not public" },
           },
         ],
       }),
     },
-  } as unknown as Plugin.Context;
+  };
   const { data } = await createCatalogRpc(ctx).handlers["catalog.model.list"]();
   expect(data[0]).not.toHaveProperty("experimental");
   expect(data[1]).toMatchObject({ id: "scripted-fast", cost });
@@ -100,11 +124,14 @@ test("catalogs project native records without config or plugin secrets", async (
         input: {},
         location,
       });
-      expect(Object.keys(output as object).sort()).toEqual(["data", "location"]);
+      if (!isRecord(output)) throw new Error("Expected catalog output");
+      expect(Object.keys(output).sort()).toEqual(["data", "location"]);
       expect(output).toEqual(expect.objectContaining({ location }));
       expect(JSON.stringify(output)).not.toContain("CATALOG_SECRET_");
       if (method === "agent.list") {
-        const agents = (output as { data: { id: string; permissions?: unknown[] }[] }).data;
+        const agents = output.data;
+        if (!Array.isArray(agents) || !agents.every(isRecord))
+          throw new Error("Expected catalog agents");
         expect(agents.map((agent) => agent.id)).toContain("worker");
         const native = (await service.client.agent.list({ location })).data.find(
           (agent) => agent.id === "worker",

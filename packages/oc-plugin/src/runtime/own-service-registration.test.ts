@@ -28,7 +28,7 @@ test("a registration that starts with a byte-order mark is read, not unavailable
     // Parsed, so it is a registration for another process rather than no registration.
     const error = await ownService().catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(OwnServiceError);
-    expect((error as OwnServiceError).code).toBe("service_owner_mismatch");
+    expect(error).toHaveProperty("code", "service_owner_mismatch");
   } finally {
     if (saved === undefined) delete process.env.XDG_STATE_HOME;
     else process.env.XDG_STATE_HOME = saved;

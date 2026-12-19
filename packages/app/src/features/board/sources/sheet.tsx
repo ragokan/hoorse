@@ -19,12 +19,12 @@ import {
   UiText,
 } from "../../../ui";
 import { isCompact } from "../../../app/platform/form-factor";
-import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
+import { boardApi, boardFailure } from "../api";
 import { OwnersLine } from "../owners-line";
+import { localMidnight } from "../mine";
 import { boardReaderHost, hostRefreshes } from "../store";
 import { DeviceGroup } from "./device-group";
 import {
-  localMidnight,
   mineCounts,
   mineHint,
   projectSummary,
@@ -90,7 +90,7 @@ function SourcesDialog(props: { onClose: () => void }) {
       if (gen !== generation) return;
       const failure = boardFailure(error);
       project.set(null);
-      projectError.set({ ref, message: failure.kind === "outdated" ? BOARD_OUTDATED : failure.message });
+      projectError.set({ ref, message: failure.message });
     }
   };
 
@@ -145,9 +145,7 @@ function SourcesDialog(props: { onClose: () => void }) {
       projectError.set(null);
       return { ok: true };
     } catch (error) {
-      const failure = boardFailure(error);
-      if (failure.kind === "outdated") return { ok: false, message: BOARD_OUTDATED };
-      return { ok: false, message: failure.message };
+      return { ok: false, message: boardFailure(error).message };
     }
   };
 
@@ -190,11 +188,6 @@ function SourcesDialog(props: { onClose: () => void }) {
               <Spinner size="small" color="foreground-muted" />
             </View>
           </If>
-          <If when={!model.loading() && model.outdated()}>
-            <UiText size="sm" color="foreground-muted" testID="sources-outdated">
-              {BOARD_OUTDATED}
-            </UiText>
-          </If>
           <If when={model.loadError()}>
             <Alert
               variant="error"
@@ -208,7 +201,7 @@ function SourcesDialog(props: { onClose: () => void }) {
               </Button>
             </Alert>
           </If>
-          <If when={model.loaded() && !model.outdated()}>
+          <If when={model.loaded()}>
             <>
               <OwnersLine owners={owners()} class="ml-1.5" testID="sources-owners" />
               <View class="gap-2" testID="sources-project-group">

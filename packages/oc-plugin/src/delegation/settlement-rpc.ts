@@ -1,4 +1,5 @@
 import type { Context } from "@opencode/plugin/promise/plugin";
+import { isRecord } from "../shared/record.js";
 import { ownService } from "./service.js";
 import { activeWork } from "./active-work.js";
 import { observeDescendants, settlement } from "./settlement.js";
@@ -21,7 +22,7 @@ function expectedFailure(
 ): "deadline" | "session_missing" | "native_unavailable" | undefined {
   if (error instanceof AggregateError) {
     const reasons = error.errors.map((failure: unknown) => expectedFailure(failure, deadline));
-    if (reasons.length === 0 || reasons.some((reason) => reason === undefined)) return;
+    if (reasons.length === 0 || reasons.some((reason) => reason === undefined)) return undefined;
     if (reasons.includes("deadline")) return "deadline";
     // A concurrent deletion must not clear a local transport incident.
     return reasons.includes("native_unavailable") ? "native_unavailable" : "session_missing";
@@ -29,6 +30,7 @@ function expectedFailure(
   if (deadline.aborted && error === deadline.reason) return "deadline";
   if (isSessionNotFound(error)) return "session_missing";
   if (error instanceof NativeTransportError) return "native_unavailable";
+  return undefined;
 }
 
 /** UI consumers need proof, not message contents or archive inspection. */
@@ -47,7 +49,9 @@ export function createSettlementRpc(ctx: Context, timeoutMs = 4_000, now: () => 
     } as const,
     handlers: {
       async "sessions.settlement"(input: unknown, call: { signal: AbortSignal }) {
-        const { sessionID } = input as { sessionID: string };
+        if (!isRecord(input) || typeof input.sessionID !== "string")
+          throw new TypeError("Invalid sessions.settlement input");
+        const { sessionID } = input;
         const began = !call.signal.aborted;
         // A local cap; Hoorse's shared five-second attempt can expire first during preflight.
         const deadline = AbortSignal.timeout(timeoutMs);

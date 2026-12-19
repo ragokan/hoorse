@@ -5,8 +5,7 @@
 // panel, so the sheet has no title row of its own), then the tab's body.
 import { View } from "nsh";
 import { SidePanelHeaderActionSlot, SidePanelTabRowSlot } from "../layout/slots";
-import { IconButton } from "../ui";
-import { BottomSheet, type SnapPoint, SHEET_BACKDROP_OPACITY, useSheetHiddenBottom, verticalHitSlop } from "../../ui";
+import { BottomSheet, IconButton, type SnapPoint, SHEET_BACKDROP_OPACITY, useSheetHiddenBottom, verticalHitSlop } from "../../ui";
 import { activeSidePanelScope, sidePanelSheetVisible } from "./active";
 import { TabBody } from "./SidePanelColumn";
 import { hideSidePanel, sidePanel, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";

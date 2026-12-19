@@ -16,7 +16,7 @@ export async function controlFolderReal(folder = controlFolder()) {
     return await realpath(folder);
   } catch (error) {
     // Shared modules import no package, so not cc-proxy's isEnoent.
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     return undefined;
   }
 }

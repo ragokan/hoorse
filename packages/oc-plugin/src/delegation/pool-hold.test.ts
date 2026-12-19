@@ -1,17 +1,18 @@
+import { isRecord } from "../shared/record.js";
+import { memoryContext } from "../runtime/fixtures/storage.js";
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
-import type { OwnServiceClient } from "../runtime/own-service.js";
+import { makeClient } from "../runtime/own-service.js";
+import type { SessionInboxSynthetic, SessionInboxUser } from "@opencode/client";
 import { holdOrRelease, POOL_HOLD_NAME, recordCooldown } from "./pool-hold.js";
 
 const now = 1_000_000;
 const parentID = "ses_parent";
 const key = `delegation/pool-hold/${parentID}`;
-interface Item {
-  id: string;
-  type: "user" | "synthetic";
-  payload: { text: string; metadata?: Record<string, unknown> };
-}
+type Item = SessionInboxSynthetic | SessionInboxUser;
+const envelope = { sessionID: parentID, time: { created: now }, delivery: "queue" as const };
 const report = (id: string, state = "error"): Item => ({
+  ...envelope,
   id,
   type: "synthetic",
   payload: {
@@ -28,63 +29,98 @@ function harness(
   const automations = new Map<string, { at: string; name: string }>();
   const interrupts: string[] = [];
   let sets = 0;
-  const ctx = {
+  const base = memoryContext(storage);
+  function unsupported(): never {
+    throw new Error("Unexpected experimental call");
+  }
+  const ctx: Plugin.Context = {
+    ...base,
     storage: {
-      get: async (k: string) => storage.get(k),
+      ...base.storage,
       set: async (k: string, value: unknown) => {
         if (k === key && ++sets === fail.set) throw new Error("storage write failed");
         storage.set(k, structuredClone(value));
       },
-      remove: async (k: string) => void storage.delete(k),
     },
     experimental: {
+      terminal: { read: unsupported },
+      generate: {
+        text: unsupported,
+        image: unsupported,
+        transcription: unsupported,
+        decisions: unsupported,
+      },
+      artifact: { transform: unsupported, reload: unsupported },
+      push: { hook: unsupported, send: unsupported, clear: unsupported },
       automation: {
-        create: async (input: { name: string; trigger: { at: string } }) => {
+        list: unsupported,
+        create: async (input) => {
+          if (input.trigger.type !== "at" || input.action.type !== "prompt" || !input.action.to)
+            throw new Error("Unexpected automation");
           if (fail.create) throw new Error("automation create failed");
           const id = `aut_${automations.size + 1}`;
           automations.set(id, { at: input.trigger.at, name: input.name });
-          return { id };
+          return {
+            id,
+            name: input.name,
+            trigger: input.trigger,
+            action: { ...input.action, to: input.action.to },
+            projectID: "project",
+            directory: "/fixture",
+            tz: "UTC",
+            status: "active",
+            runCount: 0,
+            time: { created: now, updated: now },
+          };
         },
         delete: async ({ automationID }: { automationID: string }) =>
           void automations.delete(automationID),
       },
     },
-  } as unknown as Plugin.Context;
-  const client = {
+  };
+  const service = makeClient({ url: "http://hold.invalid" });
+  const client: typeof service = {
+    ...service,
     session: {
+      ...service.session,
       get: async ({ sessionID }: { sessionID: string }) => ({
         id: sessionID,
         ...(sessionID === parentID ? {} : { parentID }),
         model: { providerID: "claude-agent", id: "sonnet" },
-        time: {},
+        projectID: "project",
+        location: { directory: "/fixture" },
+        cost: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        time: { created: 0, updated: 0 },
       }),
-      inbox: { list: async () => structuredClone(inbox) },
-      synthetic: async (input: {
-        id: string;
-        text: string;
-        metadata?: Record<string, unknown>;
-      }) => {
+      inbox: {
+        list: async () => structuredClone(inbox),
+        cancel: async ({ inboxID }: { inboxID: string }) => {
+          if (inboxID === fail.remove) throw new Error("inbox delete failed");
+          const index = inbox.findIndex((item) => item.id === inboxID);
+          if (index >= 0) inbox.splice(index, 1);
+        },
+      },
+      synthetic: async (input) => {
+        if (!input.id) throw new Error("Missing report ID");
         if (fail.synthetic) throw new Error("readmit failed");
         if (inbox.some((item) => item.id === input.id))
           throw { _tag: "SessionSyntheticConflictError" };
-        inbox.push({
+        const item: SessionInboxSynthetic = {
+          ...envelope,
           id: input.id,
           type: "synthetic",
           payload: { text: input.text, metadata: input.metadata },
-        });
+        };
+        inbox.push(item);
+        return item;
       },
       interrupt: async ({ sessionID }: { sessionID: string }) => {
         interrupts.push(sessionID);
         return { interrupted: true };
       },
     },
-    request: async (method: string, path: string) => {
-      const id = decodeURIComponent(path.split("/").at(-1)!);
-      if (method === "DELETE" && id === fail.remove) throw new Error("inbox delete failed");
-      const index = inbox.findIndex((item) => item.id === id);
-      if (index >= 0) inbox.splice(index, 1);
-    },
-  } as unknown as OwnServiceClient;
+  };
   const deps = { ctx, client, now: () => now };
   return { storage, inbox, automations, interrupts, deps, ids: () => inbox.map((item) => item.id) };
 }
@@ -152,7 +188,7 @@ test("a failed readmit keeps what left the inbox in the store for the next step"
   expect(h.automations.size).toBe(1);
   delete fail.remove;
   delete fail.synthetic;
-  h.inbox.push({ id: "msg_user", type: "user", payload: { text: "What now?" } });
+  h.inbox.push({ ...envelope, id: "msg_user", type: "user", payload: { text: "What now?" } });
   expect(await holdOrRelease(h.deps, parentID)).toBe(false);
   expect(h.ids()).toEqual(["msg_user", "msg_a", "msg_b"]);
   expect(h.storage.has(key)).toBe(false);
@@ -164,7 +200,7 @@ test("a user prompt during the hold goes through with the held reports", async (
   h.storage.set(key, cooling);
   h.inbox.push(report("msg_a"));
   await holdOrRelease(h.deps, parentID);
-  h.inbox.push({ id: "msg_user", type: "user", payload: { text: "What now?" } });
+  h.inbox.push({ ...envelope, id: "msg_user", type: "user", payload: { text: "What now?" } });
   expect(await holdOrRelease(h.deps, parentID)).toBe(false);
   expect(h.ids()).toEqual(["msg_user", "msg_a"]);
   expect(h.interrupts).toEqual([parentID]);
@@ -207,6 +243,7 @@ test("the wake replaces its own text with the held reports", async () => {
   h.inbox.push(report("msg_a"), report("msg_b"));
   await holdOrRelease(h.deps, parentID);
   h.inbox.push({
+    ...envelope,
     id: "msg_wake",
     type: "synthetic",
     payload: { text: "wake", metadata: { source: "automation", automation: { id: "aut_1" } } },
@@ -238,7 +275,9 @@ test("only a refusal with a reset time records the parent's cooldown", async () 
     "ses_child",
     refusal("cc-proxy: all accounts are spent; retry in 30 seconds"),
   );
-  const until = (h.storage.get(key) as { until: number }).until;
+  const hold = h.storage.get(key);
+  if (!isRecord(hold) || typeof hold.until !== "number") throw new Error("Missing cooldown");
+  const { until } = hold;
   expect(until).toBeGreaterThanOrEqual(now + 90_000);
   expect(until).toBeLessThanOrEqual(now + 120_000);
 });

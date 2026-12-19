@@ -20,12 +20,13 @@ import {
   type BoardProjectItem,
   type BoardProjectRequest,
   type BoardProjectResponse,
+  NO_ASSIGNEE,
 } from "./shared";
 
 /** `owner/projects/N`, the one spelling the Board uses. */
 export function parseProject(value: string): { owner: string; number: number } | null {
   const match = /^([\w.-]+)\/projects\/([1-9]\d{0,8})$/.exec(value.trim());
-  return match ? { owner: match[1]!, number: Number(match[2]) } : null;
+  return match ? { owner: match[1], number: Number(match[2]) } : null;
 }
 
 interface StatusOption {
@@ -294,6 +295,9 @@ function isMine(item: BoardItem | BoardDraft, login: string | null): boolean {
 
 const newest = (a: BoardProjectItem, b: BoardProjectItem) => b.item.updated - a.item.updated;
 
+/** The Board's Not assigned: the filter rule's "no assignee". */
+const UNASSIGNED: BoardFilter = { assignees: [NO_ASSIGNEE] };
+
 /**
  * A reading's cards: every item but the pull requests that show inside an issue's card, which are those an issue on
  * the board names among its closers (`closedBy`, its first three). So counts, Mine, facets and filters see the issue
@@ -347,6 +351,7 @@ function slice(
       ...(color ? { color } : {}),
       count: members.length,
       mine: members.filter((entry) => isMine(entry.item, reading.login)).length,
+      unassigned: members.filter((entry) => boardItemMatches(entry.item, UNASSIGNED)).length,
     });
     const whole = expand !== undefined && expand === (option ?? "");
     items.push(...(whole ? members : members.slice(0, BOARD.columnFirst)));

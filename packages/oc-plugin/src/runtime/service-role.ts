@@ -43,12 +43,13 @@ function cliBoolean(value: string | undefined): boolean | undefined {
     case "off":
       return false;
   }
+  return undefined;
 }
 
 function serveRole(args: readonly string[]): ServiceRole {
   let stdio: boolean | undefined;
   for (let index = 0; index < args.length; index++) {
-    const token = args[index]!;
+    const token = args[index];
     if (token === "--") break;
     const equals = token.indexOf("=");
     const flag = equals === -1 ? token : token.slice(0, equals);
@@ -72,7 +73,7 @@ function serveRole(args: readonly string[]): ServiceRole {
 /** Standalone commands load plugins in a serve --stdio child, not a persistent server. */
 export function serviceRole(argv: readonly string[]): ServiceRole {
   for (let index = 2; index < argv.length; index++) {
-    const token = argv[index]!;
+    const token = argv[index];
     if (token === "serve") return serveRole(argv.slice(index + 1));
     if (["--help", "-h", "--version", "-v", "--completions", "--"].includes(token))
       return "non-owner";
@@ -80,7 +81,7 @@ export function serviceRole(argv: readonly string[]): ServiceRole {
       return nonOwnerCommands.has(token) || token.includes("/") || token === "."
         ? "non-owner"
         : "unclassified";
-    const flag = token.split("=", 1)[0]!;
+    const flag = token.split("=", 1)[0];
     if (valueFlags.has(flag)) {
       if (!token.includes("=")) {
         const value = argv[++index];

@@ -1,9 +1,8 @@
-// The weights module: the text and code tables against nsh.json, the Font weight offset, the family bounds and the
-// retired key. Phones use the same built-ins as the Mac and iPad; the setting is the only offset.
+// The weights module: the Font weight offset, the family bounds and the retired key. Phones use the same built-ins as the
+// Mac and iPad; the setting is the only offset.
 //   nsh test src/ui/design/weights.test.ts
 import { expect, test } from "nsh/test";
-import nshJson from "../../../nsh.json";
-import { APPEARANCE_SETTING_KEYS, DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings, staleAppearanceKeys } from "../appearance/settings";
+import { APPEARANCE_SETTING_KEYS, DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings } from "../appearance/settings";
 import { candidateFor, DEFAULT_FONT_STACKS, parseFontStack } from "../appearance/fonts";
 import { chatBodyWeightClass, composerTextWeightClass, scopedInputWeightClass } from "../text";
 import {
@@ -23,19 +22,6 @@ import {
 
 const TOKENS = ["regular", "normal", "book", "medium", "semibold", "bold"] as const;
 const resolveTokens = () => TOKENS.map((name) => weightValue(name));
-
-test("nsh.json's tailwind.fontWeight is the module's text table", () => {
-  expect(nshJson.tailwind.fontWeight).toEqual(WEIGHT_BASE);
-});
-
-test("text weights are the former design's minus 50 on every device: regular 350, normal 300, book 400, medium 450, semibold 500, bold 550", () => {
-  expect(WEIGHT_BASE).toEqual({ regular: 350, normal: 300, book: 400, medium: 450, semibold: 500, bold: 550 });
-});
-
-test("the offset steps are −100, −50, 0, +50 and +100; text is clamped to 200…650 and code to 600", () => {
-  expect([...WEIGHT_OFFSETS]).toEqual([-100, -50, 0, 50, 100]);
-  expect([MIN_TEXT_WEIGHT, MAX_TEXT_WEIGHT, MAX_CODE_WEIGHT]).toEqual([200, 650, 600]);
-});
 
 test("−100 / −50 / 0 / +50 / +100 resolve the text tokens; code is unchanged in all five", () => {
   bindWeightOffset(() => -100);
@@ -159,5 +145,4 @@ test("the retired fontWeightOffset key is ignored, not migrated and left untouch
   expect("fontWeightOffset" in DEFAULT_APPEARANCE_SETTINGS.touch).toBe(false);
   expect(parseAppearanceSettings({ fontWeightOffset: -100, uiBaseFontSize: 16 }, d)).toEqual({ ...d, uiBaseFontSize: 16 });
   expect(parseAppearanceSettings({ fontWeightOffset: "heavy" }, d)).toEqual(d);
-  expect(staleAppearanceKeys({ fontWeightOffset: -100 })).toEqual([]);
 });

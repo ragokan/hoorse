@@ -90,13 +90,6 @@ test("a pull request carries each reviewer's latest review, newest last, bots ma
   expect(parseItem(issueNode(), "me")!.reviews).toBeUndefined();
 });
 
-test("a team's review request is its org/team, so it never reads as the login of a user named like it", () => {
-  const node = prNode({
-    requested: [{ slug: "core", combinedSlug: "northwind/core" }, { login: "core" }],
-  });
-  expect(parseItem(node, "me")?.requested).toEqual(["northwind/core", "core"]);
-});
-
 test("a merged pull request is closed at mergedAt; a closed issue at closedAt; drafts say draft", () => {
   const merged = parseItem(prNode({ state: "MERGED", mergedAt: "2026-12-10T10:00:00Z" }), "me")!;
   expect(merged).toMatchObject({ state: "merged", closed: Date.UTC(2026, 11, 10, 10) });

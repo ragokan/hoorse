@@ -6,9 +6,8 @@ import { statusLabels } from "../../core/ext";
 import { nowMinute } from "../../core";
 import { Icon, Pressable, cx } from "../../ui";
 import { whenLine, type WorkAutomation } from "./automations";
-import { WorkText, WorkTooltip } from "./text";
+import { TABULAR, WorkText, WorkTooltip } from "./text";
 
-const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
 export function AutomationRow(props: {
   item: WorkAutomation;

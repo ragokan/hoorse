@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../../shared/record";
 import { join } from "node:path";
 import { startOpenCode } from "../../../test-utils/opencode";
 import { openCodeEnvironment } from "../../../test-utils/opencode";
@@ -26,7 +27,7 @@ const prefix = ["bun", "/$bunfs/root/opencode"];
 // A Bun 1.5 AOT build names its embedded entry index.ts where the JIT build names it opencode; the arguments after it are the contract.
 const entryName = (argv: readonly string[] | undefined) =>
   argv?.map((arg, index) =>
-    index === 1 && /^\/\$bunfs\/root\/(opencode|index\.ts)$/.test(arg) ? prefix[1]! : arg,
+    index === 1 && /^\/\$bunfs\/root\/(opencode|index\.ts)$/.test(arg) ? prefix[1] : arg,
   );
 
 test.each([
@@ -211,16 +212,10 @@ test("native Location eviction retains one proxy, and plugin-service shutdown re
         input: {},
         location: { directory: service.directory },
       })
-    ).output as {
-      starts: number;
-      overridePresentAtImport: boolean;
-      locations: number;
-      port: number;
-      pid: number;
-      late?: string;
-    };
+    ).output;
   try {
     const first = await call("state");
+    if (!isRecord(first) || typeof first.port !== "number") throw new Error("Missing proxy port");
     expect(first.starts).toBe(1);
     expect(first.overridePresentAtImport).toBe(false);
     expect(first.pid).toBe(service.pid);

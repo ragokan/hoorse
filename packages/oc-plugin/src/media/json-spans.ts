@@ -68,7 +68,10 @@ function stringEnd(text: string, from: number) {
 /** The decoded contents of a string node. */
 export function stringValue(text: string, node: Span): string {
   const raw = text.slice(node.start + 1, node.end - 1);
-  return raw.includes("\\") ? (JSON.parse(`"${raw}"`) as string) : raw;
+  if (!raw.includes("\\")) return raw;
+  const decoded: unknown = JSON.parse(`"${raw}"`);
+  if (typeof decoded !== "string") throw new NotJson("not a string");
+  return decoded;
 }
 
 function parseValue(text: string, from: number, depth: number): Node {
@@ -112,7 +115,7 @@ function parseValue(text: string, from: number, depth: number): Node {
     }
   }
   let end = start;
-  while (end < text.length && !DELIMITER.test(text[end]!)) end++;
+  while (end < text.length && !DELIMITER.test(text[end])) end++;
   if (end === start) throw new NotJson("expected a value");
   return { kind: "other", start, end };
 }
@@ -126,7 +129,7 @@ export function readSpans(text: string): Node {
 
 /** The value of `key` in an object; the last one wins, as in JSON.parse. */
 export function member(node: Node | undefined, key: string): Node | undefined {
-  if (node?.kind !== "object") return;
+  if (node?.kind !== "object") return undefined;
   const at = node.keys.lastIndexOf(key);
   return at < 0 ? undefined : node.values[at];
 }

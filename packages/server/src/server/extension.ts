@@ -10,7 +10,7 @@ export interface DaemonExtensionContext {
   daemonVersion: string;
   /** The encrypted route's public key, as the pairing payload carries it; null when encrypted routes are off. */
   e2eePublicKey: string | null;
-  bridge: OpenCodeBridge;
+  bridge: Pick<OpenCodeBridge, "forward" | "publish" | "observeEvents">;
   logger: Logger;
   /** Closes every connection a principal holds (a signed-out device). */
   disconnect(principalId: string): void;

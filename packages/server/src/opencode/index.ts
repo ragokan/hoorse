@@ -147,7 +147,7 @@ export class OpenCodeBridge {
 
   private say(message: string) {
     const { logger } = this.options;
-    (logger?.info ?? logger?.debug)?.call(logger, { module: "opencode" }, message);
+    logger?.info({ module: "opencode" }, message);
   }
 
   /**
@@ -202,8 +202,7 @@ export class OpenCodeBridge {
             route === OPENCODE_GO
               ? {
                   ms: USAGE_UNAVAILABLE_BACKOFF_MS,
-                  when: (error) =>
-                    (error as { payload?: { status?: number } }).payload?.status === 503,
+                  when: (error) => field(field(error, "payload"), "status") === 503,
                 }
               : undefined,
         },
@@ -291,7 +290,7 @@ export class OpenCodeBridge {
         });
         if (prepared.route.diffs && native.body.encoding === "json" && response.ok) {
           const folder =
-            prepared.folder ?? (await this.sessionFolder(endpoint, prepared.params[0]!));
+            prepared.folder ?? (await this.sessionFolder(endpoint, prepared.params[0]));
           const rows = field(native.body.data, "data");
           await withholdPrivatePatches(policy, folder, rows);
         }
@@ -346,7 +345,7 @@ export class OpenCodeBridge {
       !serviceFile ||
       this.options.endpoint
     )
-      return;
+      return undefined;
     let snapshot: Awaited<ReturnType<typeof readRegisteredMarks>>;
     try {
       const registration = await privateRegistration(serviceFile);
@@ -355,9 +354,9 @@ export class OpenCodeBridge {
       snapshot = await readRegisteredMarks(folder, serviceFile, registration);
     } catch {
       // An unproven binding falls through to the authenticated native call.
-      return;
+      return undefined;
     }
-    if (!snapshot) return;
+    if (!snapshot) return undefined;
     signal?.throwIfAborted();
     return nativeResponse(Response.json({ output: snapshot }), false);
   }
@@ -395,7 +394,7 @@ export class OpenCodeBridge {
       });
     if (!deleting) return pending;
     const tracked = pending.finally(() => this.deletions.delete(tracked));
-    this.deletions.set(tracked, prepared.params[0]!);
+    this.deletions.set(tracked, prepared.params[0]);
     return untilDeadline(
       tracked,
       timeout,
@@ -419,7 +418,7 @@ export class OpenCodeBridge {
     signal: AbortSignal | undefined,
   ) {
     if (!prepared.route.admitsInput) return;
-    const sessionID = prepared.params[0]!;
+    const sessionID = prepared.params[0];
     const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
     const reading = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let status: number | undefined;
@@ -618,7 +617,7 @@ export class OpenCodeBridge {
     signal?: AbortSignal,
   ) {
     if (!prepared.route.path.startsWith(AUTOMATION_ROUTE)) return;
-    const folder = await this.folderOfAutomation(prepared.params[0]!, signal);
+    const folder = await this.folderOfAutomation(prepared.params[0], signal);
     if (folder && (folders.hidden(folder) || folders.outside(folder))) throw hiddenFolderFault();
   }
 
@@ -676,7 +675,7 @@ export class OpenCodeBridge {
     }
     if (scope.prompt && prepared.route.operation === "session.prompt" && prepared.body) {
       const body: unknown = JSON.parse(prepared.body);
-      if (isRecord(body)) prepared.body = JSON.stringify(scope.prompt(body, prepared.params[0]!));
+      if (isRecord(body)) prepared.body = JSON.stringify(scope.prompt(body, prepared.params[0]));
     }
   }
 
@@ -796,8 +795,8 @@ function revalidated(
 }
 
 /**
- * Rows in a throwaway folder come back `temporary: true`, the plugin's mark, so the app's fallback to
- * native `/api/project` (a slow `projects.list`) and a plugin that predates the mark both stay clean.
+ * Rows of native `/api/project` in a throwaway folder come back `temporary: true`, the plugin's mark, so the app's
+ * fallback to it (a slow `projects.list`) stays clean. The plugin marks its own `projects.list` rows.
  * OpenCode archives the project whose folders are gone, so nothing else is projected.
  */
 async function projectResponse(
@@ -806,21 +805,10 @@ async function projectResponse(
   native: Awaited<ReturnType<typeof nativeResponse>>,
 ) {
   if (native.body.encoding !== "json" || !response.ok) return;
-  let projected: unknown;
-  if (operation === "project.list") {
-    if (!Array.isArray(native.body.data)) return;
-    projected = await markTemporaryProjects(native.body.data);
-  } else if (operation === "rpc.projects.list") {
-    const original = native.body.data;
-    const output = field(original, "output");
-    if (!Array.isArray(output)) return;
-    const filtered = await markTemporaryProjects(output);
-    projected = filtered === output ? original : { ...(original as object), output: filtered };
-  } else return;
-  if (projected !== undefined) {
-    if (projected === native.body.data) return;
-    native.body.data = projected;
-  }
+  if (operation !== "project.list" || !Array.isArray(native.body.data)) return;
+  const projected = await markTemporaryProjects(native.body.data);
+  if (projected === native.body.data) return;
+  native.body.data = projected;
   delete native.headers["content-length"];
   delete native.headers.etag;
   delete native.headers["last-modified"];

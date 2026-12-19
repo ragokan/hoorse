@@ -127,14 +127,13 @@ describe("three-host sweep shards", () => {
   });
 
   test("shards go to the hosts as they free up: a faster host runs more of them, none two at once", async () => {
-    const delay = { fast: 5, slow: 40 };
-    const running = { fast: 0, slow: 0 };
+    const delay: Record<string, number> = { fast: 5, slow: 40 };
+    const running: Record<string, number> = { fast: 0, slow: 0 };
     let overlap = 0;
     const results = await dealShards(["slow", "fast"], 8, async (host, index) => {
-      const name = host as keyof typeof delay;
-      overlap = Math.max(overlap, ++running[name]);
-      await Bun.sleep(delay[name]);
-      running[name]--;
+      overlap = Math.max(overlap, ++running[host]);
+      await Bun.sleep(delay[host]);
+      running[host]--;
       return { host, index };
     });
     // Every shard once, and the faster host took more of them.
@@ -151,13 +150,13 @@ describe("three-host sweep shards", () => {
     expect(shardCaps("alpha=2, other=x,=3,idle=0")).toEqual({ alpha: 2, idle: 0 });
     expect(shardCaps(undefined)).toEqual({});
     // The capped host is the fastest, so without the cap it would take most of them.
-    const delay = { busy: 40, quick: 2 };
+    const delay: Record<string, number> = { busy: 40, quick: 2 };
     const deal = (caps: Record<string, number>, hosts = ["busy", "quick"]) =>
       dealShards(
         hosts,
         10,
         async (host, index) => {
-          await Bun.sleep(delay[host as keyof typeof delay]);
+          await Bun.sleep(delay[host]);
           return { host, index, lost: false };
         },
         (result) => result.lost,
@@ -214,7 +213,7 @@ describe("three-host sweep shards", () => {
       ["gone", "up"],
       6,
       async (host, index) => {
-        dealtTo[host]!.push(index);
+        dealtTo[host].push(index);
         await Bun.sleep(host === "gone" ? 1 : 5);
         return { host, index, lost: host === "gone" };
       },

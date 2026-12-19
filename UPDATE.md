@@ -100,8 +100,8 @@ needs Xcode): with the `.icns`, or iOS's single image, alone, a Mac or iPad whos
 `defaults read -g AppleIconAppearanceTheme` = `RegularDark`) draws the azure tile black. The beta's icon stays blue in
 light and dark; Tinted and Clear are the system's.
 
-`package-macos.sh --beta` builds the bundled `hoorse-beta` with the latest Bun canary (`~/.bun-canary/bin/bun`, or
-`BUN_CANARY`; it stops when that is missing), AOT with bounds-check hardening, and puts the AOT
+`package-macos.sh --beta` builds the bundled `hoorse-beta` with the CI Bun for `scripts/bun-version.txt`
+(`~/.cache/hoorse/tools/bun-<version>/bun`; it stops when that is missing), AOT with bounds-check hardening, and puts the AOT
 `claude-launcher` beside it in `Contents/MacOS`. `--sign-only` signs it as
 `com.ragokan.hoorse.claude-launcher.beta` with the daemon's entitlements.
 The oc-plugin runs `claude-launcher` as the launcher of every Claude launch. It falls back to its source when the
@@ -237,7 +237,8 @@ runtime's process group, with absolute `ProgramArguments`, an explicit environme
 logs; `launchctl bootstrap` it after validation. A background shell child or `nohup` dies with its
 owner's process group. Verify the job has started before the agent exits, then observe its log and
 readiness from the other host or have the maintainer do so. A finished one-shot job's label stays
-loaded: boot it out before relaunching.
+loaded: boot it out before relaunching, and never while `launchctl print` shows it running, since that kills
+its rollback.
 
 For releases with Machine, verify the four rings and Mac model name on an isolated macOS daemon
 before installing. Compare a busy process with macOS top, Memory Used with Activity Monitor, and Disk
@@ -356,14 +357,14 @@ times out, retry the relevant check below on an idle machine from a normal-prior
 `HOORSE_NORMAL_PRIORITY=1`. That flag skips the wrapper's clamp; it cannot lift a clamp inherited from
 a parent process. Keep the smoke deadlines unchanged.
 
-| Artifact                     | Command / check                                                                                                                                                                                                                                 |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64` (AOT with bounds-check hardening on the Bun canary tip, the only release target; `claude-launcher-darwin-arm64` is written beside it); run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64` |
-| Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                                                            |
-| ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission                                |
-| Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                                                             |
-| oc-plugin source             | Each host loads `packages/oc-plugin` from its own live Hoorse checkout ([plugin checkout](#plugin-checkout))                                                                                                                                    |
-| `cc-proxy` CLI               | Build it from its pinned source ([cc-proxy build](#build-cc-proxy))                                                                                                                                                                             |
+| Artifact                     | Command / check                                                                                                                                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64` (AOT with bounds-check hardening on the pinned Bun, the only release target; `claude-launcher-darwin-arm64` is written beside it); run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64` |
+| Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                                                        |
+| ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission                            |
+| Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                                                         |
+| oc-plugin source             | Each host loads `packages/oc-plugin` from its own live Hoorse checkout ([plugin checkout](#plugin-checkout))                                                                                                                                |
+| `cc-proxy` CLI               | Build it from its pinned source ([cc-proxy build](#build-cc-proxy))                                                                                                                                                                         |
 
 The Mac packaging verifies the signature and designated requirement (`codesign --verify --deep
 --strict` in `package-macos.sh`); it does not launch the app. Build each artifact with its own log.
@@ -578,8 +579,10 @@ automation or turn running.
    (the GUI Git context), or as a one-shot LaunchAgent bootstrapped into `gui/<uid>` whose absolute
    `ProgramArguments` are `/usr/bin/env`, `-i`, `HOME=<home>`, `PATH=<server PATH>`,
    `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=echo` and the command, with output files in a temp
-   directory. Read them, then `launchctl bootout` the job and delete the plist and directory. The Mac
-   must be awake with its keychain unlocked. A prompt needs the maintainer's Keychain "Always Allow"
+   directory, and `BUN_INSTALL_CACHE_DIR` on the internal disk (`~/.bun/install/cache`): the repo's `bunfig.toml`
+   cache can sit on an external volume (a host's devcache), which a launchd job cannot read without a TCC grant,
+   and `bun install` then blocks without output. Read them, then `launchctl bootout` the job and delete the plist
+   and directory. The Mac must be awake with its keychain unlocked. A prompt needs the maintainer's Keychain "Always Allow"
    for the helper; stop and report it, never change ACLs. Never use SSH-protocol Git to GitHub, and
    never print a token. Then, without touching the working tree, check that `git status --porcelain`
    prints nothing (stop on a dirty tree) and `git cat-file -e <commit>^{commit}` succeeds for the
@@ -675,9 +678,7 @@ Updating the Hoorse binary does not require restarting OpenCode. Moving the live
    open Command Center, type immediately and select a file. For mobile transport changes, verify the
    installed app takes the native encrypted route on-device. [QA](docs/qa.md) owns what to record.
 7. For the Board, check `gh auth status` on each host that serves it (its Project view also needs
-   `gh auth refresh -s read:project`), then open the sidebar's Board row: the project's columns answer. An older plugin or
-   daemon shows "Update Hoorse on this host to use the Board", so the app, daemon and plugin go out as one
-   matched set ([Board](docs/board.md)).
+   `gh auth refresh -s read:project`), then open the sidebar's Board row: the project's columns answer. The app, daemon and plugin go out as one matched set ([Board](docs/board.md)).
 
 For a failed installation, stop only the Hoorse manager and restore its matched app, binary and
 config set. If rollback also changes shared OpenCode or its database, settle native work and verify

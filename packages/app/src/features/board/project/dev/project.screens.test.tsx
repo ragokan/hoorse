@@ -55,21 +55,14 @@ test("03 phone 390: chips on Code Review", async () => {
   await shot(app, "03-phone-390-code-review");
 });
 
-test("04 phone 390: chips on Done", async () => {
-  using app = await frame("team", 390, 844);
-  await app.waitFor("id:project-chip-done", { timeout: 20_000 });
-  await app.press("id:project-chip-done");
-  await app.waitFor("id:project-column-done");
-  await app.wait(300);
-  await shot(app, "04-phone-390-done");
-});
-
-test("05 phone 390: Done after Show more", async () => {
+test("05 phone 390: chips on Done, then after Show more", async () => {
   using app = await frame("team", 390, 844);
   await app.waitFor("id:project-chip-done", { timeout: 20_000 });
   await app.press("id:project-chip-done");
   await app.waitFor("id:project-column-done");
   await app.waitFor("id:project-more-done");
+  await app.wait(300);
+  await shot(app, "04-phone-390-done");
   await app.press("id:project-more-done");
   await app.waitFor("id:project-more-done", { state: "gone" });
   await app.wait(300);
@@ -86,7 +79,6 @@ test("06 Mac 1440: a project with Backlog and Next Sprint Planning", async () =>
 test("07 phone 390: chips over a long Status list", async () => {
   using app = await frame("long-todo", 390, 844);
   await app.waitFor("id:project-chips", { timeout: 20_000 });
-  await app.waitFor("id:project-column-triage", { timeout: 20_000 }).catch(() => undefined);
   await app.wait(300);
   await shot(app, "07-phone-390-long-todo");
 });
@@ -98,4 +90,19 @@ test("08 Mac 1440: To Do after Show more", async () => {
   await app.waitFor("id:project-more-to-do", { state: "gone" });
   await app.wait(300);
   await shot(app, "08-mac-1440-to-do-expanded");
+});
+
+// Not assigned beside Mine (frames/board-unassigned): the saved choice "unassigned"; a build without it reads Team.
+test("20 Mac 1280x800: Not assigned", async () => {
+  using app = await frame("team", 1280, 800, { mineOnly: "unassigned", startFolders: {} });
+  await app.waitFor("id:project-column-code-review", { timeout: 20_000 });
+  await app.wait(400);
+  await shot(app, "20-mac-unassigned");
+});
+
+test("21 phone 390x844: Not assigned", async () => {
+  using app = await frame("team", 390, 844, { mineOnly: "unassigned", startFolders: {} });
+  await app.waitFor("id:project-filter", { timeout: 20_000 });
+  await app.wait(400);
+  await shot(app, "21-phone-unassigned");
 });

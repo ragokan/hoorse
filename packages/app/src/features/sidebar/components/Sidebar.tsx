@@ -11,8 +11,6 @@ import {
   SidebarCloseButton,
 } from "../../../app";
 import { useCore, type HostStore } from "../../../core";
-import { cx, sizingClass } from "../../../ui";
-import { HostOfflineNote } from "../../hosts/offline-note";
 import { resolveSidebarNavLayout } from "../logic";
 import { addHost, addProject, openHostSettings, registerSidebarActions } from "../actions";
 import { createSidebarState, SidebarContext, useSidebar } from "../state";
@@ -26,6 +24,7 @@ import {
 } from "./Placeholders";
 import { SessionsSectionHeader } from "./SectionHeader";
 import { SessionList } from "./SessionList";
+import { LinksProbe } from "./SessionRow";
 import { SessionRenameSheet } from "./RenameSheet";
 import { pullSidebarChats } from "../warm";
 import { DaemonOutdatedCalloutSource } from "../daemon-outdated-callout-source";
@@ -90,29 +89,22 @@ function SidebarCalloutSlot() {
 
 function SidebarList() {
   const state = useSidebar();
-  const prefs = state.core.sidebar;
   const model = state.model;
   const hosts = () => state.core.hosts();
   const loading = () =>
     hosts().length > 0 &&
     model.allProjects().length === 0 &&
-    (!prefs.ready() ||
-      (model.tree().length === 0 &&
-        hosts().every((host) => {
-          const availability = host.availability();
-          return availability === "loading" || availability === "connecting";
-        })));
+    model.tree().length === 0 &&
+    hosts().every((host) => {
+      const availability = host.availability();
+      return availability === "loading" || availability === "connecting";
+    });
   const showHeader = () => model.projects().length > 0 || model.tree().length > 0;
   return (
     <View class="min-h-0 flex-1" testID="sidebar-session-list">
       <If when={!loading()} else={<SidebarListSkeleton />}>
         {/* The list hides its scroll indicator (showsVerticalScrollIndicator={false}). */}
         <View class="min-h-0 flex-1" testID="sidebar-status-list">
-          <Each of={hosts()} key={(host) => host.id}>
-            {(host) => (
-              <HostOfflineNote host={host()} named={hosts().length > 1} class={cx("shrink-0 pb-0.5 pt-2", sizingClass("px", { touch: 22, pointer: 18 }))} testID="sidebar-offline-note" />
-            )}
-          </Each>
           <SessionList
             header={
               <If when={showHeader()}>
@@ -127,6 +119,7 @@ function SidebarList() {
               </View>
             }
           />
+          <LinksProbe />
         </View>
         <Each of={hosts()} key={(host) => host.id}>
           {(host) => <HostCallout host={host()} />}

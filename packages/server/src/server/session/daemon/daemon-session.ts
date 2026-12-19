@@ -4,6 +4,7 @@ import { getPidLockInfo } from "../../pid-lock.js";
 import type { DaemonConfigReloadResult } from "../../daemon-config-store.js";
 import type { DaemonGetStatusResponse } from "@hoorse/protocol/messages";
 import type { DaemonProblemStore } from "../../problem-log/store.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 export type DaemonListenAddress = NonNullable<
   DaemonGetStatusResponse["payload"]["addresses"]
@@ -121,11 +122,11 @@ export class DaemonSession {
     if (msg.type === "daemon.logs.delete.request") {
       this.host.emit({
         type: "daemon.logs.delete.response",
-        payload: { requestId: msg.requestId, deleted: problemLog.delete(msg.log, msg.ids) },
+        payload: { requestId: msg.requestId, deleted: problemLog.delete(msg.ids) },
       });
       return undefined;
     }
-    problemLog.clear(msg.log);
+    problemLog.clear();
     this.host.emit({ type: "daemon.logs.clear.response", payload: { requestId: msg.requestId } });
     return undefined;
   }
@@ -145,7 +146,7 @@ export class DaemonSession {
         payload: {
           requestId: msg.requestId,
           requestType: msg.type,
-          error: error instanceof Error ? error.message : String(error),
+          error: getErrorMessage(error),
           code: "handler_error",
         },
       });

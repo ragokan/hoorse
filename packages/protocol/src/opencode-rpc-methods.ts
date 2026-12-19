@@ -30,6 +30,7 @@ export const openCodeRpcMethods = {
   "sessions.unarchive": { permissions: ["session.write"], folder: "control", timeoutMs: 600_000 },
 
   "ccproxy.quota.get": { permissions: ["daemon.read"], folder: "control" },
+  "openkodo.usage.get": { permissions: ["daemon.read"], folder: "control" },
   // Check can renew a login, so it needs manage. cc-proxy itself bounds it at about a minute.
   "ccproxy.accounts.check": {
     permissions: ["daemon.manage"],
@@ -39,7 +40,6 @@ export const openCodeRpcMethods = {
   "marks.snapshot": { permissions: ["session.read"], folder: "control" },
   "marks.apply": { permissions: ["session.read", "session.write"], folder: "control" },
   "annotations.apply": { permissions: ["session.write"], folder: "control" },
-  "edges.list": { permissions: ["session.read"], folder: "control" },
   "mcp.folder.get": { permissions: ["daemon.read"], folder: "target" },
   "mcp.folder.set": { permissions: ["session.write"], folder: "target" },
   "mcp.folder.reset": { permissions: ["session.write"], folder: "target" },

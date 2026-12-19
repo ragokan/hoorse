@@ -277,7 +277,6 @@ export interface DaemonClientConfig {
   clientInfo?: import("@hoorse/protocol/connected-clients").HelloClientInfo;
   /** A one-off check that closes once answered; the host's Devices page leaves it out. */
   check?: boolean;
-  runtimeGeneration?: number | null;
   password?: string;
   localCredential?: () => string | undefined | Promise<string | undefined>;
   suppressSendErrors?: boolean;
@@ -379,6 +378,31 @@ type CallPayload<T extends CallType> = CorrelatedResponsePayload<
 >;
 
 type WithoutRequestId<P> = P extends unknown ? Omit<P, "requestId"> : never;
+
+function isResponseOf<TType extends CorrelatedResponseType>(
+  message: SessionOutboundMessage,
+  type: TType,
+): message is CorrelatedResponseMessage & {
+  type: TType;
+  payload: CorrelatedResponsePayload<TType>;
+} {
+  return message.type === type;
+}
+
+/** The protocol names a request's reply after it (`replies.ts` enforces the exceptions). */
+function callResponseType<T extends CallType>(
+  requestType: T,
+): Extract<ReplyType<T>, CorrelatedResponseType>;
+function callResponseType(requestType: string): string {
+  return replyType(requestType);
+}
+
+// TypeScript cannot see that omitting a key distributes over a generic payload's union.
+function withoutRequestId<P extends { requestId: string }>(payload: P): WithoutRequestId<P>;
+function withoutRequestId(payload: { requestId: string }): object {
+  const { requestId: _requestId, ...rest } = payload;
+  return rest;
+}
 
 export class DaemonConnectionError extends Error {
   readonly serverId?: string;
@@ -700,7 +724,6 @@ export class DaemonClient {
   private pendingSendQueue: PendingSend[] = [];
   private readonly logServerId: string | null;
   private readonly logClientIdHash: string;
-  private readonly logGeneration: number | null;
   private lastServerInfoMessage: ServerInfoStatusPayload | null = null;
   private pingProbe: PingProbe | null = null;
   private resumeVerificationPending = false;
@@ -729,7 +752,7 @@ export class DaemonClient {
     this.routes = resolveRoutes(config);
     let parsedUrlForLog: URL | null = null;
     try {
-      parsedUrlForLog = new URL(this.routes[0]!.url);
+      parsedUrlForLog = new URL(this.routes[0].url);
     } catch {
       parsedUrlForLog = null;
     }
@@ -741,11 +764,6 @@ export class DaemonClient {
     }
     this.config.clientId = resolvedClientId;
     this.logClientIdHash = hashForLog(resolvedClientId);
-    this.logGeneration =
-      typeof this.config.runtimeGeneration === "number" &&
-      Number.isFinite(this.config.runtimeGeneration)
-        ? this.config.runtimeGeneration
-        : null;
   }
   async connect(reason: ConnectionAttemptReason = "launch", wake?: object): Promise<void> {
     if (this.connectionState.status === "disposed") {
@@ -1730,46 +1748,74 @@ export class DaemonClient {
       throw err;
     }
   }
+  private sendCorrelatedRequest<TResponseType extends CorrelatedResponseType>(params: {
+    requestId: string;
+    message: SessionInboundMessage;
+    timeout?: number;
+    responseType: TResponseType;
+  }): Promise<CorrelatedResponsePayload<TResponseType>>;
+  private sendCorrelatedRequest<TResponseType extends CorrelatedResponseType, TResult>(params: {
+    requestId: string;
+    message: SessionInboundMessage;
+    timeout?: number;
+    responseType: TResponseType;
+    selectPayload: (payload: CorrelatedResponsePayload<TResponseType>) => TResult | null;
+  }): Promise<TResult>;
   private async sendCorrelatedRequest<
     TResponseType extends CorrelatedResponseType,
-    TResult = CorrelatedResponsePayload<TResponseType>,
+    TResult,
   >(params: {
     requestId: string;
     message: SessionInboundMessage;
     timeout?: number;
     responseType: TResponseType;
     selectPayload?: (payload: CorrelatedResponsePayload<TResponseType>) => TResult | null;
-  }): Promise<TResult> {
+  }): Promise<CorrelatedResponsePayload<TResponseType> | TResult> {
     return this.sendRequest({
       requestId: params.requestId,
       message: params.message,
       timeout: params.timeout,
       select: (msg) => {
-        const correlated = msg as CorrelatedResponseMessage;
-        if (correlated.type !== params.responseType) {
+        if (!isResponseOf(msg, params.responseType)) {
           return null;
         }
-        const payload = correlated.payload as unknown as CorrelatedResponsePayload<TResponseType>;
+        const payload = msg.payload;
         if (payload.requestId !== params.requestId) {
           return null;
         }
         if (!params.selectPayload) {
-          return payload as TResult;
+          return payload;
         }
         return params.selectPayload(payload);
       },
     });
   }
+  private sendCorrelatedSessionRequest<TResponseType extends CorrelatedResponseType>(params: {
+    requestId?: string;
+    message: { type: SessionInboundMessage["type"] } & Record<string, unknown>;
+    responseType: TResponseType;
+    timeout?: number;
+  }): Promise<CorrelatedResponsePayload<TResponseType>>;
   private sendCorrelatedSessionRequest<
     TResponseType extends CorrelatedResponseType,
-    TResult = CorrelatedResponsePayload<TResponseType>,
+    TResult,
+  >(params: {
+    requestId?: string;
+    message: { type: SessionInboundMessage["type"] } & Record<string, unknown>;
+    responseType: TResponseType;
+    timeout?: number;
+    selectPayload: (payload: CorrelatedResponsePayload<TResponseType>) => TResult | null;
+  }): Promise<TResult>;
+  private sendCorrelatedSessionRequest<
+    TResponseType extends CorrelatedResponseType,
+    TResult,
   >(params: {
     requestId?: string;
     message: { type: SessionInboundMessage["type"] } & Record<string, unknown>;
     responseType: TResponseType;
     timeout?: number;
     selectPayload?: (payload: CorrelatedResponsePayload<TResponseType>) => TResult | null;
-  }): Promise<TResult> {
+  }): Promise<CorrelatedResponsePayload<TResponseType> | TResult> {
     const resolvedRequestId = this.createRequestId(params.requestId);
     const message = SessionInboundMessageSchema.assert({
       ...params.message,
@@ -1858,26 +1904,37 @@ export class DaemonClient {
       },
     };
   }
-  private call<T extends CallType, TResult = CallPayload<T>>(
+  private call<T extends CallType, TResult>(
+    message: CallMessage<T>,
+    options: {
+      requestId?: string;
+      timeout?: number;
+      selectPayload: (payload: CallPayload<T>) => TResult | null;
+    },
+  ): Promise<TResult>;
+  private call<T extends CallType>(
+    message: CallMessage<T>,
+    options?: { requestId?: string; timeout?: number },
+  ): Promise<CallPayload<T>>;
+  private call<T extends CallType, TResult>(
     message: CallMessage<T>,
     options: {
       requestId?: string;
       timeout?: number;
       selectPayload?: (payload: CallPayload<T>) => TResult | null;
     } = {},
-  ): Promise<TResult> {
+  ): Promise<CallPayload<T> | TResult> {
     return this.sendCorrelatedSessionRequest({
       ...options,
       message,
-      responseType: replyType(message.type) as Extract<ReplyType<T>, CorrelatedResponseType>,
+      responseType: callResponseType(message.type),
     });
   }
   /** A call answered by its payload alone: the request id is this client's, not the caller's. */
   private async callPayload<T extends CallType>(
     message: CallMessage<T>,
   ): Promise<WithoutRequestId<CallPayload<T>>> {
-    const { requestId: _requestId, ...payload } = await this.call(message);
-    return payload as WithoutRequestId<CallPayload<T>>;
+    return withoutRequestId(await this.call(message));
   }
   private unavailableError(): DaemonConnectionError {
     return new DaemonConnectionError("Transport not connected", "DAEMON_CONNECTION_LOST", {
@@ -2313,7 +2370,7 @@ export class DaemonClient {
       },
     });
     const snapshot = await subscription.ready;
-    return { initial: snapshot.initial, subscription, unsubscribe: subscription.release };
+    return { initial: snapshot.initial, subscription, unsubscribe: () => subscription.release() };
   }
   /** Creates a directory: Add project's Create folder. */
   async createDirectory(input: {
@@ -2321,6 +2378,7 @@ export class DaemonClient {
     parentPath: string;
     name: string;
   }): Promise<CorrelatedResponsePayload<"fs.entry.create.response">> {
+    // 0.1.4 peers require this; drop when the floor passes 0.1.4.
     return this.call({ type: "fs.entry.create.request", ...input, kind: "directory" });
   }
   /** Deletes a file or folder under `cwd` (folder-relative or absolute). */
@@ -2597,7 +2655,7 @@ export class DaemonClient {
   private schedulePrimaryCheck(): void {
     if (this.primaryCheck || this.routeChecksPaused || !this.onBackupRoute()) return;
     const delays = PRIMARY_ROUTE_CHECK_DELAYS_MS;
-    const delay = delays[Math.min(this.primaryCheckStep, delays.length - 1)]!;
+    const delay = delays[Math.min(this.primaryCheckStep, delays.length - 1)];
     const check: PrimaryRouteCheck = {
       timer: null,
       dial: null,
@@ -2619,7 +2677,7 @@ export class DaemonClient {
       this.stopPrimaryCheck();
       return;
     }
-    const primary = this.routes[0]!;
+    const primary = this.routes[0];
     const dial: RouteDial = new RouteDial(
       [primary],
       {
@@ -2679,7 +2737,7 @@ export class DaemonClient {
     const remainingMs = check.quietUntil - perfNow();
     if (remainingMs <= 0) {
       this.logger.debug(
-        { clientIdHash: this.logClientIdHash, routeId: this.routes[0]!.id },
+        { clientIdHash: this.logClientIdHash, routeId: this.routes[0].id },
         "Primary route open, but the client stayed busy",
       );
       this.endPrimaryCheck(check);
@@ -2768,7 +2826,7 @@ export class DaemonClient {
     reasonCode = "route_switch",
   ): void {
     const from = this.transportRoute;
-    const primary = this.routes[0]!;
+    const primary = this.routes[0];
     for (const cleanup of check.cleanup.splice(0)) cleanup();
     if (check.timer) clearTimeout(check.timer);
     check.timer = null;
@@ -2828,7 +2886,8 @@ export class DaemonClient {
     try {
       if (this.transport !== transport) return;
       const auth = this.helloAuth;
-      this.sendJsonMessage({
+      // A write that fails after admission closes the transport, and reconnect owns recovery.
+      void this.sendJsonMessage({
         type: "hello",
         ...(this.config.sessionPermissions
           ? { sessionPermissions: this.config.sessionPermissions }
@@ -2843,7 +2902,7 @@ export class DaemonClient {
         ...(this.config.createTextFrameReader && !this.textFramesFailed
           ? { compression: [TEXT_COMPRESSION_ENCODING] }
           : {}),
-      });
+      }).catch(() => undefined);
       this.helloSent = true;
     } catch (error) {
       if (this.failAdoptedRoute("hello_send_failed", { code: 1001, reason: "Reconnecting" }))
@@ -2930,8 +2989,7 @@ export class DaemonClient {
     data: unknown,
     textReader?: TextFrameReader,
   ): Promise<void> | undefined {
-    const rawData =
-      data && typeof data === "object" && "data" in data ? (data as { data: unknown }).data : data;
+    const rawData = data && typeof data === "object" && "data" in data ? data.data : data;
 
     const rawBytes = asUint8Array(rawData);
     if (
@@ -3079,7 +3137,6 @@ export class DaemonClient {
         from: previous.status,
         to: next.status,
         event: metadata?.event ?? "STATE_UPDATE",
-        generation: this.logGeneration,
         closeCode: this.lastCloseCodeValue,
         reasonCode,
         reason,

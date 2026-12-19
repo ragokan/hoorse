@@ -10,7 +10,6 @@
 //
 // Exit codes: 0 all checks pass, 1 a check failed, 2 usage.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { request as httpRequest } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -70,20 +69,16 @@ const USAGE =
   "usage: bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--daemon-port 3739] [--expected-coding-pid N] [--jwt TOKEN | --jwt-file FILE | --tunnel-url URL] [--keep-session] [--dry-run] [--json]";
 
 function readDaemonPort(root: string, fallback: number): number {
-  const config = readJsonFile(join(root, "daemon/config.json")) as
-    | { daemon?: { listen?: unknown } }
-    | undefined;
-  const listen = config?.daemon?.listen;
+  const config = readJsonFile(join(root, "daemon/config.json"));
+  const listen = isRecord(config) && isRecord(config.daemon) ? config.daemon.listen : undefined;
   if (typeof listen !== "string") return fallback;
   const match = /:(\d+)$/.exec(listen);
   return match ? Number(match[1]) : fallback;
 }
 
 function readInstancePort(root: string): number {
-  const service = readJsonFile(join(root, "opencode/config/opencode/service.json")) as
-    | { port?: unknown }
-    | undefined;
-  return typeof service?.port === "number" ? service.port : 49375;
+  const service = readJsonFile(join(root, "opencode/config/opencode/service.json"));
+  return isRecord(service) && typeof service.port === "number" ? service.port : 49375;
 }
 
 function readJwtArg(args: Args): string | undefined {
@@ -189,43 +184,29 @@ interface RequestInput {
   timeoutMs?: number;
 }
 
-export function request(input: RequestInput): Promise<HttpReply> {
-  return new Promise((resolvePromise, reject) => {
-    const method = input.method ?? "GET";
-    const headers: Record<string, string> = { ...input.headers };
-    if (input.body !== undefined)
-      headers["content-type"] = headers["content-type"] ?? "application/json";
-    let hostHeader = input.hostHeader;
-    if (hostHeader === undefined) hostHeader = `127.0.0.1:${input.port}`;
-    headers.Host = hostHeader;
-    const req = httpRequest(
-      {
-        host: "127.0.0.1",
-        port: input.port,
-        path: input.path,
-        method,
-        headers,
-        setHost: false,
-        timeout: input.timeoutMs ?? 15_000,
-      },
-      (res) => {
-        let body = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk: string) => {
-          body += chunk;
-        });
-        res.on("end", () =>
-          resolvePromise({ status: res.statusCode ?? 0, headers: res.headers, body }),
-        );
-      },
-    );
-    req.on("timeout", () => {
-      req.destroy(new Error(`request timed out after ${input.timeoutMs ?? 15_000} ms`));
+export async function request(input: RequestInput): Promise<HttpReply> {
+  const timeoutMs = input.timeoutMs ?? 15_000;
+  const address = `127.0.0.1:${input.port}`;
+  const headers: Record<string, string> = { ...input.headers, Host: input.hostHeader ?? address };
+  if (input.body !== undefined) headers["content-type"] ??= "application/json";
+  try {
+    // proxy: false, or Bun judges an environment proxy against the address instead of the Host.
+    const response = await fetch(`http://${address}${input.path}`, {
+      method: input.method ?? "GET",
+      headers,
+      body: input.body,
+      proxy: false,
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    req.on("error", reject);
-    if (input.body !== undefined) req.write(input.body);
-    req.end();
-  });
+    const body = await response.text();
+    return { status: response.status, headers: Object.fromEntries(response.headers), body };
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError")
+      throw new Error(`request timed out after ${timeoutMs} ms`, { cause: error });
+    // fetch's own message names neither: "ECONNREFUSED: Unable to connect. …".
+    throw new Error(`${address}: ${errorMessage(error)}`, { cause: error });
+  }
 }
 
 /** Sends a real WebSocket upgrade request over a raw socket and returns the HTTP status code. */
@@ -273,7 +254,7 @@ interface Registration {
 function readRegistration(path: string): Registration | undefined {
   const parsed = readJsonFile(path);
   if (typeof parsed !== "object" || parsed === null) return undefined;
-  return parsed as Registration;
+  return parsed;
 }
 
 function basic(password: string): Record<string, string> {
@@ -420,6 +401,20 @@ interface PluginRow {
   source?: { type?: string; path?: string };
 }
 
+function pluginRow(value: unknown): PluginRow {
+  const row = isRecord(value) ? value : {};
+  const state = isRecord(row.state) ? row.state : {};
+  const source = isRecord(row.source) ? row.source : {};
+  return {
+    ...(typeof row.id === "string" ? { id: row.id } : {}),
+    state: typeof state.status === "string" ? { status: state.status } : {},
+    source: {
+      ...(typeof source.type === "string" ? { type: source.type } : {}),
+      ...(typeof source.path === "string" ? { path: source.path } : {}),
+    },
+  };
+}
+
 function pluginProblems(rows: PluginRow[], options: ChecksOptions): string[] {
   const problems: string[] = [];
   const wanted: Array<{ id: string; expected: string }> = [
@@ -500,7 +495,7 @@ async function checkPluginsActive(options: ChecksOptions): Promise<CheckResult> 
         ok: false,
         detail: `/api/plugin returned an unexpected shape: ${excerpt(reply.body)}`,
       };
-    const problems = pluginProblems(rows as PluginRow[], options);
+    const problems = pluginProblems(rows.map(pluginRow), options);
     return {
       name,
       ok: problems.length === 0,
@@ -529,7 +524,7 @@ function parseListeners(text: string): Listener[] {
     const addr = line.slice(1).trim();
     const match = /^(.*):(\d+)$/.exec(addr);
     if (!match) continue;
-    listeners.push({ host: match[1]!.replace(/^\[|\]$/g, ""), port: Number(match[2]) });
+    listeners.push({ host: match[1].replace(/^\[|\]$/g, ""), port: Number(match[2]) });
   }
   return listeners;
 }
@@ -598,10 +593,10 @@ function ownCcProxyConfigProblems(options: ChecksOptions): string[] {
 }
 
 function remotePoolUrl(options: ChecksOptions): string | undefined {
-  const ccConfig = readJsonFile(join(options.root, "cc-proxy/config.json")) as
-    | { remotePool?: { url?: unknown } }
-    | undefined;
-  return typeof ccConfig?.remotePool?.url === "string" ? ccConfig.remotePool.url : undefined;
+  const ccConfig = readJsonFile(join(options.root, "cc-proxy/config.json"));
+  const url =
+    isRecord(ccConfig) && isRecord(ccConfig.remotePool) ? ccConfig.remotePool.url : undefined;
+  return typeof url === "string" ? url : undefined;
 }
 
 async function classifyExtraListeners(
@@ -969,7 +964,8 @@ async function checkDaemonLocally(options: ChecksOptions): Promise<CheckResult> 
         status.status !== 200 ||
         !isRecord(body) ||
         typeof body.serverId !== "string" ||
-        !String(body.listen ?? "").includes(`:${options.daemonPort}`)
+        typeof body.listen !== "string" ||
+        !body.listen.includes(`:${options.daemonPort}`)
       ) {
         problems.push(`/api/status returned ${status.status}: ${excerpt(status.body)}`);
       }

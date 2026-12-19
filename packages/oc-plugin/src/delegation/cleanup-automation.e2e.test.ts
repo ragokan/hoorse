@@ -19,7 +19,7 @@ test("an active native automation holds a failed child until deleted without hol
       prompt: "Fail",
     };
     await callTool(service.client, parent.id, "subagent", input);
-    const scheduled = (await service.client.session.list({ parentID: parent.id })).data[0]!;
+    const scheduled = (await service.client.session.list({ parentID: parent.id })).data[0];
     const automation = await service.client.experimental.automation.create({
       sessionID: scheduled.id,
       name: "Resume later",
@@ -67,7 +67,8 @@ test("a quiet native automation run holds settlement and archives with its deleg
     });
     expect(launched.status).toBe("completed");
     if (launched.status !== "completed") throw new Error("Could not launch automation owner");
-    const owner = String(launched.metadata?.sessionID);
+    const owner = launched.metadata?.sessionID;
+    if (typeof owner !== "string") throw new Error("Missing automation owner");
     const row = await service.client.experimental.automation.create({
       sessionID: owner,
       name: "Quiet check",

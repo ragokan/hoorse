@@ -12,6 +12,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { shellQuote } from "../shared/shell-quote";
 import { startOpenCode } from "../../test-utils/opencode";
 import { installTestOpenCode, testOpenCodeVersion } from "../../test-utils/opencode-binary";
 import { TRIM_ABOVE } from "./budget";
@@ -23,13 +24,12 @@ const ccProxySource =
 const SHOTS = Number(process.env.OI_REAL_CLAUDE_SHOTS ?? 64);
 const TURN_MS = Number(process.env.OI_REAL_CLAUDE_TURN_MS ?? 600_000);
 const KEY = "fixture-pool-key";
-const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
 
 interface Block {
   type: string;
   name?: string;
-  source?: { type: string; media_type?: string; data?: string; content?: unknown };
-  content?: unknown;
+  source?: { type: string; media_type?: string; data?: string; content?: Block[] | string };
+  content?: Block[] | string;
   text?: string;
 }
 interface Sent {
@@ -46,7 +46,7 @@ function width(bytes: Buffer, mime: string) {
   if (mime === "image/png") return bytes.readUInt32BE(16);
   for (let at = 2; at + 9 < bytes.length;) {
     if (bytes[at] !== 0xff) return -1;
-    const marker = bytes[at + 1]!;
+    const marker = bytes[at + 1];
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
       return bytes.readUInt16BE(at + 7);
     at += 2 + bytes.readUInt16BE(at + 2);
@@ -55,15 +55,15 @@ function width(bytes: Buffer, mime: string) {
 }
 
 function inspect(
-  body: { messages?: { role: string; content: unknown }[]; tools?: { name: string }[] },
+  body: { messages?: { role: string; content: Block[] | string }[]; tools?: { name: string }[] },
   raw: string,
 ): Sent {
   const images: Sent["images"] = [];
   let notes = 0;
   let shots = 0;
-  const visit = (blocks: unknown) => {
+  const visit = (blocks: Block[] | string | undefined) => {
     if (!Array.isArray(blocks)) return;
-    for (const block of blocks as Block[]) {
+    for (const block of blocks) {
       if (block.type === "image" && block.source?.type === "base64") {
         const data = Buffer.from(block.source.data!, "base64");
         images.push({
@@ -200,7 +200,7 @@ function poolHost(o: { shots: number; holdAt?: number }) {
       ]);
       const stream = new ReadableStream<Uint8Array>({
         async start(controller) {
-          controller.enqueue(encoder.encode(opening!));
+          controller.enqueue(encoder.encode(opening));
           if (hold) {
             held.resolve();
             await release.promise;
@@ -229,7 +229,7 @@ async function launch(poolUrl: string) {
   const ccProxy = join(root, "cc-proxy");
   await writeFile(
     ccProxy,
-    `#!/usr/bin/env bash\nexec ${quote(process.execPath)} ${quote(join(ccProxySource, "cli/main.ts"))} "$@"\n`,
+    `#!/usr/bin/env bash\nexec ${shellQuote(process.execPath)} ${shellQuote(join(ccProxySource, "cli/main.ts"))} "$@"\n`,
     { mode: 0o700 },
   );
   const binary =
@@ -242,7 +242,7 @@ async function launch(poolUrl: string) {
     [
       "#!/usr/bin/env bash",
       "export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1 CLAUDE_CODE_MAX_RETRIES=1",
-      `exec ${quote(binary)} "$@"`,
+      `exec ${shellQuote(binary)} "$@"`,
       "",
     ].join("\n"),
     { mode: 0o700 },
@@ -313,12 +313,11 @@ async function launch(poolUrl: string) {
     call,
     diagnose,
     async session() {
-      return (
-        await call("/api/session", {
-          location: { directory: service.directory },
-          model: { providerID: "claude-agent", id: model },
-        })
-      ).data.id as string;
+      const result: { data: { id: string } } = await call("/api/session", {
+        location: { directory: service.directory },
+        model: { providerID: "claude-agent", id: model },
+      });
+      return result.data.id;
     },
     async turn(session: string, text: string) {
       step("prompt");
@@ -407,9 +406,9 @@ test.skipIf(!claudePath)(
       pool.release();
       await turn;
       const outcome = async () => {
-        const context = (await harness.service.client.session.context({
+        const context = await harness.service.client.session.context({
           sessionID: session,
-        })) as unknown as { type: string; outcome?: string; error?: { message: string } }[];
+        });
         return context.findLast((entry) => entry.type === "idle");
       };
       // What the user sees: Claude's own connection error ends the turn.

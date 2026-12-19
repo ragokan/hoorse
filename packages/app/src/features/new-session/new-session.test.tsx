@@ -97,8 +97,8 @@ test("project rows in the Project picker have no Hide control, and the chosen pr
   expect(app.count("label:Hide Signal Lab")).toBe(0);
   expect(app.count("label:Hide harbor-api")).toBe(0);
   // The chosen row (Aurora) keeps its check and stays selected.
-  expect(app.accessibility(option("prj_aurora"))?.selected).toBe(true);
-  expect(app.accessibility(option("prj_lab"))?.selected).toBe(false);
+  expect(app.accessibility("role:option[Aurora]")?.checked).toBe("true");
+  expect(app.accessibility("role:option[Signal Lab]")?.checked).not.toBe("true");
   expect(app.count(`${option("prj_aurora")} >> id:list-row-check`)).toBe(1);
 });
 
@@ -222,7 +222,8 @@ test("the launcher's composer and fields use the session dock column: centred on
 
 test("the launcher's composer and fields follow the chat width setting at every width, Full window included", async () => {
   const choices = [["standard", 900], ["wide", 1040], ["wider", 1240], ["full", null]] as const;
-  for (const wide of [700, 900, 1100, 1280, 1600, 2560]) {
+  // Narrow (no cap binds), between the caps (Standard's binds) and above every cap.
+  for (const wide of [700, 1280, 2560]) {
     for (const [chatWidth, cap] of choices) {
       using app = await open(ENTRY, {
         ...WINDOW,
@@ -334,7 +335,7 @@ test("the project picker: search, pick another project; Add project opens the fl
   await app.press("id:new-workspace-project-picker-trigger");
   await app.waitFor("text:Add project");
   await app.waitFor("id:new-workspace-project-picker-option-srv_fixture:prj_lab");
-  await app.type("id:new-workspace-project-picker-search", "harb");
+  await app.type("label:Search projects", "harb");
   await app.waitFor("text:Signal Lab", { state: "gone" });
   await app.press("text:harbor-api");
   await app.waitUntil(() => app.texts().includes("harbor-api"));
@@ -348,8 +349,8 @@ test("the project picker: search, pick another project; Add project opens the fl
   using again = await openNew();
   await again.waitUntil(() => again.texts().includes("Aurora"));
   await again.keyboard.press("mod+n");
-  await again.waitFor("id:new-workspace-project-picker-search");
-  await again.type("id:new-workspace-project-picker-search", "no-matching-project");
+  await again.waitFor("label:Search projects");
+  await again.type("label:Search projects", "no-matching-project");
   await again.waitFor("text:No projects available.");
   await again.waitFor("id:new-workspace-project-picker-add-project");
   expect(again.shows("id:new-workspace-project-picker-add-project >> text:⌘O")).toBe(true);
@@ -373,11 +374,11 @@ test("the project picker: search, pick another project; Add project opens the fl
 test("the project picker's search takes the focus on opening (autoFocus alone)", async () => {
   using app = await openNew();
   await app.press("id:new-workspace-project-picker-trigger");
-  await app.waitFor("id:new-workspace-project-picker-search");
+  await app.waitFor("label:Search projects");
   // No app.type: "h" lands in the search only if the field itself has the focus.
   await app.keyboard.press("h");
-  await app.waitUntil(() => app.value("id:new-workspace-project-picker-search") === "h");
-  expect(app.value("id:new-workspace-project-picker-search")).toBe("h");
+  await app.waitUntil(() => app.value("label:Search projects") === "h");
+  expect(app.value("label:Search projects")).toBe("h");
 });
 
 test("a failed inspection of an unlisted folder shows Retry and keeps that folder selected", async () => {

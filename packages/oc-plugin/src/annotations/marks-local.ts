@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Database } from "bun:sqlite";
@@ -14,7 +13,7 @@ export interface MarkVersion {
   revision: number;
 }
 
-const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+const digest = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
 export function marksDirectory(folder: string) {
   return resolve(folder, "../marks");
@@ -42,7 +41,7 @@ export async function readRegisteredMarks(folder: string, file: string, registra
   const { path, prefix } = marksSource(directory, file, registration);
   const source = await readFile(path, "utf8");
   const name = source.slice(prefix.length);
-  if (!source.startsWith(prefix) || !/^[0-9a-f]{64}\.sqlite$/.test(name)) return;
+  if (!source.startsWith(prefix) || !/^[0-9a-f]{64}\.sqlite$/.test(name)) return undefined;
   using db = new Database(join(directory, name), { readonly: true });
   return prepareMarksSnapshot(db)();
 }

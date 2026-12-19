@@ -1,5 +1,6 @@
 import "@hoorse/protocol/arktype.config";
 import { type } from "arktype";
+import { field } from "./guards.js";
 import type { OpenCodeNativeEvent } from "./opencode.js";
 import type { SessionAttention } from "./session-notification.js";
 
@@ -44,14 +45,18 @@ const INVALIDATIONS = new Set([
   "session.archived",
 ]);
 
-export function completionEvent(type: string): boolean {
+// Events that can settle a pending completion, so the records are checked again.
+function rechecks(type: string): boolean {
   return (
-    INVALIDATIONS.has(type) ||
     type.startsWith("session.execution.") ||
     type.startsWith("form.") ||
     type.startsWith("permission.") ||
     type === "rpc.opencode-improved.edges.changed"
   );
+}
+
+export function completionEvent(type: string): boolean {
+  return INVALIDATIONS.has(type) || rechecks(type);
 }
 
 /** Process-local notification observation only. Never admits input or wakes a model. */
@@ -124,21 +129,14 @@ export class CompletionDelivery {
     return true;
   }
   observe(event: OpenCodeNativeEvent): void {
-    const data = event.data as { sessionID?: unknown; form?: { sessionID?: unknown } } | null;
-    const id = data?.sessionID ?? data?.form?.sessionID;
+    const id = field(event.data, "sessionID") ?? field(field(event.data, "form"), "sessionID");
     if (
       INVALIDATIONS.has(event.type) &&
       typeof id === "string" &&
       !(event.type === "session.inbox.enqueued" && passiveCompletionNotice(event.data))
     )
       this.cancel(id);
-    if (
-      event.type.startsWith("session.execution.") ||
-      event.type.startsWith("form.") ||
-      event.type.startsWith("permission.") ||
-      event.type === "rpc.opencode-improved.edges.changed"
-    )
-      this.recheck();
+    if (rechecks(event.type)) this.recheck();
   }
   recheck(): void {
     if (this.records.size === 0) return;

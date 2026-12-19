@@ -165,7 +165,7 @@ export class MachineIconCache {
         .catch(() => null);
       if (png?.length === saved.size) {
         index.set(name, saved);
-        return { png: Buffer.from(png).toString("base64") };
+        return { png: png.toBase64() };
       }
       await rm(path, { force: true });
     }
@@ -180,7 +180,7 @@ export class MachineIconCache {
         return MACHINE_ICON_RETRY;
       const after = await resource(source.bundle, source.path, source.kind);
       if (after?.revision !== source.revision) return MACHINE_ICON_RETRY;
-      const png = Buffer.from(await Bun.file(temp).bytes()).toString("base64");
+      const png = (await Bun.file(temp).bytes()).toBase64();
       await index.prune("", size, 1);
       await rename(temp, path);
       index.set(name, { size });

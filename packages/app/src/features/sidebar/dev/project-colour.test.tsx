@@ -66,20 +66,12 @@ test("touch: 44 pt swatches, 6 a row, filling the phone's 384 pt picker", async 
   }
 });
 
-test("one project name draws one Default colour across pinned, grouped, two hosts and two directories", async () => {
-  const app = await open(ENTRY, WINDOW);
-  try {
-    await waitRows(app);
-    for (const id of ROWS) expect(iconBg(app, id)).toBe(RENDAIR_DEFAULT);
-  } finally {
-    app.dispose();
-  }
-});
-
 test("Project colour… picks on every row at once, and Default clears it", async () => {
   const app = await open(ENTRY, WINDOW);
   try {
     await waitRows(app);
+    // One project name draws one Default colour across pinned, grouped, two hosts and two directories.
+    for (const id of ROWS) expect(iconBg(app, id)).toBe(RENDAIR_DEFAULT);
     await app.rightClick("id:sidebar-session-row-ses_pc_done");
     await app.waitFor("id:sidebar-workspace-menu-project-colour-ses_pc_done");
     await app.press("id:sidebar-workspace-menu-project-colour-ses_pc_done");

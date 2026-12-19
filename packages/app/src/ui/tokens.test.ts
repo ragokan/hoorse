@@ -4,7 +4,7 @@
 import { expect, test } from "nsh/test";
 import { DEFAULT_APPEARANCE_SETTINGS } from "./appearance/settings";
 import { buildThemeTokens } from "./appearance/theme";
-import { flattenColorOver, oklabLightness, parseHexColor } from "./color";
+import { contrastRatio, flattenColorOver, oklabLightness, parseHexColor } from "./color";
 import { STATUS_PRESENTATION } from "./controls/status";
 import { FOCUS_RING_COLOR, isThemePreference, SHADOW_CLASS, SHADOW_ELEVATION, SHADOWS, THEME_OPTIONS, type ThemePreference } from "./tokens";
 
@@ -23,16 +23,6 @@ function oklch(hex: string): { L: number; C: number } {
   return { L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, C: Math.hypot(a, bb) };
 }
 
-function contrastRatio(first: string, second: string): number {
-  const luminance = (hex: string) =>
-    [1, 3, 5]
-      .map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255)
-      .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
-      .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
-  const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a);
-  return (light! + 0.05) / (dark! + 0.05);
-}
-
 /** R, G, B channels (0-255) of a hex or rgb()/rgba() token. */
 function rgbChannels(color: string): number[] {
   const hex = /^#([0-9a-f]{6})$/i.exec(color);
@@ -46,21 +36,6 @@ function rgbChannels(color: string): number[] {
 function chroma(color: string): number {
   const channels = rgbChannels(color);
   return Math.max(...channels) - Math.min(...channels);
-}
-
-/** Paints an `rgba()` token over a hex surface, as the renderer does. */
-function paintOver(surface: string, rgba: string): string {
-  const match = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(rgba);
-  if (!match) throw new Error(`Expected an rgba() token, received ${rgba}`);
-  const alpha = Number(match[4]);
-  return `#${[1, 3, 5]
-    .map((offset, index) => {
-      const under = parseInt(surface.slice(offset, offset + 2), 16);
-      return Math.round(under + (Number(match[index + 1]) - under) * alpha)
-        .toString(16)
-        .padStart(2, "0");
-    })
-    .join("")}`;
 }
 
 /** Chrome tokens that must stay neutral grey (chroma <= 2) in the neutralised themes. */
@@ -322,7 +297,7 @@ for (const [name, label, accentSpread] of [["monokaiProDark", "Monokai Pro Dark"
     // Neutral option fills stay neutral once painted on every surface they sit on.
     for (const surface of NEUTRAL_SURFACES) {
       for (const token of ["selectionTint", "selectionBorder", "choiceTint"]) {
-        const spread = chroma(paintOver(c[surface]!, c[token]!));
+        const spread = chroma(flattenColorOver(c[surface]!, c[token]!));
         expect([surface, token, spread, spread <= 2]).toEqual([surface, token, spread, true]);
       }
     }
@@ -334,12 +309,12 @@ for (const [name, label, accentSpread] of [["monokaiProDark", "Monokai Pro Dark"
     for (const surface of ["surface0", "surface1", "surface2", "surfaceSidebar", "surfaceSidebarHover", "surfaceSidebarSelected", "surfaceWell"]) {
       expect([surface, "foreground", contrastRatio(c.foreground!, c[surface]!) >= 4.5]).toEqual([surface, "foreground", true]);
       expect([surface, "foregroundMuted", contrastRatio(c.foregroundMuted!, c[surface]!) >= 4.5]).toEqual([surface, "foregroundMuted", true]);
-      const pill = paintOver(c[surface]!, c.statusPillIdleTint!);
+      const pill = flattenColorOver(c[surface]!, c.statusPillIdleTint!);
       expect([surface, "statusPillIdle", contrastRatio(c.statusPillIdle!, pill) >= 4.5]).toEqual([surface, "statusPillIdle", true]);
     }
     expect(contrastRatio(c.foreground!, c.surface0!)).toBeGreaterThan(13);
     expect(contrastRatio(c.foregroundMuted!, c.surface2!)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(c.statusPillIdle!, paintOver(c.surface2!, c.statusPillIdleTint!))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(c.statusPillIdle!, flattenColorOver(c.surface2!, c.statusPillIdleTint!))).toBeGreaterThanOrEqual(4.5);
   });
 }
 
@@ -444,7 +419,7 @@ test("Monokai Pro, Even Darker and Darkest take a soft-yellow idle and selection
     // Nothing selected reads yellow: blue stays at least red (the yellow accent drops blue far below red).
     for (const surface of NEUTRAL_SURFACES) {
       for (const token of ["selectionTint", "selectionBorder", "choiceTint"] as const) {
-        const channels = rgbChannels(paintOver(c[surface]!, c[token]!));
+        const channels = rgbChannels(flattenColorOver(c[surface]!, c[token]!));
         expect([item.name, surface, token, channels[2]! >= channels[0]! - 2]).toEqual([item.name, surface, token, true]);
       }
     }
@@ -458,7 +433,7 @@ test("Monokai Pro, Even Darker and Darkest keep text and soft-yellow idle pills 
       for (const text of ["foreground", "foregroundUnselected", "foregroundSecondary", "foregroundMuted"]) {
         expect([name, surface, text, contrastRatio(c[text]!, c[surface]!) >= 4.5]).toEqual([name, surface, text, true]);
       }
-      const pill = paintOver(c[surface]!, c.statusPillIdleTint!);
+      const pill = flattenColorOver(c[surface]!, c.statusPillIdleTint!);
       expect([name, surface, "statusPillIdle", contrastRatio(c.statusPillIdle!, pill) >= 4.5]).toEqual([name, surface, "statusPillIdle", true]);
     }
   }
@@ -582,7 +557,7 @@ test("status pill text is the dimmed signal, and meets WCAG AA on the pill in ev
         colors.surface1,
         colors.surface2,
       ]) {
-        const pill = paintOver(surface!, colors[tintKey]!);
+        const pill = flattenColorOver(surface!, colors[tintKey]!);
         expect(contrastRatio(colors[textKey]!, pill)).toBeGreaterThanOrEqual(4.5);
       }
     }
@@ -603,11 +578,11 @@ test("the Markdown table grid is opaque and a visible step off every row", () =>
 test("tree indent guides draw at one weight on every tree surface", () => {
   for (const option of THEME_OPTIONS) {
     const { treeGuide, surfaceSidebar, surfaceSidebarHover, surface0, surface1 } = option.colors as unknown as Record<string, string>;
-    const onSidebar = contrastRatio(paintOver(surfaceSidebar!, treeGuide!), surfaceSidebar!);
+    const onSidebar = contrastRatio(flattenColorOver(surfaceSidebar!, treeGuide!), surfaceSidebar!);
     expect(onSidebar).toBeGreaterThanOrEqual(1.34);
     expect(onSidebar).toBeLessThanOrEqual(1.37);
     for (const surface of [surfaceSidebarHover, surface0, surface1]) {
-      expect(contrastRatio(paintOver(surface!, treeGuide!), surface!)).toBeGreaterThanOrEqual(1.3);
+      expect(contrastRatio(flattenColorOver(surface!, treeGuide!), surface!)).toBeGreaterThanOrEqual(1.3);
     }
   }
 });

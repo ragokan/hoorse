@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { type Activity, type ActivityAgent, type AgentActivity, NO_ACTIVITY } from "./activity";
+import { record } from "./agent-settings-files";
 import type { People, Person } from "./people";
 
 export interface AgentRule {
@@ -90,13 +91,6 @@ const AVATAR_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-
-/** The object itself, or undefined for anything else (arrays included). */
-export function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
 
 export class Agents {
   readonly agentsDir: string;
@@ -311,7 +305,7 @@ export class Agents {
       throw new AgentError("sharedWith names someone who isn't in the household");
     this.write(directory, { ...rule, sharedWith: ids(value.sharedWith, rule.owner) });
     this.backend.changed();
-    return (await this.views(person, [directory]))[0]!;
+    return (await this.views(person, [directory]))[0];
   }
 
   /** The person has read the agent's main conversation: its unread count drops to nothing, on every device. */

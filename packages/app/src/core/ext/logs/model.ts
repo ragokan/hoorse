@@ -1,6 +1,5 @@
 // Dates through ../format.
-// Settings → Logs shows only each host's own problems: apps no longer report theirs,
-// and a daemon lists no client logs.
+// Settings → Logs shows only each host's own problems: apps no longer report theirs.
 import { formatDateTime, formatTimeOfDay } from "../format";
 import { APP_NAME } from "../../native/app-channel";
 import {
@@ -14,7 +13,7 @@ import type { ProblemLogView } from "@hoorse/protocol/messages";
 export type LevelFilter = "all" | "error" | "warn";
 /** "all", or one host's `host:<serverId>`. */
 export type SourceFilter = "all" | `host:${string}`;
-/** An older daemon also lists the logs clients reported; the page reads only its own. */
+/** One host's listing: its own log. */
 export interface HostLogsListing {
   daemon: ProblemLogView;
 }

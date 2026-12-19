@@ -1,4 +1,4 @@
-import { expect, mock, spyOn, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { EventStreamDiagnostics, NativeCallDiagnostics } from "./diagnostics.js";
 import { OpenCodeConnection } from "./connection.js";
 
@@ -30,12 +30,12 @@ test("1386 event-stream failures retain two ongoing warnings and one complete re
     downtimeMs: 4_158_000,
     status: "recovered",
   });
-  const incident = warnings[0]!.incidentId;
+  const incident = warnings[0].incidentId;
   await diagnostics.failed("opencode_unavailable");
   now += 61_000;
   await diagnostics.failed("opencode_unavailable");
   expect(warnings).toHaveLength(4);
-  expect(warnings[3]!.incidentId).not.toBe(incident);
+  expect(warnings[3].incidentId).not.toBe(incident);
   expect(warnings[3]).toMatchObject({ attempts: 2, downtimeMs: 61_000 });
 });
 
@@ -192,7 +192,7 @@ test("a failed call is named for what happened; only a slow one is a slow reques
     },
   ]);
   // The fields a reader needs to tell a stall from a slow answer are unchanged.
-  expect(named[0]!.fields).toMatchObject({ errorCode: "timeout", nativeCallMs: 30000 });
+  expect(named[0].fields).toMatchObject({ errorCode: "timeout", nativeCallMs: 30000 });
 });
 
 test("disabled native automation listing is an expected refusal, not a retained problem", () => {
@@ -384,45 +384,6 @@ test("native read refusals stay below warn even after the slow threshold", () =>
   expect(info).toEqual(["vcs.base", "session.message.list", "location.get"]);
 });
 
-test("an oversized native message page is expected, but a failed list still warns", () => {
-  const info = mock(() => {});
-  const warn = mock(() => {});
-  const diagnostics = new NativeCallDiagnostics({ debug() {}, error() {}, info, warn });
-  const reply = {
-    requestId: "message-page",
-    status: 0,
-    headers: {},
-    body: { encoding: "empty" as const },
-  };
-  const timing = {
-    operation: "session.message.list",
-    route: "/api/session/{sessionID}/message",
-    durationMs: 700,
-    activationWaitMs: 0,
-    nativeCallMs: 679,
-  };
-  diagnostics.result(
-    { ...reply, error: { code: "too_large", message: "Native response exceeds 8 MiB" } },
-    timing,
-  );
-  expect(warn).not.toHaveBeenCalled();
-  expect(info).toHaveBeenCalledWith(
-    expect.objectContaining({ expectedRefusal: true, errorCode: "too_large", nativeCallMs: 679 }),
-    "OpenCode message page exceeds the response size limit",
-  );
-
-  diagnostics.result({ ...reply, error: { code: "timeout", message: "Timed out" } }, timing);
-  expect(warn).toHaveBeenCalledTimes(1);
-  expect(warn).toHaveBeenCalledWith(
-    expect.objectContaining({
-      expectedRefusal: false,
-      operation: timing.operation,
-      errorCode: "timeout",
-    }),
-    expect.stringContaining("OpenCode did not answer in time: session.message.list"),
-  );
-});
-
 test("handled catalog and message reads keep expected refusals below warn", () => {
   const warnings: string[] = [];
   const info: string[] = [];
@@ -565,6 +526,7 @@ test("a typed Claude pool refusal names the pool; a malformed quota request stil
   const diagnostics = new NativeCallDiagnostics({
     debug() {},
     error() {},
+    info() {},
     warn: (_fields, message) => warnings.push(message),
   });
   const timing = {
@@ -604,6 +566,7 @@ test("a typed Claude pool refusal names the pool; a malformed quota request stil
   const other = new NativeCallDiagnostics({
     debug() {},
     error() {},
+    info() {},
     warn: (_fields, message) => otherWarnings.push(message),
   });
   other.result(

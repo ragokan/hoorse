@@ -1,7 +1,6 @@
 import { test } from "bun:test";
 import assert from "node:assert";
 import type { ChildProcess } from "node:child_process";
-import { once } from "node:events";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DaemonClient, DaemonConnectionError } from "@hoorse/client/internal/daemon-client";
@@ -81,7 +80,7 @@ test("25-daemon-restart relaunches a daemon that daemon start launched", async (
     env,
   );
   assert.strictEqual(cli.exitCode, 0, `restart should succeed: ${cli.stderr.toString()}`);
-  const restarted = JSON.parse(cli.stdout.toString()) as Record<string, unknown>;
+  const restarted: Record<string, unknown> = JSON.parse(cli.stdout.toString());
   assert.strictEqual(restarted.action, "restarted");
   assert.strictEqual("supervisorPid" in restarted, false);
   assert.strictEqual("previousWorkerPid" in restarted, false);
@@ -144,12 +143,11 @@ if (process.argv.some((arg) => arg.endsWith("daemon-process.ts"))) {
   assert.strictEqual(started.exitCode, 0, `start should succeed: ${started.stderr.toString()}`);
   const launch = await readDaemonInstance(hoorseHome);
   assert(launch?.listen, "the started daemon should publish its endpoint");
-  const leftLock = async () =>
-    JSON.parse(await readFile(join(hoorseHome, "hoorse.pid"), "utf8")) as {
-      pid: number;
-      startedAt: string;
-      listen: string | null;
-    };
+  const leftLock = async (): Promise<{
+    pid: number;
+    startedAt: string;
+    listen: string | null;
+  }> => JSON.parse(await readFile(join(hoorseHome, "hoorse.pid"), "utf8"));
   return { hoorseHome, launch, leftLock };
 }
 
@@ -205,7 +203,10 @@ test("25-daemon-restart exits for its service manager when it runs in the foregr
   });
   daemon.stdout?.on("data", (chunk) => (output = (output + chunk.toString()).slice(-8000)));
   daemon.stderr?.on("data", (chunk) => (output = (output + chunk.toString()).slice(-8000)));
-  const exited = once(daemon, "exit");
+  const child = daemon;
+  const exited = new Promise<[number | null, NodeJS.Signals | null]>((resolve) =>
+    child.once("exit", (code, signal) => resolve([code, signal])),
+  );
 
   let lock = await readDaemonInstance(hoorseHome);
   await waitFor(
@@ -227,14 +228,14 @@ test("25-daemon-restart exits for its service manager when it runs in the foregr
   } finally {
     await client.close();
   }
-  const [code, signal] = (await exited) as [number | null, NodeJS.Signals | null];
+  const [code, signal] = await exited;
   assert.strictEqual(signal, null, output);
   assert.strictEqual(code, 75, `a restart exits 75 for launchd, output:\n${output}`);
   // The lock stays, emptied, so a relaunch does not report the restart as a crash.
-  const left = JSON.parse(await readFile(join(hoorseHome, "hoorse.pid"), "utf8")) as {
+  const left: {
     pid: number;
     listen: string | null;
-  };
+  } = JSON.parse(await readFile(join(hoorseHome, "hoorse.pid"), "utf8"));
   assert.strictEqual(left.pid, daemon.pid);
   assert.strictEqual(left.listen, null);
   const logs = await readCapturedDaemonLogs(hoorseHome, output);

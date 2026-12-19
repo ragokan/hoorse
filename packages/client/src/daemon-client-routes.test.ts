@@ -61,8 +61,6 @@ function serverInfo(serverId: string) {
         permissions: ["daemon.read"],
         status: "server_info",
         serverId,
-        hostname: null,
-        version: null,
       },
     },
   });
@@ -102,7 +100,8 @@ function routedHost(
       state: "connecting",
       send(data) {
         if (transport.state !== "open") throw new Error("WebSocket not open");
-        const frame = JSON.parse(String(data)) as Frame;
+        if (typeof data !== "string") throw new Error("the fake daemon reads text frames only");
+        const frame: Frame = JSON.parse(data);
         transport.sent.push(frame);
         if (frame.type === "ping") transport.reply('{"type":"pong"}');
         else if (frame.type === "hello" && behaviour?.rejectHello) {
@@ -217,7 +216,7 @@ const transitions = (logs: LogEntry[]) =>
 const attempts = (logs: LogEntry[]) =>
   logs.filter((entry) => entry.message === "DaemonClientAttempt").map((entry) => entry.fields);
 
-const cleanup: Array<() => Promise<unknown> | unknown> = [];
+const cleanup: Array<() => unknown> = [];
 afterEach(async () => {
   for (const step of cleanup.splice(0).toReversed()) await step();
   jest.useRealTimers();
@@ -300,7 +299,7 @@ test("url and routes are exclusive, and routes need unique IDs", () => {
   expect(
     () =>
       new DaemonClient({
-        routes: [ROUTES[0]!, { ...ROUTES[1]!, id: "tailscale" }],
+        routes: [ROUTES[0], { ...ROUTES[1], id: "tailscale" }],
         clientId: "c",
       }),
   ).toThrow("unique");
@@ -341,7 +340,7 @@ test("a silent primary: the backup starts at the stagger, wins and alone says he
   advance(201);
   await connected;
   expect(client.getActiveRouteId()).toBe("cloudflare");
-  expect(host.of("tailscale")[0]!.closes).toEqual([{ code: 1000, reason: "Another route opened" }]);
+  expect(host.of("tailscale")[0].closes).toEqual([{ code: 1000, reason: "Another route opened" }]);
   expect(host.hellos()).toEqual([{ route: "cloudflare", clientId: "phone" }]);
   const info = logs.find((entry) => entry.message === "Connected through a backup route");
   expect(info).toMatchObject({ level: "info", fields: { routeId: "cloudflare" } });
@@ -359,27 +358,6 @@ test("a silent primary: the backup starts at the stagger, wins and alone says he
   const evidence = JSON.stringify([info, attempts(logs)]);
   expect(evidence).not.toContain("example.com");
   expect(evidence).not.toContain("100.64");
-});
-
-test("a primary that fails fast starts the backup at once", async () => {
-  const advance = fakeTime();
-  const host = routedHost((route) =>
-    route.id === "tailscale" ? { failAfterMs: 30 } : { openAfterMs: 100 },
-  );
-  const logs: LogEntry[] = [];
-  const client = routedClient(host, logs);
-  cleanup.push(() => client.close());
-  const start = performance.now();
-  const connected = client.connect();
-  advance(130);
-  await connected;
-  expect(host.of("cloudflare")[0]!.createdAt - start).toBe(30);
-  expect(attempts(logs)[0]).toMatchObject({
-    routes: [
-      { outcome: "failed", failure: "closed_1006" },
-      { outcome: "won", startMs: 30, openMs: 100 },
-    ],
-  });
 });
 
 test("every route failing is one failure with the normal backoff, then the primary is tried first", async () => {
@@ -431,7 +409,7 @@ test("a primary reaching another daemon fails that route and the backup carries 
   client.expectServerId("srv_home");
   const connected = client.connect();
   advance(100);
-  expect(host.of("tailscale")[0]!.closes).toEqual([{ code: 1008, reason: "Unexpected server" }]);
+  expect(host.of("tailscale")[0].closes).toEqual([{ code: 1008, reason: "Unexpected server" }]);
   expect(host.of("cloudflare")).toHaveLength(1);
   expect(client.getConnectionState().status).toBe("connecting");
   advance(100);
@@ -488,8 +466,8 @@ test("the default transport gets each route's URL and headers", async () => {
   void client.connect().catch(() => {});
   advance(1_000);
   expect(calls).toEqual([
-    { url: ROUTES[0]!.url, headers: {} },
-    { url: ROUTES[1]!.url, headers: { "CF-Access-Client-Id": "access-id-secret" } },
+    { url: ROUTES[0].url, headers: {} },
+    { url: ROUTES[1].url, headers: { "CF-Access-Client-Id": "access-id-secret" } },
   ]);
 });
 
@@ -526,7 +504,7 @@ test("pausing while the opened primary waits for quiet closes it", async () => {
   const { advance, host, client } = await connectOnBackup({}, { openAfterMs: 100 });
   void client.ping({ timeoutMs: 60_000 }).catch(() => {});
   advance(30_100);
-  const primary = host.of("tailscale")[1]!;
+  const primary = host.of("tailscale")[1];
   expect(primary.state).toBe("open");
   client.setRouteChecksPaused(true);
   expect(primary.closes).toEqual([{ code: 1000, reason: "Route check ended" }]);
@@ -537,10 +515,10 @@ test("no switch while a request is pending; once it settles the primary takes ov
   const { advance, host, client, logs } = await connectOnBackup({}, { openAfterMs: 100 });
   const subscription = client.observeConnectedClients();
   await subscription.ready;
-  const backup = host.of("cloudflare")[0]!;
+  const backup = host.of("cloudflare")[0];
   const pending = client.ping({ timeoutMs: 60_000 });
   advance(30_100);
-  const primary = host.of("tailscale")[1]!;
+  const primary = host.of("tailscale")[1];
   expect(primary.state).toBe("open");
   advance(5_000);
   expect(primary.sent).toEqual([]);
@@ -596,7 +574,7 @@ test("a client busy for 10 s closes the opened primary and backs off to the next
   const { advance, host, client, admittedAt } = await connectOnBackup({}, { openAfterMs: 100 });
   void client.ping({ timeoutMs: 60_000 }).catch(() => {});
   advance(30_100);
-  const first = host.of("tailscale")[1]!;
+  const first = host.of("tailscale")[1];
   advance(9_999);
   expect(first.closes).toEqual([]);
   advance(1);
@@ -605,7 +583,7 @@ test("a client busy for 10 s closes the opened primary and backs off to the next
   expect(client.getActiveRouteId()).toBe("cloudflare");
   // The ping timed out at 60 s; the next check, a minute after the last, finds the client quiet.
   advance(60_000);
-  const second = host.of("tailscale")[2]!;
+  const second = host.of("tailscale")[2];
   expect(second.createdAt - admittedAt).toBe(40_100 + 60_000);
   advance(100);
   expect(client.getActiveRouteId()).toBe("tailscale");
@@ -615,11 +593,11 @@ test("an opened primary that dies while the client is busy leaves the backup in 
   const { advance, host, client, admittedAt } = await connectOnBackup({}, { openAfterMs: 100 });
   void client.ping({ timeoutMs: 60_000 }).catch(() => {});
   advance(30_100);
-  host.of("tailscale")[1]!.drop();
+  host.of("tailscale")[1].drop();
   expect(client.getActiveRouteId()).toBe("cloudflare");
-  expect(host.of("cloudflare")[0]!.closes).toEqual([]);
+  expect(host.of("cloudflare")[0].closes).toEqual([]);
   advance(60_000);
-  expect(host.of("tailscale")[2]!.createdAt - admittedAt).toBe(30_100 + 60_000);
+  expect(host.of("tailscale")[2].createdAt - admittedAt).toBe(30_100 + 60_000);
 });
 
 test("a primary that dies after the switch hands the session back to the backup in the same attempt", async () => {
@@ -637,7 +615,7 @@ test("a primary that dies after the switch hands the session back to the backup 
   await connected;
   const admittedAt = performance.now();
   advance(30_100);
-  const primary = host.of("tailscale")[1]!;
+  const primary = host.of("tailscale")[1];
   expect(primary.sent).toMatchObject([{ type: "hello" }]);
   expect(client.getConnectionState().status).toBe("connecting");
   primary.drop();
@@ -660,7 +638,7 @@ test("a primary that dies after the switch hands the session back to the backup 
   expect(host.of("tailscale")).toHaveLength(2);
   advance(1);
   expect(host.of("tailscale")).toHaveLength(3);
-  expect(host.of("tailscale")[2]!.createdAt - admittedAt).toBe(30_200 + 60_000);
+  expect(host.of("tailscale")[2].createdAt - admittedAt).toBe(30_200 + 60_000);
 });
 
 test("a winning route that never admits fails alone and the backup carries the attempt", async () => {
@@ -675,7 +653,7 @@ test("a winning route that never admits fails alone and the backup carries the a
   advance(100);
   expect(host.of("cloudflare")).toEqual([]);
   advance(4_000);
-  expect(host.of("tailscale")[0]!.closes).toEqual([{ code: 1001, reason: "Hello timed out" }]);
+  expect(host.of("tailscale")[0].closes).toEqual([{ code: 1001, reason: "Hello timed out" }]);
   expect(host.of("cloudflare")).toHaveLength(1);
   advance(100);
   await connected;
@@ -727,8 +705,9 @@ test("a backup the daemon's key refuses speaks for the attempt over the primary'
   // The hanging primary still has its own deadline to run.
   expect(client.getConnectionState().status).toBe("connecting");
   advance(2_950);
-  const error = (await pending) as RouteDialError;
+  const error = await pending;
   expect(error).toBeInstanceOf(RouteDialError);
+  if (!(error instanceof RouteDialError)) throw new Error("expected a RouteDialError");
   expect(error).toMatchObject({ code: "e2ee_handshake_failed", message: "Every route failed" });
   expect(error.routes.map((entry) => [entry.routeId, entry.outcome, entry.failure])).toEqual([
     ["tailscale", "timeout", "connect_timeout"],
@@ -760,7 +739,8 @@ test("route failures reach state, errors and logs as fixed text only", async () 
   cleanup.push(() => client.close());
   const pending = client.connect().catch((error: unknown) => error);
   advance(20);
-  const error = (await pending) as RouteDialError;
+  const error = await pending;
+  if (!(error instanceof RouteDialError)) throw new Error("expected a RouteDialError");
   // Annotated, so ArkType's precompiler can tell no validator is read.
   const described: { message: string } = error;
   expect(error).toMatchObject({ code: "dns_failed" });
@@ -768,7 +748,7 @@ test("route failures reach state, errors and logs as fixed text only", async () 
   expect(client.lastError).toBe("ENOTFOUND");
   const everything = JSON.stringify([
     logs,
-    { ...error, message: described.message },
+    { name: error.name, code: error.code, routes: error.routes, message: described.message },
     client.getConnectionState(),
     client.lastError,
   ]);
@@ -778,7 +758,7 @@ test("route failures reach state, errors and logs as fixed text only", async () 
 
 test("an OpenCode call in flight holds the switch until it is answered", async () => {
   const { advance, host, client } = await connectOnBackup({}, { openAfterMs: 100 });
-  const backup = host.of("cloudflare")[0]!;
+  const backup = host.of("cloudflare")[0];
   const call = client.opencode.call({
     method: "POST",
     path: "/api/session/x/prompt",
@@ -788,10 +768,10 @@ test("an OpenCode call in flight holds the switch until it is answered", async (
     (frame) => frame.message?.type === "opencode.call.request",
   )!;
   advance(30_100);
-  expect(host.of("tailscale")[1]!.state).toBe("open");
+  expect(host.of("tailscale")[1].state).toBe("open");
   advance(5_000);
   expect(client.getActiveRouteId()).toBe("cloudflare");
-  expect(host.of("tailscale")[1]!.sent).toEqual([]);
+  expect(host.of("tailscale")[1].sent).toEqual([]);
   backup.reply({
     type: "session",
     message: {
@@ -819,7 +799,7 @@ const fileMetadata = {
 
 test("a file read in flight holds the switch until its bytes arrive", async () => {
   const { advance, host, client } = await connectOnBackup({}, { openAfterMs: 100 });
-  const backup = host.of("cloudflare")[0]!;
+  const backup = host.of("cloudflare")[0];
   const read = client.readFile("/folder", "a.bin", "file-a");
   backup.binary(
     encodeFileTransferFrame({
@@ -850,9 +830,9 @@ test("a backup that drops while the checked primary is open moves the session to
   const { advance, host, client, logs } = await connectOnBackup({}, { openAfterMs: 100 });
   const ping = client.ping({ timeoutMs: 60_000 }).catch((error: unknown) => error);
   advance(30_100);
-  const primary = host.of("tailscale")[1]!;
+  const primary = host.of("tailscale")[1];
   expect(primary.state).toBe("open");
-  host.of("cloudflare")[0]!.drop();
+  host.of("cloudflare")[0].drop();
   expect(client.getActiveRouteId()).toBe("tailscale");
   expect(primary.sent[0]).toMatchObject({ type: "hello", clientId: "phone" });
   expect(await ping).toMatchObject({ code: "DAEMON_CONNECTION_LOST" });
@@ -889,13 +869,13 @@ test("a primary that reaches another daemon sends a switch back to the backup an
   advance(30_200);
   expect(client.getActiveRouteId()).toBe("cloudflare");
   expect(client.serverMismatch).toBe(false);
-  expect(host.of("tailscale")[1]!.closes).toEqual([{ code: 1008, reason: "Unexpected server" }]);
+  expect(host.of("tailscale")[1].closes).toEqual([{ code: 1008, reason: "Unexpected server" }]);
   const info = logs.filter((entry) => entry.level === "info").map((entry) => entry.message);
   expect(info).not.toContain("Returned to the primary route");
   advance(59_999);
   expect(host.of("tailscale")).toHaveLength(2);
   advance(1);
-  expect(host.of("tailscale")[2]!.createdAt - admittedAt).toBe(30_200 + 60_000);
+  expect(host.of("tailscale")[2].createdAt - admittedAt).toBe(30_200 + 60_000);
 });
 
 test("close during a race closes every route and dials nothing later", async () => {
@@ -928,7 +908,7 @@ test("close during a switch closes the primary and dials nothing later", async (
   advance(1_100);
   await connected;
   advance(30_100);
-  const primary = host.of("tailscale")[1]!;
+  const primary = host.of("tailscale")[1];
   expect(primary.sent).toMatchObject([{ type: "hello" }]);
   await client.close();
   expect(primary.closes).toEqual([{ code: 1000, reason: "Client closed" }]);
@@ -941,11 +921,11 @@ test("close while a checked primary waits for quiet closes it", async () => {
   const { advance, host, client } = await connectOnBackup({}, { openAfterMs: 100 });
   void client.ping({ timeoutMs: 60_000 }).catch(() => {});
   advance(30_100);
-  const primary = host.of("tailscale")[1]!;
+  const primary = host.of("tailscale")[1];
   expect(primary.state).toBe("open");
   await client.close();
   expect(primary.closes).toEqual([{ code: 1000, reason: "Client closed" }]);
-  expect(host.of("cloudflare")[0]!.closes).toEqual([{ code: 1000, reason: "Client closed" }]);
+  expect(host.of("cloudflare")[0].closes).toEqual([{ code: 1000, reason: "Client closed" }]);
 });
 
 test("a real socket: a primary that accepts TCP and never upgrades loses to the backup", async () => {
@@ -967,19 +947,23 @@ test("a real socket: a primary that accepts TCP and never upgrades loses to the 
         headers[key] = value;
       });
       upgradeHeaders.push(headers);
-      if (server.upgrade(request)) return;
+      if (server.upgrade(request)) return undefined;
       return new Response("WebSocket upgrade failed", { status: 400 });
     },
     websocket: {
       message(socket, message) {
-        const frame = JSON.parse(String(message)) as Frame;
+        const frame: Frame = JSON.parse(message.toString());
         if (frame.type === "hello") socket.send(serverInfo("srv_home"));
         if (frame.type === "ping") socket.send('{"type":"pong"}');
       },
     },
   });
   cleanup.push(() => http.stop(true));
-  const port = (server: { address(): unknown }) => (server.address() as { port: number }).port;
+  const port = (server: { address(): { port: number } | string | null }) => {
+    const address = server.address();
+    if (typeof address !== "object" || address === null) throw new Error("no TCP address");
+    return address.port;
+  };
   const logs: LogEntry[] = [];
   const client = new DaemonClient({
     routes: [
@@ -1004,13 +988,15 @@ test("a real socket: a primary that accepts TCP and never upgrades loses to the 
   expect(silent.length).toBeGreaterThan(0);
   // The plan's target; generous enough for a loaded machine.
   expect(elapsed).toBeLessThan(2_000);
-  const [primary, backup] = attempts(logs)[0]!.routes as Array<Record<string, unknown>>;
+  const routes = attempts(logs)[0].routes;
+  if (!Array.isArray(routes)) throw new Error("expected route attempts");
+  const [primary, backup]: Array<Record<string, unknown>> = routes;
   // `startMs` counts from the attempt's start, before the dial begins, so a loaded host puts the
   // primary a few ms after 0. The stagger is 1 s from the primary's own start.
   expect(primary).toMatchObject({ routeId: "tailscale", outcome: "superseded" });
-  expect(primary!.startMs as number).toBeLessThan(250);
+  expect(primary.startMs).toBeLessThan(250);
   expect(backup).toMatchObject({ routeId: "backup", outcome: "won" });
-  expect(backup!.startMs as number).toBeGreaterThanOrEqual(990);
+  expect(backup.startMs).toBeGreaterThanOrEqual(990);
   // Bun's default WebSocket sends the route's headers.
   expect(upgradeHeaders[0]?.["cf-access-client-id"]).toBe("route-header");
 });

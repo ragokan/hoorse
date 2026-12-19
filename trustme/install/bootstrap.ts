@@ -28,6 +28,7 @@ import {
   expandHome,
   fail,
   homeDir,
+  isRecord,
   isRunning,
   readJsonFile,
   sameMode,
@@ -143,16 +144,14 @@ export async function loadGenerator(checkout: string): Promise<InstanceGenerator
   const file = join(checkout, "trustme/instance/config.ts");
   if (!existsSync(file))
     throw new Error(`${file} is missing; the checkout must contain the Trustme instance generator`);
-  const module = (await import(pathToFileURL(file).href)) as Partial<InstanceGenerator>;
-  for (const name of [
-    "TRUSTME_OPENCODE_LABEL",
-    "instancePaths",
-    "instanceFiles",
-    "writeInstance",
-  ] as const) {
-    if (module[name] === undefined) throw new Error(`${file} does not export ${name}`);
-  }
-  return module as InstanceGenerator;
+  const module: Partial<InstanceGenerator> = await import(pathToFileURL(file).href);
+  const { TRUSTME_OPENCODE_LABEL, instancePaths, instanceFiles, writeInstance } = module;
+  if (TRUSTME_OPENCODE_LABEL === undefined)
+    throw new Error(`${file} does not export TRUSTME_OPENCODE_LABEL`);
+  if (instancePaths === undefined) throw new Error(`${file} does not export instancePaths`);
+  if (instanceFiles === undefined) throw new Error(`${file} does not export instanceFiles`);
+  if (writeInstance === undefined) throw new Error(`${file} does not export writeInstance`);
+  return { ...module, TRUSTME_OPENCODE_LABEL, instancePaths, instanceFiles, writeInstance };
 }
 
 /**
@@ -269,7 +268,7 @@ async function applyBootstrap(context: BootstrapContext, label: string): Promise
     ...(options.claudePath ? { claudePath: options.claudePath } : {}),
     ...(options.browserPerson ? { browserPerson: options.browserPerson } : {}),
     ...providerOptions(generator, options.root),
-  } as Record<string, unknown>);
+  });
 
   const poolKey = poolKeyPath(paths);
   if (!existsSync(poolKey)) {
@@ -342,16 +341,15 @@ async function installInstance(options: BootstrapOptions): Promise<BootstrapResu
 
   const env = options.env ?? process.env;
   const serviceFile = join(paths.configDir, "service.json");
-  const existingService = readJsonFile(serviceFile) as { password?: string } | undefined;
-  const configured = Boolean(
-    existsSync(serviceFile) && existingService && typeof existingService.password === "string",
-  );
+  const existingService = readJsonFile(serviceFile);
+  const existingPassword =
+    isRecord(existingService) && typeof existingService.password === "string"
+      ? existingService.password
+      : undefined;
+  const configured = existsSync(serviceFile) && existingPassword !== undefined;
   // With a service.json the generator keeps its password; without one the placeholder only lets
   // instanceFiles render the other files for comparison (writeInstance generates the real one).
-  const password =
-    configured && existingService && typeof existingService.password === "string"
-      ? existingService.password
-      : "dry-run-placeholder";
+  const password = configured ? existingPassword : "dry-run-placeholder";
   const expected = generator.instanceFiles(instanceOptionsFrom(options, generator, password));
   const agentPlist = join(options.launchAgentsDir, `${label}.plist`);
   const context: BootstrapContext = {

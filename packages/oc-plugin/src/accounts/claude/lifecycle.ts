@@ -184,7 +184,7 @@ export async function startProxyLifecycle(
     await report("cc-proxy.activation", "cc-proxy: activation failed; invalid ccProxyRoot");
     return "failed";
   }
-  const root = resolve(options.ccProxyRoot as string);
+  const root = resolve(options.ccProxyRoot);
   // A remote pool host launches Claude straight at the pool host and owns nothing here.
   if (remotePoolOf(root)) return "off";
   const existing = globals[slot];
@@ -215,7 +215,8 @@ export async function startProxyLifecycle(
       },
     });
   });
-  const release = (instance: Awaited<ReturnType<typeof startApp>>) => Effect.promise(instance.stop);
+  const release = (instance: Awaited<ReturnType<typeof startApp>>) =>
+    Effect.promise(() => instance.stop());
   const retryable = (failure: unknown) => isBindFailure(failure) || isStateBusy(failure);
   let failures = 0;
   // One fiber, one scoped acquisition per attempt: a failed attempt has released everything it

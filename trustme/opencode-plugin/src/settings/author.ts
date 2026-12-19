@@ -4,15 +4,14 @@
 // schedule prompting a chat a person wrote in must not act as that person. Other synthetic messages (a background job's
 // note) start no turn. A subagent session has no message of its own with an author, so it inherits its parent's.
 import type { Plugin } from "@opencode/plugin";
+import { isRecord } from "../record";
 
 const AUTHOR = /^[a-z0-9-]{1,32}$/;
 const MAX_PARENT_DEPTH = 8;
 
 export function authorFromMetadata(metadata: unknown): string | undefined {
-  if (metadata === null || typeof metadata !== "object") return undefined;
-  const trustme = (metadata as Record<string, unknown>).trustme;
-  if (trustme === null || typeof trustme !== "object") return undefined;
-  const author = (trustme as Record<string, unknown>).author;
+  const trustme = isRecord(metadata) ? metadata.trustme : undefined;
+  const author = isRecord(trustme) ? trustme.author : undefined;
   return typeof author === "string" && AUTHOR.test(author) ? author : undefined;
 }
 
@@ -25,11 +24,7 @@ interface MessageLike {
 export function isAutomationPrompt(message: MessageLike): boolean {
   if (message.type !== "synthetic") return false;
   const metadata = message.metadata;
-  return (
-    metadata !== null &&
-    typeof metadata === "object" &&
-    (metadata as Record<string, unknown>).source === "automation"
-  );
+  return isRecord(metadata) && metadata.source === "automation";
 }
 
 /** A message that starts a turn: a user message (a person's or another agent's) or an automation's prompt. */
@@ -52,9 +47,9 @@ export async function resolveAuthor(
     }
     let messages: readonly MessageLike[] = [];
     try {
-      messages = (await ctx.session.context({
+      messages = await ctx.session.context({
         sessionID: current,
-      })) as unknown as readonly MessageLike[];
+      });
     } catch {
       // Same as an empty history.
       messages = [];

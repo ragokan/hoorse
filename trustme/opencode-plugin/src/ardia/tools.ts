@@ -3,6 +3,7 @@
 // browserPerson), and only for agents with browser on in trustme-agents.json.
 import type { Plugin } from "@opencode/plugin";
 import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
+import { isRecord } from "../record";
 import { resolveAuthor } from "../settings/author";
 import { readAgentSettings } from "../settings/agents";
 import type { TrustmeToolsOptions } from "../settings/options";
@@ -67,8 +68,8 @@ interface ActArgs {
 }
 
 function decodeAct(raw: unknown): ActArgs | undefined {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const value = raw as Record<string, unknown>;
+  if (!isRecord(raw)) return undefined;
+  const value = raw;
   if (typeof value.command !== "string" || value.command.trim() === "") return undefined;
   if (
     value.args !== undefined &&
@@ -80,10 +81,10 @@ function decodeAct(raw: unknown): ActArgs | undefined {
   if (value.maxOutput !== undefined && typeof value.maxOutput !== "number") return undefined;
   return {
     command: value.command,
-    args: value.args === undefined ? [] : (value.args as string[]),
-    ...(value.stdin === undefined ? {} : { stdin: value.stdin as string }),
-    ...(value.full === undefined ? {} : { full: value.full as boolean }),
-    ...(value.maxOutput === undefined ? {} : { maxOutput: value.maxOutput as number }),
+    args: value.args === undefined ? [] : value.args,
+    ...(value.stdin === undefined ? {} : { stdin: value.stdin }),
+    ...(value.full === undefined ? {} : { full: value.full }),
+    ...(value.maxOutput === undefined ? {} : { maxOutput: value.maxOutput }),
   };
 }
 
@@ -234,7 +235,7 @@ export async function createArdiaTools(
   const tool: Info = {
     name: "browser_act",
     description: DESCRIPTION,
-    input: ACT_SCHEMA as unknown as Info["input"],
+    input: ACT_SCHEMA,
     async execute(rawInput: unknown, context: ToolContext) {
       const author = await resolveAuthor(ctx, context.sessionID);
       if (options.browserPerson === undefined || author !== options.browserPerson)

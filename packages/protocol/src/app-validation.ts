@@ -10,16 +10,19 @@ import { type } from "arktype";
  * one; ArkType keeps it as an own property (the prototype stays untouched), which nothing the app stores
  * or forwards should hold.
  */
-const withoutProtoKeys = <T>(value: T): T => {
-  if (Array.isArray(value)) return value.map(withoutProtoKeys) as T;
+function withoutProtoKeys<T>(value: T): T;
+function withoutProtoKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutProtoKeys);
   if (value === null || typeof value !== "object") return value;
   const entries = Object.entries(value).filter(([key]) => key !== "__proto__");
-  return Object.fromEntries(entries.map(([key, item]) => [key, withoutProtoKeys(item)])) as T;
-};
+  return Object.fromEntries(entries.map(([key, item]) => [key, withoutProtoKeys(item)]));
+}
 
 /** A copy of `record` without its own `__proto__` key; its values are untouched. */
-const withoutProtoKey = <T extends object>(record: T): T =>
-  Object.fromEntries(Object.entries(record).filter(([key]) => key !== "__proto__")) as T;
+function withoutProtoKey<T extends object>(record: T): T;
+function withoutProtoKey(record: object): object {
+  return Object.fromEntries(Object.entries(record).filter(([key]) => key !== "__proto__"));
+}
 
 // A job as OpenCode lists it (`experimental.job.list`, `experimental.job.updated`). Undeclared keys
 // are deleted, as zod's `z.object` did.
@@ -87,12 +90,18 @@ export const OpenCodeLimitsReply = type({
   "+": "ignore",
 }).pipe((reply) => withoutProtoKeys(reply));
 
-// A pin names a usage source's window: Claude, OpenCode and OpenDesign have two. A pin stored for the removed
+/** oc-plugin's `openkodo.usage.get`: OpenKodo's 5-hour and weekly windows as Go meters, null without a key. */
+export const OpenKodoUsageReply = type({
+  quota: type({ rolling: OpenCodeMeter, weekly: OpenCodeMeter, "+": "ignore" }).or("null"),
+  "+": "ignore",
+});
+// A pin names a usage source's window: Claude, OpenCode, OpenDesign and OpenKodo have two. A pin stored for the removed
 // Azure source no longer matches and is dropped when the preferences load.
 export const UsagePin = type.or(
   { sourceId: "'claude'", windowId: "'5h' | '7d'" },
   { sourceId: "'opendesign'", windowId: "'5h' | '7d'" },
   { sourceId: "'opencode'", windowId: "'5h' | '7d'" },
+  { sourceId: "'openkodo'", windowId: "'5h' | '7d'" },
 );
 /** The stored usage preferences before the app normalizes each field (`usage/preferences.ts`). */
 export const StoredUsagePreferences = type({

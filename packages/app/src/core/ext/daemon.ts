@@ -35,10 +35,7 @@ export interface DaemonStatus {
   [key: string]: unknown;
 }
 
-/**
- * `daemon.logs.list` without its requestId. `clients` is optional and never read: the daemon keeps
- * no client logs (the schema makes it optional; the daemon sends `[]`).
- */
+/** `daemon.logs.list` without its requestId. */
 export type HostLogsListing = Omit<DaemonLogsListResponse["payload"], "requestId">;
 
 export interface ExtDaemon {

@@ -166,7 +166,7 @@ describe("timeline.link-menu.test", () => {
     await choose(app, FILE_LINK, "Copy relative path");
     await app.waitUntil(() => app.clipboard() === "src/dispatch/backoff.ts");
     await choose(app, FILE_LINK, "Reveal in Finder");
-    await app.waitUntil(() => launched(app) === `open -R ${BACKOFF}`);
+    await app.waitUntil(() => launched(app) === `reveal ${BACKOFF}`);
     await choose(app, `${span("src/dispatch/backoff.ts:2")} >> nth=0`, "Open in Zed");
     await app.waitUntil(() => launched(app).endsWith(`|zed ${HARBOR} ${BACKOFF}:2`));
     app.dispose();
@@ -274,47 +274,45 @@ describe("timeline.markdown.test", () => {
     });
   }
 
-  // `<kbd>` tags are dropped before the engine reads the text, so keys read as the text around them:
-  // no code font, fill or weight.
-  test("<kbd> keys read as the text around them, as the tags are dropped", async () => {
+  // TextView reads `<kbd>` as a key (its `keyboard` part): keys draw as inline code at the code face's bold, in plain
+  // and bold text alike.
+  test("<kbd> keys draw as inline code at the code face's bold", async () => {
     const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1100, height: 900 });
     await app.waitFor("id:markdown-bold-code");
     const style = (text: string) => app.spanStyle(`id:markdown-bold-code >> text:${text} >> nth=0`);
     const look = ({ fontFamily, backgroundColor, fontWeight }: ReturnType<typeof style>) => ({ fontFamily, backgroundColor, fontWeight });
-    for (const key of ["Ctrl", "C"]) expect([key, look(style(key))]).toEqual([key, look(style("Keys:"))]);
-    expect(look(style("Shift"))).toEqual(look(style("bold")));
-    expect(style("Shift").fontWeight).toBe(500);
+    for (const key of ["Ctrl", "Shift"]) expect([key, look(style(key))]).toEqual([key, look(style("strong code"))]);
     app.dispose();
   });
 
-  // HTML in a reply, shown the same way on every platform. `normalizeMarkdownHtml` (which
-  // source.ts `prepareMarkdownSource` runs first) turns `<b>`, `<i>`, `<code>`, `<a href>` and `<summary>` into
-  // Markdown, block tags and table cells into paragraph breaks and spaces, and drops comments and every other tag, their
-  // text staying. The engine reads the rest with raw HTML off (MD4CParser.cpp `MD_FLAG_NOHTMLSPANS`: an inline `<?pi?>`
-  // shows as written) and drops HTML blocks (`leaveBlock`).
-  const INLINE_TAGS = ["under", "marked", "sup", "sub", "small", "inserted", "spanned", "fonted", "struck", "deleted"];
-
+  // HTML in a reply, shown the same way on every platform: TextView reads it (`html: true`), after reply-html.ts takes
+  // out CDATA and the tags it does not read (their text staying), and `<span>`/`<font>` (their colours).
   for (const platform of ["macos", "ios", "android"] as const) {
-    test(`${platform}: HTML is turned into Markdown; other tags go, their text staying`, async () => {
+    test(`${platform}: HTML draws as its kind; tags TextView does not read go, their text staying`, async () => {
       const app = await open("./Entry.tsx", { clock: {}, platform, width: 1100, height: 900 });
       await app.waitFor("id:markdown-html");
       const style = (text: string) => app.spanStyle(`id:markdown-html >> text:${text} >> nth=0`);
       const look = ({ color, backgroundColor, fontSize, fontWeight, fontFamily, italic, underline, lineThrough }: ReturnType<typeof style>) =>
         ({ color, backgroundColor, fontSize, fontWeight, fontFamily, italic, underline, lineThrough });
       const text = look(style("Inline"));
-      for (const word of INLINE_TAGS) expect([word, look(style(word))]).toEqual([word, text]);
+      for (const word of ["spanned", "fonted"]) expect([word, look(style(word))]).toEqual([word, text]);
+      for (const word of ["under", "inserted"]) expect([word, style(word).underline]).toEqual([word, true]);
+      for (const word of ["struck", "deleted"]) expect([word, style(word).lineThrough]).toEqual([word, true]);
+      for (const word of ["sup", "sub", "small"]) expect(style(word).fontSize).toBeLessThan(text.fontSize!);
+      expect(style("marked").backgroundColor).not.toBe(text.backgroundColor);
       expect(style("html bold").fontWeight).toBe(500);
       expect(style("html italic").italic).toBe(true);
       expect(look(style("html code"))).toEqual(look(app.spanStyle("id:page-markdown >> text:inline code >> nth=0")));
       expect(style("html link").color).toBe(LINK);
-      // A block tag is a paragraph break: the heading reads as text; a summary is a bold paragraph.
-      expect(look(style("Html heading"))).toEqual(text);
+      expect(style("Html heading").fontSize).toBeGreaterThan(text.fontSize!);
+      // A disclosure starts closed, its summary strong.
       expect(style("Summary title").fontWeight).toBe(500);
       const texts = app.texts();
-      expect(texts.some((value) => value.includes("Details body"))).toBe(true);
-      expect(texts.some((value) => value.includes("cell a cell b"))).toBe(true);
-      expect(texts.some((value) => value.includes("Literal <?pi?> stays."))).toBe(true);
-      expect(texts.filter((value) => value.includes("hidden comment") || value.includes("xml version"))).toEqual([]);
+      expect(texts.some((value) => value.includes("Details body"))).toBe(false);
+      expect(texts).toContain("cell a");
+      expect(texts).toContain("cell b");
+      expect(texts.some((value) => value.includes("Processing instructions go, and an unknown tag keeps its text."))).toBe(true);
+      expect(texts.filter((value) => /hidden comment|xml version|]]>|raw|custom-tag/.test(value))).toEqual([]);
       app.dispose();
     });
   }

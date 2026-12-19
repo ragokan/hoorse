@@ -24,8 +24,6 @@ export interface OpenCodeInstallOptions {
   cacheRoot?: string;
   registryURL?: string;
   artifact?: { url: string; integrity: string; member: "opencode" };
-  /** A GitHub release zip with the executable at its root. */
-  releaseZip?: { url: string; integrity: string };
 }
 
 export interface OpenCodeBinary {
@@ -138,7 +136,9 @@ function verifyIntegrity(archive: Buffer, integrity: string): void {
       "Unsupported OpenCode tarball integrity; expected sha256 or sha512",
     );
   const expected = Buffer.from(match[2], "base64");
-  const actual = new Bun.CryptoHasher(match[1] as "sha256" | "sha512").update(archive).digest();
+  const actual = new Bun.CryptoHasher(match[1] === "sha256" ? "sha256" : "sha512")
+    .update(archive)
+    .digest();
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
     throw new OpenCodeInstallError("OpenCode tarball integrity mismatch");
   }
@@ -150,34 +150,22 @@ async function download(
   binary: string,
 ): Promise<void> {
   const filename = `cli-${target()}-${options.version}.tgz`;
-  const { releaseZip } = options;
-  const metadata = (releaseZip && { ...releaseZip, member: "opencode" }) ??
-    options.artifact ?? {
-      integrity: (await release(options.registryURL, options.version)).integrity,
-      url: `${options.registryURL}/@opencode/cli-${target()}/-/${filename}`,
-      member: "package/bin/opencode",
-    };
+  const metadata = options.artifact ?? {
+    integrity: (await release(options.registryURL, options.version)).integrity,
+    url: `${options.registryURL}/@opencode/cli-${target()}/-/${filename}`,
+    member: "package/bin/opencode",
+  };
   const response = await fetch(metadata.url, { signal: AbortSignal.timeout(120_000) });
   if (!response.ok) throw new OpenCodeInstallError(`OpenCode tarball: HTTP ${response.status}`);
   const archive = Buffer.from(await response.arrayBuffer());
   verifyIntegrity(archive, metadata.integrity);
-  if (releaseZip) {
-    const path = join(stage, "release.zip");
-    await Bun.write(path, archive);
-    const extract = Bun.spawn(["unzip", "-q", path, metadata.member, "-d", stage], {
-      stdout: "ignore",
-      stderr: "pipe",
+  const count = await new Bun.Archive(archive)
+    .extract(stage, { glob: metadata.member })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : undefined;
+      throw new OpenCodeInstallError(`Extracting OpenCode: ${message}`);
     });
-    const stderr = await new Response(extract.stderr).text();
-    if (await extract.exited) throw new OpenCodeInstallError(`Extracting OpenCode: ${stderr}`);
-  } else {
-    const count = await new Bun.Archive(archive)
-      .extract(stage, { glob: metadata.member })
-      .catch((error: unknown) => {
-        throw new OpenCodeInstallError(`Extracting OpenCode: ${(error as Error).message}`);
-      });
-    if (count === 0) throw new OpenCodeInstallError(`OpenCode tarball has no ${metadata.member}`);
-  }
+  if (count === 0) throw new OpenCodeInstallError(`OpenCode tarball has no ${metadata.member}`);
   const extracted = join(stage, metadata.member);
   if (!(await lstat(extracted)).isFile())
     throw new OpenCodeInstallError("OpenCode tarball executable is not a regular file");

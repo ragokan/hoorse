@@ -99,7 +99,7 @@ function detailBytes(value: unknown) {
 export function boundedFields(
   value: unknown,
 ): { fields: AttentionField[]; truncated: boolean } | undefined {
-  if (!Array.isArray(value)) return;
+  if (!Array.isArray(value)) return undefined;
   const truncation: Truncation = { value: value.length > MAX_FIELDS };
   const fields: AttentionField[] = [];
   for (const candidate of value.slice(0, MAX_FIELDS)) {

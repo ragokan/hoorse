@@ -3,8 +3,9 @@
 // caller hasn't read yet. Read state is each person's own (OpenCode's is shared by every client): <root>/daemon/reads.json
 // keeps, per person and main session, the time they last read it. A person's first look at a conversation starts from
 // OpenCode's shared read time, so nothing they had already seen turns unread.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { record, writeJson } from "./agent-settings-files";
 
 export interface LastMessage {
   /** Plain text, at most 140 characters. */
@@ -72,12 +73,6 @@ const ASK_EVENTS = new Set([
 ]);
 const FOLDERS_KEPT = 2_000;
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
 function finite(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
@@ -103,9 +98,10 @@ export function plainText(text: string): string {
 function assistantText(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
-    .map((part) => record(part))
-    .filter((part) => part?.type === "text" && typeof part.text === "string")
-    .map((part) => part!.text as string)
+    .flatMap((part) => {
+      const item = record(part);
+      return item?.type === "text" && typeof item.text === "string" ? [item.text] : [];
+    })
     .join("\n");
 }
 
@@ -168,8 +164,10 @@ class Reads {
     const reads: Record<string, Record<string, number>> = {};
     for (const [person, sessions] of Object.entries(record(parsed?.reads) ?? {})) {
       const kept: Record<string, number> = {};
-      for (const [session, at] of Object.entries(record(sessions) ?? {}))
-        if (finite(at) !== undefined) kept[session] = at as number;
+      for (const [session, at] of Object.entries(record(sessions) ?? {})) {
+        const time = finite(at);
+        if (time !== undefined) kept[session] = time;
+      }
       reads[person] = kept;
     }
     this.data = reads;
@@ -187,10 +185,7 @@ class Reads {
       const sessions = (reads[person] ??= {});
       sessions[session] = Math.max(sessions[session] ?? 0, at);
     }
-    mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-    const temporary = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temporary, JSON.stringify({ reads }, null, 2) + "\n", { mode: 0o600 });
-    renameSync(temporary, this.file);
+    writeJson(this.file, { reads });
   }
 }
 

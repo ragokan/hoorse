@@ -15,7 +15,6 @@ import {
   readStage,
   recordStage,
   resultKey,
-  BUN_BUILD,
   stageKey,
   watchBundleMaps,
   writeObservation,
@@ -289,7 +288,7 @@ describe("content-addressed test cache", () => {
     expect(resultKey(base)).toBe(key);
   });
 
-  test("5b. the default Bun in a key is the running build: version and revision", () => {
+  test("5b. the default Bun in a key is the running version", () => {
     const { bunVersion: _pinned, ...rest } = {
       target: "headless",
       nshVersion: "nsh 0.9.0 (aaaaaaa nightly 2026-12-14)",
@@ -300,11 +299,7 @@ describe("content-addressed test cache", () => {
       globalsHash: "g",
       testClosureHash: "c",
     };
-    expect(BUN_BUILD).toBe(`${Bun.version}+${Bun.revision}`);
-    expect(Bun.revision).toMatch(/^[0-9a-f]{40}$/);
-    expect(resultKey(rest)).toBe(resultKey({ ...rest, bunVersion: BUN_BUILD }));
-    // Bun.version alone ("1.5.0" for every canary) would not notice a canary bump.
-    expect(resultKey(rest)).not.toBe(resultKey({ ...rest, bunVersion: Bun.version }));
+    expect(resultKey(rest)).toBe(resultKey({ ...rest, bunVersion: Bun.version }));
   });
 
   test("6. dynamic imports widen; non-literal or unresolvable constructs fail closed", async () => {
@@ -374,8 +369,8 @@ describe("content-addressed test cache", () => {
       expect(lb.state.key).toBe(la.state.key);
       expect(la.state.testClosureHash).toBe(lb.state.testClosureHash);
     }
-    const ga = await ca.globals;
-    expect(ga).toBe(await cb.globals);
+    const ga = ca.globals;
+    expect(ga).toBe(cb.globals);
   });
 
   test("9. NSH bundle maps and bundled lines give the observation", async () => {
@@ -422,7 +417,7 @@ describe("content-addressed test cache", () => {
     await observe(cache, file);
     const l1 = await cache.lookup(file);
     expect(l1.kind).toBe("run");
-    expect(await greenSummary("✓ 1 test: 1 passed, 0 failed (0.1s)\n")).toEqual({ tests: 1 });
+    expect(greenSummary("✓ 1 test: 1 passed, 0 failed (0.1s)\n")).toEqual({ tests: 1 });
     expect(greenSummary("✗ 1 test: 0 passed, 1 failed (0.1s)\n")).toBeNull();
     // A failing summary stores nothing, even with exit code 0 text.
     expect(
@@ -586,10 +581,10 @@ test("13. nsh.lock's generated dir does not change a stage key; its pin does", a
   const write = () => writeFileSync(join(app(root), "nsh.lock"), JSON.stringify(lock));
   write();
   const key = await stageKey("nsh check", root, { nshVersion: version, env });
-  lock.packages[0]!.dir = "github.com/longbridge/nsh/0.9.0/crates/nsh-extra";
+  lock.packages[0].dir = "github.com/longbridge/nsh/0.9.0/crates/nsh-extra";
   write();
   expect(await stageKey("nsh check", root, { nshVersion: version, env })).toBe(key);
-  lock.packages[0]!.commit = "aaaaaaa";
+  lock.packages[0].commit = "aaaaaaa";
   write();
   expect(await stageKey("nsh check", root, { nshVersion: version, env })).not.toBe(key);
 });

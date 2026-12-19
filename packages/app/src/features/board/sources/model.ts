@@ -20,13 +20,6 @@ export function normalizeProjectInput(text: string): string | null {
   return `${owner}/projects/${Number(number)}`;
 }
 
-/** The device's local midnight (the Board's "Shipped today" `since`). */
-export function localMidnight(now = Date.now()): number {
-  const date = new Date(now);
-  date.setHours(0, 0, 0, 0);
-  return date.getTime();
-}
-
 /** The Status options a project read returned ("No Status" has no option id and is not counted). */
 export function projectStatusCount(columns: readonly { option: string | null }[]): number {
   return columns.filter((column) => column.option !== null).length;
@@ -89,12 +82,11 @@ export function mineHint(key: MineKey, counts: MineCounts | null): string | unde
 }
 
 export type ProjectCheck = { ok: true } | { ok: false; message: string };
-export type SaveOutcome = "saved" | "stale" | "outdated" | "error" | "busy";
+export type SaveOutcome = "saved" | "stale" | "error" | "busy";
 
 export class SourcesModel {
   readonly loading = signal(true);
   readonly loaded = signal(false);
-  readonly outdated = signal(false);
   readonly loadError = signal<string | null>(null);
   readonly rev = signal(0);
   readonly savedProject = signal<string | null>(null);
@@ -115,7 +107,6 @@ export class SourcesModel {
   beginLoad(): void {
     this.loading.set(true);
     this.loaded.set(false);
-    this.outdated.set(false);
     this.loadError.set(null);
     this.saveError.set(null);
     this.editing.set(false);
@@ -128,7 +119,6 @@ export class SourcesModel {
   seed(response: BoardSourcesResponse): void {
     this.loading.set(false);
     this.loaded.set(true);
-    this.outdated.set(false);
     this.loadError.set(null);
     this.rev.set(response.rev);
     this.savedProject.set(response.project);
@@ -147,8 +137,7 @@ export class SourcesModel {
   failLoad(failure: BoardFailure): void {
     this.loading.set(false);
     this.loaded.set(false);
-    this.outdated.set(failure.kind === "outdated");
-    this.loadError.set(failure.kind === "outdated" ? null : failure.message);
+    this.loadError.set(failure.message);
     this.saveError.set(null);
   }
 
@@ -177,7 +166,7 @@ export class SourcesModel {
   }
 
   canSave(): boolean {
-    return this.loaded() && !this.outdated() && !this.saving() && !this.validating() && this.changed();
+    return this.loaded() && !this.saving() && !this.validating() && this.changed();
   }
 
   setMine(key: MineKey, value: boolean): void {
@@ -249,7 +238,7 @@ export class SourcesModel {
     reload: () => Promise<BoardSourcesResponse>,
     classify: (error: unknown) => BoardFailure,
   ): Promise<SaveOutcome> {
-    if (this.saving() || !this.loaded() || this.outdated() || !this.changed()) return "busy";
+    if (this.saving() || !this.loaded() || !this.changed()) return "busy";
     const input: BoardSourcesInput = { project: this.effectiveProject(), mine: { ...this.mine() } };
     const rev = this.rev();
     this.saving.set(true);
@@ -259,20 +248,11 @@ export class SourcesModel {
       return "saved";
     } catch (error) {
       const failure = classify(error);
-      if (failure.kind === "outdated") {
-        this.outdated.set(true);
-        this.saveError.set(null);
-        return "outdated";
-      }
       if (failure.kind === "refused" && failure.code === "stale_rev") {
         try {
           this.adoptFresh(await reload());
-        } catch (reloadError) {
-          if (classify(reloadError).kind === "outdated") {
-            this.outdated.set(true);
-            this.saveError.set(null);
-            return "outdated";
-          }
+        } catch {
+          // The draft stays; the next Save reads the sources again.
         }
         this.saveError.set("Changed on another device. Review and save again");
         return "stale";

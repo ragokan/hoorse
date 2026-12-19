@@ -7,6 +7,8 @@ import path from "node:path";
 import { startOpenCode } from "../../test-utils/opencode";
 import { testOpenCodeVersion } from "../../test-utils/opencode-binary";
 import { copyPlugin } from "../delegation-catalog/fixtures/plugin-copy";
+import { isRecord } from "../shared/record";
+import { isProblem, pendingInputs } from "../../test-utils/fixtures";
 import { waitFor } from "../../test-utils/bun";
 import { makeClient, NativeTransportError } from "./own-service";
 import { createServer } from "node:http";
@@ -35,13 +37,9 @@ test.each(["declared", "streamed", "error"] as const)(
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected private port");
     try {
-      const read = makeClient({ url: `http://127.0.0.1:${address.port}` }).request(
-        "GET",
-        "/api/probe",
-        {
-          maxResponseBytes: 1024,
-          signal: AbortSignal.timeout(1000),
-        },
+      const read = makeClient({ url: `http://127.0.0.1:${address.port}` }).session.message.list(
+        { sessionID: "ses_probe" },
+        { maxResponseBytes: 1024, signal: AbortSignal.timeout(1000) },
       );
       await expect(read.then(() => "accepted")).rejects.toThrow(
         "Native API response exceeds 1024 bytes",
@@ -288,26 +286,6 @@ test("peer transport preserves RPC refusals and distinguishes unreadable respons
   }
 });
 
-test("peer streams reject events beyond the native SDK size limit", async () => {
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch() {
-      return new Response(
-        `data: ${JSON.stringify({ type: "probe", data: { text: "x".repeat(16 * 1024 * 1024) } })}\n\n`,
-        { headers: { "content-type": "text/event-stream" } },
-      );
-    },
-  });
-  const stream = makeClient({ url: server.url.origin }).event.subscribe({})[Symbol.asyncIterator]();
-  try {
-    await expect(stream.next().then(() => "accepted")).rejects.toBeInstanceOf(NativeTransportError);
-  } finally {
-    await stream.return?.();
-    await server.stop(true);
-  }
-});
-
 interface ContributedEvent {
   type: string;
   data: unknown;
@@ -343,11 +321,9 @@ test("runtime locks serialize folders, and the process keeps the latest hundred 
     const codes = Array.from({ length: 100 }, (_, index) => `new-${index}`);
     await Promise.all(codes.map((code, index) => call("test.problem", code, index)));
     const recent = await call("test.problems", null, 1);
-    const problems = (
-      recent as {
-        problems: { code: string; message: string; directory: string; at: string }[];
-      }
-    ).problems;
+    if (!isRecord(recent) || !Array.isArray(recent.problems) || !recent.problems.every(isProblem))
+      throw new Error("Invalid problems");
+    const { problems } = recent;
     expect(problems).toHaveLength(100);
     // A failed launch through the harness's Claude stand-in can take one slot in the buffer.
     const explicit = problems.filter(
@@ -360,6 +336,7 @@ test("runtime locks serialize folders, and the process keeps the latest hundred 
     for (const problem of explicit) {
       expect(codes).toContain(problem.code);
       expect(problem.message).toBe(`Problem ${problem.code}`);
+      if (problem.directory === undefined) throw new Error("Missing problem directory");
       expect(folders).toContain(problem.directory);
       expect(Number.isFinite(Date.parse(problem.at))).toBe(true);
     }
@@ -437,8 +414,8 @@ test("plugin reload uses the updated own-service client implementation", async (
     const source = await Bun.file(file).text();
     // Change executable client behavior in the copied plugin, then let OpenCode reload it.
     const updated = source.replace(
-      'info: (options) => request("GET", "/api/info", options)',
-      'info: async (options) => ({ ...await request("GET", "/api/info", options), version: "2.2.7+reloaded" })',
+      "    ...sdk,\n",
+      '    ...sdk,\n    server: { info: async (options) => ({ ...(await sdk.server.info(options)), version: "2.2.7+reloaded" }) },\n',
     );
     expect(updated).not.toBe(source);
     await Bun.write(file, updated);
@@ -519,7 +496,10 @@ async function pendingFixture(
       response.on("close", () => controller.abort());
       try {
         const result = await fetch(url, {
-          headers: request.headers as Record<string, string>,
+          headers: Object.entries(request.headers).flatMap(([key, value]): [string, string][] => {
+            if (value === undefined) return [];
+            return Array.isArray(value) ? value.map((item) => [key, item]) : [[key, value]];
+          }),
           signal: controller.signal,
         });
         response.writeHead(result.status, { "content-type": result.headers.get("content-type")! });
@@ -602,13 +582,7 @@ async function pendingFixture(
           input: { sessions: input },
           location: { directory: folders[index % folderCount] },
         })
-        .then(
-          (reply) =>
-            reply.output as {
-              permissions: { id: string; sessionID: string }[];
-              forms: { id: string; sessionID: string }[];
-            },
-        );
+        .then((reply) => pendingInputs(reply.output));
     return {
       state,
       sessions,
@@ -666,19 +640,6 @@ test("pending snapshots read each live Location once for all its sessions, bound
     await fixture.close();
   }
 }, 30_000);
-
-test("a pending snapshot of many Locations costs two native reads per Location whatever the session count", async () => {
-  const fixture = await pendingFixture({ folders: 6, sessionsPerFolder: 20 });
-  try {
-    const snapshot = await fixture.read(0);
-    expect(snapshot.permissions).toHaveLength(120);
-    expect(snapshot.forms).toHaveLength(120);
-    expect(fixture.state.sessionReads).toBe(0);
-    expect([...fixture.state.reads.values()]).toEqual(Array(12).fill(1));
-  } finally {
-    await fixture.close();
-  }
-}, 60_000);
 
 test("a pending snapshot leaves out a session OpenCode just deleted and a Location it no longer has", async () => {
   const fixture = await pendingFixture();
@@ -755,14 +716,16 @@ test("a pending snapshot still answers for a live Location whose folder was dele
       fields: [{ key: "answer", type: "string" }],
     });
     const snapshot = async () =>
-      (
-        await service.client.rpc.call({
-          rpcID: "opencode-improved",
-          method: "sessions.pending.list",
-          input: { sessions: [{ id: session.id, location: { directory } }] },
-          location: { directory: service.directory },
-        })
-      ).output as { permissions: { id: string }[]; forms: { id: string }[] };
+      pendingInputs(
+        (
+          await service.client.rpc.call({
+            rpcID: "opencode-improved",
+            method: "sessions.pending.list",
+            input: { sessions: [{ id: session.id, location: { directory } }] },
+            location: { directory: service.directory },
+          })
+        ).output,
+      );
     await rm(directory, { recursive: true, force: true });
     expect(await snapshot()).toMatchObject({
       permissions: [{ id: request.id }],

@@ -1,5 +1,8 @@
 // What Enter, Mod+Enter, Alt+Enter, a press and a long press on Send do, and how a submitted or queued draft empties the input.
-import type { ComposerFile } from "./files";
+import type { PreparedPromptFile } from "../../../core";
+
+/** A file in the draft: `part` is what the prompt sends. */
+export type ComposerFile = PreparedPromptFile;
 
 /** What a submit hands the owner. */
 export interface MessagePayload {

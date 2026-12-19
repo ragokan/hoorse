@@ -2,7 +2,7 @@ import type { Context } from "@opencode/plugin/promise/plugin";
 import type { SessionInfo } from "@opencode/client";
 import type { OwnServiceClient } from "../runtime/own-service.js";
 import { joined } from "../runtime/promise.js";
-import { mapBounded } from "./bounded.js";
+import { mapBounded } from "../shared/bounded.js";
 import { withAdmissions } from "./admission.js";
 import { observedSubtree, subtree, SubtreeLimitError } from "./ancestry.js";
 import { isAttentionNotice } from "./attention.js";
@@ -100,15 +100,16 @@ async function snapshotInput(
       signal,
     );
     for (const [index, input] of inputs.entries()) {
-      const member = batch[index]!;
+      const member = batch[index];
       if (input.forms === undefined || input.permissions === undefined) {
-        if (!notification || member.id === rootID || !retireMissingMember(member, input)) return;
+        if (!notification || member.id === rootID || !retireMissingMember(member, input))
+          return undefined;
         retired.push(member);
         continue;
       }
       const complete = { inbox: input.inbox, forms: input.forms, permissions: input.permissions };
       if (member.id === rootID) root = member;
-      if (!quiet(complete)) return;
+      if (!quiet(complete)) return undefined;
     }
   }
   return { root, retired };
@@ -138,8 +139,8 @@ async function refreshedMembers(
     async (id) => client.session.get({ sessionID: id }, { signal }).catch(missingSession),
     signal,
   );
-  if (found.some((member) => member === undefined)) return undefined;
-  return new Map((found as SessionInfo[]).map((member) => [member.id, member]));
+  if (!found.every((member) => member !== undefined)) return undefined;
+  return new Map(found.map((member) => [member.id, member]));
 }
 
 /**

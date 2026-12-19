@@ -18,7 +18,7 @@ import { OpenCodeConnection, OpenCodeFault } from "./connection.js";
 import { checkFolder, requirePermissions } from "./policy.js";
 import type { OpenCodePermission } from "@hoorse/protocol/opencode-routes";
 import { EventStreamDiagnostics } from "./diagnostics.js";
-import { field } from "@hoorse/protocol/guards";
+import { field, isNonNullObject } from "@hoorse/protocol/guards";
 
 class StreamFault extends Error {
   constructor(readonly reason: "invalid_event" | "event_too_large") {
@@ -222,7 +222,7 @@ function delivered(demand: Demand, event: OpenCodeNativeEvent): OpenCodeNativeEv
   if (event.type !== "form.replied") return event;
   const session = sessionOf(event);
   if (session !== undefined && demand.sessions.has(session)) return event;
-  const { answer: _answer, ...data } = event.data as Record<string, unknown>;
+  const { answer: _answer, ...data } = isNonNullObject(event.data) ? event.data : {};
   return { ...event, data };
 }
 
@@ -283,7 +283,7 @@ class ReplayLog {
     this.entries.push({ id, event, length, bytes });
     this.bytes += bytes;
     while (this.entries.length - this.head > this.maxEvents || this.bytes > this.maxBytes) {
-      const dropped = this.entries[this.head++]!;
+      const dropped = this.entries[this.head++];
       this.bytes -= dropped.bytes;
       this.floor = dropped.id;
     }
@@ -848,7 +848,7 @@ function takeFrame(subscription: Subscription): Item[] {
   const epoch = queue[end]?.epoch;
   let events = 0;
   while (end < queue.length && events < MAX_EVENTS_PER_MESSAGE) {
-    const item = queue[end]!;
+    const item = queue[end];
     if (item.kind !== "event" || item.epoch !== epoch) break;
     subscription.queuedEvents--;
     subscription.queuedBytes -= item.bytes;

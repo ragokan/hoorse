@@ -8,9 +8,9 @@ import type { Dirent } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, parse, relative, resolve } from "node:path";
-import { workCache } from "./cache";
-import { REPO_SCAN } from "./shared";
-import { parseWorktreePointer, type WorktreeMain } from "./repo-worktrees";
+import { workCache } from "./cache.js";
+import { REPO_SCAN } from "./shared.js";
+import { parseWorktreePointer, type WorktreeMain } from "./repo-worktrees.js";
 
 export interface ScannedCheckout {
   /** Absolute path of the checkout root (the folder holding `.git`). */
@@ -28,6 +28,8 @@ interface Bounds {
   /** Real checkouts in `found` (linked worktrees are not counted against the cap). */
   repos: number;
   visited: number;
+  /** A bound stopped the walk with directories still unread. */
+  truncated: boolean;
 }
 
 function compareNames(a: Dirent, b: Dirent): number {
@@ -36,8 +38,11 @@ function compareNames(a: Dirent, b: Dirent): number {
   return 0;
 }
 
+/** Called only with another directory waiting, so a bound that is met means the walk is cut short. */
 function reached(bounds: Bounds): boolean {
-  return bounds.repos >= REPO_SCAN.maxRepos || bounds.visited >= REPO_SCAN.maxVisited;
+  const done = bounds.repos >= REPO_SCAN.maxRepos || bounds.visited >= REPO_SCAN.maxVisited;
+  if (done) bounds.truncated = true;
+  return done;
 }
 
 /** The main repository a linked worktree at `dir` points to; undefined for a submodule or an unreadable pointer. */
@@ -128,14 +133,41 @@ export async function isGuardedFolder(folder: string): Promise<boolean> {
   return sameOrInside(real, await canonicalPath(homeDirectory()));
 }
 
+async function walkFolder(folder: string, bounds: Bounds, signal?: AbortSignal): Promise<void> {
+  if (!folder || (await isGuardedFolder(folder))) return;
+  await walk(resolve(folder), "", 0, bounds, signal);
+}
+
+function newBounds(): Bounds {
+  return { found: [], repos: 0, visited: 0, truncated: false };
+}
+
 export async function discoverCheckouts(
   folder: string,
   signal?: AbortSignal,
 ): Promise<ScannedCheckout[]> {
-  if (!folder || (await isGuardedFolder(folder))) return [];
-  const bounds: Bounds = { found: [], repos: 0, visited: 0 };
-  await walk(resolve(folder), "", 0, bounds, signal);
+  const bounds = newBounds();
+  await walkFolder(folder, bounds, signal);
   return bounds.found;
+}
+
+/**
+ * `discoverCheckouts` for a caller that wants a partial answer: an aborted signal ends the walk with
+ * what it found, and `truncated` says a bound or the signal cut it short. `visited` counts the
+ * directories read.
+ */
+export async function walkCheckouts(
+  folder: string,
+  signal?: AbortSignal,
+): Promise<{ found: ScannedCheckout[]; truncated: boolean; visited: number }> {
+  const bounds = newBounds();
+  try {
+    await walkFolder(folder, bounds, signal);
+  } catch (error) {
+    if (!signal?.aborted) throw error;
+    bounds.truncated = true;
+  }
+  return { found: bounds.found, truncated: bounds.truncated, visited: bounds.visited };
 }
 
 /** The folder's checkouts, discovered once per process and cached. A failed scan keeps the previous list. */

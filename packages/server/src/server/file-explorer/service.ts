@@ -8,6 +8,8 @@ import {
 } from "@hoorse/protocol/file-explorer-error-codes";
 import { expandUserPath, resolvePathFromBase } from "../path-utils.js";
 import { resolveTrashCommand, trashEntry, type FileDeleteEnvironment } from "./trash.js";
+import { errorCode } from "../../utils/errno.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 
 type ExplorerEntryKind = "file" | "directory";
 type ExplorerFileKind = "text" | "image" | "binary";
@@ -35,6 +37,7 @@ interface FileExplorerEntry {
   name: string;
   path: string;
   kind: ExplorerEntryKind;
+  // 0.1.4 peers require this; drop when the floor passes 0.1.4.
   size: number;
   modifiedAt: string;
 }
@@ -102,7 +105,7 @@ async function forRequestedPath<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation();
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | null)?.code;
+    const code = errorCode(error);
     if (code === "ENOENT" || code === "ENOTDIR") throw new RequestedPathError(PATH_NOT_FOUND_CODE);
     throw error;
   }
@@ -226,7 +229,7 @@ export async function statExplorerFileVersion({
     if (isMissingEntryError(error)) return { status: "missing" };
     return {
       status: "error",
-      error: error instanceof Error ? error.message : String(error),
+      error: getErrorMessage(error),
     };
   }
 }
@@ -266,7 +269,7 @@ export async function getExplorerFileVersion({
       status: "error",
       cwd,
       path: relativePath,
-      error: error instanceof Error ? error.message : String(error),
+      error: getErrorMessage(error),
     };
   }
 }
@@ -355,7 +358,7 @@ export async function createExplorerDirectory({
       }),
     };
   } catch (error) {
-    if (isEntryExistsError(error)) {
+    if (errorCode(error) === "EEXIST") {
       return { status: "error", error: `"${trimmedName}" already exists` };
     }
     return { status: "error", error: entryMutationErrorMessage(error) };
@@ -416,24 +419,15 @@ export async function deleteExplorerEntry(
   } catch (error) {
     if (isMissingEntryError(error))
       return { status: "error", error: "Requested path does not exist" };
-    return { status: "error", error: error instanceof Error ? error.message : String(error) };
+    return { status: "error", error: getErrorMessage(error) };
   }
 }
 
 function entryMutationErrorMessage(error: unknown): string {
-  if ((error as NodeJS.ErrnoException | null)?.code === "ENAMETOOLONG") {
+  if (errorCode(error) === "ENAMETOOLONG") {
     return "The file or folder name is too long. Use a shorter name.";
   }
-  return error instanceof Error ? error.message : String(error);
-}
-
-function isEntryExistsError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as NodeJS.ErrnoException).code === "EEXIST"
-  );
+  return getErrorMessage(error);
 }
 
 async function resolveScopedPath({
@@ -466,7 +460,7 @@ async function openFileForRead(filePath: string): Promise<FileHandle> {
 }
 
 function isMissingEntryError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code;
+  const code = errorCode(error);
   return code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP";
 }
 

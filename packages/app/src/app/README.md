@@ -169,7 +169,7 @@ retainWhileAppDataActive(store.daemonStatus, { when: () => sectionOpen() });
 above the columns. Use it for surfaces that must stay reachable while the sidebar
 is hidden (the host picker) and for services that host dialogs. It returns a remover.
 
-Each registration, the confirm dialog host and HoorseApp's children sit in an
+Each registration and HoorseApp's children sit in an
 `OverlayFocusScope`: while the keyboard focus is inside one, Escape is the overlay's (see
 [Overlay keys](#overlay-keys-and-focus-regions)).
 
@@ -645,8 +645,8 @@ Claims (`input/overlay-keys.tsx`, `useOverlayRegistration`):
 - `OverlayFocusScope` claims Escape (or its `claim`) while the keyboard focus is inside it.
   - A dialog takes the focus as it opens, and its content counts as inside the view it is declared
     in.
-  - The shell wraps `registerOverlay`, `ConfirmDialogHost` and HoorseApp's
-    children, so their dialogs, `confirmDialog` among them, need nothing more.
+  - The shell wraps `registerOverlay` and HoorseApp's children, so their dialogs need nothing more
+    (`confirmDialog` is the system's alert, not an overlay).
   - It renders `absolute inset-0` and lets presses through.
 - A dialog a page declares does not sit in any of those, so it needs one of these:
   - wrap it in `<OverlayFocusScope>`, or
@@ -803,7 +803,7 @@ Reveal in Finder and Open in default app, implemented in `editor-targets/ipc.ts`
 `default-app.ts`, following packages/app/docs/security.md "Desktop file bridge":
 
 - `isLocalHost(hostId)` (reactive) gates the UI: a host whose Core entry is the local daemon.
-- `revealPathInFinder({ hostId, path })` runs `open -R`.
+- `revealPathInFinder({ hostId, path })` calls NSH's `revealPath` (a path nsh.json `fs.read` does not grant is refused).
  - Local hosts only; it does not recheck the daemon.
   - It expands `~` and requires an absolute path.
 - `openPathInDefaultApp({ hostId, path })` hands `<resolved>` to NSH's `openPath` after these checks:
@@ -927,7 +927,6 @@ One icon button, Open in Zed, at the right of the session and folder headers, an
 | Key | What |
 |---|---|
 | `@hoorse:app/panel-state` | `{ agentListOpen, focusModeEnabled, sidebarWidth }` |
-| `@hoorse:app/panel-state-width` | `"1"`: the one-time 320 → 288 sidebar-width migration has run |
 | `@hoorse:app/last-route` | the last restorable `Route` |
 | `@hoorse:app/side-panel` | `{ version: 1, width, panels: { "<hostId>\u0000<folder>": FolderSidePanel } }`; tabs carry their `state`, and panels their `fixedTabStates`. A malformed record (one folder's panel included) or text that isn't JSON is discarded whole and the key removed (`src/app/panels/saved-panels.test.tsx`) |
 | `@hoorse:app/device-settings` | `DeviceSettings` |
@@ -968,7 +967,7 @@ One icon button, Open in Zed, at the right of the session and folder headers, an
 - `nsh test src/app/extensions.test.tsx` uses `testing/extensions-app.tsx` (fixture app plus probes):
   - modifier keys and the badge timing;
   - the overlay layer;
-  - the close guard (`beforeClose`, via ⌘W; no Unsaved changes prompt);
+  - the close guard (`beforeClose`, via ⌘W, asking in the system alert; no Unsaved changes prompt);
   - a new route with a folder restored at launch.
 - `nsh test src/app/platform-hooks.test.tsx` uses `testing/platform-hooks-app.tsx`:
   - quit participants (no question, both cleanups);
@@ -986,7 +985,7 @@ One icon button, Open in Zed, at the right of the session and folder headers, an
   `nsh test src/app/feature-commands.test.ts` checks the path rule and command dispatch.
 - `nsh test src/app/escape.test.tsx` uses `testing/escape-app.tsx`: `dev/FixtureApp.tsx` (every
   feature) plus probes. It checks:
-  - Escape closes a ui Menu, Popover, Dialog and `confirmDialog` on a session and on Settings;
+  - Escape closes a ui Menu, Popover and Dialog on a session and on Settings;
   - Settings closes only on the Escape after that;
   - a screen's own Escape binding keeps the key when the shell re-binds.
 
@@ -1125,7 +1124,7 @@ only other write root is the real ~/Downloads, so a test must pass its own `fs`.
 
 The app has one window (`<Window id="main">`, nsh.json `capabilities.windows` `{ kinds: ["normal"], max: 1 }`); there is no File › New
 Window (⇧⌘N) and no "Open in new window" in the project menu. Each module owns its state as a single instance: the router
-(`navigation/router.ts`), the panel and side-panel stores, the toast and confirm stores, the side-panel suppressions. Nothing
+(`navigation/router.ts`), the panel and side-panel stores, the toast store, the side-panel suppressions. Nothing
 resolves a "current window".
 
 - Closing the window leaves the app in the Dock. It comes back from the Dock (`Application.on("reopen")`), Window › Bring All to

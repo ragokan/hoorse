@@ -3,7 +3,7 @@ import path from "node:path";
 import { isEnoent } from "cc-proxy/control";
 import type { ParseError } from "jsonc-parser";
 import { parse } from "./jsonc";
-import { ConfigDocument } from "#aot/src/config/config.schema.js";
+import { isConfigRecord } from "./validate";
 import { ConfigError } from "./values";
 
 export function globalConfigPath() {
@@ -16,8 +16,8 @@ export function parseConfig(text: string): Record<string, unknown> {
   if (!text.trim()) return {};
   const errors: ParseError[] = [];
   const value: unknown = parse(text, errors, { allowTrailingComma: true });
-  if (errors.length || !ConfigDocument.allows(value)) throw new ConfigError("parse_error");
-  return value as Record<string, unknown>;
+  if (errors.length || !isConfigRecord(value)) throw new ConfigError("parse_error");
+  return value;
 }
 export async function readGlobal() {
   const file = globalConfigPath();

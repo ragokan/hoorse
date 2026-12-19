@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { type } from "arktype";
-import catalogJson from "./genui-catalog.json" with { type: "json" };
 import {
   GENUI_CATALOG,
   GENUI_COMPONENT_TYPES,
@@ -13,7 +12,6 @@ import {
   applyWidgetEdits,
   checklistKey,
   genuiToolName,
-  parseWidgetMessage,
   specOfCall,
   tickInMetadata,
   trustmeTicks,
@@ -22,7 +20,6 @@ import {
   widgetBefore,
   widgetFramePage,
   widgetFrameTagged,
-  widgetHeight,
   widgetSuperseded,
   withGenuiTick,
   type GenuiSpec,
@@ -51,8 +48,7 @@ const TRIP: GenuiSpec = {
 };
 
 describe("genui catalog", () => {
-  test("the generated TS catalog is the JSON copy, with the 36 components and the chart kinds", () => {
-    expect(JSON.parse(JSON.stringify(GENUI_CATALOG))).toEqual(catalogJson);
+  test("the catalog lists the 36 components and the chart kinds", () => {
     expect(GENUI_COMPONENT_TYPES).toHaveLength(36);
     for (const name of ["Progress", "Gauge", "Stat"]) expect(GENUI_COMPONENT_TYPES).toContain(name);
     expect(GENUI_COMPONENT_TYPES).toContain("Chart");
@@ -157,9 +153,8 @@ describe("genui catalog", () => {
     ).toEqual(expect.arrayContaining([expect.stringContaining("cycle")]));
   });
 
-  test("tool names accept bare and old prefixed names", () => {
+  test("tool names are the bare GenUI names, and anything else is undefined", () => {
     expect(genuiToolName("render_spec")).toBe("render_spec");
-    expect(genuiToolName("mcp__trustme__show_widget")).toBe("show_widget");
     expect(genuiToolName("read")).toBeUndefined();
   });
 });
@@ -330,7 +325,7 @@ describe("widget replay and frame", () => {
     expect(frame.written).toEqual(["<p>Dinner</p>"]);
     // The widget's page posts through window.nsh, which document.write leaves in place.
     const resize = JSON.stringify({ type: "resize", height: 40 });
-    const send = frame.window.nsh!.postMessage;
+    const send = frame.window.nsh!.postMessage.bind(frame.window.nsh);
     send(resize);
     expect(widgetFrameTagged(frame.posted[1], tag)).toBe(resize);
     expect(widgetFrameTagged({ tag, data: 1 }, tag)).toBeUndefined();
@@ -346,26 +341,6 @@ describe("widget replay and frame", () => {
     });
     expect(sent).toEqual([JSON.stringify({ type: WIDGET_FRAME_HELLO })]);
     expect(bridged.posted).toEqual([]);
-  });
-
-  test("widget messages parse and height clamps 150..720", () => {
-    expect(parseWidgetMessage(JSON.stringify({ type: "sendPrompt", text: "hi" }))).toEqual({
-      type: "sendPrompt",
-      text: "hi",
-    });
-    expect(
-      parseWidgetMessage(JSON.stringify({ type: "openLink", url: "https://example.test" })),
-    ).toEqual({ type: "openLink", url: "https://example.test" });
-    expect(parseWidgetMessage(JSON.stringify({ type: "resize", height: 900 }))).toEqual({
-      type: "resize",
-      height: 900,
-    });
-    expect(parseWidgetMessage("not json")).toBeUndefined();
-    expect(parseWidgetMessage(JSON.stringify({ type: "resize", height: "x" }))).toBeUndefined();
-    expect(widgetHeight(undefined)).toBe(150);
-    expect(widgetHeight(900)).toBe(720);
-    expect(widgetHeight(-20)).toBe(0);
-    expect(widgetHeight(320)).toBe(320);
   });
 });
 
@@ -422,7 +397,7 @@ describe("checklist ticks", () => {
 
 /** Runs the frame page's script against a stand-in window, location and document. */
 function runFramePage(hash: string, nsh?: { postMessage(data: string): void }) {
-  const script = /<script>([\s\S]*)<\/script>/.exec(widgetFramePage())![1]!;
+  const script = /<script>([\s\S]*)<\/script>/.exec(widgetFramePage())![1];
   const posted: unknown[] = [];
   const written: string[] = [];
   const listeners: ((event: { data: unknown }) => void)[] = [];
@@ -434,6 +409,7 @@ function runFramePage(hash: string, nsh?: { postMessage(data: string): void }) {
     removeEventListener: () => {},
   };
   const document = { open() {}, write: (html: string) => written.push(html), close() {} };
+  // oxlint-disable-next-line typescript/no-implied-eval -- the test runs the frame's script the way the web view does
   new Function("window", "location", "document", script)(window, { hash }, document);
   return {
     window,

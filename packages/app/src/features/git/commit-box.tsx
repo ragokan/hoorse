@@ -9,15 +9,14 @@ import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Alert, Button, Icon, TextField, toast, UiText } from "../../ui";
 import type { CommitBoxProps } from "./contracts";
 import { commitMessageProblem, type CommitPending } from "./branch-logic";
+import { errorMessage, folderName } from "../../core";
 import {
   bumpGitRevision,
   buttonSize,
-  errorText,
   gitSource,
   hostOnline,
   inSheet,
   matchesSource,
-  repoName,
   useGitEvents,
   WORKTREE_REFRESH,
 } from "./shared";
@@ -34,10 +33,10 @@ export function CommitBox(props: CommitBoxProps) {
   }));
   const read = computed(() => matchesSource(status(), props)?.answer ?? null);
   /** A refusal comes back in the payload's `error` (resolved, not thrown); a transport failure in `status.error()`. */
-  const readError = () => (status.error() !== undefined ? errorText(status.error()) : (read()?.error ?? null));
+  const readError = () => (status.error() !== undefined ? errorMessage(status.error()) : (read()?.error ?? null));
   // A computed: it answers to a change of the repository, not to every change of what the selection reads.
   const root = computed(() => props.selectedRepoRoot());
-  const repo = () => repoName(root());
+  const repo = () => folderName(root());
 
   const pending = signal<CommitPending>("none");
   // The selected repository is the only target: a message, error or success from the previous
@@ -140,7 +139,7 @@ export function CommitBox(props: CommitBoxProps) {
       message.set("");
       finish(`Committed${sha ? " " + sha : ""}`);
     } catch (err) {
-      error.set(errorText(err));
+      error.set(errorMessage(err));
     } finally {
       pending.set("none");
     }

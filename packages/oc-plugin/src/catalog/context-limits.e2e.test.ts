@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../shared/record";
 import { join } from "node:path";
 import { startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
@@ -56,7 +57,9 @@ test.each(providers)(
           location,
         });
         const native = (await service.client.model.list({ location })).data;
-        for (const models of [native, (output as { data: typeof native }).data]) {
+        if (!isRecord(output) || !Array.isArray(output.data) || !output.data.every(isRecord))
+          throw new Error("Expected catalog models");
+        for (const models of [native, output.data]) {
           for (const [id, context] of [
             ["fixture", cap],
             ["alias", cap],

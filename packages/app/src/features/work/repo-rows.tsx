@@ -1,15 +1,14 @@
 // The Repository / Repositories section rows: a folder of checkouts (shown checkouts, each with the PR the session linked
 // for it, then the rest), or a work tree's rows. A PR row is drawn only when the session linked a pull request; the PR row and
-// checkout rows open the repository's PR (openCheckout: the Git tab seam, else the PR URL).
+// checkout rows open the repository in the Git tab (openCheckout).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.4
 import { signal, View, type JSX } from "nsh";
 import { worktreeMarks, worktreesLabel, type BranchPr, type CheckoutState, type LineTotal, type LinkedWorktree, type RepoState, type WorkStateResponse } from "@hoorse/protocol/work";
 import { Icon, Pressable, cx } from "../../ui";
-import { WorkText, WorkTooltip } from "./text";
+import { TABULAR, WorkText, WorkTooltip } from "./text";
 import { branchPrStatus, branchRepeatsName, diffParts, middleTruncate, moreCheckoutsLabel, totalLabel, totalParts, trackingSuffix, uncommittedLabel } from "./format";
 import { LinkRowBody } from "./link-row";
 
-const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
 /** Several listed worktrees fold behind one "N worktrees" row; a single one is a row of its own. */
 function foldsWorktrees(checkout: CheckoutState): boolean {

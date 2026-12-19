@@ -28,4 +28,4 @@ On Android, touches on selectable read-only text should not trigger focus reveal
 
 ## Verification
 
-Start with `packages/app/src/features/timeline/dev/timeline.disclosure.test.tsx`. Follow [QA](qa.md) for device checks of first-frame holds, drag and keyboard behavior, and iOS header taps. Exercise fast flings and long jumps with expanded turns under recorded host load; collapsed turns can hide blanking.
+Start with the `timeline.disclosure.test` tests in `packages/app/src/features/timeline/dev/timeline.entry-c.test.tsx`. Follow [QA](qa.md) for device checks of first-frame holds, drag and keyboard behavior, and iOS header taps. Exercise fast flings and long jumps with expanded turns under recorded host load; collapsed turns can hide blanking.

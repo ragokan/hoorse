@@ -4,7 +4,8 @@ import { Error as ToolError } from "@opencode/plugin/promise/tool";
 import { descendant, namedSession, subtree } from "./ancestry.js";
 import { ownService } from "./service.js";
 import type { SessionPromptInput } from "@opencode/client";
-import { archive, createArchiveRpc } from "./archive.js";
+import { createArchiveRpc } from "./archive-rpc.js";
+import { archive } from "./archive-tree.js";
 import { createSettlementRpc } from "./settlement-rpc.js";
 import {
   recordEdge,
@@ -36,13 +37,9 @@ import { waitForInput, watchLocalInput } from "./input.js";
 import { restartLocalInput } from "./local-input.js";
 import { registerBusySettle } from "./settle-busy.js";
 import { registerPoolHold } from "./pool-hold.js";
-import {
-  attentionOverflow,
-  enqueueAnswerCleanup,
-  pendingAttention,
-  retireAnsweredQuestion,
-  type QuestionIdentity,
-} from "./attention.js";
+import { attentionOverflow } from "./attention-overflow.js";
+import { enqueueAnswerCleanup, retireAnsweredQuestion } from "./attention-notices.js";
+import { pendingAttention, type QuestionIdentity } from "./attention-wire.js";
 
 // Read and wait tools live in Code Mode, so guidance names the call agents write inside `execute`
 // and the direct tool OpenCode lists instead when an Agent denies `execute`.
@@ -528,47 +525,16 @@ export async function createDelegation(ctx: Context) {
       }
     }
   });
-  const edgeRpc = {
-    methods: {
-      "edges.list": {
-        input: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            sessionIDs: { type: "array", items: { type: "string" } },
-          },
-        },
-        output: { type: "object" },
-      },
-    } as const,
-    handlers: {
-      async "edges.list"(input: unknown) {
-        const { sessionIDs } = object(input);
-        const snapshot = await edges(ctx);
-        const selected = snapshot.filter(
-          (edge) =>
-            !Array.isArray(sessionIDs) ||
-            sessionIDs.includes(edge.parentSessionID) ||
-            sessionIDs.includes(edge.sessionID),
-        );
-        const selectedIDs = new Set(selected.map((edge) => edge.operationID));
-        const currentOperationIDs = (await currentEdges(ctx, snapshot))
-          .map((edge) => edge.operationID)
-          .filter((id) => selectedIDs.has(id));
-        return { currentOperationIDs, edges: selected };
-      },
-    },
-  };
   const archiveRpc = createArchiveRpc(ctx);
   const settlementRpc = createSettlementRpc(ctx);
   return {
     wrap,
     tools: secured,
     rpc: {
-      methods: { ...edgeRpc.methods, ...archiveRpc.methods, ...settlementRpc.methods },
-      handlers: { ...edgeRpc.handlers, ...archiveRpc.handlers, ...settlementRpc.handlers },
+      methods: { ...archiveRpc.methods, ...settlementRpc.methods },
+      handlers: { ...archiveRpc.handlers, ...settlementRpc.handlers },
       events: changes.events,
-      onRegistered: changes.onRegistered,
+      onRegistered: changes.onRegistered.bind(changes),
     },
     async close() {
       changes.close();

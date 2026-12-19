@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test as it, test } from "nsh/test";
 import type { ProblemEntry } from "@hoorse/protocol/problem-log";
-import { clearTargets, describeOccurrences, describeRetention, filterEntries, formatGroupsAsText, hostProblemGroup, sourceShowsHost, type HostLogsListing } from "./model";
+import { clearTargets, describeOccurrences, filterEntries, formatGroupsAsText, hostProblemGroup, sourceShowsHost, type HostLogsListing } from "./model";
 import { extReady, until } from "../test-support";
 import { clearProblems, hostLogs } from "./store";
 import { disposeFixtureCores } from "../../fixtures";
@@ -95,14 +95,6 @@ describe("logs model", () => {
       const now = new Date("2026-10-30T12:00:00Z");
       expect(describeOccurrences(entry({}), now)).toMatch(/^Once, /);
       expect(describeOccurrences(entry({ count: 4 }), now)).toMatch(/^4 times, last .+, first .+$/);
-    });
-  });
-
-  describe("describeRetention", () => {
-    it("states the retention the hosts apply and does not claim nothing expires", () => {
-      const text = describeRetention();
-      expect(text).toContain("A warning goes 7 days after it last happened, an error 30 days after;");
-      expect(text).not.toMatch(/nothing expires/i);
     });
   });
 });

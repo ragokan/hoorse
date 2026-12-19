@@ -4,7 +4,7 @@ import { computed, effect, Storage } from "nsh";
 import { describe, expect, test } from "nsh/test";
 import { preparePromptFiles } from "../../core/model/prompt-files";
 import { DRAFT_STORAGE_PREFIX, draftKey, newSessionDraft, openComposerDraft, resetComposerDrafts, useDraftImages, type Admit } from "./draft";
-import { fileDraftImages, type DraftImageFiles, dataUriBytes, deviceDraftImages, imageFileName, isRefused } from "./draft-images";
+import { fileDraftImages, type DraftImageFiles, dataUriBytes, imageFileName, isRefused } from "./draft-images";
 
 describe("draft-checkpoint.test", () => {
   const refuse: Admit = async () => {
@@ -46,22 +46,6 @@ describe("draft-checkpoint.test", () => {
     expect(file?.previewUri).toBe(file?.part.uri);
     resetComposerDrafts();
     await Storage.removeItem(DRAFT_STORAGE_PREFIX + key);
-  });
-
-  test("a value an earlier build wrote with the preview copy is compacted on its first read", async () => {
-    const key = "n25-old";
-    const name = DRAFT_STORAGE_PREFIX + key;
-    const data = "data:image/png;base64," + "QUJD".repeat(4096);
-    const old = { state: { text: "kept", files: [{ id: "a1", name: "shot.png", mimeType: "image/png", size: 12288, part: { uri: data, name: "shot.png" }, previewUri: data }], selection: null }, version: 0 };
-    await Storage.setItem(name, JSON.stringify(old));
-    const draft = openComposerDraft({ sessionID: "ses_n25_old", draftKey: key, prompt: refuse });
-    await draft.flush();
-    expect(draft.text()).toBe("kept");
-    const stored = (await Storage.getItem(name)) ?? "";
-    expect(stored.includes("previewUri")).toBe(false);
-    expect(stored.length).toBeLessThan(data.length + 1024);
-    resetComposerDrafts();
-    await Storage.removeItem(name);
   });
 
   // ---- the large image's file (draft-images.ts) ----
@@ -259,48 +243,18 @@ describe("draft-checkpoint.test", () => {
     useDraftImages(undefined);
     await Storage.removeItem(DRAFT_STORAGE_PREFIX + draftKey("local", "ses_n25_adopted"));
   });
-});
 
-describe("draft-images.test", () => {
-  function memoryFiles() {
-    const files = new Map<string, Uint8Array>();
-    const dirs = new Set<string>();
-    const enoent = () => Object.assign(new Error("no such file"), { code: "ENOENT" });
-    const fake = {
-      mkdir: async (path: string) => void dirs.add(path),
-      writeFile: async (path: string, data: string | Uint8Array) => {
-        files.set(path, typeof data === "string" ? new TextEncoder().encode(data) : data);
-      },
-      readFile: async (path: string) => {
-        const found = files.get(path);
-        if (!found) throw enoent();
-        return found;
-      },
-      readdir: async (path: string) => {
-        if (!dirs.has(path)) throw enoent();
-        return [...files.keys()].filter((key) => key.startsWith(path + "/")).map((key) => key.slice(path.length + 1));
-      },
-      unlink: async (path: string) => {
-        if (!files.delete(path)) throw enoent();
-      },
-    };
-    return { files, fake: fake as unknown as DraftImageFiles };
-  }
-
-  test("keeps an image's bytes in a file, reads them back, lists and removes them", async () => {
-    const { files, fake } = memoryFiles();
-    const images = fileDraftImages({ dir: "/data/draft-images", files: fake });
+  test("a file that is gone reads as null, lists nothing, and removing it is no error", async () => {
+    const { images } = memoryFolder();
     expect(await images.names()).toEqual([]);
     expect(await images.read("a")).toBe(null);
     await images.write("a", new Uint8Array([1, 2, 3]));
-    await images.write("b", new Uint8Array([4]));
-    expect([...(await images.read("a"))!]).toEqual([1, 2, 3]);
-    expect([...(await images.names())].sort()).toEqual(["a", "b"]);
-    expect([...files.keys()].sort()).toEqual(["/data/draft-images/a", "/data/draft-images/b"]);
     await images.remove(["a", "gone"]);
-    expect(await images.names()).toEqual(["b"]);
+    expect(await images.names()).toEqual([]);
   });
+});
 
+describe("draft-images.test", () => {
   test("an attachment id is a safe file name, and only a refused fs stops the store", () => {
     expect(imageFileName("attachment-17-1")).toBe("attachment-17-1");
     expect(imageFileName("a/b c")).toBe("a%2Fb%20c");
@@ -308,11 +262,6 @@ describe("draft-images.test", () => {
     expect(isRefused({ code: "ERR_ACCESS_DENIED" })).toBe(true);
     expect(isRefused({ code: "ENOSPC" })).toBe(false);
     expect(isRefused(new Error("x"))).toBe(false);
-  });
-
-  test("a device with no data folder has no store, one with a folder has", () => {
-    expect(deviceDraftImages(null)).toBe(null);
-    expect(deviceDraftImages("/data")).not.toBe(null);
   });
 
   test("a data URI is decoded in one call, any other string is not an image", () => {

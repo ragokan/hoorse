@@ -3,8 +3,7 @@
 //
 // What differs, and why:
 // - The command. The shell runs `/usr/bin/env -0` between the markers and the NUL-separated entries are read
-//   (`env-parse` is the reason when they can't be); an NSH app has no Node to run. nu runs it through
-//   `/bin/sh`, which inherits nu's environment; xonsh prints `os.environ` the same way from Python.
+//   (`env-parse` is the reason when they can't be); an NSH app has no Node to run.
 // - The environment is the one the native layer keeps (local-daemon-native.ts `processEnv`, from the
 //   nshm's `hostEnv()`), not `process.env`: NSH's `process.env` holds only the granted names.
 // - The shell runs through the nshm's `execFile` (`runShellWith`), and the log is the console.
@@ -219,26 +218,6 @@ function printEnv(mark: string): string {
 
 function shellEnvCommand({ shell, mark }: { shell: string; mark: string }): ShellEnvCommand {
   const name = basename(shell);
-
-  if (name === "nu") {
-    return {
-      command: `^/bin/sh -c "${printEnv(mark)}"`,
-      attempts: [
-        { kind: "interactive", shellArgs: ["-i", "-l", "-c"] },
-        { kind: "non-interactive", shellArgs: ["-l", "-c"] },
-      ],
-    };
-  }
-
-  if (name === "xonsh") {
-    return {
-      command: `import os, sys; sys.stdout.write("${mark}" + "".join(k + "=" + v + "\\0" for k, v in os.environ.items()) + "${mark}")`,
-      attempts: [
-        { kind: "interactive", shellArgs: ["-i", "-l", "-c"] },
-        { kind: "non-interactive", shellArgs: ["-l", "-c"] },
-      ],
-    };
-  }
 
   if (name === "tcsh" || name === "csh") {
     return {

@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import type { startApp } from "cc-proxy";
 import {
   assertIsolatedRoot,
@@ -6,15 +5,41 @@ import {
   type CheckResult,
   type QuotaResponse,
 } from "cc-proxy/control";
+import { isRecord } from "../../shared/record";
 import { subscribeSwitches } from "./events";
 
 type Started = Awaited<ReturnType<typeof startApp>>["pool"];
+type PoolEvent = Parameters<Parameters<Started["subscribe"]>[0]>[0];
+
+// Keep partial host replies intact. OpenCode validates the full RPC outputs; here we only
+// need the account IDs and the windows the sidebar reads for enabled accounts.
+function isQuotaResponse(value: unknown): value is QuotaResponse {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.accounts) &&
+    value.accounts.every(
+      (account) =>
+        isRecord(account) &&
+        typeof account.id === "string" &&
+        (!account.enabled || Array.isArray(account.windows)),
+    )
+  );
+}
+
+function isCheckResult(value: unknown): value is CheckResult {
+  return isRecord(value) && typeof value.accountId === "string";
+}
+
+function isPoolNotice(value: unknown): value is { type: string } {
+  return isRecord(value) && typeof value.type === "string";
+}
 
 /**
  * What the plugin reads off the pool: the one `startApp` returns, or an external one (see
  * externalPool). The two reads an in-process pool answers at once may take a request.
  */
-export interface ProxyPool extends Pick<Started, "quota" | "check" | "subscribe"> {
+export interface ProxyPool extends Pick<Started, "quota" | "check"> {
+  subscribe(listener: (event: PoolEvent | { type: string; at?: number }) => void): () => void;
   /** The account this host's last launch of the session went to; null when there is none. */
   launchedAccount(sessionId: string): string | null | Promise<string | null>;
   /** Whether the account is held out of placement for a failed login. */
@@ -34,9 +59,6 @@ export class ExternalPoolError extends Error {
 const READ_MS = 10_000;
 const CHECK_MS = 120_000;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
 /**
  * The pool of a cc-proxy pool host, which runs as its own process (cc-proxy `host/`), read over its
  * control API with the API token in the root: what `OPENCODE_IMPROVED_CC_PROXY_OWNER=external`
@@ -52,7 +74,7 @@ export function externalPool(o: { url: string; tokenPath: string }): ProxyPool {
   async function request(path: string, timeoutMs: number, init: RequestInit = {}) {
     assertIsolatedRoot(o.tokenPath);
     assertIsolatedUrl(o.url);
-    token ||= (await readFile(o.tokenPath, "utf8")).trim();
+    token ||= (await Bun.file(o.tokenPath).text()).trim();
     if (!token) throw new Error("Missing cc-proxy API token");
     const response = await fetch(base + path, {
       ...init,
@@ -74,14 +96,20 @@ export function externalPool(o: { url: string; tokenPath: string }): ProxyPool {
     },
     async refresh() {
       const value = await request("/quota", READ_MS);
-      if (!isRecord(value) || !Array.isArray(value.accounts)) throw new ExternalPoolError(0);
-      last = value as unknown as QuotaResponse;
+      if (!isQuotaResponse(value)) throw new ExternalPoolError(0);
+      last = value;
     },
     async check(accountId, opts) {
       const query = opts?.claudeAuthError ? "?claudeAuthError=true" : "";
-      return (await request(`/accounts/${encodeURIComponent(accountId)}/check${query}`, CHECK_MS, {
-        method: "POST",
-      })) as CheckResult;
+      const value = await request(
+        `/accounts/${encodeURIComponent(accountId)}/check${query}`,
+        CHECK_MS,
+        {
+          method: "POST",
+        },
+      );
+      if (!isCheckResult(value)) throw new ExternalPoolError(0);
+      return value;
     },
     async launchedAccount(sessionId) {
       try {
@@ -106,12 +134,12 @@ export function externalPool(o: { url: string; tokenPath: string }): ProxyPool {
         url: o.url,
         tokenPath: o.tokenPath,
         event: (value) => {
-          if (isRecord(value) && typeof value.type === "string") listener(value as never);
+          if (isPoolNotice(value)) listener(value);
         },
         // The stream carries no snapshot and misses what happens while it is down, so each
         // connection tells the viewer to read again. The relay forwards only `type` and `at`.
         changed: (connected) => {
-          if (connected) listener({ type: "quota", at: Date.now() } as never);
+          if (connected) listener({ type: "quota", at: Date.now() });
         },
       });
       return () => void stream.close();

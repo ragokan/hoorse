@@ -7,4 +7,4 @@
  * Lives in core, re-exported by src/app/app-info.ts: hosts/connection.ts needs it as the
  * APP_VERSION fallback (for a build that reports no version) without core importing src/app.
  */
-export const MIN_DAEMON_VERSION = "0.1.0";
+export const MIN_DAEMON_VERSION = "0.1.4";

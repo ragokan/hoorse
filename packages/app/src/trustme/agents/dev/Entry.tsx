@@ -22,32 +22,13 @@ import { agentKey } from "../types";
 import { Pressable, UiText } from "../../../ui";
 import type { AgentView } from "../types";
 import type { PersonView } from "../../people/types";
-import { installHouseholdApproval } from "../../chat/dev/fixture";
+import { avatar, installHouseholdApproval, signalIcon } from "../../chat/dev/fixture";
 
 export const SCENARIO_KEY = "@hoorse:dev/trustme-scenario";
 export const ROUTE_KEY = "@hoorse:dev/trustme-route-now";
 export const SHARES_KEY = "@hoorse:dev/trustme-shares";
 export const MAINS_KEY = "@hoorse:dev/trustme-mains";
 export const LIST_READS_KEY = "@hoorse:dev/trustme-list-reads";
-
-const svgUri = (width: number, height: number, body: string) =>
-  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`) }`.trim();
-
-function avatar(fill: string, letter: string): string {
-  return svgUri(
-    64,
-    64,
-    `<rect width="64" height="64" rx="32" fill="${fill}"/><text x="32" y="42" text-anchor="middle" font-family="sans-serif" font-size="28" font-weight="700" fill="#ffffff">${letter}</text>`,
-  );
-}
-
-function signalIcon(): string {
-  return svgUri(
-    64,
-    64,
-    '<rect width="64" height="64" rx="16" fill="#4c1d95"/><path d="M10 32h10l6-16 10 32 8-22 6 10h14" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
-  );
-}
 
 function RouteRecorder() {
   effect(() => {

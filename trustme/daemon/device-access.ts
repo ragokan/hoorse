@@ -5,9 +5,10 @@
 // which the app then sends on the tunnel address (`cf-access-token`) so Access lets its encrypted socket through. The app runs
 // that script itself (packages/app/src/trustme/connect/hand-off.ts) and asks for the page with `?handoff=app`: the page then
 // carries the ask in `data-trustme-ask` and no script, so no edge proxy can rewrite it; apps from before get the page's own
-// script. The device token is the kind a code redeem gives (devices.ts): hashed at rest, revocable in Settings → Devices. `renew`
+// script. The device token is the kind `Devices.issue` makes (devices.ts): hashed at rest, revocable in Settings → Devices. `renew`
 // (the app already has a device token and only its Access token ran out) answers the Access token and no new device.
 import { randomBytes } from "node:crypto";
+import { isRecord } from "../opencode-plugin/src/record";
 import type { AccessResult } from "./access";
 import { DeviceError, type Devices } from "./devices";
 
@@ -148,10 +149,7 @@ async function readAsk(request: Request): Promise<Ask | Response> {
   } catch {
     return json(400, { error: "Invalid JSON" });
   }
-  const ask =
-    typeof input === "object" && input !== null
-      ? askOf(input as Record<string, unknown>)
-      : undefined;
+  const ask = isRecord(input) ? askOf(input) : undefined;
   return ask ?? json(400, { error: "This sign-in is not complete. Try again." });
 }
 

@@ -125,7 +125,7 @@ function load() {
 
   function sampleHardware(): Hardware {
     host ??= lib.symbols.mach_host_self();
-    model ??= marketingModel() ?? new CString(ptr(sysctl(kernelModel))).toString();
+    model ??= marketingModel() ?? new CString(ptr(sysctl(kernelModel)));
     const total = Number(sysctl(ramSize).readBigUInt64LE(0));
     const swapBuffer = sysctl(swapUsage);
     const swap = {
@@ -176,11 +176,11 @@ function load() {
       const earlier = previous?.processes.get(pid);
       // Do not reuse executable identity across ticks: exec() can change paths without a new PID.
       const length = proc.symbols.proc_pidpath(pid, pathBuffer, pathBuffer.length);
-      const path = length > 0 ? new CString(ptr(pathBuffer)).toString() : "";
+      const path = length > 0 ? new CString(ptr(pathBuffer)) : "";
       let name = basename(path);
       if (!name) {
         const nameLength = proc.symbols.proc_name(pid, pathBuffer, pathBuffer.length);
-        if (nameLength > 0) name = new CString(ptr(pathBuffer)).toString();
+        if (nameLength > 0) name = new CString(ptr(pathBuffer));
         else if (earlier?.started === started) name = earlier.name;
       }
       if (name) processes.set(pid, { pid, started, time, memory, name, path });
@@ -235,7 +235,7 @@ function load() {
       !cf.symbols.CFURLGetFileSystemRepresentation(url, true, pathBuffer, pathBuffer.length)
     )
       return null;
-    const path = new CString(ptr(pathBuffer)).toString();
+    const path = new CString(ptr(pathBuffer));
     return path.endsWith("/") ? path.slice(0, -1) : path;
   }
 
@@ -258,7 +258,7 @@ function load() {
       cf.symbols.CFRelease(property);
       if (!value || cf.symbols.CFGetTypeID(value) !== cf.symbols.CFStringGetTypeID()) return null;
       if (!cf.symbols.CFStringGetCString(value, pathBuffer, pathBuffer.length, utf8)) return null;
-      return new CString(ptr(pathBuffer)).toString();
+      return new CString(ptr(pathBuffer));
     }
     try {
       return [read("CFBundleIconFile"), read("CFBundleIconName")].filter((name) => name !== null);

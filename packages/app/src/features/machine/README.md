@@ -33,7 +33,7 @@ Below 600 pt (`isCompact()`), the machine controls sit below `CompactHeader` and
 
 - Storage settings for `dev/Entry.tsx`: `@hoorse:dev/machine-hosts` = `long` keeps Build box online as “Build box (staging)” to force the chooser list; `remote` and `remote-offline` add `devbox` via both hosts. `@hoorse:dev/machine-list` = `delayed` adds 3 s to each host’s listing, or `error` fails it. `@hoorse:dev/machine-mode` = `slow` delays the first host's snapshot by 2 s.
 - In `dev/machine.test.tsx`, Storage `@hoorse:dev/machine-reads` counts snapshot requests and `@hoorse:dev/machine-remote-reads` counts SSH snapshot requests per host. Merge and route unit tests are in `src/core/ext/machine/`.
-- `dev/mobile.test.tsx` covers Android (412×915), iPad Split View (375×1194), portrait (834×1194) and landscape (1194×834). Use `dev/mobile.device.test.tsx` for iPad simulator and Android emulator checks.
+- `dev/machine.test.tsx` also covers Android (412×915), iPad Split View (375×1194), portrait (834×1194) and landscape (1194×834). Use `dev/mobile.device.test.tsx` for iPad simulator and Android emulator checks.
 
 ## Gaps
 

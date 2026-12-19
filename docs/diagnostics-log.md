@@ -42,8 +42,8 @@ Tests are exempt.
 The common correct cases are a serial queue's tail (the caller gets the failure through the
 returned promise), closing a client or reader whose result is already decided, optional haptics,
 and best-effort cancels. If you cannot explain why dropping the failure is correct, log it.
-No type-aware floating-promise rule runs: `.oxlintrc.json` sets `typeAware: false`, so Bun lint
-leaves its 25 type-aware rules off.
+`no-floating-promises` runs in the root lint and the oc-plugin's own (both `.oxlintrc.json` set `typeAware: true`): a
+promise that runs detached is `void promise` with a comment saying why, never a bare call.
 
 ## Privacy and storage
 
@@ -148,7 +148,7 @@ Cached offline or stale history is read-only; reconnect and refresh before delet
 ## Access
 
 `daemon.logs.list.request` and `daemon.logs.report.request` require `daemon.read`; delete/clear
-require `daemon.manage`. The list response includes an empty `clients` array. The daemon acknowledges
+require `daemon.manage`. The list response carries only the daemon's log. The daemon acknowledges
 each legacy report batch as a duplicate even without a store: it retains nothing, so the sender
 can discard the batch.
 The CLI has no logs command; read `daemon.log` directly.

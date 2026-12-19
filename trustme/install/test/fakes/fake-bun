@@ -1,15 +1,10 @@
 #!/usr/bin/env bun
-// Fake CI Bun for refresh/daemon tests: answers --version with FAKE_BUN_VERSION and --revision with
-// FAKE_BUN_REVISION (the canary's build id), and records installs.
+// Fake CI Bun for refresh/daemon tests: answers --version with FAKE_BUN_VERSION and records installs.
 import { appendFileSync } from "node:fs";
 
 const version = process.env.FAKE_BUN_VERSION ?? "1.4.4";
 if (process.argv.includes("--version")) {
   console.log(version);
-  process.exit(0);
-}
-if (process.argv.includes("--revision")) {
-  console.log(process.env.FAKE_BUN_REVISION ?? `${version}+0000000`);
   process.exit(0);
 }
 if (process.env.FAKE_BUN_LOG) {

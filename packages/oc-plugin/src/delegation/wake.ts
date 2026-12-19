@@ -1,4 +1,5 @@
-import { deliverAttention, retireAttention, retryPendingAnswerCleanup } from "./attention.js";
+import { deliverAttention } from "./attention.js";
+import { retireAttention, retryPendingAnswerCleanup } from "./attention-notices.js";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import type { Edge } from "./state.js";
 import { ownService } from "./service.js";
@@ -57,7 +58,7 @@ export async function watch(
         (await (await ownService()).session.get({ sessionID: edge.parentSessionID })).time
           .archived !== undefined
       )
-        return;
+        return undefined;
       assertRegistration(registrationSignal);
       const existing = runtime.watchers.get(edge.operationID)?.observation;
       if (existing && !existing.closed) {

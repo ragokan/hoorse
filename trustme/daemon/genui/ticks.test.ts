@@ -156,7 +156,7 @@ test("the tick input parser and wire messages match the contract", () => {
     extra: 1,
   });
   expect(parsed).toEqual({ sessionId: "s", partId: "p", key: "k", checked: false });
-  expect(isGenuiTickInput(parsed as never)).toBe(true);
+  expect(isGenuiTickInput(parsed)).toBe(true);
   expect(parseGenuiTickInput({ sessionId: "s", partId: "p", key: "k", checked: "yes" })).toBe(
     "bad_request",
   );

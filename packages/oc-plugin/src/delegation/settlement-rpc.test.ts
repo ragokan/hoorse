@@ -1,7 +1,10 @@
 import { expect, mock, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
+import type { JobInfo, SessionInboxInfo, SessionInfo, SessionListInput } from "@opencode/client";
+import { memoryContext } from "../runtime/fixtures/storage.js";
 import { captureDiagnostics, captureProblems } from "../runtime/fixtures/problems";
 import {
+  makeClient,
   NativeConnectionError,
   NativeNotFoundError,
   NativeTransportError,
@@ -9,13 +12,28 @@ import {
 } from "../runtime/own-service";
 
 const here = (id: string) => ({ directory: `/work/${id}` });
-const historical = Array.from({ length: 300 }, (_, index) => ({
-  id: `archived-${index}`,
-  parentID: "root",
-  outcome: "succeeded",
-  location: here(`archived-${index}`),
-  time: { idle: 1, archived: 2 },
-}));
+/** A session as native reports it, with the fields the type requires filled in. */
+function sessionInfo(
+  fields: Omit<Partial<SessionInfo>, "time"> &
+    Pick<SessionInfo, "id"> & { time: Partial<SessionInfo["time"]> },
+): SessionInfo {
+  return {
+    projectID: "project",
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    location: here(fields.id),
+    ...fields,
+    time: { created: 1, updated: 1, ...fields.time },
+  };
+}
+const historical: SessionInfo[] = Array.from({ length: 300 }, (_, index) =>
+  sessionInfo({
+    id: `archived-${index}`,
+    parentID: "root",
+    outcome: "succeeded",
+    time: { idle: 1, archived: 2 },
+  }),
+);
 const reads: string[] = [];
 let archivedHistory = true;
 let finishedHistory = true;
@@ -47,7 +65,9 @@ const pendingRead = (kind: "form" | "permission", tag = "LocationNotFoundError")
     try {
       if (inputDelay) await Bun.sleep(inputDelay);
       if (vanished.get(sessionID)?.includes(kind)) throw nativeError(tag, named(sessionID));
-      return kind === "permission" && sessionID === pendingPermission ? [{ id: "permission" }] : [];
+      return kind === "permission" && sessionID === pendingPermission
+        ? [{ id: "permission", sessionID, action: "tool", resources: [] }]
+        : [];
     } finally {
       inputInFlight--;
     }
@@ -55,34 +75,38 @@ const pendingRead = (kind: "form" | "permission", tag = "LocationNotFoundError")
 };
 let readError = "LocationNotFoundError";
 /** OpenCode's global job list, and how reading it fails. Native keeps it apart from `active`. */
-let jobs: Record<string, unknown>[] = [];
+let jobs: JobInfo[] = [];
 let jobFailure: unknown;
 let jobReads = 0;
-const job = (sessionID: string) => ({
+const job = (sessionID: string): JobInfo => ({
   kind: "shell",
   id: `job-${sessionID}`,
   sessionID,
   status: "running",
   time: { started: 1 },
+  shellID: `shell-${sessionID}`,
+  command: "sleep 1",
 });
-const client = {
+const clientBase = makeClient({ url: "http://127.0.0.1:1" });
+const client: OwnServiceClient = {
+  ...clientBase,
   session: {
+    ...clientBase.session,
     // Native answers the session asked for; a member's row reads as the catalog lists it.
     get: async ({ sessionID }: { sessionID: string }) => {
       if (sessionID === missingChild) throw nativeError("SessionNotFoundError");
       return sessionID === "root"
-        ? { id: "root", outcome: "succeeded", location: here("root"), time: { idle: 10 } }
-        : {
+        ? sessionInfo({ id: "root", outcome: "succeeded", time: { idle: 10 } })
+        : sessionInfo({
             id: sessionID,
             parentID: "root",
             outcome: finishedHistory && sessionID !== unfinishedChild ? "succeeded" : undefined,
-            location: here(sessionID),
             time: {
               idle: 1,
               busy: sessionID === busyMarker ? 2 : undefined,
               archived: archivedHistory ? 2 : undefined,
             },
-          };
+          });
     },
     active: async ({ signal }: { signal?: AbortSignal } = {}) => {
       if (activeFailure !== undefined) throw activeFailure;
@@ -91,9 +115,9 @@ const client = {
           if (signal?.aborted) reject(signal.reason);
           else signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
         });
-      return activeChild ? { [activeChild]: { type: "busy" } } : {};
+      return activeChild ? { [activeChild]: { type: "running" as const } } : {};
     },
-    list: async (input: { archived: boolean; parentID?: string; cursor?: string }) => {
+    list: async (input: SessionListInput = {}) => {
       reads.push(`${input.parentID}:${input.archived}`);
       const start = Number(input.cursor ?? 0);
       const matching =
@@ -119,18 +143,39 @@ const client = {
       };
     },
     inbox: {
-      list: async ({ sessionID }: { sessionID: string }) => {
+      ...clientBase.session.inbox,
+      list: async ({ sessionID }: { sessionID: string }): Promise<SessionInboxInfo[]> => {
         if (inboxFailure !== undefined) throw inboxFailure;
-        return sessionID === pendingChild ? [{ type: "user" }] : [];
+        return sessionID === pendingChild
+          ? [
+              {
+                id: "input",
+                sessionID,
+                time: { created: 1 },
+                type: "user",
+                delivery: "queue",
+                payload: { text: "queued" },
+              },
+            ]
+          : [];
       },
     },
-    form: { list: (input: { sessionID: string }) => pendingRead("form", readError)(input) },
+    form: {
+      ...clientBase.session.form,
+      list: async (input: { sessionID: string }) => {
+        await pendingRead("form", readError)(input);
+        return [];
+      },
+    },
   },
   permission: {
+    ...clientBase.permission,
     list: (input: { sessionID: string }) => pendingRead("permission", readError)(input),
   },
   experimental: {
+    ...clientBase.experimental,
     job: {
+      ...clientBase.experimental.job,
       list: async () => {
         jobReads++;
         if (jobFailure !== undefined) throw jobFailure;
@@ -138,8 +183,8 @@ const client = {
       },
     },
   },
-} as unknown as OwnServiceClient;
-mock.module("./service.js", () => ({
+};
+await mock.module("./service.js", () => ({
   ownService: async () => {
     await discoveryGate;
     return client;
@@ -163,15 +208,15 @@ function reported(kind: "problems" | "diagnostics") {
   const entries = kind === "problems" ? problems() : diagnostics();
   return entries.length ? [...entries] : undefined;
 }
+const base = memoryContext(savedInfo);
 const emptyContext = {
+  ...base,
   storage: {
-    get: async (key: string) => (key === "delegation/host-id" ? "local" : savedInfo.get(key)),
-    set: async (key: string, value: unknown) => {
-      savedInfo.set(key, value);
-    },
+    ...base.storage,
+    get: async (key: string) => (key === "delegation/host-id" ? "local" : base.storage.get(key)),
     scan: async () => ({ entries: [] }),
   },
-} as unknown as Context;
+};
 const proof = (timeoutMs?: number) =>
   createSettlementRpc(emptyContext, timeoutMs).handlers["sessions.settlement"](
     { sessionID: "root" },
@@ -202,10 +247,10 @@ test("unobservable live descendants retain their conservative bound", async () =
 test("finished history still reveals queued input or resumed execution", async () => {
   archivedHistory = false;
   try {
-    pendingChild = historical[299]!.id;
+    pendingChild = historical[299].id;
     expect(await proof()).toMatchObject({ settled: false });
     pendingChild = undefined;
-    activeChild = historical[299]!.id;
+    activeChild = historical[299].id;
     expect(await proof()).toMatchObject({ settled: false, running: true });
     activeChild = undefined;
     expect(await proof()).toMatchObject({ settled: true, running: false });
@@ -235,7 +280,7 @@ test.each([
 
 test("an idle completed descendant whose own Location is gone retires for notification proof only", async () => {
   archivedHistory = false;
-  const child = historical[299]!.id;
+  const child = historical[299].id;
   vanished = new Map(
     historical.slice(-3).map((member) => [member.id, ["form", "permission"]] as const),
   );
@@ -283,7 +328,7 @@ test.each(["unfinished", "busy-marker", "inbox", "permission", "unreadable-jobs"
   "a missing descendant is not retired with %s evidence",
   async (condition) => {
     archivedHistory = false;
-    const child = historical[299]!.id;
+    const child = historical[299].id;
     vanished = new Map([[child, ["form"]]]);
     clearInfo();
     if (condition === "unfinished") unfinishedChild = child;
@@ -306,13 +351,14 @@ test.each(["inbox", "recovery"] as const)(
   "unreadable %s proof never retires a missing descendant",
   async (kind) => {
     archivedHistory = false;
-    vanished = new Map([[historical[299]!.id, ["form"]]]);
+    vanished = new Map([[historical[299].id, ["form"]]]);
     const failure = new NativeTransportError("Unreadable idle proof");
     if (kind === "inbox") inboxFailure = failure;
     const ctx =
       kind !== "recovery"
         ? emptyContext
-        : ({
+        : {
+            ...emptyContext,
             storage: {
               ...emptyContext.storage,
               get: async (key: string) => {
@@ -320,7 +366,7 @@ test.each(["inbox", "recovery"] as const)(
                 return emptyContext.storage.get(key);
               },
             },
-          } as unknown as Context);
+          };
     clearInfo();
     try {
       expect(await proofWith(ctx)).toEqual(unknown);
@@ -335,7 +381,7 @@ test.each(["inbox", "recovery"] as const)(
 test.each(["active", "job", "recovery"] as const)(
   "a missing descendant with %s work is never retired",
   async (kind) => {
-    const child = historical[299]!.id;
+    const child = historical[299].id;
     archivedHistory = false;
     vanished = new Map([[child, ["form", "permission"]]]);
     clearInfo();
@@ -358,7 +404,7 @@ test.each(["active", "job", "recovery"] as const)(
 test("running work is still reported while another member's Location is gone", async () => {
   archivedHistory = false;
   vanished = new Map([["root", ["permission"]]]);
-  activeChild = historical[299]!.id;
+  activeChild = historical[299].id;
   try {
     expect(await proof()).toMatchObject({ settled: false, running: true });
   } finally {
@@ -392,7 +438,7 @@ test("a root deleted during its proof is classified unknown", async () => {
   expect(await proof()).toMatchObject({ settled: true });
 });
 
-test.each(["root", historical[299]!.id])(
+test.each(["root", historical[299].id])(
   "a session deleted before its input is read is classified unknown (%s)",
   async (sessionID) => {
     archivedHistory = false;
@@ -523,7 +569,7 @@ test.each(["deadline", "caller-budget"] as const)(
       ]);
       await attempt();
       expect(reported("problems")).toHaveLength(1);
-      const transitions = reported("diagnostics") as { state: string; reason: string }[];
+      const transitions = reported("diagnostics");
       expect(transitions).toMatchObject([
         {
           state: "failed",
@@ -533,7 +579,7 @@ test.each(["deadline", "caller-budget"] as const)(
       ]);
       holdActive = false;
       expect(await successful()).toMatchObject({ settled: true });
-      expect((reported("diagnostics") as unknown[]).length).toBe(2);
+      expect(reported("diagnostics")).toHaveLength(2);
       holdActive = true;
       await attempt();
       now += 30_000;
@@ -630,15 +676,16 @@ test("an abandoned root's failure streak does not consume the next incident's gr
 const holding = (sessionID: string) => {
   const pointer = { scheduleID: "", inputID: "input", busyAt: 1 };
   return {
+    ...emptyContext,
     storage: {
+      ...emptyContext.storage,
       get: async (key: string) => {
         if (key === "delegation/host-id") return "local";
         if (key === `claude/auto-resume/${sessionID}`) return pointer;
         return undefined;
       },
-      scan: async () => ({ entries: [] }),
     },
-  } as unknown as Context;
+  };
 };
 const proofWith = (ctx: Context) =>
   createSettlementRpc(ctx).handlers["sessions.settlement"](
@@ -650,7 +697,7 @@ test("a later member's recovery hold still reads as running behind an earlier un
   archivedHistory = false;
   vanished = new Map([["root", ["permission"]]]);
   try {
-    expect(await proofWith(holding(historical[299]!.id))).toMatchObject({
+    expect(await proofWith(holding(historical[299].id))).toMatchObject({
       settled: false,
       running: true,
     });
@@ -661,9 +708,9 @@ test("a later member's recovery hold still reads as running behind an earlier un
 
 test("a later member's recovery hold still reads as running behind an earlier member with queued input", async () => {
   archivedHistory = false;
-  pendingChild = historical[0]!.id;
+  pendingChild = historical[0].id;
   try {
-    expect(await proofWith(holding(historical[299]!.id))).toMatchObject({
+    expect(await proofWith(holding(historical[299].id))).toMatchObject({
       settled: false,
       running: true,
     });
@@ -695,7 +742,7 @@ test.each([
 
 test("a descendant's error is matched against that descendant's own Location, not the root's", async () => {
   archivedHistory = false;
-  const child = historical[299]!.id;
+  const child = historical[299].id;
   vanished = new Map([[child, ["form"]]]);
   try {
     named = () => ({ location: here("root") });
@@ -711,7 +758,7 @@ test("a descendant's error is matched against that descendant's own Location, no
 const running = { settlement: "subtree-v1", running: true, settled: false };
 const stranger = "unrelated-session";
 
-async function proofWithJobs(list: Record<string, unknown>[], failure?: unknown) {
+async function proofWithJobs(list: JobInfo[], failure?: unknown) {
   archivedHistory = false;
   jobs = list;
   jobFailure = failure;
@@ -726,7 +773,7 @@ async function proofWithJobs(list: Record<string, unknown>[], failure?: unknown)
 
 test.each([
   ["the root", "root"],
-  ["a descendant", historical[299]!.id],
+  ["a descendant", historical[299].id],
 ])(
   "a running background job on %s is running work, though no session is active",
   async (_n, id) => {
@@ -740,17 +787,17 @@ test("the job list is process-wide: only a member's job holds the tree", async (
     running: false,
     settled: true,
   });
-  expect(await proofWithJobs([job(stranger), job(historical[7]!.id)])).toEqual(running);
+  expect(await proofWithJobs([job(stranger), job(historical[7].id)])).toEqual(running);
 });
 
 test("running evidence still wins over an unreadable job list", async () => {
   archivedHistory = false;
   jobFailure = new Error("connection reset");
   try {
-    activeChild = historical[299]!.id;
+    activeChild = historical[299].id;
     expect(await proof()).toEqual(running);
     activeChild = undefined;
-    expect(await proofWith(holding(historical[299]!.id))).toEqual(running);
+    expect(await proofWith(holding(historical[299].id))).toEqual(running);
     expect(await proof()).toEqual(unknown);
   } finally {
     jobFailure = undefined;
@@ -768,11 +815,11 @@ test("retirement INFO counts are coalesced per proof root and capped", async () 
   clearInfo();
   await reportRetiredMembers(emptyContext, "retirement-count-root", 300);
   await reportRetiredMembers(emptyContext, "retirement-count-root", 300);
-  let retired = (reported("diagnostics") ?? []) as { sessionID?: string; message: string }[];
+  let retired = diagnostics();
   expect(retired.filter((entry) => entry.sessionID === "retirement-count-root")).toHaveLength(1);
   expect(retired[0]?.message).toContain("retired from this notification proof: 300.");
   for (let index = 0; index < 2 * RETIREMENT_INFO_LIMIT; index++)
     await reportRetiredMembers(emptyContext, `retirement-capped-root-${index}`, 300);
-  retired = (reported("diagnostics") ?? []) as typeof retired;
+  retired = diagnostics();
   expect(retired.length).toBeLessThanOrEqual(RETIREMENT_INFO_LIMIT);
 });

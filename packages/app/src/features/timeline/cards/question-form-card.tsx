@@ -1,16 +1,18 @@
 // The question card (`QuestionFormCard`, `QuestionActions`: a row inside the card on wide layouts, split
 // Dismiss | Next on compact), over core's form model (src/core/model/forms.ts: the phases, the answer and the reasons the
 // primary action waits, and the draft slot (form-drafts.ts) the answer in progress is seeded from and written to).
-// Single-choice options are src/ui's `RadioGroup` (roving tab stop and arrow keys). After
+// Single-choice options are src/ui's `RadioGroup` (roving tab stop and arrow keys), multi-select ones NSH's `Checkbox`, and the
+// question tabs NSH's `Tabs` (one tab stop; the arrows, Home and End move to a tab and select it). After
 // Next, the next question's first stop takes the focus (`focusOnMount`): the checked radio (else the
 // first), the first checkbox, or the text input; NSH focuses a view only once it is laid out, so it is
 // focused from its `onLayout` (src/ui's FocusDemo pattern).
 import { cleanup, computed, openUrl, signal, untracked, View, type ViewRef } from "nsh";
+import { Checkbox, Tab, Tabs } from "nsh/base";
 import { isCompact, isNative } from "../../../app";
 import { Alert } from "../../../ui/controls/alert";
 import { Button } from "../../../ui/controls/button";
 import { rowIconHitSlop } from "../../../ui/controls/hit-slop";
-import { cx } from "../../../ui/controls/shared";
+import { cx, FOCUS_RING } from "../../../ui/controls/shared";
 import { Icon } from "../../../ui/icons/Icon";
 import { controlSizing, sizingClass } from "../../../ui/mobile/sizing";
 import { type TextSize, UiText } from "../../../ui/text";
@@ -30,7 +32,6 @@ import {
 } from "../../../core/index";
 import { Markdown } from "../markdown/markdown";
 import { BareInput, editingTextEntry } from "../../../ui/controls/inline-input";
-import { Pressable } from "../../../ui/controls/pressable";
 import { RADIO_OPTION_CLASS, RadioGroup, RadioIndicator, RadioOption } from "../../../ui/controls/radio";
 import type { FormDraftSlot } from "./form-drafts";
 
@@ -259,21 +260,20 @@ function Option(props: OptionProps) {
       </RadioOption>
     );
   return (
-    <Pressable
-      class={RADIO_OPTION_CLASS}
-      role="checkbox"
-      selected={props.selected}
+    <Checkbox
+      class={cx(FOCUS_RING, RADIO_OPTION_CLASS)}
+      checked={props.selected}
       disabled={props.disabled}
       accessibilityLabel={props.label}
       testID={props.testID ?? "question-form-option"}
       ref={(node) => props.ref?.(node)}
       onLayout={props.onLayout}
-      onPress={props.onPress}
+      onChange={props.onPress}
     >
       <View class="flex-1 flex-row items-start gap-3">
         <OptionContent label={props.label} description={props.description} selected={props.selected} multiple />
       </View>
-    </Pressable>
+    </Checkbox>
   );
 }
 
@@ -430,58 +430,56 @@ function FormFieldView(props: { field: Field; model: Model; disabled: boolean; f
  * meet but do not overlap). The accessible name says "Question N of M".
  */
 function QuestionNav(props: { questions: Field[]; activeIndex: number; isAnswered: (index: number) => boolean; disabled: boolean; onSelect: (index: number) => void }) {
-  const tabs = () =>
-    props.questions.map((question, index) => {
-      const active = () => index === props.activeIndex;
-      return (
-        <Pressable
-          class={cx(
-            "flex-row items-center gap-1.5 border bg-surface1 hover:bg-surface2 active:opacity-90",
-            navTabClass(),
-            active() ? "border-border-accent bg-surface2" : "border-border",
-          )}
-          hitSlop={navHitSlop()}
-          role="tab"
-          selected={active()}
-          disabled={props.disabled}
-          accessibilityLabel={`Question ${index + 1} of ${props.questions.length}`}
-          testID={`question-form-question-nav-${index + 1}`}
-          onPress={() => props.onSelect(index)}
-        >
-          {props.isAnswered(index) ? (
-            <Icon
-              name="check"
-              size={14}
-              color={active() ? "foreground" : "foreground-muted"}
-              testID={`question-form-question-nav-${index + 1}-check`}
-            />
-          ) : null}
-          <UiText
-            control
-            weight="book"
-            size="compact"
-            color={active() ? "foreground" : "foreground-secondary"}
-            class="min-w-0 shrink"
-            numberOfLines={1}
-          >
-            {fieldTitle(question)}
-          </UiText>
-        </Pressable>
-      );
-    });
+  // The tabs are keyed by question: an edit rebuilds `questions`, and rebuilt tabs would lose the keyboard focus between arrow presses.
   return (
-    <>
-      {props.questions.length > 1 ? (
-        <View
-          class={cx("flex-row flex-wrap items-center gap-x-1.5", sizingClass("gap-y", { touch: 16, pointer: 6 }))}
-          style={isCompact() ? { overflow: "hidden" } : undefined}
-          role="tablist"
-          testID="question-form-question-nav"
-        >
-          {tabs()}
-        </View>
-      ) : null}
-    </>
+    <If when={props.questions.length > 1}>
+      <Tabs
+        class={cx("flex-row flex-wrap items-center gap-x-1.5", sizingClass("gap-y", { touch: 16, pointer: 6 }))}
+        style={isCompact() ? { overflow: "hidden" } : undefined}
+        testID="question-form-question-nav"
+      >
+        <Each of={props.questions} key={(question) => question.key}>
+          {(question, index) => {
+            const active = () => index() === props.activeIndex;
+            return (
+              <Tab
+                class={cx(
+                  FOCUS_RING,
+                  "flex-row items-center gap-1.5 border bg-surface1 hover:bg-surface2 active:opacity-90",
+                  navTabClass(),
+                  active() ? "border-border-accent bg-surface2" : "border-border",
+                )}
+                hitSlop={navHitSlop()}
+                selected={active()}
+                disabled={props.disabled}
+                accessibilityLabel={`Question ${index() + 1} of ${props.questions.length}`}
+                testID={`question-form-question-nav-${index() + 1}`}
+                onPress={() => props.onSelect(index())}
+              >
+                {props.isAnswered(index()) ? (
+                  <Icon
+                    name="check"
+                    size={14}
+                    color={active() ? "foreground" : "foreground-muted"}
+                    testID={`question-form-question-nav-${index() + 1}-check`}
+                  />
+                ) : null}
+                <UiText
+                  control
+                  weight="book"
+                  size="compact"
+                  color={active() ? "foreground" : "foreground-secondary"}
+                  class="min-w-0 shrink"
+                  numberOfLines={1}
+                >
+                  {fieldTitle(question())}
+                </UiText>
+              </Tab>
+            );
+          }}
+        </Each>
+      </Tabs>
+    </If>
   );
 }
 

@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 // A small argv-only Git runner for the daemon's git RPCs. No shell, no config changes:
 // every command is an argv array with the repository folder as cwd and
 // GIT_TERMINAL_PROMPT=0 so a missing credential fails instead of waiting for input.
@@ -36,7 +37,7 @@ export async function runGit(
   args: readonly string[],
   options: { timeoutMs?: number; env?: Record<string, string> } = {},
 ): Promise<GitResult> {
-  let proc: ReturnType<typeof Bun.spawn>;
+  let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
   try {
     proc = Bun.spawn(["git", ...args], {
       cwd,
@@ -50,13 +51,13 @@ export async function runGit(
     return {
       code: 128,
       stdout: "",
-      stderr: error instanceof Error ? error.message : String(error),
+      stderr: getErrorMessage(error),
       truncated: false,
     };
   }
   const [stdout, stderr, code] = await Promise.all([
-    readCapped(proc.stdout as ReadableStream<Uint8Array>),
-    new Response(proc.stderr as ReadableStream<Uint8Array>).text(),
+    readCapped(proc.stdout),
+    new Response(proc.stderr).text(),
     proc.exited,
   ]);
   return {
@@ -143,6 +144,19 @@ export async function findRepositoryRoot(directory: string): Promise<string | nu
 
 const REFUSED_ROOTS = new Set(["/", "/private", "/usr", "/etc", "/var", "/tmp", "/private/tmp"]);
 
+export type RefusedRoot = "system" | "home" | "ancestor";
+
+/**
+ * Why a repository root is refused, or null when it is kept: a system folder, the home folder itself,
+ * or an ancestor of home (git would consider every file below it). The caller resolves its own home.
+ */
+export function refusedRootReason(root: string, home: string | null): RefusedRoot | null {
+  if (REFUSED_ROOTS.has(root)) return "system";
+  if (home === null) return null;
+  if (root === home) return "home";
+  return home.startsWith(root + path.sep) ? "ancestor" : null;
+}
+
 /**
  * Resolves a request's folder to a repository root, refusing the home folder, the disk root and
  * system folders as repositories (the Files pane's own guard: a repository rooted there would let
@@ -159,11 +173,11 @@ export async function resolveRepository(
   } catch {
     home = null;
   }
-  if (REFUSED_ROOTS.has(root) || (home !== null && root === home)) {
+  const refused = refusedRootReason(root, home);
+  if (refused === "system" || refused === "home") {
     return { error: "Refusing to run Git in the home or system folder." };
   }
-  // Refuse a root that is an ancestor of home (e.g. /Users): git would consider every file below it.
-  if (home !== null && home.startsWith(root + path.sep)) {
+  if (refused === "ancestor") {
     return { error: "Refusing to run Git in a folder that contains the home folder." };
   }
   return { root };

@@ -54,8 +54,7 @@ has a further fixed tab, Work, after Git and before the closable tabs, while its
 something to show; it carries the count of needs, and a Work tab that disappears while selected
 falls back to Files. Folder panels have no Work tab. Its content is the [Work card](work-card.md).
 The composer changes pill and Repository rows focus the Git tab rather than adding a tab, and Git
-reads only while it is selected, so an unselected or never-opened tab starts no Git reads. Saved
-panels that held the old closable Git tab (`changes`) migrate to the fixed tab when loaded. Targets
+reads only while it is selected, so an unselected or never-opened tab starts no Git reads. Targets
 select an existing resource when possible. A preview open replaces
 the previous preview. The strip scrolls horizontally and keeps its scroll position when selection
 changes. A tab whose close control the strip's edge cuts does not offer it until the control is whole,

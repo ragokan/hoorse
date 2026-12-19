@@ -150,24 +150,24 @@ test("a remote pool launch keeps its PID and token from the launcher through cc-
       },
     );
     children.push(child);
-    child.stdin.write(
+    await child.stdin.write(
       `init${marker({ sessionID: "ses_remote", utility: false, generation: 0 })}\n`,
     );
     await child.stdin.flush();
     for (let i = 0; i < 200 && !(await Bun.file(out).exists()); i++) await Bun.sleep(50);
     expect(await Bun.file(out).exists()).toBe(true);
-    const seen = (await Bun.file(out).json()) as { pid: number; env: Record<string, string> };
+    const seen: { pid: number; env: Record<string, string> } = await Bun.file(out).json();
     const [pid, token] = (await Bun.file(join(options, "..", "ses_remote.transport")).text()).split(
       " ",
     );
     expect(seen.pid).toBe(child.pid);
     expect(Number(pid)).toBe(child.pid);
-    expect(seen.env.OPENCODE_IMPROVED_CLAUDE_TRANSPORT).toBe(token!);
+    expect(seen.env.OPENCODE_IMPROVED_CLAUDE_TRANSPORT).toBe(token);
     expect(seen.env.ANTHROPIC_BASE_URL).toBe(pool.url.origin);
     await closeTransport(options, "ses_remote");
     expect(await child.exited).not.toBe(0);
     expect(alive(child.pid)).toBe(false);
   } finally {
-    pool.stop(true);
+    await pool.stop(true);
   }
 }, 30_000);

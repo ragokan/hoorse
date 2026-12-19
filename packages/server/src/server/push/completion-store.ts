@@ -4,6 +4,7 @@ import type { Logger } from "../logger.js";
 import { ensurePrivateFileAsync } from "../private-files.js";
 
 import { codePointLength } from "@hoorse/protocol/arktype";
+import { isNotFound } from "../../utils/errno.js";
 
 export const Identity = type("string > 0").narrow(
   (id, ctx) => codePointLength(id) <= 256 || ctx.mustBe("at most 256 characters"),
@@ -21,7 +22,7 @@ export async function loadPrivateJsonFile<T>(
     await ensurePrivateFileAsync(file);
     return schema.assert(JSON.parse(text));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") logger.warn({ err: error }, warning);
+    if (!isNotFound(error)) logger.warn({ err: error }, warning);
     return undefined;
   }
 }

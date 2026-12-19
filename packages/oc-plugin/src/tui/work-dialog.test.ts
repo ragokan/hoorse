@@ -1,30 +1,6 @@
 import { expect, test } from "bun:test";
-import { needDialogLines, relativeAge, wrapText, DIALOG_CONTENT_WIDTH } from "./work-dialog";
-import { needDialogNode, type DialogColors, type DialogDom } from "./work-dialog";
-
-interface Node {
-  tag?: string;
-  text?: string;
-  props: Record<string, unknown>;
-  children: Node[];
-}
-const dom: DialogDom = {
-  createElement: (tag) => ({ tag, props: {}, children: [] }),
-  createTextNode: (text) => ({ text, props: {}, children: [] }),
-  insertNode: (parent, node) => (parent as Node).children.push(node as Node),
-  setProp: (node, name, value) => ((node as Node).props[name] = value),
-};
-const colors: DialogColors = {
-  base: "base",
-  muted: "muted",
-  warning: "warning",
-  border: "border",
-  background: "bg",
-};
-const flat = (node: Node): string =>
-  node.text !== undefined ? node.text : node.children.map(flat).join("");
-const textLines = (box: Node): string[] =>
-  box.children.filter((child) => child.tag === "box" && child.children.length).map(flat);
+import type { Plugin } from "@opencode/plugin/tui";
+import { openNeedDialog, relativeAge } from "./work-dialog";
 
 const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const need = {
@@ -35,53 +11,125 @@ const need = {
   created: NOW - 12 * 60_000,
 };
 
-test("ages read just now, minutes, hours and days", () => {
-  expect(relativeAge(NOW, NOW)).toBe("just now");
+function fake(answer: boolean | undefined, applies: () => Promise<unknown> = async () => ({})) {
+  const shown: { title: string; message: string; label?: { confirm?: string; cancel?: string } }[] =
+    [];
+  const toasts: unknown[] = [];
+  const applied: unknown[] = [];
+  function unexpected(): never {
+    throw new Error("Unexpected UI call");
+  }
+  const context: Pick<Plugin.Context, "ui"> = {
+    ui: {
+      format: { path: unexpected },
+      router: { register: unexpected, navigate: unexpected, current: unexpected },
+      panel: { open: unexpected, close: unexpected, current: unexpected },
+      tabs: {
+        enabled: unexpected,
+        list: unexpected,
+        open: unexpected,
+        focus: unexpected,
+        move: unexpected,
+        close: unexpected,
+      },
+      model: { current: unexpected, variant: { list: unexpected, set: unexpected } },
+      slot: unexpected,
+      dialog: {
+        show: unexpected,
+        set: unexpected,
+        clear: unexpected,
+        alert: unexpected,
+        prompt: unexpected,
+        select: unexpected,
+        confirm: async (options: (typeof shown)[number]) => {
+          shown.push(options);
+          return answer;
+        },
+      },
+      toast: { show: (options: unknown) => toasts.push(options) },
+    },
+  };
+  const rpc = {
+    "annotations.apply": async (input: unknown) => {
+      applied.push(input);
+      return applies();
+    },
+  };
+  return { context, rpc, shown, toasts, applied };
+}
+
+test("ages read as a count of the largest whole unit", () => {
+  expect(relativeAge(NOW - 10_000, NOW)).toBe("just now");
+  expect(relativeAge(NOW - 60_000, NOW)).toBe("1 minute ago");
   expect(relativeAge(NOW - 12 * 60_000, NOW)).toBe("12 minutes ago");
-  expect(relativeAge(NOW - 3 * 3600_000, NOW)).toBe("3 hours ago");
-  expect(relativeAge(NOW - 2 * 86400_000, NOW)).toBe("2 days ago");
+  expect(relativeAge(NOW - 3_600_000, NOW)).toBe("1 hour ago");
+  expect(relativeAge(NOW - 3 * 86_400_000, NOW)).toBe("3 days ago");
+  expect(relativeAge(NOW - 65 * 86_400_000, NOW)).toBe("2 months ago");
+  expect(relativeAge(NOW + 5_000, NOW)).toBe("just now");
 });
 
-test("detail wraps at the content width", () => {
-  const long = "word ".repeat(30).trim();
-  const lines = wrapText(long, 20);
-  expect(lines.length).toBeGreaterThan(1);
-  for (const line of lines) expect(line.length).toBeLessThanOrEqual(20);
-  expect(wrapText("a".repeat(30), 10)[0]).toBe("aaaaaaaaa…");
-});
-
-test("the dialog shows header, title, wrapped detail, source line and footer", () => {
-  const wrapped = wrapText(need.detail, DIALOG_CONTENT_WIDTH);
-  const lines = needDialogLines({ need, sessionTitle: "Better Auth reads (#675)", now: NOW });
-  expect(lines.map((l) => l.spans.map((s) => s.text).join(""))).toEqual([
-    "Attention",
-    "Pick the admin route slug",
-    ...wrapped,
-    "From Build · 12 minutes ago · Better Auth reads (#675)",
-    "dismiss d  close esc",
-  ]);
-  const noAgent = needDialogLines({ need: { ...need, agent: undefined }, now: NOW });
-  expect(noAgent.at(-2)!.spans[0]!.text).toBe("From 12 minutes ago");
-  expect(noAgent.find((l) => l.kind === "header")!.spans[0]).toEqual({
-    text: "Attention",
-    tone: "bold",
-  });
-});
-
-test("the node is a bordered 64-column dialog with the title, source and footer", () => {
-  const box = needDialogNode(dom, colors, {
+test("the dialog is OpenCode's confirm, with the item's title, detail, source and the two buttons", async () => {
+  const { context, rpc, shown } = fake(false);
+  await openNeedDialog({
+    sessionID: "ses_1",
     need,
-    sessionTitle: "Better Auth reads (#675)",
-    now: NOW,
-  }) as Node;
-  expect(box.props.width).toBe(64);
-  expect(box.props.border).toBe(true);
-  expect(box.props.borderColor).toBe("border");
-  expect(box.props.backgroundColor).toBe("bg");
-  expect(box.props.paddingTop).toBe(1);
-  expect(box.props.paddingLeft).toBe(3);
-  const drawn = textLines(box);
-  expect(drawn[0]).toBe("Attention" + " ".repeat(64 - 8 - 9 - 3) + "esc");
-  expect(drawn[1]).toBe("Pick the admin route slug");
-  expect(drawn.at(-1)).toBe("dismiss d  close esc");
+    sessionTitle: "Better Auth reads",
+    context,
+    rpc,
+    now: () => NOW,
+  });
+  expect(shown).toEqual([
+    {
+      title: "Pick the admin route slug",
+      message:
+        "Decide whether /admin should stay behind the flag.\n\nFrom Build · 12 minutes ago · Better Auth reads",
+      label: { confirm: "Dismiss", cancel: "Close" },
+    },
+  ]);
+});
+
+test("an item with no detail, agent or session title shows only its age as the source", async () => {
+  const { context, rpc, shown } = fake(false);
+  await openNeedDialog({
+    sessionID: "ses_1",
+    need: { id: "n", title: "t", created: NOW - 1000 },
+    context,
+    rpc,
+    now: () => NOW,
+  });
+  expect(shown[0].message).toBe("From just now");
+});
+
+test("Dismiss sends needs.resolve for the item; Close and esc send nothing", async () => {
+  const dismissed = fake(true);
+  await openNeedDialog({
+    sessionID: "ses_1",
+    need,
+    context: dismissed.context,
+    rpc: dismissed.rpc,
+    now: () => NOW,
+  });
+  expect(dismissed.applied).toEqual([
+    { sessionID: "ses_1", ops: [{ op: "needs.resolve", id: "need_1" }] },
+  ]);
+  for (const answer of [false, undefined]) {
+    const left = fake(answer);
+    await openNeedDialog({
+      sessionID: "ses_1",
+      need,
+      context: left.context,
+      rpc: left.rpc,
+      now: () => NOW,
+    });
+    expect(left.applied).toEqual([]);
+    expect(left.toasts).toEqual([]);
+  }
+});
+
+test("a dismiss the plugin refuses shows an error toast", async () => {
+  const { context, rpc, toasts } = fake(true, async () => {
+    throw new Error("refused");
+  });
+  await openNeedDialog({ sessionID: "ses_1", need, context, rpc, now: () => NOW });
+  expect(toasts).toEqual([{ variant: "error", message: "Could not dismiss the item" }]);
 });

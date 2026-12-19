@@ -237,8 +237,8 @@ export async function createHoorseDaemon(
   let boundListenTarget: ListenTarget | null = null;
 
   let configuredHostnames = config.hostnames;
-  daemonConfigStore.onFieldChange("hostnames", (value) => {
-    configuredHostnames = value as HostnamesConfig | undefined;
+  daemonConfigStore.onFieldChange("hostnames", () => {
+    configuredHostnames = daemonConfigStore.get().hostnames;
   });
   let wsServer: HoorseWebSocketServer | null = null;
   let openCodeBridge: OpenCodeBridge | undefined;
@@ -256,9 +256,10 @@ export async function createHoorseDaemon(
       : []),
   ];
   const allowedOrigins = new Set([...config.corsAllowedOrigins, ...fixedAllowedOrigins]);
-  daemonConfigStore.onFieldChange("cors.allowedOrigins", (value) => {
+  daemonConfigStore.onFieldChange("cors.allowedOrigins", () => {
     allowedOrigins.clear();
-    for (const origin of [...((value as string[] | undefined) ?? []), ...fixedAllowedOrigins]) {
+    const configured = daemonConfigStore.get().cors?.allowedOrigins ?? [];
+    for (const origin of [...configured, ...fixedAllowedOrigins]) {
       allowedOrigins.add(origin);
     }
   });
@@ -447,9 +448,11 @@ export async function createHoorseDaemon(
     address: { hostname: string; port: number } | { unix: string },
   ): Server<PhysicalSocketData> =>
     Bun.serve<PhysicalSocketData>({
+      // Production mode is Bun 1.5's default; this keeps it under --hot and --watch, so no request
+      // ever gets a development error page.
       development: false,
-      // development: false turns SO_REUSEPORT on by default in Bun 1.4, which lets a second
-      // daemon share this address and take half its connections. Keep the bind exclusive.
+      // Bun 1.4 turned SO_REUSEPORT on with development: false. A second daemon could then share
+      // this address and take half its connections, so the bind stays exclusive.
       ...("unix" in address
         ? address
         : { ...address, idleTimeout: dependencies.httpIdleTimeoutSeconds ?? 60, reusePort: false }),
@@ -521,6 +524,16 @@ export async function createHoorseDaemon(
     return listenTarget;
   };
 
+  // A failed start and stop() release the same things in the same order.
+  const teardown = async () => {
+    localCredential = null;
+    await deleteLocalCredential(config.hoorseHome);
+    await extension?.stop?.();
+    await wsServer?.close();
+    await openCodeBridge?.close();
+    await httpServer?.stop(true);
+    await autoListeners?.stop();
+  };
   const start = async () => {
     try {
       localCredential = await writeLocalCredential(config.hoorseHome);
@@ -580,26 +593,14 @@ export async function createHoorseDaemon(
         },
       );
     } catch (error) {
-      localCredential = null;
-      await deleteLocalCredential(config.hoorseHome);
-      await extension?.stop?.();
-      await wsServer?.close();
-      await openCodeBridge?.close();
-      await httpServer?.stop(true);
-      await autoListeners?.stop();
+      await teardown();
       problemLog.close();
       throw error;
     }
   };
   const stop = async () => {
     wsServer?.prepareForShutdown();
-    localCredential = null;
-    await deleteLocalCredential(config.hoorseHome);
-    await extension?.stop?.();
-    await wsServer?.close();
-    await openCodeBridge?.close();
-    await httpServer?.stop(true);
-    await autoListeners?.stop();
+    await teardown();
     if (listenTarget.type === "socket" && existsSync(listenTarget.path))
       unlinkSync(listenTarget.path);
     problemLog.close();

@@ -142,17 +142,11 @@ test("a daemon whose pins subscribe errors offers no Pin, and the list is as wit
   expect(app.count(PINS)).toBe(0);
 });
 
-test("a 0.1.0-beta.1 daemon with no marks service hides Pin and Done, keeps the catalog, and shows the outdated callout", async () => {
-  using app = await open(ENTRY, {
-    ...WINDOW,
-    storage: { "@hoorse:dev/sidebar-scenario": "no-pins", "@hoorse:dev/sidebar-daemon-version": "0.1.0-beta.1" },
-  });
+test("a host with no marks service hides Pin and Done and keeps the catalog", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/sidebar-scenario": "no-pins" } });
   await app.waitFor(row(DONE));
   // The native catalog still loads, in the same order as without a marks service.
   expect(rowOrder(app)).toEqual([WORKING, IDLE, DONE]);
-  await app.waitFor("id:daemon-outdated-callout");
-  expect(app.texts()).toContain("Daemon out of date");
-  expect(app.texts()).toContain("studio runs daemon v0.1.0-beta.1. This app is v0.1.0.");
   // No Pins group, no Pin action, no Mark as done; the rest of the row menu works.
   expect(app.shows(GROUP)).toBe(false);
   expect(app.count(PINS)).toBe(0);
@@ -178,12 +172,10 @@ test("a Pinned group past the preview folds no row into Show more, and the list 
   expect(app.shows("label:Show more")).toBe(false);
 });
 
-// Move above and Move below need a daemon that keeps the order (0.1.0); the dev entry's daemon says its version here.
-const DAEMON = (version: string) => ({ ...WINDOW, storage: { "@hoorse:dev/sidebar-daemon-version": version } });
 const menuItem = (label: string) => `role:menuitem[${label}]`;
 
 test("Move above and Move below in a pinned row's menu reorder the pinned group, omitting directions past the ends", async () => {
-  using app = await open(ENTRY, DAEMON("0.1.0"));
+  using app = await open(ENTRY, WINDOW);
   await app.waitFor(row(IDLE));
   await openDone(app);
   // Pins, oldest first: the newest leads.
@@ -222,23 +214,14 @@ test("Move above and Move below in a pinned row's menu reorder the pinned group,
   await app.waitUntil(() => rowOrder(app).join() === [WORKING, DONE, IDLE].join());
 });
 
-test("a lone pinned chat has nothing to move past, and a daemon older than 0.1.0 offers no Move at all", async () => {
-  const lone = await open(ENTRY, DAEMON("0.1.0"));
+test("a lone pinned chat has nothing to move past", async () => {
+  using lone = await open(ENTRY, WINDOW);
   await lone.waitFor(row(IDLE));
   await pinFromMenu(lone, IDLE);
   await lone.waitUntil(() => lone.count(PINS) === 1);
   await lone.rightClick(row(IDLE));
   await lone.waitFor(menuItem("Unpin"));
   expect(lone.texts().some((text) => text.startsWith("Move"))).toBe(false);
-  lone.dispose();
-  using older = await open(ENTRY, DAEMON("0.1.0-beta.1"));
-  await older.waitFor(row(IDLE));
-  await pinFromMenu(older, IDLE);
-  await pinFromMenu(older, WORKING);
-  await older.waitUntil(() => older.count(PINS) === 2);
-  await older.rightClick(row(IDLE));
-  await older.waitFor(menuItem("Unpin"));
-  expect(older.texts().some((text) => text.startsWith("Move"))).toBe(false);
 });
 
 test("Mark as done in a pinned row's menu unpins the chat: it leaves the Pinned group for Done", async () => {

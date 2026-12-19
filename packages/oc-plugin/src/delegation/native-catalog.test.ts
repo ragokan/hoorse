@@ -1,28 +1,31 @@
 import { expect, test } from "bun:test";
-import type { SessionInfo } from "@opencode/client";
-import type { OwnServiceClient } from "../runtime/own-service.js";
+import type { SessionInfo, SessionListInput } from "@opencode/client";
+import { makeClient } from "../runtime/own-service.js";
 import { readCatalog } from "./native-catalog.js";
 
 function client(total: number) {
-  const calls: { archived: boolean; limit: number; cursor?: string; parentID?: string }[] = [];
-  const session = (index: number) => ({ id: `ses_${index}` }) as SessionInfo;
-  const service = {
-    session: {
-      list: async (
-        input: { archived: boolean; limit: number; cursor?: string; parentID?: string },
-        options: { signal?: AbortSignal },
-      ) => {
-        options.signal?.throwIfAborted();
-        calls.push(input);
-        const start = input.cursor === undefined ? 0 : Number(input.cursor);
-        const end = Math.min(start + input.limit, total);
-        return {
-          data: Array.from({ length: end - start }, (_, offset) => session(start + offset)),
-          cursor: { next: end < total ? String(end) : null },
-        };
-      },
-    },
-  } as unknown as OwnServiceClient;
+  const calls: SessionListInput[] = [];
+  const session = (index: number): SessionInfo => ({
+    id: `ses_${index}`,
+    projectID: "project",
+    location: { directory: "/fixture" },
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    time: { created: 0, updated: 0 },
+  });
+  const service = makeClient({ url: "http://catalog.invalid" });
+  service.session.list = async (input, options) => {
+    options?.signal?.throwIfAborted();
+    if (input?.archived === undefined || input.limit === undefined)
+      throw new Error("Missing catalog filters");
+    calls.push(input);
+    const start = input.cursor === undefined ? 0 : Number(input.cursor);
+    const end = Math.min(start + input.limit, total);
+    return {
+      data: Array.from({ length: end - start }, (_, offset) => session(start + offset)),
+      cursor: { next: end < total ? String(end) : null },
+    };
+  };
   return { service, calls };
 }
 

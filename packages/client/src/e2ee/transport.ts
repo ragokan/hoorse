@@ -122,30 +122,30 @@ function createEncryptedTransport(
     if (state === "handshaking" && handshake) {
       if (!isBinary || !(data instanceof ArrayBuffer)) {
         fail(E2EE_HANDSHAKE_FAILED);
-        return;
+        return undefined;
       }
       try {
         channel = handshake.finish(new Uint8Array(data));
       } catch {
         fail(E2EE_HANDSHAKE_FAILED);
-        return;
+        return undefined;
       }
       handshake = null;
       state = "open";
       for (const handler of opens) handler();
-      return;
+      return undefined;
     }
-    if (state !== "open" || !channel) return;
+    if (state !== "open" || !channel) return undefined;
     if (!isBinary || !(data instanceof ArrayBuffer)) {
       fail(E2EE_RECORD_REJECTED);
-      return;
+      return undefined;
     }
     let frame: string | ArrayBuffer;
     try {
       frame = channel.open(new Uint8Array(data));
     } catch {
       fail(E2EE_RECORD_REJECTED);
-      return;
+      return undefined;
     }
     const binary = typeof frame !== "string";
     const settled: Promise<void>[] = [];
@@ -216,8 +216,13 @@ function closeReason(event: unknown): string | null {
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  if (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength) {
-    return bytes.buffer as ArrayBuffer;
+  const { buffer } = bytes;
+  if (
+    buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === buffer.byteLength
+  ) {
+    return buffer;
   }
-  return bytes.slice().buffer as ArrayBuffer;
+  return bytes.slice().buffer;
 }

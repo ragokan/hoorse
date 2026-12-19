@@ -181,6 +181,7 @@ if (registration) {
 }
 if (ready) writeFileSync(ready, String(process.pid));
 process.on("SIGTERM", () => {
-  server.stop(true);
+  // The process exits on the next line: there is nothing to wait for.
+  void server.stop(true);
   process.exit(0);
 });

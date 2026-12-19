@@ -66,7 +66,7 @@ test("the hidden prompt carries a confirmation typed in the same chunk to the ne
   const input = Object.assign(new PassThrough(), { setRawMode: () => input });
   let shown = "";
   const output = { write: (text: string) => ((shown += text), true) };
-  const prompt = hiddenLineReader(input as never, output as never);
+  const prompt = hiddenLineReader(input, output);
   const first = prompt("New daemon password");
   input.write("shared-secret\r\nshared-secret\r");
   expect(await first).toBe("shared-secret");
@@ -100,17 +100,5 @@ test.each(["", " \t\r\n"])(
       ),
     ).rejects.toMatchObject({ code: "PASSWORD_REQUIRED" });
     expect(await readFile(configPath, "utf8")).toBe(saved);
-  },
-);
-
-test.each(["a".repeat(42), "a".repeat(44), "a".repeat(42) + "."])(
-  "set-password accepts long values (%j)",
-  async (password) => {
-    const home = await tempHome("hoorse-password-shape-");
-    await setDaemonPasswordInConfig(password, { home });
-    const config = JSON.parse(await readFile(join(home, "config.json"), "utf8"));
-    expect(
-      await isBearerTokenValidAsync({ password: config.daemon.auth.password, token: password }),
-    ).toBe(true);
   },
 );

@@ -32,4 +32,7 @@ through Hoorse's gate (`bun scripts/ci-local.ts`). Always run `bun run typecheck
 Define outside-input shapes as ArkType Types in `src/**/*.schema.ts` and import validators from
 `#aot/…`; `aot/` is generated and gitignored (`bun install` runs `prepare`, `bun run aot` forces it). Only `*.schema.ts` and `arktype.config.ts`
 import `arktype`; lint enforces it. Keep `arktype.config.ts` identical to cc-proxy's.
+Lint is type-aware against `@types/bun` 1.4.4, with `typescript/await-thenable` off for the package (those typings
+call `expect(x).rejects` void); keep every such `await` in tests. Fake the wide `Plugin.Context` with
+`standIn<Plugin.Context>({...})` from `test-utils/stand-in.ts`, not a cast.
 Preserve other work and avoid unrelated refactors.

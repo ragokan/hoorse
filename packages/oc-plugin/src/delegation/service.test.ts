@@ -16,7 +16,10 @@ const client = {
     },
   },
 };
-mock.module("../runtime/own-service.js", () => ({ ...native, ownService: async () => client }));
+await mock.module("../runtime/own-service.js", () => ({
+  ...native,
+  ownService: async () => client,
+}));
 const { ownService } = await import("./service.js");
 
 test.each(["deadline", "caller"])("own-service probe keeps both bounds: %s", async (source) => {

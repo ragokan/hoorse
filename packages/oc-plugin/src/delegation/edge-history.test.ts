@@ -1,5 +1,9 @@
+import { OpenCode } from "@opencode/client";
+import { memoryContext } from "../runtime/fixtures/storage.js";
 import { expect, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
+import { Location } from "@opencode/plugin";
+import { Brand, Schema } from "effect";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import {
   currentEdgeFor,
@@ -10,7 +14,7 @@ import {
   recordEdge,
   type Edge,
 } from "./state.js";
-import { testEdge } from "./fixture-state.js";
+import { memoryStorage, testEdge } from "./fixture-state.js";
 
 /**
  * Edge history grows with every delegation call and is never deleted: the records are the
@@ -27,37 +31,20 @@ interface Counts {
 
 function countedStorage(data: Map<string, unknown>) {
   const counts: Counts = { scans: 0, entries: 0, gets: 0, prefixes: new Map() };
-  const storage = {
-    get: async (key: string) => {
+  const backing = memoryStorage(data);
+  const storage: Context["storage"] = {
+    ...backing,
+    get: async (key) => {
       counts.gets++;
-      return structuredClone(data.get(key));
+      return backing.get(key);
     },
-    set: async (key: string, value: unknown) => {
-      data.set(key, structuredClone(value));
-    },
-    remove: async (key: string) => {
-      data.delete(key);
-    },
-    scan: async ({
-      prefix,
-      after,
-      limit = 100,
-    }: {
-      prefix: string;
-      after?: string;
-      limit?: number;
-    }) => {
+    scan: async (options) => {
+      const { prefix } = options;
       counts.scans++;
       counts.prefixes.set(prefix, (counts.prefixes.get(prefix) ?? 0) + 1);
-      const keys = [...data.keys()]
-        .filter((key) => key.startsWith(prefix) && (after === undefined || key > after))
-        .sort();
-      const page = keys.slice(0, limit);
-      counts.entries += page.length;
-      return {
-        entries: page.map((key) => ({ key, value: structuredClone(data.get(key)) })),
-        ...(keys.length > limit ? { next: page.at(-1) } : {}),
-      };
+      const page = await backing.scan(options);
+      counts.entries += page.entries.length;
+      return page;
     },
   };
   return { storage, counts };
@@ -93,13 +80,34 @@ function history(data: Map<string, unknown>, operations: number, children: numbe
 }
 
 function contextOf(storage: ReturnType<typeof countedStorage>["storage"]) {
-  return {
+  const sdk = OpenCode.make({ baseUrl: "http://sessions.invalid" });
+  const directory = "/nowhere";
+  const location = Schema.decodeUnknownSync(Location.Info)({
+    directory,
+    project: { id: "fixture", directory, canonical: directory },
+  });
+  const ctx: Context = {
+    ...memoryContext(),
     storage,
-    location: { directory: "/nowhere" },
+    location,
     session: {
-      get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, time: {} }),
+      ...sdk.session,
+      wait: sdk.experimental.session.wait,
+      instructions: sdk.experimental.session.instructions,
+      hook: async () => {
+        throw new Error("Unexpected session hook");
+      },
+      get: async ({ sessionID }) => ({
+        id: sessionID,
+        projectID: "project",
+        location: { directory: "/fixture" },
+        cost: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        time: { created: 0, updated: 0 },
+      }),
     },
-  } as unknown as Context;
+  };
+  return ctx;
 }
 
 test("current edges read the pointer table in pages instead of one request per child", async () => {
@@ -140,11 +148,18 @@ test("a continuation inherits its group from the key's current edge without read
   put(data, previous);
   const { storage, counts } = countedStorage(data);
   const context = {
-    sessionID: "parent",
-    messageID: "message-next",
-    id: "call-next",
+    tool: {
+      call: () => {
+        throw new Error("Unexpected nested tool call");
+      },
+    },
+    sessionID: Brand.nominal<ToolContext["sessionID"]>()("parent"),
+    messageID: Brand.nominal<ToolContext["messageID"]>()("message-next"),
+    id: Brand.nominal<ToolContext["id"]>()("call-next"),
     signal: new AbortController().signal,
-  } as unknown as ToolContext;
+    agent: Brand.nominal<ToolContext["agent"]>()("worker"),
+    progress: async () => {},
+  } satisfies ToolContext;
   const created = await recordEdge(contextOf(storage), context, "child-0003", {});
   expect(created.group).toBe("reviewers");
   expect(data.get(observationKey(created, "host"))).toBe(created.operationID);

@@ -1,4 +1,4 @@
-// Registers an agent's folder as an OpenCode project with its name and picture, the way trustme/migrate/apply.ts does
+// Registers an agent's folder as an OpenCode project with its name and picture
 // (the instance's own HTTP API with its service password, from the host's service.json; never a client's tunnel).
 import { join } from "node:path";
 import { ensureDir, readJson, record } from "./agent-settings-files";

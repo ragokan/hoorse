@@ -2,6 +2,7 @@
 // the Mac's gallery section, which stays pointer-sized. Real rendering runs on the devices:
 //   scripts/device-test.sh android src/ui/gallery/Gallery.mobile.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { isDeviceOptionRejection } from "../../testing/device-options";
 import { warmUp } from "../../testing/warm-up";
 import { touchFloorSlop } from "../mobile/sizing";
 
@@ -17,7 +18,7 @@ async function launch(size: Record<string, unknown>): Promise<App> {
   try {
     return await open(ENTRY, size);
   } catch (error) {
-    if (!/unsupported/i.test(String(error))) throw error;
+    if (!isDeviceOptionRejection(error)) throw error;
     // The device's own size; on the other platform's device, its platform (`launchOn` skips the test there).
     return await open(ENTRY, {});
   }
@@ -270,7 +271,7 @@ test("Mac: the gallery's Mobile section stays pointer-sized, and the Dialog is t
     app = await open("./entry.tsx", { platform: "macos", width: 1200, height: 800 });
   } catch (error) {
     // A device run (`--target`) opens no Mac.
-    if (/unsupported/i.test(String(error))) return;
+    if (isDeviceOptionRejection(error)) return;
     throw error;
   }
   await app.press("id:nav-mobile");

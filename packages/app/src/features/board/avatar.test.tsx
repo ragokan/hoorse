@@ -1,5 +1,5 @@
 // The Board's avatar over the fake Board source: the initial first, the host's image over it, one call for what one tick asks,
-// and the fallbacks (no image, a read that failed, an older host).
+// and the fallback (no image).
 //   nsh test src/features/board/avatar.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 
@@ -13,7 +13,8 @@ async function start(config: object): Promise<App> {
 
 /** The logins of each `board.avatars` call so far, as the entry prints them. */
 const calls = (app: App): string[][] => JSON.parse(app.texts().find((text) => text.startsWith("[")) ?? "[]");
-const images = (app: App) => app.count("id:board-avatar-image");
+/** How many of the shown people have an image, as the entry counts them: the store's answers the avatars draw over their initials. */
+const images = (app: App) => Number((app.texts().find((text) => text.startsWith("images ")) ?? "images 0").slice(7));
 
 test("the people one tick draws are one call, and their images land over the initials of those with one", async () => {
   using app = await start({ logins: ["Mira", "tomas", "ines", "demo-dev", "mira"] });
@@ -37,24 +38,4 @@ test("a bot draws its glyph and is never asked for", async () => {
   using app = await start({ logins: ["review-bot", "mira"], bots: ["review-bot"] });
   await app.waitUntil(() => images(app) === 1);
   expect(calls(app)).toEqual([["mira"]]);
-});
-
-test("a person whose read failed keeps their initial, and isn't asked again at once", async () => {
-  using app = await start({ logins: ["gone-sam", "mira"], more: ["gone-sam"] });
-  await app.waitUntil(() => images(app) === 1);
-  await app.press("id:avatar-more");
-  await app.wait(100);
-  expect(images(app)).toBe(1);
-  expect(app.texts()).toContain("G");
-  expect(calls(app)).toEqual([["gone-sam", "mira"]]);
-});
-
-test("an older host: every initial stays, and nothing is asked again", async () => {
-  using app = await start({ logins: ["mira", "tomas"], more: ["sam"], outdated: true });
-  await app.wait(200);
-  await app.press("id:avatar-more");
-  await app.wait(200);
-  expect(images(app)).toBe(0);
-  for (const initial of ["M", "T", "S"]) expect(app.texts()).toContain(initial);
-  expect(calls(app)).toEqual([["mira", "tomas"]]);
 });

@@ -16,17 +16,17 @@ interface BudgetLog {
 }
 
 function messagesBody(input: Parameters<typeof fetch>[0], init: RequestInit | undefined) {
-  if (init?.method !== "POST" || !(init.body instanceof Uint8Array)) return;
+  if (init?.method !== "POST" || !(init.body instanceof Uint8Array)) return undefined;
   // cc-proxy forwards with a URL string; a Request is not one of its requests.
-  if (typeof input !== "string" && !(input instanceof URL)) return;
-  if (!MESSAGES.test(new URL(input).pathname)) return;
+  if (typeof input !== "string" && !(input instanceof URL)) return undefined;
+  if (!MESSAGES.test(new URL(input).pathname)) return undefined;
   return init.body;
 }
 
-function sending(init: RequestInit, body: Uint8Array): RequestInit {
+function sending(init: RequestInit, body: Uint8Array<ArrayBuffer>): RequestInit {
   const headers = new Headers(init.headers);
   headers.set("content-length", String(body.length));
-  return { ...init, headers, body: body as Uint8Array<ArrayBuffer> };
+  return { ...init, headers, body };
 }
 
 function logRetry(result: TrimResult) {
@@ -73,7 +73,7 @@ export function imageBudgetFetch(
         code: "media.budget_skipped",
         message: "A compressed Messages request was sent without the image budget",
       });
-      return;
+      return undefined;
     }
     try {
       let text: string;
@@ -97,7 +97,7 @@ export function imageBudgetFetch(
           message: "The image budget failed on a Messages request, which was sent as it came",
           detail: diagnosticReason(error),
         });
-      return;
+      return undefined;
     }
   }
 
@@ -114,5 +114,5 @@ export function imageBudgetFetch(
     return base(input, sending(init!, hard.body));
   };
   const preconnect: typeof fetch.preconnect = (url, options) => fetch.preconnect(url, options);
-  return Object.assign(wrapped, { preconnect }) as typeof fetch;
+  return Object.assign(wrapped, { preconnect });
 }

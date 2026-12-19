@@ -46,7 +46,7 @@ export async function settlementBudget(
       }),
     };
     state.budgets.set(rootID, entry);
-    if (state.budgets.size > 256) state.budgets.delete(state.budgets.keys().next().value!);
+    if (state.budgets.size > 256) state.budgets.delete(state.budgets.keys().next().value);
   }
   entry.context.ctx = ctx;
   entry.context.now = now;

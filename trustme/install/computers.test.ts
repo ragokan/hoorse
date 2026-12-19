@@ -49,8 +49,8 @@ test("the status names the budget, each agent's computer, its memory on the host
     { agent: "alpha", state: "running", busy: true },
     { agent: "beta", state: "stopped", busy: false },
   ]);
-  expect(status.computers[0]!.hostMiB).toBeGreaterThan(0);
-  expect(status.hostMiB).toBe(status.computers[0]!.hostMiB!);
+  expect(status.computers[0].hostMiB).toBeGreaterThan(0);
+  expect(status.hostMiB).toBe(status.computers[0].hostMiB!);
   expect(formatStatus(status)).toContain(
     "Computers on: at most 3 at once, 768 MiB and 2 CPUs each",
   );

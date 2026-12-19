@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import type { SessionMessageInfo } from "@opencode/client";
 import { turnProducedOutput } from "./auth-feedback";
 
-const user = { type: "user", id: "u", time: { created: 1 }, text: "go" };
-const assistant = (content: unknown[]) => ({
+const user: SessionMessageInfo = { type: "user", id: "u", time: { created: 1 }, text: "go" };
+const assistant = (
+  content: Extract<SessionMessageInfo, { type: "assistant" }>["content"],
+): SessionMessageInfo => ({
   type: "assistant",
   id: "a",
   time: { created: 2 },
@@ -12,9 +14,9 @@ const assistant = (content: unknown[]) => ({
   content,
 });
 const history =
-  (...newestFirst: unknown[]) =>
+  (...newestFirst: SessionMessageInfo[]) =>
   async () =>
-    newestFirst as unknown as SessionMessageInfo[];
+    newestFirst;
 
 test("reasoning or an empty failed attempt allows the one retry", async () => {
   expect(await turnProducedOutput("s", history(assistant([]), user))).toBe(false);
@@ -27,11 +29,11 @@ test("reasoning or an empty failed attempt allows the one retry", async () => {
 });
 
 test("text, any tool call, or an unreadable history forbids a replay", async () => {
-  const tool = {
+  const tool: Parameters<typeof assistant>[0][number] = {
     type: "tool",
     id: "t",
     name: "read",
-    state: { status: "streaming" },
+    state: { status: "streaming", input: "" },
     time: { created: 2 },
   };
   expect(

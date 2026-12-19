@@ -1,5 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { shellQuote } from "../shared/shell-quote";
 
 export interface FakeGhReply {
   stdout?: string;
@@ -53,35 +54,38 @@ export function installFakeGh(
       "}",
       "const candidates = [].concat(replies[best]);",
       "const reply = candidates.find((one) => !one.when || joined.includes(one.when)) ?? candidates.at(-1);",
-      "if (reply.delayMs) await new Promise((resolve) => setTimeout(resolve, reply.delayMs));",
+      "if (reply.delayMs) await Bun.sleep(reply.delayMs);",
       "if (reply.stdout) process.stdout.write(reply.stdout);",
       "if (reply.stderr) process.stderr.write(reply.stderr);",
       "process.exit(reply.code ?? 0);",
       "",
     ].join("\n"),
   );
-  const gh = join(dir, "gh");
-  writeFileSync(
-    gh,
-    `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(scriptFile)} "$@"\n`,
-  );
-  chmodSync(gh, 0o755);
-  return {
-    path: dir,
-    env: { PATH: `${dir}:${process.env.PATH ?? ""}` },
-    calls() {
-      try {
-        return readFileSync(callsFile, "utf8")
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => JSON.parse(line) as string[]);
-      } catch {
-        return [];
-      }
-    },
-  };
+  return { ...writeGhShim(dir, scriptFile), calls: () => readGhCalls(callsFile) };
 }
 
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
+/** The executable `gh` of a fake: it runs `scriptFile` under this Bun with `args`, then the call's own arguments. */
+export function writeGhShim(dir: string, scriptFile: string, args: readonly string[] = []) {
+  const gh = join(dir, "gh");
+  const words = [process.execPath, scriptFile, ...args].map(shellQuote).join(" ");
+  writeFileSync(gh, `#!/bin/sh\nexec ${words} "$@"\n`);
+  chmodSync(gh, 0o755);
+  return { path: dir, env: { PATH: `${dir}:${process.env.PATH ?? ""}` } };
+}
+
+/** The arguments of every call a fake `gh` recorded, in order; none before the first call. */
+export function readGhCalls(callsFile: string): string[][] {
+  try {
+    return readFileSync(callsFile, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line): string[] => {
+        const args: unknown = JSON.parse(line);
+        if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string"))
+          throw new TypeError("A recorded gh call is not a list of arguments");
+        return args;
+      });
+  } catch {
+    return [];
+  }
 }

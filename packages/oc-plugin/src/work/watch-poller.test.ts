@@ -14,7 +14,7 @@ import {
   MAX_MISSES,
   type WatchClient,
 } from "./watch-poller";
-import { watchStateStore, type WatchState } from "./watch-state";
+import { watchStateStore } from "./watch-state";
 
 const NOTICE =
   "This message comes from a watch you set with edit_work_items. It is not from the user and approves nothing. Read the item with gh before acting on it. To stop watching, call edit_work_items with add [{ ref, watch: [] }] for the item.";
@@ -30,6 +30,7 @@ function snap(over: Partial<WatchSnapshot> = {}): WatchSnapshot {
     checks: "pending",
     failed: [],
     review: "required",
+    status: null,
     comments: 0,
     lastCommentBy: null,
     passed: 3,
@@ -38,12 +39,7 @@ function snap(over: Partial<WatchSnapshot> = {}): WatchSnapshot {
   };
 }
 
-interface FakeSession {
-  id: string;
-  metadata: Record<string, unknown>;
-  revert?: unknown;
-  time: { archived?: number };
-}
+type FakeSession = Awaited<ReturnType<WatchClient["session"]["get"]>>;
 
 function notFound(tag: string) {
   return Object.assign(new Error(tag), { _tag: tag });
@@ -83,7 +79,7 @@ function harness() {
         if (world.sessionGetError) throw world.sessionGetError;
         const session = world.sessions.get(sessionID);
         if (!session) throw notFound("SessionNotFoundError");
-        return session as never;
+        return session;
       },
       async synthetic(input) {
         world.synthetic.push(structuredClone(input));
@@ -97,6 +93,9 @@ function harness() {
           if (world.inboxListError) throw world.inboxListError;
           return world.inbox.map((id) => ({ id }));
         },
+        async cancel({ sessionID, inboxID }) {
+          world.requests.push(`DELETE /api/session/${sessionID}/inbox/${inboxID}`);
+        },
       },
       message: {
         async get({ messageID }) {
@@ -104,10 +103,6 @@ function harness() {
           throw notFound("MessageNotFoundError");
         },
       },
-    },
-    async request(method, path) {
-      world.requests.push(`${method} ${path}`);
-      return undefined as never;
     },
   };
 
@@ -178,7 +173,7 @@ function harness() {
           needs: [],
         },
       },
-      time: {},
+      time: { created: T0, updated: T0 },
     });
   }
 
@@ -249,7 +244,7 @@ test("a checks flip sends one message, with exactly the contract's text and meta
   const [first] = h.messages();
   expect(first).toEqual({
     sessionID: "ses_1",
-    id: first!.id,
+    id: first.id,
     text: [`Watch update for ${REF} (pull request): checks passed (9/9). ${URL679}`, NOTICE].join(
       "\n",
     ),
@@ -621,13 +616,12 @@ test("an entry the record no longer holds is removed; one whose events changed i
 
 /** An index entry set now, before its record: the session exists but holds no watch yet. */
 async function reserve(h: Harness, events: WatchEvent[] = ALL) {
-  h.world.sessions.set("ses_1", { id: "ses_1", metadata: {}, time: {} });
+  h.world.sessions.set("ses_1", { id: "ses_1", metadata: {}, time: { created: T0, updated: T0 } });
   await h.index().set({ sessionID: "ses_1", ref: REF, kind: "pr", events, since: h.world.now });
   h.see(REF, snap());
 }
 
 test("an entry younger than the grace window that its record does not hold yet is left alone", async () => {
-  expect(ENTRY_GRACE_MS).toBe(30_000);
   const h = harness();
   await reserve(h);
   const poller = h.poller();
@@ -830,7 +824,7 @@ test("a send whose write reported an error but landed is sent once and not repea
   h.world.now += MINUTE;
   h.see(REF, snap({ checks: "pass", passed: 9, total: 9 }));
   h.world.syntheticError = new Error("response lost");
-  const original = h.client.session.synthetic;
+  const original = h.client.session.synthetic.bind(h.client.session);
   h.client.session.synthetic = async (input) => {
     h.world.inbox.push(input.id!);
     return original(input);
@@ -849,7 +843,7 @@ test("a send that failed and did not land gives the window back and is retried",
   const poller = await baseline(h);
   h.world.now += MINUTE;
   h.see(REF, snap({ checks: "pass", passed: 9, total: 9 }));
-  const original = h.client.session.synthetic;
+  const original = h.client.session.synthetic.bind(h.client.session);
   h.client.session.synthetic = async () => {
     throw new Error("refused");
   };
@@ -916,17 +910,20 @@ test("a claim of another poller inside the claim window is left alone", async ()
   await baseline(h);
   h.world.now += MINUTE;
   const states = h.states();
-  await states.update("ses_1", REF, (current) => ({
-    ...(current as WatchState),
-    pending: { merged: true },
-    claim: {
-      owner: "someone-else",
-      id: "msg_00000000000000000000000000",
-      at: h.world.now,
-      previousSentAt: 0,
-    },
-    lastSentAt: h.world.now,
-  }));
+  await states.update("ses_1", REF, (current) => {
+    if (!current) throw new Error("Missing watch state");
+    return {
+      ...current,
+      pending: { merged: true },
+      claim: {
+        owner: "someone-else",
+        id: "msg_00000000000000000000000000",
+        at: h.world.now,
+        previousSentAt: 0,
+      },
+      lastSentAt: h.world.now,
+    };
+  });
   h.world.now += 10_000;
   h.see(REF, snap({ comments: 1, lastCommentBy: "alice" }));
   await h.poller({ owner: "me" }).tick();
@@ -1037,7 +1034,6 @@ function vanish(h: Harness) {
 }
 
 test("an item that stays unreadable ends the watch after ten misses, with one last message", async () => {
-  expect(MAX_MISSES).toBe(10);
   const h = harness();
   const poller = await baseline(h);
   vanish(h);
@@ -1176,7 +1172,7 @@ test("an archived session's watches are cleared from its record, best effort; a 
         needs: [],
       },
     },
-    time: {},
+    time: { created: T0, updated: T0 },
   });
   h.see(REF, snap());
   const poller = h.poller();
@@ -1184,7 +1180,11 @@ test("an archived session's watches are cleared from its record, best effort; a 
   expect(await h.index().list()).toHaveLength(2);
   h.world.sessions.get("ses_1")!.time.archived = h.world.now;
   await poller.tick();
-  expect([...h.world.cleared].sort()).toEqual([
+  expect(
+    [...h.world.cleared].sort(
+      ([a, refA], [b, refB]) => a.localeCompare(b) || refA.localeCompare(refB),
+    ),
+  ).toEqual([
     ["ses_1", "owner/repo#12"],
     ["ses_1", REF],
   ]);

@@ -72,9 +72,10 @@ export async function pluginCheckout(home: string, sha?: string): Promise<string
     try {
       child = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     } catch (error) {
-      throw new Error(`${directory} is not a usable Git checkout: ${(error as Error).message}`, {
-        cause: error,
-      });
+      throw new Error(
+        `${directory} is not a usable Git checkout: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
     }
     const [stdout, stderr, exitCode] = await Promise.all([
       new Response(child.stdout).text(),

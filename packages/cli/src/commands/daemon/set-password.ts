@@ -37,7 +37,7 @@ export interface SetPasswordOptions {
 
 const setPasswordResultSchema: OutputSchema<SetPasswordResult> = {
   renderHuman: (result) => {
-    const data = result.data as SetPasswordResult;
+    const data = result.data;
     const rows = [
       `Password written to ${data.configPath}`,
       "Restart the daemon for the change to take effect.",
@@ -62,10 +62,15 @@ function terminalPasswordPrompt(identity: CliIdentity): PromptPassword {
   return hiddenLineReader(process.stdin, process.stdout);
 }
 
-type HiddenInput = Pick<
-  NodeJS.ReadStream,
-  "setRawMode" | "setEncoding" | "resume" | "pause" | "on" | "off"
->;
+/** What the reader uses of a terminal input. Their `this` returns are widened so a test can stand in for it. */
+interface HiddenInput {
+  setRawMode(mode: boolean): unknown;
+  setEncoding(encoding: BufferEncoding): unknown;
+  resume(): unknown;
+  pause(): unknown;
+  on(event: "data", listener: (chunk: string) => void): unknown;
+  off(event: "data", listener: (chunk: string) => void): unknown;
+}
 
 /**
  * Reads lines without echoing them. Ctrl+C, Ctrl+D or Escape cancels. Input after an Enter (a
@@ -91,7 +96,7 @@ export function hiddenLineReader(
       const onData = (chunk: string) => {
         const chars = Array.from(chunk);
         for (let i = 0; i < chars.length; i++) {
-          const char = chars[i]!;
+          const char = chars[i];
           if (char === "\r" || char === "\n") {
             pending = chars.slice(char === "\r" && chars[i + 1] === "\n" ? i + 2 : i + 1).join("");
             return finish(value);
@@ -173,13 +178,10 @@ export async function setDaemonPasswordInConfig(
 }
 
 export async function runSetPasswordCommand(
-  options: CommandOptions,
+  options: CommandOptions & Pick<SetPasswordOptions, "promptPassword">,
   _command: Command,
 ): Promise<SingleResult<SetPasswordResult>> {
-  const promptPassword =
-    typeof options.promptPassword === "function"
-      ? (options.promptPassword as PromptPassword)
-      : terminalPasswordPrompt(options.identity);
+  const promptPassword = options.promptPassword ?? terminalPasswordPrompt(options.identity);
   const newPassword = await promptForPassword(promptPassword);
   const result = await setDaemonPasswordInConfig(newPassword, {
     home: options.daemonTarget.home,

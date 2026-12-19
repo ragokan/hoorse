@@ -43,6 +43,10 @@ export async function openSessionSocket(
     send(message: SessionInboundMessage) {
       socket.send(JSON.stringify({ type: "session", message }));
     },
+    /** Sends a request this protocol version no longer has, as an older app still does. */
+    sendRemoved(message: { type: string; requestId: string }) {
+      socket.send(JSON.stringify({ type: "session", message }));
+    },
     async reply<Type extends SessionOutboundMessage["type"]>(
       type: Type,
       requestId: string,

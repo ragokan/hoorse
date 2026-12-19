@@ -11,11 +11,13 @@ import { setAuthFeedbackTarget } from "../../auth-feedback";
 import { activeWork } from "../../../../delegation/active-work";
 import { observeDescendants } from "../../../../delegation/settlement";
 import { sweep } from "../../../../delegation/cleanup";
-import { archive, ArchiveError } from "../../../../delegation/archive";
+import { ArchiveError } from "../../../../delegation/archive-error";
+import { archive } from "../../../../delegation/archive-tree";
 import { locked } from "../../../../runtime/locks";
 import { edges } from "../../../../delegation/state";
 import { runtime } from "../../../../delegation/runtime";
 import { POOL_HOLD_NAME } from "../../../../delegation/pool-hold";
+import { recordOrEmpty, string } from "../../../../delegation/values";
 import { Effect, Fiber } from "effect";
 
 function safeKeys(read: () => object) {
@@ -53,7 +55,7 @@ export default Plugin.define({
       }
       if (fault === "retire-row") {
         const remove = automation.delete;
-        const call = client.rpc.call;
+        const call = client.rpc.call.bind(client.rpc);
         const marker = process.env.S1_LOG! + ".retired";
         const restarted = existsSync(marker);
         // The pool hold creates and deletes its own wake through this context too. It is not the
@@ -121,7 +123,7 @@ export default Plugin.define({
       }
       if (fault === "late-create") {
         const create = automation.create;
-        const call = client.rpc.call;
+        const call = client.rpc.call.bind(client.rpc);
         const dispatched = process.env.S1_LOG! + ".late-create.json";
         // Hold asynchronous reconciliation so the late row deterministically reaches
         // prompt preparation; otherwise a queued manual-turn event may delete it first.
@@ -144,7 +146,7 @@ export default Plugin.define({
         };
       }
       if (fault === "missed-completion") {
-        const call = client.rpc.call;
+        const call = client.rpc.call.bind(client.rpc);
         client.rpc.call = async (input, options) => {
           if (
             input.method === "claude.auto_resume.reconcile" &&
@@ -155,7 +157,7 @@ export default Plugin.define({
         };
       }
       if (fault === "missed-start") {
-        const subscribe = client.event.subscribe;
+        const subscribe = client.event.subscribe.bind(client.event);
         client.event.subscribe = async function* (options) {
           for await (const event of subscribe(options))
             if (event.type !== "session.execution.started") yield event;
@@ -200,9 +202,11 @@ export default Plugin.define({
             // Where the startup check of the saved model list stands, so a test waits for its end
             // rather than for a guess at how long it runs.
             async "fixture.catalog_check"() {
-              const state = (globalThis as Record<symbol, unknown>)[
-                Symbol.for("opencode-improved.claude-catalog.v1")
-              ] as { done?: boolean; running?: unknown; observation?: string } | undefined;
+              const key = Symbol.for("opencode-improved.claude-catalog.v1");
+              const globals: typeof globalThis & {
+                [key]?: { done?: boolean; running?: unknown; observation?: string };
+              } = globalThis;
+              const state = globals[key];
               return {
                 done: state?.done === true,
                 running: state?.running !== undefined,
@@ -210,7 +214,7 @@ export default Plugin.define({
               };
             },
             async "fixture.recovery_pointer"(input: unknown) {
-              const sessionID = (input as { sessionID: string }).sessionID;
+              const sessionID = string(recordOrEmpty(input).sessionID, "sessionID");
               return {
                 value: (await ctx.storage.get(`claude/auto-resume/${sessionID}`)) ?? null,
                 held: await hasPoolRecovery(ctx, sessionID),
@@ -227,7 +231,7 @@ export default Plugin.define({
               });
             },
             async "fixture.recovery_archive_ready"(input: unknown, { signal }) {
-              const { sessionID } = input as { sessionID: string };
+              const sessionID = string(recordOrEmpty(input).sessionID, "sessionID");
               const key = `claude/auto-resume/${sessionID}`;
               // The change event is published before the pointer is removed, under this lock.
               if ((await locked(key, () => ctx.storage.get(key), signal)) !== undefined)
@@ -261,7 +265,7 @@ export default Plugin.define({
               }
             },
             async "fixture.recovery_sweep"(input: unknown, { signal }) {
-              const { sessionID } = input as { sessionID: string };
+              const sessionID = string(recordOrEmpty(input).sessionID, "sessionID");
               const holds: { reason: string; sessionID?: string }[] = [];
               await sweep(archiveContext, 0, signal, (reason, id) => {
                 holds.push({ reason, ...(id === undefined ? {} : { sessionID: id }) });
@@ -271,7 +275,7 @@ export default Plugin.define({
               return { archived: child.time.archived !== undefined, holds };
             },
             async "fixture.recovery_state"(input: unknown) {
-              const sessionID = (input as { sessionID: string }).sessionID;
+              const sessionID = string(recordOrEmpty(input).sessionID, "sessionID");
               const value = await ctx.storage.get(`claude/auto-resume/${sessionID}`);
               const client = await ownService();
               const proof = await observeDescendants(

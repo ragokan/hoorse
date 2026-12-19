@@ -1,4 +1,5 @@
 import { beforeEach, expect, mock, test } from "bun:test";
+import { standIn } from "../../test-utils/stand-in";
 import {
   makeClient,
   NativeNotFoundError,
@@ -7,7 +8,7 @@ import {
 } from "../runtime/own-service";
 
 const diagnostics: Record<string, unknown>[] = [];
-mock.module("../runtime/diagnostics", () => ({
+await mock.module("../runtime/diagnostics", () => ({
   recordDiagnostic: async (_ctx: unknown, input: Record<string, unknown>) => {
     diagnostics.push(input);
   },
@@ -17,7 +18,7 @@ const { activeWork, working } = await import("./active-work");
 let active: Record<string, unknown> = {};
 let listJobs: (signal: AbortSignal | undefined) => Promise<unknown> = async () => [];
 let reads = { active: 0, jobs: 0 };
-const client = {
+const client = standIn<OwnServiceClient>({
   session: {
     active: async () => {
       reads.active++;
@@ -32,7 +33,7 @@ const client = {
       },
     },
   },
-} as unknown as OwnServiceClient;
+});
 
 const job = (sessionID: unknown, status: unknown = "running", kind = "shell") => ({
   kind,
@@ -151,7 +152,7 @@ test("a 404 from the job route is never proof of absence: the work is unknown, w
 });
 
 test("a client without a job list reads as unknown, never as idle", async () => {
-  const bare = { session: client.session } as unknown as OwnServiceClient;
+  const bare = standIn<OwnServiceClient>({ session: client.session });
   active = { executing: { type: "busy" } };
   const work = await activeWork(bare);
   expect(work).toMatchObject({ jobs: new Set(), unreadable: true });

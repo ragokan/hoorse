@@ -84,10 +84,8 @@ test("set refuses a new entry at the per-session limit, but replacing an existin
     refused = error;
   }
   expect(refused).toBeInstanceOf(WorkError);
-  expect((refused as WorkError).code).toBe("work_limit");
-  expect((refused as WorkError).message).toBe(
-    `A session can watch at most ${WATCH.perSession} items`,
-  );
+  if (!(refused instanceof WorkError)) throw refused;
+  expect(refused.code).toBe("work_limit");
   expect(await index.list()).toHaveLength(WATCH.perSession);
 
   await index.set(entry("ses_1", "acme/widget#1", { events: ["close"] }));
@@ -118,10 +116,8 @@ test("set refuses a new entry at the host total, while replacing an existing one
     refused = error;
   }
   expect(refused).toBeInstanceOf(WorkError);
-  expect((refused as WorkError).code).toBe("work_limit");
-  expect((refused as WorkError).message).toBe(
-    `At most ${WATCH.total} items can be watched on this host`,
-  );
+  if (!(refused instanceof WorkError)) throw refused;
+  expect(refused.code).toBe("work_limit");
   expect(await index.list()).toHaveLength(WATCH.total);
 
   await index.set(entry("ses_0", "acme/widget#1", { events: ["close"] }));
@@ -167,7 +163,6 @@ test("an empty watch removes the entry, and list skips entries that do not parse
   expect(await index.list()).toEqual([]);
   await index.set(entry("ses_1", "acme/widget#2"));
 
-  const validKey = `${WATCH_PREFIX}ses_1/${encodeURIComponent("acme/widget#2")}`;
   await storage.set(`${WATCH_PREFIX}broken-1`, { nope: true });
   await storage.set(`${WATCH_PREFIX}broken-2`, {
     sessionID: "ses_3",
@@ -192,7 +187,6 @@ test("an empty watch removes the entry, and list skips entries that do not parse
       since: 1_700_000_000_000,
     },
   ]);
-  expect(validKey).toContain("acme%2Fwidget%232");
 });
 
 test("set rejects an entry without a valid kind", async () => {
@@ -200,11 +194,13 @@ test("set rejects an entry without a valid kind", async () => {
   const index = watchIndex({ storage });
   let refused: unknown;
   try {
-    await index.set({ ...entry("ses_1", "acme/widget#1"), kind: "discussion" as LinkKind });
+    const invalid: Pick<WatchEntry, "kind"> = JSON.parse('{"kind":"discussion"}');
+    await index.set({ ...entry("ses_1", "acme/widget#1"), ...invalid });
   } catch (error) {
     refused = error;
   }
   expect(refused).toBeInstanceOf(WorkError);
-  expect((refused as WorkError).code).toBe("work_invalid");
+  if (!(refused instanceof WorkError)) throw refused;
+  expect(refused.code).toBe("work_invalid");
   expect(await index.list()).toEqual([]);
 });

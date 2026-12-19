@@ -77,7 +77,7 @@ void Storage.getItem(ROUTE_KEY).catch(() => null).then((route) => {
     registry: new HostRegistry({ includeLocal: false, persist: false }),
     hosts: () => hostsSignal(),
     host: (id) => hostsSignal().find((store) => store.id === id),
-    sidebar: new SidebarPrefs(false),
+    sidebar: new SidebarPrefs(),
     fixture: true,
     setAppState() {},
     dispose() {

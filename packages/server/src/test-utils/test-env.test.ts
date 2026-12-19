@@ -59,7 +59,7 @@ test("each isolated test file's HOORSE_HOME is gone once bun test exits", async 
   const output = `${stdout}\n${stderr}`;
 
   expect(code, output).toBe(0);
-  const homes = [...output.matchAll(/^HOME=(.+)$/gm)].map((match) => path.dirname(match[1]!));
+  const homes = [...output.matchAll(/^HOME=(.+)$/gm)].map((match) => path.dirname(match[1]));
   expect(homes).toEqual([probeTmp, probeTmp]);
   expect(readdirSync(probeTmp)).toEqual([]);
 });

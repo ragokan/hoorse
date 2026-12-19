@@ -1,9 +1,9 @@
 // The Table's pure rules (PLAN-v2 §1.7): the flat row list over the Project answer, with each issue's pull requests as
-// rows under it, default folding, which columns fit, the row height, and what a row's pull request, checks and review
+// rows under it, default folding, the row height, and what a row's pull request, checks and review
 // cells say.
 import type { BoardItem, BoardPrRef, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
-import { thousands } from "../item/format";
-import { foldTodo, groupProject, isMine, type ProjectColumnModel } from "./model";
+import { formatNumber } from "../../../core/ext/format";
+import { foldTodo, groupProject, isMine, type ProjectColumnModel, type ProjectWho } from "./model";
 
 export type TableColumnId = "status" | "assignee" | "pull" | "checks" | "review" | "session" | "updated";
 
@@ -27,38 +27,16 @@ export const TABLE_COLUMN_WIDTH: Record<TableColumnId, number> = {
   session: 140,
   updated: 60,
 };
-// The row's classes in table.tsx (`gap-3`, `px-3`, and `px-5` around the rows) are these three numbers.
-/** Between cells. */
-export const TABLE_GAP = 12;
-/** A row's padding each side. */
-export const TABLE_ROW_PAD = 12;
-/** The table's margin each side of its rows. */
-const TABLE_EDGE = 20;
-/** The Title's least width: with it, every column fits from 1100 pt of main width, below which Session goes first. */
-const TABLE_TITLE_MIN = 202;
-
-/** As the table narrows, these go in this order; the rest stay however narrow it is. */
-const DROPPED: readonly TableColumnId[] = ["session", "pull", "review"];
-
-function room(columns: readonly TableColumnId[]): number {
-  let width = TABLE_TITLE_MIN + 2 * (TABLE_EDGE + TABLE_ROW_PAD);
-  for (const id of columns) width += TABLE_COLUMN_WIDTH[id] + TABLE_GAP;
-  return width;
-}
-
-/** The columns that fit `width` (the table's own measured width): all of them, then without Session, Pull request, Review. */
-export function tableColumns(width: number): TableColumnId[] {
-  let columns = [...TABLE_COLUMN_IDS];
-  for (const id of DROPPED) {
-    if (room(columns) <= width) break;
-    columns = columns.filter((column) => column !== id);
-  }
-  return columns;
-}
 
 /** A row's height: 36 pt, or the primary line plus 16 when the Work card's text is larger; touch is never under 44. */
 export function tableRowHeight(lineHeight: number, touch: boolean): number {
   return Math.max(touch ? 44 : 36, Math.round(lineHeight) + 16);
+}
+
+/** A row's classes in the DataTable: a group on surface1, and your rows tinted under Team and Not assigned (under Mine every row is yours, so none is). */
+export function tableRowClass(row: TableRow, who: ProjectWho): string {
+  if (row.type === "group") return "bg-surface1";
+  return (row.type === "item" || row.type === "pull") && row.mine && who !== "mine" ? "bg-interaction-highlight" : "";
 }
 
 /** The key of a group in the folds map: its Status option id, "" for No Status (as `expand` spells it). */
@@ -88,13 +66,13 @@ export type TableRow =
 /**
  * The Table as one flat list for one virtualized `List`: each Status group's header, then its rows, each issue's pull
  * requests under it, and a "Show N more" row when the answer cut it, unless the group is folded. Group counts and rows
- * follow Mine and Team (`groupProject`); a pull request follows its issue and isn't counted.
+ * follow Mine, Not assigned and Team (`groupProject`); a pull request follows its issue and isn't counted.
  * The not-started options are one To Do group, as on the Board (`foldTodo`); each of its rows keeps its own Status.
  * `folds` holds the user's choices by `foldKey`; a group without one takes its default. No Status comes last, and only
  * when something is in it.
  */
-export function tableRows(response: BoardProjectResponse, mineOnly: boolean, folds: ReadonlyMap<string, boolean>): TableRow[] {
-  const groups = foldTodo(groupProject(response, mineOnly, [])).filter((group) => group.column.option !== null || group.count > 0 || group.items.length > 0);
+export function tableRows(response: BoardProjectResponse, who: ProjectWho, folds: ReadonlyMap<string, boolean>): TableRow[] {
+  const groups = foldTodo(groupProject(response, who, [])).filter((group) => group.column.option !== null || group.count > 0 || group.items.length > 0);
   groups.sort((a, b) => Number(a.column.option === null) - Number(b.column.option === null));
   const rows: TableRow[] = [];
   for (const group of groups) {
@@ -167,7 +145,7 @@ export function reviewCell(pull: TablePull): { label: string; variant: "success"
 /** "+1,351" and "−30", or null when the pull request's counts are unknown. */
 export function diffCell(pull: Pick<TablePull, "added" | "removed">): { added: string; removed: string } | null {
   if (pull.added === undefined && pull.removed === undefined) return null;
-  return { added: `+${thousands(pull.added ?? 0)}`, removed: `−${thousands(pull.removed ?? 0)}` };
+  return { added: `+${formatNumber(pull.added ?? 0, 0)}`, removed: `−${formatNumber(pull.removed ?? 0, 0)}` };
 }
 
 /** The Assignee cell: the assignees, else a pull request's author. */

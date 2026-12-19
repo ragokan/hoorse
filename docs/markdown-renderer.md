@@ -4,7 +4,7 @@ The [NSH timeline renderer](../packages/app/src/features/timeline/markdown/markd
 
 ## Weights
 
-Strong text draws semibold (500 at Font weight 0, following the setting) and is set explicitly on every platform so native engines do not fall back to their own bold face. Headings and table headers stay bold (550), body text and question cards' question text draw at the chat body's book (400, in the stream too), and inline code inside bold keeps the code face's bold (600). HTML `<b>`, `<strong>` and `<summary>` normalize to strong.
+Strong text draws semibold (500 at Font weight 0, following the setting) and is set explicitly on every platform so native engines do not fall back to their own bold face. Headings and table headers stay bold (550), body text and question cards' question text draw at the chat body's book (400, in the stream too), and inline code inside bold keeps the code face's bold (600). HTML `<b>` and `<strong>` are strong, and a `<details>` summary draws at strong's weight (the `summary` part).
 
 ## Block spacing
 

@@ -1,4 +1,5 @@
 import type { OpenCodeClient } from "@opencode/client";
+import { isRecord } from "../shared/record.js";
 
 type Message = Awaited<ReturnType<OpenCodeClient["session"]["context"]>>[number];
 type ToolPart = Extract<
@@ -21,7 +22,10 @@ export function scriptedCall(
   name: string,
   input: unknown,
 ): { name: string; args: Record<string, unknown> } {
-  if (!codeModeTools.has(name)) return { name, args: input as Record<string, unknown> };
+  if (!codeModeTools.has(name)) {
+    if (!isRecord(input)) throw new TypeError("Expected tool arguments to be an object");
+    return { name, args: input };
+  }
   return {
     name: "execute",
     args: { code: `return await tools.delegation.${name}(${JSON.stringify(input)});` },
@@ -30,9 +34,7 @@ export function scriptedCall(
 
 /** The script a recorded `execute` call ran, whichever state it is in. */
 function recordedCode(state: ToolState): unknown {
-  return typeof state.input === "object" && state.input !== null
-    ? (state.input as Record<string, unknown>).code
-    : undefined;
+  return isRecord(state.input) ? state.input.code : undefined;
 }
 
 /**

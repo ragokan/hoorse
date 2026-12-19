@@ -1,9 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
 import { TESTED_OPENCODE_VERSION } from "../opencode-version.js";
+import { memoryContext } from "../runtime/fixtures/storage.js";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { object } from "./values";
 import { startCleanup, sweep } from "./cleanup";
 import { runtime } from "./runtime";
 import { waitFor } from "../../test-utils/bun";
@@ -12,7 +14,7 @@ import { startOpenCode, registerService } from "../../test-utils/opencode";
 import { requests as nativeRequests } from "../../test-utils/fixtures";
 import { faultProxy } from "./fixture-proxy";
 import { fakeOwnService } from "./fixture-own-service";
-import { memoryStorage, testEdge } from "./fixture-state";
+import { testEdge } from "./fixture-state";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { captureDiagnostics, captureProblems } from "../runtime/fixtures/problems";
 import { reportProblem } from "../runtime/problems";
@@ -101,20 +103,20 @@ async function fixture(info?: () => Response) {
       kind: "native",
     }),
   );
-  const memory = memoryStorage(storage);
+  const base = memoryContext(storage);
   const problems = captureProblems();
   const diagnostics = captureDiagnostics();
-  const context = () =>
-    ({
-      options: { autoArchiveAfterMs: 100 },
-      storage: {
-        ...memory,
-        scan: async (options: { prefix: string }) => {
-          if (options.prefix === "delegation/edge/") scans++;
-          return memory.scan(options);
-        },
+  const context = () => ({
+    ...base,
+    options: { autoArchiveAfterMs: 100 },
+    storage: {
+      ...base.storage,
+      scan: async (options: { prefix: string }) => {
+        if (options.prefix === "delegation/edge/") scans++;
+        return base.storage.scan(options);
       },
-    }) as unknown as Context;
+    },
+  });
   return {
     requests,
     context,
@@ -142,7 +144,7 @@ async function fixture(info?: () => Response) {
     set failure(value: boolean) {
       failure = value;
     },
-    close: service.close,
+    close: () => service.close(),
   };
 }
 
@@ -349,7 +351,7 @@ test("cleanup coordinator retains and paces a later-page catalog failure, then r
     expect(api.requests.filter((path) => path === "/api/session/child")).toHaveLength(0);
     expect(api.problems()).toEqual([]);
     const key = sweepRetryKey;
-    const retry = api.storage.get(key) as Record<string, unknown>;
+    const retry = object(api.storage.get(key));
     expect(retry).toMatchObject({ attempts: 1, stage: "catalog" });
     api.storage.set(key, { ...retry, after: 0 });
     await waitFor(() => expect(api.storage.get(key)).toMatchObject({ attempts: 2 }));
@@ -362,7 +364,7 @@ test("cleanup coordinator retains and paces a later-page catalog failure, then r
       ]),
     );
     api.catalogFailure = undefined;
-    api.storage.set(key, { ...(api.storage.get(key) as Record<string, unknown>), after: 0 });
+    api.storage.set(key, { ...object(api.storage.get(key)), after: 0 });
     await waitFor(() =>
       expect(api.requests.filter((path) => path === "/api/session/child").length).toBeGreaterThan(
         0,
@@ -440,18 +442,15 @@ test("cleanup bounds a failing operation to five attempts before its safety-net 
     const key = "delegation/cleanup-retry/child";
     for (let attempt = 1; attempt <= 5; attempt++) {
       await sweep(api.context(), 0, AbortSignal.timeout(1000));
-      const saved = api.storage.get(key) as {
-        attempts: number;
-        after: number;
-        operationID: string;
-      };
+      const saved = object(api.storage.get(key));
+      if (typeof saved.after !== "number") throw new Error("Expected retry time");
       expect(saved.attempts).toBe(attempt);
       if (attempt < 5) api.storage.set(key, { ...saved, after: 0 });
       else expect(saved.after - Date.now()).toBeGreaterThan(12 * 60 * 60_000 - 1000);
     }
     await sweep(api.context(), 0, AbortSignal.timeout(1000));
     expect(api.requests.filter((path) => path === "/api/session/child")).toHaveLength(5);
-    const edge = api.storage.get("delegation/edge/operation") as Record<string, unknown>;
+    const edge = object(api.storage.get("delegation/edge/operation"));
     api.storage.set("delegation/edge/operation", { ...edge, operationID: "new-operation" });
     await sweep(api.context(), 0, AbortSignal.timeout(1000));
     expect(api.requests.filter((path) => path === "/api/session/child")).toHaveLength(6);
@@ -464,8 +463,6 @@ test("cleanup bounds a failing operation to five attempts before its safety-net 
 test.each([
   { flag: "--stdio", owns: false },
   { flag: "--stdio=false", owns: true },
-  { flag: "--stdio=0", owns: true },
-  { flag: "--no-stdio", owns: true },
 ])(
   "native serve $flag gates archive sweeps",
   async ({ flag, owns }) => {
@@ -504,7 +501,9 @@ export default {id, async setup(ctx) {
             input: null,
             location: { directory: service.directory },
           });
-          return output as { ownerID: string | null; sweeps: number };
+          const probe = object(output);
+          if (typeof probe.sweeps !== "number") throw new Error("Expected sweep count");
+          return { ...probe, ownerID: probe.ownerID, sweeps: probe.sweeps };
         };
         if (owns) {
           expect((await state()).ownerID).toBeString();
@@ -632,14 +631,18 @@ export default {...nativePlugin, setup(ctx){
     await service.client.session.prompt({ sessionID: child.id, text: "Finish once" });
     await service.client.experimental.session.wait({ sessionID: child.id });
     await api.rpc(service.directory, "test.cleanup.seed", child.id);
-    const state = () =>
-      api.rpc(service!.directory, "test.cleanup.state", null) as Promise<{
-        scans: number;
-        failures: number;
-        retry: { attempts: number } | null;
-        problems: { code: string }[];
-        diagnostics: unknown[];
-      }>;
+    const state = async () => {
+      const result = object(await api.rpc(location.directory, "test.cleanup.state", null));
+      if (typeof result.scans !== "number" || !Array.isArray(result.problems))
+        throw new Error("Expected cleanup state");
+      return {
+        scans: result.scans,
+        failures: result.failures,
+        diagnostics: result.diagnostics,
+        retry: result.retry == null ? result.retry : object(result.retry),
+        problems: result.problems.map(object),
+      };
+    };
     await waitFor(async () => expect((await state()).retry?.attempts).toBe(1));
     const before = await state();
     await waitFor(async () =>

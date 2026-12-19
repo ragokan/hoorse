@@ -5,6 +5,7 @@
 // <root>/computers.json says so (config.ts); off, the shell is denied for every agent, and never runs on the host.
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "@opencode/plugin";
+import { isRecord } from "../record";
 import {
   ComputerError,
   Computers,
@@ -155,8 +156,8 @@ export async function registerSandbox(
     const folder = agent?.folder ?? "/nonexistent-trustme-folder";
     const why = await refusal(event.tool, event.input, folder, resolveHost);
     if (why) throw new Error(why);
-    const input = event.input as Record<string, unknown> | null;
-    if (agent && event.tool === "read" && typeof input?.path === "string")
+    const input = event.input;
+    if (agent && event.tool === "read" && isRecord(input) && typeof input.path === "string")
       sweepInstructionLinks(input.path, agent.folder);
   });
 

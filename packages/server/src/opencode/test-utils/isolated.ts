@@ -82,10 +82,10 @@ export async function isolatedOpenCode(
   const clients = new Set<TestProcess>();
   async function register() {
     // The binary's own answer, so a harness version below or above the tested one registers as itself.
-    const info = await fetch(new URL("/api/info", url), { headers }).then((response) =>
-      response.json(),
+    const info: { version: string } = await fetch(new URL("/api/info", url), { headers }).then(
+      (response) => response.json(),
     );
-    version = (info as { version: string }).version;
+    version = info.version;
     await mkdir(join(root, "state/opencode"), { recursive: true });
     await writeFile(serviceFile, JSON.stringify({ id: "isolated", url, password, version, pid }), {
       mode: 0o600,
@@ -135,7 +135,7 @@ export async function isolatedOpenCode(
           if (!match) return;
           clearTimeout(timer);
           if (match[2] === "49374") reject(new Error("Isolated restart selected forbidden port"));
-          else resolve(match[1]!);
+          else resolve(match[1]);
         });
         replacement!.stderr.resume();
         replacement!.owner.once("error", (error) => {

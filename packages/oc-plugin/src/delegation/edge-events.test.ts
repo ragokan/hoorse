@@ -1,16 +1,17 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
-import type { RpcRegistration } from "@opencode/plugin/promise/rpc";
-import type { Rpc } from "@opencode/plugin";
+import { Location } from "@opencode/plugin";
+import { Schema } from "effect";
+import { memoryContext } from "../runtime/fixtures/storage.js";
 import { createObservation, runtime } from "./runtime.js";
-import { memoryStorage, testEdge } from "./fixture-state.js";
+import { testEdge } from "./fixture-state.js";
 
 const nativeReads: string[] = [];
 const notices: unknown[] = [];
 let catalogFailure = false;
 let formFailure = false;
 let active: Record<string, unknown> = {};
-mock.module("./service.js", () => ({
+await mock.module("./service.js", () => ({
   ownService: async () => ({
     session: {
       get: async ({ sessionID }: { sessionID: string }) => {
@@ -61,8 +62,11 @@ test("a surviving native registration relays a process-owned watcher after its L
   const old = register(ctx);
   const other = register({
     ...ctx,
-    location: { ...ctx.location, directory: `${ctx.location.directory}/other` },
-  } as Context);
+    location: new Location.Info({
+      project: ctx.location.project,
+      directory: Location.Ref.fields.directory.make(`${ctx.location.directory}/other`),
+    }),
+  });
   try {
     old.changes.close();
     await publishDelegationChange(ctx, edge.parentSessionID);
@@ -78,11 +82,12 @@ test("a surviving native registration relays a process-owned watcher after its L
 
 function fixture() {
   const data = new Map<string, unknown>();
-  const ctx = {
-    location: { directory: `/fixture/${crypto.randomUUID()}` },
-    options: {},
-    storage: memoryStorage(data),
-  } as unknown as Context;
+  const directory = `/fixture/${crypto.randomUUID()}`;
+  const location = Schema.decodeUnknownSync(Location.Info)({
+    directory,
+    project: { id: "fixture", directory, canonical: directory },
+  });
+  const ctx: Context = { ...memoryContext(data), location, options: {} };
   const edge = testEdge({
     parentSessionID: "native-descendant",
     sessionID: "local-child",
@@ -97,12 +102,13 @@ function register(ctx: Context) {
   const changes = createDelegationChanges(ctx);
   const emitted: { name: string; data: unknown }[] = [];
   changes.onRegistered({
+    dispose: async () => {},
     events: {
       emit: async (name: string, data: unknown) => {
         emitted.push({ name, data });
       },
     },
-  } as unknown as RpcRegistration<Rpc.PortableDefinition>);
+  });
   return { changes, emitted };
 }
 

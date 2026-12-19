@@ -197,7 +197,7 @@ test("failed and cancelled children report their own state and remain readable",
       const found = await completionNotices(service, parent.id, failing.id);
       expect(found).toHaveLength(1);
       expect(found[0]).toMatchObject({ state: "error" });
-      expect(found[0]!.text).toContain("Scripted child failure");
+      expect(found[0].text).toContain("Scripted child failure");
     });
     expect((await service.client.session.get({ sessionID: failing.id })).outcome).toBe("failed");
     await settled(service, parent.id);
@@ -265,8 +265,8 @@ test("a continuation's edge supersedes its launch's and announces the change", a
     expect(second.edges).toHaveLength(2);
     expect(second.current).toHaveLength(1);
     expect(second.current[0]).toMatchObject({ group: "crew" });
-    expect(second.current[0]!.operationID).not.toBe(first.current[0]!.operationID);
-    expect(second.currentOperationIDs).toEqual([String(second.current[0]!.operationID)]);
+    expect(second.current[0].operationID).not.toBe(first.current[0].operationID);
+    expect(second.currentOperationIDs).toEqual([String(second.current[0].operationID)]);
     await eventually(async () => expect(events.length).toBeGreaterThan(eventsBefore));
 
     // Continue with a new group: the new edge is current and the historical ones keep their own.
@@ -421,7 +421,7 @@ test("automatic archive takes a finished subtree and waits for pending input", a
       fields: [{ key: "choice", type: "string" }],
     });
     await eventually(async () => expect(await childrenOf(service, nested.id)).toHaveLength(1));
-    const grandchild = (await childrenOf(service, nested.id))[0]!;
+    const grandchild = (await childrenOf(service, nested.id))[0];
 
     await eventually(async () => {
       expect(await archivedAt(nested.id)).toBeNumber();

@@ -1,6 +1,6 @@
 import { signal, View } from "nsh";
 import { Button } from "../controls/button";
-import { ConfirmDialogHost, confirmDialog, Dialog } from "../controls/dialog";
+import { confirmDialog, Dialog } from "../controls/dialog";
 import { TextField } from "../controls/fields";
 import { IconButton } from "../controls/icon-button";
 import { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Submenu } from "../controls/menu";
@@ -138,7 +138,6 @@ export function OverlaysPage() {
         <TextField placeholder="hostname:port" accessibilityLabel="Host" />
         <UiText size="sm" color="foreground-muted">The daemon must be reachable over the network.</UiText>
       </Dialog>
-      <ConfirmDialogHost />
     </View>
   );
 }

@@ -209,7 +209,12 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
       guard(context, () => sideChats.reconcile(input, context.signal)),
     "annotations.apply": (input, context) => guard(context, () => apply(input, context.signal)),
   };
-  return { methods, handlers, onRegistered: sideChats.resume, close: contextHook.dispose } as const;
+  return {
+    methods,
+    handlers,
+    onRegistered: () => sideChats.resume(),
+    close: contextHook.dispose,
+  } as const;
 }
 
 type AnnotationOp =

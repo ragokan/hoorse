@@ -1,15 +1,19 @@
 import { expect, mock, test } from "bun:test";
-import type { Context } from "@opencode/plugin/promise/plugin";
-import type { OwnServiceClient } from "../runtime/own-service.js";
+import type { SessionListInput } from "@opencode/client";
+import { memoryContext } from "../runtime/fixtures/storage.js";
+import { makeClient, type OwnServiceClient } from "../runtime/own-service.js";
 import { observationKey } from "./state.js";
-import { memoryStorage, testEdge } from "./fixture-state.js";
+import { testEdge } from "./fixture-state.js";
 
 // The native catalog is empty: every recorded child is long gone, so the pass has nothing to
 // archive and reads only what it must to know that.
 const native: string[] = [];
-const client = {
+const base = makeClient({ url: "http://127.0.0.1:1" });
+const client: OwnServiceClient = {
+  ...base,
   session: {
-    list: async (input: { archived: boolean }) => {
+    ...base.session,
+    list: async (input: SessionListInput = {}) => {
       native.push(`list:${input.archived}`);
       return { data: [], cursor: { next: null } };
     },
@@ -18,9 +22,9 @@ const client = {
       return {};
     },
   },
-  experimental: { job: { list: async () => [] } },
-} as unknown as OwnServiceClient;
-mock.module("./service.js", () => ({ ownService: async () => client }));
+  experimental: { ...base.experimental, job: { ...base.experimental.job, list: async () => [] } },
+};
+await mock.module("./service.js", () => ({ ownService: async () => client }));
 const { sweep } = await import("./cleanup.js");
 
 function history(data: Map<string, unknown>, operations: number) {
@@ -40,8 +44,10 @@ test("an idle cleanup pass reads the whole edge history once, and nothing else g
   const data = new Map<string, unknown>();
   history(data, 250);
   const scans = new Map<string, { calls: number; entries: number }>();
-  const storage = memoryStorage(data);
+  const baseContext = memoryContext(data);
+  const { storage } = baseContext;
   const ctx = {
+    ...baseContext,
     options: { autoArchiveAfterMs: 1 },
     storage: {
       ...storage,
@@ -55,7 +61,7 @@ test("an idle cleanup pass reads the whole edge history once, and nothing else g
         return page;
       },
     },
-  } as unknown as Context;
+  };
   await sweep(ctx, 1, new AbortController().signal);
   const measured = Object.fromEntries(scans);
   // One full read of the history: 250 entries in three pages.

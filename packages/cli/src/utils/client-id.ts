@@ -1,3 +1,4 @@
+import { field } from "@hoorse/protocol/guards";
 import { ensurePrivateDirectory } from "@hoorse/server/daemon-control";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -20,7 +21,7 @@ export async function getOrCreateCliClientId(home: string): Promise<string> {
       return existing;
     }
   } catch (error) {
-    const code = (error as { code?: string } | null)?.code;
+    const code = field(error, "code");
     if (code !== "ENOENT") {
       throw error;
     }

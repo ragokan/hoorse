@@ -124,18 +124,13 @@ export type WorkOp =
   /** `by` absent is the agent's resolve; the `annotations.apply` handler sets `"user"`. */
   | { op: "needs.resolve"; id: string; by?: NeedResolver };
 
-export const EMPTY_WORK = Object.freeze({ links: [], needs: [] }) as {
-  readonly links: readonly WorkLink[];
-  readonly needs: readonly WorkNeed[];
-};
-
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 const str = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
 /** The valid, unique events of a stored watch, in WATCH_EVENTS order; undefined when none remain. */
-function watchOf(value: unknown, kind: LinkKind): WatchEvent[] | undefined {
+export function watchOf(value: unknown, kind: LinkKind): WatchEvent[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const allowed = watchEventsFor(kind);
   const events = WATCH_EVENTS.filter((event) => allowed.includes(event) && value.includes(event));
@@ -345,10 +340,10 @@ export interface CheckoutState {
    */
   total?: LineTotal;
   /**
-   * The pull request the session linked for this repository and branch; absent when it linked none
-   * (older plugins send null, meaning the same). Nothing looks a branch's pull request up.
+   * The pull request the session linked for this repository and branch; absent when it linked none.
+   * Nothing looks a branch's pull request up.
    */
-  pr?: BranchPr | null;
+  pr?: BranchPr;
   /** `owner/repo` of the origin remote when it is on GitHub. */
   remote?: string;
   /**
@@ -456,7 +451,7 @@ export function trimSharedPrefix(parentTitle: string, title: string): string {
   while (
     shared < parent.length &&
     shared < words.length &&
-    parent[shared]!.toLowerCase() === words[shared]!.toLowerCase()
+    parent[shared].toLowerCase() === words[shared].toLowerCase()
   )
     shared++;
   if (shared < Math.min(2, parent.length)) return title;
@@ -464,7 +459,7 @@ export function trimSharedPrefix(parentTitle: string, title: string): string {
     .slice(shared)
     .join(" ")
     .replace(/^[\s:\-–—·|/]+/, "");
-  return hasWords(rest) ? rest[0]!.toUpperCase() + rest.slice(1) : title;
+  return hasWords(rest) ? rest[0].toUpperCase() + rest.slice(1) : title;
 }
 
 // The composer's `#` shortcut: `work.search` and `work.resolve`.

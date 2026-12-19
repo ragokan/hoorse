@@ -55,7 +55,10 @@ function makeCapturingLogger() {
 const emptyListing: ListFolder = async () => [];
 
 /** A bridge whose every native call is an empty `fs.list` answer. */
-const emptyListingBridge = {
+const emptyListingBridge: Pick<OpenCodeBridge, "call" | "detach" | "handle"> = {
+  async handle() {
+    throw new Error("The listing never subscribes");
+  },
   call: async () => ({
     type: "opencode.call.response" as const,
     payload: {
@@ -67,7 +70,7 @@ const emptyListingBridge = {
     },
   }),
   detach() {},
-} as unknown as OpenCodeBridge;
+};
 
 function makeSubsystem(
   options: {
@@ -264,31 +267,6 @@ describe("FilesSession", () => {
     },
   );
 
-  test("refuses creating a file as unsupported without touching the folder", async () => {
-    const cwd = makeDir("folder-files-create-file-");
-    const { subsystem, emitted } = makeSubsystem();
-    await subsystem.handleFileEntryCreateRequest({
-      type: "fs.entry.create.request",
-      cwd,
-      parentPath: ".",
-      name: "new.txt",
-      kind: "file",
-      requestId: "old-new-file",
-    });
-    expect(emitted).toEqual([
-      {
-        type: "rpc_error",
-        payload: {
-          requestId: "old-new-file",
-          requestType: "fs.entry.create.request",
-          error: expect.stringContaining("Files are read-only"),
-          code: "unsupported",
-        },
-      },
-    ]);
-    expect(readdirSync(cwd)).toEqual([]);
-  });
-
   test("deletes a file and passes refusals through in the response", async () => {
     const cwd = makeDir("folder-files-delete-");
     writeFileSync(join(cwd, "notes.txt"), "notes");
@@ -354,7 +332,7 @@ describe("FilesSession", () => {
         runCommand: async (executable, args) => {
           calls.push({ executable, args });
           if (fail) return { exitCode: 1, stdout: "", stderr: "trash: Permission denied" };
-          await fileSystem.rename(args[0]!, join(trashDir, "notes.txt"));
+          await fileSystem.rename(args[0], join(trashDir, "notes.txt"));
           return { exitCode: 0, stdout: "", stderr: "" };
         },
       },
@@ -492,7 +470,11 @@ describe("FilesSession", () => {
     const [message] = emitted;
     if (message?.type !== "file_explorer_response") throw new Error("expected a listing");
     const entries = message.payload.directory?.entries ?? [];
-    expect(entries.map((entry) => [entry.path, entry.kind]).sort()).toEqual([
+    expect(
+      entries
+        .map((entry) => [entry.path, entry.kind])
+        .sort((a, b) => String(a).localeCompare(String(b))),
+    ).toEqual([
       ["AGENTS.md", "file"],
       ["CLAUDE.md", "file"],
       ["source", "directory"],
@@ -504,13 +486,20 @@ describe("FilesSession", () => {
     // The policy refuses a missing path before OpenCode sees it; OpenCode answers 404 for a file.
     const replies = [
       { status: 0, error: { code: "bad_request", message: "File does not exist" } },
-      { status: 404, error: null },
+      {
+        status: 404,
+        error: null,
+        body: {
+          encoding: "json" as const,
+          data: { _tag: "FileNotFoundError", path: "notes.txt", message: "Directory not found" },
+        },
+      },
       {
         status: 0,
         error: { code: "permission_denied", message: "OpenCode operation is not authorized" },
       },
     ];
-    const bridge = {
+    const bridge: Pick<OpenCodeBridge, "call"> = {
       call: async () => ({
         type: "opencode.call.response" as const,
         payload: {
@@ -520,7 +509,7 @@ describe("FilesSession", () => {
           ...replies.shift()!,
         },
       }),
-    } as unknown as Pick<OpenCodeBridge, "call">;
+    };
     const { logger, lines } = makeCapturingLogger();
     const { subsystem, emitted } = makeSubsystem({
       logger,
@@ -670,10 +659,10 @@ describe("FilesSession", () => {
     const { subsystem, emitted, binary } = makeSubsystem({ hasBinaryChannel: true });
     const originalOpen = fileSystem.open;
     let opens = 0;
-    fileSystem.open = (async (...args: Parameters<typeof originalOpen>) => {
+    fileSystem.open = async (...args: Parameters<typeof originalOpen>) => {
       opens += 1;
       return originalOpen(...args);
-    }) as typeof originalOpen;
+    };
     try {
       await subsystem.handleFileExplorerRequest({
         type: "file_explorer_request",

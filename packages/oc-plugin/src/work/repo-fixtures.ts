@@ -10,7 +10,11 @@ const AUTHOR_DATE = "2026-01-02T03:04:05Z";
 /** The environment every fixture git call uses: no user or system config, fixed identity and dates. */
 export function fixtureGitEnv(): Record<string, string> {
   return {
-    ...(process.env as Record<string, string>),
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        (entry): entry is [string, string] => entry[1] !== undefined,
+      ),
+    ),
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_TERMINAL_PROMPT: "0",
@@ -32,8 +36,8 @@ export async function fixtureGit(cwd: string, ...args: string[]): Promise<string
     stderr: "pipe",
   });
   const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout as ReadableStream).text(),
-    new Response(child.stderr as ReadableStream).text(),
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
     child.exited,
   ]);
   if (code !== 0) throw new Error(`git ${args.join(" ")}: ${stderr}`);

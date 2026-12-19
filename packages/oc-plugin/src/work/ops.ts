@@ -67,11 +67,11 @@ function findLink(links: readonly WorkLink[], ref: string): WorkLink | undefined
 /** The watch events of an op, validated against the link's kind, unique and in WATCH_EVENTS order. */
 function normalizedWatch(raw: unknown, kind: LinkKind): WatchEvent[] {
   if (!Array.isArray(raw)) throw new WorkError("work_invalid", "watch must be a list of events");
-  const allowed = watchEventsFor(kind);
+  const allowed: readonly string[] = watchEventsFor(kind);
   for (const event of raw) {
     if (typeof event !== "string" || !(WATCH_EVENTS as readonly string[]).includes(event))
       throw new WorkError("work_invalid", `Unknown watch event; use ${WATCH_EVENTS.join(", ")}`);
-    if (!allowed.includes(event as WatchEvent))
+    if (!allowed.includes(event))
       throw new WorkError("work_invalid", `An ${kind} can only watch ${allowed.join(" and ")}`);
   }
   return WATCH_EVENTS.filter((event) => allowed.includes(event) && raw.includes(event));
@@ -130,9 +130,10 @@ function mergeLink(
   const callID = optionalText(op.link.callID);
   const agent = optionalText(op.link.agent);
   const resolvedWatch = watch === "keep" ? existing.watch : watch;
-  // Re-linking updates the title and parent: omitting parent makes the link top-level again.
-  // Omitting watch keeps the existing watch; a list replaces it and [] clears it.
-  const { parent: _previous, watch: _previousWatch, ...rest } = existing;
+  // Re-linking updates the title. Omitting parent or watch keeps the existing one, so a re-add that
+  // only stops watching leaves the link nested; a watch list replaces it and [] clears it. Removing
+  // the link first (the tool applies removes before adds) makes it top-level again.
+  const { watch: _previousWatch, ...rest } = existing;
   return {
     ...rest,
     kind: op.link.kind,
@@ -160,7 +161,7 @@ function applyLink(links: WorkLink[], op: Extract<WorkOp, { op: "work.link" }>, 
   const parent = resolveParent(links, op.link.parent, ref);
   const existingIndex = links.findIndex((link) => sameRef(link.ref, ref));
   if (existingIndex >= 0) {
-    const existing = links[existingIndex]!;
+    const existing = links[existingIndex];
     // An omitted watch keeps the existing one, narrowed to what the (possibly changed) kind allows.
     let mergedWatch: WatchEvent[] | "keep";
     if (watch !== undefined) mergedWatch = watch;
@@ -227,7 +228,7 @@ function applyUnlink(links: WorkLink[], op: Extract<WorkOp, { op: "work.unlink" 
     }
   }
   for (let index = links.length - 1; index >= 0; index--)
-    if (removed.has(links[index]!.ref.toLowerCase())) links.splice(index, 1);
+    if (removed.has(links[index].ref.toLowerCase())) links.splice(index, 1);
 }
 
 function applyNeedAdd(needs: WorkNeed[], op: Extract<WorkOp, { op: "needs.add" }>, now: number) {
@@ -241,7 +242,7 @@ function applyNeedAdd(needs: WorkNeed[], op: Extract<WorkOp, { op: "needs.add" }
   const agent = optionalText(op.need.agent);
   const existingIndex = needs.findIndex((need) => need.id === id);
   if (existingIndex >= 0) {
-    const existing = needs[existingIndex]!;
+    const existing = needs[existingIndex];
     needs[existingIndex] = {
       id,
       title,

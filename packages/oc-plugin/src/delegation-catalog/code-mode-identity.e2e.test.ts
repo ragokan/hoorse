@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../shared/record";
 import path from "node:path";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { startOpenCode } from "./test-server";
@@ -65,9 +66,15 @@ test("nested Code Mode calls have distinct IDs and native traces list every call
         expect(entry.input.beforeCodeMode).toBe(true);
         expect(entry.afterCodeMode).toBe(true);
       }
-      const traces = call.state.metadata?.toolCalls as { tool: string; input: { n: number } }[];
-      expect(traces.map((trace) => trace.tool)).toEqual(Array(4).fill("probe.context"));
-      expect(traces.map((trace) => trace.input.n).toSorted()).toEqual([1, 2, 3, 4]);
+      const traces = call.state.metadata?.toolCalls;
+      if (!Array.isArray(traces)) throw new Error("Expected tool traces");
+      const numbered = traces.map((trace) => {
+        if (!isRecord(trace) || !isRecord(trace.input) || typeof trace.input.n !== "number")
+          throw new Error("Expected numbered trace");
+        return { tool: trace.tool, n: trace.input.n };
+      });
+      expect(numbered.map((trace) => trace.tool)).toEqual(Array(4).fill("probe.context"));
+      expect(numbered.map((trace) => trace.n).toSorted((a, b) => a - b)).toEqual([1, 2, 3, 4]);
       return ids;
     });
     expect(new Set(seen).size).toBe(8);

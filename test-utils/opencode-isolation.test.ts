@@ -289,7 +289,7 @@ test("isolated service replacements also exit after their caller crashes", async
     await worker.exited;
   });
   const first = await worker.stdout.getReader().read();
-  const record = JSON.parse(new TextDecoder().decode(first.value)) as { pid: number; root: string };
+  const record: { pid: number; root: string } = JSON.parse(new TextDecoder().decode(first.value));
   fixturePID(record.pid);
   cleanup.defer(async () => {
     signalGroup(record.pid, "SIGKILL");
@@ -308,19 +308,18 @@ test("bridge CLI timeout rejects after joining the guardian instead of resolving
   let expired = false;
   // Exercise the actual run()/native guardian path without waiting twenty seconds.
   const accelerated = Object.assign(
-    (...parameters: Parameters<typeof globalThis.setTimeout>) => {
-      const [handler, delay, ...args] = parameters;
-      if (delay !== 20_000) return nativeTimeout(handler, delay, ...args);
-      return nativeTimeout(() => {
+    (handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+      if (delay !== 20_000 || typeof handler !== "function")
+        return Reflect.apply(nativeTimeout, globalThis, [handler, delay, ...args]);
+      const expire = () => {
         expired = true;
         handler(...args);
-      }, 0);
+      };
+      return Reflect.apply(nativeTimeout, globalThis, [expire, 0]);
     },
     { __promisify__: nativeTimeout.__promisify__ },
   );
-  const timer = vi
-    .spyOn(globalThis, "setTimeout")
-    .mockImplementation(accelerated as typeof globalThis.setTimeout);
+  const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation(accelerated);
   try {
     await expect(fixture.run(["serve", "--hostname", "127.0.0.1", "--port", "0"])).rejects.toThrow(
       "Isolated OpenCode CLI timed out",
@@ -355,10 +354,7 @@ for (const mode of ["restart", "cli"] as const)
       await worker.exited;
     });
     const first = await worker.stdout.getReader().read();
-    const record = JSON.parse(new TextDecoder().decode(first.value)) as {
-      pid: number;
-      root: string;
-    };
+    const record: { pid: number; root: string } = JSON.parse(new TextDecoder().decode(first.value));
     fixturePID(record.pid);
     cleanup.defer(async () => {
       signalGroup(record.pid, "SIGKILL");

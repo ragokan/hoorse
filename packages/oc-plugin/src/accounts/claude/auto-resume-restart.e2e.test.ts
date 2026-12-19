@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../../shared/record";
 import { fixture, pointer, reconcile, refuse, reopen, rows, state } from "./auto-resume-fixture";
 import { until } from "./isolated";
 
@@ -34,8 +35,8 @@ test("review A3: a committed ambiguous row is adopted after restart with its res
     expect((await state(service, id)).value).toMatchObject({ scheduleID: "" });
     await reopen(service);
     await until(async () => {
-      const value = (await state(service, id)).value as { scheduleID?: string } | null;
-      return value?.scheduleID === row.id;
+      const { value } = await state(service, id);
+      return isRecord(value) && value.scheduleID === row.id;
     });
     expect((await state(service, id)).chain).toMatchObject({ attempts: 1 });
     expect((await rows(service, id)).map((candidate) => candidate.id)).toEqual([row.id]);

@@ -1,10 +1,8 @@
-// Trustme's Settings model: the daemon's replies parse to what the screens show, a provider key never comes back, and
-// the Trustme settings list is the one the navigation shows. Invented people only.
-import { platform } from "nsh";
+// Trustme's Settings model: the daemon's replies parse to what the screens show and a provider key never comes back.
+// Invented people only.
 import { expect, test } from "nsh/test";
 import type { OpenCodeApi } from "../../../core";
 import { formatAgo, lastTestLine, PROVIDER_COPY, providerCopy } from "../format";
-import { TRUSTME_DEVICE_PAGES, trustmeSettingsNav } from "../nav";
 import { connectGoogle, readArchivedAgents, readProviders, restoreAgent, saveProviderKey, testProvider } from "../rpc";
 import { parseArchivedAgent, parseGoogleView, parseProviderView } from "../types";
 
@@ -100,13 +98,6 @@ test("the archived list is the daemon's answer for the caller, and restore sends
   expect((await readArchivedAgents(api)).map((agent) => agent.directory)).toEqual([dir]);
   await restoreAgent(api, dir);
   expect(calls.at(-1)).toEqual({ method: "trustme.agent.archive", input: { directory: dir, archived: false } });
-});
-
-test("Trustme's settings list: Profile first, Saved hosts only on native, no Host group", () => {
-  expect(trustmeSettingsNav.hostGroup).toBe(false);
-  const expected = platform.os === "web" ? TRUSTME_DEVICE_PAGES.filter((id) => id !== "hosts") : TRUSTME_DEVICE_PAGES;
-  expect(trustmeSettingsNav.devicePages()).toEqual(expected);
-  expect(TRUSTME_DEVICE_PAGES.slice(0, 5)).toEqual(["profile", "appearance", "providers", "notifications", "archived"]);
 });
 
 test("provider copy and the last test's line read in plain words", () => {

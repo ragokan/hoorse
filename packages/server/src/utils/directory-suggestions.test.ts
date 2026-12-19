@@ -1,7 +1,3 @@
-import { runNodeFixture } from "../test-utils/node-fixture.js";
-
-const loggerModuleUrl = new URL("../server/logger.ts", import.meta.url).href;
-import { spawn, type ChildProcess } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
@@ -14,7 +10,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import * as fsPromises from "node:fs/promises";
+import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import type {
+  DirectorySuggestionsRequest,
+  SessionOutboundMessage,
+} from "@hoorse/protocol/messages";
+import { createLogger } from "../server/logger.js";
+import { ServerControlSession } from "../server/session/server-control/server-control-session.js";
 
 import {
   searchDirectoryEntries as searchAbsolute,
@@ -22,6 +25,72 @@ import {
   type SearchDirectoryEntriesOptions,
 } from "./directory-suggestions.js";
 import { removeAfter } from "../../../../test-utils/remove-after.js";
+
+// node:fs/promises as loaded, before a test replaces any of its calls.
+const nativeFs = { ...fsPromises };
+
+/**
+ * Runs `body` with some node:fs/promises calls replaced, then puts the real ones back. mock.module
+ * rebinds the modules that imported them already: the search and the session.
+ */
+async function withFs<T>(
+  patch: { [Name in keyof typeof nativeFs]?: (...args: never[]) => unknown },
+  body: () => Promise<T>,
+): Promise<T> {
+  await mock.module("node:fs/promises", () => ({ ...nativeFs, ...patch }));
+  try {
+    return await body();
+  } finally {
+    await mock.module("node:fs/promises", () => nativeFs);
+  }
+}
+
+/** Whether `work` settles within `ms`. */
+async function settlesWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work.then(() => true),
+      new Promise<boolean>((resolve) => (timer = setTimeout(resolve, ms, false))),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+type DirectoryReply = Extract<
+  SessionOutboundMessage,
+  { type: "directory_suggestions_response" }
+>["payload"];
+
+/** Add project's picker in a session whose home is `home`: `ask` sends a request, `replies` holds the answers. */
+function homePicker(home: string) {
+  const replies: DirectoryReply[] = [];
+  const session = new ServerControlSession({
+    host: {
+      emit: (message) => {
+        if (message.type === "directory_suggestions_response") replies.push(message.payload);
+      },
+    },
+    clientId: "directory-test",
+    onLifecycleIntent: null,
+    sessionLogger: createLogger({ level: "silent" }),
+  });
+  async function ask(request: Omit<DirectorySuggestionsRequest, "type">) {
+    // The session reads HOME when it searches.
+    const saved = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      await session.handleDirectorySuggestionsRequest({
+        type: "directory_suggestions_request",
+        ...request,
+      });
+    } finally {
+      process.env.HOME = saved;
+    }
+  }
+  return { ask, replies };
+}
 
 // The search returns absolute paths; most cases read shorter relative to their root.
 async function searchDirectoryEntries(
@@ -568,75 +637,46 @@ describe("home search with excluded discovery paths", () => {
   });
 
   it("the home picker returns when filesystem I/O stalls", async () => {
-    const moduleUrl = new URL(
-      "../server/session/server-control/server-control-session.ts",
-      import.meta.url,
-    ).href;
-    const output = await runNodeFixture(`
-      import fs from "node:fs/promises";
-      import { syncBuiltinESMExports } from "node:module";
-      import { createLogger } from ${JSON.stringify(loggerModuleUrl)};
-      const root = ${JSON.stringify(homeDir)};
-      process.env.HOME = root;
-      const nativeRealpath = fs.realpath;
-      let release;
-      const gate = new Promise(resolve => { release = resolve; });
-      fs.realpath = async (...args) => {
-        if (args[0] === root) { await gate; return root; }
-        return nativeRealpath(...args);
-      };
-      syncBuiltinESMExports();
-      try {
-        const { ServerControlSession } = await import(${JSON.stringify(moduleUrl)});
-        const messages = [];
-        const session = new ServerControlSession({
-          host: { emit: message => messages.push(message) }, clientId: "directory-test",
-          onLifecycleIntent: null, sessionLogger: createLogger({ level: "silent" }),
-        });
-        const request = session.handleDirectorySuggestionsRequest({ query: "needle", requestId: "stalled", limit: 30 });
-        let watchdog;
-        const responded = await Promise.race([
-          request.then(() => true),
-          new Promise(resolve => { watchdog = setTimeout(() => resolve(false), 4_000); }),
-        ]);
-        clearTimeout(watchdog);
-        release(); await request;
-        process.stdout.write(JSON.stringify({ responded, entries: messages[0].payload.entries, error: messages[0].payload.error }));
-      } finally { release(); fs.realpath = nativeRealpath; syncBuiltinESMExports(); }
-    `);
-    expect(JSON.parse(output)).toEqual({ responded: true, entries: [], error: null });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let stalled = false;
+    const picker = homePicker(homeDir);
+    const replies = await withFs(
+      {
+        realpath: async (target: string) => {
+          if (target !== homeDir) return nativeFs.realpath(target);
+          stalled = true;
+          await gate;
+          return homeDir;
+        },
+      },
+      async () => {
+        const request = picker.ask({ query: "needle", requestId: "stalled", limit: 30 });
+        const responded = await settlesWithin(request, 4_000);
+        release();
+        await request;
+        return { responded, stalled };
+      },
+    ).finally(release);
+    expect(replies).toEqual({ responded: true, stalled: true });
+    expect(picker.replies.map(({ entries, error }) => ({ entries, error }))).toEqual([
+      { entries: [], error: null },
+    ]);
   }, 10_000);
 
   it("macOS home discovery skips protected folders but explicit paths still resolve", async () => {
     for (const name of ["Desktop", "Documents", "Downloads"])
       mkdirSync(path.join(homeDir, name, "private-needle"), { recursive: true });
     mkdirSync(path.join(homeDir, "projects", "public-needle"));
-    const moduleUrl = new URL(
-      "../server/session/server-control/server-control-session.ts",
-      import.meta.url,
-    ).href;
-    const output = await runNodeFixture(`
-      import { createLogger } from ${JSON.stringify(loggerModuleUrl)};
-      process.env.HOME = ${JSON.stringify(homeDir)};
-      Object.defineProperty(process, "platform", { value: "darwin" });
-      const { ServerControlSession } = await import(${JSON.stringify(moduleUrl)});
-      const messages = [];
-      const session = new ServerControlSession({
-        host: { emit: message => messages.push(message) }, clientId: "directory-test",
-        onLifecycleIntent: null, sessionLogger: createLogger({ level: "silent" }),
-      });
-      for (const query of ["needle", "~/Desktop/private-needle"])
-        await session.handleDirectorySuggestionsRequest({ query, requestId: query, limit: 30 });
-      process.stdout.write(JSON.stringify(messages));
-    `);
-    const responses = JSON.parse(output);
+    const picker = homePicker(homeDir);
+    for (const query of ["needle", "~/Desktop/private-needle"])
+      await picker.ask({ query, requestId: query, limit: 30 });
+    const responses = picker.replies;
     expect(responses).toHaveLength(2);
-    expect(responses[0].payload.entries.map((entry: { path: string }) => entry.path)).toEqual([
+    expect(responses[0].entries.map((entry) => entry.path)).toEqual([
       path.join(homeDir, "projects", "public-needle"),
     ]);
-    expect(responses[1].payload.entries[0].path).toBe(
-      path.join(homeDir, "Desktop", "private-needle"),
-    );
+    expect(responses[1].entries[0].path).toBe(path.join(homeDir, "Desktop", "private-needle"));
   });
 
   // macOS asks the user before a process opens Desktop, Documents or Downloads, and Bun's
@@ -647,37 +687,27 @@ describe("home search with excluded discovery paths", () => {
     for (const name of protectedNames)
       mkdirSync(path.join(homeDir, name, "private-needle"), { recursive: true });
     mkdirSync(path.join(homeDir, "projects", "public-needle"));
-    const moduleUrl = new URL(
-      "../server/session/server-control/server-control-session.ts",
-      import.meta.url,
-    ).href;
-    const output = await runNodeFixture(`
-      import fs from "node:fs/promises";
-      import { syncBuiltinESMExports } from "node:module";
-      import { createLogger } from ${JSON.stringify(loggerModuleUrl)};
-      process.env.HOME = ${JSON.stringify(homeDir)};
-      const touched = [];
-      for (const name of ["realpath", "stat", "lstat", "readdir", "open", "opendir", "access"]) {
-        const native = fs[name];
-        fs[name] = (...args) => { touched.push(String(args[0])); return native(...args); };
-      }
-      syncBuiltinESMExports();
-      const { ServerControlSession } = await import(${JSON.stringify(moduleUrl)});
-      const messages = [];
-      const session = new ServerControlSession({
-        host: { emit: message => messages.push(message) }, clientId: "directory-test",
-        onLifecycleIntent: null, sessionLogger: createLogger({ level: "silent" }),
-      });
+    const touched: string[] = [];
+    const recorded = ["realpath", "stat", "lstat", "readdir", "open", "opendir", "access"] as const;
+    const patch = Object.fromEntries(
+      recorded.map((name) => [
+        name,
+        (...args: unknown[]) => {
+          touched.push(String(args[0]));
+          const result: unknown = Reflect.apply(nativeFs[name], nativeFs, args);
+          return result;
+        },
+      ]),
+    );
+    const picker = homePicker(homeDir);
+    await withFs(patch, async () => {
       for (const query of ["needle", "~", "~/projects/pub"])
-        await session.handleDirectorySuggestionsRequest({ query, requestId: query, limit: 30 });
-      process.stdout.write(JSON.stringify({ touched, messages }));
-    `);
-    const { touched, messages } = JSON.parse(output);
+        await picker.ask({ query, requestId: query, limit: 30 });
+    });
+    const messages = picker.replies;
     // The searches ran, and read the home folder...
-    expect(
-      messages.map((message: { payload: { error: unknown } }) => message.payload.error),
-    ).toEqual([null, null, null]);
-    expect(messages[0].payload.entries.map((entry: { path: string }) => entry.path)).toEqual([
+    expect(messages.map((message) => message.error)).toEqual([null, null, null]);
+    expect(messages[0].entries.map((entry) => entry.path)).toEqual([
       path.join(homeDir, "projects", "public-needle"),
     ]);
     expect(touched).toContain(homeDir);
@@ -722,35 +752,35 @@ describe("rooted queries with a typed parent", () => {
   });
 
   it("returns the filesystem spelling for an exact entry, search and browse", async () => {
-    const moduleUrl = new URL("./directory-suggestions.ts", import.meta.url).href;
-    const output = await runNodeFixture(`
-      import fs from "node:fs/promises";
-      import { syncBuiltinESMExports } from "node:module";
-      import path from "node:path";
-      const root = ${JSON.stringify(homeDir)};
-      const nativeRealpath = fs.realpath;
-      const nativeLstat = fs.lstat;
-      // Model a case-insensitive volume without conflating a case alias with a symlink.
-      const onDisk = (entry) => path.join(root, ...path.relative(root, entry).split(path.sep)
-        .map((part) => part === "developer" ? "Developer" : part === "PASTA" ? "pasta" : part));
-      fs.realpath = (entry) => nativeRealpath(onDisk(entry));
-      fs.lstat = (entry) => nativeLstat(onDisk(entry));
-      syncBuiltinESMExports();
-      try {
-        const { searchDirectoryEntries } = await import(${JSON.stringify(moduleUrl)});
-        const results = [];
-        for (const query of ["~/developer/PASTA", "~/developer/pas", "~/developer/"]) {
-          const entries = await searchDirectoryEntries({
-            root, query, rootAliases: ["~"],
-          });
-          results.push(entries.map((entry) => entry.path));
-        }
-        process.stdout.write(JSON.stringify(results));
-      } finally { fs.realpath = nativeRealpath; fs.lstat = nativeLstat; syncBuiltinESMExports(); }
-    `);
+    const root = homeDir;
+    // Model a case-insensitive volume without conflating a case alias with a symlink.
+    const spelling: Record<string, string> = { developer: "Developer", PASTA: "pasta" };
+    const onDisk = (entry: string) =>
+      path.join(
+        root,
+        ...path
+          .relative(root, entry)
+          .split(path.sep)
+          .map((part) => spelling[part] ?? part),
+      );
+    async function searchEach() {
+      const found: string[][] = [];
+      for (const query of ["~/developer/PASTA", "~/developer/pas", "~/developer/"]) {
+        const entries = await searchAbsolute({ root, query, rootAliases: ["~"] });
+        found.push(entries.map(({ path: entryPath }) => entryPath));
+      }
+      return found;
+    }
+    const results = await withFs(
+      {
+        realpath: (entry: string) => nativeFs.realpath(onDisk(entry)),
+        lstat: (entry: string) => nativeFs.lstat(onDisk(entry)),
+      },
+      searchEach,
+    );
     const parent = path.join(homeDir, "Developer");
     const child = path.join(parent, "pasta");
-    expect(JSON.parse(output)).toEqual([[child], [child], [parent, child]]);
+    expect(results).toEqual([[child], [child], [parent, child]]);
   });
 
   it.each(["~/developer/pas", "~/developer/pasta", "~/developer/"])(
@@ -820,60 +850,45 @@ describe("typed path search reads only the typed parent", () => {
   });
 
   it("lists the typed parent's children instead of walking its subtree", async () => {
-    const moduleUrl = new URL(
-      "../server/session/server-control/server-control-session.ts",
-      import.meta.url,
-    ).href;
-    const output = await runNodeFixture(`
-      import fs from "node:fs/promises";
-      import { syncBuiltinESMExports } from "node:module";
-      import { createLogger } from ${JSON.stringify(loggerModuleUrl)};
-      const home = ${JSON.stringify(homeDir)};
-      const parent = ${JSON.stringify(parentDir)};
-      process.env.HOME = home;
-      const nativeReaddir = fs.readdir;
-      let reads = 0;
-      fs.readdir = (...args) => { reads++; return nativeReaddir(...args); };
-      syncBuiltinESMExports();
-      try {
-        const { ServerControlSession } = await import(${JSON.stringify(moduleUrl)});
-        const messages = [];
-        const session = new ServerControlSession({
-          host: { emit: message => messages.push(message) }, clientId: "typed-path-test",
-          onLifecycleIntent: null, sessionLogger: createLogger({ level: "silent" }),
-        });
-        const searches = [];
+    let reads = 0;
+    const picker = homePicker(homeDir);
+    const searches = await withFs(
+      {
+        readdir: (...args: Parameters<typeof nativeFs.readdir>) => {
+          reads++;
+          return nativeFs.readdir(...args);
+        },
+      },
+      async () => {
+        const found = [];
         for (const request of [
           { query: "~/parent/z-target", requestId: "tilde" },
-          { cwd: parent + "/", query: "z-target", requestId: "absolute" },
+          { cwd: parentDir + "/", query: "z-target", requestId: "absolute" },
         ]) {
           reads = 0;
-          await session.handleDirectorySuggestionsRequest({ type: "directory_suggestions_request", limit: 30, includeDirectories: true, includeFiles: false, ...request });
-          const reply = messages.pop();
-          searches.push({ reads, entries: reply.payload.entries, error: reply.payload.error });
+          await picker.ask({
+            limit: 30,
+            includeDirectories: true,
+            includeFiles: false,
+            ...request,
+          });
+          const reply = picker.replies.pop()!;
+          found.push({ reads, entries: reply.entries, error: reply.error });
         }
-        process.stdout.write(JSON.stringify(searches));
-      } finally { fs.readdir = nativeReaddir; syncBuiltinESMExports(); }
-    `);
-    const [tilde, absolute] = JSON.parse(output);
+        return found;
+      },
+    );
+    const [tilde, absolute] = searches;
     expect(tilde.entries).toEqual([{ path: path.join(parentDir, "z-target"), kind: "directory" }]);
     expect(tilde.error).toBeNull();
+    expect(tilde.reads).toBeGreaterThan(0);
     expect(tilde.reads).toBeLessThanOrEqual(2);
     expect(absolute.entries).toEqual([{ path: "z-target", kind: "directory" }]);
     expect(absolute.error).toBeNull();
+    expect(absolute.reads).toBeGreaterThan(0);
     expect(absolute.reads).toBeLessThanOrEqual(2);
   }, 30_000);
 });
-
-interface SearchProcessExit {
-  code: number | null;
-  signal: string | null;
-}
-
-interface SearchProcess {
-  child: ChildProcess;
-  exited: Promise<SearchProcessExit>;
-}
 
 // Reading a tree is cheap; re-deriving each entry's path state is not. A scan that asks whether
 // every ancestor of every entry is inside the root costs multiples of the read and is what made
@@ -882,7 +897,7 @@ describe("home-tree scan cost", () => {
   const DEPTH = 8;
   const CHAINS = 40;
   let scanRoot: string;
-  let searchProcess: SearchProcess | null = null;
+  let searchProcess: Bun.Subprocess | null = null;
 
   beforeEach(() => {
     scanRoot = realpathSync.native(mkdtempSync(path.join(tmpdir(), "directory-scan-cost-")));
@@ -897,7 +912,7 @@ describe("home-tree scan cost", () => {
   afterEach(async () => {
     try {
       if (searchProcess) {
-        searchProcess.child.kill();
+        searchProcess.kill();
         await searchProcess.exited;
       }
     } finally {
@@ -918,8 +933,8 @@ describe("home-tree scan cost", () => {
 
   // Creating the 27,000-directory fixture alone takes about 20 s on Windows
   // runners under parallel load, and it has crossed the default 30 s deadline.
-  // The heap bound is enforced by the child's --max-old-space-size and its own
-  // 20 s timeout, so the test deadline only has to cover fixture setup.
+  // The searches run in a child with its own 20 s timeout, so the test deadline
+  // only has to cover fixture setup.
   it("finishes overlapping broad-tree searches within a bounded heap", async () => {
     const broadRoot = path.join(scanRoot, "broad");
     mkdirSync(broadRoot);
@@ -934,11 +949,13 @@ describe("home-tree scan cost", () => {
         }
       }
     }
-    // A smaller real tree and explicit heap budget keep the million-directory repro cheap in CI.
+    // A smaller real tree keeps the million-directory repro cheap. Bun has no heap cap like
+    // Node's --max-old-space-size, so the searches get the same 128 MB as a budget: their
+    // child's peak resident memory over that of a child that only loads the module.
     const moduleUrl = new URL("./directory-suggestions.ts", import.meta.url).href;
-    const source = `
+    const source = (searches: number) => `
       const { searchDirectoryEntries } = await import(${JSON.stringify(moduleUrl)});
-      const results = await Promise.all(Array.from({ length: 14 }, (_, index) =>
+      const results = await Promise.all(Array.from({ length: ${searches} }, (_, index) =>
         searchDirectoryEntries({
           root: ${JSON.stringify(broadRoot)},
           query: "z".repeat(index + 1),
@@ -952,41 +969,23 @@ describe("home-tree scan cost", () => {
       ));
       process.stdout.write(JSON.stringify(results));
     `;
-    const child = spawn(
-      "node",
-      [
-        "--max-old-space-size=128",
-        "--conditions=source",
-        "--import",
-        "tsx",
-        "--input-type=module",
-        "--eval",
-        source,
-      ],
-      { stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 },
-    );
-    let stdout = "";
-    let stderr = "";
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      stdout += chunk;
-    });
-    child.stderr.on("data", (chunk: string) => {
-      stderr += chunk;
-    });
-    const exited = new Promise<SearchProcessExit>((resolve, reject) => {
-      child.on("error", reject);
-      child.on("close", (code, signal) => resolve({ code, signal }));
-    });
-    searchProcess = { child, exited };
-    const exit = await exited;
-    expect({ ...exit, outOfMemory: stderr.includes("heap out of memory") }).toEqual({
-      code: 0,
-      signal: null,
-      outOfMemory: false,
-    });
-    expect(JSON.parse(stdout)).toEqual(Array.from({ length: 14 }, () => []));
+    async function run(searches: number) {
+      const child = Bun.spawn([process.execPath, "-e", source(searches)], {
+        stdio: ["ignore", "pipe", "inherit"],
+        timeout: 20_000,
+      });
+      searchProcess = child;
+      const stdout = await new Response(child.stdout).text();
+      await child.exited;
+      searchProcess = null;
+      const { exitCode: code, signalCode: signal } = child;
+      return { code, signal, stdout, maxRSS: child.resourceUsage()!.maxRSS };
+    }
+    const loaded = await run(0);
+    const searched = await run(14);
+    expect({ code: searched.code, signal: searched.signal }).toEqual({ code: 0, signal: null });
+    expect(JSON.parse(searched.stdout)).toEqual(Array.from({ length: 14 }, () => []));
+    expect(searched.maxRSS - loaded.maxRSS).toBeLessThan(128 * 1024 * 1024);
   }, 120_000);
 
   it("finds deep matching descendants in a tree with no symlinks", async () => {
@@ -1035,78 +1034,70 @@ describe("filesystem threads held by concurrent searches", () => {
   async function peakPendingFilesystemRequests(
     distinctRoots: boolean,
   ): Promise<{ blocked: number; peak: number; results: unknown[] }> {
-    const moduleUrl = new URL("./directory-suggestions.ts", import.meta.url).href;
-    const output = await runNodeFixture(`
-      import fs from "node:fs/promises";
-      import { syncBuiltinESMExports } from "node:module";
-      const nativeRealpath = fs.realpath;
-      let active = 0, peak = 0, released = false;
-      let release;
-      const gate = new Promise(resolve => { release = resolve; });
-      fs.realpath = async (...args) => {
-        active++; peak = Math.max(peak, active);
-        try { if (!released) await gate; return await nativeRealpath(...args); }
-        finally { active--; }
-      };
-      syncBuiltinESMExports();
+    let active = 0;
+    let peak = 0;
+    let released = false;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const realpath = async (target: string) => {
+      active++;
+      peak = Math.max(peak, active);
       try {
-        const { searchDirectoryEntries } = await import(${JSON.stringify(moduleUrl)});
-        const searches = Promise.all(Array.from({ length: ${SEARCHES} }, (_, index) =>
-          searchDirectoryEntries({
-            root: ${JSON.stringify(scanRoot)} + "/s" + (${distinctRoots} ? index : 0),
-            query: "nomatch" + index, includeDirectories: true,
-            includeFiles: false, 
+        if (!released) await gate;
+        return await nativeFs.realpath(target);
+      } finally {
+        active--;
+      }
+    };
+    return withFs({ realpath }, async () => {
+      const searches = Promise.all(
+        Array.from({ length: SEARCHES }, (_, index) =>
+          searchAbsolute({
+            root: path.join(scanRoot, `s${distinctRoots ? index : 0}`),
+            query: `nomatch${index}`,
+            includeDirectories: true,
+            includeFiles: false,
             confidentResultScanThreshold: 5000,
           }),
-        ));
-        await new Promise(setImmediate);
-        const blocked = active;
-        released = true; release();
-        const results = await searches;
-        process.stdout.write(JSON.stringify({ blocked, peak, results }));
-      } finally { fs.realpath = nativeRealpath; syncBuiltinESMExports(); }
-    `);
-    return JSON.parse(output);
+        ),
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      const blocked = active;
+      released = true;
+      release();
+      return { blocked, peak, results: await searches };
+    }).finally(release);
   }
 
   it("bounds a stalled search and stops filesystem work after its deadline", async () => {
-    const moduleUrl = new URL("./directory-suggestions.ts", import.meta.url).href;
-    const output = await runNodeFixture(`
-      import fs from "node:fs/promises";
-      import { syncBuiltinESMExports } from "node:module";
-      const root = ${JSON.stringify(scanRoot)};
-      const nativeRealpath = fs.realpath, nativeStat = fs.stat;
-      let release, stats = 0;
-      const gate = new Promise(resolve => { release = resolve; });
-      fs.realpath = async (...args) => {
-        if (args[0] === root) { await gate; return root; }
-        return nativeRealpath(...args);
-      };
-      fs.stat = async (...args) => {
-        if (args[0] === root) stats++;
-        return nativeStat(...args);
-      };
-      syncBuiltinESMExports();
-      try {
-        const { searchDirectoryEntries } = await import(${JSON.stringify(moduleUrl)});
-        const search = searchDirectoryEntries({
-          root, query: "nomatch", timeoutMs: 20,
-        });
-        let watchdog;
-        const first = await Promise.race([
-          search.then(entries => ({ completed: true, entries })),
-          new Promise(resolve => { watchdog = setTimeout(() => resolve({ completed: false }), 250); }),
-        ]);
-        clearTimeout(watchdog);
+    const root = scanRoot;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let stats = 0;
+    let stalls = 0;
+    const outcome = await withFs(
+      {
+        realpath: async (target: string) => {
+          if (target !== root) return nativeFs.realpath(target);
+          stalls++;
+          await gate;
+          return root;
+        },
+        stat: (...args: Parameters<typeof nativeFs.stat>) => {
+          if (args[0] === root) stats++;
+          return nativeFs.stat(...args);
+        },
+      },
+      async () => {
+        const search = searchAbsolute({ root, query: "nomatch", timeoutMs: 20 });
+        const completed = await settlesWithin(search, 250);
         release();
-        await search;
-        await new Promise(setImmediate);
-        process.stdout.write(JSON.stringify({ first, stats }));
-      } finally {
-        release(); fs.realpath = nativeRealpath; fs.stat = nativeStat; syncBuiltinESMExports();
-      }
-    `);
-    expect(JSON.parse(output)).toEqual({ first: { completed: true, entries: [] }, stats: 0 });
+        const entries = await search;
+        await new Promise((resolve) => setImmediate(resolve));
+        return { first: { completed, entries }, stats, stalls };
+      },
+    ).finally(release);
+    expect(outcome).toEqual({ first: { completed: true, entries: [] }, stats: 0, stalls: 1 });
   });
 
   it("returns results found before its deadline instead of discarding them", async () => {
@@ -1114,58 +1105,51 @@ describe("filesystem threads held by concurrent searches", () => {
     const stalled = path.join(scanRoot, "a-stalled");
     mkdirSync(kept);
     mkdirSync(stalled);
-    const moduleUrl = new URL("./directory-suggestions.ts", import.meta.url).href;
-    const output = await runNodeFixture(`
-      import fs from "node:fs/promises";
-      import { syncBuiltinESMExports } from "node:module";
-      const root = ${JSON.stringify(scanRoot)};
-      const stalled = ${JSON.stringify(stalled)};
-      const nativeReaddir = fs.readdir;
-      let release;
-      const gate = new Promise(resolve => { release = resolve; });
-      fs.readdir = async (...args) => {
-        if (args[0] === stalled) await gate;
-        return nativeReaddir(...args);
-      };
-      syncBuiltinESMExports();
-      try {
-        const { searchDirectoryEntries } = await import(${JSON.stringify(moduleUrl)});
-        const entries = await searchDirectoryEntries({
-          root, query: "kept", includeDirectories: true, includeFiles: false, timeoutMs: 100,
-        });
-        process.stdout.write(JSON.stringify(entries));
-      } finally { release(); fs.readdir = nativeReaddir; syncBuiltinESMExports(); }
-    `);
-    expect(JSON.parse(output)).toEqual([{ path: kept, kind: "directory" }]);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let stalls = 0;
+    const readdir = async (...args: Parameters<typeof nativeFs.readdir>) => {
+      if (args[0] === stalled) {
+        stalls++;
+        await gate;
+      }
+      return nativeFs.readdir(...args);
+    };
+    const entries = await withFs({ readdir }, () =>
+      searchAbsolute({
+        root: scanRoot,
+        query: "kept",
+        includeDirectories: true,
+        includeFiles: false,
+        timeoutMs: 100,
+      }),
+    ).finally(release);
+    expect(entries).toEqual([{ path: kept, kind: "directory" }]);
+    expect(stalls).toBe(1);
   });
 
   it("timing out one search preserves a shared read for another search", async () => {
     const kept = path.join(scanRoot, "kept");
     mkdirSync(kept);
-    const moduleUrl = new URL("./directory-suggestions.ts", import.meta.url).href;
-    const output = await runNodeFixture(`
-      import fs from "node:fs/promises";
-      import { syncBuiltinESMExports } from "node:module";
-      const root = ${JSON.stringify(scanRoot)}, nativeRealpath = fs.realpath;
-      let release, calls = 0;
-      const gate = new Promise(resolve => { release = resolve; });
-      fs.realpath = async (...args) => {
-        if (args[0] === root) { calls++; await gate; return root; }
-        return nativeRealpath(...args);
-      };
-      syncBuiltinESMExports();
-      try {
-        const { searchDirectoryEntries } = await import(${JSON.stringify(moduleUrl)});
-        const options = { root, query: "kept" };
-        const expires = searchDirectoryEntries({ ...options, timeoutMs: 20 });
-        const survives = searchDirectoryEntries(options);
-        const expired = await expires;
-        release();
-        const entries = await survives;
-        process.stdout.write(JSON.stringify({ expired, entries, calls }));
-      } finally { release(); fs.realpath = nativeRealpath; syncBuiltinESMExports(); }
-    `);
-    expect(JSON.parse(output)).toEqual({
+    const root = scanRoot;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const realpath = async (target: string) => {
+      if (target !== root) return nativeFs.realpath(target);
+      calls++;
+      await gate;
+      return root;
+    };
+    const outcome = await withFs({ realpath }, async () => {
+      const options = { root, query: "kept" };
+      const expires = searchAbsolute({ ...options, timeoutMs: 20 });
+      const survives = searchAbsolute(options);
+      const expired = await expires;
+      release();
+      return { expired, entries: await survives, calls };
+    }).finally(release);
+    expect(outcome).toEqual({
       expired: [],
       entries: [{ path: kept, kind: "directory" }],
       calls: 1,
@@ -1178,35 +1162,32 @@ describe("filesystem threads held by concurrent searches", () => {
     const [blockedA, blockedB, shared] = ["a", "b", "c"].map((name) => path.join(scanRoot, name));
     for (const directory of [blockedA, blockedB, shared]) mkdirSync(directory);
     mkdirSync(path.join(shared, "kept"));
-    const moduleUrl = new URL("./directory-suggestions.ts", import.meta.url).href;
-    const output = await runNodeFixture(`
-      import fs from "node:fs/promises";
-      import { syncBuiltinESMExports } from "node:module";
-      const stuck = new Set([${JSON.stringify(blockedA)}, ${JSON.stringify(blockedB)}]);
-      const shared = ${JSON.stringify(shared)}, nativeRealpath = fs.realpath;
-      let release, sharedCalls = 0;
-      const gate = new Promise(resolve => { release = resolve; });
-      fs.realpath = async (...args) => {
-        if (stuck.has(args[0])) { await gate; return args[0]; }
-        if (args[0] === shared) sharedCalls++;
-        return nativeRealpath(...args);
-      };
-      syncBuiltinESMExports();
-      try {
-        const { searchDirectoryEntries } = await import(${JSON.stringify(moduleUrl)});
-        // Two stuck reads hold both filesystem slots.
-        const holders = [...stuck].map((root) => searchDirectoryEntries({ root, query: "none" }));
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        const expires = searchDirectoryEntries({ root: shared, query: "kept", timeoutMs: 20 });
-        const survives = searchDirectoryEntries({ root: shared, query: "kept" });
-        const expired = await expires;
-        release();
-        const entries = await survives;
-        await Promise.all(holders);
-        process.stdout.write(JSON.stringify({ expired, entries, sharedCalls }));
-      } finally { release(); fs.realpath = nativeRealpath; syncBuiltinESMExports(); }
-    `);
-    expect(JSON.parse(output)).toEqual({
+    const stuck = new Set([blockedA, blockedB]);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let sharedCalls = 0;
+    const realpath = async (target: string) => {
+      if (stuck.has(target)) {
+        await gate;
+        return target;
+      }
+      if (target === shared) sharedCalls++;
+      return nativeFs.realpath(target);
+    };
+    async function searchBoth() {
+      // Two stuck reads hold both filesystem slots.
+      const holders = [blockedA, blockedB].map((root) => searchAbsolute({ root, query: "none" }));
+      await Bun.sleep(50);
+      const expires = searchAbsolute({ root: shared, query: "kept", timeoutMs: 20 });
+      const survives = searchAbsolute({ root: shared, query: "kept" });
+      const expired = await expires;
+      release();
+      const entries = await survives;
+      await Promise.all(holders);
+      return { expired, entries, sharedCalls };
+    }
+    const outcome = await withFs({ realpath }, searchBoth).finally(release);
+    expect(outcome).toEqual({
       expired: [],
       entries: [{ path: path.join(shared, "kept"), kind: "directory" }],
       sharedCalls: 1,

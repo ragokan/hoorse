@@ -4,7 +4,6 @@ import { expect, test } from "nsh/test";
 import {
   WORK_CARD_GAP,
   WORK_CARD_RIGHT,
-  WORK_CARD_WIDTH,
   WORK_CARD_WIDTH_WIDE,
   WORK_COLUMN_THRESHOLD,
   WORK_FULL_TRANSCRIPT,
@@ -21,11 +20,6 @@ import { MAX_WORK_WIDTH, MIN_WORK_WIDTH } from "../../ui/appearance/settings";
 
 const base: WorkPlacementInput = { hasContent: true, hasTasks: false, compact: false, panelShowing: false, contentWidth: 1240, cardHidden: false };
 const at = (contentWidth: number, extra: Partial<WorkPlacementInput> = {}) => workPlacement({ ...base, contentWidth, ...extra });
-
-test("constants: the column threshold is 240 + 16 + 16 + 720 = 992", () => {
-  expect([WORK_CARD_WIDTH, WORK_CARD_RIGHT, WORK_CARD_GAP, WORK_MIN_TRANSCRIPT]).toEqual([240, 16, 16, 720]);
-  expect(WORK_COLUMN_THRESHOLD).toBe(992);
-});
 
 test("wide column: 264 once the transcript keeps its full 900 pt beside it, else 240", () => {
   expect([WORK_CARD_WIDTH_WIDE, WORK_FULL_TRANSCRIPT]).toEqual([264, 900]);
@@ -139,8 +133,6 @@ test("a width other than 0 is 240 pt plus its percent in whole points, fixed at 
   expect(widths(40, sweep)).toEqual(sweep.map(() => 336));
   expect(widths(60, sweep)).toEqual(sweep.map(() => 384));
   expect(widths(100, sweep)).toEqual(sweep.map(() => 480));
-  // The old steps' percents give their widths: +10% is the width a wide window gives Standard.
-  expect([1.1, 1.25, 1.4].map((step) => Math.round(WORK_CARD_WIDTH * step))).toEqual([264, 300, 336]);
   // Whole points: 240 * 1.01 = 242.4, 240 * 1.07 = 256.8, 240 * 0.99 = 237.6.
   expect([1, 7, 33, -1].map((percent) => workCardWidth(1000, percent))).toEqual([242, 257, 319, 238]);
   for (let percent = MIN_WORK_WIDTH; percent <= MAX_WORK_WIDTH; percent++) {

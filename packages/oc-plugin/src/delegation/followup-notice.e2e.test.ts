@@ -81,7 +81,8 @@ async function launch(service: Fixture, parentID: string, extra: Record<string, 
   if (created.status !== "completed") throw new Error("Launch did not complete");
   const value = created.metadata!;
   expect(value.status).toBe("running");
-  return String(value.sessionID);
+  if (typeof value.sessionID !== "string") throw new Error("Launch did not return a session ID");
+  return value.sessionID;
 }
 
 test("each later turn reports once with its latest answer and wakes an idle parent", async () => {
@@ -96,7 +97,7 @@ test("each later turn reports once with its latest answer and wakes an idle pare
     );
     await source.client.experimental.session.wait({ sessionID: parent.id });
     for (const [index, answer] of ["Second answer", "Third answer"].entries()) {
-      const response = gates[index]!;
+      const response = gates[index];
       source.worker[index + 1] = { text: answer, responseGate: response.promise };
       await callTool(source.client, parent.id, "subagent_send", {
         sessionID: childID,
@@ -201,7 +202,7 @@ test("native alone reports a quota-limited child before and after scheduled reco
     await service.fail();
     const row = await refuse(service, childID);
     await eventually(async () => expect(await reports()).toHaveLength(1));
-    const initial = (await reports())[0]!;
+    const initial = (await reports())[0];
     if (initial.type !== "synthetic") throw new Error("Missing native report");
     expect(initial.metadata?.state).toBe("error");
     expect(initial.text).toContain("retry in 3798 seconds");

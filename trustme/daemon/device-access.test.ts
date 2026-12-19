@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
+import { createLogger } from "../../packages/server/src/server/logger";
 import {
   HAND_OFF_ASK_ATTRIBUTE,
   handOffScript,
@@ -21,11 +21,11 @@ const APP_HAND_OFF = handOffScript(ORIGIN, ACCESS_SIGN_IN_PATH, "trustme.access"
 /** The status line of a page this daemon served, as a web view's DOM reads it: its text and the ask it carries. */
 function statusOf(html: string) {
   const line = /<p id="status"([^>]*)>([^<]*)<\/p>/.exec(html)!;
-  const ask = new RegExp(`${HAND_OFF_ASK_ATTRIBUTE}="([^"]*)"`).exec(line[1]!)?.[1];
+  const ask = new RegExp(`${HAND_OFF_ASK_ATTRIBUTE}="([^"]*)"`).exec(line[1])?.[1];
   const unescape = (text: string) =>
     text.replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)));
   return {
-    textContent: unescape(line[2]!),
+    textContent: unescape(line[2]),
     getAttribute: (name: string) =>
       name === HAND_OFF_ASK_ATTRIBUTE && ask !== undefined ? unescape(ask) : null,
   };
@@ -45,9 +45,10 @@ function runHandOff(
   window: Record<string, unknown> = {},
   timers?: Timers,
 ) {
-  const handed: Record<string, unknown>[] = [];
+  const handed: Record<string, string>[] = [];
   const status = statusOf(html);
   window.nsh = { postMessage: (message: string) => handed.push(JSON.parse(message)) };
+  // oxlint-disable-next-line typescript/no-implied-eval -- the test runs the page's script the way the web view does
   const run = new Function(
     "window",
     "document",
@@ -56,9 +57,9 @@ function runHandOff(
     "setTimeout",
     "clearTimeout",
     `return ${APP_HAND_OFF}`,
-  ) as (...args: unknown[]) => Promise<void>;
+  );
   const document = { getElementById: (id: string) => (id === "status" ? status : null) };
-  const done = run(
+  const done: Promise<void> = run(
     window,
     document,
     new URL(url),
@@ -94,8 +95,12 @@ async function household() {
     ["sign", "verify"],
   );
   const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
-  const certs = new AccessCerts((team) => `https://${team}/certs`, (async () =>
-    Response.json({ keys: [{ ...jwk, kid: "k1" }] })) as unknown as typeof fetch);
+  const certs = new AccessCerts(
+    (team) => `https://${team}/certs`,
+    Object.assign(async () => Response.json({ keys: [{ ...jwk, kid: "k1" }] }), {
+      preconnect: () => {},
+    }),
+  );
   const sign = async (email: string) => {
     const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
     const now = Math.floor(Date.now() / 1000);
@@ -116,11 +121,12 @@ async function household() {
     bridge: {
       async forward() {
         return {
+          type: "opencode.call.response" as const,
           payload: {
             requestId: "",
             status: 404,
             headers: {},
-            body: { encoding: "empty" },
+            body: { encoding: "empty" as const },
             error: null,
           },
         };
@@ -129,22 +135,26 @@ async function household() {
       observeEvents() {
         return () => {};
       },
-    } as unknown as DaemonExtensionContext["bridge"],
-    logger: { warn() {}, info() {} } as unknown as DaemonExtensionContext["logger"],
+    },
+    logger: createLogger({ level: "silent" }),
     disconnect() {},
   });
-  const devicesOf = async (principalId: string) =>
-    (
-      (await extension.openCodeScope!(principalId)!.answer!({
-        type: "opencode.call.request",
-        requestId: "r",
-        method: "POST",
-        path: "/api/rpc/opencode-improved/trustme.devices.list",
-        body: { input: {} },
-      })) as {
-        body: { output: { devices: { name: string; platform: string; current: boolean }[] } };
-      }
-    ).body.output.devices;
+  const devicesOf = async (principalId: string) => {
+    const reply: {
+      body: { output: { devices: { name: string; platform: string; current: boolean }[] } };
+    } = JSON.parse(
+      JSON.stringify(
+        await extension.openCodeScope!(principalId)!.answer!({
+          type: "opencode.call.request",
+          requestId: "r",
+          method: "POST",
+          path: "/api/rpc/opencode-improved/trustme.devices.list",
+          body: { input: {} },
+        }),
+      ),
+    );
+    return reply.body.output.devices;
+  };
   // As cloudflared hands a request to the daemon: plain HTTP to loopback, the tunnel's host name, Access's assertion.
   const call = (
     init: {
@@ -172,7 +182,7 @@ async function household() {
       }),
       encryptedHost,
       "127.0.0.1",
-    ) as Promise<Response | undefined>;
+    );
   };
   const post = (jwt: string | undefined, body: unknown, headers: Record<string, string> = {}) =>
     call({
@@ -245,7 +255,7 @@ test("the page's script hands the app an error when its POST never answers, inst
       path: `${ACCESS_SIGN_IN_PATH}?state=${STATE}&name=Mac&platform=macos`,
       jwt: sam,
     }))!.text();
-    const script = /<script nonce="[^"]+">([\s\S]*)<\/script>/.exec(html)![1]!;
+    const script = /<script nonce="[^"]+">([\s\S]*)<\/script>/.exec(html)![1];
     // The page as a web view runs it: a POST that hangs until aborted, timers held here, the app's bridge recording.
     const handed: Record<string, unknown>[] = [];
     const timers: { run: () => void; ms: number }[] = [];
@@ -254,6 +264,7 @@ test("the page's script hands the app an error when its POST never answers, inst
       new Promise((_resolve, reject) =>
         init.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
       );
+    // oxlint-disable-next-line typescript/no-implied-eval -- the test runs the page's script the way the web view does
     const run = new Function(
       "window",
       "document",
@@ -261,8 +272,8 @@ test("the page's script hands the app an error when its POST never answers, inst
       "setTimeout",
       "clearTimeout",
       `return ${script}`,
-    ) as (...args: unknown[]) => Promise<void>;
-    const done = run(
+    );
+    const done: Promise<void> = run(
       { nsh: { postMessage: (message: string) => handed.push(JSON.parse(message)) } },
       { getElementById: () => status },
       pending,
@@ -272,7 +283,7 @@ test("the page's script hands the app an error when its POST never answers, inst
     await Bun.sleep(10);
     expect(handed).toEqual([]);
     expect(timers.map((timer) => timer.ms)).toEqual([15_000]);
-    timers[0]!.run();
+    timers[0].run();
     await done;
     expect(handed).toEqual([
       {
@@ -366,7 +377,7 @@ test("the app's hand-off posts the page's ask once and hands over the device tok
       },
     ]);
     expect(first.status.textContent).toBe("Signed in. Opening Trustme…");
-    const admitted = h.extension.admitPassword!(first.handed[0]!.token as string);
+    const admitted = h.extension.admitPassword!(first.handed[0].token);
     expect(await h.devicesOf(admitted!.principalId)).toEqual([
       expect.objectContaining({ name: "Mac", platform: "macos", current: true }),
     ]);
@@ -428,7 +439,7 @@ test("the app's hand-off hands the app an error when its POST never answers, ins
     await Bun.sleep(10);
     expect(run.handed).toEqual([]);
     expect(timers.map((timer) => timer.ms)).toEqual([15_000]);
-    timers[0]!.run();
+    timers[0].run();
     await run.done;
     expect(run.handed).toEqual([
       {
@@ -450,12 +461,12 @@ test("POST: an Access sign-in gets a device token for that person, with the requ
     const reply = (await h.post(sam, { state: STATE, name: "Mac", platform: "macos" }))!;
     expect(reply.status).toBe(200);
     expect(reply.headers.get("cache-control")).toBe("no-store, no-transform");
-    const body = (await reply.json()) as {
+    const body: {
       state: string;
       person: string;
       accessToken: string;
       token: string;
-    };
+    } = await reply.json();
     expect({ state: body.state, person: body.person, accessToken: body.accessToken }).toEqual({
       state: STATE,
       person: "sam",
@@ -470,10 +481,10 @@ test("POST: an Access sign-in gets a device token for that person, with the requ
     ]);
     expect(await h.devicesOf("alex")).toEqual([]);
     // Renewing only answers the Access token: no new device.
-    const renewed = (await (await h.post(sam, { state: STATE, renew: true }))!.json()) as Record<
-      string,
-      unknown
-    >;
+    const renewed: Record<string, unknown> = await (await h.post(sam, {
+      state: STATE,
+      renew: true,
+    }))!.json();
     expect(renewed).toEqual({ state: STATE, person: "sam", accessToken: sam });
     expect(await h.devicesOf(admitted!.principalId)).toHaveLength(1);
   } finally {

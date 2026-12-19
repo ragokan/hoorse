@@ -1,92 +1,4 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { parse } from "jsonc-parser";
 import type { UsageSource } from "../usage-sidebar/rpc";
-
-/** The built-in sidebar section this plugin draws in its place when `cli.json` turns it off. */
-export const CONTEXT_PLUGIN = "opencode.sidebar.context";
-
-interface Tokens {
-  readonly input: number;
-  readonly output: number;
-  readonly reasoning: number;
-  readonly cache: { readonly read: number; readonly write: number };
-}
-/** A session message as the Context section reads it. */
-export interface ContextMessage {
-  readonly id: string;
-  readonly type: string;
-  readonly status?: unknown;
-  readonly tokens?: Tokens;
-  readonly model?: { readonly providerID: string; readonly id: string };
-}
-export interface ContextModel {
-  readonly providerID: string;
-  readonly id: string;
-  readonly limit: { readonly context?: number };
-  readonly cost?: readonly { readonly cache: { readonly read: number; readonly write: number } }[];
-}
-
-export interface ContextFigures {
-  readonly tokens: number;
-  readonly percent: number | undefined;
-  /** The last step's prompt-cache hit; absent when the model shows no sign of caching. */
-  readonly cacheHitPercent: number | undefined;
-  /** The model caches, but the last step read nothing from the cache. */
-  readonly coldStart: boolean;
-}
-
-const caches = (tokens: Tokens | undefined) =>
-  (tokens?.cache.read ?? 0) > 0 || (tokens?.cache.write ?? 0) > 0;
-
-/**
- * The built-in Context section's figures (OpenCode 2.6.0's `contextUsage`): the tokens of the last
- * assistant message since the last completed compaction and before a staged revert, their share of
- * that model's context window, and that step's prompt-cache hit when the model caches.
- */
-export function contextFigures(
-  messages: readonly ContextMessage[],
-  models: readonly ContextModel[] | undefined,
-  revertMessageID: string | undefined,
-): ContextFigures | undefined {
-  const revert = revertMessageID ? messages.findIndex((m) => m.id === revertMessageID) : -1;
-  if (revertMessageID && revert === -1) return undefined;
-  const end = revert === -1 ? messages.length : revert;
-  const compaction = messages.findLastIndex(
-    (m, index) => m.type === "compaction" && m.status === "completed" && index < end,
-  );
-  const last = messages.findLast(
-    (m, index) =>
-      m.type === "assistant" && m.tokens !== undefined && index > compaction && index < end,
-  );
-  if (!last?.tokens) return undefined;
-  const { input, output, reasoning, cache } = last.tokens;
-  const tokens = input + output + reasoning + cache.read + cache.write;
-  if (tokens <= 0) return undefined;
-  const model = models?.find(
-    (m) => m.providerID === last.model?.providerID && m.id === last.model?.id,
-  );
-  const limit = model?.limit.context;
-  const cached =
-    caches(last.tokens) ||
-    messages.some((m) => m.type === "assistant" && caches(m.tokens)) ||
-    Boolean(model?.cost?.some((tier) => tier.cache.read > 0 || tier.cache.write > 0));
-  const read = Math.max(0, cache.read);
-  const prompt = Math.max(0, input) + read + Math.max(0, cache.write);
-  return {
-    tokens,
-    percent: limit ? Math.round((tokens / limit) * 100) : undefined,
-    cacheHitPercent: cached ? hitPercent(read, prompt) : undefined,
-    coldStart: cached && prompt > 0 && read === 0,
-  };
-}
-
-/** `read` of `prompt` as a percent, with one decimal between 99 and 100 so a warm cache never reads as 100. */
-function hitPercent(read: number, prompt: number) {
-  if (prompt <= 0) return undefined;
-  const raw = (read / prompt) * 100;
-  return raw >= 99 && raw < 100 ? Math.floor(raw * 10) / 10 : Math.round(raw);
-}
 
 /** A figure's tone: quiet, warning orange, the bolder orange, or danger red. */
 export type Tone = "default" | "warning" | "strong" | "danger";
@@ -111,7 +23,7 @@ export interface UsageRow {
 export type SidebarSource = Omit<UsageSource, "id"> & { id: UsageSource["id"] | "opencode" };
 
 /** The sidebar's order of sources; one it does not know goes last. */
-export const SOURCE_ORDER: readonly string[] = ["claude", "opencode", "opendesign"];
+export const SOURCE_ORDER: readonly string[] = ["claude", "opencode", "opendesign", "openkodo"];
 export function orderSources(sources: readonly SidebarSource[]): SidebarSource[] {
   const rank = (source: SidebarSource) => {
     const index = SOURCE_ORDER.indexOf(source.id);
@@ -217,52 +129,4 @@ export function usageRows(sources: readonly SidebarSource[]): UsageRow[] {
       tone: window.tone,
     })),
   }));
-}
-
-const matches = (pattern: string, id: string) =>
-  pattern === "*" ||
-  pattern === id ||
-  (pattern.endsWith(".*") && id.startsWith(pattern.slice(0, -1)));
-
-/**
- * Whether `cli.json`'s plugin list leaves the built-in Context section off, read as OpenCode reads
- * it: `-id` turns a built-in off, `id` turns it back on, both take `*` and `prefix.*`, and the last
- * entry that names it wins.
- */
-export function contextSectionDisabled(entries: readonly unknown[]): boolean {
-  let disabled = false;
-  for (const entry of entries) {
-    let spec: unknown = entry;
-    if (typeof entry === "object" && entry !== null && "package" in entry) spec = entry.package;
-    if (typeof spec !== "string") continue;
-    if (spec.startsWith("-")) {
-      if (matches(spec.slice(1), CONTEXT_PLUGIN)) disabled = true;
-    } else if (matches(spec, CONTEXT_PLUGIN)) disabled = false;
-  }
-  return disabled;
-}
-
-const pluginsOf = (text: string | undefined): unknown[] | undefined => {
-  if (!text) return undefined;
-  const value: unknown = parse(text);
-  if (typeof value !== "object" || value === null || !("plugins" in value)) return undefined;
-  return Array.isArray(value.plugins) ? value.plugins : undefined;
-};
-
-/**
- * The TUI's plugin entries: `cli.json` in OpenCode's config folder, unless
- * `OPENCODE_CLI_CONFIG_CONTENT` lists its own.
- */
-export function cliPluginEntries(
-  env: Record<string, string | undefined>,
-  readFile: (path: string) => string | undefined,
-): unknown[] {
-  const folder = env.XDG_CONFIG_HOME
-    ? join(env.XDG_CONFIG_HOME, "opencode")
-    : join(homedir(), ".config", "opencode");
-  return (
-    pluginsOf(env.OPENCODE_CLI_CONFIG_CONTENT) ??
-    pluginsOf(readFile(join(folder, "cli.json"))) ??
-    []
-  );
 }

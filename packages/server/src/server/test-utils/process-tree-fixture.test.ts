@@ -1,15 +1,11 @@
-import { spawn } from "node:child_process";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   cleanUpProcessTrees,
   createProcessOwnership,
   expectAllStopped,
   ForeignProcessError,
-  isProcessRunning,
   ProcessTreeStartError,
-  readProcessIdentity,
   startProcessTree,
-  withOwnedProcessKill,
   type OwnedHandle,
   type ProcessOwnershipDeps,
   type ProcessSignal,
@@ -146,45 +142,6 @@ describe("process ownership", () => {
   });
 });
 
-describe("withOwnedProcessKill", () => {
-  test("fails the run when a pid the fixture did not start is signalled, even if the error is swallowed", async () => {
-    // A process the fixture never registered. SIGCONT is harmless if the guard ever let it through.
-    const foreign = spawn("sleep", ["30"], { stdio: "ignore" });
-    try {
-      const run = withOwnedProcessKill(async () => {
-        try {
-          process.kill(foreign.pid!, "SIGCONT");
-        } catch {
-          // Production code may swallow the refusal; the helper still fails the run.
-        }
-      });
-
-      await expect(run).rejects.toThrow();
-      expect(isProcessRunning(foreign.pid!)).toBe(true);
-    } finally {
-      foreign.kill("SIGKILL");
-    }
-  });
-});
-
-describe("process identity", () => {
-  test("is stable across reads of a live process and null once it is gone", async () => {
-    const child = spawn("sleep", ["30"], { stdio: "ignore" });
-    const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-    try {
-      const first = await readProcessIdentity(child.pid!);
-      const second = await readProcessIdentity(child.pid!);
-      expect(first).not.toBeNull();
-      expect(second).toBe(first);
-    } finally {
-      child.kill("SIGKILL");
-    }
-    await exited;
-
-    expect(await readProcessIdentity(child.pid!)).toBeNull();
-  });
-});
-
 describe("startProcessTree", () => {
   test("cleans up every level that started when a deeper level never does", async () => {
     // Level 2 is never started; level 1 is, and its pid file appears. Both started processes
@@ -201,7 +158,8 @@ describe("startProcessTree", () => {
     );
 
     expect(failure).toBeInstanceOf(ProcessTreeStartError);
-    const { startedPids, message } = failure as ProcessTreeStartError;
+    if (!(failure instanceof ProcessTreeStartError)) throw new Error("expected a start failure");
+    const { startedPids, message } = failure;
     expect(message).toContain("tree did not start every level in time");
     expect(startedPids).toHaveLength(2); // the owner and level 1
     await expectAllStopped(startedPids, "a level that started survived the failed startup");

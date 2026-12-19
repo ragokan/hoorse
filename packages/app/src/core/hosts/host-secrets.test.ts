@@ -172,20 +172,14 @@ describe("host secrets", () => {
     });
   });
 
-  test("without a module each secret keeps its own Storage key, which a later module takes over", async () => {
+  test("without a module each secret keeps its own Storage key", async () => {
     const hosts = await registry(null);
     const id = await hostWithSecrets(hosts);
     expect(JSON.parse((await Storage.getItem(HOST_PASSWORDS_ITEM.storageKey))!)).toEqual({ [id]: "daemon-secret" });
     expect(JSON.parse((await Storage.getItem(ROUTE_HEADERS_ITEM.storageKey))!)).toEqual({ [id]: JSON.stringify({ [tunnel.id]: ACCESS }) });
     const row = (await savedRows())[0]!;
     expect(["password" in row, "routeHeaders" in row]).toEqual([false, false]);
-
-    const store = standIn();
-    const secured = await registry(store.module);
-    expect(secured.entry(id)).toMatchObject({ password: "daemon-secret", routeHeaders: { [tunnel.id]: ACCESS } });
-    expect(store.item(PASSWORDS)).toEqual({ [id]: "daemon-secret" });
-    expect(store.item(HEADERS)).toEqual({ [id]: JSON.stringify({ [tunnel.id]: ACCESS }) });
-    expect([await Storage.getItem(HOST_PASSWORDS_ITEM.storageKey), await Storage.getItem(ROUTE_HEADERS_ITEM.storageKey)]).toEqual([null, null]);
+    expect(hosts.entry(id)).toMatchObject({ password: "daemon-secret", routeHeaders: { [tunnel.id]: ACCESS } });
   });
 });
 
@@ -373,23 +367,6 @@ describe("secure token store", () => {
   const SECURE = `${SECURE_SERVICE}/${ITEM.account}`;
 
   describe("secureTokenStore", () => {
-    test("the first read moves Storage's map into the secure store, then Storage's copy goes", async () => {
-      await Storage.setItem(KEY, JSON.stringify({ host_a: "secret-a", host_b: "secret-b" }));
-      const store = standIn();
-      expect(await secureTokenStore(store.module, ITEM).read()).toEqual({
-        host_a: "secret-a",
-        host_b: "secret-b",
-      });
-      expect(JSON.parse(store.items.get(SECURE)!)).toEqual({
-        host_a: "secret-a",
-        host_b: "secret-b",
-      });
-      expect(await Storage.getItem(KEY)).toBe(null);
-      // A restart reads the secure store alone.
-      const again = secureTokenStore(store.module, ITEM);
-      expect(await again.read()).toEqual({ host_a: "secret-a", host_b: "secret-b" });
-    });
-
     test("a write goes to the secure store; Storage never sees a secret", async () => {
       const store = standIn();
       const secrets = secureTokenStore(store.module, ITEM);
@@ -398,22 +375,6 @@ describe("secure token store", () => {
       expect(await Storage.getItem(KEY)).toBe(null);
       await secrets.write({});
       expect(JSON.parse(store.items.get(SECURE)!)).toEqual({});
-    });
-
-    test("a failed move keeps Storage's copy, so nothing is lost", async () => {
-      await Storage.setItem(KEY, JSON.stringify({ host_a: "t" }));
-      const store = standIn();
-      store.module.set = async () => {
-        throw new Error("Keychain error -25308: User interaction is not allowed.");
-      };
-      const failed = await secureTokenStore(store.module, ITEM)
-        .read()
-        .then(
-          () => null,
-          (error: Error) => error,
-        );
-      expect(failed?.message).toBe("Keychain error -25308: User interaction is not allowed.");
-      expect(await Storage.getItem(KEY)).toBe(JSON.stringify({ host_a: "t" }));
     });
 
     test("a build without the Keychain entitlement (-34018) keeps the map in Storage, saying so once", async () => {

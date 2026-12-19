@@ -1,4 +1,4 @@
-// What both presentations of the item page draw while the read has no item to show (loading, an older host, gh, an error), and the
+// What both presentations of the item page draw while the read has no item to show (loading, gh, an error), and the
 // gate that hands a ready item to the layout. One muted line says why, in the composer's `#` wording (PLAN §1.1).
 import { View, type JSX } from "nsh";
 import type { BoardItemDetail } from "@hoorse/protocol/board";
@@ -6,14 +6,12 @@ import { useCore } from "../../../core";
 import { Alert, Button, Spinner, UiText } from "../../../ui";
 import { WorkText } from "../../work/text";
 import { boardLine } from "../line";
-import { BOARD_OUTDATED, boardGhNote } from "../api";
+import { boardGhNote } from "../api";
 import type { ItemModel, ItemState } from "./store";
 
 /** The one muted line of a state that has no item. */
 export function stateLine(state: ItemState, hostName: string): string | null {
   switch (state.kind) {
-    case "outdated":
-      return BOARD_OUTDATED;
     case "gh":
       return boardGhNote(state.gh, hostName);
     case "missing":

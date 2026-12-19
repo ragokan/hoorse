@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitErrorText, type GitResult } from "./run.js";
+import { gitErrorText, refusedRootReason, type GitResult } from "./run.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -53,6 +53,16 @@ test("a repository rooted at the home folder or above it is refused, one inside 
     { error: "Refusing to run Git in the home or system folder." },
     { root: project },
   ]);
+});
+
+test("a root is refused as a system folder, as home or as an ancestor of home, and kept otherwise", () => {
+  const home = "/Users/ann";
+  expect(refusedRootReason("/tmp", home)).toBe("system");
+  expect(refusedRootReason("/tmp", null)).toBe("system");
+  expect(refusedRootReason("/Users/ann", home)).toBe("home");
+  expect(refusedRootReason("/Users", home)).toBe("ancestor");
+  expect(refusedRootReason("/Users/ann/project", home)).toBeNull();
+  expect(refusedRootReason("/Users", null)).toBeNull();
 });
 
 test("a git failure reads as its fatal or error line, not the fetch preamble or a hint", () => {

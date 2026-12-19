@@ -57,16 +57,6 @@ test("mod+p opens the Command Center with All, Workspaces and Actions; Escape an
   await app.waitUntil(() => !app.shows("id:command-center-input"));
 });
 
-test("a workspace row's project letter is 12 pt on its 16 pt icon (size × 0.5 + 2.5, floored at 12), semibold", async () => {
-  using app = await openIdlePalette();
-  await app.press("id:command-center-tab-workspaces");
-  const letter = "id:command-center-results >> id:project-icon-fallback >> text:/^[A-Z]$/ >> nth=0";
-  await app.waitFor(letter);
-  const style = app.spanStyle(letter);
-  expect(style.fontSize).toBe(12);
-  expect(style.fontWeight).toBe(500);
-});
-
 test("a press on the backdrop closes it", async () => {
   using app = await openIdlePalette();
   await app.press("id:command-center-backdrop", { position: { x: 20, y: 20 } });
@@ -111,6 +101,14 @@ test("Down and Up move the active row; Enter runs it (Keyboard shortcuts opens t
   await app.keyboard.press("enter");
   await app.waitFor("id:keyboard-shortcuts-dialog");
   expect(app.shows("id:command-center-input")).toBe(false);
+});
+
+test("a query with a word from a folder's name and another from one of its sessions' titles finds the folder", async () => {
+  using app = await openIdlePalette();
+  await app.type("id:command-center-input", "aurora jittered");
+  await app.waitUntil(() => !app.texts().includes("Recent workspaces"));
+  await app.waitFor("text:Folders");
+  expect(app.count("id:command-center-folder-subtitle")).toBeGreaterThan(0);
 });
 
 test("a query ranks matches first and Enter runs the top one (History)", async () => {

@@ -68,7 +68,7 @@ test("the compiled manager output role captures timestamped private metadata wit
       stdio: ["pipe", "ignore", "pipe"],
     });
     const exited = once(child, "exit");
-    child.stdin!.end(
+    child.stdin.end(
       "[DaemonRunner] Starting fixture\n\nError: opaque-manager-secret\n\nUNRECOGNIZED_SETTING=opaque-environment-secret\n\n",
     );
     expect((await exited)[0]).toBe(0);
@@ -78,7 +78,7 @@ test("the compiled manager output role captures timestamped private metadata wit
     expect(text).toContain('"kind":"exception"');
     expect(text).not.toContain("opaque-manager-secret");
     expect(text).not.toContain("opaque-environment-secret");
-    expect(JSON.parse(text.split("\n")[0]!).time).toBeGreaterThan(0);
+    expect(JSON.parse(text.split("\n")[0]).time).toBeGreaterThan(0);
     expect((await stat(file)).mode & 0o777).toBe(0o600);
     expect((await stat(path.dirname(file))).mode & 0o777).toBe(0o700);
   } finally {
@@ -126,8 +126,8 @@ test("the compiled manager-output role supports the daemon service's private col
       stdout: "ignore",
       stderr: "pipe",
     });
-    child.stdin.write("Listening on compiled fixture sentinel\n");
-    child.stdin.end();
+    await child.stdin.write("Listening on compiled fixture sentinel\n");
+    await child.stdin.end();
     const error = await new Response(child.stderr).text();
     expect(await child.exited).toBe(0);
     expect(error).toBe("");

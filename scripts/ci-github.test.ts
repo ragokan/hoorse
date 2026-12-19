@@ -27,10 +27,10 @@ test("a GitHub job whose every shard is green covers the gate jobs that run its 
 });
 
 test("a missing shard, a red or skipped or unfinished run covers nothing", () => {
-  expect(covered([plugin[0]!]).size).toBe(0);
-  expect(covered([plugin[0]!, run("oc-plugin tests (2/2)", "failure")]).size).toBe(0);
-  expect(covered([plugin[0]!, run("oc-plugin tests (2/2)", "skipped")]).size).toBe(0);
-  expect(covered([plugin[0]!, run("oc-plugin tests (2/2)", null, "in_progress")]).size).toBe(0);
+  expect(covered([plugin[0]]).size).toBe(0);
+  expect(covered([plugin[0], run("oc-plugin tests (2/2)", "failure")]).size).toBe(0);
+  expect(covered([plugin[0], run("oc-plugin tests (2/2)", "skipped")]).size).toBe(0);
+  expect(covered([plugin[0], run("oc-plugin tests (2/2)", null, "in_progress")]).size).toBe(0);
   expect(covered([]).size).toBe(0);
 });
 
@@ -38,6 +38,6 @@ test("the app is covered only when its check and every sweep shard are green", (
   expect(covered(app.slice(0, 5)).size).toBe(0);
   expect(covered(app.slice(1)).size).toBe(0);
   expect(
-    covered([app[0]!, ...app.slice(1, 5), run("App headless sweep (5/5)", "cancelled")]).size,
+    covered([app[0], ...app.slice(1, 5), run("App headless sweep (5/5)", "cancelled")]).size,
   ).toBe(0);
 });

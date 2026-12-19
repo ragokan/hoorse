@@ -35,7 +35,7 @@ test("two processes compete for slot 20 in the same database", async () => {
     }
     const ready = await Promise.all(children.map(({ output }) => output.read()));
     for (const row of ready) expect(new TextDecoder().decode(row.value)).toBe("ready\n");
-    for (const { child } of children) child.stdin.end();
+    await Promise.all(children.map(({ child }) => child.stdin.end()));
     const outcomes = await Promise.all(
       children.map(async ({ child, output }) => {
         expect(await child.exited).toBe(0);

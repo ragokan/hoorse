@@ -56,7 +56,7 @@ function redactPushTokens(
   text: string | undefined,
   messages: ExpoPushMessage[],
 ): string | undefined {
-  if (text === undefined) return;
+  if (text === undefined) return undefined;
   let redacted = text.replace(/\b(?:ExponentPushToken|ExpoPushToken)\[[^\]\r\n]*\]/g, "[redacted]");
   for (const { to } of messages) {
     if (to) redacted = redacted.replaceAll(to, "[redacted]");

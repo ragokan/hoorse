@@ -78,8 +78,8 @@ test("desktop: Past chats lists the closed and imported chats; one opens read on
   await shot(app, "desktop-past-chat");
 });
 
-// The agent page shows neither coding chip: no MCP pill, no diff stat pill (Hoorse's session shows both, in
-// src/features/session/dev/coding-chips.screens.test.tsx). The chips load within a moment, so the count waits for them.
+// The agent page shows neither coding chip: no MCP pill, no diff stat pill (Hoorse's session shows both). The chips
+// load within a moment, so the count waits for them.
 test("desktop: no MCP or diff chip above the composer", async () => {
   using app = await start({ width: 1200, height: 800 });
   await app.waitFor("id:composer-attachment-tray");

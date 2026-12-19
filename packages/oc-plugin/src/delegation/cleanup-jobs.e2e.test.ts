@@ -77,11 +77,9 @@ test("archive inspection lists a child that only waits for a job as running", as
     await expectIdleWithJob(service, child.id);
     const inspected = async () => {
       const result = await inspect(service, child.id);
-      const sessions = record(result.inspection).sessions as {
-        session: { id: string };
-        running: boolean;
-      }[];
-      return sessions.find((item) => item.session.id === child.id)?.running;
+      const sessions = record(result.inspection).sessions;
+      if (!Array.isArray(sessions)) throw new Error("Expected inspected sessions");
+      return sessions.map(record).find((item) => record(item.session).id === child.id)?.running;
     };
     expect(await inspected()).toBe(true);
 

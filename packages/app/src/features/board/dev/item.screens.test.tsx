@@ -61,9 +61,7 @@ test("06 an issue with a cut thread and no session", async () => {
   await shot(app, "06-issue-388-cut-thread");
 });
 
-test("07 an older host and a signed-out gh", async () => {
-  using old = await frame({ outdated: true }, 1440, 560, "id:board-item-note");
-  await shot(old, "07-outdated-host");
+test("07 a signed-out gh", async () => {
   using out = await frame({ gh: "signed-out" }, 1440, 560, "id:board-item-note");
   await shot(out, "07b-gh-signed-out");
 });

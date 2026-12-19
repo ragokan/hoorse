@@ -3,12 +3,6 @@
 import type { SessionInfo } from "../types";
 import { ownedSideChats } from "./status";
 
-export interface SessionEdge {
-  parentSessionID: string;
-  sessionID: string;
-  operationID?: string;
-}
-
 export interface SessionTreeHost {
   serverId: string;
   catalog: readonly SessionInfo[];

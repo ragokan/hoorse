@@ -1,6 +1,7 @@
 // Headless tests of the Automations screen over the ext fixtures (no daemon).
 //   nsh test src/features/automations/dev/automations.test.tsx
 import { expect, open, test } from "nsh/test";
+import { alertShown, alertTexts, confirmAlerts } from "../../../testing/alerts";
 import { warmUp } from "../../../testing/warm-up";
 
 const ENTRY = "./Entry.tsx";
@@ -201,10 +202,10 @@ test("pause, resume and delete from the row menu", async () => {
   await app.waitUntil(() => app.texts().filter((t) => t === "Paused").length === 1);
   await app.waitUntil(() => !app.shows("role:menu"));
   await app.press("id:automation-menu-aut_fx_deps");
+  confirmAlerts(app);
   await app.press("id:automation-delete-aut_fx_deps");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain('Delete "Check dependency updates"? This cannot be undone.');
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
+  expect(alertTexts(app)).toContain('Delete "Check dependency updates"? This cannot be undone.');
   await app.waitUntil(() => !app.shows("id:automation-row-aut_fx_deps"));
 });
 
@@ -224,9 +225,9 @@ test("an automation change reads its session's automatic Claude resumes again", 
   await app.waitUntil(() => !app.shows("role:menu"));
   // Deleting the resume: the session has none left.
   await app.press("id:automation-menu-aut_fx_pool_resume");
+  confirmAlerts(app);
   await app.press("id:automation-delete-aut_fx_pool_resume");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitUntil(() => rows() === "0", { timeout: 1_000 });
 });
 

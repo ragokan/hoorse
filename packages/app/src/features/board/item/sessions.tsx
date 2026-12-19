@@ -5,19 +5,14 @@ import type { BoardItem } from "@hoorse/protocol/board";
 import { navigate } from "../../../app";
 import { describeCompactTimeAgo, folderName, nowMinute, projectColorKey, projectIdentityKey, resolveHostProjectPresentations, useCore } from "../../../core";
 import { Alert, Button, Icon, Pressable, ProjectIcon, StatusGlyph, UiText, controlSizing, cx } from "../../../ui";
-import { WorkText } from "../../work/text";
+import { TABULAR, WorkText } from "../../work/text";
 import { boardLine } from "../line";
 import { ItemActionsMenu } from "../actions/menu";
 import { startSession, useStartTarget } from "../actions/start";
+import { repoOfRef } from "../folders";
 import { sessionsByRef, spansFolders, type BoardSession } from "../sessions";
 import { Card, CardHead } from "./pull";
 import { newestNeed } from "./format";
-
-/** The repository of a canonical `owner/repo#123` ref. */
-export function repoOfRef(ref: string): string {
-  const at = ref.lastIndexOf("#");
-  return at >= 0 ? ref.slice(0, at) : ref;
-}
 
 const CHIP_ICON = 16;
 
@@ -39,7 +34,7 @@ function SessionChip(props: { session: BoardSession; tile: boolean }): JSX.Eleme
         {session().title}
       </WorkText>
       <StatusGlyph bucket={bucket()} size={13} />
-      <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1} class="shrink-0" style={{ fontVariant: ["tabular-nums"] }}>
+      <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1} class="shrink-0" style={TABULAR}>
         {describeCompactTimeAgo(session().updated, nowMinute()).label}
       </WorkText>
     </View>
@@ -104,7 +99,7 @@ export function createItemSessions(input: {
     starting.set(true);
     failure.set(null);
     try {
-      const { sessionId } = await startSession({ hostId: input.hostId(), folder, item: input.item() });
+      const { sessionId } = await startSession({ hostId: input.hostId(), folder, item: input.item(), host: core.host(input.hostId()) });
       leave(() => navigate({ kind: "session", hostId: input.hostId(), sessionId }));
     } catch (error) {
       failure.set(error instanceof Error ? error.message : String(error));

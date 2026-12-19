@@ -6,7 +6,8 @@ import {
 } from "../../../../test-utils/opencode";
 import { startFakeModel, type ModelTurn } from "../../../../test-utils/opencode-model";
 import { callTool } from "../../../delegation/fixture-tools";
-import { json } from "../../../delegation/values";
+import { isRecord, json } from "../../../delegation/values";
+import { PoolChain } from "#aot/src/accounts/claude/claude.schema.js";
 
 /** Plain serve with automations, a `worker` Agent on the fake model and the fixture `plugin`. */
 function workerOptions(model: ReturnType<typeof startFakeModel>): OpenCodeOptions {
@@ -77,8 +78,20 @@ export interface ProvenanceState {
   prompts: { messageID: string; metadata: Record<string, unknown> }[];
 }
 
+function isProvenanceState(value: unknown): value is ProvenanceState {
+  return (
+    isRecord(value) &&
+    PoolChain.allows(value.chain) &&
+    Array.isArray(value.prompts) &&
+    value.prompts.every(
+      (prompt) =>
+        isRecord(prompt) && typeof prompt.messageID === "string" && isRecord(prompt.metadata),
+    )
+  );
+}
+
 export async function provenanceState(service: OpenCodeService, sessionID: string) {
-  return (await pluginRPC(service, "fixture.provenance.read", {
-    sessionID,
-  })) as unknown as ProvenanceState;
+  const state = await pluginRPC(service, "fixture.provenance.read", { sessionID });
+  if (!isProvenanceState(state)) throw new Error("Invalid fixture provenance state");
+  return state;
 }

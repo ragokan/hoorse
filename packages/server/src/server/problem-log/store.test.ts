@@ -74,7 +74,7 @@ describe("daemon problem log", () => {
 
     const moved = readdirSync(home).filter((name) => name.includes(".unreadable-"));
     expect(moved).toHaveLength(1);
-    expect(readFileSync(path.join(home, moved[0]!), "utf8")).toBe(oversize);
+    expect(readFileSync(path.join(home, moved[0]), "utf8")).toBe(oversize);
     expect(store.list().daemon.entries.map((entry) => entry.message)).not.toContain("oversize");
     expect(store.list().daemon.entries[0]?.contexts[0]?.fields.movedTo).toContain(".unreadable-");
   });
@@ -188,7 +188,7 @@ describe("daemon problem log", () => {
     ]);
 
     const warning = entries.find((entry) => entry.message === "first warning");
-    expect(second.delete({ kind: "daemon" }, [warning!.id])).toEqual([warning!.id]);
+    expect(second.delete([warning!.id])).toEqual([warning!.id]);
     await second.flush();
     expect(
       storeFor(home)
@@ -219,7 +219,7 @@ describe("daemon problem log", () => {
 
     const moved = readdirSync(home).filter((name) => name.includes(".unreadable-"));
     expect(moved).toHaveLength(1);
-    expect(readFileSync(path.join(home, moved[0]!), "utf8")).toBe("{ not json");
+    expect(readFileSync(path.join(home, moved[0]), "utf8")).toBe("{ not json");
     expect(store.list().daemon.entries[0]?.contexts[0]?.fields.movedTo).toContain(".unreadable-");
     // The notice about the move is kept like any other problem.
     store.flushSync();
@@ -292,9 +292,7 @@ describe("daemon problem log", () => {
 });
 
 function messagesInFile(filePath: string): string[] {
-  const file = JSON.parse(readFileSync(filePath, "utf8")) as {
-    daemon: { entries: ProblemEntry[] };
-  };
+  const file: { daemon: { entries: ProblemEntry[] } } = JSON.parse(readFileSync(filePath, "utf8"));
   return file.daemon.entries.map((entry) => entry.message);
 }
 

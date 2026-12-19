@@ -78,12 +78,6 @@ describe("OpenCode usage", () => {
   });
 
   describe("OpenCode parse", () => {
-    test("data null hides the source", () => {
-      expect(parseOpenCodeUsage({ location: { directory: FIXTURE_CONTROL }, data: null })).toEqual({ kind: "hidden" });
-    });
-    test("no go hides the source", () => {
-      expect(parseOpenCodeUsage({ location: { directory: FIXTURE_CONTROL }, data: { workspace: { id: "w", usageURL: "u" }, budgets: [] } })).toEqual({ kind: "hidden" });
-    });
     test("a go reading parses, extra keys tolerated", () => {
       const parsed = parseOpenCodeUsage({ location: { directory: FIXTURE_CONTROL }, data: { ...goData(), extra: 1 }, extra: true });
       expect(parsed.kind).toBe("go");
@@ -174,20 +168,6 @@ describe("OpenCode usage", () => {
       const reads = ext.transport.openCodeUsageReads;
       ext.transport.frame({ type: "reset", reason: "reconnect" });
       await until(() => ext.transport.openCodeUsageReads === reads + 1, "the read after a reset");
-      release();
-    });
-
-    test("an older daemon that answers 404 leaves the source hidden, with no reading", async () => {
-      const { core, host, ext } = await extReady();
-      ext.transport.addRoute((call) =>
-        call.method === "GET" && call.path === "/api/experimental/usage/limits"
-          ? { status: 404, headers: { "content-type": "application/json" }, body: { encoding: "json", data: { message: "Not found" } } }
-          : undefined,
-      );
-      const source = openCodeUsage(host);
-      const release = source.retain();
-      await until(() => source.state().phase === "error", "the refused read");
-      expect(source.state().data?.kind === "go").toBe(false);
       release();
     });
 

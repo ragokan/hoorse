@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import type { Context } from "@opencode/plugin/promise/plugin";
+import { OpenCode } from "@opencode/client";
+import { Brand } from "effect";
+import { memoryContext } from "../runtime/fixtures/storage.js";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import {
   currentEdgeFor,
@@ -10,23 +12,42 @@ import {
   recordEdge,
 } from "./state.js";
 import { canonical } from "./values.js";
-import { memoryStorage } from "./fixture-state.js";
 import { captureDiagnostics, captureProblems } from "../runtime/fixtures/problems.js";
 
 function fixture() {
   const data = new Map<string, unknown>([["delegation/host-id", "source"]]);
+  const sdk = OpenCode.make({ baseUrl: "http://127.0.0.1:1" });
   const ctx = {
-    storage: memoryStorage(data),
+    ...memoryContext(data),
     session: {
-      get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, time: {} }),
+      ...sdk.session,
+      ...sdk.experimental.session,
+      hook: async () => {
+        throw new Error("Unexpected session hook");
+      },
+      get: async ({ sessionID }: { sessionID: string }) => ({
+        id: sessionID,
+        projectID: "project",
+        location: { directory: "/work" },
+        cost: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        time: { created: 1, updated: 1 },
+      }),
     },
-  } as unknown as Context;
-  const context = {
-    sessionID: "parent",
-    messageID: "message",
-    id: "call",
+  };
+  const context: ToolContext = {
+    agent: Brand.nominal<ToolContext["agent"]>()("worker"),
+    progress: async () => {},
+    tool: {
+      call: () => {
+        throw new Error("Unexpected tool call");
+      },
+    },
+    sessionID: Brand.nominal<ToolContext["sessionID"]>()("parent"),
+    messageID: Brand.nominal<ToolContext["messageID"]>()("message"),
+    id: Brand.nominal<ToolContext["id"]>()("call"),
     signal: new AbortController().signal,
-  } as ToolContext;
+  };
   return { ctx, data, context };
 }
 
@@ -37,7 +58,7 @@ function legacyEdge(overrides: Record<string, unknown> = {}) {
     sourceHostID: "source",
     destinationHostID: "destination",
     parentSessionID: "parent",
-    messageID: "message",
+    messageID: Brand.nominal<ToolContext["messageID"]>()("message"),
     callID: "call",
     sessionID: "child",
     operationID: digest("source/parent/message/call"),
@@ -75,7 +96,7 @@ test("an edge with retired fields loads without interpreting them or rewriting s
   expect(edge).not.toHaveProperty("keepAlive");
   expect(edge).not.toHaveProperty("hidden");
   expect(edge).not.toHaveProperty("notifyOnFinish");
-  expect(await currentEdges(ctx)).toEqual([edge!]);
+  expect(await currentEdges(ctx)).toEqual([edge]);
   expect([...data]).toEqual(before);
 });
 

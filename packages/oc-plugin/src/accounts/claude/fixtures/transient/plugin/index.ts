@@ -1,6 +1,8 @@
 import { Plugin } from "@opencode/plugin";
+import type { Schema } from "effect";
 import { createClaudeAutoResumeRpc, registerClaudeAutoResume } from "../../../auto-resume";
 import { NativeTransportError, ownService } from "../../../../../runtime/own-service";
+import { isRecord } from "../../../../../shared/record";
 
 interface Call {
   sessionID?: string;
@@ -8,6 +10,16 @@ interface Call {
   started: number;
   finished?: number;
   rejected?: boolean;
+}
+function isPayload(value: unknown): value is Pick<Call, "sessionID" | "event"> {
+  return (
+    isRecord(value) &&
+    (value.sessionID === undefined || typeof value.sessionID === "string") &&
+    (value.event === undefined ||
+      (isRecord(value.event) &&
+        typeof value.event.type === "string" &&
+        typeof value.event.created === "number"))
+  );
 }
 interface State {
   sessionID?: string;
@@ -17,7 +29,7 @@ interface State {
   calls: Call[];
   current?: Call;
   patched: WeakSet<object>;
-  scan?: { values: Map<string, unknown>; visited: string[] };
+  scan?: { values: Map<string, Schema.Json>; visited: string[] };
 }
 const sharedKey = Symbol.for("opencode-improved.test.transient-pool-recovery");
 const globals = globalThis as typeof globalThis & { [sharedKey]?: State };
@@ -35,10 +47,11 @@ export default Plugin.define({
     const client = await ownService();
     if (!state.patched.has(client)) {
       state.patched.add(client);
-      const call = client.rpc.call;
+      const call = client.rpc.call.bind(client.rpc);
       client.rpc.call = async (input, options) => {
         if (input.method !== "claude.auto_resume.reconcile") return call(input, options);
-        const payload = input.input as Pick<Call, "sessionID" | "event">;
+        const payload = input.input;
+        if (!isPayload(payload)) throw new Error("Invalid reconciliation input");
         const entry: Call = { ...payload, started: Date.now() };
         state.calls.push(entry);
         state.current = entry;
@@ -52,7 +65,7 @@ export default Plugin.define({
           state.current = undefined;
         }
       };
-      const subscribe = client.event.subscribe;
+      const subscribe = client.event.subscribe.bind(client.event);
       client.event.subscribe = async function* (options) {
         // This is the production owner, not a second observer or a test reconnect.
         if (options.types?.includes("config.updated")) state.connections.push(Date.now());
@@ -76,7 +89,7 @@ export default Plugin.define({
       };
     }
     const recovery = createClaudeAutoResumeRpc(ctx);
-    const scanContext = {
+    const scanContext: Plugin.Context = {
       ...ctx,
       storage: {
         ...ctx.storage,
@@ -97,7 +110,7 @@ export default Plugin.define({
           }
           return state.scan!.values.get(key);
         },
-        async set(key: string, value: unknown) {
+        async set(key, value) {
           state.scan!.values.set(key, structuredClone(value));
         },
         async remove(key: string) {
@@ -111,7 +124,7 @@ export default Plugin.define({
           };
         },
       },
-    } as Plugin.Context;
+    };
     await ctx.rpc.register(
       {
         id: "opencode-improved",
@@ -127,11 +140,14 @@ export default Plugin.define({
       {
         ...recovery.handlers,
         async "fixture.transient.seed"(input: unknown) {
-          const { sessionID, scheduleID, fault } = input as {
-            sessionID: string;
-            scheduleID: string;
-            fault: State["fault"];
-          };
+          if (
+            !isRecord(input) ||
+            typeof input.sessionID !== "string" ||
+            typeof input.scheduleID !== "string" ||
+            (input.fault !== undefined && input.fault !== "read")
+          )
+            throw new Error("Invalid transient recovery seed");
+          const { sessionID, scheduleID, fault } = input;
           const child = await client.session.get({ sessionID });
           const history = await client.session.context({ sessionID });
           const user = history.findLast((message) => message.type === "user");
@@ -165,7 +181,7 @@ export default Plugin.define({
           );
         },
         async "fixture.transient.scan_prepare"(input: unknown) {
-          const { forbiddenOnly } = input as { forbiddenOnly?: boolean };
+          const forbiddenOnly = isRecord(input) && input.forbiddenOnly === true;
           const ids = [...(!forbiddenOnly ? ["a-unexpected"] : []), "b-disabled", "c-healthy"];
           state.scan = {
             values: new Map(

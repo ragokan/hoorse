@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { startOpenCode, type OpenCodeConfig } from "../../../test-utils/opencode";
 import { installTestOpenCode, testOpenCodeVersion } from "../../../test-utils/opencode-binary";
+import { shellQuote } from "../../shared/shell-quote";
 
 export interface IsolatedOptions {
   /** Exercise Hoorse's authenticated own-service discovery rather than an unregistered stdio server. */
@@ -29,14 +30,13 @@ export async function startIsolated(options: IsolatedOptions = {}) {
   const projects = join(root, "projects");
   for (const directory of [bin, proxyBin, home, helper, projects]) await mkdir(directory);
   for (const directory of [home, helper]) await symlink(projects, join(directory, "projects"));
-  const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
   for (const [path, entry] of [
     [join(bin, "claude"), "fake-claude.ts"],
     [join(proxyBin, "cc-proxy"), "fixtures/cc-proxy.ts"],
   ])
     await writeFile(
-      path!,
-      `#!/usr/bin/env bash\nexec bun ${quote(join(import.meta.dir, entry!))} "$@"\n`,
+      path,
+      `#!/usr/bin/env bash\nexec bun ${shellQuote(join(import.meta.dir, entry))} "$@"\n`,
       { mode: 0o700 },
     );
   // Shadows any installed cc-proxy: a launch that resolves it by name fails and is recorded.
@@ -118,13 +118,13 @@ export async function startIsolated(options: IsolatedOptions = {}) {
     wrapper,
     [
       "#!/usr/bin/env bash",
-      ...Object.entries(env).map(([name, value]) => `export ${name}=${quote(value)}`),
-      `export PATH=${quote(bin)}:"$PATH"`,
-      `export OPENCODE_DB=${quote(join(root, "opencode.db"))}`,
+      ...Object.entries(env).map(([name, value]) => `export ${name}=${shellQuote(value)}`),
+      `export PATH=${shellQuote(bin)}:"$PATH"`,
+      `export OPENCODE_DB=${shellQuote(join(root, "opencode.db"))}`,
       // Create only fake control credentials inside the harness-provided HOME.
       'mkdir -p "$HOME/.cc-proxy/secrets"',
       'printf %s fixture-api-token > "$HOME/.cc-proxy/secrets/api-token"',
-      `exec ${quote(binary)} "$@"`,
+      `exec ${shellQuote(binary)} "$@"`,
       "",
     ].join("\n"),
     { mode: 0o700 },
@@ -138,7 +138,7 @@ export async function startIsolated(options: IsolatedOptions = {}) {
       ...(options.plain ? { plain: {} } : {}),
     });
   } catch (error) {
-    events.stop(true);
+    await events.stop(true);
     await rm(root, { recursive: true, force: true });
     throw error;
   }
@@ -236,7 +236,7 @@ export async function startIsolated(options: IsolatedOptions = {}) {
       try {
         await service.stop();
       } finally {
-        events.stop(true);
+        await events.stop(true);
         await rm(root, { recursive: true, force: true });
       }
     },

@@ -13,6 +13,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Plugin } from "@opencode/plugin";
+import { standIn } from "../stand-in";
 import {
   ALL_BUSY,
   COMPUTER_DEFAULTS,
@@ -256,7 +258,7 @@ function fakeSmolvm(root: string, behavior: "works" | "fails") {
       'set_state() { read -r s c m < "$SMOLVM_DATA_DIR/machines/$2"; echo "$1 $c $m" > "$SMOLVM_DATA_DIR/machines/$2"; }',
       'case "$1 $2" in',
       '  "machine ls") printf "["; sep=""; for f in "$SMOLVM_DATA_DIR"/machines/*; do [ -e "$f" ] || continue; read -r s c m < "$f"; printf "%s{\\"name\\":\\"%s\\",\\"state\\":\\"%s\\",\\"pid\\":%s,\\"cpus\\":%s,\\"memory_mib\\":%s}" "$sep" "$(basename "$f")" "$s" "$$" "$c" "$m"; sep=","; done; echo "]";;',
-      `  "machine create") mkdir -p "$SMOLVM_DATA_DIR/machines"; echo "stopped $8 ${10}" > ${machine};;`,
+      `  "machine create") mkdir -p "$SMOLVM_DATA_DIR/machines"; echo "stopped $8 10" > ${machine};;`,
       `  "machine update") read -r s c m < ${machine}; echo "$s $6 $8" > ${machine};;`,
       '  "machine start") set_state running "$4";;',
       '  "machine stop") set_state stopped "$4";;',
@@ -278,7 +280,7 @@ function options(root: string, smolvm: string): ComputerOptions {
   return { ...COMPUTER_DEFAULTS, smolvm, stateDir: join(root, "computers") };
 }
 
-type Hook = (input: never) => Promise<void> | void;
+type Hook = (input: unknown) => Promise<void> | void;
 
 /** Registers the sandbox for a chat in `directory` with fake OpenCode hooks; returns callers for each hook. */
 async function hooksFor(
@@ -294,7 +296,7 @@ async function hooksFor(
     return { dispose: async () => undefined };
   };
   const tools: Record<string, { execute: unknown }> = { webfetch: { execute: "opencode's" } };
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     location: { directory },
     shell: { hook: registration("shell") },
     tool: {
@@ -302,13 +304,13 @@ async function hooksFor(
       transform: async (change: (editor: unknown) => void) => {
         change({
           get: (id: string) => tools[id],
-          update: (id: string, update: (tool: { execute: unknown }) => void) => update(tools[id]!),
+          update: (id: string, update: (tool: { execute: unknown }) => void) => update(tools[id]),
         });
         return { dispose: async () => undefined };
       },
     },
     permission: { hook: registration("permission"), assert: async () => undefined },
-  } as unknown as Parameters<typeof registerSandbox>[0];
+  });
   const dispose = await register(
     ctx,
     { root, agentsDir: join(root, "agents") },
@@ -323,13 +325,11 @@ async function hooksFor(
       shell: "/bin/zsh",
       env: { TERM: "xterm", OPENCODE_PASSWORD: "secret" } as Record<string, string | undefined>,
     };
-    await (hooks["shell create.before"] as (input: typeof invocation) => Promise<void>)(invocation);
+    await hooks["shell create.before"](invocation);
     return invocation;
   };
   const tool = async (name: string, input: unknown) => {
-    await (
-      hooks["tool execute.before"] as (event: { tool: string; input: unknown }) => Promise<void>
-    )({ tool: name, input });
+    await hooks["tool execute.before"]({ tool: name, input });
   };
   const permission = async (action: string, resource: string) => {
     const event = {
@@ -338,7 +338,7 @@ async function hooksFor(
       effect: "allow",
       message: undefined as string | undefined,
     };
-    await (hooks["permission evaluate"] as (input: typeof event) => Promise<void>)(event);
+    await hooks["permission evaluate"](event);
     return event;
   };
   return { shell, tool, permission, tools, logged };
@@ -352,7 +352,7 @@ afterEach(async () => {
 const calls = (root: string) => readFileSync(join(root, "computers", "calls"), "utf8");
 const state = (root: string, id: string) =>
   readFileSync(join(root, "computers", "machines", `tm-${id}`), "utf8")
-    .split(" ")[0]!
+    .split(" ")[0]
     .trim();
 
 test("an agent's shell runs through the computer shell, started first, with none of OpenCode's variables", async () => {
@@ -379,14 +379,16 @@ test("an agent's shell runs through the computer shell, started first, with none
   expect(calls(root).match(/machine start/g)).toHaveLength(1);
   // Out of the folder, or a tool off the list: refused before anything runs.
   expect((await shell(root)).env.TRUSTME_COMPUTER_REFUSE).toBe(OUTSIDE_FOLDER);
-  expect(tool("execute", { code: "fetch('http://192.168.50.1')" })).rejects.toThrow(
+  await expect(tool("execute", { code: "fetch('http://192.168.50.1')" })).rejects.toThrow(
     "isn't available",
   );
-  expect(tool("read", { path: join(root, "host-secret.txt") })).rejects.toThrow(OUTSIDE_FOLDER);
+  await expect(tool("read", { path: join(root, "host-secret.txt") })).rejects.toThrow(
+    OUTSIDE_FOLDER,
+  );
   await tool("read", { path: "notes.txt" });
   // The shell is allowed while computers are on; webfetch's execute is the pinned one.
   expect((await permission("shell", "ls")).effect).toBe("allow");
-  expect(typeof tools.webfetch!.execute).toBe("function");
+  expect(typeof tools.webfetch.execute).toBe("function");
 });
 
 test("a writable folder that is a link keeps the computer from starting", async () => {

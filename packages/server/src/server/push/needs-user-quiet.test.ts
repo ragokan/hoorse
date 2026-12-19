@@ -191,7 +191,7 @@ describe("needs_user items and pushes", () => {
     return { ...chat(id, title), parentID };
   }
 
-  const quiet = () => new Promise((resolve) => setTimeout(resolve, 80));
+  const quiet = () => Bun.sleep(80);
 
   test("a needs_user item never pushes: new, repeated, at first sight, on catch-up, or a subagent's", async () => {
     const push = harness([

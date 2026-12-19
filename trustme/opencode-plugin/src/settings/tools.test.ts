@@ -71,7 +71,7 @@ beforeAll(async () => {
           scope: scopes,
         });
       if (url.pathname === "/gmail" || url.pathname === "/calendar") {
-        const body = (await request.json()) as { params: { name: string } };
+        const body: { params: { name: string } } = await request.json();
         const endpoint = url.pathname === "/gmail" ? "gmail" : "calendar";
         return Response.json({
           jsonrpc: "2.0",
@@ -406,9 +406,9 @@ test("in the isolated OpenCode, an automation that prompts a person's chat acts 
     }
     await service.client.experimental.session.wait({ sessionID: session.id });
 
-    const messages = (await service.client.session.context({
+    const messages = await service.client.session.context({
       sessionID: session.id,
-    })) as unknown as Array<{ type?: string; metadata?: Record<string, unknown> }>;
+    });
     // OpenCode 2.6.0 records the schedule's prompt as a synthetic message, after Sam's user message.
     expect(
       messages.some(

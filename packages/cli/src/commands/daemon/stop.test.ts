@@ -30,6 +30,9 @@ test.each([
 test("stopping an empty local home needs no network connection", async () => {
   const home = await mkdtemp(path.join(tmpdir(), "hoorse-stop-"));
   using _removal = removeAfter(home);
-  const result = await runStopCommand({ daemonTarget: { home } } as never, new Command("stop"));
+  const result = await runStopCommand(
+    { daemonTarget: { home }, identity: { name: "hoorse", channel: "stable" } as const },
+    new Command("stop"),
+  );
   expect(result.data.action).toBe("not_running");
 });

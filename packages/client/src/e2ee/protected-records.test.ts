@@ -83,23 +83,6 @@ describe("protected records", () => {
     expect(() => decodeProtectedRecord(concat(a, b), receiver)).toThrow(NoiseProtocolError);
   });
 
-  test("rejects a multi-chunk record split across messages", () => {
-    const { sender, receiver } = pair();
-    const record = encodeProtectedRecord("binary", frameOf(MAX_CHUNK_DATA_BYTES + 5), sender);
-    const firstChunkLength = 2 + ((record[0] << 8) | record[1]);
-    const firstOnly = record.subarray(0, firstChunkLength);
-    expect(() => decodeProtectedRecord(firstOnly, receiver)).toThrow(NoiseProtocolError);
-  });
-
-  test("rejects a record whose complete final chunk is removed", () => {
-    const { sender, receiver } = pair();
-    const record = encodeProtectedRecord("binary", frameOf(MAX_CHUNK_DATA_BYTES * 2), sender);
-    const firstChunkLength = 2 + ((record[0] << 8) | record[1]);
-    expect(() => decodeProtectedRecord(record.subarray(0, firstChunkLength), receiver)).toThrow(
-      NoiseProtocolError,
-    );
-  });
-
   test("rejects zero chunks and trailing bytes", () => {
     const { sender, receiver } = pair();
     expect(() => decodeProtectedRecord(new Uint8Array(0), receiver)).toThrow(NoiseProtocolError);

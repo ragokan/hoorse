@@ -26,14 +26,14 @@ function refuse(message: string): never {
 }
 
 function field(input: unknown, name: string): string | undefined {
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return undefined;
-  const value = (input as Record<string, unknown>)[name];
+  if (!isRecord(input)) return undefined;
+  const value = input[name];
   return typeof value === "string" ? value : undefined;
 }
 
 function optionalField(input: unknown, name: string): string | undefined {
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return undefined;
-  const value = (input as Record<string, unknown>)[name];
+  if (!isRecord(input)) return undefined;
+  const value = input[name];
   if (value === undefined) return undefined;
   return typeof value === "string" ? value : refuse(`Expected ${name} to be text`);
 }
@@ -83,7 +83,7 @@ function shortRepo(input: string): boolean {
 }
 
 const EDIT_WORK_ITEMS_DESCRIPTION =
-  "Add, update and remove the GitHub issues and pull requests this session works on in its Work card, in one call. add takes refs (#123, owner/repo#123 or a GitHub URL), each as text or { ref, parent, watch }; kind and title come from gh. parent nests an item under another linked item or one added in the same call. Re-adding a ref updates its title and parent; omitting watch keeps its watch and [] stops it. watch reports changes into this session at most every 5 minutes (pull request: checks, review, comment, merge, close; issue: comment, close). remove unlinks refs and everything nested under them. The result lists what was added, updated, removed and refused, with reasons; a refusal doesn't stop the others.";
+  "Add, update and remove the GitHub issues and pull requests this session works on in its Work card, in one call. add takes refs (#123, owner/repo#123 or a GitHub URL), each as text or { ref, parent, watch }; kind and title come from gh. parent nests an item under another linked item or one added in the same call. Re-adding a ref updates its title and keeps an omitted parent or watch; watch [] stops it. Remove and re-add in one call to un-nest. watch reports changes into this session at most every 5 minutes (pull request: checks, review, comment, merge, close; issue: comment, close). remove unlinks refs and everything nested under them. The result lists what was added, updated, removed and refused, with reasons; a refusal doesn't stop the others.";
 
 /** The most items one `edit_work_items` call adds, and the most it removes. */
 const MOST_ITEMS = 20;
@@ -114,6 +114,10 @@ function listField(input: unknown, name: string): unknown[] {
   return value;
 }
 
+function isWatchEvent(value: unknown): value is WatchEvent {
+  return typeof value === "string" && WATCH_EVENTS.some((event) => event === value);
+}
+
 /** The items of `add`, trimmed; an entry that is neither a ref nor an object with one is refused. */
 function readItems(entries: unknown[], refused: Refusal[]): Item[] {
   const items: Item[] = [];
@@ -125,11 +129,16 @@ function readItems(entries: unknown[], refused: Refusal[]): Item[] {
       refused.push({ ref: entry.ref, reason: "parent must be text" });
     else if (entry.watch !== undefined && !Array.isArray(entry.watch))
       refused.push({ ref: entry.ref, reason: "watch must be a list of events" });
+    else if (entry.watch !== undefined && !entry.watch.every(isWatchEvent))
+      refused.push({
+        ref: entry.ref,
+        reason: `Unknown watch event; use ${WATCH_EVENTS.join(", ")}`,
+      });
     else
       items.push({
         ref: entry.ref.trim(),
         ...(entry.parent === undefined ? {} : { parent: entry.parent.trim() }),
-        ...(entry.watch === undefined ? {} : { watch: entry.watch as WatchEvent[] }),
+        ...(entry.watch === undefined ? {} : { watch: entry.watch }),
       });
   }
   return items;
@@ -188,7 +197,10 @@ function describeEdit(
     const seen = new Set(written.before.links.map((link) => link.ref.toLowerCase()));
     planned.forEach((plan, index) => {
       const error = written.refused?.[index];
-      if (error) return void failed.push({ ref: plan.input, reason: error.message });
+      if (error) {
+        failed.push({ ref: plan.input, reason: error.message });
+        return;
+      }
       const add = plan.add;
       const link = add && written.after.links.find((entry) => sameRef(entry.ref, add.found.ref));
       if (!add || !link) return;

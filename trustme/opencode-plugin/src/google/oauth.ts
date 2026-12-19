@@ -30,6 +30,15 @@ export const GOOGLE_ENDPOINTS: GoogleEndpoints = {
   calendar: "https://calendarmcp.googleapis.com/mcp/v1",
 };
 
+const ENDPOINT_KEYS = [
+  "authorize",
+  "token",
+  "revoke",
+  "userinfo",
+  "gmail",
+  "calendar",
+] as const satisfies ReadonlyArray<keyof GoogleEndpoints>;
+
 export const GOOGLE_SCOPES = {
   gmail: ["https://www.googleapis.com/auth/gmail.modify"],
   calendar: [
@@ -117,7 +126,7 @@ export function parseClientConfig(value: unknown): GoogleClientConfig {
   const endpoints: GoogleEndpoints = { ...GOOGLE_ENDPOINTS };
   if (value.endpoints !== undefined) {
     if (!isRecord(value.endpoints)) throw new GoogleAuthError("config");
-    for (const key of Object.keys(GOOGLE_ENDPOINTS) as Array<keyof GoogleEndpoints>) {
+    for (const key of ENDPOINT_KEYS) {
       const override = value.endpoints[key];
       if (override === undefined) continue;
       const url = text(override, 2048);

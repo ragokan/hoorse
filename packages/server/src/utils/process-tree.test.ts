@@ -184,10 +184,11 @@ describe("killProcessTree", () => {
     });
 
     await expect(
-      killProcessTree(owner.pid!, "SIGNOPE" as NodeJS.Signals, { signalPid: signalOwnedPid }),
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test passes a signal name the type excludes on purpose; killProcessTree must reject it
+      killProcessTree(owner.pid, "SIGNOPE" as NodeJS.Signals, { signalPid: signalOwnedPid }),
     ).rejects.toThrow();
 
-    expect(isProcessRunning(owner.pid!)).toBe(true);
+    expect(isProcessRunning(owner.pid)).toBe(true);
   });
 
   test("still signals the root when the process list cannot be read", async () => {

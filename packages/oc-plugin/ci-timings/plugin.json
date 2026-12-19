@@ -175,7 +175,7 @@
     "src/accounts/claude/quota-delay.test.ts": 8,
     "src/accounts/claude/pool-resume.test.ts": 6,
     "src/delegation/storage-scan.test.ts": 6,
-    "src/delegation/bounded.test.ts": 5,
+    "src/shared/bounded.test.ts": 5,
     "src/tui/sidebar-figures.test.ts": 5,
     "src/tui/work-rows-more.test.ts": 5,
     "src/usage-sidebar/opendesign.test.ts": 5,

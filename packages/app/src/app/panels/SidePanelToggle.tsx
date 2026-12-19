@@ -6,7 +6,7 @@ import { type JSX, untracked, View } from "nsh";
 import { HeaderToggleButton, tooltipKeys } from "../headers";
 import { focusModeActive } from "../layout/panel-state";
 import { isCompact } from "../platform/form-factor";
-import { CountBadge } from "../ui";
+import { CountBadge } from "../../ui";
 import { hasTopLeftWindowControls } from "../window/chrome";
 import { isSidePanelShowing, sidePanelPresentation } from "./presentation";
 import { sidePanelSuppressed } from "./active";

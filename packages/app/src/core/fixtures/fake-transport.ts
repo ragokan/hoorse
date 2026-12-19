@@ -253,6 +253,8 @@ export class FakeTransport implements HostTransport {
   ccProxyQuota: unknown = null;
   /** `ccproxy.quota.get` calls. */
   ccProxyQuotaReads = 0;
+  /** The plugin's `openkodo.usage.get` quota: Go meters, an Error to refuse with, or null (the default: no key). */
+  openKodoUsage: unknown = null;
   /**
    * What `GET /api/experimental/usage/limits` answers: a reply object (a `go` reading, a `data: null`
    * no-workspace reply, a reply without `go`), an Error to refuse with, or null (the default: not
@@ -281,8 +283,6 @@ export class FakeTransport implements HostTransport {
    * last assistant's prompt against its model's window, compacting 15 % (at least 16k) short of it, as OpenCode does.
    */
   readonly contextWindows = new Map<string, { measured: number; limit: number; compactionTrigger?: number }>();
-  /** The host has no context usage route (OpenCode before 2.6.0): it answers 404. */
-  contextUsageMissing = false;
   /** `GET …/context/usage` calls (session ids). */
   readonly contextUsageReads: string[] = [];
   /** `POST /api/session/:id/command` calls, as sent. */
@@ -499,9 +499,6 @@ export class FakeTransport implements HostTransport {
         name: entry.name,
         path: listed === "." ? entry.name : `${listed}/${entry.name}`,
         kind: entry.kind,
-        // The installed daemon lists through OpenCode and sends no sizes or times.
-        size: 0,
-        modifiedAt: "",
       }));
     return { path: listed, entries };
   }
@@ -1569,7 +1566,6 @@ export class FakeTransport implements HostTransport {
     }
     if (method === "GET" && (match = /^\/api\/experimental\/session\/([^/]+)\/context\/usage$/.exec(path))) {
       this.contextUsageReads.push(match[1]!);
-      if (this.contextUsageMissing) throw new HttpError(404, "Not found");
       const session = this.session(match[1]!);
       return json({ data: { sessionID: session.id, window: this.contextWindows.get(session.id) ?? this.derivedContextWindow(session) } });
     }
@@ -1723,6 +1719,9 @@ export class FakeTransport implements HostTransport {
         return this.data.projects;
       case "projects.hidden.list":
         return { projectIDs: [...this.hiddenProjectIDs], rev: this.hiddenRev };
+      case "openkodo.usage.get":
+        if (this.openKodoUsage instanceof Error) throw this.openKodoUsage;
+        return { quota: this.openKodoUsage };
       case "ccproxy.quota.get":
         if (this.ccProxyQuota === null) break;
         this.ccProxyQuotaReads++;
@@ -1827,8 +1826,6 @@ export class FakeTransport implements HostTransport {
         if (answer instanceof Error) throw answer;
         return { delegated: answer ?? this.data.edges.some((edge) => edge.sessionID === input?.sessionID) };
       }
-      case "edges.list":
-        return { edges: this.data.edges, currentOperationIDs: this.data.edges.map((edge) => edge.operationID).filter(Boolean) };
       case "sessions.pending.list": {
         const ids = new Set(((input?.sessions ?? []) as { id: string }[]).map((entry) => entry.id));
         return {

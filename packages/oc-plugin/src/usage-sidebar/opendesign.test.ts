@@ -3,10 +3,9 @@ import {
   createOpenDesignReader,
   createOpenDesignUsage,
   fetchOpenDesignQuota,
+  parseOpenDesignConfig,
   parseOpenDesignWindows,
   OpenDesignUnavailable,
-  parseOpenDesignKey,
-  parseOpenDesignUsage,
 } from "./opendesign";
 
 const API = "https://amr-api.open-design.ai";
@@ -14,20 +13,20 @@ const config = (profiles: Record<string, unknown>) => JSON.stringify({ profiles 
 
 test("the control key comes from prod, else from the first profile of the account API", () => {
   expect(
-    parseOpenDesignKey(
+    parseOpenDesignConfig(
       config({
         dev: { controlKey: "dev-key", apiUrl: API },
         prod: { controlKey: "prod-key", apiUrl: `${API}/` },
       }),
-    ),
+    ).controlKey,
   ).toBe("prod-key");
   expect(
-    parseOpenDesignKey(
+    parseOpenDesignConfig(
       config({
         prod: { controlKey: "local", apiUrl: "http://localhost:8080" },
         staging: { controlKey: "staging-key", apiUrl: API },
       }),
-    ),
+    ).controlKey,
   ).toBe("staging-key");
   for (const apiUrl of [
     "https://amr-api.open-design.ai.evil.example",
@@ -35,29 +34,26 @@ test("the control key comes from prod, else from the first profile of the accoun
     "https://amr-api.open-design.ai:8443",
     "http://amr-api.open-design.ai",
   ])
-    expect(() => parseOpenDesignKey(config({ prod: { controlKey: "k", apiUrl } }))).toThrow(
+    expect(() => parseOpenDesignConfig(config({ prod: { controlKey: "k", apiUrl } }))).toThrow(
       OpenDesignUnavailable,
     );
-  expect(() => parseOpenDesignKey("{")).toThrow(OpenDesignUnavailable);
+  expect(() => parseOpenDesignConfig("{")).toThrow(OpenDesignUnavailable);
 });
 
-test("the coding plan's 5-hour and 7-day windows become percent used", () => {
+test("the coding plan's 5-hour and 7-day windows become percent used", async () => {
+  const percent = (windows: unknown[]) =>
+    createOpenDesignUsage({ readKey: async () => "key", fetch: account(windows).fetch }).get();
   expect(
-    parseOpenDesignUsage({
-      codingPlan: {
-        windows: [
-          { durationSeconds: 18000, usedCredits: "3379", limitCredits: "50000" },
-          { durationSeconds: 604800, usedCredits: "200000.5", limitCredits: "400000" },
-          { durationSeconds: 86400, usedCredits: "1", limitCredits: "2" },
-        ],
-      },
-    }),
+    await percent([
+      { durationSeconds: 18000, usedCredits: "3379", limitCredits: "50000" },
+      { durationSeconds: 604800, usedCredits: "200000.5", limitCredits: "400000" },
+      { durationSeconds: 86400, usedCredits: "1", limitCredits: "2" },
+    ]),
   ).toEqual({ "5h": 6.758, "7d": 50.000125 });
-  expect(
-    parseOpenDesignUsage({
-      codingPlan: { windows: [{ durationSeconds: 18000, usedCredits: "x", limitCredits: "1" }] },
-    }),
-  ).toEqual({ "5h": null, "7d": null });
+  expect(await percent([{ durationSeconds: 18000, usedCredits: "x", limitCredits: "1" }])).toEqual({
+    "5h": null,
+    "7d": null,
+  });
 });
 
 function account(windows: unknown[]) {
@@ -119,11 +115,14 @@ test("the card rejects a missing plan and reserves the first duplicate; the side
     },
   ];
   expect(parseOpenDesignWindows({ codingPlan: { windows } })).toEqual([]);
-  expect(parseOpenDesignUsage({ codingPlan: { windows } })).toEqual({ "5h": 25, "7d": null });
   const fetch = async (url: string) =>
     url.endsWith("/current")
       ? Response.json({ workspaceId: "test" })
       : Response.json({ codingPlan: { windows } });
+  expect(await createOpenDesignUsage({ readKey: async () => "key", fetch }).get()).toEqual({
+    "5h": 25,
+    "7d": null,
+  });
   const fixture = { apiUrl: API, controlKey: "fixture" };
   await expect(fetchOpenDesignQuota(fixture, { fetch })).rejects.toThrow("no current workspace");
   expect((await fetchOpenDesignQuota(fixture, { fetch, mode: "sidebar" })).windows).toHaveLength(1);

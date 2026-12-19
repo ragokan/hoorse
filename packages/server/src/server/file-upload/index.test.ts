@@ -1,4 +1,3 @@
-import { advanceTimersByTimeAsync } from "../../../../../test-utils/bun.js";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -21,7 +20,7 @@ const actualMkdir = actualFs.mkdir;
 const actualRm = actualFs.rm;
 let writeOperations = 0;
 let openOperations = 0;
-mock.module("node:fs/promises", () => ({
+await mock.module("node:fs/promises", () => ({
   ...actualFs,
   mkdir: actualMkdir,
   rm: actualRm,
@@ -253,7 +252,7 @@ describe("file uploads", () => {
     await expect(uploads.receiveFrame(uploadBegins("req-duplicate"))).resolves.toBeNull();
     await expect(uploads.receiveFrame(uploadChunk("req-duplicate", "old"))).resolves.toBeNull();
 
-    await advanceTimersByTimeAsync(25);
+    await vi.advanceTimersByTimeAsync(25);
     uploads.beginUpload({
       type: "file.upload.request",
       fileName: "new.txt",
@@ -262,7 +261,7 @@ describe("file uploads", () => {
       modifiedAt: "2026-05-02T00:00:00.000Z",
       requestId: "req-duplicate",
     });
-    await advanceTimersByTimeAsync(30);
+    await vi.advanceTimersByTimeAsync(30);
 
     await expect(uploads.receiveFrame(uploadBegins("req-duplicate"))).resolves.toBeNull();
     await expect(uploads.receiveFrame(uploadChunk("req-duplicate", "new"))).resolves.toBeNull();
@@ -358,11 +357,11 @@ describe("file uploads", () => {
       requestId: "req-slow-active",
     });
 
-    await advanceTimersByTimeAsync(25);
+    await vi.advanceTimersByTimeAsync(25);
     await expect(uploads.receiveFrame(uploadBegins("req-slow-active"))).resolves.toBeNull();
-    await advanceTimersByTimeAsync(30);
+    await vi.advanceTimersByTimeAsync(30);
     await expect(uploads.receiveFrame(uploadChunk("req-slow-active", "hello"))).resolves.toBeNull();
-    await advanceTimersByTimeAsync(30);
+    await vi.advanceTimersByTimeAsync(30);
     await expect(
       uploads.receiveFrame(uploadChunk("req-slow-active", " world")),
     ).resolves.toBeNull();

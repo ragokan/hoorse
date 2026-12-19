@@ -13,7 +13,8 @@ import type { SidePanelScope } from "../../app";
 import { Button, confirmDialog, Dialog, TextField, UiText } from "../../ui";
 import type { DiscardConfirmation, GitDialogs } from "./contracts";
 import { commitMessageProblem, type DirtyBranchChoice } from "./branch-logic";
-import { buttonSize, repoName } from "./shared";
+import { folderName } from "../../core";
+import { buttonSize } from "./shared";
 
 /** The text the discard confirmation shows: it names the paths, says it cannot be undone and warns
  * when untracked files will be removed from disk. */
@@ -175,7 +176,7 @@ export function DirtySwitchHost() {
             else={
               <View class="gap-4">
                 <UiText size="base" color="foreground-secondary" testID="git-dirty-commit-body">
-                  {`Stages and commits every change in ${repoName(current().input.repoRoot)}, then switches to ${current().input.branch}.`}
+                  {`Stages and commits every change in ${folderName(current().input.repoRoot)}, then switches to ${current().input.branch}.`}
                 </UiText>
                 <TextField
                   value={message()}
@@ -199,7 +200,7 @@ export function DirtySwitchHost() {
           >
             <View class="gap-3">
               <UiText size="base" color="foreground-secondary" testID="git-dirty-body">
-                {`Switching to ${current().input.branch} in ${repoName(current().input.repoRoot)} would overwrite uncommitted changes. Commit them first, or stash them and switch.`}
+                {`Switching to ${current().input.branch} in ${folderName(current().input.repoRoot)} would overwrite uncommitted changes. Commit them first, or stash them and switch.`}
               </UiText>
               <If when={current().input.reason}>
                 <UiText size="sm" color="destructive-text" testID="git-dirty-reason">

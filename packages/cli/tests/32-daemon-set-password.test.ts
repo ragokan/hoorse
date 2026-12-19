@@ -65,7 +65,7 @@ test("32-daemon-set-password", async () => {
           identity: { name: "hoorse", channel: "stable" } as const,
           promptPassword: promptSequence(["first-secret", "second-secret"]),
         },
-        {} as Command,
+        new Command(),
       ),
       (error: unknown) =>
         typeof error === "object" &&
@@ -86,11 +86,11 @@ test("32-daemon-set-password", async () => {
     );
 
     assert.strictEqual(result.exitCode, 1, result.stderr.toString());
-    const error = JSON.parse(result.stderr.toString()).error as {
+    const error: {
       code: string;
       message: string;
       details: string;
-    };
+    } = JSON.parse(result.stderr.toString()).error;
     assert.strictEqual(error.code, "PASSWORD_TTY_REQUIRED");
     assert.match(error.message, /needs a terminal/);
     assert.match(error.details, /HOORSE_PASSWORD/);

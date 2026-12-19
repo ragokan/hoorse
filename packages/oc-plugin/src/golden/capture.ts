@@ -6,7 +6,7 @@ import { outcome } from "./probe";
 import { probes } from "./probes";
 
 export async function record(name: string) {
-  const probe = probes[name]!;
+  const probe = probes[name];
   const outcomes: string[] = [];
   const cases: Array<[string, number]> = [];
   for (const [label, input] of probe.cases()) {

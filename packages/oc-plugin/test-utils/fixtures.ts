@@ -1,6 +1,7 @@
 import { type OpenCodeService, ownsRegistration, registerService } from "./opencode.js";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { isRecord } from "../src/shared/record";
 import { awaitLocationPlugins } from "../src/runtime/activation";
 
 /** This checkout, as a plugin path for `startOpenCode`. */
@@ -34,7 +35,42 @@ export async function reported(
     input: null,
     location: { directory },
   });
-  return output as Reported;
+  if (
+    !isRecord(output) ||
+    !Array.isArray(output.problems) ||
+    !output.problems.every(isProblem) ||
+    !Array.isArray(output.diagnostics) ||
+    !output.diagnostics.every(
+      (row): row is Reported["diagnostics"][number] =>
+        isRecord(row) &&
+        typeof row.code === "string" &&
+        typeof row.state === "string" &&
+        typeof row.attempts === "number",
+    )
+  )
+    throw new Error("Invalid problem report");
+  return { ...output, problems: output.problems, diagnostics: output.diagnostics };
+}
+
+export function isProblem(row: unknown): row is Reported["problems"][number] {
+  return (
+    isRecord(row) &&
+    typeof row.code === "string" &&
+    typeof row.message === "string" &&
+    typeof row.at === "string" &&
+    (row.directory === undefined || typeof row.directory === "string")
+  );
+}
+
+export function pendingInputs(output: unknown) {
+  const rows = (value: unknown): value is { id: string; sessionID: string }[] =>
+    Array.isArray(value) &&
+    value.every(
+      (row) => isRecord(row) && typeof row.id === "string" && typeof row.sessionID === "string",
+    );
+  if (!isRecord(output) || !rows(output.permissions) || !rows(output.forms))
+    throw new Error("Invalid pending inputs");
+  return { ...output, permissions: output.permissions, forms: output.forms };
 }
 
 export type Requests = ReturnType<typeof requests>;
@@ -96,7 +132,7 @@ export function requests(service: OpenCodeService) {
         base: new URL(`${service.url}/`),
         headers: { authorization },
         directory,
-        pluginID: decodeURIComponent(path.split("/")[3]!),
+        pluginID: decodeURIComponent(path.split("/")[3]),
         signal,
       });
     const headers: Record<string, string> = { authorization };

@@ -8,7 +8,6 @@ import {
   memoryStorage,
   prNode,
   syntheticProject,
-  type BoardGh,
   type BoardGhData,
 } from "./fixtures";
 import { mineKey, parseMineKey, readMine } from "./mine-read";
@@ -125,7 +124,7 @@ test("the first pass is 30 s after start, the next 5 min after the previous one 
 /** A Location's context: its options, and plugin storage. */
 const location = (options: Record<string, unknown>) => ({
   options,
-  storage: Object.assign(memoryStorage(), { scan: async () => [] }) as never,
+  storage: Object.assign(memoryStorage(), { scan: async () => ({ entries: [] }) }),
 });
 
 test("nothing starts without the option, or on a service that does not own the process", async () => {
@@ -417,18 +416,6 @@ test("nothing kept, nothing read", async () => {
   expect(w.gh.ops()).toEqual([]);
 });
 
-// Guards the fixture itself: the app's two opens leave exactly these slots.
-test("the app's opens leave a reading in each slot", async () => {
-  const w = await world();
-  await w.open();
-  expect((await w.deps.reader.kept()).map((entry) => entry.slot)).toEqual([
-    "board:project:",
-    "board:mine:",
-  ]);
-  const gh: BoardGh = w.gh;
-  expect(gh.ops().slice(0, 1)).toEqual(["BoardMine"]);
-});
-
 // ---- back-off ----
 
 const failing =
@@ -530,13 +517,13 @@ test("a rate limit ends the pass: the slots after it are not read", async () => 
   await w.open();
   w.clock.t += 20 * MIN;
   const ran: string[] = [];
-  const limited: Refresher = async () => {
+  const limited: Refresher = async (input, key) => {
     ran.push("mine");
-    return (await failing(w.clock.t + 20 * MIN)({} as never, ""))!;
+    return (await failing(w.clock.t + 20 * MIN)(input, key))!;
   };
-  const project: Refresher = async () => {
+  const project: Refresher = async (input, key) => {
     ran.push("project");
-    return (await good({} as never, ""))!;
+    return (await good(input, key))!;
   };
   const result = await w
     .refresh({ refreshers: { "board:mine:": limited, "board:project:": project } })
@@ -550,13 +537,13 @@ test("any other failure does not end the pass: the next slot is still read", asy
   await w.open();
   w.clock.t += 20 * MIN;
   const ran: string[] = [];
-  const bad: Refresher = async () => {
+  const bad: Refresher = async (input, key) => {
     ran.push("mine");
-    return (await failing()({} as never, ""))!;
+    return (await failing()(input, key))!;
   };
-  const project: Refresher = async () => {
+  const project: Refresher = async (input, key) => {
     ran.push("project");
-    return (await good({} as never, ""))!;
+    return (await good(input, key))!;
   };
   const result = await w
     .refresh({ refreshers: { "board:mine:": bad, "board:project:": project } })

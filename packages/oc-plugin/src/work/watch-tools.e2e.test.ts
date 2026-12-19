@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { object } from "../delegation/values.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,8 +8,8 @@ import { requests } from "../../test-utils/fixtures";
 import { startOpenCode, type OpenCodeService } from "../../test-utils/opencode";
 import { startFakeModel, type ModelTurn } from "../../test-utils/opencode-model";
 import { installFakeGh, type FakeGhReply } from "./fake-gh.js";
-import { readWork, WORK_KEY, type WorkRecord } from "./shared.js";
-import type { WatchEntry } from "./watch-index.js";
+import { readWork, type WorkRecord } from "./shared.js";
+import { workMetadata } from "./writer.js";
 
 type HistoryItem = Awaited<ReturnType<OpenCodeService["client"]["session"]["context"]>>[number];
 type AssistantTool = Extract<
@@ -127,10 +128,9 @@ async function start(options: { turns: ModelTurn[]; gh?: Record<string, FakeGhRe
     sessionID,
     stored: async () => readWork(await service.client.session.get({ sessionID })),
     entries: async () => {
-      const reply = (await api.rpc(service.directory, "test.watch_index.list", {})) as {
-        entries: WatchEntry[];
-      };
-      return reply.entries;
+      const reply = object(await api.rpc(service.directory, "test.watch_index.list", {}));
+      if (!Array.isArray(reply.entries)) throw new Error("Missing watch entries");
+      return reply.entries.map(object);
     },
   };
 }
@@ -139,7 +139,7 @@ async function runTool(
   service: OpenCodeService,
   sessionID: string,
   name: string,
-): Promise<{ status: string; content: { type: string; text?: string }[]; [key: string]: unknown }> {
+): Promise<AssistantTool["state"]> {
   const before = new Set(
     (await service.client.session.context({ sessionID })).map((message) => message.id),
   );
@@ -152,14 +152,14 @@ async function runTool(
     for (const item of message.content) if (item.type === "tool" && item.name === name) part = item;
   }
   if (!part) throw new Error(`Missing recorded tool call ${name}: ${JSON.stringify(history)}`);
-  return part.state as never;
+  return part.state;
 }
 
-function output(state: Awaited<ReturnType<typeof runTool>>) {
+function output(state: Awaited<ReturnType<typeof runTool>>): Record<string, unknown> {
   expect(state.status).toBe("completed");
   if (state.status !== "completed" || state.content[0]?.type !== "text")
     throw new Error("Missing result");
-  return JSON.parse(state.content[0].text ?? "{}") as Record<string, unknown>;
+  return JSON.parse(state.content[0].text ?? "{}");
 }
 
 function refusal(state: Awaited<ReturnType<typeof runTool>>, text: string) {
@@ -168,7 +168,7 @@ function refusal(state: Awaited<ReturnType<typeof runTool>>, text: string) {
 }
 
 function metadata(record: WorkRecord): Record<string, JsonValue> {
-  return { [WORK_KEY]: record as unknown as JsonValue };
+  return workMetadata({}, record);
 }
 
 /** The `edit_work_items` call a scripted turn makes. */

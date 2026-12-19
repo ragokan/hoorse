@@ -1,6 +1,6 @@
 // Dev entry for the Board Sources sheet: the sheet over the fake Board source (made-up orgs only), open on start.
 //   nsh test src/features/board/dev/sources.test.tsx
-// Storage "@hoorse:dev/board-sources" JSON options: { sources?, owners?, outdated?, scope?, gh?, twoHosts?, refreshing?, stale?, open? }.
+// Storage "@hoorse:dev/board-sources" JSON options: { sources?, owners?, scope?, gh?, twoHosts?, refreshing?, stale?, open? }.
 // Storage "@hoorse:dev/board-sources-calls": every board.* RPC the app sent, JSON [{ host, method, input }].
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
@@ -20,7 +20,6 @@ interface DevConfig {
   sources?: Partial<Pick<BoardSources, "project" | "mine">>;
   /** The owners the host limits the Board to. */
   owners?: string[];
-  outdated?: boolean;
   scope?: "ok" | "missing";
   gh?: GhStatus;
   twoHosts?: boolean;
@@ -132,7 +131,6 @@ void Storage.getItem(CONFIG_KEY)
     installDevHandlers(local, "local", calls);
     if (config.stale) installStaleSources(local);
     installBoardFixture(local, {
-      outdated: config.outdated,
       scope: config.scope,
       gh: config.gh,
       sources: config.sources,

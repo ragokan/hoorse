@@ -140,7 +140,7 @@ const ppid = (pid: number) =>
 /** A record's holder, and a way to make it one that is gone. */
 function holderOf(record: string) {
   const file = join(record, "record.json");
-  const json = JSON.parse(fs.readFileSync(file, "utf8")) as { holder: Identity; boot: string };
+  const json: { holder: Identity; boot: string } = JSON.parse(fs.readFileSync(file, "utf8"));
   const gone = { ...json, holder: { ...json.holder, started: "Mon Jan 1 00:00:00 2001" } };
   return { json, gone: () => fs.writeFileSync(file, JSON.stringify(gone)) };
 }
@@ -151,11 +151,11 @@ async function until(done: () => boolean, what: string, seconds = 60) {
 }
 
 /** A stream's text so far. */
-function collect(stream: ReadableStream<Uint8Array>) {
+function collect(stream: ReadableStream<Uint8Array> | undefined) {
   const out = { text: "" };
   const decoder = new TextDecoder();
   void (async () => {
-    for await (const chunk of stream) out.text += decoder.decode(chunk);
+    for await (const chunk of stream ?? []) out.text += decoder.decode(chunk);
   })();
   return out;
 }
@@ -202,8 +202,8 @@ async function processesOf(seen: ReadonlySet<string>) {
   await until(() => fresh().length >= 15, "the run's processes");
   const names = fresh();
   const all = names.map((name) => own(Number(fs.readFileSync(join(pids, name), "utf8"))));
-  const at = (prefix: string) => all.filter((_, i) => names[i]!.startsWith(prefix));
-  return { all, at, orchestrator: at("orchestrator-")[0]! };
+  const at = (prefix: string) => all.filter((_, i) => names[i].startsWith(prefix));
+  return { all, at, orchestrator: at("orchestrator-")[0] };
 }
 
 /** Starts a run and waits for the orchestrator and both steps with their children and fixtures. */
@@ -296,7 +296,7 @@ describe("a run's processes and lock", () => {
 
   test("a step whose guardian was killed is still stopped before the lock is free", async () => {
     const run = await start();
-    const command = run.at("step-")[0]!;
+    const command = run.at("step-")[0];
     const guardian = own(ppid(command.pid));
     signal(guardian, "SIGKILL");
     await until(() => !exists(guardian.pid), "the guardian to die");
@@ -310,7 +310,7 @@ test("a second run waits for the lock, and a cancelled one leaves at once", asyn
   const run = await start();
   const second = launch("pipe");
   own(second.pid);
-  const out = collect(second.stdout as ReadableStream<Uint8Array>);
+  const out = collect(second.stdout);
   await until(() => out.text.includes("waiting for the running CI"), "the second run to wait");
   second.kill("SIGINT");
   expect(await second.exited).toBe(130);
@@ -340,7 +340,7 @@ describe("a run that lost its lock", () => {
   test("with its holder killed, the next run stops what it left before its own checkout", async () => {
     const run = await start();
     const [record] = fs.readdirSync(runs);
-    signal(own(holderOf(join(runs, record!)).json.holder.pid), "SIGKILL");
+    signal(own(holderOf(join(runs, record)).json.holder.pid), "SIGKILL");
     // lockf reports a command killed by a signal as EX_SOFTWARE.
     expect(await run.launcher.exited).toBe(70);
     expect(run.all.every((p) => exists(p.pid))).toBe(true);
@@ -440,7 +440,7 @@ test("the stop path SIGKILLs a child that ignores SIGTERM, so its group is gone"
 
 test("a registered PID is signalled only while it is the process registered", async () => {
   const [first, reused] = [1, 2].map(() => Bun.spawn(["/bin/sleep", "60"]));
-  const [registeredOne, other] = [own(first!.pid), own(reused!.pid)];
+  const [registeredOne, other] = [own(first.pid), own(reused.pid)];
   const registry = join(root, "registry");
   // other stands for a PID the system gave another process after the registered one ended.
   const lines = [
@@ -450,7 +450,7 @@ test("a registered PID is signalled only while it is the process registered", as
   fs.writeFileSync(registry, `${lines.join("\n")}\n`);
   const reaped = await reap(() => registered(registry), []);
   expect(reaped).toEqual({ left: [], strangers: [], clean: true });
-  expect(first!.signalCode).toBe("SIGTERM");
+  expect(first.signalCode).toBe("SIGTERM");
   expect(startedAt(other.pid)).toBe(other.started);
 });
 
@@ -502,7 +502,12 @@ for (;;) {
   // start the Perl parent's late child, which at 8 (400 ms) it did not always (the child outlived the reap).
   const { left, clean } = await reapRun(record, [], { grace: 2, deadline: 18, send });
   const numbers = (file: string) =>
-    fs.readFileSync(join(dir, file), "utf8").trim().split("\n").map(Number).sort();
+    fs
+      .readFileSync(join(dir, file), "utf8")
+      .trim()
+      .split("\n")
+      .map(Number)
+      .sort((a, b) => a - b);
   const children = numbers("children");
   expect(children).toHaveLength(2);
   expect(numbers("term")).toEqual(children);
@@ -650,16 +655,16 @@ describe("a job's reap", () => {
     own(launcher.pid);
     // The orchestrator's watcher sees the job's processes while the step runs.
     adoptGroups([registry]);
-    expect(registered(registry)!.map(({ pid }) => pid)).toEqual([launcher.pid, w!.pid]);
+    expect(registered(registry)!.map(({ pid }) => pid)).toEqual([launcher.pid, w.pid]);
     // The worker dies, as Bun's did when the job timed out, and the step ends.
-    signal(w!, "SIGKILL");
+    signal(w, "SIGKILL");
     await launcher.exited;
-    await until(() => ppid(m!.pid) === 1, "launchd to adopt the member");
+    await until(() => ppid(m.pid) === 1, "launchd to adopt the member");
 
     const reaped = await reap(() => registered(registry), [], { departed: true, grace: 1 });
     expect(reaped.clean).toBe(true);
     // Gone because the reap stopped it, well before it would end by itself.
-    expect(startedAt(m!.pid)).not.toBe(m!.started);
+    expect(startedAt(m.pid)).not.toBe(m.started);
   }, 60_000);
 });
 

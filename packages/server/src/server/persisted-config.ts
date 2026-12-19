@@ -14,6 +14,9 @@ import {
 } from "./private-files.js";
 import { betaInitialConfig, productionDaemonHome } from "./beta-config.js";
 import { cliIdentity } from "./cli-identity.js";
+import { isNotFound } from "../utils/errno.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
+import { isRecord } from "@hoorse/protocol/guards";
 
 export const LogLevelSchema = type("'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal'");
 
@@ -146,7 +149,7 @@ export function loadPersistedConfig(hoorseHome: string, logger?: LoggerLike): Pe
       writePrivateFileAtomicSync(configPath, JSON.stringify(initialConfig(), null, 2) + "\n");
       log?.info(`Initialized config file at ${configPath}`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = getErrorMessage(err);
       throw new Error(`[Config] Failed to initialize ${configPath}: ${message}`, { cause: err });
     }
   }
@@ -156,7 +159,7 @@ export function loadPersistedConfig(hoorseHome: string, logger?: LoggerLike): Pe
     ensurePrivateFile(configPath);
     raw = readFileSync(configPath, "utf-8");
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = getErrorMessage(err);
     throw new Error(`[Config] Failed to read ${configPath}: ${message}`, {
       cause: err,
     });
@@ -179,11 +182,10 @@ export async function loadPersistedConfigAsync(
   try {
     raw = await Bun.file(configPath).text();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw new Error(
-        `[Config] Failed to read ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
-        { cause: error },
-      );
+    if (!isNotFound(error)) {
+      throw new Error(`[Config] Failed to read ${configPath}: ${getErrorMessage(error)}`, {
+        cause: error,
+      });
     }
     try {
       raw = JSON.stringify(initialConfig(), null, 2) + "\n";
@@ -191,7 +193,7 @@ export async function loadPersistedConfigAsync(
       log?.info(`Initialized config file at ${configPath}`);
     } catch (initializationError) {
       throw new Error(
-        `[Config] Failed to initialize ${configPath}: ${initializationError instanceof Error ? initializationError.message : String(initializationError)}`,
+        `[Config] Failed to initialize ${configPath}: ${getErrorMessage(initializationError)}`,
         { cause: initializationError },
       );
     }
@@ -211,8 +213,7 @@ export function readPersistedConfig(
   try {
     raw = readFileSync(configPath, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
-      return options.defaultsIfMissing ? initialConfig() : {};
+    if (isNotFound(error)) return options.defaultsIfMissing ? initialConfig() : {};
     throw error;
   }
   return parseConfigFile(configPath, raw);
@@ -223,7 +224,7 @@ function parseConfigFile(configPath: string, raw: string): PersistedConfig {
   try {
     parsed = parseConfigText(raw);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = getErrorMessage(err);
     throw new Error(`[Config] Invalid JSON in ${configPath}: ${message}`, {
       cause: err,
     });
@@ -255,17 +256,24 @@ function configPathParts(field: string): string[] {
         `Unknown configuration path: ${field}. Replace its containing object with JSON for dynamic keys.`,
       );
     }
-    definition = (fields as Record<string, unknown>)[key];
+    definition = Reflect.get(fields, key);
   }
   return parts;
 }
 
+/** The value at a dotted path, or undefined where a step is missing. */
+export function valueAt(config: unknown, dottedPath: string): unknown {
+  return dottedPath
+    .split(".")
+    .reduce<unknown>(
+      (value, key) => (value && typeof value === "object" ? Reflect.get(value, key) : undefined),
+      config,
+    );
+}
+
 export function getPersistedConfigValue(config: PersistedConfig, field: string): unknown {
-  return configPathParts(field).reduce<unknown>(
-    (value, part) =>
-      value && typeof value === "object" ? (value as Record<string, unknown>)[part] : undefined,
-    config,
-  );
+  configPathParts(field); // Rejects an unknown path; valueAt does not check.
+  return valueAt(config, field);
 }
 
 export function editPersistedConfig(
@@ -278,18 +286,17 @@ export function editPersistedConfig(
     throw new Error("Use daemon set-password to change the daemon password.");
   }
   const config = readPersistedConfig(hoorseHome, { defaultsIfMissing: true });
-  let object = config as Record<string, unknown>;
+  let object: Record<string, unknown> = config;
   for (const part of parts.slice(0, -1)) {
     object[part] ??= {};
-    object = object[part] as Record<string, unknown>;
+    const child = object[part];
+    if (!isRecord(child)) throw new Error(`Invalid configuration path: ${field}`);
+    object = child;
   }
   const key = parts.at(-1)!;
   if (field === "daemon") {
     const previousAuth = config.daemon?.auth;
-    const nextAuth =
-      "value" in edit && edit.value && typeof edit.value === "object"
-        ? (edit.value as Record<string, unknown>).auth
-        : undefined;
+    const nextAuth = "value" in edit && isRecord(edit.value) ? edit.value.auth : undefined;
     if (!Bun.deepEquals(previousAuth, nextAuth))
       throw new Error("Use daemon set-password to change the daemon password.");
   }
@@ -313,7 +320,7 @@ export function savePersistedConfig(
     writePrivateFileAtomicSync(configPath, data);
     log?.info(`Saved to ${configPath}`);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = getErrorMessage(err);
     throw new Error(`[Config] Failed to write ${configPath}: ${message}`, {
       cause: err,
     });

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { clearWorkCache } from "./cache";
 import { createFixtureRepo, createPlainFolder, fixtureGit, fixtureRoot } from "./repo-fixtures";
 import { createFolderRepos, createWorkSearch, queryNumber, readFolderRepos } from "./search";
-import { HASH_SEARCH } from "./search-shared";
+import { HASH_SEARCH, type WorkSearchRequest } from "./search-shared";
 import { installSearchGh, type FakeItem, type FakeRepo } from "./search-fixtures";
 import { WorkStateError } from "./state";
 
@@ -395,7 +395,8 @@ test("a folder of the host is searched with no session, as the session's folder 
   });
   expect(api.folders()).toEqual([root, root]);
   // Neither a session nor a folder: nothing to read.
-  await expect(api.search({ query: "" } as never)).rejects.toBeInstanceOf(WorkStateError);
+  const unscoped: WorkSearchRequest = JSON.parse('{"query":""}');
+  await expect(api.search(unscoped)).rejects.toBeInstanceOf(WorkStateError);
 });
 
 test("at most 24 repositories are read, and the answer says how many there were", async () => {
@@ -462,7 +463,7 @@ test("resolve names the repositories that have a number: one is a link, two are 
   const answer = await api.resolve({ sessionID: "ses_a", numbers: [671, 5, 674, 8, 9999] });
   expect(answer).toMatchObject({ gh: "ok", repos: 2, complete: true });
   expect(Object.keys(answer.refs).sort()).toEqual(["5", "671", "674"]);
-  expect(answer.refs["671"]!.map((entry) => entry.repo)).toEqual(["acme/gadget", "acme/widget"]);
+  expect(answer.refs["671"].map((entry) => entry.repo)).toEqual(["acme/gadget", "acme/widget"]);
   expect(answer.refs["5"]).toEqual([
     {
       repo: "acme/gadget",

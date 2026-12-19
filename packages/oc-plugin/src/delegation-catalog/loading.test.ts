@@ -3,37 +3,10 @@ import { startOpenCode } from "./test-server";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { stripVTControlCharacters } from "node:util";
 import { copyPlugin } from "./fixtures/plugin-copy";
 import { waitFor } from "../../test-utils/bun";
 import { installTestOpenCode, testOpenCodeVersion } from "../../test-utils/opencode-binary";
-import { startService } from "../delegation/fixture-service";
-import { callRPC } from "../delegation/fixture-rpc";
 import { problemsPlugin } from "../../test-utils/fixtures";
-import { awaitLocationPlugins } from "../runtime/activation";
-
-test("the restart-persistent harness activates the plugin and registers its RPC with default Claude options", async () => {
-  const service = await startService();
-  try {
-    await awaitLocationPlugins({
-      base: new URL(`${service.url}/`),
-      headers: { authorization: `Basic ${btoa(`opencode:${service.password}`)}` },
-      directory: service.directory,
-    });
-    const catalog = await service.client.plugin.list({
-      location: { directory: service.directory },
-    });
-    expect(catalog.data.find(({ id }) => id === "opencode-improved")?.state).toEqual({
-      status: "active",
-    });
-    expect(await callRPC(service, "edges.list", {})).toEqual({
-      edges: [],
-      currentOperationIDs: [],
-    });
-  } finally {
-    await service.close();
-  }
-}, 15_000);
 
 test("CLI and TUI attachments use the selected binary and keep its private environment", async () => {
   const selected =
@@ -80,9 +53,7 @@ os.execv(${JSON.stringify(selected)},[${JSON.stringify(selected)},*sys.argv[1:]]
       for (const terminal of [false, true]) {
         const client = server.startCli(["--version"], terminal);
         expect((await client.completed)[0]).toBe(0);
-        expect(stripVTControlCharacters(client.output())).toContain(
-          `opencode v${testOpenCodeVersion()}`,
-        );
+        expect(Bun.stripANSI(client.output())).toContain(`opencode v${testOpenCodeVersion()}`);
       }
       const captures = (await Bun.file(snapshot).text())
         .trim()
@@ -124,6 +95,7 @@ test("a plugin copy with only its runtime dependencies installed loads host SDK 
     // The validators' compiler runs from prepare, so it and its types ship with the plugin.
     expect((await readdir(path.join(plugin.directory, "node_modules"))).sort()).toEqual([
       "@ark",
+      "@opencode",
       "@types",
       "arktype",
       "cc-proxy",

@@ -25,9 +25,7 @@ const runtimes = values.bun?.length ? values.bun : [process.execPath];
 const root = path.resolve(import.meta.dir, "../..");
 const launcherSource = path.join(root, "packages/oc-plugin/src/accounts/claude/launcher.ts");
 
-const version = (bun: string) =>
-  Bun.spawnSync([bun, "--version"]).stdout.toString().trim() +
-  (/canary/.test(bun) ? " (canary)" : "");
+const version = (bun: string) => Bun.spawnSync([bun, "--version"]).stdout.toString().trim();
 
 interface Form {
   name: string;
@@ -56,8 +54,8 @@ function sourceForms(command: (bun: string) => string[]): Form[] {
     env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: path.join(dir, `transpile-cache-${index}`) },
   }));
   forms.push({
-    name: `source, bun ${version(runtimes[0]!)}, no transpile cache`,
-    command: command(runtimes[0]!),
+    name: `source, bun ${version(runtimes[0])}, no transpile cache`,
+    command: command(runtimes[0]),
     env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
   });
   return forms;
@@ -88,7 +86,7 @@ async function wrapperFor(name: string, command: string[], options: string) {
 
 const median = (v: number[]) => {
   const s = [...v].sort((a, b) => a - b);
-  return s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2;
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
 async function measure(forms: Form[], run: (form: Form) => Promise<Sample>) {
@@ -97,7 +95,7 @@ async function measure(forms: Form[], run: (form: Form) => Promise<Sample>) {
     // One discarded round first; then each round starts the forms in a different order.
     const shift = Math.max(round, 0);
     for (let i = 0; i < forms.length; i++) {
-      const form = forms[(i + shift) % forms.length]!;
+      const form = forms[(i + shift) % forms.length];
       const sample = await run(form);
       if (round >= 0) samples.get(form.name)!.push(sample);
     }
@@ -168,8 +166,8 @@ async function launcherReport() {
     });
     const wallMs = performance.now() - started;
     if (done.exitCode !== 0)
-      throw new Error(`${form.name} exited ${done.exitCode}: ${done.stderr}`);
-    return { wallMs, ...usageOf(done.resourceUsage!) };
+      throw new Error(`${form.name} exited ${done.exitCode}: ${done.stderr.toString()}`);
+    return { wallMs, ...usageOf(done.resourceUsage) };
   });
   // execve replaces the launcher with cc-proxy, and the peak resident size of the process then
   // restarts: a launch that stops at a cc-proxy that is not there shows the launcher's own.
@@ -187,7 +185,7 @@ async function launcherReport() {
         stdout: "ignore",
         stderr: "ignore",
       });
-      return { wallMs: 0, ...usageOf(done.resourceUsage!) };
+      return { wallMs: 0, ...usageOf(done.resourceUsage) };
     },
   );
   return { launches, peaks };

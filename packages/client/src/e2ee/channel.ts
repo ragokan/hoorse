@@ -64,9 +64,12 @@ export class E2eeChannel {
     const frame = decodeProtectedRecord(record, this.receiver);
     if (frame.kind === "text") return decodeUtf8(frame.data);
     // A one-chunk record decodes into a fresh buffer of exactly the frame's length.
-    return frame.data.byteOffset === 0 && frame.data.byteLength === frame.data.buffer.byteLength
-      ? (frame.data.buffer as ArrayBuffer)
-      : (frame.data.slice().buffer as ArrayBuffer);
+    const { buffer } = frame.data;
+    return buffer instanceof ArrayBuffer &&
+      frame.data.byteOffset === 0 &&
+      frame.data.byteLength === buffer.byteLength
+      ? buffer
+      : frame.data.slice().buffer;
   }
 
   /** Clears both keys; later calls throw. */

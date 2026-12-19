@@ -5,17 +5,10 @@
 // of a build that answers this checkout's stamp (beside the host's Hoorse, in a Hoorse app, in the checkout's
 // artifacts/), else a build of the launcher alone. The file is Trustme's own, never a link to the host's.
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  renameSync,
-  rmSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { buildProgram, placeFile } from "./lib";
 
 export interface LauncherOptions {
   /** The oc-plugin the instance loads: its launcher source names the stamp. */
@@ -70,44 +63,13 @@ function stampOf(file: string, plugin: PluginLauncher): string | undefined {
   return answer.status === 0 ? answer.stdout.trim() : undefined;
 }
 
-/** Copies `file` to `target` as a file of its own, replacing it in one step so a launch never sees half of it. */
-function place(file: string, target: string): void {
-  mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
-  const next = `${target}.new`;
-  copyFileSync(file, next);
-  chmodSync(next, 0o755);
-  renameSync(next, target);
-}
-
-/** Builds the launcher alone with the checkout's build script (ad-hoc signed: no Keychain); returns the file. */
-function build(options: LauncherOptions, out: string): { file?: string; problem?: string } {
-  const built = spawnSync(
-    options.bun!,
-    ["scripts/build-binaries.ts", `--only=${NAME}`, "--ad-hoc"],
-    {
-      cwd: options.checkout,
-      encoding: "utf8",
-      timeout: 600_000,
-      env: { ...(options.env ?? process.env), HOORSE_BINARY_OUT_DIR: out },
-    },
-  );
-  const file = join(out, `${NAME}-${process.platform}-${process.arch}`);
-  if (built.status === 0 && existsSync(file)) return { file };
-  const tail = `${built.stderr ?? ""}${built.stdout ?? ""}`
-    .trim()
-    .split("\n")
-    .slice(-3)
-    .join(" / ");
-  return { problem: `the build failed (exit ${built.status}): ${tail || String(built.error)}` };
-}
-
 async function loadPlugin(
   ocPlugin: string,
 ): Promise<{ launcher: PluginLauncher; lookup: PluginLookup }> {
-  const launcher = (await import(
+  const launcher: PluginLauncher = await import(
     join(ocPlugin, "src/accounts/claude/launcher-binary.ts")
-  )) as PluginLauncher;
-  const lookup = (await import(join(ocPlugin, "src/shared/installed-binary.ts"))) as PluginLookup;
+  );
+  const lookup: PluginLookup = await import(join(ocPlugin, "src/shared/installed-binary.ts"));
   return { launcher, lookup };
 }
 
@@ -121,7 +83,14 @@ function buildAndPlace(
   const out = mkdtempSync(join(tmpdir(), "trustme-launcher-"));
   try {
     const started = Date.now();
-    const { file, problem } = build(options, out);
+    const { file, problem } = buildProgram({
+      name: NAME,
+      bun: options.bun!,
+      checkout: options.checkout,
+      out,
+      timeoutMs: 600_000,
+      env: options.env,
+    });
     if (!file)
       return {
         ok: false,
@@ -133,7 +102,7 @@ function buildAndPlace(
         ok: false,
         line: `warning: the ${NAME} build answers ${answered ?? "nothing"}, not ${wanted}; ${SOURCE_FALLBACK}`,
       };
-    place(file, target);
+    placeFile(file, target);
     return {
       ok: true,
       line: `built ${NAME} (${wanted}) in ${((Date.now() - started) / 1000).toFixed(1)} s: ${target}`,
@@ -168,7 +137,7 @@ export async function installLauncher(options: LauncherOptions): Promise<Launche
   if (copy && options.dryRun)
     return { ok: true, line: `would copy ${copy} (${wanted}) to ${target}` };
   if (copy) {
-    place(copy, target);
+    placeFile(copy, target);
     return { ok: true, line: `copied ${NAME} (${wanted}) from ${copy} to ${target}` };
   }
   if (!options.bun)

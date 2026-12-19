@@ -11,19 +11,19 @@ import {
   MAX_CARDS_PER_AGENT,
   parseCardInput,
 } from "../../../../packages/protocol/src/trustme/cards";
+import { isRecord } from "../record";
 import { isAgentFolder } from "../settings/agents";
 import type { TrustmeToolsOptions } from "../settings/options";
 import { removeCard, setCard } from "./store";
 
 const reply = (text: string) => ({ content: [{ type: "text" as const, text }] });
 
-const object = (properties: Record<string, unknown>, required: string[]) =>
-  ({
-    type: "object",
-    properties,
-    required,
-    additionalProperties: false,
-  }) as unknown as Info["input"];
+const object = (properties: Record<string, unknown>, required: string[]): Info["input"] => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+});
 
 export function createCardTools(ctx: Plugin.Context, options: TrustmeToolsOptions): Info[] {
   const directory = ctx.location.directory;
@@ -104,8 +104,7 @@ export function createCardTools(ctx: Plugin.Context, options: TrustmeToolsOption
     input: object({ id }, ["id"]),
     async execute(input: unknown) {
       await agentOnly();
-      const wanted =
-        typeof (input as { id?: unknown })?.id === "string" ? (input as { id: string }).id : "";
+      const wanted = isRecord(input) && typeof input.id === "string" ? input.id : "";
       return reply((await removeCard(directory, wanted)) ? "Removed." : "No card has that id.");
     },
   };

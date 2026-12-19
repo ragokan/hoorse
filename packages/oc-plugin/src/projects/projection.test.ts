@@ -25,7 +25,7 @@ test("throwaway folders are marked temporary, once, and other rows are left alon
   expect(marked[3]).toBe(rows[3]);
   expect(rows[0]).not.toHaveProperty("temporary");
   // Nothing to mark: the same array, so a caller can tell nothing changed.
-  const kept = [rows[2]!, rows[3]!];
+  const kept = [rows[2], rows[3]];
   expect(await markTemporaryProjects(kept)).toBe(kept);
   expect(await markTemporaryProjects(["not a row", null])).toEqual(["not a row", null]);
 });

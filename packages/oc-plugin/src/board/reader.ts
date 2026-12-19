@@ -9,7 +9,6 @@
 // The background refresh (board/refresh.ts) reads a kept slot again with `fresh`: it skips the cached answer,
 // joins a read already running, and isn't an ask. A read of a kept slot that isn't `fresh` is a device asking,
 // and the reader records when (`askedAt`), so the refresh stops spending once the Board isn't used.
-import type { Schema } from "effect";
 import { isRecord } from "../shared/record";
 import type { GhFailure, GhOk } from "../work/gh";
 import type { WorkCache } from "../work/cache";
@@ -138,12 +137,16 @@ export function createReader(
       if (last.hash === entry.hash) return;
     }
     kept.set(slot, entry);
+    // The host keeps JSON: a field a reading leaves undefined is dropped on the way in, as it is here.
     store(slot, (storage) =>
-      storage.set(KEPT_PREFIX + slot, { v: 1, key, at: entry.at, value } as Schema.Json),
+      storage.set(
+        KEPT_PREFIX + slot,
+        JSON.parse(JSON.stringify({ v: 1, key, at: entry.at, value })),
+      ),
     );
   }
 
-  async function keptValue(key: string, valid: (value: unknown) => boolean) {
+  async function keptValue<T>(key: string, valid: (value: unknown) => value is T) {
     const slot = slotOf(key);
     if (!slot) return undefined;
     await loaded;
@@ -212,7 +215,7 @@ export function createReader(
       if (last !== undefined) {
         void fresh(key, ttlMs, load).catch(() => undefined);
         const failure = failures.get(key);
-        return { ok: true, value: last as T, stale: true, ...(failure ? { failure } : {}) };
+        return { ok: true, value: last, stale: true, ...(failure ? { failure } : {}) };
       }
     }
     return fresh(key, ttlMs, load);
@@ -235,8 +238,10 @@ export function createReader(
         if (!result.ok) {
           failures.delete(key);
           failures.set(key, result);
-          while (failures.size > REMEMBERED_FAILURES)
-            failures.delete(failures.keys().next().value as string);
+          for (const oldest of failures.keys()) {
+            if (failures.size <= REMEMBERED_FAILURES) break;
+            failures.delete(oldest);
+          }
           return new Map();
         }
         failures.delete(key);
@@ -266,8 +271,7 @@ export function createReader(
   ): Promise<T | undefined> {
     const held = cache.peek<T>([key]).get(key);
     if (held) return held.value;
-    const last = await keptValue(key, valid);
-    return last === undefined ? undefined : (last as T);
+    return keptValue(key, valid);
   }
 
   /** Drop the readings whose key starts with `prefix`, kept ones too. */

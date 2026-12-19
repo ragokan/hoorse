@@ -109,7 +109,7 @@ async function parseStatus(
   const entries = status.stdout.split("\0");
   let i = 0;
   while (i < entries.length) {
-    const entry = entries[i]!;
+    const entry = entries[i];
     i++;
     if (!entry) continue;
     if (entry.startsWith("# ")) {
@@ -186,19 +186,19 @@ async function parseStatusEntry(
   if (entry.startsWith("1 ")) {
     // 1 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <path>
     if (parts.length < 9) return {};
-    return { file: fileEntry(parts.slice(8).join(" "), parts[1]!, unstaged, staged) };
+    return { file: fileEntry(parts.slice(8).join(" "), parts[1], unstaged, staged) };
   }
   if (entry.startsWith("2 ")) {
     // 2 <XY> ... <X><score> <path>\0<origPath>
     if (parts.length < 10) return {};
-    const item = fileEntry(parts.slice(9).join(" "), parts[1]!, unstaged, staged);
+    const item = fileEntry(parts.slice(9).join(" "), parts[1], unstaged, staged);
     if (nextEntry) item.originalPath = nextEntry;
     return { file: item, consumeNext: true };
   }
   if (entry.startsWith("u ")) {
     // u <XY> <sub> <m1> <m2> <m3> <mW> <h1> <h2> <h3> <path>
     if (parts.length < 11) return {};
-    const xy = parts[1]!;
+    const xy = parts[1];
     return {
       file: {
         ...fileEntry(parts.slice(10).join(" "), xy, unstaged, staged),

@@ -28,7 +28,7 @@ export async function spawnTestProcess(
   const registry = process.env[REGISTRY];
   const guardian = [process.execPath, fileURLToPath(import.meta.url), JSON.stringify(launch)];
   const [file, ...args] = ciCommand(registry ? [...guardian, registry] : guardian, registry);
-  const owner = spawn(file!, args, {
+  const owner = spawn(file, args, {
     ...options,
     detached: true,
     stdio: ["pipe", "pipe", "pipe", "pipe"],
@@ -41,7 +41,14 @@ export async function spawnTestProcess(
   void closed.catch(() => undefined);
   try {
     const pid = await new Promise<number>((resolve, reject) => {
-      const channel = owner.stdio[3] as Readable;
+      owner.once("error", reject);
+      const channel = owner.stdio[3];
+      if (!channel) {
+        owner.once("close", () =>
+          reject(new Error("Test process exited before publishing its PID")),
+        );
+        return;
+      }
       let output = "";
       channel.on("data", (chunk: Buffer) => {
         output += chunk.toString();
@@ -52,13 +59,12 @@ export async function spawnTestProcess(
       });
       channel.once("error", reject);
       channel.once("end", () => reject(new Error("Test process exited before publishing its PID")));
-      owner.once("error", reject);
     });
     return {
       pid,
       owner,
-      stdout: owner.stdout!,
-      stderr: owner.stderr!,
+      stdout: owner.stdout,
+      stderr: owner.stderr,
       async stop() {
         owner.stdin?.end();
         await closed;
@@ -117,7 +123,7 @@ function guard(launch: Launch, registry?: string) {
     ["/bin/sh", "-c", WATCHDOG, "watchdog", String(process.pid), launch.binary, ...launch.args],
     registry,
   );
-  const child = spawn(file!, args, {
+  const child = spawn(file, args, {
     detached: true,
     stdio: ["pipe", "inherit", "inherit"],
   });
@@ -147,4 +153,7 @@ function guard(launch: Launch, registry?: string) {
   });
 }
 
-if (import.meta.main) guard(JSON.parse(process.argv[2]!) as Launch, process.argv[3]);
+if (import.meta.main) {
+  const launch: Launch = JSON.parse(process.argv[2]);
+  guard(launch, process.argv[3]);
+}

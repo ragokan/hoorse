@@ -6,21 +6,17 @@ import { DaemonClient, type DaemonClientConfig } from "../daemon-client.js";
 
 export { parseHostTarget };
 
-// Programs that compile this with lib DOM or Node 22 types get a WebSocket without Bun's options.
-const BunWebSocket = WebSocket as unknown as new (
-  url: string,
-  options: Bun.WebSocketOptions,
-) => WebSocketLike & Pick<WebSocket, "addEventListener" | "bufferedAmount">;
-
 /** A factory for a daemon's own listen address (`parseHostTarget`); it owns one attempt. */
 export function createHostTransportFactory(connection: string): DaemonTransportFactory {
   const target = parseHostTarget(connection);
   const socketPath = target.socketPath?.replace(/^~(?=\/)/, homedir());
   const factory = createWebSocketTransportFactory((url, socketOptions) => {
-    const socket = new BunWebSocket(
-      socketPath && url.startsWith("ws+unix:") ? `ws+unix://${socketPath}:/ws` : url,
-      { protocols: socketOptions?.protocols, headers: socketOptions?.headers },
-    );
+    // Programs that compile this with lib DOM or Node 22 types get a WebSocket without Bun's options.
+    const socket: WebSocketLike & Pick<WebSocket, "addEventListener" | "bufferedAmount"> =
+      Reflect.construct(WebSocket, [
+        socketPath && url.startsWith("ws+unix:") ? `ws+unix://${socketPath}:/ws` : url,
+        { protocols: socketOptions?.protocols, headers: socketOptions?.headers },
+      ]);
     const send = socket.send.bind(socket);
     socket.send = (data) => {
       let bytes: number;

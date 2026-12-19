@@ -26,10 +26,9 @@ export async function runGit(
       return { ok: false, message: `git timed out after ${timeoutMs}ms` };
     case "error":
       return { ok: false, message: result.message };
-    case "exited":
-      if (result.code === 0) return { ok: true, stdout: result.stdout };
-      return { ok: false, message: result.stderr.trim() || `git exited with code ${result.code}` };
   }
+  if (result.code === 0) return { ok: true, stdout: result.stdout };
+  return { ok: false, message: result.stderr.trim() || `git exited with code ${result.code}` };
 }
 
 const GITHUB_HOST = /^(?:www\.)?github\.com$/i;
@@ -57,8 +56,8 @@ export function parseGithubRemote(raw: string): string | null {
   }
   const parts = (path ?? "").split("/").filter(Boolean);
   if (parts.length !== 2) return null;
-  const owner = parts[0]!;
-  let repo = parts[1]!;
+  const owner = parts[0];
+  let repo = parts[1];
   if (repo.endsWith(".git")) repo = repo.slice(0, -4);
   if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) return null;
   if (!/[A-Za-z0-9]/.test(owner) || !/[A-Za-z0-9]/.test(repo)) return null;
@@ -79,7 +78,7 @@ export async function githubRemote(cwd: string, signal?: AbortSignal): Promise<s
       .map((name) => name.trim())
       .filter(Boolean);
     if (names.length !== 1) return null;
-    const only = await runGit(["remote", "get-url", names[0]!], { cwd, signal });
+    const only = await runGit(["remote", "get-url", names[0]], { cwd, signal });
     if (!only.ok) return null;
     url = only.stdout.trim();
   }

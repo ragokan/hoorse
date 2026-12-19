@@ -10,14 +10,13 @@ import { Button, Icon, Pressable, Spinner, UiText } from "../../ui";
 import { describeCompactTimeAgo } from "../../core/time";
 import type { GitCommit } from "@hoorse/protocol/git";
 import type { HistorySectionProps } from "./contracts";
+import { errorMessage, folderName } from "../../core";
 import {
-  errorText,
   gitSource,
   HISTORY_REFRESH,
   inSheet,
   hostOnline,
   matchesSource,
-  repoName,
   ROW_MIN_HEIGHT_CLASS,
   useGitEvents,
 } from "./shared";
@@ -37,9 +36,9 @@ export function HistorySection(props: HistorySectionProps) {
   }));
   const read = computed(() => matchesSource(commits(), props)?.answer ?? null);
   /** A refusal comes back in the payload's `error` (resolved, not thrown); a transport failure in `commits.error()`. */
-  const readError = () => (commits.error() !== undefined ? errorText(commits.error()) : (read()?.error ?? null));
+  const readError = () => (commits.error() !== undefined ? errorMessage(commits.error()) : (read()?.error ?? null));
   const list = computed<GitCommit[]>(() => (read()?.commits ?? []) as GitCommit[]);
-  const repo = () => repoName(props.selectedRepoRoot());
+  const repo = () => folderName(props.selectedRepoRoot());
   const expanded = signal(true);
   const online = () => hostOnline(props.host());
   const loading = computed(() => online() && readError() === null && commits.loading() && list().length === 0 && read() === null);

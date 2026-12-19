@@ -8,12 +8,16 @@ import { COMPILED_EXECUTABLE_AUTOLOAD } from "./compiled-executable";
 import { describeMacSignIdentity, resolveMacSignIdentity } from "./mac-sign-identity.mjs";
 
 // Apple silicon only: Hoorse supports no Intel Macs, and Bun 1.5 compiles only the host platform.
-const targets = ["darwin-arm64"];
+const targets = ["darwin-arm64"] as const;
+type Target = (typeof targets)[number];
+function isTarget(value: string): value is Target {
+  return targets.some((target) => target === value);
+}
 const requested = process.argv.slice(2);
 // Local smoke tests need the release compiler/entitlements without personal signing keys.
 const adHoc = requested.includes("--ad-hoc");
-// Bun 1.5 builds AOT by default. --jit forces a JIT build (the smoke test's baseline; Bun 1.4 can
-// only build JIT). --aot makes the Bun 1.5 requirement explicit.
+// Builds are AOT by default. --jit forces a JIT build (the smoke test's baseline). --aot is the default,
+// named by the packaging scripts.
 const aotFlag = requested.includes("--aot");
 const jitFlag = requested.includes("--jit");
 const trimFlag = requested.includes("--trim");
@@ -36,30 +40,20 @@ const only = requested
   .map((arg) => arg.slice("--only=".length));
 const requestedTargets = requested.filter((arg) => !flags.has(arg) && !arg.startsWith("--only="));
 const hostTarget = `${process.platform}-${process.arch}`;
-const canAot = Bun.semver.satisfies(Bun.version, ">=1.5.0");
-const selected = requestedTargets.length > 0 ? requestedTargets : targets;
-if (aotFlag && !canAot) throw new Error(`--aot needs Bun 1.5 or newer; this is Bun ${Bun.version}`);
-for (const target of selected) {
-  if (!targets.includes(target)) throw new Error(`Unsupported target: ${target}`);
+const selected: Target[] = [];
+for (const target of requestedTargets.length > 0 ? requestedTargets : targets) {
+  if (!isTarget(target)) throw new Error(`Unsupported target: ${target}`);
   // Bun 1.5 compiles only for the platform it runs on.
-  if (canAot && target !== hostTarget) {
+  if (target !== hostTarget) {
     throw new Error(
       `Bun ${Bun.version} builds only the host platform (${hostTarget}), not ${target}`,
     );
   }
+  selected.push(target);
 }
-const usesAot = () => !jitFlag && canAot;
-// The Trustme daemon's entry awaits at the top level, which Bun 1.4's compile step rejects; it
-// ships as the Bun 1.5 AOT host binary (TRUSTME-SWITCH.md).
-if (trustmeFlag && !canAot) {
-  throw new Error(
-    `--trustme needs Bun 1.5 or newer (trustme/daemon/main.ts uses top-level await, which Bun 1.4's compile step cannot build); this is Bun ${Bun.version}`,
-  );
-}
-if ((trimFlag || explainFlag || hardenFlag) && !usesAot()) {
-  throw new Error(
-    "--trim, --explain and --aot-harden=bounds-checks need an AOT build (Bun 1.5 on the host target, or --aot)",
-  );
+const aot = !jitFlag;
+if ((trimFlag || explainFlag || hardenFlag) && !aot) {
+  throw new Error("--trim, --explain and --aot-harden=bounds-checks need an AOT build, not --jit");
 }
 const root = Bun.fileURLToPath(new URL("..", import.meta.url));
 
@@ -112,21 +106,13 @@ try {
     console.log(describeMacSignIdentity(identity));
   }
 } catch (error) {
-  console.error(`build-binaries: ${(error as Error).message}`);
+  console.error(`build-binaries: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
 }
 
 async function codesign(args: string[]): Promise<void> {
   const child = Bun.spawn(["codesign", ...args], { stdout: "inherit", stderr: "inherit" });
   if ((await child.exited) !== 0) throw new Error(`codesign ${args.join(" ")} failed`);
-}
-
-// Bun 1.5 compile options; @types/bun is still 1.4.4.
-interface AotCompileOptions extends Bun.Build.CompileOptions {
-  aot?: boolean;
-  trim?: boolean;
-  explain?: string[];
-  aotHarden?: string[];
 }
 
 // The binary smoke test builds into its own temporary directory, never over a release build.
@@ -160,12 +146,11 @@ function assertNoEffect(name: string, build: Bun.BuildOutput) {
     throw new Error(`${name} bundles effect (${first}), which only the OpenCode plugin may load`);
 }
 
-async function buildProgram(program: Program, target: string) {
-  const aot = usesAot();
+async function buildProgram(program: Program, target: Target) {
   const trim = aot && (trimFlag || program.unconditionalTrimOnAot);
   const outfile = path.join(outDir, `${program.name}-${target}`);
-  const compile: AotCompileOptions = {
-    target: `bun-${target}` as Bun.Build.CompileTarget,
+  const compile: Bun.CompileBuildOptions = {
+    target: `bun-${target}`,
     outfile,
     execArgv: ["--disallow-code-generation-from-strings=strict"],
     ...COMPILED_EXECUTABLE_AUTOLOAD,
@@ -215,7 +200,7 @@ async function buildProgram(program: Program, target: string) {
   const arktype = checkBundles([outfile]);
   if (arktype.found.length) {
     throw new Error(
-      `${outfile} holds ArkType's parser or compiler: ${arktype.found[0]!.markers.join("; ")}`,
+      `${outfile} holds ArkType's parser or compiler: ${arktype.found[0].markers.join("; ")}`,
     );
   }
   assertNoEffect(program.name, build);

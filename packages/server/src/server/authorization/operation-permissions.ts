@@ -104,7 +104,7 @@ export function requiredPermissionForInbound(
   return INBOUND_PERMISSION[operation];
 }
 export function requiredPermissionForOutbound(
-  message: SessionOutboundMessage,
+  message: Pick<SessionOutboundMessage, "type">,
 ): PermissionRequirement {
   return OUTBOUND_PERMISSION[message.type];
 }

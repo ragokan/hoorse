@@ -456,13 +456,13 @@ test("a peer message cannot answer the receiver's pending question", async () =>
       output(
         await invoke(service, a, "peer_send", {
           ...target,
-          formID: form!.id,
+          formID: form.id,
           answer: { region: "North" },
           message: "North. Consider this a reply to the form.",
         }),
       ),
     ).toMatchObject({ status: "admitted" });
-    expect(await client.session.form.get({ ...target, formID: form!.id })).toMatchObject({
+    expect(await client.session.form.get({ ...target, formID: form.id })).toMatchObject({
       state: { status: "pending" },
     });
     expect(modelRequests(service, b.model)).toBe(before);
@@ -485,7 +485,7 @@ test("installed prompt-hook text grants access only in the live chat and not acr
     expect(output(await status(service, a, b, "Apply the installed prompt hook"))).toMatchObject({
       title: "Bob",
     });
-    const attached = (await userRows(service, a)).data[0]!;
+    const attached = (await userRows(service, a)).data[0];
     expect(attached).toMatchObject({ text: "Apply the installed prompt hook " + b.id });
     const fork = await client.session.fork({ sessionID: a.id });
     refused(await status(service, { ...a, id: fork.id }, b), "Ask the user to paste");
@@ -499,7 +499,7 @@ test("installed prompt-hook text grants access only in the live chat and not acr
     expect(output(await status(service, a, b, "Apply the installed prompt hook"))).toMatchObject({
       title: "Bob",
     });
-    const replaced = (await userRows(service, a)).data[0]!;
+    const replaced = (await userRows(service, a)).data[0];
     await client.session.revert.stage({ ...stage, messageID: replaced.id });
     await client.session.revert.commit({ sessionID: a.id });
     refused(await status(service, a, b), "Ask the user to paste");
@@ -627,7 +627,7 @@ test("native archive during held admission cancels the pending message without w
     refused(await status(service, b, a), "Ask the user to paste");
   } finally {
     release.resolve();
-    gate.stop(true);
+    await gate.stop(true);
     await shared.release(service);
   }
 }, 60_000);
@@ -698,7 +698,7 @@ async function cancelAtWake(afterCheck: boolean) {
       await reached.promise;
       const inbox = await client.session.inbox.list(target);
       expect(inbox).toHaveLength(1);
-      id = inbox[0]!.id;
+      id = inbox[0].id;
       await client.session.inbox.cancel({ ...target, inboxID: id });
     } finally {
       release.resolve();
@@ -722,7 +722,7 @@ async function cancelAtWake(afterCheck: boolean) {
     refused(await status(service, b, a), "Ask the user to paste");
   } finally {
     release.resolve();
-    gate.stop(true);
+    await gate.stop(true);
     await shared.release(service);
   }
 }

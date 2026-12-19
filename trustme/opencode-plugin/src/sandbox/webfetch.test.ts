@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createServer, type Server } from "node:http";
 import { gzipSync } from "node:zlib";
+import type { Plugin } from "@opencode/plugin";
+import type { ToolContext } from "@opencode/plugin/promise/tool";
+import { standIn } from "../stand-in";
 import { NOT_PUBLIC, type Net, privateAddress } from "./network";
 import { FetchRefused, htmlToMarkdown, pinnedExecute, pinnedFetch } from "./webfetch";
 
@@ -44,7 +47,9 @@ beforeAll(async () => {
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  port = (server.address() as { port: number }).port;
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("the test server has no port");
+  port = address.port;
 });
 
 afterAll(() => server.closeAllConnections());
@@ -84,7 +89,7 @@ test("a fetch connects to the address it checked, and the page keeps its name", 
   expect(fake.lookups).toEqual(["pin.example"]);
   expect(seen).toEqual([{ path: "/gzip", host: `pin.example:${port}` }]);
   // The name now answers a home address: refused before connecting.
-  expect(
+  await expect(
     pinnedFetch(`${base()}/gzip`, { ...fake, format: "text", timeoutMs: 5000 }),
   ).rejects.toThrow(NOT_PUBLIC);
 });
@@ -102,7 +107,7 @@ test("every redirect is asked about, checked and pinned again", async () => {
     check,
   }).catch((error: Error) => error);
   expect(refused).toBeInstanceOf(FetchRefused);
-  expect((refused as Error).message).toBe(NOT_PUBLIC);
+  expect(refused instanceof Error && refused.message).toBe(NOT_PUBLIC);
   expect(asked).toEqual([`http://inside.example:${port}/page`]);
   // A redirect the permission refuses stops there.
   const denied = pinnedFetch(`http://127.0.0.1:${port}/to-page`, {
@@ -113,8 +118,8 @@ test("every redirect is asked about, checked and pinned again", async () => {
       throw new Error("denied by rule");
     },
   });
-  expect(denied).rejects.toThrow("denied by rule");
-  expect(
+  await expect(denied).rejects.toThrow("denied by rule");
+  await expect(
     pinnedFetch(`http://127.0.0.1:${port}/loop`, { ...net(), format: "text", timeoutMs: 5000 }),
   ).rejects.toThrow("Too many redirects");
 });
@@ -122,15 +127,14 @@ test("every redirect is asked about, checked and pinned again", async () => {
 test("credentials, other schemes, pictures, errors and slow pages are refused", async () => {
   const fetchOf = (url: string, timeoutMs = 5000) =>
     pinnedFetch(url, { ...net(), format: "markdown", timeoutMs });
-  expect(fetchOf(`http://user:pw@127.0.0.1:${port}/page`)).rejects.toThrow("credentials");
-  expect(fetchOf("file:///etc/passwd")).rejects.toThrow("http:// or https://");
-  expect(fetchOf("http://localhost/")).rejects.toThrow(NOT_PUBLIC);
-  expect(fetchOf(`http://127.0.0.1:${port}/picture`)).rejects.toThrow("image content type");
-  expect(fetchOf(`http://127.0.0.1:${port}/missing`)).rejects.toThrow("answered 404");
-  expect(fetchOf("http://unknown.example/")).rejects.toThrow("Couldn't find unknown.example");
+  await expect(fetchOf(`http://user:pw@127.0.0.1:${port}/page`)).rejects.toThrow("credentials");
+  await expect(fetchOf("file:///etc/passwd")).rejects.toThrow("http:// or https://");
+  await expect(fetchOf("http://localhost/")).rejects.toThrow(NOT_PUBLIC);
+  await expect(fetchOf(`http://127.0.0.1:${port}/picture`)).rejects.toThrow("image content type");
+  await expect(fetchOf(`http://127.0.0.1:${port}/missing`)).rejects.toThrow("answered 404");
+  await expect(fetchOf("http://unknown.example/")).rejects.toThrow("Couldn't find unknown.example");
   const started = Date.now();
-  expect(fetchOf(`http://127.0.0.1:${port}/slow`, 300)).rejects.toThrow("Request timed out");
-  await fetchOf(`http://127.0.0.1:${port}/slow`, 300).catch(() => undefined);
+  await expect(fetchOf(`http://127.0.0.1:${port}/slow`, 300)).rejects.toThrow("Request timed out");
   expect(Date.now() - started).toBeLessThan(3000);
 });
 
@@ -150,26 +154,29 @@ const steady = () => `http://steady.example:${port}`;
 test("the tool asks the permission for the page, and returns what OpenCode's webfetch returns", async () => {
   const asked: unknown[] = [];
   const execute = pinnedExecute(
-    {
+    standIn<Pick<Plugin.Context, "permission">>({
       permission: {
         assert: async (input: unknown) => {
           asked.push(input);
         },
       },
-    } as never,
+    }),
     net(),
   );
-  const result = await execute({ url: `${steady()}/to-page#top`, format: "markdown" }, {
-    sessionID: "ses_1",
-    agent: "alpha",
-    messageID: "msg_1",
-    id: "call_1",
-    signal: new AbortController().signal,
-  } as never);
+  const result = await execute(
+    { url: `${steady()}/to-page#top`, format: "markdown" },
+    standIn<ToolContext>({
+      sessionID: "ses_1",
+      agent: "alpha",
+      messageID: "msg_1",
+      id: "call_1",
+      signal: new AbortController().signal,
+    }),
+  );
   expect(result.content).toBe(`# Tea\n\nGreen & [black](${steady()}/more).\n\n- one\n- two`);
   expect(result.output).toEqual({
     contentType: "text/html; charset=utf-8",
-    output: result.content as string,
+    output: result.content,
   });
   expect(asked).toEqual([
     {

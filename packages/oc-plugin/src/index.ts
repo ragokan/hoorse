@@ -75,7 +75,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
     const annotations = await createAnnotationsRpc(ctx);
     cleanup.add(() => annotations.close());
     const marks = createMarksRpc(ctx);
-    cleanup.add(marks.close);
+    cleanup.add(() => marks.close());
     const areas: RpcContribution[] = [
       createMessageIndexRpc(),
       createPendingInputsRpc(),
@@ -115,7 +115,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
     // Native registration replaces an ID's entire map, so every domain shares this registration.
     const registration = await ctx.rpc.register(definition, handlers);
     for (const area of areas) await area.onRegistered?.(registration);
-    return await registerClaude(ctx, cleanup.close);
+    return await registerClaude(ctx, () => cleanup.close());
   } catch (error) {
     return cleanup.closeOnFailure(error, "Plugin setup and cleanup failed");
   }

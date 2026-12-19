@@ -37,11 +37,11 @@ export interface TrimResult {
 const items = (node: Node | undefined) => (node?.kind === "array" ? node.items : []);
 
 function imageBlock(text: string, block: Node) {
-  if (stringMember(text, block, "type") !== "image") return;
+  if (stringMember(text, block, "type") !== "image") return undefined;
   const source = member(block, "source");
-  if (stringMember(text, source, "type") !== "base64") return;
+  if (stringMember(text, source, "type") !== "base64") return undefined;
   const data = member(source, "data");
-  if (data?.kind !== "string") return;
+  if (data?.kind !== "string") return undefined;
   return { data, media: member(source, "media_type") };
 }
 
@@ -58,9 +58,9 @@ export async function budgetBody(
   text: string,
   options: { hard?: boolean } = {},
 ): Promise<{ text: string; result: TrimResult } | undefined> {
-  if (!text.includes('"image"')) return;
+  if (!text.includes('"image"')) return undefined;
   const messages = member(readSpans(text), "messages");
-  if (messages?.kind !== "array") return;
+  if (messages?.kind !== "array") return undefined;
   const tools = new Map<string, string>();
   let newest = -1;
   let prompt = -1;
@@ -113,7 +113,7 @@ export async function budgetBody(
       }
     }
   });
-  if (slots.length === 0) return;
+  if (slots.length === 0) return undefined;
   for (const slot of slots) {
     const mime = slot.media && stringValue(text, slot.media);
     const base64 = text.slice(slot.data.start + 1, slot.data.end - 1);
@@ -149,7 +149,7 @@ export async function budgetBody(
       { ...slot.media, text: JSON.stringify(slot.resized.mime) },
     );
   });
-  if (edits.length === 0) return;
+  if (edits.length === 0) return undefined;
   const before = slots.reduce((total, slot) => total + slot.original, 0);
   return { text: applySpans(text, edits), result: { removed: removed.size, before, after } };
 }

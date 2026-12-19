@@ -119,7 +119,7 @@ await admit("second", { root: ${JSON.stringify(root)}, memory: false, pollMs: 50
 
   test("a wait has an end: past the longest wait the command runs without a slot (review 4)", async () => {
     const root = temp();
-    const held = tryLock(heavySlots(root)[0]!)!;
+    const held = tryLock(heavySlots(root)[0])!;
     const lines: string[] = [];
     try {
       const start = Date.now();
@@ -141,7 +141,7 @@ await admit("second", { root: ${JSON.stringify(root)}, memory: false, pollMs: 50
 
   test("a released slot names no holder, and a dead holder's line reads as a lockf (review 4)", async () => {
     const root = temp();
-    const slot = heavySlots(root)[0]!;
+    const slot = heavySlots(root)[0];
     tryLock(slot)!.release();
     expect(readFileSync(slot, "utf8")).toBe("");
     // A lockf holds the slot, and a holder killed before it could clear its line left that line.

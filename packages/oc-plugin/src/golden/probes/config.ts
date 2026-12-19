@@ -1,3 +1,4 @@
+import type { JsonValue } from "@opencode/client";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +7,9 @@ import { readMcpPresentation, updateMcpPresentation } from "../../config/mcp-pre
 import { readSettings } from "../../config/read";
 import { Editor, writeSettings } from "../../config/write";
 import { mutations, roots, values } from "cc-proxy/testing/golden";
-import { outcome, storage, type Probe } from "../probe";
+import { memoryContext } from "../../runtime/fixtures/storage";
+import { outcome, type Probe } from "../probe";
+import { seededContext } from "./seeded";
 
 const base = `{
   // existing settings
@@ -46,14 +49,11 @@ const mcpSet = {
 };
 const request = { expectedRevision: "rev", edits: [{ op: "model.set", value: null }] };
 const presentation = { revision: "r1", labels: { docs: "Docs", tool: "Tool" } };
-const deny = new Proxy(
-  {},
-  {
-    get() {
-      throw new Error("reached");
-    },
+const deny = new Proxy(memoryContext(), {
+  get() {
+    throw new Error("reached");
   },
-);
+});
 
 export const configProbes: Record<string, Probe> = {
   "config.parse": {
@@ -78,7 +78,7 @@ export const configProbes: Record<string, Probe> = {
         ],
       ),
     ],
-    run: (text) => parseConfig(text as string),
+    run: parseConfig,
   },
   "config.edit": {
     cases: () => [
@@ -123,12 +123,10 @@ export const configProbes: Record<string, Probe> = {
       ...roots,
       ...values("names", presentation, ["labels", "docs"], ["", " ", "\t", "ok"]),
     ],
-    run: async (value) => {
+    run: async (value: JsonValue | undefined) => {
       const file = "/tmp/opencode.jsonc";
-      return readMcpPresentation(
-        storage({ [`config.mcp.names/${encodeURIComponent(file)}`]: value }) as never,
-        file,
-      );
+      const { ctx } = seededContext(`config.mcp.names/${encodeURIComponent(file)}`, value);
+      return readMcpPresentation(ctx, file);
     },
   },
   "config.presentation.update": {
@@ -145,8 +143,8 @@ export const configProbes: Record<string, Probe> = {
       ),
       ...roots.filter(([, value]) => Array.isArray(value)),
     ],
-    run: (edits) => {
-      const next = updateMcpPresentation(presentation, edits as Record<string, unknown>[]);
+    run: (edits: Record<string, unknown>[]) => {
+      const next = updateMcpPresentation(presentation, edits);
       return next === presentation ? "unchanged" : next && { labels: next.labels };
     },
   },
@@ -163,9 +161,15 @@ export const configProbes: Record<string, Probe> = {
       process.env.XDG_CONFIG_HOME = home;
       try {
         // The write is done; the fake context cannot reload native config, which is where it throws.
-        return await writeSettings(storage() as never, input, async () => {}).catch((error) => {
-          if (error instanceof TypeError && /ctx\.location/.test(error.message))
-            return "written, native reload unreachable";
+        const ctx = memoryContext();
+        const reload = new Error("Native reload unreachable");
+        Object.defineProperty(ctx, "location", {
+          get() {
+            throw reload;
+          },
+        });
+        return await writeSettings(ctx, input, async () => {}).catch((error) => {
+          if (error === reload) return "written, native reload unreachable";
           throw error;
         });
       } finally {
@@ -181,6 +185,6 @@ export const configProbes: Record<string, Probe> = {
       ...roots,
       ...values("request", {}, ["directory"], ["relative/dir", "/abs", "", undefined]),
     ],
-    run: (input) => outcome(() => readSettings(deny as never, input)),
+    run: (input) => outcome(() => readSettings(deny, input)),
   },
 };

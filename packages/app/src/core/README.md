@@ -95,7 +95,7 @@ component body is `createSidebarModel`.
 | `stores/services.ts` | `FilesApi` (+ `FileTreeChange`, `FileWatch`, `FileDownload`, `FoundEntry`, `FindOptions`), `escapeExplorerPath`, `parentExplorerPath`, `bytesToBase64`, `GitApi` (+ `GitDiffOptions`, `FolderDiffStat`, `GitEventSource`, `waitForVcsActivation`) |
 | `stores/background-jobs.ts` | `SessionBackgroundJobs`, `JobInfo`, `JobState`, `applyJobUpdate`, `jobUpdate`, `ShellDetails`, `readShellDetails`, live output (`readLiveShellOutput`, `readShellOutputPage`, `LiveShellOutput`, `ShellOutputPage`, `LIVE_SHELL_OUTPUT_WINDOW`, `LIVE_SHELL_OUTPUT_POLL_MS`) (the app's `background-work/jobs.ts`, `host.ts`, `tool-calls/live-shell-output.ts`) |
 | `stores/session-todos.ts` | `SessionTodos`, `readSessionTodos`, `todoScanSlot`, `TODO_SCANS_KEY`, `todoScanWrites` (the app's `composer/task-list/native-todos.ts`) |
-| `stores/sidebar.ts` | `SidebarPrefs` (persisted), `createSidebarModel(core)`, and the pure `buildSidebarProjects`, `buildSidebarFolders`, `sessionTree`, `rollupBuckets`, `buildStatusGroups`, `SidebarFolders`, `nodeQuietness`, `canMarkNodeDone`, `hostBadges` |
+| `stores/sidebar.ts` | `SidebarPrefs` (memory only), `createSidebarModel(core)`, and the pure `buildSidebarProjects`, `buildSidebarFolders`, `sessionTree`, `rollupBuckets`, `buildStatusGroups`, `SidebarFolders`, `nodeQuietness`, `canMarkNodeDone`, `hostBadges` |
 | `stores/usage.ts` | **Not in the barrel.** The sidebar footer's Usage row: `sidebarUsageAverages`, `hostClaudePool` (composes `ext/usage`, see Usage) |
 | `fixtures/` | `createFixtureCore()`, `FakeTransport`, `FakeLink`, synthetic data, `fixtureIds` |
 | `fixtures/fake-git.ts` | `FakeGit` (the fixture host's repositories and native VCS routes), `FakeRepo`, `FakeVcsFile`, `defaultFakeRepo`, `fakeVcsFile`, `FakeGitError` |
@@ -221,7 +221,7 @@ What the iPad and Android apps need from core to reach a host, from `runtime/`:
     - the rows in `core.hosts.v1` carry neither once the store holds it;
     - what an older build saved on a row moves on the first read;
     - without a module each keeps its own Storage key (`core.hostPasswords.v1`,
-      `core.routeHeaders.v1`), which a later module takes over;
+      `core.routeHeaders.v1`);
     - a store that can't be read this launch is never written, and the secret stays on the rows
       until a later launch reads it;
     - a failed write fails the save (Add host, Addresses), so Storage never gets the secret.
@@ -403,7 +403,6 @@ class HostStore {
   refreshControlFolder(signal?): Promise<string | null>;        // info.get
   projectsError(): unknown;                      // "Couldn't load projects": projects list, else control folder, else hidden list (null: all read)
   retryProjects(): Promise<void>;                // the banner's Retry: reads all three again
-  edges(): { edges; currentOperationIDs };        // delegation edges (oc-plugin)
   archivedSessions(): SessionInfo[] | undefined; loadArchived(): Promise<void>;   // once read, sync/archive/unarchive keep it current
 
   // Timelines and per-folder catalogs
@@ -841,8 +840,6 @@ host's own problems (`ext/logs`: `hostProblemGroup`, the host's problem groups).
 
 ```ts
 class SidebarPrefs {                             // memory only: which status groups are collapsed; Done ("status:done") starts collapsed, every other key open
-  ready(); loaded: Promise<void>;                // loading clears "core.sidebar.v1", which older versions saved the grouping, sort,
-                                                 // filters and manual order under (the view is fixed now: Status grouping)
   collapsed(key); toggleCollapsed(key);          // collapsed(key) is the effective state (the DEFAULT_COLLAPSED map, Done true, else false);
                                                  // toggleCollapsed flips that effective state, so it works on a group with a default
 }
@@ -1034,7 +1031,7 @@ host.sessionNotification(attention): Promise<{ title, body, data } | null>;
 
 ```ts
 interface FilesApi {
-  list(cwd, path): Promise<DirectoryListing>;    // entries: { name, path, kind, size, modifiedAt }
+  list(cwd, path): Promise<DirectoryListing>;    // entries: { name, path, kind }
   read(cwd, path, maxBytes?): Promise<FileContent>;  // { bytes, mime, size, path, kind: text|image|binary, modifiedAt, revision }
   text(content): string;
   find(cwd, query, { limit = 100, includeFiles = true, includeDirectories = true, matchMode? }?): Promise<FoundEntry[]>;   // cwd sent only when given (none: the home folder, absolute paths)
@@ -1075,8 +1072,8 @@ File API notes:
 - **Listings.** A listing comes back as the installed daemon sends it, through OpenCode's
   `/api/fs/list`. A relative request answers with folder-relative paths: `list(cwd, ".")` gives
   `src`, and `list(cwd, "src")` gives `src/core`. An absolute request answers with absolute paths.
-  `listing.path` is the normalized request. Directories come first, then names. `size` is 0 and
-  `modifiedAt` is `""` for every entry: read the file, or `watch` it, for those.
+  `listing.path` is the normalized request. Directories come first, then names. An entry has no size
+  or time: read the file, or `watch` it, for those.
 - **Kinds.** `.png/.jpg/.gif/.webp/.svg` read as `image`. Bytes that are not UTF-8, or that contain
   NULs, read as `binary` (`application/octet-stream`). `.json` reads as `application/json`, and
   other text as `text/plain`.
@@ -1192,7 +1189,7 @@ fake.media.set(hash, { mime, data }); fake.tooLargeMedia.add(hash);   // stored 
 fake.git.repo(dir) / fake.git.update(dir, (repo) => …);   // a folder's repository (FakeRepo); update emits filesystem.changed
 fake.git.stage(dir, …) / discard / commit / branches / commits / commitDiff / stash / sync;   // same behavior as the daemon git RPCs, logged in repo.discards / commitMessages / stashes / syncs
 fake.archiveRecovery.add(id);                    // its folder cannot be inspected: archive offers scope "local"
-fake.archiveInspectionExtra[id] = { worktrees: [...] };   // fields merged into its archive inspection
+fake.archiveInspectionExtra[id] = { recovery: {...} };   // fields merged into its archive inspection
 fake.forks; fake.reverts;                        // session.fork / session.revert.stage calls
 fake.messagePageMaxLimit = 50;                   // message pages above 50 fail as the tunnel's too_large
 fake.tooLargeMessages.add(id); fake.oversizeMessages.add(id);   // pages holding it are too_large; the index calls it over 32 MiB
@@ -1320,8 +1317,6 @@ costs about a second of runner build, so related cases live in one file:
     functions instead of re-exporting them: the dev bundle (`nsh dev`, `nsh run`) resolves an
     import through a re-exporting module to its source module, which skips that module's
     `import "./intl"`. `App.tsx` also imports `intl.ts` first, as an extra guard for the entry.
-    Check the dev bundle's order with `bun scripts/check-dev-bundle-order.mjs [entry]` after
-    bumping nsh or touching `notifications.ts`, `intl.ts` or the core barrel.
   - **The rest.** No other protocol module core imports touches the missing pieces: `localeCompare`
     in `search/text-match.ts` ties and `problem-log.ts` runs but ignores locale, and sorts use
     `compareText`.
@@ -1329,9 +1324,6 @@ costs about a second of runner build, so related cases live in one file:
   together with the catalog, and `archive` / `unarchive` read it again. Before this, a session
   archived since the last read left the catalog without appearing in the archive, and History lost
   its row (History's `refreshStore` worked around it).
-- **Refusals** (removed since). `inspectArchive` refused an older inspection (worktrees, remote children,
-    or `recovery.unverifiedRemoteRoots`) with the app's "Update <host> to archive this session.". The
-    pinned plugin never sends those lists, so the refusal went with the other old-daemon fallbacks.
   - **Local recovery.** `archive` sends `scope: "local"` for a local inspection.
 
 ## Incomplete or simplified

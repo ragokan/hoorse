@@ -21,6 +21,7 @@ export function parse(
     return Bun.JSONC.parse(text);
   } catch {
     // InvalidSymbol: Bun refused text jsonc-parser accepted, so it is not trusted as valid.
-    errors.push({ error: 1 as ParseError["error"], offset: 0, length: text.length });
+    errors.push({ error: 1, offset: 0, length: text.length });
+    return undefined;
   }
 }

@@ -162,16 +162,18 @@ if [ -n "$channel" ]; then
     bin_dir=$(cd "$app/Contents/MacOS" && pwd)
     target=darwin-$(node -p 'process.arch')
     version=$(node scripts/channel.mjs beta --get version)
-    # Beta ships the Bun 1.5 AOT host binary (hardened); a missing canary must fail loudly here.
-    BUN_CANARY=${BUN_CANARY:-$HOME/.bun-canary/bin/bun}
-    if [ ! -x "$BUN_CANARY" ]; then
-      echo "package-macos: Hoorse Beta needs the Bun 1.5 canary at $BUN_CANARY (missing or not executable); install it there or set BUN_CANARY" >&2
+    # Beta ships the AOT host binary (hardened), built with the CI Bun for scripts/bun-version.txt; a missing one must fail
+    # loudly here, since an older Bun would build it without AOT.
+    bun_version=$(tr -d '[:space:]' < ../../scripts/bun-version.txt)
+    ci_bun=${HOORSE_CACHE_DIR:-$HOME/.cache/hoorse}/tools/bun-$bun_version/bun
+    if [ ! -x "$ci_bun" ]; then
+      echo "package-macos: Hoorse Beta needs the CI Bun $bun_version at $ci_bun (missing or not executable); a gate run or \`bun run t -- <test file>\` installs it" >&2
       exit 1
     fi
-    echo "package-macos: bun $("$BUN_CANARY" --revision) ($BUN_CANARY)"
-    (cd ../.. && PATH="$(dirname "$BUN_CANARY"):$PATH" HOORSE_BETA_BINARY_VERSION="$version" \
+    echo "package-macos: bun $("$ci_bun" --revision) ($ci_bun)"
+    (cd ../.. && PATH="$(dirname "$ci_bun"):$PATH" HOORSE_BETA_BINARY_VERSION="$version" \
       HOORSE_BINARY_OUT_DIR="$bin_dir" \
-      "$BUN_CANARY" run build:binaries --ad-hoc --aot --aot-harden=bounds-checks "$target")
+      "$ci_bun" run build:binaries --ad-hoc --aot --aot-harden=bounds-checks "$target")
     mv "$bin_dir/hoorse-$target" "$bin_dir/hoorse-beta"
     mv "$bin_dir/claude-launcher-$target" "$bin_dir/claude-launcher"
   fi

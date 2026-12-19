@@ -134,22 +134,14 @@ test("a refused Assign tells the user why in a toast", async () => {
   await app.waitFor("text:Couldn't assign #387: You can't assign in northwind/aurora");
 });
 
-// A menu opened with the pointer has no focused row until a key moves there (NSH's rule): Down, then ⏎, which the first row shows.
-test("Down and ⏎ on the opened menu start in the first row's folder", async () => {
+// A menu opened with the pointer has no focused row until a key moves there (NSH's rule): Down, then ↩, which the first row shows.
+test("Down and ↩ on the opened menu start in the first row's folder", async () => {
   using app = await start("menu");
   await openMenu(app);
   await app.waitFor("id:board-start-here");
   await app.keyboard.press("down");
   await app.keyboard.press("enter");
   await app.waitFor("text:route:session", { timeout: 10_000 });
-});
-
-test("an older plugin leaves Start session in… working and tells the rest to update", async () => {
-  using app = await start("menu", { outdated: true });
-  await openMenu(app);
-  await app.waitFor("text:Update Hoorse on this host to use the Board");
-  expect(app.shows("text:Start session in…")).toBe(true);
-  expect(app.count("id:board-start-here")).toBe(0);
 });
 
 // ---- the Status picker ----

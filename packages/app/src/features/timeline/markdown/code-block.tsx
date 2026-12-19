@@ -4,7 +4,6 @@ import { type TextLayoutLine, View, type ViewRef } from "nsh";
 import type { TextViewBlock, TextViewDocument, TextViewInline } from "nsh/base";
 import { Icon, IconButton, iconButtonFrameSize, rowIconHitSlop, Spinner } from "../../../ui";
 import { copyStateLabel, createCopyFeedback } from "./copy";
-import { NATIVE_HIGHLIGHT_MAX_BYTES, NATIVE_HIGHLIGHT_MAX_LINES } from "./native-highlight";
 import { codeBlockMark } from "../find/matches";
 import { getUtf8ByteLength } from "../logic/render-limit";
 import { mapChildBlocks, mapDocumentBlocks, mapEach } from "./tree";
@@ -85,6 +84,13 @@ export interface MarkedTextLayout {
 export function hasFencedCodeBlock(source: string): boolean {
   return /^[ \t]*(`{3,}|~{3,})/m.test(source);
 }
+
+// The bounds a code block is readied under for TextView's native code-block frame: the source native engine's
+// limits (react-native-enriched-markdown's cpp/highlight/CodeBlockHighlighter.cpp kMaxBytes / kMaxLines).
+/** Past this many UTF-8 bytes a block keeps no language and stays plain. */
+const NATIVE_HIGHLIGHT_MAX_BYTES = 50 * 1024;
+/** Past this many lines a block keeps no language and stays plain. */
+const NATIVE_HIGHLIGHT_MAX_LINES = 2000;
 
 /** Past the native engine's bounds (50 KiB of UTF-8, 2,000 lines): the block stays plain. */
 function pastNativeLimit(code: string): boolean {

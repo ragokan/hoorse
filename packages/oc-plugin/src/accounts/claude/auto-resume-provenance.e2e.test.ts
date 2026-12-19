@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../../shared/record";
 import { provenanceFixture, pluginRPC, provenanceState } from "./fixtures/provenance";
 import { until } from "./isolated";
 
@@ -96,7 +97,7 @@ test("review A1-R: native prompt admission preserves a spent budget for automati
     // This route must reach the real prompt hook; synthetic-only coverage can
     // pass hollow-green on native versions that bypass that hook for synthetics.
     expect(observed.prompts).toHaveLength(1);
-    expect(observed.prompts[0]!.metadata).toMatchObject(automatic("completion"));
+    expect(observed.prompts[0].metadata).toMatchObject(automatic("completion"));
     expect((await source.client.session.get({ sessionID: session.id })).outcome).toBe("succeeded");
     expect(observed.chain).toEqual(spent);
   } finally {
@@ -149,9 +150,10 @@ test("review A1-R: a real native scheduled wake preserves the spent budget", asy
     });
     // OpenCode 2.6.0 delivers the wake as a synthetic message, which runs no prompt hook.
     const wake = async () =>
-      (await source.client.session.context({ sessionID: session.id })).find(
-        (message) => (message.metadata?.automation as { id?: string } | undefined)?.id === row.id,
-      );
+      (await source.client.session.context({ sessionID: session.id })).find((message) => {
+        const automation = message.metadata?.automation;
+        return isRecord(automation) && automation.id === row.id;
+      });
     await until(async () => (await wake()) !== undefined);
     await source.client.experimental.session.wait({ sessionID: session.id });
     expect(await wake()).toMatchObject({
@@ -182,7 +184,7 @@ test("review A1-R: an actual unmarked user prompt still resets the spent budget"
     const observed = await provenanceState(source, session.id);
     expect(observed.prompts).toHaveLength(1);
     expect(observed.chain).toEqual({
-      generation: observed.prompts[0]!.messageID,
+      generation: observed.prompts[0].messageID,
       attempts: 0,
     });
   } finally {

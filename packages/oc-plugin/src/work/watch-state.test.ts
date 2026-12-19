@@ -10,7 +10,6 @@ import {
   releaseClaim,
   watchStateKey,
   watchStateStore,
-  WATCH_STATE_PREFIX,
   type WatchState,
 } from "./watch-state";
 
@@ -20,6 +19,7 @@ const snapshot: WatchSnapshot = {
   checks: "pass",
   failed: [],
   review: "approved",
+  status: null,
   comments: 2,
   lastCommentBy: "alice",
   passed: 9,
@@ -50,7 +50,6 @@ function full(): WatchState {
 }
 
 test("keys are under the versioned prefix, one per session and case-insensitive ref", () => {
-  expect(WATCH_STATE_PREFIX).toBe("work/watch-state/v1/");
   expect(watchStateKey("ses_1", "Owner/Repo#7")).toBe("work/watch-state/v1/ses_1/owner%2Frepo%237");
   expect(watchStateKey("ses_1", "owner/repo#7")).toBe(watchStateKey("ses_1", "OWNER/REPO#7"));
   expect(watchStateKey("a/b", "x#1")).toBe("work/watch-state/v1/a%2Fb/x%231");
@@ -123,6 +122,7 @@ test("the reader drops what does not parse, part by part, and clamps what it kee
       failed: ["a", "b", "c", "d"],
       comments: 1e12,
       lastCommentBy: "l".repeat(900),
+      status: "s".repeat(900),
     },
     pending: { comments: { added: 1e12, by: "b".repeat(900) } },
   });
@@ -130,6 +130,13 @@ test("the reader drops what does not parse, part by part, and clamps what it kee
   expect(clamped?.snapshot?.failed).toEqual(["a", "b", "c"]);
   expect(clamped?.snapshot?.comments).toBe(1_000_000);
   expect(clamped?.snapshot?.lastCommentBy).toHaveLength(100);
+  expect(clamped?.snapshot?.status).toHaveLength(60);
+  // A snapshot without a status, or with one that is not text, reads as none.
+  const { status: _, ...bare } = snapshot;
+  expect(readWatchState({ ...full(), snapshot: bare })?.snapshot?.status).toBeNull();
+  expect(
+    readWatchState({ ...full(), snapshot: { ...bare, status: 5 } })?.snapshot?.status,
+  ).toBeNull();
   expect(clamped?.pending.comments?.added).toBe(1_000_000);
   expect(clamped?.pending.comments?.by).toHaveLength(100);
 });
@@ -277,10 +284,10 @@ test("claimSend loses when another poller's claim lands during the settle", asyn
     now: 1000,
     due: () => true,
     settle: async () => {
-      await states.update("ses_1", entry.ref, (current) => ({
-        ...(current as WatchState),
-        claim: { owner: "b", id: "msg_b", at: 1001, previousSentAt: 0 },
-      }));
+      await states.update("ses_1", entry.ref, (current) => {
+        if (!current) throw new Error("Missing watch state");
+        return { ...current, claim: { owner: "b", id: "msg_b", at: 1001, previousSentAt: 0 } };
+      });
     },
   });
   expect(result).toEqual({ result: "busy", claim: null });

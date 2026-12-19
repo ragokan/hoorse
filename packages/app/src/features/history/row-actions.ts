@@ -1,12 +1,13 @@
 // What a History row's press, menu and delete button do, over the Core. Every History row is an
 // archived session, so its actions are Restore and Delete. Per-row state lives here keyed by the
 // row, because List rows are recycled.
-import { Clipboard, signal, type Signal } from "nsh";
+import { signal, type Signal } from "nsh";
 import { navigate, setFocusMode } from "../../app";
 import { errorMessage, type Core, type SessionNode } from "../../core";
 import { confirmDialog, toast } from "../../ui";
+import { copySessionId } from "../sidebar/actions";
 import { inspectNativeDelete, restoreBranch, singleDeleteConfirmation } from "./logic/bulk-actions";
-import { historySessionKey } from "./logic/selection";
+import { sessionRowKey } from "../sidebar/logic";
 import { coreBulkHost } from "./bulk";
 
 type RowOperation = "restore" | "delete";
@@ -37,12 +38,12 @@ export function createHistoryRowScope(): HistoryRowScope {
   return { leaving: controller.signal, openMenu: signal<string | null>(null), end: () => controller.abort() };
 }
 
-export const rowOperation = (node: SessionNode): RowOperation | null => operations().get(historySessionKey(node)) ?? null;
-export const rowDeleteError = (node: SessionNode): string | undefined => deleteErrors().get(historySessionKey(node));
-export const dismissDeleteError = (node: SessionNode) => setIn(deleteErrors, historySessionKey(node), null);
+export const rowOperation = (node: SessionNode): RowOperation | null => operations().get(sessionRowKey(node)) ?? null;
+export const rowDeleteError = (node: SessionNode): string | undefined => deleteErrors().get(sessionRowKey(node));
+export const dismissDeleteError = (node: SessionNode) => setIn(deleteErrors, sessionRowKey(node), null);
 
 async function run(node: SessionNode, action: () => Promise<void>) {
-  const key = historySessionKey(node);
+  const key = sessionRowKey(node);
   if (operations().has(key)) return;
   setIn(operations, key, "restore");
   try {
@@ -73,11 +74,7 @@ export function historyRowActions(core: Core, node: SessionNode, scope: HistoryR
       setFocusMode(false);
       navigate({ kind: "session", hostId: node.serverId, sessionId: node.session.id, archived: true });
     },
-    copyId() {
-      void Clipboard.writeText(node.session.id)
-        .then(() => toast.copied("session ID"))
-        .catch(() => toast.error("Copy failed"));
-    },
+    copyId: () => copySessionId(node.session.id),
     /** Restore brings back the archived children under the row, as History's bulk Unarchive does. */
     restore: () =>
       void run(node, async () => {
@@ -90,7 +87,7 @@ export function historyRowActions(core: Core, node: SessionNode, scope: HistoryR
       }),
     /** Delete with its native descendants, after a confirmation that counts them. */
     async remove() {
-      const key = historySessionKey(node);
+      const key = sessionRowKey(node);
       if (operations().has(key)) return;
       setIn(operations, key, "delete");
       setIn(deleteErrors, key, null);

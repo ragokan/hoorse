@@ -1,8 +1,9 @@
 // A data-driven fake `gh` for the composer's `#` search tests: it answers the open-list query and the
 // single-number query from a repository table, the way GitHub's GraphQL API does, and records every call.
 // The table is read on each call, so a test can change it between calls.
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readGhCalls, writeGhShim } from "./fake-gh";
 
 export interface FakeItem {
   number: number;
@@ -60,7 +61,7 @@ const slug = (get("-f", "owner") + "/" + get("-f", "name")).toLowerCase();
 const repo = JSON.parse(readFileSync(dataFile, "utf8")).find((entry) => entry.name.toLowerCase() === slug);
 if (!repo) fail("gh: Could not resolve to a Repository with the name '" + slug + "'.");
 if (repo.fail) fail("HTTP 502: Bad Gateway");
-if (repo.delayMs) await new Promise((done) => setTimeout(done, repo.delayMs));
+if (repo.delayMs) await Bun.sleep(repo.delayMs);
 const state = (item) => item.state ?? "open";
 const byNewest = (a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : b.number - a.number);
 const url = (item) => "https://github.com/" + repo.name + (item.kind === "pr" ? "/pull/" : "/issues/") + item.number;
@@ -93,10 +94,6 @@ process.stdout.write(JSON.stringify({ data: { repository: { nameWithOwner: repo.
 } } } }));
 `;
 
-function shellQuote(value: string): string {
-  return "'" + value.replaceAll("'", "'\\''") + "'";
-}
-
 /** Write an executable `gh` into `dir` that answers from `repos`. `auth: "signed-out"` makes `gh auth status` fail. */
 export function installSearchGh(
   dir: string,
@@ -110,27 +107,12 @@ export function installSearchGh(
   rmSync(callsFile, { force: true });
   writeFileSync(dataFile, JSON.stringify(repos));
   writeFileSync(scriptFile, SCRIPT);
-  const gh = join(dir, "gh");
-  writeFileSync(
-    gh,
-    `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(scriptFile)} ${shellQuote(dataFile)} ${shellQuote(callsFile)} ${options.auth ?? "ok"} "$@"\n`,
-  );
-  chmodSync(gh, 0o755);
-  const calls = (): string[][] => {
-    try {
-      return readFileSync(callsFile, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as string[]);
-    } catch {
-      return [];
-    }
-  };
+  const shim = writeGhShim(dir, scriptFile, [dataFile, callsFile, options.auth ?? "ok"]);
+  const calls = () => readGhCalls(callsFile);
   const reading = (word: string) => () =>
     calls().filter((call) => call.some((arg) => arg.startsWith("query=") && arg.includes(word)));
   return {
-    path: dir,
-    env: { PATH: `${dir}:${process.env.PATH ?? ""}` },
+    ...shim,
     set: (next) => writeFileSync(dataFile, JSON.stringify(next)),
     calls,
     lists: reading("HashList"),

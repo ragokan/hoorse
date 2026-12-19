@@ -4,7 +4,7 @@
 // their confirmations, and the row's delete and menu.
 //   nsh test src/features/history/dev/history.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { resolveEmptyText } from "../ui/HistoryScreen";
+import { alertShown, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 import { rowActionHitSlop } from "../ui/rows";
 
 const ENTRY = "../../palette/dev/Entry.tsx";
@@ -140,23 +140,6 @@ test("filters persist under @hoorse:history-filters and come back on the next la
   expect(summary(second)).toBe(`${TOTAL} sessions`);
 });
 
-for (const [key, savedState] of [
-  ["archive", { archive: "unarchived", subagents: "hide" }],
-  ["status", { status: "failed", subagents: "hide", age: "any" }],
-] as const) {
-  test(`a saved ${key} filter from an older build is dropped on read and not saved again`, async () => {
-    const saved = JSON.stringify({ state: savedState, version: 0 });
-    using app = await open(ENTRY, { ...WINDOW, storage: { [FILTERS_KEY]: saved } });
-    await openHistory(app);
-    // The retired key neither hides the archived rows nor leaves a chip.
-    expect(summary(app)).toBe(`${TOP_LEVEL} of ${TOTAL} sessions`);
-    expect(app.shows(`id:sessions-chip-${key}`)).toBe(false);
-    await pick(app, "subagents", "show");
-    await app.waitUntil(() => (app.storage()[FILTERS_KEY] ?? "").includes('"show"'));
-    expect(Object.keys(JSON.parse(app.storage()[FILTERS_KEY]!).state)).not.toContain(key);
-  });
-}
-
 test("search narrows archived sessions by title, shows its chip; no match offers Clear search", async () => {
   using app = await open(ENTRY, WINDOW);
   await openHistory(app);
@@ -190,11 +173,6 @@ test("a filter with nothing left says No sessions match and offers Back", async 
   const texts = app.texts();
   expect(texts).toContain("No sessions match");
   expect(texts).toContain("Back");
-});
-
-test("the empty states say what is true now: no archived sessions, for every host or one", () => {
-  expect(resolveEmptyText({ isSearching: false, isAllHosts: true, concealed: false })).toBe("No archived sessions");
-  expect(resolveEmptyText({ isSearching: false, isAllHosts: false, concealed: false })).toBe("No archived sessions for this host");
 });
 
 test("the host filter keeps one host's archived sessions", async () => {
@@ -329,16 +307,6 @@ test("Cmd+A selects every archived session the filters match", async () => {
   await app.waitUntil(() => !app.shows("id:history-bulk-bar"));
 });
 
-test("the bulk bar offers Unarchive and Delete, and no Archive", async () => {
-  using app = await open(ENTRY, WINDOW);
-  await openHistory(app);
-  await app.press("id:history-checkbox-ses_fx_archived_done");
-  await app.waitFor("id:history-bulk-bar");
-  expect(app.shows("id:history-bulk-unarchive")).toBe(true);
-  expect(app.shows("id:history-bulk-delete")).toBe(true);
-  expect(app.shows("id:history-bulk-archive")).toBe(false);
-});
-
 test("Unarchive brings the selected sessions back: their rows leave History at once", async () => {
   using app = await open(ENTRY, WINDOW);
   await openHistory(app);
@@ -407,14 +375,13 @@ test("bulk delete asks first; Cancel keeps the sessions, Delete removes them", a
   await openHistory(app);
   await reveal(app, "ses_fx_archived");
   await app.press("id:history-checkbox-ses_fx_archived");
+  cancelAlerts(app);
   await app.press("id:history-bulk-delete");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
   expect(summary(app)).toBe(`${TOP_LEVEL} of ${TOTAL} sessions`);
+  confirmAlerts(app);
   await app.press("id:history-bulk-delete");
-  await app.waitFor("id:confirm-dialog-confirm");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitUntil(() => summary(app) === `2 of ${TOTAL - 1} sessions`);
   expect(app.shows("id:session-ses_fx_archived")).toBe(false);
 });
@@ -424,15 +391,14 @@ test("the row's delete asks first and removes the session", async () => {
   await openHistory(app);
   await reveal(app, "ses_fx_archived_failed");
   await app.hover("id:session-ses_fx_archived_failed");
+  cancelAlerts(app);
   await app.press("id:history-delete-ses_fx_archived_failed");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
   expect(app.shows("id:session-ses_fx_archived_failed")).toBe(true);
   await app.hover("id:session-ses_fx_archived_failed");
+  confirmAlerts(app);
   await app.press("id:history-delete-ses_fx_archived_failed");
-  await app.waitFor("id:confirm-dialog-confirm");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitUntil(() => !app.shows("id:session-ses_fx_archived_failed"));
 });
 
@@ -501,7 +467,7 @@ async function enterAfterTabs(tabs: number) {
   for (let i = 0; i < tabs; i++) await app.keyboard.press("tab");
   await app.keyboard.press("enter");
   await app.wait(150);
-  return { confirm: app.shows("id:confirm-dialog"), menu: app.shows("role:menu") };
+  return { confirm: app.dialogs().length > 0, menu: app.shows("role:menu") };
 }
 
 test("Tab walks the rows four stops at a time: select, the row, Delete, the menu", async () => {

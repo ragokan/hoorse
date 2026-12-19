@@ -1,6 +1,6 @@
 // The Board Sources sheet over the fake Board source: default no setup, save suggestion, add/change/clear
-// project, URL normalization and bad input, save rev and stale_rev, reader host switch and persistence,
-// outdated host. Pure helpers (normalization, reader host default, counts) are tested here too.
+// project, URL normalization and bad input, save rev and stale_rev, reader host switch and persistence.
+// Pure helpers (normalization, reader host default, counts) are tested here too.
 //   nsh test src/features/board/dev/sources.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { mineCounts, mineHint, normalizeProjectInput, projectStatusCount, SourcesModel } from "../sources/model";
@@ -273,14 +273,6 @@ test("owners set on the host show as a muted line, and nothing while none are se
   await unset.waitFor("id:sources-project-row");
   await unset.waitUntil(() => unset.texts().includes("Aurora v2"));
   expect(unset.shows("id:sources-owners")).toBe(false);
-});
-
-test("the outdated host says to update and disables Save", async () => {
-  using app = await start({ outdated: true });
-  await app.waitFor("id:sources-outdated");
-  expect(app.texts()).toContain("Update Hoorse on this host to use the Board");
-  expect(app.enabled("id:sources-save")).toBe(false);
-  expect(app.shows("id:sources-project-row")).toBe(false);
 });
 
 // ---- Repositories (PLAN-v2 §1.6) ----

@@ -206,7 +206,7 @@ function linkRow(ref: string, left: Segment[], right: Segment[], url: string | u
   return {
     key: `link:${ref}`,
     segments,
-    ...(url ? { action: { kind: "url", url } as RowAction } : {}),
+    ...(url ? { action: { kind: "url", url } } : {}),
   };
 }
 
@@ -220,7 +220,7 @@ export function needsSection(entries: readonly NeedEntry[], now: number): Sectio
   const ordered = entries.toSorted((a, b) => a.created - b.created);
   const rows: Row[] = ordered.map((entry) => {
     const right: Segment[] = [{ text: ageText(entry.created, now), tone: "muted" }];
-    const ageWidth = displayWidth(right[0]!.text);
+    const ageWidth = displayWidth(right[0].text);
     const titleRoom = ROW_WIDTH - 2 - ageWidth - 1;
     return {
       key: `need:${entry.key}`,
@@ -286,7 +286,7 @@ function checkoutRow(checkout: CheckoutState, key: string): Row {
   return {
     key,
     segments: counts.length ? justified(left, counts) : left,
-    ...(url ? { action: { kind: "url", url } as RowAction } : {}),
+    ...(url ? { action: { kind: "url", url } } : {}),
   };
 }
 

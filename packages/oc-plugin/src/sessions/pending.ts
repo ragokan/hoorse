@@ -1,13 +1,25 @@
-import type {
-  DebugLocationListOutput,
-  FormInfo,
-  PermissionRequest,
-  SessionInfo,
-} from "@opencode/client";
+import type { SessionInfo } from "@opencode/client";
 import { NativeTransportError, ownService } from "../runtime/own-service";
 import { locked } from "../runtime/locks";
+import { isRecord } from "../shared/record";
 
 const LANES = 8;
+
+function isPendingRequest(
+  input: unknown,
+): input is { sessions: Pick<SessionInfo, "id" | "location">[] } {
+  return (
+    isRecord(input) &&
+    Array.isArray(input.sessions) &&
+    input.sessions.every(
+      (session: unknown) =>
+        isRecord(session) &&
+        typeof session.id === "string" &&
+        isRecord(session.location) &&
+        typeof session.location.directory === "string",
+    )
+  );
+}
 
 async function availableInputs<Value>(
   read: () => Promise<Value[]>,
@@ -81,16 +93,15 @@ export function createPendingInputsRpc() {
     },
     handlers: {
       async "sessions.pending.list"(input: unknown, context: { signal: AbortSignal }) {
-        const { sessions } = input as { sessions: Pick<SessionInfo, "id" | "location">[] };
+        if (!isPendingRequest(input)) throw new Error("Expected sessions");
+        const { sessions } = input;
         if (sessions.some((session) => session.id === "global"))
           throw new Error("Global forms require a selected folder");
         const service = await ownService();
         const live = new Set(
-          (
-            await service.request<DebugLocationListOutput>("GET", "/api/debug/location", {
-              signal: context.signal,
-            })
-          ).map((location) => location.directory),
+          (await service.debug.location.list({ signal: context.signal })).map(
+            (location) => location.directory,
+          ),
         );
         // Pending stores are location-local and ephemeral. Do not boot cold locations merely to
         // discover that their pending stores are empty: a Location-wide read boots one.
@@ -107,22 +118,26 @@ export function createPendingInputsRpc() {
         // One read of each kind answers for every session of a Location. Process-wide lanes bound
         // all clients and Locations, including hot reloads.
         const reads = [...wanted].map(async ([directory, ids], index) => {
-          const options = { signal: context.signal, query: { location: { directory } } };
-          const read = <Row extends { sessionID: string }>(path: string, lane: number) =>
+          const options = { signal: context.signal };
+          const location = { directory };
+          const read = <Row extends { sessionID: string }>(
+            fetchRows: () => Promise<{ data: Row[] }>,
+            lane: number,
+          ) =>
             // A caller that gave up leaves the lane's queue instead of reading for nobody later.
             locked(
               `sessions/pending/${lane % LANES}`,
               () =>
                 availableInputs(
-                  async () => (await service.request<{ data: Row[] }>("GET", path, options)).data,
+                  async () => (await fetchRows()).data,
                   ["LocationNotFoundError"],
                   context.signal,
                 ),
               context.signal,
             ).then((rows) => rows.filter((row) => ids.has(row.sessionID)));
           const [permissions, forms] = await Promise.all([
-            read<PermissionRequest>("/api/permission/request", index * 2),
-            read<FormInfo>("/api/form", index * 2 + 1),
+            read(() => service.permission.request.list({ location }, options), index * 2),
+            read(() => service.form.list({ location }, options), index * 2 + 1),
           ]);
           return { permissions, forms };
         });

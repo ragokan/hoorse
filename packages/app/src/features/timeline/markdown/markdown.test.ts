@@ -8,8 +8,7 @@ import { matchCommandLink } from "./command-links";
 import type { HostStore } from "../../../core";
 import { classifyAssistantFileLink, classifyForResolution, collectInlineCodePaths, createInlineCodeLinker, linkInlineCode, lookupFileLinkTitles, type FileLinkTitleAsk } from "./file-links";
 import { engineSource, engineSourceCacheStats, ENGINE_SOURCE_CACHE_LIMIT, ENGINE_SOURCE_CACHE_CHARS } from "./engine-source";
-import { dropHtmlBlocks, normalizeMarkdownHtml } from "./normalize-html";
-import { doubleSingleTildeStrikethrough } from "./tilde";
+import { readableHtml } from "./reply-html";
 import { revealHiddenCode, revealMarkdownForCopy } from "./hidden-code";
 import { WEB_STREAM_STRATEGY } from "../logic/stream-strategy";
 import { createMarkdownClipboardContent } from "./html";
@@ -17,7 +16,6 @@ import { classifyLinkTarget, isBlockedLinkTarget, shouldConfirmExternalLink, wit
 import type { TextViewBlock } from "nsh/base";
 import { hasFencedCodeBlock, prepareCodeBlocks } from "./code-block";
 import { mayHaveProseLinks, PROSE_FILE_PATTERN, proseTextPattern, sessionMentionPattern } from "./prose-links";
-import { TILDE_ORACLE_CASES } from "./tilde-oracle.fixture";
 
 describe("alert-blocks.test", () => {
   test("an alert is a native blockquote with its kind, and a quote inside it stays a quote node", () => {
@@ -302,7 +300,7 @@ describe("file-link-titles.test", () => {
   });
 });
 describe("engine-source.test", () => {
-  const pipeline = (text: string) => doubleSingleTildeStrikethrough(dropHtmlBlocks(normalizeMarkdownHtml(text)));
+  const pipeline = (text: string) => revealHiddenCode(readableHtml(text));
 
   const SAMPLES = [
     "Plain text\nacross lines\nwith <b>html</b> and ~one~ and ~~two~~ tildes.",
@@ -409,7 +407,7 @@ describe("engine-source-memory.test", () => {
 });
 
 describe("engine-source-streaming.test", () => {
-  const pipeline = (text: string) => doubleSingleTildeStrikethrough(revealHiddenCode(dropHtmlBlocks(normalizeMarkdownHtml(text))));
+  const pipeline = (text: string) => revealHiddenCode(readableHtml(text));
   const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
   const HIDDEN = "\u200B";
 
@@ -443,7 +441,7 @@ describe("engine-source-streaming.test", () => {
       `export const token${i} = "a${HIDDEN}b${i}";`,
       "```",
       "",
-      `Body ${i} with <u>under</u> text.`,
+      `Body ${i} with <u>under</u> text and an <unknown-tag>unknown ${i}</unknown-tag> one.`,
       "</details>",
       "",
       "<div>",
@@ -625,6 +623,8 @@ describe("html.test", () => {
     ["[vs](zed://file/x)", "<p><a href=\"zed://file/x\">vs</a></p>"],
     ["see https://x.com/~user and ~a~", "<p>see <a href=\"https://x.com/~user\">https://x.com/~user</a> and ~a~</p>"],
     ["`~a~` and ~~b~~ and \\~c\\~", "<p><code>~a~</code> and <del>b</del> and ~c~</p>"],
+    // Single tildes are text on both sides (TextView strikes only ~~…~~): no stand-in, nothing struck.
+    ["~old~ new, ~~gone~~ and ~5 min, ~a ~b~ c~", "<p>~old~ new, <del>gone</del> and ~5 min, ~a ~b~ c~</p>"],
     ["[~a~](http://x/~y \"~t~\")", "<p><a href=\"http://x/~y\" title=\"~t~\">~a~</a></p>"],
     ["1 < 2 and ~3~ \\<x", "<p>1 &lt; 2 and ~3~ &lt;x</p>"],
     ["| <b>a</b> | b |\n| - | - |\n| <i>c</i> | ~d~ |", "<table>\n<thead>\n<tr>\n<th>&lt;b&gt;a&lt;/b&gt;</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>&lt;i&gt;c&lt;/i&gt;</td>\n<td>~d~</td>\n</tr>\n</tbody>\n</table>"],
@@ -735,63 +735,64 @@ describe("native-code-blocks.test", () => {
   });
 });
 
-describe("normalize-html.test", () => {
-  const SOURCE_CASES: [string, string][] = [
-    ["Press <kbd>Ctrl</kbd>+<kbd>C</kbd><!-- todo -->", "Press Ctrl+C"],
-    ["<u>under</u> <mark>marked</mark> x<sup>2</sup> H<sub>2</sub>O <small>small</small> <ins>ins</ins> <del>del</del> <s>s</s>", "under marked x2 H2O small ins del s"],
-    ["<span style=\"color: red\">red</span> <font color=\"blue\">blue</font> <abbr title=\"x\">abbr</abbr> <q>q</q> <var>v</var>", "red blue abbr q v"],
-    ["<b>bold</b> <strong>strong</strong> <i>it</i> <em>em</em> <B>BOLD</B>", "**bold** **strong** *it* *em* **BOLD**"],
-    ["Use <code>npm test</code> and <code>a`b</code> and <code>`x`</code> and <code>&lt;div&gt; &amp; &#x41; &copy; &foo;</code>", "Use `npm test` and ``a`b`` and <code>`x` and `<div> & A © &foo;`"],
-    ["<details>\n<summary>Log</summary>\n\nok\n</details>", "\n**Log**\n\n\n\nok\n"],
-    ["<details><summary><h3>Title `code`</h3><p>two</p></summary>\n\nBody **bold**\n\n</details>\n\nAfter", "**Title `code` two**\n\n\n\nBody **bold**\n\n\n\n\n\nAfter"],
-    ["<table><tr><th>A</th><th>B</th></tr><tr><td>a</td><td>b</td></tr></table>", "A B\n\na b"],
-    ["Line one<br>Line two<br/>Line three</br>end", "Line one  \nLine two  \nLine threeend"],
-    ["<a href=\"https://example.com/a?b=1&amp;c=2\">link</a> and <a name=\"x\">anchor</a> and <a href=\"x<y>\">odd</a>", "[link](<https://example.com/a?b=1&c=2>) and anchor and [odd](<x%3Cy%3E>)"],
-    ["<img src=\"https://example.com/i.png\" alt=\"An [image]\"> <img alt=\"no src\">", "![An \\[image\\]](<https://example.com/i.png>) no src"],
-    ["<!-- a comment -->\n\nText <!-- inline --> more", "\n\nText  more"],
-    ["<h2>Heading</h2>\n<p>Para <b>one</b></p>\n<p>Para two</p>", "Heading\n\n\nPara **one**\n\n\nPara two"],
-    ["<div align=\"center\">\n  <img src=\"logo.png\" width=\"100\">\n  <h1>Project</h1>\n</div>\n\n## Real heading", "\n  ![](<logo.png>)\n  \n\nProject\n\n\n## Real heading"],
-    ["`<b>not html</b>` and ```\n<b>fenced</b>\n```", "`<b>not html</b>` and ```\n**fenced**\n```"],
-    ["    <b>indented code</b>\n\ntext", "    <b>indented code</b>\n\ntext"],
-    ["\\<b>escaped\\</b> <https://example.com> <user@example.com> <3 a < b > c", "\\<b>escaped\\</b> <https://example.com> <user@example.com> <3 a < b > c"],
-    ["> quote with <u>u</u>\n> and <b>b</b>", "> quote with u\n> and **b**"],
-    ["<US tech> and <公司名>", " and <公司名>"],
-    ["<?xml version=\"1.0\"?>\n<root>\n  <item>x</item>\n</root>", "<?xml version=\"1.0\"?>\n\n  x\n"],
-    ["text <![CDATA[ x < y ]]> more <?php echo 1; ?> end <!ELEMENT x>", "text <![CDATA[ x < y ]]> more <?php echo 1; ?> end <!ELEMENT x>"],
-    ["<pre>\ncode *not* code\n</pre>", "\ncode *not* code\n"],
-    ["Paragraph\n<div>interrupt</div>\nmore", "Paragraph\n\n\ninterrupt\n\n\nmore"],
-    ["| a | <b>b</b> |\n| - | - |\n| <code>c|d</code> | <br> |", "| a | **b** |\n| - | - |\n| `c|d` |   \n |"],
-    ["x <a href=\"/a\"><code>file.ts</code></a> y", "x [`file.ts`](</a>) y"],
+describe("reply-html.test", () => {
+  // What a reply's HTML shows: TextView reads it (`html: true`), reply-html.ts mends what it would show less of.
+  const shown = (text: string) => TextView.plainText(parseMarkdownDocument(text));
+  const SHOWN: [string, string][] = [
+    // CDATA, processing instructions and declarations go, a block or inline.
+    ["<![CDATA[ raw <data> here ]]>\n\nafter", "after"],
+    ["<![CDATA[\nraw\n]]>\n\nafter", "after"],
+    ["text <![CDATA[ x < y ]]> more <?php echo 1; ?> end", "text  more  end"],
+    ["<!DOCTYPE html>\ntext", "text"],
+    ["<?xml version=\"1.0\"?>\n<root>\n  <item>x</item>\n</root>", "x"],
+    // A tag TextView does not read goes, its text staying.
+    ['An <unknown-tag>unknown tag</unknown-tag> and <custom attr="1">a custom one</custom>.', "An unknown tag and a custom one."],
+    ["<custom>\nblock text\n</custom>", "block text"],
+    ["<marquee>moving</marquee> <xmp>xmp</xmp> <constructor>x</constructor>", "moving xmp x"],
+    // A reply's colours are not the theme's: span and font go too.
+    ['<span style="color: black">dark</span> <font color="white">light</font>', "dark light"],
+    ["Use Vec<String> here and <US tech> there", "Use Vec here and  there"],
+    // Tags TextView drops with their text keep it, as before; script and style go whole.
+    ["<textarea>typed</textarea> <title>titled</title> <svg><text>drawn</text></svg> <video>fallback</video>", "typed titled drawn fallback"],
+    ["<script>alert(1)</script> and <style>b{}</style> inline", "and inline"],
+    // Code is never mended.
+    ["`<custom>x</custom>` and\n\n```\n<custom>\n```", "<custom>x</custom> and\n\n<custom>"],
+    ["\\<custom>escaped\\</custom>", "<custom>escaped</custom>"],
   ];
-
-  for (const [input, output] of SOURCE_CASES) {
-    test(`as the source: ${JSON.stringify(input).slice(0, 60)}`, () => {
-      expect(normalizeMarkdownHtml(input)).toBe(output);
+  for (const [input, output] of SHOWN) {
+    test(`shows: ${JSON.stringify(input).slice(0, 60)}`, () => {
+      expect(shown(input)).toBe(output);
     });
   }
 
-  test("a tag named after an Object.prototype key goes as any other (the engine's text of Object is written out)", () => {
-    expect(normalizeMarkdownHtml("<constructor>x</constructor> <b>y</b>")).toBe("x **y**");
+  test("tags TextView reads draw as their kind, in any case", () => {
+    const [block] = parseMarkdownDocument("<B>bold</B> <kbd>K</kbd> <u>u</u> <mark>m</mark> <sub>2</sub> <sup>2</sup> <small>s</small>").blocks;
+    expect(block?.type === "paragraph" ? block.content.map((inline) => inline.type).filter((type) => type !== "text") : []).toEqual([
+      "strong",
+      "keyboard",
+      "underline",
+      "highlight",
+      "subscript",
+      "superscript",
+      "small",
+    ]);
+    const [details] = parseMarkdownDocument("<details>\n<summary>Log</summary>\n\nok\n\n</details>").blocks;
+    expect(details).toMatchObject({ type: "details", summary: [{ type: "text", text: "Log" }] });
   });
 
-  // MD4CParser.cpp `leaveBlock` drops an HTML block (`tryPromoteHtmlBlock` keeps only `<video src>`); raw HTML in text
-  // stays text (`MD_FLAG_NOHTMLSPANS`).
-  const DROPPED: [string, string][] = [
-    ["<?xml version=\"1.0\"?>\n\n  x\n", "\n\n  x\n"],
-    ["<!DOCTYPE html>\ntext", "\ntext"],
-    ["<![CDATA[\nraw\n]]>\n\nafter", "\n\n\n\nafter"],
-    ["> a\n> <?x\n> y?>\n> b", "> a\n> \n>\n> b"],
-    ["- item\n  <?pi?>\n- next", "- item\n  \n- next"],
-  ];
+  test("a text with no tag to mend is not parsed or copied", () => {
+    for (const text of ["plain", "<b>bold</b> and <kbd>K</kbd>", "```ts\nconst x: Array<Item> = [];\n```", "a <3 and a < b"]) {
+      expect(readableHtml(text)).toBe(text);
+    }
+  });
 
-  for (const [input, output] of DROPPED) {
-    test(`MD4C drops the HTML block: ${JSON.stringify(input)}`, () => {
-      expect(dropHtmlBlocks(input)).toBe(output);
-    });
-  }
-
-  test("HTML in text, code and indented code stays", () => {
-    for (const text of ["a <?php x ?> b", "    <?x?>\n", "```\n<?x?>\n```", "<3 and a < b"]) expect(dropHtmlBlocks(text)).toBe(text);
+  test("hidden characters in HTML code show as markers; a turn's Copy writes them out in <a> tags too", () => {
+    const ZWSP = "\u200b";
+    const [block] = parseMarkdownDocument(`run <code>a${ZWSP}b</code> now`).blocks;
+    expect(block).toMatchObject({ type: "paragraph", content: [{ type: "text" }, { type: "code", code: "a<U+200B>b" }, { type: "text" }] });
+    expect(revealMarkdownForCopy(`<a href="https://x.com/a${ZWSP}b">x</a> and <code>c${ZWSP}</code>`)).toBe(
+      '<a href="https://x.com/a<U+200B>b">x</a> and <code>c<U+200B></code>',
+    );
   });
 });
 
@@ -836,201 +837,17 @@ describe("prose-links.test", () => {
   });
 });
 
-describe("tilde.test", () => {
-  describe("doubleSingleTildeStrikethrough", () => {
-    const cases: [string, string][] = [
-      // A flanking pair becomes the double-tilde pair NSH 0.9 strikes.
-      ["~a~", "~~a~~"],
-      ["a ~b~ c", "a ~~b~~ c"],
-      ["~a~ and ~b~", "~~a~~ and ~~b~~"],
-      // MD4C strikes "~a~b~c~" whole with the inner tildes visible; the outer pair doubles and the
-      // unmatched inner singles are escaped, so TextView shows exactly that.
-      ["~a~b~c~", "~~a\\~b\\~c~~"],
-      // Intraword: MD4C's opener needs whitespace/punctuation/a line edge before it, so these never pair.
-      ["a~b~c", "a~b~c"],
-      ["x~a~y", "x~a~y"],
-      ["word ~a~word done~", "word ~~a\\~word done~~"],
-      ["x ~a~.", "x ~~a~~."],
-      ["(~a~)", "(~~a~~)"],
-      ["~!a~", "~~!a~~"],
-      ["~a!~ more", "~~a!~~ more"],
-      // Nesting and existing doubles: TextView nests `~~` by the same flanking, so every run doubles.
-      ["~a ~b~ c~", "~~a ~~b~~ c~~"],
-      ["~~a ~b~ c~~", "~~a ~~b~~ c~~"],
-      ["~a ~~b~~ c~", "~~a ~~b~~ c~~"],
-      // Whitespace-edged and punctuation-against-a-word tildes: MD4C may pair the first two, but TextView
-      // will not strike a doubled pair whose opener is followed by whitespace or whose closer is preceded
-      // by it, so they stay as written.
-      ["a ~ b ~ c", "a ~ b ~ c"],
-      ["~ a~", "~ a~"],
-      ["~a ~", "~a ~"],
-      ["a~!a~", "a~!a~"],
-      ["~a!~more", "~a!~more"],
-      ["~a", "~a"],
-      ["a~", "a~"],
-      ["~", "~"],
-      // Already double, triple, or escaped: as written.
-      ["~~x~~", "~~x~~"],
-      ["~~x~~ and ~y~", "~~x~~ and ~~y~~"],
-      ["a ~~~x~~~ b", "a ~~~x~~~ b"],
-      ["\\~x\\~", "\\~x\\~"],
-      ["\\\\~x~", "\\\\~~x~~"],
-      // Literal contexts are never touched.
-      ["`code ~x~`", "`code ~x~`"],
-      ["`code ~x~` and ~y~", "`code ~x~` and ~~y~~"],
-      ["```\ncode ~x~\n```\n\n~y~", "```\ncode ~x~\n```\n\n~~y~~"],
-      ["~~~\n~x~\n~~~\n\n~y~", "~~~\n~x~\n~~~\n\n~~y~~"],
-      ["    indented ~x~\n\n~y~", "    indented ~x~\n\n~~y~~"],
-      ["[l](http://x/~a~)", "[l](http://x/~a~)"],
-      ["[l](<http://x/~a~>)", "[l](<http://x/~a~>)"],
-      ["[l](http://x/~a~ \"~t~\")", "[l](http://x/~a~ \"~t~\")"],
-      ["[~a~](http://x/~y~)", "[~~a~~](http://x/~y~)"],
-      ["<http://x/~u~>", "<http://x/~u~>"],
-      // Bare URLs stay whole although MD4C's permissive autolinks truncate a URL at its first tilde and
-      // strike inside it (link "https://x.com/", struck "user"): TextView autolinks the whole URL either
-      // way, an existing difference.
-      ["see https://x.com/~user~/ end", "see https://x.com/~user~/ end"],
-      ["see https://x.com/~a~ and ~b~", "see https://x.com/~a~ and ~~b~~"],
-      // Inline blocks pair separately: never across list items, a heading, table cells or a link boundary.
-      ["- ~a\n- b~", "- ~a\n- b~"],
-      ["# ~a\nb~", "# ~a\nb~"],
-      ["~a\n# b~", "~a\n# b~"],
-      ["Title ~a\n===\n\npara b~", "Title ~a\n===\n\npara b~"],
-      ["| ~a |\n| --- |\n| b~ |", "| ~a |\n| --- |\n| b~ |"],
-      ["| ~a | b~ |\n| --- | --- |", "| ~a | b~ |\n| --- | --- |"],
-      ["[~a](http://x) b~", "[~a](http://x) b~"],
-      ["~a [b~](http://x)", "~a [b~](http://x)"],
-      // Pairs spanning a whole link or image from outside pair (MD4C strikes across them); alt text is left.
-      ["~a [b](http://x) c~", "~~a [b](http://x) c~~"],
-      ["~a ![b](i.png) c~", "~~a ![b](i.png) c~~"],
-      ["![~a~](i.png)", "![~a~](i.png)"],
-      ["![a ~b~ c](i.png)", "![a ~b~ c](i.png)"],
-      // Footnote-shaped labels stay as written; the prose around them still pairs.
-      ["Footnote[^a~b~] text ~c~", "Footnote[^a~b~] text ~~c~~"],
-      // Reference-link labels are displayed text and pair; their definitions do not.
-      ["[~a~][r]\n\n[r]: http://x/~y~", "[~~a~~][r]\n\n[r]: http://x/~y~"],
-      // Mixed lengths, MD4C's stacks: a single pair crossed by a double pair (or holding an unmatched
-      // double) stays as written; a single pair beside an unmatched double still doubles.
-      ["~a ~~b~ c~~", "~a ~~b~ c~~"],
-      ["~~a ~b~~ c~", "~~a ~b~~ c~"],
-      ["~~a ~b~ c~", "~~a ~~b~~ c~"],
-      ["~a~ ~~", "~~a~~ ~~"],
-      ["~~ ~a~", "~~ ~~a~~"],
-      ["~a~b~~c~~", "~a~b~~c~~"],
-      ["~~a~~b~c~", "~~a~~b~c~"],
-      // Same block across a soft break, a blockquote line, or a pipe that is no table still pairs.
-      ["~a\nb~", "~~a\nb~~"],
-      ["> ~a\n> b~", "> ~~a\n> b~~"],
-      ["~a | b~", "~~a | b~~"],
-      // MD4C whitespace is exact (not JS \s): U+2028, U+2029 and U+FEFF are not whitespace before
-      // an opener, so no pair forms; U+00A0 is, so it doubles. TextView whitespace differs again
-      // (Unicode White_Space): U+FEFF inside the pair does not block the doubled closer.
-      ["x\u2028~a~ y", "x\u2028~a~ y"],
-      ["x\u2029~a~ y", "x\u2029~a~ y"],
-      ["x\ufeff~a~ y", "x\ufeff~a~ y"],
-      ["x\u00a0~a~ y", "x\u00a0~~a~~ y"],
-      ["~a\ufeff~ end", "~~a\ufeff~~ end"],
-      // Neighbours are codepoints: astral punctuation neighbours pair (MD4C decodes them), an
-      // astral digit and a zero-width space do not, and a combining mark is not punctuation.
-      ["\u{1F600}~a~ end", "\u{1F600}~~a~~ end"],
-      ["~a~\u{1F600} end", "~~a~~\u{1F600} end"],
-      ["~\u{1F600}~ end", "~~\u{1F600}~~ end"],
-      ["~a~\u{1D7CF} end", "~a~\u{1D7CF} end"],
-      ["~a~\u{1F1FA}\u{1F1F8} end", "~~a~~\u{1F1FA}\u{1F1F8} end"],
-      ["\u{1F468}\u200d\u{1F469}\u200d\u{1F467}~a~ end", "\u{1F468}\u200d\u{1F469}\u200d\u{1F467}~~a~~ end"],
-      ["~#\ufe0f\u20e3~ end", "~~#\ufe0f\u20e3~~ end"],
-      ["x\u200b~a~ y", "x\u200b~a~ y"],
-      ["e\u0301~a~", "e\u0301~a~"],
-      ["~e\u0301~ end", "~~e\u0301~~ end"],
-      ["©~a~ ©", "©~~a~~ ©"],
-      ["x ~\na~", "x ~\na~"],
-      // Mixed lines: only the flanking singles double.
-      [
-        "~one~ and `code ~two~`\n~~three~~ https://x.com/~user~/ \\~four\\~\na ~ b ~ c and [l](http://x/~a~)",
-        "~~one~~ and `code ~two~`\n~~three~~ https://x.com/~user~/ \\~four\\~\na ~ b ~ c and [l](http://x/~a~)",
+describe("strikethrough", () => {
+  test("only a double tilde strikes: single tildes and approximations stay as written", () => {
+    const [block] = parseMarkdownDocument(engineSource("~old~ new, ~~gone~~ and ~5 min")).blocks;
+    expect(block).toEqual({
+      type: "paragraph",
+      content: [
+        { type: "text", text: "~old~ new, " },
+        { type: "strikethrough", content: [{ type: "text", text: "gone" }] },
+        { type: "text", text: " and ~5 min" },
       ],
-    ];
-    for (const [input, expected] of cases) {
-      test(`${JSON.stringify(input)} -> ${JSON.stringify(expected)}`, () => {
-        expect(doubleSingleTildeStrikethrough(input)).toBe(expected);
-      });
-    }
-  });
-});
-
-describe("tilde-oracle.test", () => {
-  type Inline = any;
-  type Block = any;
-  interface Chars { visible: string; struck: [number, number][] }
-
-  function push(out: { t: string; s: number }[], text: string, struck: boolean) {
-    for (const ch of text) out.push({ t: ch, s: struck ? 1 : 0 });
-  }
-  function inlineText(list: Inline[], struck: boolean, out: { t: string; s: number }[]) {
-    for (const part of list ?? []) {
-      if (part.type === "text" || part.type === "keyboard") push(out, part.text, struck);
-      else if (part.type === "code") push(out, part.code, struck);
-      else if (part.type === "break") push(out, "\n", struck);
-      else if (part.type === "strikethrough") inlineText(part.content, true, out);
-      else if (part.type === "image") push(out, part.alt ?? "", struck);
-      else if (part.type === "footnoteReference") push(out, `[^${part.label}]`, struck);
-      else if (part.type === "custom") push(out, part.text ?? "", struck);
-      else if (Array.isArray(part.content)) inlineText(part.content, struck, out);
-    }
-  }
-  function blockText(block: Block, out: { t: string; s: number }[]) {
-    if (!block) return;
-    if (block.type === "paragraph" || block.type === "heading") inlineText(block.content, false, out);
-    else if (block.type === "codeBlock") push(out, block.code ?? "", false);
-    else if (block.type === "list")
-      for (const item of block.items ?? []) for (const child of item.children ?? []) { blockText(child, out); push(out, "\n", false); }
-    else if (block.type === "table") {
-      const cells = [...(block.head ?? []), ...((block.rows ?? []).flat())];
-      for (const cell of cells) { inlineText(cell.content, false, out); push(out, " ", false); }
-    } else if (Array.isArray(block.children)) for (const child of block.children) { blockText(child, out); push(out, "\n", false); }
-    else if (typeof block.text === "string") push(out, block.text, false);
-  }
-  function rendered(doc: any): Chars {
-    const out: { t: string; s: number }[] = [];
-    for (const block of doc.blocks ?? []) { blockText(block, out); push(out, "\n\n", false); }
-    return normalize(out);
-  }
-  /** One side's visible text with struck ranges: whitespace runs collapse to one space (struck if any
-   * char in the run is), edges trimmed — the same for MD4C's result and NSH's. */
-  function normalize(chars: { t: string; s: number }[]): Chars {
-    const collapsed: { t: string; s: number }[] = [];
-    for (const ch of chars) {
-      if (/\s/.test(ch.t)) {
-        const last = collapsed[collapsed.length - 1];
-        if (last && last.t === " ") { if (ch.s) last.s = 1; continue; }
-        collapsed.push({ t: " ", s: ch.s });
-      } else collapsed.push({ ...ch });
-    }
-    while (collapsed.length && collapsed[0]!.t === " ") collapsed.shift();
-    while (collapsed.length && collapsed[collapsed.length - 1]!.t === " ") collapsed.pop();
-    const struck: [number, number][] = [];
-    let open = -1;
-    collapsed.forEach((ch, index) => {
-      if (ch.s && open < 0) open = index;
-      if (!ch.s && open >= 0) { struck.push([open, index]); open = -1; }
     });
-    if (open >= 0) struck.push([open, collapsed.length]);
-    return { visible: collapsed.map((ch) => ch.t).join(""), struck };
-  }
-  function fromOracle(result: { visible: string; struck: [number, number][] }): Chars {
-    const struckSet = new Set<number>();
-    for (const [start, end] of result.struck) for (let i = start; i < end; i += 1) struckSet.add(i);
-    return normalize([...result.visible].map((t, i) => ({ t, s: struckSet.has(i) ? 1 : 0 })));
-  }
-
-  describe("single-tilde oracle (MD4C)", () => {
-    for (const entry of TILDE_ORACLE_CASES) {
-      test(JSON.stringify(entry.input), () => {
-        const expected = fromOracle(entry.nsh ?? entry.md4c);
-        const actual = rendered(parseMarkdownDocument(entry.input));
-        expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
-      });
-    }
   });
 });
 

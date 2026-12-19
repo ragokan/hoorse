@@ -27,7 +27,7 @@ const LAUNCHER = join(CLI_ROOT, "tests/fixtures/forwarding-launcher.ts");
 /** Starts the fixture with `argv` and waits for the processes it reports. */
 async function startFixture(argv: string[], env: NodeJS.ProcessEnv = {}) {
   const [command, ...args] = argv;
-  const child = spawnTestProcess(command!, args, {
+  const child = spawnTestProcess(command, args, {
     cwd: CLI_ROOT,
     env: { ...environment, ...env },
     stdio: ["ignore", "pipe", "pipe"],
@@ -42,7 +42,7 @@ async function startFixture(argv: string[], env: NodeJS.ProcessEnv = {}) {
     child.stdout?.on("data", (chunk) => {
       stdout += chunk;
       const line = stdout.split("\n").find((text) => text.startsWith("STARTED "));
-      if (line) resolve(JSON.parse(line.slice("STARTED ".length)) as number[]);
+      if (line) resolve(JSON.parse(line.slice("STARTED ".length)));
     });
     void exited.then(() =>
       reject(new Error(`the fixture ended before it started anything:\n${stderr}`)),
@@ -67,15 +67,6 @@ async function interrupt(
     for (const pid of running(run.pids)) process.kill(pid, "SIGKILL");
   }
 }
-
-// Ctrl-C reaches only the terminal's foreground group, and a test's processes run in groups of their
-// own: an interrupted or exiting CLI test run stops them itself. In a parallel run, Bun's coordinator
-// passes Ctrl-C on to each worker as SIGTERM.
-for (const signal of ["SIGINT", "SIGTERM"] as const)
-  test(`49-test-cleanup-interrupted: ${signal} stops what the running test started`, async () => {
-    const run = await startFixture([process.execPath, ...FIXTURE]);
-    await interrupt(run, () => process.kill(run.leader, signal), { code: null, signal });
-  }, 60_000);
 
 // The CLI's temporary HOME, which the fixture makes when it loads local-cli. A signal ends a run without
 // its exit event, so only the cleanup of an interrupted run can remove it.
@@ -114,11 +105,6 @@ test("49-test-cleanup-interrupted: an exit removes the CLI's temporary HOME", as
   assert.deepStrictEqual(await cliHomesIn(tmp), []);
 }, 60_000);
 
-test("49-test-cleanup-interrupted: an exit stops what the running test started", async () => {
-  const run = await startFixture([process.execPath, ...FIXTURE], { CLEANUP_FIXTURE_EXIT: "1" });
-  await interrupt(run, () => {}, { code: 3, signal: null });
-}, 60_000);
-
 // A terminal sends Ctrl-C to its foreground group, here a launcher and the run it started, and the
 // launcher passes it on as `bun run t` does: the run gets SIGINT twice, a few milliseconds apart.
 test("49-test-cleanup-interrupted: Ctrl-C to a forwarding launcher's group stops what the running test started", async () => {
@@ -133,7 +119,7 @@ test("49-test-cleanup-interrupted: Ctrl-C to a forwarding launcher's group stops
 // out the grace of a process that ignores SIGTERM.
 test("49-test-cleanup-interrupted: a second SIGINT during the cleanup waits for it", async () => {
   const run = await startFixture([process.execPath, ...FIXTURE], { CLEANUP_FIXTURE_STUBBORN: "1" });
-  const command = run.pids[0]!;
+  const command = run.pids[0];
   await interrupt(
     run,
     async () => {

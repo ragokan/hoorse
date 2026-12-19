@@ -5,6 +5,7 @@
 import { mkdir, readFile, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
+import { isRecord } from "../record";
 import { isAgentFolder } from "../settings/agents";
 import { authorFromMetadata, startsTurn } from "../settings/author";
 import type { TrustmeToolsOptions } from "../settings/options";
@@ -104,7 +105,7 @@ export function parseCandidates(reply: string, people: ReadonlySet<string>): Can
     // Not JSON: the check saves nothing this time.
     return [];
   }
-  const list = (parsed as { memories?: unknown })?.memories;
+  const list = isRecord(parsed) ? parsed.memories : undefined;
   if (!Array.isArray(list)) return [];
   const found: Candidate[] = [];
   for (const item of list.slice(0, MAX_NEW)) {
@@ -140,8 +141,10 @@ class Checkpoints {
     if (this.cache) return this.cache;
     try {
       const parsed: unknown = JSON.parse(await readFile(this.path, "utf8"));
-      this.cache =
-        parsed !== null && typeof parsed === "object" ? (parsed as Record<string, number>) : {};
+      const times: Record<string, number> = {};
+      for (const [id, time] of Object.entries(isRecord(parsed) ? parsed : {}))
+        if (typeof time === "number") times[id] = time;
+      this.cache = times;
     } catch {
       // No file yet, or an unreadable one: every chat starts unchecked.
       this.cache = {};
@@ -169,16 +172,16 @@ export async function registerAutoMemory(
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const running = new Map<string, Promise<number>>();
 
-  async function save(candidate: Candidate): Promise<boolean> {
+  const save = async (candidate: Candidate): Promise<boolean> => {
     const place: MemoryPlace =
       candidate.scope === "agent" || candidate.person === undefined
         ? agentPlace(agentDir)
-        : personPlace(root as string, candidate.person);
+        : personPlace(root, candidate.person);
     const folded = foldText(candidate.text);
     if ((await listEntries(place)).some((entry) => foldText(entry.text) === folded)) return false;
     await addEntry(place, candidate.text, "automatic");
     return true;
-  }
+  };
 
   /** A top-level chat in this agent's folder; hooks may see every location's sessions. */
   async function ownChat(sessionID: string): Promise<boolean> {
@@ -190,7 +193,7 @@ export async function registerAutoMemory(
 
   async function run(sessionID: string): Promise<number> {
     if (!(await ownChat(sessionID))) return 0;
-    const messages = (await ctx.session.context({ sessionID })) as unknown as ChatMessage[];
+    const messages: readonly ChatMessage[] = await ctx.session.context({ sessionID });
     const since = await checkpoints.get(sessionID);
     const fresh = messages.filter(
       (message) =>
@@ -234,7 +237,7 @@ export async function registerAutoMemory(
     timers.delete(sessionID);
     if (!(await ownChat(sessionID))) return;
     const since = await checkpoints.get(sessionID);
-    const messages = (await ctx.session.context({ sessionID })) as unknown as ChatMessage[];
+    const messages: readonly ChatMessage[] = await ctx.session.context({ sessionID });
     const waiting = messages.filter((message) => created(message) > since).length;
     if (waiting >= BURST_MESSAGES) return checkLater(sessionID);
     timers.set(

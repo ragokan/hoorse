@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { SessionInfo } from "@opencode/client";
 import { memoryContext } from "../runtime/fixtures/storage.js";
 import { locked } from "../runtime/locks.js";
-import type { OwnServiceClient } from "../runtime/own-service.js";
+import { makeClient } from "../runtime/own-service.js";
 import { sweepPeerStorage } from "./cleanup.js";
 import { received, receiptStatus } from "./delivery.js";
 import {
@@ -17,6 +17,17 @@ import {
   type Receipt,
 } from "./operations.js";
 import { advanceUser, pairKey, RATE_PREFIX, readPair } from "./state.js";
+
+function session(id: string): SessionInfo {
+  return {
+    id,
+    projectID: "project",
+    location: { directory: "/work" },
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    time: { created: 0, updated: 0 },
+  };
+}
 
 test("peer storage sweeps bounded pages, keeps live pairs, and skips active keys", async () => {
   const now = 180_000;
@@ -38,7 +49,7 @@ test("peer storage sweeps bounded pages, keeps live pairs, and skips active keys
     session: {
       async get({ sessionID }: { sessionID: string }) {
         if (sessionID === "ses_deleted") throw { _tag: "SessionNotFoundError" };
-        return { id: sessionID } as SessionInfo;
+        return session(sessionID);
       },
     },
   };
@@ -110,7 +121,9 @@ test("many quota resets retain bounded lookups without losing a live delivery or
 
   const row = async (draft: Receipt) => ({
     id: draft.id,
-    type: "synthetic",
+    type: "synthetic" as const,
+    time: { created: 0 },
+    text: "",
     metadata: {
       source: PEER_SOURCE,
       operationID: draft.id,
@@ -124,30 +137,31 @@ test("many quota resets retain bounded lookups without losing a live delivery or
     metadata: { ...(await row(missing)).metadata, receiptTag: "not-an-oci-receipt" },
   };
   const rows = [await row(denied), forged, await row(allowed)];
-  const receiver = { id: to, time: {} } as SessionInfo;
+  const receiver = session(to);
   let live = receiver;
-  const client = {
-    session: {
-      async get() {
-        return live;
+  const client = makeClient({ url: "http://peer.invalid" });
+  client.session = {
+    ...client.session,
+    async get() {
+      return live;
+    },
+    message: {
+      async list() {
+        return { data: rows, cursor: {} };
       },
-      message: {
-        async list() {
-          return { data: rows, cursor: {} };
-        },
-        async get({ messageID }: { messageID: string }) {
-          const found = rows.find((entry) => entry.id === messageID);
-          if (!found) throw { _tag: "MessageNotFoundError" };
-          return found;
-        },
-      },
-      inbox: {
-        async list() {
-          return [];
-        },
+      async get({ messageID }: { messageID: string }) {
+        const found = rows.find((entry) => entry.id === messageID);
+        if (!found) throw { _tag: "MessageNotFoundError" };
+        return found;
       },
     },
-  } as unknown as OwnServiceClient;
+    inbox: {
+      ...client.session.inbox,
+      async list() {
+        return [];
+      },
+    },
+  };
   expect(await receiptStatus(ctx, client, allowed, undefined, signal)).toBe("delivered");
   expect(await receiptStatus(ctx, client, missing, undefined, signal)).toBe("not-retained");
   expect(

@@ -1,14 +1,14 @@
-// The Work card's press areas and the repository seam's fallback.
+// The Work card's press areas and what a Repository row opens.
 //   nsh test src/features/work/press.test.ts
 import { expect, test } from "nsh/test";
+import { GIT_TAB_ID, sidePanel } from "../../app";
 import { POINTER_TARGET, TOUCH_TARGET } from "../../ui/mobile/sizing";
+import { gitSelection } from "../git/state";
 import { openCheckout } from "./actions";
-import { actionHitSlop, ACTION_HEIGHT, DISMISS_SIZE, dismissHitSlop, pressSide } from "./press";
+import { actionHitSlop, ACTION_HEIGHT, DISMISS_SIZE, dismissHitSlop } from "./press";
 
 test("the dismiss check keeps its visible size and reaches the press floor on pointer and touch", () => {
   expect(DISMISS_SIZE).toEqual({ pointer: 22, touch: 30 });
-  expect(pressSide(DISMISS_SIZE.pointer, "pointer")).toBe(POINTER_TARGET);
-  expect(pressSide(DISMISS_SIZE.touch, "touch")).toBe(TOUCH_TARGET);
   expect(dismissHitSlop("pointer")).toEqual({ top: 3, bottom: 3, left: 3, right: 3 });
   expect(dismissHitSlop("touch")).toEqual({ top: 7, bottom: 7, left: 7, right: 7 });
 });
@@ -21,23 +21,12 @@ test("the text actions reach the floor vertically", () => {
   }
 });
 
-const scope = { hostId: "local", folder: "/Users/demo/code/rendair", sessionId: "ses_1" };
-const path = "/Users/demo/code/rendair/rendair-next-v1";
-const pr = { ref: "rendair/rendair#681", number: 681, state: "open" as const, url: "https://github.com/rendair/rendair/pull/681" };
-
-test("a repository row passes (scope, checkout path) to the seam and falls back to the PR URL on false", () => {
-  const seen: unknown[] = [];
-  const opened: (string | null | undefined)[] = [];
-  openCheckout(scope, { path, pr }, { seam: (s, p) => (seen.push([s, p]), false), url: (url) => opened.push(url) });
-  expect(seen).toEqual([[scope, path]]);
-  expect(opened).toEqual([pr.url]);
-  // No PR: the fallback is told so and opens nothing.
-  openCheckout(scope, { path, pr: null }, { seam: () => false, url: (url) => opened.push(url) });
-  expect(opened).toEqual([pr.url, undefined]);
-});
-
-test("a seam that handles the open stops the fallback", () => {
-  const opened: unknown[] = [];
-  openCheckout(scope, { path, pr }, { seam: () => true, url: (url) => opened.push(url) });
-  expect(opened).toEqual([]);
+test("a Repository row focuses the fixed Git tab on the checkout", () => {
+  const scope = { hostId: "local", folder: "/Users/demo/code/rendair", sessionId: "ses_checkout" };
+  const path = "/Users/demo/code/rendair/rendair-next-v1";
+  expect(sidePanel(scope).tabs).toEqual([]);
+  openCheckout(scope, { path });
+  expect(sidePanel(scope).tabs).toEqual([]);
+  expect(sidePanel(scope).activeTabId).toBe(GIT_TAB_ID);
+  expect(gitSelection(scope)?.repoRoot).toBe(path);
 });

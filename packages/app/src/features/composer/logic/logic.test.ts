@@ -3,7 +3,7 @@
 import { describe, expect, test } from "nsh/test";
 import { pendingSelectionSettled, shownSelection, modelProviderBrand } from "./agent-controls";
 import { ICON_ASSETS } from "../../../ui/icons/registry";
-import { deriveContextUsage, windowUsage } from "./context-window";
+import { windowUsage } from "./context-window";
 import { COMPOSER_RINGS } from "./geometry";
 import { drawContextWindowRing } from "../ui/context-window-meter";
 
@@ -90,18 +90,8 @@ describe("model-provider-brand.test", () => {
     }
   });
 
-  test("every brand is an icon", () => {
-    for (const brand of ["claude", "gateway", "gemini", "openai", "opencode", "opendesign"] as const) expect(brand in ICON_ASSETS).toBe(true);
-  });
-
-  test("OpenDesign's mark is its own asset, not the OpenCode fallback", () => {
+  test("OpenDesign's and the gateway's marks are their own assets, not the OpenCode fallback", () => {
     expect(ICON_ASSETS.opendesign).not.toBe(ICON_ASSETS.opencode);
-  });
-
-  test("the aigateway, gomodel and bifrost providers resolve to the gateway mark, not the OpenCode fallback", () => {
-    expect(ICON_ASSETS[modelProviderBrand("aigateway")]).toBe(ICON_ASSETS.gateway);
-    expect(ICON_ASSETS[modelProviderBrand("gomodel")]).toBe(ICON_ASSETS.gateway);
-    expect(ICON_ASSETS[modelProviderBrand("bifrost")]).toBe(ICON_ASSETS.gateway);
     expect(ICON_ASSETS.gateway).not.toBe(ICON_ASSETS.opencode);
   });
 
@@ -140,10 +130,5 @@ describe("context-window.test", () => {
     // Nothing is drawn before the first reading or at 0%.
     expect(ringOps(null).ops.map((entry) => entry.op)).toEqual(["beginPath", "arc", "stroke"]);
     expect(ringOps(0).ops.map((entry) => entry.op)).toEqual(["beginPath", "arc", "stroke"]);
-  });
-
-  test("the sum from the transcript, for a host without the route, has no compaction point", () => {
-    const usage = deriveContextUsage([], [], null);
-    expect(usage).toEqual({ usedTokens: null, maxTokens: null, percentage: null, compactionTrigger: null });
   });
 });

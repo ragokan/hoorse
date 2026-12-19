@@ -34,6 +34,7 @@ export {
 } from "./usage/opendesign";
 export {
   openCodeUsage,
+  openKodoUsage,
   openCodeMeterUsed,
   openCodeShownPercent,
   openCodeWindowLabel,
@@ -42,6 +43,7 @@ export {
   type OpenCodeMeter,
   type OpenCodeUsage,
   type OpenCodeWindowId,
+  type MeterSourceId,
 } from "./usage/opencode";
 
 // Automations

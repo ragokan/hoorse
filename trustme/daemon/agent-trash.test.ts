@@ -70,10 +70,10 @@ test("in the isolated OpenCode, an agent's chats with their subagents and its sc
 
     // Restoring by hand: the saved chat goes back with the same id. The import's own location places it; without one
     // OpenCode puts it in its home folder.
-    await client.experimental.session.import({
-      ...saved,
-      location: { directory: folder },
-    } as never);
+    const imported: Parameters<typeof client.experimental.session.import>[0] = JSON.parse(
+      JSON.stringify({ ...saved, location: { directory: folder } }),
+    );
+    await client.experimental.session.import(imported);
     const back = await client.session.get({ sessionID: main.id });
     expect(back.title).toBe("Main");
     expect(back.location.directory).toBe(folder);

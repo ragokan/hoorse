@@ -1,12 +1,20 @@
 import { expect, test } from "bun:test";
-import type { SessionRequestMessage } from "@opencode/plugin/promise/session";
+import { OpenCode } from "@opencode/client";
+import { Brand } from "effect";
+import { memoryContext } from "../runtime/fixtures/storage.js";
+import type {
+  SessionRequestMessage,
+  SessionContext,
+  SessionHooks,
+  SessionDomain,
+} from "@opencode/plugin/promise/session";
 import { historyOf, resumeKind, toPrompt } from "./fixtures/claude-history";
 import { photoPng } from "./fixtures/png";
 import { budgetMessages } from "./messages";
 import { registerImageBudget } from "./register";
 
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
-const shot = (id: string, mime: string, data: string) => [
+const shot = (id: string, mime: string, data: string): SessionRequestMessage[] => [
   { role: "assistant", content: [{ type: "tool-call", id, name: "shot", input: { id } }] },
   {
     role: "tool",
@@ -23,24 +31,43 @@ const shot = (id: string, mime: string, data: string) => [
     ],
   },
 ];
-const prompt = { role: "user", content: [{ type: "text", text: "Take screenshots" }] };
-const steps = (data: string, count: number) =>
-  [
-    prompt,
-    ...["a", "b", "c", "d"].slice(0, count).flatMap((id) => shot(id, "image/png", data)),
-  ] as SessionRequestMessage[];
+const prompt: SessionRequestMessage = {
+  role: "user",
+  content: [{ type: "text", text: "Take screenshots" }],
+};
+const steps = (data: string, count: number): SessionRequestMessage[] => [
+  prompt,
+  ...["a", "b", "c", "d"].slice(0, count).flatMap((id) => shot(id, "image/png", data)),
+];
 
 async function contextHook() {
-  const hooks = new Map<string, (event: unknown) => Promise<void>>();
-  const ctx = {
-    session: {
-      hook: async (kind: string, run: (event: unknown) => Promise<void>) =>
-        void hooks.set(kind, run),
-    },
+  const sdk = OpenCode.make({ baseUrl: "http://127.0.0.1:1" });
+  const hooks: { [K in keyof SessionHooks]?: (event: SessionHooks[K]) => Promise<void> | void } =
+    {};
+
+  const hook: SessionDomain["hook"] = async (kind, run) => {
+    Object.assign(hooks, { [kind]: run });
+    return { dispose: async () => {} };
   };
-  await registerImageBudget(ctx as unknown as Parameters<typeof registerImageBudget>[0]);
+  await registerImageBudget({
+    ...memoryContext(),
+    session: { ...sdk.session, ...sdk.experimental.session, hook },
+  });
+  const context = hooks.context;
+  if (!context) throw new Error("Missing context hook");
   return (providerID: string, messages: SessionRequestMessage[], sessionID = "ses_a") =>
-    hooks.get("context")!({ model: { providerID }, sessionID, messages });
+    context({
+      sessionID: Brand.nominal<SessionContext["sessionID"]>()(sessionID),
+      agent: Brand.nominal<SessionContext["agent"]>()("worker"),
+      model: {
+        providerID: Brand.nominal<SessionContext["model"]["providerID"]>()(providerID),
+        id: Brand.nominal<SessionContext["model"]["id"]>()("model"),
+      },
+      system: [],
+      options: {},
+      messages,
+      tools: {},
+    });
 }
 
 // The large PNG is the case that changes: a downscale turns it into a JPEG a quarter the size.
@@ -66,7 +93,10 @@ test("a native session still gets its images downscaled in the hook", async () =
   const context = await contextHook();
   const messages = steps(png, 1);
   await context("anthropic", messages);
-  const file = (messages[2] as unknown as { content: { result: { value: { mime: string }[] } }[] })
-    .content[0]!.result.value[0]!;
+  const part = messages[2].content[0];
+  if (part.type !== "tool-result" || part.result.type !== "content")
+    throw new Error("Expected tool content");
+  const file = part.result.value[0];
+  if (file.type !== "file") throw new Error("Expected file");
   expect(file.mime).toBe("image/jpeg");
 }, 30_000);

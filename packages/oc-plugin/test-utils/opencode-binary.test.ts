@@ -35,7 +35,7 @@ test("the verified tarball's executable is extracted and made runnable", async (
 test("a tarball without the executable fails as an install error", async () => {
   const error = await install(await tarball({ "other.txt": "x" })).catch((cause: unknown) => cause);
   expect(error).toBeInstanceOf(OpenCodeInstallError);
-  expect((error as Error).message).toBe("OpenCode tarball has no opencode");
+  expect(error).toHaveProperty("message", "OpenCode tarball has no opencode");
 });
 
 test("bytes that are not a tarball fail as an install error naming the extractor's error", async () => {
@@ -43,7 +43,7 @@ test("bytes that are not a tarball fail as an install error naming the extractor
     (cause: unknown) => cause,
   );
   expect(error).toBeInstanceOf(OpenCodeInstallError);
-  expect((error as Error).message).toBe("Extracting OpenCode: ReadError");
+  expect(error).toHaveProperty("message", "Extracting OpenCode: ReadError");
 });
 
 /** A cache that holds an `opencode-aot`, with or without its SHA-256 receipt; no registry answers, so a download would fail. */

@@ -242,7 +242,6 @@ describe("sidebar model", () => {
   test("Mark as done needs a quiet row and subtree; missing folders drop quiet rows", async () => {
     const { core, host } = await ready({ offlineHost: false });
     await until(() => host.doneSupported(), "the done marks");
-    await until(() => core.sidebar.ready(), "the sidebar prefs");
     const model = createSidebarModel(core);
     const row = (id: string) => model.projects().flatMap((project) => project.nodes).flatMap(function walk(node): SessionNode[] {
       return [node, ...node.children.flatMap(walk)];

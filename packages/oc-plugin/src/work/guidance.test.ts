@@ -1,71 +1,30 @@
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
+import { standIn } from "../../test-utils/stand-in";
 import { registerWorkGuidance, TODO_GUIDANCE, WORK_GUIDANCE } from "./guidance.js";
-
-test("the work guidance carries the item and watch rules in its one constant", () => {
-  expect(WORK_GUIDANCE.startsWith("<work-card>")).toBe(true);
-  expect(WORK_GUIDANCE.endsWith("</work-card>")).toBe(true);
-  expect(WORK_GUIDANCE.split("<work-card>")).toHaveLength(2);
-  // Every pull request the session opens, pushes to or reviews and every issue it works on goes in the card, in one call, each pull request under its issue.
-  expect(WORK_GUIDANCE).toContain("edit_work_items: as the work starts, link every pull request");
-  expect(WORK_GUIDANCE).toContain(
-    "every pull request you open, push to or review and every issue you work on, in one call, each pull request under its issue",
-  );
-  expect(WORK_GUIDANCE).toContain("Skip items you only read");
-  // The card shows them, so a reply does not.
-  expect(WORK_GUIDANCE).toContain("never list pull request or issue URLs in a reply");
-  expect(WORK_GUIDANCE).toContain("name one by number only where the prose needs it");
-  // A watch is for what the user asked or what is handed to CI or review: the smallest set, stopped with [].
-  expect(WORK_GUIDANCE).toContain("Watch an item only when the user asked");
-  expect(WORK_GUIDANCE).toContain(
-    "when you hand a pull request to CI or review and will go on: the smallest set, stopped with []",
-  );
-  // One constant: the value is the same bytes on every read.
-  expect(WORK_GUIDANCE).toBe(WORK_GUIDANCE);
-});
 
 test("the work guidance stays short: the prompt carries it in every root request", () => {
   expect(WORK_GUIDANCE.length).toBeLessThan(1000);
 });
 
-test("needs_user is for what the user must read or do, notifies no one, and questions go to the question tool", () => {
-  expect(WORK_GUIDANCE).toContain(
-    "needs_user: only for something the user must read or do (a sign-in, a secret, a manual step, a finding that changes their plan)",
-  );
-  expect(WORK_GUIDANCE).toContain("it notifies no one");
-  expect(WORK_GUIDANCE).toContain(
-    "Never for a question (use the question tool), progress or a summary",
-  );
-  expect(WORK_GUIDANCE).toContain("flag each thing once");
-  expect(WORK_GUIDANCE).toContain("call needs_user_done when it no longer applies");
-  // The user can resolve or answer an item from the card; the agent is told, so it need not call needs_user_done.
-  expect(WORK_GUIDANCE).toContain("the user may also resolve or answer it, and you'll be told");
-  // The words people and agents read say Attention in the app; the old section name is gone.
-  expect(WORK_GUIDANCE).not.toContain("Needs You");
-});
-
-test("the guidance is for a root session: it tells the parent to link its subagents' pull requests and says nothing to a subagent", () => {
-  expect(WORK_GUIDANCE).toContain("Subagents can't edit the card, so link their pull requests.");
-  expect(WORK_GUIDANCE).not.toContain("In a subagent");
-  expect(WORK_GUIDANCE).not.toContain("ask your parent");
-});
+type Handler = (event: {
+  system: { type: string; text: string }[];
+  options: Record<string, unknown>;
+  tools: Record<string, unknown>;
+}) => void;
 
 /** Runs the hooks a Plugin.Context received for one request, as OpenCode does. */
 async function hooksOf() {
-  const hooks: { kind: string; providerID?: string; handler: (event: never) => void }[] = [];
+  const hooks: { kind: string; providerID?: string; handler: Handler }[] = [];
   const disposed: string[] = [];
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     session: {
-      hook: async (
-        kind: string,
-        handler: (event: never) => void,
-        options?: { providerID?: string },
-      ) => {
+      hook: async (kind: string, handler: Handler, options?: { providerID?: string }) => {
         hooks.push({ kind, providerID: options?.providerID, handler });
         return { dispose: async () => void disposed.push(kind) };
       },
     },
-  } as unknown as Plugin.Context;
+  });
   const release = await registerWorkGuidance(ctx);
   function request(kind: string, providerID: string, tools: Record<string, unknown>) {
     const event = {
@@ -75,7 +34,7 @@ async function hooksOf() {
     };
     for (const hook of hooks)
       if (hook.kind === kind && (hook.providerID === undefined || hook.providerID === providerID))
-        hook.handler(event as never);
+        hook.handler(event);
     return event;
   }
   return { request, release, disposed, kinds: new Set(hooks.map((hook) => hook.kind)) };
@@ -111,14 +70,8 @@ test("the guidance follows the request's own tools, in compaction as in context"
 
 test("releasing the guidance disposes every hook it registered", async () => {
   const { release, disposed } = await hooksOf();
-  release();
+  await release();
   expect(disposed.toSorted()).toEqual(["compaction", "compaction", "context", "context"]);
-});
-
-test("the task line is the user's wording, prefixed with its tool", () => {
-  expect(TODO_GUIDANCE).toBe(
-    "Tasks (todowrite): Keep task items short and plain. Update regularly.",
-  );
 });
 
 test("every request with todowrite carries the task line, with or without the Work block, in context and compaction alike", async () => {

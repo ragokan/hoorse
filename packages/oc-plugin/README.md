@@ -142,6 +142,7 @@ Usage
 Claude     5h %28 / 7d %73
 OpenCode   5h %0  / 7d %0
 OpenDesign 5h %34 / 7d %16
+OpenKodo   5h %0  / 7d %28
 ```
 
 - **Claude**: the cc-proxy pool's mean percent used over its enabled accounts, as Hoorse computes
@@ -151,26 +152,21 @@ OpenDesign 5h %34 / 7d %16
   out, since a third window does not fit the sidebar's 42 columns.
 - **OpenDesign**: the coding plan's 5-hour and 7-day credits, read with the control key of
   `~/.amr/config.json`, which is sent only to `amr-api.open-design.ai`.
+- **OpenKodo**: the plan's 5-hour and weekly windows, read with the key in
+  `~/.config/opencode-improved/openkodo-key` (the key alone; keep the file at mode 0600), which is sent
+  only to `api.openkodo.ai`. Hoorse reads the same figures with `openkodo.usage.get`.
 
 A source the host lacks has no line, and a section without lines is hidden. From 70% used a figure
 shows in the theme's warning color, and above 90% in its error color. The server part answers
-`usage.sidebar.get` on the `opencode-improved` RPC. OpenDesign is cached for a minute and keeps its last
-figure through a failed read. The TUI asks for both `usage.sidebar.get` and the Go meters once a
+`usage.sidebar.get` on the `opencode-improved` RPC. OpenDesign and OpenKodo are cached for a minute and keep their
+last figure through a failed read. The TUI asks for both `usage.sidebar.get` and the Go meters once a
 minute, and keeps each one's last answer while the server does not reply.
 
-OpenCode draws plugin claims after its own sidebar sections (Context, Limit, MCP, Todo), so Usage
-lands under them. To put it right under Context, turn off the built-in Context section in `cli.json`:
-
-```json
-{ "plugins": ["-opencode.sidebar.context"] }
-```
-
-The plugin then draws Context itself, as OpenCode 2.6.0 does (tokens of the last reply, percent of
-the model's context window, that reply's prompt-cache hit once the model shows it caches, spend, and
-a root session's subagent spend), followed by Usage, at the top of the sidebar. It reads the plugin
-list as OpenCode does (`*`, `prefix.*`, a later entry turning the section back on), from `cli.json`
-or `OPENCODE_CLI_CONFIG_CONTENT`. Each sidebar decides when it opens, so a change applies to the next
-session opened.
+The Work sections draw above OpenCode's own sidebar sections (Context, Limit, MCP, Todo) and Usage
+below them: OpenCode draws a plugin's claim before or after its own, as the claim says. Context is
+OpenCode's own (tokens, percent of the window, prompt-cache hit, spend and subagent spend). An older
+plugin drew it when `cli.json` turned the built-in off with `-opencode.sidebar.context`; remove
+that entry, or the sidebar shows no Context.
 
 ## Image budget
 
@@ -263,13 +259,6 @@ server process exited with code 1: <the server's stderr>". On macOS `cua-driver 
 CuaDriver.app daemon and exits with code 1 ("daemon control session closed; reconnect the MCP client")
 whenever that daemon goes away; a new `cua-driver mcp` starts the daemon again, so a plain
 `["cua-driver", "mcp"]` command needs nothing in front of it.
-
-Hoorse used to put `mcp-supervise` in front of such a server (`bun … mcp-supervise.ts <server…>`, or the
-compiled `mcp-supervise <server…>`). It is gone, and a config that still names it keeps working: the
-plugin's folder MCP transform starts `<server…>` directly and logs
-`[mcp] <name>: mcp-supervise is gone; starting <command> directly` once per server
-(`src/mcp/legacy-wrapper.e2e.test.ts` runs a config that names a missing `mcp-supervise.ts`). Edit the
-config to drop the wrapper when convenient.
 
 ## Model fallback
 
@@ -690,8 +679,7 @@ cadence until recovery or a new delegation.
 
 Problems and diagnostics go to OpenCode's log: a problem is a warning with a fixed code and
 message, a diagnostic is a failure (warning) or recovery (INFO) transition. They carry reason
-codes, never raw transport errors, credentials, prompts or response bodies. `info.get.problems` is
-always empty; older Hoorse daemons still read the field. A condition that keeps failing, such as
+codes, never raw transport errors, credentials, prompts or response bodies. A condition that keeps failing, such as
 a cleanup pass or a background fiber, logs once per quiet period rather than on every retry. Stream loss never authorizes replay, and cleanup skips a pass it
 cannot verify.
 

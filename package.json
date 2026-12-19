@@ -36,13 +36,11 @@
     "t": "bun --no-env-file scripts/cached.ts test",
     "test": "bun --no-env-file scripts/run-workspaces.ts test",
     "test:scripts": "bun test --isolate ./scripts",
-    "update-deps": "taze --write && bun install",
-    "update-deps:check": "taze",
     "format": "bun fmt",
     "format:files": "bun fmt",
     "format:check": "bun fmt --check",
-    "lint": "bun scripts/require-bun.ts 1.5 && bun lint --no-script --disable-nested-config",
-    "lint:fix": "bun scripts/require-bun.ts 1.5 && bun lint --no-script --disable-nested-config --fix",
+    "lint": "bun lint --no-script --disable-nested-config",
+    "lint:fix": "bun lint --no-script --disable-nested-config --fix",
     "knip": "bun scripts/knip.ts",
     "start": "bun run --cwd packages/server start",
     "cli": "./scripts/dev-home.sh bun --preload ./scripts/arktype-preload.ts packages/cli/src/index.ts",
@@ -56,9 +54,7 @@
     "@opencode/client": "2.6.4",
     "@types/ws": "^8.18.2",
     "knip": "^6.56.2",
-    "taze": "21.3.0",
-    "typescript": "~7.1.2",
-    "ws": "^8.23.3"
+    "typescript": "~7.1.2"
   },
   "overrides": {
     "arktype": "3.0.10",

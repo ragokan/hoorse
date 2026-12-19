@@ -1,8 +1,8 @@
 import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
-import { OpenCodeReadQueue } from "@hoorse/client/opencode/read-queue";
 import { scorePathMatch, type MatchScore } from "@hoorse/protocol/search/text-match";
+import { createLimit } from "./limit.js";
 import { isPathInsideRoot } from "./path.js";
 
 export type DirectorySuggestionKind = "file" | "directory";
@@ -95,24 +95,24 @@ const NO_MATCH_TIER = 5;
 // share two threads and leave the rest of the pool to the daemon. Searches over one tree walk it
 // in the same order and stop at the same stuck folder, so they share its pending call and hold one
 // thread between them instead of both.
-const filesystemCalls = new OpenCodeReadQueue(2, Number.POSITIVE_INFINITY);
-// A shared call serves every search waiting on it, so no one search's signal may cancel it while it
-// waits in the queue: the queue gets a signal that never aborts, and each search checks its own.
-const sharedCallSignal = new AbortController().signal;
-const pendingFilesystemCalls = new Map<string, Promise<unknown>>();
+const filesystemCalls = createLimit(2);
+// A shared call serves every search waiting on it, so it cannot carry one search's signal: each
+// search checks its own.
+const pendingReaddirs = new Map<string, Promise<Dirent[]>>();
+const pendingRealpaths = new Map<string, Promise<string>>();
+const pendingStats = new Map<string, Promise<Stats>>();
 
 async function sharedFilesystemCall<T>(
+  pendingCalls: Map<string, Promise<T>>,
   key: string,
   call: () => Promise<T>,
   signal?: AbortSignal,
 ): Promise<T> {
   signal?.throwIfAborted();
-  let pending = pendingFilesystemCalls.get(key) as Promise<T> | undefined;
+  let pending = pendingCalls.get(key);
   if (!pending) {
-    pending = filesystemCalls
-      .run(sharedCallSignal, call)
-      .finally(() => pendingFilesystemCalls.delete(key));
-    pendingFilesystemCalls.set(key, pending);
+    pending = filesystemCalls(call).finally(() => pendingCalls.delete(key));
+    pendingCalls.set(key, pending);
   }
   const value = await pending;
   signal?.throwIfAborted();
@@ -121,6 +121,7 @@ async function sharedFilesystemCall<T>(
 
 function readdir(directory: string, signal?: AbortSignal): Promise<Dirent[]> {
   return sharedFilesystemCall(
+    pendingReaddirs,
     `readdir:${directory}`,
     () => fs.readdir(directory, { withFileTypes: true }),
     signal,
@@ -128,11 +129,16 @@ function readdir(directory: string, signal?: AbortSignal): Promise<Dirent[]> {
 }
 
 function realpath(target: string, signal?: AbortSignal): Promise<string> {
-  return sharedFilesystemCall(`realpath:${target}`, () => fs.realpath(target), signal);
+  return sharedFilesystemCall(
+    pendingRealpaths,
+    `realpath:${target}`,
+    () => fs.realpath(target),
+    signal,
+  );
 }
 
 function stat(target: string, signal?: AbortSignal): Promise<Stats> {
-  return sharedFilesystemCall(`stat:${target}`, () => fs.stat(target), signal);
+  return sharedFilesystemCall(pendingStats, `stat:${target}`, () => fs.stat(target), signal);
 }
 
 const IGNORED_DIRECTORY_NAMES = new Set([
@@ -246,6 +252,7 @@ async function withResolvedSpelling(
   while (visible !== resolved) {
     const entryPath = visible;
     const entry = await sharedFilesystemCall(
+      pendingStats,
       `lstat:${entryPath}`,
       () => fs.lstat(entryPath),
       signal,

@@ -21,7 +21,8 @@ import { hostLabel } from "../../hosts";
 import { coreBulkHost, createHistoryBulk } from "../bulk";
 import { activeHistoryFilters, DEFAULT_HISTORY_FILTERS, historyFilters, setHistoryFilters } from "../logic/filters";
 import { keepFocus } from "../logic/keep-focus";
-import { createHistorySelection, historySessionKey } from "../logic/selection";
+import { sessionRowKey } from "../../sidebar/logic";
+import { createHistorySelection } from "../logic/selection";
 import { createHistoryModel } from "../model";
 import { createHistoryRowScope } from "../row-actions";
 import { HistoryBulkBar, HistoryBulkReport } from "./bulk-bar";
@@ -48,9 +49,9 @@ export function HistoryScreen() {
   const activeFilters = () => activeHistoryFilters(historyFilters(), (key) => model.folders().find((folder) => folder.value === key)?.label);
   const isFiltered = () => activeFilters().length > 0;
   const isSearching = () => search().length > 0;
-  const orderedKeys = computed(() => agents().map(historySessionKey));
+  const orderedKeys = computed(() => agents().map(sessionRowKey));
   const selection = createHistorySelection(orderedKeys);
-  const selectedNodes = computed(() => agents().filter((node) => selection.selected().has(historySessionKey(node))));
+  const selectedNodes = computed(() => agents().filter((node) => selection.selected().has(sessionRowKey(node))));
   const bulk = createHistoryBulk({ selectedNodes, selection, host: coreBulkHost(core) });
   // Select all reaches the sessions the filters match, painted or not, so it waits for a host that
   // has not yet read its catalog and for an archive that has not arrived.

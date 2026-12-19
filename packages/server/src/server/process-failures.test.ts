@@ -98,7 +98,7 @@ describe("daemon process failure capture", () => {
     const fatal: unknown[] = [];
     const exits: number[] = [];
     const capture = installProcessFailureCapture({
-      logger: { fatal: (...args: unknown[]) => fatal.push(args), warn() {} } as never,
+      logger: { fatal: (...args: unknown[]) => fatal.push(args), warn() {} },
       exit: (code) => exits.push(code),
       stderr: () => {},
       target,
@@ -111,7 +111,7 @@ describe("daemon process failure capture", () => {
     capture.fail(new Error("second failure"), "Uncaught exception — daemon crashing");
     target.emit("unhandledRejection", new Error("third failure"));
     expect(fatal).toHaveLength(2);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await Bun.sleep(30);
     expect(exits).toEqual([1]);
     capture.dispose();
     expect(target.listenerCount("uncaughtException")).toBe(0);
@@ -127,14 +127,14 @@ describe("daemon process failure capture", () => {
           throw new Error("logger failed");
         },
         warn() {},
-      } as never,
+      },
       exit: (code) => exits.push(code),
       stderr: (text) => written.push(text),
       target,
       graceMs: 5,
     });
     target.emit("uncaughtException", new Error("original failure"));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await Bun.sleep(30);
     expect(exits).toEqual([1]);
     expect(written.join("")).toContain("original failure");
   });
@@ -167,7 +167,7 @@ describe("daemon process failure capture", () => {
       const closeLog = () =>
         Promise.race([
           durableLog.close(),
-          new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+          Bun.sleep(2000),
         ]);
       installProcessFailureCapture({
         logger,
@@ -186,10 +186,9 @@ describe("daemon process failure capture", () => {
       timeout: 20_000,
     });
     expect(child.status, child.stderr).toBe(1);
-    const records = readFileSync(path.join(home, "daemon.log"), "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const records = Bun.JSONL.parse(readFileSync(path.join(home, "daemon.log"), "utf8")).filter(
+      (record): record is Record<string, unknown> => typeof record === "object" && record !== null,
+    );
     const fatal = records.find((record) => record.level === 60);
     expect(fatal).toMatchObject({
       level: 60,

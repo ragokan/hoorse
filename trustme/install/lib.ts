@@ -1,16 +1,18 @@
 // Shared helpers for trustme/install scripts (run with Bun from the Hoorse checkout).
 // No repo dependencies: node builtins and Bun APIs only, so the scripts run before bun install too.
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
+  renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 
 /** Exit codes shared by every install script. */
 export const EXIT_OK = 0;
@@ -100,6 +102,53 @@ export function requireSuccess(result: RunResult, what: string): RunResult {
   return result;
 }
 
+/** Copies `file` to `target` as a file of its own, replacing it in one step so a launch or start never sees half of it. */
+export function placeFile(file: string, target: string): void {
+  mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
+  const next = `${target}.new`;
+  copyFileSync(file, next);
+  chmodSync(next, 0o755);
+  renameSync(next, target);
+}
+
+export interface BuildProgramOptions {
+  /** The program's name in scripts/build-binaries.ts. */
+  name: string;
+  bun: string;
+  checkout: string;
+  /** Where the build writes the program. */
+  out: string;
+  timeoutMs: number;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface ProgramBuild {
+  file?: string;
+  problem?: string;
+}
+
+/** Builds one program of scripts/build-binaries.ts alone, ad-hoc signed, with the checkout's Bun; returns its file, or why not. */
+export function buildProgram(options: BuildProgramOptions): ProgramBuild {
+  const built = spawnSync(
+    options.bun,
+    ["scripts/build-binaries.ts", `--only=${options.name}`, "--ad-hoc"],
+    {
+      cwd: options.checkout,
+      encoding: "utf8",
+      timeout: options.timeoutMs,
+      env: { ...(options.env ?? process.env), HOORSE_BINARY_OUT_DIR: options.out },
+    },
+  );
+  const file = join(options.out, `${options.name}-${process.platform}-${process.arch}`);
+  if (built.status === 0 && existsSync(file)) return { file };
+  const tail = `${built.stderr ?? ""}${built.stdout ?? ""}`
+    .trim()
+    .split("\n")
+    .slice(-3)
+    .join(" / ");
+  return { problem: `the build failed (exit ${built.status}): ${tail || String(built.error)}` };
+}
+
 /** Small long-option parser: `--name value`, `--name=value`, and boolean switches. */
 export class Args {
   private readonly values = new Map<string, string>();
@@ -113,7 +162,7 @@ export class Args {
     const switches = new Set(spec.switches ?? []);
     const values = new Set(spec.values ?? []);
     for (let index = 0; index < argv.length; index += 1) {
-      const arg = argv[index]!;
+      const arg = argv[index];
       if (arg === "--") {
         this.positionals.push(...argv.slice(index + 1));
         break;
@@ -171,41 +220,16 @@ export function cacheRoot(env: NodeJS.ProcessEnv = process.env): string {
   return env.HOORSE_CACHE_DIR ?? join(home, ".cache/hoorse");
 }
 
-/**
- * The expected id/revision of the CI Bun named in scripts/bun-version.txt: the version itself, or
- * for the canary channel the revision of the installed tools/bun-canary build. The canary cache is
- * keyed by revision (tools/bun-<revision>); tools/bun-canary points at the latest one ci-local installed.
- */
-export function ciBunId(version: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  if (version !== "canary") return version || undefined;
-  const dir = join(cacheRoot(env), "tools", "bun-canary");
-  const candidate = join(dir, "bun");
-  if (!existsSync(candidate)) return undefined;
-  const result = run([candidate, "--revision"], { env });
-  if (result.code !== 0) return undefined;
-  const id = result.stdout.trim();
-  try {
-    return basename(realpathSync(dir)) === `bun-${id}` ? id : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** The CI Bun for a checkout's scripts/bun-version.txt, under ~/.cache/hoorse/tools. */
 export function ciBun(version: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const id = ciBunId(version, env);
-  if (!id) return undefined;
-  if (version === "canary") {
-    const candidate = join(cacheRoot(env), "tools", "bun-canary", "bun");
-    return existsSync(candidate) ? candidate : undefined;
-  }
-  const candidate = join(cacheRoot(env), "tools", `bun-${id}`, "bun");
+  if (!version) return undefined;
+  const candidate = join(cacheRoot(env), "tools", `bun-${version}`, "bun");
   if (!existsSync(candidate)) return undefined;
   const result = run([candidate, "--version"], { env });
-  return result.code === 0 && result.stdout.trim() === id ? candidate : undefined;
+  return result.code === 0 && result.stdout.trim() === version ? candidate : undefined;
 }
 
-/** The CI Bun of a checkout's scripts/bun-version.txt (`bun` unset when it isn't installed) and the id it pins. */
+/** The CI Bun of a checkout's scripts/bun-version.txt (`bun` unset when it isn't installed) and the version it pins. */
 export function checkoutBun(
   checkout: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -213,7 +237,7 @@ export function checkoutBun(
   const file = join(checkout, "scripts/bun-version.txt");
   const pinned = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
   const bun = ciBun(pinned, env);
-  return { ...(bun ? { bun } : {}), version: ciBunId(pinned, env) ?? pinned };
+  return { ...(bun ? { bun } : {}), version: pinned };
 }
 
 export function isRunning(label: string, env: NodeJS.ProcessEnv = process.env): boolean {
@@ -234,10 +258,6 @@ export function bootstrap(plist: string, env: NodeJS.ProcessEnv = process.env): 
   );
 }
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export async function waitUntil(
   check: () => boolean,
   timeoutMs: number,
@@ -247,7 +267,7 @@ export async function waitUntil(
   for (;;) {
     if (check()) return true;
     if (Date.now() >= deadline) return false;
-    await sleep(intervalMs);
+    await Bun.sleep(intervalMs);
   }
 }
 

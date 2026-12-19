@@ -8,7 +8,7 @@ const ps = promisify(execFile);
 const transportToken = "OPENCODE_IMPROVED_CLAUDE_TRANSPORT";
 
 function recordPath(options: string, sessionID: string) {
-  if (!/^ses_[\w-]+$/u.test(sessionID)) return;
+  if (!/^ses_[\w-]+$/u.test(sessionID)) return undefined;
   return join(dirname(options), `${sessionID}.transport`);
 }
 
@@ -35,7 +35,7 @@ export async function closeTransport(options: string, sessionID: string) {
     const match = /^([1-9][0-9]+) ([a-f0-9-]{36})$/u.exec(record);
     if (!match) return;
     const [, pid, token] = match;
-    const { stdout } = await ps("/bin/ps", ["eww", "-p", pid!, "-o", "ppid=", "-o", "command="], {
+    const { stdout } = await ps("/bin/ps", ["eww", "-p", pid, "-o", "ppid=", "-o", "command="], {
       timeout: 1_000,
     });
     if (Number(stdout.trimStart().split(/\s/u, 1)[0]) !== process.pid) return;

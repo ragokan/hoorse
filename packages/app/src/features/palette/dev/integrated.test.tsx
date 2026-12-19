@@ -7,6 +7,7 @@
 //   nsh test src/features/palette/dev/integrated.test.tsx
 
 import { type App, expect, open, test } from "nsh/test";
+import { alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 import { pressFile } from "../../files/dev/rows";
 import { warmUp } from "../../../testing/warm-up";
 import { commandCenterTabHitSlop } from "../ui/CommandCenter";
@@ -159,21 +160,21 @@ test("Rewind latest turn lists on a query for the open session, asks first, rewi
   expect(app.accessibility(REWIND)?.name).toContain("This action cannot be undone");
   expect(app.accessibility(REWIND_FILES)?.name).toContain("Rewind latest turn and files");
   // Cancel keeps the turn.
+  cancelAlerts(app);
   await app.press(REWIND);
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("Rewind latest turn?");
-  expect(app.texts()).toContain("This action cannot be undone.");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("Rewind latest turn?");
+  expect(alertTexts(app)).toContain("This action cannot be undone.");
   expect(app.shows(`text:${IDLE_PROMPT}`)).toBe(true);
   // "and files" asks its own question; Rewind stages and commits, and the turn leaves the timeline.
   await searchPalette(app, "rewind");
   await app.waitFor(REWIND_FILES);
-  await app.press(REWIND_FILES);
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("Rewind latest turn and files?");
+  // Nothing is rewound before the answer: the composer is empty until the alert is confirmed.
   expect(app.value("id:message-input")).toBe("");
-  await app.press("id:confirm-dialog-confirm");
+  confirmAlerts(app);
+  await app.press(REWIND_FILES);
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("Rewind latest turn and files?");
   // The session screen's rewind (openSessionRewind): the turn leaves the timeline, its prompt goes back into
   // the empty composer, and the composer has the focus, its caret after the text.
   await app.waitUntil(() => app.value("id:message-input") === IDLE_PROMPT);

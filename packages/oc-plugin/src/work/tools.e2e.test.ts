@@ -1,4 +1,5 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
+import { string, object } from "../delegation/values.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +10,8 @@ import { callTool, findScriptedCall, messageIDs } from "../delegation/fixture-to
 import { eventually } from "../../test-utils/fixtures.js";
 import { installFakeGh, type FakeGhReply } from "./fake-gh.js";
 import { runGit, githubRemote } from "./git.js";
-import { readWork, WORK_KEY, type WorkRecord } from "./shared.js";
+import { readWork, type WorkRecord } from "./shared.js";
+import { workMetadata } from "./writer.js";
 
 const shared = sharedServices();
 const cleanups: (() => Promise<void>)[] = [];
@@ -80,11 +82,11 @@ async function invoke(
   return callTool(service.client, sessionID, name, args);
 }
 
-function output(state: Awaited<ReturnType<typeof callTool>>) {
+function output(state: Awaited<ReturnType<typeof callTool>>): Record<string, unknown> {
   expect(state.status).toBe("completed");
   if (state.status !== "completed" || state.content[0]?.type !== "text")
     throw new Error("Missing result");
-  return JSON.parse(state.content[0].text) as Record<string, unknown>;
+  return JSON.parse(state.content[0].text);
 }
 
 function refusal(state: Awaited<ReturnType<typeof callTool>>, text: string) {
@@ -97,7 +99,7 @@ async function stored(client: OpenCodeClient, sessionID: string): Promise<WorkRe
 }
 
 function metadata(record: WorkRecord): Record<string, JsonValue> {
-  return { [WORK_KEY]: record as unknown as JsonValue };
+  return workMetadata({}, record);
 }
 
 function seedRecord(
@@ -137,7 +139,7 @@ test("needs_user stores the call's messageID, callID and agent, and needs_user_d
   const record = await stored(service.client, sessionID);
   expect(record?.needs).toEqual([
     {
-      id: result.id as string,
+      id: string(result.id, "need id"),
       title: "Pick the admin route slug",
       detail: "Use the admin slug in the router",
       messageID: message!.id,
@@ -166,8 +168,10 @@ test("needs_user stores the call's messageID, callID and agent, and needs_user_d
 
 test("annotations.apply needs.resolve removes a need added by needs_user", async () => {
   const { service, sessionID } = await setup();
-  const id = output(await invoke(service, sessionID, "needs_user", { title: "Approve the deploy" }))
-    .id as string;
+  const id = string(
+    output(await invoke(service, sessionID, "needs_user", { title: "Approve the deploy" })).id,
+    "need id",
+  );
   const reply = await service.client.rpc.call({
     rpcID: "opencode-improved",
     method: "annotations.apply",
@@ -192,7 +196,7 @@ test("a need the user resolves tells the session once; a need the agent resolves
     await Bun.sleep(300);
   };
   const needUser = async (title: string) =>
-    output(await invoke(service, sessionID, "needs_user", { title })).id as string;
+    string(output(await invoke(service, sessionID, "needs_user", { title })).id, "need id");
   const resolveAsUser = (id: string, extra: Record<string, unknown> = {}) =>
     client.rpc.call({
       rpcID: "opencode-improved",
@@ -666,7 +670,8 @@ test("a long GitHub title is truncated to 120 code points with a trailing ellips
   const fake = await fakeGh({ ...LOGGED_IN, ...graphql({ title: long }) });
   const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
   const result = output(await edit(service, sessionID, { add: ["Acme/Widget#12"] }));
-  const title = Array.from(String((result.added as { title: string }[])[0]!.title));
+  if (!Array.isArray(result.added)) throw new Error("Missing added items");
+  const title = Array.from(string(object(result.added[0]).title, "title"));
   expect(title).toHaveLength(120);
   expect(title.at(-1)).toBe("…");
   const record = await stored(service.client, sessionID);

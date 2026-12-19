@@ -23,7 +23,7 @@ function scriptedClient() {
             type: "session",
             message: {
               type: "status",
-              payload: { permissions: ["daemon.read"], status: "server_info", serverId: "test", hostname: null, version: null },
+              payload: { permissions: ["daemon.read"], status: "server_info", serverId: "test" },
             },
           }),
         );

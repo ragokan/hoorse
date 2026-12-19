@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { Error as ToolError } from "@opencode/plugin/promise/tool";
 import { locked } from "../runtime/locks.js";
 import {
@@ -49,7 +49,7 @@ export async function verifyReceipt(ctx: Storage, receipt: Receipt, tag: unknown
 }
 
 function receiptTag(key: string, receipt: Receipt) {
-  return createHmac("sha256", key)
+  return new Bun.CryptoHasher("sha256", key)
     .update(JSON.stringify([PEER_SOURCE, receipt.from, receipt.to, receipt.id]))
     .digest("hex");
 }
@@ -58,6 +58,7 @@ export async function readOperation(ctx: Storage, key: string, id: string, direc
   const prefix = operationPrefix(key);
   if ((await ctx.storage.get(prefix + "archive/" + id)) === direction) return "archived";
   if ((await ctx.storage.get(prefix + "recent/" + id)) === direction) return "recent";
+  return undefined;
 }
 
 export async function requireArchiveSpace(ctx: Storage, key: string) {

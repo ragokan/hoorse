@@ -2,6 +2,7 @@
 // Frames of the same screens: connect.screens.test.tsx.
 //   nsh test -j 1 src/trustme/connect/dev/connect-ui.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { alertShown, confirmAlerts } from "../../../testing/alerts";
 import { warmUp } from "../../../testing/warm-up";
 
 const ENTRY = "./Entry.tsx";
@@ -163,9 +164,9 @@ test("Settings → Devices lists this person's devices and removes another; no c
   // A new device signs in itself through Cloudflare's page: nothing here makes a code.
   for (const id of ["devices-add", "devices-add-section", "devices-pairing"]) expect([id, app.count(`id:${id}`)]).toEqual([id, 0]);
   // Remove the Mac: asked first, then its row is gone.
+  confirmAlerts(app);
   await app.press("id:device-remove-dev_mac");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitUntil(() => app.count("id:device-row-dev_mac") === 0, { timeout: 10_000 });
   expect(calls(app)).toEqual([{ revoke: "dev_mac" }]);
   expect(app.count("id:device-row-dev_phone")).toBe(1);

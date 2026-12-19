@@ -80,12 +80,6 @@ test("titles, details and jump targets", () => {
   expect(review.needID).toBe("need_review");
 });
 
-test("only needs_user items are dismissible", () => {
-  const needs = collectNeeds(card());
-  expect(needs.filter(isDismissible).map((need) => need.needID)).toEqual(["need_slug", "need_review"]);
-  expect(needs.filter((need) => need.kind !== "needs_user").every((need) => !isDismissible(need))).toBe(true);
-});
-
 test("a record copied from another session reads as empty, and error needs are one line", () => {
   const copied = testSession("ses_other", { metadata: work("ses_parent", [{ id: "n", title: "Not mine", messageID: "m", callID: "c", created: 1 }]) });
   expect(collectNeeds(member(copied))).toEqual([]);

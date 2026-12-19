@@ -239,11 +239,7 @@ interface LoggerState {
   bindings: Record<string, unknown>;
 }
 
-interface ErrorCarrier {
-  message: unknown;
-}
-
-type LogInput = string | Error | Record<string, unknown>;
+type LogInput = string | object;
 
 function createLoggerFromState(state: LoggerState): Logger {
   function emit(level: LogLevel, first: LogInput, second?: unknown): void {
@@ -261,11 +257,12 @@ function createLoggerFromState(state: LoggerState): Logger {
       fields = first;
       message = second;
       if (message === undefined) {
-        const errorValue = first.err as ErrorCarrier | undefined;
+        const errorValue: unknown = Reflect.get(first, "err");
         if (
-          first.msg === undefined &&
-          errorValue !== undefined &&
+          Reflect.get(first, "msg") === undefined &&
+          typeof errorValue === "object" &&
           errorValue !== null &&
+          "message" in errorValue &&
           typeof errorValue.message === "string"
         ) {
           message = errorValue.message;
@@ -300,7 +297,7 @@ function createLoggerFromState(state: LoggerState): Logger {
   }
 
   function log(level: LogLevel): LogMethod {
-    return ((first: LogInput, second?: unknown) => emit(level, first, second)) as LogMethod;
+    return (first: LogInput, second?: unknown) => emit(level, first, second);
   }
 
   const logger: Logger = {
@@ -318,7 +315,8 @@ function createLoggerFromState(state: LoggerState): Logger {
     },
     isLevelEnabled(level: string): boolean {
       if (level === "silent") return false;
-      const value = LEVEL_VALUES[level as LogLevel];
+      const values: Readonly<Record<string, number | undefined>> = LEVEL_VALUES;
+      const value = values[level];
       return value !== undefined && value >= state.threshold;
     },
     flush(callback?: () => void): void {

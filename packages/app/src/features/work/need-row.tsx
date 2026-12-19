@@ -5,11 +5,10 @@
 import { View, type JSX } from "nsh";
 import { describeCompactTimeAgo, nowMinute } from "../../core";
 import { Icon, Pressable, TooltipContent, TOOLTIP_DELAY, cx } from "../../ui";
-import { WorkText } from "./text";
+import { TABULAR, WorkText } from "./text";
 import { isDismissible, type Need } from "./needs";
 import { answerHitSlop, dismissHitSlop } from "./press";
 
-const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
 /** The hover plate over the row's right end: 24 pt of fade (20% of 120) then solid behind Answer and ✓. */
 const PLATE_WIDTH = 120;

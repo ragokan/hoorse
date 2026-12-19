@@ -16,7 +16,7 @@ export async function tryLocked<T>(
 ): Promise<{ value: T } | undefined> {
   signal?.throwIfAborted();
   // Checking and reserving the entry in locked() are synchronous, before its first await.
-  if (locks.has(name)) return;
+  if (locks.has(name)) return undefined;
   return locked(name, async (current) => ({ value: await run(current) }), signal);
 }
 

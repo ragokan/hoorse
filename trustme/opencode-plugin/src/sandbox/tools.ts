@@ -3,6 +3,7 @@
 // checks where it reaches.
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { protectedPath } from "../ardia/files";
+import { isRecord } from "../record";
 import { type Resolve, urlRefusal } from "./network";
 import { patchPaths, staysInside } from "./policy";
 
@@ -87,10 +88,7 @@ const WRITTEN_FIELDS: Record<string, readonly string[]> = {
   generate_video: ["path"],
 };
 
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 
 const strings = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter(

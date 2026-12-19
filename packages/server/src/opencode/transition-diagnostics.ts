@@ -15,11 +15,7 @@ export class TransitionDiagnostics {
       prior.count = count;
       return;
     }
-    (this.logger.info ?? this.logger.debug).call(
-      this.logger,
-      { code, count, ...fields },
-      "OpenCode transport transition",
-    );
+    this.logger.info({ code, count, ...fields }, "OpenCode transport transition");
     if (this.seen.size >= 128) this.seen.delete(this.seen.keys().next().value!);
     this.seen.set(code, { at: this.now(), count: 0 });
   }

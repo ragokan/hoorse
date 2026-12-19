@@ -172,20 +172,14 @@ describe("paths.test", () => {
 });
 
 describe("tree.test", () => {
-  const entry = (name: string, kind: "file" | "directory", size = 0, modifiedAt = "2026-01-01T00:00:00.000Z"): ExplorerEntry => ({
-    name,
-    path: name,
-    kind,
-    size,
-    modifiedAt,
-  });
+  const entry = (name: string, kind: "file" | "directory"): ExplorerEntry => ({ name, path: name, kind });
 
   const root: ExplorerDirectory = {
     path: ".",
     entries: [
-      entry("zeta.txt", "file", 1, "2026-03-01T00:00:00.000Z"),
+      entry("zeta.txt", "file"),
       entry("src", "directory"),
-      entry("Alpha.md", "file", 999, "2026-01-01T00:00:00.000Z"),
+      entry("Alpha.md", "file"),
       entry("assets", "directory"),
       entry("beta file 10.txt", "file"),
       entry("beta file 2.txt", "file"),
@@ -194,7 +188,7 @@ describe("tree.test", () => {
   };
 
   describe("flattenExplorerTree", () => {
-    test("lists folders first, then by name, whatever the size or time", () => {
+    test("lists folders first, then by name", () => {
       const rows = flattenExplorerTree({ directories: new Map([[".", root]]), expandedPaths: new Set(["."]), showHiddenFiles: true });
       expect(rows.map((row) => row.entry.name)).toEqual(["assets", "src", ".env", "Alpha.md", "beta file 10.txt", "beta file 2.txt", "zeta.txt"]);
     });

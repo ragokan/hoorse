@@ -5,7 +5,6 @@ import { batch, cleanup, computed, effect, signal, untracked } from "nsh";
 import { trustme } from "#trustme";
 import { shellHosts } from "../hosts";
 import { isCompact } from "../platform/form-factor";
-import { configureConfirmRoute } from "../../ui";
 import { readJson, STORAGE_KEYS, writeJson } from "../storage";
 import {
   lastSessionSelection,
@@ -19,7 +18,6 @@ import {
   isSettingsRoute,
   normalizeSettingsRoute,
   parseRoute,
-  routePath,
   type Route,
   routeHostId,
   sameRoute,
@@ -73,9 +71,6 @@ const current = computed<Route>(() => entries()[entries().length - 1]!);
 const restoredRoute = signal<Route | null>(null);
 let startupReplacement: { from: Route; to: Route } | null = null;
 let keptDrawer: { from: Route; to: Route } | null = null;
-
-// A confirm is answered "no" when the user leaves the page it was asked on (ui/controls/dialog.tsx).
-configureConfirmRoute(() => routePath(route()));
 
 /** The current route (reactive). */
 export function route(): Route {

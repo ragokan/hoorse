@@ -598,7 +598,6 @@ describe("catalog wiring", () => {
     }
     expect(genuiBuild.isTool("read_me")).toBe(false);
     expect(genuiBuild.isTool("bash")).toBe(false);
-    expect(genuiToolName("mcp__trustme__render_spec")).toBe("render_spec");
     expect(genuiToolName("read_me")).toBe("read_me");
     expect(genuiToolName("trustme_render_spec")).toBeUndefined();
   });

@@ -13,6 +13,7 @@ import {
   e2eeUnavailableIssue,
   formatRouteAddress,
   formatRouteKind,
+  hostAddress,
   type HostRoute,
   hostRoutes,
   type HostStore,
@@ -24,7 +25,7 @@ import {
   routeIdAt,
 } from "../../core";
 import { Button, BUTTON_HEIGHT, confirmDialog, DropdownTrigger, FormDialog, FormField, Menu, MenuItem, SettingsCard, SettingsRow, SettingsSection, StatusBadge, TextField, UiText, verticalHitSlop } from "../../ui";
-import { hostAddress, hostConnectionStatus, hostLabel, passwordRequired } from "./model";
+import { hostConnectionStatus, hostLabel, passwordRequired } from "./model";
 import {
   activeRouteIndexOf,
   addBackupRoute,

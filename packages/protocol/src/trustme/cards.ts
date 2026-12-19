@@ -35,8 +35,8 @@ const DEFAULT_SIZE: Record<CardKind, CardSize> = { number: "small", chart: "wide
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
-const isKind = (value: unknown): value is CardKind => CARD_KINDS.includes(value as CardKind);
-const isSize = (value: unknown): value is CardSize => CARD_SIZES.includes(value as CardSize);
+const isKind = (value: unknown): value is CardKind => CARD_KINDS.some((kind) => kind === value);
+const isSize = (value: unknown): value is CardSize => CARD_SIZES.some((size) => size === value);
 
 /** The component props a card's input stands for: `value` and the rest for a number, `chart` for a chart, `text` for a note. */
 function bodyOf(

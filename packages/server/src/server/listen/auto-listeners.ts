@@ -5,6 +5,8 @@ import {
   type NetworkAddress,
   type NetworkInterfaceTable,
 } from "./network-addresses.js";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
+import { errorCode } from "../../utils/errno.js";
 
 /** The part of a `Bun.serve` server the listener set drives. */
 export interface ListenerHandle {
@@ -25,7 +27,7 @@ export interface AutoListenersOptions {
   bind(hostname: string, port: number): ListenerHandle;
   logger: ListenerLogger;
   /** Runs `callback` every `intervalMs`; returns a cancel. Defaults to an unref'd interval. */
-  schedule?(callback: () => void, intervalMs: number): () => void;
+  schedule?: (callback: () => void, intervalMs: number) => () => void;
   intervalMs?: number;
 }
 
@@ -59,9 +61,7 @@ function formatEndpoint(address: string, port: number): string {
 }
 
 function errorKey(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code === "string") return code;
-  return error instanceof Error ? error.message : String(error);
+  return errorCode(error) ?? getErrorMessage(error);
 }
 
 /**

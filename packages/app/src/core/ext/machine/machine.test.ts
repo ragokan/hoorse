@@ -186,6 +186,7 @@ describe("driven machine reads", () => {
       const stop = monitor.start({ poll: (read) => void (driven.read = read) });
       expect(await driven.read!()).toBe(true);
       expect(monitor.reading().kind).toBe("error");
+      expect((monitor.reading() as { snapshot: unknown }).snapshot).toBeNull();
       const calls = ext.daemon.machineCalls;
       expect(await driven.read!()).toBe(true);
       expect(ext.daemon.machineCalls).toBe(calls + 1);

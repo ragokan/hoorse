@@ -11,6 +11,7 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
+import { isRecord } from "../../shared/record";
 
 const argv = process.argv.slice(2);
 const log = process.env.S1_LOG!;
@@ -30,12 +31,12 @@ const sessionID = argument("--resume") ?? argument("--session-id") ?? crypto.ran
 const picker = (() => {
   const value = argument("--settings");
   if (!value) return undefined;
-  const settings = JSON.parse(value) as {
+  const settings: {
     modelPicker?: {
       replaceBuiltInOptions?: boolean;
       options?: { model: string; label: string; behavesAs?: string; contextWindow?: number }[];
     };
-  };
+  } = JSON.parse(value);
   return settings.modelPicker?.replaceBuiltInOptions ? settings.modelPicker.options : undefined;
 })();
 const models = picker
@@ -179,12 +180,11 @@ function allowedByArgv(tool: string) {
  * `block` decision or `continue: false`; under `--permission-mode=dontAsk` an `ask` is a refusal too.
  */
 function hookStops(output: unknown) {
-  if (typeof output !== "object" || output === null) return false;
-  const { hookSpecificOutput, decision, continue: proceed } = output as Record<string, unknown>;
-  const permission =
-    typeof hookSpecificOutput === "object" && hookSpecificOutput !== null
-      ? (hookSpecificOutput as Record<string, unknown>).permissionDecision
-      : undefined;
+  if (!isRecord(output)) return false;
+  const { hookSpecificOutput, decision, continue: proceed } = output;
+  const permission = isRecord(hookSpecificOutput)
+    ? hookSpecificOutput.permissionDecision
+    : undefined;
   return permission === "deny" || permission === "ask" || decision === "block" || proceed === false;
 }
 function refusalReason(hookOutput: unknown, tool: string) {

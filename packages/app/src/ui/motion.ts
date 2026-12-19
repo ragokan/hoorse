@@ -25,9 +25,6 @@ export const MOTION = {
   /** Menu popup: opacity 0 → 1 and scale 0.97 → 1, linear; close reverses. */
   menuOpen: 150,
   menuOpenScale: 0.97,
-  /** Submenu: opens after hovering this long, closes after this grace. */
-  submenuOpenDelay: 90,
-  submenuCloseGrace: 260,
   /** Tooltip fade in/out (tooltip.tsx `FadeIn.duration(80)`). */
   tooltipFade: 80,
   /** Hover card: close grace. */

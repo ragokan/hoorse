@@ -194,10 +194,10 @@ test("the isolated OpenCode honours a folder's opencode.json default_agent and t
   const configRoot = mkdtempSync(join(tmpdir(), "trustme-plugin-config-"));
   const configDir = join(configRoot, "opencode");
   const agentDir = join(configRoot, "agents", "helper-alex");
-  const config = structuredClone(model.config) as typeof model.config & {
+  const config: typeof model.config & {
     providers: Record<string, { models?: Record<string, { variants?: Array<{ id: string }> }> }>;
-  };
-  config.providers["hoorse-test"]!.models!.scripted!.variants = [{ id: "high" }];
+  } = JSON.parse(JSON.stringify(model.config));
+  config.providers["hoorse-test"].models!.scripted.variants = [{ id: "high" }];
   mkdirSync(configDir, { recursive: true });
   mkdirSync(agentDir, { recursive: true });
   writeFileSync(

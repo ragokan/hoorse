@@ -216,21 +216,21 @@ describe("host callouts", () => {
     expect([host.availability(), host.availabilityMessage()]).toEqual(["disconnected", null]);
   });
 
-  test("the daemon-outdated callout compares the daemon's version with MIN_DAEMON_VERSION (0.1.0)", async () => {
+  test("the daemon-outdated callout compares the daemon's version with MIN_DAEMON_VERSION (0.1.4)", async () => {
     const { core } = await ready();
     const fake = fixtureTransport(core);
     const { HostStore } = await import("./host-store");
     const link = new FakeLink(fake, { version: "0.0.18" });
     const store = new HostStore("old", () => ({ id: "old", kind: "remote", label: "Lab", url: "ws://lab:3737/ws" }), link);
     expect(store.daemonVersion()).toBe("0.0.18");
-    // The comparison input the app passes is MIN_DAEMON_VERSION (0.1.0), not nsh's own version.
-    expect(store.daemonOutdated("0.1.0")?.description).toEqual([
-      "Lab runs daemon v0.0.18. This app is v0.1.0.",
+    // The comparison input the app passes is MIN_DAEMON_VERSION (0.1.4), not nsh's own version.
+    expect(store.daemonOutdated("0.1.4")?.description).toEqual([
+      "Lab runs daemon v0.0.18. This app is v0.1.4.",
       "Update the Hoorse binary on that computer, then restart the daemon.",
     ]);
-    expect(store.daemonOutdated("0.1.0")?.dismissalKey).toBe("daemon-outdated:srv_fixture:0.0.18");
+    expect(store.daemonOutdated("0.1.4")?.dismissalKey).toBe("daemon-outdated:srv_fixture:0.0.18");
     expect(store.daemonOutdated("0.0.18")).toBe(null);
-    expect(core.host("local")!.daemonOutdated("0.1.0")).toBe(null); // "fixture" is not a version
+    expect(core.host("local")!.daemonOutdated("0.1.4")).toBe(null); // "fixture" is not a version
     store.dispose();
   });
 });

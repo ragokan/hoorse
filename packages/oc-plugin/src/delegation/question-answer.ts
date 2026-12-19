@@ -1,4 +1,5 @@
-import { questionIdentity, type QuestionIdentity, observedQuestionTarget } from "./attention.js";
+import { questionIdentity, type QuestionIdentity } from "./attention-wire.js";
+import { observedQuestionTarget } from "./question-targets.js";
 import { locked } from "./../runtime/locks.js";
 import type { OwnServiceClient } from "./../runtime/own-service.js";
 import type { Context } from "@opencode/plugin/promise/plugin";
@@ -14,7 +15,7 @@ type QuestionRoute = QuestionIdentity & { type: "local"; targetID: string };
 
 /** An owner precondition disambiguates discovery without bypassing the descendant check. */
 export function expectedQuestion(input: Record<string, unknown>) {
-  if (input.requestSessionID === undefined) return;
+  if (input.requestSessionID === undefined) return undefined;
   if (!validID(input.requestSessionID))
     throw new ToolError({ message: "Invalid requestSessionID" });
   return input.requestSessionID;
@@ -76,7 +77,7 @@ async function resolveQuestionRoute(
       });
   }
   if (local.length > 1) throw new ToolError({ message: AMBIGUOUS_ROUTE });
-  if (local.length === 1) return local[0]!;
+  if (local.length === 1) return local[0];
   throw new ToolError({ message: "Question not found in delegated subtree" });
 }
 
@@ -144,7 +145,7 @@ function formLookup(
     form === null ||
     Array.isArray(form) ||
     Reflect.get(form, "id") !== formID ||
-    !matchesQuestion(expected, sessionID as string)
+    !matchesQuestion(expected, sessionID)
   )
     throw new ToolError({ message: "Question form could not be read" });
   return { hostID: owner, sessionID, form };

@@ -202,7 +202,7 @@ function LinksPage() {
     isLocalHost: () => true,
   });
   cleanup(configureDesktopEditors({ available: isMacOS, home: () => "/Users/demo", pathExists: async () => true, spawnDetached: ({ command, args }) => record([command, ...args].join(" ")) }));
-  cleanup(configureDesktopFileBridge({ open: async (args) => record(`open ${args.join(" ")}`) }));
+  cleanup(configureDesktopFileBridge({ revealPath: async (path) => record(`reveal ${path}`) }));
   const host = core.host("local")!;
   const timeline = host.openSession(fixtureIds.needsPermission);
   cleanup(() => timeline.release());

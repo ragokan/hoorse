@@ -147,7 +147,7 @@ test("a body over 64 KB is clipped on a character boundary and says so; a commen
   expect(bytes).toBeLessThanOrEqual(64 * 1024);
   expect(bytes).toBeGreaterThan(64 * 1024 - 2);
   expect(item!.body).not.toContain("\uFFFD");
-  expect(item!.thread[0]!.body).toHaveLength(16 * 1024);
+  expect(item!.thread[0].body).toHaveLength(16 * 1024);
 });
 
 test("project places come with the Status options and whether you can write", async () => {
@@ -171,7 +171,7 @@ test("project places come with the Status options and whether you can write", as
       canWrite: true,
     },
   ]);
-  expect(item!.projects[0]!.options.map((option) => option.name)).toEqual(["Todo", "Done"]);
+  expect(item!.projects[0].options.map((option) => option.name)).toEqual(["Todo", "Done"]);
 });
 
 test("an item that isn't there is an answer with no item; a bad ref costs no call", async () => {
@@ -205,7 +205,7 @@ test("without the project scope the item reads again without the project fields"
   const gh = await harness.install({ scopeMissing: true, items: { [key(702)]: pull() } });
   const { item, error } = await readItem(boardDeps(), { ref: `${REPO}#702` });
   expect(gh.ops()).toEqual(["BoardItem", "BoardItem"]);
-  expect(gh.calls()[1]!.query).not.toContain("projectItems");
+  expect(gh.calls()[1].query).not.toContain("projectItems");
   expect(item).not.toBeNull();
   expect(error).toBeUndefined();
 });

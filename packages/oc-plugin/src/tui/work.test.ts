@@ -3,27 +3,15 @@
 // the shown session has links or a repository, and rebuilds only when the drawn text changes.
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin/tui";
-import { registerUsageSidebar, type Dom } from "./sidebar";
+import { standIn } from "../../test-utils/stand-in";
+import { dom, flat, type Node } from "./fake-dom";
+import { registerUsageSidebar } from "./sidebar";
 import type { WorkStateResponse } from "../work/shared";
 
-interface Node {
-  tag?: string;
-  text?: string;
-  props: Record<string, unknown>;
-  children: Node[];
-}
-const dom: Dom = {
-  createElement: (tag) => ({ tag, props: {}, children: [] }),
-  createTextNode: (text) => ({ text, props: {}, children: [] }),
-  insertNode: (parent, node) => (parent as Node).children.push(node as Node),
-  setProp: (node, name, value) => ((node as Node).props[name] = value),
-};
-const flat = (node: Node): string =>
-  node.text !== undefined ? node.text : node.children.map(flat).join("");
 /** The lines a prepended claim's node list draws: a section box becomes its title and row lines. */
-function lines(nodes: object[]): string[] {
+function lines(nodes: Node[]): string[] {
   const out: string[] = [];
-  for (const node of nodes as Node[]) {
+  for (const node of nodes) {
     if (node.tag === "box") {
       for (const child of node.children) out.push(flat(child));
     } else out.push(flat(node));
@@ -96,7 +84,7 @@ function fakeContext(
   const record = options.record;
   const notifications: unknown[] = [];
   const navigations: string[] = [];
-  const dialogs = { shown: 0, cleared: 0 };
+  const dialogs: { title: string; message: string }[] = [];
   const workAnswers = options.answers ?? [async () => options.state ?? STATE];
   const workCalls: unknown[] = [];
   const opened: string[] = [];
@@ -118,13 +106,11 @@ function fakeContext(
     location: { directory: string };
     metadata: Record<string, unknown>;
     title: string;
-    messages: unknown[];
   } = {
     id: "ses_1",
     location: { directory: "/work" },
     metadata: record ? { "opencode-improved.work": record } : {},
     title: "Better Auth reads",
-    messages: [],
   };
   const memory = new Map<string, { value: object; initial: object }>();
   const memoryStore = (name: string, opts: { initial: object }) => {
@@ -136,7 +122,10 @@ function fakeContext(
     const entryRef = entry;
     return [entryRef.value, (mutate: (draft: object) => void) => mutate(entryRef.value)];
   };
-  const claims: { placement: string; render: (input: { sessionID: string }) => unknown }[] = [];
+  const claims: {
+    placement: string;
+    render: (input: { sessionID: string }) => (() => Node[]) | null;
+  }[] = [];
   const context = {
     location: { directory: "/work" },
     theme: {
@@ -150,8 +139,7 @@ function fakeContext(
         },
       },
       border: { base: "border" },
-      background: { raised: { base: "raised" }, action: { primary: { $hovered: "hovered" } } },
-      surface: () => ({ background: { base: "bg" } }),
+      background: { action: { primary: { hovered: "hovered" } } },
     },
     storage: { memory: memoryStore },
     client: {
@@ -164,7 +152,9 @@ function fakeContext(
           return next();
         },
       }),
-      experimental: { usage: { limits: async () => ({ data: null }) } },
+      experimental: {
+        usage: { limits: async () => ({ data: null }) },
+      },
     },
     attention: {
       notify: async (notification: unknown) => {
@@ -176,21 +166,15 @@ function fakeContext(
       on: () => () => {},
       location: {
         default: () => ({ directory: "/work" }),
-        model: { list: () => [{ providerID: "p", id: "m", limit: { context: 200000 } }] },
       },
       session: {
         get: (id: string) =>
           id === "ses_1"
             ? session
             : (others[id] ??= { id, location: { directory: "/work" }, metadata: {} }),
-        message: { list: () => session.messages },
-        cost: () => 0,
         permission: { list: () => permissions },
         form: { list: () => forms },
       },
-    },
-    keymap: {
-      layer: () => {},
     },
     ui: {
       router: {
@@ -198,19 +182,20 @@ function fakeContext(
           navigations.push(destination.sessionID ?? ""),
       },
       dialog: {
-        show: () => dialogs.shown++,
-        set: () => {},
-        clear: () => dialogs.cleared++,
+        confirm: async (dialog: { title: string; message: string }) => {
+          dialogs.push(dialog);
+          return false;
+        },
       },
-      slot(claim: Record<string, unknown>) {
+      slot(claim: Pick<(typeof claims)[number], "render">) {
         const placement = "prepend" in claim ? "prepend" : "append";
-        claims.push({ placement, render: claim.render as (typeof claims)[number]["render"] });
+        claims.push({ placement, render: claim.render });
         return () => {};
       },
     },
   };
   return {
-    context: context as unknown as Plugin.Context,
+    context: standIn<Plugin.Context>(context),
     claims,
     workCalls,
     notifications,
@@ -226,15 +211,16 @@ function fakeContext(
   };
 }
 
-function mount(claim: { render: (input: { sessionID: string }) => unknown }, sessionID = "ses_1") {
-  const contents = claim.render({ sessionID });
-  return contents === null ? null : (contents as () => Node[]);
+function mount(
+  claim: { render: (input: { sessionID: string }) => (() => Node[]) | null },
+  sessionID = "ses_1",
+) {
+  return claim.render({ sessionID });
 }
 
 let every: { run: () => Promise<void>; ms: number } | undefined;
-function register(fake: ReturnType<typeof fakeContext>, contextReplaced = true) {
+function register(fake: ReturnType<typeof fakeContext>) {
   return registerUsageSidebar(fake.context, dom, {
-    contextReplaced: () => contextReplaced,
     every: () => () => {},
     work: {
       every: (run, ms) => {
@@ -280,48 +266,9 @@ test("the prepend draws Attention and Links, then the live work.state adds the c
   stop();
 });
 
-test("with the built-in Context off, Context comes first, then Work, then Usage", async () => {
+test("the prepend draws Work first and Usage stays appended after OpenCode's sections", async () => {
   const fake = fakeContext({ record: RECORD });
-  fake.session.messages = [
-    {
-      id: "a1",
-      type: "assistant",
-      tokens: { input: 12000, output: 345, reasoning: 0, cache: { read: 0, write: 0 } },
-      model: { providerID: "p", id: "m" },
-    },
-  ];
-  const orig = fake.context.client.rpc as unknown as (def: unknown) => Record<string, unknown>;
-  (fake.context.client as { rpc: (def: unknown) => unknown }).rpc = (def: unknown) => {
-    const rpc = orig(def);
-    if ("usage.sidebar.get" in rpc)
-      return {
-        ...rpc,
-        "usage.sidebar.get": async () => ({
-          sources: [
-            {
-              id: "claude",
-              label: "Claude",
-              unit: "percent",
-              windows: [{ label: "5h", value: 29 }],
-            },
-          ],
-        }),
-      };
-    return rpc;
-  };
-  const stop = register(fake, true);
-  await Bun.sleep(0);
-  const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
-  const out = lines(mount(prepend)!());
-  expect(out[0]).toContain("Context");
-  expect(out.indexOf("Usage")).toBeGreaterThan(out.indexOf("Links"));
-  expect(out.findIndex((l) => l.includes("Attention"))).toBeGreaterThan(0);
-  stop();
-});
-
-test("with the built-in Context on, the prepend draws Work first and Usage stays appended", async () => {
-  const fake = fakeContext({ record: RECORD });
-  const stop = register(fake, false);
+  const stop = register(fake);
   await Bun.sleep(0);
   const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
   const append = fake.claims.find((claim) => claim.placement === "append")!;
@@ -342,27 +289,26 @@ test("clicking a need opens the dialog, clicking a link opens its url", async ()
   const view = mount(prepend)!;
   view();
   await Bun.sleep(0);
-  const nodes = view() as Node[];
+  const nodes = view();
   // The Links section is the box with title "Links": its rows are boxes carrying onMouseUp.
   const boxOf = (title: string) =>
-    nodes.find((node) => node.tag === "box" && flat(node.children[0]!) === title) as
-      | Node
-      | undefined;
+    nodes.find((node) => node.tag === "box" && flat(node.children[0]) === title);
   const links = boxOf("Links")!;
   expect(links).toBeDefined();
-  const issueRow = links.children[1]!;
-  const issue = issueRow.props.onMouseUp as (() => void) | undefined;
+  const issueRow = links.children[1];
+  const issue = issueRow.props.onMouseUp;
   expect(typeof issue).toBe("function");
-  issue!();
+  if (typeof issue !== "function") throw new Error("Expected a link handler");
+  issue();
   expect(fake.opened).toEqual(["https://x/675"]);
   const needs = boxOf("Attention")!;
-  const needRow = needs.children[1]!;
-  const open = needRow.props.onMouseUp as () => void;
+  const needRow = needs.children[1];
+  const { onMouseUp: open, onMouseOver: over, onMouseOut: out } = needRow.props;
+  if (typeof open !== "function" || typeof over !== "function" || typeof out !== "function")
+    throw new Error("Expected row handlers");
   open();
-  expect(fake.dialogs.shown).toBe(1);
+  expect(fake.dialogs.map((dialog) => dialog.title)).toEqual(["Pick the admin route slug"]);
   // A hovered row gets the hover background and loses it on mouse out.
-  const over = needRow.props.onMouseOver as () => void;
-  const out = needRow.props.onMouseOut as () => void;
   over();
   expect(needRow.props.backgroundColor).toBe("hovered");
   out();
@@ -398,27 +344,6 @@ test("work.state is polled every 30 s only while the shown session has links, ke
   expect(fake.workCalls).toHaveLength(3);
   stop();
   expect(every).toBeUndefined();
-});
-
-test("a new need appearing after mount is drawn and plays no sound or notification", async () => {
-  const record = structuredClone(RECORD);
-  const fake = fakeContext({ record });
-  const stop = register(fake);
-  const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
-  const view = mount(prepend)!;
-  view();
-  expect(fake.notifications).toEqual([]);
-  record.needs.push({
-    id: "need_3",
-    title: "A new need",
-    messageID: "m3",
-    callID: "c3",
-    created: Date.now(),
-  });
-  fake.session.metadata["opencode-improved.work"] = record;
-  expect(lines(view())).toContain("● A new need                     now");
-  expect(fake.notifications).toEqual([]);
-  stop();
 });
 
 test("ages refresh on the 30 s tick without polling when the session has no links or repo", async () => {
@@ -457,8 +382,8 @@ test("native permissions, forms and needs_user items are listed and none plays a
   await Bun.sleep(0);
   expect(fake.notifications).toEqual([]);
   // A permission and a form arrive: they are drawn, and nothing sounds.
-  (fake.permissions as unknown[]).push({ id: "perm_1", action: "bash", resources: ["Shell"] });
-  (fake.forms as unknown[]).push({ id: "form_1", title: "Which branch?" });
+  fake.permissions.push({ id: "perm_1", action: "bash", resources: ["Shell"] });
+  fake.forms.push({ id: "form_1", title: "Which branch?" });
   const out = lines(view());
   expect(out).toContain("● Permission · Shell             now");
   expect(out).toContain("● Question · Which branch?       now");
@@ -535,27 +460,5 @@ test("a subagent has no Work sections: nothing is drawn, read or polled, links o
   // The root beside it still draws.
   const root = mount(prepend, "ses_1")!;
   expect(lines(root()).join("\n")).toContain("Attention");
-  stop();
-});
-
-test("a policy error keeps the last work.state answer", async () => {
-  const fake = fakeContext({
-    record: RECORD,
-    answers: [
-      async () => STATE,
-      async () => {
-        throw Object.assign(new Error("work.policy"), { code: "service_unavailable" });
-      },
-    ],
-  });
-  const stop = register(fake);
-  const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
-  const view = mount(prepend)!;
-  view();
-  await Bun.sleep(0);
-  expect(lines(view()).join("\n")).toContain("● 9/9");
-  await every!.run();
-  expect(fake.workCalls).toHaveLength(2);
-  expect(lines(view()).join("\n")).toContain("● 9/9");
   stop();
 });

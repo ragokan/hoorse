@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { SwitchEvent } from "#aot/src/accounts/claude/claude.schema.js";
 import { Cause, Duration, Effect, Schedule } from "effect";
 import type { Plugin } from "@opencode/plugin";
@@ -38,11 +37,11 @@ export function stampTurn(event: {
 export function userTurn(messages: SessionContext["messages"]) {
   let turn: string | undefined;
   for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i]!;
+    const message = messages[i];
     if (message.role === "assistant") {
       // Steering may follow this assistant while its tool results are still parked in Claude.
       if (message.content.some((part) => part.type === "tool-call" && !part.providerExecuted))
-        return;
+        return undefined;
       return turn;
     }
     const stamp = message.metadata?.[TURN];
@@ -170,7 +169,7 @@ export function subscribeSwitches(options: {
     Effect.gen(function* () {
       assertIsolatedRoot(options.tokenPath);
       assertIsolatedUrl(options.url);
-      if (!token) token = (yield* attemptPromise(() => readFile(options.tokenPath, "utf8"))).trim();
+      if (!token) token = (yield* attemptPromise(() => Bun.file(options.tokenPath).text())).trim();
       if (!token) {
         attempt.reason = "no_token";
         return yield* Effect.fail(new Error("Missing cc-proxy API token"));
@@ -229,6 +228,7 @@ export function subscribeSwitches(options: {
         }
       }
       yield* callback(() => health.failed("events", undefined, "stream_ended"));
+      return undefined;
     });
   /** Runs one connection to its end and records why it ended. Never fails: the loop outlives it. */
   const attempt = Effect.suspend(() => {
@@ -268,7 +268,7 @@ export function subscribeSwitches(options: {
   // Closing is the only way out: it interrupts the wait or the attempt and joins what is running.
   const owner = createCleanup();
   owner.fork(unrefTimers(attempt.pipe(Effect.repeat(reconnect))));
-  return { close: owner.close };
+  return { close: () => owner.close() };
 }
 
 class EventsError extends Error {

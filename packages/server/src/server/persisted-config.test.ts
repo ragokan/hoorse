@@ -291,7 +291,7 @@ describe("persisted config writes", () => {
     const parent = createTempHome();
     using _removal = removeAfter(parent);
     const home = path.join(parent, "home");
-    await savePersistedConfig(home, {
+    savePersistedConfig(home, {
       version: 1,
       daemon: { allowNetworkWithoutPassword: false },
     });
@@ -315,7 +315,7 @@ describe("config.json symlinked from another directory", () => {
     writeFileSync(linkedConfigPath, '{ "version": 1 }\n');
     symlinkSync(linkedConfigPath, configPath);
 
-    await savePersistedConfig(home, { version: 1, daemon: { listen: "127.0.0.1:3737" } });
+    savePersistedConfig(home, { version: 1, daemon: { listen: "127.0.0.1:3737" } });
 
     expect(lstatSync(configPath).isSymbolicLink()).toBe(true);
     expect(JSON.parse(readFileSync(linkedConfigPath, "utf8"))).toEqual({

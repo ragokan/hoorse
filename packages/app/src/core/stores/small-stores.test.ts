@@ -2,7 +2,6 @@ import { readyFixtureCore, until, until as waitForCondition } from "../fixtures/
 import { afterEach, expect, test, describe } from "nsh/test";
 import { fixtureTransport, FOLDERS, buildFixture, createFixtureCore, FakeLink, FakeTransport, fixtureIds, disposeFixtureCores } from "../fixtures";
 import { ApiError } from "../api";
-import { Storage } from "nsh";
 import { SidebarPrefs } from "./sidebar";
 import type { HostEntry } from "../hosts/registry";
 import { HostStore } from "./host-store";
@@ -94,28 +93,8 @@ describe("project errors", () => {
 });
 
 describe("sidebar prefs", () => {
-  const KEY = "core.sidebar.v1";
-
-  test("a saved record from before the display menu was removed is cleared when the prefs load", async () => {
-    await Storage.setItem(KEY, JSON.stringify({ groupMode: "project", sort: "manual" }));
-    const prefs = new SidebarPrefs();
-    expect(prefs.ready()).toBe(false);
-    await prefs.loaded;
-    expect(prefs.ready()).toBe(true);
-    expect(await Storage.getItem(KEY)).toBe(null);
-  });
-
-  test("without persistence it touches no Storage and is ready at once", async () => {
-    await Storage.setItem(KEY, JSON.stringify({ groupMode: "project" }));
-    const prefs = new SidebarPrefs(false);
-    await prefs.loaded;
-    expect(prefs.ready()).toBe(true);
-    expect(await Storage.getItem(KEY)).not.toBe(null);
-    await Storage.removeItem(KEY);
-  });
-
   test("Done starts collapsed; every other group starts open; a toggle flips the effective state in memory", () => {
-    const prefs = new SidebarPrefs(false);
+    const prefs = new SidebarPrefs();
     expect(prefs.collapsed("status:done")).toBe(true);
     expect(prefs.collapsed("status:idle")).toBe(false);
     expect(prefs.collapsed("status:pinned")).toBe(false);

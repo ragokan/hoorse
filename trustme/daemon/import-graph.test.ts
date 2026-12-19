@@ -20,7 +20,7 @@ function resolveFile(from: string, specifier: string): string | undefined {
   else {
     const scoped = /^@hoorse\/([a-z-]+)(?:\/(.+))?$/.exec(specifier);
     if (!scoped) return undefined;
-    base = join(REPO, "packages", scoped[1]!, "src", scoped[2] ?? "index");
+    base = join(REPO, "packages", scoped[1], "src", scoped[2] ?? "index");
   }
   const stem = base.replace(/\.(m?js|ts|tsx)$/, "");
   for (const candidate of [base, `${stem}.ts`, `${stem}.tsx`, join(base, "index.ts")])

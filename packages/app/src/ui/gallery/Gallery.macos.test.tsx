@@ -1,18 +1,11 @@
 // Popup behaviors checked on a real macOS window (a real pointer rests where the last press left it):
 //   nsh test --target macos src/ui/gallery/Gallery.macos.test.tsx
 // They hold headless too, so the file also runs without --target.
-import { type App, expect, open, test } from "nsh/test";
+import { type App, expect, test } from "nsh/test";
 import { warmUp } from "../../testing/warm-up";
+import { openGallery } from "./open-gallery";
 
 await warmUp("./entry.tsx", { platform: "macos", width: 1200, height: 800 });
-
-async function openGallery(page: string): Promise<App> {
-  const app = await open("./entry.tsx", { clock: {}, platform: "macos", width: 1200, height: 800 });
-  await app.waitFor("id:page-typography");
-  await app.press(`id:nav-${page}`);
-  await app.waitFor(`id:page-${page}`);
-  return app;
-}
 
 /**
  * Opens the popup, brings the pointer back onto its trigger (where a tooltip would show again over the
@@ -38,9 +31,9 @@ async function escapeClosesWithPointerOnTrigger(app: App, trigger: string, conte
 }
 
 test("one Escape closes a menu, popover, select or combobox while the pointer rests on its trigger", async () => {
-  const app = await openGallery("picker-kit");
+  const app = await openGallery("picker-kit", { clock: {} });
   await escapeClosesWithPointerOnTrigger(app, "id:tip-menu-trigger", "id:tip-menu-rename", "More actions");
   await escapeClosesWithPointerOnTrigger(app, "id:tip-popover-trigger", "id:tip-popover-content", "Show details");
   await escapeClosesWithPointerOnTrigger(app, "id:tip-select-trigger", "id:tip-select-opus", "Choose model");
-  await escapeClosesWithPointerOnTrigger(app, "id:branch-trigger", "id:branch-search", "Switch folder branch");
+  await escapeClosesWithPointerOnTrigger(app, "id:branch-trigger", "label:Filter branches...", "Switch folder branch");
 });

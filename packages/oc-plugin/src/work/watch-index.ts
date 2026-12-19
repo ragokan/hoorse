@@ -1,8 +1,8 @@
 import type { Context } from "@opencode/plugin/promise/plugin";
-import { json } from "../delegation/values.js";
+import { isRecord, json } from "../delegation/values.js";
 import { locked } from "../runtime/locks.js";
 import { WorkError } from "./ops.js";
-import { WATCH, WATCH_EVENTS, watchEventsFor, type LinkKind, type WatchEvent } from "./shared.js";
+import { WATCH, watchOf, type LinkKind, type WatchEvent } from "./shared.js";
 
 /** Plugin storage prefix for the watch index: one key per watched (session, ref). */
 export const WATCH_PREFIX = "work/watch/v1/";
@@ -39,22 +39,13 @@ function isKind(value: unknown): value is LinkKind {
   return value === "issue" || value === "pr";
 }
 
-/** The valid events of a stored watch, unique and in WATCH_EVENTS order; undefined when none remain. */
-function normalizeEvents(kind: LinkKind, value: unknown): WatchEvent[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const allowed = watchEventsFor(kind);
-  const events = WATCH_EVENTS.filter((event) => allowed.includes(event) && value.includes(event));
-  return events.length ? events : undefined;
-}
-
-function parseEntry(value: unknown): WatchEntry | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const raw = value as Record<string, unknown>;
+function parseEntry(raw: unknown): WatchEntry | undefined {
+  if (!isRecord(raw)) return undefined;
   if (typeof raw.sessionID !== "string" || !raw.sessionID) return undefined;
   if (typeof raw.ref !== "string" || !raw.ref) return undefined;
   if (!isKind(raw.kind)) return undefined;
   if (typeof raw.since !== "number" || !Number.isFinite(raw.since)) return undefined;
-  const events = normalizeEvents(raw.kind, raw.events);
+  const events = watchOf(raw.events, raw.kind);
   if (!events) return undefined;
   return { sessionID: raw.sessionID, ref: raw.ref, kind: raw.kind, events, since: raw.since };
 }
@@ -97,7 +88,7 @@ export function watchIndex(ctx: Pick<Context, "storage">): WatchIndex {
         throw new WorkError("work_invalid", "A watch must be on an issue or a pull request");
       await locked(INDEX_LOCK, async () => {
         const key = entryKey(entry.sessionID, entry.ref);
-        const events = normalizeEvents(entry.kind, entry.events);
+        const events = watchOf(entry.events, entry.kind);
         if (!events) {
           await ctx.storage.remove(key);
           return;

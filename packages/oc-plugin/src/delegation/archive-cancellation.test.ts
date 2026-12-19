@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { TESTED_OPENCODE_VERSION } from "../opencode-version.js";
-import type { Plugin } from "@opencode/plugin";
+import { memoryContext } from "../runtime/fixtures/storage";
 import type { SessionInfo } from "@opencode/client";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { archive } from "./archive";
+import { archive } from "./archive-tree";
 import { locked } from "../runtime/locks";
 for (const barrier of ["delegation/admission", "archive/session", "http", "info"]) {
   test(`archive cancellation leaves its pre-commit ${barrier} barrier`, async () => {
@@ -16,15 +16,25 @@ for (const barrier of ["delegation/admission", "archive/session", "http", "info"
     const entered = Promise.withResolvers<void>();
     const inspected = Promise.withResolvers<void>();
     let infoRequests = 0;
-    const target = { id: "target", time: {}, location: { directory } } as SessionInfo;
+    const target: SessionInfo = {
+      id: "target",
+      projectID: "project",
+      cost: 0,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      time: { created: 1, updated: 1 },
+      location: { directory },
+    };
+    const base = memoryContext();
     const ctx = {
+      ...base,
       options: {},
       storage: {
+        ...base.storage,
         get: async () => "host",
         set: async () => {},
         scan: async () => ({ entries: [] }),
       },
-    } as unknown as Plugin.Context;
+    };
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,

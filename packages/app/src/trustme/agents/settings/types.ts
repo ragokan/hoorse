@@ -1,4 +1,5 @@
 // What `trustme.agent.{settings,update,create,archive,archived,delete}` carry (trustme/daemon/agent-settings.ts).
+import { isRecord } from "@hoorse/protocol/guards";
 
 export interface Appearance {
   glyph: string;
@@ -57,7 +58,6 @@ export interface UpdateAgentInput {
 
 export type CreateAgentInput = Omit<UpdateAgentInput, "directory" | "browser" | "web" | "images" | "google" | "messageAgents">;
 
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
 
 function parseAppearance(value: unknown): Appearance | undefined {
@@ -82,9 +82,8 @@ export function parseAgentSettings(value: unknown): AgentSettings | undefined {
     instructions: value.instructions,
     instructionsSource: value.instructionsSource === "entry" ? "entry" : "file",
     browser: value.browser === true,
-    // An older daemon sends neither: a new agent has both on.
-    web: value.web !== false,
-    images: value.images !== false,
+    web: value.web === true,
+    images: value.images === true,
     google: {
       gmail: google.gmail === true,
       calendar: google.calendar === true,

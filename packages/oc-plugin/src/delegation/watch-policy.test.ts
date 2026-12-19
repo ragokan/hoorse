@@ -1,34 +1,55 @@
 import { beforeEach, expect, mock, test } from "bun:test";
-import type { Context } from "@opencode/plugin/promise/plugin";
+import type { JsonValue, SessionInboxSynthetic, SessionSyntheticInput } from "@opencode/client";
+import { memoryContext } from "../runtime/fixtures/storage.js";
+import { makeClient, type OwnServiceClient } from "../runtime/own-service";
+import { Location } from "@opencode/plugin";
+import { Schema } from "effect";
 import { observationKey, withEdgePolicy, type Edge } from "./state.js";
 import { locked } from "../runtime/locks.js";
 import { runtime } from "./runtime.js";
-import { memoryStorage, testEdge } from "./fixture-state.js";
+import { testEdge } from "./fixture-state.js";
 
 const synthetic: unknown[] = [];
-const inbox: { id: string; type: "synthetic"; payload: { metadata: Record<string, unknown> } }[] =
-  [];
+const inbox: SessionInboxSynthetic[] = [];
+function inboxItem(id: string, metadata: Record<string, JsonValue>): SessionInboxSynthetic {
+  return {
+    id,
+    sessionID: "parent",
+    time: { created: 1 },
+    type: "synthetic",
+    delivery: "queue",
+    payload: { text: "question", metadata },
+  };
+}
 let failure: "list" | "delete" | undefined;
 let inboxLists = 0;
 let deletes = 0;
-const client = {
-  request: async (method: string, path: string) => {
-    if (method !== "DELETE") throw new Error(`Unexpected request: ${method}`);
-    deletes++;
-    if (failure === "delete") {
-      failure = undefined;
-      throw new Error("Injected DELETE failure");
-    }
-    const id = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
-    const index = inbox.findIndex((item) => item.id === id);
-    if (index !== -1) inbox.splice(index, 1);
-  },
+const base = makeClient({ url: "http://127.0.0.1:1" });
+const client: OwnServiceClient = {
+  ...base,
   session: {
-    get: async () => ({ id: "parent", time: {} }),
-    synthetic: async (input: unknown) => {
+    ...base.session,
+    get: async () => ({
+      id: "parent",
+      projectID: "project",
+      cost: 0,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      location: { directory: "/watch-policy" },
+      time: { created: 1, updated: 1 },
+    }),
+    synthetic: async (input: SessionSyntheticInput) => {
       synthetic.push(input);
+      return {
+        id: input.id ?? "synthetic",
+        sessionID: input.sessionID,
+        time: { created: 1 },
+        type: "synthetic" as const,
+        delivery: input.delivery ?? "queue",
+        payload: { text: input.text, metadata: input.metadata },
+      };
     },
     inbox: {
+      ...base.session.inbox,
       list: async () => {
         inboxLists++;
         if (failure === "list") {
@@ -37,12 +58,25 @@ const client = {
         }
         return [...inbox];
       },
+      cancel: async ({ inboxID }: { inboxID: string }) => {
+        deletes++;
+        if (failure === "delete") {
+          failure = undefined;
+          throw new Error("Injected DELETE failure");
+        }
+        const index = inbox.findIndex((item) => item.id === inboxID);
+        if (index !== -1) inbox.splice(index, 1);
+      },
     },
   },
 };
-mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
+await mock.module("./service.js", () => ({
+  ownService: async () => client,
+  meetsMinimum: () => true,
+}));
 const { watch } = await import("./wake.js");
-const { deliverAttention, retireAnsweredQuestion } = await import("./attention.js");
+const { deliverAttention } = await import("./attention.js");
+const { retireAnsweredQuestion } = await import("./attention-notices.js");
 const { syncOverflow } = await import("./attention-overflow.js");
 
 beforeEach(() => {
@@ -55,9 +89,14 @@ beforeEach(() => {
 
 function fixture(onRead?: (key: string) => void) {
   const data = new Map<string, unknown>([["delegation/host-id", "local"]]);
-  const storage = memoryStorage(data);
+  const baseContext = memoryContext(data);
+  const { storage } = baseContext;
   const ctx = {
-    location: { directory: "/watch-policy" },
+    ...baseContext,
+    location: Schema.decodeUnknownSync(Location.Info)({
+      directory: "/watch-policy",
+      project: { id: "global", directory: "/watch-policy", canonical: "/watch-policy" },
+    }),
     storage: {
       ...storage,
       get: async (key: string) => {
@@ -65,7 +104,7 @@ function fixture(onRead?: (key: string) => void) {
         return storage.get(key);
       },
     },
-  } as unknown as Context;
+  };
   const old = testEdge({
     messageID: "message-old",
     callID: "call-old",
@@ -80,7 +119,7 @@ function fixture(onRead?: (key: string) => void) {
     inputID: "input-new",
     createdAt: 2,
   };
-  const key = `delegation/current/${old.parentSessionID}/${"local"}/${old.sessionID}`;
+  const key = `delegation/current/${old.parentSessionID}/local/${old.sessionID}`;
   data.set(`delegation/edge/${old.operationID}`, old);
   data.set(`delegation/edge/${current.operationID}`, current);
   return { ctx, data, old, current, key };
@@ -98,7 +137,7 @@ function answeredNotice(
     requestHostID: "local",
     requestSessionID: current.sessionID,
   };
-  const noticeKey = `delegation/input-notice/${current.parentSessionID}/${"local"}/${current.sessionID}/${noticeID}`;
+  const noticeKey = `delegation/input-notice/${current.parentSessionID}/local/${current.sessionID}/${noticeID}`;
   const suffix = `${current.parentSessionID}/${identity.requestHostID}/${identity.requestSessionID}/${formID}`;
   data.set(noticeKey, {
     parentSessionID: current.parentSessionID,
@@ -115,19 +154,13 @@ function answeredNotice(
     kind: "question",
   });
   inbox.push(
-    {
-      id: noticeID,
-      type: "synthetic",
-      payload: {
-        metadata: {
-          source: "subagent",
-          state: "question-required",
-          requestID: formID,
-          ...identity,
-        },
-      },
-    },
-    { id: "unrelated", type: "synthetic", payload: { metadata: { requestID: "other-form" } } },
+    inboxItem(noticeID, {
+      source: "subagent",
+      state: "question-required",
+      requestID: formID,
+      ...identity,
+    }),
+    inboxItem("unrelated", { requestID: "other-form" }),
   );
   return {
     identity,

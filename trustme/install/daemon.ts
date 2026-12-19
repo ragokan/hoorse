@@ -111,14 +111,6 @@ function listenAddress(options: DaemonOptions): string {
   return `${options.network ? "auto" : "127.0.0.1"}:${options.port}`;
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 function reviewedPath(home: string): string {
   return [
     join(home, ".local/bin"),
@@ -175,13 +167,13 @@ export function daemonPlist(options: DaemonOptions): string {
     ["BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS", "0"],
   ];
   const environment = env
-    .map(([key, value]) => `  <key>${key}</key><string>${escapeXml(value)}</string>`)
+    .map(([key, value]) => `  <key>${key}</key><string>${Bun.escapeHTML(value)}</string>`)
     .join("\n");
   const program = options.binary
     ? `
-  <string>${escapeXml(options.binary)}</string>`
+  <string>${Bun.escapeHTML(options.binary)}</string>`
     : `
-  <string>${escapeXml(options.bun)}</string><string>${escapeXml(options.entry)}</string>`;
+  <string>${Bun.escapeHTML(options.bun)}</string><string>${Bun.escapeHTML(options.entry)}</string>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -191,13 +183,13 @@ export function daemonPlist(options: DaemonOptions): string {
 <key>EnvironmentVariables</key><dict>
 ${environment}
 </dict>
-<key>WorkingDirectory</key><string>${escapeXml(join(options.checkout, "packages", "server"))}</string>
+<key>WorkingDirectory</key><string>${Bun.escapeHTML(join(options.checkout, "packages", "server"))}</string>
 <key>Umask</key><integer>63</integer>
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><true/>
 <key>ThrottleInterval</key><integer>10</integer>
-<key>StandardOutPath</key><string>${escapeXml(paths.outLog)}</string>
-<key>StandardErrorPath</key><string>${escapeXml(paths.errLog)}</string>
+<key>StandardOutPath</key><string>${Bun.escapeHTML(paths.outLog)}</string>
+<key>StandardErrorPath</key><string>${Bun.escapeHTML(paths.errLog)}</string>
 </dict></plist>
 `;
 }
@@ -301,10 +293,15 @@ interface PasswordState {
   hash?: string;
 }
 
+function readConfig(file: string): Record<string, unknown> | undefined {
+  const config = readJsonFile(file);
+  return isRecord(config) ? config : undefined;
+}
+
 function passwordState(options: DaemonOptions, paths: DaemonPaths): PasswordState | DaemonResult {
   const plainExists = existsSync(options.passwordFile);
   const plain = plainExists ? readFileSync(options.passwordFile, "utf8").trim() : undefined;
-  const existingConfig = readJsonFile(paths.config) as Record<string, unknown> | undefined;
+  const existingConfig = readConfig(paths.config);
   const existingHash = readHash(existingConfig);
   if (!plainExists && typeof existingHash === "string" && !options.resetPassword) {
     return {
@@ -454,7 +451,7 @@ export async function installDaemon(options: DaemonOptions): Promise<DaemonResul
   if (!options.binary && !existsSync(options.entry)) lines.push(entryWarning(options, dry));
   const password = passwordState(options, paths);
   if ("code" in password) return password;
-  const existingConfig = readJsonFile(paths.config) as Record<string, unknown> | undefined;
+  const existingConfig = readConfig(paths.config);
   const config = desiredConfig(existingConfig, effective, password.hash ?? "");
   const plistText = daemonPlist(effective);
   const plan: DaemonPlan = {

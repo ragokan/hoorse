@@ -16,7 +16,7 @@ type Shape<T> = T extends readonly (infer U)[]
     ? {
         [K in keyof T]-?:
           | Shape<T[K]>
-          | (Record<never, never> extends Pick<T, K> ? "optional" : never);
+          | (Pick<T, K> extends Required<Pick<T, K>> ? never : "optional");
       }
     : T;
 type Same<A, B> = [Shape<A>] extends [Shape<B>]
@@ -28,7 +28,7 @@ const quotaAgrees: Same<QuotaResponse, typeof CcProxyQuotaSchema.infer> = true;
 const checkAgrees: Same<CheckResult, typeof CcProxyCheckSchema.infer> = true;
 
 const at = "2026-12-04T00:00:00.000Z";
-const account = {
+const account: QuotaResponse["accounts"][number] = {
   id: "a1",
   label: "One",
   email: null,
@@ -70,8 +70,8 @@ function objects(schema: unknown, found: unknown[] = []): unknown[] {
 
 test("a parse drops undeclared keys and refuses values cc-proxy never sends", () => {
   expect(quotaAgrees && checkAgrees).toBe(true);
-  expect<unknown>(CcProxyQuotaSchema({ ...quota, extra: 1 })).toEqual(quota);
-  expect<unknown>(CcProxyCheckSchema({ accountId: "a1", ok: true, steps: [], account })).toEqual({
+  expect(CcProxyQuotaSchema({ ...quota, extra: 1 })).toEqual(quota);
+  expect(CcProxyCheckSchema({ accountId: "a1", ok: true, steps: [], account })).toEqual({
     accountId: "a1",
     ok: true,
     steps: [],

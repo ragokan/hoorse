@@ -1,6 +1,6 @@
 {
   "options": {
-    "typeAware": false
+    "typeAware": true
   },
   // packages/app is the NSH app: `nsh check/build/test` there owns its checks, not root lint.
   // packages/oc-plugin lints with its own config (`bun run lint` there; the checks job runs it).

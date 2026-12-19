@@ -191,7 +191,7 @@ test("Android phone: no hover, so every row shows its 32 pt kebab; rows are the 
 });
 
 test("Android phone: a pinned row keeps its status pill, with the age after it", async () => {
-  using app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/sidebar-daemon-version": "0.1.0" } });
+  using app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   await app.press("id:sidebar-session-kebab-ses_fx_idle");
   await app.waitFor("id:sidebar-workspace-menu-pin-ses_fx_idle");
@@ -224,7 +224,7 @@ test("Android phone: Rename from the row's menu opens the rename sheet; Rename s
 });
 
 test("Android phone: a pinned row's sheet offers only Move above on the last row, and Move reorders the pinned group", async () => {
-  using app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/sidebar-daemon-version": "0.1.0" } });
+  using app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   for (const id of ["ses_fx_idle", "ses_fx_working"]) {
     await app.press(`id:sidebar-session-kebab-${id}`);

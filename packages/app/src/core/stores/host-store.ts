@@ -1,7 +1,7 @@
 // Everything for one host: the host-wide session catalog with live status, pending permissions
-// and questions, projects, session edges, "done" marks, open timelines, folder catalogs, and
+// and questions, projects, "done" marks, open timelines, folder catalogs, and
 // every action. Reads the catalog (sessions + active + sessions.pending.list; projects.list
-// folded; hidden; info; edges) and applies the discovery-tier events. Also holds the app's
+// folded; hidden; info) and applies the discovery-tier events. Also holds the app's
 // per-session status inputs beyond the catalog: question audiences (native ancestry), usage
 // limits, running jobs, folder identities, and whether the host is this Mac's daemon.
 import { batch, signal, untracked, type Accessor } from "nsh";
@@ -9,7 +9,7 @@ import type { FormCancelled, FormReplied } from "@opencode/client";
 import { poolUsageLimitRetryAt } from "@hoorse/protocol/usage-limit";
 import type { WorkResolveResponse, WorkSearchResponse, WorkSearchScope } from "@hoorse/protocol/work";
 import { poolUsageLimitFromError } from "../model/usage-limit";
-import { ApiError, OpenCodeApi, UnsupportedPluginMethodError, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type KeptAnswer, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
+import { ApiError, OpenCodeApi, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type KeptAnswer, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
 import { EventHub, type DemandLease, type LeaseDemand } from "../events";
 import { PoolResumeReads, type PoolResumeRead } from "./pool-resume";
 import { createdSessions, readWhileJustCreated, type CreatedSessions } from "./created-session";
@@ -20,7 +20,6 @@ import type { HostLink } from "../hosts/connection";
 import { activeConnection, hostName, type ActiveConnection, type HostEntry } from "../hosts/registry";
 import type { EventFrame, EventsTunnelState } from "../transport";
 import {
-  daemonVersionAtLeast,
   HOST_AVAILABILITY_MESSAGES,
   hostAvailability,
   hostRetryAction,
@@ -101,7 +100,7 @@ import {
   homeFromTildeSearch,
   joinDirectoryPath,
 } from "../model/add-project";
-import { archivedSessions, type SessionEdge, type SessionNode, type SidebarFolderIdentity } from "../model/tree";
+import { archivedSessions, type SessionNode, type SidebarFolderIdentity } from "../model/tree";
 import {
   FORK_REPLY_UNAVAILABLE,
   ForkTranscriptError,
@@ -228,14 +227,6 @@ export class HostStore {
   /** Whether the hidden projects hold an answer (a read's or the replica's), not the empty start: only an answer is saved. */
   private hiddenKnown = false;
   private readonly controlFolderSignal = signal<string | null>(null);
-  private readonly edgesSignal = signal<{ edges: readonly SessionEdge[]; currentOperationIDs: readonly string[] }>({
-    edges: [],
-    currentOperationIDs: [],
-  });
-  /** Holders of the demand-driven session edges read (`retainEdges`). */
-  private edgesHolds = 0;
-  /** Ignores an edge answer that was in flight when the last holder released. */
-  private edgesReadSeq = 0;
   private readonly marks = signal<(MarkVersion & { rows: ReadonlyMap<string, MarkRow> }) | null>(null);
   private readonly marksReady = signal(false);
   /** Optimistic Done marks shown at once until the marks state confirms them or the host refuses. */
@@ -1215,12 +1206,8 @@ export class HostStore {
     return this.marks()?.rows.get(id)?.pinnedAt ?? null;
   }
 
-  pinMoveSupported(): boolean {
-    return this.pinsSupported() && daemonVersionAtLeast(this.daemonVersion(), "0.1.0");
-  }
-
   async movePin(sessionID: string, pinnedAt: number): Promise<void> {
-    if (!this.pinMoveSupported()) throw new ApiError("This host does not support moving pins.", 400, "unsupported");
+    if (!this.pinsSupported()) throw new ApiError("This host does not support pins.", 400, "unsupported");
     await this.api.applyMark(sessionID, { op: "pin.move", pinnedAt });
   }
 
@@ -1513,24 +1500,6 @@ export class HostStore {
     const answered = this.foldersAnsweredSignal();
     return this.connected() && !(answered.projects && answered.control);
   };
-  readonly edges: Accessor<{ edges: readonly SessionEdge[]; currentOperationIDs: readonly string[] }> = () =>
-    this.edgesSignal();
-  /**
-   * Retains the host's session edges (delegation parents): nothing reads until the first hold,
-   * then once, and `edges.changed` re-reads only while a hold remains. Release on unmount.
-   */
-  retainEdges(): () => void {
-    if (this.disposed) return () => {};
-    this.edgesHolds++;
-    if (this.edgesHolds === 1) void this.refreshEdges();
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.edgesHolds = Math.max(0, this.edgesHolds - 1);
-      if (this.edgesHolds === 0) this.edgesReadSeq++;
-    };
-  }
   readonly archivedSessions: Accessor<readonly SessionInfo[] | undefined> = () => this.archivedSignal();
 
   // ---- timelines and catalogs ----
@@ -1960,14 +1929,6 @@ export class HostStore {
       },
       (error) => {
         if (!current()) return;
-        if (error instanceof UnsupportedPluginMethodError) {
-          batch(() => {
-            this.setHidden([]);
-            this.setProjectReadError("hidden", null);
-          });
-          this.saveReplica();
-          return;
-        }
         this.setProjectReadError("hidden", error ?? new Error("Couldn't read hidden projects"));
       },
     );
@@ -2169,18 +2130,6 @@ export class HostStore {
           this.setProjectReadError("projects", error ?? new Error("Couldn't read projects"));
         });
     }, 200);
-  }
-
-  private async refreshEdges() {
-    if (this.edgesHolds === 0) return;
-    const seq = ++this.edgesReadSeq;
-    try {
-      const edges = await this.api.sessionEdges();
-      if (seq !== this.edgesReadSeq || this.edgesHolds === 0 || this.disposed) return;
-      this.edgesSignal.set({ edges: edges?.edges ?? [], currentOperationIDs: edges?.currentOperationIDs ?? [] });
-    } catch {
-      // Keep the last edges.
-    }
   }
 
   /** Re-reads one session soon (coalesced). */
@@ -2649,9 +2598,6 @@ export class HostStore {
         return;
       case "rpc.opencode-improved.marks.changed":
         this.applyMarkEvent(data as unknown as MarkEvent);
-        return;
-      case "rpc.opencode-improved.edges.changed":
-        if (this.edgesHolds > 0) void this.refreshEdges();
         return;
       case "hoorse.background-shells.changed":
         this.scheduleRunningJobs();
@@ -3508,12 +3454,6 @@ export class HostStore {
     try {
       result = await this.api.hiddenProjects(signal);
     } catch (error) {
-      if (error instanceof UnsupportedPluginMethodError) {
-        if (!this.disposed) this.setHidden([]);
-        this.setProjectReadError("hidden", null);
-        this.saveReplica();
-        return { projectIDs: [], rev: 0 };
-      }
       if (!signal?.aborted) this.setProjectReadError("hidden", error ?? new Error("Couldn't read hidden projects"));
       throw error;
     }
@@ -3834,10 +3774,6 @@ export class HostStore {
     try {
       folder = await this.api.folderLocation(path);
     } catch (error) {
-      // A daemon from before `location.get` expanded `~` refuses the path as typed when the home
-      // lookup found nothing; the host's message names no way out.
-      if (path.startsWith("~") && errorMessage(error) === "Folders must be absolute, normalized paths")
-        throw new Error("Could not read this host's home folder. Type the full path.");
       if (!isFolderMissingError(error)) throw error;
       folder = null;
     }

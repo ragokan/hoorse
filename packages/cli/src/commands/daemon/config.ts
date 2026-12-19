@@ -52,9 +52,11 @@ async function applySaved(home: string, options: CommandOptions) {
     const reload = await client.reloadDaemonConfig();
     return jsonSingleResult({ action: "saved", ...reload });
   } catch (error) {
+    const userMessage =
+      error instanceof Error && "userMessage" in error ? error.userMessage : undefined;
     throw {
       code: "CONFIG_SAVED_RELOAD_FAILED",
-      message: `Saved; reload failed: ${(error as { userMessage?: string }).userMessage ?? String(error)}`,
+      message: `Saved; reload failed: ${typeof userMessage === "string" ? userMessage : String(error)}`,
     };
   } finally {
     await client.close();

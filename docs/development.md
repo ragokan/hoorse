@@ -2,18 +2,14 @@
 
 ## Prerequisites
 
-Use the Bun version in [scripts/bun-version.txt](../scripts/bun-version.txt) and the Node version CI
-pins in [scripts/ci-local.ts](../scripts/ci-local.ts) (`NODE`). `canary` means the latest Bun canary
-build from the GitHub `canary` release tag, always: the repo has no stable pin and does not move to a
-stable release when Bun 1.5.0 ships (`bun --revision` identifies each build). CI resolves it at run start
-and caches it by revision under `~/.cache/hoorse/tools`. On a development Mac the default `bun` and
-`bunx` are that canary: `~/.bun/bin/bun` links to `~/.bun-canary/bin/bun`, which a daily job moves to the
-newest build (it waits while the gate or a heavy test runs, keeps the previous build and never restarts a
-service), and release packaging uses `~/.bun-canary/bin/bun`. A package script runs the first `bun` on
-PATH, so keep `~/.bun/bin` ahead of any other Bun in a shell that builds, lints or typechecks this repo;
-`bun upgrade --canary` installs it on a machine that has no such job. `lint` and `lint:fix` check the version first
-(`scripts/require-bun.ts`) and stop with one line under Bun 1.4, where `bun lint` is not a builtin and
-would run the script again forever. Install dependencies with `bun install --frozen-lockfile`, then run
+Use the Bun version in [scripts/bun-version.txt](../scripts/bun-version.txt), a stable release, and the
+Node version CI pins in [scripts/ci-local.ts](../scripts/ci-local.ts) (`NODE`). The gate and `bun run t`
+install that Bun under `~/.cache/hoorse/tools/bun-<version>`, checked against the SHA-256 in the release's
+`SHASUMS256.txt`; release packaging uses that copy. A package script runs the first `bun` on PATH, so a
+development Mac's default `bun` (`~/.bun/bin/bun`, ahead of any other Bun in a shell that builds, lints or
+typechecks this repo) must report the pinned version. Don't `bun upgrade` it: it moves to the newest stable
+release, ahead of the pin. Under Bun 1.4, `bun lint` is not a builtin: `lint` and `lint:fix` would run
+themselves again forever. Install dependencies with `bun install --frozen-lockfile`, then run
 `bun run build:shared`. Installs, builds and test runs share the tool [cache](caching.md) under
 `~/.cache/hoorse`. Run package scripts with `bun run`. Leave Node on PATH for the
 [test runners](testing.md#runners) and Knip. TypeScript is the native 7.x: `tsc` emits the client and protocol
@@ -22,7 +18,7 @@ declarations (`bun check` is the typechecker and does not read the package). The
 
 ### Which Bun runs what
 
-What this repo runs itself is on the canary: the gate and CI, package scripts, the dev daemon and CLI,
+What this repo runs itself is on the pinned Bun: the gate and CI, package scripts, the dev daemon and CLI,
 and the release binaries (AOT, Apple silicon only). Two things stay on Bun 1.4:
 
 - **Code inside OpenCode.** OpenCode 2.6.4, the latest release, embeds Bun 1.4.4
@@ -30,13 +26,40 @@ and the release binaries (AOT, Apple silicon only). Two things stay on Bun 1.4:
   stays 1.4.4 so the typecheck rejects APIs from 1.5. `BUN_BE_BUN=1 <opencode> --no-env-file test --isolate <file>`
   (the binary `bun test-utils/opencode-binary.ts` installs) runs a plugin test file on that runtime.
   `packages/protocol` and `packages/client` use no Bun APIs: the app, the browser and OpenCode load them.
-- **`packages/server`'s types.** `@types/bun` publishes stable releases only (`bun-types` publishes daily
-  canaries, which would be a new dependency), so the server typechecks against 1.4.4 until the 1.5 line is
-  published; `taze.config.ts` excludes the package, so no dependency update moves it.
+- **Types.** The server, the CLI, the scripts and the tests typecheck against `@types/bun` 1.5.0 (the server's
+  devDependency); the plugin against 1.4.4. Bun hoists 1.5.0 to the root and keeps 1.4.4 under
+  `packages/oc-plugin/node_modules`. A program that resolves `"bun"` from the plugin's folder loads both and merges
+  their globals (a `test.each` overload error, an implicit `any` in a `Bun.build` plugin callback), so plugin code
+  uses the `Bun` global and never `import … from "bun"`.
 
-Run `bun run update-deps:check` to preview current releases and `bun run update-deps` to
-update the workspace manifests, including overrides, and install them. Taze's
-[`taze.config.ts`](../taze.config.ts) records runtime pins and compatibility limits.
+### Bumping Bun
+
+A new Bun is one commit: `scripts/bun-version.txt`, `BUN_SHA256` in `scripts/ci-local.ts` (the
+`bun-darwin-aarch64.zip` line of the release's `SHASUMS256.txt`) and the server's `@types/bun` (`bun add -d --exact
+@types/bun@<version>` in `packages/server`) change together, then `bun run format`
+(the formatter ships inside Bun, so it can change formatting) and the gate. Afterwards each Mac's default
+`bun` takes the new version by hand, and programs compiled with the old Bun (the release and beta binaries,
+the plugin's `claude-launcher`) keep it until they are rebuilt.
+
+### Updating dependencies
+
+`bun outdated -r` previews every workspace: Update is what `bun update` would take, Latest is the registry's.
+`bun update -r --depth 0` moves each direct dependency to the newest version its range allows and writes
+`bun.lock`; without `--depth 0` it also moves transitive packages. The NSH app has its own install, so run
+`bun outdated` and `bun update --depth 0` in `packages/app` too. `bun update` leaves exact pins, `git+`
+dependencies and `overrides` where they are. Never run `bun update --latest` without names: it rewrites the pins
+below. To take a newer release of a pinned package, check the reason here first, then name it
+(`bun update <package> --latest`) and edit the pin in the manifest.
+
+| Package                        | Pin                    | Reason                                                                                                                          |
+| ------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `@opencode/client` (root, app) | exact                  | Matches the tested OpenCode runtime.                                                                                            |
+| `cc-proxy`                     | commit and patch       | The plugin pins the reviewed cc-proxy commit.                                                                                   |
+| `effect`                       | exact                  | `@opencode/plugin` and `@opencode/client` pin it, and the plugin shares the host's copy.                                        |
+| `lucide`                       | exact                  | 1.94 redraws `send`; the app's icons are generated from this version (`src/ui/icons/generate-icons.mjs`).                       |
+| `typescript-6`                 | `~6.0`                 | An alias of TypeScript 6 for `ark emit`, which reads the JS compiler API ([precompiling](protocol-validation.md#precompiling)). |
+| `@types/bun`                   | exact                  | The plugin: the Bun OpenCode embeds. The server: the pinned Bun's release (both above).                                         |
+| `@types/node`                  | `^22`, plugin exact 24 | Node 22 for tooling, Node 24 for Electron.                                                                                      |
 
 Export build overrides in your shell. The root build and test aggregates ignore checkout dotenv
 files; the server keeps loading its own server dotenv files.
@@ -107,11 +130,11 @@ loopback from an Android phone, use `adb reverse`.
 
 Shared package resolution depends on the consumer:
 
-| Reader                            | Reads                                                     | Prerequisite           |
-| --------------------------------- | --------------------------------------------------------- | ---------------------- |
-| Bun daemon, CLI and their tests   | Source through the `bun` export condition                 | None                   |
-| The NSH app (`packages/app`)      | Shared client source and the shared protocol's AOT export | Root then app install  |
-| Node fixtures and root typechecks | Shared `dist` output                                      | `bun run build:shared` |
+| Reader                          | Reads                                                     | Prerequisite           |
+| ------------------------------- | --------------------------------------------------------- | ---------------------- |
+| Bun daemon, CLI and their tests | Source through the `bun` export condition                 | None                   |
+| The NSH app (`packages/app`)    | Shared client source and the shared protocol's AOT export | Root then app install  |
+| Root typechecks                 | Shared `dist` output                                      | `bun run build:shared` |
 
 The app install generates its ignored `packages/protocol/aot/` output. After editing shared
 schemas, run `bun run prepare:protocol` in `packages/app` before a direct `nsh build`, `nsh test`,

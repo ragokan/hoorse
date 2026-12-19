@@ -1,5 +1,6 @@
 import type { Logger } from "../logger.js";
 import { existsSync, readFileSync } from "node:fs";
+import { field } from "@hoorse/protocol/guards";
 
 import { ensurePrivateFile, writePrivateFileAtomicSync } from "../private-files.js";
 
@@ -113,26 +114,21 @@ export class PushTokenStore {
       }
       ensurePrivateFile(this.filePath);
       const raw = readFileSync(this.filePath, "utf-8");
-      const parsed = JSON.parse(raw) as { subscriptions?: unknown };
+      const stored = field(JSON.parse(raw), "subscriptions");
       const loaded = new Map<string, Subscription>();
-      const subscriptions = Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [];
+      const subscriptions: unknown[] = Array.isArray(stored) ? stored : [];
       for (const value of subscriptions) {
-        if (!value || typeof value !== "object") continue;
-        const candidate = value as {
-          token?: unknown;
-          expiresAt?: unknown;
-          principal?: unknown;
-          boardAlerts?: unknown;
-        };
-        if (typeof candidate.token !== "string" || typeof candidate.expiresAt !== "string")
-          continue;
-        const token = candidate.token.trim();
-        const expiresAt = Date.parse(candidate.expiresAt);
+        const rawToken = field(value, "token");
+        const rawExpiresAt = field(value, "expiresAt");
+        const principal = field(value, "principal");
+        if (typeof rawToken !== "string" || typeof rawExpiresAt !== "string") continue;
+        const token = rawToken.trim();
+        const expiresAt = Date.parse(rawExpiresAt);
         if (token && Number.isFinite(expiresAt)) {
           loaded.set(token, {
             expiresAt,
-            ...(typeof candidate.principal === "string" ? { principal: candidate.principal } : {}),
-            ...(candidate.boardAlerts === true ? { boardAlerts: true as const } : {}),
+            ...(typeof principal === "string" ? { principal } : {}),
+            ...(field(value, "boardAlerts") === true ? { boardAlerts: true as const } : {}),
           });
         }
       }

@@ -28,7 +28,6 @@ function targetRecord(value: unknown): { generation: number; targets: QuestionTa
   const targets: QuestionTarget[] = [];
   if (Array.isArray(record.targets))
     for (const candidate of record.targets.slice(0, MAX_TARGETS)) {
-      // A remote route (0.8.11) is not followed; such a target is dropped.
       if (!QuestionTarget.allows(candidate)) continue;
       const item = candidate as typeof candidate & { ambiguous?: unknown };
       targets.push({
@@ -47,9 +46,9 @@ function targetRecord(value: unknown): { generation: number; targets: QuestionTa
 /** An observed owner is a lookup hint, never an approval capability. */
 export async function observedQuestionTarget(ctx: Context, rootID: string, formID: string) {
   const value = await ctx.storage.get(targetKey(rootID));
-  if (value === undefined) return;
+  if (value === undefined) return undefined;
   const target = targetRecord(value).targets.find((item) => item.formID === formID);
-  if (target === undefined) return;
+  if (target === undefined) return undefined;
   if (target.ambiguous === true) throw new ToolError({ message: "Question route is ambiguous" });
   return { hostID: target.hostID, sessionID: target.sessionID };
 }

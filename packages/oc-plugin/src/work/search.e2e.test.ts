@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { object, string } from "../delegation/values.js";
 import { mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { requests, improvedPlugin } from "../../test-utils/fixtures";
@@ -6,7 +7,6 @@ import { startOpenCode, type OpenCodeService } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { createFixtureRepo, createPlainFolder, fixtureRoot } from "./repo-fixtures";
 import { installSearchGh, type FakeRepo } from "./search-fixtures";
-import type { WorkResolveResponse, WorkSearchResponse } from "./search-shared";
 
 const roots: string[] = [];
 const services: OpenCodeService[] = [];
@@ -82,12 +82,20 @@ test("work.search and work.resolve answer over the real RPC path: repositories f
   const folder = await checkoutsFolder(service);
   const session = await service.client.session.create({ location: { directory: folder } });
   const api = requests(service);
-  const search = (query: string) =>
-    api.rpc(folder, "work.search", { sessionID: session.id, query }) as Promise<WorkSearchResponse>;
+  async function search(query: string) {
+    const reply = object(await api.rpc(folder, "work.search", { sessionID: session.id, query }));
+    if (!Array.isArray(reply.items)) throw new Error("Missing search items");
+    return { ...reply, items: reply.items.map(object) };
+  }
 
   const all = await search("");
   expect(all).toMatchObject({ gh: "ok", repos: 2, searched: 2, failed: 0 });
-  expect(all.items.map((entry) => `${entry.repo}#${entry.number}`)).toEqual([
+  expect(
+    all.items.map((entry) => {
+      if (typeof entry.number !== "number") throw new Error("Missing item number");
+      return `${string(entry.repo, "repository")}#${entry.number}`;
+    }),
+  ).toEqual([
     "rendair-ai/rendair-api#671",
     "rendair-ai/rendair-api#14",
     "rendair-ai/rendair-next-v1#672",
@@ -110,14 +118,17 @@ test("work.search and work.resolve answer over the real RPC path: repositories f
   expect((await search("600")).items).toHaveLength(1);
   expect(gh.refs()).toHaveLength(4);
 
-  const resolved = (await api.rpc(folder, "work.resolve", {
-    sessionID: session.id,
-    numbers: [14, 671, 600, 5],
-  })) as WorkResolveResponse;
+  const resolved = object(
+    await api.rpc(folder, "work.resolve", {
+      sessionID: session.id,
+      numbers: [14, 671, 600, 5],
+    }),
+  );
+  const refs = object(resolved.refs);
   expect(resolved).toMatchObject({ gh: "ok", repos: 2, complete: true });
-  expect(Object.keys(resolved.refs).sort()).toEqual(["14", "600", "671"]);
-  expect(resolved.refs["14"]).toMatchObject([{ repo: "rendair-ai/rendair-api" }]);
-  expect(resolved.refs["671"]).toHaveLength(2);
+  expect(Object.keys(refs).sort()).toEqual(["14", "600", "671"]);
+  expect(refs["14"]).toMatchObject([{ repo: "rendair-ai/rendair-api" }]);
+  expect(refs["671"]).toHaveLength(2);
 }, 90_000);
 
 test("work.search inside one work tree reads that repository alone; a plain folder has none", async () => {

@@ -53,12 +53,10 @@ test("Claude reaches native full Code Mode websearch through the MCP execute too
       return turn.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
     };
     const catalogs = async () =>
-      (await service.records(".search-catalog")).map(
-        (record) =>
-          record.response.mcp_response.result.tools.map(
-            (tool: { name: string }) => tool.name,
-          ) as string[],
-      );
+      (await service.records(".search-catalog")).map((record) => {
+        const tools: { name: string }[] = record.response.mcp_response.result.tools;
+        return tools.map((tool) => tool.name);
+      });
 
     // (1) The MCP list offers `execute`, and the Code Mode catalog Claude is given lists the tool.
     const session = await create("Web search");
@@ -142,8 +140,8 @@ test.each([false, true])(
         await service.call(`/api/experimental/session/${session}/wait`, {});
       };
       await prompt("SEARCH_CATALOG");
-      const tools = (await service.records(".search-catalog"))[0].response.mcp_response.result
-        .tools as { name: string }[];
+      const tools: { name: string }[] = (await service.records(".search-catalog"))[0].response
+        .mcp_response.result.tools;
       expect(tools.map((tool) => tool.name).includes("websearch")).toBe(enabled);
       await prompt("SEARCH_DIRECT");
       expect(await service.records(".search-executions")).toEqual(

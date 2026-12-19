@@ -1,12 +1,23 @@
+import { OpenCode } from "@opencode/client";
+import { memoryContext } from "../runtime/fixtures/storage.js";
+import { Agent, Location } from "@opencode/plugin";
 import { beforeEach, expect, mock, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
+import { Brand, Schema } from "effect";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
-import type { SessionPromptInput, SessionSyntheticInput } from "@opencode/client";
-import { memoryStorage, testEdge } from "./fixture-state.js";
+import type { SessionInfo, SessionPromptInput, SessionSyntheticInput } from "@opencode/client";
+import { testEdge } from "./fixture-state.js";
 
 const prompts: SessionPromptInput[] = [];
 const notices: SessionSyntheticInput[] = [];
-const sessions = new Map<string, Record<string, unknown>>();
+const sessions = new Map<string, SessionInfo>();
+const details = {
+  projectID: "project",
+  location: { directory: "/fixture" },
+  cost: 0,
+  tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  time: { created: 0, updated: 0 },
+};
 const client = {
   config: {
     get: async () => [{ type: "document", info: { experimental: { subagent_depth: 8 } } }],
@@ -28,8 +39,9 @@ const client = {
       notices.push(structuredClone(input));
     },
     create: async (input: Record<string, unknown>) => {
-      const session = { ...input, time: {} };
-      sessions.set(String(input.id), session);
+      if (typeof input.id !== "string") throw new Error("Missing fixture session ID");
+      const session = { ...input, ...details, id: input.id };
+      sessions.set(session.id, session);
       return session;
     },
     hook: async () => ({ dispose: async () => {} }),
@@ -42,9 +54,12 @@ const client = {
     },
   },
 };
-mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
-mock.module("./cleanup.js", () => ({ startCleanup: async () => {} }));
-mock.module("./input.js", () => ({
+await mock.module("./service.js", () => ({
+  ownService: async () => client,
+  meetsMinimum: () => true,
+}));
+await mock.module("./cleanup.js", () => ({ startCleanup: async () => {} }));
+await mock.module("./input.js", () => ({
   watchLocalInput: async () => undefined,
   readObservation: async () => undefined,
   waitForInput: async () => undefined,
@@ -56,36 +71,66 @@ beforeEach(() => {
   prompts.length = 0;
   notices.length = 0;
   sessions.clear();
-  sessions.set("parent", { id: "parent", agent: "worker", permissions: [], time: {} });
-  sessions.set("child", { id: "child", parentID: "parent", agent: "worker", time: {} });
+  sessions.set("parent", { id: "parent", agent: "worker", permissions: [], ...details });
+  sessions.set("child", { id: "child", parentID: "parent", agent: "worker", ...details });
 });
 
 function fixture() {
   const data = new Map<string, unknown>([["delegation/host-id", "destination"]]);
-  const ctx = {
+  const sdk = OpenCode.make({ baseUrl: "http://sessions.invalid" });
+  const directory = "/provenance-fixture";
+  const location = Schema.decodeUnknownSync(Location.Info)({
+    directory,
+    project: { id: "fixture", directory, canonical: directory },
+  });
+  const worker = { ...Agent.Info.default(Agent.ID.make("worker")), mode: "all" as const };
+  function unsupported(): never {
+    throw new Error("Unexpected plugin call");
+  }
+  const ctx: Context = {
+    ...memoryContext(data),
     options: {},
-    location: { directory: "/provenance-fixture" },
+    location,
     agent: {
-      get: async () => ({ data: { id: "worker", mode: "all" } }),
-      list: async () => ({ data: [{ id: "worker", mode: "all" }] }),
+      ...sdk.agent,
+      transform: unsupported,
+      reload: unsupported,
+      get: async () => ({ location, data: worker }),
+      list: async () => ({ location, data: [worker] }),
     },
-    permission: { assert: async () => {} },
+    permission: { ...sdk.permission, hook: unsupported, assert: async () => {} },
     session: {
-      ...client.session,
+      ...sdk.session,
+      wait: sdk.experimental.session.wait,
+      instructions: sdk.experimental.session.instructions,
+      get: client.session.get,
+      hook: client.session.hook,
       prompt: async (input: SessionPromptInput) => {
         prompts.push(structuredClone(input));
+        return {
+          type: "user",
+          id: input.id ?? "message",
+          sessionID: input.sessionID,
+          payload: { text: input.text },
+          time: { created: 0 },
+          delivery: input.delivery ?? "queue",
+        };
       },
     },
-    storage: memoryStorage(data),
-  } as unknown as Context;
+  };
   const context = {
-    sessionID: "parent",
-    messageID: "message",
-    id: "call",
-    agent: "worker",
+    tool: {
+      call: () => {
+        throw new Error("Unexpected nested tool call");
+      },
+    },
+    sessionID: Brand.nominal<ToolContext["sessionID"]>()("parent"),
+    messageID: Brand.nominal<ToolContext["messageID"]>()("message"),
+    id: Brand.nominal<ToolContext["id"]>()("call"),
+    agent: Brand.nominal<ToolContext["agent"]>()("worker"),
     signal: new AbortController().signal,
     progress: async () => {},
-  } as unknown as ToolContext;
+  } satisfies ToolContext;
   return { ctx, context, data };
 }
 
@@ -110,7 +155,7 @@ test.each(["queue", "steer"])(
         delivery,
         metadata: { opencodeImprovedInput: { type: "parent-work", kind: "parent-send" } },
       });
-      expect(data.get(`delegation/send/${prompts[0]!.id}`)).toEqual(prompts[0]);
+      expect(data.get(`delegation/send/${prompts[0].id}`)).toEqual(prompts[0]);
     } finally {
       await delegation.close();
     }

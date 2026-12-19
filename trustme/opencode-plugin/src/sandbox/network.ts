@@ -39,7 +39,7 @@ export function privateAddress(address: string): boolean {
   if (family === 4) return privateRanges.check(address, "ipv4");
   if (family !== 6) return true;
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
-  if (mapped) return privateRanges.check(mapped[1]!, "ipv4");
+  if (mapped) return privateRanges.check(mapped[1], "ipv4");
   return privateRanges.check(address, "ipv6");
 }
 

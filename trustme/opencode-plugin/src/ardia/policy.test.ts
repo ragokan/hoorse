@@ -185,8 +185,8 @@ describe("refused, with a reason the model sees", () => {
     expect(reasons.auth).toContain("Saved logins");
     expect(reasons.script).toContain("batch");
     // Case doesn't get around it.
-    expect(no("CDP", ["Browser.getVersion"])).toBe(reasons.cdp!);
-    expect(no("Cookies", ["get"])).toBe(reasons.cookies!);
+    expect(no("CDP", ["Browser.getVersion"])).toBe(reasons.cdp);
+    expect(no("Cookies", ["get"])).toBe(reasons.cookies);
   });
 
   test("refused subcommands", () => {

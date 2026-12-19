@@ -5,7 +5,7 @@
 import type { SyntaxNodeRef } from "@lezer/common";
 import { parser as commonMark } from "@lezer/markdown";
 import { hasHiddenCharacters, showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
-import { normalizeMarkdownHtml } from "./normalize-html";
+import { revealHiddenHtml } from "./reply-html";
 
 interface SourceEdit {
   start: number;
@@ -124,13 +124,14 @@ function linkLabel(source: string, node: SyntaxNodeRef): string | null {
  * Reveal executable code and authored link destinations before Copy turn joins messages:
  * a destination hidden characters ride in is written out, an
  * autolink becomes an explicit link showing its markers, and only destinations a link in the text
- * references are edited. Image destinations stay as written.
+ * references are edited. Image destinations stay as written. HTML stays as written, with hidden characters written out
+ * in its code and `<a>` tags (reply-html.ts).
  */
 export function revealMarkdownForCopy(source: string): string {
-  const normalized = normalizeMarkdownHtml(source);
-  const mayHaveLinks = normalized.includes("]") || normalized.includes("<");
-  if (!hasHiddenCharacters(normalized)) return source;
-  if (!mayHaveHiddenCode(normalized) && !mayHaveLinks) return source;
+  if (!hasHiddenCharacters(source)) return source;
+  const copied = revealHiddenHtml(source, true);
+  const mayHaveLinks = copied.includes("]") || copied.includes("<");
+  if (!mayHaveHiddenCode(copied) && !mayHaveLinks) return copied;
 
   const linkEdits: SourceEdit[] = [];
   const definitions = new Map<string, SourceEdit[]>();
@@ -139,18 +140,18 @@ export function revealMarkdownForCopy(source: string): string {
 
   // One walk with the parent stack: a destination belongs to the link holding it.
   const stack: string[] = [];
-  commonMark.parse(normalized).iterate({
+  commonMark.parse(copied).iterate({
     enter: (node) => {
       const parent = stack[stack.length - 1];
       if (node.name === "URL" && parent === "Link") {
-        const angle = normalized[node.from] === "<" && normalized[node.to - 1] === ">";
+        const angle = copied[node.from] === "<" && copied[node.to - 1] === ">";
         const start = angle ? node.from + 1 : node.from;
         const end = angle ? node.to - 1 : node.to;
-        linkEdits.push(...revealDestination(normalized, start, end, angle));
+        linkEdits.push(...revealDestination(copied, start, end, angle));
       }
       if (node.name === "Autolink") autolinks.push([node.from, node.to]);
       if (node.name === "Link" || node.name === "Image") {
-        const label = linkLabel(normalized, node);
+        const label = linkLabel(copied, node);
         if (label) references.add(label);
       }
       if (node.name === "LinkReference") {
@@ -158,12 +159,12 @@ export function revealMarkdownForCopy(source: string): string {
         const labelNode = children.find((child) => child.name === "LinkLabel");
         const urlNode = children.find((child) => child.name === "URL");
         if (labelNode && urlNode) {
-          const label = normalizeLabel(normalized.slice(labelNode.from + 1, labelNode.to - 1));
+          const label = normalizeLabel(copied.slice(labelNode.from + 1, labelNode.to - 1));
           if (!definitions.has(label)) {
-            const angle = normalized[urlNode.from] === "<" && normalized[urlNode.to - 1] === ">";
+            const angle = copied[urlNode.from] === "<" && copied[urlNode.to - 1] === ">";
             const start = angle ? urlNode.from + 1 : urlNode.from;
             const end = angle ? urlNode.to - 1 : urlNode.to;
-            definitions.set(label, revealDestination(normalized, start, end, angle));
+            definitions.set(label, revealDestination(copied, start, end, angle));
           }
         }
       }
@@ -175,7 +176,7 @@ export function revealMarkdownForCopy(source: string): string {
   });
 
   for (const [start, end] of autolinks) {
-    const raw = normalized.slice(start + 1, end - 1);
+    const raw = copied.slice(start + 1, end - 1);
     const revealed = showHiddenCharacters(raw);
     if (revealed === raw) continue;
     // Autolinks do not process escapes. Use an explicit link for visible markers.
@@ -183,9 +184,9 @@ export function revealMarkdownForCopy(source: string): string {
     const destination = revealed.replace(/[\\<>&]/g, "\\$&");
     let editStart = start;
     let prefix = "";
-    if (normalized[start - 1] === "!") {
+    if (copied[start - 1] === "!") {
       let beforeBang = start - 2;
-      while (normalized[beforeBang] === "\\") beforeBang -= 1;
+      while (copied[beforeBang] === "\\") beforeBang -= 1;
       if ((start - 2 - beforeBang) % 2 === 0) {
         editStart -= 1;
         prefix = "\\!";
@@ -195,7 +196,7 @@ export function revealMarkdownForCopy(source: string): string {
   }
   for (const reference of references) linkEdits.push(...(definitions.get(reference) ?? []));
 
-  const edits = [...revealedCodeEdits(normalized), ...linkEdits];
-  if (edits.length === 0) return source;
-  return applyEdits(normalized, edits);
+  const edits = [...revealedCodeEdits(copied), ...linkEdits];
+  if (edits.length === 0) return copied;
+  return applyEdits(copied, edits);
 }

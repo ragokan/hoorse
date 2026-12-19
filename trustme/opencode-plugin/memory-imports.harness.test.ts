@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { startOpenCode } from "../../test-utils/opencode";
+import { startOpenCode, type OpenCodeOptions } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 
 const plugin = pathToFileURL(import.meta.dir).href;
@@ -38,12 +38,12 @@ async function gardenFolder(base: string): Promise<{ folder: string; key: string
 }
 
 /** What a folder's first turn sends the model, with `plugins` loaded as the Trustme instance loads them. */
-async function firstTurn(folder: string, plugins: unknown[]): Promise<string> {
+async function firstTurn(folder: string, plugins: OpenCodeOptions["plugins"]): Promise<string> {
   const model = startFakeModel({ turns: [{ text: "Hello, Alex." }] });
   try {
     const service = await startOpenCode({
       config: model.config,
-      plugins: plugins as never,
+      plugins,
       // As the Trustme instance runs: project instructions on, OpenCode's Claude Code compatibility off.
       plain: { env: { OPENCODE_DISABLE_PROJECT_CONFIG: undefined } },
     });

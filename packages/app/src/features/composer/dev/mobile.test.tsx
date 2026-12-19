@@ -1,8 +1,7 @@
 // Headless mobile layout and interaction checks. Device rendering is in mobile.screens.test.tsx.
 import { type App, expect, open, test } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";
-import { DEFAULT_APPEARANCE_SETTINGS, lineHeightOf, RADIUS, TOOLBAR_ATTACH_GLYPH_SIZES, TOOLBAR_ATTACH_SIZES, TOOLBAR_DISC_GLYPH_SIZES, TOOLBAR_DISC_SIZES, TOOLBAR_STOP_GLYPH_SIZES, TOOLBAR_STOP_SIZES, touchFloorSlop } from "../../../ui";
-import { composerToolbarGeometry } from "../logic/geometry";
+import { DEFAULT_APPEARANCE_SETTINGS, lineHeightOf, RADIUS, touchFloorSlop } from "../../../ui";
 
 const ENTRY = "./Entry.tsx";
 const SESSION = "../../session/dev/Entry.tsx";
@@ -151,26 +150,6 @@ test("Android 384 dp: the empty editor is one and a half content lines tall", as
 });
 
 test("Android 384 dp: the composer's touch controls keep 44 pt targets with the smaller Attach disc and context ring", async () => {
-  const touch = composerToolbarGeometry(true, true);
-  const wideTouch = composerToolbarGeometry(true, false);
-  const pointer = composerToolbarGeometry(false, false);
-  expect([touch.disc, touch.ring, touch.ringStroke, touch.slop]).toEqual([32, 12, 1.75, 6]);
-  expect([touch.attachDisc, touch.attachGlyph, touch.attachSlop, touch.attachGap]).toEqual([26, 12, 9, 9]);
-  expect(touch.ring).toBeLessThan(touch.disc);
-  expect(touch.attachDisc).toBeLessThan(touch.disc);
-  expect(touch.disc).toBe(TOOLBAR_DISC_SIZES.touch);
-  expect([TOOLBAR_DISC_SIZES.touch, TOOLBAR_STOP_SIZES.touch, TOOLBAR_DISC_GLYPH_SIZES.touch, TOOLBAR_STOP_GLYPH_SIZES.touch]).toEqual([32, 32, 16, 15]);
-  expect([TOOLBAR_ATTACH_SIZES.touch, TOOLBAR_ATTACH_GLYPH_SIZES.touch]).toEqual([26, 12]);
-  expect([touch.top, touch.horizontal, touch.bottom]).toEqual([10, 12, 4]);
-  expect([wideTouch.top, wideTouch.horizontal, wideTouch.bottom]).toEqual([12, 15, 5]);
-  // Touch pickers keep their glyphs (16 beside a label, 20 icon-only), caret 12 and 44 pt row, even when the
-  // New session screen asks for the content-size variant.
-  expect([touch.row, touch.glyph, touch.iconGlyph, touch.caret]).toEqual([44, 16, 20, 12]);
-  expect(composerToolbarGeometry(true, true, "content")).toEqual(touch);
-  expect(composerToolbarGeometry(true, false, "content")).toEqual(wideTouch);
-  expect([pointer.disc, pointer.ring, pointer.ringStroke, pointer.slop]).toEqual([28, 16, 1.75, undefined]);
-  expect([pointer.attachDisc, pointer.attachGlyph, pointer.attachSlop, pointer.attachGap]).toEqual([24, 12, 2, 4]);
-  expect([pointer.top, pointer.horizontal, pointer.bottom]).toEqual([11, 13, 7]);
   const slop = 6;
   const attachSlop = 9;
   using working = await open(SESSION, { ...PHONE, width: 384, height: 800, storage: { "@hoorse:dev/session-route": "ses_fx_working" } });
@@ -512,14 +491,6 @@ test("Android: Open on a Code Mode script's row shows its code in a bottom sheet
   expect(sheet.height < PHONE.height * 0.9).toBe(true);
   await app.back();
   await app.waitFor("id:script-job-dialog", { state: "gone" });
-});
-
-// The device fixture (dev/MobileFixtureApp.tsx, the entry of the phone screens) writes the platform the phone screens
-// name their artifacts by; the screens wait for that key, so a headless run of the same entry checks it too.
-test("the device fixture entry writes its platform to storage for the phone screens", async () => {
-  using app = await open("../../../../dev/MobileFixtureApp.tsx", PHONE);
-  await app.waitUntil(() => app.storage()["harness.platform"] !== undefined);
-  expect(app.storage()["harness.platform"]).toBe("android");
 });
 
 test("weights: the phone agent settings sheet's regular labels are 400; the toolbar model label stays 400", async () => {

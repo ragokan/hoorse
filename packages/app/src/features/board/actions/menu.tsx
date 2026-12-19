@@ -7,9 +7,9 @@ import type { BoardItem, BoardItemDetail } from "@hoorse/protocol/board";
 import { errorMessage, folderName, useCore, type HostStore } from "../../../core";
 import { ContextMenu, Menu, MenuItem, MenuLabel, MenuSeparator, Submenu, toast } from "../../../ui";
 import { openRepositoryUrl } from "../../work/actions";
-import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
-import { bindStartCore, parentLabel, rememberStartFolder, startSession, startTarget, type StartTarget } from "./start";
-import { ensureFolders, foldersOutdated } from "../folders";
+import { boardApi, boardFailure } from "../api";
+import { parentLabel, rememberStartFolder, startSession, startTarget, type StartTarget } from "./start";
+import { ensureFolders } from "../folders";
 import { assignBlock, assignToMe, setWatching, watchBlock } from "./writes";
 
 type DetailState =
@@ -18,9 +18,9 @@ type DetailState =
   | { phase: "ready"; detail: BoardItemDetail; login: string | null }
   | { phase: "unavailable"; reason: string };
 
-export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: "context" | "press"; children: JSX.Element }) {
+/** `open`: the app opens the context menu (a table's row asks for it at its pointer) and closes it in `onClose`. */
+export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: "context" | "press"; children: JSX.Element; open?: boolean; onClose?: () => void }) {
   const core = useCore();
-  bindStartCore(core);
   const detail = signal<DetailState>({ phase: "idle" });
   // The folder a session is being created in: a toast says so, and the Start rows wait.
   const starting = signal<string | null>(null);
@@ -41,7 +41,7 @@ export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: 
       detail.set(answer.item ? { phase: "ready", detail: answer.item, login: answer.login } : { phase: "unavailable", reason: `${props.item.ref} wasn't found` });
     } catch (error) {
       const failure = boardFailure(error);
-      detail.set({ phase: "unavailable", reason: failure.kind === "outdated" ? BOARD_OUTDATED : failure.message });
+      detail.set({ phase: "unavailable", reason: failure.message });
     }
   }
 
@@ -53,6 +53,8 @@ export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: 
     for (const other of core.hosts()) if (other !== read && other.connected()) ensureFolders(other);
     void readDetail(read);
   }
+  // An app that opens it hears no `onOpenChange`, and a signal is not written while the menu renders.
+  if (props.open) queueMicrotask(opened);
 
   async function begin(hostId: string, folder: string) {
     if (untracked(starting)) return;
@@ -116,11 +118,11 @@ export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: 
   };
   const watching = () => ready()?.detail.subscription === "subscribed";
 
-  /** Every connected host whose plugin answers the Board, with its project folders. */
+  /** Every connected host, with its project folders. */
   const groups = () =>
     core
       .hosts()
-      .filter((other) => other.connected() && !foldersOutdated(other))
+      .filter((other) => other.connected())
       // The root folder is the "global" project's, not a place to start in.
       .map((other) => ({ host: other, name: other.name(), folders: other.recommendedProjectPaths().filter((folder) => folder !== "/") }))
       .filter((group) => group.folders.length > 0);
@@ -198,7 +200,7 @@ export function ItemActionsMenu(props: { hostId: string; item: BoardItem; mode: 
   );
 
   return props.mode === "context" ? (
-    <ContextMenu items={items} width={280} sheetTitle={title()} testID="board-item-menu" onOpenChange={(open) => open && opened()}>
+    <ContextMenu items={items} width={280} sheetTitle={title()} testID="board-item-menu" open={props.open} onOpenChange={(open) => (open ? opened() : props.onClose?.())}>
       {props.children}
     </ContextMenu>
   ) : (

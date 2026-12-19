@@ -62,12 +62,12 @@ export function renderStatusHuman(data: Record<string, unknown>): string {
   return Object.entries(data)
     .filter(([, value]) => value !== undefined)
     .map(([key, value]) => {
-      if (key === "addresses") {
-        const addresses = value as ListenAddress[];
+      if (key === "addresses" && Array.isArray(value)) {
+        const addresses: ListenAddress[] = value;
         if (addresses.length === 0) return "addresses: none";
         return ["addresses:", ...addresses.map(formatAddressLine)].join("\n");
       }
-      return `${key}: ${typeof value === "object" ? JSON.stringify(value) : value}`;
+      return `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`;
     })
     .join("\n");
 }

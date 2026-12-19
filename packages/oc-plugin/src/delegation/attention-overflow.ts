@@ -38,7 +38,7 @@ export function overflowRecord(
   root: string,
 ): AttentionOverflow | undefined {
   const item = StoredOverflow(value);
-  if (item instanceof ArkErrors) return;
+  if (item instanceof ArkErrors) return undefined;
   if (
     item.parentSessionID !== parent ||
     item.destinationHostID !== destination ||
@@ -47,7 +47,7 @@ export function overflowRecord(
     item.episode < 1 ||
     item.noticeID !== overflowID(parent, destination, root, item.episode)
   )
-    return;
+    return undefined;
   return item;
 }
 

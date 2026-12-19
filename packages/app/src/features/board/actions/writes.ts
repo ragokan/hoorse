@@ -2,7 +2,7 @@
 // A gate that says no is a reason the control shows disabled: no request is tried.
 import type { BoardItemDetail, BoardItemProject } from "@hoorse/protocol/board";
 import type { HostStore } from "../../../core";
-import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
+import { boardApi, boardFailure } from "../api";
 import { refreshBoard } from "../store";
 
 export type WriteResult = { ok: true } | { ok: false; reason: string };
@@ -10,7 +10,6 @@ export type WriteResult = { ok: true } | { ok: false; reason: string };
 /** What the user reads for a refused or failed write: the plan's wording per code, else the plugin's own message. */
 function reasonOf(error: unknown, byCode: Readonly<Record<string, string>>): string {
   const failure = boardFailure(error);
-  if (failure.kind === "outdated") return BOARD_OUTDATED;
   if (failure.kind === "refused") return byCode[failure.code] ?? failure.message;
   return failure.message;
 }

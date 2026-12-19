@@ -1,5 +1,4 @@
-// Generated from genui-catalog.json: the component vocabulary render_spec validates against and read_me
-// describes. Keep this file in step with the JSON (a test compares them).
+// The component vocabulary render_spec validates against and read_me describes. This file is the source.
 export const GENUI_CATALOG = {
   components: {
     Header: {

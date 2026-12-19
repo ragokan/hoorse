@@ -56,12 +56,7 @@ export const DaemonConfigReloadRequestSchema = type({
   requestId: "string",
 });
 
-export const ProblemLogTargetSchema = type.or(
-  { kind: "'daemon'" },
-  // Older apps kept client logs on the daemon. Accepted so their deletes answer; it names
-  // nothing any more.
-  { kind: "'client'", clientId: "string" },
-);
+export const ProblemLogTargetSchema = type({ kind: "'daemon'" });
 
 export const DaemonLogsListRequestSchema = type({
   type: "'daemon.logs.list.request'",
@@ -101,6 +96,7 @@ const FileExplorerEntrySchema = type({
   name: "string",
   path: "string",
   kind: "'file' | 'directory'",
+  // 0.1.4 peers require this; drop when the floor passes 0.1.4.
   size: "number",
   modifiedAt: "string",
 });
@@ -170,7 +166,8 @@ export const FileEntryCreateRequestSchema = type({
   cwd: "string",
   parentPath: "string",
   name: "string",
-  kind: "'file' | 'directory'",
+  // 0.1.4 peers require this; drop when the floor passes 0.1.4. A folder is the only thing created.
+  kind: "'directory'",
   requestId: "string",
 });
 
@@ -319,42 +316,20 @@ export const SessionInboundMessageSchema = type.or(
 
 export type SessionInboundMessage = typeof SessionInboundMessageSchema.infer;
 
-// The trimmed text, or null for anything else: a hostname or version an older daemon sent as
-// another type, blank or not at all.
-const ServerInfoTextSchema = type("unknown").pipe((value): string | null => {
-  if (typeof value !== "string") {
-    return null;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-});
-
 // Keeps undeclared fields, as zod's passthrough did. An index signature beside a key's morph can't
 // be precompiled, so the output type adds it.
 export const ServerInfoStatusPayloadSchema = type({
   "+": "ignore",
   status: "'server_info'",
   serverId: type("string.trim").to("string > 0"),
-  "hostname?": ServerInfoTextSchema,
-  "version?": ServerInfoTextSchema,
+  "hostname?": "string.trim",
+  "version?": "string.trim",
   permissions: DaemonPermissionSchema.array(),
   /** The daemon's X25519 key for encrypted routes, as unpadded base64url. */
   "e2eePublicKey?": "string",
   /** Files' Delete moves entries to the Trash instead of deleting them permanently. */
   "deleteMovesToTrash?": "boolean",
-}).pipe(
-  (
-    payload,
-  ): typeof payload & {
-    [key: string]: unknown;
-    hostname: string | null;
-    version: string | null;
-  } => ({
-    ...payload,
-    hostname: payload.hostname ?? null,
-    version: payload.version ?? null,
-  }),
-);
+}).pipe((payload): typeof payload & { [key: string]: unknown } => payload);
 
 export const StatusMessageSchema = type({
   type: "'status'",
@@ -442,8 +417,6 @@ export const DaemonLogsListResponseSchema = type({
   payload: {
     requestId: "string",
     daemon: ProblemLogViewSchema,
-    /** Sent as `[]` today; stop sending it a release after every client reads it as optional. */
-    "clients?": "unknown[]",
   },
 });
 
@@ -667,6 +640,10 @@ export const WSOutboundMessageSchema = type.or(
 
 // Every session message's tag, for code that dispatches or authorizes by tag: a validator has no
 // branches to read. Each record fails to compile when a message is added or removed without it.
+function keysOf<K extends string>(record: Record<K, true>): K[];
+function keysOf(record: Record<string, true>): string[] {
+  return Object.keys(record);
+}
 const SESSION_INBOUND_TAGS = {
   client_heartbeat: true,
   "daemon.clients.subscribe.request": true,
@@ -710,9 +687,7 @@ const SESSION_INBOUND_TAGS = {
   restart_server_request: true,
   "subscription.release.request": true,
 } satisfies Record<SessionInboundMessage["type"], true>;
-export const SESSION_INBOUND_MESSAGE_TYPES = Object.keys(
-  SESSION_INBOUND_TAGS,
-) as SessionInboundMessage["type"][];
+export const SESSION_INBOUND_MESSAGE_TYPES = keysOf(SESSION_INBOUND_TAGS);
 
 const SESSION_OUTBOUND_TAGS = {
   "daemon.clients.changed": true,
@@ -762,9 +737,7 @@ const SESSION_OUTBOUND_TAGS = {
   status: true,
   "subscription.release.response": true,
 } satisfies Record<SessionOutboundMessage["type"], true>;
-export const SESSION_OUTBOUND_MESSAGE_TYPES = Object.keys(
-  SESSION_OUTBOUND_TAGS,
-) as SessionOutboundMessage["type"][];
+export const SESSION_OUTBOUND_MESSAGE_TYPES = keysOf(SESSION_OUTBOUND_TAGS);
 
 export type WSInboundMessage = typeof WSInboundMessageSchema.infer;
 

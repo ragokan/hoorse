@@ -2,6 +2,7 @@
 // under the list until the next action clears it, and a confirmed discard of an untracked file says so.
 //   nsh test src/features/git/dev/changes-actions.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { alertShown, confirmAlerts } from "../../../testing/alerts";
 import { FOLDERS } from "../../../core/fixtures";
 
 const ENTRY = "./Entry.tsx";
@@ -36,8 +37,8 @@ test("a confirmed discard of an untracked file says it was removed", async () =>
   using app = await openChanges();
   await app.press("id:git-file-untracked-test/jitter.test.ts");
   await app.waitFor("id:git-discard-file");
+  confirmAlerts(app);
   await app.press("id:git-discard-file");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitFor("text:Removed test/jitter.test.ts");
 });

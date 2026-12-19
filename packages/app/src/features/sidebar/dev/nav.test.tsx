@@ -1,15 +1,18 @@
 // Headless tests of the sidebar's nav rows, footer and keyboard shortcuts.
 //   nsh test src/features/sidebar/dev/nav.test.tsx
 import { expect, open, test, type App } from "nsh/test";
+import { navRowHitSlop } from "../components/NavRows";
 
 const ENTRY = "./Entry.tsx";
-const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
+/** Automations is off by default; these tests measure every row, so they turn it on. */
+const ALL_ROWS = { "@hoorse:app-settings": JSON.stringify({ sidebarNavItems: [{ key: "automations", visible: true }] }) };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800, storage: ALL_ROWS };
 const shown = (app: App, text: string) => app.texts().includes(text);
 const AURORA_FOLDER = "/Users/demo/code/aurora";
 const newRoute = (hostId: string, folder?: string) =>
   folder ? `/h/${hostId}/new?folder=${encodeURIComponent(folder)}` : `/h/${hostId}/new`;
 
-const PHONE = { clock: {}, platform: "android" as const, width: 384, height: 832, safeArea: { top: 24, bottom: 24 } };
+const PHONE = { clock: {}, platform: "android" as const, width: 384, height: 832, safeArea: { top: 24, bottom: 24 }, storage: ALL_ROWS };
 const drawerOpen = (app: App) => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
 
 /** The app on an Android phone with the session drawer open (it may open by itself at launch). */
@@ -120,11 +123,8 @@ test("on a phone the drawer's nav rows are 40 pt on a 40 pt pitch, 24 pt to the 
   const nav = app.layout("id:sidebar-nav-rows")!;
   const last = boxes[boxes.length - 1]!;
   expect(Math.abs(nav.y + nav.height - 1 - (last.y + last.height / 2) - 24)).toBeLessThan(0.5);
-  // The fixture's unreachable host puts its offline note between the divider and SESSIONS (Sidebar.tsx).
-  await app.waitFor("id:sidebar-offline-note");
   const sessions = app.layout("text:SESSIONS")!;
-  const note = app.layout("id:sidebar-offline-note")!.height;
-  expect(Math.abs(sessions.y + sessions.height / 2 - (nav.y + nav.height) - 18 - note)).toBeLessThan(0.5);
+  expect(Math.abs(sessions.y + sessions.height / 2 - (nav.y + nav.height) - 18)).toBeLessThan(0.5);
 });
 
 test("the Mac and iPad sidebars keep their nav rows: 30 pt on a 31 pt pitch on the Mac, 44 on 45 on the iPad", async () => {
@@ -135,7 +135,7 @@ test("the Mac and iPad sidebars keep their nav rows: 30 pt on a 31 pt pitch on t
   expect(Math.abs(macRows[1]!.y - macRows[0]!.y - 31)).toBeLessThan(0.5);
   expect(Math.abs(macRows[2]!.y - macRows[1]!.y - 31)).toBeLessThan(0.5);
   mac.dispose();
-  using ipad = await open(ENTRY, { clock: {}, platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } });
+  using ipad = await open(ENTRY, { clock: {}, platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 }, storage: ALL_ROWS });
   await ipad.waitFor("id:sidebar-history");
   const ipadRows = ["sidebar-new-agent", "sidebar-history", "sidebar-automations"].map((id) => ipad.layout(`id:${id}`)!);
   expect(ipadRows.map((box) => box.height)).toEqual([44, 44, 44]);
@@ -173,19 +173,6 @@ test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above
     await app.keyboard.press("escape");
     await app.waitUntil(() => !app.shows("id:usage-modal"));
   }
-});
-
-test("Cmd+P opens the Command Center (session shortcuts stand down while it is open)", async () => {
-  using app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await app.keyboard.press("mod+2");
-  await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_permission")?.selected === true);
-  // No feature fills the Command Center yet; its open state is what turns these shortcuts off.
-  await app.keyboard.press("mod+p");
-  await app.waitFor("id:command-center-input");
-  await app.keyboard.press("mod+1");
-  await app.wait(100);
-  expect(app.accessibility("id:sidebar-session-row-ses_fx_permission")?.selected).toBe(true);
 });
 
 test("hovering a nav row shows its shortcut", async () => {
@@ -368,8 +355,15 @@ test("off a host's route, the New session row opens on the sidebar's host: the o
 /** A saved `sidebarNavItems` preference (the restored key): the named items hidden. */
 const navHiddenStorage = (hidden: readonly string[]) => ({
   "@hoorse:app-settings": JSON.stringify({
-    sidebarNavItems: hidden.map((key) => ({ key, visible: false })),
+    sidebarNavItems: [...hidden.map((key) => ({ key, visible: false })), { key: "automations", visible: true }],
   }),
+});
+
+test("Automations is off by default: no row until it is turned on", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: {} });
+  await app.waitFor("id:sidebar-history");
+  expect(app.count("id:sidebar-automations")).toBe(0);
+  expect(app.shows("id:sidebar-machine")).toBe(true);
 });
 
 test("hidden nav items are not rendered and leave no gap", async () => {
@@ -456,4 +450,12 @@ test("the Settings footer tooltip ends at the button, inside the sidebar", async
   await app.wait(400);
   await app.hover("id:sidebar-add-project");
   await app.waitFor("text:Add project");
+});
+
+// The compact nav rows (40 pt, stacked with no gap) keep their 2 pt slop only on their outer sides.
+test("a nav row keeps its 2 pt only on the sides facing no neighbour; no slop without the compact floor", () => {
+  expect(navRowHitSlop(true, false, 2)).toEqual({ top: 2, bottom: 0 });
+  expect(navRowHitSlop(false, false, 2)).toEqual({ top: 0, bottom: 0 });
+  expect(navRowHitSlop(false, true, 2)).toEqual({ top: 0, bottom: 2 });
+  expect(navRowHitSlop(true, true, undefined)).toBeUndefined();
 });

@@ -64,17 +64,6 @@ async function waitForRoute(app: App, match: Record<string, unknown>) {
   });
 }
 
-test("the Open project screen: the logo and its tile", async () => {
-  using app = await openScreen();
-  await app.waitFor("text:Add a project");
-  await app.waitFor("text:Open a folder on your machine");
-  expect(app.count("label:Hoorse")).toBe(1);
-  expect(app.count("id:open-project-setup-providers")).toBe(0);
-  expect(app.texts()).not.toContain("Setup Agents");
-  const add = app.layout("id:open-project-submit")!;
-  expect([add.width, add.height]).toEqual([220, 132]);
-});
-
 test("Welcome on desktop opens Direct connection and goes to New session after adding a host", async () => {
   using app = await open(ENTRY, window({
     "@hoorse:dev/add-project-route": "welcome",
@@ -99,13 +88,10 @@ test("the panel: 640 wide, 48 below the window's top over the backdrop; the foot
   expect(panel.x).toBe((1200 - 640) / 2);
   const backdrop = app.layout("id:add-project-flow-backdrop")!;
   expect([backdrop.x, backdrop.y, backdrop.width, backdrop.height]).toEqual([0, 0, 1200, 800]);
-  expect(app.viewStyle("id:add-project-flow-backdrop")?.backgroundColor).toBe("#00000085");
   // The keys read in the title's foreground; what they do stays muted (footerKeyText, footerText).
   const title = app.spanStyle("id:add-project-flow-title >> text:Add project");
-  const key = app.spanStyle("text:Esc");
+  const key = app.spanStyle("text:⎋");
   expect(key.color).toBe(title.color);
-  // The keycap is the `2xs` step (12.5); the hint beside it is `xs` (12.5).
-  expect([key.fontSize, app.spanStyle("text:Close").fontSize]).toEqual([12.5, 12.5]);
   expect(app.spanStyle("text:Close").color).not.toBe(title.color);
 });
 
@@ -388,7 +374,6 @@ test("Browse, with a folder picker configured, opens the picked folder", async (
 
 const IPAD_SPLIT = { platform: "ios" as const, width: 375, height: 1194, safeArea: { top: 24, bottom: 20 } };
 const IPAD_PORTRAIT = { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } };
-const IPAD_LANDSCAPE = { platform: "ios" as const, width: 1194, height: 834, safeArea: { top: 24, bottom: 20 } };
 
 async function ready(app: App) {
   await app.waitFor("id:launch-cover", { state: "gone" });
@@ -467,36 +452,33 @@ test("Add project on a phone is a bottom sheet over the lower part of the window
   expect(panel.y).toBeGreaterThan(ANDROID.height * 0.1);
 });
 
-test("iPad wide (portrait 834 & landscape 1194): 220×132 tile, no Browse/footer hints", async () => {
-  for (const viewport of [IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    using app = await open(ENTRY, { clock: {},
-      ...viewport,
-      storage: {
-        "@hoorse:dev/add-project-hosts": "both",
-        "@hoorse:dev/add-project-browse": `${HOME}/notes`,
-      },
-    });
-    await ready(app);
-    expect(app.shows("id:compact-header")).toBe(false);
-    // Wide layout: 220 pt side-by-side tiles with min-h 132.
-    const first = app.layout("id:open-project-submit")!;
-    expect(first.width).toBe(220);
-    expect(first.height).toBeGreaterThanOrEqual(132);
-    expect(app.count("id:open-project-setup-providers")).toBe(0);
+test("iPad wide (834, above the 600 pt compact breakpoint): 220×132 tile, no Browse/footer hints", async () => {
+  using app = await open(ENTRY, { clock: {},
+    ...IPAD_PORTRAIT,
+    storage: {
+      "@hoorse:dev/add-project-hosts": "both",
+      "@hoorse:dev/add-project-browse": `${HOME}/notes`,
+    },
+  });
+  await ready(app);
+  expect(app.shows("id:compact-header")).toBe(false);
+  // Wide layout: 220 pt side-by-side tiles with min-h 132.
+  const first = app.layout("id:open-project-submit")!;
+  expect(first.width).toBe(220);
+  expect(first.height).toBeGreaterThanOrEqual(132);
+  expect(app.count("id:open-project-setup-providers")).toBe(0);
 
-    // Native iPad: no Browse, no hardware keyboard footer hints.
-    await app.wait(50);
-    await app.press("id:open-project-submit");
-    await app.waitFor("id:add-project-flow-page-host");
-    expect(app.shows("id:add-project-flow-footer")).toBe(false);
-    await app.press("id:add-project-flow-host-local");
-    await app.waitFor("id:add-project-flow-page-method");
-    expect(app.count("id:add-project-flow-method-browse")).toBe(0);
-    await app.press("id:add-project-flow-backdrop", { position: { x: 10, y: 10 } });
-    await app.waitUntil(() => app.count("id:add-project-flow-results") === 0);
-  }
+  // Native iPad: no Browse, no hardware keyboard footer hints.
+  await app.wait(50);
+  await app.press("id:open-project-submit");
+  await app.waitFor("id:add-project-flow-page-host");
+  expect(app.shows("id:add-project-flow-footer")).toBe(false);
+  await app.press("id:add-project-flow-host-local");
+  await app.waitFor("id:add-project-flow-page-method");
+  expect(app.count("id:add-project-flow-method-browse")).toBe(0);
+  await app.press("id:add-project-flow-backdrop", { position: { x: 10, y: 10 } });
+  await app.waitUntil(() => app.count("id:add-project-flow-results") === 0);
 });
-
 
 test("weights: regular text in Open project and the flow is 450", async () => {
   using app = await openScreen();

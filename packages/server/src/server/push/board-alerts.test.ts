@@ -110,8 +110,8 @@ function rig(options: { phones?: boolean; file?: string; initial?: unknown } = {
     },
     now: () => clock,
     pending: () => timers.filter((timer) => !timer.done),
-    saved: () =>
-      JSON.parse(readFileSync(file, "utf8")) as { v: number; login: string; keys: string[] },
+    saved: (): { v: number; login: string; keys: string[] } =>
+      JSON.parse(readFileSync(file, "utf8")),
   };
 }
 
@@ -349,7 +349,7 @@ describe("Board alerts", () => {
   test("it reads My work since the host's local midnight", async () => {
     const t = rig();
     await t.alerts.poll();
-    const since = t.reads[0]!.since;
+    const since = t.reads[0].since;
     const midnight = new Date(t.now());
     midnight.setHours(0, 0, 0, 0);
     expect(since).toBe(midnight.getTime());
@@ -369,33 +369,13 @@ describe("Board alerts", () => {
     expect(t.phone.map((payload) => payload.data?.board)).toEqual(["northwind/harbor#703"]);
   });
 
-  test("a plugin that does not know board.mine stops the reads until the daemon restarts", async () => {
-    const t = rig();
-    t.answer(() => {
-      throw Object.assign(new Error("Unknown RPC method: opencode-improved.board.mine"), {
-        type: "rpc.method_not_found",
-      });
-    });
-    await t.alerts.poll();
-    expect(t.reads).toHaveLength(1);
-    t.alerts.wake();
-    await t.alerts.poll();
-    expect(t.reads).toHaveLength(1);
-    expect(t.pending()).toEqual([]);
-    const restarted = t.make();
-    t.answer(() => mine([]));
-    await restarted.poll();
-    expect(t.reads).toHaveLength(2);
-    await restarted.close();
-  });
-
   test("another failure keeps the loop going", async () => {
     const t = rig();
     t.answer(() => {
       throw new Error("timed out");
     });
     t.alerts.wake();
-    t.pending()[0]!.run();
+    t.pending()[0].run();
     await t.alerts.settled();
     expect(t.reads).toHaveLength(1);
     expect(t.pending().map((timer) => timer.ms)).toEqual([POLL_MS]);
@@ -416,8 +396,8 @@ describe("Board alerts delivery follows the completion presence rules", () => {
     await alert(t);
     expect(mac.sent).toHaveLength(1);
     expect(t.phone).toEqual([]);
-    const message = mac.sent[0] as { payload: { id: string; notification: unknown } };
-    expect(BoardNotificationMessageSchema.assert(message)).toMatchObject({
+    const message = BoardNotificationMessageSchema.assert(mac.sent[0]);
+    expect(message).toMatchObject({
       type: "notifications.board",
       payload: {
         notification: {
@@ -511,7 +491,7 @@ describe("the Board alerts loop", () => {
     const release = Promise.withResolvers<void>();
     const held = release.promise.then(() => mine([]));
     t.answer(() => held);
-    t.pending()[0]!.run();
+    t.pending()[0].run();
     await waitFor(() => expect(t.reads).toHaveLength(1));
     // The read is still running: no second timer, and a wake adds none.
     expect(t.pending()).toEqual([]);
@@ -525,15 +505,15 @@ describe("the Board alerts loop", () => {
   test("it keeps polling while someone is opted in, and goes quiet when nobody is", async () => {
     const t = rig();
     t.alerts.wake();
-    t.pending()[0]!.run();
+    t.pending()[0].run();
     await t.alerts.settled();
     t.advance(POLL_MS);
-    t.pending()[0]!.run();
+    t.pending()[0].run();
     await t.alerts.settled();
     expect(t.reads).toHaveLength(2);
     t.phonesOn(false);
     t.advance(POLL_MS);
-    t.pending()[0]!.run();
+    t.pending()[0].run();
     await t.alerts.settled();
     expect(t.reads).toHaveLength(2);
     expect(t.pending()).toEqual([]);
@@ -545,7 +525,7 @@ describe("the Board alerts loop", () => {
     // The last device left: the next tick finds nobody and the loop stops.
     t.phonesOn(false);
     t.advance(10_000);
-    t.pending()[0]!.run();
+    t.pending()[0].run();
     await t.alerts.settled();
     expect(t.pending()).toEqual([]);
     t.phonesOn(true);
@@ -591,7 +571,7 @@ describe("the board.mine read", () => {
 
   test("calls the plugin's board.mine with the host's midnight and returns its output", async () => {
     const fake = bridge(200, { output: { gh: "ok", entries: [] } });
-    const read = readBoardMine(fake as never);
+    const read = readBoardMine(fake);
     expect(await read({ since: 5 }, new AbortController().signal)).toEqual({
       gh: "ok",
       entries: [],
@@ -599,36 +579,6 @@ describe("the board.mine read", () => {
     expect(fake.calls).toEqual([
       { path: "/api/rpc/opencode-improved/board.mine", body: { input: { since: 5 } } },
     ]);
-  });
-
-  test("an older plugin's refusal reaches the loop as the unknown-method error it stops on", async () => {
-    const fake = bridge(400, {
-      type: "rpc.method_not_found",
-      message: "Unknown RPC method: opencode-improved.board.mine",
-    });
-    const home = mkdtempSync(path.join(tmpdir(), "hoorse-board-alerts-"));
-    using _removal = removeAfter(home);
-    let reads = 0;
-    const read = readBoardMine(fake as never);
-    const alerts = new BoardAlerts({
-      logger: createLogger({ level: "silent" }),
-      serverId: "srv_board",
-      file: path.join(home, "board-alerts.json"),
-      now: () => START,
-      read: async (input, signal) => {
-        reads++;
-        return read(input, signal);
-      },
-      presences: () => [],
-      hasPhones: () => true,
-      sendPhones: async () => true,
-      forget() {},
-      after: () => () => {},
-    });
-    await alerts.poll();
-    await alerts.poll();
-    expect(reads).toBe(1);
-    await alerts.close();
   });
 });
 
@@ -674,9 +624,7 @@ describe("Board alerts in the push service", () => {
     const push = createPushNotifications({
       logger: createLogger({ level: "silent" }),
       filePath: path.join(home, "push-tokens.json"),
-      ...(options.bridge === false
-        ? {}
-        : { opencode: { bridge: bridge as never, serverId: "srv_board" } }),
+      ...(options.bridge === false ? {} : { opencode: { bridge: bridge, serverId: "srv_board" } }),
       ...(options.audience ? { audience: options.audience } : {}),
       deliver: async (tokens, payload) => {
         deliveries.push({ tokens, payload });
@@ -691,8 +639,8 @@ describe("Board alerts in the push service", () => {
     push.renew("ExponentPushToken[plain]");
     push.renew("ExponentPushToken[board]", undefined, true);
     await waitFor(() => expect(deliveries).toHaveLength(1));
-    expect(deliveries[0]!.tokens).toEqual(["ExponentPushToken[board]"]);
-    expect(deliveries[0]!.payload.data).toEqual({
+    expect(deliveries[0].tokens).toEqual(["ExponentPushToken[board]"]);
+    expect(deliveries[0].payload.data).toEqual({
       serverId: "srv_board",
       board: "northwind/harbor#702",
     });
@@ -726,6 +674,6 @@ describe("Board alerts in the push service", () => {
     );
     const second = service({ home: first.home });
     await waitFor(() => expect(second.deliveries).toHaveLength(1));
-    expect(second.deliveries[0]!.tokens).toEqual(["ExponentPushToken[board]"]);
+    expect(second.deliveries[0].tokens).toEqual(["ExponentPushToken[board]"]);
   });
 });

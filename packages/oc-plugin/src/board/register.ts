@@ -5,6 +5,7 @@ import type { Plugin } from "@opencode/plugin";
 import type { RpcCallContext, RpcHandlers } from "@opencode/plugin/promise/rpc";
 import type { RpcContribution } from "../index";
 import { OwnServiceError } from "../runtime/own-service";
+import { isRecord } from "../shared/record";
 import { applyWorkOps } from "../work/writer";
 import { createBoardDeps, type BoardDepsOptions } from "./deps";
 import { BoardPolicyError } from "./errors";
@@ -19,16 +20,10 @@ import { boardRefreshRunning } from "./refresh";
 import { boardMethods } from "./rpc";
 import { getSources, setSources, storedSources } from "./sources";
 import type {
-  BoardAssign,
-  BoardAvatarsRequest,
-  BoardFoldersRequest,
-  BoardItemRequest,
   BoardLink,
-  BoardMineRequest,
   BoardProjectRequest,
   BoardSourcesSetRequest,
   BoardStatusSet,
-  BoardSubscribe,
 } from "./shared";
 import { assignToMe, setStatus, subscribeTo } from "./writes";
 
@@ -41,6 +36,56 @@ type PolicyContext = RpcCallContext<{
   output: {};
   errors: (typeof boardMethods)["board.mine"]["errors"];
 }>;
+
+function strings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isProject(input: unknown): input is BoardProjectRequest {
+  if (!isRecord(input) || typeof input.project !== "string") return false;
+  const { expand, filter } = input;
+  if (expand !== undefined && typeof expand !== "string") return false;
+  return (
+    filter === undefined ||
+    (isRecord(filter) &&
+      (filter.text === undefined || typeof filter.text === "string") &&
+      (filter.labels === undefined || strings(filter.labels)) &&
+      (filter.assignees === undefined || strings(filter.assignees)))
+  );
+}
+
+function isSources(input: unknown): input is BoardSourcesSetRequest {
+  if (!isRecord(input) || typeof input.rev !== "number" || !isRecord(input.sources)) return false;
+  const { project, mine } = input.sources;
+  return (
+    (project === null || typeof project === "string") &&
+    isRecord(mine) &&
+    typeof mine.assigned === "boolean" &&
+    typeof mine.authored === "boolean" &&
+    typeof mine.reviews === "boolean"
+  );
+}
+
+function isStatus(input: unknown): input is BoardStatusSet {
+  return (
+    isRecord(input) &&
+    boardMethods["board.status.set"].input.required.every((key) => typeof input[key] === "string")
+  );
+}
+
+function isLink(input: unknown): input is BoardLink {
+  return (
+    isRecord(input) &&
+    typeof input.sessionID === "string" &&
+    typeof input.ref === "string" &&
+    (input.kind === "issue" || input.kind === "pr") &&
+    typeof input.title === "string"
+  );
+}
+
+function requireInput(valid: boolean): asserts valid {
+  if (!valid) throw new BoardPolicyError("invalid_input");
+}
 
 export function createBoardRpc(
   ctx: Plugin.Context,
@@ -76,15 +121,30 @@ export function createBoardRpc(
     events: {};
   }> = {
     "board.mine": (input, context) =>
-      policy(context, async () =>
-        readMine(deps, input as BoardMineRequest, await storedSources(ctx.storage), context.signal),
-      ),
+      policy(context, async () => {
+        requireInput(isRecord(input) && typeof input.since === "number");
+        return readMine(
+          deps,
+          { since: input.since },
+          await storedSources(ctx.storage),
+          context.signal,
+        );
+      }),
     "board.project": (input, context) =>
-      policy(context, () => readProject(deps, input as BoardProjectRequest, context.signal)),
+      policy(context, () => {
+        requireInput(isProject(input));
+        return readProject(deps, input, context.signal);
+      }),
     "board.item": (input, context) =>
-      policy(context, () => readItem(deps, input as BoardItemRequest, context.signal)),
+      policy(context, () => {
+        requireInput(isRecord(input) && typeof input.ref === "string");
+        return readItem(deps, { ref: input.ref }, context.signal);
+      }),
     "board.folders": (input, context) =>
-      policy(context, () => readFolders(deps, input as BoardFoldersRequest, context.signal)),
+      policy(context, () => {
+        requireInput(isRecord(input) && strings(input.folders));
+        return readFolders(deps, { folders: input.folders }, context.signal);
+      }),
     "board.sources.get": (_input, context) =>
       policy(context, async () => ({
         ...(await getSources(deps, ctx.storage)),
@@ -92,29 +152,41 @@ export function createBoardRpc(
         ...(boardRefreshRunning() ? { refresh: true } : {}),
       })),
     "board.sources.set": (input, context) =>
-      policy(context, () => setSources(deps, ctx.storage, input as BoardSourcesSetRequest)),
+      policy(context, () => {
+        requireInput(isSources(input));
+        return setSources(deps, ctx.storage, input);
+      }),
     "board.status.set": (input, context) =>
       policy(context, async () => {
-        await setStatus(deps, input as BoardStatusSet);
+        requireInput(isStatus(input));
+        await setStatus(deps, input);
         return ok;
       }),
     "board.assign": (input, context) =>
       policy(context, async () => {
-        await assignToMe(deps, input as BoardAssign);
+        requireInput(isRecord(input) && typeof input.ref === "string");
+        await assignToMe(deps, { ref: input.ref });
         return ok;
       }),
     "board.subscribe": (input, context) =>
       policy(context, async () => {
-        await subscribeTo(deps, input as BoardSubscribe);
+        requireInput(
+          isRecord(input) && typeof input.ref === "string" && typeof input.on === "boolean",
+        );
+        await subscribeTo(deps, { ref: input.ref, on: input.on });
         return ok;
       }),
     "board.link": (input, context) =>
       policy(context, async () => {
-        await linkItem(writeWork, input as BoardLink, context.signal);
+        requireInput(isLink(input));
+        await linkItem(writeWork, input, context.signal);
         return ok;
       }),
     "board.avatars": (input, context) =>
-      policy(context, () => readAvatars(deps, input as BoardAvatarsRequest, context.signal)),
+      policy(context, () => {
+        requireInput(isRecord(input) && strings(input.logins));
+        return readAvatars(deps, { logins: input.logins }, context.signal);
+      }),
   };
   return { methods: boardMethods, handlers };
 }

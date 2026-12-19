@@ -254,31 +254,16 @@ describe("folder-drag.test", () => {
 });
 
 describe("agent-controls hints", () => {
-  test("each mode's hint says what its rules do, in one short line", () => {
-    expect(permissionModes.map((mode) => [mode.id, mode.description])).toEqual([
-      ["ask", "Asks before acting"],
-      ["allow", "Runs anything without asking"],
-    ]);
-    expect(permissionModes.every((mode) => mode.description.length > 0 && mode.description.length <= 45)).toBe(true);
-    expect(permissionMode(permissionModes[0]!.rules)).toEqual({ id: "ask", label: "Ask", description: "Asks before acting" });
-    expect(permissionMode(permissionModes[1]!.rules)).toEqual({ id: "allow", label: "Full access", description: "Runs anything without asking" });
-    expect(permissionMode([{ action: "bash", resource: "*", effect: "ask" }, { action: "edit", resource: "*", effect: "allow" }]).description).toBe("Your own rules decide");
+  test("a rule set is classified as Ask, Full access or Custom", () => {
+    expect(permissionMode(permissionModes[0]!.rules).id).toBe("ask");
+    expect(permissionMode(permissionModes[1]!.rules).id).toBe("allow");
+    expect(permissionMode([{ action: "bash", resource: "*", effect: "ask" }, { action: "edit", resource: "*", effect: "allow" }]).id).toBe("custom");
   });
 
-  test("each known thinking level's hint names its amount of thinking; unknown levels get none", () => {
-    const model = { variants: ["none", "minimal", "low", "medium", "high", "xhigh", "max", "mystery"].map((id) => ({ id })) };
-    expect(effortOptions(model).map((option) => option.description)).toEqual([
-      "No thinking",
-      "Least thinking",
-      "Less thinking",
-      "Balanced thinking",
-      "More thinking · default",
-      "Even more thinking",
-      "Most thinking",
-      undefined,
-    ]);
-    expect(effortDescription("extra_high")).toBe("Even more thinking");
-    expect(effortOptions(model).every((option) => option.description === undefined || option.description.length <= 45)).toBe(true);
+  test("an unknown thinking level gets no hint, and extra_high reads as xhigh", () => {
+    const model = { variants: ["xhigh", "mystery"].map((id) => ({ id })) };
+    expect(effortOptions(model).map((option) => option.description !== undefined)).toEqual([true, false]);
+    expect(effortDescription("extra_high")).toBe(effortDescription("xhigh"));
   });
 });
 

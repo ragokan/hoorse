@@ -1,38 +1,38 @@
-// The model picker's body: header, rail, list pane, fold rows, the keyboard cursor and its
-// announcement, PaneHeading; the rows, the "Older" tag, headings and empty states; pointer sizing.
-// The projection and keys are logic/model-picker-view.ts. By the owner's request
-// (docs/contracts.md): no Agents entry in the rail, no Agents pane and no Create Agent row; the
-// configured Agents are found through search. There is no Agent editor modal (Edit Agents, a row's
-// edit action; see README).
-import { announce, computed, effect, type JSX, keymap, List, type ListRef, Scroll, signal, untracked, View, type ViewRef } from "nsh";
+// The model picker's body: NSH's Command over one list with a heading per provider (it owns the search,
+// the highlight, the keys and what a screen reader hears), its rows, the "Older" tag, headings, fold rows and
+// empty states; pointer sizing. The phone's accordion draws the same rows through PickerItemRow. The rows
+// are logic/model-picker-view.ts. By the owner's request (docs/contracts.md): no Agents pane and no Create
+// Agent row; the configured Agents are found through search. There is no Agent editor modal (Edit Agents, a
+// row's edit action; see README).
+import { computed, effect, type JSX, signal, untracked, View } from "nsh";
+import { Command, type CommandItem, type CommandRef } from "nsh/base";
 import type { Agent, CatalogModel, ModelRef, Provider } from "../../../core";
 import { compareModelOrder, modelKey, selectableModels } from "../../../core";
 import { isModeAgent } from "../../../core/ext";
-import { Button, cx, Icon, SearchInput, Spinner, UiText } from "../../../ui";
+import { Button, cx, Icon, lineHeight, scopedInputWeightClass, Spinner, textSize, UiText } from "../../../ui";
 import { effortLabel, modelProviderBrand, permissionMode, resolveEffort, resolvePermissions } from "../logic/agent-controls";
 import {
-  createModelPickerState,
-  describeCursor,
   foldLabel,
+  listRows,
   type ModelPickerInput,
-  type ModelPickerState,
   type PickerAgent,
+  type PickerGroup,
   type PickerItem,
   type PickerModel,
   type PickerPane,
-  projectModelPicker,
-  reduceModelPicker,
   resolveModelPickerHeight,
-  resolveModelPickerKey,
-  resolveModelPickerLayout,
 } from "../logic/model-picker-view";
 import { baseModel } from "../logic/model-speed";
 
-const TWO_PANE_WIDTH = 560;
-const SINGLE_PANE_WIDTH = 360;
-/** The rail's minimum width; a picker starts here until it measures its own longest provider name. */
-export const MODEL_PICKER_RAIL_WIDTH = 192;
-const KEY_OPTIONS = { when: "always", overFocused: true } as const;
+/** The popover's width: the list column the two-pane picker had. */
+const PICKER_WIDTH = 368;
+/** A row: min 36, py 8 around its text line. The title is pt 8 above the same line. */
+const ROW_MIN_HEIGHT = 36;
+const ROW_PADDING = 16;
+const TITLE_TOP = 8;
+/** A disabled row after the last one: the room below it that the list scrolls to. */
+const END_PAD_ID = "end-pad";
+const END_PAD_HEIGHT = 32;
 
 interface ComposerPickerModel extends PickerModel {
   model: CatalogModel;
@@ -108,9 +108,8 @@ export function buildPickerInput(catalog: PickerCatalog): ComposerPickerInput {
 }
 
 /**
- * The picker's chrome (the title and the search) and a row's height as last drawn (ModelPickerBody measures them):
- * they follow the type scale and the platform's line. Until the first draw, the Mac's at its default size. The rail's
- * width is the picker's own (modelPickerSize's `rail`), since each picker's providers differ.
+ * The picker's chrome (the title and the search bar) and a row's height as last drawn (ModelPickerBody measures them):
+ * they follow the type scale and the platform's line. Until the first draw, the Mac's at its default size.
  */
 const drawn = signal({ chrome: 80, row: 36 });
 const setDrawn = (next: { chrome?: number; row?: number }) => {
@@ -124,13 +123,9 @@ const setDrawn = (next: { chrome?: number; row?: number }) => {
   }
 };
 
-/** The popover's one size while it is open (resolveModelPickerLayout / resolveModelPickerHeight), within `room` once measured. */
-export function modelPickerSize(input: ComposerPickerInput, room?: number, rail = MODEL_PICKER_RAIL_WIDTH) {
-  return {
-    // Two panes: the rail as wide as its longest provider name (min-w-48 to max-w-64), then the list's 368.
-    width: resolveModelPickerLayout(input) === "twoPane" ? TWO_PANE_WIDTH - MODEL_PICKER_RAIL_WIDTH + rail : SINGLE_PANE_WIDTH,
-    height: resolveModelPickerHeight(input, { ...drawn(), room }),
-  };
+/** The popover's one size while it is open (resolveModelPickerHeight), within `room` once measured. */
+export function modelPickerSize(input: ComposerPickerInput, room?: number) {
+  return { width: PICKER_WIDTH, height: resolveModelPickerHeight(input, { ...drawn(), room }) };
 }
 
 interface ListEntry {
@@ -139,7 +134,7 @@ interface ListEntry {
   item?: ComposerPickerItem;
 }
 
-/** Search results carry headings between their groups; every other pane is a flat list. */
+/** The phone's search results carry headings between their groups; every other pane is a flat list. */
 export function listEntries(pane: ComposerPickerPane): ListEntry[] {
   const toEntry = (item: ComposerPickerItem): ListEntry => ({ id: item.key, item });
   if (pane.kind !== "search" || pane.agents.length === 0) return pane.items.map(toEntry);
@@ -151,6 +146,12 @@ export function listEntries(pane: ComposerPickerPane): ListEntry[] {
   ];
 }
 
+/** What a row says to a screen reader: a search result names its provider too. */
+function itemLabel(item: ComposerPickerItem, inSearch: boolean) {
+  if (item.kind === "model") return inSearch ? `${item.model.label}, ${item.model.providerLabel}` : item.model.label;
+  return item.kind === "fold" ? foldLabel(item.count) : item.agent.name;
+}
+
 /** Mounted only while the popover is open, so every opening starts from the current selection. */
 export function ModelPickerBody(props: {
   input: ComposerPickerInput;
@@ -159,244 +160,147 @@ export function ModelPickerBody(props: {
   onRetry?: () => Promise<void> | undefined;
   onSelectModel: (model: CatalogModel) => void;
   onSelectAgent: (id: string) => void;
-  /** The rail's width as drawn, for the owner's modelPickerSize (each picker measures its own). */
-  onRailWidth?: (width: number) => void;
   /** The search has text: the popover keeps Escape for clearing it instead of closing. */
   onSearchActive?: (active: boolean) => void;
   /** Hands the popover the Escape that clears the search. */
   bindSearchCancel?: (cancel: () => void) => void;
 }) {
-  const state = signal<ModelPickerState>(createModelPickerState(untracked(() => props.input)));
-  // While an IME composes in the search, its keys belong to the candidate UI: no picker cursor
-  // moves and Enter does not select (the message editor guards alike).
-  const composing = signal(false);
-  // A catalog that arrives after the popover opened still opens on the selected model's provider.
-  let seeded = untracked(() => props.input.providers.length > 0);
-  effect(() => {
-    const input = props.input;
-    if (seeded || input.providers.length === 0) return;
-    seeded = true;
-    state.set({ ...createModelPickerState(input), query: untracked(state).query });
+  const query = signal("");
+  const folds = signal<Readonly<Record<string, boolean>>>({});
+  const inSearch = () => query().trim().length > 0;
+  const rows = computed(() => listRows(props.input, { query: query(), foldOverrides: folds() }));
+  const rowById = computed(() => new Map(rows().map((row) => [row.item.key, row])));
+  const groupByLabel = computed(() => new Map(rows().flatMap(({ group }) => (group ? [[group.label, group] as const] : []))));
+  const items = computed<CommandItem[]>(() => {
+    const list = rows().map(({ item, group }) => ({
+      id: item.key,
+      label: itemLabel(item, inSearch()),
+      group: group?.label ?? null,
+      checked: item.kind === "model" && item.key === props.input.selectedKey,
+    }));
+    return list.length ? [...list, { id: END_PAD_ID, label: "End of list", group: list[list.length - 1]!.group, disabled: true }] : list;
   });
-  const projection = computed(() => projectModelPicker(props.input, state()));
-  // Cursor moves keep the same pane: the list does not rebuild its entries.
-  const pane = computed(() => projection().pane);
-  const entries = computed(() => listEntries(pane()));
-  const hasEntries = computed(() => entries().length > 0);
-  // The virtualized entry list (List). list() below is rebuilt on every projection change, so each cursor
-  // move meets a fresh List at offset 0 and the cursor row is revealed from there, as the rows' old
-  // reveal({ vertical: "nearest" }) did on the rebuilt Scroll: bottom-aligned, clamped at the top.
-  let paneList: ListRef | undefined;
-  let search: { focus(): void } | undefined;
-  // A pointer choice inside the picker leaves typing in search.
-  const focusSearch = () => search?.focus();
-
-  function onKey(key: string) {
-    const input = untracked(() => props.input);
-    const result = resolveModelPickerKey(input, untracked(state), { key });
-    if (!result) return;
-    switch (result.kind) {
-      case "state": {
-        state.set(result.state);
-        const next = projectModelPicker(input, result.state);
-        const label = next.focus === "rail" || next.activeKey !== null ? describeCursor(next) : undefined;
-        if (label) announce(label);
-        break;
-      }
-      case "selectModel": {
-        const model = input.providers.flatMap((provider) => provider.models).find((entry) => entry.key === result.key);
-        if (model) props.onSelectModel(model.model);
-        break;
-      }
-      case "selectAgent":
-        props.onSelectAgent(result.id);
-        break;
-    }
-  }
-  const browsingTwoPanes = computed(() => projection().layout === "twoPane" && !state().query.trim());
-  const hasQuery = computed(() => state().query.length > 0);
-  // The search keeps the focus; the picker's keys are bound over it while it is open. Escape goes to
-  // the popover first: while the search has text it stays open and clears it (onSearchCancel).
-  effect(() => props.onSearchActive?.(hasQuery()));
-  props.bindSearchCancel?.(() => onKey("Escape"));
-  effect(() => {
-    if (composing()) return;
-    if (!hasEntries() && !browsingTwoPanes()) return;
-    const offs = [
-      keymap.bind({ up: () => onKey("ArrowUp"), down: () => onKey("ArrowDown") }, { ...KEY_OPTIONS, repeat: true }),
-      keymap.bind("enter", () => onKey("Enter"), KEY_OPTIONS),
-    ];
-    if (browsingTwoPanes()) offs.push(keymap.bind({ left: () => onKey("ArrowLeft"), right: () => onKey("ArrowRight") }, KEY_OPTIONS));
-    return () => offs.forEach((off) => off());
-  });
-
-  effect(() => {
-    const key = projection().activeKey;
-    const index = key ? entries().findIndex((entry) => entry.id === key) : -1;
-    if (index < 0 || !paneList) return;
-    paneList.scrollToIndex({ index, viewPosition: 1, animated: false });
-  });
-  const selectRail = (railKey: string) => {
-    state.set(reduceModelPicker(untracked(state), { kind: "selectRail", railKey }));
-    focusSearch();
-  };
-  const toggleFold = (item: Extract<ComposerPickerItem, { kind: "fold" }>) => {
-    state.set(reduceModelPicker(untracked(state), { kind: "toggleFold", providerID: item.providerID, expanded: !item.expanded }));
-    focusSearch();
-  };
-
   const catalogUnavailable = () => props.input.providers.length === 0;
-  const searching = () => pane().kind === "search" || pane().kind === "noMatches";
-  const showRail = () => !searching() && projection().layout === "twoPane";
 
-  const list = (): JSX.Element => {
-    const current = pane();
-    return (
-      <View class="min-h-0 min-w-0 flex-1" role={showRail() ? "tabpanel" : undefined} testID="model-picker-list">
-        <PaneHeading pane={current} hidden={showRail()} />
-        <If when={catalogUnavailable()}>
-          <PickerEmpty message="No models available on this host. Check Models and Accounts in Settings." />
-        </If>
-        <If when={current.kind === "noMatches"}>
-          <PickerEmpty message={`No models match "${current.kind === "noMatches" ? current.query : ""}"`} search />
-        </If>
-        <If when={hasEntries()}>
-          <List
-            ref={(node) => {
-              paneList = node;
-            }}
-            each={entries()}
-            keyExtractor={(entry) => entry.id}
-            estimatedItemSize={36}
-            class="flex-1"
-            contentStyle={{ paddingBottom: 32 }}
-          >
-            {(entry) => (
-              <If when={entry().item} else={<SectionHeading label={entry().heading ?? ""} />}>
-                {(item) => (
-                  <PickerItemRow
-                    item={item()}
-                    active={entry().id === projection().activeKey}
-                    selected={item().kind === "model" && item().key === props.input.selectedKey}
-                    inSearch={pane().kind === "search"}
-                    onSelectModel={props.onSelectModel}
-                    onSelectAgent={props.onSelectAgent}
-                    onToggleFold={toggleFold}
-                  />
-                )}
-              </If>
-            )}
-          </List>
-        </If>
-      </View>
-    );
+  let command: CommandRef | undefined;
+  // The highlight opens on the selected model, also for a catalog that arrives after the popover opened.
+  let placed = false;
+  effect(() => {
+    if (placed || rows().length === 0) return;
+    placed = true;
+    const key = props.input.selectedKey;
+    if (key && !untracked(inSearch) && untracked(rowById).has(key)) queueMicrotask(() => command?.highlight(key));
+  });
+  // The search keeps the focus. Escape goes to the popover first: while the search has text it stays open and clears it.
+  effect(() => props.onSearchActive?.(query().length > 0));
+  props.bindSearchCancel?.(() => query.set(""));
+
+  const choose = (id: string) => {
+    const item = untracked(rowById).get(id)?.item;
+    if (item?.kind === "model") props.onSelectModel(item.model.model);
+    else if (item?.kind === "agent") props.onSelectAgent(item.agent.id);
+    else if (item) {
+      folds.set({ ...untracked(folds), [item.providerID]: !item.expanded });
+      command?.focus();
+    }
   };
 
-  const body = (): JSX.Element => {
-    if (catalogUnavailable() && props.loading) return <PickerLoading />;
-    if (catalogUnavailable() && props.error) return <PickerError message={props.error} onRetry={props.onRetry} />;
-    if (!showRail()) return list();
-    return (
-      <View class="min-h-0 flex-1 flex-row">
-        {/* As wide as its longest name, from 192 (RAIL_WIDTH) to 256, where a longer name truncates; the popover adds it to the list's width. */}
-        <View
-          class="min-w-48 max-w-64 shrink-0 border-r border-border"
-          role="tablist"
-          accessibilityLabel="Providers"
-          testID="model-picker-rail"
-          onLayout={(e) => {
-            const width = Math.round(e.bounds.size.width);
-            if (width > 0) props.onRailWidth?.(width);
-          }}
-        >
-          <Scroll class="flex-1" contentClass="py-1">
-            <Each of={projection().rail} key={(item) => item.key}>
-              {(item) => (
-                <RailRow
-                  label={item().label}
-                  leading={
-                    <Icon
-                      name={modelProviderBrand(item().providerID, item().label)}
-                      size={14}
-                      color="foreground-muted"
-                      testID={`model-picker-rail-provider-icon-${modelProviderBrand(item().providerID, item().label)}`}
-                    />
-                  }
-                  count={item().count}
-                  open={item().key === projection().railKey}
-                  active={projection().focus === "rail" && item().key === projection().railKey}
-                  onPress={() => selectRail(item().key)}
-                  onHeight={(row) => setDrawn({ row })}
-                  testID={`model-picker-rail-provider-${item().providerID}`}
-                />
-              )}
-            </Each>
-          </Scroll>
-        </View>
-        {list()}
-      </View>
-    );
-  };
-
-  // The chrome as drawn: the picker less its body (modelPickerSize).
-  let pickerHeight = 0;
-  let bodyHeight = 0;
+  // The chrome as drawn: the title and the search bar, and a row from the title's text line, as tall as the rows' (modelPickerSize).
+  let title = 0;
+  let bar = 0;
   const measureChrome = () => {
-    if (pickerHeight > 0 && bodyHeight > 0) setDrawn({ chrome: pickerHeight - bodyHeight });
+    if (title > 0 && bar > 0) setDrawn({ chrome: title + bar + 1, row: Math.max(ROW_MIN_HEIGHT, title - TITLE_TOP + ROW_PADDING) });
   };
   return (
-    <View
-      class="min-h-0 flex-1"
-      testID="model-picker"
-      onLayout={(e) => {
-        pickerHeight = e.bounds.size.height;
-        measureChrome();
-      }}
-    >
-      <View class="flex-row items-center gap-2 px-3 pt-2">
-        <Icon name="opencode" size={16} color="foreground" />
-        <UiText size="base" weight="medium" numberOfLines={1} class="flex-1">
-          OpenCode
-        </UiText>
-      </View>
-      <SearchInput
-        ref={(ref) => (search = ref)}
-        value={state().query}
-        onChange={(e) => state.set(reduceModelPicker(untracked(state), { kind: "query", query: e.value }))}
-        onCompositionChange={(e) => composing.set(e.composing)}
-        placeholder={props.input.agents.length ? "Search models and Agents..." : "Search models..."}
+    <View class="min-h-0 flex-1" testID="model-picker">
+      <Command
+        ref={(node) => (command = node)}
+        items={items()}
+        filterable={false}
+        separator={false}
+        query={query()}
+        onQueryChange={(event) => query.set(event.query)}
+        onSelect={(event) => choose(event.id)}
         autoFocus
-        accessibilityLabel="Search models"
-        testID="model-search-input"
-      />
-      <View
-        class="min-h-0 flex-1"
+        placeholder={props.input.agents.length ? "Search models and Agents..." : "Search models..."}
         accessibilityLabel="Models"
-        onLayout={(e) => {
-          bodyHeight = e.bounds.size.height;
-          measureChrome();
+        searchAccessibilityLabel="Search models"
+        class="min-h-0 flex-1"
+        listClass="min-h-0 flex-1"
+        header={
+          <View
+            class="flex-row items-center gap-2 px-3 pt-2"
+            onLayout={(e) => {
+              title = e.bounds.size.height;
+              measureChrome();
+            }}
+          >
+            <Icon name="opencode" size={16} color="foreground" />
+            <UiText size="base" weight="medium" numberOfLines={1} class="flex-1">
+              OpenCode
+            </UiText>
+          </View>
+        }
+        // The prefix stretches to the bar's height, which is what the popover's chrome measures.
+        searchPrefix={
+          <View
+            class="items-center justify-center self-stretch"
+            onLayout={(e) => {
+              bar = e.bounds.size.height;
+              measureChrome();
+            }}
+          >
+            <Icon name="search" size={14} color="foreground-muted" />
+          </View>
+        }
+        searchBarClass="flex-row items-center gap-2 border-b border-border px-3"
+        searchClass={cx("m-0 min-w-0 flex-1 border-0 bg-transparent p-0 py-4 text-foreground placeholder:text-foreground-muted", textSize.base, lineHeight.base, scopedInputWeightClass())}
+        itemClass="hover:bg-interaction-highlight focus:bg-interaction-highlight"
+        renderGroup={(group) => {
+          const provider = () => groupByLabel().get(group.heading);
+          return (
+            <SectionHeading
+              tall
+              label={group.heading}
+              testID={provider()?.providerID ? `model-picker-provider-${provider()?.providerID}` : undefined}
+            />
+          );
         }}
-      >
-        {body()}
-      </View>
+        renderItem={(entry) => {
+          if (entry.id === END_PAD_ID) return <View style={{ height: END_PAD_HEIGHT }} />;
+          const row = () => rowById().get(entry.id);
+          return (
+            <If when={row()}>
+              {(current) => <PickerItemBody item={current().item} selected={entry.checked} inSearch={inSearch()} />}
+            </If>
+          );
+        }}
+        empty={
+          <>
+            <If when={catalogUnavailable() && props.loading}>
+              <PickerLoading />
+            </If>
+            <If when={catalogUnavailable() && !props.loading ? props.error : null}>{(message) => <PickerError message={message()} onRetry={props.onRetry} />}</If>
+            <If when={catalogUnavailable() && !props.loading && !props.error}>
+              <PickerEmpty message="No models available on this host. Check Models and Accounts in Settings." />
+            </If>
+            <If when={!catalogUnavailable()}>
+              <PickerEmpty message={`No models match "${query().trim()}"`} search />
+            </If>
+          </>
+        }
+      />
     </View>
   );
 }
 
-/** PaneHeading: a folded provider counts what it shows. Hidden beside the rail, which already names the open provider. */
-function PaneHeading(props: { pane: ComposerPickerPane; hidden?: boolean }) {
-  const label = () => {
-    const pane = props.pane;
-    if (props.hidden || pane.kind !== "provider") return null;
-    return `${pane.label}${pane.foldKind === null ? "" : ` · ${pane.shown} of ${pane.total}`}`;
-  };
-  return <If when={label()}>{(text) => <SectionHeading label={text()} />}</If>;
-}
-
-/** ModelBrowserSectionHeading: px 12, pt 8, pb 4, `sm` muted. */
-export function SectionHeading(props: { label: string }) {
+/**
+ * ModelBrowserSectionHeading: px 12, pt 8, pb 4, `sm` muted, the name alone (each model row carries its provider's mark).
+ * `tall`: a row's height with its text at the bottom, so the Mac's list keeps one grid (resolveModelPickerHeight).
+ */
+export function SectionHeading(props: { label: string; tall?: boolean; testID?: string }) {
   return (
-    <View class="flex-row items-center gap-2 px-3 pb-1 pt-2">
+    <View class={cx("flex-row px-3 pb-1", props.tall ? "min-h-9 items-end" : "items-center pt-2")} testID={props.testID}>
       <UiText size="sm" color="foreground-muted" class="flex-1">
         {props.label}
       </UiText>
@@ -404,69 +308,40 @@ export function SectionHeading(props: { label: string }) {
   );
 }
 
-/**
- * browserRow: min 36, py 8; the content px 12, gap 8, a 16 wide leading slot; hovered surface1, open
- * surface2; the keyboard cursor (browserRowCursor) a 2 px `accent-bright` outline inset 2.
- */
-const ROW_CLASS = "group min-h-9 flex-row py-2 hover:bg-surface1 active:bg-surface1 focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2";
-const CURSOR_CLASS = "outline-2 outline-accent-bright -outline-offset-2";
+/** The phone's press target: hovered surface1, the keyboard focus a 2 px `accent-bright` outline inset 2. */
+const ROW_CLASS = "group flex-row hover:bg-surface1 active:bg-surface1 focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2";
 
-/** A rail row the keyboard cursor sits on scrolls into view (IndependentModelList's keyboardIndex). */
-function revealWhenActive(active: () => boolean) {
-  let row: ViewRef | undefined;
-  effect(() => {
-    if (active()) row?.reveal({ vertical: "nearest", animated: false });
-  });
-  return (ref: ViewRef) => (row = ref);
-}
-
-function RailRow(props: {
-  label: string;
-  leading: JSX.Element;
-  count: number;
-  open: boolean;
-  active: boolean;
-  onPress: () => void;
-  /** Its height as drawn (the picker's row, modelPickerSize). */
-  onHeight?: (height: number) => void;
-  testID: string;
-}) {
-  const ref = revealWhenActive(() => props.active);
-  return (
-    <View
-      ref={ref}
-      onLayout={(e) => props.onHeight?.(e.bounds.size.height)}
-      class={cx(ROW_CLASS, props.open && "bg-surface2 hover:bg-surface2", props.active && CURSOR_CLASS)}
-      accessibilityState={{ selected: props.open }}
-      role="tab"
-      accessibilityLabel={props.label}
-      testID={props.testID}
-      onPress={props.onPress}
-    >
-      {/* grow, not flex-1: the row keeps its name's width, so the rail can size to the longest one. */}
-      <View class="grow flex-row items-center gap-2 px-3">
-        <View class="w-4 items-center justify-center">{props.leading}</View>
-        <UiText size="base" numberOfLines={1} class="min-w-0 shrink">
-          {props.label}
-        </UiText>
-        <UiText size="sm" color="foreground-muted" class="ml-auto" style={{ fontVariant: ["tabular-nums"] }}>
-          {String(props.count)}
-        </UiText>
-      </View>
-    </View>
-  );
-}
-
-/** One row of a picker list: a model, a fold or an Agent (PickerItemRow). */
+/** One row of the phone's list: a model, a fold or an Agent, in its press target. The Mac's Command draws the same PickerItemBody in its own rows. */
 export function PickerItemRow(props: {
   item: ComposerPickerItem;
-  active: boolean;
   selected: boolean;
   inSearch: boolean;
   onSelectModel: (model: CatalogModel) => void;
   onSelectAgent: (id: string) => void;
   onToggleFold: (item: Extract<ComposerPickerItem, { kind: "fold" }>) => void;
 }) {
+  const press = () => {
+    const item = props.item;
+    if (item.kind === "model") props.onSelectModel(item.model.model);
+    else if (item.kind === "fold") props.onToggleFold(item);
+    else props.onSelectAgent(item.agent.id);
+  };
+  const state = () => {
+    const item = props.item;
+    if (item.kind === "model") return { selected: props.selected };
+    return item.kind === "fold" ? { expanded: item.expanded } : undefined;
+  };
+  return (
+    <View class={ROW_CLASS} role="button" accessibilityLabel={itemLabel(props.item, props.inSearch)} accessibilityState={state()} onPress={press}>
+      <PickerItemBody item={props.item} selected={props.selected} inSearch={props.inSearch} />
+    </View>
+  );
+}
+
+/** What a row shows, in its own padding: min 36, py 8, px 12, gap 8, a 16 wide leading slot. */
+const BODY_CLASS = "min-h-9 w-full flex-row items-center gap-2 px-3 py-2";
+
+function PickerItemBody(props: { item: ComposerPickerItem; selected: boolean; inSearch: boolean }) {
   const model = () => props.item.kind === "model" ? props.item : null;
   const fold = () => props.item.kind === "fold" ? props.item : null;
   const agent = () => props.item.kind === "agent" ? props.item : null;
@@ -474,38 +349,31 @@ export function PickerItemRow(props: {
     <>
       <If when={model()}>
         {(item) => (
-          <ModelRow
+          <ModelRowBody
             row={item().model}
             selected={props.selected}
             providerLabel={props.inSearch ? item().model.providerLabel : undefined}
             tag={props.inSearch && item().tag === "older" ? "Older" : undefined}
-            active={props.active}
-            onPress={() => props.onSelectModel(item().model.model)}
           />
         )}
       </If>
       <If when={fold()}>
         {(item) => (
-          <BrowserRow
+          <BrowserRowBody
             label={foldLabel(item().count)}
             labelMuted
-            expanded={item().expanded}
             leading={<Icon name={item().expanded ? "chevron-down" : "chevron-right"} size={14} color="foreground-muted" />}
-            active={props.active}
-            onPress={() => props.onToggleFold(item())}
             testID={`model-fold-${item().providerID}`}
           />
         )}
       </If>
       <If when={agent()}>
         {(item) => (
-          <BrowserRow
+          <BrowserRowBody
             label={item().agent.name}
             description={item().agent.summary}
             // The star icon uses the Agent's own color, muted when it has none.
             leading={<Icon name="star" size={14} color="foreground-muted" runtimeColor={item().agent.agent.color} testID={`model-profile-star-${item().agent.id}`} />}
-            active={props.active}
-            onPress={() => props.onSelectAgent(item().agent.id)}
             testID={`model-profile-row-${item().agent.id}`}
           />
         )}
@@ -514,99 +382,64 @@ export function PickerItemRow(props: {
   );
 }
 
-/** ModelBrowserRow: a label (muted for an action), an inline description, a fold's expanded state. */
-function BrowserRow(props: {
-  label: string;
-  description?: string;
-  labelMuted?: boolean;
-  expanded?: boolean;
-  leading: JSX.Element;
-  active: boolean;
-  onPress: () => void;
-  testID: string;
-}) {
+/** A label (muted for an action) and an inline description. */
+function BrowserRowBody(props: { label: string; description?: string; labelMuted?: boolean; leading: JSX.Element; testID: string }) {
   return (
-    <View
-      class={cx(ROW_CLASS, props.active && CURSOR_CLASS)}
-      role="button"
-      accessibilityLabel={props.label}
-      accessibilityState={props.expanded === undefined ? undefined : { expanded: props.expanded }}
-      testID={props.testID}
-      onPress={props.onPress}
-    >
-      <View class="flex-1 flex-row items-center gap-2 px-3">
-        <View class="w-4 items-center justify-center">{props.leading}</View>
-        <View class="min-w-0 flex-1 shrink flex-row flex-wrap items-baseline gap-x-2">
-          <UiText size="base" color={props.labelMuted ? "foreground-muted" : undefined} numberOfLines={1}>
-            {props.label}
+    <View class={BODY_CLASS} testID={props.testID}>
+      <View class="w-4 items-center justify-center">{props.leading}</View>
+      <View class="min-w-0 flex-1 shrink flex-row flex-wrap items-baseline gap-x-2">
+        <UiText size="base" color={props.labelMuted ? "foreground-muted" : undefined} numberOfLines={1}>
+          {props.label}
+        </UiText>
+        <If when={props.description}>
+          <UiText size="sm" color="foreground-muted" class="shrink">
+            {props.description}
           </UiText>
-          <If when={props.description}>
-            <UiText size="sm" color="foreground-muted" class="shrink">
-              {props.description}
-            </UiText>
-          </If>
-        </View>
+        </If>
       </View>
     </View>
   );
 }
 
 /**
- * ModelRow: the provider glyph, the label, a search result's fold tag (browserRowTag: an outlined
- * `sm` muted label, radius base, px 4), "${provider} · ${id}" in search or the id, the check.
+ * ModelRowBody: the provider glyph, the label, a search result's fold tag (browserRowTag: an outlined
+ * `sm` muted label, radius base, px 4), the provider and id in search or the id, the check.
  */
-function ModelRow(props: {
-  row: ComposerPickerModel;
-  selected: boolean;
-  providerLabel?: string;
-  tag?: string;
-  active: boolean;
-  onPress: () => void;
-}) {
+function ModelRowBody(props: { row: ComposerPickerModel; selected: boolean; providerLabel?: string; tag?: string }) {
   const description = () => (props.providerLabel ? `${props.providerLabel} · ${props.row.modelId}` : props.row.modelId);
   return (
-    <View
-      class={cx(ROW_CLASS, props.active && CURSOR_CLASS)}
-      role="button"
-      accessibilityState={{ selected: props.selected }}
-      accessibilityLabel={props.providerLabel ? `${props.row.label}, ${props.providerLabel}` : props.row.label}
-      testID={`model-row-${props.row.providerID}-${props.row.modelId}`}
-      onPress={props.onPress}
-    >
-      <View class="flex-1 flex-row items-center gap-2 px-3">
+    <View class={BODY_CLASS} testID={`model-row-${props.row.providerID}-${props.row.modelId}`}>
+      <View class="w-4 items-center justify-center">
+        <Icon
+          name={modelProviderBrand(props.row.providerID, props.row.providerLabel)}
+          size={14}
+          color="foreground-muted"
+          testID={`model-row-provider-icon-${modelProviderBrand(props.row.providerID, props.row.providerLabel)}`}
+        />
+      </View>
+      <View class="min-w-0 flex-1 shrink flex-row flex-wrap items-baseline gap-x-2">
+        <UiText size="base" numberOfLines={1}>
+          {props.row.label}
+        </UiText>
+        <If when={props.tag}>
+          <UiText size="sm" color="foreground-muted" class="rounded-(--radius-legacy-4) border border-border px-1" testID="model-row-tag">
+            {props.tag}
+          </UiText>
+        </If>
+        <UiText size="sm" color="foreground-muted" class="shrink">
+          {description()}
+        </UiText>
+      </View>
+      <View class="ml-auto flex-row items-center gap-1">
         <View class="w-4 items-center justify-center">
-          <Icon
-            name={modelProviderBrand(props.row.providerID, props.row.providerLabel)}
-            size={14}
-            color="foreground-muted"
-            testID={`model-row-provider-icon-${modelProviderBrand(props.row.providerID, props.row.providerLabel)}`}
-          />
-        </View>
-        <View class="min-w-0 flex-1 shrink flex-row flex-wrap items-baseline gap-x-2">
-          <UiText size="base" numberOfLines={1}>
-            {props.row.label}
-          </UiText>
-          <If when={props.tag}>
-            <UiText size="sm" color="foreground-muted" class="rounded-(--radius-legacy-4) border border-border px-1" testID="model-row-tag">
-              {props.tag}
-            </UiText>
+          <If when={props.selected}>
+            <Icon name="check" size={14} color="foreground-muted" />
           </If>
-          <UiText size="sm" color="foreground-muted" class="shrink">
-            {description()}
-          </UiText>
-        </View>
-        <View class="ml-auto flex-row items-center gap-1">
-          <View class="w-4 items-center justify-center">
-            <If when={props.selected}>
-              <Icon name="check" size={14} color="foreground-muted" />
-            </If>
-          </View>
         </View>
       </View>
     </View>
   );
 }
-
 export function PickerLoading() {
   return (
     <View class="items-center gap-2 p-4">

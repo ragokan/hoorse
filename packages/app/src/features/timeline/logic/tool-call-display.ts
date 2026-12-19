@@ -1,7 +1,7 @@
 import { householdChrome } from "../../../app/layout/household-chrome";
 import type { ToolCallDetail } from "../../../core/index";
 
-import { buildHoorseToolDisplay } from "./display/index";
+import { buildHoorseToolDisplay, readString } from "./display/index";
 import { stripCwdPrefix } from "@hoorse/protocol/path-utils";
 import { isRecord } from "@hoorse/protocol/guards";
 import { readReasoningHeading } from "./reasoning-heading";
@@ -24,10 +24,6 @@ export interface ToolCallDisplayModel {
 interface DetailDisplay {
   displayName?: string;
   summary?: string;
-}
-
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 function readSubAgentType(value: unknown): string | undefined {

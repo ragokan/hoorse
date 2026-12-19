@@ -27,13 +27,13 @@ async function pendingAnswer(
   await eventually(async () => {
     const forms = await service.client.session.form.list({ sessionID });
     expect(forms).toHaveLength(1);
-    const field = forms[0]!.fields[0]!;
+    const field = forms[0].fields[0];
     const options = field.type === "string" || field.type === "multiselect" ? field.options : [];
     const value =
       (pick === "first" ? options?.[0] : options?.at(-1))?.value ||
       (pick === "first" ? "North" : "Region 30");
     const answer = field.type === "multiselect" ? [value] : value;
-    pending = { formID: forms[0]!.id, fieldKey: field.key, answer };
+    pending = { formID: forms[0].id, fieldKey: field.key, answer };
   }, timeout);
   return pending!;
 }
@@ -101,7 +101,7 @@ test(`Local nested questions route through the delegated root`, async () => {
     expect(complete.id).toBe(formID);
     expect(JSON.stringify(complete)).toContain("Region 30");
     expect(Array.isArray(complete.fields)).toBe(true);
-    const fullField = record((complete.fields as unknown[])[0]);
+    const fullField = record(Array.isArray(complete.fields) ? complete.fields[0] : undefined);
     expect(fullField.options).toHaveLength(30);
     const outsider = await rootSession(source);
     expect(

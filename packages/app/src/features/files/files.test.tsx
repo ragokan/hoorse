@@ -5,6 +5,7 @@
 // (dev/fixture-files.ts).
 //   nsh test src/features/files/files.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../../testing/alerts";
 import { pressFile, rowNames, rowOf } from "./dev/rows";
 
 const ENTRY = "./dev/Entry.tsx";
@@ -32,6 +33,8 @@ test("tree: root listing, folders first, hidden files shown by default, expand a
   const app = await openFiles();
   // Show hidden files is on by default (explorerShowHiddenFiles: true), so the dotfile is listed.
   expect(rowNames(app)).toEqual(["assets", "docs", "src", ".env.example", "package.json", "README.md"]);
+  expect(app.spanStyle("id:file-explorer-row-0 >> text:assets").fontWeight).toBe(400);
+  expect(app.spanStyle("id:side-panel-tab-row >> text:Files").fontWeight).toBe(400);
   await app.press("label:src");
   await app.waitFor("label:retry");
   expect(rowNames(app)).toEqual(["assets", "docs", "src", "events", "retry", "long.ts", "scheduler.ts", ".env.example", "package.json", "README.md"]);
@@ -414,20 +417,18 @@ test("delete: a file's menu asks first; Cancel keeps it, Delete removes it and c
   const app = await openFiles();
   await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
+  cancelAlerts(app);
   await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("Delete package.json?");
-  expect(app.texts()).toContain("This can't be undone.");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("Delete package.json?");
+  expect(alertTexts(app)).toContain("This can't be undone.");
   expect(rowNames(app)).toContain("package.json");
 
   await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
+  confirmAlerts(app);
   await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
   await app.waitFor("text:Deleted package.json");
   await app.waitUntil(() => !rowNames(app).includes("package.json"));
   app.dispose();
@@ -441,9 +442,9 @@ test("delete: an open file tab shows the existing deleted state once its file is
   await app.waitFor("id:file-explorer-pane");
   await app.rightClick("id:file-explorer-row-4");
   await app.waitFor("role:menu");
+  confirmAlerts(app);
   await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitUntil(() => !rowNames(app).includes("package.json"));
   await app.waitFor("text:Deleted package.json");
   await app.press("role:tab[package.json]");
@@ -463,20 +464,19 @@ test("delete: a folder asks with its name and everything in it, drops its subtre
 
   await app.rightClick(rowOf(app, "docs"));
   await app.waitFor("role:menu");
+  cancelAlerts(app);
   await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("Delete the folder docs and everything in it?");
-  expect(app.texts()).toContain("This can't be undone.");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("Delete the folder docs and everything in it?");
+  expect(alertTexts(app)).toContain("This can't be undone.");
   expect(rowNames(app)).toContain("docs");
   expect(rowNames(app)).toContain("plan.md");
 
   await app.rightClick(rowOf(app, "docs"));
   await app.waitFor("role:menu");
+  confirmAlerts(app);
   await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitUntil(() => !rowNames(app).includes("docs"));
   await app.waitFor("text:Deleted docs");
   expect(rowNames(app)).not.toContain("plan.md");
@@ -491,32 +491,30 @@ test("delete to Trash: file and folder ask with the Trash wording, button and to
   await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   // The menu item stays Delete even when it moves to the Trash.
+  cancelAlerts(app);
   await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("Move package.json to the Trash?");
-  expect(app.texts()).toContain("You can restore it from the Trash.");
-  expect(app.texts()).not.toContain("This can't be undone.");
-  expect(app.texts()).toContain("Move to Trash");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("Move package.json to the Trash?");
+  expect(alertTexts(app)).toContain("You can restore it from the Trash.");
+  expect(alertTexts(app)).not.toContain("This can't be undone.");
+  expect(alertTexts(app)).toContain("Move to Trash");
   expect(rowNames(app)).toContain("package.json");
 
   await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
+  confirmAlerts(app);
   await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
   await app.waitFor("text:Moved package.json to the Trash");
   await app.waitUntil(() => !rowNames(app).includes("package.json"));
 
   await app.rightClick(rowOf(app, "docs"));
   await app.waitFor("role:menu");
+  confirmAlerts(app);
   await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("Move the folder docs and everything in it to the Trash?");
-  expect(app.texts()).toContain("You can restore it from the Trash.");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("Move the folder docs and everything in it to the Trash?");
+  expect(alertTexts(app)).toContain("You can restore it from the Trash.");
   await app.waitUntil(() => !rowNames(app).includes("docs"));
   await app.waitFor("text:Moved docs to the Trash");
 
@@ -524,30 +522,10 @@ test("delete to Trash: file and folder ask with the Trash wording, button and to
   await app.host.send("files.fail-delete", { error: "trash: Permission denied" });
   await app.rightClick(rowOf(app, "README.md"));
   await app.waitFor("role:menu");
+  confirmAlerts(app);
   await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitFor("text:trash: Permission denied");
   expect(rowNames(app)).toContain("README.md");
-  app.dispose();
-});
-
-test("delete: a failure shows the daemon's message and keeps the row", async () => {
-  const app = await openFiles();
-  await app.host.send("files.fail-delete", { error: "Permission denied" });
-  await app.rightClick(rowOf(app, "package.json"));
-  await app.waitFor("role:menu");
-  await app.press("role:menuitem[Delete]");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
-  await app.waitFor("text:Permission denied");
-  expect(rowNames(app)).toContain("package.json");
-  app.dispose();
-});
-
-test("weights: file row names and the side panel tab label are 450", async () => {
-  const app = await openFiles();
-  expect(app.spanStyle("id:file-explorer-row-0 >> text:assets").fontWeight).toBe(400);
-  expect(app.spanStyle("id:side-panel-tab-row >> text:Files").fontWeight).toBe(400);
   app.dispose();
 });

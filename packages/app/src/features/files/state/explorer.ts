@@ -110,8 +110,6 @@ export async function requestDirectoryListing(host: HostStore | undefined, scope
         name: entry.name,
         path: toExplorerPath(entry.path, folder),
         kind: entry.kind,
-        size: entry.size,
-        modifiedAt: entry.modifiedAt,
       })),
     };
     let accepted = false;

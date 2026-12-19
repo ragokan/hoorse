@@ -5,6 +5,7 @@ import { startApp } from "cc-proxy";
 import { setup } from "../../../../index";
 import { activeProxyPool, startProxyLifecycle } from "../../lifecycle";
 import { shutdownPluginService } from "../../../../runtime/service";
+import { isRecord } from "../../../../shared/record";
 
 const key = Symbol.for("opencode-improved.test.proxy-lifecycle");
 const globals = globalThis as typeof globalThis & {
@@ -62,10 +63,11 @@ export default Plugin.define({
               "fixture.proxy.state": async () => ({ ...state, pid: process.pid }),
               // The pool's own bus, as a real quota or account change would use it.
               async "fixture.proxy.emit"(input) {
-                const pool = activeProxyPool() as unknown as {
-                  d: { events: { emit(event: unknown): void } };
-                };
-                pool.d.events.emit(input);
+                const pool = activeProxyPool();
+                const events = pool && "d" in pool && isRecord(pool.d) ? pool.d.events : undefined;
+                if (!isRecord(events) || typeof events.emit !== "function")
+                  throw new Error("Expected an active pool event bus");
+                events.emit(input);
                 return {};
               },
               async "fixture.proxy.shutdown"() {

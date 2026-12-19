@@ -26,9 +26,23 @@ const json = (body: unknown, status: number, headers: Record<string, string> = {
 const QUERY = "query BoardMine { viewer { login } }";
 const RESET = Math.floor(Date.now() / 1000) + 20 * 60;
 
-test("a primary rate limit (403, none left) names the reset in the headers", async () => {
+test.each([
+  {
+    name: "a primary rate limit (403, none left)",
+    status: 403,
+    body: { message: "API rate limit exceeded for user ID 1." },
+  },
+  {
+    name: "GraphQL's RATE_LIMITED answer (200, no data)",
+    status: 200,
+    body: {
+      data: null,
+      errors: [{ type: "RATE_LIMITED", message: "API rate limit exceeded for user ID 1." }],
+    },
+  },
+])("$name is a failure that names the reset in the headers", async ({ status, body }) => {
   github(() =>
-    json({ message: "API rate limit exceeded for user ID 1." }, 403, {
+    json(body, status, {
       "x-ratelimit-remaining": "0",
       "x-ratelimit-reset": String(RESET),
     }),
@@ -40,47 +54,36 @@ test("a primary rate limit (403, none left) names the reset in the headers", asy
   expect(retryAtOf(result)).toBe(RESET * 1000);
 });
 
-test("a secondary limit (429, retry-after) retries that many seconds from now", async () => {
-  github(() =>
-    json({ message: "You have exceeded a secondary rate limit." }, 429, { "retry-after": "120" }),
-  );
+test.each<{
+  name: string;
+  status: number;
+  seconds: number;
+  message: string;
+  headers: Record<string, string>;
+}>([
+  {
+    name: "a secondary limit (429, retry-after)",
+    status: 429,
+    seconds: 120,
+    message: "You have exceeded a secondary rate limit.",
+    headers: {},
+  },
+  {
+    name: "a 403 with retry-after, even with calls left",
+    status: 403,
+    seconds: 60,
+    message: "abuse detection",
+    headers: { "x-ratelimit-remaining": "4000" },
+  },
+])("$name retries that many seconds from now", async ({ status, seconds, message, headers }) => {
+  github(() => json({ message }, status, { "retry-after": String(seconds), ...headers }));
   const before = Date.now();
   const result = await graphql(QUERY);
   const after = Date.now();
   if (result.ok) throw new Error("unreachable");
   const at = retryAtOf(result)!;
-  expect(at).toBeGreaterThanOrEqual(before + 120_000);
-  expect(at).toBeLessThanOrEqual(after + 120_000);
-});
-
-test("a 403 with retry-after is a secondary limit even with calls left", async () => {
-  github(() =>
-    json({ message: "abuse detection" }, 403, {
-      "retry-after": "60",
-      "x-ratelimit-remaining": "4000",
-    }),
-  );
-  const result = await graphql(QUERY);
-  if (result.ok) throw new Error("unreachable");
-  expect(retryAtOf(result)).toBeGreaterThan(Date.now() + 50_000);
-});
-
-test("GraphQL's RATE_LIMITED answer (200, no data) is a failure that names the reset", async () => {
-  github(() =>
-    json(
-      {
-        data: null,
-        errors: [{ type: "RATE_LIMITED", message: "API rate limit exceeded for user ID 1." }],
-      },
-      200,
-      { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(RESET) },
-    ),
-  );
-  const result = await graphql(QUERY);
-  expect(result).toMatchObject({ ok: false, reason: "failed" });
-  if (result.ok) throw new Error("unreachable");
-  expect(result.message).toContain("rate limit");
-  expect(retryAtOf(result)).toBe(RESET * 1000);
+  expect(at).toBeGreaterThanOrEqual(before + seconds * 1000);
+  expect(at).toBeLessThanOrEqual(after + seconds * 1000);
 });
 
 test("RATE_LIMITED without headers is still a failure, with no time", async () => {

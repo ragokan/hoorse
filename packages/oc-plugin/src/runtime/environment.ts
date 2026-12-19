@@ -1,11 +1,24 @@
 import { createRequire } from "node:module";
 
+function isFfi(value: unknown): value is Pick<typeof import("bun:ffi"), "dlopen" | "ptr"> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "dlopen" in value &&
+    typeof value.dlopen === "function" &&
+    "ptr" in value &&
+    typeof value.ptr === "function"
+  );
+}
+
 /** Bun's JS environment and native PTY environment are separate inheritance surfaces. */
 export function unsetEnvironment(names: readonly string[]): void {
   for (const name of names) delete process.env[name];
   if (process.versions.bun === undefined) return;
   try {
-    const { dlopen, ptr } = createRequire(import.meta.url)("bun:ffi") as typeof import("bun:ffi");
+    const ffi: unknown = createRequire(import.meta.url)("bun:ffi");
+    if (!isFfi(ffi)) return;
+    const { dlopen, ptr } = ffi;
     const { symbols } = dlopen("libSystem.B.dylib", {
       unsetenv: { args: ["ptr"], returns: "i32" },
     });

@@ -138,8 +138,11 @@ function standaloneImages(blocks: readonly TextViewBlock[], found = new Set<stri
   return found;
 }
 
-// MD4C reads raw HTML in text as text (`MD_FLAG_NOHTMLSPANS`): what normalize-html.ts leaves of it shows as written.
-const PARSE_OPTIONS = { math: false, alerts: true, html: false, preserveLineBreaks: true } as const;
+// TextView reads the reply's HTML (`<kbd>`, `<details>`, tables ...), as reply-html.ts mends it.
+const PARSE_OPTIONS = { math: false, alerts: true, html: true, preserveLineBreaks: true } as const;
+
+/** Whether the text may have an image (`![…]` or `<img>`): the cheap test before classifying its images. */
+const mayHaveImages = (source: string): boolean => source.includes("![") || /<img\b/i.test(source);
 
 // The engine source (engine-source.ts): that pipeline, memoised per text for recycled cells.
 
@@ -200,7 +203,7 @@ export function parseSettledMarkdown(text: string, find = false): SettledMarkdow
   const document = find ? parseMarkdownDocument(text) : parseTextView(source, PARSE_OPTIONS);
   const parsed = {
     document,
-    standaloneImages: source.includes("![") ? standaloneImages(document.blocks) : NO_STANDALONE_IMAGES,
+    standaloneImages: mayHaveImages(source) ? standaloneImages(document.blocks) : NO_STANDALONE_IMAGES,
   };
   if (!find) rememberSettledDocument(text, parsed);
   return parsed;
@@ -212,7 +215,7 @@ export function standaloneImagesOf(
   linked: { standaloneImages: ReadonlySet<string> } | null,
 ): ReadonlySet<string> {
   if (linked) return linked.standaloneImages;
-  return source.includes("![")
+  return mayHaveImages(source)
     ? standaloneImages(parseTextView(source, PARSE_OPTIONS).blocks)
     : NO_STANDALONE_IMAGES;
 }
@@ -338,8 +341,11 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     keyboard: code,
     // Strong text draws semibold (500 at Font weight 0), not the heaviest bold (550).
     strong: weightClass("semibold"),
-    // Find in chat's mark (the `highlight` parts markDocumentOccurrence draws in).
+    // Find in chat's mark (the `highlight` parts markDocumentOccurrence draws in); a reply's `<mark>` takes it too, as
+    // TextView has one highlight part (its search parts are Find's native matches, not used).
     highlight: FIND_MARK_CLASS,
+    // A disclosure's summary draws as strong text.
+    summary: weightClass("semibold"),
     link: "text-accent-bright no-underline hover:underline",
     table: text,
     // Opaque and visible on the header and both stripes (`tableGridColor` in ui/tokens.ts).
@@ -546,7 +552,7 @@ export function Markdown(props: MarkdownProps) {
     if (props.streaming || props.plain) return null;
     const folder = linkFolder();
     // Authored path links run through the linker even in a plain paragraph with no inferred links.
-    const authored = !!folder && (source().includes("](") || source().includes("]:"));
+    const authored = !!folder && (source().includes("](") || source().includes("]:") || /<a\s[^>]*href/i.test(source()));
     const paths = inlineCodePaths();
     const quotes = hasQuoteBlocks(source());
     const links = mayLinkInlineCode(source(), paths);
@@ -556,9 +562,9 @@ export function Markdown(props: MarkdownProps) {
       mayHaveProseLinks(source()) || skillMention ? proseTextPattern(sessionIDs(), skillMention) : null;
     const restyle = mayRestyleInlineCode(source());
     // A fence parses here too: only a parsed document can ready its code blocks for the native frame.
-    const fences = hasFencedCodeBlock(source());
+    const fences = hasFencedCodeBlock(source()) || /<pre\b/i.test(source());
     // Standalone reply images become thumbnail rows; a caller with its own renderImage (Files preview) keeps its layout.
-    const images = !props.renderImage && source().includes("![");
+    const images = !props.renderImage && mayHaveImages(source());
     if (!props.find && !quotes && !links && !prose && !restyle && !fences && !authored && !images) return null;
     const parsed = parseSettledMarkdown(props.text, !!props.find);
     let document = parsed.document;
@@ -721,7 +727,7 @@ export function Markdown(props: MarkdownProps) {
     };
   });
   // The images that stand alone in their block (the layout renderImage gives them). Only a text with image syntax
-  // is parsed for them: normalize-html writes every <img> as `![`, so a text without it has no image to classify.
+  // is parsed for them: a text without `![` or `<img` has no image to classify.
   // The equality keeps an image's layout from re-running on a change that leaves the set as it was.
   const standalone = computed(
     () => standaloneImagesOf(source(), linked()),

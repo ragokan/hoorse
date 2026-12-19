@@ -4,7 +4,6 @@
 // Contract: INTERFACES.md sections 12.3-12.5.
 import type { SessionInfo, SessionSyntheticInput } from "@opencode/client";
 import type { Context } from "@opencode/plugin/promise/plugin";
-import { createHash, randomUUID } from "node:crypto";
 import { isNativeError, isSessionNotFound } from "../delegation/native-errors";
 import { automaticInput } from "../runtime/input-provenance";
 import { ownService, OwnServiceError } from "../runtime/own-service";
@@ -63,6 +62,10 @@ export interface WatchClient {
         input: { sessionID: string },
         options?: { signal?: AbortSignal },
       ): Promise<readonly { id: string }[]>;
+      cancel(
+        input: { sessionID: string; inboxID: string },
+        options?: { signal?: AbortSignal },
+      ): Promise<unknown>;
     };
     message: {
       get(
@@ -71,7 +74,6 @@ export interface WatchClient {
       ): Promise<unknown>;
     };
   };
-  request<T>(method: string, path: string, options?: { signal?: AbortSignal }): Promise<T>;
 }
 
 export interface WatchPollerDeps {
@@ -130,7 +132,9 @@ function holds(
 }
 
 function messageId(sessionID: string, ref: string, at: number): string {
-  const hash = createHash("sha256").update(`watch/${sessionID}/${ref.toLowerCase()}/${at}`);
+  const hash = new Bun.CryptoHasher("sha256").update(
+    `watch/${sessionID}/${ref.toLowerCase()}/${at}`,
+  );
   return `msg_${hash.digest("hex").slice(0, 26)}`;
 }
 
@@ -161,7 +165,7 @@ export function createWatchPoller(deps: WatchPollerDeps) {
   const settleMs = deps.settleMs ?? SETTLE_MS;
   const claimTtlMs = deps.claimTtlMs ?? CLAIM_TTL_MS;
   const startDelayMs = deps.startDelayMs ?? START_DELAY_MS;
-  const owner = deps.owner ?? randomUUID();
+  const owner = deps.owner ?? crypto.randomUUID();
   const report = (message: string) => deps.report?.(message);
   const { index, states } = deps;
 
@@ -323,9 +327,8 @@ export function createWatchPoller(deps: WatchPollerDeps) {
 
   /** Take a queued message back out of an inbox (best effort). */
   async function unqueue(client: WatchClient, sessionID: string, id: string, signal?: AbortSignal) {
-    const path = `/api/session/${encodeURIComponent(sessionID)}/inbox/${encodeURIComponent(id)}`;
-    await client
-      .request("DELETE", path, { signal })
+    await client.session.inbox
+      .cancel({ sessionID, inboxID: id }, { signal })
       .catch(() => report("A watch message could not be taken back"));
   }
 
@@ -530,8 +533,6 @@ export function createWatchPoller(deps: WatchPollerDeps) {
 
   return { tick, run };
 }
-
-export type WatchPoller = ReturnType<typeof createWatchPoller>;
 
 // ---- the process's poller ----
 

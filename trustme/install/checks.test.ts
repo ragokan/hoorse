@@ -13,15 +13,11 @@ import { join } from "node:path";
 import { startFakeDaemon, type FakeDaemon } from "./test/fakes/fake-daemon";
 import { checkClaudeLauncher, request, runChecks, type ChecksOptions } from "./checks";
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function waitForFile(path: string, timeoutMs = 8000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!existsSync(path)) {
     if (Date.now() > deadline) throw new Error("timed out waiting for " + path);
-    await sleep(50);
+    await Bun.sleep(50);
   }
 }
 
@@ -137,11 +133,8 @@ async function harness(
   };
   cleanups.push(done);
   await Promise.all([waitForFile(readyInstance), waitForFile(readyCoding)]);
-  const instanceReg = JSON.parse(readFileSync(registration, "utf8")) as {
-    url: string;
-    pid: number;
-  };
-  const codingReg = JSON.parse(readFileSync(codingRegistration, "utf8")) as { pid: number };
+  const instanceReg: { url: string; pid: number } = JSON.parse(readFileSync(registration, "utf8"));
+  const codingReg: { pid: number } = JSON.parse(readFileSync(codingRegistration, "utf8"));
   const instancePort = Number(new URL(instanceReg.url).port);
   const options: ChecksOptions = {
     root: fakeRoot,
@@ -166,6 +159,38 @@ async function harness(
   return { root, options, daemon, instance, coding, stateFile, cleanup: done };
 }
 
+describe("request", () => {
+  test("sends the Host it is given to the loopback port, and a refused port names its address", async () => {
+    using server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (incoming) => new Response(incoming.headers.get("host")),
+    });
+    const reply = await request({
+      port: server.port!,
+      path: "/",
+      hostHeader: "tunnel.example.test",
+    });
+    expect(reply).toMatchObject({ status: 200, body: "tunnel.example.test" });
+    const port = server.port!;
+    await server.stop(true);
+    const refused = request({ port, path: "/api/health" });
+    await expect(refused).rejects.toThrow(`127.0.0.1:${port}: ECONNREFUSED`);
+  });
+
+  test("a server that never answers times out with the deadline in the message", async () => {
+    using server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      idleTimeout: 0,
+      fetch: () => new Promise<Response>(() => {}),
+    });
+    await expect(request({ port: server.port!, path: "/", timeoutMs: 100 })).rejects.toThrow(
+      "request timed out after 100 ms",
+    );
+  });
+});
+
 describe("trustme acceptance checks", () => {
   test("all checks pass against matching fakes and the scratch session is deleted", async () => {
     const h = await harness();
@@ -184,11 +209,9 @@ describe("trustme acceptance checks", () => {
       "tunnel-plain-routes-refused",
       "bootstrap-and-shell-with-jwt",
     ]);
-    const state = JSON.parse(readFileSync(h.stateFile, "utf8")) as {
-      prompts: unknown[];
-      modelsSwitched: unknown[];
-      deletes: number;
-    };
+    const state: { prompts: unknown[]; modelsSwitched: unknown[]; deletes: number } = JSON.parse(
+      readFileSync(h.stateFile, "utf8"),
+    );
     expect(state.prompts.length).toBe(1);
     expect(state.modelsSwitched.length).toBe(1);
     expect(state.deletes).toBe(1);
@@ -219,10 +242,9 @@ describe("trustme acceptance checks", () => {
     h.options.keepSession = true;
     const results = await runChecks(h.options, {});
     expect(results.every((entry) => entry.ok)).toBe(true);
-    const state = JSON.parse(readFileSync(h.stateFile, "utf8")) as {
-      prompts: Array<{ text: string }>;
-      deletes: number;
-    };
+    const state: { prompts: Array<{ text: string }>; deletes: number } = JSON.parse(
+      readFileSync(h.stateFile, "utf8"),
+    );
     expect(state.deletes).toBe(0);
     expect(state.prompts[0]?.text).toContain("TRUSTME-OK");
   });
@@ -243,7 +265,7 @@ describe("trustme acceptance checks", () => {
     const results = await runChecks(h.options, {});
     expect(results.find((entry) => entry.name === "plugins-active")!.ok).toBe(true);
     expect(results.find((entry) => entry.name === "claude-turn")!.ok).toBe(true);
-    const state = JSON.parse(readFileSync(h.stateFile, "utf8")) as { pluginQueries: number };
+    const state: { pluginQueries: number } = JSON.parse(readFileSync(h.stateFile, "utf8"));
     expect(state.pluginQueries).toBeGreaterThan(3);
   });
 
@@ -289,15 +311,8 @@ describe("trustme acceptance checks", () => {
 
   test("a daemon that answers on the tunnel host without a JWT fails the tunnel probes", async () => {
     const h = await harness();
-    const loose = startFakeDaemon({
-      hostname: h.options.hostname,
-      password: "daemon-password",
-      jwt: h.options.jwt!,
-      webRoot: h.options.webRoot,
-    });
     // Point the checks at a server that is not the fake daemon (wrong host registration).
     const results = await runChecks({ ...h.options, hostname: "other.example.test" }, {});
-    loose.stop();
     expect(results.find((entry) => entry.name === "bootstrap-and-shell-with-jwt")!.ok).toBe(false);
     expect(results.find((entry) => entry.name === "daemon-answers-locally")!.ok).toBe(true);
   });
@@ -337,7 +352,24 @@ describe("trustme acceptance checks", () => {
     const root = join(base, "trustme");
     const ocPlugin = join(base, "oc-plugin");
     const wrapperDir = join(base, "tmp");
-    const options = { root, ocPlugin, wrapperDir } as Partial<ChecksOptions> as ChecksOptions;
+    const options: ChecksOptions = {
+      root,
+      checkout: base,
+      ocPlugin,
+      hostname: "trustme.example.test",
+      home: base,
+      daemonPort: 3739,
+      instancePort: 3738,
+      daemonPasswordFile: join(base, "password"),
+      codingRegistration: join(base, "coding.json"),
+      webRoot: base,
+      acceptDir: base,
+      model: "unused",
+      turnTimeoutMs: 1000,
+      keepSession: false,
+      dryRun: false,
+      wrapperDir,
+    };
     expect(checkClaudeLauncher(options)).toEqual({
       name: "claude-launcher",
       ok: true,

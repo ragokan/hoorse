@@ -1,24 +1,12 @@
 import { deflateSync } from "node:zlib";
 
-const crcTable = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-function crc32(bytes: Uint8Array) {
-  let c = 0xffffffff;
-  for (const byte of bytes) c = crcTable[(c ^ byte) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
 function chunk(type: string, data: Uint8Array) {
   const out = new Uint8Array(12 + data.length);
   const view = new DataView(out.buffer);
   view.setUint32(0, data.length);
   out.set(new TextEncoder().encode(type), 4);
   out.set(data, 8);
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  view.setUint32(8 + data.length, Bun.hash.crc32(out.subarray(4, 8 + data.length)));
   return out;
 }
 
@@ -37,8 +25,8 @@ export function encodePng(
     for (let x = 0; x < width; x++) {
       const value = pixel(x, y);
       for (let c = 0; c < 4; c++) {
-        const left = x > 0 ? pixel(x - 1, y)[c]! : 0;
-        raw[row + 1 + x * 4 + c] = filter === 1 ? (value[c]! - left) & 0xff : value[c]!;
+        const left = x > 0 ? pixel(x - 1, y)[c] : 0;
+        raw[row + 1 + x * 4 + c] = filter === 1 ? (value[c] - left) & 0xff : value[c];
       }
     }
   }
@@ -103,13 +91,14 @@ export function noisePng(width: number, height: number, seed = 1) {
 
 /** Opaque gradients with grain, like a rendered page or a photo: JPEG beats PNG on it. */
 export function photoPng(width: number, height: number, seed = 1) {
+  const channel = (value: number) => Math.min(255, Math.round(value));
   return encodePng(width, height, (x, y) => {
     const grain = Math.imul((x * 2246822519) ^ (y * 3266489917) ^ seed, 0x9e3779b1) >>> 28;
     return [
-      (x * 255) / width + grain,
-      (y * 255) / height + grain,
-      ((x + y + seed * 40) % 256) / 2 + grain,
+      channel((x * 255) / width + grain),
+      channel((y * 255) / height + grain),
+      channel(((x + y + seed * 40) % 256) / 2 + grain),
       255,
-    ].map((value) => Math.min(255, Math.round(value))) as [number, number, number, number];
+    ];
   });
 }

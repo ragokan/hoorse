@@ -35,7 +35,6 @@ describe("needs_user items and the sidebar", () => {
     const { core, host } = await ready();
     const fake = fixtureTransport(core);
     const target = fixtureIds.notes;
-    await until(() => core.sidebar.ready(), "the sidebar prefs");
     const model = createSidebarModel(core);
     await until(() => row(model, target) !== undefined, "the notes row");
     const dock = () => dockBadgeCount(host.settledActivities()) ?? 0;
@@ -81,7 +80,6 @@ describe("needs_user items and the sidebar", () => {
     const fake = fixtureTransport(core);
     const parent = fixtureIds.parent;
     const child = fixtureIds.childDone;
-    await until(() => core.sidebar.ready(), "the sidebar prefs");
     const model = createSidebarModel(core);
     await until(() => row(model, parent) !== undefined, "the parent row");
     const before = model.bucket(row(model, parent)!);

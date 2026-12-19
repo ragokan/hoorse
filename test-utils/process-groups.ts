@@ -98,7 +98,8 @@ export async function runGroup(
   const pgid = child.pid;
   const stdout = new Response(child.stdout).text();
   const stderr = new Response(child.stderr).text();
-  track(child);
+  // track() returns child.exited, awaited below.
+  void track(child);
   let force: ReturnType<typeof setTimeout> | undefined;
   const timeout = setTimeout(() => {
     signalGroups([pgid], "SIGTERM");

@@ -20,7 +20,7 @@ const pr = (over: Partial<BoardItem> = {}) =>
 function placed(alias: keyof MineLists, item: BoardItem) {
   const entries = groupMine({ [alias]: [item] });
   expect(entries).toHaveLength(1);
-  const { group, reason, waitsOn } = entries[0]!;
+  const { group, reason, waitsOn } = entries[0];
   return { group, reason, ...(waitsOn ? { waitsOn } : {}) };
 }
 
@@ -346,7 +346,7 @@ test("with the owners unset both owners' items are in every group; set to one, o
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
   ]);
   expect(all.repos).toBe(2);
-  expect(gh.calls()[0]!.query).not.toContain("user:");
+  expect(gh.calls()[0].query).not.toContain("user:");
 
   await boardSettings("BOARD_OWNERS=northwind\n");
   const limited = await readMine(boardDeps(), { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
@@ -360,7 +360,7 @@ test("with the owners unset both owners' items are in every group; set to one, o
   );
   expect(limited.repos).toBe(1);
   // GitHub does the filtering: each of the six searches carries the qualifier.
-  const query = gh.calls()[1]!.query;
+  const query = gh.calls()[1].query;
   expect(query.match(/ user:northwind"/g)).toHaveLength(6);
 });
 

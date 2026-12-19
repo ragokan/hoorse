@@ -93,11 +93,11 @@ function loaderFor(rel: string): "tsx" | "jsx" | "js" | "ts" {
 function urlInputs(abs: string, code: string) {
   const extra: string[] = [];
   for (const match of code.matchAll(URL_CALL)) {
-    const body = match[1]!;
+    const body = match[1];
     if (!body.includes("import.meta.url")) continue;
     const literal = /^\s*(["'])([^"']+)\1\s*,/.exec(body);
     if (!literal) return { safe: false, extra: [] };
-    extra.push(resolve(dirname(abs), literal[2]!));
+    extra.push(resolve(dirname(abs), literal[2]));
   }
   return { safe: true, extra };
 }
@@ -216,12 +216,6 @@ export async function closureHashOf(
   return sha256(parts.join("\n"));
 }
 
-/**
- * The running Bun build for cache keys. Bun.version alone is "1.5.0" for every canary, so a canary
- * bump would keep serving results from the old build; Bun.revision (the commit) tells them apart.
- */
-export const BUN_BUILD = `${Bun.version}+${Bun.revision}`;
-
 export interface GlobalsOptions {
   nshVersion: string;
   nshSha?: string;
@@ -296,7 +290,7 @@ async function globalsHash(repoRoot: string, o: GlobalsOptions): Promise<string>
     ["version", CACHE_VERSION],
     ["nshVersion", o.nshVersion],
     ["nshSha", o.nshSha ?? ""],
-    ["bun", o.bunVersion ?? BUN_BUILD],
+    ["bun", o.bunVersion ?? Bun.version],
     ["node", o.nodeVersion ?? DEFAULT_NODE],
     ["platform", o.platform ?? process.platform],
     ["arch", o.arch ?? process.arch],
@@ -379,7 +373,7 @@ export async function stageKey(
 }
 
 export function readStage(stage: string, key: string, env: NodeJS.ProcessEnv = process.env) {
-  const entry = readJson<StageEntry>(stagePath(stage, key, env));
+  const entry: StageEntry | undefined = readJson(stagePath(stage, key, env));
   return entry?.version === CACHE_VERSION && entry.key === key && entry.stage === stage && entry.sha
     ? entry
     : undefined;
@@ -429,7 +423,7 @@ export function resultKey(o: ResultKeyOptions) {
       o.nshVersion,
       o.nshSha ?? "",
       "bun",
-      o.bunVersion ?? BUN_BUILD,
+      o.bunVersion ?? Bun.version,
       "node",
       o.nodeVersion ?? DEFAULT_NODE,
       "host",
@@ -521,9 +515,10 @@ const writeJson = (path: string, value: unknown) => {
   fs.writeFileSync(tmp, JSON.stringify(value));
   fs.renameSync(tmp, path);
 };
-const readJson = <T>(path: string): T | undefined => {
+/** A cache file's JSON, or undefined when it is missing or not JSON; callers check the version and keys. */
+const readJson = (path: string) => {
   try {
-    return JSON.parse(fs.readFileSync(path, "utf8")) as T;
+    return JSON.parse(fs.readFileSync(path, "utf8"));
   } catch {
     return undefined;
   }
@@ -550,10 +545,14 @@ export function writeObservation(dir: string, target: string, file: string, obs:
       at: obs.at,
     });
 }
-const readObservation = (dir: string, target: string, file: string, testClosureHash: string) =>
-  readJson<Observation>(observationPath(dir, target, file, testClosureHash));
-const readResult = (dir: string, target: string, key: string) =>
-  readJson<CacheEntry>(resultPath(dir, target, key));
+const readObservation = (
+  dir: string,
+  target: string,
+  file: string,
+  testClosureHash: string,
+): Observation | undefined => readJson(observationPath(dir, target, file, testClosureHash));
+const readResult = (dir: string, target: string, key: string): CacheEntry | undefined =>
+  readJson(resultPath(dir, target, key));
 const deleteResult = (dir: string, target: string, key: string) =>
   fs.rmSync(resultPath(dir, target, key), { force: true });
 
@@ -582,7 +581,7 @@ export function parseNshSources(raw: readonly string[], appDir: string, repoRoot
 }
 
 const mapSources = (path: string) => {
-  const map = readJson<{ sources?: unknown }>(path);
+  const map: { sources?: unknown } | undefined = readJson(path);
   return Array.isArray(map?.sources)
     ? map.sources.filter((source): source is string => typeof source === "string")
     : [];
@@ -604,7 +603,7 @@ export function readBundleMaps(appDir: string, repoRoot: string, pid: number) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
       else if (entry.isFile() && entry.name.endsWith(".js.map")) {
-        const map = readJson<{ sources?: unknown }>(path);
+        const map: { sources?: unknown } | undefined = readJson(path);
         if (Array.isArray(map?.sources))
           raw.push(...map.sources.filter((s): s is string => typeof s === "string"));
         files++;
@@ -665,7 +664,7 @@ export function watchBundleMaps(appDir: string, repoRoot: string, pid: number, i
 export function bundledEntries(stdout: string, appDir: string, repoRoot: string) {
   const out = new Set<string>();
   for (const match of Bun.stripANSI(stdout).matchAll(/^✓ bundled (\S+) \(/gm)) {
-    const raw = match[1]!;
+    const raw = match[1];
     const abs = [resolve(appDir, raw), resolve(repoRoot, raw), raw].find(
       (path) => exists(path) && (path.startsWith("/") || exists(resolve(appDir, path))),
     );
@@ -842,14 +841,16 @@ export async function prepareAppCache(o: {
   const noCache = !!o.noCache;
   const enabled = !noCache;
   const testClosureFor = async (name: string) => {
-    const index = readJson<{
-      version?: string;
-      file?: string;
-      target?: string;
-      nshVersion?: string;
-      testClosureHash?: string;
-      testInputs?: string[];
-    }>(obsIndexPath(dir, o.target, name));
+    const index:
+      | {
+          version?: string;
+          file?: string;
+          target?: string;
+          nshVersion?: string;
+          testClosureHash?: string;
+          testInputs?: string[];
+        }
+      | undefined = readJson(obsIndexPath(dir, o.target, name));
     if (
       index &&
       index.version === CACHE_VERSION &&

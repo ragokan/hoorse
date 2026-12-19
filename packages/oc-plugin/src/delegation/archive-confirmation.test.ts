@@ -1,10 +1,11 @@
 import { afterAll, beforeEach, expect, mock, test } from "bun:test";
-import type { Context } from "@opencode/plugin/promise/plugin";
+import type { Schema } from "effect";
+import { memoryContext } from "../runtime/fixtures/storage";
 import type { SessionInfo } from "@opencode/client";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import type { Edge } from "./state";
 import { testEdge } from "./fixture-state";
-import type { OwnServiceClient } from "../runtime/own-service";
+import { makeClient } from "../runtime/own-service";
 // Shared scratch root under /tmp; mkdtemp does not create parents (GitHub runners lack it).
 await mkdir("/tmp/opencode", { recursive: true });
 
@@ -15,7 +16,7 @@ const now = 1_000_000;
 const idleWindow = 600_000;
 const sessions = new Map<string, SessionInfo>();
 const recorded: Edge[] = [];
-const values = new Map<string, unknown>();
+const values = new Map<string, Schema.Json>();
 const scheduled = new Set<string>();
 const active: Record<string, object> = {};
 const pending = new Map<string, unknown[]>();
@@ -96,24 +97,35 @@ const client = {
     },
   },
 };
-mock.module("./service.js", () => ({ ownService: async () => client }));
-mock.module("./attention.js", () => ({
+await mock.module("./service.js", () => ({ ownService: async () => client }));
+await mock.module("./attention.js", () => ({
   isAttentionNotice: (item: { notice?: boolean }) => item.notice === true,
 }));
-mock.module("./wake.js", () => ({
+await mock.module("./wake.js", () => ({
   retireInputNotices: async (_ctx: unknown, ids: string[]) => {
     for (const id of ids) mutations.push(`retire/${id}`);
     await stage("retire", ids[0]);
   },
 }));
-const { archive } = await import("./archive");
+const { archive } = await import("./archive-tree");
 const { inspectArchiveSessions } = await import("./archive-inspection.js");
+const base = memoryContext();
 const ctx = {
+  ...base,
   options: { autoArchiveAfterMs: idleWindow },
   storage: {
-    scan: async ({ prefix, after, limit }: { prefix: string; after?: string; limit: number }) => {
+    ...base.storage,
+    scan: async ({
+      prefix,
+      after,
+      limit = 100,
+    }: {
+      prefix: string;
+      after?: string;
+      limit?: number;
+    }) => {
       const entries = recorded
-        .map((edge) => ({ key: `delegation/edge/${edge.operationID}`, value: edge }))
+        .map((edge) => ({ key: `delegation/edge/${edge.operationID}`, value: { ...edge } }))
         .filter((entry) => entry.key.startsWith(prefix) && (!after || entry.key > after))
         .sort((a, b) => a.key.localeCompare(b.key));
       const page = structuredClone(entries.slice(0, limit));
@@ -121,23 +133,25 @@ const ctx = {
       return { entries: page, next: entries.length > limit ? page.at(-1)!.key : undefined };
     },
     get: async (key: string) => structuredClone(values.get(key)),
-    set: async (key: string, value: unknown) => {
+    set: async (key: string, value: Schema.Json) => {
       values.set(key, structuredClone(value));
     },
     remove: async (key: string) => {
       values.delete(key);
     },
   },
-} as unknown as Context;
+};
 function seed(id = "root", parentID = "parent") {
-  const session = {
+  const session: SessionInfo = {
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
     id,
     parentID,
     projectID: "project",
     location: { directory: scratch },
     outcome: "failed",
     time: { created: 1, updated: 1, idle: now - idleWindow },
-  } as SessionInfo;
+  };
   sessions.set(id, session);
   recorded.push(
     testEdge({
@@ -235,15 +249,21 @@ test("a missing member does not mask a started permission read's transport failu
       throw failure;
     }
   };
+  const inspection = makeClient({ url: "http://fixture.invalid" });
+  inspection.session.get = async (input) => {
+    const session = await client.session.get(input);
+    if (!session) throw { _tag: "SessionNotFoundError" };
+    return session;
+  };
+  inspection.session.form.list = async () => [];
+  inspection.session.inbox.list = async () => [];
+  inspection.experimental.automation.list = async () => [];
+  inspection.permission.list = async (input) => {
+    await client.permission.list(input);
+    return [];
+  };
   await expect(
-    inspectArchiveSessions(
-      ctx,
-      client as unknown as OwnServiceClient,
-      members,
-      "automatic",
-      AbortSignal.timeout(2_000),
-      true,
-    ),
+    inspectArchiveSessions(ctx, inspection, members, "automatic", AbortSignal.timeout(2_000), true),
   ).rejects.toBe(failure);
   expect(mutations).toEqual([]);
 });
@@ -336,7 +356,7 @@ for (const boundary of ["local", "earlier local"] as const)
     if (boundary === "earlier local") seed("leaf", "root");
     for (let index = 0; index < 1_000; index++)
       recorded.push({
-        ...recorded[0]!,
+        ...recorded[0],
         sessionID: `unrelated-${index}`,
         parentSessionID: "unrelated-parent",
         operationID: `unrelated-${index.toString().padStart(4, "0")}`,
@@ -387,13 +407,13 @@ test("each guard of an automatic archive reads the whole edge history, and none 
   seed();
   for (let index = 0; index < 1_000; index++)
     recorded.push({
-      ...recorded[0]!,
+      ...recorded[0],
       sessionID: `unrelated-${index}`,
       parentSessionID: "unrelated-parent",
       operationID: `unrelated-${index.toString().padStart(4, "0")}`,
     });
   let pages = 0;
-  const storage = ctx.storage as { scan: (input: { prefix: string }) => Promise<unknown> };
+  const storage = ctx.storage;
   const scan = storage.scan;
   storage.scan = async (input) => {
     if (input.prefix === "delegation/edge/") pages++;

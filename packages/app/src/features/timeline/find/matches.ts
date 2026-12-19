@@ -143,7 +143,10 @@ function walkBlock(walk: Walk, block: TextViewBlock): TextViewBlock {
       return { ...block, content: walkInlines(walk, block.content) };
     case "details": {
       const summary = walkInlines(walk, block.summary);
-      return { ...mapChildBlocks(block, (children) => walkBlocks(walk, children)), summary };
+      const before = walk.count;
+      const opened = { ...mapChildBlocks(block, (children) => walkBlocks(walk, children)), summary };
+      // Find's mark in a closed disclosure's content opens it, so the mark shows.
+      return walk.target >= before && walk.target < walk.count ? { ...opened, open: true } : opened;
     }
     case "codeBlock": {
       let id = block.id;

@@ -35,17 +35,17 @@ interface ImageSlot {
 export function imageCut(slots: readonly ImageSlot[], hard = false): ReadonlySet<number> {
   const removed = new Set<number>();
   if (hard) {
-    for (let i = 0; i < slots.length - HARD_KEEP; i++) if (!slots[i]!.protected) removed.add(i);
+    for (let i = 0; i < slots.length - HARD_KEEP; i++) if (!slots[i].protected) removed.add(i);
     return removed;
   }
   let cut = 0;
   let kept = 0;
   for (let i = 0; i < slots.length; i++) {
-    kept += slots[i]!.bytes;
+    kept += slots[i].bytes;
     if (kept <= TRIM_ABOVE && i - cut + 1 <= MAX_IMAGES) continue;
-    while (cut <= i && (kept > TRIM_TO || i - cut + 1 > COUNT_TO)) kept -= slots[cut++]!.bytes;
+    while (cut <= i && (kept > TRIM_TO || i - cut + 1 > COUNT_TO)) kept -= slots[cut++].bytes;
   }
-  for (let i = 0; i < cut; i++) if (!slots[i]!.protected) removed.add(i);
+  for (let i = 0; i < cut; i++) if (!slots[i].protected) removed.add(i);
   return removed;
 }
 

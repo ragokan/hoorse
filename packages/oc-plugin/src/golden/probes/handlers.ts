@@ -1,3 +1,5 @@
+import type { FormMetadata } from "@opencode/client";
+import { makeClient } from "../../runtime/own-service";
 import { parseApply } from "../../annotations/register";
 import { prepareQuestionAnswer } from "../../delegation/forms";
 import { parseHidden } from "../../projects/register";
@@ -14,14 +16,23 @@ const request = {
   ],
 };
 const answer = { choice: "a", many: ["x", "y"], yes: true, count: 3 };
-const form = (status: string, metadata: unknown) =>
-  ({
-    session: { form: { get: async () => ({ metadata, state: { status } }) } },
-  }) as never;
+function form(status: "pending" | "answered", metadata: FormMetadata) {
+  const client = makeClient({ url: "http://fixture.invalid" });
+  client.session.form.get = async ({ sessionID, formID }) => ({
+    id: formID,
+    sessionID,
+    title: "Pick",
+    fields: [{ type: "string", key: "choice" }],
+    metadata,
+    state: status === "pending" ? { status } : { status, answer },
+  });
+  return client;
+}
 /** The form the answer is for: its status and what the Session recorded about it. */
 interface Target {
-  status?: string;
-  metadata?: unknown;
+  value: unknown;
+  status?: "pending" | "answered";
+  metadata?: FormMetadata;
 }
 
 export const handlerProbes: Record<string, Probe> = {
@@ -56,14 +67,7 @@ export const handlerProbes: Record<string, Probe> = {
       ["permission, bad answer", { value: {}, metadata: { kind: "permission" } }],
       ["human only, bad answer", { value: {}, metadata: { kind: "question", humanOnly: true } }],
     ],
-    run: (input) => {
-      const {
-        value,
-        status = "pending",
-        metadata = { kind: "question" },
-      } = input as {
-        value: unknown;
-      } & Target;
+    run: ({ value, status = "pending", metadata = { kind: "question" } }: Target) => {
       return prepareQuestionAnswer(form(status, metadata), "ses_1", "frm_1", value).catch(
         (error: Error) => `throws ${error.message}`,
       );

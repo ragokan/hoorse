@@ -147,10 +147,8 @@ its place a little longer.
 The column follows each number as it is typed, with no Return. A number past the range is clamped to it (150 is 100), a point
 ends a whole number, and Return or leaving the field shows the saved number again (an empty field goes back to it).
 
-The setting is the number itself, `workWidth` in the saved settings. Earlier builds saved a name, and `parseWorkWidth` reads each
-as the percent it drew, so nobody's width changed: `standard` 0, `narrow` −17 (199 pt, 1 pt under the old 200),
-`plus10`, `plus25` and `plus40` 10, 25 and 40, `wide` (Beta 34 and 35's 336 pt column) 40, and `custom<N>` N. A value that is
-not a whole number in range, or not readable, reads as 0. An older app reads a number as Standard.
+The setting is the number itself, `workWidth` in the saved settings. A value that is not a whole number in range (a name an
+earlier build saved included), or not readable, reads as 0. An older app reads a number as Standard.
 
 The Tasks section is part of the card, not a column of its own: it fills the same slot, so it takes the chosen width
 with the rest, and it needs no setting of its own. Tasks alone have no popover to fall back to, so where the chosen
@@ -258,9 +256,8 @@ uncommitted row already says it. A nested checkout, and a worktree with a full r
 their own branch. The pill also counts an untracked file over 1 MiB, which the card does not (above); the
 TUI sidebar shows no total. `branch-total.e2e.test.ts` checks the two against each other on one repository.
 
-A Repository row focuses the Git tab on that checkout through `openRepository`
-(`features/work/open-repository.ts`), which calls the git feature's own. A seam that declines falls
-back to the checkout's linked pull request.
+A Repository row focuses the Git tab on that checkout through the git feature's `openRepository`
+(`openCheckout` in `features/work/actions.ts`).
 
 A session in a work tree that holds other checkouts (a clone of another repository, a worktree of one) lists
 them too: the plugin answers the folder's checkouts (`kind: "checkouts"`, the same scan and bounds as a folder
@@ -318,7 +315,10 @@ body's own measured width, the same in both layouts, so it cannot flip back and 
 A nested link's title drops the part it shares with its parent's, unless only a reference or punctuation would be left: a pull
 request titled "<issue title> (#691)" shows its whole title, not "(#691)". An unfolded link lists every field it has: the project
 Status and its board, the checks (with the failing names, up to 3, and "+N" for more), the review, the merge state, the head and
-base branches, who linked it and its watches.
+base branches, who linked it and its watches, then "Open on the Board" and "GitHub". The session's sidebar row lists the
+links' numbers on a third line ([sidebar](../packages/app/src/features/sidebar/README.md)). A right-click on the row, or a held
+finger on touch, opens those two actions as a menu without unfolding it (`LinkRow`'s `ContextMenu`). The Repository section's PR
+row has none of them: it opens the Git tab.
 
 ## Watches
 
@@ -382,5 +382,5 @@ block when both apply. The tool is off by default (`experimental.todo`).
 
 The sidebar of a root session draws Attention, Links and Repository above Usage; a subagent's draws
 none of them. Rows are 36 columns wide: the host's sidebar is 42 with its padding and scrollbar.
-Clicking a `needs_user` need opens a dialog, where `d` dismisses it (the agent is told, as for the app's resolve) and `esc` closes. A new item plays no
+Clicking a `needs_user` need opens OpenCode's confirm dialog: Dismiss resolves it (the agent is told, as for the app's resolve), Close or `esc` leaves it. A new item plays no
 sound and sends no notification.

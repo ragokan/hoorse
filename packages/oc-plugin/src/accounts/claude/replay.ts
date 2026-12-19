@@ -16,7 +16,7 @@ export function vanished(pid: number) {
     process.kill(pid, 0);
     return false;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
+    return error instanceof Error && "code" in error && error.code === "ESRCH";
   }
 }
 

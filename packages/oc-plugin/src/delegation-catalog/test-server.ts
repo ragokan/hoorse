@@ -50,7 +50,7 @@ export async function startOpenCode(options: TestOptions = {}) {
     // A group of its own. In CI it registers itself before it runs (test-utils/ci-registry.ts), and
     // the gate stops it by that when a run is cut short.
     const [file, ...clientArgs] = ciCommand([command, ...argv, "--server", service.url]);
-    const client = spawn(file!, clientArgs, {
+    const client = spawn(file, clientArgs, {
       cwd: service.directory,
       env,
       detached: true,
@@ -90,18 +90,14 @@ export async function startOpenCode(options: TestOptions = {}) {
         base: new URL(`${service.url}/`),
         headers: { authorization },
         directory: folder,
-        pluginID: decodeURIComponent(route.split("/")[3]!),
+        pluginID: decodeURIComponent(route.split("/")[3]),
       });
     const endpoint = new URL(route, service.url);
     endpoint.searchParams.set("location[directory]", folder);
-    const response = await fetch(endpoint, {
-      ...init,
-      headers: {
-        Authorization: authorization,
-        "Content-Type": "application/json",
-        ...init.headers,
-      },
-    });
+    const headers = new Headers(init.headers);
+    if (!headers.has("authorization")) headers.set("authorization", authorization);
+    if (!headers.has("content-type")) headers.set("content-type", "application/json");
+    const response = await fetch(endpoint, { ...init, headers });
     if (!response.ok)
       throw new Error(`OpenCode ${route}: ${response.status} ${await response.text()}`);
     if (response.status === 204) return null;

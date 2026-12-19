@@ -94,24 +94,6 @@ describe("archive", () => {
       fake.archiveInspectionExtra[fixtureIds.done] = { recovery: { available: true, pendingInputUnknownSessionIDs: [] } };
       await expect(host.archiveBranch(fixtureIds.done, () => true)).rejects.toThrow("Local archive recovery is unavailable.");
     });
-
-    test("an inspection with legacy worktree/remote lists archives what used to be refused", async () => {
-      const { core, host, fake } = await ready();
-      for (const [id, extra] of [
-        [fixtureIds.idle, { worktrees: [{ directory: "/w" }], unverifiedRemoteRoots: ["/r"] }],
-        [fixtureIds.done, { remote: [{ serverId: "srv_x" }] }],
-        [fixtureIds.readyToReview, { recovery: { available: false, pendingInputUnknownSessionIDs: [], unverifiedRemoteRoots: ["/r"] } }],
-      ] as const) {
-        fake.archiveInspectionExtra[id] = extra;
-        let asked = false;
-        expect(await host.archiveBranch(id, () => (asked = true))).toBe(true);
-        expect(asked).toBe(true);
-        expect(host.session(id)?.time.archived).toBeGreaterThan(0);
-      }
-      // An older plugin's empty legacy lists archive too.
-      fake.archiveInspectionExtra[fixtureIds.failed] = { worktrees: [], remote: [], recovery: { available: false, pendingInputUnknownSessionIDs: [], unverifiedRemoteRoots: [] } };
-      expect(await host.archiveBranch(fixtureIds.failed, () => true)).toBe(true);
-    });
   });
 
   describe("optimistic archive", () => {

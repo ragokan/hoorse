@@ -97,7 +97,7 @@ test("33-daemon-stop-tree-kill", async () => {
         "daemon",
         "stop",
         "--home",
-        String(hoorseHome),
+        hoorseHome,
         "--json",
         "--timeout",
         "1",
@@ -112,12 +112,12 @@ test("33-daemon-stop-tree-kill", async () => {
       0,
       `stop should succeed: ${stopResult.stderr.toString()}`,
     );
-    const parsed = JSON.parse(stopResult.stdout.toString()) as {
+    const parsed: {
       action?: unknown;
       forced?: unknown;
       reason?: unknown;
       message?: unknown;
-    };
+    } = JSON.parse(stopResult.stdout.toString());
     assert.deepStrictEqual(
       {
         action: parsed.action,

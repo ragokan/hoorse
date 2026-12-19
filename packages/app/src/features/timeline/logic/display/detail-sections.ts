@@ -99,12 +99,8 @@ function orderedEntries(
   value: Record<string, unknown>,
   order: readonly string[] = [],
   omittedKey?: string,
-  includedKeys?: readonly string[],
 ): Array<[string, unknown]> {
-  const included = includedKeys ? new Set(includedKeys) : null;
-  const keys = Object.keys(value).filter(
-    (key) => key !== omittedKey && value[key] !== undefined && (!included || included.has(key)),
-  );
+  const keys = Object.keys(value).filter((key) => key !== omittedKey && value[key] !== undefined);
   const rank = new Map(order.map((key, index) => [key, index]));
   keys.sort((left, right) => {
     const leftRank = rank.get(left) ?? Number.MAX_SAFE_INTEGER;
@@ -118,14 +114,13 @@ function fieldsFromValue(
   value: unknown,
   order?: readonly string[],
   omittedKey?: string,
-  includedKeys?: readonly string[],
 ): HoorseToolDetailField[] {
   if (value === null || value === undefined) return [];
   if (!isRecord(value)) {
     const formatted = formatValue(value);
     return formatted ? [{ label: "Value", value: formatted }] : [];
   }
-  return orderedEntries(value, order, omittedKey, includedKeys).map(([key, child]) => ({
+  return orderedEntries(value, order, omittedKey).map(([key, child]) => ({
     label: humanizeKey(key),
     value: formatValue(child),
   }));
@@ -183,12 +178,7 @@ export function buildHoorseToolDetailSections(
     sections.push({ kind: "fields", title: "Details", fields: inputFields });
   }
 
-  const outputFields = fieldsFromValue(
-    unwrapMcpResult(output),
-    spec.outputFields,
-    undefined,
-    spec.outputFields,
-  );
+  const outputFields = fieldsFromValue(unwrapMcpResult(output));
   if (outputFields.length > 0) {
     sections.push({ kind: "fields", title: "Result", fields: outputFields });
   }

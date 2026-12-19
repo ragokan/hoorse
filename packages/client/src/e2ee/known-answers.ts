@@ -149,25 +149,25 @@ class KnownAnswers {
   x25519(): void {
     const p = this.primitives;
     this.answer("x25519 rfc7748 5.2", RFC7748.out, [RFC7748.scalar, RFC7748.u], ([scalar, u]) =>
-      p.x25519SharedSecret(scalar!, u!),
+      p.x25519SharedSecret(scalar, u),
     );
     this.answer("x25519 public key", RFC7748.alicePublic, [RFC7748.alice], ([secret]) =>
-      p.x25519PublicKey(secret!),
+      p.x25519PublicKey(secret),
     );
     this.answer("x25519 public key", RFC7748.bobPublic, [RFC7748.bob], ([secret]) =>
-      p.x25519PublicKey(secret!),
+      p.x25519PublicKey(secret),
     );
     this.answer(
       "x25519 rfc7748 6.1",
       RFC7748.shared,
       [RFC7748.alice, RFC7748.bobPublic],
-      ([a, b]) => p.x25519SharedSecret(a!, b!),
+      ([a, b]) => p.x25519SharedSecret(a, b),
     );
     // u = 0 has order 1: an implementation throws or gives zeros, which the handshake refuses.
     this.refusal(
       "x25519 low order",
       [RFC7748.alice, "00".repeat(32)],
-      ([a, u]) => p.x25519SharedSecret(a!, u!),
+      ([a, u]) => p.x25519SharedSecret(a, u),
       { zerosAllowed: true },
     );
   }
@@ -211,7 +211,7 @@ class KnownAnswers {
       "aead long record seal",
       sealedSha256,
       [key, nonce, "", plaintext],
-      ([k, n, a, text]) => this.primitives.chacha20Poly1305Seal(k!, n!, a!, text!),
+      ([k, n, a, text]) => this.primitives.chacha20Poly1305Seal(k, n, a, text),
       { digest: true },
     );
     // Its SHA-256 matched the fixture's, so these are the fixture's bytes, copied before any other
@@ -221,7 +221,7 @@ class KnownAnswers {
       "aead long record open",
       plaintextSha256,
       [key, nonce, "", sealed],
-      ([k, n, a, s]) => this.primitives.chacha20Poly1305Open(k!, n!, a!, s!),
+      ([k, n, a, s]) => this.primitives.chacha20Poly1305Open(k, n, a, s),
       { digest: true, viewOffset: at },
     );
     this.refuseOpen(
@@ -254,15 +254,15 @@ class KnownAnswers {
       });
       const [m1, m2, m3, m4] = NOISE.messages;
       const handshake =
-        toHex(initiator.writeMessage(fromHex(m1!.payload))) === m1!.ciphertext &&
-        toHex(initiator.readMessage(fromHex(m2!.ciphertext))) === m2!.payload &&
+        toHex(initiator.writeMessage(fromHex(m1.payload))) === m1.ciphertext &&
+        toHex(initiator.readMessage(fromHex(m2.ciphertext))) === m2.payload &&
         toHex(initiator.handshakeHash()) === NOISE.handshakeHash;
       if (!handshake) throw new CheckFailed(check);
       const keys = initiator.split();
       const empty = new Uint8Array(0);
       const transport =
-        toHex(keys.send.encryptWithAd(empty, fromHex(m3!.payload))) === m3!.ciphertext &&
-        toHex(keys.receive.decryptWithAd(empty, fromHex(m4!.ciphertext))) === m4!.payload;
+        toHex(keys.send.encryptWithAd(empty, fromHex(m3.payload))) === m3.ciphertext &&
+        toHex(keys.receive.decryptWithAd(empty, fromHex(m4.ciphertext))) === m4.payload;
       if (!transport) throw new CheckFailed(check);
     } catch (error) {
       throw error instanceof CheckFailed ? error : new CheckFailed(check);
@@ -286,7 +286,7 @@ class KnownAnswers {
     sealed: string,
   ): void {
     this.answer(`${check} seal`, sealed, [key, nonce, aad, plaintext], ([k, n, a, text]) =>
-      this.primitives.chacha20Poly1305Seal(k!, n!, a!, text!),
+      this.primitives.chacha20Poly1305Seal(k, n, a, text),
     );
   }
 
@@ -304,7 +304,7 @@ class KnownAnswers {
       `${check} open`,
       plaintext,
       [key, nonce, aad, sealed],
-      ([k, n, a, s]) => this.primitives.chacha20Poly1305Open(k!, n!, a!, s!),
+      ([k, n, a, s]) => this.primitives.chacha20Poly1305Open(k, n, a, s),
       { viewOffset: offset },
     );
   }
@@ -320,7 +320,7 @@ class KnownAnswers {
     this.refusal(
       check,
       [key, nonce, aad, sealed],
-      ([k, n, a, s]) => this.primitives.chacha20Poly1305Open(k!, n!, a!, s!),
+      ([k, n, a, s]) => this.primitives.chacha20Poly1305Open(k, n, a, s),
       { viewOffset: offset },
     );
   }
@@ -405,7 +405,7 @@ function patternHex(length: number): string {
 /** `hex` with the low bit of byte `index` flipped. */
 function flip(hex: string, index: number): string {
   const bytes = fromHex(hex);
-  bytes[index]! ^= 1;
+  bytes[index] ^= 1;
   return toHex(bytes);
 }
 

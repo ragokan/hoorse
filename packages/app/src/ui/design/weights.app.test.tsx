@@ -43,17 +43,6 @@ test("the default weights: text draws 50 lighter, Markdown strong draws 500, hea
   app.dispose();
 });
 
-test("the retired fontWeightOffset key is ignored: the default weights stay the same", async () => {
-  const app = await page({ [APP_SETTINGS_KEY]: JSON.stringify({ fontWeightOffset: -100 }) });
-  expect(weightOf(app, "text:Plain page text")).toBe(350);
-  expect(weightOf(app, "text:Normal text")).toBe(300);
-  expect(weightOf(app, "text:Medium text")).toBe(450);
-  expect(weightOf(app, "text:Bold text")).toBe(550);
-  expect(weightOf(app, "text:inline code >> nth=0")).toBe(400);
-  expect(weightOf(app, "text:Mono bold text")).toBe(600);
-  app.dispose();
-});
-
 for (const [offset, tokens] of [
   [-100, { plain: 250, normal: 200, medium: 350, bold: 450, heading: 450, strong: 400 }],
   [-50, { plain: 300, normal: 250, medium: 400, bold: 500, heading: 500, strong: 450 }],
@@ -77,41 +66,3 @@ for (const [offset, tokens] of [
     app.dispose();
   });
 }
-
-test("a phone uses the same built-ins as the Mac, and +50 draws 400 … 600 with code unchanged", async () => {
-  const plain = await open(ENTRY, { platform: "android", width: 412, height: 915 });
-  await plain.waitFor("text:Plain page text");
-  expect({
-    plain: weightOf(plain, "text:Plain page text"),
-    normal: weightOf(plain, "text:Normal text"),
-    medium: weightOf(plain, "text:Medium text"),
-    bold: weightOf(plain, "text:Bold text"),
-    heading: weightOf(plain, "text:Heading text >> nth=0"),
-    strong: weightOf(plain, "text:strong text >> nth=0"),
-    mono: weightOf(plain, "text:Mono text"),
-    monoBold: weightOf(plain, "text:Mono bold text"),
-    inlineCode: weightOf(plain, "text:inline code >> nth=0"),
-    editor: weightOf(plain, "text:const edited"),
-  }).toEqual({ plain: 350, normal: 300, medium: 450, bold: 550, heading: 550, strong: 500, mono: 400, monoBold: 600, inlineCode: 400, editor: 400 });
-  plain.dispose();
-  const plus = await open(ENTRY, {
-    platform: "android",
-    width: 412,
-    height: 915,
-    storage: { [APP_SETTINGS_KEY]: JSON.stringify({ textWeightOffset: 50 }) },
-  });
-  await plus.waitFor("text:Plain page text");
-  expect({
-    plain: weightOf(plus, "text:Plain page text"),
-    normal: weightOf(plus, "text:Normal text"),
-    medium: weightOf(plus, "text:Medium text"),
-    bold: weightOf(plus, "text:Bold text"),
-    heading: weightOf(plus, "text:Heading text >> nth=0"),
-    strong: weightOf(plus, "text:strong text >> nth=0"),
-    mono: weightOf(plus, "text:Mono text"),
-    monoBold: weightOf(plus, "text:Mono bold text"),
-    inlineCode: weightOf(plus, "text:inline code >> nth=0"),
-    editor: weightOf(plus, "text:const edited"),
-  }).toEqual({ plain: 400, normal: 350, medium: 500, bold: 600, heading: 600, strong: 550, mono: 400, monoBold: 600, inlineCode: 400, editor: 400 });
-  plus.dispose();
-});

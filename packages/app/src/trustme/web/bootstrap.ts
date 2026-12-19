@@ -1,6 +1,7 @@
 // The Trustme web shell's bootstrap (INTERFACES.md §2): the daemon serves this JSON at the site's
 // own origin behind the Access check, so the browser needs no pairing: the daemon key authenticates
 // the encrypted route and the person view is this page's own. The page only reads what it is given.
+import { isRecord } from "@hoorse/protocol/guards";
 import { decodeDaemonPublicKey } from "../../core/client/e2ee";
 
 /** The signed-in person, as POST /trustme/bootstrap.json carries them (§2 PersonView). */
@@ -28,10 +29,6 @@ export class BootstrapError extends Error {
     super(message);
     this.name = "BootstrapError";
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The bootstrap JSON as the contract defines it; throws BootstrapError on anything else. */

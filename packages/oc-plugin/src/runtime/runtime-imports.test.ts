@@ -18,9 +18,9 @@ function resolveSource(from: string, specifier: string) {
 // every plugin (`@opencode/plugin`, `effect`); a dev dependency imported at runtime loads in this
 // checkout and nowhere else.
 test("the plugin entry loads only its runtime dependencies", async () => {
-  const manifest = (await Bun.file(path.join(root, "package.json")).json()) as {
-    dependencies: Record<string, string>;
-  };
+  const manifest: { dependencies: Record<string, string> } = await Bun.file(
+    path.join(root, "package.json"),
+  ).json();
   const allowed = new Set(Object.keys(manifest.dependencies));
   const transpiler = new Bun.Transpiler({ loader: "ts" });
   const visited = new Set<string>();
@@ -36,7 +36,7 @@ test("the plugin entry loads only its runtime dependencies", async () => {
       else if (specifier.startsWith(".")) queue.push(resolveSource(file, specifier));
       else if (!/^(node:|bun$|bun:)/.test(specifier)) {
         const parts = specifier.split("/");
-        const name = specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0]!;
+        const name = specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
         if (!allowed.has(name)) outside.push(`${path.relative(root, file)}: ${specifier}`);
       }
     }

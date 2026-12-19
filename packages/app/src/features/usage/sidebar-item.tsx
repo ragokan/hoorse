@@ -3,8 +3,9 @@
 // bar resting on the line's bottom and the figure; with two or more, the pre-Ink line --- each source's mark and figure side by side,
 // 12 pt apart, no window names or bars, truncating instead of wrapping (`xs`, tabular, coloured by the
 // same usage tone as the modal), for the sidebar host. Only sources the host has show: the cc-proxy Claude pool once read, the OpenCode Go
-// usage while the host has a workspace with Go, and the OpenDesign quota while the host has an account; a host with
-// none shows nothing. The owner's strip runs Claude, OpenCode, OpenDesign in that order — each figure is its
+// usage while the host has a workspace with Go, the OpenDesign quota while the host has an account, and the OpenKodo
+// quota while the host has a key; a host with none shows nothing. The owner's strip runs Claude, OpenCode, OpenDesign,
+// OpenKodo in that order — each figure is its
 // pinned window's, at the weekly default when no pin is stored. Pressing it opens the Usage modal.
 // The sidebar's footer mounts `<UsageSidebarItem />` among its rows (sidebar/components/Footer.tsx).
 import { effect, untracked, View } from "nsh";
@@ -17,10 +18,13 @@ import {
   openCodeUsage,
   openCodeWindowLabel,
   openDesignUsage,
+  openKodoUsage,
   pinnedOpenCodeWindow,
   pinnedOpenDesignWindow,
   readAnswered,
   usageTone,
+  type OpenCodeUsage,
+  type UsagePreferences,
   type UsageTone,
 } from "../../core/ext";
 import { sidebarUsageAverages } from "../../core/stores/usage";
@@ -29,6 +33,7 @@ import { cx, layoutClass, Pressable, sizingClass, UiText, USAGE_PIN, verticalHit
 import { TONE_TEXT, UsageSourceIcon, useMinuteClock, type UsageSourceId } from "./parts";
 import { openUsageModal, usageHostSelection, usagePreferences } from "./state";
 import { windowLabel, windowPercent } from "./opendesign";
+import { OPENCODE, OPENKODO, type MeterSource } from "./opencode";
 
 export function UsageSidebarItem() {
   const core = useCore();
@@ -81,6 +86,25 @@ const FILL: Record<UsageTone, string> = {
   danger: "bg-status-danger",
 };
 
+/** A Go-meter source's entry (OpenCode Go, OpenKodo): its pinned window's figure, the weekly one by default. */
+function meterEntry(source: MeterSource, usage: OpenCodeUsage | undefined, preferences: UsagePreferences): StripEntry[] {
+  if (usage?.kind !== "go") return [];
+  const pinned = pinnedOpenCodeWindow(usage.go, preferences, source.id);
+  const shown = openCodeShownPercent(pinned.meter, preferences.displayAs);
+  const percentText = `${Math.round(shown)}%`;
+  const window = openCodeWindowLabel(pinned.id);
+  return [
+    {
+      sourceId: source.id,
+      window,
+      percent: shown,
+      text: percentText,
+      tone: usageTone(openCodeMeterUsed(pinned.meter)),
+      label: `${source.label} ${window}: ${percentText} ${preferences.displayAs === "used" ? "used" : "left"}`,
+    },
+  ];
+}
+
 function HostUsageItem(props: { host: HostStore }) {
   const now = useMinuteClock();
   // useRetainedRead (useCcProxy): kept reading while the app is seen and the sidebar shows; hidden,
@@ -91,11 +115,12 @@ function HostUsageItem(props: { host: HostStore }) {
   useRetainedRead(openCode, () => readAnswered(openCode.state()));
   const openDesign = openDesignUsage(props.host);
   useRetainedRead(openDesign, () => readAnswered(openDesign.state()));
+  const openKodo = openKodoUsage(props.host);
+  useRetainedRead(openKodo, () => readAnswered(openKodo.state()));
   // Mounting the strip refreshes the quota too: a read in flight is shared.
   effect(() => {
     untracked(() => {
-      if (openCode.state().phase !== "loading") void openCode.refresh();
-      if (openDesign.state().phase !== "loading") void openDesign.refresh();
+      for (const source of [openCode, openDesign, openKodo]) if (source.state().phase !== "loading") void source.refresh();
     });
   });
   const entries = (): StripEntry[] => {
@@ -108,22 +133,7 @@ function HostUsageItem(props: { host: HostStore }) {
       tone: average.tone,
       label: average.label,
     }));
-    const go = openCode.state().data;
-    if (go?.kind === "go") {
-      const pinned = pinnedOpenCodeWindow(go.go, preferences);
-      const used = openCodeMeterUsed(pinned.meter);
-      const shown = openCodeShownPercent(pinned.meter, preferences.displayAs);
-      const percentText = `${Math.round(shown)}%`;
-      const window = openCodeWindowLabel(pinned.id);
-      list.push({
-        sourceId: "opencode",
-        window,
-        percent: shown,
-        text: percentText,
-        tone: usageTone(used),
-        label: `OpenCode ${window}: ${percentText} ${preferences.displayAs === "used" ? "used" : "left"}`,
-      });
-    }
+    list.push(...meterEntry(OPENCODE, openCode.state().data, preferences));
     const quota = openDesign.state().data;
     if (quota?.kind === "quota") {
       const pinned = pinnedOpenDesignWindow(quota.quota, preferences);
@@ -152,6 +162,7 @@ function HostUsageItem(props: { host: HostStore }) {
         });
       }
     }
+    list.push(...meterEntry(OPENKODO, openKodo.state().data, preferences));
     return list;
   };
   return (

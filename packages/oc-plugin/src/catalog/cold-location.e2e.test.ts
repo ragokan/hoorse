@@ -24,10 +24,11 @@ test("a cold Location's catalog RPCs never answer without the config's providers
       const url = new URL(`/api/rpc/opencode-improved/${method}`, service.url);
       url.searchParams.set("location[directory]", directory);
       const response = await fetch(url, { method: "POST", headers, body: '{"input":{}}' });
-      const body = (await response.json()) as { type?: string; output?: { data: unknown[] } };
+      const body: { type?: string; output?: { data: { id: string; providerID?: string }[] } } =
+        await response.json();
       if (response.status === 400 && body.type === "rpc.unavailable") return undefined;
       expect(response.status).toBe(200);
-      return body.output!.data as { id: string; providerID?: string }[];
+      return body.output!.data;
     };
     // Read each never-loaded folder from its first request, as a client's first visit does,
     // until both lists have answered; record every answer.

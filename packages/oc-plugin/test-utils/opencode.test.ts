@@ -104,10 +104,7 @@ for (const mode of ["stdio", "managed", "plain"] as const)
       await worker.exited;
     });
     const first = await worker.stdout.getReader().read();
-    const record = JSON.parse(new TextDecoder().decode(first.value)) as {
-      pid: number;
-      root: string;
-    };
+    const record: { pid: number; root: string } = JSON.parse(new TextDecoder().decode(first.value));
     expect(Number.isSafeInteger(record.pid) && record.pid > 1).toBe(true);
     cleanup.defer(async () => {
       signalGroup(record.pid, "SIGKILL");

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { alertOpenSessions, type AttentionContext } from "./session-attention";
 
 type Route = ReturnType<AttentionContext["ui"]["router"]["current"]>;
@@ -10,8 +11,20 @@ interface Session {
 }
 
 function terminal(sessions: Session[], route: Route) {
-  const byID = new Map(sessions.map((session) => [session.id, session]));
-  const handlers = new Map<string, Set<(event: unknown) => void>>();
+  const byID = new Map(
+    sessions.map((session) => [
+      session.id,
+      {
+        ...session,
+        projectID: "project",
+        location: { directory: "/work" },
+        cost: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        time: { created: 0, updated: 0 },
+      },
+    ]),
+  );
+  const handlers = new EventEmitter();
   const running = new Set<string>();
   const alerts: string[] = [];
   const toasts: string[] = [];
@@ -20,12 +33,11 @@ function terminal(sessions: Session[], route: Route) {
     const parent = byID.get(id)?.parentID;
     return parent === undefined ? id : root(parent);
   };
-  const context = {
+  const context: AttentionContext = {
     data: {
-      on: (type: string, handler: (event: unknown) => void) => {
-        const set = handlers.get(type) ?? new Set();
-        handlers.set(type, set.add(handler));
-        return () => set.delete(handler);
+      on: (type, handler) => {
+        handlers.on(type, handler);
+        return () => handlers.off(type, handler);
       },
       session: {
         get: (id: string) => byID.get(id),
@@ -38,7 +50,13 @@ function terminal(sessions: Session[], route: Route) {
       router: { current: () => view.route },
       tabs: {
         enabled: () => view.tabs !== undefined,
-        list: () => (view.tabs ?? []).map((sessionID) => ({ sessionID })),
+        list: () =>
+          (view.tabs ?? []).map((sessionID) => ({
+            sessionID,
+            active: false,
+            busy: false,
+            attention: false,
+          })),
       },
       toast: { show: (toast: { message: string }) => toasts.push(toast.message) },
     },
@@ -50,9 +68,8 @@ function terminal(sessions: Session[], route: Route) {
         return { ok: true, notification: notification !== "", sound: true };
       },
     },
-  } as unknown as AttentionContext;
-  const emit = (type: string, data: unknown) =>
-    handlers.get(type)?.forEach((handler) => handler({ type, data }));
+  };
+  const emit = (type: string, data: unknown) => handlers.emit(type, { type, data });
   const run = (sessionID: string) => {
     emit("session.execution.started", { sessionID });
     emit("session.execution.succeeded", { sessionID });

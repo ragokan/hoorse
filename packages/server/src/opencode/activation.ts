@@ -26,7 +26,7 @@ export async function awaitLocationReady(
   endpoint: OpenCodeEndpoint,
   folder: string,
   { pluginID, signal, waitMs = ACTIVATION_WAIT_MS, clock }: ActivationOptions = {},
-): Promise<boolean> {
+): Promise<void> {
   try {
     await awaitLocationPlugins({
       base: new URL("/", endpoint.url),
@@ -38,7 +38,7 @@ export async function awaitLocationReady(
       clock,
       fetch: (url, init) =>
         connection.fetch(endpoint, url.pathname + url.search, {
-          signal: init.signal as AbortSignal,
+          signal: init.signal ?? AbortSignal.timeout(waitMs),
         }),
     });
   } catch (error) {
@@ -46,5 +46,4 @@ export async function awaitLocationReady(
       throw new OpenCodeFault("location_not_ready", error.message);
     throw error;
   }
-  return true;
 }

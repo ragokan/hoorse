@@ -27,9 +27,10 @@ export function parseProfileName(value: unknown): string {
   if (!name) throw new AgentError("Write a name");
   if (name.length > NAME_MAX)
     throw new AgentError(`Keep the name under ${NAME_MAX + 1} characters`);
-  const control = [...name].some(
-    (letter) => letter.charCodeAt(0) < 0x20 || letter.charCodeAt(0) === 0x7f,
-  );
+  // Controls are single UTF-16 units, so scanning units finds them all.
+  const control = name
+    .split("")
+    .some((unit) => unit.charCodeAt(0) < 0x20 || unit.charCodeAt(0) === 0x7f);
   if (control) throw new AgentError("The name has characters that can't be shown");
   return name;
 }
@@ -47,12 +48,12 @@ export function parseProfilePicture(value: unknown): { extension: string; bytes:
     throw new AgentError("Choose a picture up to 96 KB");
   const match = PICTURE.exec(value);
   if (!match) throw new AgentError("Use a PNG, JPEG or WebP picture");
-  const type = match[1]!;
-  const bytes = new Uint8Array(Buffer.from(match[2]!, "base64"));
+  const type = match[1];
+  const bytes = new Uint8Array(Buffer.from(match[2], "base64"));
   if (bytes.length === 0) throw new AgentError("That picture is empty");
   if (bytes.length > AVATAR_MAX_BYTES) throw new AgentError("Choose a picture up to 96 KB");
   if (!signatureMatches(type, bytes)) throw new AgentError("Use a PNG, JPEG or WebP picture");
-  return { extension: EXTENSIONS[type]!, bytes };
+  return { extension: EXTENSIONS[type], bytes };
 }
 
 /** Applies the caller's own change to people.json (and writes a new picture); returns the person as now saved. */

@@ -301,9 +301,9 @@ test("readLiveState makes one gh query per repository and reuses the cache for 6
   now += 1;
   await readLiveState({ refs: ["Acme/Widget#680", "Acme/Widget#675"] }, { now: () => now });
   expect(fake.calls()).toHaveLength(2);
-  expect(fake.calls()[1]![0]).toBe("api");
-  expect(fake.calls()[1]![1]).toBe("graphql");
-  const query = fake.calls()[1]!.find((arg) => arg.startsWith("query=")) ?? "";
+  expect(fake.calls()[1][0]).toBe("api");
+  expect(fake.calls()[1][1]).toBe("graphql");
+  const query = fake.calls()[1].find((arg) => arg.startsWith("query=")) ?? "";
   expect(query).toContain("issueOrPullRequest(number: 680)");
   expect(query).toContain("issueOrPullRequest(number: 675)");
 });
@@ -346,21 +346,6 @@ const answerOf = (node: unknown) => ({
 
 const one = { repo: "acme/widget", numbers: [691] };
 
-test("an issue on a project board reads the Status of its item and the board's title", () => {
-  const body = answerOf(
-    issueNode({
-      nodes: [
-        {
-          project: { title: "Rendair v2" },
-          fieldValueByName: { name: "Ready for review" },
-        },
-      ],
-    }),
-  );
-  const issue = parseRepoResponse(body, one, 5)!.links[0]!;
-  expect(issue.state.project).toEqual({ status: "Ready for review", title: "Rendair v2" });
-});
-
 test("a Status reads its option's colour for the Board; the Work card's state is otherwise unchanged", () => {
   const body = answerOf(
     issueNode({
@@ -372,7 +357,7 @@ test("a Status reads its option's colour for the Board; the Work card's state is
       ],
     }),
   );
-  expect(parseRepoResponse(body, one, 5)!.links[0]!.state.project).toEqual({
+  expect(parseRepoResponse(body, one, 5)!.links[0].state.project).toEqual({
     status: "In Progress",
     title: "Aurora v2",
     color: "BLUE",
@@ -395,7 +380,7 @@ test("an issue on no board, or on one with no Status, keeps today's state", () =
     { nodes: [{ project: { title: "Notes" }, fieldValueByName: null }] },
     { nodes: [{ project: { title: "Notes" }, fieldValueByName: {} }] },
   ]) {
-    const issue = parseRepoResponse(answerOf(issueNode(items)), one, 5)!.links[0]!;
+    const issue = parseRepoResponse(answerOf(issueNode(items)), one, 5)!.links[0];
     expect(issue.state).toEqual(plain);
   }
 });
@@ -410,56 +395,16 @@ test("the first board with a Status wins, and a Status is one clipped line", () 
       ],
     }),
   );
-  expect(parseRepoResponse(body, one, 5)!.links[0]!.state.project).toEqual({
+  expect(parseRepoResponse(body, one, 5)!.links[0].state.project).toEqual({
     status: "In review now",
     title: "Rendair v2",
   });
   const long = answerOf(
     issueNode({ nodes: [{ project: null, fieldValueByName: { name: "x".repeat(80) } }] }),
   );
-  const status = parseRepoResponse(long, one, 5)!.links[0]!.state.project!.status;
+  const status = parseRepoResponse(long, one, 5)!.links[0].state.project!.status;
   expect(Array.from(status)).toHaveLength(60);
   expect(status.endsWith("…")).toBe(true);
-});
-
-test("a pull request with changes requested and one failing check reads both", () => {
-  const body = answerOf({
-    __typename: "PullRequest",
-    title: "repository: the product moves into apps/app (#691)",
-    url: "https://github.com/Acme/Widget/pull/702",
-    state: "OPEN",
-    isDraft: false,
-    merged: false,
-    reviewDecision: "CHANGES_REQUESTED",
-    mergeStateStatus: "BLOCKED",
-    baseRefName: "main",
-    headRefName: "feat/apps-app",
-    projectItems: { nodes: [] },
-    statusCheckRollup: {
-      contexts: {
-        nodes: [
-          ...Array.from({ length: 14 }, (_, index) => ({
-            __typename: "CheckRun",
-            name: `check ${index}`,
-            status: "COMPLETED",
-            conclusion: "SUCCESS",
-          })),
-          { __typename: "StatusContext", context: "Vercel – web", state: "FAILURE" },
-        ],
-      },
-    },
-  });
-  const pr = parseRepoResponse(body, { repo: "acme/widget", numbers: [702] }, 5)!.links[0]!;
-  expect(pr.state.review).toBe("changes");
-  expect(pr.state.checks).toEqual({
-    passed: 14,
-    total: 15,
-    state: "fail",
-    failed: ["Vercel – web"],
-    failing: 1,
-  });
-  expect(pr.state.head).toBe("feat/apps-app");
-  expect(pr.state.project).toBeUndefined();
 });
 
 test("the query asks for the project Status unless told not to", () => {

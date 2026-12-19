@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeAll } from "bun:test";
 import { rm } from "node:fs/promises";
 import type { GitInboundRequest, GitOutboundMessage } from "@hoorse/protocol/git-messages";
+import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
+import { waitFor } from "../../../../../test-utils/bun.js";
 import { createTestHoorseDaemon } from "./hoorse-daemon.js";
 import { openSessionSocket } from "./websocket-client.js";
 
@@ -74,20 +76,33 @@ export function gitDaemonHarness() {
   return {
     roots,
     /** Starts a daemon and opens the socket `ask` uses, which is also returned. */
-    async connect(
+    connect: async (
       permissions: Parameters<typeof openSessionSocket>[2] = ["files.read", "files.write"],
-    ) {
+    ) => {
       const daemon = await createTestHoorseDaemon();
       daemons.push(daemon);
       const socket = await openSessionSocket(daemon.port, crypto.randomUUID(), permissions);
       sockets.push(socket);
       return socket;
     },
-    async ask<T extends GitOutboundMessage>(request: GitInboundRequest): Promise<T> {
-      const socket = sockets[sockets.length - 1]!;
+    ask: async <T extends GitOutboundMessage>(request: GitInboundRequest): Promise<T> => {
+      const socket = sockets[sockets.length - 1];
       socket.send(request);
-      const responseType = request.type.replace(/\.request$/, ".response") as T["type"];
-      return (await socket.reply(responseType, request.requestId, { timeout: 30_000 })) as T;
+      const responseType = request.type.replace(/\.request$/, ".response");
+      const isResponse = (message: SessionOutboundMessage): message is T =>
+        message.type === responseType &&
+        "requestId" in message.payload &&
+        message.payload.requestId === request.requestId;
+      const find = () => socket.messages.find(isResponse);
+      await waitFor(
+        () => {
+          if (!find()) throw new Error(`Waiting for ${responseType} ${request.requestId}`);
+        },
+        { timeout: 30_000 },
+      );
+      const response = find();
+      if (!response) throw new Error(`Missing ${responseType} ${request.requestId}`);
+      return response;
     },
   };
 }

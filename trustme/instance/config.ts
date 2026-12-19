@@ -280,7 +280,7 @@ export function instanceFiles(options: InstanceOptions): Record<string, string> 
     ["ocPlugin", options.ocPlugin],
     ["opencode", options.opencode],
   ]) {
-    if (!isAbsolute(path!))
+    if (!isAbsolute(path))
       throw new Error(`trustme instance: ${name} must be an absolute path, got ${path}`);
   }
   const paths = instancePaths(options.root);
@@ -299,13 +299,21 @@ export function instanceFiles(options: InstanceOptions): Record<string, string> 
   };
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 /** Write the instance's folders and files; the password of an existing service.json is kept. */
 export function writeInstance(options: Omit<InstanceOptions, "password">): Record<string, string> {
   const paths = instancePaths(options.root);
   const service = join(paths.configDir, "service.json");
-  const password = existsSync(service)
-    ? (JSON.parse(readFileSync(service, "utf8")) as { password: string }).password
-    : Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+  const stored: unknown = existsSync(service)
+    ? JSON.parse(readFileSync(service, "utf8"))
+    : undefined;
+  const password =
+    isObject(stored) && typeof stored.password === "string"
+      ? stored.password
+      : Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   const files = instanceFiles({ ...options, password });
   for (const dir of [
     options.root,
@@ -330,9 +338,10 @@ export function writeInstance(options: Omit<InstanceOptions, "password">): Recor
 export function readNeonProvider(root: string): { apiKey: string } | undefined {
   const path = join(root, "providers.json");
   if (!existsSync(path)) return undefined;
-  const entry = (JSON.parse(readFileSync(path, "utf8")) as { google?: unknown }).google;
-  if (!entry || typeof entry !== "object") return undefined;
-  const apiKey = (entry as Record<string, unknown>).apiKey;
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const entry = isObject(parsed) ? parsed.google : undefined;
+  if (!isObject(entry)) return undefined;
+  const apiKey = entry.apiKey;
   if (typeof apiKey !== "string" || !apiKey)
     throw new Error("trustme instance: providers.json google needs apiKey");
   return { apiKey };
@@ -342,10 +351,9 @@ export function readNeonProvider(root: string): { apiKey: string } | undefined {
 export function readImageProvider(root: string): ImageProviderOptions | undefined {
   const path = join(root, "providers.json");
   if (!existsSync(path)) return undefined;
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-  const entry = parsed[IMAGE_PROVIDER_ID];
-  if (!entry || typeof entry !== "object") return undefined;
-  const value = entry as Record<string, unknown>;
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const value = isObject(parsed) ? parsed[IMAGE_PROVIDER_ID] : undefined;
+  if (!isObject(value)) return undefined;
   if (
     typeof value.baseURL !== "string" ||
     !value.baseURL ||
@@ -356,7 +364,7 @@ export function readImageProvider(root: string): ImageProviderOptions | undefine
       `trustme instance: providers.json ${IMAGE_PROVIDER_ID} needs baseURL and apiKey`,
     );
   const optional = (key: string) =>
-    typeof value[key] === "string" && value[key] ? (value[key] as string) : undefined;
+    typeof value[key] === "string" && value[key] ? value[key] : undefined;
   return {
     baseURL: value.baseURL,
     apiKey: value.apiKey,

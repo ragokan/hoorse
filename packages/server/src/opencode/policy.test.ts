@@ -3,6 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { OPENCODE_FOLDER_MISSING_MESSAGE } from "@hoorse/protocol/opencode";
+import type { OpenCodePermission } from "@hoorse/protocol/opencode-routes";
 import { removeAfter } from "../../../../test-utils/remove-after.js";
 
 const actualFs = await import("node:fs/promises");
@@ -10,7 +11,7 @@ const actualRealpath = actualFs.realpath;
 const actualLstat = actualFs.lstat;
 const actualStat = actualFs.stat;
 let realpathArgs: string[] = [];
-mock.module("node:fs/promises", () => ({
+await mock.module("node:fs/promises", () => ({
   ...actualFs,
   lstat: actualLstat,
   stat: actualStat,
@@ -114,7 +115,7 @@ test("worktree create is not allowlisted; remove takes a project, a folder and f
   const call = (
     method: "POST" | "DELETE",
     body: unknown,
-    held = ["session.manage", "files.write"] as const,
+    held: readonly OpenCodePermission[] = ["session.manage", "files.write"],
   ) =>
     prepareCall(
       policy,
@@ -142,9 +143,7 @@ test("worktree create is not allowlisted; remove takes a project, a folder and f
     });
   // Either permission alone is not enough.
   await expect(
-    call("DELETE", { projectID: "prj_1", directory: "/tmp/x", force: false }, [
-      "files.write",
-    ] as never),
+    call("DELETE", { projectID: "prj_1", directory: "/tmp/x", force: false }, ["files.write"]),
   ).rejects.toMatchObject({ code: "permission_denied" });
 });
 

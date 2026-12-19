@@ -1,4 +1,3 @@
-import { retiredRequestMessage } from "./retired-requests.js";
 import { MachineIconCache } from "../machine/icons.js";
 import { RemoteMachines } from "../machine/remote.js";
 import { OpenDesignQuotaService } from "../opendesign/service.js";
@@ -27,6 +26,7 @@ import {
 import { asUint8Array, decodeBinaryFrame } from "@hoorse/protocol/binary-frames/index";
 import { TEXT_COMPRESSION_ENCODING } from "@hoorse/protocol/binary-frames/compressed-text";
 import { field } from "@hoorse/protocol/guards";
+import { errorCode } from "../utils/errno.js";
 import type { HostnamesConfig } from "./hostnames.js";
 import { isHostnameAllowed } from "./hostnames.js";
 import { Session, type ConnectedClientsSource } from "./session.js";
@@ -105,10 +105,8 @@ interface WebSocketServerConfig {
   /** The daemon's encrypted route key; without one `/ws/e2ee` is refused and not advertised. */
   e2eeKeyPair?: E2eeKeyPair | null;
   opencodeBridge?: import("../opencode/index.js").OpenCodeBridge;
-  allowedOrigins?: Set<string>;
-  hostnames?: HostnamesConfig;
-  getAllowedOrigins?: () => Set<string>;
-  getHostnames?: () => HostnamesConfig | undefined;
+  getAllowedOrigins: () => Set<string>;
+  getHostnames: () => HostnamesConfig | undefined;
   expoPushAccessToken?: string;
   /** Exists so tests can point push at a local fake of Expo. */
   expoPushBaseUrl?: string;
@@ -201,8 +199,12 @@ export interface WebSocketLike {
   readonly closed: Promise<void>;
 }
 
+function holdsSocket(sockets: ReadonlySet<WebSocketLike>, source: object): source is WebSocketLike {
+  const candidates: ReadonlySet<object> = sockets;
+  return candidates.has(source);
+}
+
 interface SessionConnectionBase {
-  permissionCeiling?: readonly DaemonPermission[];
   session: Session;
   principalId: string;
   sessionKey: string;
@@ -322,7 +324,7 @@ export class HoorseWebSocketServer {
     downloadTokenStore: DownloadTokenStore,
     hoorseHome: string,
     daemonConfigStore: DaemonConfigStore,
-    private readonly wsConfig: WebSocketServerConfig = {},
+    private readonly wsConfig: WebSocketServerConfig,
     auth?: DaemonAuth,
     daemonVersion?: string,
     onLifecycleIntent?: (intent: SessionLifecycleIntent) => void,
@@ -407,8 +409,8 @@ export class HoorseWebSocketServer {
     };
     const rejection = this.verifyWsUpgrade(
       metadata,
-      this.wsConfig.getAllowedOrigins?.() ?? this.wsConfig.allowedOrigins ?? new Set(),
-      this.wsConfig.getHostnames?.() ?? this.wsConfig.hostnames,
+      this.wsConfig.getAllowedOrigins(),
+      this.wsConfig.getHostnames(),
     );
     if (rejection) return rejection;
     return this.completeUpgrade(request, server, metadata, options.extensionOnly === true);
@@ -436,7 +438,7 @@ export class HoorseWebSocketServer {
         headers: protocol ? { "Sec-WebSocket-Protocol": protocol } : undefined,
       })
     )
-      return;
+      return undefined;
     metadata.releaseHandshake?.();
     return new Response("WebSocket upgrade failed", { status: 400 });
   }
@@ -497,7 +499,7 @@ export class HoorseWebSocketServer {
       }
     }, APPLICATION_SOCKET_LEASE_CHECK_INTERVAL_MS);
     this.applicationSocketLeaseInterval = interval;
-    (interval as unknown as { unref?: () => void }).unref?.();
+    interval.unref?.();
   }
   private verifyWsUpgrade(
     requestMetadata: SocketRequestMetadata,
@@ -680,7 +682,7 @@ export class HoorseWebSocketServer {
     }
     // Bun dropped the frame at its backpressure limit. A client that stopped reading is cut off
     // on purpose, so this is info and never reaches the problem log Settings shows.
-    if ((err as { code?: unknown }).code === FRAME_DROPPED) {
+    if (errorCode(err) === FRAME_DROPPED) {
       this.closePhysicalSocket({
         ws,
         level: "info",
@@ -774,7 +776,7 @@ export class HoorseWebSocketServer {
       closeSocketQuietly(ws, WS_CLOSE_HELLO_TIMEOUT, "Hello timeout");
     }, helloTimeoutMs);
     pending.helloTimeout = timeout;
-    (timeout as unknown as { unref?: () => void }).unref?.();
+    timeout.unref?.();
 
     this.pendingConnections.set(ws, pending);
     this.bindSocketHandlers(ws);
@@ -811,10 +813,10 @@ export class HoorseWebSocketServer {
         this.sendToConnection(connection, wrapSessionMessage(msg));
       },
       onMessageToSource: async (source, msg) => {
-        if (!connection || !connection.sockets.has(source as WebSocketLike)) {
+        if (!connection || !holdsSocket(connection.sockets, source)) {
           throw new Error("Message source socket is no longer attached");
         }
-        await this.sendMessageToClientAndWait(source as WebSocketLike, wrapSessionMessage(msg));
+        await this.sendMessageToClientAndWait(source, wrapSessionMessage(msg));
       },
       onBinaryMessage: (frame) => {
         if (!connection) {
@@ -823,10 +825,10 @@ export class HoorseWebSocketServer {
         this.sendBinaryToConnection(connection, frame);
       },
       onBinaryMessageToSource: async (source, frame) => {
-        if (!connection || !connection.sockets.has(source as WebSocketLike)) {
+        if (!connection || !holdsSocket(connection.sockets, source)) {
           throw new Error("File transfer source socket is no longer attached");
         }
-        await this.sendBinaryToClientAndWait(source as WebSocketLike, frame);
+        await this.sendBinaryToClientAndWait(source, frame);
       },
       onLifecycleIntent: (intent) => {
         this.onLifecycleIntent?.(intent);
@@ -982,7 +984,6 @@ export class HoorseWebSocketServer {
       connectionLogger,
       admission: admitted,
     });
-    connection.permissionCeiling = message.sessionPermissions;
     this.sessions.set(ws, connection);
     this.externalSessionsByKey.set(sessionKey, connection);
     pending.identity.sessionId = connection.session.getSessionId();
@@ -1120,7 +1121,6 @@ export class HoorseWebSocketServer {
       clearTimeout(existing.externalDisconnectCleanupTimeout);
       existing.externalDisconnectCleanupTimeout = null;
     }
-    existing.permissionCeiling = message.sessionPermissions;
     existing.session.setPermissions(pending.admission!.permissions);
     const newAppVersion = message.appVersion ?? null;
     if (newAppVersion && newAppVersion !== existing.appVersion) {
@@ -1192,7 +1192,7 @@ export class HoorseWebSocketServer {
         {
           ...identityFields,
           code: details.code,
-          reason: stringifyCloseReason(details.reason),
+          reason: details.reason || null,
         },
         "Pending client disconnected",
       );
@@ -1206,7 +1206,7 @@ export class HoorseWebSocketServer {
           {
             ...identityFields,
             code: details.code,
-            reason: stringifyCloseReason(details.reason),
+            reason: details.reason || null,
           },
           "Client socket closed without active session",
         );
@@ -1245,7 +1245,7 @@ export class HoorseWebSocketServer {
         {
           ...identityFields,
           code: details.code,
-          reason: stringifyCloseReason(details.reason),
+          reason: details.reason || null,
           reconnectGraceMs,
           lastInboundAgeMs,
           socketAgeMs,
@@ -1261,7 +1261,7 @@ export class HoorseWebSocketServer {
           ...identityFields,
           remainingSockets: connection.sockets.size,
           code: details.code,
-          reason: stringifyCloseReason(details.reason),
+          reason: details.reason || null,
         },
         "Client socket disconnected; session remains attached",
       );
@@ -1310,17 +1310,6 @@ export class HoorseWebSocketServer {
       requestInfo?.requestId != null &&
       field(parsed, "type") === "session" &&
       !knownRequestTypes.has(requestInfo.requestType ?? "");
-    if (isUnknownSchema && requestInfo?.requestId && requestInfo.requestId.length <= 256) {
-      const message = retiredRequestMessage(requestInfo.requestType ?? "");
-      if (message) {
-        activeConnection?.session.delivery.protocolFailure(ws, {
-          ...requestInfo,
-          error: message,
-          code: "unsupported",
-        });
-        return;
-      }
-    }
     const issues = summarizeIssues(error);
 
     // A request this daemon does not know is version skew, usually a newer app against a daemon not
@@ -1578,23 +1567,8 @@ export class HoorseWebSocketServer {
 
 interface SocketDetachDetails {
   code?: number;
-  reason?: unknown;
+  reason?: string;
   error?: Error;
-}
-
-function stringifyCloseReason(reason: unknown): string | null {
-  if (typeof reason === "string") {
-    return reason.length > 0 ? reason : null;
-  }
-  if (Buffer.isBuffer(reason)) {
-    const text = reason.toString();
-    return text.length > 0 ? text : null;
-  }
-  if (reason == null) {
-    return null;
-  }
-  const text = String(reason);
-  return text.length > 0 ? text : null;
 }
 
 function getControlRpcLogInfo(

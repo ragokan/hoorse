@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { applyOps, applyOpsEach, WorkError } from "./ops.js";
-import { WATCH, WORK_LIMITS, type WatchEvent, type WorkRecord } from "./shared.js";
+import { WATCH, WORK_LIMITS, type WatchEvent, type WorkOp, type WorkRecord } from "./shared.js";
 
 const NOW = 1_700_000_000_000;
 
@@ -43,7 +43,7 @@ test("linking adds a link, bumps rev once, and keeps every other field", () => {
   expect(record.links).toEqual([]);
 });
 
-test("linking is idempotent per ref, case-insensitively, and updates title and parent", () => {
+test("linking is idempotent per ref, case-insensitively, updates the title and keeps an omitted parent", () => {
   const first = applyOps(
     empty(),
     [
@@ -66,17 +66,21 @@ test("linking is idempotent per ref, case-insensitively, and updates title and p
     added: NOW,
   });
   expect(again.rev).toBe(2);
-  // Omitting parent re-links at the top level.
+  // Omitting parent keeps it, as an omitted watch keeps the watch: a re-add that only stops
+  // watching leaves the pull request under its issue.
+  const watchOnly = applyOps(again, [linkInput("acme/widget#2", { watch: [] })], NOW + 20);
+  expect(watchOnly.links[1].parent).toBe("acme/widget#1");
+  // Removing and adding it again, in that order, moves it to the top level.
   const detached = applyOps(
     again,
-    [linkInput("acme/widget#2", { title: "Renamed", parent: undefined })],
+    [{ op: "work.unlink", ref: "acme/widget#2" }, linkInput("acme/widget#2", { title: "Renamed" })],
     NOW + 20,
   );
   expect(detached.links[1]).toEqual({
     ref: "acme/widget#2",
     kind: "pr",
     title: "Renamed",
-    added: NOW,
+    added: NOW + 20,
   });
 });
 
@@ -126,7 +130,7 @@ test("link refusals: empty title, long title, bad ref, unknown or self parent, c
   expect(longTitle).toThrow(/at most 120 characters/);
   expect(
     applyOps(empty(), [linkInput("acme/widget#1", { title: "x".repeat(WORK_LIMITS.title) })])
-      .links[0]!.title,
+      .links[0].title,
   ).toHaveLength(120);
 
   const missingParent = () =>
@@ -145,7 +149,7 @@ test("link refusals: empty title, long title, bad ref, unknown or self parent, c
   expect(cycle).toThrow(/cycle/);
   // A three-level chain stays allowed.
   const deeper = applyOps(chain, [linkInput("acme/widget#3", { parent: "acme/widget#2" })], NOW);
-  expect(deeper.links[2]!.parent).toBe("acme/widget#2");
+  expect(deeper.links[2].parent).toBe("acme/widget#2");
 });
 
 test("the 50-link limit refuses new links but still updates existing ones", () => {
@@ -155,8 +159,7 @@ test("the 50-link limit refuses new links but still updates existing ones", () =
   expect(record.links).toHaveLength(WORK_LIMITS.links);
   expect(() => applyOps(record, [linkInput("acme/widget#999")], NOW)).toThrow(/at most 50 links/);
   expect(
-    applyOps(record, [linkInput("acme/widget#1", { title: "Still editable" })], NOW).links[0]!
-      .title,
+    applyOps(record, [linkInput("acme/widget#1", { title: "Still editable" })], NOW).links[0].title,
   ).toBe("Still editable");
 });
 
@@ -229,11 +232,11 @@ test("needs.add trims title and detail, refuses empty title, long fields and the
     /at most 1000/,
   );
   expect(
-    applyOps(empty(), [need("need_1", { detail: "d".repeat(1000) })], NOW).needs[0]!.detail,
+    applyOps(empty(), [need("need_1", { detail: "d".repeat(1000) })], NOW).needs[0].detail,
   ).toHaveLength(1000);
   // An empty or whitespace-only detail is dropped.
   expect(
-    applyOps(empty(), [need("need_1", { detail: "   " })], NOW).needs[0]!.detail,
+    applyOps(empty(), [need("need_1", { detail: "   " })], NOW).needs[0].detail,
   ).toBeUndefined();
 
   let record = empty();
@@ -352,27 +355,27 @@ test("linking can set a watch: normalized, ordered, de-duplicated, and kept or r
     ],
     NOW,
   );
-  expect(linked.links[0]!.watch).toEqual(["checks", "review"]);
-  expect(linked.links[1]!.watch).toEqual(["comment", "close"]);
-  expect("watch" in linked.links[2]!).toBe(false);
+  expect(linked.links[0].watch).toEqual(["checks", "review"]);
+  expect(linked.links[1].watch).toEqual(["comment", "close"]);
+  expect("watch" in linked.links[2]).toBe(false);
   expect("watch" in linkInput("acme/widget#9").link).toBe(false);
 
   // Omitting watch on an existing link keeps its watch.
   const kept = applyOps(linked, [linkInput("acme/widget#1", { title: "Renamed" })], NOW + 1);
-  expect(kept.links[0]!.watch).toEqual(["checks", "review"]);
-  expect(kept.links[0]!.watch).not.toBe(linked.links[0]!.watch);
+  expect(kept.links[0].watch).toEqual(["checks", "review"]);
+  expect(kept.links[0].watch).not.toBe(linked.links[0].watch);
   // A list replaces the watch.
   const replaced = applyOps(
     kept,
     [linkInput("acme/widget#1", { watch: ["comment", "merge"] })],
     NOW + 2,
   );
-  expect(replaced.links[0]!.watch).toEqual(["comment", "merge"]);
+  expect(replaced.links[0].watch).toEqual(["comment", "merge"]);
   // [] clears it.
   const cleared = applyOps(replaced, [linkInput("acme/widget#1", { watch: [] })], NOW + 3);
-  expect("watch" in cleared.links[0]!).toBe(false);
+  expect("watch" in cleared.links[0]).toBe(false);
   // The input record and its watch arrays are left untouched.
-  expect(linked.links[0]!.watch).toEqual(["checks", "review"]);
+  expect(linked.links[0].watch).toEqual(["checks", "review"]);
   expect(linked.rev).toBe(1);
 });
 
@@ -383,8 +386,9 @@ test("watch kind restrictions: an issue takes comment and close, and unknown eve
   try {
     issueChecks();
   } catch (error) {
-    expect((error as WorkError).code).toBe("work_invalid");
-    expect((error as WorkError).message).toBe("An issue can only watch comment and close");
+    if (!(error instanceof WorkError)) throw error;
+    expect(error.code).toBe("work_invalid");
+    expect(error.message).toBe("An issue can only watch comment and close");
   }
   const issueReview = () =>
     applyOps(
@@ -393,16 +397,13 @@ test("watch kind restrictions: an issue takes comment and close, and unknown eve
       NOW,
     );
   expect(issueReview).toThrow(/An issue can only watch comment and close/);
+  const unknownEvents: WatchEvent[] = JSON.parse('["bogus"]');
   const unknown = () =>
-    applyOps(empty(), [linkInput("acme/widget#1", { watch: ["bogus" as WatchEvent] })], NOW);
+    applyOps(empty(), [linkInput("acme/widget#1", { watch: unknownEvents })], NOW);
   expect(unknown).toThrow(WorkError);
   expect(unknown).toThrow(/Unknown watch event/);
-  const notAList = () =>
-    applyOps(
-      empty(),
-      [linkInput("acme/widget#1", { watch: "checks" as unknown as WatchEvent[] })],
-      NOW,
-    );
+  const scalar: Parameters<typeof linkInput>[1] = JSON.parse('{"watch":"checks"}');
+  const notAList = () => applyOps(empty(), [linkInput("acme/widget#1", scalar)], NOW);
   expect(notAList).toThrow(/list of events/);
   // No link is created when its watch is refused.
   expect(() =>
@@ -424,17 +425,17 @@ test("work.watch sets the exact watch of a linked ref, validates it, and clears 
     [{ op: "work.watch", ref: "ACME/Widget#1", watch: ["close", "review", "close"] }],
     NOW + 1,
   );
-  expect(set.links[0]!.watch).toEqual(["review", "close"]);
+  expect(set.links[0].watch).toEqual(["review", "close"]);
   expect(set.rev).toBe(2);
   const issue = applyOps(
     set,
     [{ op: "work.watch", ref: "acme/widget#2", watch: ["comment", "close"] }],
     NOW + 2,
   );
-  expect(issue.links[1]!.watch).toEqual(["comment", "close"]);
+  expect(issue.links[1].watch).toEqual(["comment", "close"]);
   const cleared = applyOps(issue, [{ op: "work.watch", ref: "acme/widget#1", watch: [] }], NOW + 3);
-  expect("watch" in cleared.links[0]!).toBe(false);
-  expect(cleared.links[1]!.watch).toEqual(["comment", "close"]);
+  expect("watch" in cleared.links[0]).toBe(false);
+  expect(cleared.links[1].watch).toEqual(["comment", "close"]);
 
   const unlinked = () =>
     applyOps(linked, [{ op: "work.watch", ref: "acme/widget#9", watch: ["checks"] }], NOW);
@@ -442,24 +443,21 @@ test("work.watch sets the exact watch of a linked ref, validates it, and clears 
   try {
     unlinked();
   } catch (error) {
-    expect((error as WorkError).code).toBe("work_invalid");
-    expect((error as WorkError).message).toContain("isn't linked");
+    if (!(error instanceof WorkError)) throw error;
+    expect(error.code).toBe("work_invalid");
+    expect(error.message).toContain("isn't linked");
   }
   expect(() =>
     applyOps(linked, [{ op: "work.watch", ref: "junk", watch: ["checks"] }], NOW),
   ).toThrow(/valid GitHub/);
-  expect(() =>
-    applyOps(linked, [{ op: "work.watch", ref: 5 as unknown as string, watch: ["checks"] }], NOW),
-  ).toThrow(/must be text/);
+  const numericRef: WorkOp = JSON.parse('{"op":"work.watch","ref":5,"watch":["checks"]}');
+  expect(() => applyOps(linked, [numericRef], NOW)).toThrow(/must be text/);
   expect(() =>
     applyOps(linked, [{ op: "work.watch", ref: "acme/widget#2", watch: ["checks"] }], NOW),
   ).toThrow("An issue can only watch comment and close");
+  const unknownEvents: WatchEvent[] = JSON.parse('["bogus"]');
   expect(() =>
-    applyOps(
-      linked,
-      [{ op: "work.watch", ref: "acme/widget#1", watch: ["bogus" as WatchEvent] }],
-      NOW,
-    ),
+    applyOps(linked, [{ op: "work.watch", ref: "acme/widget#1", watch: unknownEvents }], NOW),
   ).toThrow(/Unknown watch event/);
 });
 
@@ -479,10 +477,9 @@ test("the per-session watch limit counts links with a non-empty watch", () => {
   try {
     eleventh();
   } catch (error) {
-    expect((error as WorkError).code).toBe("work_limit");
-    expect((error as WorkError).message).toBe(
-      `A session can watch at most ${WATCH.perSession} items`,
-    );
+    if (!(error instanceof WorkError)) throw error;
+    expect(error.code).toBe("work_limit");
+    expect(error.message).toBe(`A session can watch at most ${WATCH.perSession} items`);
   }
   // Watching an already-linked unwatched ref is refused too.
   expect(() =>
@@ -490,7 +487,7 @@ test("the per-session watch limit counts links with a non-empty watch", () => {
   ).toThrow(`at most ${WATCH.perSession} items`);
   // Replacing the watch of an already watched link is allowed.
   expect(
-    applyOps(record, [{ op: "work.watch", ref: "acme/widget#1", watch: ["close"] }], NOW).links[0]!
+    applyOps(record, [{ op: "work.watch", ref: "acme/widget#1", watch: ["close"] }], NOW).links[0]
       .watch,
   ).toEqual(["close"]);
   // Clearing one watch frees its slot.

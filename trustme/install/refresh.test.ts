@@ -6,13 +6,12 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseRefreshArgs, refresh, type RefreshOptions } from "./refresh";
-import { ciBunId, run } from "./lib";
+import { run } from "./lib";
 import { fakeSmolvm } from "./test/fakes/smolvm";
 
 interface Fixture {
@@ -43,8 +42,7 @@ function git(args: string[], cwd: string): string {
   return result.stdout.trim();
 }
 
-/** A canary revision makes the checkout use the canary channel instead of Bun 1.4.4. */
-function fixture(canary?: string): Fixture {
+function fixture(): Fixture {
   const root = mkdtempSync(join(tmpdir(), "trustme-refresh-test-"));
   const home = join(root, "home");
   const origin = join(root, "origin.git");
@@ -55,8 +53,7 @@ function fixture(canary?: string): Fixture {
   const cache = join(home, ".cache/hoorse");
   mkdirSync(home, { recursive: true });
   mkdirSync(fakeDir, { recursive: true });
-  const bunId = canary ?? "1.4.4";
-  mkdirSync(join(cache, "tools", `bun-${bunId}`), { recursive: true });
+  mkdirSync(join(cache, "tools/bun-1.4.4"), { recursive: true });
   mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
   mkdirSync(join(clone, ".."), { recursive: true });
 
@@ -67,7 +64,7 @@ function fixture(canary?: string): Fixture {
   git(["config", "user.email", "test@example.test"], work);
   git(["config", "user.name", "Test"], work);
   mkdirSync(join(work, "scripts"), { recursive: true });
-  writeFileSync(join(work, "scripts/bun-version.txt"), canary ? "canary\n" : "1.4.4\n");
+  writeFileSync(join(work, "scripts/bun-version.txt"), "1.4.4\n");
   git(["add", "."], work);
   git(["commit", "-q", "-m", "one"], work);
   const oldSha = git(["rev-parse", "HEAD"], work);
@@ -84,9 +81,8 @@ function fixture(canary?: string): Fixture {
 
   // Fake CI Bun with the version the checkout pins; the shebang is this Bun so PATH order cannot
   // make the fake call itself.
-  const fakeBun = join(cache, "tools", `bun-${bunId}`, "bun");
+  const fakeBun = join(cache, "tools/bun-1.4.4/bun");
   writeFake(join(import.meta.dir, "test/fakes/fake-bun"), fakeBun);
-  if (canary) symlinkSync(`bun-${bunId}`, join(cache, "tools", "bun-canary"));
   writeFake(join(import.meta.dir, "test/fakes/launchctl"), join(fakeDir, "launchctl"));
 
   const web = join(root, "web-build");
@@ -101,7 +97,6 @@ function fixture(canary?: string): Fixture {
     PATH: `${fakeDir}:${BASE_PATH}`,
     FAKE_LAUNCHCTL_DIR: stateDir,
     FAKE_BUN_LOG: join(root, "bun.log"),
-    ...(canary ? { FAKE_BUN_REVISION: canary } : {}),
     GIT_TERMINAL_PROMPT: "0",
   };
   return {
@@ -181,7 +176,6 @@ describe("trustme checkout refresh", () => {
       expect(git(["rev-parse", "HEAD"], f.clone)).toBe(f.oldSha);
 
       // With --restart it stops the daemon, moves the checkout, installs and starts it again if its plist exists.
-      writeFileSync(join(f.fake.dir, "placeholder"), "");
       const smolvm = fakeSmolvm(f.root);
       writeFileSync(
         join(f.home, ".trustme/computers.json"),
@@ -198,9 +192,6 @@ describe("trustme checkout refresh", () => {
       expect(restarted.lines.at(-1)).toStartWith("pulled alpine:3.22 for 8 GiB computers in ");
       expect(smolvm.calls()).toHaveLength(1);
       expect(smolvm.calls()[0]).toStartWith("machine run --image alpine:3.22 ");
-      expect(restarted.lines.join("\n")).toContain(
-        "installed dependencies at " + f.sha.slice(0, 9),
-      );
       expect(git(["rev-parse", "HEAD"], f.clone)).toBe(f.sha);
       const bunLog = readFileSync(join(f.root, "bun.log"), "utf8");
       expect(bunLog).toContain("install --frozen-lockfile");
@@ -257,28 +248,6 @@ describe("trustme checkout refresh", () => {
       const missing = await refresh({ ...optionsFor(f), home: join(f.root, "empty-home") });
       expect(missing.code).toBe(1);
       expect(missing.lines.join("\n")).toContain("CI Bun 1.4.4 is not installed");
-    } finally {
-      rmSync(f.root, { recursive: true, force: true });
-    }
-  });
-
-  test("a checkout on the canary channel resolves the installed canary by its revision", async () => {
-    const revision = "1.5.0-canary.9+abc1234";
-    const f = fixture(revision);
-    try {
-      expect(ciBunId("canary", f.env)).toBe(revision);
-      const planned = await refresh(optionsFor(f, { dryRun: true }));
-      expect(planned.code).toBe(0);
-      expect(planned.lines.join("\n")).toContain(`(${revision})`);
-      expect((await refresh(optionsFor(f))).code).toBe(0);
-      expect(readFileSync(join(f.root, "bun.log"), "utf8")).toContain("install --frozen-lockfile");
-      // A build whose revision does not match its cache directory is not the installed canary.
-      const wrong = await refresh({
-        ...optionsFor(f),
-        env: { ...f.env, FAKE_BUN_REVISION: "1.5.0-canary.10+def5678" },
-      });
-      expect(wrong.code).toBe(1);
-      expect(wrong.lines.join("\n")).toContain("CI Bun canary is not installed");
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }

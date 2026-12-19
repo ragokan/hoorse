@@ -1,15 +1,15 @@
 # Usage
 
-The feature has two surfaces: the Usage modal, opened over the current screen by the `usage.open` action, and the sidebar's Usage pin (`<UsageSidebarItem />`, mounted by `sidebar/components/Footer.tsx`): one line at a constant height (32 pt on every platform; 44 pt press area on touch through 6 pt vertical slop, with 6 pt between it and the footer icons): with a single source, its 12 pt mark, the pinned window's name, a 3.5 pt bar resting on the line's bottom and the percentage (`xs`, the same as the window name; an OpenDesign quota with no reading shows `–%` alone); with two or more, the pre-Ink line --- each source's mark and figure side by side, 12 pt apart, truncating rather than wrapping, with no window names or bars --- inside the same ringed card. Both show a host's Claude pool, OpenCode Go usage and OpenDesign quota, in that order; Claude's mark is Claude's orange (`status-warning`, as the composer's model picker draws it), the others muted.
+The feature has two surfaces: the Usage modal, opened over the current screen by the `usage.open` action, and the sidebar's Usage pin (`<UsageSidebarItem />`, mounted by `sidebar/components/Footer.tsx`): one line at a constant height (32 pt on every platform; 44 pt press area on touch through 6 pt vertical slop, with 6 pt between it and the footer icons): with a single source, its 12 pt mark, the pinned window's name, a 3.5 pt bar resting on the line's bottom and the percentage (`xs`, the same as the window name; an OpenDesign quota with no reading shows `–%` alone); with two or more, the pre-Ink line --- each source's mark and figure side by side, 12 pt apart, truncating rather than wrapping, with no window names or bars --- inside the same ringed card. Both show a host's Claude pool, OpenCode Go usage, OpenDesign quota and OpenKodo quota, in that order; Claude's mark is Claude's orange (`status-warning`, as the composer's model picker draws it), the others muted.
 
-The Claude pool is `claudePool(host)` from `src/core/ext`. OpenDesign and OpenCode Go are `openDesignUsage(host)` and `openCodeUsage(host)` in `core/ext/usage/`.
+The Claude pool is `claudePool(host)` from `src/core/ext`. OpenDesign, OpenCode Go and OpenKodo are `openDesignUsage(host)`, `openCodeUsage(host)` and `openKodoUsage(host)` in `core/ext/usage/`.
 
 `registerUsageFeature()` registers the `usage.open` action (the sidebar footer's Usage button runs it) and the `UsageModal` overlay, and returns a remover. It registers no Command Center entry: the palette's "open usage" surface action already runs `usage.open` (`palette/sources.tsx`).
 
 ## Data demand
 
 - The modal retains `claudePool` only while the app is seen (`retainWhileAppDataActive`). A released pool reads as disconnected until the app comes back.
-- OpenCode and OpenDesign read while shown (`retainWhileAppDataActive`, with `when: usageModalOpen` in the modal, so reopening Usage reads again; OpenCode also reads on strip mount). The modal's Refresh all reads them again.
+- OpenCode, OpenDesign and OpenKodo read while shown (`retainWhileAppDataActive`, with `when: usageModalOpen` in the modal, so reopening Usage reads again; all three also read on strip mount). The modal's Refresh all reads them again.
 - The sidebar line stays mounted while the sidebar is collapsed or the phone's drawer is closed, so it reads through `useRetainedRead`: while the app is seen and the sidebar shows. Hidden, a source nothing has read reads once and holds until its first answer (even a failure), then reads nothing (no pool events, no down-proxy retries) and keeps its last reading. Showing the sidebar reads once more.
 - The minute clock runs while a view holds it and the app is visible. Relative times catch up immediately on return, then update on wall-clock minute boundaries.
 
@@ -58,6 +58,13 @@ The host's OpenDesign coding-plan quota shows in the Usage modal and the strip (
 - **The read**: `GET /api/experimental/usage/limits` with `location[directory]` = the host's control folder (`host.controlFolder()`), over the existing OpenCode route tunnel; the daemon answers it from its [usage cache](#the-daemons-usage-cache). A daemon whose route table refuses the route, or answers 404, fails the read. While the control folder is `null` nothing is read; the source reads once it is known. A `location_not_ready` or any other failed read keeps the last reading, and so does a malformed body.
 - **Windows**: `5h` = `rolling` and `7d` = `weekly` (the strip's default when no pin is stored); `monthly` stays out. Rows pin with `pinUsageWindow`, sourceId `"opencode"`, windowId `"5h"` | `"7d"`. Both meters are required: a missing meter is a failed read, not a `–%` figure.
 - **Percentages**: `limited` means 100% used; otherwise the reported percentage is clamped to 0–100. Remaining is `100 - used`. Color always follows usage, from the same rounded percent used that sets the figure's severity: gray (modal meter `foreground-muted`, strip bar `foreground-secondary`, figure `foreground`) under 60%, `status-warning` from 60% through 85%, the bolder `status-warning-strong` over 85% and under 100%, and `status-danger` / `status-danger-text` at 100% or more. `usageTone` in `core/ext/usage/averages.ts` is the one rule; bars, row figures, averages and the sidebar strip all use it, in every theme (`status-warning-strong-text` is the bolder orange lifted to keep the warning's contrast on the surfaces text sits on).
+
+## OpenKodo quota
+
+OpenKodo is OpenCode Go's source and card (`OPENKODO` in `opencode.tsx`, `openKodoUsage` in `core/ext/usage/opencode.ts`) with its own mark, name, pins (sourceId `"openkodo"`) and test IDs, after OpenDesign.
+
+- **The plugin reads it**: the app calls oc-plugin's `openkodo.usage.get` over the OpenCode call tunnel. The plugin sends the key in `~/.config/opencode-improved/openkodo-key` to `api.openkodo.ai/api/plugin/usage` alone, keeps the reading for a minute (the TUI's Usage line shares it) and through a failed read, and answers the 5-hour and weekly windows as Go meters, or `quota: null` without a key or before a first reading. The app never sees the key.
+- **Failures hide it**: a null quota or a refused read shows nothing and never raises the modal's "Unable to load usage": a 0.1.4 plugin or daemon refuses the method.
 
 ## The daemon's usage cache
 

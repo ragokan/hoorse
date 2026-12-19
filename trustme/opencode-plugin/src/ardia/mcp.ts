@@ -59,7 +59,7 @@ export async function connectMcp(
 
   const write = async (message: unknown) => {
     if (exited) throw new Error("Ardia MCP closed");
-    child.stdin.write(JSON.stringify(message) + "\n");
+    await child.stdin.write(JSON.stringify(message) + "\n");
     await child.stdin.flush();
   };
 

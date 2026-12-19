@@ -1,10 +1,10 @@
 // Validation of what the agent create/update RPCs accept (agent-settings.ts). Every function throws an AgentError with
 // text the app shows as it is.
-import { hasLucideIcon } from "../migrate/icons";
 import { parseModelRef } from "../opencode-plugin/src/agents/register";
 import { AgentError } from "./agents";
 import { record } from "./agent-settings-files";
 import type { Google, Reach } from "./agent-tools";
+import { hasLucideIcon } from "./icons";
 
 export const NAME_MAX = 60;
 export const INSTRUCTIONS_MAX_BYTES = 64 * 1024;
@@ -22,9 +22,10 @@ export function parseName(value: unknown): string {
 }
 
 export function parseModel(value: unknown): string {
+  if (typeof value !== "string") throw new AgentError("model: model must be a non-empty string");
   const parsed = parseModelRef(value);
   if (typeof parsed === "string") throw new AgentError(`model: ${parsed}`);
-  return value as string;
+  return value;
 }
 
 export function parseInstructions(value: unknown): string {
@@ -59,7 +60,7 @@ export function parseImage(value: unknown): string {
     throw new AgentError("The picture is limited to 96 KB");
   const raster = RASTER.exec(value);
   if (raster) {
-    const bytes = Buffer.from(raster[2]!, "base64");
+    const bytes = Buffer.from(raster[2], "base64");
     const png = bytes
       .subarray(0, 8)
       .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
@@ -136,9 +137,9 @@ export function parseReach(
   let messageAgents = current.messageAgents;
   if (input.messageAgents !== undefined) {
     const list = input.messageAgents;
-    if (!Array.isArray(list) || list.some((item) => typeof item !== "string"))
+    if (!Array.isArray(list) || !list.every((item): item is string => typeof item === "string"))
       throw new AgentError("messageAgents must be a list of agents");
-    const unique = [...new Set(list as string[])];
+    const unique = [...new Set(list)];
     if (unique.some((directory) => !messageable(directory)))
       throw new AgentError("messageAgents names an agent you can't reach");
     messageAgents = unique;

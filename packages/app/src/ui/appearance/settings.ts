@@ -61,32 +61,9 @@ export const MAX_WORK_WIDTH = 100;
 /** The default Work column width: 0, Beta 33's column. */
 export const DEFAULT_WORK_WIDTH = 0;
 
-/** What earlier builds saved as the width, as the percent it drew (Beta 34 and 35's "wide" is 336 pt). */
-const SAVED_WORK_WIDTHS = new Map([
-  ["standard", 0],
-  ["narrow", -17],
-  ["plus10", 10],
-  ["plus25", 25],
-  ["plus40", 40],
-  ["wide", 40],
-]);
-
-const CUSTOM_WORK_WIDTH_ID = /^custom(0|[1-9]\d{0,2})$/;
-
-/**
- * A stored Work column width: a whole percent in range, or an id an earlier build saved (`standard`, `narrow`, `plus10`,
- * `plus25`, `plus40`, `wide`, `custom<N>`). Anything else (unknown, out of range, not whole, missing) reads as 0.
- */
+/** A stored Work column width: a whole percent in range. Anything else (a name, out of range, not whole, missing) reads as 0. */
 export function parseWorkWidth(value: unknown): number {
-  if (typeof value === "number") {
-    return Number.isInteger(value) && value >= MIN_WORK_WIDTH && value <= MAX_WORK_WIDTH ? value : DEFAULT_WORK_WIDTH;
-  }
-  if (typeof value !== "string") return DEFAULT_WORK_WIDTH;
-  const saved = SAVED_WORK_WIDTHS.get(value);
-  if (saved !== undefined) return saved;
-  const custom = CUSTOM_WORK_WIDTH_ID.exec(value);
-  const percent = custom ? Number(custom[1]) : DEFAULT_WORK_WIDTH;
-  return percent <= MAX_WORK_WIDTH ? percent : DEFAULT_WORK_WIDTH;
+  return typeof value === "number" && Number.isInteger(value) && value >= MIN_WORK_WIDTH && value <= MAX_WORK_WIDTH ? value : DEFAULT_WORK_WIDTH;
 }
 
 /** A typed percent: a number or numeric string, rounded to a whole number and clamped to -17 to 100; `null` when it is not a number. */
@@ -214,83 +191,6 @@ export function parseClampedFontSize(value: unknown, bounds: { min: number; max:
     return null;
   }
   return Math.min(bounds.max, Math.max(bounds.min, Math.round(size * 2) / 2));
-}
-
-/** The storage key of the type-scale marker: a load whose marker is not `TYPE_SCALE_VERSION` migrates the saved sizes once (`oldDefaultSizeKeys`). */
-export const TYPE_SCALE_KEY = "@hoorse:type-scale";
-/** The type-scale generation whose defaults the saved sizes were measured against (2 beta 8's Ink & Signal scale, 3 the raised defaults, 4 the Mac's 15 / 15.5 / 15). */
-export const TYPE_SCALE_VERSION = "4";
-
-type SizeKeys = "uiBaseFontSize" | "contentFontSize" | "codeFontSize";
-
-/**
- * The defaults earlier generations shipped, by input: generation 1 is beta 7 and earlier (UI 15, chat text 16, code 15,
- * on every device), generation 2 is beta 8's Ink & Signal scale, generation 3 the raised defaults from earlier builds.
- * Settings saved all the size keys on any change, so a
- * saved value equal to one of these is a size the user never chose.
- */
-const OLD_DEFAULT_SIZES: Record<"1" | "2" | "3", Record<SizeInput, Record<SizeKeys, number>>> = {
-  "1": {
-    pointer: { uiBaseFontSize: 15, contentFontSize: 16, codeFontSize: 15 },
-    touch: { uiBaseFontSize: 15, contentFontSize: 16, codeFontSize: 15 },
-  },
-  "2": {
-    pointer: { uiBaseFontSize: 13.5, contentFontSize: 13.5, codeFontSize: 12 },
-    touch: { uiBaseFontSize: 15, contentFontSize: 15, codeFontSize: 11.5 },
-  },
-  "3": {
-    pointer: { uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 },
-    touch: { uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13 },
-  },
-};
-
-/** True when a stored type-scale marker names a generation newer than this build knows (a downgrade). */
-export function isNewerTypeScaleMarker(marker?: string | null): boolean {
-  if (marker === null || marker === undefined) return false;
-  const version = Number(marker);
-  return Number.isFinite(version) && version > Number(TYPE_SCALE_VERSION);
-}
-
-/**
- * The saved size keys that hold the previous generation's default, for this device's input and the stored marker
- * (absent or "1": an earlier default set; "2": a later one; "3": the most recent). The one-time migration drops them so the sizes follow the new
- * defaults; any other size stays. A newer marker (a build after this one wrote the blob) migrates nothing.
- */
-export function oldDefaultSizeKeys(raw: Record<string, unknown>, input: SizeInput, marker?: string | null): string[] {
-  if (marker === TYPE_SCALE_VERSION || isNewerTypeScaleMarker(marker)) return [];
-  const old = OLD_DEFAULT_SIZES[marker === "2" || marker === "3" ? marker : "1"][input];
-  return (Object.keys(old) as SizeKeys[]).filter(
-    (key) => parseClampedFontSize(raw[key], { min: 0, max: 99 }) === old[key],
-  );
-}
-
-/** Keys of settings that were removed: a load deletes them from storage. */
-const RETIRED_APPEARANCE_KEYS = ["contentWidth", "uiFontFamily", "monoFontFamily", "syntaxTheme"] as const;
-
-/** Theme ids earlier builds shipped and this one knows are retired: only these saved theme values are cleared. */
-export const RETIRED_THEME_IDS = [
-  "dualRail",
-  "monokaiMachine",
-  "monokaiOctagon",
-  "monokaiRistretto",
-  "monokaiSpectrum",
-  "obsidian",
-] as const;
-
-/** Whether a stored theme id was a theme this app retired (not any other unknown or future id). */
-export function isRetiredThemeId(value: unknown): boolean {
-  return typeof value === "string" && (RETIRED_THEME_IDS as readonly string[]).includes(value);
-}
-
-/**
- * The stored keys a load deletes: the removed settings' keys, and a theme this build knows is retired (its user gets
- * the default, and the saved value goes with it). Other invalid values, including an unknown or newer theme id, keep
- * falling back to their defaults in `parseAppearanceSettings` without touching the stored value.
- */
-export function staleAppearanceKeys(raw: Record<string, unknown>): string[] {
-  const stale: string[] = RETIRED_APPEARANCE_KEYS.filter((key) => key in raw);
-  if ("theme" in raw && isRetiredThemeId(raw.theme)) stale.push("theme");
-  return stale;
 }
 
 /** Reads the appearance keys of a stored settings object; each invalid key falls back to `d`, the device's defaults. */

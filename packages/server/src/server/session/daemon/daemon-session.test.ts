@@ -11,7 +11,6 @@ import {
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import type { DaemonConfigReloadResult } from "../../daemon-config-store.js";
 import { DaemonProblemStore } from "../../problem-log/store.js";
-import { closing } from "../../../../../../test-utils/closing.js";
 
 const tempDirs: string[] = [];
 
@@ -176,47 +175,6 @@ describe("DaemonSession problem log", () => {
     });
     expect(problemLog.list().daemon.entries).toEqual([]);
     problemLog.close();
-  });
-
-  // Ports still send delete and clear with a client target; those shapes stay, and name nothing.
-  test("a client log target deletes and clears nothing", async () => {
-    await using problemLog = closing(new DaemonProblemStore({ hoorseHome: makeHome() }));
-    problemLog.record({ level: "warn", source: "daemon", message: "kept" });
-    const keptId = problemLog.list().daemon.entries[0]!.id;
-    const { subsystem, emitted } = makeSubsystem({
-      daemonRuntimeConfig: { listen: null, problemLog },
-    });
-
-    subsystem.handleLogsRequest({
-      type: "daemon.logs.delete.request",
-      requestId: "delete-1",
-      log: { kind: "client", clientId: "cid_pixel" },
-      ids: [keptId],
-    });
-    subsystem.handleLogsRequest({
-      type: "daemon.logs.clear.request",
-      requestId: "clear-1",
-      log: { kind: "client", clientId: "cid_pixel" },
-    });
-    subsystem.handleLogsRequest({ type: "daemon.logs.list.request", requestId: "list-1" });
-
-    expect(emitted).toEqual([
-      {
-        type: "daemon.logs.delete.response",
-        payload: { requestId: "delete-1", deleted: [] },
-      },
-      { type: "daemon.logs.clear.response", payload: { requestId: "clear-1" } },
-      {
-        type: "daemon.logs.list.response",
-        payload: {
-          requestId: "list-1",
-          daemon: expect.objectContaining({
-            entries: [expect.objectContaining({ id: keptId, message: "kept" })],
-          }),
-        },
-      },
-    ]);
-    expect(await problemLog.flush()).toBe(true);
   });
 
   test("answers with an error when the daemon keeps no problem log", () => {

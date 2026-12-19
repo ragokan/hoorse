@@ -1,9 +1,6 @@
 // How full the session's context window is, as the composer's meter shows it: OpenCode's own reading
-// (`windowUsage`, from `core/stores/session-context-window.ts`), and, for a host without that route (OpenCode before
-// 2.6.0), the old derivation from the transcript (`deriveContextUsage`: the usage window runs back from the rewind
-// boundary to the newest assistant with token usage, stopping at a completed compaction). Plus the meter's labels,
-// cost, token counts and colors.
-import type { CatalogModel, ContextWindow, MessageInfo, ModelRef, TokenUsage } from "../../../core";
+// (`windowUsage`, from `core/stores/session-context-window.ts`), plus the meter's labels, cost, token counts and colors.
+import type { ContextWindow } from "../../../core";
 import { formatUsd } from "../../../core/ext/format";
 
 export interface SessionContextUsage {
@@ -27,45 +24,6 @@ export function windowUsage(window: ContextWindow): SessionContextUsage {
     maxTokens,
     percentage: usedTokens !== null && maxTokens !== null ? (usedTokens / maxTokens) * 100 : null,
     compactionTrigger: maxTokens !== null && trigger !== undefined && trigger > 0 && trigger < maxTokens ? trigger : null,
-  };
-}
-
-/** usageWindow: the newest assistant message with token usage before the boundary, if any. */
-export function lastAssistantWithUsage(messages: readonly MessageInfo[], boundary?: string) {
-  const end = boundary ? messages.findIndex((message) => message.id === boundary) : -1;
-  for (let index = (end >= 0 ? end : messages.length) - 1; index >= 0; index--) {
-    const message = messages[index]!;
-    if (message.type === "assistant" && message.tokens !== undefined) return message;
-    if (message.type === "compaction" && message.status === "completed") return undefined;
-  }
-  return undefined;
-}
-
-const count = (value: unknown) => (typeof value === "number" ? value : 0);
-
-/** Matches the 2.2.5 TUI context total; reasoning contributes to it. */
-function contextTotal(tokens: TokenUsage) {
-  return count(tokens.input) + count(tokens.output) + count(tokens.reasoning) + count(tokens.cache?.read) + count(tokens.cache?.write);
-}
-
-export function deriveContextUsage(
-  messages: readonly MessageInfo[],
-  models: readonly Pick<CatalogModel, "id" | "providerID" | "limit">[],
-  selectedModel?: ModelRef | null,
-  boundary?: string,
-): SessionContextUsage {
-  const assistant = lastAssistantWithUsage(messages, boundary);
-  const selected = selectedModel ?? assistant?.model;
-  const catalogModel = models.find((model) => model.id === selected?.id && model.providerID === selected?.providerID);
-  const limit = catalogModel?.limit?.context;
-  const maxTokens = limit !== undefined && Number.isFinite(limit) && limit > 0 ? limit : null;
-  const total = assistant?.tokens ? contextTotal(assistant.tokens) : 0;
-  const usedTokens = Number.isFinite(total) && total > 0 ? total : null;
-  return {
-    usedTokens,
-    maxTokens,
-    percentage: usedTokens !== null && maxTokens !== null ? (usedTokens / maxTokens) * 100 : null,
-    compactionTrigger: null,
   };
 }
 

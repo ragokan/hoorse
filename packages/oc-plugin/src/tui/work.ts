@@ -22,7 +22,7 @@ import type { Dom } from "./sidebar";
 
 /** Runs `run` every `ms` until the returned stop; tests drive it by hand. */
 export type Every = (run: () => Promise<void>, ms: number) => () => void;
-const every: Every = (run, ms) => {
+export const every: Every = (run, ms) => {
   const timer = setInterval(() => void run(), ms);
   return () => clearInterval(timer);
 };
@@ -46,13 +46,10 @@ export function workTheme(context: Pick<Plugin.Context, "theme">): WorkTheme {
     base: theme.text.base,
     muted: theme.text.muted,
     warning: theme.text.feedback.warning.base,
-    success: theme.text.feedback.success?.base ?? theme.text.muted,
+    success: theme.text.feedback.success.base,
     danger: theme.text.feedback.error.base,
-    border: theme.border?.base ?? theme.text.muted,
-    hover:
-      theme.background?.action?.primary?.$hovered ??
-      theme.background?.raised?.base ??
-      theme.text.muted,
+    border: theme.border.base,
+    hover: theme.background.action.primary.hovered,
   };
 }
 
@@ -125,7 +122,7 @@ export function nativeNeeds(
   };
   const session = context.data.session;
   try {
-    for (const request of session.permission?.list(sessionID) ?? []) {
+    for (const request of session.permission.list(sessionID) ?? []) {
       const what = request.resources?.[0] ?? request.action;
       out.push({
         key: `perm:${request.id}`,
@@ -136,7 +133,7 @@ export function nativeNeeds(
     }
   } catch {}
   try {
-    for (const form of session.form?.list(sessionID) ?? []) {
+    for (const form of session.form.list(sessionID) ?? []) {
       out.push({
         key: `form:${form.id}`,
         title: `Question · ${form.title}`,
@@ -185,7 +182,7 @@ function themeTokenOf(context: Pick<Plugin.Context, "theme">): string {
     t.text.feedback.success.base,
     t.text.feedback.error.base,
     t.border.base,
-    t.background?.action?.primary?.$hovered ?? t.background?.raised?.base ?? t.text.muted,
+    t.background.action.primary.hovered,
   ]);
 }
 
@@ -208,12 +205,10 @@ export function createWorkSidebar(
   const navigate =
     options.navigate ??
     ((sessionID: string) => context.ui.router.navigate({ type: "session", sessionID }));
-  const [state, setState] = context.storage.memory("work-sidebar", {
-    initial: { states: {} as Record<string, WorkStateResponse>, clock: 0 },
-  }) as [
-    { states: Record<string, WorkStateResponse>; clock: number },
-    (mutate: (draft: { states: Record<string, WorkStateResponse>; clock: number }) => void) => void,
-  ];
+  const [state, setState] = context.storage.memory<{
+    states: Record<string, WorkStateResponse>;
+    clock: number;
+  }>("work-sidebar", { initial: { states: {}, clock: 0 } });
   let stopped = false;
   let shownSession: string | undefined;
   const inFlight = new Set<string>();
@@ -288,12 +283,11 @@ export function createWorkSidebar(
     const rpc = context.client.rpc(NeedsResolveRpc) as {
       "annotations.apply"(input: unknown): Promise<unknown>;
     };
-    openNeedDialog({
+    void openNeedDialog({
       sessionID: action.sessionID,
       need,
       sessionTitle: context.data.session.get(action.sessionID)?.title,
       context,
-      dom,
       rpc,
       now,
     });
@@ -348,7 +342,7 @@ export function createWorkSidebar(
         watch(current);
       }
       const record = recordOf(current);
-      const live = state.states[current] ?? null;
+      const live: WorkStateResponse | null = state.states[current] ?? null;
       // Reading the store's clock makes the 30 s tick redraw the ages.
       const clock = state.clock;
       const at = clock > 0 ? clock : now();

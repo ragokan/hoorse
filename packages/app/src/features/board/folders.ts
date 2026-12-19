@@ -4,7 +4,7 @@ import { signal, untracked, type Signal } from "nsh";
 import type { BoardFoldersResponse } from "@hoorse/protocol/board";
 import { BOARD } from "@hoorse/protocol/board";
 import { errorMessage, worktreeOwner, type HostStore } from "../../core";
-import { boardApi, boardFailure } from "./api";
+import { boardApi } from "./api";
 
 /** How long a host's folder → repository answer is believed before the next ask. */
 export const FOLDERS_CACHE_MS = 5 * 60_000;
@@ -48,7 +48,6 @@ export function askedFolders(input: {
 type FoldersState =
   | { phase: "loading" }
   | { phase: "ready"; repos: Record<string, string[]>; asked: ReadonlySet<string>; at: number }
-  | { phase: "outdated" }
   | { phase: "failed"; message: string; at: number };
 
 interface FoldersEntry {
@@ -87,7 +86,7 @@ export function ensureFolders(host: HostStore): void {
   untracked(() => {
     const entry = foldersEntry(host);
     const state = entry.state();
-    if (entry.inflight || state.phase === "outdated") return;
+    if (entry.inflight) return;
     const asked = askedFor(host);
     const now = Date.now();
     if (state.phase === "ready" && now - state.at < FOLDERS_CACHE_MS && asked.every((folder) => state.asked.has(folder))) return;
@@ -100,19 +99,13 @@ export function ensureFolders(host: HostStore): void {
           entry.state.set({ phase: "ready", repos: answer.repos ?? {}, asked: new Set(asked), at: Date.now() });
         },
         (error: unknown) => {
-          const failure = boardFailure(error);
-          entry.state.set(failure.kind === "outdated" ? { phase: "outdated" } : { phase: "failed", message: errorMessage(error), at: Date.now() });
+          entry.state.set({ phase: "failed", message: errorMessage(error), at: Date.now() });
         },
       )
       .finally(() => {
         entry.inflight = null;
       });
   });
-}
-
-/** Whether this host's plugin answers `board.folders` (false once it has refused it as an older host). */
-export function foldersOutdated(host: HostStore): boolean {
-  return foldersEntry(host).state().phase === "outdated";
 }
 
 /** The folder → repositories the host last answered (tracked); empty until it has. */

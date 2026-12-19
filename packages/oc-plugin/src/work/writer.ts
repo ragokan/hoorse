@@ -1,7 +1,6 @@
 import type { SessionInfo } from "@opencode/client";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import { Effect } from "effect";
-import { isDeepStrictEqual } from "node:util";
 import { locked } from "../runtime/locks.js";
 import { ownService, type OwnServiceClient } from "../runtime/own-service.js";
 import { diagnosticReason } from "../runtime/problems";
@@ -50,7 +49,7 @@ export async function reserveWatchEntries(
     if (
       previous &&
       previous.kind === current.kind &&
-      isDeepStrictEqual(previous.watch ?? [], current.watch)
+      Bun.deepEquals(previous.watch ?? [], current.watch, true)
     )
       continue;
     await index.set({
@@ -94,20 +93,18 @@ export function currentWork(session: WorkSession): WorkRecord {
   return readWork(session) ?? { v: 1, sessionID: session.id, rev: 0, links: [], needs: [] };
 }
 
-/** The next record for `ops`, without writing. Throws WorkError. */
-export function nextWorkRecord(session: WorkSession, ops: readonly WorkOp[]): WorkRecord {
-  return applyOps(currentWork(session), ops);
-}
+// The SDK's JSON index signature needs object types for the record and its nested interfaces.
+type JsonFields<T> = { [K in keyof T]: JsonFields<T[K]> };
 
 /** The work key merged over the session's metadata; every other key is kept as read. */
 export function workMetadata(
   session: Pick<SessionInfo, "metadata">,
   record: WorkRecord,
 ): NonNullable<SessionInfo["metadata"]> {
-  // WorkRecord is plain JSON; the client types metadata values structurally.
+  const value: JsonFields<WorkRecord> = record;
   return {
     ...session.metadata,
-    [WORK_KEY]: record as unknown as NonNullable<SessionInfo["metadata"]>[string],
+    [WORK_KEY]: value,
   };
 }
 
@@ -124,7 +121,10 @@ export async function writeSessionWork(
     ? applyOpsEach(before, ops)
     : { record: applyOps(before, ops), refused: undefined };
   // A no-op (unknown resolve, unlinked ref, identical re-link) writes nothing and creates no record.
-  if (isDeepStrictEqual(after.links, before.links) && isDeepStrictEqual(after.needs, before.needs))
+  if (
+    Bun.deepEquals(after.links, before.links, true) &&
+    Bun.deepEquals(after.needs, before.needs, true)
+  )
     return { before, after: before, session, ...(refused ? { refused } : {}) };
   // Sets go first: a refusal (work_limit) or other failure propagates with no record written.
   if (storage) await reserveWatchEntries(storage, session.id, before, after);

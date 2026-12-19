@@ -1,6 +1,7 @@
 // Fake Cloudflare API for trustme/install/tunnel tests: the two configurations routes of a
 // remotely managed tunnel, with bearer auth and a call log.
 //   startFakeCloudflare({ accountId, tunnelId, token, config }) -> { url, calls, config(), setStatus }
+import { isRecord } from "../../lib";
 
 export interface FakeCloudflare {
   url: string;
@@ -56,15 +57,17 @@ export function startFakeCloudflare(options: {
         });
       }
       if (request.method === "PUT") {
-        const body = (await request.json()) as { config?: { ingress?: unknown } };
+        const body: unknown = await request.json();
         calls.push({ method: "PUT", path: url.pathname, body });
-        if (!body.config || !Array.isArray(body.config.ingress)) {
+        const sent = isRecord(body) && isRecord(body.config) ? structuredClone(body.config) : {};
+        const ingress = sent.ingress;
+        if (!Array.isArray(ingress)) {
           return Response.json(
             { success: false, errors: [{ message: "config.ingress required" }] },
             { status: 400 },
           );
         }
-        config = structuredClone(body.config as typeof config);
+        config = { ...sent, ingress: ingress.filter(isRecord) };
         return Response.json({
           success: true,
           result: {
@@ -89,7 +92,8 @@ export function startFakeCloudflare(options: {
       status = next;
     },
     stop() {
-      server.stop(true);
+      // Teardown of a test fake: nothing waits for the listener to close.
+      void server.stop(true);
     },
   };
 }

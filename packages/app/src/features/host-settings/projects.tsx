@@ -6,6 +6,7 @@ import { computed, List, Picker, signal, View, type Accessor } from "nsh";
 import { isCompact, isDesktop } from "../../app";
 import { APP_NAME } from "../../core/native/app-channel";
 import {
+  errorMessage,
   importProjectIconFromUrl,
   listedProjects,
   MAX_ICON_BYTES,
@@ -50,7 +51,7 @@ import {
   toast,
   UiText,
 } from "../../ui";
-import { errorMessage, useHost } from "./shared";
+import { useHost } from "./shared";
 
 /** The form's control size: `md` on compact layouts, `sm` otherwise. */
 const fieldSize = () => (isCompact() ? "md" : "sm");

@@ -5,7 +5,7 @@
 // (`useSessionActionErrors`), a failure shows as a toast instead, so an error is
 // never silent.
 import { cleanup, signal, untracked } from "nsh";
-import { toast } from "./ui";
+import { toast } from "../ui";
 
 export interface SessionRef {
   hostId: string;

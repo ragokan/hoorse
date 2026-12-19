@@ -5,8 +5,7 @@
 import { Image, Keyboard, signal, View } from "nsh";
 import { isCompact, isNative } from "../../../app";
 import { cx, Icon, Lightbox, Menu, MenuItem, TooltipContent, UiText } from "../../../ui";
-import type { ComposerFile } from "../logic/files";
-import { getFileTypeLabel } from "../logic/files";
+import type { ComposerFile } from "../logic/state";
 import { composerToolbarGeometry, touchComposerControls, type ToolbarLabelSize } from "../logic/geometry";
 import { ComposerMenuSheet } from "./composer-sheet";
 
@@ -135,6 +134,13 @@ export function AttachmentTray(props: { files: readonly ComposerFile[]; pending?
       <Lightbox source={preview() ? { type: "uri", uri: preview()! } : null} onClose={() => preview.set(null)} />
     </>
   );
+}
+
+/** The pill's subtitle: the extension upper-cased. */
+function getFileTypeLabel(fileName: string): string | null {
+  const dot = fileName.lastIndexOf(".");
+  if (dot <= 0 || dot === fileName.length - 1) return null;
+  return fileName.slice(dot + 1).toUpperCase();
 }
 
 // The remove disc is hidden at rest on the desktops (`md:`, not compact) and takes no press while hidden, as the

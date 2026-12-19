@@ -21,7 +21,7 @@ const array = (keys: object) => Object.assign([], keys);
  * Every Type the plugin reads through `.allows()`, with values only one of its narrows refuses, and
  * one it accepts. With undeclared keys deleted, ArkType 3.0.4 turns a narrow written after an
  * object's keys into a morph, and `.allows()` skips morphs, in that object and in everything that
- * holds it. ProviderFailure and QuestionTarget keep their narrows through their own `"+"`.
+ * holds it. ProviderFailure keeps its narrow through its own `"+"`.
  */
 const allowed: Record<string, [Validator, refused: unknown[], accepted: unknown]> = {
   ConfigDocument: [config.ConfigDocument, [[]], {}],
@@ -45,8 +45,8 @@ const allowed: Record<string, [Validator, refused: unknown[], accepted: unknown]
   ],
   QuestionTarget: [
     delegation.QuestionTarget,
-    [{ formID: "f", hostID: "h", sessionID: "s", route: ["r"] }],
-    { formID: "f", hostID: "h", sessionID: "s", route: [] },
+    [{ formID: "f", hostID: "h", sessionID: "x".repeat(129) }],
+    { formID: "f", hostID: "h", sessionID: "s", ambiguous: true },
   ],
   Generation: [delegation.Generation, [Number.NaN], 1],
   AttentionId: [delegation.AttentionId, ["", "x".repeat(129)], "x"],
@@ -123,7 +123,7 @@ test("each .allows() call in src reads a Type the test above covers", () => {
     const file = join(entry.parentPath, entry.name);
     if (file.includes("/golden/")) continue;
     for (const [, name] of readFileSync(file, "utf8").matchAll(/\b([A-Z]\w*)\.allows\(/g))
-      called.add(name!);
+      called.add(name);
   }
   expect([...called].filter((name) => !(name in allowed)).sort()).toEqual([]);
 });

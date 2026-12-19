@@ -3,7 +3,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
-  defaultEventsGraceMs,
   eventsGraceMs,
   sessionGenerations,
   stampTurn,
@@ -47,7 +46,7 @@ function openStream(
         hooks.opened?.(controller);
         controller.enqueue(new TextEncoder().encode(first));
       },
-      cancel: hooks.cancel,
+      cancel: () => hooks.cancel?.(),
     }),
     { headers: { "content-type": "text/event-stream" } },
   );
@@ -148,7 +147,7 @@ test("SSE retries empty credentials, rereads after 401, parses split CRLF frames
   const subscription = subscribeSwitches({
     url: server.url.origin,
     tokenPath,
-    event: generations.event,
+    event: (value) => generations.event(value),
     retryMs: 10,
   });
   try {
@@ -160,7 +159,7 @@ test("SSE retries empty credentials, rereads after 401, parses split CRLF frames
     expect(auth.slice(0, 3)).toEqual(["Bearer old-token", "Bearer new-token", "Bearer new-token"]);
   } finally {
     await subscription.close();
-    server.stop(true);
+    await server.stop(true);
   }
 });
 
@@ -184,8 +183,8 @@ test("proxy disconnect and reconnect restart retained Claude processes once per 
   const subscription = subscribeSwitches({
     url: server.url.origin,
     tokenPath,
-    event: generations.event,
-    changed: generations.invalidate,
+    event: (value) => generations.event(value),
+    changed: (connected) => generations.invalidate(connected),
     retryMs: 10,
   });
   try {
@@ -205,22 +204,29 @@ test("proxy disconnect and reconnect restart retained Claude processes once per 
     expect(generations.get("session", "reconnected")).toBe(connected + 2);
   } finally {
     await subscription.close();
-    server.stop(true);
+    await server.stop(true);
   }
 });
 
 // The messages a context hook gets: model messages, the stored message's metadata on each.
-const prompt = (id: string) => ({
+type Message = Parameters<typeof userTurn>[0][number];
+const prompt = (id: string): Message => ({
   id,
   role: "user",
-  content: "go",
+  content: [{ type: "text", text: "go" }],
   metadata: { turnID: id },
 });
-const synthetic = (id: string) => ({ id, role: "user", content: "a notice" });
-const reply = (...parts: object[]) => ({ id: "msg_reply", role: "assistant", content: parts });
-const localCall = { type: "tool-call", id: "call_1", name: "read", input: {} };
+const synthetic = (id: string): Message => ({
+  id,
+  role: "user",
+  content: [{ type: "text", text: "a notice" }],
+});
+const reply = (
+  ...parts: Extract<Extract<Message, { role: "assistant" }>["content"], readonly object[]>
+): Message => ({ id: "msg_reply", role: "assistant", content: parts });
+const localCall = { type: "tool-call" as const, id: "call_1", name: "read", input: {} };
 const hostedCall = { ...localCall, providerExecuted: true };
-const turnOf = (...messages: object[]) => userTurn(messages as never);
+const turnOf = (...messages: Message[]) => userTurn(messages);
 
 test("a step's turn is the newest stamped prompt after the last assistant", () => {
   expect(turnOf(prompt("u1"))).toBe("u1");
@@ -237,7 +243,12 @@ test("a step without a prompt after the last assistant has no turn", () => {
 });
 
 test("a step inside a tool loop has no turn, even with steering behind the results", () => {
-  const results = { role: "tool", content: [{ type: "tool-result", id: "call_1" }] };
+  const results: Message = {
+    role: "tool",
+    content: [
+      { type: "tool-result", id: "call_1", name: "read", result: { type: "text", value: "done" } },
+    ],
+  };
   expect(turnOf(prompt("u1"), reply(localCall), results)).toBeUndefined();
   // The results are still parked in Claude: steering waits for the next turn, as in the raw history.
   expect(turnOf(prompt("u1"), reply(localCall), results, prompt("u2"))).toBeUndefined();
@@ -245,7 +256,13 @@ test("a step inside a tool loop has no turn, even with steering behind the resul
 });
 
 test("a tool Claude ran itself does not park the turn", () => {
-  const ran = reply(hostedCall, { type: "tool-result", id: "call_1", providerExecuted: true });
+  const ran = reply(hostedCall, {
+    type: "tool-result",
+    id: "call_1",
+    name: "read",
+    result: { type: "text", value: "done" },
+    providerExecuted: true,
+  });
   expect(turnOf(prompt("u1"), ran, prompt("u2"))).toBe("u2");
 });
 
@@ -346,7 +363,6 @@ test("proxy client reports a network outage and stream EOF, recovers, and stays 
 });
 
 test("the event stream's problem grace is 30 seconds unless ccProxyEventsGraceMs sets a valid one", () => {
-  expect(defaultEventsGraceMs).toBe(30_000);
   expect(eventsGraceMs({})).toBe(30_000);
   expect(eventsGraceMs({ ccProxyEventsGraceMs: 0 })).toBe(0);
   expect(eventsGraceMs({ ccProxyEventsGraceMs: 750 })).toBe(750);
@@ -455,7 +471,7 @@ test("proxy client token, HTTP and malformed-event failures coalesce and retain 
       { state: "failed" },
       { state: "recovered", reason: "invalid_event" },
     ]);
-    expect(diagnostics[1]!.attempts).toBeGreaterThanOrEqual(5);
+    expect(diagnostics[1].attempts).toBeGreaterThanOrEqual(5);
     const saved = JSON.stringify([problems(), diagnostics]);
     for (const secret of [
       "SENTINEL_PRIVATE_TOKEN_PATH",
@@ -666,16 +682,16 @@ test("reconnect waits double up to the retry cap and start over after the proxy 
   });
   try {
     await until(() => requests.length >= 6);
-    const gaps = requests.slice(1).map((at, index) => at - requests[index]!);
+    const gaps = requests.slice(1).map((at, index) => at - requests[index]);
     expect(events).toHaveLength(1);
     // 40 ms, then 80 ms; the event resets the wait to 40 ms (160 ms without a reset), after which
     // it doubles again to 80 ms. Timers only run late, so each lower bound is exact.
-    expect(gaps[0]!).toBeGreaterThanOrEqual(35);
-    expect(gaps[1]!).toBeGreaterThanOrEqual(75);
-    expect(gaps[2]!).toBeGreaterThanOrEqual(35);
-    expect(gaps[2]!).toBeLessThan(120);
-    expect(gaps[3]!).toBeGreaterThanOrEqual(75);
-    expect(gaps[3]!).toBeLessThan(200);
+    expect(gaps[0]).toBeGreaterThanOrEqual(35);
+    expect(gaps[1]).toBeGreaterThanOrEqual(75);
+    expect(gaps[2]).toBeGreaterThanOrEqual(35);
+    expect(gaps[2]).toBeLessThan(120);
+    expect(gaps[3]).toBeGreaterThanOrEqual(75);
+    expect(gaps[3]).toBeLessThan(200);
   } finally {
     await subscription.close();
     await server.stop(true);

@@ -51,7 +51,7 @@ interface ObservedDirectory {
 const nodeDependencies: FileObserverDependencies = {
   watchDirectory(directory, onChange, onError) {
     const watcher: FSWatcher = watch(directory, (_event, filename) => {
-      onChange(filename === null ? null : filename.toString());
+      onChange(filename);
     });
     watcher.on("error", onError);
     return watcher;

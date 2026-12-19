@@ -1,4 +1,4 @@
-import { LINK_CACHE_MS } from "./shared";
+import { LINK_CACHE_MS } from "./shared.js";
 
 /** A cached value and whether the last refresh failed (the value is then the previous good one). */
 export interface Cached<T> {
@@ -12,9 +12,9 @@ export const FAILURE_BACKOFF_MS = 15_000;
 /** How many keys the cache keeps before dropping the oldest settled ones. */
 export const WORK_CACHE_MAX_ENTRIES = 2_000;
 
-interface Entry {
+interface Entry<T = unknown> {
   hasValue: boolean;
-  value: unknown;
+  value: T;
   /** When the value was last read successfully; 0 when it has never had a value. */
   at: number;
   /** The last attempt failed: the value, if any, is the previous good one. */
@@ -29,7 +29,6 @@ interface Entry {
 export interface WorkCacheOptions {
   now?: () => number;
   ttlMs?: () => number;
-  backoffMs?: () => number;
   maxEntries?: number;
 }
 
@@ -58,19 +57,14 @@ type Decision<T> =
  * Whether a key can be answered from the cache: wait for an in-flight load, answer with a fresh or
  * stale value (none for a failed key with no value inside the backoff), or load it again.
  */
-function decide<T>(
-  entry: Entry | undefined,
-  startedAt: number,
-  lifetime: number,
-  backoff: number,
-): Decision<T> {
+function decide<T>(entry: Entry<T> | undefined, startedAt: number, lifetime: number): Decision<T> {
   if (entry?.pending) return { kind: "wait", pending: entry.pending };
-  if (entry?.failedAt !== undefined && startedAt - entry.failedAt < backoff)
+  if (entry?.failedAt !== undefined && startedAt - entry.failedAt < FAILURE_BACKOFF_MS)
     return entry.hasValue
-      ? { kind: "answer", cached: { value: entry.value as T, stale: true } }
+      ? { kind: "answer", cached: { value: entry.value, stale: true } }
       : { kind: "answer" };
   if (entry?.hasValue && !entry.stale && startedAt - entry.at < lifetime)
-    return { kind: "answer", cached: { value: entry.value as T, stale: false } };
+    return { kind: "answer", cached: { value: entry.value, stale: false } };
   return { kind: "due" };
 }
 
@@ -78,10 +72,15 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
   // Looked up on each read, so a test that stubs Date.now moves the process-wide cache too.
   const now = options.now ?? (() => Date.now());
   const defaultTtl = options.ttlMs ?? linkCacheMs;
-  const backoffMs = options.backoffMs ?? (() => FAILURE_BACKOFF_MS);
   const maxEntries = options.maxEntries ?? WORK_CACHE_MAX_ENTRIES;
   const entries = new Map<string, Entry>();
   let nextOrder = 0;
+
+  // Each key belongs to one loader. Reads and peeks of that key share its value type.
+  function lookup<T>(key: string): Entry<T> | undefined;
+  function lookup(key: string) {
+    return entries.get(key);
+  }
 
   /**
    * Read the values for keys. load returns a value for every key it could read; a key without a
@@ -95,12 +94,11 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
     const unique = [...new Set(keys)];
     const startedAt = now();
     const lifetime = ttlMs ?? defaultTtl();
-    const backoff = backoffMs();
     const result = new Map<string, Cached<T>>();
     const waits: Promise<void>[] = [];
     const missing: string[] = [];
     for (const key of unique) {
-      const decision = decide<T>(entries.get(key), startedAt, lifetime, backoff);
+      const decision = decide(lookup<T>(key), startedAt, lifetime);
       if (decision.kind === "wait") waits.push(decision.pending);
       else if (decision.kind === "due") missing.push(key);
       else if (decision.cached) result.set(key, decision.cached);
@@ -139,8 +137,8 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
       await Promise.all(waits);
       for (const key of unique) {
         if (result.has(key)) continue;
-        const entry = entries.get(key);
-        if (entry?.hasValue) result.set(key, { value: entry.value as T, stale: entry.stale });
+        const entry = lookup<T>(key);
+        if (entry?.hasValue) result.set(key, { value: entry.value, stale: entry.stale });
       }
     }
     return result;
@@ -202,8 +200,8 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
   function peek<T>(keys: readonly string[]): Map<string, Cached<T>> {
     const result = new Map<string, Cached<T>>();
     for (const key of new Set(keys)) {
-      const entry = entries.get(key);
-      if (entry?.hasValue) result.set(key, { value: entry.value as T, stale: entry.stale });
+      const entry = lookup<T>(key);
+      if (entry?.hasValue) result.set(key, { value: entry.value, stale: entry.stale });
     }
     return result;
   }

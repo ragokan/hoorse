@@ -76,7 +76,7 @@ function poolHost() {
         body: await request.text(),
       });
       const scenario = request.headers.get("x-scenario") ?? "ok";
-      if (scenario !== "stream") return answers[scenario]!();
+      if (scenario !== "stream") return answers[scenario]();
       const gate = next.promise;
       const body = new ReadableStream<Uint8Array>({
         async start(controller) {
@@ -154,7 +154,7 @@ test("the relay passes requests and the pool host's answers through unchanged", 
         const { host: _host, ...headers } = entry.headers;
         return { path: entry.path, body: entry.body, headers };
       });
-      expect(forwarded).toEqual(sent!);
+      expect(forwarded).toEqual(sent);
     }
     const status = await fetch(relay + "/cc/v1/status", {
       headers: { "x-cc-remote-key": "pool-key" },
@@ -298,7 +298,7 @@ test("a relay drops a connection that has been silent for minutes, not never", a
   let seen: { idleTimeout?: number } | undefined;
   const relay = ensureRelay("http://127.0.0.1:1", {
     serve: (options) => {
-      seen = options as { idleTimeout?: number };
+      seen = options;
       return Bun.serve(options);
     },
   });
@@ -322,10 +322,11 @@ test("a relay that stops mid-answer cuts the stream and refuses the next request
         for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read());
         return "ended";
       } catch (error) {
-        return (error as Error).name;
+        if (!(error instanceof Error)) throw error;
+        return error.name;
       }
     })();
-    expect(cut).not.toBe("");
+    expect(cut).not.toBe("ended");
     const next = await fetch(relay + "/v1/messages", claude("ok")).catch((error: Error) => error);
     expect(next).toBeInstanceOf(Error);
   } finally {

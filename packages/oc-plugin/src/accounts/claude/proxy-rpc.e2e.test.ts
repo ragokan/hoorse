@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isRecord } from "../../shared/record";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,7 +29,9 @@ test("Hoorse's cc-proxy RPCs read the in-process pool and relay its events once"
       accounts: [],
       pool: { accounts: 0, eligible: 0, activeSessions: 0, nextResetAt: null },
     });
-    expect(Number.isNaN(Date.parse((quota as { at: string }).at))).toBe(false);
+    if (!isRecord(quota) || typeof quota.at !== "string")
+      throw new Error("Missing quota timestamp");
+    expect(Number.isNaN(Date.parse(quota.at))).toBe(false);
 
     const refused = await call("ccproxy.accounts.check", { accountID: "missing" }).catch(
       (error: unknown) => error,
@@ -52,7 +55,7 @@ test("Hoorse's cc-proxy RPCs read the in-process pool and relay its events once"
         continue;
       }
       received.push(item.data);
-      if ((item.data as { at: number }).at === 6) break;
+      if (isRecord(item.data) && item.data.at === 6) break;
     }
     expect(received).toEqual([event, { ...event, at: 6 }]);
   } finally {

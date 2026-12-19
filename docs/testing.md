@@ -102,7 +102,7 @@ The preload also runs the cleanup on SIGINT and SIGTERM, since Ctrl-C reaches on
 foreground group, and kills recorded groups on exit. Repeated signals wait for cleanup, which has
 up to 30 s. Leave home removal to the hook; deleting it first removes the daemon's PID lock.
 
-Build shared packages first for Node consumers of the workspace packages; see
+Root typechecks read the shared packages' `dist`: build them first; see
 [development.md](development.md#workspace-package-builds). Bun package preloads generate protocol
 validators, not shared declarations. Root `bun run typecheck` regenerates validators too.
 
@@ -143,7 +143,6 @@ numbers keep the question closed.
 | `bun check` as the typechecker     | `bun run typecheck` 0.2-0.5 s warm for six projects. tsgo (TypeScript 7): 0.15-0.57 s per project. `tsc -b`: 10 s cold, 0.1 s incremental | Seeded mistakes in server, CLI and tests came out of all three with the same files, lines and codes. Nothing to gain                                          |
 | `bun test --no-isolate`            | Protocol 35% faster; server units 31 s against 35 s                                                                                       | Two server tests fail at 5.0 s (push `N4`, the server that never answers) where `--isolate` passes them                                                       |
 | `--parallel` above 3               | Server units: 35 s at 3 workers, 33 s at 6, 32 s at 10                                                                                    | The floor is `push/index.test.ts`: 97 serial cases of about 1 s each on real timers. Concurrent cases or fake timers move it; workers do not                  |
-| Bun 1.5 canary                     | Protocol units 15-25% faster; server units 34.6 s against 34.9 s                                                                          | The suites that dominate the wall do not move; the gate follows the latest canary until 1.5 stable                                                            |
 | `bun install --ignore-scripts`     | 3.7 s to 0.3 s for the root install                                                                                                       | The 3.4 s is cc-proxy's `prepare` (`aot.ts`, 11.8 CPU-s). A copy keyed by the lockfile would save about 3.5 s per fresh tree; not worth a second install path |
 | `knip --cache`                     | 1.3 s warm                                                                                                                                | Nothing to save                                                                                                                                               |
 | Cargo `debug = 0` for dependencies | App runner build 2,432 CPU-s against 2,617; target 3.2 GB against 4.5 GB                                                                  | 7%, and [the Rust cache](caching.md#the-rust-cache) leaves no cold build to shorten                                                                           |
@@ -359,11 +358,13 @@ Packaging and signing never run there.
 GitHub caches, all keyed by OS and architecture and never holding secrets (deploy keys live in
 `~/.ssh`, outside every cached path): `.github/actions/setup-bun` passes `scripts/bun-version.txt` to
 `setup-bun` as `bun-version` (its own `bun-version-file` knows only `package.json`, `.tool-versions`,
-`.bumrc` and `.bun-version` by file name, and installs the latest stable Bun for any other, which
-`lint` refuses) and fails when the installed Bun is not the one named. `canary` resolves the
-current build of the GitHub `canary` release tag each run, and the Bun install cache
-(`~/.cache/hoorse/bun-install-cache`, where `bunfig.toml` puts it) is keyed by that revision; the
-NSH release tarball is keyed by the pinned SHA-256 and holds only the extracted tarball.
+`.bumrc` and `.bun-version` by file name, and installs the latest stable Bun for any other, which is
+not the pin once a newer release exists) and fails when the installed Bun is not the one named. The Bun install cache
+(`~/.cache/hoorse/bun-install-cache`, where `bunfig.toml` puts it) is keyed by that version (`setup-bun`'s
+`install-cache` input; the plugin job keeps its own cache step, which also holds the tested OpenCode); the
+NSH release tarball is keyed by the pinned SHA-256 and holds only the extracted tarball. The other blocks the jobs
+share are local actions beside `setup-bun`: `nsh-install`, `rust-toolchain`, `cargo-state` (the Cargo entry below) and
+`install-dependencies`, which takes the deploy key as an input because a composite action cannot read secrets.
 The macOS app jobs keep the Cargo state in **one entry**: the Cargo registry and git checkouts, NSH's home and the
 cargo target dir (incremental artifacts pruned before saving), keyed by the Rust version, the NSH release and the hashes
 of the lock and manifest files, with a fallback to the newest entry of the same OS, Rust version and NSH release.
@@ -435,7 +436,7 @@ branch, let the plugin job finish, then gate it with `--github`.
 ### Reuse
 
 Each job lists the packages it reads in the script's `JOBS` table (`scripts/ci-local.ts`). A job's
-key hashes the resolved tools (the canary revision included), its definition (paths, commands and the job environment), every
+key hashes the resolved tools (the Bun version included), its definition (paths, commands and the job environment), every
 tracked file under its paths, and every file its code reaches outside them: relative paths in
 string literals (imports, `new URL(…, import.meta.url)`, `resolve(dir, "../…")`), followed
 transitively through tracked files (`scripts/ci-reach.ts`, which resolves each reference with
@@ -713,14 +714,11 @@ symlink plus `~/.cargo/bin` and the system directories, the cache directories an
 OpenCode. Agent shells carry `NODE_ENV=production`, provider keys, `OPENCODE_*` and the installed
 `HOORSE_HOME`; none of it reaches a job. Setup fails when `claude` resolves on the job's PATH. The
 private plugin dependency installs over HTTPS through the existing credential helper. The script
-reads the Bun channel from `scripts/bun-version.txt` (`canary` is always the latest Bun canary build:
-no stable pin, also after Bun 1.5.0 ships) and pins Node in `scripts/ci-local.ts`. For the canary it resolves the release
-tag's current revision at run start, verifies the downloaded zip against the release asset's SHA-256
-digest (the release's `SHASUMS256.txt` is updated by the daily release job, not each canary upload),
-and caches the build under `~/.cache/hoorse/tools/bun-<revision>`, with `tools/bun-canary` linking
-the current one; stable versions use their `SHASUMS256.txt` hash. The job keys include the canary
-revision, and the formatter ships inside Bun, so a canary update can fail `format:check` on an
-unchanged tree: commit `bun run format` when it does. The NSH binary is symlinked from this
+reads the Bun version from `scripts/bun-version.txt` (a stable release) and pins Node in `scripts/ci-local.ts`. It
+checks each downloaded zip against the SHA-256 pinned there (Bun's from the release's `SHASUMS256.txt`) and caches
+the Bun under `~/.cache/hoorse/tools/bun-<version>`. The job keys include the Bun version, and the formatter
+ships inside Bun, so a Bun bump can fail `format:check` on an unchanged tree: the bump commit runs
+`bun run format` ([bumping Bun](development.md#bumping-bun)). The NSH binary is symlinked from this
 machine's `~/.nsh/bin/nsh` when one exists. With `rb.sh` on the side-by-side NSH, the gate uses the
 launcher-selected `nsh` and `NSH_HOME`. `nsh check` also needs cargo, hence `~/.cargo/bin` on
 the job PATH; the app job fails without an NSH install.

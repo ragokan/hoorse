@@ -27,8 +27,9 @@ const server = Bun.serve({
 });
 afterAll(() => server.stop(true));
 const client = makeClient({ url: `http://127.0.0.1:${server.port}` });
+/** Each path is a session id, which the server above answers by its last segment. */
 const call = (path: string) =>
-  client.request("GET", `/api/${path}`).catch((error: unknown) => error);
+  client.session.get({ sessionID: path }).catch((error: unknown) => error);
 
 test("a route the server does not have is a typed not-found, whatever its body", async () => {
   for (const path of ["missing", "untyped-json"]) {
@@ -66,7 +67,9 @@ async function rawServer(answer: (socket: Socket, request: number) => void) {
     socket.on("error", () => {});
   });
   await new Promise<void>((resolve) => raw.listen(0, "127.0.0.1", resolve));
-  const { port } = raw.address() as { port: number };
+  const address = raw.address();
+  if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
+  const { port } = address;
   return {
     client: makeClient({ url: `http://127.0.0.1:${port}` }),
     connections: () => connections,
@@ -74,6 +77,8 @@ async function rawServer(answer: (socket: Socket, request: number) => void) {
   };
 }
 const noContent = "HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n";
+const emptyList =
+  "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\n{}";
 
 test("a mutation never rides a pooled connection the server may be closing", async () => {
   // OpenCode closes a connection 6 s after its last response, and under load that close can cross
@@ -85,9 +90,10 @@ test("a mutation never rides a pooled connection the server may be closing", asy
   });
   try {
     const signal = AbortSignal.timeout(5_000);
-    await raw.client.request("POST", "/api/rpc/opencode-improved/x", { body: {}, signal });
-    await raw.client.session.interrupt({ sessionID: "ses_x" }, { signal });
-    await raw.client.request("PATCH", "/api/session/ses_x", { body: {}, signal });
+    const location = { directory: "/tmp" };
+    await raw.client.experimental.session.wait({ sessionID: "ses_x" }, { signal });
+    await raw.client.experimental.mcp.connect({ server: "x", location }, { signal });
+    await raw.client.session.update({ sessionID: "ses_x", title: "x" }, { signal });
     await raw.client.credential.remove({ credentialID: "cred_x" }, { signal });
     expect(raw.connections()).toBe(4);
   } finally {
@@ -96,10 +102,10 @@ test("a mutation never rides a pooled connection the server may be closing", asy
 });
 
 test("reads keep their pooled connection", async () => {
-  const raw = await rawServer((socket) => socket.write(noContent));
+  const raw = await rawServer((socket) => socket.write(emptyList));
   try {
     for (let index = 0; index < 3; index++)
-      await raw.client.request("GET", "/api/session", { signal: AbortSignal.timeout(5_000) });
+      await raw.client.session.list({}, { signal: AbortSignal.timeout(5_000) });
     expect(raw.connections()).toBe(1);
   } finally {
     raw.close();

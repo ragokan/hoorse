@@ -29,7 +29,7 @@ import { effect, host, mount, signal, Storage, untracked, View } from "nsh";
 import { OverlayLayer } from "../../../app";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { createFixtureCore, fixtureLink, fixtureTransport, type FakeTransport } from "../../../core/fixtures";
-import { ConfirmDialogHost, Pressable, ToastHost, UiText } from "../../../ui";
+import { Pressable, ToastHost, UiText } from "../../../ui";
 import { BranchButtonSlot, CommitBoxSlot, CommitDiffSlot, HistorySectionSlot, SyncActionsSlot, type GitChangesContext } from "../contracts";
 import { registerGitComponents as registerTrackC } from "../register-c";
 import { gitDialogs } from "../dialogs";
@@ -292,7 +292,6 @@ function Page() {
         </If>
       </View>
       <OverlayLayer />
-      <ConfirmDialogHost />
       <ToastHost topOffset={0} />
     </View>
   );

@@ -65,8 +65,7 @@ export const runtimeProbes: Record<string, Probe> = {
       ["400 text", { status: 400, body: "nope", type: "text/plain" }],
       ["200 problem json", { status: 200, body: { pid: 1 }, type: "application/problem+json" }],
     ],
-    run: (input) => {
-      const { status, body, type } = input as { status: number; body: unknown; type?: string };
+    run: ({ status, body, type }: { status: number; body: unknown; type?: string }) => {
       reply = () => json(body, status, type);
       return failure(() => makeClient({ url: url() }).server.info());
     },

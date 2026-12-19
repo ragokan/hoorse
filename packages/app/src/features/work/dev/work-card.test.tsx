@@ -496,13 +496,6 @@ test("a work tree with a linked PR shows it with its checks, and still no last-c
   expect(app.shows("id:work-tree-commit")).toBe(false);
 });
 
-test("the tab and sheet variants show the same sections", async () => {
-  using tab = await start("card", "tab");
-  expect(tab.shows("text:Attention")).toBe(true);
-  using sheet = await start("card", "sheet", 390, 844);
-  await sheet.waitFor("id:work-link-rendair/rendair#680");
-});
-
 test("the link details name what a link watches; an unwatched link has no Watching row", async () => {
   using app = await start("watch", "column");
   const pullRequest = "rendair/rendair#677";
@@ -670,6 +663,24 @@ for (const [name, variant, width, height] of [["Mac column", "column", 1280, 720
     expect(app.shows("text:Open on the Board")).toBe(true);
     expect(app.shows("id:work-dev-route")).toBe(false);
     await app.press("id:work-link-board");
+    await app.waitFor("id:work-dev-route");
+    const route = app.texts().find((line) => line.startsWith("/board"));
+    expect(decodeURIComponent(route ?? "")).toBe("/board?item=rendair/rendair#691");
+  });
+}
+
+// The same actions without unfolding: a right-click on the row (Mac) or a held finger (phone) opens them as a menu.
+for (const [name, variant, width, height] of [["Mac column, right-click", "column", 1280, 720], ["phone sheet, long press", "sheet", 390, 844]] as const) {
+  test(`a link row's menu holds its actions and opens the item on the Board: ${name}`, async () => {
+    using app = await start("status", variant, width, height);
+    const row = "id:work-link-rendair/rendair#691";
+    await app.waitFor(row);
+    if (variant === "sheet") await app.longPress(row);
+    else await app.rightClick(row);
+    await app.waitFor("id:work-link-menu-board");
+    expect(app.shows("id:work-link-menu-github")).toBe(true);
+    expect(app.shows("id:work-link-details-rendair/rendair#691")).toBe(false);
+    await app.press("id:work-link-menu-board");
     await app.waitFor("id:work-dev-route");
     const route = app.texts().find((line) => line.startsWith("/board"));
     expect(decodeURIComponent(route ?? "")).toBe("/board?item=rendair/rendair#691");

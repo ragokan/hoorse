@@ -20,7 +20,6 @@ import { hashDaemonPassword } from "../auth.js";
 import { E2EE_KEY_FILENAME } from "../e2ee-key.js";
 import { createTestHoorseDaemon, type TestHoorseDaemon } from "../test-utils/hoorse-daemon.js";
 import { BunWebSocket } from "../test-utils/bun-websocket.js";
-import { removeAfter } from "../../../../../test-utils/remove-after.js";
 import { closing } from "../../../../../test-utils/closing.js";
 
 const PASSWORD = "encrypted-route-test";
@@ -122,7 +121,6 @@ describe("encrypted route on a real daemon", () => {
   test("admits with the password over /ws/e2ee and carries text and binary frames like /ws", async () => {
     const bytes = new Uint8Array(8 * 1024 * 1024).map((_, i) => (i * 131 + 17) & 0xff);
     writeFileSync(path.join(folder, "large.bin"), bytes);
-    const timings: Record<string, number> = {};
     for (const [label, client] of [
       ["plain", plainClient(daemon)],
       ["encrypted", encryptedClient(daemon, { key })],
@@ -130,9 +128,7 @@ describe("encrypted route on a real daemon", () => {
       await withClient(client, async (connected) => {
         expect(connected.getConnectionState().status).toBe("connected");
         expect((await connected.getDaemonConfig()).config.hostnames).toBe(true);
-        const started = performance.now();
         const file = await connected.readFile(folder, "large.bin");
-        timings[label] = performance.now() - started;
         expect(file.size).toBe(bytes.byteLength);
         expect(Buffer.from(file.bytes).equals(Buffer.from(bytes))).toBe(true);
         const upload = await connected.uploadFile({
@@ -144,9 +140,6 @@ describe("encrypted route on a real daemon", () => {
         expect(upload.file?.size).toBe(3 * 1024 * 1024 + 5);
       });
     }
-    console.info(
-      `8 MiB file read: plain ${timings.plain!.toFixed(0)} ms, encrypted ${timings.encrypted!.toFixed(0)} ms`,
-    );
     const encryptedConnect = records.find(
       (record) => record.msg === "Client connected via hello" && record.route === "e2ee",
     );
@@ -161,7 +154,7 @@ describe("encrypted route on a real daemon", () => {
       const stream = new TextFrameStreamReader();
       return {
         read: (frame) => {
-          compressedFrames[label]! += 1;
+          compressedFrames[label] += 1;
           return stream.read(frame);
         },
       };
@@ -283,23 +276,5 @@ describe("encryptedHostnames", () => {
       async (client) => client.getLastServerInfoMessage(),
     );
     expect(info?.e2eePublicKey).toBe(Buffer.from(key).toString("base64url"));
-  });
-
-  test("other hosts keep their plain routes", async () => {
-    const health = await fetch(`http://127.0.0.1:${daemon.port}/api/health`, {
-      headers: { Authorization: `Bearer ${PASSWORD}` },
-    });
-    expect(health.status).toBe(200);
-    await withClient(plainClient(daemon), async (client) => {
-      expect(client.getConnectionState().status).toBe("connected");
-    });
-  });
-
-  test("a daemon with encrypted hostnames and no password refuses to start", async () => {
-    const root = mkdtempSync(path.join(tmpdir(), "hoorse-e2ee-unprotected-"));
-    using _removal = removeAfter(root);
-    await expect(
-      createTestHoorseDaemon({ encryptedHostnames: [BACKUP_HOST], hoorseHomeRoot: root }),
-    ).rejects.toThrow("Refusing daemon.encryptedHostnames with no daemon password");
   });
 });

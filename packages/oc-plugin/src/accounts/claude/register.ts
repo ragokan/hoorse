@@ -7,5 +7,5 @@ export async function registerClaude(ctx: Plugin.Context, close?: Plugin.Cleanup
   const cleanup = createCleanup();
   if (close) cleanup.add(close);
   cleanup.add(release);
-  return cleanup.close;
+  return () => cleanup.close();
 }

@@ -17,7 +17,9 @@
       "project": [
         "src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
         "scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
-      ]
+      ],
+      // Bun serves "ws" itself (its built-in port of the package); the liveness e2e test imports it.
+      "ignoreDependencies": ["ws"]
     },
     "packages/cli": {
       // The CLI bin/hoorse runs, and test files another test runs by path
@@ -71,8 +73,8 @@
         "src/features/timeline/rows/badge-mount-entry.tsx"
       ],
       "project": ["**/*.{ts,tsx,mjs}", "!**/.nsh/**", "!**/target/**", "!**/artifacts/**"],
-      // Binaries the app's scripts call: macOS sips, patch, and the cc compiler wrapper.
-      "ignoreBinaries": ["sips", "patch", "cc"],
+      // The app's scripts call macOS sips.
+      "ignoreBinaries": ["sips"],
       // nsh.json's resolve.alias points @noble/hashes/hmac.js and sha2.js into this install, for the bundled client.
       "ignoreDependencies": ["@noble/hashes"],
       "ignoreExportsUsedInFile": true,

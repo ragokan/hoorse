@@ -1,43 +1,40 @@
-import type { OwnServiceClient } from "../runtime/own-service";
+import type { SessionInfo } from "@opencode/client";
+import { makeClient, type OwnServiceClient } from "../runtime/own-service";
 import { beforeEach, expect, mock, test } from "bun:test";
-import type { Context } from "@opencode/plugin/promise/plugin";
-import { memoryStorage, withoutJobs } from "./fixture-state";
+import { memoryContext } from "../runtime/fixtures/storage.js";
+import { withoutJobs } from "./fixture-state";
 
-interface Row {
-  id: string;
-  parentID?: string;
-  outcome?: string;
-  time: { idle?: number; archived?: number };
-}
-
-const sessions = new Map<string, Row>();
+const sessions = new Map<string, SessionInfo>();
 const queued = new Set<string>();
 const busy = new Set<string>();
 let reads: string[] = [];
 
 function row(id: string, parentID: string | undefined, state: "done" | "live" | "archived") {
   sessions.set(id, {
+    projectID: "project",
+    location: { directory: "/work" },
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
     id,
     ...(parentID === undefined ? {} : { parentID }),
     ...(state === "live" ? {} : { outcome: "succeeded" }),
-    time: { idle: 1, ...(state === "archived" ? { archived: 2 } : {}) },
+    time: { created: 1, updated: 1, idle: 1, ...(state === "archived" ? { archived: 2 } : {}) },
   });
 }
 
-const client = {
+const active = () => Object.fromEntries([...busy].map((id) => [id, { type: "running" as const }]));
+const base = makeClient({ url: "http://127.0.0.1:1" });
+const client: OwnServiceClient = {
+  ...base,
   session: {
+    ...base.session,
     get: async ({ sessionID }: { sessionID: string }) => {
       const found = sessions.get(sessionID);
       if (!found) throw Object.assign(new Error("missing"), { _tag: "SessionNotFoundError" });
       return found;
     },
-    active: async () => Object.fromEntries([...busy].map((id) => [id, { type: "busy" }])),
-    list: async (input: {
-      parentID?: string;
-      archived?: boolean;
-      cursor?: string;
-      limit?: number;
-    }) => {
+    active: async () => active(),
+    list: async (input = {}) => {
       reads.push(`${input.parentID ?? "*"}:${input.archived}`);
       const matching = [...sessions.values()].filter(
         (session) =>
@@ -53,15 +50,30 @@ const client = {
       };
     },
     inbox: {
+      ...base.session.inbox,
       list: async ({ sessionID }: { sessionID: string }) =>
-        queued.has(sessionID) ? [{ id: "input", type: "user" }] : [],
+        queued.has(sessionID)
+          ? [
+              {
+                id: "input",
+                sessionID,
+                time: { created: 1 },
+                type: "user",
+                delivery: "queue",
+                payload: { text: "queued" },
+              },
+            ]
+          : [],
     },
-    form: { list: async () => [] },
+    form: { ...base.session.form, list: async () => [] },
   },
-  permission: { list: async () => [] },
-  experimental: { job: { list: async () => [] } },
-} as unknown as OwnServiceClient;
-mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
+  permission: { ...base.permission, list: async () => [] },
+  experimental: { ...base.experimental, job: { ...base.experimental.job, list: async () => [] } },
+};
+await mock.module("./service.js", () => ({
+  ownService: async () => client,
+  meetsMinimum: () => true,
+}));
 
 const { observeDescendants } = await import("./settlement.js");
 const { observedSubtree, subtree } = await import("./ancestry.js");
@@ -69,8 +81,10 @@ const { observedSubtree, subtree } = await import("./ancestry.js");
 const data = new Map<string, unknown>();
 /** The prefix of every storage page requested, to measure what a pass reads. */
 const pages: string[] = [];
-const storage = memoryStorage(data);
+const baseContext = memoryContext(data);
+const { storage } = baseContext;
 const ctx = {
+  ...baseContext,
   storage: {
     ...storage,
     get: async (key: string) => (key === "delegation/host-id" ? "local" : storage.get(key)),
@@ -79,7 +93,7 @@ const ctx = {
       return storage.scan(options);
     },
   },
-} as unknown as Context;
+};
 
 beforeEach(() => {
   sessions.clear();
@@ -96,7 +110,7 @@ function observe(notification: boolean) {
     ctx,
     client,
     "root",
-    withoutJobs(Object.fromEntries([...busy].map((id) => [id, { type: "busy" }])) as never),
+    withoutJobs(active()),
     new AbortController().signal,
     notification,
   );
@@ -105,12 +119,7 @@ function observe(notification: boolean) {
 test("a live descendant under an archived intermediate is part of the notification subtree", async () => {
   row("middle", "root", "archived");
   row("leaf", "middle", "live");
-  const members = await subtree(
-    "root",
-    new AbortController().signal,
-    256,
-    client as OwnServiceClient,
-  );
+  const members = await subtree("root", new AbortController().signal, 256, client);
   expect(members.map((member) => member.id)).toEqual(["leaf"]);
 });
 

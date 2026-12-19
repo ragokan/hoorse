@@ -27,19 +27,6 @@ import {
   retryPendingAnswerCleanup,
 } from "./attention-notices.js";
 
-// The attention modules split along their responsibilities; this one keeps the names callers use.
-export { pendingAttention, questionIdentity } from "./attention-wire.js";
-export type { PendingAttention, QuestionIdentity } from "./attention-wire.js";
-export { observedQuestionTarget } from "./question-targets.js";
-export { noticeExists } from "./attention-inbox.js";
-export { attentionOverflow } from "./attention-overflow.js";
-export {
-  enqueueAnswerCleanup,
-  retireAnsweredQuestion,
-  retireAttention,
-  retryPendingAnswerCleanup,
-} from "./attention-notices.js";
-
 /**
  * Notices mirror a request already holding settlement through its child, so a leftover notice
  * must never independently hold the parent's completion or archive.

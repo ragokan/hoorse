@@ -217,18 +217,15 @@ export function documentToHtml(document: TextViewDocument): string {
 }
 
 // Where TextView reads the Markdown otherwise than micromark here, the source text is first made to read alike:
-// - TextView strikes a text between single tildes; micromark (`singleTilde: false`) leaves it as text. A lone `~` stands
-//   in as a private-use character while TextView parses, then turns back.
-// - micromark reads raw HTML as text (`htmlFlow` and `htmlText` off), so a line that opens an HTML block is a paragraph
-//   whose Markdown still counts; TextView (`html: false`) keeps such a block's lines as they are. Each `<` is escaped.
-// Neither applies in code, link targets and titles, URLs or `<https://…>` autolinks, which a lezer CommonMark parse
-// (HTML off, as micromark's) finds.
-const TILDE_STANDIN = "\uE000";
+// micromark reads raw HTML as text (`htmlFlow` and `htmlText` off), so a line that opens an HTML block is a paragraph
+// whose Markdown still counts; TextView (`html: false`) keeps such a block's lines as they are. Each `<` is escaped,
+// except in code, link targets and titles, URLs or `<https://…>` autolinks, which a lezer CommonMark parse (HTML off, as
+// micromark's) finds. Single tildes need nothing: TextView, like micromark (`singleTilde: false`), strikes only `~~…~~`.
 // CommonMark's autolink: a scheme of 2 to 32 characters, then no space, control or angle bracket; or an email.
 const ANGLE_AUTOLINK =
   /^(?:[a-z][a-z\d+.-]{1,31}:[^\s<>\x00-\x1f]*|[\w.!#$%&'*+/=?^`{|}~-]+@[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)*)>/i;
-/** micromark with raw HTML off (`htmlFlow`, `htmlText`) as lezer reads it (also normalize-html.ts's code). */
-export const WITHOUT_HTML: MarkdownConfig = {
+/** micromark with raw HTML off (`htmlFlow`, `htmlText`) as lezer reads it. */
+const WITHOUT_HTML: MarkdownConfig = {
   // micromark's autolink (`<scheme:…>`, `<a@b.c>`) stays when raw HTML goes; lezer reads both in `HTMLTag`.
   defineNodes: ["AngleAutolink"],
   parseInline: [
@@ -245,10 +242,10 @@ export const WITHOUT_HTML: MarkdownConfig = {
 };
 const MICROMARK_SYNTAX = commonMark.configure([Autolink, WITHOUT_HTML]);
 const LITERAL_NODES = new Set(["InlineCode", "FencedCode", "CodeBlock", "URL", "LinkTitle", "AngleAutolink"]);
-const REREAD = /(?<!~)~(?!~)|</g;
+const REREAD = /</g;
 
 function asMicromarkReads(markdown: string): string {
-  if (!/(?<!~)~(?!~)|</.test(markdown) || markdown.includes(TILDE_STANDIN)) return markdown;
+  if (!markdown.includes("<")) return markdown;
   const literal: [number, number][] = [];
   MICROMARK_SYNTAX.parse(markdown).iterate({
     enter: (node) => {
@@ -261,14 +258,12 @@ function asMicromarkReads(markdown: string): string {
     if (literal.some(([from, to]) => at >= from && at < to)) return char;
     // An escaped one is text either way.
     if (markdown.slice(0, at).match(/\\*$/)![0].length % 2) return char;
-    return char === "~" ? TILDE_STANDIN : "\\<";
+    return "\\<";
   });
 }
 
 function parse(markdown: string): TextViewDocument {
-  const source = asMicromarkReads(markdown);
-  const document = TextView.parse(source, { math: false, alerts: false, html: false });
-  return source.includes(TILDE_STANDIN) ? (JSON.parse(JSON.stringify(document).replaceAll(TILDE_STANDIN, "~")) as TextViewDocument) : document;
+  return TextView.parse(asMicromarkReads(markdown), { math: false, alerts: false, html: false });
 }
 
 /** The Markdown as plain text and as HTML (`createMarkdownClipboardContent`). */

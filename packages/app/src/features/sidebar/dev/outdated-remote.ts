@@ -14,7 +14,7 @@ export function outdatedRemoteCore(variant: OutdatedRemoteVariant): Core {
     "local",
     () => localEntry,
     new FakeLink(new FakeTransport(buildFixture(now), { serverId: "srv_local" }), {
-      version: "0.1.0",
+      version: "0.1.4",
       localServerId: "srv_local",
     }),
   );
@@ -44,5 +44,5 @@ export function outdatedRemoteCore(variant: OutdatedRemoteVariant): Core {
       localServerId: "srv_local",
     }),
   );
-  return coreFromStores({ stores: [local, remote], sidebar: new SidebarPrefs(false), fixture: true });
+  return coreFromStores({ stores: [local, remote], sidebar: new SidebarPrefs(), fixture: true });
 }

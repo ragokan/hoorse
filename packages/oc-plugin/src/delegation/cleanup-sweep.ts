@@ -156,7 +156,7 @@ export async function admitCleanup<T extends { sessionID: string }>(
       ? Number(saved.credits)
       : 0;
   const credits = priorCredits + cleanupLimits.creditGrant;
-  const head = order[0]!;
+  const head = order[0];
   const members = trees.get(head)!.size;
   const cost = members * 3; // Preliminary + fresh inspection + fresh confirming inspection.
   if (credits >= cost) {

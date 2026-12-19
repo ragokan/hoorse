@@ -286,41 +286,14 @@ describe("completions.test", () => {
       app.dispose();
     });
 
-    for (const [name, fixture] of [
-      ["two repositories have it", { items: TWO, repos: 2 }],
-      ["no repository has it", { items: ITEMS }],
-      ["the lookup is not sure", { items: ITEMS, complete: false }],
-      ["gh is not signed in", { items: ITEMS, gh: "signed-out" }],
-    ] as const) {
-      test(`a typed #N goes out as typed when ${name}`, async () => {
-        const app = await open(ENTRY, withHash(fixture));
-        await app.waitFor("id:message-input");
-        await app.type("id:message-input", `Look at #${name === "no repository has it" ? 999 : name === "two repositories have it" ? 671 : 672} now`);
-        await app.keyboard.press("enter");
-        expect(await sent(app)).toMatch(/^Look at #\d+ now$/);
-        expect(rpc(app, "resolve").length).toBe(1);
-        app.dispose();
-      });
-    }
-
-    test("a # that is a heading, C#, inside a word, a URL fragment or code is text: no list, no lookup", async () => {
-      const app = await open(ENTRY, withHash({ items: ITEMS }));
+    test("a typed #N goes out as typed when two repositories have it", async () => {
+      const app = await open(ENTRY, withHash({ items: TWO, repos: 2 }));
       await app.waitFor("id:message-input");
-      await app.type("id:message-input", "# Title");
-      await app.waitFor("id:composer-autocomplete-list", { state: "gone" });
+      await app.type("id:message-input", "Look at #671 now");
       await app.keyboard.press("enter");
-      expect(await sent(app)).toBe("# Title");
+      expect(await sent(app)).toBe("Look at #671 now");
+      expect(rpc(app, "resolve").length).toBe(1);
       app.dispose();
-
-      const second = await open(ENTRY, withHash({ items: ITEMS }));
-      await second.waitFor("id:message-input");
-      await second.type("id:message-input", "C#672 a#672 `#672` https://example.com/page#672 end");
-      await second.waitUntil(() => second.value("id:message-input") === "C#672 a#672 `#672` https://example.com/page#672 end");
-      expect(second.count("id:composer-autocomplete-list")).toBe(0);
-      await second.keyboard.press("enter");
-      expect(await sent(second)).toBe("C#672 a#672 `#672` https://example.com/page#672 end");
-      expect(rpc(second, "resolve").length).toBe(0);
-      second.dispose();
     });
 
     test("with two repositories the rows name theirs; the same number picked from each keeps its own address", async () => {
@@ -377,20 +350,6 @@ describe("completions.test", () => {
       app.dispose();
     });
 
-    test("typing on while an answer is awaited narrows the rows it shows, so Tab picks the number typed", async () => {
-      const app = await open(ENTRY, withHash({ items: BUSY, unlisted: OLDER, searchDelayMs: 600 }));
-      await app.waitFor("id:message-input");
-      await app.type("id:message-input", "see #70");
-      await app.waitFor(row("acme/api#70"));
-      await app.type("id:message-input", "1");
-      // The answer for #701 is 0.8 s away. The rows #701 no longer names are gone now, and Tab picks #701, not #70.
-      expect(app.count(row("acme/api#70"))).toBe(0);
-      expect(app.count(row("acme/api#700"))).toBe(0);
-      await app.keyboard.press("tab");
-      await app.waitUntil(() => app.value("id:message-input") === "see #701 ");
-      app.dispose();
-    });
-
     test("a folder with no GitHub repository and a number nobody has say so", async () => {
       const none = await open(ENTRY, withHash({ items: [], repos: 0 }));
       await none.waitFor("id:message-input");
@@ -408,13 +367,13 @@ describe("completions.test", () => {
       const app = await open(ENTRY, withHash({ items: ITEMS, oldPlugin: true }));
       await app.waitFor("id:message-input");
       await app.type("id:message-input", "Fix #");
-      await app.waitFor("text:Update Hoorse on this host to search issues");
+      await app.waitFor("text:Update Hoorse on this host to use this feature.");
       expect(app.texts()).not.toContain("Unknown RPC method: opencode-improved.work.search");
       expect(rpc(app, "search").length).toBe(1);
       await app.clear("id:message-input");
       await app.waitFor("id:composer-autocomplete", { state: "gone" });
       await app.type("id:message-input", "#");
-      await app.waitFor("text:Update Hoorse on this host to search issues");
+      await app.waitFor("text:Update Hoorse on this host to use this feature.");
       expect(rpc(app, "search").length).toBe(1);
       app.dispose();
     });

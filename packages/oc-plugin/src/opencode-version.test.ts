@@ -13,11 +13,11 @@ test("versions order against the tested release", () => {
     [`opencode v${TESTED_OPENCODE_VERSION}`, "equal"],
     [`${TESTED_OPENCODE_VERSION}+build.5`, "equal"],
     [`${TESTED_OPENCODE_VERSION}-beta`, "older"],
-    [`${major}.${minor}.${patch! + 1}-beta`, "newer"],
-    [patch ? `${major}.${minor}.${patch - 1}` : `${major}.${minor! - 1}.99`, "older"],
-    [`${major}.${minor! + 5}.0`, "newer"],
-    [`${major! + 1}.0.0`, "newer"],
-    [`${major! - 1}.99.99`, "older"],
+    [`${major}.${minor}.${patch + 1}-beta`, "newer"],
+    [patch ? `${major}.${minor}.${patch - 1}` : `${major}.${minor - 1}.99`, "older"],
+    [`${major}.${minor + 5}.0`, "newer"],
+    [`${major + 1}.0.0`, "newer"],
+    [`${major - 1}.99.99`, "older"],
   ];
   for (const [version, expected] of cases)
     expect([version, compareOpenCodeVersion(version)]).toEqual([version, expected]);

@@ -19,7 +19,7 @@ test("CLI command registration does not load the daemon implementation", async (
 
 async function runtimeDependencies(entry: string): Promise<string[]> {
   const { fileURLToPath } = await import("node:url");
-  const { isAbsolute } = await import("node:path");
+  const nodePath = await import("node:path");
   const virtualEntry = fileURLToPath(new URL("./dependency-entry.ts", import.meta.url));
   const specifier = entry.startsWith("@") ? entry : fileURLToPath(new URL(entry, import.meta.url));
   const result = await Bun.build({
@@ -36,9 +36,10 @@ async function runtimeDependencies(entry: string): Promise<string[]> {
         name: "external-vendors",
         setup(builder) {
           builder.onResolve({ filter: /^[^./]/ }, ({ path }) => {
-            if (!isAbsolute(path) && !path.startsWith("@hoorse/")) {
+            if (!nodePath.isAbsolute(path) && !path.startsWith("@hoorse/")) {
               return { path, external: true };
             }
+            return undefined;
           });
         },
       },

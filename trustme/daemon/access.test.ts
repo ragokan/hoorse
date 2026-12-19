@@ -38,10 +38,13 @@ async function fixture() {
   let now = 1_000_000;
   const certs = new AccessCerts(
     (team) => `https://${team}/certs`,
-    (async () => {
-      fetches++;
-      return Response.json({ keys: [{ ...jwk, kid: "k1" }] });
-    }) as unknown as typeof fetch,
+    Object.assign(
+      async () => {
+        fetches++;
+        return Response.json({ keys: [{ ...jwk, kid: "k1" }] });
+      },
+      { preconnect: () => {} },
+    ),
     () => now,
   );
   const sign = async (claims: Record<string, unknown>, kid = "k1") => {

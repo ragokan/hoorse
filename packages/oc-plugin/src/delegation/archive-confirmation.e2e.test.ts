@@ -28,7 +28,8 @@ test("a real native schedule admitted during confirmation prevents automatic arc
     join(root, "server.mjs"),
     `
 import nativePlugin, {setup} from ${JSON.stringify(join(src, "index.ts"))};
-import {archive, ArchiveError} from ${JSON.stringify(join(src, "delegation/archive.ts"))};
+import {archive} from ${JSON.stringify(join(src, "delegation/archive-tree.ts"))};
+import {ArchiveError} from ${JSON.stringify(join(src, "delegation/archive-error.ts"))};
 import {ownService} from ${JSON.stringify(join(src, "delegation/service.ts"))};
 import {AsyncLocalStorage} from "node:async_hooks";
 export default {...nativePlugin, async setup(ctx) {

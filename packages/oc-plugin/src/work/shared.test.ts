@@ -201,7 +201,7 @@ test("checksLabel formats passed over total and hides absent or empty checks", (
 test("a link's watch keeps the valid events once each, in order, and only the ones its kind can watch", () => {
   const read = (link: object) =>
     readWork(session("ses_1", { v: 1, sessionID: "ses_1", rev: 1, links: [link], needs: [] }))!
-      .links[0]!;
+      .links[0];
   expect(read({ ...goodLink, watch: ["merge", "checks", "checks", "bogus", 7] }).watch).toEqual([
     "checks",
     "merge",

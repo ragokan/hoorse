@@ -6,7 +6,6 @@ import { locked } from "../runtime/locks";
 import { realpath } from "node:fs/promises";
 import { scanEntries } from "../delegation/storage-scan";
 import { controlFolderReal } from "../shared/control-folder";
-import { unwrapSupervisor } from "./legacy-wrapper";
 
 interface Folder {
   revision: string;
@@ -106,23 +105,16 @@ export async function createFolderMcp(ctx: Plugin.Context) {
   }
   let configured = new Set<string>();
   let disabled = new Map<string, boolean>();
-  const unwrapped = new Set<string>();
   try {
     await ctx.mcp.transform((editor) => {
       const definitions = editor.list();
       configured = new Set(definitions.map(([name]) => name));
       disabled = new Map(definitions.map(([name, config]) => [name, config.disabled === true]));
-      for (const [name, config] of definitions) {
-        const command = unwrapSupervisor(config);
-        if (command && !unwrapped.has(name)) {
-          unwrapped.add(name);
-          console.info(`[mcp] ${name}: mcp-supervise is gone; starting ${command[0]} directly`);
-        }
+      for (const [name] of definitions) {
         const enabled = isControl ? false : overrides.get(name);
-        if (!command && enabled === undefined) continue;
+        if (enabled === undefined) continue;
         editor.update(name, (draft) => {
-          if (command && draft.type === "local") draft.command = command;
-          if (enabled !== undefined) draft.disabled = !enabled;
+          draft.disabled = !enabled;
         });
       }
     });
@@ -240,10 +232,9 @@ export async function createFolderMcp(ctx: Plugin.Context) {
       });
       const client = await ownService();
       try {
-        await client.request(
-          "POST",
-          `/api/experimental/mcp/${encodeURIComponent(server)}/connect`,
-          { query: { location: { directory: ctx.location.directory } }, signal },
+        await client.experimental.mcp.connect(
+          { server, location: { directory: ctx.location.directory } },
+          { signal },
         );
       } catch {
         throw new McpPolicyError("reconnect_failed");

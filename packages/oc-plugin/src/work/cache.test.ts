@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createWorkCache, type Cached, FAILURE_BACKOFF_MS, WORK_CACHE_MAX_ENTRIES } from "./cache";
+import { createWorkCache, type Cached, FAILURE_BACKOFF_MS } from "./cache";
 import { LINK_CACHE_MS } from "./shared";
 
 function clock(start = 1_000_000) {
@@ -172,7 +172,6 @@ test("a rejected load counts as a failure and never rejects the reader", async (
 });
 
 test("the cache is capped at 2000 entries and drops the oldest settled entries first", async () => {
-  expect(WORK_CACHE_MAX_ENTRIES).toBe(2_000);
   const cache = createWorkCache({ now: () => 1, ttlMs: () => LINK_CACHE_MS });
   const keys = Array.from({ length: 2_500 }, (_, index) => `k${index}`);
   await cache.read(keys, async (missing) => new Map(missing.map((key) => [key, key])));

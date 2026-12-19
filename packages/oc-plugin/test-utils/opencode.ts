@@ -6,7 +6,6 @@ import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { createServer, type AddressInfo } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -210,14 +209,11 @@ export function openCodeEnvironment(root: string): NodeJS.ProcessEnv {
 
 // Plain serve needs its URL before plugin load. A released reservation can be stolen; startup
 // retries only that native bind failure, with a fresh private root and port.
-async function freePort(): Promise<number> {
+function freePort(): number {
   for (;;) {
-    const server = createServer();
-    const port = await new Promise<number>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port));
-    });
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    const server = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+    const { port } = server;
+    server.stop(true);
     if (port !== 49374 && port !== 49494) return port;
   }
 }
@@ -230,7 +226,7 @@ async function launchShape(options: OpenCodeOptions, env: NodeJS.ProcessEnv) {
       port: 0,
       signalled: options.managed === true,
     };
-  const port = await freePort();
+  const port = freePort();
   for (const [name, value] of Object.entries(options.plain.env ?? {}))
     if (value === undefined) delete env[name];
     else env[name] = value;
@@ -418,7 +414,7 @@ function callerFetch(url: string, headers: Record<string, string>): typeof fetch
           base,
           headers,
           directory: target.searchParams.get("location[directory]") ?? undefined,
-          pluginID: decodeURIComponent(target.pathname.split("/")[3]!),
+          pluginID: decodeURIComponent(target.pathname.split("/")[3]),
           signal: request.signal,
         });
       return fetch(request);

@@ -4,6 +4,7 @@
 // bounds here are the worker's own last guard; the daemon sends already bounded, redacted notifications.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { compileFunction } from "node:vm";
 
 const ORIGIN = "https://trustme.example.test";
 const ICON_192 = "/icons/192.trustme.png";
@@ -35,9 +36,30 @@ interface ClientRecord {
   postMessage(message: unknown, targetOrigin?: string): void;
 }
 
+/** An opaque redirect, which no Response constructor makes: the worker reads only these fields from it. */
+interface OpaqueRedirect {
+  type: "opaqueredirect";
+  status: 0;
+  redirected: boolean;
+  headers: Headers;
+  clone(): OpaqueRedirect;
+}
+
+function opaqueRedirect(): OpaqueRedirect {
+  return {
+    type: "opaqueredirect",
+    status: 0,
+    redirected: false,
+    headers: new Headers(),
+    clone() {
+      return this;
+    },
+  };
+}
+
 interface WorkerOptions {
   clients?: ClientRecord[];
-  fetch?: (request: { url: string }) => Promise<Response>;
+  fetch?: (request: { url: string }) => Promise<Response | OpaqueRedirect>;
 }
 
 /** Cache Storage as the worker uses it; `stores` is what it holds. */
@@ -60,7 +82,7 @@ function fakeCaches() {
   return { stores, api };
 }
 
-const PAGE_CACHE = /const PAGE_CACHE = "([^"]+)"/.exec(source)![1]!;
+const PAGE_CACHE = /const PAGE_CACHE = "([^"]+)"/.exec(source)![1];
 
 interface PushData {
   json?: () => unknown;
@@ -108,7 +130,7 @@ function loadWorker(options: WorkerOptions = {}) {
   const fetchStub =
     options.fetch ?? (() => Promise.reject(new TypeError("no network in this test")));
   const caches = fakeCaches();
-  new Function("self", "fetch", "caches", source)(self, fetchStub, caches.api);
+  compileFunction(source, ["self", "fetch", "caches"])(self, fetchStub, caches.api);
   /** The work a fetch event left running (keeping the network's page). */
   const pending: Promise<unknown>[] = [];
   const settled = async () => void (await Promise.all(pending.splice(0)));
@@ -161,9 +183,9 @@ const htmlPage = (text: string) =>
   new Response(text, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
 
 /** A network that answers each request with the next of `answers`; the last repeats. */
-function network(...answers: Array<() => Promise<Response>>) {
+function network(...answers: Array<() => Promise<Response | OpaqueRedirect>>) {
   let next = 0;
-  return () => answers[Math.min(next++, answers.length - 1)]!();
+  return () => answers[Math.min(next++, answers.length - 1)]();
 }
 
 test("the worker lets every request but a navigation pass untouched", async () => {
@@ -210,16 +232,7 @@ test("a return visit gets the kept page at once, and the network's page replaces
 
 test("Access sending the person to sign in drops the kept page, so the next load goes to the network", async () => {
   for (const refusal of [
-    () =>
-      ({
-        type: "opaqueredirect",
-        status: 0,
-        redirected: false,
-        headers: new Headers(),
-        clone() {
-          return this;
-        },
-      }) as unknown as Response,
+    () => opaqueRedirect(),
     () => new Response(null, { status: 302, headers: { Location: "https://example.test/login" } }),
     () => new Response("no", { status: 401 }),
     () => new Response("no", { status: 403 }),
@@ -342,15 +355,15 @@ test("push bounds the payload, keeps only routing data and shows the Trustme ico
   push!(event);
   await Promise.all(waits);
   expect(worker.shown).toHaveLength(1);
-  expect(worker.shown[0]!.title).toHaveLength(200);
-  expect(worker.shown[0]!.options.body).toHaveLength(2000);
-  expect(worker.shown[0]!.options).toMatchObject({
+  expect(worker.shown[0].title).toHaveLength(200);
+  expect(worker.shown[0].options.body).toHaveLength(2000);
+  expect(worker.shown[0].options).toMatchObject({
     icon: ICON_512,
     badge: ICON_192,
     tag: "session:ses_1",
     data: { serverId: "host-1", sessionID: "ses_1" },
   });
-  expect(worker.shown[0]!.options.data).not.toHaveProperty("extra");
+  expect(worker.shown[0].options.data).not.toHaveProperty("extra");
 });
 
 test("push falls back to Trustme defaults for no data or a non-JSON body", async () => {
@@ -372,9 +385,9 @@ test("push falls back to Trustme defaults for no data or a non-JSON body", async
   });
   push(plain.event);
   await Promise.all(plain.waits);
-  expect(worker.shown[1]!.title).toBe("Trustme");
-  expect(worker.shown[1]!.options.body).toHaveLength(2000);
-  expect(worker.shown[1]!.options.tag).toBeUndefined();
+  expect(worker.shown[1].title).toBe("Trustme");
+  expect(worker.shown[1].options.body).toHaveLength(2000);
+  expect(worker.shown[1].options.tag).toBeUndefined();
 });
 
 test("notification click focuses the app window and opens the session route", async () => {
@@ -442,7 +455,7 @@ function paintBeforeApp(stored: Record<string, string>) {
   const meta = (name: string, content: string) =>
     (metas[name] = {
       content,
-      setAttribute: (_attribute, value) => void (metas[name]!.content = value),
+      setAttribute: (_attribute, value) => void (metas[name].content = value),
     });
   meta("color-scheme", "dark");
   meta("theme-color", "#1b1c1e");
@@ -458,8 +471,8 @@ function paintBeforeApp(stored: Record<string, string>) {
       metas[/meta\[name="([^"]+)"\]/.exec(selector)?.[1] ?? ""] ?? null,
   };
   const script = readFileSync(new URL("./static/trustme-theme.js", import.meta.url), "utf8");
-  new Function("localStorage", "document", script)(localStorage, document);
-  return { styles, scheme: metas["color-scheme"]!.content, bars: metas["theme-color"]!.content };
+  compileFunction(script, ["localStorage", "document"])(localStorage, document);
+  return { styles, scheme: metas["color-scheme"].content, bars: metas["theme-color"].content };
 }
 
 test("the theme script paints the page light before the app only for Trustme Light", () => {
@@ -487,9 +500,12 @@ test("the theme script paints the page light before the app only for Trustme Lig
 });
 
 /** Runs static/trustme-early.js with the bootstrap read answering `response`; returns what it did. */
-async function earlyRead(response: Response, session: Record<string, string> = {}) {
+async function earlyRead(
+  response: Response | OpaqueRedirect,
+  session: Record<string, string> = {},
+) {
   const calls: string[] = [];
-  const window: { __trustmeBootstrap?: Promise<Response> } = {};
+  const window: { __trustmeBootstrap?: Promise<Response | OpaqueRedirect> } = {};
   const sessionStorage = {
     getItem: (key: string) => session[key] ?? null,
     setItem: (key: string, value: string) => void (session[key] = value),
@@ -501,7 +517,7 @@ async function earlyRead(response: Response, session: Record<string, string> = {
     return response;
   };
   const script = readFileSync(new URL("./static/trustme-early.js", import.meta.url), "utf8");
-  new Function("window", "fetch", "sessionStorage", "caches", "location", script)(
+  compileFunction(script, ["window", "fetch", "sessionStorage", "caches", "location"])(
     window,
     fetchStub,
     sessionStorage,
@@ -516,7 +532,7 @@ async function earlyRead(response: Response, session: Record<string, string> = {
 }
 
 test("the early script reloads without the kept page when Access redirects its bootstrap read, once a minute at most", async () => {
-  const redirected = { type: "opaqueredirect", status: 0 } as unknown as Response;
+  const redirected = opaqueRedirect();
   const first = await earlyRead(redirected);
   expect(first.calls).toEqual([
     `read /trustme/bootstrap.json manual`,

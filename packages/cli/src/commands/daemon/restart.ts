@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { field } from "@hoorse/protocol/guards";
 import {
   readDaemonInstance,
   isSameDaemonInstance,
@@ -128,7 +129,7 @@ async function waitForReplacement(input: {
       }
     } catch (error) {
       lastError = error;
-      const code = (error as { code?: string } | null)?.code;
+      const code = field(error, "code");
       // The successor can itself be replaced or stop while this connects: look again.
       if (code !== "DAEMON_REPLACED" && code !== "DAEMON_NOT_RUNNING" && !isReconnectFailure(error))
         throw error;

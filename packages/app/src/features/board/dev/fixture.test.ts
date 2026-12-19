@@ -62,10 +62,7 @@ describe("the fake Board source", () => {
     core.dispose();
   });
 
-  test("an older host is outdated, a refusal keeps its code", async () => {
-    const outdated = await ready({ outdated: true });
-    expect(boardFailure(await boardApi(outdated.host).mine({ since: NOW }).catch((error) => error))).toEqual({ kind: "outdated" });
-    outdated.core.dispose();
+  test("a refusal keeps its code", async () => {
     const { core, api } = await ready({ denyWrites: true });
     const refused = boardFailure(await api.assign({ ref: BOARD_FIXTURE.startRef }).catch((error) => error));
     expect(refused.kind === "refused" && refused.code).toBe("forbidden");

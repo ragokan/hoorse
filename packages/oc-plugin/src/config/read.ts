@@ -42,7 +42,7 @@ async function markdownFile(
     const text = await Bun.file(file).text();
     const match = /^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text);
     const data: unknown = match ? (frontmatter(match[1] ?? "") ?? {}) : {};
-    if (!object(data)) return;
+    if (!object(data)) return undefined;
     const id = path
       .relative(directory, file)
       .replaceAll("\\", "/")
@@ -53,6 +53,7 @@ async function markdownFile(
   } catch (error) {
     if (!(error instanceof SyntaxError) && !(error instanceof ConfigError) && !isEnoent(error))
       throw error;
+    return undefined;
   }
 }
 
@@ -190,11 +191,11 @@ function mergeDocument(state: State, document: Document, global: string) {
     if (object(server)) state.servers.set(name, { value: server, ...origin });
 }
 
-export async function nativeDocuments(directory: string, signal?: AbortSignal) {
-  return (await ownService()).request<(Document | Directory)[]>("GET", "/api/config", {
-    query: { location: { directory } },
-    signal,
-  });
+export async function nativeDocuments(
+  directory: string,
+  signal?: AbortSignal,
+): Promise<(Document | Directory)[]> {
+  return (await ownService()).config.get({ location: { directory } }, { signal });
 }
 
 export async function expandDocuments(entries: Awaited<ReturnType<typeof nativeDocuments>>) {

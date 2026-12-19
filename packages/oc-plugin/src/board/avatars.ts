@@ -3,7 +3,8 @@
 // fetched from GitHub's public CDN with no token. An answer is kept 24 hours per login, up to 500 logins, the one
 // used longest ago going first. A login with no image is null; one the read couldn't reach is absent, so the app asks
 // again later.
-import { mapPool } from "../work/repo-state";
+import { mapBounded } from "../shared/bounded";
+import { isRecord } from "../shared/record";
 import type { BoardDeps } from "./deps";
 import { BoardPolicyError } from "./errors";
 import { ghOf, graphql, hasErrorType } from "./gql";
@@ -90,7 +91,7 @@ async function fetchImage(
     });
     if (response.status === 429 || response.status >= 500) return undefined;
     if (!response.ok) return null;
-    const mime = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     if (!IMAGE_TYPES.has(mime)) return null;
     const bytes = await readCapped(response, BOARD.avatarMaxBytes);
     return bytes ? { mime, data: bytes.toString("base64") } : null;
@@ -113,19 +114,18 @@ async function fetchAvatars(logins: string[], signal?: AbortSignal): Promise<Rea
   );
   const result = await graphql(`query BoardAvatarUrls { ${query.join(" ")} }`, {}, { signal });
   if (!result.ok) return { gh: ghOf(result), avatars: new Map() };
-  const nodes = (result.value.data ?? {}) as Record<
-    string,
-    { avatarUrl?: unknown } | null | undefined
-  >;
+  const nodes = result.value.data;
   // GitHub answers NOT_FOUND, with null at the alias, for a login that is no user.
   const notFound = hasErrorType(result.value.errors, "NOT_FOUND");
-  const images = await mapPool(
+  const images = await mapBounded(
     aliased,
     IMAGES_AT_ONCE,
     async ({ alias }): Promise<BoardAvatar | null | undefined> => {
-      const node = nodes[alias];
+      const node = nodes?.[alias];
       if (node === null) return notFound ? null : undefined;
-      return typeof node?.avatarUrl === "string" ? fetchImage(node.avatarUrl, signal) : undefined;
+      return isRecord(node) && typeof node.avatarUrl === "string"
+        ? fetchImage(node.avatarUrl, signal)
+        : undefined;
     },
   );
   return { gh: "ok", avatars: new Map(aliased.map(({ login }, index) => [login, images[index]])) };

@@ -25,8 +25,8 @@ export function isIPv6(value: string): boolean {
   const halves = (zone === -1 ? value : value.slice(0, zone)).split("::");
   if (halves.length > 2) return false;
   const groups = (half: string) => (half === "" ? [] : half.split(":"));
-  const head = groups(halves[0]!);
-  const tail = halves.length === 2 ? groups(halves[1]!) : [];
+  const head = groups(halves[0]);
+  const tail = halves.length === 2 ? groups(halves[1]) : [];
   const all = [...head, ...tail];
   // Only the address's last group can be an IPv4 address, which takes the room of two.
   const last = halves.length === 2 ? tail.at(-1) : head.at(-1);

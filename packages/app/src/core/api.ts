@@ -44,16 +44,6 @@ export class ApiError extends Error {
   }
 }
 
-/** The bridge's refusal of a route it does not list: a daemon older than the app. */
-const UNLISTED_ROUTE = "Native operation is not allowlisted";
-
-/** A daemon from before 0.1.3 does not list worktree.remove: say to update it instead of the bridge's wording. */
-function outdatedWorktreeRoute(error: unknown): never {
-  if (error instanceof ApiError && error.code === "not_allowed" && error.message === UNLISTED_ROUTE)
-    throw new ApiError(`Update ${APP_NAME} on this host to remove worktrees.`, 0, "not_allowed");
-  throw error;
-}
-
 /** worktree.remove refused a checkout with modified or untracked files: removing it needs `force`. */
 export function isForceRequired(error: unknown): boolean {
   const data = error instanceof ApiError ? (error.data as { data?: { forceRequired?: unknown } } | undefined) : undefined;
@@ -536,7 +526,7 @@ export class OpenCodeApi {
   }
   /** OpenCode's worktree.remove: deletes the folder. A changed checkout answers `isForceRequired` unless `force`. */
   removeWorktree(input: WorktreeRemoveInput) {
-    return this.native<void>("DELETE", "/api/worktree", { body: input }).catch(outdatedWorktreeRoute);
+    return this.native<void>("DELETE", "/api/worktree", { body: input });
   }
   /** `command.list` at a folder (`{location, data}`). */
   listCommands(directory: string, signal?: AbortSignal): Promise<CommandInfo[]> {
@@ -597,9 +587,6 @@ export class OpenCodeApi {
   }
   info(signal?: AbortSignal) {
     return this.rpc<{ controlFolder: string; [key: string]: unknown }>("info.get", {}, undefined, signal);
-  }
-  sessionEdges(signal?: AbortSignal) {
-    return this.rpc<{ edges: { parentSessionID: string; sessionID: string; operationID?: string }[]; currentOperationIDs?: string[] }>("edges.list", {}, undefined, signal);
   }
 
   // ---- catalog ----

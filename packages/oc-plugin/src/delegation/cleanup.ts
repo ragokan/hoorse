@@ -9,7 +9,8 @@ import type { OwnServiceClient } from "../runtime/own-service.js";
 import { serviceRole } from "../runtime/service-role.js";
 import { ownService } from "./service.js";
 import { runtime } from "./runtime.js";
-import { archive, ArchiveError, archiveProblem } from "./archive.js";
+import { ArchiveError, archiveProblem } from "./archive-error.js";
+import { archive } from "./archive-tree.js";
 import { Effect, Schedule } from "effect";
 import { joined, scopedPromise } from "../runtime/promise";
 import { diagnosticReason } from "../runtime/problems";
@@ -50,7 +51,7 @@ const positive = (count: number) => Number.isSafeInteger(count) && count > 0;
 
 export function sweepRetry(value: unknown): SweepRetry | undefined {
   const retry = StoredSweepRetry(value);
-  if (retry instanceof ArkErrors) return;
+  if (retry instanceof ArkErrors) return undefined;
   return positive(retry.attempts) && positive(retry.failures) && Number.isFinite(retry.after)
     ? retry
     : undefined;
@@ -59,7 +60,7 @@ export function sweepRetry(value: unknown): SweepRetry | undefined {
 async function cleanupSnapshot(ctx: Context, signal: AbortSignal) {
   const value = await ctx.storage.get(sweepRetryKey);
   const retry = sweepRetry(value);
-  if (retry && Date.now() < retry.after) return;
+  if (retry && Date.now() < retry.after) return undefined;
   let stage: DiagnosticStage = "service";
   try {
     const client = await ownService(signal);
@@ -85,7 +86,7 @@ async function cleanupSnapshot(ctx: Context, signal: AbortSignal) {
   } catch (error) {
     signal.throwIfAborted();
     const reason = diagnosticReason(error);
-    if (reason === "service_owner_mismatch") return;
+    if (reason === "service_owner_mismatch") return undefined;
     const attempts = Math.min((retry?.attempts ?? 0) + 1, 5);
     const failures = (retry?.failures ?? 0) + 1;
     const failure = { ...sweepFailure, stage, reason };
@@ -107,7 +108,7 @@ async function cleanupSnapshot(ctx: Context, signal: AbortSignal) {
       );
     else if (failures === 2 && retry.problemDeferred) reportDiagnosticProblem(failure);
     // A partial or previously successful catalog is not a safe current work set. Skip this pass.
-    return;
+    return undefined;
   }
 }
 
@@ -115,7 +116,7 @@ type Retry = typeof StoredCleanupRetry.infer;
 
 export function currentRetry(value: unknown, operationID: string): Retry | undefined {
   const retry = StoredCleanupRetry(value);
-  if (retry instanceof ArkErrors || retry.operationID !== operationID) return;
+  if (retry instanceof ArkErrors || retry.operationID !== operationID) return undefined;
   return positive(retry.attempts) && Number.isFinite(retry.after) ? retry : undefined;
 }
 

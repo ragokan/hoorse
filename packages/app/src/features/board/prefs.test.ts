@@ -13,9 +13,8 @@ test("v2's stored values read back, and unknown ones fall back", () => {
   const stored = { mineOnly: true, projectLayout: "table", notify: false };
   expect(parseBoardPrefs(stored)).toMatchObject(stored);
   expect(parseBoardPrefs({ projectLayout: "grid", notify: "no" })).toMatchObject({ projectLayout: "board", notify: true });
-});
-
-test("a reader host saved by an earlier Beta is not read: the Board has one reader", () => {
-  expect(parseBoardPrefs({ readerHostId: "buildbox" })).toEqual(DEFAULT_BOARD_PREFS);
-  expect("readerHostId" in parseBoardPrefs({ readerHostId: "buildbox", view: "project" })).toBe(false);
+  // Not assigned extends mineOnly: a saved Mine or Team reads as before, an unknown value is Team.
+  expect(parseBoardPrefs({ mineOnly: "unassigned" }).mineOnly).toBe("unassigned");
+  expect(parseBoardPrefs({ mineOnly: false }).mineOnly).toBe(false);
+  expect(parseBoardPrefs({ mineOnly: "others" }).mineOnly).toBe(false);
 });

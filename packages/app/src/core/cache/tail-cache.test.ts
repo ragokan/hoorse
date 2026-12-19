@@ -22,7 +22,7 @@ function page(id: string, updated: number, text = "Hello"): CachedSession {
 
 describe("kept chat pages", () => {
 
-  test("web and a phone without a data folder keep 1 MB per host and 1 MB per page", async () => {
+  test("the web keeps 1 MB per host and 1 MB per page", async () => {
     const web = deviceTailStorage(null, "web")!;
     expect(web.chars()).toBe(PHONE_TAIL_CHARS);
     const webStorage = memoryTailStorage();
@@ -34,35 +34,6 @@ describe("kept chat pages", () => {
     await webStore.put([page("next", 4, "x".repeat(800_000))]);
     expect(webStore.stored("fits")).toBe(undefined);
     expect(webStore.stored("next")).toBe(4);
-
-    // A phone whose files refuse its call falls back to Storage with the same 1 MB budgets.
-    const phoneStorage = memoryTailStorage();
-    const refused = Object.assign(new Error("unavailable"), { code: "ERR_FEATURE_UNAVAILABLE_ON_PLATFORM" });
-    const files = {
-      mkdir: async () => {
-        throw refused;
-      },
-      readFile: async () => {
-        throw refused;
-      },
-      writeFile: async () => {
-        throw refused;
-      },
-      readdir: async () => {
-        throw refused;
-      },
-      unlink: async () => {
-        throw refused;
-      },
-    } as unknown as TailFiles;
-    const phone = fileTails({ dir: "/data/opencode-tails", storage: phoneStorage, files });
-    expect(await phone.storage.getItem("opencode-tails:p:index")).toBe(null);
-    expect(phone.chars()).toBe(PHONE_TAIL_CHARS);
-    const phoneStore = createTailStore({ storage: phone.storage, key: "p", chars: phone.chars });
-    await phoneStore.put([page("big", 1, "x".repeat(1_100_000))]);
-    expect(phoneStore.stored("big")).toBe(undefined);
-    await phoneStore.put([page("ok", 2, "x".repeat(800_000))]);
-    expect(phoneStore.stored("ok")).toBe(2);
   });
 
   test("on the web the file store makes one file call at a time, as NSH's web runtime allows", async () => {

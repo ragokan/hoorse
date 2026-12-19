@@ -1,7 +1,8 @@
 import { basename } from "node:path";
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 import type { MachineEntry, MachineSnapshot, MachineSort } from "@hoorse/protocol/machine";
 import { groupProcesses, type ProcessSample } from "./grouping.js";
-import { SshSession, spawnSsh, type SshSpawn } from "./ssh.js";
+import { SshSession, spawnSsh } from "./ssh.js";
 
 /** The same ID for a Mac whichever daemon reads it, without sending its hardware UUID. */
 export function machineId(hardwareUuid: string): string {
@@ -142,7 +143,11 @@ export function parseSample(output: string, at: number) {
     processes: processes(parts.get("ps") ?? [], footprints),
     // A loaded Mac can leave top's section empty: every process then has its resident size.
     resident: footprints.size === 0,
-    load: load.slice(1, 4).map(Number) as MachineSnapshot["cpu"]["load"],
+    load: [
+      Number(load[1]),
+      Number(load[2]),
+      Number(load[3]),
+    ] satisfies MachineSnapshot["cpu"]["load"],
     hardware: {
       uptime: Math.max(0, now - boot),
       memory: memoryUsage(parts.get("vm") ?? [], memory),
@@ -210,7 +215,7 @@ interface RemoteMachine {
 }
 
 const DEFAULTS = {
-  spawn: spawnSsh as SshSpawn,
+  spawn: spawnSsh,
   /** Close a session this long after its last read. The app reads every 3 s while watching. */
   idleMs: 10_000,
   timeoutMs: 10_000,
@@ -257,7 +262,7 @@ export class RemoteMachines {
       machine.baselines.set(watcher, current);
       return { snapshot: remoteSnapshot({ identity, current, previous, sort }), reason: null };
     } catch (error) {
-      return { snapshot: null, reason: (error as Error).message };
+      return { snapshot: null, reason: getErrorMessage(error) };
     } finally {
       this.touch(machine);
     }

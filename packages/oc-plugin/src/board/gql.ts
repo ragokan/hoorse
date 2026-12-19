@@ -284,8 +284,7 @@ async function graphqlByGh(
     ...(token === undefined ? {} : { env: { GH_TOKEN: token } }),
   });
   const printed = result.ok ? result.value : result.stdout;
-  if (printed === undefined) return result as GhFailure;
-  const answer = answerOf(printed);
+  const answer = printed === undefined ? undefined : answerOf(printed);
   if (answer) return { ok: true, value: answer };
   if (result.ok)
     return { ok: false, reason: "failed", message: "gh returned an unreadable GitHub response" };

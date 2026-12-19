@@ -34,17 +34,12 @@ interface PersistedDesktopSettingsDocument {
   settings: StoredDesktopSettings;
 }
 
-/** An object that isn't an array (the schemas' `.narrow`). */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * The document with the schemas' rules: a level that isn't an object reads as an empty one, `playSound` falls
  * back to true and `runWhileOpen` to the runtime default (which differs by build), and other keys stay in place.
  */
 function readDocument(value: unknown, runWhileOpen: boolean): PersistedDesktopSettingsDocument {
-  const plain = (candidate: unknown): Record<string, unknown> => (isPlainObject(candidate) ? candidate : {});
+  const plain = (candidate: unknown): Record<string, unknown> => (isRecord(candidate) ? candidate : {});
   const document = plain(value);
   const settings = plain(document.settings);
   const notifications = plain(settings.notifications);

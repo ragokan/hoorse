@@ -228,8 +228,7 @@ function ciBunFor(options: RefreshOptions, state: RefreshState): { bun?: string;
 }
 
 function missingBunResult(state: RefreshState, version: string): RefreshResult {
-  const dir = version === "canary" ? "bun-canary" : `bun-${version}`;
-  const where = join(state.home, ".cache/hoorse/tools", dir, "bun");
+  const where = join(state.home, ".cache/hoorse/tools", `bun-${version}`, "bun");
   return {
     code: EXIT_FAIL,
     lines: [

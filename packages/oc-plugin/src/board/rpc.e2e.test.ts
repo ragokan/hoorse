@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import type { JsonValue } from "@opencode/client";
 import { mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { improvedPlugin, requests } from "../../test-utils/fixtures";
@@ -65,7 +66,7 @@ async function refused(promise: Promise<unknown>) {
   try {
     await promise;
   } catch (error) {
-    return error as { type?: string; data?: { code?: string } };
+    return error;
   }
   throw new Error("expected the call to be refused");
 }
@@ -245,13 +246,13 @@ async function rig(
   await createFixtureRepo(folder, "api", { origin: "git@github.com:acme-co/acme-api.git" });
   const session = await service.client.session.create({ location: { directory: folder } });
   const api = requests(service);
-  const call = <T>(method: string, input: unknown) => api.rpc(folder, method, input) as Promise<T>;
-  const rejects = (method: string, input: Record<string, unknown>) =>
+  const call = <T>(method: string, input: unknown): Promise<T> => api.rpc(folder, method, input);
+  const rejects = (method: string, input: Record<string, JsonValue>) =>
     refused(
       service.client.rpc.call({
         rpcID: "opencode-improved",
         method,
-        input: input as never,
+        input,
         location: { directory: folder },
       }),
     );

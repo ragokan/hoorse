@@ -4,7 +4,9 @@ import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { OpenCode, type OpenCodeEvent } from "@opencode/client";
+import { OpenCode } from "@opencode/client";
+import { isRecord } from "@hoorse/protocol/guards";
+import type { OpenCodeBody, OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { createHostClient } from "@hoorse/client/node";
 import { foldWorktreeProjects, linkedWorktree } from "@hoorse/client/opencode/project-worktrees";
 import type { DaemonClient } from "@hoorse/client/internal/daemon-client";
@@ -43,16 +45,22 @@ afterAll(async () => {
   await service?.close();
 });
 
-function eventsOf(frames: OpenCodeStreamFrame[]): OpenCodeEvent[] {
-  return frames.flatMap((frame) =>
-    frame.type === "event" ? [frame.event as unknown as OpenCodeEvent] : [],
-  );
+function eventsOf(frames: OpenCodeStreamFrame[]): OpenCodeNativeEvent[] {
+  return frames.flatMap((frame) => (frame.type === "event" ? [frame.event] : []));
 }
-function sessionOf(event: OpenCodeEvent): string | undefined {
-  const data = event.data as { sessionID?: unknown };
+function sessionOf(event: OpenCodeNativeEvent): string | undefined {
+  const { data } = event;
+  if (!isRecord(data)) return undefined;
   return typeof data.sessionID === "string" ? data.sessionID : undefined;
 }
 
+function projectRows(
+  body: OpenCodeBody,
+): { id: string; canonical: string; vcs?: string; sandboxes?: string[] }[] {
+  if (body.encoding !== "json" || !Array.isArray(body.data))
+    throw new Error("the project list is not JSON");
+  return body.data;
+}
 test("OpenCode's SDK client runs on the tunnel: reads, writes and refusals", async () => {
   const sdk = OpenCode.make({ baseUrl: "http://opencode.tunnel", fetch: tunnelFetch(tunnel) });
   expect((await sdk.server.info()).version).toBe(testOpenCodeVersion());
@@ -70,7 +78,7 @@ test("OpenCode's SDK client runs on the tunnel: reads, writes and refusals", asy
   expect(missing).toMatchObject({ _tag: expect.stringMatching(/NotFound|InvalidRequest/) });
   // A refused route never reaches OpenCode; the SDK's transport error carries the refusal.
   const refused = await sdk.agent.list().catch((error: unknown) => error);
-  const cause = (refused as { cause?: unknown }).cause;
+  const cause = isRecord(refused) ? refused.cause : undefined;
   expect(cause).toBeInstanceOf(OpenCodeCallError);
   expect(cause).toMatchObject({ code: "not_allowed" });
 }, 30_000);
@@ -97,7 +105,7 @@ test("tiered listeners share one subscription and see a prompt by their demand",
   );
   // The union changed: both listeners start the new epoch.
   await waitFor(() => expect(screen.at(-1)?.type).toBe("reset"));
-  expect(sidebar.at(-1)).toEqual(screen.at(-1)!);
+  expect(sidebar.at(-1)).toEqual(screen.at(-1));
   expect(tunnel.getState().events.status).toBe("live");
   // The daemon requires a client-generated message ID, so a retried prompt is idempotent.
   await sdk.session.prompt({
@@ -217,11 +225,7 @@ test("a worktree OpenCode creates is found as a linked worktree of its project",
     const session = await sdk.session.create({ location: { directory: created.directory } });
     expect(session.projectID).toBe(projectID);
     const listed = await tunnel.call({ method: "GET", path: "/api/project" });
-    const rows = (
-      listed.body as {
-        data: { id: string; canonical: string; vcs?: string; sandboxes?: string[] }[];
-      }
-    ).data;
+    const rows = projectRows(listed.body);
     // What the tester saw: OpenCode records no sandbox for it.
     expect(rows.find((row) => row.id === projectID)?.sandboxes ?? []).not.toContain(
       created.directory,
