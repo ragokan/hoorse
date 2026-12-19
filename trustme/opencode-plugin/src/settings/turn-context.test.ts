@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
+import { standIn } from "../stand-in";
 import {
   MAX_AGENT_MEMORIES,
   MAX_PERSON_MEMORIES,
@@ -40,7 +41,7 @@ type Hook = (input: {
 
 function fakeContext(directory = join(root, "not-an-agent")) {
   const hooks: Hook[] = [];
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     location: { directory },
     session: {
       hook: async (name: string, callback: Hook) => {
@@ -49,7 +50,7 @@ function fakeContext(directory = join(root, "not-an-agent")) {
         return { dispose: async () => undefined };
       },
     },
-  } as unknown as Plugin.Context;
+  });
   return { ctx, hooks };
 }
 

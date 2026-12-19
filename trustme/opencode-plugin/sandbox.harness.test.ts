@@ -57,7 +57,9 @@ beforeAll(async () => {
   // A service on every host address, as a printer or a NAS on the home network would be.
   server = createServer((_request, response) => response.end("reached the host\n"));
   await new Promise<void>((resolve) => server!.listen(0, "0.0.0.0", resolve));
-  port = (server.address() as { port: number }).port;
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("the test server has no port");
+  port = address.port;
 });
 
 afterAll(async () => {
@@ -77,7 +79,13 @@ afterAll(async () => {
 
 interface ToolPart {
   name: string;
-  state: { status: string; input?: Record<string, unknown>; content?: unknown; error?: unknown };
+  state: {
+    status: string;
+    input?: string | Record<string, unknown>;
+    content?: unknown;
+    error?: unknown;
+  };
+  time?: unknown;
 }
 
 test.skipIf(!smolvm)(
@@ -239,18 +247,17 @@ test.skipIf(!smolvm)(
           context.flatMap((message) => (message.type === "assistant" ? [message.agent] : [])),
         );
         expect([...answeredBy]).toEqual([basename(directory)]);
-        const found = context
+        const found: ToolPart[] = context
           .filter((message) => message.type === "assistant")
-          .flatMap(
-            (message) =>
-              message.content.filter((part) => part.type === "tool") as unknown as ToolPart[],
+          .flatMap((message) =>
+            message.content.flatMap((part) => (part.type === "tool" ? [part] : [])),
           );
         if (process.env.TRUSTME_E2E_DUMP)
           for (const part of found)
             console.log(
               part.name,
               JSON.stringify(part.state).slice(0, 600),
-              JSON.stringify((part as { time?: unknown }).time),
+              JSON.stringify(part.time),
             );
         return found;
       };

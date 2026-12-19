@@ -12,6 +12,7 @@ import {
   EXIT_USAGE,
   expandHome,
   homeDir,
+  isRecord,
   readJsonFile,
   UsageError,
   waitUntil,
@@ -32,10 +33,7 @@ export interface Precheck {
 }
 
 type Json = Record<string, unknown>;
-const record = (value: unknown): Json | undefined =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Json)
-    : undefined;
+const record = (value: unknown): Json | undefined => (isRecord(value) ? value : undefined);
 
 const count = (body: unknown): number => {
   const wrapped = record(body);
@@ -52,7 +50,7 @@ function alive(pid: number): boolean {
     return true;
   } catch (error) {
     // EPERM: the process exists under another user.
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return error instanceof Error && "code" in error && error.code === "EPERM";
   }
 }
 

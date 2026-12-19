@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
+import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { TRUSTME_AGENT } from "./src/agents/base";
+import { standIn } from "./src/stand-in";
 import { createGenuiTools, registerGenui } from "./src/genui/tools";
 import { genuiGuide, UI_SHOWN } from "./src/genui/guide";
 import {
@@ -38,22 +40,24 @@ interface FakeMessage {
 }
 
 function fakeContext(messages: FakeMessage[] = [], parentID?: string) {
-  const ctx = {
+  return standIn<Plugin.Context>({
     session: {
       context: async () => messages,
       get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, parentID }),
     },
-  } as unknown as Plugin.Context;
-  return ctx;
+  });
 }
 
 const callContext = (id = "call_1", sessionID = "ses_1") =>
-  ({ id, sessionID, signal: new AbortController().signal }) as never;
+  standIn<ToolContext>({ id, sessionID, signal: new AbortController().signal });
 
 interface Result {
   content: { type: string; text: string }[];
 }
-const textOf = (result: unknown) => (result as Result).content.map((part) => part.text).join("");
+const textOf = (result: unknown) => {
+  const parsed: Result = JSON.parse(JSON.stringify(result));
+  return parsed.content.map((part) => part.text).join("");
+};
 
 async function failure(promise: Promise<unknown>): Promise<string> {
   try {
@@ -72,13 +76,13 @@ function tool(tools: ReturnType<typeof createGenuiTools>, name: string) {
 
 test("registerGenui adds the four GenUI tools through ctx.tool.transform", async () => {
   const added: string[] = [];
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     ...fakeContext(),
     tool: {
       transform: async (edit: (editor: { add: (value: { name: string }) => void }) => void) =>
         edit({ add: (value) => added.push(value.name) }),
     },
-  } as unknown as Plugin.Context;
+  });
   await registerGenui(ctx);
   expect(added).toEqual(["render_spec", "show_widget", "edit_widget", "read_me"]);
 });
@@ -304,10 +308,9 @@ test("the guide's example spec is valid against the catalog", () => {
   const start = guide.indexOf(heading);
   expect(start).toBeGreaterThan(0);
   const end = guide.indexOf("\n\n## Component catalog", start);
-  const parsed = JSON.parse(guide.slice(start + heading.length, end)) as {
-    title: string;
-    spec: GenuiSpec;
-  };
+  const parsed: { title: string; spec: GenuiSpec } = JSON.parse(
+    guide.slice(start + heading.length, end),
+  );
   expect(parsed.title).toBe("Trip");
   expect(validateGenuiSpec(parsed.spec)).toEqual([]);
 });

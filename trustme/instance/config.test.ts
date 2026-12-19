@@ -127,7 +127,7 @@ test("plugin options carry the browser person, Ardia paths, and host image provi
     },
   };
   const config = openCodeConfig(configured);
-  expect((config.plugins[1] as { options: unknown }).options).toEqual({
+  expect(config.plugins[1]).toHaveProperty("options", {
     root: options.root,
     browserPerson: "alex",
     ardiaBinary: "/srv/fixture/.local/bin/ardia",

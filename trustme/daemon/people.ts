@@ -1,5 +1,6 @@
 // The household (INTERFACES.md §2): <root>/daemon/people.json, edited by hand and reread when it changes.
 import { readFileSync, statSync } from "node:fs";
+import { isRecord } from "../opencode-plugin/src/record";
 
 export interface Person {
   id: string;
@@ -22,16 +23,18 @@ const ID = /^[a-z0-9-]{1,32}$/;
 const TEAM = /^[a-z0-9-]+\.cloudflareaccess\.com$/;
 
 function record(value: unknown, what: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    throw new Error(`people.json: ${what} must be an object`);
-  return value as Record<string, unknown>;
+  if (!isRecord(value)) throw new Error(`people.json: ${what} must be an object`);
+  return value;
 }
 
 function strings(value: unknown, what: string): string[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || !item))
+  if (
+    !Array.isArray(value) ||
+    !value.every((item): item is string => typeof item === "string" && item !== "")
+  )
     throw new Error(`people.json: ${what} must be a list of strings`);
-  return value as string[];
+  return value;
 }
 
 export function parsePeople(value: unknown): PeopleConfig {

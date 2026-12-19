@@ -74,16 +74,15 @@ test("Trustme's plugin adds the trustme Agent as the default, and a new session 
 }, 90_000);
 
 test("the google provider shows as Gemini AI and lists only Gemini 4 Neon, however many models OpenCode's catalog has for it", async () => {
-  const service = await startOpenCode({
-    // The instance's own shape (trustme/instance/config.ts): the name it writes and a fake key.
-    config: {
-      enabled_providers: ["google"],
-      providers: {
-        google: { name: "Gemini AI", settings: { apiKey: "fake-gemini-key-for-tests" } },
-      },
-    } as never,
-    plugins: [plugin],
-  });
+  // The instance's own shape (trustme/instance/config.ts): the name it writes and a fake key. The instance
+  // writes enabled_providers too, which OpenCodeConfig doesn't type, so this stays a variable, not a literal.
+  const config = {
+    enabled_providers: ["google"],
+    providers: {
+      google: { name: "Gemini AI", settings: { apiKey: "fake-gemini-key-for-tests" } },
+    },
+  };
+  const service = await startOpenCode({ config, plugins: [plugin] });
   try {
     const location = { directory: service.directory };
     await service.client.session.create({ location });

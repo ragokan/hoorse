@@ -143,6 +143,7 @@ export interface TrashRequest {
 }
 
 const two = (value: number) => String(value).padStart(2, "0");
+const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** `<root>/trash/<yyyymmdd-hhmmss>-<folder>`, or `…-2`, `…-3` when a delete in the same second took that name. */
 function claimTrash(root: string, directory: string, now: Date): string {
@@ -156,7 +157,8 @@ function claimTrash(root: string, directory: string, now: Date): string {
       mkdirSync(folder, { mode: 0o700 });
       return folder;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || n >= 100) throw error;
+      if (!(error instanceof Error && "code" in error && error.code === "EEXIST") || n >= 100)
+        throw error;
     }
   }
 }
@@ -184,9 +186,9 @@ export async function trashAgent(request: TrashRequest): Promise<string> {
   };
   try {
     for (const item of automations)
-      if (item.status === "active") {
-        await backend.pauseAutomation(item.id as string);
-        paused.push(item.id as string);
+      if (item.status === "active" && typeof item.id === "string") {
+        await backend.pauseAutomation(item.id);
+        paused.push(item.id);
       }
     for (const id of sessions)
       writeJson(join(folder, "chats", `${id}.json`), await backend.exportSession(id));
@@ -197,7 +199,7 @@ export async function trashAgent(request: TrashRequest): Promise<string> {
       await backend
         .resumeAutomation(id)
         .catch((failure: unknown) =>
-          log?.(`resume ${id} after a failed delete: ${(failure as Error).message}`),
+          log?.(`resume ${id} after a failed delete: ${reason(failure)}`),
         );
     // Only copies are in it: the agent is still where it was.
     rmSync(folder, { recursive: true, force: true });
@@ -217,16 +219,18 @@ export async function trashAgent(request: TrashRequest): Promise<string> {
       await action();
     } catch (error) {
       left.push(id);
-      log?.(`delete ${directory}: ${id} stays in the instance: ${(error as Error).message}`);
+      log?.(`delete ${directory}: ${id} stays in the instance: ${reason(error)}`);
     }
   };
-  for (const item of automations)
-    await remove(item.id as string, () => backend.removeAutomation(item.id as string));
+  for (const item of automations) {
+    const id = item.id;
+    if (typeof id === "string") await remove(id, () => backend.removeAutomation(id));
+  }
   for (const id of sessions.toReversed()) await remove(id, () => backend.removeSession(id));
   // Its computer goes with its disks: what the agent made there that matters is in its folder, now in the trash. One
   // left behind only holds disk space; the daemon's log names it.
   await removeAgentComputer(request.root, basename(directory)).catch((error: unknown) =>
-    log?.(`delete ${directory}: its computer stays: ${(error as Error).message}`),
+    log?.(`delete ${directory}: its computer stays: ${reason(error)}`),
   );
   if (left.length > 0) writeJson(join(folder, "deleted.json"), { ...manifest, notRemoved: left });
   return folder;

@@ -13,6 +13,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Plugin } from "@opencode/plugin";
+import { standIn } from "../stand-in";
 import {
   ALL_BUSY,
   COMPUTER_DEFAULTS,
@@ -278,7 +280,7 @@ function options(root: string, smolvm: string): ComputerOptions {
   return { ...COMPUTER_DEFAULTS, smolvm, stateDir: join(root, "computers") };
 }
 
-type Hook = (input: never) => Promise<void> | void;
+type Hook = (input: unknown) => Promise<void> | void;
 
 /** Registers the sandbox for a chat in `directory` with fake OpenCode hooks; returns callers for each hook. */
 async function hooksFor(
@@ -294,7 +296,7 @@ async function hooksFor(
     return { dispose: async () => undefined };
   };
   const tools: Record<string, { execute: unknown }> = { webfetch: { execute: "opencode's" } };
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     location: { directory },
     shell: { hook: registration("shell") },
     tool: {
@@ -308,7 +310,7 @@ async function hooksFor(
       },
     },
     permission: { hook: registration("permission"), assert: async () => undefined },
-  } as unknown as Parameters<typeof registerSandbox>[0];
+  });
   const dispose = await register(
     ctx,
     { root, agentsDir: join(root, "agents") },
@@ -323,13 +325,11 @@ async function hooksFor(
       shell: "/bin/zsh",
       env: { TERM: "xterm", OPENCODE_PASSWORD: "secret" } as Record<string, string | undefined>,
     };
-    await (hooks["shell create.before"] as (input: typeof invocation) => Promise<void>)(invocation);
+    await hooks["shell create.before"](invocation);
     return invocation;
   };
   const tool = async (name: string, input: unknown) => {
-    await (
-      hooks["tool execute.before"] as (event: { tool: string; input: unknown }) => Promise<void>
-    )({ tool: name, input });
+    await hooks["tool execute.before"]({ tool: name, input });
   };
   const permission = async (action: string, resource: string) => {
     const event = {
@@ -338,7 +338,7 @@ async function hooksFor(
       effect: "allow",
       message: undefined as string | undefined,
     };
-    await (hooks["permission evaluate"] as (input: typeof event) => Promise<void>)(event);
+    await hooks["permission evaluate"](event);
     return event;
   };
   return { shell, tool, permission, tools, logged };

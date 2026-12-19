@@ -22,9 +22,10 @@ export function parseName(value: unknown): string {
 }
 
 export function parseModel(value: unknown): string {
+  if (typeof value !== "string") throw new AgentError("model: model must be a non-empty string");
   const parsed = parseModelRef(value);
   if (typeof parsed === "string") throw new AgentError(`model: ${parsed}`);
-  return value as string;
+  return value;
 }
 
 export function parseInstructions(value: unknown): string {
@@ -136,9 +137,9 @@ export function parseReach(
   let messageAgents = current.messageAgents;
   if (input.messageAgents !== undefined) {
     const list = input.messageAgents;
-    if (!Array.isArray(list) || list.some((item) => typeof item !== "string"))
+    if (!Array.isArray(list) || !list.every((item): item is string => typeof item === "string"))
       throw new AgentError("messageAgents must be a list of agents");
-    const unique = [...new Set(list as string[])];
+    const unique = [...new Set(list)];
     if (unique.some((directory) => !messageable(directory)))
       throw new AgentError("messageAgents names an agent you can't reach");
     messageAgents = unique;

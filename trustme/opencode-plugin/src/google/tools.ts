@@ -14,6 +14,7 @@ import {
   googleResultText,
   type GoogleMcpResult,
 } from "./upstream";
+import { isRecord } from "../record";
 import { resolveAuthor } from "../settings/author";
 import { readAgentSettings } from "../settings/agents";
 import type { TrustmeToolsOptions } from "../settings/options";
@@ -45,7 +46,11 @@ const draftProperties = {
 };
 const messageFormat = { enum: ["METADATA_ONLY", "PLAIN_TEXT", "FULL_CONTENT"] };
 
-function schema(properties: JsonSchema, required: string[] = [], allowExtra = false): JsonSchema {
+function schema(
+  properties: JsonSchema,
+  required: string[] = [],
+  allowExtra = false,
+): Info["input"] {
   return {
     type: "object",
     properties,
@@ -60,7 +65,7 @@ interface GoogleToolSpec {
   /** The Google Workspace MCP tool name. */
   mcpName: string;
   description: string;
-  input: JsonSchema;
+  input: Info["input"];
   /** Ask through OpenCode's permission prompt before calling Google. */
   confirm?: boolean;
 }
@@ -252,8 +257,10 @@ function confirmResources(spec: GoogleToolSpec, input: Record<string, unknown>):
       .filter((value): value is string => typeof value === "string");
     return recipients.length > 0 ? recipients : ["email"];
   }
-  if (spec.name === "gmail_send_draft") return [String(input.draftId ?? "draft")];
-  if (spec.name === "calendar_create_event") return [String(input.summary ?? "event")];
+  if (spec.name === "gmail_send_draft")
+    return [typeof input.draftId === "string" ? input.draftId : "draft"];
+  if (spec.name === "calendar_create_event")
+    return [typeof input.summary === "string" ? input.summary : "event"];
   return ["*"];
 }
 
@@ -306,12 +313,9 @@ export function createGoogleTools(ctx: Plugin.Context, options: TrustmeToolsOpti
   return specs.map((spec) => ({
     name: spec.name,
     description: spec.description,
-    input: spec.input as unknown as Info["input"],
+    input: spec.input,
     async execute(rawInput: unknown, context: ToolContext) {
-      const input =
-        rawInput !== null && typeof rawInput === "object" && !Array.isArray(rawInput)
-          ? (rawInput as Record<string, unknown>)
-          : {};
+      const input = isRecord(rawInput) ? rawInput : {};
       const settings = await readAgentSettings(options, directory);
       const connectorOn =
         spec.connector === "gmail"

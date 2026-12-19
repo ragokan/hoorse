@@ -181,7 +181,7 @@ export class AgentSettings {
       }
     }
     const permissions: Rule[] = Array.isArray(raw.permissions)
-      ? (raw.permissions as Rule[])
+      ? raw.permissions
       : defaultPermissions({
           browser: false,
           google: { gmail: false, calendar: false },
@@ -367,7 +367,9 @@ export class AgentSettings {
       this.writeRow(path, { owner: person.id, sharedWith: [] });
     } catch (error) {
       // Nothing was announced: a half-made folder is left for the person to retry under a new name.
-      this.options.log?.(`agent create failed in ${path}: ${(error as Error).message}`);
+      this.options.log?.(
+        `agent create failed in ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      );
       throw error;
     }
     await this.register(path, name, picture.icon);
@@ -390,7 +392,7 @@ export class AgentSettings {
       await this.options.projects.register(directory, { name, ...(icon ? { icon } : {}) });
     } catch (error) {
       this.options.log?.(
-        `project registration failed for ${directory}: ${(error as Error).message}`,
+        `project registration failed for ${directory}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

@@ -2,17 +2,19 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Plugin } from "@opencode/plugin";
 import type { ProviderEditor } from "@opencode/plugin/promise/provider";
+import { standIn } from "./stand-in";
 import { keepImageModelsOf, saveImagesInAgentFolder } from "./images";
 
 const models = (entries: [string, string][]) =>
-  new Map(entries.map(([id, type]) => [id, { id, type }])) as unknown as ReturnType<
-    ProviderEditor["list"]
-  >[number]["models"];
+  standIn<ReturnType<ProviderEditor["list"]>[number]["models"]>(
+    new Map(entries.map(([id, type]) => [id, { id, type }])),
+  );
 
 test("only the image provider's image models stay: Google's image models go, its chat models stay", () => {
   const removed: string[] = [];
-  const editor = {
+  const editor = standIn<ProviderEditor>({
     list: () => [
       {
         provider: { id: "google" },
@@ -32,7 +34,7 @@ test("only the image provider's image models stay: Google's image models go, its
       },
     ],
     models: { remove: (provider: string, id: string) => removed.push(`${provider}/${id}`) },
-  } as unknown as ProviderEditor;
+  });
   keepImageModelsOf(editor, "aigateway");
   expect(removed).toEqual(["google/gemini-nano-banana-3", "google/gemini-3-pro-image"]);
 });
@@ -43,7 +45,7 @@ type BeforeHook = (event: { tool: string; input: unknown; id: string }) => void 
 
 async function hookIn(directory: string) {
   let hook: BeforeHook | undefined;
-  const ctx = {
+  const ctx = standIn<Plugin.Context>({
     location: { directory },
     tool: {
       hook: async (name: string, callback: BeforeHook) => {
@@ -52,9 +54,9 @@ async function hookIn(directory: string) {
         return { dispose: async () => undefined };
       },
     },
-  } as unknown as Parameters<typeof saveImagesInAgentFolder>[0];
+  });
   await saveImagesInAgentFolder(ctx, () => new Date(2026, 11, 17, 9, 5, 7));
-  return async (tool: string, input: unknown) => {
+  return async (tool: string, input: Record<string, unknown>) => {
     const event = { tool, input, id: "call_01ABCdef456" };
     await hook!(event);
     return event.input;
@@ -65,10 +67,10 @@ test("a picture asked for without a path goes to the agent's images folder, not 
   const directory = await mkdtemp(join(tmpdir(), "trustme-images-"));
   try {
     const call = await hookIn(directory);
-    const input = (await call("generate_image", {
+    const input = await call("generate_image", {
       prompt: "a red circle",
       model: "aigateway/mai-image-2.7",
-    })) as Record<string, unknown>;
+    });
     // OpenCode adds the real extension; the folder exists before the tool writes, and only the owner reads it.
     expect(input).toEqual({
       prompt: "a red circle",
@@ -81,9 +83,8 @@ test("a picture asked for without a path goes to the agent's images folder, not 
       prompt: "p",
       path: "garden/rose.png",
     });
-    expect(
-      ((await call("generate_image", { prompt: "p", path: " " })) as { path: string }).path,
-    ).toStartWith(join(directory, "images", "image-"));
+    const picked = await call("generate_image", { prompt: "p", path: " " });
+    expect(picked.path).toStartWith(join(directory, "images", "image-"));
     expect(await call("read", { filePath: "notes.md" })).toEqual({ filePath: "notes.md" });
   } finally {
     await rm(directory, { recursive: true, force: true });

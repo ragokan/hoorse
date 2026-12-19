@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
+import { createLogger } from "../../packages/server/src/server/logger";
 import { AccessCerts } from "./access";
 import { AgentError } from "./agents";
 import { BusyCalls } from "./busy";
@@ -76,17 +76,19 @@ const refusal = async (action: () => unknown) => {
     await action();
   } catch (error) {
     expect(error).toBeInstanceOf(AgentError);
-    return (error as Error).message;
+    if (error instanceof AgentError) return error.message;
   }
   throw new Error("expected a refusal");
 };
 const json = async (path: string): Promise<unknown> => JSON.parse(await readFile(path, "utf8"));
 /** A value inside parsed JSON. */
 const at = (value: unknown, ...path: (string | number)[]): unknown =>
-  path.reduce<unknown>(
-    (node, key) => (node as Record<string | number, unknown> | undefined)?.[key],
-    value,
-  );
+  path.reduce<unknown>((node, key) => (indexable(node) ? node[key] : undefined), value);
+function indexable(value: unknown): value is Record<string | number, unknown> {
+  return typeof value === "object" && value !== null;
+}
+const urlOf = (input: string | URL | Request) =>
+  (input instanceof Request ? input.url : input).toString();
 const mode = async (path: string) => (await stat(path)).mode & 0o777;
 
 // ---- Profile ---------------------------------------------------------------------------------
@@ -150,11 +152,14 @@ test("Profile refuses an empty name, a non-picture and a picture over 96 KB, and
 
 function fakeFetch(answer: (url: string, init: RequestInit) => Response) {
   const calls: { url: string; init: RequestInit }[] = [];
-  const impl = (async (input: string | URL | Request, init: RequestInit = {}) => {
-    const url = String(input);
-    calls.push({ url, init });
-    return answer(url, init);
-  }) as unknown as typeof fetch;
+  const impl = Object.assign(
+    async (input: string | URL | Request, init: RequestInit = {}) => {
+      const url = urlOf(input);
+      calls.push({ url, init });
+      return answer(url, init);
+    },
+    { preconnect: () => {} },
+  );
   return { impl, calls };
 }
 
@@ -304,9 +309,12 @@ test("Provider tests are free calls and never repeat the key, even when the prov
   });
   const down = new Providers({
     root,
-    fetch: (async () => {
-      throw new Error(`connect failed for ${IMAGE_KEY}`);
-    }) as unknown as typeof fetch,
+    fetch: Object.assign(
+      async (): Promise<Response> => {
+        throw new Error(`connect failed for ${IMAGE_KEY}`);
+      },
+      { preconnect: () => {} },
+    ),
   });
   const result = await down.test({ id: "aigateway" });
   expect(result.ok).toBe(false);
@@ -450,8 +458,12 @@ async function signer() {
     ["sign", "verify"],
   );
   const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
-  const certs = new AccessCerts((team) => `https://${team}/certs`, (async () =>
-    Response.json({ keys: [{ ...jwk, kid: "k1" }] })) as unknown as typeof fetch);
+  const certs = new AccessCerts(
+    (team) => `https://${team}/certs`,
+    Object.assign(async () => Response.json({ keys: [{ ...jwk, kid: "k1" }] }), {
+      preconnect: () => {},
+    }),
+  );
   const sign = async (email: string) => {
     const now = Math.floor(Date.now() / 1000);
     const claims = { iss: `https://${TEAM}`, aud: [AUD], exp: now + 600, nbf: now - 60, email };
@@ -488,7 +500,7 @@ async function started(root: string, certs?: AccessCerts) {
     status: 200,
     headers: {},
     body: {
-      encoding: "json",
+      encoding: "json" as const,
       data: {
         output: [
           {
@@ -508,22 +520,28 @@ async function started(root: string, certs?: AccessCerts) {
     e2eePublicKey: null,
     bridge: {
       async forward() {
-        return { payload: projects };
+        return { type: "opencode.call.response" as const, payload: projects };
       },
       publish() {},
       observeEvents: () => () => undefined,
-    } as unknown as DaemonExtensionContext["bridge"],
-    logger: { warn() {}, info() {} } as unknown as DaemonExtensionContext["logger"],
+    },
+    logger: createLogger({ level: "silent" }),
     disconnect() {},
   });
-  const rpc = async (principal: string, method: string, input: unknown = {}) =>
-    (await extension.openCodeScope!(principal)!.answer!({
-      type: "opencode.call.request",
-      requestId: "r",
-      method: "POST",
-      path: `/api/rpc/opencode-improved/${method}`,
-      body: { input },
-    })) as { status: number; body: { output?: unknown; error?: string } };
+  const rpc = async (principal: string, method: string, input: unknown = {}) => {
+    const reply: { status: number; body: { output?: unknown; error?: string } } = JSON.parse(
+      JSON.stringify(
+        await extension.openCodeScope!(principal)!.answer!({
+          type: "opencode.call.request",
+          requestId: "r",
+          method: "POST",
+          path: `/api/rpc/opencode-improved/${method}`,
+          body: { input },
+        }),
+      ),
+    );
+    return reply;
+  };
   return { extension, rpc, notes };
 }
 
@@ -570,7 +588,9 @@ test("Google's answer is taken on the tunnel host only for the household member 
   await withGoogleClient(root);
   const { certs, sign } = await signer();
   const { extension, rpc } = await started(root, certs);
-  const { url } = (await rpc("sam", "trustme.google.connect")).body.output as { url: string };
+  const { url }: { url: string } = JSON.parse(
+    JSON.stringify((await rpc("sam", "trustme.google.connect")).body.output),
+  );
   const state = new URL(url).searchParams.get("state")!;
   const answer = `${REDIRECT}?state=${state}&error=access_denied`;
   const as = async (email?: string) =>
@@ -599,11 +619,14 @@ test("a call that changes something is in daemon/busy.json while it runs, for th
   const seen: unknown[] = [];
   const realFetch = globalThis.fetch;
   // The image provider's free test is the one call here that waits on something outside: read the file then.
-  globalThis.fetch = (async (url: string | URL | Request) => {
-    if (!String(url).endsWith("/images/generations")) return new Response(null, { status: 404 });
-    seen.push(await json(busy));
-    return Response.json({ error: { message: "prompt is required" } }, { status: 400 });
-  }) as typeof fetch;
+  globalThis.fetch = Object.assign(
+    async (url: string | URL | Request) => {
+      if (!urlOf(url).endsWith("/images/generations")) return new Response(null, { status: 404 });
+      seen.push(await json(busy));
+      return Response.json({ error: { message: "prompt is required" } }, { status: 400 });
+    },
+    { preconnect: () => {} },
+  );
   let rpc: Awaited<ReturnType<typeof started>>["rpc"];
   try {
     rpc = (await started(root)).rpc;

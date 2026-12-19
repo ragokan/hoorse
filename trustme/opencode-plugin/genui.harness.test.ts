@@ -64,18 +64,19 @@ test("the plugin offers the four GenUI tools and the fake model's calls are stor
 
       const context = await service.client.session.context({ sessionID: session.id });
       const assistant = context.filter((message) => message.type === "assistant");
-      const toolParts = assistant.flatMap(
-        (message) =>
-          message.content.filter((part) => part.type === "tool") as {
-            type: "tool";
-            id: string;
-            name: string;
-            state: {
-              status: string;
-              input?: Record<string, unknown>;
-              content?: { type: string; text?: string }[];
-            };
-          }[],
+      const toolParts: {
+        type: "tool";
+        id: string;
+        name: string;
+        state: {
+          status: string;
+          input?: Record<string, unknown>;
+          content?: { type: string; text?: string }[];
+        };
+      }[] = JSON.parse(
+        JSON.stringify(
+          assistant.flatMap((message) => message.content.filter((part) => part.type === "tool")),
+        ),
       );
       const names = toolParts.map((part) => part.name);
       expect(names).toEqual([
@@ -143,9 +144,9 @@ test("a bad spec is refused with feedback the model can fix from, and the stored
       await service.client.session.prompt({ sessionID: session.id, text: "Draw a card." });
       await service.client.experimental.session.wait({ sessionID: session.id });
       const context = await service.client.session.context({ sessionID: session.id });
-      const assistant = context.find((message) => message.type === "assistant") as {
+      const assistant: {
         content: { type: string; name?: string; state?: { status?: string; content?: unknown } }[];
-      };
+      } = JSON.parse(JSON.stringify(context.find((message) => message.type === "assistant")));
       const part = assistant.content.find(
         (entry) => entry.type === "tool" && entry.name === "render_spec",
       );

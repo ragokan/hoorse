@@ -15,8 +15,9 @@ import {
 import { extname, isAbsolute, join, relative } from "node:path";
 
 const MAX_BROWSER_FILE_BYTES = 200 * 1024 * 1024;
+// Controls are single UTF-16 units, so scanning units finds them all.
 const unsafeName = (part: string) =>
-  [...part].some((char) => char.charCodeAt(0) < 32 || char === "\\");
+  part.split("").some((unit) => unit.charCodeAt(0) < 32 || unit === "\\");
 const PROTECTED_NAMES = new Set([
   "CLAUDE.md",
   "CLAUDE.local.md",

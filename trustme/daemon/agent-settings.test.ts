@@ -8,6 +8,7 @@ import { instanceProjects } from "./agent-project";
 import { AgentSettings } from "./agent-settings";
 import type { AgentTrashBackend } from "./agent-trash";
 import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
+import { createLogger } from "../../packages/server/src/server/logger";
 import { AgentError } from "./agents";
 import { createTrustmeExtension } from "./extension";
 import { People } from "./people";
@@ -61,7 +62,7 @@ const refusal = async (action: () => unknown) => {
     await action();
   } catch (error) {
     expect(error).toBeInstanceOf(AgentError);
-    return (error as Error).message;
+    if (error instanceof AgentError) return error.message;
   }
   throw new Error("expected a refusal");
 };
@@ -601,23 +602,27 @@ test("the instance project backend finds the folder's project and sets its name 
     JSON.stringify({ port: 4999, password: "fixture-password" }),
   );
   const calls: Array<{ url: string; method: string; directory: string; body?: unknown }> = [];
-  const fake = (async (url: string, init: RequestInit) => {
-    const headers = init.headers as Record<string, string>;
-    expect(headers.authorization).toBe(
-      `Basic ${Buffer.from("opencode:fixture-password").toString("base64")}`,
-    );
-    calls.push({
-      url,
-      method: init.method!,
-      directory: decodeURIComponent(headers["x-opencode-directory"]),
-      ...(init.body ? { body: JSON.parse(init.body as string) } : {}),
-    });
-    return new Response(
-      JSON.stringify(
-        url.endsWith("/api/location") ? { data: { project: { id: "prj_1" } } } : { output: null },
-      ),
-    );
-  }) as unknown as typeof fetch;
+  const fake = Object.assign(
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = (input instanceof Request ? input.url : input).toString();
+      const headers = Object.fromEntries(new Headers(init.headers));
+      expect(headers.authorization).toBe(
+        `Basic ${Buffer.from("opencode:fixture-password").toString("base64")}`,
+      );
+      calls.push({
+        url,
+        method: init.method ?? "GET",
+        directory: decodeURIComponent(headers["x-opencode-directory"]),
+        ...(typeof init.body === "string" && init.body ? { body: JSON.parse(init.body) } : {}),
+      });
+      return new Response(
+        JSON.stringify(
+          url.endsWith("/api/location") ? { data: { project: { id: "prj_1" } } } : { output: null },
+        ),
+      );
+    },
+    { preconnect: () => {} },
+  );
   const backend = instanceProjects(root, { fetch: fake, controlDir: join(root, "control") });
   await backend.register("/srv/agents/fixture", {
     name: "Fixture",
@@ -643,14 +648,15 @@ test("the extension answers the settings RPCs as the connection's person", async
   const { root } = await household();
   const published: unknown[] = [];
   const extension = createTrustmeExtension({ root });
-  const bridge = {
+  const bridge: DaemonExtensionContext["bridge"] = {
     async forward() {
       return {
+        type: "opencode.call.response" as const,
         payload: {
           requestId: "",
           status: 404,
           headers: {},
-          body: { encoding: "empty" },
+          body: { encoding: "empty" as const },
           error: null,
         },
       };
@@ -663,8 +669,8 @@ test("the extension answers the settings RPCs as the connection's person", async
     serverId: "srv",
     daemonVersion: "0.0.0",
     e2eePublicKey: null,
-    bridge: bridge as unknown as DaemonExtensionContext["bridge"],
-    logger: { warn() {}, info() {} } as unknown as DaemonExtensionContext["logger"],
+    bridge,
+    logger: createLogger({ level: "silent" }),
     disconnect() {},
   });
   const sam = extension.openCodeScope!("sam")!;
@@ -677,18 +683,17 @@ test("the extension answers the settings RPCs as the connection's person", async
       path: `/api/rpc/opencode-improved/${method}`,
       body: { input },
     });
-  const created = (await rpc(sam, "trustme.agent.create", { name: "Fixture Agent" })) as {
+  const created: {
     status: number;
     body: { output: { agent: { directory: string; owner: string } } };
-  };
+  } = JSON.parse(JSON.stringify(await rpc(sam, "trustme.agent.create", { name: "Fixture Agent" })));
   expect(created.status).toBe(200);
   expect(created.body.output.agent.owner).toBe("sam");
   const directory = created.body.output.agent.directory;
   expect(published).toContainEqual({ type: "trustme.agents.changed", data: {} });
-  const mine = (await rpc(sam, "trustme.agent.settings", { directory })) as {
-    body: { output: { settings: { name: string } } };
-  };
-  expect(mine.body.output.settings.name).toBe("Fixture Agent");
+  expect(await rpc(sam, "trustme.agent.settings", { directory })).toMatchObject({
+    body: { output: { settings: { name: "Fixture Agent" } } },
+  });
   for (const method of [
     "trustme.agent.settings",
     "trustme.agent.update",
@@ -706,8 +711,8 @@ test("the extension answers the settings RPCs as the connection's person", async
   expect((await rpc(sam, "trustme.agent.archive", { directory, archived: true }))?.status).toBe(
     200,
   );
-  expect(
-    ((await rpc(sam, "trustme.agents.archived")) as { body: { output: { agents: unknown[] } } })
-      .body.output.agents,
-  ).toHaveLength(1);
+  const archived: { body: { output: { agents: unknown[] } } } = JSON.parse(
+    JSON.stringify(await rpc(sam, "trustme.agents.archived")),
+  );
+  expect(archived.body.output.agents).toHaveLength(1);
 });

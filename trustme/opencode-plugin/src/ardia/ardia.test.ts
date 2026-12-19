@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
+import { standIn } from "../stand-in";
 import { createArdiaTools } from "./tools";
 import { parseTabList } from "./service";
 import type { TrustmeToolsOptions } from "../settings/options";
@@ -11,6 +12,7 @@ import type { TrustmeToolsOptions } from "../settings/options";
 interface FakeContext {
   ctx: Plugin.Context;
   author: string | undefined;
+  location: { directory: string };
 }
 
 let root = "";
@@ -93,7 +95,12 @@ for await (const chunk of process.stdin) {
 }
 `;
 
-async function readCalls(): Promise<Array<Record<string, unknown>>> {
+/** One line of the fake CLI's call log. */
+interface CallLine extends Record<string, unknown> {
+  args?: string[];
+}
+
+async function readCalls(): Promise<CallLine[]> {
   let text = "";
   try {
     text = await readFile(callsFile, "utf8");
@@ -103,7 +110,7 @@ async function readCalls(): Promise<Array<Record<string, unknown>>> {
   return text
     .split("\n")
     .filter((line) => line.trim() !== "")
-    .map((line) => JSON.parse(line) as Record<string, unknown>);
+    .map((line): CallLine => JSON.parse(line));
 }
 
 async function clearCalls() {
@@ -111,9 +118,10 @@ async function clearCalls() {
 }
 
 function fakeContext(author: string | undefined): FakeContext {
-  const state: FakeContext = { ctx: undefined as unknown as Plugin.Context, author };
-  const ctx = {
-    location: { directory: agentDir },
+  const location = { directory: agentDir };
+  const state = { author, location };
+  const ctx = standIn<Plugin.Context>({
+    location,
     options: {},
     session: {
       context: async () =>
@@ -124,19 +132,18 @@ function fakeContext(author: string | undefined): FakeContext {
       hook: async () => ({ dispose: async () => undefined }),
     },
     permission: { assert: async () => undefined },
-  };
-  state.ctx = ctx as unknown as Plugin.Context;
-  return state;
+  });
+  return { ...state, ctx };
 }
 
 function toolContext(sessionID = "ses_test"): ToolContext {
-  return {
+  return standIn<ToolContext>({
     sessionID,
     agent: "trustme",
     messageID: "msg_1",
     id: "call_1",
     signal: new AbortController().signal,
-  } as unknown as ToolContext;
+  });
 }
 
 function options(): TrustmeToolsOptions {
@@ -201,7 +208,7 @@ test("browser_act is off for agents without browser on, and the policy refuses u
   const other = join(root, "agents", "post-sorter");
   await mkdir(other, { recursive: true });
   const state = fakeContext("alex");
-  (state.ctx as unknown as { location: { directory: string } }).location.directory = other;
+  state.location.directory = other;
   const ardia = await createArdiaTools(state.ctx, options());
   await expect(ardia.tools[0].execute({ command: "read" }, toolContext())).rejects.toThrow(
     "The browser is off for this agent.",
@@ -301,7 +308,7 @@ test("screenshots save into the agent folder, uploads become private copies", as
   );
   expect(upload.content).toEqual([{ type: "text", text: "fake upload: @e1 files/cv.pdf" }]);
   const last = (await readCalls()).findLast((call) => call.mode === "call")!;
-  const sentPath = String((last.args as string[]).at(-1));
+  const sentPath = String(last.args?.at(-1));
   expect(sentPath).not.toContain("files/cv.pdf");
   expect(await readFile(sentPath, "utf8")).toBe("cv-content");
   await ardia.close();

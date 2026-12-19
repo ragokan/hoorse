@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
 import { TRUSTME_AGENT } from "../agents";
+import { standIn } from "../stand-in";
 import { createCardTools } from "./tools";
 import { loadCards, moveCard, resizeCard } from "./store";
 
@@ -27,18 +28,21 @@ afterAll(async () => {
 });
 
 const callIn = (directory: string) => {
-  const ctx = { location: { directory }, options: {} } as unknown as Plugin.Context;
+  const ctx = standIn<Plugin.Context>({ location: { directory }, options: {} });
   const tools = createCardTools(ctx, { root, settingsFile });
   return async (name: string, input: Record<string, unknown>) => {
     const tool = tools.find((entry: Info) => entry.name === name);
     if (!tool) throw new Error(name + " missing");
-    const result = await tool.execute(input, {
-      sessionID: "ses_1",
-      agent: "trustme",
-      messageID: "msg_1",
-      id: "call_1",
-      signal: new AbortController().signal,
-    } as unknown as ToolContext);
+    const result = await tool.execute(
+      input,
+      standIn<ToolContext>({
+        sessionID: "ses_1",
+        agent: "trustme",
+        messageID: "msg_1",
+        id: "call_1",
+        signal: new AbortController().signal,
+      }),
+    );
     const parts = Array.isArray(result.content) ? result.content : [];
     return parts.map((part) => (part.type === "text" ? part.text : "")).join("\n");
   };
@@ -123,7 +127,7 @@ test("the daemon's edits resize and swap, and refuse what is not there", async (
 
 test("the base instructions name the tools the plugin registers", () => {
   const names = createCardTools(
-    { location: { directory: agentDir }, options: {} } as unknown as Plugin.Context,
+    standIn<Plugin.Context>({ location: { directory: agentDir }, options: {} }),
     {},
   ).map((tool) => tool.name);
   expect(names.length).toBe(2);

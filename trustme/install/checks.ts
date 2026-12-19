@@ -70,20 +70,16 @@ const USAGE =
   "usage: bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--daemon-port 3739] [--expected-coding-pid N] [--jwt TOKEN | --jwt-file FILE | --tunnel-url URL] [--keep-session] [--dry-run] [--json]";
 
 function readDaemonPort(root: string, fallback: number): number {
-  const config = readJsonFile(join(root, "daemon/config.json")) as
-    | { daemon?: { listen?: unknown } }
-    | undefined;
-  const listen = config?.daemon?.listen;
+  const config = readJsonFile(join(root, "daemon/config.json"));
+  const listen = isRecord(config) && isRecord(config.daemon) ? config.daemon.listen : undefined;
   if (typeof listen !== "string") return fallback;
   const match = /:(\d+)$/.exec(listen);
   return match ? Number(match[1]) : fallback;
 }
 
 function readInstancePort(root: string): number {
-  const service = readJsonFile(join(root, "opencode/config/opencode/service.json")) as
-    | { port?: unknown }
-    | undefined;
-  return typeof service?.port === "number" ? service.port : 49375;
+  const service = readJsonFile(join(root, "opencode/config/opencode/service.json"));
+  return isRecord(service) && typeof service.port === "number" ? service.port : 49375;
 }
 
 function readJwtArg(args: Args): string | undefined {
@@ -420,6 +416,20 @@ interface PluginRow {
   source?: { type?: string; path?: string };
 }
 
+function pluginRow(value: unknown): PluginRow {
+  const row = isRecord(value) ? value : {};
+  const state = isRecord(row.state) ? row.state : {};
+  const source = isRecord(row.source) ? row.source : {};
+  return {
+    ...(typeof row.id === "string" ? { id: row.id } : {}),
+    state: typeof state.status === "string" ? { status: state.status } : {},
+    source: {
+      ...(typeof source.type === "string" ? { type: source.type } : {}),
+      ...(typeof source.path === "string" ? { path: source.path } : {}),
+    },
+  };
+}
+
 function pluginProblems(rows: PluginRow[], options: ChecksOptions): string[] {
   const problems: string[] = [];
   const wanted: Array<{ id: string; expected: string }> = [
@@ -500,7 +510,7 @@ async function checkPluginsActive(options: ChecksOptions): Promise<CheckResult> 
         ok: false,
         detail: `/api/plugin returned an unexpected shape: ${excerpt(reply.body)}`,
       };
-    const problems = pluginProblems(rows as PluginRow[], options);
+    const problems = pluginProblems(rows.map(pluginRow), options);
     return {
       name,
       ok: problems.length === 0,
@@ -598,10 +608,10 @@ function ownCcProxyConfigProblems(options: ChecksOptions): string[] {
 }
 
 function remotePoolUrl(options: ChecksOptions): string | undefined {
-  const ccConfig = readJsonFile(join(options.root, "cc-proxy/config.json")) as
-    | { remotePool?: { url?: unknown } }
-    | undefined;
-  return typeof ccConfig?.remotePool?.url === "string" ? ccConfig.remotePool.url : undefined;
+  const ccConfig = readJsonFile(join(options.root, "cc-proxy/config.json"));
+  const url =
+    isRecord(ccConfig) && isRecord(ccConfig.remotePool) ? ccConfig.remotePool.url : undefined;
+  return typeof url === "string" ? url : undefined;
 }
 
 async function classifyExtraListeners(
@@ -969,7 +979,8 @@ async function checkDaemonLocally(options: ChecksOptions): Promise<CheckResult> 
         status.status !== 200 ||
         !isRecord(body) ||
         typeof body.serverId !== "string" ||
-        !String(body.listen ?? "").includes(`:${options.daemonPort}`)
+        typeof body.listen !== "string" ||
+        !body.listen.includes(`:${options.daemonPort}`)
       ) {
         problems.push(`/api/status returned ${status.status}: ${excerpt(status.body)}`);
       }

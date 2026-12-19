@@ -137,7 +137,7 @@ test("parsePastedCode checks state, surfaces consent errors, and accepts a bare 
     throw new Error("expected refusal");
   } catch (error) {
     expect(error).toBeInstanceOf(GoogleAuthError);
-    expect((error as GoogleAuthError).reason).toBe("consent");
+    expect(error).toMatchObject({ reason: "consent" });
   }
   expect(() => parsePastedCode("   ", state)).toThrow(GoogleAuthError);
   expect(() => parsePastedCode("not a code!", state)).toThrow(GoogleAuthError);

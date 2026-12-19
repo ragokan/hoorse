@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
+import { standIn } from "../stand-in";
 import { createMessagingTools, resolveTarget } from "./tools";
 import type { TrustmeToolsOptions } from "../settings/options";
 
@@ -24,7 +25,7 @@ let settingsFile = "";
 const prompts: PromptCall[] = [];
 
 function fakeContext(): Plugin.Context {
-  return {
+  return standIn<Plugin.Context>({
     location: { directory: senderDir },
     options: {},
     session: {
@@ -33,7 +34,7 @@ function fakeContext(): Plugin.Context {
         return { id: "msg_inbox" };
       },
     },
-  } as unknown as Plugin.Context;
+  });
 }
 
 function toolFor(plugins: ReturnType<typeof createMessagingTools>) {
@@ -43,13 +44,13 @@ function toolFor(plugins: ReturnType<typeof createMessagingTools>) {
 }
 
 const toolContext = () =>
-  ({
+  standIn<ToolContext>({
     sessionID: "ses_sender",
     agent: "trustme",
     messageID: "msg_1",
     id: "call_1",
     signal: new AbortController().signal,
-  }) as unknown as ToolContext;
+  });
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "trustme-messaging-"));

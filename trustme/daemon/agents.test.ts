@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
+import { createLogger } from "../../packages/server/src/server/logger";
 import { Agents, AgentError, canSee, type AgentsBackend } from "./agents";
 import { createTrustmeExtension } from "./extension";
 import { People } from "./people";
@@ -228,19 +229,17 @@ test("the extension answers the agents RPCs as the connection's person and stamp
     const folders = new Map<string, string>();
     const running: Record<string, { type: "running" }> = {};
     let mainMessages: unknown[] = [];
-    let listener: ((event: { type: string; data?: unknown }) => void) | undefined;
+    let listener: Parameters<DaemonExtensionContext["bridge"]["observeEvents"]>[0] | undefined;
     const extension = createTrustmeExtension({ root: h.root });
-    const bridge = {
-      async forward(
-        _permissions: unknown,
-        input: { method: string; path: string; body?: unknown },
-      ) {
+    const bridge: DaemonExtensionContext["bridge"] = {
+      async forward(_permissions, input) {
         const ok = (data: unknown) => ({
+          type: "opencode.call.response" as const,
           payload: {
             requestId: "",
             status: 200,
             headers: {},
-            body: { encoding: "json", data },
+            body: { encoding: "json" as const, data },
             error: null,
           },
         });
@@ -264,11 +263,12 @@ test("the extension answers the agents RPCs as the connection's person and stamp
         if (sessionID && folders.has(sessionID))
           return ok({ data: { id: sessionID, location: { directory: folders.get(sessionID) } } });
         return {
+          type: "opencode.call.response" as const,
           payload: {
             requestId: "",
             status: 404,
             headers: {},
-            body: { encoding: "empty" },
+            body: { encoding: "empty" as const },
             error: null,
           },
         };
@@ -276,7 +276,7 @@ test("the extension answers the agents RPCs as the connection's person and stamp
       publish(event: unknown) {
         published.push(event);
       },
-      observeEvents(observe: typeof listener) {
+      observeEvents(observe) {
         listener = observe;
         return () => {
           listener = undefined;
@@ -288,8 +288,8 @@ test("the extension answers the agents RPCs as the connection's person and stamp
       serverId: "srv",
       daemonVersion: "0.0.0",
       e2eePublicKey: null,
-      bridge: bridge as unknown as DaemonExtensionContext["bridge"],
-      logger: { warn() {}, info() {} } as unknown as DaemonExtensionContext["logger"],
+      bridge,
+      logger: createLogger({ level: "silent" }),
       disconnect() {},
     });
     const robin = extension.openCodeScope!("robin")!;
@@ -324,22 +324,21 @@ test("the extension answers the agents RPCs as the connection's person and stamp
     expect(
       await rpc(robin, "trustme.agent.share", { directory: h.agent("garden"), sharedWith: [] }),
     ).toEqual({ status: 400, body: { error: "Only the owner can share this agent" } });
-    expect(
-      ((await rpc(owner, "trustme.people.list")) as { body: { output: { me: string } } }).body
-        .output.me,
-    ).toBe("alex");
+    expect(await rpc(owner, "trustme.people.list")).toMatchObject({
+      body: { output: { me: "alex" } },
+    });
     expect(await rpc(robin, "trustme.agent.main", { directory: h.agent("garden") })).toEqual({
       status: 200,
       body: { output: { sessionId: "ses_main1" } },
     });
     expect(published).toEqual([{ type: "trustme.agents.changed", data: {} }]);
     // The main conversation's activity, as Robin sees it, follows OpenCode's events.
-    const garden = async () =>
-      (
-        (await rpc(robin, "trustme.agents.list")) as {
-          body: { output: { agents: { activity: unknown }[] } };
-        }
-      ).body.output.agents[0].activity;
+    const garden = async () => {
+      const listed: { body: { output: { agents: { activity: unknown }[] } } } = JSON.parse(
+        JSON.stringify(await rpc(robin, "trustme.agents.list")),
+      );
+      return listed.body.output.agents[0].activity;
+    };
     folders.set("ses_main1", h.agent("garden"));
     running.ses_main1 = { type: "running" };
     mainMessages = [
@@ -379,7 +378,7 @@ test("the extension answers the agents RPCs as the connection's person and stamp
       status: 200,
       body: { output: { ok: true } },
     });
-    expect(((await garden()) as { unread: number }).unread).toBe(0);
+    expect(await garden()).toMatchObject({ unread: 0 });
     expect(
       (await rpc(robin, "trustme.agent.read", { directory: h.agent("health-sam") }))?.status,
     ).toBe(400);

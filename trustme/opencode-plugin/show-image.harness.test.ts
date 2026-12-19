@@ -8,6 +8,15 @@ import { toolResultAttachment } from "../../packages/protocol/src/opencode/tool-
 import { TRUSTME_AGENT } from "./src/agents";
 
 const plugin = pathToFileURL(import.meta.dir).href;
+
+interface ShowImagePart {
+  state: {
+    status: string;
+    content?: unknown[];
+    metadata?: Record<string, unknown>;
+    error?: { message?: string };
+  };
+}
 // A 1 × 1 PNG.
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -36,17 +45,10 @@ test("show_image returns the agent's picture as an image the app draws and the m
       await service.client.experimental.session.wait({ sessionID: session.id });
 
       const context = await service.client.session.context({ sessionID: session.id });
-      const parts = context
+      const parts: ShowImagePart[] = context
         .filter((message) => message.type === "assistant")
         .flatMap((message) => message.content)
-        .filter((part) => part.type === "tool" && part.name === "show_image") as unknown as {
-        state: {
-          status: string;
-          content?: unknown[];
-          metadata?: Record<string, unknown>;
-          error?: { message?: string };
-        };
-      }[];
+        .flatMap((part) => (part.type === "tool" && part.name === "show_image" ? [part] : []));
       expect(parts.map((part) => part.state.status)).toEqual(["completed", "error"]);
       const [shown, refused] = parts;
       // The app's parser (tool-detail.ts toolImages) takes the stored file as an image, inline or stored as media:.

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
+import { createLogger } from "../../packages/server/src/server/logger";
 import { DEVICE_WS_PATH } from "./device-http";
 import { Devices } from "./devices";
 import { createTrustmeExtension } from "./extension";
@@ -45,7 +45,7 @@ async function signedInHousehold() {
     requestId: "",
     status: 404,
     headers: {},
-    body: { encoding: "empty" },
+    body: { encoding: "empty" as const },
     error: null,
   };
   await extension.start!({
@@ -55,24 +55,30 @@ async function signedInHousehold() {
     e2eePublicKey: null,
     bridge: {
       async forward() {
-        return { payload: missing };
+        return { type: "opencode.call.response" as const, payload: missing };
       },
       publish() {},
       observeEvents() {
         return () => {};
       },
-    } as unknown as DaemonExtensionContext["bridge"],
-    logger: { warn() {}, info() {} } as unknown as DaemonExtensionContext["logger"],
+    },
+    logger: createLogger({ level: "silent" }),
     disconnect: (principalId) => disconnected.push(principalId),
   });
-  const rpc = async (principalId: string, method: string, input: unknown = {}) =>
-    extension.openCodeScope!(principalId)!.answer!({
-      type: "opencode.call.request",
-      requestId: "r",
-      method: "POST",
-      path: `/api/rpc/opencode-improved/${method}`,
-      body: { input },
-    }) as Promise<{ status: number; body: { output?: Output; error?: string } }>;
+  const rpc = async (principalId: string, method: string, input: unknown = {}) => {
+    const reply: { status: number; body: { output?: Output; error?: string } } = JSON.parse(
+      JSON.stringify(
+        await extension.openCodeScope!(principalId)!.answer!({
+          type: "opencode.call.request",
+          requestId: "r",
+          method: "POST",
+          path: `/api/rpc/opencode-improved/${method}`,
+          body: { input },
+        }),
+      ),
+    );
+    return reply;
+  };
   return { root, agent, extension, rpc, disconnected };
 }
 

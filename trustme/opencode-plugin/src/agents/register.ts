@@ -108,9 +108,9 @@ function parseGoogle(
 
 function parseMessageAgents(value: unknown): string[] | string {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.some((item) => typeof item !== "string"))
+  if (!Array.isArray(value) || !value.every((item): item is string => typeof item === "string"))
     return "messageAgents must be an array of strings";
-  return [...value] as string[];
+  return [...value];
 }
 
 function parseEntry(directory: string, value: unknown): TrustmeAgentEntry | string {
@@ -123,6 +123,7 @@ function parseEntry(directory: string, value: unknown): TrustmeAgentEntry | stri
   if (folder !== id)
     return `id ${JSON.stringify(id)} does not match folder name ${JSON.stringify(folder)}`;
   if (typeof name !== "string" || !name.trim()) return "name must be a non-empty string";
+  if (typeof model !== "string") return "model must be a non-empty string";
   const modelRef = parseModelRef(model);
   if (typeof modelRef === "string") return modelRef;
   if (typeof instructions !== "string") return "instructions must be a string";
@@ -138,7 +139,7 @@ function parseEntry(directory: string, value: unknown): TrustmeAgentEntry | stri
     id,
     name,
     model: modelRef,
-    modelString: model as string,
+    modelString: model,
     instructions,
     permissions: rules,
     browser: browser === true,

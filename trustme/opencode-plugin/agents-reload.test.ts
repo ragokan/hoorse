@@ -67,9 +67,9 @@ test("a model, thinking-level and instructions change in trustme-agents.json rea
   const configDir = join(configRoot, "opencode");
   const agentDir = join(configRoot, "agents", "helper-alex");
   const entries = join(configDir, "trustme-agents.json");
-  const config = structuredClone(model.config) as typeof model.config & {
+  const config: typeof model.config & {
     providers: Record<string, { models?: Record<string, { variants?: Array<{ id: string }> }> }>;
-  };
+  } = JSON.parse(JSON.stringify(model.config));
   config.providers["hoorse-test"].models!.scripted.variants = [{ id: "high" }, { id: "low" }];
   mkdirSync(configDir, { recursive: true });
   mkdirSync(agentDir, { recursive: true });

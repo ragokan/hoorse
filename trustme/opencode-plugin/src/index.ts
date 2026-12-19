@@ -3,7 +3,11 @@
 // OpenCode loads it straight from the Hoorse checkout with no install of its own (plugin.test.ts).
 import type { Plugin } from "@opencode/plugin";
 import { TRUSTME_AGENT } from "./agents";
-import { registerTrustmeAgents, watchTrustmeAgents } from "./agents/register";
+import {
+  registerTrustmeAgents,
+  watchTrustmeAgents,
+  type TrustmeAgentEditor,
+} from "./agents/register";
 import { registerGenui } from "./genui/tools";
 import { keepGeminiNeonOnly } from "./gemini";
 import { keepImageModelsOf, saveImagesInAgentFolder } from "./images";
@@ -20,9 +24,11 @@ const plugin: Plugin.Plugin = {
     const sandboxed = root !== undefined && agentsDir !== undefined;
     // OpenCode disposes the registration when it unloads the plugin.
     await ctx.agent.transform((editor) => {
-      editor.update(TRUSTME_AGENT.id, (agent) => {
-        // A branded string; its constructor is a run-time import of @opencode/plugin, which this file avoids.
-        agent.name = TRUSTME_AGENT.name as typeof agent.name;
+      // The draft view takes the name as plain text: the Agent name's brand has a run-time constructor in
+      // @opencode/plugin, which this file avoids.
+      const drafts: TrustmeAgentEditor = editor;
+      drafts.update(TRUSTME_AGENT.id, (agent) => {
+        agent.name = TRUSTME_AGENT.name;
         agent.description = TRUSTME_AGENT.description;
         agent.mode = TRUSTME_AGENT.mode;
         agent.instructions = TRUSTME_AGENT.instructions;

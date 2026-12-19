@@ -92,11 +92,14 @@ export function checkFileName(name: string): string {
   return trimmed;
 }
 
+const isMissing = (error: unknown) =>
+  error instanceof Error && "code" in error && error.code === "ENOENT";
+
 async function readText(path: string): Promise<string | undefined> {
   try {
     return await readFile(path, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if (isMissing(error)) return undefined;
     throw error;
   }
 }
@@ -148,7 +151,7 @@ export async function memoryFiles(place: MemoryPlace): Promise<string[]> {
   try {
     names = await readdir(place.dir);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [place.main];
+    if (isMissing(error)) return [place.main];
     throw error;
   }
   const topics = names.filter(
@@ -213,7 +216,7 @@ async function modeOf(path: string): Promise<number | undefined> {
   try {
     return (await stat(path)).mode & 0o777;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if (isMissing(error)) return undefined;
     throw error;
   }
 }

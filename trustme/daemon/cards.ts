@@ -1,12 +1,9 @@
 // The Dashboard's cards (docs/trustme.md#dashboard-cards): each visible agent's `dashboard-cards.json`, and the three
 // edits a person makes to them. The cards belong to the agent, so an edit is the agent's file's: whoever sees the agent
 // sees it too.
-import {
-  CARD_SIZES,
-  type CardSize,
-  type DashboardCard,
-} from "../../packages/protocol/src/trustme/cards";
+import { CARD_SIZES, type DashboardCard } from "../../packages/protocol/src/trustme/cards";
 import { loadCards, moveCard, removeCard, resizeCard } from "../opencode-plugin/src/cards/store";
+import { isRecord } from "../opencode-plugin/src/record";
 import { AgentError } from "./agents";
 
 export interface CardRow extends DashboardCard {
@@ -14,10 +11,7 @@ export interface CardRow extends DashboardCard {
   directory: string;
 }
 
-const record = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 
 export class Cards {
   constructor(private readonly changed: () => void) {}
@@ -44,11 +38,12 @@ export class Cards {
       case "remove":
         done = await removeCard(directory, id);
         break;
-      case "size":
-        if (!CARD_SIZES.includes(value.size as CardSize))
-          throw new AgentError(`size must be one of ${CARD_SIZES.join(", ")}`);
-        done = await resizeCard(directory, id, value.size as CardSize);
+      case "size": {
+        const size = CARD_SIZES.find((candidate) => candidate === value.size);
+        if (!size) throw new AgentError(`size must be one of ${CARD_SIZES.join(", ")}`);
+        done = await resizeCard(directory, id, size);
         break;
+      }
       case "move":
         if (value.direction !== "earlier" && value.direction !== "later")
           throw new AgentError("direction must be earlier or later");

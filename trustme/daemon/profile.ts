@@ -27,9 +27,10 @@ export function parseProfileName(value: unknown): string {
   if (!name) throw new AgentError("Write a name");
   if (name.length > NAME_MAX)
     throw new AgentError(`Keep the name under ${NAME_MAX + 1} characters`);
-  const control = [...name].some(
-    (letter) => letter.charCodeAt(0) < 0x20 || letter.charCodeAt(0) === 0x7f,
-  );
+  // Controls are single UTF-16 units, so scanning units finds them all.
+  const control = name
+    .split("")
+    .some((unit) => unit.charCodeAt(0) < 0x20 || unit.charCodeAt(0) === 0x7f);
   if (control) throw new AgentError("The name has characters that can't be shown");
   return name;
 }

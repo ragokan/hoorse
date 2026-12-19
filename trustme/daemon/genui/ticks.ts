@@ -2,6 +2,7 @@
 // in the message's trustme annotation (metadata.trustme.ticks[partId][key]) and emits
 // trustme.genui.ticked so every viewer follows. The Trustme daemon owns the OpenCode message read
 // and metadata write; this module is the pure policy and persistence step it calls.
+import { isRecord } from "../../opencode-plugin/src/record";
 import {
   withGenuiTick,
   type GenuiTickedPayload,
@@ -47,9 +48,8 @@ export const GENUI_TICK_ERRORS = {
 
 /** Validates a tick request payload; a valid input or the refusal code. */
 export function parseGenuiTickInput(input: unknown): GenuiTickInput | GenuiTickErrorCode {
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return "bad_request";
-  const value = input as Record<string, unknown>;
-  const { sessionId, partId, key, checked } = value;
+  if (!isRecord(input)) return "bad_request";
+  const { sessionId, partId, key, checked } = input;
   if (typeof sessionId !== "string" || sessionId.length < 1 || sessionId.length > 256)
     return "bad_request";
   if (typeof partId !== "string" || partId.length < 1 || partId.length > 256) return "bad_request";

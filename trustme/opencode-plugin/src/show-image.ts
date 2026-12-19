@@ -8,6 +8,7 @@ import type { Plugin } from "@opencode/plugin";
 import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
 import { rasterImageDimensions } from "../../../packages/protocol/src/opencode/image-dimensions";
 import { isSubagent } from "./genui/tools";
+import { isRecord } from "./record";
 
 export const SHOW_IMAGE_TOOL = "show_image";
 export const MAX_SHOWN_IMAGES = 6;
@@ -28,11 +29,7 @@ export interface ShownImage {
 const fix = (message: string) => new Error(`Fix the input and call again: ${message}`);
 
 function parseInput(input: unknown): { paths: string[]; caption?: string } {
-  const record =
-    typeof input === "object" && input !== null && !Array.isArray(input)
-      ? (input as Record<string, unknown>)
-      : {};
-  const { paths, caption } = record;
+  const { paths, caption } = isRecord(input) ? input : {};
   if (!Array.isArray(paths) || paths.length < 1 || paths.length > MAX_SHOWN_IMAGES)
     throw fix(`paths must list 1 to ${MAX_SHOWN_IMAGES} pictures`);
   const wanted = paths.map((path) => (typeof path === "string" ? path.trim() : ""));
@@ -74,7 +71,7 @@ async function readPicture(folder: string, root: string, path: string) {
   try {
     file = await open(real, constants.O_RDONLY | constants.O_NOFOLLOW);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ELOOP") throw outside();
+    if (error instanceof Error && "code" in error && error.code === "ELOOP") throw outside();
     throw new Error(`${path} can't be read.`, { cause: error });
   }
   try {

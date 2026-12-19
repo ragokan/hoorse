@@ -54,6 +54,7 @@ const MIME: Record<string, string> = {
 };
 
 interface WireMessage {
+  [key: string]: unknown;
   type?: unknown;
   requestId?: unknown;
   clientSentAt?: unknown;
@@ -205,7 +206,7 @@ async function connectCdp(webSocketDebuggerUrl: string): Promise<Cdp> {
   >();
   const events: CdpEvents = { exceptions: [], consoleErrors: [] };
   ws.addEventListener("message", (event) => {
-    const message = JSON.parse(String(event.data)) as CdpMessage;
+    const message: CdpMessage = JSON.parse(String(event.data));
     if (message.id === undefined) {
       recordCdpEvent(message, events);
       return;
@@ -225,6 +226,7 @@ async function connectCdp(webSocketDebuggerUrl: string): Promise<Cdp> {
         rejectCall(new Error(`CDP ${method} timed out`));
       }, 15_000);
       pending.set(id, {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Chrome answers with the shape the caller names; this test helper is the boundary
         resolve: (value) => resolveCall(value as T),
         reject: rejectCall,
         timer,
@@ -250,6 +252,7 @@ async function evaluate<T>(cdp: Cdp, expression: string): Promise<T> {
       result.exceptionDetails.exception?.description ?? result.exceptionDetails.text;
     throw new Error(`page evaluation failed: ${description ?? "unknown error"}`);
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the page's value has the shape the caller names; this test helper is the boundary
   return result?.result?.value as T;
 }
 
@@ -340,9 +343,9 @@ function handleDaemonRecord(
       ws.close(1011, "e2ee_record_rejected");
       return;
     }
-    const message = JSON.parse(frame) as WireMessage;
+    const message: WireMessage = JSON.parse(frame);
     if (message.type === "hello") {
-      state.hellos.push(message as unknown as Record<string, unknown>);
+      state.hellos.push(message);
       sendSession({
         type: "status",
         payload: {
@@ -475,7 +478,7 @@ function startFakeDaemon(
         handleDaemonMessage(ws, raw, keyPair, state, publicKey);
       },
       close(ws, code, reason) {
-        (ws as unknown as DaemonSocket).data.channel?.close();
+        ws.data.channel?.close();
         state.closed.push({ code, reason });
       },
     },
@@ -513,7 +516,7 @@ async function launchBrowser(
     method: "PUT",
   });
   if (!targetResponse.ok) throw new Error(`CDP target creation failed (${targetResponse.status})`);
-  const target = (await targetResponse.json()) as { webSocketDebuggerUrl: string };
+  const target: { webSocketDebuggerUrl: string } = await targetResponse.json();
   const cdp = await connectCdp(target.webSocketDebuggerUrl);
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
@@ -758,9 +761,9 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     expect(bare).toBe("opaqueredirect");
     expect(state.refused).toEqual(["/manifest.webmanifest"]);
     expect(Array.isArray(page.sw)).toBe(true);
-    const registration = (page.sw as Array<{ scriptURL: string; scope: string }>).find((entry) =>
-      entry.scriptURL.endsWith("/sw.js"),
-    );
+    const registration = Array.isArray(page.sw)
+      ? page.sw.find((entry) => entry.scriptURL.endsWith("/sw.js"))
+      : undefined;
     expect(registration?.scriptURL).toBe(origin + "/sw.js");
     expect(registration?.scope).toBe(origin + "/");
     expect(state.requests).toContain("/sw.js");
@@ -922,7 +925,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     } catch {}
     await stopBrowser(browser);
     try {
-      server?.stop(true);
+      await server?.stop(true);
     } catch {}
     await rm(tempRoot, { recursive: true, force: true });
   }
