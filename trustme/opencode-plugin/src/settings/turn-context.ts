@@ -4,8 +4,10 @@
 // from <root>/daemon/people.json and instructions from <root>/daemon/people-instructions.json, both host config, read
 // per request so an edit applies at once. A turn no person started (an automation) gets only the agent's memories.
 // Memories are text a model wrote (memory_add, automatic memory), so both kinds go as notes, never as instructions.
+// Every message someone or something sent also starts with when it was sent and by whom (docs/trustme.md#message-times).
 import type { Plugin } from "@opencode/plugin";
 import type { Registration } from "@opencode/plugin/promise/registration";
+import type { SessionContext } from "@opencode/plugin/promise/session";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -87,14 +89,25 @@ async function agentMemories(directory: string): Promise<string | undefined> {
   );
 }
 
-/** The system text for a turn by `author`. */
-export async function turnContextText(root: string, author: string): Promise<string> {
+/** Each person's name by id, from people.json; someone not in it is named by id. */
+async function readNames(root: string): Promise<(id: string) => string> {
   const people = field(await readJson(join(root, "daemon", "people.json")), "people");
-  const person = Array.isArray(people)
-    ? people.find((entry) => field(entry, "id") === author)
-    : undefined;
-  const name = field(person, "name");
-  const shown = typeof name === "string" && name.trim() ? name.trim() : author;
+  return (id) => {
+    const person = Array.isArray(people)
+      ? people.find((entry) => field(entry, "id") === id)
+      : undefined;
+    const name = field(person, "name");
+    return typeof name === "string" && name.trim() ? name.trim() : id;
+  };
+}
+
+/** The system text for a turn by `author`. */
+export async function turnContextText(
+  root: string,
+  author: string,
+  nameOf?: (id: string) => string,
+): Promise<string> {
+  const shown = (nameOf ?? (await readNames(root)))(author);
   const instructions = field(
     await readJson(join(root, "daemon", "people-instructions.json")),
     "instructions",
@@ -111,6 +124,78 @@ export async function turnContextText(root: string, author: string): Promise<str
   return parts.join("\n\n");
 }
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const two = (value: number) => String(value).padStart(2, "0");
+
+/** A time in the host's time zone, the household's: "Saturday 2026-12-19 17:40 UTC+03:00". */
+export function sentText(ms: number): string {
+  const date = new Date(ms);
+  const offset = -date.getTimezoneOffset();
+  const zone = `UTC${offset < 0 ? "-" : "+"}${two(Math.trunc(Math.abs(offset) / 60))}:${two(Math.abs(offset) % 60)}`;
+  const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  return `${WEEKDAYS[date.getDay()]} ${day} ${two(date.getHours())}:${two(date.getMinutes())} ${zone}`;
+}
+
+/** How many sessions' send times a plugin keeps; the least recently used go first. */
+const MAX_TIMED_SESSIONS = 64;
+
+/**
+ * Starts every message someone or something sent (a person, another agent, a schedule, a background job's note) with
+ * its send time, and its author when a person wrote it, so the model knows how long ago each one came. The request
+ * carries each message's stored id, and OpenCode's stored context its time, as in oc-plugin's side-chat-context.ts.
+ * A compaction's summary is no message anyone sent and gets none. The text depends only on what is stored, so a
+ * message reads the same in every request and the cached prefix holds.
+ */
+function messageTimes(ctx: Plugin.Context) {
+  // Per session, each stored message's send time by id; null for a message nobody sent (a reply, a summary).
+  const sessions = new Map<string, Map<string, number | null>>();
+
+  async function timesOf(sessionID: string, ids: readonly string[]) {
+    const times = sessions.get(sessionID) ?? new Map<string, number | null>();
+    if (ids.some((id) => !times.has(id))) {
+      for (const row of await ctx.session.context({ sessionID }))
+        times.set(
+          row.id,
+          row.type === "user" || row.type === "synthetic" ? row.time.created : null,
+        );
+      for (const id of ids) if (!times.has(id)) times.set(id, null);
+    }
+    sessions.delete(sessionID);
+    sessions.set(sessionID, times);
+    for (const old of sessions.keys()) {
+      if (sessions.size <= MAX_TIMED_SESSIONS) break;
+      sessions.delete(old);
+    }
+    return times;
+  }
+
+  return async function stamp(
+    input: Pick<SessionContext, "sessionID" | "messages">,
+    nameOf: (id: string) => string,
+  ): Promise<void> {
+    const ids = input.messages.flatMap((message) =>
+      message.role === "user" && message.id !== undefined ? [message.id] : [],
+    );
+    if (ids.length === 0) return;
+    let times: Map<string, number | null>;
+    try {
+      times = await timesOf(input.sessionID, ids);
+    } catch {
+      // A history that cannot be read leaves the messages as they are rather than failing the request.
+      return;
+    }
+    input.messages.forEach((message, index) => {
+      if (message.role !== "user" || message.id === undefined) return;
+      const sent = times.get(message.id);
+      if (sent === undefined || sent === null) return;
+      const author = authorFromMetadata(message.metadata);
+      const by = author === undefined ? "" : ` by ${nameOf(author)}`;
+      const text = `<message-info>Sent ${sentText(sent)}${by}.</message-info>`;
+      input.messages[index] = { ...message, content: [{ type: "text", text }, ...message.content] };
+    });
+  };
+}
+
 export async function registerTurnContext(
   ctx: Plugin.Context,
   options: TrustmeToolsOptions,
@@ -118,11 +203,15 @@ export async function registerTurnContext(
   const root = options.root;
   if (root === undefined) return undefined;
   const directory = ctx.location.directory;
+  const stampTimes = messageTimes(ctx);
   return ctx.session.hook("context", async (input) => {
     const last = input.messages.toReversed().find((message) => message.role === "user");
     const author = authorFromMetadata(last?.metadata);
+    // Read per request, like the settings: a renamed person reads with the new name at once.
+    const nameOf = await readNames(root);
+    await stampTimes(input, nameOf);
     const parts: string[] = [];
-    if (author !== undefined) parts.push(await turnContextText(root, author));
+    if (author !== undefined) parts.push(await turnContextText(root, author, nameOf));
     // Read per request, like the settings: a new memory goes with the next request.
     const memories = (await isAgentFolder(options, directory))
       ? await agentMemories(directory)

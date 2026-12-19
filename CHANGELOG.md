@@ -2,6 +2,10 @@
 
 What each version changed, newest first.
 
+## Unreleased
+
+- **Trustme: every message carries its send time.** Each message an agent reads (a person's, another agent's, a schedule's prompt, a background note) starts with when it was sent, in the host's time zone with its weekday, and who sent it when a person did. Agents can now tell how long ago the earlier messages came, not only who sent the latest one. A compaction's summary carries none.
+
 ## 0.1.7 (2026-12-23)
 
 - **NSH 0.11.0,** the finished release in place of the 2026-12-23 nightly. On the Mac, option lists grow to fit their longest entry, selected text stays selected when you press a button, and tooltips along a toolbar share one panel. On Android, photos show upright and sharp.

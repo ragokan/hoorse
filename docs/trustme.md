@@ -235,6 +235,24 @@ carry, after their personal instructions, the newest within 8,000 characters. Th
 - Writes replace the file atomically and queue per file inside the instance. A writer in another process needs its own
   lock.
 
+## Message times
+
+Every message an agent reads starts with a line saying when it was sent, and by whom when a person sent it:
+`<message-info>Sent Saturday 2026-12-19 17:40 UTC+03:00 by Alex.</message-info>`. People's messages, other agents'
+messages, schedule prompts and background notes all get one; replies and a compaction's summary don't. The time is the
+host's time zone, which is the household's. `src/settings/turn-context.ts` adds the line in the same `context` hook as
+the turn's author and memories.
+
+- The model request has each message's stored id but no time. The hook matches the id to OpenCode's stored context
+  (`session.context`, where `time.created` is) and remembers what it has seen, so it reads the context again only when
+  a request contains a message it hasn't seen.
+- The line is the message's first part, built only from stored values (the time, the author's id, their name in
+  `people.json`). A message reads the same in every request, so the provider's cached prefix still matches. The
+  request's current time isn't sent anywhere: it would change between the steps of one turn. The newest message's
+  time stands in for "now" when a turn starts.
+- `turn-context.harness.test.ts` runs a real OpenCode through two turns and a compaction. It fails if an upgrade
+  stops giving the hook message ids or stops recording send times.
+
 ## Deleting an agent
 
 Only an agent's owner can delete it (`trustme.agent.delete`, `trustme/daemon/agent-trash.ts`). The people it is shared

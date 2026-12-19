@@ -8,6 +8,7 @@ import {
   MAX_AGENT_MEMORIES,
   MAX_PERSON_MEMORIES,
   registerTurnContext,
+  sentText,
   turnContextText,
 } from "./turn-context";
 
@@ -35,12 +36,20 @@ beforeAll(async () => {
 afterAll(() => rm(root, { recursive: true, force: true }));
 
 type Hook = (input: {
+  sessionID?: string;
   system: { type: "text"; text: string }[];
   messages: unknown[];
 }) => Promise<void>;
 
-function fakeContext(directory = join(root, "not-an-agent")) {
+interface StoredRow {
+  id: string;
+  type: string;
+  time: { created: number };
+}
+
+function fakeContext(directory = join(root, "not-an-agent"), history: StoredRow[] = []) {
   const hooks: Hook[] = [];
+  const reads: string[] = [];
   const ctx = standIn<Plugin.Context>({
     location: { directory },
     session: {
@@ -49,9 +58,13 @@ function fakeContext(directory = join(root, "not-an-agent")) {
         hooks.push(callback);
         return { dispose: async () => undefined };
       },
+      context: async ({ sessionID }: { sessionID: string }) => {
+        reads.push(sessionID);
+        return history;
+      },
     },
   });
-  return { ctx, hooks };
+  return { ctx, hooks, reads };
 }
 
 test("the author's name and personal instructions follow the turn", async () => {
@@ -87,6 +100,115 @@ test("the hook adds one system part for the latest user message's author, and no
   };
   await hook(automation);
   expect(automation.system).toHaveLength(1);
+});
+
+test("a send time reads in the host's time zone, with its weekday and offset", () => {
+  const zone = process.env.TZ;
+  try {
+    process.env.TZ = "Europe/Istanbul";
+    expect(sentText(Date.UTC(2026, 11, 19, 14, 40, 59))).toBe(
+      "Saturday 2026-12-19 17:40 UTC+03:00",
+    );
+    process.env.TZ = "America/St_Johns";
+    expect(sentText(Date.UTC(2026, 11, 19, 2, 5))).toBe("Friday 2026-12-18 22:35 UTC-03:30");
+  } finally {
+    process.env.TZ = zone;
+  }
+});
+
+test("every message someone sent starts with its send time and its author, and nothing else changes", async () => {
+  const hello = Date.UTC(2026, 11, 18, 9, 0);
+  const history: StoredRow[] = [
+    { id: "msg_summary", type: "compaction", time: { created: hello - 60_000 } },
+    { id: "msg_alex", type: "user", time: { created: hello } },
+    { id: "msg_reply", type: "assistant", time: { created: hello + 5_000 } },
+    { id: "msg_schedule", type: "synthetic", time: { created: hello + 3_600_000 } },
+    { id: "msg_robin", type: "user", time: { created: hello + 86_400_000 } },
+  ];
+  const { ctx, hooks, reads } = fakeContext(undefined, history);
+  await registerTurnContext(ctx, { root });
+  const [hook] = hooks;
+  if (!hook) throw new Error("no hook");
+  const request = () => ({
+    sessionID: "ses_chat",
+    system: [{ type: "text" as const, text: "base" }],
+    messages: [
+      { id: "msg_summary", role: "user", content: [{ type: "text", text: "Summary." }] },
+      {
+        id: "msg_alex",
+        role: "user",
+        content: [{ type: "text", text: "Hello." }],
+        metadata: { trustme: { author: "alex" } },
+      },
+      { id: "msg_reply", role: "assistant", content: [{ type: "text", text: "Hi." }] },
+      {
+        id: "msg_schedule",
+        role: "user",
+        content: [{ type: "text", text: "Check the mail." }],
+        metadata: { source: "automation" },
+      },
+      // A message another plugin added has no id and stays as it is.
+      { role: "user", content: [{ type: "text", text: "A notice." }] },
+      {
+        id: "msg_robin",
+        role: "user",
+        content: [{ type: "text", text: "Again." }],
+        metadata: { trustme: { author: "robin" } },
+      },
+    ],
+  });
+  const stamp = (ms: number, by = "") => ({
+    type: "text",
+    text: `<message-info>Sent ${sentText(ms)}${by}.</message-info>`,
+  });
+  const first = request();
+  await hook(first);
+  expect(first.messages).toEqual([
+    { id: "msg_summary", role: "user", content: [{ type: "text", text: "Summary." }] },
+    {
+      id: "msg_alex",
+      role: "user",
+      content: [stamp(hello, " by Alex"), { type: "text", text: "Hello." }],
+      metadata: { trustme: { author: "alex" } },
+    },
+    { id: "msg_reply", role: "assistant", content: [{ type: "text", text: "Hi." }] },
+    {
+      id: "msg_schedule",
+      role: "user",
+      content: [stamp(hello + 3_600_000), { type: "text", text: "Check the mail." }],
+      metadata: { source: "automation" },
+    },
+    { role: "user", content: [{ type: "text", text: "A notice." }] },
+    {
+      id: "msg_robin",
+      role: "user",
+      // Someone not in people.json is named by id.
+      content: [stamp(hello + 86_400_000, " by robin"), { type: "text", text: "Again." }],
+      metadata: { trustme: { author: "robin" } },
+    },
+  ]);
+  // The latest author's system part is still there.
+  expect(first.system.map((part) => part.text)).toEqual([
+    "base",
+    await turnContextText(root, "robin"),
+  ]);
+
+  // The next request reads the same, without reading the history again.
+  const second = request();
+  await hook(second);
+  expect(second.messages).toEqual(first.messages);
+  expect(reads).toEqual(["ses_chat"]);
+  // A message the plugin has not seen reads the history again.
+  history.push({ id: "msg_new", type: "user", time: { created: hello + 90_000_000 } });
+  const third = request();
+  third.messages.push({ id: "msg_new", role: "user", content: [{ type: "text", text: "New." }] });
+  await hook(third);
+  expect(third.messages.at(-1)).toEqual({
+    id: "msg_new",
+    role: "user",
+    content: [stamp(hello + 90_000_000), { type: "text", text: "New." }],
+  });
+  expect(reads).toEqual(["ses_chat", "ses_chat"]);
 });
 
 test("without the instance root the hook is not registered", async () => {
