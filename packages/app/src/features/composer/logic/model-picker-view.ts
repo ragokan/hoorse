@@ -203,11 +203,10 @@ export function projectModelPicker<Model extends PickerModel, Agent extends Pick
   return base;
 }
 
-/** The heading a row of the wide picker's list sits under: a provider (with the models it shows) or a search's group. */
+/** The heading a row of the wide picker's list sits under: a provider or a search's group. */
 export interface PickerGroup {
   label: string;
   providerID?: string;
-  shown?: number;
 }
 
 export interface PickerRow<
@@ -229,7 +228,7 @@ export function listRows<Model extends PickerModel, Agent extends PickerAgent>(
   if (!normalizeQuery(view.query)) {
     return input.providers.flatMap((provider) => {
       const partition = partitionFor(input, provider);
-      const group = { label: provider.label, providerID: provider.id, shown: partition.primary.length };
+      const group = { label: provider.label, providerID: provider.id };
       return buildProviderItems<Model, Agent>(provider.id, partition, view.foldOverrides).map((item) => ({ item, group }));
     });
   }
