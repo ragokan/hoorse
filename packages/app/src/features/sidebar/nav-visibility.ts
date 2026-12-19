@@ -20,13 +20,16 @@ export const SIDEBAR_NAV_LABELS: Record<SidebarNavId, string> = {
   board: "Board",
 };
 
+/** Rows that stay hidden until the user turns them on (Settings > Appearance > Sidebar, or the palette for Automations). */
+const HIDDEN_BY_DEFAULT: ReadonlySet<SidebarNavId> = new Set(["automations"]);
+
 function savedId(key: string): SidebarNavId | null {
   return (SIDEBAR_NAV_IDS as readonly string[]).includes(key) ? (key as SidebarNavId) : null;
 }
 
 /**
- * The items to show, in the fixed order: saved entries hide theirs (the first for an item wins), the rest show. An item
- * newer than the saved list (Board) shows until the user hides it.
+ * The items to show, in the fixed order: saved entries decide theirs (the first for an item wins); an item with no entry
+ * shows unless it is hidden by default (Automations). An item newer than the saved list (Board) shows until the user hides it.
  */
 export function resolveVisibleSidebarNavItems(preferences: readonly SidebarNavPreference[]): SidebarNavId[] {
   const hidden = new Set<SidebarNavId>();
@@ -37,7 +40,7 @@ export function resolveVisibleSidebarNavItems(preferences: readonly SidebarNavPr
     decided.add(id);
     if (!preference.visible) hidden.add(id);
   }
-  return SIDEBAR_NAV_IDS.filter((id) => !hidden.has(id));
+  return SIDEBAR_NAV_IDS.filter((id) => !hidden.has(id) && (decided.has(id) || !HIDDEN_BY_DEFAULT.has(id)));
 }
 
 /** Every item's visibility in the fixed order, with one item's changed (saved back as sidebarNavItems). */

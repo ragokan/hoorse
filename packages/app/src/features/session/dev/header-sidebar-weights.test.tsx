@@ -33,7 +33,7 @@ for (const [platform, width] of [["android", 384], ["macos", 1280]] as const) {
 
   test(platform + ": the sidebar's nav rows draw at 400", async () => {
     const app = await openSession(platform, width);
-    for (const [id, label] of [["sidebar-new-agent", "New session"], ["sidebar-history", "History"], ["sidebar-automations", "Automations"], ["sidebar-machine", "Machine"]]) {
+    for (const [id, label] of [["sidebar-new-agent", "New session"], ["sidebar-history", "History"], ["sidebar-machine", "Machine"]]) {
       expect([label, app.spanStyle(`id:${id} >> text:${label} >> nth=0`).fontWeight]).toEqual([label, 400]);
     }
     app.dispose();

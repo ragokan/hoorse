@@ -6,6 +6,7 @@ What each version changed, newest first.
 
 - **A session's issues and pull requests in the sidebar:** a session row whose Work card links issues or pull requests gets a third line with each link's kind glyph and #number, in the Work card's order, as many as fit the row's width (six at most) and then "+N" for the rest. A row with no links stays two lines. It reads the Work record the session list already carries, so it makes no request, and a link change redraws only that row. History's rows are unchanged.
 - **Right-click a Work card link:** a right-click on an issue or pull request in the Work card's Links (a held finger on the phone) opens its actions, Open on the Board and Open on GitHub, without unfolding the row.
+- **Automations is off in the sidebar by default:** the Automations row no longer shows until you turn it on in Settings › Appearance › Sidebar; the palette still opens it. A device where you already changed a sidebar switch keeps its saved choice.
 - **Board Table headers:** the Table's column titles are readable again in dark mode.
 - **Not assigned on the Board:** the Project view's switch reads Mine · Not assigned · Team. Not assigned keeps the cards whose issue has no assignee, with the plugin's count in the switch, the columns and the phone's chips. The choice is saved like Mine and Team.
 - **No offline note in the sidebar:** the sidebar no longer shows "Offline · last updated …" or "Connecting" for an unreachable host. The chat's note above the composer stays.
