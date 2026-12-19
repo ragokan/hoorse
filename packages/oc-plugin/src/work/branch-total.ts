@@ -4,7 +4,6 @@
 // branch as `refs/remotes/<remote>/HEAD`, else `init.defaultBranch`, `main`, `master`; the merge
 // base of that and HEAD; `git diff --no-renames --numstat` of the merge base against the working
 // tree; and the lines of the untracked files, which the caller counts once for the uncommitted row.
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runGit } from "./git";
 import { commonDirOf } from "./repo-worktrees";
@@ -39,7 +38,7 @@ export async function defaultBaseRef(
   const common = await commonDirOf(root);
   if (common) {
     try {
-      const text = (await readFile(join(common, "refs/remotes/origin/HEAD"), "utf8")).trim();
+      const text = (await Bun.file(join(common, "refs/remotes/origin/HEAD")).text()).trim();
       const head = REMOTE_HEAD.exec(text);
       if (head?.[1]) return head[1];
     } catch {

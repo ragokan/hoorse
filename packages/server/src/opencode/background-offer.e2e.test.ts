@@ -35,7 +35,7 @@ async function until<T>(
     const value = await read();
     if (value !== undefined) return value;
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await Bun.sleep(250);
   }
 }
 

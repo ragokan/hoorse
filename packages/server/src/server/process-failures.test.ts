@@ -111,7 +111,7 @@ describe("daemon process failure capture", () => {
     capture.fail(new Error("second failure"), "Uncaught exception — daemon crashing");
     target.emit("unhandledRejection", new Error("third failure"));
     expect(fatal).toHaveLength(2);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await Bun.sleep(30);
     expect(exits).toEqual([1]);
     capture.dispose();
     expect(target.listenerCount("uncaughtException")).toBe(0);
@@ -134,7 +134,7 @@ describe("daemon process failure capture", () => {
       graceMs: 5,
     });
     target.emit("uncaughtException", new Error("original failure"));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await Bun.sleep(30);
     expect(exits).toEqual([1]);
     expect(written.join("")).toContain("original failure");
   });
@@ -167,7 +167,7 @@ describe("daemon process failure capture", () => {
       const closeLog = () =>
         Promise.race([
           durableLog.close(),
-          new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+          Bun.sleep(2000),
         ]);
       installProcessFailureCapture({
         logger,

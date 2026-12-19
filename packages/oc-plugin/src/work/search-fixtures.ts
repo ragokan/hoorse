@@ -61,7 +61,7 @@ const slug = (get("-f", "owner") + "/" + get("-f", "name")).toLowerCase();
 const repo = JSON.parse(readFileSync(dataFile, "utf8")).find((entry) => entry.name.toLowerCase() === slug);
 if (!repo) fail("gh: Could not resolve to a Repository with the name '" + slug + "'.");
 if (repo.fail) fail("HTTP 502: Bad Gateway");
-if (repo.delayMs) await new Promise((done) => setTimeout(done, repo.delayMs));
+if (repo.delayMs) await Bun.sleep(repo.delayMs);
 const state = (item) => item.state ?? "open";
 const byNewest = (a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : b.number - a.number);
 const url = (item) => "https://github.com/" + repo.name + (item.kind === "pr" ? "/pull/" : "/issues/") + item.number;

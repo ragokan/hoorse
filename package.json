@@ -54,8 +54,7 @@
     "@opencode/client": "2.6.4",
     "@types/ws": "^8.18.2",
     "knip": "^6.56.2",
-    "typescript": "~7.1.2",
-    "ws": "^8.23.3"
+    "typescript": "~7.1.2"
   },
   "overrides": {
     "arktype": "3.0.10",

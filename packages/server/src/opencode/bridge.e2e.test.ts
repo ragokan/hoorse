@@ -437,7 +437,7 @@ test("a demand widened under a live subscription replays the demand it had and d
     replayDemand: { discovery: false, folders: [], sessions: [a] },
   });
   expect(started(widened)).toMatchObject({ replayed: true, replayedEvents: expect.any(Number) });
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await Bun.sleep(300);
   expect(ofSession(widened, b)).toEqual([]);
 
   // A reply that is running while the demand widens again: c is read after the response, so the

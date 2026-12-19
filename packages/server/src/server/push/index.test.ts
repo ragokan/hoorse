@@ -526,7 +526,7 @@ describe("push notifications", () => {
     // No event after this: a later event aborts its attempt, and its retry waits a second.
     push.emit("session.execution.succeeded", "root");
     // Long enough for a finish that focus lets through to land.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await Bun.sleep(500);
     expect(push.deliveredIDs()).toEqual(["other"]);
     push.notifications.detach(source);
     idle = 20;

@@ -54,7 +54,7 @@ export function installFakeGh(
       "}",
       "const candidates = [].concat(replies[best]);",
       "const reply = candidates.find((one) => !one.when || joined.includes(one.when)) ?? candidates.at(-1);",
-      "if (reply.delayMs) await new Promise((resolve) => setTimeout(resolve, reply.delayMs));",
+      "if (reply.delayMs) await Bun.sleep(reply.delayMs);",
       "if (reply.stdout) process.stdout.write(reply.stdout);",
       "if (reply.stderr) process.stderr.write(reply.stderr);",
       "process.exit(reply.code ?? 0);",

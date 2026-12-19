@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import type { startApp } from "cc-proxy";
 import {
   assertIsolatedRoot,
@@ -50,7 +49,7 @@ export function externalPool(o: { url: string; tokenPath: string }): ProxyPool {
   async function request(path: string, timeoutMs: number, init: RequestInit = {}) {
     assertIsolatedRoot(o.tokenPath);
     assertIsolatedUrl(o.url);
-    token ||= (await readFile(o.tokenPath, "utf8")).trim();
+    token ||= (await Bun.file(o.tokenPath).text()).trim();
     if (!token) throw new Error("Missing cc-proxy API token");
     const response = await fetch(base + path, {
       ...init,

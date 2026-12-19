@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { SwitchEvent } from "#aot/src/accounts/claude/claude.schema.js";
 import { Cause, Duration, Effect, Schedule } from "effect";
 import type { Plugin } from "@opencode/plugin";
@@ -170,7 +169,7 @@ export function subscribeSwitches(options: {
     Effect.gen(function* () {
       assertIsolatedRoot(options.tokenPath);
       assertIsolatedUrl(options.url);
-      if (!token) token = (yield* attemptPromise(() => readFile(options.tokenPath, "utf8"))).trim();
+      if (!token) token = (yield* attemptPromise(() => Bun.file(options.tokenPath).text())).trim();
       if (!token) {
         attempt.reason = "no_token";
         return yield* Effect.fail(new Error("Missing cc-proxy API token"));
