@@ -126,11 +126,11 @@ loopback from an Android phone, use `adb reverse`.
 
 Shared package resolution depends on the consumer:
 
-| Reader                            | Reads                                                     | Prerequisite           |
-| --------------------------------- | --------------------------------------------------------- | ---------------------- |
-| Bun daemon, CLI and their tests   | Source through the `bun` export condition                 | None                   |
-| The NSH app (`packages/app`)      | Shared client source and the shared protocol's AOT export | Root then app install  |
-| Node fixtures and root typechecks | Shared `dist` output                                      | `bun run build:shared` |
+| Reader                          | Reads                                                     | Prerequisite           |
+| ------------------------------- | --------------------------------------------------------- | ---------------------- |
+| Bun daemon, CLI and their tests | Source through the `bun` export condition                 | None                   |
+| The NSH app (`packages/app`)    | Shared client source and the shared protocol's AOT export | Root then app install  |
+| Root typechecks                 | Shared `dist` output                                      | `bun run build:shared` |
 
 The app install generates its ignored `packages/protocol/aot/` output. After editing shared
 schemas, run `bun run prepare:protocol` in `packages/app` before a direct `nsh build`, `nsh test`,
