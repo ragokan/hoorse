@@ -130,9 +130,10 @@ function mergeLink(
   const callID = optionalText(op.link.callID);
   const agent = optionalText(op.link.agent);
   const resolvedWatch = watch === "keep" ? existing.watch : watch;
-  // Re-linking updates the title and parent: omitting parent makes the link top-level again.
-  // Omitting watch keeps the existing watch; a list replaces it and [] clears it.
-  const { parent: _previous, watch: _previousWatch, ...rest } = existing;
+  // Re-linking updates the title. Omitting parent or watch keeps the existing one, so a re-add that
+  // only stops watching leaves the link nested; a watch list replaces it and [] clears it. Removing
+  // the link first (the tool applies removes before adds) makes it top-level again.
+  const { watch: _previousWatch, ...rest } = existing;
   return {
     ...rest,
     kind: op.link.kind,

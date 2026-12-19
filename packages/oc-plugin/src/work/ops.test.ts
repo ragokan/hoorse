@@ -43,7 +43,7 @@ test("linking adds a link, bumps rev once, and keeps every other field", () => {
   expect(record.links).toEqual([]);
 });
 
-test("linking is idempotent per ref, case-insensitively, and updates title and parent", () => {
+test("linking is idempotent per ref, case-insensitively, updates the title and keeps an omitted parent", () => {
   const first = applyOps(
     empty(),
     [
@@ -66,17 +66,21 @@ test("linking is idempotent per ref, case-insensitively, and updates title and p
     added: NOW,
   });
   expect(again.rev).toBe(2);
-  // Omitting parent re-links at the top level.
+  // Omitting parent keeps it, as an omitted watch keeps the watch: a re-add that only stops
+  // watching leaves the pull request under its issue.
+  const watchOnly = applyOps(again, [linkInput("acme/widget#2", { watch: [] })], NOW + 20);
+  expect(watchOnly.links[1].parent).toBe("acme/widget#1");
+  // Removing and adding it again, in that order, moves it to the top level.
   const detached = applyOps(
     again,
-    [linkInput("acme/widget#2", { title: "Renamed", parent: undefined })],
+    [{ op: "work.unlink", ref: "acme/widget#2" }, linkInput("acme/widget#2", { title: "Renamed" })],
     NOW + 20,
   );
   expect(detached.links[1]).toEqual({
     ref: "acme/widget#2",
     kind: "pr",
     title: "Renamed",
-    added: NOW,
+    added: NOW + 20,
   });
 });
 
