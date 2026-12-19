@@ -47,7 +47,7 @@ export function UsageSourceIcon(props: { sourceId: UsageSourceId; size: number }
   return <Icon name={props.sourceId as IconName} size={props.size} color={props.sourceId === "claude" ? "status-warning" : "foreground-muted"} />;
 }
 
-export type UsageSourceId = "claude" | "opencode" | "opendesign";
+export type UsageSourceId = "claude" | "opencode" | "opendesign" | "openkodo";
 
 /**
  * The modal's reading text at regular (350), one step under the book weight (400) its `BookTextProvider` gives unweighted text,

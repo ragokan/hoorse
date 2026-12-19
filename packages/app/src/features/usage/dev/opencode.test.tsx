@@ -36,10 +36,33 @@ test("the card shows each Go window's share used and its reset time", async () =
   expect(has(app, "id:usage-opencode-5h-reset", "resets in 3h 57m")).toBe(true);
   expect(has(app, "id:usage-opencode-7d-reset", "resets in 6d 22h")).toBe(true);
   expect(app.shows("id:usage-opencode-retained")).toBe(false);
+  // A host without an OpenKodo key has no OpenKodo card.
+  expect(app.count("id:usage-openkodo")).toBe(0);
   // Between Claude and OpenDesign (OpenDesign hidden in this fixture), after the Claude pool.
   const pool = app.layout("id:usage-claude-pool")!;
   const oc = app.layout("id:usage-opencode")!;
   expect(oc.y).toBeGreaterThanOrEqual(pool.y + pool.height);
+});
+
+test("OpenKodo's quota is OpenCode's card after OpenDesign's, and pins on its own", async () => {
+  using app = await open(ENTRY, at({ ...GO, "@hoorse:dev/usage-opendesign": "quota", "@hoorse:dev/usage-openkodo": "quota" }));
+  await app.waitFor("id:usage-openkodo-5h-reset");
+  const card = "id:usage-openkodo";
+  expect(has(app, card, "OpenKodo")).toBe(true);
+  expect(has(app, card, "12% used")).toBe(true);
+  expect(has(app, card, "28% used")).toBe(true);
+  expect(has(app, "id:usage-openkodo-5h-reset", "resets in 3h 6m")).toBe(true);
+  const design = app.layout("id:usage-opendesign")!;
+  expect(app.layout(card)!.y).toBeGreaterThanOrEqual(design.y + design.height);
+  // The strip ends with OpenKodo's Weekly; its 5h pin moves only OpenKodo's figure.
+  const label = () => app.accessibility("id:sidebar-usage")?.label ?? "";
+  await app.waitUntil(() => label().includes("OpenKodo Weekly: 28% used"));
+  expect(label().indexOf("OpenDesign")).toBeLessThan(label().indexOf("OpenKodo"));
+  await app.press("id:usage-pin-openkodo-5h");
+  await app.waitUntil(() => label().includes("OpenKodo 5-hour: 12% used"));
+  expect(label()).toContain("OpenCode Weekly: 41% used");
+  const pins = JSON.parse(app.storage()["@hoorse:app/device-settings"] ?? "{}").usage?.pins ?? [];
+  expect(pins).toContainEqual({ sourceId: "openkodo", windowId: "5h" });
 });
 
 test("pressing the 5h pin changes the strip to the rolling window", async () => {

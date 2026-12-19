@@ -141,6 +141,7 @@ import i_hoorse_logo from "../../../assets/icons/custom/hoorse-logo.svg";
 import i_openai from "../../../assets/icons/custom/openai.svg";
 import i_opencode from "../../../assets/icons/custom/opencode.svg";
 import i_opendesign from "../../../assets/icons/custom/opendesign.svg";
+import i_openkodo from "../../../assets/icons/custom/openkodo.svg";
 import i_panel from "../../../assets/icons/custom/panel.svg";
 import i_sidebar from "../../../assets/icons/custom/sidebar.svg";
 import i_tasks from "../../../assets/icons/custom/tasks.svg";
@@ -265,7 +266,7 @@ export const LUCIDE_ICON_NAMES = [
 ] as const;
 
 /** The brand marks and the Ink & Signal mockup's glyphs. */
-export const CUSTOM_ICON_NAMES = ["chat", "claude", "code", "dots", "dots-vertical", "effort-level-1", "effort-level-2", "effort-level-3", "effort-level-4", "effort-level-5", "gateway", "gauge", "gemini", "hoorse-logo", "openai", "opencode", "opendesign", "panel", "sidebar", "tasks", "work"] as const;
+export const CUSTOM_ICON_NAMES = ["chat", "claude", "code", "dots", "dots-vertical", "effort-level-1", "effort-level-2", "effort-level-3", "effort-level-4", "effort-level-5", "gateway", "gauge", "gemini", "hoorse-logo", "openai", "opencode", "opendesign", "openkodo", "panel", "sidebar", "tasks", "work"] as const;
 
 export type LucideIconName = (typeof LUCIDE_ICON_NAMES)[number];
 export type CustomIconName = (typeof CUSTOM_ICON_NAMES)[number];
@@ -406,6 +407,7 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "openai": i_openai,
   "opencode": i_opencode,
   "opendesign": i_opendesign,
+  "openkodo": i_openkodo,
   "panel": i_panel,
   "sidebar": i_sidebar,
   "tasks": i_tasks,

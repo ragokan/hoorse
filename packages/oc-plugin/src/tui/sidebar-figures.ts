@@ -23,7 +23,7 @@ export interface UsageRow {
 export type SidebarSource = Omit<UsageSource, "id"> & { id: UsageSource["id"] | "opencode" };
 
 /** The sidebar's order of sources; one it does not know goes last. */
-export const SOURCE_ORDER: readonly string[] = ["claude", "opencode", "opendesign"];
+export const SOURCE_ORDER: readonly string[] = ["claude", "opencode", "opendesign", "openkodo"];
 export function orderSources(sources: readonly SidebarSource[]): SidebarSource[] {
   const rank = (source: SidebarSource) => {
     const index = SOURCE_ORDER.indexOf(source.id);
