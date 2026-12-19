@@ -102,7 +102,7 @@ The preload also runs the cleanup on SIGINT and SIGTERM, since Ctrl-C reaches on
 foreground group, and kills recorded groups on exit. Repeated signals wait for cleanup, which has
 up to 30 s. Leave home removal to the hook; deleting it first removes the daemon's PID lock.
 
-Build shared packages first for Node consumers of the workspace packages; see
+Root typechecks read the shared packages' `dist`: build them first; see
 [development.md](development.md#workspace-package-builds). Bun package preloads generate protocol
 validators, not shared declarations. Root `bun run typecheck` regenerates validators too.
 

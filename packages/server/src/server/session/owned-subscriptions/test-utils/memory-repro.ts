@@ -10,11 +10,10 @@ for (let index = 0; index <= cycles; index++) {
   await delivery.close();
 }
 
-if (!global.gc) throw new Error("Run with --expose-gc");
-global.gc();
+Bun.gc(true);
 const before = process.memoryUsage().heapUsed;
 const held = Array.from({ length: count }, () => new Promise<void>(() => {}));
-global.gc();
+Bun.gc(true);
 const retainedBytes = process.memoryUsage().heapUsed - before;
 process.stdout.write(String(retainedBytes));
 if (held.length !== count) throw new Error("Promise allocation failed");

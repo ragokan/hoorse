@@ -162,6 +162,38 @@ async function harness(
   return { root, options, daemon, instance, coding, stateFile, cleanup: done };
 }
 
+describe("request", () => {
+  test("sends the Host it is given to the loopback port, and a refused port names its address", async () => {
+    using server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (incoming) => new Response(incoming.headers.get("host")),
+    });
+    const reply = await request({
+      port: server.port!,
+      path: "/",
+      hostHeader: "tunnel.example.test",
+    });
+    expect(reply).toMatchObject({ status: 200, body: "tunnel.example.test" });
+    const port = server.port!;
+    await server.stop(true);
+    const refused = request({ port, path: "/api/health" });
+    await expect(refused).rejects.toThrow(`127.0.0.1:${port}: ECONNREFUSED`);
+  });
+
+  test("a server that never answers times out with the deadline in the message", async () => {
+    using server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      idleTimeout: 0,
+      fetch: () => new Promise<Response>(() => {}),
+    });
+    await expect(request({ port: server.port!, path: "/", timeoutMs: 100 })).rejects.toThrow(
+      "request timed out after 100 ms",
+    );
+  });
+});
+
 describe("trustme acceptance checks", () => {
   test("all checks pass against matching fakes and the scratch session is deleted", async () => {
     const h = await harness();
