@@ -53,10 +53,10 @@ describe("daemon service definitions", () => {
     const service = renderDaemonService({ binary, home, path: process.env.PATH! });
     const args = [
       ...service
-        .match(/<key>ProgramArguments<\/key><array>(.*?)<\/array>/)![1]!
+        .match(/<key>ProgramArguments<\/key><array>(.*?)<\/array>/)![1]
         .matchAll(/<string>(.*?)<\/string>/g),
     ].map((match) =>
-      match[1]!
+      match[1]
         .replaceAll("&quot;", '"')
         .replaceAll("&apos;", "'")
         .replaceAll("&lt;", "<")
@@ -64,7 +64,7 @@ describe("daemon service definitions", () => {
         .replaceAll("&amp;", "&"),
     );
     const [command, ...rest] = args;
-    const child = spawnTestProcess(command!, rest, {
+    const child = spawnTestProcess(command, rest, {
       env: { PATH: process.env.PATH },
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -81,7 +81,7 @@ describe("daemon service definitions", () => {
       const text = await readFile(file, "utf8");
       expect(text).not.toContain("opaque-manager-secret");
       expect(text).not.toContain("opaque-env-secret");
-      expect(JSON.parse(text.split("\n")[0]!).time).toBeGreaterThan(0);
+      expect(JSON.parse(text.split("\n")[0]).time).toBeGreaterThan(0);
       expect((await stat(file)).mode & 0o777).toBe(0o600);
       expect((await stat(path.dirname(file))).mode & 0o777).toBe(0o700);
       child.kill("SIGTERM");

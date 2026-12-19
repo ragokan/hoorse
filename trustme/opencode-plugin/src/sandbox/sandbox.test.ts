@@ -256,7 +256,7 @@ function fakeSmolvm(root: string, behavior: "works" | "fails") {
       'set_state() { read -r s c m < "$SMOLVM_DATA_DIR/machines/$2"; echo "$1 $c $m" > "$SMOLVM_DATA_DIR/machines/$2"; }',
       'case "$1 $2" in',
       '  "machine ls") printf "["; sep=""; for f in "$SMOLVM_DATA_DIR"/machines/*; do [ -e "$f" ] || continue; read -r s c m < "$f"; printf "%s{\\"name\\":\\"%s\\",\\"state\\":\\"%s\\",\\"pid\\":%s,\\"cpus\\":%s,\\"memory_mib\\":%s}" "$sep" "$(basename "$f")" "$s" "$$" "$c" "$m"; sep=","; done; echo "]";;',
-      `  "machine create") mkdir -p "$SMOLVM_DATA_DIR/machines"; echo "stopped $8 ${10}" > ${machine};;`,
+      `  "machine create") mkdir -p "$SMOLVM_DATA_DIR/machines"; echo "stopped $8 10" > ${machine};;`,
       `  "machine update") read -r s c m < ${machine}; echo "$s $6 $8" > ${machine};;`,
       '  "machine start") set_state running "$4";;',
       '  "machine stop") set_state stopped "$4";;',
@@ -302,7 +302,7 @@ async function hooksFor(
       transform: async (change: (editor: unknown) => void) => {
         change({
           get: (id: string) => tools[id],
-          update: (id: string, update: (tool: { execute: unknown }) => void) => update(tools[id]!),
+          update: (id: string, update: (tool: { execute: unknown }) => void) => update(tools[id]),
         });
         return { dispose: async () => undefined };
       },
@@ -352,7 +352,7 @@ afterEach(async () => {
 const calls = (root: string) => readFileSync(join(root, "computers", "calls"), "utf8");
 const state = (root: string, id: string) =>
   readFileSync(join(root, "computers", "machines", `tm-${id}`), "utf8")
-    .split(" ")[0]!
+    .split(" ")[0]
     .trim();
 
 test("an agent's shell runs through the computer shell, started first, with none of OpenCode's variables", async () => {
@@ -388,7 +388,7 @@ test("an agent's shell runs through the computer shell, started first, with none
   await tool("read", { path: "notes.txt" });
   // The shell is allowed while computers are on; webfetch's execute is the pinned one.
   expect((await permission("shell", "ls")).effect).toBe("allow");
-  expect(typeof tools.webfetch!.execute).toBe("function");
+  expect(typeof tools.webfetch.execute).toBe("function");
 });
 
 test("a writable folder that is a link keeps the computer from starting", async () => {

@@ -277,7 +277,7 @@ test("coalesces concurrent samples while keeping each watcher's baseline", async
   let sampleIndex = 0;
   const { remote, spawned } = machines(
     (command) =>
-      command === "identity" ? IDENTITY : samples[Math.min(sampleIndex++, samples.length - 1)]!,
+      command === "identity" ? IDENTITY : samples[Math.min(sampleIndex++, samples.length - 1)],
     { now: () => now },
   );
   const one = {};

@@ -54,7 +54,7 @@ function queryOf(params: URLSearchParams): OpenCodeCall["query"] {
   const query: Record<string, string | string[]> = {};
   for (const key of new Set(params.keys())) {
     const values = params.getAll(key);
-    query[key] = values.length === 1 ? values[0]! : values;
+    query[key] = values.length === 1 ? values[0] : values;
   }
   return Object.keys(query).length > 0 ? query : undefined;
 }

@@ -179,7 +179,7 @@ test("an agent's memories go with every turn in its folder, automation turns too
     system: [{ type: "text" as const, text: "base" }],
     messages: [{ role: "user", content: [] }],
   };
-  await other.hooks[0]!(strayTurn);
+  await other.hooks[0](strayTurn);
   expect(strayTurn.system).toHaveLength(1);
 
   // Many memories: the newest are kept within the cap, oldest first, whichever file they are in.
@@ -202,7 +202,7 @@ test("an agent's memories go with every turn in its folder, automation turns too
   expect(days.at(-1)).toBe("2026-12-29");
   expect(kept.length).toBeLessThan(lines.length);
   // Nothing older than a kept day was kept while a newer one was dropped.
-  const oldestKept = days[0]!;
+  const oldestKept = days[0];
   const newer = lines.filter((line) => line.slice(2, 12) > oldestKept);
   for (const line of newer) expect(kept).toContain(line);
 });

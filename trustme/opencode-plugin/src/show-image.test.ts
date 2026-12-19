@@ -48,7 +48,7 @@ interface Result {
   metadata: { images: ShownImage[]; caption?: string };
 }
 const show = (input: unknown, parentID?: string) =>
-  tool(parentID).execute(input as never, context) as unknown as Promise<Result>;
+  tool(parentID).execute(input, context) as unknown as Promise<Result>;
 
 test("pictures in the agent's folder come back as files the app draws, with their sizes and the caption", async () => {
   const result = await show({

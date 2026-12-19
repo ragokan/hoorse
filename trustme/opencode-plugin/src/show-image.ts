@@ -134,7 +134,7 @@ export function createShowImageTool(ctx: Pick<Plugin.Context, "location" | "sess
           description: "A short line shown under the pictures, optional.",
         },
       },
-    } as unknown as Info["input"],
+    },
     async execute(input: unknown, context: ToolContext) {
       if (await isSubagent(ctx, context))
         throw new Error(

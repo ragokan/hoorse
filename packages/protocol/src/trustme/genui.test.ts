@@ -397,7 +397,7 @@ describe("checklist ticks", () => {
 
 /** Runs the frame page's script against a stand-in window, location and document. */
 function runFramePage(hash: string, nsh?: { postMessage(data: string): void }) {
-  const script = /<script>([\s\S]*)<\/script>/.exec(widgetFramePage())![1]!;
+  const script = /<script>([\s\S]*)<\/script>/.exec(widgetFramePage())![1];
   const posted: unknown[] = [];
   const written: string[] = [];
   const listeners: ((event: { data: unknown }) => void)[] = [];

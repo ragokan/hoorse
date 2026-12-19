@@ -23,9 +23,9 @@ export interface SweepReport {
 
 export function parseShardOutput(text: string) {
   const cached = [...text.matchAll(/^cached: (\S+) green at (\S+) (\S+)$/gm)].map((match) => ({
-    file: match[1]!,
-    sha: match[2]!,
-    at: match[3]!,
+    file: match[1],
+    sha: match[2],
+    at: match[3],
   }));
   const summary =
     /^test-headless: (\d+) files \((\d+) run, (\d+) cached\)(?:; failed: (.*))?$/m.exec(text);

@@ -59,7 +59,7 @@ export function parseImage(value: unknown): string {
     throw new AgentError("The picture is limited to 96 KB");
   const raster = RASTER.exec(value);
   if (raster) {
-    const bytes = Buffer.from(raster[2]!, "base64");
+    const bytes = Buffer.from(raster[2], "base64");
     const png = bytes
       .subarray(0, 8)
       .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));

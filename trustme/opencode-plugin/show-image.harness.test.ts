@@ -50,10 +50,10 @@ test("show_image returns the agent's picture as an image the app draws and the m
       expect(parts.map((part) => part.state.status)).toEqual(["completed", "error"]);
       const [shown, refused] = parts;
       // The app's parser (tool-detail.ts toolImages) takes the stored file as an image, inline or stored as media:.
-      const images = (shown!.state.content ?? []).map(toolResultAttachment).filter(Boolean);
+      const images = (shown.state.content ?? []).map(toolResultAttachment).filter(Boolean);
       expect(images).toHaveLength(1);
       expect(images[0]).toMatchObject({ kind: "image", mime: "image/png", name: "daisy.png" });
-      expect(shown!.state.metadata).toMatchObject({
+      expect(shown.state.metadata).toMatchObject({
         images: [{ path: join("images", "daisy.png"), mime: "image/png", width: 1, height: 1 }],
         caption: "A daisy",
       });

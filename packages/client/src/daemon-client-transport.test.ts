@@ -196,9 +196,9 @@ describe("daemon-client transport helpers", () => {
         socket.send(data as Parameters<WebSocket["send"]>[0]),
       close: (code?: number, reason?: string) => socket.close(code, reason),
       addEventListener: (event: string, listener: (value: unknown) => void) =>
-        socket.addEventListener(event, listener as EventListener),
+        socket.addEventListener(event, listener),
       removeEventListener: (event: string, listener: (value: unknown) => void) =>
-        socket.removeEventListener(event, listener as EventListener),
+        socket.removeEventListener(event, listener),
     };
   }
 

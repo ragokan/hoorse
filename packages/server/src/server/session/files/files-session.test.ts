@@ -329,7 +329,7 @@ describe("FilesSession", () => {
         runCommand: async (executable, args) => {
           calls.push({ executable, args });
           if (fail) return { exitCode: 1, stdout: "", stderr: "trash: Permission denied" };
-          await fileSystem.rename(args[0]!, join(trashDir, "notes.txt"));
+          await fileSystem.rename(args[0], join(trashDir, "notes.txt"));
           return { exitCode: 0, stdout: "", stderr: "" };
         },
       },
@@ -652,10 +652,10 @@ describe("FilesSession", () => {
     const { subsystem, emitted, binary } = makeSubsystem({ hasBinaryChannel: true });
     const originalOpen = fileSystem.open;
     let opens = 0;
-    fileSystem.open = (async (...args: Parameters<typeof originalOpen>) => {
+    fileSystem.open = async (...args: Parameters<typeof originalOpen>) => {
       opens += 1;
       return originalOpen(...args);
-    }) as typeof originalOpen;
+    };
     try {
       await subsystem.handleFileExplorerRequest({
         type: "file_explorer_request",

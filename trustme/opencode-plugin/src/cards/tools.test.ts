@@ -114,7 +114,7 @@ test("the cards work only in an agent's folder", async () => {
 
 test("the daemon's edits resize and swap, and refuse what is not there", async () => {
   expect(await resizeCard(agentDir, "mail", "large")).toBe(true);
-  expect((await loadCards(agentDir))[0]!.size).toBe("large");
+  expect((await loadCards(agentDir))[0].size).toBe("large");
   expect(await resizeCard(agentDir, "nope", "small")).toBe(false);
   expect(await moveCard(agentDir, "mail", "earlier")).toBe(false);
   expect(await moveCard(agentDir, "mail", "later")).toBe(true);

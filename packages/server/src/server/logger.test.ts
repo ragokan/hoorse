@@ -313,7 +313,7 @@ describe("createLogger", () => {
     logger.child({ headers: { authorization: "child-secret", keep: true } }).warn("child");
     logger.warn({ error: undefined, err: undefined, safe: "ok" }, "no secrets");
 
-    const line = lines[0]!;
+    const line = lines[0];
     expect(line).not.toHaveProperty("authorization");
     expect(line).not.toHaveProperty("Authorization");
     expect(line).not.toHaveProperty("sec-websocket-protocol");
@@ -348,20 +348,20 @@ describe("createLogger", () => {
     logger.error({ error: new TypeError("wrapped"), detail: 1 }, "wrapped message");
     logger.error({ err: { message: "plain with msg" } });
 
-    expect(lines[0]!.err).toMatchObject({
+    expect(lines[0].err).toMatchObject({
       type: "Error",
       message: "outer: inner",
       code: "EOUTER",
     });
-    expect(lines[0]!.err?.stack).toContain("Error: outer");
-    expect(lines[0]!.err?.stack).toContain("caused by: Error: inner");
-    expect(lines[0]!.msg).toBe("failed");
-    expect(lines[1]!.err).toMatchObject({ type: "Error", message: "direct" });
-    expect(lines[1]!.msg).toBe("direct");
-    expect(lines[2]!.error).toMatchObject({ type: "TypeError", message: "wrapped" });
-    expect(lines[2]!.detail).toBe(1);
-    expect(lines[2]!.msg).toBe("wrapped message");
-    expect(lines[3]!.msg).toBe("plain with msg");
+    expect(lines[0].err?.stack).toContain("Error: outer");
+    expect(lines[0].err?.stack).toContain("caused by: Error: inner");
+    expect(lines[0].msg).toBe("failed");
+    expect(lines[1].err).toMatchObject({ type: "Error", message: "direct" });
+    expect(lines[1].msg).toBe("direct");
+    expect(lines[2].error).toMatchObject({ type: "TypeError", message: "wrapped" });
+    expect(lines[2].detail).toBe(1);
+    expect(lines[2].msg).toBe("wrapped message");
+    expect(lines[3].msg).toBe("plain with msg");
   });
 
   it("handles circular values, BigInt and unsupported field types without throwing", () => {
@@ -383,7 +383,7 @@ describe("createLogger", () => {
       },
       "types",
     );
-    const line = lines[0]!;
+    const line = lines[0];
     expect(line.circular).toEqual({ name: "loop", self: "[Circular]" });
     expect(line.big).toBe(9007199254740992);
     expect(line.date).toBe("2026-01-02T03:04:05.000Z");

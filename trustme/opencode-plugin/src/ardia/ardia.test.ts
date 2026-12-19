@@ -177,14 +177,14 @@ test("browser_act is refused unless the turn's author is the browser person", as
   for (const [author, error] of denials) {
     await clearCalls();
     const ardia = await createArdiaTools(fakeContext(author).ctx, options());
-    const tool = ardia.tools[0]!;
+    const tool = ardia.tools[0];
     await expect(tool.execute({ command: "read" }, toolContext())).rejects.toThrow(error);
     expect(await readCalls()).toEqual([]);
     await ardia.close();
   }
   await clearCalls();
   const allowed = await createArdiaTools(fakeContext("alex").ctx, options());
-  const result = await allowed.tools[0]!.execute({ command: "read" }, toolContext());
+  const result = await allowed.tools[0].execute({ command: "read" }, toolContext());
   const calls = await readCalls();
   expect(calls.filter((call) => call.mode === "call")).toMatchObject([
     { namespace: "trustme", tool: "browser_act", command: "open", args: ["about:blank"] },
@@ -203,21 +203,21 @@ test("browser_act is off for agents without browser on, and the policy refuses u
   const state = fakeContext("alex");
   (state.ctx as unknown as { location: { directory: string } }).location.directory = other;
   const ardia = await createArdiaTools(state.ctx, options());
-  await expect(ardia.tools[0]!.execute({ command: "read" }, toolContext())).rejects.toThrow(
+  await expect(ardia.tools[0].execute({ command: "read" }, toolContext())).rejects.toThrow(
     "The browser is off for this agent.",
   );
   await ardia.close();
 
   const on = await createArdiaTools(fakeContext("alex").ctx, options());
   await clearCalls();
-  await expect(on.tools[0]!.execute({ command: "cdp" }, toolContext())).rejects.toThrow(
+  await expect(on.tools[0].execute({ command: "cdp" }, toolContext())).rejects.toThrow(
     "Raw DevTools",
   );
   await expect(
-    on.tools[0]!.execute({ command: "eval", args: ["1", "--out", "/tmp/x"] }, toolContext()),
+    on.tools[0].execute({ command: "eval", args: ["1", "--out", "/tmp/x"] }, toolContext()),
   ).rejects.toThrow("--out");
   await expect(
-    on.tools[0]!.execute({ command: "fill", args: ["@e1", "--session", "x"] }, toolContext()),
+    on.tools[0].execute({ command: "fill", args: ["@e1", "--session", "x"] }, toolContext()),
   ).rejects.toThrow("--session");
   expect((await readCalls()).filter((call) => call.mode === "call")).toEqual([]);
   await on.close();
@@ -226,7 +226,7 @@ test("browser_act is off for agents without browser on, and the policy refuses u
 test("each session opens its own background tab, and tab switching is limited to its own tabs", async () => {
   await clearCalls();
   const ardia = await createArdiaTools(fakeContext("alex").ctx, options());
-  const tool = ardia.tools[0]!;
+  const tool = ardia.tools[0];
   const first = await tool.execute(
     { command: "open", args: ["https://example.test/jobs"] },
     toolContext(),
@@ -263,7 +263,7 @@ test("each session opens its own background tab, and tab switching is limited to
 test("a batch goes through as JSON lines, and command errors are reported", async () => {
   await clearCalls();
   const ardia = await createArdiaTools(fakeContext("alex").ctx, options());
-  const tool = ardia.tools[0]!;
+  const tool = ardia.tools[0];
   const batched = await tool.execute(
     { command: "batch", stdin: "fill @e4 'Alex Example'\nclick @e9" },
     toolContext(),
@@ -284,7 +284,7 @@ test("a batch goes through as JSON lines, and command errors are reported", asyn
 test("screenshots save into the agent folder, uploads become private copies", async () => {
   await clearCalls();
   const ardia = await createArdiaTools(fakeContext("alex").ctx, options());
-  const tool = ardia.tools[0]!;
+  const tool = ardia.tools[0];
   const shot = await tool.execute(
     { command: "screenshot", args: ["files/page.png"] },
     toolContext(),

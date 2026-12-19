@@ -93,11 +93,11 @@ function loaderFor(rel: string): "tsx" | "jsx" | "js" | "ts" {
 function urlInputs(abs: string, code: string) {
   const extra: string[] = [];
   for (const match of code.matchAll(URL_CALL)) {
-    const body = match[1]!;
+    const body = match[1];
     if (!body.includes("import.meta.url")) continue;
     const literal = /^\s*(["'])([^"']+)\1\s*,/.exec(body);
     if (!literal) return { safe: false, extra: [] };
-    extra.push(resolve(dirname(abs), literal[2]!));
+    extra.push(resolve(dirname(abs), literal[2]));
   }
   return { safe: true, extra };
 }
@@ -659,7 +659,7 @@ export function watchBundleMaps(appDir: string, repoRoot: string, pid: number, i
 export function bundledEntries(stdout: string, appDir: string, repoRoot: string) {
   const out = new Set<string>();
   for (const match of Bun.stripANSI(stdout).matchAll(/^✓ bundled (\S+) \(/gm)) {
-    const raw = match[1]!;
+    const raw = match[1];
     const abs = [resolve(appDir, raw), resolve(repoRoot, raw), raw].find(
       (path) => exists(path) && (path.startsWith("/") || exists(resolve(appDir, path))),
     );

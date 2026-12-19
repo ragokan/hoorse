@@ -214,7 +214,7 @@ describe("three-host sweep shards", () => {
       ["gone", "up"],
       6,
       async (host, index) => {
-        dealtTo[host]!.push(index);
+        dealtTo[host].push(index);
         await Bun.sleep(host === "gone" ? 1 : 5);
         return { host, index, lost: host === "gone" };
       },

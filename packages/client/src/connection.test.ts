@@ -1760,8 +1760,8 @@ test("a saved host's client refuses another daemon at its address and sends it n
   );
   const attempt = async (index: number) => {
     while (transports.length <= index) await Bun.sleep(2);
-    transports[index]!.open();
-    return transports[index]!;
+    transports[index].open();
+    return transports[index];
   };
   client.expectServerId("srv_saved");
   const connecting = client.connect();
@@ -1771,7 +1771,7 @@ test("a saved host's client refuses another daemon at its address and sends it n
 
   // Another daemon now answers at the saved address.
   answeringServerId = "srv_other";
-  transports[0]!.drop();
+  transports[0].drop();
   const replaced = await attempt(1);
   expect(client.getConnectionState().status).toBe("connecting");
   const queued = client.getMachineIcon("a").then(
@@ -1850,7 +1850,7 @@ for (const reader of ["native", "stream"] as const) {
         message: { type: "status", payload: { status: "probe" } },
       }),
     );
-    frame[5] = frame[5]! ^ 0xff;
+    frame[5] = frame[5] ^ 0xff;
     h.raw(frame);
     await waitFor(() =>
       expect(h.closes.at(-1)).toEqual({ code: 1007, reason: "Unreadable frame" }),
@@ -1869,7 +1869,7 @@ test("after a frame it cannot read, the client asks its next sockets for plain t
       message: { type: "status", payload: { status: "probe" } },
     }),
   );
-  frame[5] = frame[5]! ^ 0xff;
+  frame[5] = frame[5] ^ 0xff;
   h.raw(frame);
   await waitFor(() => expect(h.closes.at(-1)).toEqual({ code: 1007, reason: "Unreadable frame" }));
   // A daemon or reader bug that repeats would otherwise drop every socket the same way.

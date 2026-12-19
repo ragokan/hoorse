@@ -203,7 +203,7 @@ describe("daemon public key text", () => {
     const last = text.at(-1)!;
     // The final character carries two unused bits; flipping one gives the same bytes.
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    const sibling = alphabet[alphabet.indexOf(last) ^ 1]!;
+    const sibling = alphabet[alphabet.indexOf(last) ^ 1];
     for (const bad of [
       "",
       text.slice(0, 42),

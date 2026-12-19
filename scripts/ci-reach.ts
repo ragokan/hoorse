@@ -40,7 +40,7 @@ export function reach(
       const text = fs.existsSync(at) ? fs.readFileSync(at, "utf8").replaceAll(TYPES, "") : "";
       refs.set(
         at,
-        [...text.matchAll(REF)].flatMap(([, ref]) => found(file, ref!)),
+        [...text.matchAll(REF)].flatMap(([, ref]) => found(file, ref)),
       );
     }
     refs.get(at)!.forEach(visit);

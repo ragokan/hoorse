@@ -162,7 +162,7 @@ export class Args {
     const switches = new Set(spec.switches ?? []);
     const values = new Set(spec.values ?? []);
     for (let index = 0; index < argv.length; index += 1) {
-      const arg = argv[index]!;
+      const arg = argv[index];
       if (arg === "--") {
         this.positionals.push(...argv.slice(index + 1));
         break;

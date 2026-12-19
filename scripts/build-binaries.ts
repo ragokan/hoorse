@@ -195,7 +195,7 @@ async function buildProgram(program: Program, target: string) {
   const arktype = checkBundles([outfile]);
   if (arktype.found.length) {
     throw new Error(
-      `${outfile} holds ArkType's parser or compiler: ${arktype.found[0]!.markers.join("; ")}`,
+      `${outfile} holds ArkType's parser or compiler: ${arktype.found[0].markers.join("; ")}`,
     );
   }
   assertNoEffect(program.name, build);

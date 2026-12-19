@@ -48,8 +48,8 @@ export function splitFiles(
   heaviest.sort((x, y) => cost(y) - cost(x) || x.localeCompare(y));
   for (const file of heaviest) {
     const lightest = loads.indexOf(Math.min(...loads));
-    lists[lightest]!.push(file);
-    loads[lightest]! += cost(file);
+    lists[lightest].push(file);
+    loads[lightest] += cost(file);
   }
   return lists.map((list) => list.toSorted());
 }
@@ -121,8 +121,8 @@ function here(command: readonly string[], bunVersion: string) {
     if (installed.exitCode !== 0) return installed.exitCode ?? 1;
     const opencode = Object.fromEntries(
       [...readFileSync(envFile, "utf8").matchAll(/^(\w+)=(.*)$/gm)].map((match) => [
-        match[1]!,
-        match[2]!,
+        match[1],
+        match[2],
       ]),
     );
     const env = {
@@ -145,11 +145,11 @@ if (import.meta.main) {
   const argv = process.argv.slice(2);
   const split = argv.indexOf("--");
   const [options, command] = [argv.slice(0, split), argv.slice(split + 1)];
-  if (options[0] === "--here") process.exit(here(command, options[1]!.slice("--bun=".length)));
+  if (options[0] === "--here") process.exit(here(command, options[1].slice("--bun=".length)));
   const timings = options
     .find((option) => option.startsWith("--timings="))!
     .slice("--timings=".length);
-  const report = command.find((word) => word.startsWith("--reporter-outfile="))!.split("=")[1]!;
+  const report = command.find((word) => word.startsWith("--reporter-outfile="))!.split("=")[1];
   const alone = () =>
     Bun.spawnSync([process.execPath, ...command.slice(1)], {
       stdio: ["inherit", "inherit", "inherit"],
@@ -204,7 +204,7 @@ if (import.meta.main) {
       // Every shard's report ends up here, whichever host ran it.
       const xml = `${report}.${shard[0]}`;
       const localRun = async () => {
-        const words = shardCommand(command, lists[index]!, xml, timings).slice(1);
+        const words = shardCommand(command, lists[index], xml, timings).slice(1);
         const proc = Bun.spawn([process.execPath, ...words], {
           env,
           stdout: "pipe",
@@ -213,7 +213,7 @@ if (import.meta.main) {
         return collect(proc);
       };
       const remote = async () => {
-        const words = shardCommand(command, lists[index]!, `${TRAVEL}/${name}`, timings);
+        const words = shardCommand(command, lists[index], `${TRAVEL}/${name}`, timings);
         const line = [
           `export PATH="${pinned}:$PATH";`,
           `mkdir -p ${TRAVEL};`,
@@ -256,7 +256,7 @@ if (import.meta.main) {
   for (const [index, result] of results.entries()) {
     const ok = result.code === 0 ? "ok" : `FAILED (exit ${result.code})`;
     process.stdout.write(
-      `==> shard ${result.shard[0]}/${count} on ${result.host}: ${ok} in ${result.seconds} s\n${parts[index]!.text}`,
+      `==> shard ${result.shard[0]}/${count} on ${result.host}: ${ok} in ${result.seconds} s\n${parts[index].text}`,
     );
   }
   const merged = mergeShards(parts);

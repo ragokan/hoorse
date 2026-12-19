@@ -69,8 +69,8 @@ function connect(options: { maxRecordBytes?: number } = {}) {
   const daemon = accept(options);
   const client = startE2eeHandshake(daemon.keyPair.publicKey, nobleE2eePrimitives);
   daemon.physical.receive(client.message1);
-  const channel: E2eeChannel = client.finish(daemon.physical.sent[0]!);
-  const socket = daemon.opened[0]!;
+  const channel: E2eeChannel = client.finish(daemon.physical.sent[0]);
+  const socket = daemon.opened[0];
   const received: unknown[] = [];
   socket.onMessage = (data) => received.push(data);
   return { ...daemon, channel, socket, received };
@@ -78,7 +78,7 @@ function connect(options: { maxRecordBytes?: number } = {}) {
 
 test("hands over an encrypted socket whose frames read like Bun's", () => {
   const { physical, channel, socket, received } = connect();
-  expect(physical.sent[0]!.byteLength).toBe(48);
+  expect(physical.sent[0].byteLength).toBe(48);
   physical.receive(channel.seal('{"type":"hello"}'));
   physical.receive(channel.seal(new Uint8Array([1, 2, 3])));
   expect(received[0]).toBe('{"type":"hello"}');
@@ -87,8 +87,8 @@ test("hands over an encrypted socket whose frames read like Bun's", () => {
 
   expect(socket.send('{"type":"session"}')).toBe(100);
   socket.send(new Uint8Array([9, 8]));
-  expect(channel.open(physical.sent[1]!)).toBe('{"type":"session"}');
-  expect(new Uint8Array(channel.open(physical.sent[2]!) as ArrayBuffer)).toEqual(
+  expect(channel.open(physical.sent[1])).toBe('{"type":"session"}');
+  expect(new Uint8Array(channel.open(physical.sent[2]) as ArrayBuffer)).toEqual(
     new Uint8Array([9, 8]),
   );
   expect(physical.closes).toEqual([]);

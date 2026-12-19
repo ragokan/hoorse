@@ -13,7 +13,6 @@ import { parseListenString } from "@hoorse/protocol/listen-address";
 import type { HostnamesConfig } from "./hostnames.js";
 import { hashDaemonPassword } from "./auth.js";
 import { loadConfig, resolveConfigFromPersisted } from "./config.js";
-import type { PersistedConfig } from "./persisted-config.js";
 import { betaInitialConfig } from "./beta-config.js";
 import { daemonLaunchEnvironment } from "./config-environment.js";
 import { createTestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
@@ -773,7 +772,7 @@ describe("hoorse daemon bootstrap", () => {
     const name = "hoorse.example.test";
     const boot = (persisted: object, env: NodeJS.ProcessEnv) =>
       createHoorseDaemon(
-        resolveConfigFromPersisted(hoorseHome, persisted as PersistedConfig, { env }),
+        resolveConfigFromPersisted(hoorseHome, persisted, { env }),
         createLogger({ level: "silent" }),
       );
     for (const [persisted, env] of [

@@ -52,9 +52,9 @@ export async function resolveAuthor(
     }
     let messages: readonly MessageLike[] = [];
     try {
-      messages = (await ctx.session.context({
+      messages = await ctx.session.context({
         sessionID: current,
-      })) as unknown as readonly MessageLike[];
+      });
     } catch {
       // Same as an empty history.
       messages = [];

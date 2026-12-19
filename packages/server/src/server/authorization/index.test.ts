@@ -5,12 +5,7 @@ import {
   type SessionInboundMessage,
   type SessionOutboundMessage,
 } from "@hoorse/protocol/messages";
-import {
-  DAEMON_PERMISSIONS,
-  OWNER_PERMISSIONS,
-  SessionAuthorization,
-  type DaemonPermission,
-} from "./index.js";
+import { DAEMON_PERMISSIONS, OWNER_PERMISSIONS, SessionAuthorization } from "./index.js";
 
 test("the owner can use every retained operation and an empty grant cannot mutate files", () => {
   const owner = new SessionAuthorization(OWNER_PERMISSIONS);
@@ -47,5 +42,5 @@ test("replacing permissions revokes the previous grant", () => {
   auth.replacePermissions(["files.read"]);
   expect(auth.listPermissions()).toEqual(["files.read"]);
   for (const permission of DAEMON_PERMISSIONS)
-    expect(auth.allowsPermission(permission as DaemonPermission)).toBe(permission === "files.read");
+    expect(auth.allowsPermission(permission)).toBe(permission === "files.read");
 });

@@ -94,7 +94,7 @@ function nativeService(extra: Record<string, ReturnType<typeof session>> = {}) {
         url.pathname,
       );
       if (automation) {
-        const found = automations[automation[1]!];
+        const found = automations[automation[1]];
         if (!found)
           return Response.json(
             { name: "NotFoundError", data: { message: "Automation not found" } },
@@ -103,7 +103,7 @@ function nativeService(extra: Record<string, ReturnType<typeof session>> = {}) {
         return Response.json({ data: automation[2] ? {} : found });
       }
       const match = /^\/api\/session\/(ses_[A-Za-z0-9]+)(\/.*)?$/.exec(url.pathname);
-      const row = match ? sessions[match[1]!] : undefined;
+      const row = match ? sessions[match[1]] : undefined;
       if (row && !match![2]) return Response.json({ data: row });
       if (row && match![2] === "/prompt") return Response.json({});
       if (row && match![2] === "/message") return Response.json({ data: [], cursor: {} });
@@ -339,7 +339,7 @@ test("an RPC read asked with if-none-match gets an etag and, while unchanged, a 
       const first = await ask("first", PING, { "if-none-match": '""' });
       expect(first.payload.status).toBe(200);
       expect(first.payload.body).toEqual(old.payload.body);
-      const etag = first.payload.headers.etag!;
+      const etag = first.payload.headers.etag;
       expect(etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
 
       // Unchanged: no body.
@@ -362,7 +362,7 @@ test("an RPC read asked with if-none-match gets an etag and, while unchanged, a 
       const INFO = "/api/rpc/opencode-improved/info.get";
       const native1 = await ask("info1", INFO, { "if-none-match": '""' });
       expect(native1.payload.status).toBe(200);
-      const infoTag = native1.payload.headers.etag!;
+      const infoTag = native1.payload.headers.etag;
       expect(infoTag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
       const native2 = await ask("info2", INFO, { "if-none-match": infoTag });
       expect(native2.payload.status).toBe(304);

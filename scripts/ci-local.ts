@@ -497,7 +497,7 @@ const unitOf = (unit: string) => JOBS.find((job) => job.name === unit)!;
 const COMPILER_CACHE = ["RUSTC_WRAPPER", "SCCACHE_DIR", "SCCACHE_CACHE_SIZE"] as const;
 const compilerCache = (env: Record<string, string | undefined> = process.env) =>
   env.RUSTC_WRAPPER && fs.existsSync(env.RUSTC_WRAPPER)
-    ? Object.fromEntries(COMPILER_CACHE.flatMap((name) => (env[name] ? [[name, env[name]!]] : [])))
+    ? Object.fromEntries(COMPILER_CACHE.flatMap((name) => (env[name] ? [[name, env[name]]] : [])))
     : {};
 
 /**
@@ -744,8 +744,8 @@ async function acquire(count: number) {
   else freeSlots -= count;
   return () => {
     freeSlots += count;
-    while (waiting.length && freeSlots >= waiting[0]!.count) {
-      freeSlots -= waiting[0]!.count;
+    while (waiting.length && freeSlots >= waiting[0].count) {
+      freeSlots -= waiting[0].count;
       waiting.shift()!.grant();
     }
   };
@@ -998,7 +998,7 @@ export async function install(j: JobRun) {
   if (!ready) return;
   // The variables opencode-binary.ts writes reach every later job.
   for (const [, name, value] of read(envFile)!.matchAll(/^(\w+)=(.*)$/gm))
-    j.run.opencode[name!] = value!;
+    j.run.opencode[name] = value!;
 }
 
 /** Hosts the headless sweep shards run on: HOORSE_SWEEP_HOSTS, comma-separated. Unset: none, one local sweep. */
@@ -1271,7 +1271,7 @@ function notRun(name: string, pass: Pass | undefined): Result {
 export function remoteCpu(text: string) {
   const byHost: Record<string, number> = {};
   for (const [, host, seconds] of text.matchAll(/^(\S+) ([\d.]+)$/gm))
-    byHost[host!] = (byHost[host!] ?? 0) + Number(seconds);
+    byHost[host] = (byHost[host] ?? 0) + Number(seconds);
   return byHost;
 }
 
@@ -1415,7 +1415,7 @@ async function orchestrate(o: Run & { runId: string }) {
     // A test that another file names, by path or by import, is that file's input as well.
     const stems = files.map((file) => [file, basename(file).replace(/\.[^.]+$/, "")]);
     if (
-      own.some((path) => stems.some(([file, stem]) => path !== file && text(path).includes(stem!)))
+      own.some((path) => stems.some(([file, stem]) => path !== file && text(path).includes(stem)))
     )
       return;
     return { base, files: files.filter((path) => fs.existsSync(join(tree, path))) };
@@ -1481,11 +1481,11 @@ async function orchestrate(o: Run & { runId: string }) {
       const row =
         results.get(job.name) ??
         (github.has(job.name)
-          ? ({
+          ? {
               name: job.name,
               status: "reused",
               notes: `passed on GitHub: ${github.get(job.name)}`,
-            } as Result)
+            }
           : notRun(job.name, passed(job.name)));
       // A job left to --full: its pass on these inputs, if any, still shows as reused.
       const leftToFull = row.status === "not run" && !selected(job, o, changed.files);
@@ -1705,11 +1705,11 @@ async function hold(o: Run) {
 if (import.meta.main) {
   loadDevicesEnv();
   const [first, second] = process.argv.slice(2);
-  if (first === "--run") await orchestrate(admitted(JSON.parse(second!) as Run));
-  else if (first === "--hold") await hold(JSON.parse(second!) as Run);
+  if (first === "--run") await orchestrate(admitted(JSON.parse(second) as Run));
+  else if (first === "--hold") await hold(JSON.parse(second) as Run);
   else if (first === "--env")
     console.log(
-      Object.entries(jobEnv(second!))
+      Object.entries(jobEnv(second))
         .map((entry) => entry.join("="))
         .join("\n"),
     );

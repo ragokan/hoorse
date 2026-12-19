@@ -581,10 +581,10 @@ test("13. nsh.lock's generated dir does not change a stage key; its pin does", a
   const write = () => writeFileSync(join(app(root), "nsh.lock"), JSON.stringify(lock));
   write();
   const key = await stageKey("nsh check", root, { nshVersion: version, env });
-  lock.packages[0]!.dir = "github.com/longbridge/nsh/0.9.0/crates/nsh-extra";
+  lock.packages[0].dir = "github.com/longbridge/nsh/0.9.0/crates/nsh-extra";
   write();
   expect(await stageKey("nsh check", root, { nshVersion: version, env })).toBe(key);
-  lock.packages[0]!.commit = "aaaaaaa";
+  lock.packages[0].commit = "aaaaaaa";
   write();
   expect(await stageKey("nsh check", root, { nshVersion: version, env })).not.toBe(key);
 });

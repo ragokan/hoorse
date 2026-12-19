@@ -38,7 +38,7 @@ test("the first start creates a 0600 key file and later starts reuse it", async 
 test("two starts racing to create the key end up with the same key", async () => {
   const hoorseHome = freshHome();
   const keys = await Promise.all([1, 2, 3, 4].map(() => loadOrCreateE2eeKey(hoorseHome)));
-  for (const key of keys) expect(key.publicKey).toEqual(keys[0]!.publicKey);
+  for (const key of keys) expect(key.publicKey).toEqual(keys[0].publicKey);
   expect(Bun.spawnSync(["ls", "-A", hoorseHome]).stdout.toString().trim()).toBe(E2EE_KEY_FILENAME);
 });
 

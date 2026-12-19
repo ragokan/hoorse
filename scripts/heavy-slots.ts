@@ -127,7 +127,7 @@ function ancestorProcesses() {
   const table = output(["ps", "-A", "-ww", "-o", "pid=,ppid=,command="]) ?? "";
   const rows = new Map<number, { parent: number; command: string }>();
   for (const [, pid, parent, command] of table.matchAll(/^\s*(\d+)\s+(\d+)\s+(.*)$/gm))
-    rows.set(Number(pid), { parent: Number(parent), command: command! });
+    rows.set(Number(pid), { parent: Number(parent), command: command });
   ancestors = [];
   for (let pid = process.ppid, depth = 0; pid > 1 && depth < 64; depth++) {
     const row = rows.get(pid);

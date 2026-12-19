@@ -44,10 +44,10 @@ function boringX25519(secretKey: Uint8Array, u: Uint8Array): Uint8Array {
 /** `u` with its top bit cleared, plus 19, little-endian. */
 function addNineteen(u: Uint8Array): Uint8Array {
   const out = u.slice();
-  out[31]! &= 0x7f;
+  out[31] &= 0x7f;
   let carry = 19;
   for (let index = 0; index < 32 && carry > 0; index += 1) {
-    const sum = out[index]! + carry;
+    const sum = out[index] + carry;
     out[index] = sum & 0xff;
     carry = sum >> 8;
   }
@@ -195,7 +195,7 @@ const refusedProviders: [string, Partial<E2eePrimitives>][] = [
     {
       // Unmasked, the top bit adds 2^255, which is 19 mod 2^255 - 19.
       x25519SharedSecret: (secretKey, publicKey) =>
-        x25519SharedSecret(secretKey, publicKey[31]! & 0x80 ? addNineteen(publicKey) : publicKey),
+        x25519SharedSecret(secretKey, publicKey[31] & 0x80 ? addNineteen(publicKey) : publicKey),
     },
   ],
   [
@@ -398,7 +398,7 @@ describe("known answers", () => {
 
   test.each(refusedProviders)("refuses %s", (name) => {
     // A fixed check name: no exception, key or plaintext text.
-    expect(failedE2eeKnownAnswer(standIn(name))).toBe(expectedFailures[name]!);
+    expect(failedE2eeKnownAnswer(standIn(name))).toBe(expectedFailures[name]);
   });
 
   test("a refused provider leaves the fixtures intact for the next check", () => {
@@ -420,8 +420,8 @@ describe("known answers", () => {
     // Without the gate, a channel on it opens a forged record.
     const { client, daemon } = ungatedChannel(skipping);
     const forged = daemon.seal("server_info");
-    forged[forged.length - 1]! ^= 1;
-    forged[8]! ^= 1;
+    forged[forged.length - 1] ^= 1;
+    forged[8] ^= 1;
     expect(client.open(forged)).toBe("rerver_info");
   });
 
@@ -432,11 +432,11 @@ describe("known answers", () => {
     const { client, daemon } = ungatedChannel(skipping);
     const text = "s".repeat(200);
     const forged = daemon.seal(text);
-    forged[forged.length - 1]! ^= 1;
-    forged[8]! ^= 1;
+    forged[forged.length - 1] ^= 1;
+    forged[8] ^= 1;
     expect(client.open(forged)).toBe("r" + text.slice(1));
     const short = daemon.seal("server_info");
-    short[short.length - 1]! ^= 1;
+    short[short.length - 1] ^= 1;
     expect(() => client.open(short)).toThrow(NoiseProtocolError);
   });
 });

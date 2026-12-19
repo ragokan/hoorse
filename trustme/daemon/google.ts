@@ -144,7 +144,7 @@ export class GoogleConnections {
   /** Google's answer, in the browser of `person` (their Access identity): a page saying what happened. */
   async finish(person: Person, url: URL): Promise<Response> {
     const states = url.searchParams.getAll("state");
-    const entry = states.length === 1 ? this.pending.get(states[0]!) : undefined;
+    const entry = states.length === 1 ? this.pending.get(states[0]) : undefined;
     if (!entry || entry.expiresAt <= this.now())
       return page(400, "Google wasn't connected", REASONS.state);
     if (entry.person !== person.id)
@@ -153,7 +153,7 @@ export class GoogleConnections {
         "Google wasn't connected",
         "This sign-in was started by someone else in the household.",
       );
-    this.pending.delete(states[0]!);
+    this.pending.delete(states[0]);
     try {
       const record = await finishConnect(this.googleDir, person.id, entry.begun, url.href, {
         fetchImpl: this.fetch,

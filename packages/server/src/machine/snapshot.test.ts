@@ -43,7 +43,7 @@ function installMachine(options: {
     timebase: { numer: 1, denom: 1 },
     sampleCpu() {
       sampleCpuCalls += 1;
-      const ticks = options.ticks[Math.min(sampleCpuCalls - 1, options.ticks.length - 1)]!;
+      const ticks = options.ticks[Math.min(sampleCpuCalls - 1, options.ticks.length - 1)];
       const processes = new Map<number, ProcessSample>();
       for (const process of options.processes ?? []) processes.set(process.pid, process);
       return { at: now, ticks, processes };

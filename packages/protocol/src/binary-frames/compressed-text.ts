@@ -61,9 +61,7 @@ export function compressedTextBlocks(frame: Uint8Array): Uint8Array<ArrayBuffer>
 }
 
 function readUint32(bytes: Uint8Array, at: number): number {
-  return (
-    ((bytes[at]! << 24) | (bytes[at + 1]! << 16) | (bytes[at + 2]! << 8) | bytes[at + 3]!) >>> 0
-  );
+  return ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
 }
 
 export function adler32(bytes: Uint8Array): number {
@@ -73,7 +71,7 @@ export function adler32(bytes: Uint8Array): number {
   for (let start = 0; start < bytes.length; start += 65536) {
     const end = Math.min(start + 65536, bytes.length);
     for (let i = start; i < end; i++) {
-      a += bytes[i]!;
+      a += bytes[i];
       b += a;
     }
     a %= 65521;

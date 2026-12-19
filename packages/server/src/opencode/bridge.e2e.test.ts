@@ -635,7 +635,7 @@ test("files keep bytes, Range, validators and native errors", async () => {
   expect(partial.payload.headers["content-range"]).toBe("bytes 1-4/8");
   const cached = await call({
     ...read,
-    headers: { "if-none-match": partial.payload.headers.etag! },
+    headers: { "if-none-match": partial.payload.headers.etag },
   });
   expect(cached.payload.status).toBe(304);
   expect(cached.payload.body).toEqual({ encoding: "empty" });
@@ -854,7 +854,7 @@ test("a working-copy diff withholds the patch of a changed opencode.jsonc", asyn
   const rows = json<{ data: { file: string; patch: string; additions: number }[] }>(reply).data;
   const byFile = Object.fromEntries(rows.map((row) => [row.file, row]));
   expect(byFile["opencode.jsonc"]).toMatchObject({ patch: "", additions: 1 });
-  expect(byFile["src/app.ts"]!.patch).toContain("export const ok = 2;");
+  expect(byFile["src/app.ts"].patch).toContain("export const ok = 2;");
   expect(JSON.stringify(reply)).not.toContain(key);
 });
 
@@ -971,7 +971,7 @@ test("referenced media keeps bytes and validators", async () => {
   const cached = await call({
     method: "GET",
     path: `/api/experimental/media/${hash}`,
-    headers: { "if-none-match": reply.payload.headers.etag! },
+    headers: { "if-none-match": reply.payload.headers.etag },
   });
   expect(cached.payload.status).toBe(304);
 });
@@ -1381,7 +1381,7 @@ test("the composer's # search runs through the hashBridge for a reader, a write-
     ).output;
     expect(found.gh).toBe("ok");
     expect(found.items.map((item) => item.number)).toEqual([672, 671]);
-    expect(found.items[0]!.url).toBe("https://github.com/acme/api/pull/672");
+    expect(found.items[0].url).toBe("https://github.com/acme/api/pull/672");
     const resolved = json<{ output: { refs: Record<string, unknown[]> } }>(
       await rpc(["session.read"], "work.resolve", { sessionID, numbers: [671, 5] }),
     ).output;

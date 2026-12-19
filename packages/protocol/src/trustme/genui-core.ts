@@ -95,7 +95,7 @@ export function setByPointer(root: unknown, path: string, value: unknown): unkno
   const parts = pointerOf(path);
   if (parts.length === 0) return value;
   const write = (node: unknown, index: number): unknown => {
-    const key = parts[index]!;
+    const key = parts[index];
     if (index === parts.length - 1) {
       if (Array.isArray(node)) {
         const copy = [...node];
@@ -120,7 +120,7 @@ export function removeByPointer(root: unknown, path: string): unknown {
   const parts = pointerOf(path);
   if (parts.length === 0) return undefined;
   const remove = (node: unknown, index: number): unknown => {
-    const key = parts[index]!;
+    const key = parts[index];
     if (index === parts.length - 1) {
       if (Array.isArray(node)) {
         const at = Number(key);
@@ -302,7 +302,7 @@ export function widgetSuperseded(calls: readonly StoredGenuiCall[], toolUseId: s
   const kind = genuiToolName(call.name);
   if (kind !== "show_widget" && kind !== "edit_widget") return false;
   for (let index = at + 1; index < calls.length; index++) {
-    const later = calls[index]!;
+    const later = calls[index];
     if (later.messageId !== call.messageId) continue;
     const laterKind = genuiToolName(later.name);
     if (
@@ -423,18 +423,12 @@ export function withGenuiTick(
   key: string,
   checked: boolean,
 ): Record<string, unknown> {
-  const next: Record<string, unknown> = isRecord(metadata)
-    ? (cloneJson(metadata) as Record<string, unknown>)
-    : {};
+  const next: Record<string, unknown> = isRecord(metadata) ? cloneJson(metadata) : {};
   const annotation: Record<string, unknown> = isRecord(next[TRUSTME_ANNOTATION])
-    ? { ...(next[TRUSTME_ANNOTATION] as Record<string, unknown>) }
+    ? { ...next[TRUSTME_ANNOTATION] }
     : {};
-  const ticks: Record<string, unknown> = isRecord(annotation.ticks)
-    ? { ...(annotation.ticks as Record<string, unknown>) }
-    : {};
-  const part: Record<string, unknown> = isRecord(ticks[partId])
-    ? { ...(ticks[partId] as Record<string, unknown>) }
-    : {};
+  const ticks: Record<string, unknown> = isRecord(annotation.ticks) ? { ...annotation.ticks } : {};
+  const part: Record<string, unknown> = isRecord(ticks[partId]) ? { ...ticks[partId] } : {};
   part[key] = checked;
   ticks[partId] = part;
   annotation.ticks = ticks;
@@ -632,7 +626,7 @@ export function validateGenuiSpec(spec: unknown): string[] {
   if (!isRecord(spec)) return ["spec must be an object with root and elements"];
   if (typeof spec.root !== "string" || spec.root === "") issues.push("root must be an element id");
   if (!isRecord(spec.elements)) return [...issues, "elements must be an object"];
-  const elements = spec.elements as Record<string, unknown>;
+  const elements = spec.elements;
   const count = Object.keys(elements).length;
   if (count === 0) issues.push("elements must not be empty");
   if (count > 500) issues.push("spec has too many elements (at most 500)");

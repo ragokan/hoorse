@@ -71,7 +71,7 @@ export async function moveCard(
   const from = cards.findIndex((entry) => entry.id === id);
   const to = direction === "earlier" ? from - 1 : from + 1;
   if (from < 0 || to < 0 || to >= cards.length) return false;
-  [cards[from], cards[to]] = [cards[to]!, cards[from]!];
+  [cards[from], cards[to]] = [cards[to], cards[from]];
   await saveCards(directory, cards);
   return true;
 }

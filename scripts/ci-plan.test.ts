@@ -62,7 +62,7 @@ planTest("the app job reads every plugin file its sources import by package name
       );
       const target =
         exports[name ? `./${name}` : "."] ??
-        (wildcard && exports[wildcard]!.replace("*", name.slice(wildcard.length - 2)));
+        (wildcard && exports[wildcard].replace("*", name.slice(wildcard.length - 2)));
       imported.set(
         `hoorse-oc-plugin/${name} (${path})`,
         target ? plugin + source(target) : "(no such export)",

@@ -184,10 +184,10 @@ describe("killProcessTree", () => {
     });
 
     await expect(
-      killProcessTree(owner.pid!, "SIGNOPE" as NodeJS.Signals, { signalPid: signalOwnedPid }),
+      killProcessTree(owner.pid, "SIGNOPE" as NodeJS.Signals, { signalPid: signalOwnedPid }),
     ).rejects.toThrow();
 
-    expect(isProcessRunning(owner.pid!)).toBe(true);
+    expect(isProcessRunning(owner.pid)).toBe(true);
   });
 
   test("still signals the root when the process list cannot be read", async () => {

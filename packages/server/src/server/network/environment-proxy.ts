@@ -78,11 +78,11 @@ function parseNoProxy(noProxy: string): NoProxyRule[] {
     }
     const subnet = entry.match(/^\[?([0-9a-f:.]+)\]?\/(\d{1,3})$/);
     if (subnet) {
-      const family = isIP(subnet[1]!);
+      const family = isIP(subnet[1]);
       if (family === 0) continue;
       const addresses = new BlockList();
       try {
-        addresses.addSubnet(subnet[1]!, Number(subnet[2]), family === 4 ? "ipv4" : "ipv6");
+        addresses.addSubnet(subnet[1], Number(subnet[2]), family === 4 ? "ipv4" : "ipv6");
       } catch {
         continue;
       }
@@ -91,7 +91,7 @@ function parseNoProxy(noProxy: string): NoProxyRule[] {
     }
     // A bare IPv6 address has colons but no port; only `name:port` and `[v6]:port` carry one.
     const withPort = entry.match(/^(\[[^\]]+\]|[^:]+):(\d+)$/);
-    const host = stripBrackets(withPort ? withPort[1]! : entry).replace(/^\*?\./, "");
+    const host = stripBrackets(withPort ? withPort[1] : entry).replace(/^\*?\./, "");
     if (host) rules.push({ kind: "host", host, port: withPort ? Number(withPort[2]) : null });
   }
   return rules;

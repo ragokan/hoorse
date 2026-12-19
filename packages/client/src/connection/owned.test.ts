@@ -55,8 +55,8 @@ test("a caller consuming the snapshot later receives its buffered updates in ord
   const c = connection();
   const a = c.observe();
   const b = c.observe();
-  c.requests[0]!("a");
-  c.requests[1]!("b");
+  c.requests[0]("a");
+  c.requests[1]("b");
   c.subscriptions.receive(update("a", 1));
   c.subscriptions.receive(update("b", 2));
   await a.ready;
@@ -81,7 +81,7 @@ test("cancellation before the ID waits for bootstrap and releases exactly that I
   abort.abort();
   const released = handle.release();
   expect(c.released).toEqual([]);
-  c.requests[0]!("cancelled");
+  c.requests[0]("cancelled");
   await released;
   await expect(handle.ready).rejects.toThrow("released");
   expect(c.released).toEqual(["cancelled"]);
@@ -91,7 +91,7 @@ test("a release before the host answers ends ready as a dropped read, and a refu
   const c = connection();
   const released = c.observe();
   const releasing = released.release();
-  c.requests[0]!("late");
+  c.requests[0]("late");
   await releasing;
   const releaseError = await released.ready.catch((error: unknown) => error);
   expect(releaseError instanceof SubscriptionReleasedError).toBe(true);
@@ -111,8 +111,8 @@ test("surviving handles use new remote IDs after reconnect and released handles 
   const c = connection();
   const a = c.observe();
   const b = c.observe();
-  c.requests[0]!("old-a");
-  c.requests[1]!("old-b");
+  c.requests[0]("old-a");
+  c.requests[1]("old-b");
   await Promise.all([a.ready, b.ready]);
   await b.release();
   const seen: string[] = [];
@@ -120,7 +120,7 @@ test("surviving handles use new remote IDs after reconnect and released handles 
   c.subscriptions.disconnected();
   c.subscriptions.restore();
   expect(c.requests).toHaveLength(3);
-  c.requests[2]!("new-a");
+  c.requests[2]("new-a");
   c.subscriptions.receive(update("old-a", 1));
   c.subscriptions.receive(update("new-a", 2));
   expect(seen).toEqual(["old-a", "new-a", "update"]);
@@ -131,7 +131,7 @@ test("surviving handles use new remote IDs after reconnect and released handles 
 test("a late listener after bounded replay overflow gets a fresh snapshot", async () => {
   const c = connection();
   const handle = c.observe();
-  c.requests[0]!("old");
+  c.requests[0]("old");
   await handle.ready;
   const first: string[] = [];
   handle.subscribe({ snapshot: (s) => first.push(s.subscriptionId), update: () => {} });
@@ -144,7 +144,7 @@ test("a late listener after bounded replay overflow gets a fresh snapshot", asyn
   await waitFor(() => expect(c.requests.length).toBe(2));
   expect(c.released).toEqual(["old"]);
   expect(late).toEqual([]);
-  c.requests[1]!("fresh");
+  c.requests[1]("fresh");
   c.subscriptions.receive(update("old", 130));
   c.subscriptions.receive(update("fresh", 131));
   expect(first).toEqual(["old", "fresh"]);

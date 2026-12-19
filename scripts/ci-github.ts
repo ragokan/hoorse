@@ -30,7 +30,7 @@ function green(runs: readonly CheckRun[], name: RegExp) {
   const shards = group.flatMap((run) => /\((\d+)\/(\d+)\)$/.exec(run.name)?.slice(1) ?? []);
   const total = Number(shards[1] ?? group.length);
   const seen = new Set(shards.filter((_, index) => index % 2 === 0));
-  return !shards.length || seen.size === total ? group[0]!.html_url : undefined;
+  return !shards.length || seen.size === total ? group[0].html_url : undefined;
 }
 
 /** The gate jobs GitHub passed on this commit, with the run that shows it. */

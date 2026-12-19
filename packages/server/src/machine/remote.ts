@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import type { MachineEntry, MachineSnapshot, MachineSort } from "@hoorse/protocol/machine";
 import { groupProcesses, type ProcessSample } from "./grouping.js";
-import { SshSession, spawnSsh, type SshSpawn } from "./ssh.js";
+import { SshSession, spawnSsh } from "./ssh.js";
 
 /** The same ID for a Mac whichever daemon reads it, without sending its hardware UUID. */
 export function machineId(hardwareUuid: string): string {
@@ -210,7 +210,7 @@ interface RemoteMachine {
 }
 
 const DEFAULTS = {
-  spawn: spawnSsh as SshSpawn,
+  spawn: spawnSsh,
   /** Close a session this long after its last read. The app reads every 3 s while watching. */
   idleMs: 10_000,
   timeoutMs: 10_000,

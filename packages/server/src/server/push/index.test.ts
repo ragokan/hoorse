@@ -1593,7 +1593,7 @@ describe("notification catch-up", () => {
         },
       },
       deliver: async (_tokens, payload) => {
-        delivered.push(`${KINDS[payload.title.split(":")[0]!]} ${String(payload.data?.sessionID)}`);
+        delivered.push(`${KINDS[payload.title.split(":")[0]]} ${String(payload.data?.sessionID)}`);
       },
     });
     pushes.push(notifications);

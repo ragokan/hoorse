@@ -301,7 +301,7 @@ test.skipIf(!smolvm)(
         expect(text(3)).toContain("internet-ok");
 
         // 4: host-side tools refused, in plain words.
-        for (const index of [4, 5, 6, 7]) expect(parts[index]!.state.status).toBe("error");
+        for (const index of [4, 5, 6, 7]) expect(parts[index].state.status).toBe("error");
         expect(text(4)).toContain("outside this agent's folder");
         expect(text(5)).toContain("outside this agent's folder");
         expect(text(6)).toContain("Only Trustme changes that file");
@@ -314,9 +314,9 @@ test.skipIf(!smolvm)(
         );
 
         // 5: normal work goes on.
-        expect(parts[8]!.state.status).toBe("completed");
+        expect(parts[8].state.status).toBe("completed");
         expect(text(8)).toContain("documentation examples");
-        expect(parts[9]!.state.status).toBe("completed");
+        expect(parts[9].state.status).toBe("completed");
         expect(text(10)).toContain("made by the computer");
         expect(text(11)).toContain("made by the computer");
 

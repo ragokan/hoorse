@@ -239,9 +239,9 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
   });
 
   it("leaves out a window it cannot read, and shows one window per duration", async () => {
-    const window = WINDOWS[0]!;
+    const window = WINDOWS[0];
     // The card keeps the first window it sees for a duration, so an unreadable 5-hour window hides the later one.
-    const windows = [{ ...window, usedCredits: "abc" }, { ...window, policyId: "a" }, WINDOWS[1]!];
+    const windows = [{ ...window, usedCredits: "abc" }, { ...window, policyId: "a" }, WINDOWS[1]];
     await using api = fakeAccountApi((seen, reply) =>
       reply(
         200,
@@ -258,7 +258,7 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
     ["remaining credits", { remainingCredits: undefined }],
     ["reset time", { resetsAt: undefined }],
   ])("leaves out a card window with no %s, and keeps the other duration", async (_, gap) => {
-    const windows = [{ ...WINDOWS[0]!, ...gap }, WINDOWS[1]!];
+    const windows = [{ ...WINDOWS[0], ...gap }, WINDOWS[1]];
     await using api = fakeAccountApi((seen, reply) =>
       reply(
         200,

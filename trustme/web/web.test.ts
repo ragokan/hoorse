@@ -472,7 +472,7 @@ function startFakeDaemon(
     websocket: {
       open() {},
       message(ws, raw) {
-        handleDaemonMessage(ws as unknown as DaemonSocket, raw, keyPair, state, publicKey);
+        handleDaemonMessage(ws, raw, keyPair, state, publicKey);
       },
       close(ws, code, reason) {
         (ws as unknown as DaemonSocket).data.channel?.close();
@@ -643,7 +643,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
       () => state,
       (s) => s.handshake >= 1 && s.hellos.length >= 1,
     );
-    const hello = state.hellos[0]!;
+    const hello = state.hellos[0];
     expect(state.plainSockets).toBe(0);
     expect(state.rejected).toEqual([]);
     // One read: the page's own, which the app takes instead of asking again.
@@ -909,7 +909,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
           .catch(() => ({ currentIndex: -1, entries: [] })),
       (value) => value.entries[value.currentIndex]?.url === ACCESS_SIGN_IN,
     );
-    expect(history.entries[history.currentIndex]!.url).toBe(ACCESS_SIGN_IN);
+    expect(history.entries[history.currentIndex].url).toBe(ACCESS_SIGN_IN);
     // The kept page's preload, its bootstrap read, then the navigation without a kept page.
     const navigations = state.refused.filter(
       (path) => path === "/" || path === "/trustme/bootstrap.json",

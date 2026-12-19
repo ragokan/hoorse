@@ -97,7 +97,7 @@ test("tiered listeners share one subscription and see a prompt by their demand",
   );
   // The union changed: both listeners start the new epoch.
   await waitFor(() => expect(screen.at(-1)?.type).toBe("reset"));
-  expect(sidebar.at(-1)).toEqual(screen.at(-1)!);
+  expect(sidebar.at(-1)).toEqual(screen.at(-1));
   expect(tunnel.getState().events.status).toBe("live");
   // The daemon requires a client-generated message ID, so a retried prompt is idempotent.
   await sdk.session.prompt({

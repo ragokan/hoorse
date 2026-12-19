@@ -84,7 +84,7 @@ export function gitDaemonHarness() {
       return socket;
     },
     async ask<T extends GitOutboundMessage>(request: GitInboundRequest): Promise<T> {
-      const socket = sockets[sockets.length - 1]!;
+      const socket = sockets[sockets.length - 1];
       socket.send(request);
       const responseType = request.type.replace(/\.request$/, ".response") as T["type"];
       return (await socket.reply(responseType, request.requestId, { timeout: 30_000 })) as T;

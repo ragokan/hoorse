@@ -45,8 +45,8 @@ export class BrowserFileError extends Error {
 /** Whether a path in the agent folder (its parts) is one only Trustme writes: instructions, settings, memory. */
 export function protectedPath(parts: readonly string[]): boolean {
   if (parts.length === 0) return true;
-  if (PROTECTED_FOLDERS.has(parts[0]!)) return true;
-  return PROTECTED_NAMES.has(parts[parts.length - 1]!);
+  if (PROTECTED_FOLDERS.has(parts[0])) return true;
+  return PROTECTED_NAMES.has(parts[parts.length - 1]);
 }
 
 export function folderParts(folder: string, input: string): string[] {
@@ -112,7 +112,7 @@ export async function stageUpload(
     if (!info.isFile()) throw new BrowserFileError("upload");
     const dir = join(sessionDir, "uploads", crypto.randomUUID());
     await mkdir(dir, { recursive: true, mode: 0o700 });
-    const copy = join(dir, parts[parts.length - 1]!);
+    const copy = join(dir, parts[parts.length - 1]);
     await copyFile(source, copy);
     return copy;
   } catch (error) {
@@ -140,7 +140,7 @@ export async function planOutput(
   });
   const dir = join(sessionDir, "out");
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  const ext = extname(parts[parts.length - 1]!);
+  const ext = extname(parts[parts.length - 1]);
   const suffix = /^\.[A-Za-z0-9]{1,10}$/.test(ext) ? ext.toLowerCase() : "";
   return {
     parts,

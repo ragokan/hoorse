@@ -97,7 +97,7 @@ test("resolveTarget accepts a folder, a folder name, or a display name folded to
   ];
   expect(resolveTarget("Post Sorter", allowed)).toBe(allowed[0]);
   expect(resolveTarget("post-sorter", allowed)).toBe(allowed[0]);
-  expect(resolveTarget(allowed[0]!, allowed)).toBe(allowed[0]);
+  expect(resolveTarget(allowed[0], allowed)).toBe(allowed[0]);
   expect(resolveTarget("Sağlık - Alex", allowed)).toBe(allowed[1]);
   expect(resolveTarget("Trip Research", allowed)).toBe(allowed[2]);
   expect(resolveTarget("Nobody", allowed)).toBeUndefined();

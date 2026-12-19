@@ -503,7 +503,7 @@ test("the owner deletes an agent for everyone: chats stop, then chats, schedules
   const trashed = await readdir(join(root, "trash"));
   expect(trashed).toHaveLength(1);
   expect(trashed[0]).toMatch(/^\d{8}-\d{6}-shared-fixture$/);
-  const trash = join(root, "trash", trashed[0]!);
+  const trash = join(root, "trash", trashed[0]);
   expect(existsSync(directory)).toBe(false);
   expect(await readFile(join(trash, "agent", "memory", "MEMORY.md"), "utf8")).toContain(
     "the boat is blue",
@@ -609,7 +609,7 @@ test("the instance project backend finds the folder's project and sets its name 
     calls.push({
       url,
       method: init.method!,
-      directory: decodeURIComponent(headers["x-opencode-directory"]!),
+      directory: decodeURIComponent(headers["x-opencode-directory"]),
       ...(init.body ? { body: JSON.parse(init.body as string) } : {}),
     });
     return new Response(
@@ -631,7 +631,7 @@ test("the instance project backend finds the folder's project and sets its name 
       join(root, "control"),
     ],
   ]);
-  expect(calls[1]!.body).toEqual({
+  expect(calls[1].body).toEqual({
     input: {
       projectID: "prj_1",
       name: "Fixture",

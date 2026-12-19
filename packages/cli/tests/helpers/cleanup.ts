@@ -351,7 +351,7 @@ export function cleanUpOnInterruption(): void {
         clearTimeout(timer);
         removeFileDirectories();
         for (const [index, other] of names.entries())
-          process.removeListener(other, listeners[index]!);
+          process.removeListener(other, listeners[index]);
         process.kill(process.pid, name);
       });
     };

@@ -46,7 +46,7 @@ export function parseTabList(text: string): Map<string, TabInfo> {
   for (const line of text.split("\n")) {
     const match = TAB_LINE.exec(line);
     if (!match) continue;
-    const id = match[2]!;
+    const id = match[2];
     const seen = tabs.get(id) ?? { own: true, current: true };
     tabs.set(id, {
       own: seen.own && OWN_TAB.test(line),

@@ -81,12 +81,12 @@ test("visibility: an agent is its owner's and the people it is shared with; nobo
   const h = await household();
   try {
     const [alex, sam, robin] = ["alex", "sam", "robin"].map((id) => h.people.byId(id)!);
-    expect(canSee(robin!, { owner: "sam", sharedWith: [] })).toBe(false);
-    expect(canSee(robin!, { owner: "sam", sharedWith: ["robin"] })).toBe(true);
-    expect((await h.agents.list(sam!)).map((agent) => agent.name)).toEqual(["Health - Sam"]);
-    expect((await h.agents.list(robin!)).map((agent) => agent.name)).toEqual(["garden"]);
+    expect(canSee(robin, { owner: "sam", sharedWith: [] })).toBe(false);
+    expect(canSee(robin, { owner: "sam", sharedWith: ["robin"] })).toBe(true);
+    expect((await h.agents.list(sam)).map((agent) => agent.name)).toEqual(["Health - Sam"]);
+    expect((await h.agents.list(robin)).map((agent) => agent.name)).toEqual(["garden"]);
     // The local person owns the folders agents.json doesn't place, and sees what is shared with them; no more.
-    expect((await h.agents.list(alex!)).map((agent) => agent.name)).toEqual([
+    expect((await h.agents.list(alex)).map((agent) => agent.name)).toEqual([
       "garden",
       "Health - Sam",
       "jobs-alex",
@@ -103,7 +103,7 @@ test("visibility: an agent is its owner's and the people it is shared with; nobo
     // Someone the household no longer lists sees no agent at all.
     expect(h.agents.hiddenFor(undefined).size).toBe(4);
     expect(h.agents.visibleFor(undefined).size).toBe(0);
-    const [health] = await h.agents.list(sam!);
+    const [health] = await h.agents.list(sam);
     expect(health).toEqual({
       directory: h.agent("health-sam"),
       name: "Health - Sam",
@@ -113,7 +113,7 @@ test("visibility: an agent is its owner's and the people it is shared with; nobo
       activity: { running: false, needsYou: 0, unread: 0 },
       private: true,
     });
-    expect(h.agents.personView(alex!)).toEqual({ id: "alex", name: "Alex", seesAll: false });
+    expect(h.agents.personView(alex)).toEqual({ id: "alex", name: "Alex", seesAll: false });
   } finally {
     await rm(h.root, { recursive: true, force: true });
   }
@@ -127,8 +127,8 @@ test("an archived agent is seen by nobody, its owner included, and its folder is
     const saved = JSON.parse(await readFile(file, "utf8"));
     saved.agents[h.agent("health-sam")].archived = true;
     await writeFile(file, JSON.stringify(saved));
-    expect(await h.agents.list(sam!)).toEqual([]);
-    expect((await h.agents.list(alex!)).map((agent) => agent.name)).toEqual([
+    expect(await h.agents.list(sam)).toEqual([]);
+    expect((await h.agents.list(alex)).map((agent) => agent.name)).toEqual([
       "garden",
       "jobs-alex",
       "notes",
@@ -136,10 +136,8 @@ test("an archived agent is seen by nobody, its owner included, and its folder is
     expect(h.agents.hiddenFor(sam).has(h.agent("health-sam"))).toBe(true);
     expect(h.agents.visibleFor(sam).size).toBe(0);
     expect(h.agents.audience(h.agent("health-sam"), "sam").size).toBe(0);
-    expect(() => h.agents.read(sam!, { directory: h.agent("health-sam") })).toThrow(
-      /No such agent/,
-    );
-    await expect(h.agents.main(sam!, { directory: h.agent("health-sam") })).rejects.toThrow(
+    expect(() => h.agents.read(sam, { directory: h.agent("health-sam") })).toThrow(/No such agent/);
+    await expect(h.agents.main(sam, { directory: h.agent("health-sam") })).rejects.toThrow(
       /No such agent/,
     );
   } finally {
@@ -211,7 +209,7 @@ test("an agent's main conversation is created once, even when two people open it
     expect(h.created).toEqual([directory]);
     expect(await h.agents.main(sam, { directory })).toBe(a);
     expect(h.created).toHaveLength(1);
-    expect((await h.agents.list(sam))[0]!.mainSessionId).toBe(a);
+    expect((await h.agents.list(sam))[0].mainSessionId).toBe(a);
     // A main session OpenCode no longer has is replaced.
     h.sessions.clear();
     expect(await h.agents.main(sam, { directory })).not.toBe(a);
@@ -341,7 +339,7 @@ test("the extension answers the agents RPCs as the connection's person and stamp
         (await rpc(robin, "trustme.agents.list")) as {
           body: { output: { agents: { activity: unknown }[] } };
         }
-      ).body.output.agents[0]!.activity;
+      ).body.output.agents[0].activity;
     folders.set("ses_main1", h.agent("garden"));
     running.ses_main1 = { type: "running" };
     mainMessages = [

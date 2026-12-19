@@ -197,7 +197,7 @@ test("the isolated OpenCode honours a folder's opencode.json default_agent and t
   const config = structuredClone(model.config) as typeof model.config & {
     providers: Record<string, { models?: Record<string, { variants?: Array<{ id: string }> }> }>;
   };
-  config.providers["hoorse-test"]!.models!.scripted!.variants = [{ id: "high" }];
+  config.providers["hoorse-test"].models!.scripted.variants = [{ id: "high" }];
   mkdirSync(configDir, { recursive: true });
   mkdirSync(agentDir, { recursive: true });
   writeFileSync(

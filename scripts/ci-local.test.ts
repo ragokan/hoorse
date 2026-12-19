@@ -448,7 +448,7 @@ function bunTestFiles(cwd: string, args: string[]): string[] {
       .filter(Boolean);
   const [stdout, stderr] = [lines(listing.stdout), lines(listing.stderr)];
   const files = [...readFileSync(report, "utf8").matchAll(/ file="([^"]+)"/g)];
-  const listed = [...new Set(files.map(([, file]) => join(cwd, file!)))];
+  const listed = [...new Set(files.map(([, file]) => join(cwd, file)))];
   const loaded = new Set(files.map(([, file]) => `${file}:`));
   const searched = stderr.flatMap((line) => MATCHED_NONE.exec(line)?.[1] ?? []);
   const other = [
@@ -475,7 +475,7 @@ function bunTestArgs(cwd: string, command: string): string[] | undefined {
   if (words[1] === "test") return words.slice(2);
   if (words[1] !== "run") return undefined;
   const scripts = JSON.parse(readFileSync(join(REPO, cwd, "package.json"), "utf8")).scripts ?? {};
-  const script: string | undefined = scripts[words[2]!];
+  const script: string | undefined = scripts[words[2]];
   if (!script?.startsWith("bun test ")) return undefined;
   return [
     ...script
@@ -625,7 +625,7 @@ test("a process group that has emptied is never signalled: its ID may be another
   await track(child);
   using kill = spyOn(process, "kill");
   expect(await killGroups()).toEqual([]);
-  expect(kill.mock.calls.filter(([pid]) => pid === -child.pid!)).toEqual([]);
+  expect(kill.mock.calls.filter(([pid]) => pid === -child.pid)).toEqual([]);
 }, 60_000);
 
 describe("input keys", () => {
@@ -838,7 +838,7 @@ describe("reruns of failed files", () => {
         step: async (label: string, command: string, ...rest: unknown[]) => {
           commands.push(command);
           const passes = commands.length > 1 && secondPasses;
-          const out = /--reporter-outfile=(\S+)/.exec(command)![1]!;
+          const out = /--reporter-outfile=(\S+)/.exec(command)![1];
           writeFileSync(out, passes ? "<testsuites></testsuites>" : failing("a.test.ts"));
           // The step's own output, and another lane's summary in the job's log, which a lane's
           // retry must not read as its own.
@@ -868,7 +868,7 @@ describe("reruns of failed files", () => {
     expect(flaky.j.flaky).toEqual([{ step: "unit", file: "a.test.ts", reason: "case: boom" }]);
     expect(flaky.commands[0]).toContain("--changed=abc");
     // The rerun: the failed file only, one worker, not narrowed.
-    const list = /--files-from=(\S+)/.exec(flaky.commands[1]!)![1]!;
+    const list = /--files-from=(\S+)/.exec(flaky.commands[1])![1];
     expect(readFileSync(list, "utf8")).toBe("./a.test.ts\n");
     expect(flaky.commands[1]).not.toMatch(/--parallel|--changed/);
     const broken = await run(false);
@@ -916,7 +916,7 @@ describe("reruns of failed files", () => {
         }
         const again = label.includes("again");
         order.push(again ? "unit rerun" : "unit failed");
-        const out = /--reporter-outfile=(\S+)/.exec(command)![1]!;
+        const out = /--reporter-outfile=(\S+)/.exec(command)![1];
         writeFileSync(out, again ? "<testsuites></testsuites>" : failing);
         appendFileSync(fd, "Ran 1 test across 1 file.\n");
         if (!again) j.failed.push(label);

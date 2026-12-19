@@ -271,7 +271,7 @@ export async function startTestDaemon(options?: {
     "daemon",
     "run",
   ]);
-  const daemonProcess = spawnTestProcess(daemonFile!, daemonArgs, {
+  const daemonProcess = spawnTestProcess(daemonFile, daemonArgs, {
     env: testDaemonEnv(hoorseHome, requestedPort, options?.env),
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -379,7 +379,7 @@ export async function runHoorseCli(
       cliSrcPath,
       ...args,
     ]);
-    const proc = spawnTestProcess(file!, argv, {
+    const proc = spawnTestProcess(file, argv, {
       env: {
         ...Object.fromEntries(
           Object.entries(process.env).filter(([key]) => !key.startsWith("HOORSE_")),

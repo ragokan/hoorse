@@ -328,7 +328,7 @@ test("a Gmail call uses the turn author's own Google connection and the stateles
     args: { query: "is:unread", pageSize: 5 },
   });
   expect(
-    (calls[0]!.meta as Record<string, unknown>)["io.modelcontextprotocol/protocolVersion"],
+    (calls[0].meta as Record<string, unknown>)["io.modelcontextprotocol/protocolVersion"],
   ).toBe("2026-07-28");
   expect(state.permissions).toEqual([]);
 });

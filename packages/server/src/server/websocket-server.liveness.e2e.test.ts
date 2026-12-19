@@ -249,7 +249,7 @@ test(
         received = [];
         frames.push({
           binary: isBinary,
-          rsv1: (wire[0]! & 0x40) !== 0,
+          rsv1: (wire[0] & 0x40) !== 0,
           wire: wire.byteLength,
           text: isBinary ? readFrame(new Uint8Array(data)) : data.toString(),
         });
@@ -258,7 +258,7 @@ test(
         await waitFor(() => expect(frames.length).toBeGreaterThanOrEqual(count), {
           timeout: 5_000,
         });
-        return frames[count - 1]!;
+        return frames[count - 1];
       };
       try {
         await new Promise<void>((resolve, reject) => {
@@ -429,7 +429,7 @@ test(
             (frame) => !(WSOutboundMessageSchema(JSON.parse(frame.text)) instanceof type.errors),
           ),
         ).not.toContain(false);
-        expect(JSON.parse(frames[0]!.text).message.payload.status).toBe("server_info");
+        expect(JSON.parse(frames[0].text).message.payload.status).toBe("server_info");
       }
     } finally {
       second?.socket.terminate();

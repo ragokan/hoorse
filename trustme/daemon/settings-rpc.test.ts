@@ -178,7 +178,7 @@ test("Providers: a new key goes to providers.json and the instance's config, kee
     now: () => 5,
   });
   await providers.test({ id: "google" });
-  expect(providers.list().providers[0]!.lastTest).toEqual({ ok: true, at: 5 });
+  expect(providers.list().providers[0].lastTest).toEqual({ ok: true, at: 5 });
   const reply = providers.update({ id: "google", apiKey: ` ${NEW_KEY} ` });
   expect(JSON.stringify(reply)).not.toContain(NEW_KEY);
   // A changed key's earlier test no longer describes it.
@@ -250,8 +250,8 @@ test("Providers: the gateway with its address and no key is ready, and its test 
     costsMoney: false,
   });
   expect(await providers.test({ id: "aigateway" })).toEqual({ ok: true });
-  expect(fake.calls[0]!.url).toBe("https://images.example.test/v1/images/generations");
-  expect(fake.calls[0]!.init.headers).toEqual({ "Content-Type": "application/json" });
+  expect(fake.calls[0].url).toBe("https://images.example.test/v1/images/generations");
+  expect(fake.calls[0].init.headers).toEqual({ "Content-Type": "application/json" });
   // Neon still needs its key.
   await writeFile(
     join(root, "providers.json"),
@@ -277,16 +277,16 @@ test("Provider tests are free calls and never repeat the key, even when the prov
   const providers = new Providers({ root, fetch: fake.impl, now: () => 7 });
   const neon = await providers.test({ id: "google" });
   expect(neon).toEqual({ ok: false, error: "The provider answered 400: API key not valid: …" });
-  expect(fake.calls[0]!.init.headers).toEqual({ "x-goog-api-key": NEON_KEY });
-  expect(fake.calls[0]!.url).not.toContain(NEON_KEY);
+  expect(fake.calls[0].init.headers).toEqual({ "x-goog-api-key": NEON_KEY });
+  expect(fake.calls[0].url).not.toContain(NEON_KEY);
   // The image provider refuses a request without a prompt once the key is right: nothing is generated.
   expect(await providers.test({ id: "aigateway" })).toEqual({ ok: true });
-  expect(fake.calls[1]!.url).toBe("https://images.example.test/v1/images/generations");
-  expect(fake.calls[1]!.init.headers).toEqual({
+  expect(fake.calls[1].url).toBe("https://images.example.test/v1/images/generations");
+  expect(fake.calls[1].init.headers).toEqual({
     Authorization: `Bearer ${IMAGE_KEY}`,
     "Content-Type": "application/json",
   });
-  expect(fake.calls[1]!.init.body).toBe("{}");
+  expect(fake.calls[1].init.body).toBe("{}");
   const list = providers.list();
   expect(list.providers.map((provider) => provider.lastTest)).toEqual([
     { ok: false, at: 7, error: "The provider answered 400: API key not valid: …" },

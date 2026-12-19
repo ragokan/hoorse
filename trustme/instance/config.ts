@@ -280,7 +280,7 @@ export function instanceFiles(options: InstanceOptions): Record<string, string> 
     ["ocPlugin", options.ocPlugin],
     ["opencode", options.opencode],
   ]) {
-    if (!isAbsolute(path!))
+    if (!isAbsolute(path))
       throw new Error(`trustme instance: ${name} must be an absolute path, got ${path}`);
   }
   const paths = instancePaths(options.root);
@@ -356,7 +356,7 @@ export function readImageProvider(root: string): ImageProviderOptions | undefine
       `trustme instance: providers.json ${IMAGE_PROVIDER_ID} needs baseURL and apiKey`,
     );
   const optional = (key: string) =>
-    typeof value[key] === "string" && value[key] ? (value[key] as string) : undefined;
+    typeof value[key] === "string" && value[key] ? value[key] : undefined;
   return {
     baseURL: value.baseURL,
     apiKey: value.apiKey,

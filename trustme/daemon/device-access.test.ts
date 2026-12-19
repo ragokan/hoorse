@@ -21,11 +21,11 @@ const APP_HAND_OFF = handOffScript(ORIGIN, ACCESS_SIGN_IN_PATH, "trustme.access"
 /** The status line of a page this daemon served, as a web view's DOM reads it: its text and the ask it carries. */
 function statusOf(html: string) {
   const line = /<p id="status"([^>]*)>([^<]*)<\/p>/.exec(html)!;
-  const ask = new RegExp(`${HAND_OFF_ASK_ATTRIBUTE}="([^"]*)"`).exec(line[1]!)?.[1];
+  const ask = new RegExp(`${HAND_OFF_ASK_ATTRIBUTE}="([^"]*)"`).exec(line[1])?.[1];
   const unescape = (text: string) =>
     text.replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)));
   return {
-    textContent: unescape(line[2]!),
+    textContent: unescape(line[2]),
     getAttribute: (name: string) =>
       name === HAND_OFF_ASK_ATTRIBUTE && ask !== undefined ? unescape(ask) : null,
   };
@@ -172,7 +172,7 @@ async function household() {
       }),
       encryptedHost,
       "127.0.0.1",
-    ) as Promise<Response | undefined>;
+    );
   };
   const post = (jwt: string | undefined, body: unknown, headers: Record<string, string> = {}) =>
     call({
@@ -245,7 +245,7 @@ test("the page's script hands the app an error when its POST never answers, inst
       path: `${ACCESS_SIGN_IN_PATH}?state=${STATE}&name=Mac&platform=macos`,
       jwt: sam,
     }))!.text();
-    const script = /<script nonce="[^"]+">([\s\S]*)<\/script>/.exec(html)![1]!;
+    const script = /<script nonce="[^"]+">([\s\S]*)<\/script>/.exec(html)![1];
     // The page as a web view runs it: a POST that hangs until aborted, timers held here, the app's bridge recording.
     const handed: Record<string, unknown>[] = [];
     const timers: { run: () => void; ms: number }[] = [];
@@ -272,7 +272,7 @@ test("the page's script hands the app an error when its POST never answers, inst
     await Bun.sleep(10);
     expect(handed).toEqual([]);
     expect(timers.map((timer) => timer.ms)).toEqual([15_000]);
-    timers[0]!.run();
+    timers[0].run();
     await done;
     expect(handed).toEqual([
       {
@@ -366,7 +366,7 @@ test("the app's hand-off posts the page's ask once and hands over the device tok
       },
     ]);
     expect(first.status.textContent).toBe("Signed in. Opening Trustme…");
-    const admitted = h.extension.admitPassword!(first.handed[0]!.token as string);
+    const admitted = h.extension.admitPassword!(first.handed[0].token as string);
     expect(await h.devicesOf(admitted!.principalId)).toEqual([
       expect.objectContaining({ name: "Mac", platform: "macos", current: true }),
     ]);
@@ -428,7 +428,7 @@ test("the app's hand-off hands the app an error when its POST never answers, ins
     await Bun.sleep(10);
     expect(run.handed).toEqual([]);
     expect(timers.map((timer) => timer.ms)).toEqual([15_000]);
-    timers[0]!.run();
+    timers[0].run();
     await run.done;
     expect(run.handed).toEqual([
       {

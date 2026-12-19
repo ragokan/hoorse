@@ -727,7 +727,7 @@ export class DaemonClient {
     this.routes = resolveRoutes(config);
     let parsedUrlForLog: URL | null = null;
     try {
-      parsedUrlForLog = new URL(this.routes[0]!.url);
+      parsedUrlForLog = new URL(this.routes[0].url);
     } catch {
       parsedUrlForLog = null;
     }
@@ -2591,7 +2591,7 @@ export class DaemonClient {
   private schedulePrimaryCheck(): void {
     if (this.primaryCheck || this.routeChecksPaused || !this.onBackupRoute()) return;
     const delays = PRIMARY_ROUTE_CHECK_DELAYS_MS;
-    const delay = delays[Math.min(this.primaryCheckStep, delays.length - 1)]!;
+    const delay = delays[Math.min(this.primaryCheckStep, delays.length - 1)];
     const check: PrimaryRouteCheck = {
       timer: null,
       dial: null,
@@ -2613,7 +2613,7 @@ export class DaemonClient {
       this.stopPrimaryCheck();
       return;
     }
-    const primary = this.routes[0]!;
+    const primary = this.routes[0];
     const dial: RouteDial = new RouteDial(
       [primary],
       {
@@ -2673,7 +2673,7 @@ export class DaemonClient {
     const remainingMs = check.quietUntil - perfNow();
     if (remainingMs <= 0) {
       this.logger.debug(
-        { clientIdHash: this.logClientIdHash, routeId: this.routes[0]!.id },
+        { clientIdHash: this.logClientIdHash, routeId: this.routes[0].id },
         "Primary route open, but the client stayed busy",
       );
       this.endPrimaryCheck(check);
@@ -2762,7 +2762,7 @@ export class DaemonClient {
     reasonCode = "route_switch",
   ): void {
     const from = this.transportRoute;
-    const primary = this.routes[0]!;
+    const primary = this.routes[0];
     for (const cleanup of check.cleanup.splice(0)) cleanup();
     if (check.timer) clearTimeout(check.timer);
     check.timer = null;
@@ -2924,8 +2924,7 @@ export class DaemonClient {
     data: unknown,
     textReader?: TextFrameReader,
   ): Promise<void> | undefined {
-    const rawData =
-      data && typeof data === "object" && "data" in data ? (data as { data: unknown }).data : data;
+    const rawData = data && typeof data === "object" && "data" in data ? data.data : data;
 
     const rawBytes = asUint8Array(rawData);
     if (

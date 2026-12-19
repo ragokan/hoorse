@@ -188,7 +188,7 @@ test("a long SSE outage retains bounded ongoing milestones and its total duratio
     );
     now = started + 61_000;
     await waitFor(() => expect(retained()).toHaveLength(1), { timeout: 5000 });
-    expect(retained()[0]!.fields).toMatchObject({
+    expect(retained()[0].fields).toMatchObject({
       status: "ongoing",
       downtimeMs: 61_000,
       attempts: expect.any(Number),
@@ -206,13 +206,13 @@ test("a long SSE outage retains bounded ongoing milestones and its total duratio
     native.setEventsAvailable(true);
     serviceAvailable = true;
     await waitFor(() => expect(retained()).toHaveLength(3), { timeout: 5000 });
-    const recoveryAttempts = retained()[2]!.fields.attempts;
-    expect(retained()[2]!.fields).toMatchObject({
+    const recoveryAttempts = retained()[2].fields.attempts;
+    expect(retained()[2].fields).toMatchObject({
       code: "opencode.events.recovered",
       status: "recovered",
       downtimeMs: 4_150_950,
       attempts: expect.any(Number),
-      incidentId: retained()[0]!.fields.incidentId,
+      incidentId: retained()[0].fields.incidentId,
     });
     store.flushSync();
     await using reloaded = closing(new DaemonProblemStore({ hoorseHome: home }));
@@ -351,7 +351,7 @@ test.each([
         expect(result.payload).toMatchObject({ status, error: null });
         expect(lines).toEqual([{ level, durationMs: expect.any(Number) }]);
         if (operation === "session.message.list")
-          expect(Number(lines[0]!.durationMs)).toBeGreaterThanOrEqual(10_000);
+          expect(Number(lines[0].durationMs)).toBeGreaterThanOrEqual(10_000);
       },
       { logger, script: () => new Response(null, { status }) },
     );
@@ -1299,7 +1299,7 @@ test("automation.update needs automation.manage and session.write and forwards t
       method: "PATCH",
       path: "/api/experimental/automation/aut_1",
     });
-    expect(JSON.parse(native.seen[0]!.body)).toEqual(body);
+    expect(JSON.parse(native.seen[0].body)).toEqual(body);
     // Only the update is allowed: the automation's other methods stay as they were (its allowlisted sub-routes, Run now
     // among them, are protocol/src/opencode-routes.test.ts's).
     const put = await bridge.call(
@@ -1440,7 +1440,7 @@ test("folders are checked and forwarded exactly as given, never left to OpenCode
       }),
     );
     expect(created.payload.error).toBeNull();
-    expect(JSON.parse(native.seen[0]!.body)).toEqual({
+    expect(JSON.parse(native.seen[0].body)).toEqual({
       id: "ses_client",
       title: "t",
       location: { directory: link },
@@ -1449,7 +1449,7 @@ test("folders are checked and forwarded exactly as given, never left to OpenCode
       OWNER,
       call({ method: "GET", path: "/api/vcs/status", query: { "location[directory]": link } }),
     );
-    expect(native.seen[1]!.search.get("location[directory]")).toBe(link);
+    expect(native.seen[1].search.get("location[directory]")).toBe(link);
     for (const directory of [`${folder}/`, `${folder}/./x/..`, join(folder, "absent"), "rel"]) {
       const refused = await bridge.call(
         OWNER,
@@ -1479,7 +1479,7 @@ test("only range and cache validators reach OpenCode; its credentials never leav
       }),
     );
     expect(reply.payload.status).toBe(200);
-    const forwarded = native.seen[0]!.headers;
+    const forwarded = native.seen[0].headers;
     expect(forwarded.get("if-none-match")).toBe('"tag"');
     expect(forwarded.get("x-opencode-directory")).toBeNull();
     expect(JSON.stringify(reply)).not.toContain(native.endpoint.password);
@@ -1773,7 +1773,7 @@ test("a stuck admitted DELETE times out its reply without aborting native work",
             "OpenCode is still deleting; the outcome is unknown until the session list refreshes.",
         });
         const native = fetched.mock.calls.find(([, path]) => path === "/api/session/stuck");
-        expect(native![2]!.signal.aborted).toBe(false);
+        expect(native![2].signal.aborted).toBe(false);
         let drained = false;
         const closed = bridge.close().then(() => {
           drained = true;
@@ -1829,7 +1829,7 @@ test("close bounds its admitted-delete drain and reports unfinished session IDs"
           }),
         );
         const native = fetched.mock.calls.find(([, path]) => path === "/api/session/stuck");
-        expect(native![2]!.signal.aborted).toBe(false);
+        expect(native![2].signal.aborted).toBe(false);
       } finally {
         release.resolve();
         await pending;
@@ -1894,7 +1894,7 @@ test.each(["disconnect", "cancel", "deadline"] as const)(
           else deadlines.forEach((controller) => controller.abort());
           const deletion = fetched.mock.calls.find(([, path]) => path === "/api/session/parent");
           expect(deletion).toBeDefined();
-          expect(deletion![2]!.signal.aborted).toBe(false);
+          expect(deletion![2].signal.aborted).toBe(false);
           release.resolve();
           await deleting;
           await bridge.close();
@@ -1945,7 +1945,7 @@ test("a read that needs the folder's plugins waits for their activation, then ge
       );
       // Nothing is asked of the route while the folder activates.
       await waitFor(() => expect(paths(native)).toEqual([READY]));
-      expect(native.seen[0]!.search.get("location[directory]")).toBe(folder);
+      expect(native.seen[0].search.get("location[directory]")).toBe(folder);
       expect(await Promise.race([pending, Bun.sleep(100).then(() => "pending")])).toBe("pending");
       activation.resolve();
       const reply = await pending;
@@ -1984,7 +1984,7 @@ test("a plugin call waits for its own inventory row, then is sent once", async (
         call({ method: "POST", path: "/api/rpc/opencode-improved/info.get", body: { input: {} } }),
       );
       expect(paths(native)).toEqual([READY, "/api/rpc/opencode-improved/info.get"]);
-      expect(native.seen[0]!.search.get("location[directory]")).toEndWith("/control");
+      expect(native.seen[0].search.get("location[directory]")).toEndWith("/control");
     },
     {
       script: (path) => {
@@ -2031,7 +2031,7 @@ test("any other readiness answer ends the wait, and the call gives OpenCode's ow
     { status: 200, body: { data: null } },
     { status: 404, body: { _tag: "LocationNotFoundError" } },
   ];
-  let answer = other[0]!;
+  let answer = other[0];
   await withBridge(
     async ({ native, bridge, folder }) => {
       for (answer of other) {
@@ -2158,7 +2158,7 @@ test("a socket opening starts the control folder's activation before any call or
     // daemon's own event stream lists sessions too; only the readiness reads count here.)
     const reads = () => native.seen.filter((entry) => entry.path === READY);
     await waitFor(() => expect(reads()).toHaveLength(1));
-    expect(reads()[0]!.search.get("location[directory]")).toBe(join(root, "control"));
+    expect(reads()[0].search.get("location[directory]")).toBe(join(root, "control"));
     await Bun.sleep(100);
     expect(reads()).toHaveLength(1);
   } finally {
@@ -3136,9 +3136,9 @@ test("subscribe checks permissions and limits, replaces demand and releases", as
     const [first, second] = messages.flatMap((message) =>
       message.type === "opencode.events.subscribe.response" ? [message.payload] : [],
     );
-    expect(first!.error).toBeNull();
-    expect(second!.subscriptionId).toBe(first!.subscriptionId);
-    expect(second!.epoch).not.toBe(first!.epoch);
+    expect(first.error).toBeNull();
+    expect(second.subscriptionId).toBe(first.subscriptionId);
+    expect(second.epoch).not.toBe(first.epoch);
     native.emit(
       { type: "session.created", data: { sessionID: "ses_other" } },
       { type: "session.renamed", data: { sessionID: "ses_a", title: "t" } },
@@ -3147,8 +3147,8 @@ test("subscribe checks permissions and limits, replaces demand and releases", as
     expect(messages.at(-1)).toEqual({
       type: "opencode.event",
       payload: {
-        subscriptionId: first!.subscriptionId!,
-        epoch: second!.epoch!,
+        subscriptionId: first.subscriptionId!,
+        epoch: second.epoch!,
         events: [{ type: "session.renamed", data: { sessionID: "ses_a", title: "t" } }],
         cursor: expect.any(Object),
       },
@@ -3203,9 +3203,9 @@ test("a slow phone overflows alone: its queue is dropped for a gap, the shared s
     expect(slow.map(summary)).toEqual([
       ["opencode.events.subscribe.response"],
       [expect.any(String), "held"],
-      [gapsOf(slow)[0]!.epoch, "overflow"],
-      [gapsOf(slow)[0]!.epoch, "four"],
-      [gapsOf(slow)[0]!.epoch, "after"],
+      [gapsOf(slow)[0].epoch, "overflow"],
+      [gapsOf(slow)[0].epoch, "four"],
+      [gapsOf(slow)[0].epoch, "after"],
     ]);
     expect(gapsOf(fast)).toEqual([]);
     expect(native.connections).toBe(1);
@@ -3221,7 +3221,7 @@ test("SSE loss keeps the app connection: upstream_down, then upstream_reconnect,
     await connected(native, bridge);
     const messages: Message[] = [];
     await subscribe(bridge, "phone", { discovery: true }, messages);
-    const response = messages[0]!;
+    const response = messages[0];
     if (response.type !== "opencode.events.subscribe.response") throw new Error("no response");
     native.drop();
     await waitFor(
@@ -3229,12 +3229,12 @@ test("SSE loss keeps the app connection: upstream_down, then upstream_reconnect,
       { timeout: 5_000 },
     );
     const [down, back] = gapsOf(messages);
-    expect(new Set([response.payload.epoch, down!.epoch, back!.epoch]).size).toBe(3);
-    expect(down!.subscriptionId).toBe(response.payload.subscriptionId!);
+    expect(new Set([response.payload.epoch, down.epoch, back.epoch]).size).toBe(3);
+    expect(down.subscriptionId).toBe(response.payload.subscriptionId!);
     native.emit({ type: "session.created", data: { sessionID: "ses_after" } });
     await waitFor(() => expect(eventsOf(messages).length).toBe(1));
     const last = messages.at(-1)!;
-    expect(last.type === "opencode.event" && last.payload.epoch).toBe(back!.epoch);
+    expect(last.type === "opencode.event" && last.payload.epoch).toBe(back.epoch);
     expect(
       messages.filter((message) => message.type === "opencode.events.subscribe.response").length,
     ).toBe(1);
@@ -3684,13 +3684,13 @@ for (const gapSendMs of [0, 8]) {
           await subscribing;
           await waitFor(() => expect(timers.length).toBe(1), { interval: 1 });
           expect(frames).toEqual([{ at: 1000 + gapSendMs, events: 512 }]);
-          expect(timers[0]).toMatchObject({ at: frames[0]!.at, wait: 100 });
-          now = frames[0]!.at + 94;
+          expect(timers[0]).toMatchObject({ at: frames[0].at, wait: 100 });
+          now = frames[0].at + 94;
           timers.shift()!.wake();
           await Promise.resolve();
           expect(frames).toHaveLength(1);
           expect(timers[0]).toMatchObject({ at: now, wait: 6 });
-          now = frames[0]!.at + 100;
+          now = frames[0].at + 100;
           timers.shift()!.wake();
           await waitFor(() => expect(frames).toHaveLength(2), { interval: 1 });
           now += 100;

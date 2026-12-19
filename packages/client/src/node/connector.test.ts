@@ -11,8 +11,8 @@ afterEach(async () => {
 
 async function endpoint(socketPath?: string) {
   const requests: Request[] = [];
-  let resolveOpened: (socket: Bun.ServerWebSocket<undefined>) => void = () => {};
-  const opened = new Promise<Bun.ServerWebSocket<undefined>>((resolve) => {
+  let resolveOpened: (socket: Bun.ServerWebSocket) => void = () => {};
+  const opened = new Promise<Bun.ServerWebSocket>((resolve) => {
     resolveOpened = resolve;
   });
   const server = Bun.serve({

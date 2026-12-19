@@ -158,7 +158,7 @@ export async function pinnedFetch(
     if (response.status < 200 || response.status >= 300)
       throw new Error(`The page answered ${response.status}.`);
     const contentType = String(response.headers["content-type"] ?? "");
-    const mime = contentType.split(";")[0]!.trim().toLowerCase();
+    const mime = contentType.split(";")[0].trim().toLowerCase();
     if (mime.startsWith("image/"))
       throw new Error(`Unsupported fetched image content type: ${mime}`);
     if (mime && !isTextual(mime)) throw new Error(`Unsupported fetched file content type: ${mime}`);
@@ -414,7 +414,7 @@ export function pinnedExecute(
 ): Info["execute"] {
   return async (input, context) => {
     const fields = input as { url: string; format?: Format; timeout?: number };
-    const url = fields.url.split("#")[0]!;
+    const url = fields.url.split("#")[0];
     const format: Format = fields.format ?? "markdown";
     checkUrl(url);
     const invocation = {

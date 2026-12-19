@@ -30,12 +30,12 @@ test("1386 event-stream failures retain two ongoing warnings and one complete re
     downtimeMs: 4_158_000,
     status: "recovered",
   });
-  const incident = warnings[0]!.incidentId;
+  const incident = warnings[0].incidentId;
   await diagnostics.failed("opencode_unavailable");
   now += 61_000;
   await diagnostics.failed("opencode_unavailable");
   expect(warnings).toHaveLength(4);
-  expect(warnings[3]!.incidentId).not.toBe(incident);
+  expect(warnings[3].incidentId).not.toBe(incident);
   expect(warnings[3]).toMatchObject({ attempts: 2, downtimeMs: 61_000 });
 });
 
@@ -192,7 +192,7 @@ test("a failed call is named for what happened; only a slow one is a slow reques
     },
   ]);
   // The fields a reader needs to tell a stall from a slow answer are unchanged.
-  expect(named[0]!.fields).toMatchObject({ errorCode: "timeout", nativeCallMs: 30000 });
+  expect(named[0].fields).toMatchObject({ errorCode: "timeout", nativeCallMs: 30000 });
 });
 
 test("disabled native automation listing is an expected refusal, not a retained problem", () => {

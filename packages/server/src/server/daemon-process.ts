@@ -120,7 +120,7 @@ async function main() {
       // A lock left behind names a process that has exited; the next start clears it.
     });
   // A dev terminal sees the log as it is written.
-  const echo = process.stdout.isTTY === true;
+  const echo = process.stdout.isTTY;
 
   let config: ReturnType<typeof loadConfig>;
   let problemLog: DaemonProblemStore;

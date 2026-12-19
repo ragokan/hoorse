@@ -161,7 +161,7 @@ export function repointIngress(
   if (matches.length !== 1) {
     throw new Refusal(`expected exactly one ingress rule for ${hostname}, found ${matches.length}`);
   }
-  const rule = matches[0]!;
+  const rule = matches[0];
   if (rule.service === toUrl)
     return { ingress: ingress.map((item) => ({ ...item })), changed: false };
   if (rule.service !== fromUrl) {

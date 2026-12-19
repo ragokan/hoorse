@@ -83,7 +83,7 @@ describe("daemon log", () => {
     expect((await stat(logPath)).size).toBe(0);
     const first = (await listLog(home)).rotated;
     expect(first).toHaveLength(1);
-    expect(await readFile(path.join(home, first[0]!), "utf8")).toBe(
+    expect(await readFile(path.join(home, first[0]), "utf8")).toBe(
       line(0) + line(1) + line(2) + line(3),
     );
 
@@ -133,7 +133,7 @@ describe("daemon log", () => {
     expect(await readFile(logPath, "utf8")).toBe(line(6));
     const rotated = (await listLog(home)).rotated;
     expect(rotated).toHaveLength(1);
-    expect(await readFile(path.join(home, rotated[0]!), "utf8")).toBe(existing);
+    expect(await readFile(path.join(home, rotated[0]), "utf8")).toBe(existing);
     await log.close();
   });
 

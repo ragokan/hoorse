@@ -98,7 +98,7 @@ describe("daemon process failure capture", () => {
     const fatal: unknown[] = [];
     const exits: number[] = [];
     const capture = installProcessFailureCapture({
-      logger: { fatal: (...args: unknown[]) => fatal.push(args), warn() {} } as never,
+      logger: { fatal: (...args: unknown[]) => fatal.push(args), warn() {} },
       exit: (code) => exits.push(code),
       stderr: () => {},
       target,
@@ -127,7 +127,7 @@ describe("daemon process failure capture", () => {
           throw new Error("logger failed");
         },
         warn() {},
-      } as never,
+      },
       exit: (code) => exits.push(code),
       stderr: (text) => written.push(text),
       target,

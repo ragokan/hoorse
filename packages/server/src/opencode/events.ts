@@ -283,7 +283,7 @@ class ReplayLog {
     this.entries.push({ id, event, length, bytes });
     this.bytes += bytes;
     while (this.entries.length - this.head > this.maxEvents || this.bytes > this.maxBytes) {
-      const dropped = this.entries[this.head++]!;
+      const dropped = this.entries[this.head++];
       this.bytes -= dropped.bytes;
       this.floor = dropped.id;
     }
@@ -848,7 +848,7 @@ function takeFrame(subscription: Subscription): Item[] {
   const epoch = queue[end]?.epoch;
   let events = 0;
   while (end < queue.length && events < MAX_EVENTS_PER_MESSAGE) {
-    const item = queue[end]!;
+    const item = queue[end];
     if (item.kind !== "event" || item.epoch !== epoch) break;
     subscription.queuedEvents--;
     subscription.queuedBytes -= item.bytes;

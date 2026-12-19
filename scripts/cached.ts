@@ -65,7 +65,7 @@ const BUILDS: Record<string, { script: string; label: string }> = {
  * that the commands it starts inherit (admit() sets HOORSE_HEAVY_ADMITTED). The script's code.
  */
 async function build(command: string, args: readonly string[], cwd = process.cwd()) {
-  const { script, label } = BUILDS[command]!;
+  const { script, label } = BUILDS[command];
   const slot = await admitAdvisory(label);
   try {
     const argv = [process.execPath, "run", script, ...args];
@@ -210,7 +210,7 @@ async function test(root: string, inputs: readonly string[], args: readonly stri
 function fileList(inputs: readonly string[]) {
   const files: string[] = [];
   for (let i = 0; i < inputs.length; i++) {
-    const input = inputs[i]!;
+    const input = inputs[i];
     if (input === "--files-from" || input.startsWith("--files-from=")) {
       const list = input === "--files-from" ? inputs[++i] : input.slice("--files-from=".length);
       if (!list) {

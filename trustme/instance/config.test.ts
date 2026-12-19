@@ -39,9 +39,9 @@ test("the service's environment puts every OpenCode root inside the instance and
     "OPENCODE_CONFIG_DIR",
     "OPENCODE_DB",
   ]) {
-    expect([key, env[key]!.startsWith(`${options.root}/`)]).toEqual([key, true]);
+    expect([key, env[key].startsWith(`${options.root}/`)]).toEqual([key, true]);
   }
-  expect(env.OPENCODE_CONFIG_DIR).toBe(join(env.XDG_CONFIG_HOME!, "opencode"));
+  expect(env.OPENCODE_CONFIG_DIR).toBe(join(env.XDG_CONFIG_HOME, "opencode"));
   expect(env.OPENCODE_IMPROVED_CC_PROXY_OWNER).toBe("0");
   expect(env.OPENCODE_DISABLE_CLAUDE_CODE).toBe("1");
   expect(env.OPENCODE_DISABLE_AUTOUPDATE).toBe("1");
@@ -258,12 +258,12 @@ test("readImageProvider reads the host's aigateway entry and refuses a half-fill
 test("service.json is loopback on the instance's own port, and cc-proxy reaches the host's pool", () => {
   const files = instanceFiles(options);
   const paths = instancePaths(options.root);
-  expect(JSON.parse(files[join(paths.configDir, "service.json")]!)).toEqual({
+  expect(JSON.parse(files[join(paths.configDir, "service.json")])).toEqual({
     hostname: "127.0.0.1",
     port: TRUSTME_OPENCODE_PORT,
     password: "fixture-password",
   });
-  expect(JSON.parse(files[join(paths.ccProxyRoot, "config.json")]!)).toEqual({
+  expect(JSON.parse(files[join(paths.ccProxyRoot, "config.json")])).toEqual({
     remotePool: { url: HOST_POOL_URL },
   });
   expect(TRUSTME_OPENCODE_PORT).not.toBe(49374);
@@ -272,7 +272,7 @@ test("service.json is loopback on the instance's own port, and cc-proxy reaches 
 });
 
 test("the launchd agent runs serve --service with that environment and nothing else", () => {
-  const plist = instanceFiles(options)[instancePaths(options.root).plist]!;
+  const plist = instanceFiles(options)[instancePaths(options.root).plist];
   expect(plist).toContain(`<key>Label</key><string>${TRUSTME_OPENCODE_LABEL}</string>`);
   expect(plist).toContain(
     `<string>${options.opencode}</string><string>serve</string><string>--service</string>`,

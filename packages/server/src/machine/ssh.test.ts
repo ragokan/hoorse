@@ -57,12 +57,12 @@ test.skipIf(process.platform !== "darwin")(
     const before = leftovers().length;
     const top = fakeTop("slow-top", "sleep 60; echo '    1 99M'");
     const [first, second] = await run(top, 2);
-    expect(first!.text).toContain("@@ps\n");
-    expect(topSection(first!.text).trim()).toBe("");
+    expect(first.text).toContain("@@ps\n");
+    expect(topSection(first.text).trim()).toBe("");
     // The cap is four seconds of the shell's clock; the old script waited for top however long it took.
-    expect(first!.ms).toBeLessThan(6000);
-    expect(topSection(second!.text).trim()).toBe("");
-    expect(second!.ms).toBeLessThan(1500);
+    expect(first.ms).toBeLessThan(6000);
+    expect(topSection(second.text).trim()).toBe("");
+    expect(second.ms).toBeLessThan(1500);
     await Bun.sleep(300);
     expect(alive(top)).toBe(false);
     expect(leftovers().length).toBe(before);
@@ -76,8 +76,8 @@ test.skipIf(process.platform !== "darwin")(
     const before = leftovers().length;
     const top = fakeTop("quick-top", "echo 'PID    MEM'; echo '578    153M'");
     const [answer] = await run(top, 1);
-    expect(topSection(answer!.text)).toBe("PID    MEM\n578    153M\n");
-    expect(answer!.ms).toBeLessThan(3000);
+    expect(topSection(answer.text)).toBe("PID    MEM\n578    153M\n");
+    expect(answer.ms).toBeLessThan(3000);
     expect(leftovers().length).toBe(before);
   },
   20_000,

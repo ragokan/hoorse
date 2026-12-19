@@ -131,7 +131,7 @@ describe("grouping", () => {
     addProblem(log, occurrence({ at: new Date("2026-10-30T10:00:00Z") }));
     const [entry] = listProblems(log);
     const result = mergeProblem(log, {
-      ...entry!,
+      ...entry,
       id: "chosen-by-the-client",
       count: 7,
       lastSeenAt: "2026-10-30T11:00:00.000Z",
@@ -924,7 +924,7 @@ describe("ceiling", () => {
     expect(addProblem(log, occurrence({ message: "second" }))).toBe("refused");
 
     const [entry] = listProblems(log);
-    expect(deleteProblems(log, [entry!.id, "missing"])).toEqual([entry!.id]);
+    expect(deleteProblems(log, [entry.id, "missing"])).toEqual([entry.id]);
     expect(log.bytes).toBe(0);
     expect(addProblem(log, occurrence({ message: "second" }))).toBe("added");
 
@@ -971,7 +971,7 @@ describe("file", () => {
       log,
       occurrence({ error: new Error("boom"), fields: { serverId: "srv_1" }, at: new Date(0) }),
     );
-    const text = formatProblemAsText(listProblems(log)[0]!);
+    const text = formatProblemAsText(listProblems(log)[0]);
     expect(text).toContain("[error] app: Timeline load failed: boom");
     expect(text).toContain("Seen 1 time, first 1970-01-01T00:00:00.000Z");
     expect(text).toContain("Stack:\nError: boom\n    at ");
@@ -1018,7 +1018,7 @@ describe("expiry", () => {
     log.refused = 3;
     addProblem(log, occurrence({ level: "warn", message: "Odd time", at: daysAgo(1) }));
     const [entry] = listProblems(log);
-    log.entries.set(entry!.id, { ...entry!, lastSeenAt: "not a time" });
+    log.entries.set(entry.id, { ...entry, lastSeenAt: "not a time" });
 
     expect(expireProblems(log, now)).toEqual([]);
     expect(log.refused).toBe(3);

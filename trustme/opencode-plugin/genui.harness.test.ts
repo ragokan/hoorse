@@ -88,20 +88,20 @@ test("the plugin offers the four GenUI tools and the fake model's calls are stor
       for (const part of toolParts) expect(part.state.status).toBe("completed");
 
       // The calls are stored inputs, so the app replays the patch and the edit without any server state.
-      expect(toolParts[0]!.state.input).toEqual({ title: "Packing", spec: SPEC });
-      expect(toolParts[1]!.state.input).toEqual({
+      expect(toolParts[0].state.input).toEqual({ title: "Packing", spec: SPEC });
+      expect(toolParts[1].state.input).toEqual({
         title: "Packing",
         patches: [{ op: "replace", path: "/elements/title/props/text", value: "Trip packing" }],
       });
-      expect(toolParts[2]!.state.input).toEqual({ title: "Total", html: "<p>Total: 10</p>" });
-      expect(toolParts[3]!.state.input).toEqual({
+      expect(toolParts[2].state.input).toEqual({ title: "Total", html: "<p>Total: 10</p>" });
+      expect(toolParts[3].state.input).toEqual({
         title: "Total",
         edits: [{ old: "10", new: "12" }],
       });
-      expect(JSON.stringify(toolParts[4]!.state.content)).toContain(
+      expect(JSON.stringify(toolParts[4].state.content)).toContain(
         "## Component catalog (36 components)",
       );
-      expect(JSON.stringify(toolParts[0]!.state.content)).toContain("Shown to the person");
+      expect(JSON.stringify(toolParts[0].state.content)).toContain("Shown to the person");
 
       // The tools are direct, not Code Mode, and visible to the model.
       const primary = model.requests.find((request) => request.kind === "primary");

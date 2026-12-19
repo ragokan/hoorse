@@ -197,8 +197,7 @@ export function createDurableLog(logFile: DaemonLogFile, reportFailure: (message
           batchBytes += chunk.bytes;
           if (size + batchBytes >= maxSize) break;
         }
-        const text =
-          batch.length === 1 ? batch[0]!.text : batch.map((chunk) => chunk.text).join("");
+        const text = batch.length === 1 ? batch[0].text : batch.map((chunk) => chunk.text).join("");
         await writeText(file, text, batchBytes);
         size += batchBytes;
         failing = false;

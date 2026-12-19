@@ -273,7 +273,7 @@ interface Registration {
 function readRegistration(path: string): Registration | undefined {
   const parsed = readJsonFile(path);
   if (typeof parsed !== "object" || parsed === null) return undefined;
-  return parsed as Registration;
+  return parsed;
 }
 
 function basic(password: string): Record<string, string> {
@@ -529,7 +529,7 @@ function parseListeners(text: string): Listener[] {
     const addr = line.slice(1).trim();
     const match = /^(.*):(\d+)$/.exec(addr);
     if (!match) continue;
-    listeners.push({ host: match[1]!.replace(/^\[|\]$/g, ""), port: Number(match[2]) });
+    listeners.push({ host: match[1].replace(/^\[|\]$/g, ""), port: Number(match[2]) });
   }
   return listeners;
 }

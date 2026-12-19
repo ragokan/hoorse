@@ -135,7 +135,7 @@ export async function isolatedOpenCode(
           if (!match) return;
           clearTimeout(timer);
           if (match[2] === "49374") reject(new Error("Isolated restart selected forbidden port"));
-          else resolve(match[1]!);
+          else resolve(match[1]);
         });
         replacement!.stderr.resume();
         replacement!.owner.once("error", (error) => {

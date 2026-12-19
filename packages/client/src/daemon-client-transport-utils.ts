@@ -13,10 +13,7 @@ export interface TransportMessage {
 }
 
 export function extractTransportMessage(event: unknown, nodeIsBinary?: boolean): TransportMessage {
-  const raw =
-    event && typeof event === "object" && "data" in event
-      ? (event as { data: unknown }).data
-      : event;
+  const raw = event && typeof event === "object" && "data" in event ? event.data : event;
   const isBinary = nodeIsBinary ?? typeof raw !== "string";
   if (!isBinary) {
     return { data: decodeMessageData(raw) ?? String(raw ?? ""), isBinary: false };

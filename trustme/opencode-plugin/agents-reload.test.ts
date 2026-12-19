@@ -70,7 +70,7 @@ test("a model, thinking-level and instructions change in trustme-agents.json rea
   const config = structuredClone(model.config) as typeof model.config & {
     providers: Record<string, { models?: Record<string, { variants?: Array<{ id: string }> }> }>;
   };
-  config.providers["hoorse-test"]!.models!.scripted!.variants = [{ id: "high" }, { id: "low" }];
+  config.providers["hoorse-test"].models!.scripted.variants = [{ id: "high" }, { id: "low" }];
   mkdirSync(configDir, { recursive: true });
   mkdirSync(agentDir, { recursive: true });
   writeFileSync(
@@ -119,10 +119,10 @@ test("a model, thinking-level and instructions change in trustme-agents.json rea
     await service.client.experimental.session.wait({ sessionID: session.id });
     const primaries = model.requests.filter((request) => request.kind === "primary");
     expect(primaries).toHaveLength(2);
-    expect(JSON.stringify(primaries[0]!.body)).toContain("Original fixture instructions.");
-    expect(JSON.stringify(primaries[1]!.body)).toContain("Edited fixture instructions.");
+    expect(JSON.stringify(primaries[0].body)).toContain("Original fixture instructions.");
+    expect(JSON.stringify(primaries[1].body)).toContain("Edited fixture instructions.");
     // OpenCode keeps the session's system prompt and tells the model the agent's instructions changed.
-    expect(JSON.stringify(primaries[1]!.body)).toContain(
+    expect(JSON.stringify(primaries[1].body)).toContain(
       "Your instructions as the Helper agent changed",
     );
   } finally {

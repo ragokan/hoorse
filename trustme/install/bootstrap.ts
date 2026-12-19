@@ -269,7 +269,7 @@ async function applyBootstrap(context: BootstrapContext, label: string): Promise
     ...(options.claudePath ? { claudePath: options.claudePath } : {}),
     ...(options.browserPerson ? { browserPerson: options.browserPerson } : {}),
     ...providerOptions(generator, options.root),
-  } as Record<string, unknown>);
+  });
 
   const poolKey = poolKeyPath(paths);
   if (!existsSync(poolKey)) {

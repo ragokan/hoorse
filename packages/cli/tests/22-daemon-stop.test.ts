@@ -82,7 +82,7 @@ test("22-daemon-stop", async () => {
 
   if (daemonProcess.pid) {
     await waitFor(
-      () => !isProcessRunning(daemonProcess!.pid ?? -1),
+      () => !isProcessRunning(daemonProcess.pid ?? -1),
       15000,
       "daemon process remained running after stop",
     );

@@ -52,7 +52,7 @@ export function bridgeClient(
     const query: Record<string, string | string[]> = {};
     for (const key of new Set(url.searchParams.keys())) {
       const values = url.searchParams.getAll(key);
-      query[key] = values.length === 1 ? values[0]! : values;
+      query[key] = values.length === 1 ? values[0] : values;
     }
     const signals = [init?.signal, signal].filter((value) => value instanceof AbortSignal);
     const { payload } = await bridge.call(

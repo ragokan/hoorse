@@ -60,7 +60,7 @@ function fakeCaches() {
   return { stores, api };
 }
 
-const PAGE_CACHE = /const PAGE_CACHE = "([^"]+)"/.exec(source)![1]!;
+const PAGE_CACHE = /const PAGE_CACHE = "([^"]+)"/.exec(source)![1];
 
 interface PushData {
   json?: () => unknown;
@@ -163,7 +163,7 @@ const htmlPage = (text: string) =>
 /** A network that answers each request with the next of `answers`; the last repeats. */
 function network(...answers: Array<() => Promise<Response>>) {
   let next = 0;
-  return () => answers[Math.min(next++, answers.length - 1)]!();
+  return () => answers[Math.min(next++, answers.length - 1)]();
 }
 
 test("the worker lets every request but a navigation pass untouched", async () => {
@@ -342,15 +342,15 @@ test("push bounds the payload, keeps only routing data and shows the Trustme ico
   push!(event);
   await Promise.all(waits);
   expect(worker.shown).toHaveLength(1);
-  expect(worker.shown[0]!.title).toHaveLength(200);
-  expect(worker.shown[0]!.options.body).toHaveLength(2000);
-  expect(worker.shown[0]!.options).toMatchObject({
+  expect(worker.shown[0].title).toHaveLength(200);
+  expect(worker.shown[0].options.body).toHaveLength(2000);
+  expect(worker.shown[0].options).toMatchObject({
     icon: ICON_512,
     badge: ICON_192,
     tag: "session:ses_1",
     data: { serverId: "host-1", sessionID: "ses_1" },
   });
-  expect(worker.shown[0]!.options.data).not.toHaveProperty("extra");
+  expect(worker.shown[0].options.data).not.toHaveProperty("extra");
 });
 
 test("push falls back to Trustme defaults for no data or a non-JSON body", async () => {
@@ -372,9 +372,9 @@ test("push falls back to Trustme defaults for no data or a non-JSON body", async
   });
   push(plain.event);
   await Promise.all(plain.waits);
-  expect(worker.shown[1]!.title).toBe("Trustme");
-  expect(worker.shown[1]!.options.body).toHaveLength(2000);
-  expect(worker.shown[1]!.options.tag).toBeUndefined();
+  expect(worker.shown[1].title).toBe("Trustme");
+  expect(worker.shown[1].options.body).toHaveLength(2000);
+  expect(worker.shown[1].options.tag).toBeUndefined();
 });
 
 test("notification click focuses the app window and opens the session route", async () => {
@@ -442,7 +442,7 @@ function paintBeforeApp(stored: Record<string, string>) {
   const meta = (name: string, content: string) =>
     (metas[name] = {
       content,
-      setAttribute: (_attribute, value) => void (metas[name]!.content = value),
+      setAttribute: (_attribute, value) => void (metas[name].content = value),
     });
   meta("color-scheme", "dark");
   meta("theme-color", "#1b1c1e");
@@ -459,7 +459,7 @@ function paintBeforeApp(stored: Record<string, string>) {
   };
   const script = readFileSync(new URL("./static/trustme-theme.js", import.meta.url), "utf8");
   new Function("localStorage", "document", script)(localStorage, document);
-  return { styles, scheme: metas["color-scheme"]!.content, bars: metas["theme-color"]!.content };
+  return { styles, scheme: metas["color-scheme"].content, bars: metas["theme-color"].content };
 }
 
 test("the theme script paints the page light before the app only for Trustme Light", () => {

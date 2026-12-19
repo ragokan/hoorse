@@ -63,7 +63,7 @@ export async function createTestHoorseDaemon(
   };
   let daemon: HoorseDaemon | undefined;
   try {
-    const target = parseListenString(config.listen!);
+    const target = parseListenString(config.listen);
     if (target.type !== "socket") assertSafeDaemonPort(target.port);
     daemon = await createHoorseDaemon(config, logger ?? createLogger({ level: "silent" }), {
       autoListen,

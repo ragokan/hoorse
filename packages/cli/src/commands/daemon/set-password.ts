@@ -37,7 +37,7 @@ export interface SetPasswordOptions {
 
 const setPasswordResultSchema: OutputSchema<SetPasswordResult> = {
   renderHuman: (result) => {
-    const data = result.data as SetPasswordResult;
+    const data = result.data;
     const rows = [
       `Password written to ${data.configPath}`,
       "Restart the daemon for the change to take effect.",
@@ -91,7 +91,7 @@ export function hiddenLineReader(
       const onData = (chunk: string) => {
         const chars = Array.from(chunk);
         for (let i = 0; i < chars.length; i++) {
-          const char = chars[i]!;
+          const char = chars[i];
           if (char === "\r" || char === "\n") {
             pending = chars.slice(char === "\r" && chars[i + 1] === "\n" ? i + 2 : i + 1).join("");
             return finish(value);

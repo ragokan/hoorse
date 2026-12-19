@@ -218,7 +218,7 @@ test("once admitted, compressed text goes out as binary frames the app reads in 
   for (const frame of frames) decoded.push(await reader.read(frame));
   expect(decoded).toEqual(texts);
   // Each delta compresses against the ones before it.
-  expect(frames[20]!.byteLength).toBeLessThan(Buffer.byteLength(texts[20]!) / 4);
+  expect(frames[20].byteLength).toBeLessThan(Buffer.byteLength(texts[20]) / 4);
   expect([...(sent.at(-1)!.data as Uint8Array)]).toEqual([0x11, 1, 2]);
 });
 

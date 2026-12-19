@@ -66,7 +66,7 @@ export class E2eeChannel {
     // A one-chunk record decodes into a fresh buffer of exactly the frame's length.
     return frame.data.byteOffset === 0 && frame.data.byteLength === frame.data.buffer.byteLength
       ? (frame.data.buffer as ArrayBuffer)
-      : (frame.data.slice().buffer as ArrayBuffer);
+      : frame.data.slice().buffer;
   }
 
   /** Clears both keys; later calls throw. */

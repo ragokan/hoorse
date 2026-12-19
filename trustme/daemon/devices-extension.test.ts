@@ -110,7 +110,7 @@ test("a device token connects as its person on the device path only, until they 
     ]);
     // Alex sees none of Robin's devices and can't sign them out.
     expect((await h.rpc("owner", "trustme.devices.list")).body.output!.devices).toEqual([]);
-    const id = listed.body.output!.devices![0]!.id;
+    const id = listed.body.output!.devices![0].id;
     expect(await h.rpc("owner", "trustme.devices.revoke", { id })).toEqual({
       status: 400,
       body: { error: "No such device" },

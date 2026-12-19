@@ -172,7 +172,7 @@ test("daemon starts with an ignored proxy and writes one redacted warning to dae
       .split("\n")
       .filter((line) => line.includes("Ignoring invalid or unsupported HTTP proxy variable"));
     expect(warnings).toHaveLength(1);
-    expect(JSON.parse(warnings[0]!).variable).toBe("https_proxy");
+    expect(JSON.parse(warnings[0]).variable).toBe("https_proxy");
     expect(warnings[0]).not.toContain("secret");
   } finally {
     await daemon?.stop();

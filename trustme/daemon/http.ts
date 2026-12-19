@@ -169,7 +169,7 @@ export async function serveTunnelHttp(
       headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
     });
   const avatar = /^\/trustme\/avatars\/([a-z0-9-]{1,32})$/.exec(pathname);
-  if (avatar) return serveAvatar(request, options, avatar[1]!);
+  if (avatar) return serveAvatar(request, options, avatar[1]);
   const web = join(options.root, "web");
   if (pathname === GENUI_FRAME_PATH) return genuiFrameResponse(request.method);
   return serveShell(request, web, pathname);

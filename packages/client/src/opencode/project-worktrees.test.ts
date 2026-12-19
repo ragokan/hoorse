@@ -55,7 +55,7 @@ test("does not fold global or redirect settings for a distinct worktree family",
   const alias = project("alias", worktree);
   const global = project("global", worktree);
   const listed = [source, historical, alias, global];
-  const select = (rows: readonly WorktreeProject[]) => rows[0]!;
+  const select = (rows: readonly WorktreeProject[]) => rows[0];
   const standalone = await foldWorktreeProjects(listed, reader({}), undefined, select);
   expect(standalone.map((entry) => entry.id)).toEqual([source.id, historical.id, global.id]);
   expect(findProjectByID(standalone, alias.id)?.canonical).toBe(worktree);
