@@ -14,10 +14,10 @@ link menu and the Board's Not assigned ([changelog](CHANGELOG.md)). `MIN_DAEMON_
 the saved-host rows this build can't read (hidden, written back unchanged: [connected hosts](docs/connected-hosts.md))
 and the registry's row-embedded passwords from older builds.
 
-When the plugin deploys, remove `-opencode.sidebar.context` from each host's `~/.config/opencode/cli.json` (approved
-2026-12-19): the plugin
-no longer draws its own Context section, so the entry leaves the TUI with none. The CI composite actions
-(`.github/actions/`) have passed actionlint but no real CI run yet.
+Beta 47 (`84339b56`) is on every device, and its plugin on every host's `~/coding/hoorse-live`, with
+`-opencode.sidebar.context` gone from each `cli.json`. GitHub CI, composite actions included, passed on `84339b56`.
+Since Beta 47, beta adds the links line fitted to the row's width, readable Board Table headers in dark mode and
+Automations off in the sidebar by default; no Beta is built from them yet.
 
 ## 0.1.4 (2026-12-18)
 
