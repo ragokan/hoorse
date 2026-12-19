@@ -38,7 +38,7 @@ export async function awaitLocationReady(
       clock,
       fetch: (url, init) =>
         connection.fetch(endpoint, url.pathname + url.search, {
-          signal: init.signal as AbortSignal,
+          signal: init.signal ?? AbortSignal.timeout(waitMs),
         }),
     });
   } catch (error) {

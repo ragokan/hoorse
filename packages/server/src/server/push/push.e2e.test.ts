@@ -162,7 +162,8 @@ test("a phone that asked gets one Board alert through the real plugin, and a pho
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
-      pushes.push((await request.json()) as unknown[]);
+      const messages: unknown[] = await request.json();
+      pushes.push(messages);
       return Response.json({ data: [{ status: "ok", id: "ticket" }] });
     },
   });
@@ -715,10 +716,8 @@ test("a daemon catches up once on what its event stream missed", async () => {
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
-      for (const message of (await request.json()) as {
-        title: string;
-        data?: { sessionID?: string };
-      }[])
+      const messages: { title: string; data?: { sessionID?: string } }[] = await request.json();
+      for (const message of messages)
         if (message.data?.sessionID)
           pushed.push({ sessionID: message.data.sessionID, title: message.title });
       return Response.json({ data: [{ status: "ok", id: "ticket" }] });

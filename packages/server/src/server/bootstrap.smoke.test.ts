@@ -223,12 +223,13 @@ describe("hoorse daemon bootstrap", () => {
     });
     const exited = once(child, "exit");
     try {
-      const [ports] = (await Promise.race([
+      const [message] = await Promise.race([
         once(child, "message", { signal: AbortSignal.timeout(60_000) }),
         exited.then(() => {
           throw new Error(`HTTP fixture exited: ${diagnostics}`);
         }),
-      ])) as [{ developmentPort: number; daemonPort: number }];
+      ]);
+      const ports: { developmentPort: number; daemonPort: number } = message;
       const control = await fetch(`http://127.0.0.1:${ports.developmentPort}`);
       expect(control.status).toBe(500);
       expect(await control.text()).toContain(sensitiveMessage);
@@ -545,11 +546,11 @@ describe("hoorse daemon bootstrap", () => {
     );
     // The daemon cannot tell which side is older, and here it is the app. The message names the
     // mismatch and leaves the choice of what to update to the reader.
-    const refusal = replyTo("machine-1")?.payload as { error?: string };
-    expect(refusal.error).toMatch(
+    const refusal = replyTo("machine-1")?.payload;
+    expect(refusal?.error).toMatch(
       /^Version mismatch: this daemon \(v\d+\.\d+\.\d+\S*\) does not know this request\./,
     );
-    expect(refusal.error).not.toContain("try upgrading the daemon");
+    expect(refusal?.error).not.toContain("try upgrading the daemon");
     send({
       type: "opencode.call.request",
       requestId: "bad-known",
@@ -682,7 +683,7 @@ describe("hoorse daemon bootstrap", () => {
     ).toEqual(refused.map(([listen, extra]) => [listen, extra, true]));
     // The error names the tunnel and says what to change: a password, or no tunnel.
     for (const refusal of refusals) {
-      const message = (refusal as Error).message;
+      const message = refusal instanceof Error ? refusal.message : "";
       for (const part of [
         "Refusing daemon.encryptedHostnames with no daemon password: anyone who reaches the tunnel for hoorse.example.test would control the daemon",
         "daemon.allowNetworkWithoutPassword doesn't cover them",
@@ -718,7 +719,7 @@ describe("hoorse daemon bootstrap", () => {
           await daemon.stop();
           return null;
         },
-        (error: unknown) => (error as Error).message,
+        (error: unknown) => (error instanceof Error ? error.message : undefined),
       );
     expect(await create(["localhost", "hoorse.example.test", "other.example.test"])).toBe(
       `Refusing daemon.hostnames hoorse.example.test, other.example.test with no daemon password: a tunnel or proxy serving them would make anyone who reaches it the daemon's owner. Set one with \`hoorse daemon set-password --home ${hoorseHome}\`, or set daemon.allowNetworkWithoutPassword to true in ${configPath}, which makes anyone who reaches the proxy the owner unless the proxy authenticates them.`,
@@ -728,7 +729,7 @@ describe("hoorse daemon bootstrap", () => {
     );
     // Only loopback names stay local: a suffix pattern, an IP or a name that merely contains
     // "localhost" or "127." can belong to a proxy.
-    const proxied: HostnamesConfig[] = [
+    const proxied: string[][] = [
       [".example.test"],
       [".127.0.0.1"],
       ["xn--bcher-kva.example"],
@@ -737,7 +738,7 @@ describe("hoorse daemon bootstrap", () => {
     ];
     const refusals = await Promise.all(proxied.map((hostnames) => create(hostnames)));
     expect(refusals.map((message) => message?.split(" with no daemon password:")[0])).toEqual(
-      proxied.map((hostnames) => `Refusing daemon.hostnames ${(hostnames as string[])[0]}`),
+      proxied.map((hostnames) => `Refusing daemon.hostnames ${hostnames[0]}`),
     );
     // The listen refusal comes first, as it did before hostnames were checked.
     expect(await create(["hoorse.example.test"], { listen: "0.0.0.0:0" })).toStartWith(
@@ -829,7 +830,7 @@ describe("hoorse daemon bootstrap", () => {
         ).stop();
         return null;
       } catch (error) {
-        return (error as Error).message.split(". ")[0];
+        return error instanceof Error ? error.message.split(". ")[0] : undefined;
       }
     };
     for (const daemon of [{}, open]) {

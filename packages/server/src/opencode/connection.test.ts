@@ -9,7 +9,7 @@ function provider() {
   const gates: Array<ReturnType<typeof Promise.withResolvers<OpenCodeEndpoint>>> = [];
   return {
     gates,
-    read() {
+    read: () => {
       const gate = Promise.withResolvers<OpenCodeEndpoint>();
       gates.push(gate);
       return gate.promise;
@@ -70,7 +70,9 @@ async function rawServer(answer: (socket: Socket, request: number) => void) {
     socket.on("error", () => {});
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as { port: number };
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("rawServer listens on TCP");
+  const { port } = address;
   return {
     endpoint: { url: `http://127.0.0.1:${port}`, password: "fixture" } satisfies OpenCodeEndpoint,
     connections: () => connections,

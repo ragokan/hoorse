@@ -26,6 +26,7 @@ import {
 import { asUint8Array, decodeBinaryFrame } from "@hoorse/protocol/binary-frames/index";
 import { TEXT_COMPRESSION_ENCODING } from "@hoorse/protocol/binary-frames/compressed-text";
 import { field } from "@hoorse/protocol/guards";
+import { errorCode } from "../utils/errno.js";
 import type { HostnamesConfig } from "./hostnames.js";
 import { isHostnameAllowed } from "./hostnames.js";
 import { Session, type ConnectedClientsSource } from "./session.js";
@@ -196,6 +197,11 @@ export interface WebSocketLike {
   onError: (error: unknown) => void;
   /** Settles once the socket has closed. */
   readonly closed: Promise<void>;
+}
+
+function holdsSocket(sockets: ReadonlySet<WebSocketLike>, source: object): source is WebSocketLike {
+  const candidates: ReadonlySet<object> = sockets;
+  return candidates.has(source);
 }
 
 interface SessionConnectionBase {
@@ -432,7 +438,7 @@ export class HoorseWebSocketServer {
         headers: protocol ? { "Sec-WebSocket-Protocol": protocol } : undefined,
       })
     )
-      return;
+      return undefined;
     metadata.releaseHandshake?.();
     return new Response("WebSocket upgrade failed", { status: 400 });
   }
@@ -493,7 +499,7 @@ export class HoorseWebSocketServer {
       }
     }, APPLICATION_SOCKET_LEASE_CHECK_INTERVAL_MS);
     this.applicationSocketLeaseInterval = interval;
-    (interval as unknown as { unref?: () => void }).unref?.();
+    interval.unref?.();
   }
   private verifyWsUpgrade(
     requestMetadata: SocketRequestMetadata,
@@ -676,7 +682,7 @@ export class HoorseWebSocketServer {
     }
     // Bun dropped the frame at its backpressure limit. A client that stopped reading is cut off
     // on purpose, so this is info and never reaches the problem log Settings shows.
-    if ((err as { code?: unknown }).code === FRAME_DROPPED) {
+    if (errorCode(err) === FRAME_DROPPED) {
       this.closePhysicalSocket({
         ws,
         level: "info",
@@ -770,7 +776,7 @@ export class HoorseWebSocketServer {
       closeSocketQuietly(ws, WS_CLOSE_HELLO_TIMEOUT, "Hello timeout");
     }, helloTimeoutMs);
     pending.helloTimeout = timeout;
-    (timeout as unknown as { unref?: () => void }).unref?.();
+    timeout.unref?.();
 
     this.pendingConnections.set(ws, pending);
     this.bindSocketHandlers(ws);
@@ -807,10 +813,10 @@ export class HoorseWebSocketServer {
         this.sendToConnection(connection, wrapSessionMessage(msg));
       },
       onMessageToSource: async (source, msg) => {
-        if (!connection || !connection.sockets.has(source as WebSocketLike)) {
+        if (!connection || !holdsSocket(connection.sockets, source)) {
           throw new Error("Message source socket is no longer attached");
         }
-        await this.sendMessageToClientAndWait(source as WebSocketLike, wrapSessionMessage(msg));
+        await this.sendMessageToClientAndWait(source, wrapSessionMessage(msg));
       },
       onBinaryMessage: (frame) => {
         if (!connection) {
@@ -819,10 +825,10 @@ export class HoorseWebSocketServer {
         this.sendBinaryToConnection(connection, frame);
       },
       onBinaryMessageToSource: async (source, frame) => {
-        if (!connection || !connection.sockets.has(source as WebSocketLike)) {
+        if (!connection || !holdsSocket(connection.sockets, source)) {
           throw new Error("File transfer source socket is no longer attached");
         }
-        await this.sendBinaryToClientAndWait(source as WebSocketLike, frame);
+        await this.sendBinaryToClientAndWait(source, frame);
       },
       onLifecycleIntent: (intent) => {
         this.onLifecycleIntent?.(intent);

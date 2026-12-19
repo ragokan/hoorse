@@ -20,7 +20,7 @@ async function run(top: string, requests: number) {
     stdout: "pipe",
     stderr: "ignore",
   });
-  child.stdin.write(REMOTE_SCRIPT.replace("/usr/bin/top", top));
+  await child.stdin.write(REMOTE_SCRIPT.replace("/usr/bin/top", top));
   let output = "";
   void (async () => {
     for await (const chunk of child.stdout) output += new TextDecoder().decode(chunk);
@@ -29,12 +29,12 @@ async function run(top: string, requests: number) {
   for (let index = 0; index < requests; index++) {
     const started = performance.now();
     output = "";
-    child.stdin.write("sample\n");
-    child.stdin.flush();
+    await child.stdin.write("sample\n");
+    await child.stdin.flush();
     while (!output.includes("@@end\n")) await Bun.sleep(10);
     answers.push({ text: output, ms: performance.now() - started });
   }
-  child.stdin.end();
+  await child.stdin.end();
   await child.exited;
   return answers;
 }

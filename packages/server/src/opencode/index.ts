@@ -202,8 +202,7 @@ export class OpenCodeBridge {
             route === OPENCODE_GO
               ? {
                   ms: USAGE_UNAVAILABLE_BACKOFF_MS,
-                  when: (error) =>
-                    (error as { payload?: { status?: number } }).payload?.status === 503,
+                  when: (error) => field(field(error, "payload"), "status") === 503,
                 }
               : undefined,
         },
@@ -346,7 +345,7 @@ export class OpenCodeBridge {
       !serviceFile ||
       this.options.endpoint
     )
-      return;
+      return undefined;
     let snapshot: Awaited<ReturnType<typeof readRegisteredMarks>>;
     try {
       const registration = await privateRegistration(serviceFile);
@@ -355,9 +354,9 @@ export class OpenCodeBridge {
       snapshot = await readRegisteredMarks(folder, serviceFile, registration);
     } catch {
       // An unproven binding falls through to the authenticated native call.
-      return;
+      return undefined;
     }
-    if (!snapshot) return;
+    if (!snapshot) return undefined;
     signal?.throwIfAborted();
     return nativeResponse(Response.json({ output: snapshot }), false);
   }

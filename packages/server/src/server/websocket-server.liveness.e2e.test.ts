@@ -72,7 +72,7 @@ test(
       destination: { write: (line: string) => void lines.push(line) },
       problemLog: { recordLine: (line: string) => void problemLines.push(line) },
     });
-    const messages = () => lines.map((line) => JSON.parse(line) as { level: number; msg: string });
+    const messages = (): { level: number; msg: string }[] => lines.map((line) => JSON.parse(line));
     const dropEntries = () =>
       messages().filter(
         (message) => message.msg === "Closed a slow client's connection at the outbound limit",
@@ -179,7 +179,7 @@ function waitForClose(socket: WebSocket): Promise<SocketClose> {
     }, TEST_TIMEOUT_MS);
     const onClose = ({ code, reason }: CloseEvent) => {
       clearTimeout(timeout);
-      resolve({ code, reason: reason.toString() });
+      resolve({ code, reason });
     };
     socket.addEventListener("close", onClose, { once: true });
   });
@@ -240,7 +240,7 @@ test(
         },
       });
       socket.on("upgrade", (response) => {
-        negotiated = String(response.headers["sec-websocket-extensions"] ?? "");
+        negotiated = response.headers["sec-websocket-extensions"] ?? "";
       });
       const readFrame = textFrameReader();
       const frames: { binary: boolean; rsv1: boolean; wire: number; text: string }[] = [];

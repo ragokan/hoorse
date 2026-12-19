@@ -82,10 +82,10 @@ export async function isolatedOpenCode(
   const clients = new Set<TestProcess>();
   async function register() {
     // The binary's own answer, so a harness version below or above the tested one registers as itself.
-    const info = await fetch(new URL("/api/info", url), { headers }).then((response) =>
-      response.json(),
+    const info: { version: string } = await fetch(new URL("/api/info", url), { headers }).then(
+      (response) => response.json(),
     );
-    version = (info as { version: string }).version;
+    version = info.version;
     await mkdir(join(root, "state/opencode"), { recursive: true });
     await writeFile(serviceFile, JSON.stringify({ id: "isolated", url, password, version, pid }), {
       mode: 0o600,

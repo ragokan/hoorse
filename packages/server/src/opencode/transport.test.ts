@@ -1,5 +1,6 @@
 import "@hoorse/protocol/arktype.config";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { field, isRecord } from "@hoorse/protocol/guards";
 import { TESTED_OPENCODE_VERSION } from "@hoorse/protocol/opencode-version";
 import { newerThanTested } from "../../../../test-utils/opencode-version.js";
 import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -14,6 +15,7 @@ import { createTestHoorseDaemon } from "../server/test-utils/hoorse-daemon.js";
 import { openSessionSocket } from "../server/test-utils/websocket-client.js";
 import { SessionDelivery } from "../server/session/owned-subscriptions/index.js";
 import type {
+  OpenCodeBody,
   OpenCodeCallRequest,
   OpenCodeNativeEvent,
   OpenCodeOutbound,
@@ -67,6 +69,7 @@ test("a stored image's bytes need session.read, as its message does", async () =
       script(path) {
         if (path === `/api/experimental/media/${hash}`)
           return new Response(new Uint8Array(onePixel));
+        return undefined;
       },
     }),
   );
@@ -525,7 +528,10 @@ function isCatchUpInventory(request: Seen): boolean {
   return (
     request.method === "GET" &&
     request.path === "/api/session" &&
-    [...request.search].sort().join("&") === "archived,false&limit,200"
+    [...request.search]
+      .map(([key, value]) => `${key},${value}`)
+      .sort((a, b) => a.localeCompare(b))
+      .join("&") === "archived,false&limit,200"
   );
 }
 
@@ -913,7 +919,7 @@ const tick = (ms: number) => {
   usageNow += ms;
 };
 afterEach(async () => {
-  for (const cache of usageCaches.splice(0)) await cache.close();
+  for (const cache of usageCaches.splice(0)) cache.close();
   if (usageDir) await rm(usageDir, { recursive: true, force: true });
   usageDir = undefined;
 });
@@ -960,7 +966,7 @@ test("OpenCode Go's limits come from the usage cache under five minutes old, and
 test("a restarted daemon answers the Claude pool's quota from the stored reading", async () => {
   const { openCodeRpcMethods } = await import("@hoorse/protocol/opencode-rpc-methods");
   const request = call({ method: "POST", path: QUOTA, body: { input: {} } });
-  let stored: unknown;
+  let stored: OpenCodeBody | undefined;
   await withBridge(
     async ({ bridge }) => {
       stored = (await bridge.call(VIEWER, request)).payload.body;
@@ -971,7 +977,8 @@ test("a restarted daemon answers the Claude pool's quota from the stored reading
     async ({ native, bridge }) => {
       const { payload } = await bridge.call(VIEWER, request);
       expect(callsTo(native, QUOTA)).toBe(0);
-      expect(payload.body).toEqual(stored as typeof payload.body);
+      if (stored === undefined) throw new Error("The first read stored no body");
+      expect(payload.body).toEqual(stored);
     },
     { usageCache: await openUsageCache(), rpcMethods: openCodeRpcMethods },
   );
@@ -1699,10 +1706,12 @@ test("upstream fetches turn off Bun's idle timeout; each call's AbortSignal stay
     );
     expect(reply.payload.error).toBeNull();
     await bridge.close();
+    const urlOf = (target: RequestInfo | URL) =>
+      target instanceof Request ? target.url : String(target);
     const upstream = sent.mock.calls.filter(([target]) =>
-      String(target).startsWith(native.endpoint.url),
+      urlOf(target).startsWith(native.endpoint.url),
     );
-    expect(upstream.map(([target]) => new URL(String(target)).pathname)).toContain(
+    expect(upstream.map(([target]) => new URL(urlOf(target)).pathname)).toContain(
       "/api/rpc/opencode-improved/sessions.archive",
     );
     for (const [, init] of upstream) expect(init).toMatchObject({ timeout: false });
@@ -1793,7 +1802,7 @@ test("a stuck admitted DELETE times out its reply without aborting native work",
     },
     {
       script: (path) => {
-        if (path !== "/api/session/stuck") return;
+        if (path !== "/api/session/stuck") return undefined;
         entered.resolve();
         return release.promise.then(() => new Response(null, { status: 204 }));
       },
@@ -1841,7 +1850,7 @@ test("close bounds its admitted-delete drain and reports unfinished session IDs"
     {
       logger,
       script: (path) => {
-        if (path !== "/api/session/stuck") return;
+        if (path !== "/api/session/stuck") return undefined;
         entered.resolve();
         return release.promise.then(() => new Response(null, { status: 204 }));
       },
@@ -1915,7 +1924,7 @@ test.each(["disconnect", "cancel", "deadline"] as const)(
       },
       {
         script: (path, _count, signal) => {
-          if (path !== "/api/session/parent") return;
+          if (path !== "/api/session/parent") return undefined;
           remaining.delete("parent");
           entered.resolve();
           const cancelled = new Promise<void>((resolve) =>
@@ -1957,6 +1966,7 @@ test("a read that needs the folder's plugins waits for their activation, then ge
       script: (path) => {
         if (path === LIMITS) return Response.json({ data: null });
         if (path === READY) return activation.promise.then(activePlugins);
+        return undefined;
       },
     },
   );
@@ -1988,10 +1998,11 @@ test("a plugin call waits for its own inventory row, then is sent once", async (
     },
     {
       script: (path) => {
-        if (path !== READY) return;
+        if (path !== READY) return undefined;
         if (++asks === 1) return activating();
         if (asks === 2)
           return Response.json({ data: [{ id: "different-plugin", state: { status: "active" } }] });
+        return undefined;
       },
     },
   );
@@ -2020,6 +2031,7 @@ test("a failed row for the requested plugin leaves the RPC response authoritativ
               { id: "opencode-improved", state: { status: "failed", message: "Load failed" } },
             ],
           });
+        return undefined;
       },
     },
   );
@@ -2048,6 +2060,7 @@ test("any other readiness answer ends the wait, and the call gives OpenCode's ow
       script: (path) => {
         if (path === READY) return Response.json(answer.body, { status: answer.status });
         if (path === LIMITS) return Response.json({ data: null });
+        return undefined;
       },
     },
   );
@@ -2109,7 +2122,7 @@ test("readiness asks are paced and concurrent waiters share them per Location", 
   await using native = closing(
     nativeService({
       script: (path, _count, _signal, search) => {
-        if (path !== READY) return;
+        if (path !== READY) return undefined;
         const folder = search.get("location[directory]")!;
         const times = asked.get(folder) ?? [];
         times.push(clock.now());
@@ -2198,7 +2211,7 @@ test("a bound with no room for another poll ends with a named error", async () =
   await using native = closing(
     nativeService({
       script: (path) => {
-        if (path !== READY) return;
+        if (path !== READY) return undefined;
         asked.push(clock.now());
         return activating();
       },
@@ -2221,7 +2234,7 @@ test("readiness is read every 50 ms for two seconds, then every 250 ms", async (
   await using native = closing(
     nativeService({
       script: (path) => {
-        if (path !== READY) return;
+        if (path !== READY) return undefined;
         asked.push(clock.now());
         return activating();
       },
@@ -2256,7 +2269,7 @@ test("a readiness response whose body stalls past the bound ends with a named er
     {
       activationWaitMs: 200,
       script: (path) => {
-        if (path !== READY) return;
+        if (path !== READY) return undefined;
         // The headers arrive; the body never finishes.
         const body = new ReadableStream<Uint8Array>({
           start(controller) {
@@ -2298,6 +2311,7 @@ test("an activation that outlasts the bounded wait ends with a named error and s
               reject(signal.reason);
             }),
           );
+        return undefined;
       },
     },
   );
@@ -2325,6 +2339,7 @@ test("cancelling a call that is waiting for activation answers cancelled", async
           return new Promise<Response>((_resolve, reject) =>
             signal.addEventListener("abort", () => reject(signal.reason)),
           );
+        return undefined;
       },
     },
   );
@@ -2400,8 +2415,10 @@ function gapsOf(messages: Message[]) {
   );
 }
 function folderOf(event: OpenCodeNativeEvent) {
-  const location = event.location as { directory?: string } | undefined;
-  return location?.directory;
+  const { location } = event;
+  return isRecord(location) && typeof location.directory === "string"
+    ? location.directory
+    : undefined;
 }
 function reasonsOf(messages: Message[]) {
   return gapsOf(messages).map((gap) => gap.reason);
@@ -2414,7 +2431,8 @@ function summary(message: Message): unknown[] {
   return [message.type];
 }
 function titleOf(event: OpenCodeNativeEvent | undefined) {
-  return (event?.data as { title?: string } | undefined)?.title;
+  const data = event?.data;
+  return isRecord(data) && typeof data.title === "string" ? data.title : undefined;
 }
 function subscribe(
   bridge: OpenCodeBridge,
@@ -3509,8 +3527,7 @@ test("diffs withhold patches of OpenCode's and Hoorse's private files and their 
       );
       for (const reply of [vcs, session]) {
         expect(reply.payload.error).toBeNull();
-        const body = reply.payload.body as { encoding: "json"; data: { data: unknown[] } };
-        expect(body.data.data).toEqual([
+        expect(field(field(reply.payload.body, "data"), "data")).toEqual([
           diffRow("src/app.ts", "+const ok = 1;"),
           diffRow("opencode.jsonc", ""),
           diffRow("nested/auth.json", ""),
@@ -3641,7 +3658,7 @@ function pacingTimers(now: () => number) {
   const timeout = spyOn(runtime, "setTimeout").mockImplementation(implementation);
   return {
     timers,
-    restore() {
+    restore: () => {
       timeout.mockRestore();
       for (const handle of handles) clearTimeout(handle);
     },
@@ -3943,7 +3960,10 @@ test("a subscribe superseded before its response still answers without ending th
   const native = nativeService();
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-  const original = OpenCodeBridge.prototype.handle;
+  const original: typeof OpenCodeBridge.prototype.handle = Reflect.get(
+    OpenCodeBridge.prototype,
+    "handle",
+  );
   const probe = spyOn(OpenCodeBridge.prototype, "handle").mockImplementation(async function (
     this: OpenCodeBridge,
     options,
@@ -4019,7 +4039,10 @@ test("a permission change during replacement releases the cancelled request's la
   let retained: () => readonly string[] = () => {
     throw new Error("Release was not reached");
   };
-  const original = SessionDelivery.prototype.release;
+  const original: typeof SessionDelivery.prototype.release = Reflect.get(
+    SessionDelivery.prototype,
+    "release",
+  );
   const probe = spyOn(SessionDelivery.prototype, "release").mockImplementation(async function (
     this: SessionDelivery,
     id,
@@ -4213,7 +4236,7 @@ test("input goes on only for a session OpenCode reads as live, or after its own 
     },
     {
       script(path, _count, signal) {
-        if (path !== "/api/session/ses_hung") return;
+        if (path !== "/api/session/ses_hung") return undefined;
         entered.resolve();
         return new Promise<Response>((resolve) => {
           signal.addEventListener("abort", () => resolve(new Response(null, { status: 499 })));

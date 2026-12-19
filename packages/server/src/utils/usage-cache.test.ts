@@ -26,7 +26,7 @@ describe("UsageCache", () => {
     now = 1_800_000_000_000;
   });
   afterEach(async () => {
-    for (const cache of caches.splice(0)) await cache.close();
+    for (const cache of caches.splice(0)) cache.close();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -73,7 +73,7 @@ describe("UsageCache", () => {
   test("the stored reading survives a restart, and ages across it", async () => {
     const { calls, fetch } = upstream();
     await open().read("k", fetch);
-    await caches.pop()!.close();
+    caches.pop()!.close();
     now += 4 * MINUTE;
     const restarted = open();
     expect(await restarted.read("k", fetch)).toMatchObject({ value: { call: 1 }, stale: false });
@@ -170,7 +170,7 @@ describe("UsageCache", () => {
       expect(statSync(join(dir, "usage-cache.sqlite")).isFile()).toBe(true);
       expect(statSync(join(stable, "usage-cache.sqlite")).isFile()).toBe(true);
     } finally {
-      for (const cache of caches.splice(0)) await cache.close();
+      for (const cache of caches.splice(0)) cache.close();
       rmSync(stable, { recursive: true, force: true });
     }
   });

@@ -17,7 +17,7 @@ import {
   type OpenCodePermission,
 } from "@hoorse/protocol/opencode-routes";
 
-import { field } from "@hoorse/protocol/guards";
+import { field, isNonNullObject } from "@hoorse/protocol/guards";
 import { errorCode } from "../utils/errno.js";
 export type { OpenCodeRpcMethod } from "@hoorse/protocol/opencode-rpc-methods";
 
@@ -500,7 +500,8 @@ export async function withholdPrivatePatches(
   const real = await realpath(folder).catch(() => folder);
   const root = await worktreeRoot(real);
   const bases = root === undefined || root === real ? [real] : [real, root];
-  for (const row of rows) {
+  const entries: unknown[] = rows;
+  for (const row of entries) {
     const file = field(row, "file");
     if (typeof file !== "string" || typeof field(row, "patch") !== "string")
       throw new OpenCodePolicyFault("invalid_diff", "invalid_diff_shape", "Unexpected diff shape");
@@ -510,6 +511,6 @@ export async function withholdPrivatePatches(
     const paths = typeof oldPath === "string" ? [file, oldPath] : [file];
     const candidates = paths.flatMap((path) => bases.map((base) => resolve(base, path)));
     const hidden = await Promise.all(candidates.map((candidate) => isPrivate(candidate, roots)));
-    if (hidden.some(Boolean)) Reflect.set(row as object, "patch", "");
+    if (hidden.some(Boolean) && isNonNullObject(row)) Reflect.set(row, "patch", "");
   }
 }

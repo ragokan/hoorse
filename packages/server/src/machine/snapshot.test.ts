@@ -1,5 +1,4 @@
 import { expect, mock, test } from "bun:test";
-import type { MachineIconCache } from "./icons.js";
 import type { CpuTicks, ProcessSample } from "./grouping.js";
 
 let now = 0;
@@ -15,7 +14,7 @@ let iconResolver: (bundle: string) => {
 const actualIcons = await import("./icons.js");
 const actualIconKey = actualIcons.iconKey;
 const actualIconRetry = actualIcons.MACHINE_ICON_RETRY;
-mock.module("./icons.js", () => ({
+await mock.module("./icons.js", () => ({
   iconKey: actualIconKey,
   MACHINE_ICON_RETRY: actualIconRetry,
   findIconSource: async (bundle: string) => {
@@ -25,7 +24,7 @@ mock.module("./icons.js", () => ({
 }));
 
 let fakeMachine: unknown;
-mock.module("./darwin.js", () => ({ darwinMachine: () => fakeMachine }));
+await mock.module("./darwin.js", () => ({ darwinMachine: () => fakeMachine }));
 
 const { MachineConnection } = await import("./snapshot.js");
 
@@ -65,7 +64,8 @@ function installMachine(options: {
   };
 }
 
-const icons = {} as MachineIconCache;
+// Constructing the cache does no I/O, and these tests never read an icon.
+const icons = new actualIcons.MachineIconCache("/nonexistent-home");
 
 test("coalesces local samples across connections while keeping each baseline", async () => {
   now = 0;

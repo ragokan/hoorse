@@ -150,7 +150,11 @@ describe("captureDiagnosticRecords", () => {
       describe: nativeDiagnostic,
       write: (fields) => written.push(fields),
     });
-    return { written, ...records };
+    return {
+      written,
+      push: (chunk: string) => records.push(chunk),
+      end: () => records.end(),
+    };
   }
 
   it("keeps a classifiable record that follows a split oversized line", () => {

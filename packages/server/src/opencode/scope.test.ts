@@ -1,5 +1,6 @@
 import "@hoorse/protocol/arktype.config";
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { field, isNonNullObject, isRecord } from "@hoorse/protocol/guards";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,12 @@ import {
 } from "./scope.js";
 import { closing } from "../../../../test-utils/closing.js";
 
+// The session an event names; "" for an event without one.
+function sessionIDOf(event: { data: unknown }) {
+  return isRecord(event.data) && typeof event.data.sessionID === "string"
+    ? event.data.sessionID
+    : "";
+}
 const OWNER: readonly OpenCodePermission[] = [
   "daemon.read",
   "daemon.manage",
@@ -134,7 +141,10 @@ const scope = (folders: () => ReadonlySet<string>): OpenCodeScope => ({
   },
   prompt: (body) => ({
     ...body,
-    metadata: { ...(body.metadata as object), stamp: { author: "alex" } },
+    metadata: {
+      ...(isNonNullObject(body.metadata) ? body.metadata : {}),
+      stamp: { author: "alex" },
+    },
   }),
 });
 
@@ -253,7 +263,7 @@ test("a scope refuses a hidden folder's sessions and locations, and drops them f
       method: "GET",
       path: "/api/session",
     });
-    expect((all.payload.body as { data: { data: unknown[] } }).data.data).toHaveLength(2);
+    expect(field(field(all.payload.body, "data"), "data")).toHaveLength(2);
   });
 });
 
@@ -419,7 +429,7 @@ test("a scoped subscription gets no events from a hidden folder", async () => {
     // The daemon's own event and the shared folder's arrive in either order; the hidden folder's never does.
     expect(
       events()
-        .map((event) => `${event.type} ${(event.data as { sessionID?: string }).sessionID ?? ""}`)
+        .map((event) => `${event.type} ${sessionIDOf(event)}`)
         .sort(),
     ).toEqual(["extension.changed ", "session.created ses_shared2"]);
   });
@@ -589,7 +599,7 @@ test("a scope that names the folders it shows gets no events from any other, but
       await Bun.sleep(50);
       expect(
         events()
-          .map((event) => `${event.type} ${(event.data as { sessionID?: string }).sessionID ?? ""}`)
+          .map((event) => `${event.type} ${sessionIDOf(event)}`)
           .sort(),
       ).toEqual(["session.created ses_control1", "session.created ses_shared3"]);
     },
@@ -639,7 +649,7 @@ test("a scoped subscription gets no event that names only a session in a hidden 
     await waitFor(() => expect(events().length).toBeGreaterThanOrEqual(2), { timeout: 5_000 });
     expect(
       events()
-        .map((event) => `${event.type} ${(event.data as { sessionID?: string }).sessionID ?? ""}`)
+        .map((event) => `${event.type} ${sessionIDOf(event)}`)
         .sort(),
     ).toEqual(["extension.changed ", "session.created ses_shared1"]);
   });

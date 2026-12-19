@@ -46,13 +46,13 @@ test("a loose mode on an existing key file is tightened with a warning", async (
   const hoorseHome = freshHome();
   const warnings: Array<[unknown, unknown]> = [];
   const logger = {
-    warn: (fields: unknown, message: unknown) => void warnings.push([fields, message]),
+    warn: (fields: unknown, message?: unknown) => void warnings.push([fields, message]),
   };
-  await loadOrCreateE2eeKey(hoorseHome, logger as never);
+  await loadOrCreateE2eeKey(hoorseHome, logger);
   expect(warnings).toEqual([]);
   const file = path.join(hoorseHome, E2EE_KEY_FILENAME);
   Bun.spawnSync(["chmod", "644", file]);
-  await loadOrCreateE2eeKey(hoorseHome, logger as never);
+  await loadOrCreateE2eeKey(hoorseHome, logger);
   expect(statSync(file).mode & 0o777).toBe(0o600);
   expect(warnings).toEqual([
     [
@@ -60,7 +60,7 @@ test("a loose mode on an existing key file is tightened with a warning", async (
       expect.stringContaining("Restricted the daemon key file to 0600"),
     ],
   ]);
-  await loadOrCreateE2eeKey(hoorseHome, logger as never);
+  await loadOrCreateE2eeKey(hoorseHome, logger);
   expect(warnings).toHaveLength(1);
 });
 

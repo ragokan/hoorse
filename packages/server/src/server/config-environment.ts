@@ -12,16 +12,15 @@ const DAEMON_ENVIRONMENT = {
 
 type DaemonEnvironmentKey = keyof typeof DAEMON_ENVIRONMENT;
 export type DaemonConfigEnvironment = Partial<Record<DaemonEnvironmentKey, string>>;
-const daemonEnvironmentKeys = Object.keys(DAEMON_ENVIRONMENT) as DaemonEnvironmentKey[];
+const daemonEnvironment = Object.entries(DAEMON_ENVIRONMENT);
 
 /** Removes the daemon's secrets once config has read them. Reload reads `configReload.env`. */
 export function removeDaemonSecretsFromEnvironment(env: NodeJS.ProcessEnv): void {
-  for (const key of daemonEnvironmentKeys)
-    if (DAEMON_ENVIRONMENT[key] === "secret") delete env[key];
+  for (const [key, kind] of daemonEnvironment) if (kind === "secret") delete env[key];
 }
 
 export function configurationEnvironment(env: NodeJS.ProcessEnv): DaemonConfigEnvironment {
-  return Object.fromEntries(daemonEnvironmentKeys.map((key) => [key, env[key]]));
+  return Object.fromEntries(daemonEnvironment.map(([key]) => [key, env[key]]));
 }
 
 export function daemonLaunchEnvironment(input: {
@@ -31,8 +30,7 @@ export function daemonLaunchEnvironment(input: {
 }): NodeJS.ProcessEnv {
   const env = { ...input.env };
   if (input.mode === "managed") {
-    for (const key of daemonEnvironmentKeys)
-      if (DAEMON_ENVIRONMENT[key] !== "context") delete env[key];
+    for (const [key, kind] of daemonEnvironment) if (kind !== "context") delete env[key];
   }
   env.HOORSE_HOME = input.home;
   // A daemon started by the CLI or an app is a Bun 1.5 AOT process: keep first connects from

@@ -2,8 +2,6 @@ import { expect, test } from "bun:test";
 import {
   SESSION_INBOUND_MESSAGE_TYPES,
   SESSION_OUTBOUND_MESSAGE_TYPES,
-  type SessionInboundMessage,
-  type SessionOutboundMessage,
 } from "@hoorse/protocol/messages";
 import { DAEMON_PERMISSIONS, OWNER_PERMISSIONS, SessionAuthorization } from "./index.js";
 
@@ -11,20 +9,11 @@ test("the owner can use every retained operation and an empty grant cannot mutat
   const owner = new SessionAuthorization(OWNER_PERMISSIONS);
   expect(owner.listPermissions()).toEqual([...DAEMON_PERMISSIONS]);
   for (const type of SESSION_INBOUND_MESSAGE_TYPES)
-    expect(owner.allowsInbound({ type } as SessionInboundMessage)).toBe(true);
+    expect(owner.allowsInbound({ type })).toBe(true);
   for (const type of SESSION_OUTBOUND_MESSAGE_TYPES)
-    expect(owner.allowsOutbound({ type } as SessionOutboundMessage)).toBe(true);
+    expect(owner.allowsOutbound({ type })).toBe(true);
   const empty = new SessionAuthorization([]);
-  expect(
-    empty.allowsInbound({
-      type: "fs.entry.create.request",
-      cwd: "/tmp",
-      parentPath: ".",
-      name: "x",
-      kind: "directory",
-      requestId: "b",
-    }),
-  ).toBe(false);
+  expect(empty.allowsInbound({ type: "fs.entry.create.request" })).toBe(false);
 });
 
 test.each([
@@ -33,8 +22,8 @@ test.each([
   ["daemon.read", "daemon.get_status.request", "restart_server_request"],
 ] as const)("%s grants its reads and refuses writes", (permission, read, write) => {
   const auth = new SessionAuthorization([permission]);
-  expect(auth.allowsInbound({ type: read } as SessionInboundMessage)).toBe(true);
-  expect(auth.allowsInbound({ type: write } as SessionInboundMessage)).toBe(false);
+  expect(auth.allowsInbound({ type: read })).toBe(true);
+  expect(auth.allowsInbound({ type: write })).toBe(false);
 });
 
 test("replacing permissions revokes the previous grant", () => {

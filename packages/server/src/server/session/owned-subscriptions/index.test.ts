@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "bun:test";
+import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import { SessionDelivery } from "./index.js";
 
 function retainedPromiseBytes(cycles: number): number {
@@ -178,25 +179,28 @@ test("a daemon-owned desktop notification, a completion or a Board alert, is per
   const source = {};
   delivery.attach(source);
   const notification = { title: "Title", body: "Body" };
-  const completion = {
+  const completion: SessionOutboundMessage = {
     type: "notifications.completion",
     payload: {
       turnId: "turn",
       notification: { ...notification, data: { serverId: "srv", sessionID: "ses" } },
     },
-  } as never;
-  const board = {
+  };
+  const board: SessionOutboundMessage = {
     type: "notifications.board",
     payload: {
       id: "northwind/harbor#702|checks-failing|1",
       notification: { ...notification, data: { serverId: "srv", board: "northwind/harbor#702" } },
     },
-  } as never;
+  };
   // Before server_info neither is a reply to anything, so neither goes out.
   expect(delivery.permits(source, completion)).toBe(false);
   expect(delivery.permits(source, board)).toBe(false);
   expect(
-    delivery.permits(source, { type: "status", payload: { status: "server_info" } } as never),
+    delivery.permits(source, {
+      type: "status",
+      payload: { status: "server_info", serverId: "srv", permissions: [] },
+    }),
   ).toBe(true);
   expect(delivery.permits(source, completion)).toBe(true);
   expect(delivery.permits(source, board)).toBe(true);

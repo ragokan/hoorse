@@ -120,7 +120,7 @@ describe("an exclusive private file", () => {
   /** Records each fsync as file or directory, and whether the file's name existed at the time. */
   async function recordSyncs(target: string, failDirectory = false) {
     const probe = await open(path.join(path.dirname(path.dirname(target)), "probe"), "w");
-    const prototype = Object.getPrototypeOf(probe) as { sync(): Promise<void> };
+    const prototype: { sync(): Promise<void> } = Object.getPrototypeOf(probe);
     await probe.close();
     const syncs: { directory: boolean; published: boolean }[] = [];
     const sync = spyOn(prototype, "sync").mockImplementation(async function (this: { fd: number }) {

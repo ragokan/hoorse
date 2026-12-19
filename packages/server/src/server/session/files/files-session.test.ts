@@ -55,7 +55,10 @@ function makeCapturingLogger() {
 const emptyListing: ListFolder = async () => [];
 
 /** A bridge whose every native call is an empty `fs.list` answer. */
-const emptyListingBridge = {
+const emptyListingBridge: Pick<OpenCodeBridge, "call" | "detach" | "handle"> = {
+  async handle() {
+    throw new Error("The listing never subscribes");
+  },
   call: async () => ({
     type: "opencode.call.response" as const,
     payload: {
@@ -67,7 +70,7 @@ const emptyListingBridge = {
     },
   }),
   detach() {},
-} as unknown as OpenCodeBridge;
+};
 
 function makeSubsystem(
   options: {
@@ -467,7 +470,11 @@ describe("FilesSession", () => {
     const [message] = emitted;
     if (message?.type !== "file_explorer_response") throw new Error("expected a listing");
     const entries = message.payload.directory?.entries ?? [];
-    expect(entries.map((entry) => [entry.path, entry.kind]).sort()).toEqual([
+    expect(
+      entries
+        .map((entry) => [entry.path, entry.kind])
+        .sort((a, b) => String(a).localeCompare(String(b))),
+    ).toEqual([
       ["AGENTS.md", "file"],
       ["CLAUDE.md", "file"],
       ["source", "directory"],
@@ -492,7 +499,7 @@ describe("FilesSession", () => {
         error: { code: "permission_denied", message: "OpenCode operation is not authorized" },
       },
     ];
-    const bridge = {
+    const bridge: Pick<OpenCodeBridge, "call"> = {
       call: async () => ({
         type: "opencode.call.response" as const,
         payload: {
@@ -502,7 +509,7 @@ describe("FilesSession", () => {
           ...replies.shift()!,
         },
       }),
-    } as unknown as Pick<OpenCodeBridge, "call">;
+    };
     const { logger, lines } = makeCapturingLogger();
     const { subsystem, emitted } = makeSubsystem({
       logger,

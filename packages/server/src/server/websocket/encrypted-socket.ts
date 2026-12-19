@@ -149,7 +149,7 @@ export function acceptEncryptedSocket(
     );
     physical.close(WS_CLOSE_HANDSHAKE_TIMEOUT, "Handshake timeout");
   }, options.timeoutMs);
-  (timeout as unknown as { unref?: () => void }).unref?.();
+  timeout.unref?.();
 
   physical.onClose = settle;
   physical.onMessage = (data) => {

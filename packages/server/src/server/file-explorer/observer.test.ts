@@ -64,7 +64,9 @@ class ObservationControls implements FileObserverDependencies {
   }
 
   async tickIntervals(): Promise<void> {
-    await Promise.all([...this.intervalCallbacks.values()].map((callback) => callback()));
+    await Promise.all(
+      [...this.intervalCallbacks.values()].map((callback) => Promise.resolve(callback())),
+    );
   }
 }
 

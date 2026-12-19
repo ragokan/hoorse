@@ -21,7 +21,7 @@ export function tunnelFetch(tunnel: {
   return Object.assign(
     async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
       const request = input instanceof Request ? input : undefined;
-      const url = new URL(request ? request.url : String(input));
+      const url = new URL(input instanceof Request ? input.url : input);
       const method = (init.method ?? request?.method ?? "GET").toUpperCase();
       if (!isMethod(method))
         throw new OpenCodeCallError("bad_request", `${method} is not an OpenCode call method`);

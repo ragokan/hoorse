@@ -184,6 +184,7 @@ describe("killProcessTree", () => {
     });
 
     await expect(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test passes a signal name the type excludes on purpose; killProcessTree must reject it
       killProcessTree(owner.pid, "SIGNOPE" as NodeJS.Signals, { signalPid: signalOwnedPid }),
     ).rejects.toThrow();
 

@@ -82,15 +82,17 @@ test("hands over an encrypted socket whose frames read like Bun's", () => {
   physical.receive(channel.seal('{"type":"hello"}'));
   physical.receive(channel.seal(new Uint8Array([1, 2, 3])));
   expect(received[0]).toBe('{"type":"hello"}');
-  expect(Buffer.isBuffer(received[1])).toBe(true);
-  expect([...(received[1] as Buffer)]).toEqual([1, 2, 3]);
+  const binary = received[1];
+  expect(Buffer.isBuffer(binary)).toBe(true);
+  if (!Buffer.isBuffer(binary)) throw new Error("expected a binary frame");
+  expect([...binary]).toEqual([1, 2, 3]);
 
   expect(socket.send('{"type":"session"}')).toBe(100);
   socket.send(new Uint8Array([9, 8]));
   expect(channel.open(physical.sent[1])).toBe('{"type":"session"}');
-  expect(new Uint8Array(channel.open(physical.sent[2]) as ArrayBuffer)).toEqual(
-    new Uint8Array([9, 8]),
-  );
+  const opened = channel.open(physical.sent[2]);
+  if (typeof opened === "string") throw new Error("expected a binary frame");
+  expect(new Uint8Array(opened)).toEqual(new Uint8Array([9, 8]));
   expect(physical.closes).toEqual([]);
 });
 
@@ -171,7 +173,8 @@ test("close and error events pass through", () => {
   const { physical, socket } = connect();
   const events: unknown[] = [];
   socket.onClose = (code, reason) => events.push(["close", code, reason]);
-  socket.onError = (error) => events.push(["error", (error as Error).message]);
+  socket.onError = (error) =>
+    events.push(["error", error instanceof Error ? error.message : undefined]);
   physical.onError(new Error("boom"));
   physical.onClose(1006, "");
   expect(socket.closed).toBe(physical.closed);

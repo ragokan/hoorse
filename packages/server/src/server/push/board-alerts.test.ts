@@ -110,8 +110,8 @@ function rig(options: { phones?: boolean; file?: string; initial?: unknown } = {
     },
     now: () => clock,
     pending: () => timers.filter((timer) => !timer.done),
-    saved: () =>
-      JSON.parse(readFileSync(file, "utf8")) as { v: number; login: string; keys: string[] },
+    saved: (): { v: number; login: string; keys: string[] } =>
+      JSON.parse(readFileSync(file, "utf8")),
   };
 }
 
@@ -396,8 +396,8 @@ describe("Board alerts delivery follows the completion presence rules", () => {
     await alert(t);
     expect(mac.sent).toHaveLength(1);
     expect(t.phone).toEqual([]);
-    const message = mac.sent[0] as { payload: { id: string; notification: unknown } };
-    expect(BoardNotificationMessageSchema.assert(message)).toMatchObject({
+    const message = BoardNotificationMessageSchema.assert(mac.sent[0]);
+    expect(message).toMatchObject({
       type: "notifications.board",
       payload: {
         notification: {

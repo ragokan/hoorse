@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   cpuDelta,
   groupProcesses,
@@ -49,15 +49,7 @@ test("groups helpers, extensions, aliases and macOS services", () => {
 });
 
 test("memoizes bundle ids for the same bundle path", () => {
-  const digest = Bun.CryptoHasher.prototype.digest;
-  let hashes = 0;
-  Bun.CryptoHasher.prototype.digest = function (
-    this: Bun.CryptoHasher,
-    ...args: Parameters<typeof digest>
-  ) {
-    hashes += 1;
-    return digest.apply(this, args);
-  } as typeof digest;
+  const digest = spyOn(Bun.CryptoHasher.prototype, "digest");
   try {
     const bundle = "/Applications/Memoized.app";
     const first = processIdentity(
@@ -69,9 +61,9 @@ test("memoizes bundle ids for the same bundle path", () => {
       noOwner,
     );
     expect(second?.id).toBe(first?.id);
-    expect(hashes).toBe(1);
+    expect(digest).toHaveBeenCalledTimes(1);
   } finally {
-    Bun.CryptoHasher.prototype.digest = digest;
+    digest.mockRestore();
   }
 });
 

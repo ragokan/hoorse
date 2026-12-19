@@ -18,7 +18,7 @@ import { OpenCodeConnection, OpenCodeFault } from "./connection.js";
 import { checkFolder, requirePermissions } from "./policy.js";
 import type { OpenCodePermission } from "@hoorse/protocol/opencode-routes";
 import { EventStreamDiagnostics } from "./diagnostics.js";
-import { field } from "@hoorse/protocol/guards";
+import { field, isNonNullObject } from "@hoorse/protocol/guards";
 
 class StreamFault extends Error {
   constructor(readonly reason: "invalid_event" | "event_too_large") {
@@ -222,7 +222,7 @@ function delivered(demand: Demand, event: OpenCodeNativeEvent): OpenCodeNativeEv
   if (event.type !== "form.replied") return event;
   const session = sessionOf(event);
   if (session !== undefined && demand.sessions.has(session)) return event;
-  const { answer: _answer, ...data } = event.data as Record<string, unknown>;
+  const { answer: _answer, ...data } = isNonNullObject(event.data) ? event.data : {};
   return { ...event, data };
 }
 

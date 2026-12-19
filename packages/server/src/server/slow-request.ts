@@ -51,7 +51,7 @@ export function createSlowRequestLimiter(now = Date.now) {
     }
     if (operation.count >= 1) {
       operation.suppressed++;
-      return;
+      return undefined;
     }
     function lookup(map: typeof devices, id: string) {
       let bucket = map.get(id);
@@ -59,7 +59,7 @@ export function createSlowRequestLimiter(now = Date.now) {
       if (!bucket && map.size >= MAX_TIMING_KEYS) {
         for (const [entryId, entry] of map)
           if (at - entry.at >= BUDGET_WINDOW_MS) map.delete(entryId);
-        if (map.size >= MAX_TIMING_KEYS) return;
+        if (map.size >= MAX_TIMING_KEYS) return undefined;
       }
       map.set(id, (bucket = { at, count: 0 }));
       return bucket;
@@ -74,7 +74,7 @@ export function createSlowRequestLimiter(now = Date.now) {
       device.count >= 8
     ) {
       operation.suppressed++;
-      return;
+      return undefined;
     }
     operation.count++;
     principal.count++;
@@ -96,7 +96,7 @@ const requestTimings = new AsyncLocalStorage<RequestTiming>();
 export async function trackSlowRequest(input: {
   requestType: string;
   requestId?: string;
-  run(): Promise<void>;
+  run: () => Promise<void>;
   report(slow: SlowRequestReport): void;
 }): Promise<void> {
   const startedAt = performance.now();

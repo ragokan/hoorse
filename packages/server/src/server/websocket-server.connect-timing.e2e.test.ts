@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test";
 import { createTestHoorseDaemon, type TestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
 import { BunWebSocket } from "./test-utils/bun-websocket.js";
 
-const cleanup: Array<() => Promise<unknown> | unknown> = [];
+const cleanup: Array<() => unknown> = [];
 afterEach(async () => {
   for (const step of cleanup.splice(0).toReversed()) await step();
 });

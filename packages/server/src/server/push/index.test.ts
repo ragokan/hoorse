@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { isRecord } from "hoorse-oc-plugin/src/shared/record.js";
 import { createLogger, type Logger } from "../logger.js";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
@@ -43,6 +44,15 @@ import {
 } from "@hoorse/protocol/session-notification";
 
 import { createPushNotifications, type PushPayload } from "./index.js";
+
+const byText = (a: unknown, b: unknown) => String(a).localeCompare(String(b));
+
+/** The sessions a `sessions.pending.list` request asks about. */
+function askedSessions(body: unknown): { id: string; location: { directory: string } }[] {
+  if (!isRecord(body) || !isRecord(body.input) || !Array.isArray(body.input.sessions))
+    throw new Error("sessions.pending.list request has no sessions");
+  return body.input.sessions;
+}
 
 describe("push notifications", () => {
   const homes: string[] = [];
@@ -637,7 +647,7 @@ describe("push notifications", () => {
       expect(
         recovered.deliveries.filter((payload) => payload.data?.sessionID === "B"),
       ).toHaveLength(1);
-      await waitFor(() => expect(recovered.deliveredIDs().sort()).toEqual(["A", "B"]));
+      await waitFor(() => expect(recovered.deliveredIDs().sort(byText)).toEqual(["A", "B"]));
     } finally {
       gate.resolve();
       await first.notifications.close();
@@ -1251,7 +1261,7 @@ describe("push notifications", () => {
     push.emit("form.created", "legacy", question);
     await waitFor(() => expect(push.deliveries).toHaveLength(2));
     await push.notifications.close();
-    expect(told(push).sort()).toEqual([
+    expect(told(push).sort(([a], [b]) => byText(a, b))).toEqual([
       ["legacy", "Question asked."],
       ["root", "Question asked."],
     ]);
@@ -1541,11 +1551,7 @@ describe("notification catch-up", () => {
               // As the plugin does, answer only for the sessions asked about, from the folder each
               // is listed in. A request stays in the folder it was asked in (`directory`).
               const asked = new Map(
-                (
-                  request.body as {
-                    input: { sessions: { id: string; location: { directory: string } }[] };
-                  }
-                ).input.sessions.map(({ id, location }) => [id, location.directory]),
+                askedSessions(request.body).map(({ id, location }) => [id, location.directory]),
               );
               pendingPages.push([...asked]);
               await options.pendingGate;
@@ -1598,10 +1604,8 @@ describe("notification catch-up", () => {
     });
     pushes.push(notifications);
     notifications.renew("ExponentPushToken[catch-up-device]");
-    const state = () =>
-      JSON.parse(readFileSync(path.join(home, "observed-completions.json"), "utf8")) as {
-        catchUpFrom: number;
-      };
+    const state = (): { catchUpFrom: number } =>
+      JSON.parse(readFileSync(path.join(home, "observed-completions.json"), "utf8"));
     const send = (event: OpenCodeNativeEvent) => listener?.(event);
     let barriers = 0;
     return {
@@ -1653,7 +1657,11 @@ describe("notification catch-up", () => {
       turn: (session: FakeSession) => send(turn(session)),
     };
   }
-  function finished(id: string, idle: number, extra: Partial<FakeSession> = {}): FakeSession {
+  function finished(
+    id: string,
+    idle: number,
+    extra: Partial<Omit<FakeSession, "time">> & { time?: Partial<FakeSession["time"]> } = {},
+  ): FakeSession {
     return {
       id,
       location: { directory: "/fixture" },
@@ -1716,11 +1724,11 @@ describe("notification catch-up", () => {
     clock.advance(60_000);
     const at = clock.now() - 1_000;
     for (const session of [
-      finished("running", at + 9, { time: { busy: at + 9.5 } as FakeSession["time"] }),
+      finished("running", at + 9, { time: { busy: at + 9.5 } }),
       finished("interrupted", at + 8, { outcome: "interrupted" }),
       finished("failed", at + 8),
-      finished("viewed", at + 7, { time: { viewed: at + 7 } as FakeSession["time"] }),
-      finished("archived", at + 6, { time: { archived: at + 6 } as FakeSession["time"] }),
+      finished("viewed", at + 7, { time: { viewed: at + 7 } }),
+      finished("archived", at + 6, { time: { archived: at + 6 } }),
       finished("child", at + 5, { parentID: "root" }),
       finished("child-failed", at + 5, { parentID: "root", outcome: "failed" }),
       finished("root", at + 1),
@@ -1774,7 +1782,7 @@ describe("notification catch-up", () => {
     clock.advance(60_000);
     await first.caughtUp(first.connect());
     const seen = finished("seen", clock.now(), {
-      time: { updated: clock.now() + 9 } as FakeSession["time"],
+      time: { updated: clock.now() + 9 },
     });
     sessions.set("seen", seen);
     first.turn(seen);
@@ -1832,7 +1840,7 @@ describe("notification catch-up", () => {
       [
         "before",
         finished("before", clock.now() - 1_000, {
-          time: { updated: clock.now() + 9_000 } as FakeSession["time"],
+          time: { updated: clock.now() + 9_000 },
         }),
       ],
       ["asker", waiting("asker", clock.now() - 1_000)],
@@ -1890,8 +1898,7 @@ describe("notification catch-up", () => {
     const home = savedHome(clock.now() - 60_000);
     // Finished and seen two hours ago: neither running nor updated since the last stream.
     const hoursAgo = clock.now() - 2 * 60 * 60 * 1_000;
-    const idle = (id: string) =>
-      finished(id, hoursAgo, { time: { viewed: hoursAgo } as FakeSession["time"] });
+    const idle = (id: string) => finished(id, hoursAgo, { time: { viewed: hoursAgo } });
     const sessions = new Map<string, FakeSession>(
       ["idle-asker", "idle-questioner"].map((id) => [id, idle(id)]),
     );
@@ -1952,7 +1959,7 @@ describe("notification catch-up", () => {
     for (let index = 0; index < 600; index++) {
       const session = finished(`s${index}`, hoursAgo - index, {
         location: { directory: `/folder-${index % 40}` },
-        time: { viewed: hoursAgo } as FakeSession["time"],
+        time: { viewed: hoursAgo },
       });
       sessions.set(session.id, session);
     }
@@ -2042,10 +2049,7 @@ describe("notification catch-up", () => {
     const home = savedHome(clock.now());
     clock.advance(60_000);
     const base = clock.now();
-    sessions.set(
-      "boom",
-      finished("boom", base - 1_000, { time: { updated: base + 10 } as FakeSession["time"] }),
-    );
+    sessions.set("boom", finished("boom", base - 1_000, { time: { updated: base + 10 } }));
     for (let n = 0; n < 6; n++) sessions.set("held-" + n, finished("held-" + n, base - 2_000 - n));
     await using push = host(sessions, {
       clock,

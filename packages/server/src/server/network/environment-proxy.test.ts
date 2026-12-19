@@ -55,7 +55,7 @@ test("loopback fetch bypasses HTTP_PROXY with empty NO_PROXY", async () => {
   try {
     expect(await (await fetch(`http://${server.address}`)).text()).toBe("direct");
   } finally {
-    server.stop();
+    await server.stop();
   }
   for (const host of ["localhost", "127.0.0.1", "127.8.0.1", "[::1]", "[::ffff:127.0.0.1]"])
     expect(proxyForUrl(`http://${host}:1234`)).toBeUndefined();
@@ -109,7 +109,7 @@ test("NO_PROXY and absent variables keep matching traffic direct", async () => {
   try {
     expect(await (await fetch(`http://${server.address}`)).text()).toBe("direct");
   } finally {
-    server.stop();
+    await server.stop();
   }
   expect(recorder.tunnels).toEqual([]);
 });

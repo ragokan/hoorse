@@ -68,12 +68,14 @@ export class UsageCache {
     } = {},
   ): Promise<Reading<T>> {
     const row = this.db
-      .query("SELECT value, at FROM usage_cache WHERE key = ?")
-      .get(key) as Row | null;
-    const stored = row && (JSON.parse(row.value) as T);
+      .query<Row, [string]>("SELECT value, at FROM usage_cache WHERE key = ?")
+      .get(key);
+    // This class wrote the row with JSON.stringify of a T; JSON.parse never yields undefined.
+    const stored: T | undefined = row ? JSON.parse(row.value) : undefined;
     const maxAge = refresh ? USAGE_REFRESH_AFTER_MS : USAGE_MAX_AGE_MS;
     // Compared both ways: a clock set back leaves a stored time ahead of now.
-    if (row && Math.abs(this.now() - row.at) < maxAge) return { value: stored as T, stale: false };
+    if (row && stored !== undefined && Math.abs(this.now() - row.at) < maxAge)
+      return { value: stored, stale: false };
     const failure = this.failures.get(key);
     if (
       failure &&
@@ -83,6 +85,7 @@ export class UsageCache {
       if (stored) return { value: stored, stale: true };
       throw failure.error;
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a key names one value type for every caller; a Map keyed by string cannot say so.
     let pending = this.inFlight.get(key) as Promise<Reading<T>> | undefined;
     if (!pending) {
       pending = (async () => {

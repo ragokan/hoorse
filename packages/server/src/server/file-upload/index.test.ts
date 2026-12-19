@@ -20,7 +20,7 @@ const actualMkdir = actualFs.mkdir;
 const actualRm = actualFs.rm;
 let writeOperations = 0;
 let openOperations = 0;
-mock.module("node:fs/promises", () => ({
+await mock.module("node:fs/promises", () => ({
   ...actualFs,
   mkdir: actualMkdir,
   rm: actualRm,

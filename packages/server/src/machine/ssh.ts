@@ -7,7 +7,6 @@ export type SshChild = Pick<
   Bun.Subprocess<"pipe", "pipe", "pipe">,
   "stdin" | "stdout" | "stderr" | "exited" | "kill"
 >;
-export type SshSpawn = (destination: string) => SshChild;
 
 // bash 3.2 ships on every Mac; /bin/sh can be dash, which has no `read -t`. bash reads a script
 // from a pipe a byte at a time, so `read` gets the lines after the loop. The loop ends when the
@@ -104,7 +103,8 @@ export class SshSession {
     if (this.failure) return;
     this.fail(reason);
     try {
-      this.child.stdin.end();
+      // A pending end rejects for the same reason a synchronous one throws.
+      void Promise.resolve(this.child.stdin.end()).catch(() => undefined);
     } catch {
       // ssh already exited and closed its end of the pipe.
     }
@@ -128,11 +128,13 @@ export class SshSession {
   }
 
   private write(text: string) {
+    const lost = () => this.close(`Lost the SSH session to ${this.destination}`);
     try {
-      this.child.stdin.write(text);
-      this.child.stdin.flush();
+      // A pending write or flush returns a promise that rejects when the pipe breaks.
+      void Promise.resolve(this.child.stdin.write(text)).catch(lost);
+      void Promise.resolve(this.child.stdin.flush()).catch(lost);
     } catch {
-      this.close(`Lost the SSH session to ${this.destination}`);
+      lost();
     }
   }
 

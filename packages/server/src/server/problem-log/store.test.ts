@@ -292,9 +292,7 @@ describe("daemon problem log", () => {
 });
 
 function messagesInFile(filePath: string): string[] {
-  const file = JSON.parse(readFileSync(filePath, "utf8")) as {
-    daemon: { entries: ProblemEntry[] };
-  };
+  const file: { daemon: { entries: ProblemEntry[] } } = JSON.parse(readFileSync(filePath, "utf8"));
   return file.daemon.entries.map((entry) => entry.message);
 }
 

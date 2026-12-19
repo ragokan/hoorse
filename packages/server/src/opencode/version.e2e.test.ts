@@ -60,11 +60,11 @@ function versionProblems() {
 
 test("an OpenCode below the tested version refuses changes, keeps reads and logs once", async () => {
   expect(service.version).toBe(OLDER);
-  const created = await fetch(new URL("/api/session", service.url), {
+  const created: { data: { id: string } } = await fetch(new URL("/api/session", service.url), {
     method: "POST",
     headers: { ...service.headers, "content-type": "application/json" },
     body: JSON.stringify({ title: "made natively", location: { directory: service.directory } }),
-  }).then((response) => response.json() as Promise<{ data: { id: string } }>);
+  }).then((response) => response.json());
   const sessionID = created.data.id;
 
   const read = await tunnel.call({ method: "GET", path: "/api/session" });
@@ -94,9 +94,9 @@ test("an OpenCode below the tested version refuses changes, keeps reads and logs
   }
   expect(tunnel.getState().versionMismatch).toBe(message);
   // Nothing reached OpenCode: the session is still there and alone.
-  const sessions = await fetch(new URL("/api/session", service.url), {
+  const sessions: { data: { id: string }[] } = await fetch(new URL("/api/session", service.url), {
     headers: service.headers,
-  }).then((response) => response.json() as Promise<{ data: { id: string }[] }>);
+  }).then((response) => response.json());
   expect(sessions.data.map((session) => session.id)).toEqual([sessionID]);
 
   // One error for this instance, however many calls it refused.
