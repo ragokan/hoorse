@@ -110,14 +110,6 @@ async function codesign(args: string[]): Promise<void> {
   if ((await child.exited) !== 0) throw new Error(`codesign ${args.join(" ")} failed`);
 }
 
-// Bun 1.5 compile options; @types/bun is still 1.4.4.
-interface AotCompileOptions extends Bun.Build.CompileOptions {
-  aot?: boolean;
-  trim?: boolean;
-  explain?: string[];
-  aotHarden?: string[];
-}
-
 // The binary smoke test builds into its own temporary directory, never over a release build.
 const outDir = path.resolve(root, process.env.HOORSE_BINARY_OUT_DIR ?? "artifacts");
 await mkdir(outDir, { recursive: true });
@@ -152,7 +144,7 @@ function assertNoEffect(name: string, build: Bun.BuildOutput) {
 async function buildProgram(program: Program, target: string) {
   const trim = aot && (trimFlag || program.unconditionalTrimOnAot);
   const outfile = path.join(outDir, `${program.name}-${target}`);
-  const compile: AotCompileOptions = {
+  const compile: Bun.CompileBuildOptions = {
     target: `bun-${target}` as Bun.Build.CompileTarget,
     outfile,
     execArgv: ["--disallow-code-generation-from-strings=strict"],
