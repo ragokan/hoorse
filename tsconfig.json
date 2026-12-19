@@ -1,3 +1,13 @@
 {
-  "extends": "./tsconfig.base.json"
+  "extends": "./tsconfig.tests.json",
+  "include": [
+    "packages/*/src/**/*",
+    "packages/*/scripts/**/*",
+    "packages/*/tests/**/*",
+    "packages/*/test-utils/**/*",
+    "scripts/**/*",
+    "test-utils/**/*",
+    "trustme/**/*"
+  ],
+  "exclude": ["**/node_modules", "**/dist", "packages/app", "packages/oc-plugin"]
 }
