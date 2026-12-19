@@ -81,7 +81,8 @@ async function launch(service: Fixture, parentID: string, extra: Record<string, 
   if (created.status !== "completed") throw new Error("Launch did not complete");
   const value = created.metadata!;
   expect(value.status).toBe("running");
-  return String(value.sessionID);
+  if (typeof value.sessionID !== "string") throw new Error("Launch did not return a session ID");
+  return value.sessionID;
 }
 
 test("each later turn reports once with its latest answer and wakes an idle parent", async () => {

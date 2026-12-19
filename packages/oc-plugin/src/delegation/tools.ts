@@ -534,7 +534,7 @@ export async function createDelegation(ctx: Context) {
       methods: { ...archiveRpc.methods, ...settlementRpc.methods },
       handlers: { ...archiveRpc.handlers, ...settlementRpc.handlers },
       events: changes.events,
-      onRegistered: changes.onRegistered,
+      onRegistered: changes.onRegistered.bind(changes),
     },
     async close() {
       changes.close();

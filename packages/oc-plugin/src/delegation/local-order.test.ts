@@ -32,7 +32,10 @@ const client = {
     },
   },
 };
-mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
+await mock.module("./service.js", () => ({
+  ownService: async () => client,
+  meetsMinimum: () => true,
+}));
 const { admitNative } = await import("./local.js");
 
 test("a failed admission releases its only permit for the next caller", async () => {

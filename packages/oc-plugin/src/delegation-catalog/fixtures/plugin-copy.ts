@@ -2,6 +2,7 @@ import { cp, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isRecord } from "../../shared/record";
 import type { startOpenCode } from "../test-server";
 
 export async function copyPlugin() {
@@ -15,9 +16,11 @@ export async function copyPlugin() {
   await cp(path.join(original, "aot"), path.join(directory, "aot"), { recursive: true });
   // The copied source lives outside the gate tree and cannot resolve its pinned dependencies there.
   // OpenCode hands every plugin @opencode/plugin and effect; the rest resolve from this checkout.
-  const { dependencies } = await Bun.file(path.join(original, "package.json")).json();
+  const manifest: unknown = await Bun.file(path.join(original, "package.json")).json();
+  if (!isRecord(manifest) || !isRecord(manifest.dependencies))
+    throw new TypeError("Invalid plugin dependencies");
   const modules = path.join(directory, "node_modules");
-  for (const name of Object.keys(dependencies as Record<string, string>)) {
+  for (const name of Object.keys(manifest.dependencies)) {
     if (name === "@opencode/plugin" || name === "effect") continue;
     const installed = path.dirname(fileURLToPath(import.meta.resolve(`${name}/package.json`)));
     const link = path.join(modules, name);

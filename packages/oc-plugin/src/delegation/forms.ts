@@ -16,8 +16,8 @@ export async function prepareQuestionAnswer(
     throw new ToolError({ message: "This form is human-only" });
   if (form.state.status !== "pending")
     throw new ToolError({ message: "This form is already settled" });
-  const answer = FormAnswerShape(object(value));
+  const answer: FormAnswer | ArkErrors = FormAnswerShape(object(value));
   if (answer instanceof ArkErrors)
     throw new ToolError({ message: `Invalid form answer: ${String(answer.issues[0].path[0])}` });
-  return answer as FormAnswer;
+  return answer;
 }

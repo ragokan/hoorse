@@ -5,6 +5,7 @@ import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
 import { record, toolValue } from "./fixture-rpc.js";
 import { eventually } from "../../test-utils/fixtures";
+import { string } from "./values.js";
 import { delegationNamespace } from "./code-mode.js";
 import { childTitled, edgeListing, modelRequests, rootSession } from "./subagent-fixture.js";
 
@@ -36,21 +37,30 @@ async function ask(service: Fixture, sessionID: string, turns: ModelTurn[]) {
   const body = record(
     service.model.requests.filter((request) => request.model === "scripted")[index].body,
   );
-  const tools = body.tools as {
-    function: { name: string; description: string; parameters: unknown };
-  }[];
+  if (!Array.isArray(body.tools)) throw new Error("Expected model tools");
+  const tools = body.tools.map((tool: unknown) => {
+    const fn = record(record(tool).function);
+    if (typeof fn.name !== "string") throw new Error("Expected tool name");
+    return { name: fn.name, description: fn.description, parameters: fn.parameters };
+  });
   return {
-    direct: tools.map((tool) => tool.function.name),
-    described: new Map(tools.map((tool) => [tool.function.name, tool.function])),
+    direct: tools.map((tool) => tool.name),
+    described: new Map(tools.map((tool) => [tool.name, tool])),
     // The Code Mode catalog is part of the system instructions, not of the tool list.
     instructions: JSON.stringify(body.messages),
   };
 }
 
+function firstLocal(value: unknown) {
+  const { local } = record(value);
+  if (!Array.isArray(local)) throw new Error("Expected local sessions");
+  return record(local[0]);
+}
+
 function nestedCalls(state: Awaited<ReturnType<typeof callTool>>) {
   if (state.status !== "completed") throw new Error("Expected a completed execute call");
   const calls = state.metadata?.toolCalls;
-  return (Array.isArray(calls) ? calls : []) as { tool: string; status: string }[];
+  return Array.isArray(calls) ? calls.map(record) : [];
 }
 
 function json(state: Awaited<ReturnType<typeof callTool>>) {
@@ -106,7 +116,7 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
       return JSON.stringify({ list: JSON.parse(list), status: JSON.parse(status) });`,
     });
     const result = json(read);
-    expect(record((result.list as { local: unknown[] }).local[0]).id).toBe(child.id);
+    expect(firstLocal(result.list).id).toBe(child.id);
     expect(record(record(result.status).session).id).toBe(child.id);
     const page = await callTool(service.client, parent.id, "webfetch", {
       url: web.url.toString(),
@@ -119,7 +129,7 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
     // Hoorse summarizes an `execute` row from these names, e.g. "delegation.subagent_list +1".
     expect(
       nestedCalls(read)
-        .map((call) => call.tool)
+        .map((call) => string(call.tool, "tool"))
         .toSorted(),
     ).toEqual(["delegation.subagent_list", "delegation.subagent_status"]);
 
@@ -131,7 +141,7 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
     expect(settled).toMatchObject({ group: "cm", status: "completed" });
     expect(
       nestedCalls(waited)
-        .map((call) => call.tool)
+        .map((call) => string(call.tool, "tool"))
         .toSorted(),
     ).toEqual(["delegation.subagent_wait"]);
     expect(nestedCalls(waited).every((call) => call.status === "completed")).toBe(true);
@@ -147,7 +157,7 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
       expect.objectContaining({ tool: "delegation.subagent_status", status: "error" }),
     ]);
   } finally {
-    web.stop(true);
+    await web.stop(true);
     await shared.release(service);
   }
 }, 90_000);
@@ -175,7 +185,7 @@ test("the tools left out of the catalog are found with search and called by the 
           });`,
       }),
     );
-    const found = searched.delegation as string[];
+    const found = searched.delegation;
     for (const name of delegationTools) expect(found).toContain(`tools.delegation.${name}`);
     // `models` is where OpenCode's own docs say it is, not moved into the delegation namespace.
     expect(found).not.toContain("tools.delegation.models");
@@ -198,7 +208,7 @@ test("the tools left out of the catalog are found with search and called by the 
         return JSON.stringify({ listed, peer, cancelled, archived, models });`,
     });
     const result = json(used);
-    expect(record((result.listed as { local: unknown[] }).local[0]).id).toBe(child.id);
+    expect(firstLocal(result.listed).id).toBe(child.id);
     expect(record(result.peer).sessionID).toBe(child.id);
     expect(result.cancelled).toEqual({ status: "interrupted", sessionIDs: [child.id] });
     expect(result.archived).toEqual({ status: "archived", sessionIDs: [child.id] });
@@ -206,7 +216,7 @@ test("the tools left out of the catalog are found with search and called by the 
     expect(Array.isArray(record(result.models).providers)).toBe(true);
     expect(
       nestedCalls(used)
-        .map((call) => call.tool)
+        .map((call) => string(call.tool, "tool"))
         .toSorted(),
     ).toEqual([
       "delegation.peer_status",
@@ -500,10 +510,10 @@ test("subagent (launch) stays a direct tool: a script cannot launch, and direct 
       expect(JSON.stringify(launch)).toContain("working in the background");
     }
     const launched = await children();
-    expect(launched.map((child) => child.title).toSorted()).toEqual(["First", "Second"]);
-    expect((await edges()).map((edge) => record(edge).sessionID).toSorted()).toEqual(
-      launched.map((child) => child.id).toSorted(),
-    );
+    expect(launched.map((child) => child.title ?? "").toSorted()).toEqual(["First", "Second"]);
+    expect(
+      (await edges()).map((edge) => string(record(edge).sessionID, "sessionID")).toSorted(),
+    ).toEqual(launched.map((child) => child.id).toSorted());
     // What Hoorse's working pill and completion rows read: the native tree and the parent's
     // completion notices, neither of which comes from the launch tool part.
     for (const child of launched) {
@@ -515,7 +525,9 @@ test("subagent (launch) stays a direct tool: a script cannot launch, and direct 
         await service.client.message.list({ sessionID: parent.id, type: "synthetic" })
       ).data;
       const reported = notices.flatMap((message) =>
-        message.metadata?.source === "subagent" ? [message.metadata.childID] : [],
+        message.metadata?.source === "subagent"
+          ? [string(message.metadata.childID, "childID")]
+          : [],
       );
       expect(reported.toSorted()).toEqual(launched.map((child) => child.id).toSorted());
     });

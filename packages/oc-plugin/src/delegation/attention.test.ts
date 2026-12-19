@@ -1,6 +1,8 @@
 import { beforeEach, expect, mock, test } from "bun:test";
-import type { SessionInboxInfo } from "@opencode/client";
-import type { Context } from "@opencode/plugin/promise/plugin";
+import type { SessionInboxInfo, SessionInfo, FormInfo } from "@opencode/client";
+import { memoryContext } from "../runtime/fixtures/storage.js";
+import { makeClient } from "../runtime/own-service.js";
+import { isRecord, recordOrEmpty, string } from "./values.js";
 import type { Edge } from "./state.js";
 import { testEdge } from "./fixture-state.js";
 
@@ -24,11 +26,20 @@ const admissions: {
 }[] = [];
 const steers: string[] = [];
 const consumedSynthetic = new Set<string>();
-const sessions = new Map<
-  string,
-  { id: string; title: string; parentID?: string; outcome?: string; time: object }
->();
-const forms = new Map<string, unknown[]>();
+function testSession(id: string, title: string, parentID?: string): SessionInfo {
+  return {
+    id,
+    title,
+    parentID,
+    projectID: "project",
+    location: { directory: "/attention" },
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    time: { created: 1, updated: 1 },
+  };
+}
+const sessions = new Map<string, SessionInfo>();
+const forms = new Map<string, Omit<FormInfo, "sessionID">[]>();
 const faults = {
   synthetic: false,
   syntheticAck: false,
@@ -59,14 +70,15 @@ function listLatency(signal?: AbortSignal) {
 }
 let setHook: ((key: string, value: unknown) => Promise<void>) | undefined;
 
+const base = memoryContext(data);
 const storage = {
-  get: async (key: string) => data.get(key),
+  get: base.storage.get,
   set: async (key: string, value: unknown) => {
     if (key === faults.failSet) {
       faults.failSet = "";
       throw new Error("Injected set failure");
     }
-    const status = (value as { status?: unknown } | null)?.status;
+    const status = recordOrEmpty(value).status;
     writes.push(`set ${key}${typeof status === "string" ? ` ${status}` : ""}`);
     data.set(key, structuredClone(value));
     await setHook?.(key, value);
@@ -87,17 +99,10 @@ const storage = {
     scans.push(prefix);
     if (prefix === "delegation/edge/" && faults.edgeScan)
       throw new Error("Injected edge scan failure");
-    const keys = [...data.keys()]
-      .filter((key) => key.startsWith(prefix) && (after === undefined || key > after))
-      .sort();
-    const page = keys.slice(0, limit);
-    return {
-      entries: page.map((key) => ({ key, value: data.get(key) })),
-      ...(keys.length > limit ? { next: page.at(-1) } : {}),
-    };
+    return base.storage.scan({ prefix, after, limit });
   },
 };
-const ctx = { storage } as unknown as Context;
+const ctx = { ...base, storage };
 
 const client = {
   permission: {
@@ -109,10 +114,10 @@ const client = {
   },
   session: {
     get: async ({ sessionID }: { sessionID: string }) =>
-      sessions.get(sessionID) ?? { id: sessionID, title: "Session", time: {} },
+      sessions.get(sessionID) ?? testSession(sessionID, "Session"),
     // Without a parent the native catalog lists every session: the live walk reads it flat.
     list: async (
-      { parentID, archived }: { parentID?: string; archived?: boolean },
+      { parentID, archived }: { parentID?: string | null; archived?: boolean } = {},
       options?: { signal?: AbortSignal },
     ) => {
       await listLatency(options?.signal);
@@ -127,7 +132,13 @@ const client = {
     },
     form: {
       list: async ({ sessionID }: { sessionID: string }) => {
-        const snapshot = [...(forms.get(sessionID) ?? [])];
+        const snapshot = (forms.get(sessionID) ?? []).map(({ id, title, metadata, fields }) => ({
+          id,
+          title,
+          metadata,
+          fields,
+          sessionID,
+        }));
         await formHook?.(sessionID);
         return snapshot;
       },
@@ -141,11 +152,8 @@ const client = {
       admissions.push({
         id: input.id,
         indexed: data.has(`delegation/input-outstanding/parent/peer/child/${input.id}`),
-        receipt: (
-          data.get(`delegation/input-notice/parent/peer/child/${input.id}`) as
-            | { status?: unknown }
-            | undefined
-        )?.status,
+        receipt: recordOrEmpty(data.get(`delegation/input-notice/parent/peer/child/${input.id}`))
+          .status,
         state: input.metadata.state,
         resume: input.resume,
       });
@@ -190,7 +198,10 @@ const client = {
     },
   },
 };
-mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
+await mock.module("./service.js", () => ({
+  ownService: async () => client,
+  meetsMinimum: () => true,
+}));
 const { attentionText, deliverAttention, isAttentionNotice, observeAttention } =
   await import("./attention.js");
 const { attentionOverflow } = await import("./attention-overflow.js");
@@ -371,9 +382,12 @@ test("the truncation claim survives re-bounding and a peer's own claim", () => {
 function synthetic(metadata: Record<string, string>): SessionInboxInfo {
   return {
     id: "msg_notice",
+    sessionID: "parent",
+    time: { created: 1 },
+    delivery: "queue",
     type: "synthetic",
     payload: { text: "Open this subagent", metadata },
-  } as SessionInboxInfo;
+  };
 }
 
 test("only delegated input notices are recognized, so mirrored inbox rows never hold settlement", () => {
@@ -384,9 +398,16 @@ test("only delegated input notices are recognized, so mirrored inbox rows never 
   expect(isAttentionNotice(synthetic({ ...notice, source: "shell" }))).toBe(false);
   const { hostID: _hostID, ...local } = notice;
   expect(isAttentionNotice(synthetic(local))).toBe(false);
-  expect(isAttentionNotice({ id: "msg_user", type: "user", payload: {} } as SessionInboxInfo)).toBe(
-    false,
-  );
+  expect(
+    isAttentionNotice({
+      id: "msg_user",
+      sessionID: "parent",
+      time: { created: 1 },
+      delivery: "queue",
+      type: "user",
+      payload: { text: "" },
+    }),
+  ).toBe(false);
 });
 
 test("nested reply guidance addresses the delegated root and keeps human-only decisions separate", () => {
@@ -477,7 +498,7 @@ test("an unknown authority escalates, and truncated detail offers no partial ans
 const ROOT = "ses_root";
 const control = new AbortController();
 
-function form(id: string) {
+function form(id: string): Omit<FormInfo, "sessionID"> {
   return {
     id,
     title: "Pick",
@@ -492,15 +513,27 @@ function incomplete(on: boolean) {
     formHook = undefined;
     return;
   }
-  sessions.set(ROOT, { id: ROOT, title: "Root", time: {} });
-  sessions.set("unreadable", { id: "unreadable", title: "Child", parentID: ROOT, time: {} });
+  sessions.set(ROOT, testSession(ROOT, "Root"));
+  sessions.set("unreadable", testSession("unreadable", "Child", ROOT));
   formHook = async (sessionID) => {
     if (sessionID === "unreadable") throw new Error("Form list unavailable");
   };
 }
 
+const service = makeClient({ url: "http://127.0.0.1:1" });
+const observer = {
+  ...service,
+  permission: { ...service.permission, list: client.permission.list },
+  session: {
+    ...service.session,
+    get: client.session.get,
+    list: client.session.list,
+    form: { ...service.session.form, list: client.session.form.list },
+  },
+};
+
 function observe() {
-  return observeAttention(ctx, client as never, ROOT, control.signal);
+  return observeAttention(ctx, observer, ROOT, control.signal);
 }
 
 const targetKeys = () => [...data.keys()].filter((key) => key.startsWith("delegation/question-t"));
@@ -514,7 +547,7 @@ test("question routes are one bounded record per root, replaced atomically", asy
   expect(first.pendingInput).toHaveLength(128);
   expect(first.attentionComplete).toBe(false);
   expect(targetKeys()).toHaveLength(1);
-  const peer = data.get("delegation/host-id") as string;
+  const peer = string(data.get("delegation/host-id"), "hostID");
   expect(await observedQuestionTarget(ctx, ROOT, "frm_0")).toEqual({
     hostID: peer,
     sessionID: ROOT,
@@ -528,7 +561,8 @@ test("question routes are one bounded record per root, replaced atomically", asy
   );
   expect((await observe()).attentionComplete).toBe(false);
   expect(targetKeys()).toHaveLength(1);
-  const record = data.get(targetKeys()[0]) as { targets: { formID: string }[] };
+  const record = recordOrEmpty(data.get(targetKeys()[0]));
+  if (!Array.isArray(record.targets)) throw new Error("Expected question targets");
   expect(record.targets.length).toBeLessThanOrEqual(128);
   expect(await observedQuestionTarget(ctx, ROOT, "new_99")).toBeDefined();
   expect(await observedQuestionTarget(ctx, ROOT, "frm_127")).toBeDefined();
@@ -557,8 +591,8 @@ test("an incomplete observation keeps prior routes and a complete one prunes set
 });
 
 test("an ambiguous route stays ambiguous until a complete observation resolves it", async () => {
-  sessions.set(ROOT, { id: ROOT, title: "Root", time: {} });
-  sessions.set("ses_child", { id: "ses_child", title: "Child", parentID: ROOT, time: {} });
+  sessions.set(ROOT, testSession(ROOT, "Root"));
+  sessions.set("ses_child", testSession("ses_child", "Child", ROOT));
   forms.set(ROOT, [form("F")]);
   forms.set("ses_child", [form("F")]);
   await observe();
@@ -591,7 +625,7 @@ function holdNextObservation() {
 /** More roots than any bounded in-memory bookkeeping could keep. */
 async function observeOtherRoots(count: number) {
   for (let index = 0; index < count; index++)
-    await observeAttention(ctx, client as never, `ses_other_${index}`, control.signal);
+    await observeAttention(ctx, observer, `ses_other_${index}`, control.signal);
 }
 
 test("an older overlapping observation cannot overwrite a newer one", async () => {
@@ -631,7 +665,7 @@ function edgeFixture(overrides: Partial<Edge> = {}): Edge {
   const edge = testEdge(overrides);
   data.set(`delegation/edge/${edge.operationID}`, edge);
   data.set(
-    `delegation/current/${edge.parentSessionID}/${data.get("delegation/host-id")}/${edge.sessionID}`,
+    `delegation/current/${edge.parentSessionID}/${string(data.get("delegation/host-id"), "hostID")}/${edge.sessionID}`,
     edge.operationID,
   );
   return edge;
@@ -917,8 +951,10 @@ for (const humanOnly of [false, true]) {
     for (const receiptKey of [...data.keys()].filter((storageKey) =>
       storageKey.startsWith("delegation/input-notice/"),
     )) {
-      const receipt = data.get(receiptKey) as { noticeID: string; status: string };
-      expect(receipt.status).toBe(aNotices.includes(receipt.noticeID) ? "resolved" : "admitted");
+      const receipt = recordOrEmpty(data.get(receiptKey));
+      expect(receipt.status).toBe(
+        aNotices.includes(string(receipt.noticeID, "noticeID")) ? "resolved" : "admitted",
+      );
     }
     const count = admissions.length;
     await deliverAttention(ctx, a, snapshot([pending], false));
@@ -978,10 +1014,10 @@ test("a native owner's omitted pending form invalidates its proof rather than re
 });
 
 test("owner proof itself is bounded independently of the pending count", async () => {
-  sessions.set(ROOT, { id: ROOT, title: "Root", time: {} });
+  sessions.set(ROOT, testSession(ROOT, "Root"));
   for (let i = 0; i < 140; i++) {
     const id = `ses_${i}`;
-    sessions.set(id, { id, parentID: ROOT, title: "Child", time: {} });
+    sessions.set(id, testSession(id, "Child", ROOT));
   }
   const result = await observe();
   expect(result.pendingInput).toHaveLength(0);
@@ -994,10 +1030,10 @@ test("owner proof itself is bounded independently of the pending count", async (
 });
 
 test("finished history beyond the 256-session walk is observed, unfinished work still is not", async () => {
-  sessions.set(ROOT, { id: ROOT, title: "Root", time: {} });
+  sessions.set(ROOT, testSession(ROOT, "Root"));
   for (let i = 0; i < 300; i++) {
     const id = `ses_${i}`;
-    sessions.set(id, { id, parentID: ROOT, title: "Child", outcome: "succeeded", time: {} });
+    sessions.set(id, { ...testSession(id, "Child", ROOT), outcome: "succeeded" });
   }
   const finished = await observe();
   expect(finished.attentionComplete).toBe(true);
@@ -1010,11 +1046,11 @@ test("finished history beyond the 256-session walk is observed, unfinished work 
 });
 
 test("a deep chain of finished sessions with slow native lists is observed within the deadline", async () => {
-  sessions.set(ROOT, { id: ROOT, title: "Root", time: {} });
+  sessions.set(ROOT, testSession(ROOT, "Root"));
   let parent = ROOT;
   for (let i = 0; i < 150; i++) {
     const id = `ses_chain_${i}`;
-    sessions.set(id, { id, parentID: parent, title: "Child", outcome: "succeeded", time: {} });
+    sessions.set(id, { ...testSession(id, "Child", parent), outcome: "succeeded" });
     parent = id;
   }
   // The exact walk would spend two sequential list calls per parent: 300 x 10 ms > the 2 s view.
@@ -1136,7 +1172,8 @@ for (const invalid of [
 test("legacy underidentified cleanup and active rows remain until complete native proof", async () => {
   const edge = edgeFixture();
   const notice = await admit(edge);
-  const entry = data.get(notice.index) as Record<string, unknown>;
+  const entry = data.get(notice.index);
+  if (!isRecord(entry)) throw new Error("Expected attention entry");
   delete entry.requestHostID;
   delete inbox[0].payload.metadata.requestHostID;
   data.set("delegation/answer-cleanup/parent/frm_1", { formID: "frm_1" });
@@ -1265,9 +1302,7 @@ test("a delivery-bound omitted identity is exact and gets no withheld-form recei
   expect(warning).toContain("inside execute, or delegation_subagent_status as a direct tool");
   expect(warning).not.toMatch(bareStatusCall);
   expect(
-    [...data.values()].filter(
-      (value) => (value as { requestID?: string })?.requestID === "frm_128",
-    ),
+    [...data.values()].filter((value) => recordOrEmpty(value).requestID === "frm_128"),
   ).toHaveLength(0);
   expect(activeKeys()).toHaveLength(128);
 });
@@ -1286,7 +1321,7 @@ test("an uncertain warning acknowledgment reconciles after restart and continuat
   expect(data.get(overflowStorageKey)).toMatchObject({ status: "pending" });
 
   const continuation = edgeFixture({ operationID: "continuation" });
-  const restarted = { storage } as unknown as Context;
+  const restarted = { ...base, storage };
   await deliverAttention(restarted, continuation, snapshot([], false));
   expect(await readOverflow()).toMatchObject({
     noticeID: pendingRecord.noticeID,
@@ -1345,7 +1380,7 @@ test("uncertain warning admission also deduplicates a consumed native synthetic 
   inbox.length = 0;
   consumedSynthetic.add(record.noticeID);
   const continuation = edgeFixture({ operationID: "after-restart" });
-  await deliverAttention({ storage } as unknown as Context, continuation, snapshot([], false));
+  await deliverAttention({ ...base, storage }, continuation, snapshot([], false));
   expect(await readOverflow()).toMatchObject({
     status: "admitted",
     noticeID: record.noticeID,
@@ -1380,7 +1415,10 @@ test("warnings wake the parent, but stale or archived edges cannot admit a warni
   const edge = edgeFixture({ operationID: "latest" });
   await deliverAttention(ctx, old, limitedSnapshot());
   expect(await readOverflow()).toBeUndefined();
-  sessions.set("parent", { id: "parent", title: "Archived", time: { archived: 1 } });
+  sessions.set("parent", {
+    ...testSession("parent", "Archived"),
+    time: { created: 1, updated: 1, archived: 1 },
+  });
   await deliverAttention(ctx, edge, limitedSnapshot());
   expect(admissions).toHaveLength(0);
   sessions.delete("parent");
@@ -1388,7 +1426,10 @@ test("warnings wake the parent, but stale or archived edges cannot admit a warni
   expect(admissions[0].resume).toBe(true);
   expect(steers).toHaveLength(0);
   expect(await readOverflow()).toMatchObject({ resume: true });
-  sessions.set("parent", { id: "parent", title: "Archived", time: { archived: 2 } });
+  sessions.set("parent", {
+    ...testSession("parent", "Archived"),
+    time: { created: 1, updated: 1, archived: 2 },
+  });
   await deliverAttention(ctx, edge, snapshot([], false));
   expect(await readOverflow()).toBeUndefined();
   expect(data.get(overflowStorageKey)).toMatchObject({ status: "cancelled" });
@@ -1444,7 +1485,7 @@ test("legacy over-limit indexes are never evicted or grown, while an existing pe
   const edge = edgeFixture();
   const existing = await admit(edge);
   inbox.length = 0;
-  data.set(existing.receipt, { ...(data.get(existing.receipt) as object), status: "pending" });
+  data.set(existing.receipt, { ...recordOrEmpty(data.get(existing.receipt)), status: "pending" });
   for (let i = 0; i < 160; i++) {
     const id = `msg_legacy_${i}`;
     data.set(`delegation/input-outstanding/parent/peer/child/${id}`, {
@@ -1481,7 +1522,7 @@ test("legacy over-limit indexes are never evicted or grown, while an existing pe
 test("the public overflow helper rejects a mismatched or malformed durable record", async () => {
   const edge = edgeFixture();
   await deliverAttention(ctx, edge, limitedSnapshot());
-  const record = data.get(overflowStorageKey) as object;
+  const record = recordOrEmpty(data.get(overflowStorageKey));
   for (const invalid of [
     { parentSessionID: "another" },
     { noticeID: "msg_invented" },

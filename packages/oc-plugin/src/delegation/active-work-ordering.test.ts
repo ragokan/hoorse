@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { OwnServiceClient } from "../runtime/own-service";
+import { makeClient } from "../runtime/own-service";
 import { activeWork, working } from "./active-work";
 
 /**
@@ -32,22 +32,39 @@ const endOfJob: World[] = [
 type Kind = "active" | "jobs";
 type Order = "first-requested" | "last-requested";
 
-/** What native answers for a read when the world is as `world` says. */
-function answerFor(kind: Kind, world: World) {
-  if (kind === "active") return world.A ? { s: { type: "busy" } } : {};
-  const job = { kind: "shell", id: "job", sessionID: "s", status: "running", time: { started: 1 } };
-  return world.J ? [job] : [];
-}
-
 async function run(handoff: World[], steps: [number, number], order: Order) {
-  const pending: { kind: Kind; resolve: (value: unknown) => void }[] = [];
+  const pending: { kind: Kind; resolve: (world: World) => void }[] = [];
   const answered: Kind[] = [];
-  const request = (kind: Kind) =>
-    new Promise<unknown>((resolve) => pending.push({ kind, resolve }));
-  const client = {
-    session: { active: () => request("active") },
-    experimental: { job: { list: () => request("jobs") } },
-  } as unknown as OwnServiceClient;
+  const client = makeClient({ url: "http://fixture.invalid" });
+  client.session.active = () =>
+    new Promise((resolve) =>
+      pending.push({
+        kind: "active",
+        resolve: (world) => resolve(world.A ? { s: { type: "running" } } : {}),
+      }),
+    );
+  client.experimental.job.list = () =>
+    new Promise((resolve) =>
+      pending.push({
+        kind: "jobs",
+        resolve: (world) =>
+          resolve(
+            world.J
+              ? [
+                  {
+                    kind: "shell",
+                    id: "job",
+                    sessionID: "s",
+                    status: "running",
+                    time: { started: 1 },
+                    shellID: "shell",
+                    command: "true",
+                  },
+                ]
+              : [],
+          ),
+      }),
+    );
   const reading = activeWork(client);
   const progress = { finished: false };
   const done = reading.then(
@@ -64,7 +81,7 @@ async function run(handoff: World[], steps: [number, number], order: Order) {
     if (response >= steps[1] && state < 2) state = 2;
     const next = pending.splice(order === "first-requested" ? 0 : pending.length - 1, 1)[0];
     answered.push(next.kind);
-    next.resolve(answerFor(next.kind, handoff[state]));
+    next.resolve(handoff[state]);
   }
   return await reading;
 }

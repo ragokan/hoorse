@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Context } from "@opencode/plugin/promise/plugin";
+import { memoryStorage } from "./fixture-state.js";
 import { scanEntries } from "./storage-scan.js";
 
 function storage(count: number) {
@@ -7,6 +7,7 @@ function storage(count: number) {
   const keys = Array.from({ length: count }, (_, index) => `p/${String(index).padStart(4, "0")}`);
   const ctx = {
     storage: {
+      ...memoryStorage(),
       scan: async (input: { prefix: string; after?: string; limit?: number }) => {
         calls.push(input);
         const entries = keys
@@ -19,7 +20,7 @@ function storage(count: number) {
         };
       },
     },
-  } as unknown as Context;
+  };
   return { ctx, calls, keys };
 }
 

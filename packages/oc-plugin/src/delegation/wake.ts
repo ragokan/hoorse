@@ -58,7 +58,7 @@ export async function watch(
         (await (await ownService()).session.get({ sessionID: edge.parentSessionID })).time
           .archived !== undefined
       )
-        return;
+        return undefined;
       assertRegistration(registrationSignal);
       const existing = runtime.watchers.get(edge.operationID)?.observation;
       if (existing && !existing.closed) {

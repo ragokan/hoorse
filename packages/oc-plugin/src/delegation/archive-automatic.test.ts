@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, expect, mock, test } from "bun:test";
-import type { Context } from "@opencode/plugin/promise/plugin";
+import type { Schema } from "effect";
+import { memoryContext } from "../runtime/fixtures/storage";
 import type { AutomationInfo, SessionInfo } from "@opencode/client";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,7 +16,7 @@ const now = 1_000_000;
 const idleWindow = 600_000;
 const sessions = new Map<string, SessionInfo>();
 const recorded: Edge[] = [];
-const values = new Map<string, unknown>();
+const values = new Map<string, Schema.Json>();
 const archiveWrites: string[] = [];
 const nativeWrites: string[] = [];
 const schedules = new Map<string, AutomationInfo[]>();
@@ -98,15 +99,21 @@ const client = {
   },
 };
 
-mock.module("./service.js", () => ({ ownService: async () => client }));
-mock.module("./state.js", () => ({ edges: async () => recorded, hostID: async () => "host" }));
-mock.module("./attention.js", () => ({ isAttentionNotice: () => false }));
-mock.module("./wake.js", () => ({ retireInputNotices: async () => {} }));
+await mock.module("./service.js", () => ({ ownService: async () => client }));
+await mock.module("./state.js", () => ({
+  edges: async () => recorded,
+  hostID: async () => "host",
+}));
+await mock.module("./attention.js", () => ({ isAttentionNotice: () => false }));
+await mock.module("./wake.js", () => ({ retireInputNotices: async () => {} }));
 const { archive } = await import("./archive-tree");
 const { sweep } = await import("./cleanup");
+const base = memoryContext();
 const ctx = {
+  ...base,
   options: { autoArchiveAfterMs: idleWindow },
   storage: {
+    ...base.storage,
     get: async (key: string) => {
       if (storageFailure && key.startsWith("claude/auto-resume/"))
         throw new Error("storage unavailable");
@@ -127,24 +134,26 @@ const ctx = {
         .filter(([key]) => key.startsWith(prefix))
         .map(([key, value]) => ({ key, value: structuredClone(value) })),
     }),
-    set: async (key: string, value: unknown) => {
+    set: async (key: string, value: Schema.Json) => {
       values.set(key, structuredClone(value));
     },
     remove: async (key: string) => {
       values.delete(key);
     },
   },
-} as unknown as Context;
+};
 
 function seed(id = "ancestor", outcome: SessionInfo["outcome"] = "failed", parentID = "parent") {
-  const session = {
+  const session: SessionInfo = {
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
     id,
     parentID,
     projectID: "project",
     location: { directory: join(scratch, id) },
     outcome,
     time: { created: 1, updated: 1, idle: now - idleWindow },
-  } as SessionInfo;
+  };
   sessions.set(id, session);
   recorded.push(
     testEdge({
@@ -182,7 +191,7 @@ function schedule(status: AutomationInfo["status"]): AutomationInfo {
   };
 }
 
-function recovery(id: string, extra: Record<string, unknown> = {}) {
+function recovery(id: string, extra: Record<string, Schema.Json> = {}) {
   values.set(`claude/auto-resume/${id}`, { scheduleID: "", inputID: "input", busyAt: 1, ...extra });
 }
 

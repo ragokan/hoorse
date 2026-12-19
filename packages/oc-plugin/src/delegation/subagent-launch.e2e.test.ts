@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
-import { toolValue } from "./fixture-rpc.js";
+import { string } from "./values.js";
+import { record, toolValue } from "./fixture-rpc.js";
 import { eventually } from "../../test-utils/fixtures";
 import {
   activeIDs,
@@ -57,7 +58,9 @@ test("every supported launch returns immediately and records policy and a notice
         if (result === undefined) throw new Error("Missing native launch metadata");
         expect(result).toMatchObject({ status: "running" });
         expect(result.sessionID).toBeString();
-        expect(await completionNotices(service, parent.id, String(result.sessionID))).toEqual([]);
+        expect(
+          await completionNotices(service, parent.id, string(result.sessionID, "sessionID")),
+        ).toEqual([]);
       } finally {
         gate.resolve();
       }
@@ -88,7 +91,7 @@ test("every supported launch returns immediately and records policy and a notice
       await callTool(service.client, parent.id, "subagent_wait", { group: "squad" }),
     );
     expect(waited).toMatchObject({ group: "squad", status: "completed" });
-    expect((waited.sessions as unknown[]).length).toBe(2);
+    expect(waited.sessions).toHaveLength(2);
 
     for (const child of squad)
       await eventually(async () =>
@@ -115,7 +118,8 @@ test("every supported launch returns immediately and records policy and a notice
     for (const child of squad) expect(edgeOf(child.id)).toMatchObject({ group: "squad" });
 
     const listed = toolValue(await callTool(service.client, parent.id, "subagent_list", {}));
-    expect((listed.local as { id: string }[]).map((session) => session.id).toSorted()).toEqual(
+    if (!Array.isArray(listed.local)) throw new Error("Expected local sessions");
+    expect(listed.local.map((session) => string(record(session).id, "id")).toSorted()).toEqual(
       [ordinary, second, ...squad].map((child) => child.id).toSorted(),
     );
   } finally {
@@ -145,9 +149,9 @@ test("parallel launches in one turn each get their own child, edge and notice", 
     await service.client.experimental.session.wait({ sessionID: parent.id });
 
     const children = await childrenOf(service, parent.id);
-    expect(children.map((child) => child.title).toSorted()).toEqual(
-      launches.map((launch) => launch.description).toSorted(),
-    );
+    expect(
+      children.map((child) => child.title).toSorted((a, b) => (a ?? "").localeCompare(b ?? "")),
+    ).toEqual(launches.map((launch) => launch.description).toSorted((a, b) => a.localeCompare(b)));
     const history = await toolStates(service, parent.id, "subagent");
     expect(history).toHaveLength(launches.length);
     for (const state of history) expect(state).toMatchObject({ status: "completed" });
@@ -289,11 +293,17 @@ test.each([2, null])(
       expect(refused).toHaveLength(1);
       expect(JSON.stringify(refused[0])).toContain('No tool named \\"subagent\\"');
       const { edges } = await edgeListing(service, [parent.id, child.id, grandchild.id]);
-      expect(edges.map((edge) => [edge.sessionID, edge.logicalDepth]).toSorted()).toEqual(
-        [
-          [child.id, 1],
-          [grandchild.id, 2],
-        ].toSorted(),
+      expect(
+        edges
+          .map((edge) => [string(edge.sessionID, "sessionID"), edge.logicalDepth] as const)
+          .toSorted(([a], [b]) => a.localeCompare(b)),
+      ).toEqual(
+        (
+          [
+            [child.id, 1],
+            [grandchild.id, 2],
+          ] as const
+        ).toSorted(([a], [b]) => a.localeCompare(b)),
       );
     } finally {
       await shared.release(service);

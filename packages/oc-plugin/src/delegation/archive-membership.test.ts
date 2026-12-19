@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, mock, test } from "bun:test";
-import type { Context } from "@opencode/plugin/promise/plugin";
+import { memoryContext } from "../runtime/fixtures/storage";
 import type { SessionInfo } from "@opencode/client";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { testEdge } from "./fixture-state";
@@ -56,22 +56,25 @@ const client = {
     },
   },
 };
-mock.module("./service.js", () => ({ ownService: async () => client }));
-mock.module("./state.js", () => ({
+await mock.module("./service.js", () => ({ ownService: async () => client }));
+await mock.module("./state.js", () => ({
   edges: async () => structuredClone(recorded),
   hostID: async () => "host",
 }));
-mock.module("./attention.js", () => ({ isAttentionNotice: () => false }));
-mock.module("./wake.js", () => ({
+await mock.module("./attention.js", () => ({ isAttentionNotice: () => false }));
+await mock.module("./wake.js", () => ({
   retireInputNotices: async (_ctx: unknown, ids: string[]) => {
     for (const id of ids) writes.push(`retire/${id}`);
   },
 }));
 
 const { archive } = await import("./archive-tree");
+const base = memoryContext();
 const ctx = {
+  ...base,
   options: { autoArchiveAfterMs: 600_000 },
   storage: {
+    ...base.storage,
     get: async () => undefined,
     scan: async () => ({ entries: [] }),
     set: async (key: string) => {
@@ -81,16 +84,18 @@ const ctx = {
       writes.push(`remove/${key}`);
     },
   },
-} as unknown as Context;
+};
 function seed(id = "root", parentID = "parent") {
-  const session = {
+  const session: SessionInfo = {
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
     id,
     parentID,
     projectID: "project",
     location: { directory: scratch },
     outcome: "failed",
     time: { created: 1, updated: 1, idle: now - 600_000 },
-  } as SessionInfo;
+  };
   sessions.set(id, session);
   recorded.push(
     testEdge({

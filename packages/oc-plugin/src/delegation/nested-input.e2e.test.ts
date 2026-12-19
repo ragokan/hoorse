@@ -101,7 +101,7 @@ test(`Local nested questions route through the delegated root`, async () => {
     expect(complete.id).toBe(formID);
     expect(JSON.stringify(complete)).toContain("Region 30");
     expect(Array.isArray(complete.fields)).toBe(true);
-    const fullField = record((complete.fields as unknown[])[0]);
+    const fullField = record(Array.isArray(complete.fields) ? complete.fields[0] : undefined);
     expect(fullField.options).toHaveLength(30);
     const outsider = await rootSession(source);
     expect(

@@ -15,7 +15,7 @@ type QuestionRoute = QuestionIdentity & { type: "local"; targetID: string };
 
 /** An owner precondition disambiguates discovery without bypassing the descendant check. */
 export function expectedQuestion(input: Record<string, unknown>) {
-  if (input.requestSessionID === undefined) return;
+  if (input.requestSessionID === undefined) return undefined;
   if (!validID(input.requestSessionID))
     throw new ToolError({ message: "Invalid requestSessionID" });
   return input.requestSessionID;

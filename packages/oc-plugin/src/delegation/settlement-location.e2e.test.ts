@@ -63,7 +63,8 @@ test("notification proof retires an idle completed missing child but not its mis
         body: JSON.stringify({ input: { sessionID } }),
       });
       expect(response.status).toBe(200);
-      return ((await response.json()) as { output: unknown }).output;
+      const result: { output: unknown } = await response.json();
+      return result.output;
     };
     // Control: the same tree, with its worktree in place, is settled.
     expect(await asked(parent.id)).toEqual(done);

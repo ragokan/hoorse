@@ -1,6 +1,7 @@
 import { beforeEach, expect, mock, test } from "bun:test";
-import type { Context } from "@opencode/plugin/promise/plugin";
-import type { OwnServiceClient } from "../runtime/own-service";
+import type { JobInfo, SessionInfo, SessionListInput } from "@opencode/client";
+import { memoryContext } from "../runtime/fixtures/storage.js";
+import { makeClient, type OwnServiceClient } from "../runtime/own-service";
 
 /**
  * Reading `session.active` and the job list is a bracket of three reads. A whole new turn can fall
@@ -19,7 +20,7 @@ interface Row {
   time: { created: number; updated: number; idle?: number; busy?: number };
 }
 const rows = new Map<string, Row>();
-let jobs: Record<string, unknown>[] = [];
+let jobs: JobInfo[] = [];
 let executing = new Set<string>();
 /**
  * Where the world moves, by the number of the `session.active` call it is applied around. A settled
@@ -29,16 +30,22 @@ let executing = new Set<string>();
 const plan: { turnBeforeActive?: number; busyAfterActive?: number } = {};
 let activeReads = 0;
 
-const view = (row: Row) => ({
+const view = (row: Row): SessionInfo => ({
   id: row.id,
   ...(row.parentID === undefined ? {} : { parentID: row.parentID }),
+  projectID: "project",
+  cost: 0,
+  tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
   outcome: "succeeded",
   location: { directory: `/work/${row.id}` },
   time: structuredClone(row.time),
 });
 
-const client = {
+const base = makeClient({ url: "http://127.0.0.1:1" });
+const client: OwnServiceClient = {
+  ...base,
   session: {
+    ...base.session,
     get: async ({ sessionID }: { sessionID: string }) => {
       const row = rows.get(sessionID);
       if (!row) throw Object.assign(new Error("missing"), { _tag: "SessionNotFoundError" });
@@ -47,37 +54,39 @@ const client = {
     active: async () => {
       activeReads++;
       if (plan.turnBeforeActive === activeReads) fullTurn();
-      const answer = Object.fromEntries([...executing].map((id) => [id, { type: "busy" }]));
+      const answer = Object.fromEntries(
+        [...executing].map((id) => [id, { type: "running" as const }]),
+      );
       if (plan.busyAfterActive === activeReads) rows.get("child")!.time.busy = 700;
       return answer;
     },
-    list: async (input: { archived: boolean; parentID?: string }) => ({
+    list: async (input: SessionListInput = {}) => ({
       data: input.archived
         ? []
         : [...rows.values()].filter((row) => row.parentID !== undefined).map(view),
       cursor: { next: null },
     }),
-    inbox: { list: async () => [] },
-    form: { list: async () => [] },
+    inbox: { ...base.session.inbox, list: async () => [] },
+    form: { ...base.session.form, list: async () => [] },
   },
-  permission: { list: async () => [] },
+  permission: { ...base.permission, list: async () => [] },
   experimental: {
+    ...base.experimental,
     job: {
+      ...base.experimental.job,
       list: async () => {
         return structuredClone(jobs);
       },
     },
   },
-} as unknown as OwnServiceClient;
-mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
+};
+await mock.module("./service.js", () => ({
+  ownService: async () => client,
+  meetsMinimum: () => true,
+}));
 const { createSettlementRpc } = await import("./settlement-rpc");
 
-const ctx = {
-  storage: {
-    get: async (key: string) => (key === "delegation/host-id" ? "local" : undefined),
-    scan: async () => ({ entries: [] }),
-  },
-} as unknown as Context;
+const ctx = memoryContext(new Map([["delegation/host-id", "local"]]));
 const proof = () =>
   createSettlementRpc(ctx).handlers["sessions.settlement"](
     { sessionID: "root" },
@@ -86,12 +95,14 @@ const proof = () =>
 const settled = { settlement: "subtree-v1", running: false, settled: true };
 const unknown = { settlement: "subtree-v1", running: false, settled: false };
 
-const job = (sessionID: string) => ({
+const job = (sessionID: string): JobInfo => ({
   kind: "shell",
   id: `job-${sessionID}`,
   sessionID,
   status: "running",
   time: { started: 1 },
+  shellID: `shell-${sessionID}`,
+  command: "sleep 1",
 });
 
 /** The child starts a turn, starts a long job and ends the turn, all inside one gap between reads. */

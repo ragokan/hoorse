@@ -46,9 +46,9 @@ function targetRecord(value: unknown): { generation: number; targets: QuestionTa
 /** An observed owner is a lookup hint, never an approval capability. */
 export async function observedQuestionTarget(ctx: Context, rootID: string, formID: string) {
   const value = await ctx.storage.get(targetKey(rootID));
-  if (value === undefined) return;
+  if (value === undefined) return undefined;
   const target = targetRecord(value).targets.find((item) => item.formID === formID);
-  if (target === undefined) return;
+  if (target === undefined) return undefined;
   if (target.ambiguous === true) throw new ToolError({ message: "Question route is ambiguous" });
   return { hostID: target.hostID, sessionID: target.sessionID };
 }

@@ -35,9 +35,21 @@ interface Hold {
 
 const holdKey = (parentID: string) => `delegation/pool-hold/${parentID}`;
 
-function readHold(value: unknown): Hold | undefined {
-  if (!object(value) || typeof value.until !== "number" || !Array.isArray(value.reports)) return;
-  return value as unknown as Hold;
+function isHold(value: unknown): value is Hold {
+  return (
+    object(value) &&
+    typeof value.until === "number" &&
+    (value.automationID === undefined || typeof value.automationID === "string") &&
+    Array.isArray(value.reports) &&
+    value.reports.every(
+      (report: unknown) =>
+        object(report) &&
+        typeof report.id === "string" &&
+        typeof report.text === "string" &&
+        (report.description === undefined || typeof report.description === "string") &&
+        (report.metadata === undefined || object(report.metadata)),
+    )
+  );
 }
 
 export interface PoolHoldDeps {
@@ -59,7 +71,8 @@ export async function recordCooldown(
   const until = poolResumeAt(parentID, now(), wait);
   if (until === null) return;
   await locked(holdKey(parentID), async () => {
-    const hold = readHold(await ctx.storage.get(holdKey(parentID)));
+    const stored = await ctx.storage.get(holdKey(parentID));
+    const hold = isHold(stored) ? stored : undefined;
     // A scheduled wake stays: reports of a later child fold into it.
     if (hold?.automationID) return;
     const next: Hold = { until: Math.max(until, hold?.until ?? 0), reports: hold?.reports ?? [] };
@@ -101,8 +114,8 @@ export async function holdOrRelease(deps: PoolHoldDeps, sessionID: string): Prom
   const key = holdKey(sessionID);
   if (!(await ctx.storage.get(key))) return false;
   return locked(key, async () => {
-    const hold = readHold(await ctx.storage.get(key));
-    if (!hold) return false;
+    const hold = await ctx.storage.get(key);
+    if (!isHold(hold)) return false;
     const inbox = await deps.client.session.inbox.list({ sessionID });
     const ownWake = inbox.find((item) => isOwnWake(item, hold.automationID));
     const reports = inbox.filter(isFailureReport);

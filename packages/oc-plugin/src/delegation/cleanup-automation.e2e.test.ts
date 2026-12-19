@@ -67,7 +67,8 @@ test("a quiet native automation run holds settlement and archives with its deleg
     });
     expect(launched.status).toBe("completed");
     if (launched.status !== "completed") throw new Error("Could not launch automation owner");
-    const owner = String(launched.metadata?.sessionID);
+    const owner = launched.metadata?.sessionID;
+    if (typeof owner !== "string") throw new Error("Missing automation owner");
     const row = await service.client.experimental.automation.create({
       sessionID: owner,
       name: "Quiet check",

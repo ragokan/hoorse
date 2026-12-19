@@ -1,7 +1,10 @@
+import { OpenCode } from "@opencode/client";
+import { memoryContext } from "../runtime/fixtures/storage.js";
 import { fakeOwnService } from "./fixture-own-service.js";
 import { ownService } from "../runtime/own-service.js";
 import { expect, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
+import { Brand } from "effect";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { currentEdges, hostID, observationKey, recordEdge } from "./state.js";
 import { memoryStorage } from "./fixture-state.js";
@@ -10,21 +13,41 @@ import { holdAdmission, withAdmissions } from "./admission.js";
 
 test("continuing a grouped child preserves only its own current group", async () => {
   const storage = memoryStorage();
-  const ctx = {
+  const sdk = OpenCode.make({ baseUrl: "http://sessions.invalid" });
+  const ctx: Context = {
+    ...memoryContext(),
     storage,
     session: {
-      async get({ sessionID }: { sessionID: string }) {
-        return { id: sessionID, time: {} };
+      ...sdk.session,
+      wait: sdk.experimental.session.wait,
+      instructions: sdk.experimental.session.instructions,
+      hook: async () => {
+        throw new Error("Unexpected session hook");
       },
+      get: async ({ sessionID }) => ({
+        id: sessionID,
+        projectID: "project",
+        location: { directory: "/fixture" },
+        cost: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        time: { created: 0, updated: 0 },
+      }),
     },
-  } as unknown as Context;
+  };
   const context = (parent: string, call: string) =>
     ({
-      sessionID: parent,
-      messageID: call,
-      id: call,
+      tool: {
+        call: () => {
+          throw new Error("Unexpected nested tool call");
+        },
+      },
+      sessionID: Brand.nominal<ToolContext["sessionID"]>()(parent),
+      messageID: Brand.nominal<ToolContext["messageID"]>()(call),
+      id: Brand.nominal<ToolContext["id"]>()(call),
       signal: new AbortController().signal,
-    }) as ToolContext;
+      agent: Brand.nominal<ToolContext["agent"]>()("worker"),
+      progress: async () => {},
+    }) satisfies ToolContext;
   const record = (parent: string, call: string, group?: string) =>
     recordEdge(ctx, context(parent, call), "child", group === undefined ? {} : { group });
 

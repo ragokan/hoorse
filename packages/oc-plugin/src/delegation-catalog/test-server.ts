@@ -94,14 +94,10 @@ export async function startOpenCode(options: TestOptions = {}) {
       });
     const endpoint = new URL(route, service.url);
     endpoint.searchParams.set("location[directory]", folder);
-    const response = await fetch(endpoint, {
-      ...init,
-      headers: {
-        Authorization: authorization,
-        "Content-Type": "application/json",
-        ...init.headers,
-      },
-    });
+    const headers = new Headers(init.headers);
+    if (!headers.has("authorization")) headers.set("authorization", authorization);
+    if (!headers.has("content-type")) headers.set("content-type", "application/json");
+    const response = await fetch(endpoint, { ...init, headers });
     if (!response.ok)
       throw new Error(`OpenCode ${route}: ${response.status} ${await response.text()}`);
     if (response.status === 204) return null;

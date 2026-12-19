@@ -9,17 +9,27 @@ function execute(id: string, code: string): Part {
     type: "tool",
     id,
     name: "execute",
-    state: { status: "completed", input: { code }, content: [] },
-  } as unknown as Part;
+    time: { created: 0 },
+    state: { status: "completed", input: { code }, content: [{ type: "text", text: "" }] },
+  };
 }
 
 function turn(id: string, ...content: Part[]): History[number] {
-  return { type: "assistant", id, content } as unknown as History[number];
+  return {
+    type: "assistant",
+    id,
+    content,
+    agent: "worker",
+    model: { id: "test", providerID: "test" },
+    time: { created: 0 },
+  };
 }
 
-const status = scriptedCall("subagent_status", { sessionID: "ses_a" }).args.code as string;
-const wait = scriptedCall("subagent_wait", { group: "g" }).args.code as string;
+const status = scriptedCall("subagent_status", { sessionID: "ses_a" }).args.code;
+const wait = scriptedCall("subagent_wait", { group: "g" }).args.code;
 
+if (typeof status !== "string" || typeof wait !== "string")
+  throw new Error("Expected execute scripts");
 test("a call is found only in a message created after the prompt", () => {
   const history = [
     turn("msg_old", execute("old", status)),

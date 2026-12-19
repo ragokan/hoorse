@@ -1,9 +1,12 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
-import { Clock, Duration, Effect } from "effect";
+import { Location } from "@opencode/plugin";
+import { memoryContext } from "../runtime/fixtures/storage.js";
+import { isRecord } from "../shared/record.js";
+import { Clock, Duration, Effect, Schema } from "effect";
 import { type Edge } from "./state.js";
 import { runtime } from "./runtime.js";
-import { memoryStorage, testEdge } from "./fixture-state.js";
+import { testEdge } from "./fixture-state.js";
 
 interface NativeSession {
   id: string;
@@ -54,7 +57,10 @@ const client = {
       nativeEvents.subscribe(signal, types),
   },
 };
-mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
+await mock.module("./service.js", () => ({
+  ownService: async () => client,
+  meetsMinimum: () => true,
+}));
 const { watch } = await import("./wake.js");
 const { localInputSnapshot, waitForInput, watchLocalInput } = await import("./input.js");
 const { nativeEventTypes } = await import("./changes.js");
@@ -90,7 +96,7 @@ function source() {
     get received() {
       return received;
     },
-    async *subscribe(signal: AbortSignal, types?: readonly string[]) {
+    async *subscribe(this: void, signal: AbortSignal, types?: readonly string[]) {
       signals.push(signal);
       started.resolve();
       const abort = () => changed.resolve();
@@ -157,10 +163,12 @@ function fixture(kind: Edge["kind"] = "native", clock?: Clock.Clock) {
   notices.length = 0;
   nativeSessions.clear();
   nativeSessions.set("child", { id: "child", parentID: "parent", time: {}, title: "Child" });
-  const ctx = {
-    location: { directory: "/event-observer-test" },
-    storage: memoryStorage(data),
-  } as unknown as Context;
+  const directory = "/event-observer-test";
+  const location = Schema.decodeUnknownSync(Location.Info)({
+    directory,
+    project: { id: "fixture", directory, canonical: directory },
+  });
+  const ctx = { ...memoryContext(data), location };
   const edge = testEdge({
     kind,
   });
@@ -542,7 +550,10 @@ test.each(nativeChanges)("the native hook resnapshots for %s", async (type, data
 
   nativeTitle = type;
   nativeEvents.push({ type, data });
-  await until(() => (observation?.latest?.session as NativeSession | undefined)?.title === type);
+  await until(() => {
+    const session = observation?.latest?.session;
+    return isRecord(session) && session.title === type;
+  });
   expect(nativeEvents.signals).toHaveLength(1);
 });
 

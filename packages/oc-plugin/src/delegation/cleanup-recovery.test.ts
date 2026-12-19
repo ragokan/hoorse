@@ -1,34 +1,68 @@
 import { expect, mock, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
-import { memoryStorage, testEdge } from "./fixture-state.js";
+import { memoryContext } from "../runtime/fixtures/storage.js";
+import { Location } from "@opencode/plugin";
+import type { SessionHooks } from "@opencode/plugin/promise/session";
+import { OpenCode } from "@opencode/client";
+import { Brand, Schema } from "effect";
+import { testEdge } from "./fixture-state.js";
 import type { Edge } from "./state.js";
 
 const data = new Map<string, unknown>([["delegation/host-id", "local"]]);
 const watched: string[] = [];
-const hooks = new Map<string, (event: { sessionID: string }) => Promise<void>>();
-const client = {
-  session: { get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, time: {} }) },
+const hooks = new Map<string, () => Promise<void> | void>();
+const events: Partial<SessionHooks> = {
+  "experimental.idle": {
+    sessionID: Brand.nominal<SessionHooks["experimental.idle"]["sessionID"]>()("parent"),
+    background: [],
+  },
 };
-mock.module("./service.js", () => ({ ownService: async () => client, meetsMinimum: () => true }));
-mock.module("./cleanup.js", () => ({ startCleanup: async () => {} }));
-mock.module("./input.js", () => ({
+const directory = "/rearm";
+const client = {
+  session: {
+    get: async ({ sessionID }: { sessionID: string }) => ({
+      id: sessionID,
+      projectID: "fixture",
+      location: { directory },
+      time: { created: 1, updated: 1 },
+      cost: 0,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    }),
+  },
+};
+await mock.module("./service.js", () => ({
+  ownService: async () => client,
+  meetsMinimum: () => true,
+}));
+await mock.module("./cleanup.js", () => ({ startCleanup: async () => {} }));
+await mock.module("./input.js", () => ({
   waitForInput: async () => undefined,
   watchLocalInput: async (_ctx: Context, edge: Edge) => watched.push(edge.operationID),
 }));
 const { createDelegation } = await import("./tools.js");
 const { currentEdges, edges } = await import("./state.js");
-const ctx = {
+const sdk = OpenCode.make({ baseUrl: "http://127.0.0.1:1" });
+const ctx: Context = {
+  ...memoryContext(data),
   options: {},
-  location: { directory: "/rearm" },
-  storage: memoryStorage(data),
+  location: Schema.decodeUnknownSync(Location.Info)({
+    directory,
+    project: { id: "fixture", directory, canonical: directory },
+  }),
   session: {
-    ...client.session,
-    hook: async (name: string, run: (event: { sessionID: string }) => Promise<void>) => {
-      hooks.set(name, run);
+    ...sdk.session,
+    ...sdk.experimental.session,
+    get: client.session.get,
+    hook: async (name, run) => {
+      hooks.set(name, () => {
+        const event = events[name];
+        if (!event) throw new Error(`Missing event for ${name}`);
+        return run(event);
+      });
       return { dispose: async () => {} };
     },
   },
-} as unknown as Context;
+};
 
 test("idle rearming skips local children whose completion is already persisted", async () => {
   const local = { parentSessionID: "parent", kind: "native" } as const;
@@ -40,7 +74,7 @@ test("idle rearming skips local children whose completion is already persisted",
   data.set("delegation/result/open", { status: "pending", observedAt: 1 });
   const delegation = await createDelegation(ctx);
   try {
-    await hooks.get("experimental.idle")!({ sessionID: "parent" });
+    await hooks.get("experimental.idle")!();
     // A follow-up resets its result to pending, which makes the completed child watchable again.
     expect(watched).toEqual(["open"]);
   } finally {

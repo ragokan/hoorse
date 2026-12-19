@@ -6,7 +6,7 @@ const sweep = {
   attempts: 2,
   failures: 3,
   after: 1_800_000_000_000,
-  stage: "catalog",
+  stage: "catalog" as const,
   reason: "service_unavailable",
 };
 const overflow = {
@@ -15,13 +15,13 @@ const overflow = {
   sessionID: "ses_root",
   episode: 1,
   noticeID: overflowID("ses_parent", "host_1", "ses_root", 1),
-  status: "pending",
+  status: "pending" as const,
   resume: true,
 };
 const read = (value: unknown) => overflowRecord(value, "ses_parent", "host_1", "ses_root");
 
 test("a sweep retry row is read without the fields it does not declare", () => {
-  expect(sweepRetry({ ...sweep, extra: 1 })).toEqual(sweep as never);
+  expect(sweepRetry({ ...sweep, extra: 1 })).toEqual(sweep);
   expect(Object.keys(sweepRetry({ ...sweep, extra: 1 }) ?? {}).sort()).toEqual(
     Object.keys(sweep).sort(),
   );
@@ -39,13 +39,11 @@ test("a cleanup retry for the operation is read without extra fields", () => {
 });
 
 test("an overflow record is read without extra fields, and a malformed blocked identity refuses it", () => {
-  expect(read({ ...overflow, extra: 1 })).toEqual(overflow as never);
+  expect(read({ ...overflow, extra: 1 })).toEqual(overflow);
   expect(read({ ...overflow, blocked: null })).toBeUndefined();
   expect(
     read({ ...overflow, blocked: { kind: "form", hostID: "h", sessionID: "s", requestID: "r" } }),
   ).toBeUndefined();
-  const blocked = { kind: "question", hostID: "h", sessionID: "s", requestID: "r" };
-  expect(read({ ...overflow, blocked: { ...blocked, extra: 1 } })?.blocked).toEqual(
-    blocked as never,
-  );
+  const blocked = { kind: "question" as const, hostID: "h", sessionID: "s", requestID: "r" };
+  expect(read({ ...overflow, blocked: { ...blocked, extra: 1 } })?.blocked).toEqual(blocked);
 });

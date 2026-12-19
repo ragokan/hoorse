@@ -1,13 +1,13 @@
 import { beforeEach, expect, mock, test } from "bun:test";
+import { memoryContext } from "../runtime/fixtures/storage.js";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import type { SessionInfo } from "@opencode/client";
 import type { Edge } from "./state";
-import { memoryStorage } from "./fixture-state";
 
 const now = 1_000_000;
 const window = 600_000;
 const sessions = new Map<string, SessionInfo>();
-const recorded: Edge[] = [];
+const recorded: Pick<Edge, "sessionID" | "kind">[] = [];
 const active: Record<string, object> = {};
 const pending = new Map<string, { forms?: object[]; permissions?: object[]; inbox?: object[] }>();
 const values = new Map<string, unknown>();
@@ -47,20 +47,23 @@ const client = {
   },
 };
 
-mock.module("./service.js", () => ({ ownService: async () => client }));
-mock.module("./state.js", () => ({ edges: async () => recorded, hostID: async () => "host" }));
-mock.module("./ancestry.js", () => ({
+await mock.module("./service.js", () => ({ ownService: async () => client }));
+await mock.module("./state.js", () => ({
+  edges: async () => recorded,
+  hostID: async () => "host",
+}));
+await mock.module("./ancestry.js", () => ({
   subtree: async (id: string) =>
     [...sessions.values()]
       .filter((child) => child.parentID === id)
       .map((child) => structuredClone(child)),
 }));
-mock.module("./attention.js", () => ({ isAttentionNotice: () => false }));
-mock.module("./archive-error.js", () => ({
+await mock.module("./attention.js", () => ({ isAttentionNotice: () => false }));
+await mock.module("./archive-error.js", () => ({
   ArchiveError: class extends Error {},
   archiveProblem: async () => {},
 }));
-mock.module("./archive-tree.js", () => ({
+await mock.module("./archive-tree.js", () => ({
   archive: async (input: { expectedTreeRevision?: string }) => {
     archives.push(input);
     return input.expectedTreeRevision === undefined
@@ -74,27 +77,32 @@ mock.module("./archive-tree.js", () => ({
 }));
 
 const { sweep } = await import("./cleanup");
-const storage = memoryStorage(values);
-const ctx = {
+const base = memoryContext(values);
+const ctx: Context = {
+  ...base,
   storage: {
-    ...storage,
+    ...base.storage,
     get: async (key: string) => {
       if (storageFailure && key.startsWith("claude/auto-resume/"))
         throw new Error("storage unavailable");
-      return storage.get(key);
+      return base.storage.get(key);
     },
   },
-} as unknown as Context;
+};
 
 function seed(id = "child", outcome: SessionInfo["outcome"] = "failed", parentID = "parent") {
-  const session = {
+  const session: SessionInfo = {
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
     id,
     parentID,
+    projectID: "project",
+    location: { directory: "/cleanup" },
     outcome,
     time: { created: 1, updated: 1, idle: now - window },
-  } as SessionInfo;
+  };
   sessions.set(id, session);
-  recorded.push({ sessionID: id, kind: "native" } as Edge);
+  recorded.push({ sessionID: id, kind: "native" });
   return session;
 }
 

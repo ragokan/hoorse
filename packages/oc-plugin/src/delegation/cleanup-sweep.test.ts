@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, expect, mock, test } from "bun:test";
+import { memoryContext } from "../runtime/fixtures/storage.js";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import type { SessionInfo } from "@opencode/client";
 import type { Edge } from "./state";
-import { memoryStorage } from "./fixture-state";
 import { captureDiagnostics, captureProblems } from "../runtime/fixtures/problems";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 // Shared scratch root under /tmp; mkdtemp does not create parents (GitHub runners lack it).
@@ -12,7 +12,10 @@ const scratch = await mkdtemp("/tmp/opencode/cleanup-sweep-fixture-");
 const now = 1_000_000;
 const window = 600_000;
 const sessions = new Map<string, SessionInfo>();
-const recorded: Edge[] = [];
+const recorded: Pick<
+  Edge,
+  "parentSessionID" | "operationID" | "createdAt" | "sessionID" | "kind"
+>[] = [];
 const values = new Map<string, unknown>();
 let problems = captureProblems();
 let diagnostics = captureDiagnostics();
@@ -110,29 +113,31 @@ const client = {
   },
 };
 
-mock.module("./service.js", () => ({ ownService: async () => client }));
-mock.module("./state.js", () => ({
+await mock.module("./service.js", () => ({ ownService: async () => client }));
+await mock.module("./state.js", () => ({
   edges: async () => structuredClone(recorded),
   hostID: async () => "host",
 }));
-mock.module("./attention.js", () => ({ isAttentionNotice: () => false }));
-mock.module("./wake.js", () => ({ retireInputNotices: async () => {} }));
+await mock.module("./attention.js", () => ({ isAttentionNotice: () => false }));
+await mock.module("./wake.js", () => ({ retireInputNotices: async () => {} }));
 
 const { sweep } = await import("./cleanup");
-const ctx = {
+const ctx: Context = {
+  ...memoryContext(values),
   options: { autoArchiveAfterMs: window },
-  storage: memoryStorage(values),
-} as unknown as Context;
+};
 
 function seed(id: string, parentID = "parent") {
-  const session = {
+  const session: SessionInfo = {
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
     id,
     parentID,
     projectID: "project",
     location: { directory: scratch },
     outcome: "failed",
     time: { created: 1, updated: 1, idle: now - window },
-  } as SessionInfo;
+  };
   sessions.set(id, session);
   recorded.push({
     sessionID: id,
@@ -140,7 +145,7 @@ function seed(id: string, parentID = "parent") {
     kind: "native",
     operationID: `op-${id}`,
     createdAt: 1,
-  } as unknown as Edge);
+  });
   return session;
 }
 
@@ -327,10 +332,21 @@ test("a large held tree cannot starve an eligible sibling or an independent leaf
   expect(writes.some((id) => id.startsWith("chain-"))).toBe(false);
 });
 
+function isCleanup(value: unknown): value is Pick<typeof import("./cleanup"), "sweep"> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "sweep" in value &&
+    typeof value.sweep === "function"
+  );
+}
+
 async function reloadSweep() {
   const url = new URL("./cleanup.ts", import.meta.url);
   url.searchParams.set("cleanup-reload", String(Math.random()));
-  return (await import(url.href)) as typeof import("./cleanup");
+  const module: unknown = await import(url.href);
+  if (!isCleanup(module)) throw new Error("Missing reloaded sweep");
+  return module;
 }
 
 test("the durable cursor survives insertion, cursor deletion, paginated catalogs and module/context reload", async () => {
