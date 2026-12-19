@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## 0.1.5 (unreleased)
+## 0.1.5 (2026-12-19)
 
 - **Trustme: Gemini Helium.** Agents can run Gemini Helium beside Gemini 4 Neon, on the same Gemini AI key, at half Neon's price per token. It is in each agent's model picker and in Settings → Providers.
 - **A session's issues and pull requests in the sidebar:** a session row whose Work card links issues or pull requests gets a third line with each link's kind glyph and #number, in the Work card's order, as many as fit the row's width (six at most) and then "+N" for the rest. A row with no links stays two lines. It reads the Work record the session list already carries, so it makes no request, and a link change redraws only that row. History's rows are unchanged.
