@@ -130,7 +130,8 @@ function connection(
   let closed = (_event?: unknown) => {};
   const transport: DaemonTransport = {
     send(data) {
-      const frame: SentFrame = JSON.parse(String(data));
+      if (typeof data !== "string") throw new Error("the fake daemon reads text frames only");
+      const frame: SentFrame = JSON.parse(data);
       sent.push(frame);
       if (frame.type === "hello") asked = frame.compression?.includes("deflate") === true;
       if (frame.type === "hello" && options.acknowledgeHello !== false) {
@@ -174,7 +175,8 @@ function connection(
     onMessage(handler) {
       receive = (data) => {
         if (options.compressFrames && asked && typeof data === "string") data = compressor(data);
-        handler(data, typeof data !== "string");
+        // A socket event ignores the handler's acknowledgement promise, as the real one does.
+        void handler(data, typeof data !== "string");
       };
       return () => {};
     },
@@ -1736,7 +1738,8 @@ test("a saved host's client refuses another daemon at its address and sends it n
         });
         return {
           send(data) {
-            frames.push(JSON.parse(String(data)));
+            if (typeof data !== "string") throw new Error("the fake daemon reads text frames only");
+            frames.push(JSON.parse(data));
           },
           close() {},
           onMessage(handler) {

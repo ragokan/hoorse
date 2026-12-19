@@ -44,7 +44,7 @@ function drainingWrite() {
 }
 
 describe("daemon-client transport helpers", () => {
-  test("createWebSocketTransportFactory forwards sends when socket is open", () => {
+  test("createWebSocketTransportFactory forwards sends when socket is open", async () => {
     const addEventListener = vi.fn();
     const removeEventListener = vi.fn();
     const send = vi.fn();
@@ -60,7 +60,7 @@ describe("daemon-client transport helpers", () => {
     }));
 
     const transport = factory({ url: "ws://example.test" });
-    transport.send("hello");
+    await transport.send("hello");
     transport.close(1000, "bye");
 
     expect(send).toHaveBeenCalledWith("hello");
@@ -190,10 +190,14 @@ describe("daemon-client transport helpers", () => {
         return socket.binaryType;
       },
       set binaryType(value: string) {
-        socket.binaryType = value as BinaryType;
+        if (value !== "blob" && value !== "arraybuffer")
+          throw new TypeError(`Unsupported binaryType: ${value}`);
+        socket.binaryType = value;
       },
       send: (data: string | Uint8Array | ArrayBuffer) =>
-        socket.send(data as Parameters<WebSocket["send"]>[0]),
+        socket.send(
+          typeof data === "string" || data instanceof ArrayBuffer ? data : new Uint8Array(data),
+        ),
       close: (code?: number, reason?: string) => socket.close(code, reason),
       addEventListener: (event: string, listener: (value: unknown) => void) =>
         socket.addEventListener(event, listener),
@@ -359,7 +363,8 @@ describe("daemon-client transport helpers", () => {
     const view = new Uint8Array([1, 2, 3]);
     const binary = extractTransportMessage(view, true);
     expect(binary.isBinary).toBe(true);
-    expect(Array.from(new Uint8Array(binary.data as ArrayBuffer))).toEqual([1, 2, 3]);
+    if (!(binary.data instanceof ArrayBuffer)) throw new Error("expected binary data");
+    expect(Array.from(new Uint8Array(binary.data))).toEqual([1, 2, 3]);
 
     const text = extractTransportMessage(view, false);
     expect(text).toEqual({ data: "\u0001\u0002\u0003", isBinary: false });

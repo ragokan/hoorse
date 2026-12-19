@@ -2,7 +2,10 @@ import { expect, spyOn, test } from "bun:test";
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import { MessageWaiters } from "./waiters.js";
 
-const message = { type: "pong" } as SessionOutboundMessage;
+const message: SessionOutboundMessage = {
+  type: "pong",
+  payload: { requestId: "ping_1", serverReceivedAt: 1, serverSentAt: 2 },
+};
 
 function waiters() {
   return new MessageWaiters({

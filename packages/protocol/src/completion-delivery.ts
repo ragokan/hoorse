@@ -1,5 +1,6 @@
 import "@hoorse/protocol/arktype.config";
 import { type } from "arktype";
+import { field } from "./guards.js";
 import type { OpenCodeNativeEvent } from "./opencode.js";
 import type { SessionAttention } from "./session-notification.js";
 
@@ -128,8 +129,7 @@ export class CompletionDelivery {
     return true;
   }
   observe(event: OpenCodeNativeEvent): void {
-    const data = event.data as { sessionID?: unknown; form?: { sessionID?: unknown } } | null;
-    const id = data?.sessionID ?? data?.form?.sessionID;
+    const id = field(event.data, "sessionID") ?? field(field(event.data, "form"), "sessionID");
     if (
       INVALIDATIONS.has(event.type) &&
       typeof id === "string" &&

@@ -640,6 +640,10 @@ export const WSOutboundMessageSchema = type.or(
 
 // Every session message's tag, for code that dispatches or authorizes by tag: a validator has no
 // branches to read. Each record fails to compile when a message is added or removed without it.
+function keysOf<K extends string>(record: Record<K, true>): K[];
+function keysOf(record: Record<string, true>): string[] {
+  return Object.keys(record);
+}
 const SESSION_INBOUND_TAGS = {
   client_heartbeat: true,
   "daemon.clients.subscribe.request": true,
@@ -683,9 +687,7 @@ const SESSION_INBOUND_TAGS = {
   restart_server_request: true,
   "subscription.release.request": true,
 } satisfies Record<SessionInboundMessage["type"], true>;
-export const SESSION_INBOUND_MESSAGE_TYPES = Object.keys(
-  SESSION_INBOUND_TAGS,
-) as SessionInboundMessage["type"][];
+export const SESSION_INBOUND_MESSAGE_TYPES = keysOf(SESSION_INBOUND_TAGS);
 
 const SESSION_OUTBOUND_TAGS = {
   "daemon.clients.changed": true,
@@ -735,9 +737,7 @@ const SESSION_OUTBOUND_TAGS = {
   status: true,
   "subscription.release.response": true,
 } satisfies Record<SessionOutboundMessage["type"], true>;
-export const SESSION_OUTBOUND_MESSAGE_TYPES = Object.keys(
-  SESSION_OUTBOUND_TAGS,
-) as SessionOutboundMessage["type"][];
+export const SESSION_OUTBOUND_MESSAGE_TYPES = keysOf(SESSION_OUTBOUND_TAGS);
 
 export type WSInboundMessage = typeof WSInboundMessageSchema.infer;
 

@@ -16,13 +16,13 @@ export function extractTransportMessage(event: unknown, nodeIsBinary?: boolean):
   const raw = event && typeof event === "object" && "data" in event ? event.data : event;
   const isBinary = nodeIsBinary ?? typeof raw !== "string";
   if (!isBinary) {
-    return { data: decodeMessageData(raw) ?? String(raw ?? ""), isBinary: false };
+    return { data: decodeMessageData(raw) ?? "", isBinary: false };
   }
   if (raw instanceof ArrayBuffer) return { data: raw, isBinary: true };
   if (ArrayBuffer.isView(raw)) {
     return { data: copyArrayBufferViewToBuffer(raw), isBinary: true };
   }
-  return { data: String(raw ?? ""), isBinary: true };
+  return { data: typeof raw === "string" ? raw : "", isBinary: true };
 }
 
 export function describeTransportClose(event?: unknown): string {

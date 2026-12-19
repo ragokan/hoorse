@@ -179,16 +179,26 @@ describe(`${NOISE_NK_PROTOCOL_NAME} with injected primitives`, () => {
 });
 
 const EMPTY = new Uint8Array(0);
-const { x25519PublicKey, x25519SharedSecret, chacha20Poly1305Seal, chacha20Poly1305Open } =
-  nobleE2eePrimitives;
+// Bound, so each noble function can be called on its own.
+const x25519PublicKey = nobleE2eePrimitives.x25519PublicKey.bind(nobleE2eePrimitives);
+const x25519SharedSecret = nobleE2eePrimitives.x25519SharedSecret.bind(nobleE2eePrimitives);
+const chacha20Poly1305Seal = nobleE2eePrimitives.chacha20Poly1305Seal.bind(nobleE2eePrimitives);
+const chacha20Poly1305Open = nobleE2eePrimitives.chacha20Poly1305Open.bind(nobleE2eePrimitives);
 
 /** Noble's ChaCha20 keystream without Poly1305: what an open that skips the tag returns. */
 function unauthenticated(key: Uint8Array, nonce: Uint8Array, sealed: Uint8Array): Uint8Array {
   return chacha20(key, nonce, sealed.subarray(0, sealed.byteLength - 16), undefined, 1);
 }
 
+/** A stand-in that breaks the contract on purpose: its results are unknown, so nothing trusts them. */
+type WrongFakes = {
+  [K in keyof E2eePrimitives]?: E2eePrimitives[K] extends (...args: infer Args) => unknown
+    ? (...args: Args) => unknown
+    : never;
+};
+
 // Each must fail the known answers, so the app keeps noble instead of selecting it.
-const refusedProviders: [string, Partial<E2eePrimitives>][] = [
+const refusedProviders: [string, WrongFakes][] = [
   ["a wrong X25519", { x25519SharedSecret: () => new Uint8Array(32).fill(7) }],
   [
     "an X25519 that skips the top-bit mask",
@@ -296,7 +306,7 @@ const refusedProviders: [string, Partial<E2eePrimitives>][] = [
     "a seal that returns a plain array",
     {
       chacha20Poly1305Seal: (key, nonce, ad, data) =>
-        Array.from(chacha20Poly1305Seal(key, nonce, ad, data)) as unknown as Uint8Array,
+        Array.from(chacha20Poly1305Seal(key, nonce, ad, data)),
     },
   ],
   [
@@ -365,7 +375,7 @@ const expectedFailures: Record<string, string> = {
 function standIn(name: string): E2eePrimitives {
   const override = refusedProviders.find(([candidate]) => candidate === name)?.[1];
   if (!override) throw new Error(`no stand-in named ${name}`);
-  return { ...nobleE2eePrimitives, ...override };
+  return Object.assign({}, nobleE2eePrimitives, override);
 }
 
 /** A channel on `primitives` with no gate in front, and a noble daemon. */
@@ -378,12 +388,12 @@ function ungatedChannel(primitives: E2eePrimitives) {
 
 test("the shared noble primitives can't be swapped out after load", () => {
   expect(Object.isFrozen(nobleE2eePrimitives)).toBe(true);
-  const original = nobleE2eePrimitives.x25519PublicKey;
+  const before = { ...nobleE2eePrimitives };
   expect(() => {
     (nobleE2eePrimitives as { x25519PublicKey: unknown }).x25519PublicKey = () =>
       new Uint8Array(32);
   }).toThrow(TypeError);
-  expect(nobleE2eePrimitives.x25519PublicKey).toBe(original);
+  expect(nobleE2eePrimitives).toEqual(before);
 });
 
 describe("known answers", () => {
@@ -449,10 +459,10 @@ describe("the keyed cipher boundary", () => {
     sender.initializeKey(key.slice());
     const sealed = sender.encryptWithAd(EMPTY, new Uint8Array([1, 2, 3]));
     let answer: (opened: Uint8Array) => unknown = (opened) => opened;
-    const receiver = new CipherState({
-      ...nobleE2eePrimitives,
-      chacha20Poly1305Open: (...args) => answer(chacha20Poly1305Open(...args)) as Uint8Array,
-    });
+    const wrongOpen: WrongFakes = {
+      chacha20Poly1305Open: (...args) => answer(chacha20Poly1305Open(...args)),
+    };
+    const receiver = new CipherState(Object.assign({}, nobleE2eePrimitives, wrongOpen));
     receiver.initializeKey(key.slice());
     for (const wrong of [
       (opened: Uint8Array) => opened.subarray(1),
@@ -481,13 +491,13 @@ describe("the keyed cipher boundary", () => {
 
   test("a public key of the wrong shape is a protocol error and clears the secret", () => {
     let secret: Uint8Array | null = null;
-    const primitives: E2eePrimitives = {
-      ...nobleE2eePrimitives,
+    const wrongKey: WrongFakes = {
       x25519PublicKey: (secretKey) => {
         secret = secretKey;
-        return Array.from(x25519PublicKey(secretKey)) as unknown as Uint8Array;
+        return Array.from(x25519PublicKey(secretKey));
       },
     };
+    const primitives: E2eePrimitives = Object.assign({}, nobleE2eePrimitives, wrongKey);
     expect(() => generateNoiseKeyPair(primitives)).toThrow(NoiseProtocolError);
     expect(Array.from(secret!)).toEqual(Array.from({ length: 32 }, () => 0));
   });

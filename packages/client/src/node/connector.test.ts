@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, expect, test } from "bun:test";
 import { createHostTransportFactory } from "./index.js";
 
-const cleanup: (() => Promise<unknown> | unknown)[] = [];
+const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0).toReversed()) await close();
 });
@@ -19,7 +19,7 @@ async function endpoint(socketPath?: string) {
     ...(socketPath ? { unix: socketPath } : { hostname: "127.0.0.1", port: 0 }),
     fetch(request, srv) {
       requests.push(request);
-      if (srv.upgrade(request)) return;
+      if (srv.upgrade(request)) return undefined;
       return new Response("WebSocket upgrade failed", { status: 400 });
     },
     websocket: {
@@ -58,7 +58,7 @@ test("direct connector preserves 25 MiB binary frames in both directions", async
   const ready = new Promise<void>((resolve) => transport.onOpen(resolve));
   const received = new Promise<Uint8Array>((resolve, reject) => {
     transport.onMessage((bytes, binary) => {
-      if (binary) resolve(bytes as Uint8Array);
+      if (binary && bytes instanceof ArrayBuffer) resolve(new Uint8Array(bytes));
     });
     transport.onError(reject);
   });
@@ -85,7 +85,7 @@ test("the global WebSocket connects to Unix sockets with headers and closes clea
   await ready;
   expect(server.requests[0]?.headers.get("authorization")).toBe("Bearer unix-example");
   const message = new Promise<unknown>((resolve) => transport.onMessage((bytes) => resolve(bytes)));
-  transport.send("unix-ok");
+  await transport.send("unix-ok");
   expect(String(await message)).toBe("unix-ok");
   const closed = new Promise<void>((resolve) => transport.onClose(() => resolve()));
   transport.close();
@@ -107,9 +107,7 @@ test("closing the transport reports the socket's own close, with its code", asyn
   const ready = new Promise<void>((resolve) => transport.onOpen(resolve));
   await server.opened;
   await ready;
-  const closed = new Promise<{ code?: number }>((resolve) =>
-    transport.onClose((event) => resolve(event as { code?: number })),
-  );
+  const closed = new Promise<unknown>((resolve) => transport.onClose((event) => resolve(event)));
   transport.close(1000, "done");
-  expect((await closed).code).toBe(1000);
+  expect(await closed).toMatchObject({ code: 1000 });
 });

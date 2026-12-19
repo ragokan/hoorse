@@ -25,7 +25,7 @@ function fakeClock() {
       return sequence;
     },
     clearTimeout(handle) {
-      timers.delete(handle as number);
+      if (typeof handle === "number") timers.delete(handle);
     },
   };
   return {
@@ -509,10 +509,8 @@ test("dialRoutes rejects once when every route fails, and an abort closes what i
   network.transports[1].fail({ code: 1006 });
   const error = await failing.catch((caught: unknown) => caught);
   expect(error).toBeInstanceOf(RouteDialError);
-  expect((error as RouteDialError).routes.map((entry) => entry.failure)).toEqual([
-    "closed_1006",
-    "closed_1006",
-  ]);
+  if (!(error instanceof RouteDialError)) throw new Error("expected a RouteDialError");
+  expect(error.routes.map((entry) => entry.failure)).toEqual(["closed_1006", "closed_1006"]);
 
   const controller = new AbortController();
   const aborted = dialRoutes(routes, {
@@ -544,8 +542,9 @@ test("a failure the user must act on speaks for the dial over a slower timeout",
   await Promise.resolve();
   expect(settled).toBe(false);
   time.advance(3_000);
-  const error = (await pending.catch((caught: unknown) => caught)) as RouteDialError;
+  const error = await pending.catch((caught: unknown) => caught);
   expect(error).toBeInstanceOf(RouteDialError);
+  if (!(error instanceof RouteDialError)) throw new Error("expected a RouteDialError");
   expect(error.message).toBe("Every route failed");
   expect(error.code).toBe("e2ee_handshake_failed");
   expect(error.routes.map((entry) => [entry.routeId, entry.outcome, entry.failure])).toEqual([
@@ -553,7 +552,12 @@ test("a failure the user must act on speaks for the dial over a slower timeout",
     ["cloudflare", "failed", "e2ee_handshake_failed"],
   ]);
   // Neither the error nor anything it carries names a URL, host or header.
-  const serialized = JSON.stringify({ ...error, message: error.message });
+  const serialized = JSON.stringify({
+    name: error.name,
+    code: error.code,
+    routes: error.routes,
+    message: error.message,
+  });
   for (const secret of ["100.64", "example.com", "CF-Access", "ws://", "wss://"])
     expect(serialized).not.toContain(secret);
 });

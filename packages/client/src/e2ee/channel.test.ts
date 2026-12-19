@@ -59,17 +59,18 @@ describe("encrypted route channel", () => {
       const record = client.seal(bytes);
       expect(record.byteLength).toBe(sealedByteLength(length));
       const binary = server.open(record);
+      if (!(binary instanceof ArrayBuffer)) throw new Error("expected a binary frame");
       expect(binary).toBeInstanceOf(ArrayBuffer);
-      expect(Buffer.from(binary as ArrayBuffer).equals(Buffer.from(bytes))).toBe(true);
+      expect(Buffer.from(binary).equals(Buffer.from(bytes))).toBe(true);
 
       const text = "é".repeat(Math.floor(length / 2)) + (length % 2 ? "x" : "");
       const opened = client.open(server.seal(text));
       expect(typeof opened).toBe("string");
       expect(opened).toBe(text);
       // An ArrayBuffer frame seals like its bytes.
-      expect(
-        Buffer.from(server.open(client.seal(bytes.slice().buffer)) as ArrayBuffer).length,
-      ).toBe(length);
+      const reopened = server.open(client.seal(bytes.slice().buffer));
+      if (!(reopened instanceof ArrayBuffer)) throw new Error("expected a binary frame");
+      expect(Buffer.from(reopened).length).toBe(length);
     },
     60_000,
   );

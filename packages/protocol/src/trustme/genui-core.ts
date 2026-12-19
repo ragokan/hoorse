@@ -14,10 +14,9 @@ export type GenuiToolName = (typeof GENUI_TOOL_NAMES)[number];
 export const GENUI_UI_TOOLS = ["render_spec", "show_widget", "edit_widget"] as const;
 export type GenuiUiToolName = (typeof GENUI_UI_TOOLS)[number];
 
-const TOOL_SET: ReadonlySet<string> = new Set(GENUI_TOOL_NAMES);
 /** The GenUI tool a stored tool name is, or undefined. */
 export function genuiToolName(stored: string): GenuiToolName | undefined {
-  return TOOL_SET.has(stored) ? (stored as GenuiToolName) : undefined;
+  return GENUI_TOOL_NAMES.find((name) => name === stored);
 }
 
 // ---- spec ---------------------------------------------------------------
@@ -57,8 +56,11 @@ export const GENUI_MAX_TITLE_LENGTH = 120;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const cloneJson = <T>(value: T): T =>
-  value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
+const cloneJson = <T>(value: T): T => {
+  if (value === undefined) return value;
+  const copy: T = JSON.parse(JSON.stringify(value));
+  return copy;
+};
 
 // ---- JSON pointer and patches -------------------------------------------
 
@@ -81,7 +83,7 @@ export function getByPointer(root: unknown, path: string): unknown {
     if (Array.isArray(cur)) {
       if (!/^(0|[1-9]\d*)$/.test(part)) return undefined;
       cur = cur[Number(part)];
-    } else cur = (cur as Record<string, unknown>)[part];
+    } else cur = Reflect.get(cur, part);
   }
   return cur;
 }
@@ -162,12 +164,16 @@ export function applySpecPatches(base: GenuiSpec, patches: readonly JsonPatchOp[
   return normalizeSpec(current, base);
 }
 
+// Only the type is checked here: validateSpec reports malformed props and children.
+function isGenuiElement(value: unknown): value is GenuiElement {
+  return isRecord(value) && typeof value.type === "string";
+}
+
 function normalizeSpec(value: unknown, fallback?: GenuiSpec): GenuiSpec {
   if (isRecord(value) && isRecord(value.elements)) {
     const elements: Record<string, GenuiElement> = {};
     for (const [id, element] of Object.entries(value.elements))
-      if (isRecord(element) && typeof element.type === "string")
-        elements[id] = element as unknown as GenuiElement;
+      if (isGenuiElement(element)) elements[id] = element;
     const spec: GenuiSpec = {
       root: typeof value.root === "string" ? value.root : (fallback?.root ?? ""),
       elements,
@@ -182,8 +188,11 @@ function normalizeSpec(value: unknown, fallback?: GenuiSpec): GenuiSpec {
 export function applySpecCall(input: unknown, base: GenuiSpec | undefined): GenuiSpec | undefined {
   if (!isRecord(input)) return base;
   if (isRecord(input.spec)) return normalizeSpec(input.spec);
-  if (Array.isArray(input.patches))
-    return applySpecPatches(base ?? { root: "", elements: {} }, input.patches as JsonPatchOp[]);
+  if (Array.isArray(input.patches)) {
+    // applySpecPatches skips an operation that is not an object with a path.
+    const patches: JsonPatchOp[] = input.patches;
+    return applySpecPatches(base ?? { root: "", elements: {} }, patches);
+  }
   return base;
 }
 
@@ -266,7 +275,9 @@ export function widgetBefore(
       Array.isArray(args.edits) &&
       call.failed !== true
     ) {
-      const applied = applyWidgetEdits(code, args.edits as WidgetEdit[]);
+      // applyWidgetEdits rejects an edit whose old and new are not strings.
+      const edits: WidgetEdit[] = args.edits;
+      const applied = applyWidgetEdits(code, edits);
       if (applied.ok) {
         code = applied.code;
         version += 1;
@@ -439,10 +450,10 @@ export function withGenuiTick(
 // ---- catalog validation -------------------------------------------------
 
 type PropSchema = Record<string, unknown>;
-const CATALOG_COMPONENTS = GENUI_CATALOG.components as unknown as Record<
+const CATALOG_COMPONENTS: Record<
   string,
   { description?: string; props?: PropSchema; slots?: readonly string[] }
->;
+> = GENUI_CATALOG.components;
 export const GENUI_COMPONENT_TYPES = Object.keys(CATALOG_COMPONENTS);
 
 function matchesType(value: unknown, typeName: string): boolean {
@@ -477,7 +488,7 @@ function validateAlternatives(
   depth: number,
 ): boolean {
   if (!Array.isArray(schema.anyOf)) return false;
-  const alternatives = schema.anyOf as PropSchema[];
+  const alternatives: PropSchema[] = schema.anyOf;
   const ok = alternatives.some((alt) => {
     const scratch: string[] = [];
     validateAgainst(alt, value, path, scratch, depth + 1);
@@ -485,6 +496,11 @@ function validateAlternatives(
   });
   if (!ok) issues.push(`${path}: invalid value`);
   return true;
+}
+
+function schemaTypes(type: unknown): string[] {
+  if (Array.isArray(type)) return type;
+  return typeof type === "string" ? [type] : [];
 }
 
 /** Checks type, enum and const; true when the value is invalid (an issue was added). */
@@ -495,7 +511,7 @@ function validateScalar(
   issues: string[],
 ): boolean {
   if (schema.type !== undefined) {
-    const types = Array.isArray(schema.type) ? (schema.type as string[]) : [schema.type as string];
+    const types = schemaTypes(schema.type);
     if (!types.some((t) => matchesType(value, t))) {
       issues.push(`${path}: expected ${types.join(" or ")}`);
       return true;
@@ -520,7 +536,7 @@ function validateObjectProps(
   depth: number,
 ): void {
   if (!isRecord(schema.properties) || !isRecord(value)) return;
-  const required = Array.isArray(schema.required) ? (schema.required as string[]) : [];
+  const required: string[] = Array.isArray(schema.required) ? schema.required : [];
   for (const key of required)
     if (value[key] === undefined) issues.push(`${path}.${key}: missing required prop`);
   for (const [key, propSchema] of Object.entries(schema.properties)) {
@@ -543,18 +559,18 @@ function validateAgainst(
   if (validateAlternatives(schema, value, path, issues, depth)) return;
   if (validateScalar(schema, value, path, issues)) return;
   validateObjectProps(schema, value, path, issues, depth);
-  if (schema.type === "array" && Array.isArray(value) && isRecord(schema.items))
+  const { items } = schema;
+  if (schema.type === "array" && Array.isArray(value) && isRecord(items))
     value
       .slice(0, 50)
       .forEach((entry, index) =>
-        validateAgainst(schema.items as PropSchema, entry, `${path}[${index}]`, issues, depth + 1),
+        validateAgainst(items, entry, `${path}[${index}]`, issues, depth + 1),
       );
 }
 
 function matchesTypeForSchema(schema: PropSchema, value: unknown): boolean {
   if (schema.type !== undefined) {
-    const types = Array.isArray(schema.type) ? (schema.type as string[]) : [schema.type as string];
-    return types.some((t) => matchesType(value, t));
+    return schemaTypes(schema.type).some((t) => matchesType(value, t));
   }
   return true;
 }
@@ -592,7 +608,8 @@ function validateElement(
     issues.push(`elements.${id}.children: must be an array of element ids`);
     return;
   }
-  for (const child of raw.children as string[])
+  const children: string[] = raw.children;
+  for (const child of children)
     if (!Object.hasOwn(elements, child))
       issues.push(`elements.${id}.children: no element "${child}"`);
 }

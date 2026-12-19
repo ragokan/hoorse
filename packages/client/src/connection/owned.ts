@@ -83,6 +83,7 @@ export class OwnedSubscriptions {
         this.host.failed(error);
       }
     };
+    const reportFailure = (error: unknown) => this.host.failed(error);
     const releaseId = async () => {
       const released = id;
       id = null;
@@ -113,7 +114,7 @@ export class OwnedSubscriptions {
             return undefined;
           })
           .catch((error) => {
-            if (generation !== this.generation) return;
+            if (generation !== this.generation) return undefined;
             reject(error);
             for (const observer of observers) {
               try {
@@ -122,7 +123,7 @@ export class OwnedSubscriptions {
                 this.host.failed(failure);
               }
             }
-            void handle.release().catch(this.host.failed);
+            void handle.release().catch(reportFailure);
             this.host.failed(error);
             requestFailed?.();
             return undefined;
@@ -164,14 +165,14 @@ export class OwnedSubscriptions {
       },
     };
     const abort = () => {
-      void handle.release().catch(this.host.failed);
+      void handle.release().catch(reportFailure);
     };
     const handle: OwnedSubscription<T> = {
       get subscriptionId() {
         return id;
       },
       ready,
-      release: registration.release,
+      release: () => registration.release(),
       subscribe: (observer) => {
         if (disposed) throw new SubscriptionReleasedError();
         observers.add(observer);
@@ -183,7 +184,7 @@ export class OwnedSubscriptions {
               registration.start();
               return undefined;
             })
-            .catch(this.host.failed);
+            .catch(reportFailure);
         } else {
           deliver(observer);
           for (const message of buffered) deliver(observer, message);

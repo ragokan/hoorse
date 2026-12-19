@@ -602,7 +602,8 @@ describe("redaction inside serialized JSON", () => {
 
       let unwrapped = redactText(json);
       for (let level = 0; level < depth; level += 1) {
-        unwrapped = (JSON.parse(unwrapped) as { msg: string }).msg;
+        const parsed: { msg: string } = JSON.parse(unwrapped);
+        unwrapped = parsed.msg;
       }
 
       expect(JSON.parse(unwrapped)).toEqual({ password: "[redacted]", user: "bob" });
@@ -629,40 +630,41 @@ describe("secrets in company", () => {
 
   // Each shape is a place a secret sits, as a flag, a key, JSON, YAML, a header or a URL, whole or
   // with a quote that never closes. Every secret has a name of its own, so a leak says which.
+  const SHAPE_TEMPLATES: Array<[string, (s: string) => string]> = [
+    ["a bare assignment", (s: string) => `password=${s}`],
+    ["a quoted assignment", (s: string) => `PASSWORD="${s} and more"`],
+    ["an exported single-quoted value", (s: string) => `export TOKEN='${s}'`],
+    ["a flag", (s: string) => `run --password ${s}`],
+    ["a quoted flag", (s: string) => `run --token "${s} two"`],
+    ["a JSON field", (s: string) => `{"password":"${s}"}`],
+    ["a JSON field on the next line", (s: string) => `{"password":\n "${s}"}`],
+    ["JSON inside JSON", (s: string) => `{"msg":"{\\"password\\":\\"${s}\\"}"}`],
+    ["a YAML value on the next line", (s: string) => `password:\n  ${s}`],
+    ["a quoted YAML value on the next line", (s: string) => `secret:\n  "${s}"`],
+    ["a block scalar", (s: string) => `password: |\n  ${s}\n  more ${s}`],
+    ["a block scalar with a sibling", (s: string) => `- password: |\n    ${s}\n  host: useful`],
+    ["a block scalar under a quoted key", (s: string) => `"password": |\n  ${s}`],
+    ["a folded block scalar", (s: string) => `token: >-\n  ${s}`],
+    ["an underscored key", (s: string) => `db_password: ${s}`],
+    ["an Authorization header", (s: string) => `Authorization: Bearer ${s}`],
+    ["a proxy header", (s: string) => `Proxy-Authorization: Negotiate ${s}`],
+    ["a Cookie header", (s: string) => `Cookie: a=b; sid=${s}`],
+    ["a Set-Cookie header", (s: string) => `Set-Cookie: sid=${s}; Path=/`],
+    ["a Cookie header with a folded line", (s: string) => `Cookie: a=b;\n sid=${s}`],
+    [
+      "a header in a quoted string",
+      (s: string) => `curl -H "Cookie: a=\\"x\\"; sid=${s}" https://example.test`,
+    ],
+    ["a password in a URL", (s: string) => `postgres://app:${s}@db/app`],
+    ["a flag whose quote never closes", (s: string) => `run --password "${s}`],
+    ["an assignment whose quote never closes", (s: string) => `password="${s}`],
+  ];
   const SHAPES: Shape[] = [
-    ...[
-      ["a bare assignment", (s: string) => `password=${s}`],
-      ["a quoted assignment", (s: string) => `PASSWORD="${s} and more"`],
-      ["an exported single-quoted value", (s: string) => `export TOKEN='${s}'`],
-      ["a flag", (s: string) => `run --password ${s}`],
-      ["a quoted flag", (s: string) => `run --token "${s} two"`],
-      ["a JSON field", (s: string) => `{"password":"${s}"}`],
-      ["a JSON field on the next line", (s: string) => `{"password":\n "${s}"}`],
-      ["JSON inside JSON", (s: string) => `{"msg":"{\\"password\\":\\"${s}\\"}"}`],
-      ["a YAML value on the next line", (s: string) => `password:\n  ${s}`],
-      ["a quoted YAML value on the next line", (s: string) => `secret:\n  "${s}"`],
-      ["a block scalar", (s: string) => `password: |\n  ${s}\n  more ${s}`],
-      ["a block scalar with a sibling", (s: string) => `- password: |\n    ${s}\n  host: useful`],
-      ["a block scalar under a quoted key", (s: string) => `"password": |\n  ${s}`],
-      ["a folded block scalar", (s: string) => `token: >-\n  ${s}`],
-      ["an underscored key", (s: string) => `db_password: ${s}`],
-      ["an Authorization header", (s: string) => `Authorization: Bearer ${s}`],
-      ["a proxy header", (s: string) => `Proxy-Authorization: Negotiate ${s}`],
-      ["a Cookie header", (s: string) => `Cookie: a=b; sid=${s}`],
-      ["a Set-Cookie header", (s: string) => `Set-Cookie: sid=${s}; Path=/`],
-      ["a Cookie header with a folded line", (s: string) => `Cookie: a=b;\n sid=${s}`],
-      [
-        "a header in a quoted string",
-        (s: string) => `curl -H "Cookie: a=\\"x\\"; sid=${s}" https://example.test`,
-      ],
-      ["a password in a URL", (s: string) => `postgres://app:${s}@db/app`],
-      ["a flag whose quote never closes", (s: string) => `run --password "${s}`],
-      ["an assignment whose quote never closes", (s: string) => `password="${s}`],
-    ].map(([name, make], index) => {
+    ...SHAPE_TEMPLATES.map(([name, make], index) => {
       const secret = `secret${index}Value`;
       return {
-        name: name as string,
-        text: (make as (s: string) => string)(secret),
+        name,
+        text: make(secret),
         secrets: [secret],
       };
     }),
@@ -718,7 +720,7 @@ describe("secrets in company", () => {
             ];
             const exposed = leaked(redactText(text), alone);
             if (exposed.length > 0)
-              failures.push(`${index}: ${first.name} + ${second.name}: ${exposed}`);
+              failures.push(`${index}: ${first.name} + ${second.name}: ${exposed.join(",")}`);
           }
         }
       }
@@ -747,7 +749,7 @@ describe("secrets in company", () => {
           : [],
       );
       const exposed = leaked(redactText(text), hidden);
-      if (exposed.length > 0) failures.push(`${JSON.stringify(text)}: ${exposed}`);
+      if (exposed.length > 0) failures.push(`${JSON.stringify(text)}: ${exposed.join(",")}`);
     }
 
     expect(failures).toEqual([]);

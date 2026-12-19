@@ -47,8 +47,15 @@ export interface RouteDialClock {
 const systemClock: RouteDialClock = {
   now: () => performance.now(),
   setTimeout: (callback, ms) => setTimeout(callback, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  clearTimeout: (handle) => {
+    if (isTimerHandle(handle)) clearTimeout(handle);
+  },
 };
+
+// Timers are objects in Node and Bun and numbers in browsers.
+function isTimerHandle(handle: unknown): handle is ReturnType<typeof setTimeout> {
+  return typeof handle === "object" || typeof handle === "number";
+}
 
 // Browsers report a failed socket as a detail-free error followed by a close. Like the
 // single-connection client before routes, wait briefly for the close that describes it.

@@ -100,7 +100,8 @@ function routedHost(
       state: "connecting",
       send(data) {
         if (transport.state !== "open") throw new Error("WebSocket not open");
-        const frame = JSON.parse(String(data)) as Frame;
+        if (typeof data !== "string") throw new Error("the fake daemon reads text frames only");
+        const frame: Frame = JSON.parse(data);
         transport.sent.push(frame);
         if (frame.type === "ping") transport.reply('{"type":"pong"}');
         else if (frame.type === "hello" && behaviour?.rejectHello) {
@@ -215,7 +216,7 @@ const transitions = (logs: LogEntry[]) =>
 const attempts = (logs: LogEntry[]) =>
   logs.filter((entry) => entry.message === "DaemonClientAttempt").map((entry) => entry.fields);
 
-const cleanup: Array<() => Promise<unknown> | unknown> = [];
+const cleanup: Array<() => unknown> = [];
 afterEach(async () => {
   for (const step of cleanup.splice(0).toReversed()) await step();
   jest.useRealTimers();
@@ -704,8 +705,9 @@ test("a backup the daemon's key refuses speaks for the attempt over the primary'
   // The hanging primary still has its own deadline to run.
   expect(client.getConnectionState().status).toBe("connecting");
   advance(2_950);
-  const error = (await pending) as RouteDialError;
+  const error = await pending;
   expect(error).toBeInstanceOf(RouteDialError);
+  if (!(error instanceof RouteDialError)) throw new Error("expected a RouteDialError");
   expect(error).toMatchObject({ code: "e2ee_handshake_failed", message: "Every route failed" });
   expect(error.routes.map((entry) => [entry.routeId, entry.outcome, entry.failure])).toEqual([
     ["tailscale", "timeout", "connect_timeout"],
@@ -737,7 +739,8 @@ test("route failures reach state, errors and logs as fixed text only", async () 
   cleanup.push(() => client.close());
   const pending = client.connect().catch((error: unknown) => error);
   advance(20);
-  const error = (await pending) as RouteDialError;
+  const error = await pending;
+  if (!(error instanceof RouteDialError)) throw new Error("expected a RouteDialError");
   // Annotated, so ArkType's precompiler can tell no validator is read.
   const described: { message: string } = error;
   expect(error).toMatchObject({ code: "dns_failed" });
@@ -745,7 +748,7 @@ test("route failures reach state, errors and logs as fixed text only", async () 
   expect(client.lastError).toBe("ENOTFOUND");
   const everything = JSON.stringify([
     logs,
-    { ...error, message: described.message },
+    { name: error.name, code: error.code, routes: error.routes, message: described.message },
     client.getConnectionState(),
     client.lastError,
   ]);
@@ -944,19 +947,23 @@ test("a real socket: a primary that accepts TCP and never upgrades loses to the 
         headers[key] = value;
       });
       upgradeHeaders.push(headers);
-      if (server.upgrade(request)) return;
+      if (server.upgrade(request)) return undefined;
       return new Response("WebSocket upgrade failed", { status: 400 });
     },
     websocket: {
       message(socket, message) {
-        const frame = JSON.parse(String(message)) as Frame;
+        const frame: Frame = JSON.parse(message.toString());
         if (frame.type === "hello") socket.send(serverInfo("srv_home"));
         if (frame.type === "ping") socket.send('{"type":"pong"}');
       },
     },
   });
   cleanup.push(() => http.stop(true));
-  const port = (server: { address(): unknown }) => (server.address() as { port: number }).port;
+  const port = (server: { address(): { port: number } | string | null }) => {
+    const address = server.address();
+    if (typeof address !== "object" || address === null) throw new Error("no TCP address");
+    return address.port;
+  };
   const logs: LogEntry[] = [];
   const client = new DaemonClient({
     routes: [
@@ -981,13 +988,15 @@ test("a real socket: a primary that accepts TCP and never upgrades loses to the 
   expect(silent.length).toBeGreaterThan(0);
   // The plan's target; generous enough for a loaded machine.
   expect(elapsed).toBeLessThan(2_000);
-  const [primary, backup] = attempts(logs)[0].routes as Array<Record<string, unknown>>;
+  const routes = attempts(logs)[0].routes;
+  if (!Array.isArray(routes)) throw new Error("expected route attempts");
+  const [primary, backup]: Array<Record<string, unknown>> = routes;
   // `startMs` counts from the attempt's start, before the dial begins, so a loaded host puts the
   // primary a few ms after 0. The stagger is 1 s from the primary's own start.
   expect(primary).toMatchObject({ routeId: "tailscale", outcome: "superseded" });
-  expect(primary.startMs as number).toBeLessThan(250);
+  expect(primary.startMs).toBeLessThan(250);
   expect(backup).toMatchObject({ routeId: "backup", outcome: "won" });
-  expect(backup.startMs as number).toBeGreaterThanOrEqual(990);
+  expect(backup.startMs).toBeGreaterThanOrEqual(990);
   // Bun's default WebSocket sends the route's headers.
   expect(upgradeHeaders[0]?.["cf-access-client-id"]).toBe("route-header");
 });

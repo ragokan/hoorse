@@ -188,7 +188,9 @@ interface Demand {
 }
 interface Registration {
   demand: Demand;
-  listener: (frame: OpenCodeResumableStreamFrame) => void;
+  // Method syntax keeps the parameter bivariant: a plain listener is typed for the frames
+  // without `resumed`, and broadcastResumed gives that frame to resumable listeners only.
+  listener(frame: OpenCodeResumableStreamFrame): void;
   resumable: boolean;
   // Events go only to listeners that have had a reset of the current subscription.
   primed: boolean;
@@ -361,17 +363,17 @@ export class OpenCodeTunnel {
     if (entry && (entry.eventSeq !== this.eventSeq || entry.writeSeq !== this.writeSeq))
       entry = undefined;
     if (!entry) {
+      const abort = new AbortController();
       const created: SharedCall = {
         key,
         eventSeq: this.eventSeq,
         writeSeq: this.writeSeq,
         refs: 0,
-        abort: new AbortController(),
-        promise: undefined as unknown as Promise<OpenCodeCallResult>,
+        abort,
+        promise: this.dispatch(input, abort.signal).finally(() => {
+          if (this.shared.get(key) === created) this.shared.delete(key);
+        }),
       };
-      created.promise = this.dispatch(input, created.abort.signal).finally(() => {
-        if (this.shared.get(key) === created) this.shared.delete(key);
-      });
       // Every sharer reads the outcome itself; this keeps a read nobody waits for from being unhandled.
       created.promise.catch(() => {});
       this.shared.set(key, created);
@@ -496,7 +498,7 @@ export class OpenCodeTunnel {
     const registration: Registration = {
       demand: normalize(demand),
       // Only a resumable listener is ever given `resumed` (see broadcastResumed).
-      listener: listener as (frame: OpenCodeResumableStreamFrame) => void,
+      listener,
       resumable: options.resumable === true,
       primed: false,
     };
