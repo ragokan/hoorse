@@ -204,8 +204,10 @@ test("a remote pool host's refusal schedules recovery at its reset and releases 
     await Bun.write(service.env.S1_RESULT_ERROR, `cc-proxy: all accounts are spent until ${reset}`);
     const id = await service.create();
     const row = await refuse(service, id);
+    // poolResumeAt adds the delay to recordedAt, a separate clock read from the one the delay
+    // subtracts, so both bounds allow for the time between them.
     expect(row.nextDueAt).toBeGreaterThanOrEqual(Date.parse(reset) + 60_000 - 1_000);
-    expect(row.nextDueAt).toBeLessThanOrEqual(Date.parse(reset) + 90_000);
+    expect(row.nextDueAt).toBeLessThanOrEqual(Date.parse(reset) + 90_000 + 1_000);
     // A background result wakes the session early and meets the same reset: one recovery stays.
     await service.client.session.synthetic({
       sessionID: id,
