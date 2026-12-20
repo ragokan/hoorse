@@ -465,6 +465,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - An OpenCode version bump needs the companion plugin's byte-for-byte version snapshot and test
   binary too. The daemon bridge uses the plugin's native account fixture; leaving the old pin can
   exercise the older binary there even when Hoorse's harness has moved.
+- Before a bump, run the plugin e2e and bridge tests on the unchanged tree against the official new
+  binary. Upstream behavior changes show up there and not in release notes: 2.6.5's durable doorbell
+  silently stopped the plugin's admit-then-wake writes from waking idle sessions.
 - `launchctl bootout` returns before the label is gone: poll `launchctl print` until it fails.
 - A launchd service that runs a new binary path (an AOT OpenCode build, a compiled daemon) needs a Full Disk Access
   grant on that exact path before its switch. macOS keys privacy grants by the binary's path and signature; without
