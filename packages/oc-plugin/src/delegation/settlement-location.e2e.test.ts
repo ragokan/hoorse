@@ -10,17 +10,15 @@ import { repository } from "../../test-utils/fixtures";
 const shared = sharedServices();
 
 /**
- * Native answers `LocationNotFoundError` to the pending reads of a session whose own Location is
- * gone: a removed worktree, once nothing keeps the Location alive. Settlement reads those for every
- * member of the tree, so if that error failed settlement, one vanished worktree would permanently
- * hold its ancestors' notification proofs. Only notification settlement may retire a completed
- * descendant with fresh idle work/recovery/inbox proof. A missing root and status/wait remain
- * conservative.
+ * A removed worktree's Location is gone once nothing keeps it alive. The Location-scoped lists
+ * refuse it with `LocationNotFoundError`, but since OpenCode 2.6.5 a session's own pending reads
+ * answer without booting its Location: pending permissions and forms live only in a live Location,
+ * so the empty lists are real. Settlement and status therefore read such a session like any other.
  */
 const done = { settlement: "subtree-v1", running: false, settled: true };
 const unknown = { settlement: "subtree-v1", running: false, settled: false };
 
-test("notification proof retires an idle completed missing child but not its missing root", async () => {
+test("an idle completed child whose worktree vanished settles, and its parent with it", async () => {
   const service = await shared();
   try {
     const directory = await repository(service.directory);
@@ -80,7 +78,7 @@ test("notification proof retires an idle completed missing child but not its mis
       service.client.permission.request.list({ location: { directory: tree.directory } }),
     ).rejects.toMatchObject({ _tag: "LocationNotFoundError" });
     expect(await asked(parent.id)).toEqual(done);
-    expect(await asked(child.id)).toEqual(unknown);
+    expect(await asked(child.id)).toEqual(done);
 
     // Nothing is remembered: the Location is readable again, and the tree settles again.
     await mkdir(tree.directory, { recursive: true });
@@ -92,7 +90,7 @@ test("notification proof retires an idle completed missing child but not its mis
   }
 }, 60_000);
 
-test("a local status read of a worktree child that lost its Location says its input is unavailable", async () => {
+test("a local status read of a worktree child that lost its Location reads its real empty lists", async () => {
   const service = await shared();
   try {
     const directory = await repository(service.directory);
@@ -126,13 +124,9 @@ test("a local status read of a worktree child that lost its Location says its in
 
     await rm(tree.directory, { recursive: true, force: true });
     await service.client.debug.location.evict({ location: { directory: tree.directory } });
-    // The empty lists are placeholders, never an authoritative "nothing pending".
-    expect(await read()).toMatchObject({
-      running: false,
-      forms: [],
-      permissions: [],
-      inputUnavailable: "location_missing",
-    });
+    const gone = await read();
+    expect(gone).toMatchObject({ running: false, forms: [], permissions: [] });
+    expect(gone).not.toHaveProperty("inputUnavailable");
 
     await mkdir(tree.directory, { recursive: true });
     expect(await read()).not.toHaveProperty("inputUnavailable");

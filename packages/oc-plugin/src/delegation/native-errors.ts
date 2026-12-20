@@ -51,8 +51,9 @@ export function locationGone(error: unknown, observed: string | undefined) {
  * `.catch(missingLocation(observed))`: a session whose own Location (its folder, e.g. a removed
  * worktree) is gone reads as `undefined`. Every other failure rethrows, including a Location error
  * that cannot be tied to `observed`: it is not certified as this member's, and failing loudly keeps
- * it visible without ever certifying a settlement. Native raises it for the session-scoped pending
- * reads (`permission.list`, `session.form.list`). `undefined` means unreadable, not empty: callers
+ * it visible without ever certifying a settlement. Since OpenCode 2.6.5 the session-scoped pending
+ * reads (`permission.list`, `session.form.list`) answer empty lists for a Location that is not live
+ * instead of raising it, so this is a fallback. `undefined` means unreadable, not empty: callers
  * must not take it for "nothing pending". Catch each read alone: `joined` wraps two failures into
  * an `AggregateError` that carries no tag.
  */

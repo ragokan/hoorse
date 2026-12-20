@@ -7,7 +7,7 @@ dependencies run Hoorse → oc-plugin → cc-proxy, and `scripts/standalone.test
 subscription pool as a pinned private dependency and builds its own account and launch CLI. Do not
 build it in a checkout OpenCode loads.
 
-Requires OpenCode 2.6.4 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
+Requires OpenCode 2.6.6 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
 load its source entry without bundling a second runtime.
 
 **Install.** In a Hoorse checkout, run `bun install --frozen-lockfile` at the root: it installs
@@ -337,16 +337,15 @@ archive's final guard does the same, and holds the archive. The rules:
   `running: false`, `settled: false` and the fixed `reason` `deadline` or `session_missing`; neither
   authorizes delivery. Caller cancellation stays cancellation. Unexpected failures still fail the
   RPC, including a joined read with both an expected and an unexpected failure.
-- Notification settlement alone retires a completed descendant whose own folder is verified missing,
-  after fresh native execution, job, recovery and inbox checks prove it idle. Readable form/permission
-  lists must be empty. Native pending form/permission APIs require the member's Location, so this
-  policy relies on no active turn implying no pending form when those lists cannot be read.
-  Unreadable idle checks do not retire it. The direct UI root, status/wait and archive/restore stay conservative.
-  The `/api/form` and `/api/permission/request` catalogs are also Location-scoped, not global
-  alternatives for a missing member.
-  A restored folder is proven normally on the next attempt; no retirement bypass is persisted.
-  Retirement is one INFO count per proof root with reason `location_missing_idle`, capped at
-  twenty roots per process so retirements cannot flood the log.
+- A member whose own folder is gone (a removed worktree) reads like any other: since OpenCode 2.6.5
+  its session-scoped form and permission reads answer empty lists without booting its Location, as
+  pending ones exist only in a live Location. The `/api/form` and `/api/permission/request` catalogs
+  are Location-scoped and still refuse a missing Location. If a member's own reads still raise
+  `LocationNotFoundError`, notification settlement alone retires it after fresh native execution,
+  job, recovery and inbox checks prove it idle; the direct UI root, status/wait and archive/restore
+  stay conservative, and a restored folder is proven normally on the next attempt. That retirement
+  is one INFO count per proof root with reason `location_missing_idle`, capped at twenty roots per
+  process so retirements cannot flood the log.
   Pending-input reads overlap at most three members (nine native requests) per snapshot, bounding
   cold Location startup work too; archived history remains excluded. Delayed-read fixture timings
   measure request overlap, not activation cost across many cold worktrees.
@@ -420,13 +419,13 @@ until either endpoint is deleted. If a pair accumulates 64 archive refusals, it 
 sends rather than forget a refusal. Cleanup removes expired sender quotas and deleted pairs in
 bounded passes. Live pairs don't expire due to inactivity.
 
-The plugin admits without waking, checks for native archive, and cancels a still-pending item if
-it finds the target archived. Native archive and wake do not share a transaction: archive can still
-race the final check and wake, or an already running receiver can consume the message. A detected
-archive race returns `archived` and never grants reply rights for that operation. OpenCode 2.4.5
-has no wake-only API or cancellation tombstone. The plugin checks again immediately before
-the same-ID wake and skips it if the item is gone. A native cancel between that last check and
-the wake request can still be undone by same-ID admission.
+The plugin admits and wakes in one write. OpenCode rings the receiving session's doorbell in the
+admission's own commit, keeps it muted while a rewind is staged, and rings once per ID, so a lost
+reply is reconciled by reading the receipt, never by writing again. After the write the plugin
+checks for native archive and cancels a still-pending item if it finds the target archived. Native
+archive does not share the plugin's locks: an archive between the plugin's check and its write can
+still deliver into the archived session, because OpenCode drains an archived session's inbox. A
+detected archive race returns `archived` and never grants reply rights for that operation.
 
 ## Work
 

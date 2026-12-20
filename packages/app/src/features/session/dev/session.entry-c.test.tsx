@@ -174,7 +174,7 @@ describe("session.notices.test", () => {
 
   test("an older OpenCode service shows the version banner", async () => {
     const app = await session({ service: "older" });
-    await app.waitFor("text:OpenCode 2.1.0 is older than the tested 2.6.4. Update OpenCode to make changes.");
+    await app.waitFor("text:OpenCode 2.1.0 is older than the tested 2.6.6. Update OpenCode to make changes.");
   });
 
   test("an unsupported OpenCode version shows the tunnel's message and the session takes no changes", async () => {
@@ -182,7 +182,7 @@ describe("session.notices.test", () => {
     const app = await session({ versionMismatch: message, service: "older", poolResume: [MEDIA] });
     // `mismatch ?? older banner`: the mismatch shows in the older service's banner's place.
     await app.waitFor(`text:${message}`);
-    expect(app.count("text:OpenCode 2.1.0 is older than the tested 2.6.4. Update OpenCode to make changes.")).toBe(0);
+    expect(app.count("text:OpenCode 2.1.0 is older than the tested 2.6.6. Update OpenCode to make changes.")).toBe(0);
     await app.waitFor("id:cancel-pool-resume");
     expect(app.enabled("id:cancel-pool-resume")).toBe(false);
   });

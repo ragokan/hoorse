@@ -158,8 +158,11 @@ async function refuseArchived({ ctx, client, receipt, saveRefusal }: Admission) 
 export async function admitPeer(
   admission: Admission,
 ): Promise<{ status: SendStatus; reason?: string }> {
-  const { ctx, client, receipt, input, signal } = admission;
-  const wrote = await client.session.synthetic({ ...input, resume: false }, { signal }).then(
+  const { client, receipt, input, signal } = admission;
+  // One write admits and wakes: OpenCode rings the session's doorbell in the admission's own
+  // commit, keeps it muted while a rewind is staged and rings once per ID, so a lost reply is
+  // reconciled by reading the receipt, never by writing again.
+  const wrote = await client.session.synthetic({ ...input, resume: true }, { signal }).then(
     () => true,
     () => false,
   );
@@ -169,43 +172,9 @@ export async function admitPeer(
   if (fresh.time.archived !== undefined) return refuseArchived(admission);
   if (!wrote) return { status: "uncertain" };
   if (fresh.revert)
-    return { status: "pending", reason: "Target has a staged rewind; no wake requested." };
-
-  // OpenCode 2.4.5 exposes no wake-only API. Reuse the exact native ID after verifying it
-  // is still pending, so a promotion between the read and the wake is not another admission.
-  const beforeWake = await receiptStatus(ctx, client, receipt, "recent", signal);
-  if (beforeWake === "delivered") return { status: "admitted" };
-  if (beforeWake !== "pending") return { status: "uncertain" };
-  const live = await readAfterWrite(client, receipt.to);
-  if (live === unavailable) return { status: "uncertain" };
-  if (!live) return { status: "not-admitted", reason: "Target no longer exists." };
-  if (live.time.archived !== undefined) return refuseArchived(admission);
-  if (live.revert)
-    return { status: "pending", reason: "Target has a staged rewind; no wake requested." };
-
-  return wakeIfPending(admission);
-}
-
-async function wakeIfPending(
-  admission: Admission,
-): Promise<{ status: SendStatus; reason?: string }> {
-  const { ctx, client, receipt, input, signal } = admission;
-  // Avoid re-admission if the item disappeared during the archive/revert read. Native still
-  // has no atomic check-and-wake: a cancellation after this read can be undone by the write.
-  const item = await pendingItem(client, receipt, signal).catch(() => undefined);
-  if (!item || item.payload.metadata?.receiptTag !== input.metadata?.receiptTag) {
-    const delivered = await promoted(ctx, client, receipt, signal).catch(() => false);
-    return { status: delivered ? "admitted" : "uncertain" };
-  }
-  const woke = await client.session.synthetic({ ...input, resume: true }, { signal }).then(
-    () => true,
-    () => false,
-  );
-  const after = await readAfterWrite(client, receipt.to);
-  if (after === unavailable) return { status: "uncertain" };
-  if (!after) return { status: "not-admitted", reason: "Target no longer exists." };
-  if (after.time.archived !== undefined) return refuseArchived(admission);
-  if (after.revert)
-    return { status: "pending", reason: "Target has a staged rewind; wake deferred." };
-  return { status: woke ? "admitted" : "uncertain" };
+    return {
+      status: "pending",
+      reason: "Target has a staged rewind; it wakes when the rewind clears.",
+    };
+  return { status: "admitted" };
 }

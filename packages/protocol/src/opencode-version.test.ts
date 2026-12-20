@@ -6,19 +6,19 @@ import {
 } from "./opencode-version.js";
 
 test("parses native CLI output and compares installed OpenCode with the tested minimum", () => {
-  expect(TESTED_OPENCODE_VERSION).toBe("2.6.4");
-  expect(parseOpenCodeVersion("opencode v2.6.4\n")).toBe("2.6.4");
-  expect(compareOpenCodeVersion("2.6.4")).toBe("equal");
-  expect(compareOpenCodeVersion("2.6.3")).toBe("older");
-  expect(compareOpenCodeVersion("2.6.5")).toBe("newer");
+  expect(TESTED_OPENCODE_VERSION).toBe("2.6.6");
+  expect(parseOpenCodeVersion("opencode v2.6.6\n")).toBe("2.6.6");
+  expect(compareOpenCodeVersion("2.6.6")).toBe("equal");
+  expect(compareOpenCodeVersion("2.6.5")).toBe("older");
+  expect(compareOpenCodeVersion("2.6.7")).toBe("newer");
   expect(compareOpenCodeVersion("2.10.0")).toBe("newer");
   expect(compareOpenCodeVersion("3.0.0")).toBe("newer");
 });
 
 test("compares prereleases and build metadata against the stable tested minimum", () => {
-  expect(compareOpenCodeVersion("opencode v2.6.4+local.build")).toBe("equal");
-  expect(compareOpenCodeVersion("2.6.4-beta.1")).toBe("older");
-  expect(compareOpenCodeVersion("2.6.5-beta.1")).toBe("newer");
+  expect(compareOpenCodeVersion("opencode v2.6.6+local.build")).toBe("equal");
+  expect(compareOpenCodeVersion("2.6.6-beta.1")).toBe("older");
+  expect(compareOpenCodeVersion("2.6.7-beta.1")).toBe("newer");
 });
 
 test("refuses malformed CLI output and non-semver versions", () => {

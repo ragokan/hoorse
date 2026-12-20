@@ -36,9 +36,9 @@ export interface FixtureOptions {
   gateLaunchValidation?: boolean;
   gateChildPrompt?: boolean;
   gateRootPrompt?: boolean;
-  gateSynthetic?: "admission" | "wake";
+  gateSynthetic?: boolean;
   dropPeerWakeAck?: boolean;
-  peerLookupFault?: "drop" | "hold";
+  peerLookupFault?: "drop";
   peerPromptSuffix?: string;
   gateWatchRegistration?: boolean;
   gateStatusContext?: boolean;
@@ -274,28 +274,24 @@ ${capacityHooks(root, options)}  if (${JSON.stringify(options.holdNativeAdmissio
         looked++;
         if (${JSON.stringify(options.peerLookupFault ?? null)} === "drop" && looked === 1)
           throw new Error("Fixture lost the post-admission target lookup");
-        if (${JSON.stringify(options.peerLookupFault ?? null)} === "hold" && looked === 2) {
-          const gate = await readFile(${JSON.stringify(join(root, "peer-lookup-gate"))}, "utf8");
-          await fetch(gate);
-        }
       }
       return get(...args);
     };
     let dropped = false;
     client.session.synthetic = async (...args) => {
       const [input, request] = args;
-      const phase = input.resume === false ? "admission" : "wake";
-      if (input.metadata?.source === "opencode-improved.peer" && ${JSON.stringify(options.gateSynthetic)} === phase) {
+      // peer_send admits and wakes in one write.
+      const peer = input.metadata?.source === "opencode-improved.peer";
+      if (peer && ${JSON.stringify(Boolean(options.gateSynthetic))}) {
         const gate = await readFile(${JSON.stringify(join(root, "synthetic-gate"))}, "utf8");
         await fetch(gate);
       }
       const result = await synthetic(...args);
-      if (input.resume === false && input.metadata?.source === "opencode-improved.peer") {
+      if (peer) {
         lookup = input.sessionID;
         looked = 0;
       }
-      if (${JSON.stringify(Boolean(options.dropPeerWakeAck))} && !dropped &&
-          input.resume !== false && input.metadata?.source === "opencode-improved.peer") {
+      if (${JSON.stringify(Boolean(options.dropPeerWakeAck))} && !dropped && peer) {
         dropped = true;
         // The acknowledgement hangs until the plugin's own timeout aborts the call; a test that
         // has already covered that wait writes "reset" to lose it at once instead.

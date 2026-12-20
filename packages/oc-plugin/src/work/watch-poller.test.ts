@@ -85,7 +85,7 @@ function harness() {
         world.synthetic.push(structuredClone(input));
         if (world.syntheticError) throw world.syntheticError;
         if (input.id && !world.inbox.includes(input.id)) world.inbox.push(input.id);
-        if (input.resume === false) world.afterWrite?.();
+        world.afterWrite?.();
         return {};
       },
       inbox: {
@@ -193,7 +193,7 @@ function harness() {
     });
   }
 
-  const messages = () => world.synthetic.filter((input) => input.resume === false);
+  const messages = () => world.synthetic;
   const states = () => watchStateStore({ storage });
   const index = () => watchIndex({ storage });
   return { data, storage, world, client, poller, link, watch, see, messages, states, index };
@@ -237,9 +237,8 @@ test("a checks flip sends one message, with exactly the contract's text and meta
   h.see(REF, snap({ checks: "pass", passed: 9, total: 9 }));
   expect((await poller.tick()).sent).toBe(1);
   expect(h.messages()).toHaveLength(1);
-  // Written without waking, then woken with the same id.
-  expect(h.world.synthetic.map((input) => input.resume)).toEqual([false, true]);
-  expect(h.world.synthetic[0]?.id).toBe(h.world.synthetic[1]?.id);
+  // One write admits and wakes.
+  expect(h.world.synthetic.map((input) => input.resume)).toEqual([true]);
   expect(h.world.synthetic[0]?.id).toMatch(/^msg_[0-9a-f]{26}$/);
   const [first] = h.messages();
   expect(first).toEqual({
@@ -257,7 +256,7 @@ test("a checks flip sends one message, with exactly the contract's text and meta
       events: ALL,
     },
     delivery: "queue",
-    resume: false,
+    resume: true,
   });
   expect(JSON.stringify(first)).not.toContain("A title that never appears");
   h.world.now += MINUTE;
@@ -706,7 +705,7 @@ test("a staged rewind holds the send; the next tick without one sends once", asy
   expect(h.messages()).toHaveLength(1);
 });
 
-test("a rewind staged between the write and the wake leaves the message queued and sends no wake", async () => {
+test("a rewind staged after the write leaves the message queued and sent once", async () => {
   const h = harness();
   const poller = await baseline(h);
   h.world.now += MINUTE;
@@ -715,13 +714,13 @@ test("a rewind staged between the write and the wake leaves the message queued a
     h.world.sessions.get("ses_1")!.revert = { messageID: "msg_x" };
   };
   expect((await poller.tick()).sent).toBe(1);
-  expect(h.world.synthetic.map((input) => input.resume)).toEqual([false]);
+  expect(h.world.synthetic.map((input) => input.resume)).toEqual([true]);
   h.world.now += MINUTE;
   await poller.tick();
   expect(h.messages()).toHaveLength(1);
 });
 
-test("a session archived between the write and the wake has the message taken back and loses its entries", async () => {
+test("a session archived during the write has the message taken back and loses its entries", async () => {
   const h = harness();
   const poller = await baseline(h);
   h.world.now += MINUTE;
@@ -730,7 +729,7 @@ test("a session archived between the write and the wake has the message taken ba
     h.world.sessions.get("ses_1")!.time.archived = h.world.now;
   };
   expect((await poller.tick()).sent).toBe(0);
-  expect(h.world.synthetic.map((input) => input.resume)).toEqual([false]);
+  expect(h.world.synthetic.map((input) => input.resume)).toEqual([true]);
   expect(h.world.requests).toEqual([`DELETE /api/session/ses_1/inbox/${h.world.synthetic[0]?.id}`]);
   expect(await h.index().list()).toEqual([]);
   expect(await h.states().list()).toEqual([]);

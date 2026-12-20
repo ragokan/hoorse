@@ -587,8 +587,8 @@ test("cancelling an undelivered inbox item grants nothing across restart and doe
   }
 }, 60_000);
 
-test("native archive during held admission cancels the pending message without waking or granting a reply", async () => {
-  const { service, client, a, b } = await setup({ gateSynthetic: "admission" });
+test("native archive during held admission refuses the send and grants no reply", async () => {
+  const { service, client, a, b } = await setup({ gateSynthetic: true });
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const gate = Bun.serve({
@@ -620,9 +620,9 @@ test("native archive during held admission cancels the pending message without w
     expect(output(await checkReceipt(service, a, b, sent.operationID))).toMatchObject({
       receipt: { status: "archived" },
     });
+    // OpenCode drains an archived session's inbox, so the message may still have arrived there;
+    // the plugin leaves nothing pending and grants no reply for it.
     expect(await client.session.inbox.list(target)).toEqual([]);
-    expect((await client.message.list({ ...target, type: "synthetic" })).data).toEqual([]);
-    expect(modelRequests(service, b.model)).toBe(0);
     await client.session.update({ ...target, archived: false });
     refused(await status(service, b, a), "Ask the user to paste");
   } finally {
@@ -671,73 +671,6 @@ test("lost wake acknowledgment exposes a durable receipt across restart and coun
   }
 }, 60_000);
 
-async function cancelAtWake(afterCheck: boolean) {
-  const { service, client, a, b } = await setup(
-    afterCheck ? { gateSynthetic: "wake" } : { peerLookupFault: "hold" },
-  );
-  const reached = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const gate = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch() {
-      reached.resolve();
-      await release.promise;
-      return new Response(null, { status: 204 });
-    },
-  });
-  try {
-    await Bun.write(
-      join(service.root, afterCheck ? "synthetic-gate" : "peer-lookup-gate"),
-      gate.url.href,
-    );
-    const attempt = send(service, a, b, "Cancel around the final inbox check", b.id);
-    const target = { sessionID: b.id };
-    let id: string;
-    try {
-      await reached.promise;
-      const inbox = await client.session.inbox.list(target);
-      expect(inbox).toHaveLength(1);
-      id = inbox[0].id;
-      await client.session.inbox.cancel({ ...target, inboxID: id });
-    } finally {
-      release.resolve();
-    }
-    const result = output(await attempt);
-    if (afterCheck) {
-      expect(result).toMatchObject({ status: "admitted", operationID: id });
-      await settled(service, b.id);
-      expect(output(await checkReceipt(service, a, b, id))).toMatchObject({
-        receipt: { status: "delivered" },
-      });
-      expect(output(await status(service, b, a))).toMatchObject({ title: "Alice" });
-      return;
-    }
-    expect(result).toMatchObject({ status: "uncertain", operationID: id });
-    expect(output(await checkReceipt(service, a, b, id))).toMatchObject({
-      receipt: { status: "not-observed" },
-    });
-    expect(await client.session.inbox.list(target)).toEqual([]);
-    expect(modelRequests(service, b.model)).toBe(0);
-    refused(await status(service, b, a), "Ask the user to paste");
-  } finally {
-    release.resolve();
-    await gate.stop(true);
-    await shared.release(service);
-  }
-}
-
-test(
-  "cancellation before the last inbox check does not wake or re-admit the note",
-  () => cancelAtWake(false),
-  60_000,
-);
-test(
-  "cancellation after the last inbox check can race native wake, and documented reply rights follow actual delivery",
-  () => cancelAtWake(true),
-  60_000,
-);
-
 test("a reserved receipt delivered after the post-write lookup is lost grants reply after restart", async () => {
   const { service, a, b } = await setup({ peerLookupFault: "drop" }, undefined, true);
   try {
@@ -747,11 +680,9 @@ test("a reserved receipt delivered after the post-write lookup is lost grants re
       expect(output(await send(service, a, b))).toMatchObject({ status: "uncertain" });
     const sent = output(await send(service, a, b, "Last reservation before restart"));
     expect(sent).toMatchObject({ status: "uncertain" });
-    expect(modelRequests(service, b.model)).toBe(0);
-    await service.restart();
-    // An unrelated synthetic wake promotes the pending receipt without resetting either quota.
-    await service.client.session.synthetic({ sessionID: b.id, text: "Wake the fixture" });
+    // The one write woke the receiver although its lookup was lost; the wakes reset neither quota.
     await settled(service, b.id);
+    await service.restart();
     expect(output(await checkReceipt(service, a, b, sent.operationID))).toMatchObject({
       receipt: { status: "delivered" },
     });

@@ -233,17 +233,18 @@ test("companion status and list follow native ancestry through grandchildren and
   }
 }, 30000);
 
-test("missing-folder archive exposes explicit local recovery without recreating the folder", async () => {
+test("missing-folder archive reads its pending input and does not recreate the folder", async () => {
   const service = await shared();
   try {
     const directory = join(service.directory, "removed-folder");
     await mkdir(directory);
     const session = await service.client.session.create({ location: { directory } });
     await rm(directory, { recursive: true });
+    // OpenCode 2.6.5 reads a session's pending input without booting its Location: nothing is unknown.
     const inspection = await inspect(service, session.id);
     expect(record(inspection.inspection).recovery).toMatchObject({
-      available: true,
-      pendingInputUnknownSessionIDs: [session.id],
+      available: false,
+      pendingInputUnknownSessionIDs: [],
     });
     const local = await inspect(service, session.id, "local");
     expect(record(local.inspection)).toMatchObject({

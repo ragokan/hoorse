@@ -332,7 +332,7 @@ export function createWatchPoller(deps: WatchPollerDeps) {
       .catch(() => report("A watch message could not be taken back"));
   }
 
-  /** Write the message into the session's inbox without waking it. */
+  /** Write the message into the session's inbox; OpenCode wakes the session when it is idle. */
   async function writeQueued(
     client: WatchClient,
     input: SessionSyntheticInput,
@@ -353,8 +353,8 @@ export function createWatchPoller(deps: WatchPollerDeps) {
 
   /**
    * Send one state's pending changes into its session: queued behind a running turn, waking an idle
-   * session, never while a rewind is staged. Written without waking first, then woken when the session
-   * is still there and neither archived nor rewinding, as peer_send does.
+   * session, never while a rewind is staged. One write admits and wakes, as peer_send does: OpenCode
+   * rings the doorbell with the admission and keeps it muted while a rewind is staged.
    */
   async function deliver(
     client: WatchClient,
@@ -391,7 +391,7 @@ export function createWatchPoller(deps: WatchPollerDeps) {
         ...watchMetadata({ sessionID, ref: entry.ref, events: entry.events }),
       },
       delivery: "queue",
-      resume: false,
+      resume: true,
     };
     const written = await writeQueued(client, input, signal);
     if (written !== "written") return written;
@@ -400,12 +400,6 @@ export function createWatchPoller(deps: WatchPollerDeps) {
     if (after?.time.archived !== undefined) {
       await unqueue(client, sessionID, claim.id, signal);
       return "archived";
-    }
-    // A rewind staged since the check holds the queued message natively; waking it is not ours to force.
-    if (after && !after.revert) {
-      await client.session
-        .synthetic({ ...input, resume: true }, { signal })
-        .catch(() => report("A watch message was queued but its session could not be woken"));
     }
     return "sent";
   }
