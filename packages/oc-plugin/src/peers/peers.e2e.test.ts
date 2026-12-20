@@ -620,7 +620,8 @@ test("native archive during held admission refuses the send and grants no reply"
     expect(output(await checkReceipt(service, a, b, sent.operationID))).toMatchObject({
       receipt: { status: "archived" },
     });
-    // OpenCode drains an archived session's inbox, so the message may still have arrived there;
+    // The archive landed after the plugin's last read and before its write. OpenCode runs an archived
+    // session like any other, so the receiver may already have read the message and answered it;
     // the plugin leaves nothing pending and grants no reply for it.
     expect(await client.session.inbox.list(target)).toEqual([]);
     await client.session.update({ ...target, archived: false });

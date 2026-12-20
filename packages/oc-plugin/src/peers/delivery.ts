@@ -124,11 +124,11 @@ interface Admission {
 
 const unavailable = Symbol("unavailable");
 
-function readAfterWrite(
+function readTarget(
   client: OwnServiceClient,
   to: string,
 ): Promise<SessionInfo | undefined | typeof unavailable> {
-  // Reconcile even if the write timed out. Never reuse its aborted signal for cancellation.
+  // Runs before and after the write, also when the write timed out: never reuse its aborted signal.
   return client.session
     .get({ sessionID: to }, { signal: AbortSignal.timeout(2_000) })
     .catch(missingSession)
@@ -144,7 +144,7 @@ async function refuseArchived({ ctx, client, receipt, saveRefusal }: Admission) 
       await deleteInboxRow(client, receipt.to, receipt.id, signal);
     return {
       status: "archived",
-      reason: "Target was archived; no wake requested after detecting archive.",
+      reason: "Target was archived; no pending copy of the message is left.",
     } as const;
   } catch {
     return {
@@ -159,6 +159,12 @@ export async function admitPeer(
   admission: Admission,
 ): Promise<{ status: SendStatus; reason?: string }> {
   const { client, receipt, input, signal } = admission;
+  // OpenCode runs an archived session like any other, so read the target again just before the
+  // write that wakes it. An archive between this read and the write can still deliver.
+  const before = await readTarget(client, receipt.to);
+  if (before === undefined) return { status: "not-admitted", reason: "Target no longer exists." };
+  if (before !== unavailable && before.time.archived !== undefined)
+    return refuseArchived(admission);
   // One write admits and wakes: OpenCode rings the session's doorbell in the admission's own
   // commit, keeps it muted while a rewind is staged and rings once per ID, so a lost reply is
   // reconciled by reading the receipt, never by writing again.
@@ -166,7 +172,7 @@ export async function admitPeer(
     () => true,
     () => false,
   );
-  const fresh = await readAfterWrite(client, receipt.to);
+  const fresh = await readTarget(client, receipt.to);
   if (fresh === unavailable) return { status: "uncertain" };
   if (!fresh) return { status: "not-admitted", reason: "Target no longer exists." };
   if (fresh.time.archived !== undefined) return refuseArchived(admission);

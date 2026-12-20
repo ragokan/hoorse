@@ -421,11 +421,12 @@ bounded passes. Live pairs don't expire due to inactivity.
 
 The plugin admits and wakes in one write. OpenCode rings the receiving session's doorbell in the
 admission's own commit, keeps it muted while a rewind is staged, and rings once per ID, so a lost
-reply is reconciled by reading the receipt, never by writing again. After the write the plugin
-checks for native archive and cancels a still-pending item if it finds the target archived. Native
-archive does not share the plugin's locks: an archive between the plugin's check and its write can
-still deliver into the archived session, because OpenCode drains an archived session's inbox. A
-detected archive race returns `archived` and never grants reply rights for that operation.
+reply is reconciled by reading the receipt, never by writing again. The plugin reads the target
+again just before the write, and after it cancels a still-pending item if it finds the target
+archived. Native archive does not share the plugin's locks, and OpenCode runs an archived session
+like any other: an archive between that last read and the write can still deliver the message and
+run one turn in the archived session. A detected archive race returns `archived` and never grants
+reply rights for that operation.
 
 ## Work
 

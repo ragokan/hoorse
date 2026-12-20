@@ -4,7 +4,7 @@ import { memoryContext } from "../runtime/fixtures/storage.js";
 import { locked } from "../runtime/locks.js";
 import { makeClient } from "../runtime/own-service.js";
 import { sweepPeerStorage } from "./cleanup.js";
-import { received, receiptStatus } from "./delivery.js";
+import { admitPeer, received, receiptStatus } from "./delivery.js";
 import {
   operationPrefix,
   PEER_SOURCE,
@@ -174,6 +174,45 @@ test("many quota resets retain bounded lookups without losing a live delivery or
   rows.pop(); // Native reverts can remove the only authorized receipt.
   expect(await received(ctx, client, receiver, from, key, 0, signal)).toBe(false);
   expect((await readPair(ctx, key)).count).toBe(1);
+});
+
+test("admission reads the target again before its write and never writes into an archived one", async () => {
+  // OpenCode runs an archived session like any other, so the one write that admits and wakes must not reach it.
+  const receipt: Receipt = { id: "msg_archived", from: "ses_from", to: "ses_to" };
+  const archived = session(receipt.to);
+  archived.time.archived = 123;
+  const writes: unknown[] = [];
+  let refusals = 0;
+  const client = makeClient({ url: "http://peer.invalid" });
+  client.session = {
+    ...client.session,
+    async get() {
+      return archived;
+    },
+    async synthetic(input) {
+      writes.push(input);
+      throw new Error("Wrote into an archived session");
+    },
+    inbox: {
+      ...client.session.inbox,
+      async list() {
+        return [];
+      },
+    },
+  };
+  const outcome = await admitPeer({
+    ctx: memoryContext(),
+    client,
+    receipt,
+    input: { sessionID: receipt.to, id: receipt.id, text: "Do not wake the archived target" },
+    saveRefusal: async () => {
+      refusals++;
+    },
+    signal: new AbortController().signal,
+  });
+  expect(outcome).toMatchObject({ status: "archived" });
+  expect(writes).toEqual([]);
+  expect(refusals).toBe(1);
 });
 
 test("archive refusals are never evicted to admit another send and deleted pairs lose their indexes incrementally", async () => {
