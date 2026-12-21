@@ -34,12 +34,12 @@ card is still being drawn."), and Gemini 4 Hydrogen joins Neon and Helium. Trust
 hand-added entry). Its hotfix build `101011000` (0.1.1, the release's build plus one) is on the Mac app, the S25 and the
 web shell.
 
-**Trustme Clear chat (branch `trustme-clear-chat`, not merged or deployed).** The agent page's chat tabs (the Chats sheet
+**Trustme Clear chat (PR 3, on `main` at `e648302d`; not on the beta or Trustme yet).** The agent page's chat tabs (the Chats sheet
 on a phone) get Clear chat: OpenCode's revert to the chat's first prompt, committed, so the chat keeps its id for its
 schedules and the agents that message it. The daemon tells the apps when a main chat's revert commits, so the Dashboard's
 last message clears. The same branch fixes the tasks pill after any rewind: a read that failed while an event made it
 stale now runs again (`core/ext/resource.ts`). Subagent chats under a cleared chat are not deleted. Before/after frames:
-`~/coding/hoorse-reports/trustme-clear-chat/`. Reaching Trustme needs its 0.1.1 line to take the branch, a daemon
+`~/coding/hoorse-reports/trustme-clear-chat/`. Reaching Trustme needs its 0.1.1 line to take the commit, a daemon
 restart and new app builds.
 
 | Part                  | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
