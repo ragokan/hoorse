@@ -297,7 +297,7 @@ export function UserMessage(props: UserMessageProps) {
           </View>
         ) : null}
         {hasText() ? (
-          <View class={automation() ? "min-w-0 shrink rounded-(--radius-small) bg-surface2 p-3" : "min-w-0 shrink rounded-(--radius-container) rounded-br-(--radius-legacy-5) bg-surface2 px-[14px] py-2"}>
+          <View class={automation() ? "min-w-0 shrink rounded-(--radius-small) bg-surface2 p-3" : "min-w-0 max-w-full shrink rounded-(--radius-container) rounded-br-(--radius-legacy-5) bg-surface2 px-[14px] py-2"}>
             <MessagePreview itemId={props.itemId} lifted={findMark() !== null}>
               {/* `UiText size="content" selectable` (the bubble's line, 1.55, on every platform), with the text's layout: while Find's mark is in it, the stream view scrolls the mark's lines into view (`revealTextRange`). */}
               <Text

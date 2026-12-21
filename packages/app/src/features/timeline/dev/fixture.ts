@@ -93,6 +93,8 @@ export const STORED_IMAGES = { release: "a1".repeat(32), huge: "b2".repeat(32) }
 export const LONG_PROMPT = [
   "Here is everything I found about the retry storm last night, please read it all before changing code:",
   "",
+  JSON.stringify({ summary: "Endpoint retries within one second", requestIds: Array.from({ length: 8 }, (_, i) => `request-20261221-${i}`) }),
+  "",
   ...Array.from({ length: 22 }, (_, index) => `- ${index + 1}. Endpoint ${String.fromCharCode(97 + (index % 26))} retried ${3 + (index % 5)} times within one second.`),
   "",
   "The last line says the jitter was missing on the fallback path.",

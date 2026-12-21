@@ -55,6 +55,8 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
 
 ## Lessons
 
+- In NSH, a right-aligned child in an `items-end` column can keep its intrinsic width even when the column is capped.
+  Cap the child against the column when its content must wrap, as with pasted text in a user message.
 - A plugin RPC runs inside OpenCode, so its latency is its awaits times the event loop's delay, and a
   busy host (about ten running sessions) makes each await tens to hundreds of milliseconds. A handler
   that probes per project (`projects.list`: a stat each, and about a dozen filesystem calls for every

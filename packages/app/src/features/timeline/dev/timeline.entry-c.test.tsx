@@ -297,10 +297,14 @@ describe("timeline.media.test", () => {
     const app = await openTimeline("media", MEDIA_LAST_PROMPT);
     await scrollUpTo(app, LONG_PROMPT);
     await app.waitFor("text:Show more");
+    const row = app.layout("id:user-message >> nth=0")!;
+    const text = app.layout(`text:${LONG_PROMPT}`)!;
+    // Pasted JSON must wrap inside the rightmost 78% of the row.
+    expect(text.x).toBeGreaterThanOrEqual(row.x + row.width * 0.22 - 1);
+    expect(text.x + text.width).toBeLessThanOrEqual(row.x + row.width + 1);
     // The visible frame is still the label's line (its natural line at the Mac's `compact` step); its press slop grows downward.
     expect(app.layout("id:user-message-preview-toggle")!.height).toBe(app.layout("id:user-message-preview-toggle >> text:Show more")!.height);
     // Clipped to the preview's 240 points: the toggle sits under the clip, not under the whole text.
-    const text = app.layout(`text:${LONG_PROMPT}`)!;
     const clipped = app.layout("id:user-message-preview-toggle")!.y - text.y;
     expect(text.height).toBeGreaterThan(240);
     expect(clipped).toBeLessThan(text.height);
