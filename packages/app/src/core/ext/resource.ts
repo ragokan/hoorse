@@ -159,7 +159,14 @@ export class ExtResource<Value> implements Retainable {
       while (attempts < RECOVERY_ATTEMPTS) {
         const started = this.revision;
         attempts++;
-        const value = await Promise.race([this.read(run.abort.signal), cancelled]);
+        let value: Value;
+        try {
+          value = await Promise.race([this.read(run.abort.signal), cancelled]);
+        } catch (error) {
+          // What the read was reading changed while it ran (a rewind's commit under its stage's todo scan): read again.
+          if (!run.abort.signal.aborted && this.pending === run && started !== this.revision) continue;
+          throw error;
+        }
         if (run.abort.signal.aborted || this.pending !== run) return;
         if (started !== this.revision) continue;
         this.dirty = false;

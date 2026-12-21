@@ -1,5 +1,6 @@
 // The chat switcher on a phone (the header's subtitle opens it): the agent's main conversation and its extra chats,
-// each row 44 pt, a close on the extra chats, its past chats under them once the archive is read, and "New chat" at the foot.
+// each row 44 pt, a close on the extra chats, its past chats under them once the archive is read, and "New chat" and
+// "Clear chat" (the chat on screen) at the foot.
 import { View } from "nsh";
 import type { HostStore, SessionInfo } from "../../core";
 import { Button, Dialog, Icon, IconButton, Pressable, type StatusBucket, StatusIndicator, UiText } from "../../ui";
@@ -24,6 +25,9 @@ export interface ChatsDialogProps {
   /** The agent's past chats (closed or imported), the latest first; the section shows when there are any. */
   pastChats: () => SessionInfo[];
   onOpenPast: (sessionId: string) => void;
+  /** Clear chat is offered: the chat on screen is live and the host connected. */
+  canClear: () => boolean;
+  onClear: () => void;
 }
 
 export function ChatsDialog(props: ChatsDialogProps) {
@@ -36,9 +40,14 @@ export function ChatsDialog(props: ChatsDialogProps) {
       subtitle={props.agentName()}
       footerAlign="stack"
       footer={
-        <Button variant="secondary" leftIcon="plus" disabled={props.starting()} testID="trustme-chats-new" onPress={props.onStart}>
-          New chat
-        </Button>
+        <>
+          <Button variant="secondary" leftIcon="plus" disabled={props.starting()} testID="trustme-chats-new" onPress={props.onStart}>
+            New chat
+          </Button>
+          <Button variant="secondary" leftIcon="trash" disabled={!props.canClear()} testID="trustme-chats-clear" onPress={props.onClear}>
+            Clear chat
+          </Button>
+        </>
       }
       testID="trustme-chats-dialog"
     >

@@ -1,6 +1,6 @@
 // The agent's chats as tabs under the chat header (wide layouts): "Chat" for the main conversation first, then the extra
 // chats in the order they started, and "+" to start one in the agent's folder. A tab's close archives its chat, which then
-// lists under the clock at the row's end (Past chats).
+// lists under the clock at the row's end (Past chats); the trash before the clock clears the chat on screen.
 import { View } from "nsh";
 import type { HostStore, SessionInfo } from "../../core";
 import { cx, IconButton, Pressable, type StatusBucket, StatusIndicator, UiText } from "../../ui";
@@ -19,6 +19,9 @@ export interface ChatTabsProps {
   onClose: (sessionId: string) => void;
   onStart: () => void;
   onPast: () => void;
+  /** Clear chat is offered: the chat on screen is live and the host connected. */
+  canClear: () => boolean;
+  onClear: () => void;
 }
 
 /** The tab row: 36 tall, `surface0`, a bottom border; each tab's press area is 28 pt on the desktop. */
@@ -47,7 +50,16 @@ export function ChatTabs(props: ChatTabsProps) {
         testID="trustme-chat-new"
         onPress={props.onStart}
       />
-      <View class="ml-auto shrink-0">
+      <View class="ml-auto shrink-0 flex-row items-center gap-1">
+        <IconButton
+          icon="trash"
+          size="small"
+          accessibilityLabel="Clear chat"
+          tooltip="Clear chat"
+          disabled={!props.canClear()}
+          testID="trustme-chat-clear"
+          onPress={props.onClear}
+        />
         <IconButton
           icon="rotate-ccw-clock"
           size="small"

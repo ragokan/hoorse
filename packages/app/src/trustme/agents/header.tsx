@@ -16,7 +16,7 @@ import {
 import { type HostStore, type SessionInfo, useCore } from "../../core";
 import { archivedLoadState, ensureArchived } from "../../features/history/archived";
 import { Button, IconButton, toast, UiText } from "../../ui";
-import { closeChat, openMainChat, startChat } from "../chat/actions";
+import { clearChat, closeChat, openMainChat, startChat } from "../chat/actions";
 import { ChatsDialog } from "../chat/chats-dialog";
 import { FilesDialog } from "../chat/files";
 import { agentChats, chatTitle, folderName, pastChats } from "../chat/model";
@@ -47,6 +47,9 @@ interface ChatHeaderModel {
   onChats: () => void;
   /** Opens the past chats list (the tab row's clock). */
   onPast: () => void;
+  canClear: () => boolean;
+  /** Deletes every message of the chat on screen, after asking. */
+  onClear: () => void;
 }
 
 export function AgentChatHeader(props: SessionChatHeaderProps) {
@@ -56,6 +59,7 @@ export function AgentChatHeader(props: SessionChatHeaderProps) {
   const agent = () => agents.find(directory());
   const mainSessionId = () => agent()?.mainSessionId;
   const starting = signal(false);
+  const clearing = signal(false);
   const filesOpen = signal(false);
   const chatsOpen = signal(false);
   const pastOpen = signal(false);
@@ -67,12 +71,18 @@ export function AgentChatHeader(props: SessionChatHeaderProps) {
     starting.set(true);
     void attempt(() => startChat(props.host, directory())).finally(() => starting.set(false));
   };
+  const name = () => agent()?.name ?? folderName(directory());
+  const onClear = () => {
+    if (clearing()) return;
+    clearing.set(true);
+    void attempt(() => clearChat(props.host, props.sessionId, name())).finally(() => clearing.set(false));
+  };
   const model: ChatHeaderModel = {
     host: props.host,
     hostId: props.hostId,
     sessionId: props.sessionId,
     agent,
-    name: () => agent()?.name ?? folderName(directory()),
+    name,
     subtitle: () => (mainSessionId() === props.sessionId ? "Chat" : chatTitle(props.info())),
     chats,
     mainSelected: () => mainSessionId() === props.sessionId,
@@ -92,6 +102,8 @@ export function AgentChatHeader(props: SessionChatHeaderProps) {
       void ensureArchived(props.host);
       pastOpen.set(true);
     },
+    canClear: () => !clearing() && props.host.connected() && !props.info()?.time.archived,
+    onClear,
   };
   return (
     <>
@@ -123,6 +135,11 @@ export function AgentChatHeader(props: SessionChatHeaderProps) {
         onOpenPast={(sessionId) => {
           chatsOpen.set(false);
           openPast(sessionId);
+        }}
+        canClear={model.canClear}
+        onClear={() => {
+          chatsOpen.set(false);
+          model.onClear();
         }}
       />
       <PastChatsDialog
@@ -193,6 +210,8 @@ function WideChatHeader(props: { model: ChatHeaderModel }) {
         onClose={m.onClose}
         onStart={m.onNew}
         onPast={m.onPast}
+        canClear={m.canClear}
+        onClear={m.onClear}
       />
     </View>
   );

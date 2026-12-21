@@ -57,12 +57,14 @@ const TEXT_MAX = 140;
 export const MESSAGES_READ = 50;
 /** Bursts of events (a turn's text blocks, a run of permission requests) become one refetch. */
 export const CHANGED_DELAY_MS = 750;
+/** A main conversation's events the apps hear about: a turn's start and end, and a committed revert (a cleared chat). */
 const RUN_EVENTS = new Set([
   "session.execution.started",
   "session.execution.succeeded",
   "session.execution.failed",
   "session.execution.interrupted",
   "session.text.ended",
+  "session.revert.committed",
 ]);
 const ASK_EVENTS = new Set([
   "permission.asked",

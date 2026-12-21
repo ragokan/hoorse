@@ -6,6 +6,7 @@
 // In a browser the widget frames load from `bun trustme/daemon/genui/dev-frame-server.ts`, started first (the dev server
 // has no /genui/frame).
 import { type App, expect, open, test } from "nsh/test";
+import { alertShown, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 import { EARLIER_HISTORY_ID, GROCERIES_SESSION_ID, MAIN_SESSION_ID, PAST_CHAT_ID, SPLIT_WIDGET_PART_ID } from "./fixture";
 
 const ENTRY = "./Entry.tsx";
@@ -57,6 +58,28 @@ test("desktop: an extra chat opened from its tab", async () => {
   await shot(app, "desktop-extra-chat");
 });
 
+test("desktop: Clear chat asks first, then deletes every message of the chat on screen and keeps the chat", async () => {
+  using app = await start({ width: 1200, height: 800, sessionId: GROCERIES_SESSION_ID });
+  await app.waitFor("text:Added oat milk and two lemons.");
+  cancelAlerts(app);
+  await app.press("id:trustme-chat-clear");
+  const alert = await alertShown(app);
+  expect(alert.title).toBe("Clear chat?");
+  expect(alert.message).toBe("Every message in this chat is deleted for everyone who uses Harbor Assistant. Memories stay. This can't be undone.");
+  await app.wait(300);
+  expect(app.shows("text:Added oat milk and two lemons.")).toBe(true);
+  confirmAlerts(app);
+  await app.press("id:trustme-chat-clear");
+  await alertShown(app);
+  await app.waitFor("text:Added oat milk and two lemons.", { state: "gone" });
+  expect(app.shows("text:Add oat milk and two lemons to the list.")).toBe(false);
+  expect(app.shows("id:trustme-chat-tab-" + GROCERIES_SESSION_ID)).toBe(true);
+  // The task list's read during the revert settles empty: no "Tasks unavailable" pill.
+  await app.wait(1500);
+  expect(app.count("id:agent-task-list-header")).toBe(0);
+  await shot(app, "desktop-cleared-chat");
+});
+
 test("desktop: Files lists the agent's folder, read only", async () => {
   using app = await start({ width: 1200, height: 800 });
   await app.waitFor("id:trustme-chat-files");
@@ -103,6 +126,21 @@ test("phone width: the main chat with the chats switcher open", async () => {
   await app.waitFor("text:He comes back on Tuesday to swap the valve.");
   await app.waitFor("id:agent-archived-callout");
   await shot(app, "phone-past-chat");
+});
+
+test("phone width: Clear chat at the foot of the chats sheet clears the chat on screen", async () => {
+  using app = await start({ width: 390, height: 844, sessionId: GROCERIES_SESSION_ID });
+  if (app.storage()["harness.platform"] !== "web") return;
+  await app.waitFor("text:Added oat milk and two lemons.");
+  await app.press("id:trustme-chat-switch");
+  await app.waitFor("id:trustme-chats-clear");
+  await shot(app, "phone-chats-clear");
+  confirmAlerts(app);
+  await app.press("id:trustme-chats-clear");
+  expect((await alertShown(app)).title).toBe("Clear chat?");
+  await app.waitFor("id:trustme-chats-dialog", { state: "gone" });
+  await app.waitFor("text:Added oat milk and two lemons.", { state: "gone" });
+  await shot(app, "phone-cleared-chat");
 });
 
 // A widget card at phone width: the frame shows whether the card fits the 390 pt column.

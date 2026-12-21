@@ -141,6 +141,24 @@ describe("ext resource", () => {
       release();
     });
 
+    test("a read that fails after an invalidation during it runs again instead of reporting the failure", async () => {
+      // A todo scan of a rewind: the stage's read finds no boundary once the commit cut it, and the commit's event came
+      // while that read ran.
+      const replies = [deferred<string>(), deferred<string>()];
+      let call = 0;
+      const resource = new ExtResource("probe", () => replies[call++]!.promise);
+      resource.setConnected(true);
+      const release = resource.retain();
+      resource.invalidate();
+      replies[0]!.reject(new Error("Could not locate the session rewind boundary."));
+      await until(() => call === 2, "the second read");
+      expect(resource.phase()).toBe("loading");
+      replies[1]!.resolve("fresh");
+      await until(() => resource.phase() === "ready", "the settled read");
+      expect(resource.data()).toBe("fresh");
+      release();
+    });
+
     test("overlapping changes with no value yet keep the read pending, not failed", async () => {
       // Each of the three attempts is invalidated while it is in flight: an overlap is not a failure.
       const replies: ReturnType<typeof deferred<string>>[] = [];

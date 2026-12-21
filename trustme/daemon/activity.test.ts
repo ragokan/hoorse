@@ -199,6 +199,13 @@ test("events: the conversation is reread after it changes, and the apps hear onc
     await Bun.sleep(CHANGED_DELAY_MS + 100);
     expect(changes()).toBe(2);
 
+    // A cleared chat (a committed revert) has no last message, and the apps hear of it.
+    oc.messages.set("ses_garden", []);
+    activity.observe({ type: "session.revert.committed", data: { sessionID: "ses_garden" } });
+    expect((await activity.of("sam", [garden])).get(garden.directory)?.lastMessage).toBeUndefined();
+    await Bun.sleep(CHANGED_DELAY_MS + 100);
+    expect(changes()).toBe(3);
+
     // A new stream may have missed events: the conversation is reread.
     const before = oc.reads();
     activity.observe({ type: "server.connected", data: {} });
