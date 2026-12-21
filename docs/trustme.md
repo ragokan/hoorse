@@ -64,9 +64,9 @@ the host's pool as `remotePool`, so it starts no cc-proxy and launches Claude ag
 that root's `secrets/` at install; the generator never copies secrets.
 
 `trustme/opencode-plugin` is the one Trustme plugin. It adds the `trustme` Agent and makes it the default, keeps
-Gemini 4 Neon, Gemini Helium and Gemini 4 Hydrogen as the only models of OpenCode's `google` provider (named "Gemini AI" in the instance
-config; 2.5.1 has no provider whitelist, so the plugin removes the others; while OpenCode's catalog lacks Helium the plugin
-adds it from Neon's definition, `src/gemini.ts`) and hides other providers' image models. A picture an agent asks
+Gemini 4 Neon, Gemini Helium and Gemini 4 Hydrogen as the only models of OpenCode's `google` provider (named "Gemini AI"
+in the instance config; 2.5.1 has no provider whitelist, so the plugin removes the others; while OpenCode's catalog lacks
+Helium the instance config declares it, `trustme/instance/config.ts`) and hides other providers' image models. A picture an agent asks
 for without a path goes to the agent's `images/` folder: OpenCode would put it in its temp folder, which the agent can
 only read after asking the household for outside access, and which temp cleanup empties. The plugin
 imports only types, so OpenCode loads it from Trustme's checkout with no install. A test keeps it out of

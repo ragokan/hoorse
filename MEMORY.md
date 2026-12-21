@@ -596,6 +596,12 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - OpenCode applies a model declared under `providers.<id>.models` after plugin transforms and reloads
   `opencode.json` within seconds, so a running instance takes a new model with no restart and the plugin's model list
   doesn't gate it. A `model.list` reply carries each provider's settings, API key included: never print it.
+- Trustme's `bootstrap.ts` writes `opencode.json` from the checkout's generator (`trustme/instance/config.ts`), so an
+  entry added to the live config by hand is gone after the next bootstrap: the 2.6.6 upgrade dropped Helium that way
+  (2026-12-20). Put a model or setting in the generator of the line the checkout runs.
+- OpenCode's built-in tool input repair (`opencode.tool.input.repair`, 2.6.x) parses a stringified object or array
+  argument before the tool runs, but the stored tool part keeps the model's raw input. The tool sees the parsed value;
+  code that replays stored tool input (GenUI's `applySpecCall` and `widgetBefore`) has to parse it the same way.
 - `package-macos.sh --beta` and `--trustme` swap `packages/app/nsh.json` in place for the length of the build (restored on exit), and an `nsh test` that starts then bundles Trustme's palette (a colour test sees `#eceae6`, a theme that is not the saved one). Do not run a packaging build and a hand-run `nsh test` in one checkout. The gate's Trustme builds use a copy and are not affected ([docs/testing.md](docs/testing.md)).
 
 - NSH's web app module cannot register a service worker (`navigator.serviceWorker.register` throws

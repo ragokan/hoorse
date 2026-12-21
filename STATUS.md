@@ -15,8 +15,8 @@ Helium. `MIN_DAEMON_VERSION` is 0.1.4 and the wire keeps what 0.1.4 peers requir
 decision: the saved-host rows this build can't read (hidden, written back unchanged: [connected hosts](docs/connected-hosts.md))
 and the registry's row-embedded passwords from older builds. The hosts' live plugin checkouts are on `3f1e8c06`, whose
 oc-plugin equals the release's, so OpenCode was not restarted for it; OpenKodo reads each host's
-`~/.config/opencode-improved/openkodo-key`. Trustme's checkout is still 0.1.1: Helium reached it as the same
-`gemini-helium` entry added to the live instance's `opencode.json`, which the next refresh's generator writes too.
+`~/.config/opencode-improved/openkodo-key`. Trustme's checkout is still 0.1.1; its line has carried Helium's instance-config and plugin
+parts since 2026-12-21 (below).
 Hoorse 0.1.4, 0.1.3, 0.1.2 and 0.1.1 were released on 2026-12-18 and Hoorse 0.1.0 on 2026-12-17. Later changes reach the
 beta train first. Nothing is published from this repository; [UPDATE.md](UPDATE.md) owns building and installing a release.
 
@@ -25,6 +25,13 @@ plugin's peer and watch wakes to 2.6.5's doorbell ([changelog](CHANGELOG.md), PR
 is at `main` on the three Macs, which run the AOT 2.6.6 build, and Trustme runs the same plugin changes on its 0.1.1
 base. The installed daemons are 0.1.5 and warn that 2.6.6 is newer than tested until the next Beta, which starts
 `beta/0.1.6` from `main`.
+
+**Trustme on 2026-12-21.** Two changes, on branch `trustme-genui-string-input` for `main` and on Trustme's 0.1.1 line:
+GenUI replay reads a stored `spec`, `patches` or `edits` that the model sent as a JSON string (OpenCode ran those calls
+after its input repair, but the card stayed on "This card is still being drawn."), and Gemini 4 Hydrogen joins Neon and
+Helium. Trustme's checkout is at `0cefdead` (branch `trustme-0.1.1-oc266`, kept locally), its generator declares Helium again
+(the 2.6.6 upgrade's bootstrap had dropped the hand-added entry) and its web shell was rebuilt from it. The native Trustme
+apps keep the old replay until their next build.
 
 | Part                  | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
