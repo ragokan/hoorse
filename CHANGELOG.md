@@ -5,6 +5,8 @@ What each version changed, newest first.
 ## Unreleased
 
 - **OpenCode 2.6.6:** the tested OpenCode is 2.6.6. Claude agents can call a tool by its short name (`render_spec` as well as `mcp__opencode__render_spec`), so a chat that restarts its Claude session from earlier history no longer loses its tools. OpenCode 2.6.5 changed how idle sessions wake, so the plugin now admits and wakes in one write: `peer_send`, Work card watch updates and their wake-ups reach idle sessions again on 2.6.5 and later.
+- **Trustme: Gemini 4 Hydrogen.** Agents can run Gemini 4 Hydrogen beside Gemini 4 Neon and Gemini Helium, on the same Gemini AI key, at half Neon's price per token. It is in each agent's model picker.
+- **Trustme: a card sent as text draws.** When a model sent a `render_spec` spec (or its patches, or a widget's edits) as a JSON string, OpenCode ran the call with the parsed value but stored the string, so the card stayed on "This card is still being drawn." The app and the plugin now read the stored string the same way.
 
 ## 0.1.5 (2026-12-19)
 

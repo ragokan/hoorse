@@ -74,7 +74,7 @@ test("Trustme's plugin adds the trustme Agent as the default, and a new session 
   }
 }, 90_000);
 
-test("the google provider shows as Gemini AI and lists only Gemini 4 Neon and Gemini Helium, however many models OpenCode's catalog has for it", async () => {
+test("the google provider shows as Gemini AI and lists only Gemini 4 Neon, Gemini Helium and Gemini 4 Hydrogen, however many models OpenCode's catalog has for it", async () => {
   // The instance's own entry (trustme/instance/config.ts) with a fake key. The instance writes enabled_providers too,
   // which OpenCodeConfig doesn't type, so this stays a variable, not a literal.
   const config = {
@@ -100,10 +100,13 @@ test("the google provider shows as Gemini AI and lists only Gemini 4 Neon and Ge
         .filter((model) => model.providerID === "google")
         .map((model) => model.id)
         .toSorted(),
-    ).toEqual(["gemini-4-neon", "gemini-helium"]);
+    ).toEqual(["gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"]);
     const neon = models.data.find((model) => model.id === "gemini-4-neon");
     const helium = models.data.find((model) => model.id === "gemini-helium");
     expect(neon?.name).toBe("Gemini 4 Neon");
+    expect(models.data.find((model) => model.id === "gemini-4-hydrogen")?.name).toBe(
+      "Gemini 4 Hydrogen",
+    );
     // The tested OpenCode's catalog predates Helium, so this is the instance config's: Neon's package, thinking levels
     // and limits, at Helium's price, on the provider's key.
     expect(helium).toMatchObject({

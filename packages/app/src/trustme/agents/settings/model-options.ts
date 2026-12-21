@@ -1,4 +1,4 @@
-// The models an agent can run: the instance's own (`claude-agent/*`, and Gemini 4 Neon and Gemini Helium, the models the plugin leaves of `google`) with their thinking levels.
+// The models an agent can run: the instance's own (`claude-agent/*`, and Gemini 4 Neon, Gemini Helium and Gemini 4 Hydrogen, the models the plugin leaves of `google`) with their thinking levels.
 import type { CatalogModel } from "../../../core";
 
 export interface ModelChoice {
@@ -20,6 +20,7 @@ export const FALLBACK_MODELS: readonly ModelChoice[] = [
   { id: "claude-agent/claude-haiku-5-5", label: "Claude Haiku 5.5", variants: LEVELS },
   { id: "google/gemini-4-neon", label: "Gemini 4 Neon", variants: LEVELS },
   { id: "google/gemini-helium", label: "Gemini Helium", variants: LEVELS },
+  { id: "google/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", variants: LEVELS },
 ];
 
 /** `provider/model#variant` → its model and thinking level. */

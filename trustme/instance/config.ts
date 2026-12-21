@@ -37,7 +37,7 @@ export const EDIT_IMAGE_MODEL_ID = "gpt-image-2.6-sunburst";
 export const IMAGE_MODEL = IMAGE_PROVIDER_ID + "/" + IMAGE_MODEL_ID;
 /** OpenCode's OpenAI-compatible images provider package (Bearer auth, /images/generations): what the gateway speaks. */
 export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/openai-compatible/images";
-/** Gemini AI: OpenCode's own Google provider, which the plugin narrows to gemini-4-neon and gemini-helium (opencode-plugin/src/gemini.ts), with the old Trustme's key. */
+/** Gemini AI: OpenCode's own Google provider, which the plugin narrows to gemini-4-neon, gemini-helium and gemini-4-hydrogen (opencode-plugin/src/gemini.ts), with the old Trustme's key. */
 export const NEON_PROVIDER_ID = "google";
 /**
  * Gemini AI's entry without its key. OpenCode 2.6.x's catalog predates Gemini Helium (released 2026-12-18), so the entry
