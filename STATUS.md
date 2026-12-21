@@ -22,16 +22,17 @@ beta train first. Nothing is published from this repository; [UPDATE.md](UPDATE.
 
 **After 0.1.5: OpenCode 2.6.6 (2026-12-20, unreleased).** `main` raises the tested OpenCode to 2.6.6 and ports the
 plugin's peer and watch wakes to 2.6.5's doorbell ([changelog](CHANGELOG.md), PR 1). It runs on every host: `hoorse-live`
-is at `main` on the three Macs, which run the AOT 2.6.6 build, and Trustme runs the same plugin changes on its 0.1.1
-base. The installed daemons are 0.1.5 and warn that 2.6.6 is newer than tested until the next Beta, which starts
-`beta/0.1.6` from `main`.
+is at `main` (`10e678dd`, after PR 2) on the three Macs, which run the AOT 2.6.6 build, and Trustme runs the same plugin
+changes on its 0.1.1 base. `beta/0.1.6` starts at `10e678dd`: Beta 52 (0.1.5, build `101050052`) is on the three Macs and
+the iPad; the S25 waits for Wireless debugging. The installed Hoorse daemons stay 0.1.5 and warn that 2.6.6 is newer
+than tested until the 0.1.6 release.
 
-**Trustme on 2026-12-21.** Two changes, on branch `trustme-genui-string-input` for `main` and on Trustme's 0.1.1 line:
-GenUI replay reads a stored `spec`, `patches` or `edits` that the model sent as a JSON string (OpenCode ran those calls
-after its input repair, but the card stayed on "This card is still being drawn."), and Gemini 4 Hydrogen joins Neon and
-Helium. Trustme's checkout is at `0cefdead` (branch `trustme-0.1.1-oc266`, kept locally), its generator declares Helium again
-(the 2.6.6 upgrade's bootstrap had dropped the hand-added entry) and its web shell was rebuilt from it. The native Trustme
-apps keep the old replay until their next build.
+**Trustme on 2026-12-21.** PR 2 is on `main` and Trustme's 0.1.1 line: GenUI replay reads a stored `spec`, `patches` or
+`edits` that the model sent as a JSON string (OpenCode ran those calls after its input repair, but the card stayed on "This
+card is still being drawn."), and Gemini 4 Hydrogen joins Neon and Helium. Trustme's checkout is at `c8509306` (branch
+`trustme-0.1.1-oc266`, kept locally), whose generator declares Helium again (the 2.6.6 upgrade's bootstrap had dropped the
+hand-added entry). Its hotfix build `101011000` (0.1.1, the release's build plus one) is on the Mac app, the S25 and the
+web shell.
 
 | Part                  | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
