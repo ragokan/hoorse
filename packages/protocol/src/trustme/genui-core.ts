@@ -184,14 +184,29 @@ function normalizeSpec(value: unknown, fallback?: GenuiSpec): GenuiSpec {
   return fallback ?? { root: "", elements: {} };
 }
 
+/**
+ * A stored call's argument, parsed when the model sent an object or array as a JSON string. OpenCode
+ * parses such an argument before the tool runs, but the stored call keeps the model's raw input.
+ */
+function storedArgument(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
 /** The spec a render_spec call's input holds, or applies onto base when it carries patches. */
 export function applySpecCall(input: unknown, base: GenuiSpec | undefined): GenuiSpec | undefined {
   if (!isRecord(input)) return base;
-  if (isRecord(input.spec)) return normalizeSpec(input.spec);
-  if (Array.isArray(input.patches)) {
+  const spec = storedArgument(input.spec);
+  if (isRecord(spec)) return normalizeSpec(spec);
+  const patches = storedArgument(input.patches);
+  if (Array.isArray(patches)) {
     // applySpecPatches skips an operation that is not an object with a path.
-    const patches: JsonPatchOp[] = input.patches;
-    return applySpecPatches(base ?? { root: "", elements: {} }, patches);
+    const operations: JsonPatchOp[] = patches;
+    return applySpecPatches(base ?? { root: "", elements: {} }, operations);
   }
   return base;
 }
@@ -265,6 +280,7 @@ export function widgetBefore(
     if (call.toolUseId === beforeId) break;
     if (titleOfCall(call) !== title) continue;
     const args = isRecord(call.input) ? call.input : {};
+    const edits = storedArgument(args.edits);
     const kind = genuiToolName(call.name);
     if (kind === "show_widget" && typeof args.html === "string") {
       code = args.html;
@@ -272,12 +288,12 @@ export function widgetBefore(
     } else if (
       kind === "edit_widget" &&
       code !== undefined &&
-      Array.isArray(args.edits) &&
+      Array.isArray(edits) &&
       call.failed !== true
     ) {
       // applyWidgetEdits rejects an edit whose old and new are not strings.
-      const edits: WidgetEdit[] = args.edits;
-      const applied = applyWidgetEdits(code, edits);
+      const list: WidgetEdit[] = edits;
+      const applied = applyWidgetEdits(code, list);
       if (applied.ok) {
         code = applied.code;
         version += 1;

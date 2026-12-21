@@ -235,6 +235,39 @@ describe("spec replay and patches", () => {
       )?.elements.title?.props?.text,
     ).toBe("Hi");
   });
+
+  test("a call stored with a stringified spec, patches or edits replays like the parsed call", () => {
+    // OpenCode parses these arguments before the tool runs, but the stored call keeps the model's raw input.
+    const calls = [
+      {
+        name: "render_spec",
+        toolUseId: "s1",
+        input: { title: "Trip", spec: JSON.stringify(TRIP) },
+      },
+      {
+        name: "render_spec",
+        toolUseId: "s2",
+        input: {
+          title: "Trip",
+          patches: JSON.stringify([
+            { op: "replace", path: "/elements/title/props/text", value: "Pick a city" },
+          ]),
+        },
+      },
+      { name: "show_widget", toolUseId: "w1", input: { title: "Clock", html: "<p>One</p>" } },
+      {
+        name: "edit_widget",
+        toolUseId: "w2",
+        input: { title: "Clock", edits: JSON.stringify([{ old: "One", new: "Two" }]) },
+      },
+    ];
+    expect(specOfCall(calls, "s1")).toEqual(applySpecCall({ spec: TRIP }, undefined));
+    expect(specOfCall(calls, "s2")?.elements.title?.props?.text).toBe("Pick a city");
+    expect(widgetAfter(calls, "w2")).toBe("<p>Two</p>");
+    expect(
+      specOfCall([{ name: "render_spec", toolUseId: "x", input: { title: "T", spec: "{" } }], "x"),
+    ).toBeUndefined();
+  });
 });
 
 describe("widget replay and frame", () => {
