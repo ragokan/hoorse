@@ -108,6 +108,8 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
   }),
   allow("POST", "/api/session/{sessionID}/command", "session.command", sw, "session", {
     admitsInput: true,
+    // OpenCode answers once it has prepared the command (its shell lines run first). Cut off, the command never runs.
+    timeoutMs: 10 * 60_000,
   }),
   allow(
     "POST",

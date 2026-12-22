@@ -100,6 +100,10 @@ gives the agent the address of the one you pick.
   as it does a steered prompt; the composer says so in a toast. When compaction runs, the timeline marker shows it in
   progress and then confirms manual compaction.
 - A refused compaction keeps the draft so you can retry.
+- A registered command's request stays open while OpenCode prepares it (the shell lines in its template run
+  first), so `session.command` has the 10-minute deadline `session.generate` has, not the daemon's 30 s. The draft
+  stays in its sending state for that long, and a dropped connection cancels the command. A daemon from before this
+  still cuts it at 30 s: the send fails with "OpenCode did not answer in time" and the command does not run.
 
 ## Regression checks
 
