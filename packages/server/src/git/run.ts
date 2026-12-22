@@ -5,6 +5,7 @@ import { getErrorMessage } from "@hoorse/protocol/error-utils";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { killProcessTree } from "../utils/process-tree.js";
 
 /** A git command's result. Never throws for a non-zero exit; callers classify it. */
 export interface GitResult {
@@ -48,7 +49,6 @@ export async function runGit(
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      timeout: options.timeoutMs ?? READ_TIMEOUT_MS,
     });
   } catch (error) {
     return {
@@ -58,23 +58,44 @@ export async function runGit(
       truncated: false,
     };
   }
+  // A hook or an ssh child holds git's pipes open, and outlives a git that is killed alone. At the
+  // timeout the whole tree is signalled (SIGTERM, so git removes its locks) and the pipes dropped.
+  const timeoutMs = options.timeoutMs ?? READ_TIMEOUT_MS;
+  const expired = new AbortController();
+  const timer = setTimeout(async () => {
+    // A git that already exited has no tree left to find.
+    if (proc.exitCode === null && proc.signalCode === null) {
+      await killProcessTree(proc.pid, "SIGTERM").catch(() => {
+        // Refused: the pipes are dropped either way.
+      });
+    }
+    expired.abort();
+  }, timeoutMs);
   const [stdout, stderr, code] = await Promise.all([
-    readCapped(proc.stdout),
-    new Response(proc.stderr).text(),
+    readCapped(proc.stdout, expired.signal),
+    readCapped(proc.stderr, expired.signal),
     proc.exited,
   ]);
+  clearTimeout(timer);
+  const timedOut = expired.signal.aborted && code !== 0;
   return {
     code,
     stdout: stdout.text,
-    stderr: stderr.slice(0, 64 * 1024),
+    stderr: timedOut
+      ? `fatal: git timed out after ${timeoutMs / 1000} s.\n${stderr.text}`
+      : stderr.text.slice(0, 64 * 1024),
     truncated: stdout.truncated,
   };
 }
 
 async function readCapped(
   stream: ReadableStream<Uint8Array>,
+  abandon: AbortSignal,
 ): Promise<{ text: string; truncated: boolean }> {
   const reader = stream.getReader();
+  // Ends the pending read: what arrived so far is the result.
+  const cancel = () => void reader.cancel().catch(() => {});
+  abandon.addEventListener("abort", cancel, { once: true });
   const chunks: Uint8Array[] = [];
   let total = 0;
   let truncated = false;
@@ -97,6 +118,7 @@ async function readCapped(
       total += value.byteLength;
     }
   } finally {
+    abandon.removeEventListener("abort", cancel);
     reader.releaseLock();
   }
   const bytes = new Uint8Array(total);
