@@ -248,6 +248,9 @@ export async function prepareCall(
     );
   const { route, params } = matched;
   requirePermissions(held, route.permissions);
+  // A stored file's name is the SHA-256 of its bytes: nothing else goes through to the media route.
+  if (route.operation === "experimental.media.get" && !/^[0-9a-f]{64}$/.test(params[0]))
+    notAllowed("invalid_path_parameter", "Invalid path parameter");
   if (
     route.path.startsWith("/api/integration/{integrationID}") &&
     MANAGED_INTEGRATION.test(params[0])

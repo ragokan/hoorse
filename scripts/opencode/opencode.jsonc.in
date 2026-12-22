@@ -31,6 +31,7 @@
   ],
   "experimental": {
     "todo": true,
+    "media_blob": true,
     "location_idle_timeout": "10 minutes"
   }
 }

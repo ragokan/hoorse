@@ -62,6 +62,27 @@ test("the retired tool image preview route is refused without reaching OpenCode"
   expect(native.seen).toEqual([]);
 });
 
+test("only a stored file's hash reaches OpenCode's media route", async () => {
+  await using native = closing(nativeService());
+  await using bridge = closing(new OpenCodeBridge({ endpoint: native.endpoint }));
+  for (const name of [
+    "..%2F..%2Fopencode.db",
+    "%2e%2e%5cauth.json",
+    "abc",
+    "A".repeat(64),
+    "0".repeat(65),
+  ]) {
+    const { payload } = await bridge.call(["session.read"], {
+      type: "opencode.call.request",
+      requestId: name,
+      method: "GET",
+      path: `/api/experimental/media/${name}`,
+    });
+    expect(payload.error?.code).toBe("not_allowed");
+  }
+  expect(native.seen).toEqual([]);
+});
+
 test("a stored image's bytes need session.read, as its message does", async () => {
   const hash = digest(onePixel);
   await using native = closing(

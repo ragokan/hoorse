@@ -102,10 +102,18 @@ host URI. Prompt text and encoded attachments share a 7 MiB budget to leave room
 inside 8 MiB frames. The shared file-upload limit is separate; raising it does not raise prompt
 capacity.
 
-Message and inbox reads can return `media:<hash>` for stored attachments. Fetch the original with
-`GET /api/experimental/media/<hash>` under `session.read`, just like the message. Keep the `media:`
-file ref when resending a queued prompt: OpenCode accepts it and retains the image. Readers must
-also handle inline bytes when the service does not return refs.
+With OpenCode's `media_blob` on ([setting](opencode.md#stored-media)), a read that sends
+`x-opencode-capabilities: experimental-media-uri` gets `media:<hash>` in place of stored bytes: in tool
+results (`content[].uri`) and in a prompt's files (`files[].uri` and `bytes`, no `data`), except plain
+text and folder attachments, which stay inline. Everything else is inline: live events, the answer to a
+prompt, and any read without the header, including every read while the setting is off. So readers take
+both shapes. The app sends the header on message reads only. Inbox reads stay inline, so Queue first
+copies bytes it already holds before it cancels anything. The plugin's reads stay inline too.
+
+Fetch an original with `GET /api/experimental/media/<hash>`. A committed revert and a cancelled queued
+prompt delete what nothing else holds, so fetch before cutting: rewind reads every file it restores
+first, and cuts nothing if one fails. If you resend a `media:` ref, send it before cancelling its owner.
+The daemon since 0.1.4 forwards the header and allows the route, so an older daemon needs no special case.
 
 Tool image tiles use the original media. The daemon no longer advertises previews or
 accepts their route. Older apps that depend on the preview flag omit the galleries against this daemon.
