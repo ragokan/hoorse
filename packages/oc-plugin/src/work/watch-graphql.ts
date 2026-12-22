@@ -258,6 +258,19 @@ export async function queryWatchRepository(
   return failure("failed", message || "GitHub returned an error");
 }
 
+/**
+ * When GitHub's spent GraphQL budget returns (epoch ms), from `rate_limit`, which costs none of it;
+ * undefined while any is left.
+ */
+export async function rateLimitReset(signal?: AbortSignal): Promise<number | undefined> {
+  const result = await runGh(["api", "rate_limit"], { signal });
+  const body = result.ok ? parseJson(result.value) : undefined;
+  const resources = isRecord(body) && isRecord(body.resources) ? body.resources : undefined;
+  const graphql = isRecord(resources?.graphql) ? resources.graphql : undefined;
+  if (graphql?.remaining !== 0 || typeof graphql.reset !== "number") return undefined;
+  return graphql.reset * 1000;
+}
+
 export function refKey(ref: string): string {
   return ref.toLowerCase();
 }

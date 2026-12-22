@@ -333,6 +333,9 @@ Signed out means the active login on the host in use (`GH_HOST`, else github.com
 fails for any account on any host. `gh` also calls a token invalid when it can't reach GitHub, so a failed status is
 checked with `rate_limit` before it counts.
 
+A failed poll waits the poll interval at least, then longer, up to 5 minutes. When the rate limit is spent, GitHub
+is not read until the reset time `rate_limit` names, and messages already found still go out.
+
 `review` reports the decision turning to approved or changes requested, and every review someone else submits, so a
 second request for changes and the inline replies (each is a review) are told. `comment` reports others' new and edited
 comments. Both compare the comments and reviews themselves, the last 10 changed comments and the last 20 reviews,
