@@ -3273,6 +3273,8 @@ export class HostStore {
   async replyPermission(request: PermissionRequest, decision: PermissionDecision, message?: string): Promise<void> {
     await this.api.replyPermission(request.sessionID, request.id, decision, message).catch(nullIfNotFound);
     this.dropInput(this.permissionsSignal, request.sessionID, request.id);
+    // Without a message, Deny ends the turn.
+    if (decision === "reject" && !message) await this.deliverSteers(request.sessionID);
   }
 
   async replyForm(form: FormInfo, answer: FormAnswer): Promise<void> {
@@ -3283,6 +3285,20 @@ export class HostStore {
   async cancelForm(form: FormInfo, message?: string): Promise<void> {
     await this.api.cancelForm(form, message).catch(nullIfNotFound);
     this.dropForm(form);
+    if (form.sessionID !== "global") await this.deliverSteers(form.sessionID);
+  }
+
+  /**
+   * Delivers what was steered into a turn that Deny or Dismiss just ended: OpenCode leaves it in the
+   * inbox. A failure keeps it there, where the composer lists it as not sent.
+   */
+  private async deliverSteers(sessionID: string) {
+    try {
+      for (const item of await this.api.listInbox(sessionID))
+        if (item.type === "user" && item.delivery === "steer") await this.deliverSteer(sessionID, item.id);
+    } catch (error) {
+      console.error("[HostStore] could not deliver a steered message", error);
+    }
   }
 
   private dropForm(form: FormInfo) {
@@ -3637,6 +3653,18 @@ export class HostStore {
   /** Drops a queued prompt that was not delivered yet (`session.inbox.cancel`). */
   cancelQueued(sessionID: string, inboxID: string): Promise<void> {
     return this.api.cancelInbox(sessionID, inboxID);
+  }
+
+  /** Delivers a steer no turn picked up. OpenCode refuses steering it again, so it goes through the queue. */
+  async deliverSteer(sessionID: string, inboxID: string): Promise<void> {
+    await this.setInboxDelivery(sessionID, inboxID, "queue");
+    await this.setInboxDelivery(sessionID, inboxID, "steer");
+  }
+
+  /** Cancels a pending prompt. True when it had been sent after all: the cancel answers OK either way. */
+  async removePrompt(sessionID: string, inboxID: string): Promise<boolean> {
+    await this.cancelQueued(sessionID, inboxID);
+    return !!(await this.api.getMessage(sessionID, inboxID).catch(nullIfNotFound));
   }
 
   /**

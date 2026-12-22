@@ -1393,8 +1393,8 @@ export class FakeTransport implements HostTransport {
       if (!pending) throw new HttpError(409, "The inbox item was already delivered");
       const delivery = body.delivery === "steer" ? "steer" : "queue";
       this.emit("session.inbox.delivery.changed", { sessionID: id, inboxID, delivery });
-      // Steering joins the running turn.
-      if (delivery === "steer" && this.active.has(id))
+      // Steering joins the running turn, or wakes an idle session, which delivers it.
+      if (delivery === "steer")
         void sleep(this.streamDelayMs).then(() => this.emit("session.inbox.delivered", { sessionID: id, inboxID }));
       return empty();
     }

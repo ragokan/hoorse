@@ -42,17 +42,33 @@ export function queuedPromptIDs(pending: readonly InboxItem[]): ReadonlySet<stri
   return ids;
 }
 
-/** `messageIDs` of a state: every loaded message but the queued prompts. */
-function visibleIDs(state: TimelineState): string[] {
-  return withoutQueued(state.messages, state.pending).map((message) => message.id);
+const NO_IDS: ReadonlySet<string> = new Set();
+
+/**
+ * Steers a turn ended without: Stop, Deny or Dismiss leaves one in the inbox, and the next prompt would
+ * silently deliver it first. One admitted before the last `idle` record is no longer on its way.
+ */
+function unsentSteerIDs(messages: readonly MessageInfo[], pending: readonly InboxItem[]): ReadonlySet<string> {
+  if (!pending.some((item) => item.type === "user" && item.delivery === "steer")) return NO_IDS;
+  const ended = messages.findLast((message) => message.type === "idle")?.time.created;
+  if (ended === undefined) return NO_IDS;
+  const ids = new Set<string>();
+  for (const item of pending) if (item.type === "user" && item.delivery === "steer" && item.time.created <= ended) ids.add(item.id);
+  return ids;
 }
 
-/** Messages without the queued prompts core materializes at the end; the same array when none are. */
-function withoutQueued(messages: readonly MessageInfo[], pending: readonly InboxItem[]): readonly MessageInfo[] {
+/** `messageIDs` of a state: every loaded message but the undelivered prompts. */
+function visibleIDs(state: TimelineState): string[] {
+  return sentMessages(state.messages, state.pending).map((message) => message.id);
+}
+
+/** Messages without the queued and unsent prompts core materializes; the same array when none are. */
+function sentMessages(messages: readonly MessageInfo[], pending: readonly InboxItem[]): readonly MessageInfo[] {
   if (pending.length === 0) return messages;
   const queued = queuedPromptIDs(pending);
-  if (!queued.size) return messages;
-  const visible = messages.filter((message) => !queued.has(message.id));
+  const unsent = unsentSteerIDs(messages, pending);
+  if (!queued.size && !unsent.size) return messages;
+  const visible = messages.filter((message) => !queued.has(message.id) && !unsent.has(message.id));
   return visible.length === messages.length ? messages : visible;
 }
 
@@ -283,12 +299,13 @@ export class SessionTimeline {
   /** `stream()`'s last snapshot and the stalled one made from it (stream() runs often; the same snapshot keeps the same view). */
   private stalledFrom: ChatStreamSnapshot | null = null;
   private stalledView: ChatStreamSnapshot | null = null;
-  /** The last `withoutQueued` input and output (stream() runs often). */
+  /** The last `sentMessages` input and output (stream() runs often). */
   private visible: { messages: readonly MessageInfo[]; pending: readonly InboxItem[]; out: readonly MessageInfo[] } | null = null;
   /** The history epoch: bumped when a message id leaves `messageIDs`. */
   private readonly epochSignal = signal(0);
   private readonly messageIDsSignal = signal<readonly string[]>([]);
   private readonly inboxSignal = signal<readonly InboxItem[]>([]);
+  private readonly unsentSignal = signal<ReadonlySet<string>>(NO_IDS);
   private epochIDs: readonly string[] = [];
   private stops: (() => void)[] = [];
   private resyncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -436,7 +453,7 @@ export class SessionTimeline {
       const info = this.host.session(this.sessionID);
       if (!info || this.phaseSignal() !== "ready") return null;
       const state = this.stateSignal();
-      const messages = withoutQueued(state.messages, state.pending);
+      const messages = sentMessages(state.messages, state.pending);
       const from = newestFrom(messages);
       return { info, messages: messages.slice(from), inbox: [...state.pending], hasOlder: this.hasOlderSignal() || from > 0 };
     });
@@ -489,6 +506,7 @@ export class SessionTimeline {
     this.retrySignal.set(undefined);
     this.messageIDsSignal.set([]);
     this.inboxSignal.set(EMPTY_TIMELINE.pending);
+    this.unsentSignal.set(NO_IDS);
     this.heldSnapshot = null;
     this.held.clear();
     this.streamAt.clear();
@@ -571,6 +589,8 @@ export class SessionTimeline {
   readonly messages: Accessor<readonly MessageInfo[]> = () => this.stateSignal().messages;
   /** Queued prompts not delivered yet. */
   readonly inbox: Accessor<readonly InboxItem[]> = () => this.inboxSignal();
+  /** Steers no turn is going to pick up (`unsentSteerIDs`): the composer's queue shows them too. */
+  readonly unsent: Accessor<ReadonlySet<string>> = () => this.unsentSignal();
   readonly hasOlder: Accessor<boolean> = () => this.hasOlderSignal();
   readonly loadingOlder: Accessor<boolean> = () => this.loadingOlderSignal();
   /**
@@ -594,7 +614,7 @@ export class SessionTimeline {
     if (this.disposed) return EMPTY_CHAT_STREAM;
     let visible = this.visible;
     if (!visible || visible.messages !== state.messages || visible.pending !== state.pending) {
-      visible = { messages: state.messages, pending: state.pending, out: withoutQueued(state.messages, state.pending) };
+      visible = { messages: state.messages, pending: state.pending, out: sentMessages(state.messages, state.pending) };
       this.visible = visible;
     }
     const messages = visible.out;
@@ -650,8 +670,13 @@ export class SessionTimeline {
       this.epochIDs = ids;
     }
     const pending = next.pending !== this.inboxSignal();
+    // Kept as a set of its own, so a streamed delta does not wake the queue.
+    const unsent = unsentSteerIDs(next.messages, next.pending);
+    const held = untracked(() => this.unsentSignal());
+    const unsentChanged = unsent.size !== held.size || [...unsent].some((id) => !held.has(id));
     batch(() => {
       if (pending) this.inboxSignal.set(next.pending);
+      if (unsentChanged) this.unsentSignal.set(unsent);
       if (idsChanged) this.messageIDsSignal.set(ids);
       this.stateSignal.set(next);
       this.retrySignal.set(next.messages.findLast((message): message is AssistantMessage => message.type === "assistant")?.retry);
@@ -703,7 +728,7 @@ export class SessionTimeline {
     // Mid-stream held deltas (not whole seeded parts) mean text the held range may lack.
     if (!held || held.info.time.updated >= held.checkpoint || (this.phaseSignal() !== "ready" && !this.kept) ||
         [...this.held.values()].some((entry) => !entry.whole)) return null;
-    const messages = withoutQueued(current.messages, current.pending);
+    const messages = sentMessages(current.messages, current.pending);
     // A reset clears the delta tracker. An unfinished reply may still differ from the
     // server's, even if its message ID and timestamps are the same.
     if (!isSettledPage(messages)) return null;

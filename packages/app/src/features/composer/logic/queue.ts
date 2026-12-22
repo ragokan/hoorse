@@ -4,13 +4,18 @@ import type { InboxItem, MessageInfo } from "../../../core";
 export interface QueuedMessage {
   id: string;
   text: string;
+  /** A steer a turn ended without (`SessionTimeline.unsent`), not a queued prompt. */
+  unsent: boolean;
 }
 
-export function queuedMessagesFromInbox(inbox: readonly InboxItem[] | undefined): QueuedMessage[] {
+/** The queued prompts and, when given, the steers no turn is going to pick up, in inbox order. */
+export function queuedMessagesFromInbox(inbox: readonly InboxItem[] | undefined, unsent?: ReadonlySet<string>): QueuedMessage[] {
   return (
-    inbox?.flatMap((item) =>
-      item.type === "user" && item.delivery === "queue" ? [{ id: item.id, text: item.payload.text }] : [],
-    ) ?? []
+    inbox?.flatMap((item) => {
+      if (item.type !== "user") return [];
+      const left = !!unsent?.has(item.id);
+      return item.delivery === "queue" || left ? [{ id: item.id, text: item.payload.text, unsent: left }] : [];
+    }) ?? []
   );
 }
 

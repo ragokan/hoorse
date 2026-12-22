@@ -29,6 +29,33 @@ function rows(core: Core): SessionNode[] {
   return walk(buildSidebarProjects(core.hosts()).projects.flatMap((project) => project.nodes));
 }
 
+describe("steers a turn ended without", () => {
+  const patches = (core: Core) =>
+    fixtureTransport(core).calls.filter((call) => call.method === "PATCH" && call.path.includes("/inbox/msg_zz_left")).map((call) => call.body);
+  const steer = (host: HostStore, sessionID: string) => host.sendPrompt(sessionID, { text: "Steered", delivery: "steer", id: "msg_zz_left" });
+
+  test("Deny without a message delivers them, through the queue; with one the turn goes on", async () => {
+    const { core, host } = await ready();
+    const sessionID = fixtureIds.needsPermission;
+    await until(() => host.sessionPermissions(sessionID).length > 0, "the permission");
+    const [request] = host.sessionPermissions(sessionID);
+    await steer(host, sessionID);
+    await host.replyPermission(request!, "reject", "Use the staging database.");
+    expect(patches(core)).toEqual([]);
+    await host.replyPermission(request!, "reject");
+    expect(patches(core)).toEqual([{ delivery: "queue" }, { delivery: "steer" }]);
+  });
+
+  test("Dismiss delivers them", async () => {
+    const { core, host } = await ready();
+    const sessionID = fixtureIds.needsAnswer;
+    await until(() => host.sessionForms(sessionID).length > 0, "the question");
+    await steer(host, sessionID);
+    await host.cancelForm(host.sessionForms(sessionID)[0]!);
+    expect(patches(core)).toEqual([{ delivery: "queue" }, { delivery: "steer" }]);
+  });
+});
+
 describe("projects", () => {
   test("Remove project hides it (sessions and files stay); opening its folder restores it", async () => {
     const { core, host } = await ready();

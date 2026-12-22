@@ -44,6 +44,13 @@ handler for `composer.add-file` (Add to chat) for every session's draft, mounted
   after the promise resolves. `/clear` uses this export; see the New session README for the
   transcript-fork call in `src/features/session/turn-actions.ts`.
 
+### The queue
+
+The track above the input lists the queued prompts and, while no turn runs, each steer a turn ended
+without (`SessionTimeline.unsent`), marked **Not sent yet**: Send now and Remove, and the disabled
+Edit. Queue first counts queued prompts only. What leaves a steer behind is in
+[agent lifecycle](../../../../../docs/agent-lifecycle.md#execution).
+
 ### Picker and tracks
 
 - The wide picker is NSH's `Command`: one 368 pt list with a heading per provider (its mark and the

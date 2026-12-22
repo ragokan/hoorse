@@ -113,6 +113,21 @@ describe("timeline stream", () => {
     expect(streamTexts(timeline)).not.toContain("Later: update the changelog.");
   });
 
+  test("a steer the turn ended without is not drawn as sent; one sent after it is", async () => {
+    const { timeline, fake, id } = await open();
+    fake.emit("session.execution.started", { sessionID: id });
+    timeline.admit(prompt(id, "msg_zz_left", "steer", "Also check the docs."));
+    expect(streamTexts(timeline)).toContain("Also check the docs.");
+    // Stop: the turn ends and the steer stays in the inbox.
+    fake.emit("session.execution.interrupted", { sessionID: id, reason: "user" });
+    expect(streamTexts(timeline)).not.toContain("Also check the docs.");
+    expect(timeline.messageIDs()).not.toContain("msg_zz_left");
+    // A prompt admitted after the turn ended is on its way, not left behind.
+    timeline.admit({ ...prompt(id, "msg_zz_new", "steer", "And the changelog."), time: { created: Date.now() + 1000 } } as InboxItem);
+    expect(streamTexts(timeline)).toContain("And the changelog.");
+    expect([...timeline.unsent()]).toEqual(["msg_zz_left"]);
+  });
+
   test("the history epoch holds for new messages and prompts, and moves when a message leaves", async () => {
     const { core, timeline, fake, id } = await open();
     expect(timeline.historyEpoch()).toBe(`${id}:0`);
