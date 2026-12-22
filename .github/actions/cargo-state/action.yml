@@ -30,5 +30,5 @@ runs:
           ~/.cargo/git
           .cache/nsh-home
           .cache/cargo-target
-        key: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ inputs.rustc-version }}-nsh-b799cb0-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-        restore-keys: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ inputs.rustc-version }}-nsh-b799cb0-
+        key: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ inputs.rustc-version }}-nsh-d596c3c-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+        restore-keys: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ inputs.rustc-version }}-nsh-d596c3c-

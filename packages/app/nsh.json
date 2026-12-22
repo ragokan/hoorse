@@ -102,7 +102,7 @@
   },
   "dependencies": {
     "nsh-extra": {
-      "version": "0.10.1",
+      "version": "0.10.0",
       "features": ["push", "share"],
       "targets": ["android", "ios"]
     },
