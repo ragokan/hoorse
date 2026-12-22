@@ -352,6 +352,8 @@ function CommandCenterSurface(props: { core: Core; sheet: boolean }) {
   // Files tab holds still while it loads, as it keeps the previous entries until the next ones arrive.
   const selectable = computed(() => ordered().flatMap((section) => section.results));
   let highlighted: string | null = null;
+  /** The row Command highlights: what it last reported or was last told. */
+  let shown: string | null = null;
   let following = true;
   /** Set while the list takes new items: its own re-highlight is not the pointer. */
   let syncing = false;
@@ -376,7 +378,8 @@ function CommandCenterSurface(props: { core: Core; sheet: boolean }) {
       }
       queueMicrotask(() => {
         syncing = false;
-        if (highlighted) command?.highlight(highlighted);
+        // `highlight` scrolls its row into view: told again after every live update, it pulls a scrolled list back.
+        if (highlighted && highlighted !== shown) command?.highlight((shown = highlighted));
       });
     });
   });
@@ -384,7 +387,7 @@ function CommandCenterSurface(props: { core: Core; sheet: boolean }) {
     if ((tab() === "files" && resultsLoading()) || selectable().length === 0) return;
     following = false;
     highlighted = moveActiveResultId(highlighted, selectable(), direction);
-    if (highlighted) command?.highlight(highlighted);
+    if (highlighted) command?.highlight((shown = highlighted));
   };
 
   const select = (id: string) => {
@@ -512,6 +515,7 @@ function CommandCenterSurface(props: { core: Core; sheet: boolean }) {
         }
         onSelect={(event) => select(event.id)}
         onHighlightChange={(event) => {
+          if (event.highlighted) shown = event.highlighted;
           if (syncing || !event.highlighted || event.highlighted === highlighted) return;
           following = false;
           highlighted = event.highlighted;
