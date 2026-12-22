@@ -46,6 +46,10 @@ export function coreHosts(core: Core): ShellHosts {
     async isDirectory(hostId, folder, path) {
       const host = core.host(hostId);
       if (!host) return false;
+      // Outside the folder (absolute, or under ~) the daemon refuses to list: it says what the path is, asked
+      // from the disk root. A host that can't answer (an older daemon) leaves the link a file.
+      if (path.startsWith("/") || path === "~" || path.startsWith("~/"))
+        return (await host.files.stat("/", path).catch(() => null)) === "directory";
       // The daemon refuses to list the disk root and the host's home (a refusal it logs as an error): a session
       // started in either has nothing to ask, and its links stay files.
       const trimmed = folder.replace(/[\\/]+$/, "");

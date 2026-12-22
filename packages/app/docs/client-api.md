@@ -114,7 +114,7 @@ Use the target folder's catalog and default model. Exclude agents marked hidden 
 
 ### 5.12 Files: list and read
 
-Use `client.listDirectory` for listings and the daemon file service for bytes. Reads stream in 128 KiB binary chunks outside the 8 MiB JSON ceiling; still pass a read limit. Use the expected revision for guarded writes, `observeFile` to watch a file, and `getDirectorySuggestions` for folder picking. Reads need `files.read`; writes need `files.write`. Native `/api/fs/list`, `/api/fs/read/<path>` and `/api/fs/find` also take `location[directory]`.
+Use `client.listDirectory` for listings and the daemon file service for bytes. `client.statPath` says whether a path is a file or a folder without listing or reading it (`statOnly` on `file_explorer_request`): listing is confined to a session's folder, so it is how a link outside one is told apart. Reads stream in 128 KiB binary chunks outside the 8 MiB JSON ceiling; still pass a read limit. Use the expected revision for guarded writes, `observeFile` to watch a file, and `getDirectorySuggestions` for folder picking. Reads need `files.read`; writes need `files.write`. Native `/api/fs/list`, `/api/fs/read/<path>` and `/api/fs/find` also take `location[directory]`.
 
 ### 5.13 Git status and diff
 

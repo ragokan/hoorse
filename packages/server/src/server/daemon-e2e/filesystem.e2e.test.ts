@@ -239,6 +239,18 @@ describe("file explorer", () => {
     expect(readdirSync(cwd)).toEqual(["notes.txt"]);
   });
 
+  test("answers what an outside path is over the wire", async () => {
+    const directory = tmpCwd();
+    using _removal = removeAfter(directory);
+    writeFileSync(path.join(directory, "notes.md"), "notes\n");
+
+    await expect(ctx.client.statPath("/", directory)).resolves.toBe("directory");
+    await expect(ctx.client.statPath("/", path.join(directory, "notes.md"))).resolves.toBe("file");
+    await expect(ctx.client.statPath("/", path.join(directory, "gone"))).rejects.toThrow(
+      "Requested path does not exist",
+    );
+  });
+
   test("server_info reports whether Files Delete moves entries to the Trash", async () => {
     expect(ctx.client.getLastServerInfoMessage()?.deleteMovesToTrash).toBe(false);
     const withTrash = await createDaemonTestContext({

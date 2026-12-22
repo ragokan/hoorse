@@ -590,6 +590,50 @@ describe("FilesSession", () => {
     ).toEqual([OUTSIDE_FOLDER_MESSAGE, OUTSIDE_FOLDER_MESSAGE, OUTSIDE_FOLDER_MESSAGE]);
   });
 
+  test("answers what a path is, without listing or reading it", async () => {
+    const cwd = makeDir("folder-files-stat-");
+    mkdirSync(join(cwd, "docs"));
+    writeFileSync(join(cwd, "notes.md"), "notes");
+    const { logger, lines } = makeCapturingLogger();
+    const listFolder: ListFolder = async () => {
+      throw new Error("A stat must not list");
+    };
+    const { subsystem, emitted, binary } = makeSubsystem({
+      logger,
+      listFolder,
+      hasBinaryChannel: true,
+    });
+    const stat = async (root: string, path: string) => {
+      await subsystem.handleFileExplorerRequest({
+        type: "file_explorer_request",
+        cwd: root,
+        path,
+        mode: "file",
+        statOnly: true,
+        requestId: path,
+      });
+      const reply = emitted.at(-1);
+      if (reply?.type !== "file_explorer_response") throw new Error("Expected an explorer reply");
+      return reply.payload;
+    };
+
+    // Absolute and `~` paths, asked from the disk root: folders outside a session's own.
+    expect(await stat("/", join(cwd, "docs"))).toMatchObject({ kind: "directory", error: null });
+    expect(await stat("/", join(cwd, "notes.md"))).toMatchObject({ kind: "file", error: null });
+    expect(await stat("/", "~")).toMatchObject({ kind: "directory", error: null });
+    expect(await stat("/", join(cwd, "gone"))).toMatchObject({
+      error: "Requested path does not exist",
+      errorCode: "not_found",
+    });
+    expect(await stat(cwd, "..")).toMatchObject({
+      error: "Access outside of the folder is not allowed",
+    });
+    expect(binary).toEqual([]);
+    expect(lines.filter((line) => line.level >= 40).map((line) => line.msg)).toEqual([
+      "Failed to fulfill file explorer request",
+    ]);
+  });
+
   test("answers a read of a missing path with the not_found code and logs no problem", async () => {
     const cwd = makeDir("folder-files-read-missing-");
     const { logger, lines } = makeCapturingLogger();

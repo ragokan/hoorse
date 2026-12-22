@@ -388,9 +388,10 @@ type AutomationStatus = "runnable" | "ended";
   - A folder inside the folder is revealed and expanded in Files (`revealInFilesTab`, `expand`).
   - A folder outside it (absolute, `../…`, or under `~`) navigates to `{ kind: "folder", hostId,
     folder }`.
- - A trailing `/` names a folder, and a link with a line is a file. Any other path is listed on
-    the host (`ShellHosts.isDirectory`): a dotted name can be either. Absolute paths outside the
-    folder are probed too, as well as paths inside it.
+ - A trailing `/` names a folder, and a link with a line is a file. For any other path the host is
+    asked (`ShellHosts.isDirectory`): a dotted name can be either. A path inside the folder is
+    listed. One outside it (absolute or under `~`) cannot be listed, so the daemon says what it is
+    (`statOnly`); a daemon too old for that leaves the link a file.
   - It resolves to where the link went (`PathLinkDestination`), or null: an empty path, no
     folder for a file, or a newer link opened meanwhile. `cancelPathLinks()` drops a pending
     open.
@@ -709,7 +710,7 @@ A route coming into focus retries its host (`navigation/host-retry.ts`, `useFocu
   - `hostLabel(hostId)`;
   - `connection(hostId)`: `HostLink.status` and `.error`;
   - `retryHost(hostId)`: `HostLink.retry()`;
-  - `isDirectory(hostId, folder, path)`: `files.list` succeeds;
+  - `isDirectory(hostId, folder, path)`: `files.list` succeeds, or `files.stat` for a path outside the folder;
   - `sshHost(hostId)`: a remote host's `sshHostForRoutes(hostRoutes(entry).routes)` (Open in editor).
 
 ## The user's touches (`root.tsx`)

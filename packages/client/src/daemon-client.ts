@@ -2322,6 +2322,17 @@ export class DaemonClient {
     }
     return payload.directory;
   }
+  /** What a path is, without reading or listing it. Throws the daemon's refusal. */
+  async statPath(cwd: string, path: string, requestId?: string): Promise<"file" | "directory"> {
+    const payload = await this.call(
+      { type: "file_explorer_request", cwd, path, mode: "file", statOnly: true },
+      { requestId },
+    );
+    if (payload.error || !payload.kind) {
+      throw new Error(payload.error ?? "File status unavailable.");
+    }
+    return payload.kind;
+  }
   async readFile(
     cwd: string,
     path: string,

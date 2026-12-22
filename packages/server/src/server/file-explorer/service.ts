@@ -274,6 +274,16 @@ export async function getExplorerFileVersion({
   }
 }
 
+/** What a path is, without opening it. */
+export async function statExplorerEntry({
+  root,
+  relativePath,
+}: ReadFileParams): Promise<ExplorerEntryKind> {
+  const filePath = await resolveScopedPath({ root, relativePath });
+  const stats = await forRequestedPath(() => fs.stat(filePath.resolvedPath));
+  return stats.isDirectory() ? "directory" : "file";
+}
+
 export async function resolveExplorerFilePath({
   root,
   relativePath,

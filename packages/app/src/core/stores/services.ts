@@ -68,6 +68,8 @@ export interface FindOptions {
 export interface FilesApi {
   /** Lists `path` (relative to `cwd`, or absolute). */
   list(cwd: string, path: string): Promise<DirectoryListing>;
+  /** What a path is (`~` is the home folder), throwing the daemon's refusal. Reads and lists nothing. */
+  stat(cwd: string, path: string): Promise<"file" | "directory">;
   /** Reads a file's bytes (streamed; `maxBytes` caps it). `text(content)` decodes UTF-8. */
   read(
     cwd: string,
@@ -121,6 +123,7 @@ export function createFilesApi(transport: HostTransport): FilesApi {
   const dirs = (...paths: string[]) => [...new Set(paths.map(parentExplorerPath))];
   return {
     list: (cwd, path) => transport.listDirectory(cwd, path),
+    stat: (cwd, path) => transport.statPath(cwd, path),
     read: (cwd, path, maxBytes, onProgress) => transport.readFile(cwd, path, maxBytes, onProgress),
     text: (content) => new TextDecoder().decode(content.bytes),
 

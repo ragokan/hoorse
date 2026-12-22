@@ -31,6 +31,7 @@ import {
   deleteExplorerEntry,
   getDownloadableFileInfo,
   RequestedPathError,
+  statExplorerEntry,
   streamExplorerFile,
 } from "../../file-explorer/service.js";
 
@@ -215,7 +216,25 @@ export class FilesSession {
     }
 
     try {
-      if (mode === "list") {
+      if (request.statOnly) {
+        const kind = await statExplorerEntry({ root: cwd, relativePath: requestedPath });
+        this.host.emit(
+          {
+            type: "file_explorer_response",
+            payload: {
+              cwd,
+              path: requestedPath,
+              mode,
+              directory: null,
+              file: null,
+              kind,
+              error: null,
+              requestId,
+            },
+          },
+          source,
+        );
+      } else if (mode === "list") {
         if (!this.listFolder) throw new Error("OpenCode is unavailable");
         const directory = await listFolderDirectory(this.listFolder, cwd, requestedPath);
 
