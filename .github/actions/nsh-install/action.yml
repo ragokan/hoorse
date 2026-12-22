@@ -1,12 +1,17 @@
 name: Install NSH
 description: >-
-  The pinned NSH v0.10.1 (b799cb0) release tarball: cached, checked against its SHA-256, extracted and put on PATH.
+  The pinned NSH nightly d596c3c: cached, checked against its SHA-256, extracted and put on PATH.
   Run after actions/checkout.
 
 inputs:
   target:
     description: The release asset, `macos-arm64` or `linux-x86_64`.
     default: macos-arm64
+  component:
+    description: >-
+      A runtime the job builds for, `android` or `ios-macos-arm64`. Name it here: a nightly NSH that has to add a
+      runtime itself upgrades to the newest nightly first once upstream has moved on.
+    default: ""
   key:
     description: >-
       The cache key. The default is the macOS app jobs'; the device jobs pass their own, because they also keep NSH's
@@ -19,33 +24,47 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Cache NSH v0.10.1 (b799cb0)
+    - name: Cache NSH nightly d596c3c
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: |
           .cache/nsh-nightly
           ${{ inputs.home == 'true' && '.cache/nsh-home' || '' }}
-        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-b799cb0-cc5d47a2b914', runner.os, runner.arch) }}
-    - name: Install NSH v0.10.1 (b799cb0)
+        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-d596c3c-8449eeb458f5', runner.os, runner.arch) }}
+    - name: Install NSH nightly d596c3c
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
+        COMPONENT: ${{ inputs.component }}
       run: |
         set -euo pipefail
         case "$TARGET" in
-          macos-arm64) sha=cc5d47a2b914517ccf87d1077562daf8c4f1849ae2bd5a885290642f1aa50678; check=(shasum -a 256 -c -) ;;
-          linux-x86_64) sha=2db39dbf996459f477d34d7ab95e730ec4af1902965fd0b6cb9ea34bc1a18ed6; check=(sha256sum -c -) ;;
+          macos-arm64) sha=8449eeb458f5342cdc047b4dac77ddea9c3ef37ec19ccaa245d18b6f1230f82b; check=(shasum -a 256 -c -) ;;
+          linux-x86_64) sha=9e1f07d105088937f0d70b781440ba5ea4c4d0f821b4a8a7d8465031dd28dd69; check=(sha256sum -c -) ;;
           *) echo "::error::no NSH release asset for $TARGET"; exit 1 ;;
         esac
-        if [ ! -x .cache/nsh-nightly/b799cb0/nsh/bin/nsh ]; then
-          mkdir -p .cache/nsh-nightly/b799cb0 .cache/nsh-home
-          tgz=.cache/nsh-nightly/nsh-$TARGET-b799cb0.tar.gz
-          # The sha256 pins the v0.10.1 release tarball.
-          curl -fsSL --retry 3 -o "$tgz" "https://github.com/longbridge/nsh/releases/download/v0.10.1/nsh-$TARGET.tar.gz"
-          echo "$sha  $tgz" | "${check[@]}"
-          tar -xzf "$tgz" -C .cache/nsh-nightly/b799cb0
+        case "$COMPONENT" in
+          "") component_sha= ;;
+          android) component_sha=e4b79fee44a55d0614fb9bb56d9bf743ea6fbbdca4524fcb4ec8e2bd088653d1 ;;
+          ios-macos-arm64) component_sha=7d946b8ec789fa14f983487d1dbcc6103171c881f525cdac6d67a89596f27791 ;;
+          *) echo "::error::no NSH component asset for $COMPONENT"; exit 1 ;;
+        esac
+        # Upstream rebuilds the `nightly` release in place every night; the sha256s pin the d596c3c build. The cache keeps
+        # what was fetched, so a rotated nightly only affects a cold cache. To fetch from a mirror, change `base`.
+        base=https://github.com/longbridge/nsh/releases/download/nightly
+        dir=.cache/nsh-nightly/d596c3c
+        fetch() {
+          tgz=.cache/nsh-nightly/nsh-$1-d596c3c.tar.gz
+          curl -fsSL --retry 3 -o "$tgz" "$base/nsh-$1.tar.gz"
+          echo "$2  $tgz" | "${check[@]}"
+          tar -xzf "$tgz" -C "$dir"
+        }
+        mkdir -p "$dir" .cache/nsh-home
+        [ -x "$dir/nsh/bin/nsh" ] || fetch "$TARGET" "$sha"
+        if [ -n "$COMPONENT" ] && [ ! -f "$dir/nsh/components/${COMPONENT%%-*}.json" ]; then
+          fetch "$COMPONENT" "$component_sha"
         fi
-        version=$(.cache/nsh-nightly/b799cb0/nsh/bin/nsh --version)
+        version=$("$dir/nsh/bin/nsh" --version)
         echo "$version"
-        case "$version" in *b799cb0*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
-        echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/b799cb0/nsh/bin" >> "$GITHUB_PATH"
+        case "$version" in *d596c3c*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+        echo "$GITHUB_WORKSPACE/$dir/nsh/bin" >> "$GITHUB_PATH"

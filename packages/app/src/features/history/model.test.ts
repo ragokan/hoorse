@@ -50,8 +50,7 @@ test("historyListItems buckets by section in order and reuses the items for the 
   const first = historyListItems(list);
   expect(updatedReads).toBe(1);
   const second = historyListItems(list);
-  // Not `expect(second).toBe(first)`: the matcher reads the operands' getters to describe them (NSH #6468), which counts.
-  expect(second === first).toBe(true);
+  expect(second).toBe(first);
   expect(updatedReads).toBe(1);
 });
 

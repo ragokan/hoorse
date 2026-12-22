@@ -79,13 +79,20 @@ Run `nsh check` and `nsh build` after every change, and the tests you touched.
 
 ### NSH version
 
-Hoorse builds on NSH `v0.10.1` (`b799cb0`, released 2026-12-18; its base is `v0.10.0` plus the version bump).
-`nsh --version` prints `nsh 0.10.1 (b799cb0)`, `nsh.lock` pins nsh-extra 0.10.1 from crates.io, and `nsh-extra`
-in `nsh.json` and the `nsh-*` versions in `ext/*/Cargo.toml` and `native/*/Cargo.toml` say 0.10.1. Use a side-by-side install of the
-release tarball with its components (CI pins the tarball's SHA-256). To move the pin, install the new build beside the old one, run `nsh update` to
-relock the app's nshms, and match the versions to what `nsh --version` prints. Run `cargo update -p nsh-core`
-(and `-p nsh-platform-android` or `-p nsh-extra` where used) in each crate with a `Cargo.lock` if that
-version changed. Then run `nsh check`, `nsh build` and the headless tests, and re-check
+Hoorse builds on NSH nightly `d596c3c` (main on 2026-12-22, after `v0.10.1`). `nsh --version` prints
+`nsh 0.10.0 (d596c3c nightly 2026-12-22)`: main has not taken the release branch's version bump. `nsh.lock` pins
+nsh-extra at that commit from Git, and `nsh-extra` in `nsh.json` and the `nsh-*` versions in `ext/*/Cargo.toml` and
+`native/*/Cargo.toml` say 0.10.0. Use a side-by-side install of the nightly tarball with every component the build
+uses (CI pins each asset's SHA-256).
+
+Upstream replaces the `nightly` release every night, so three things follow. Keep the release assets you installed
+from. Install the components up front: a nightly `nsh` that has to add one upgrades itself to the newest nightly
+first. Never run `nsh upgrade` on the pinned install. A rotated nightly also fails a CI job whose NSH cache is cold.
+
+To move the pin, install the new build beside the old one, run `nsh update` to relock the app's nshms, and match the
+versions to what `nsh --version` prints (to a lower version, edit them first: `nsh update` refuses). Run
+`cargo update -p nsh-core` (and `-p nsh-platform-android` or `-p nsh-extra` where used) in each crate with a
+`Cargo.lock` if that version changed. Then run `nsh check`, `nsh build` and the headless tests, and re-check
 [the NSH issue ledger](../../docs/nsh-upstream-issues.md). NSH's crates are used as they ship: no vendored
 or patched copy.
 

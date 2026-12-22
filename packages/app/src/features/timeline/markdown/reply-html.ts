@@ -1,6 +1,6 @@
 // TextView reads a reply's HTML itself (markdown.tsx parses with `html: true`). Where its reading would show less than
 // the reply says, the source is mended first:
-// - A CDATA section that starts a block shows its tail (`here ]]>`, NSH 0.10.1). Every CDATA section goes, as
+// - A CDATA section that starts a block shows its tail (`here ]]>`, NSH d596c3c). Every CDATA section goes, as
 //   comments, processing instructions and `<!DOCTYPE>` do in TextView.
 // - A tag TextView does not read shows as written (`<custom>`, `<marquee>`), and a few it reads drop their text
 //   (`<textarea>`, `<svg>`, `<video>`, `<title>` ...). Those tags go and their text stays, as do `<span>` and `<font>`:
@@ -12,7 +12,7 @@
 import { parser as commonMark } from "@lezer/markdown";
 import { hasHiddenCharacters, showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 
-/** The tags TextView reads with `html: true` (NSH 0.10.1) and the timeline keeps: drawn as their kind, or their text shown. */
+/** The tags TextView reads with `html: true` (NSH d596c3c) and the timeline keeps: drawn as their kind, or their text shown. */
 const READ_TAGS = new Set(
   "a abbr acronym address area article aside b base bdi bdo big blockquote body br button caption center cite code col colgroup data dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i img input ins kbd label legend li link main map mark math menu meta meter nav nobr ol optgroup output p param picture pre progress q rp rt ruby s samp search section slot small source strike strong sub summary sup table tbody td tfoot th thead time tr track tt u ul var wbr".split(" "),
 );
