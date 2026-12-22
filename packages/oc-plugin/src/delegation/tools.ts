@@ -36,6 +36,7 @@ import { deliveryMode, object } from "./values.js";
 import { waitForInput, watchLocalInput } from "./input.js";
 import { restartLocalInput } from "./local-input.js";
 import { registerBusySettle } from "./settle-busy.js";
+import { registerArchiveHold } from "./archive-commit.js";
 import { registerPoolHold } from "./pool-hold.js";
 import { attentionOverflow } from "./attention-overflow.js";
 import { enqueueAnswerCleanup, retireAnsweredQuestion } from "./attention-notices.js";
@@ -508,6 +509,7 @@ export async function createDelegation(ctx: Context) {
   const secured = tools.map(secure);
   await startCleanup(ctx);
   await registerBusySettle(ctx);
+  await registerArchiveHold(ctx);
   await registerPoolHold(ctx);
   const changes = createDelegationChanges(ctx);
   const idle = await ctx.session.hook("experimental.idle", async ({ sessionID: parentID }) => {

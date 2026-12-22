@@ -3,6 +3,8 @@ import { startService, type Fixture } from "./fixture-service.js";
 import { record } from "./fixture-rpc.js";
 import { callTool, scriptedCall } from "./fixture-tools.js";
 import {
+  activeIDs,
+  archiveTree,
   archivedAt,
   childTitled,
   expectIdleWithJob,
@@ -85,6 +87,44 @@ test("archive inspection lists a child that only waits for a job as running", as
 
     await job.release();
     await eventually(async () => expect(await inspected()).toBe(false), 20_000);
+  } finally {
+    await service.close();
+  }
+}, 60_000);
+
+test("a manual archive cancels the tree's background jobs, so none wakes an archived chat", async () => {
+  const service = await startService({ subagentDepth: 1 });
+  try {
+    const parent = await rootSession(service);
+    const parentJob = holdingJob(service, "archived-parent");
+    await callTool(service.client, parent.id, "shell", parentJob.args);
+    const childJob = holdingJob(service, "archived-child");
+    startsJob(service, childJob);
+    await callTool(service.client, parent.id, "subagent", {
+      agent: "worker",
+      description: "Archived job holder",
+      prompt: "Start the job",
+    });
+    const child = await childTitled(service, parent.id, "Archived job holder");
+    await settled(service, child.id);
+    await settled(service, parent.id);
+    expect(await runningJobs(service, parent.id)).toHaveLength(1);
+    expect(await runningJobs(service, child.id)).toHaveLength(1);
+
+    const requests = service.model.requests.length;
+    await expect(archiveTree(service, parent.id)).resolves.toMatchObject({ status: "archived" });
+    expect(await runningJobs(service, parent.id)).toEqual([]);
+    expect(await runningJobs(service, child.id)).toEqual([]);
+
+    // A job left running would end now and start a turn in its archived session. Cancelling one
+    // wakes the session too, so the archive itself must not reach the model either.
+    await parentJob.release();
+    await childJob.release();
+    await Bun.sleep(2_000);
+    expect(service.model.requests).toHaveLength(requests);
+    expect(await activeIDs(service)).toEqual([]);
+    expect(await archivedAt(service, parent.id)).toBeNumber();
+    expect(await archivedAt(service, child.id)).toBeNumber();
   } finally {
     await service.close();
   }

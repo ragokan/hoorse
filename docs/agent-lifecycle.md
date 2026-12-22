@@ -218,6 +218,10 @@ credits for an isolated fresh attempt, so the work budget is amortized rather th
 per-pass ceiling. It does not cap total RPCs or elapsed time. Complete native catalog and
 edge-history reads remain prerequisites. Final archive guards always read fresh state.
 
+A manual archive also cancels the tree's background jobs, or one would wake its archived session when
+it ended ([how](../packages/oc-plugin/README.md)). Automatic archive never takes a session with a
+running job.
+
 Archive preserves native session history and leaves checkout folders untouched. Archiving or deleting a
 chat also clears its [pin](data-model.md#pins), from any client; unarchiving does not pin it again. Explicit
 `subagent_archive` first inspects the descendant tree, then requires `expectedTreeRevision`
