@@ -274,6 +274,16 @@ export async function getExplorerFileVersion({
   }
 }
 
+/** What a path is, without opening it. */
+export async function statExplorerEntry({
+  root,
+  relativePath,
+}: ReadFileParams): Promise<ExplorerEntryKind> {
+  const filePath = await resolveScopedPath({ root, relativePath });
+  const stats = await forRequestedPath(() => fs.stat(filePath.resolvedPath));
+  return stats.isDirectory() ? "directory" : "file";
+}
+
 export async function resolveExplorerFilePath({
   root,
   relativePath,
@@ -397,8 +407,12 @@ export async function deleteExplorerEntry(
     const stats = await fs.lstat(targetPath);
     if (stats.isSymbolicLink()) {
       // A link that points outside the folder is refused; one that stays inside is removed as a link.
-      const linkedPath = await fs.realpath(targetPath);
-      assertWithinWorkspace(canonicalRoot, linkedPath);
+      // A broken one leads nowhere, and its own folder was checked above.
+      const linkedPath = await fs.realpath(targetPath).catch((error: unknown) => {
+        if (isMissingEntryError(error)) return null;
+        throw error;
+      });
+      if (linkedPath !== null) assertWithinWorkspace(canonicalRoot, linkedPath);
     } else {
       const canonicalTarget = await fs.realpath(targetPath);
       if (canonicalTarget === canonicalRoot) throw new Error("Cannot delete the project root");

@@ -71,6 +71,21 @@ test("tree: expanded folders restore on reopen, and a sort an earlier version sa
   app.dispose();
 });
 
+test("tree: a folder that cannot be read closes with a toast; only the root's failure takes the pane", async () => {
+  const app = await openFiles();
+  await app.host.send("files.fail-list", { path: "src" });
+  await app.press("label:src");
+  await app.waitFor("text:Could not open the folder src");
+  expect(app.shows("id:files-error")).toBe(false);
+  expect(rowNames(app)).toEqual(["assets", "docs", "src", ".env.example", "package.json", "README.md"]);
+  await app.waitUntil(() => !(app.storage()["@hoorse:files/explorer"] ?? "").includes('"src"'));
+
+  await app.host.send("files.fail-list", { path: "." });
+  await app.press("id:files-refresh");
+  await app.waitFor("id:files-error");
+  app.dispose();
+});
+
 test("toolbar: hidden files toggle and refresh", async () => {
   const app = await openFiles();
   // Hidden files are on by default: the toggle offers to hide them.
@@ -169,6 +184,20 @@ test("open: a file opens in the preview tab as highlighted source with its toolb
   await pressFile(app, "README.md");
   await app.waitFor("role:tab[README.md]");
   expect(app.shows("role:tab[package.json]")).toBe(false);
+  app.dispose();
+});
+
+test("open: a name ending in a space opens that file, not its trimmed sibling", async () => {
+  const app = await openFiles();
+  await app.host.send("files.touch", { path: `${ROOT}/notes.txt`, content: "the plain one\n" });
+  await app.host.send("files.touch", { path: `${ROOT}/notes.txt `, content: "the spaced one\n" });
+  await app.press("id:files-refresh");
+  // A row's accessibility name drops the trailing space; the longer name sorts second.
+  const rows = () => rowNames(app).flatMap((name, index) => (name.trim() === "notes.txt" ? [index] : []));
+  await app.waitUntil(() => rows().length === 2);
+  await app.press(`id:file-explorer-row-${rows()[1]}`);
+  await app.waitFor("id:file-code-viewer");
+  expect(app.texts().some((text) => text.includes("the spaced one"))).toBe(true);
   app.dispose();
 });
 
@@ -288,6 +317,30 @@ test("markdown over 1 MiB opens on Source, in one Editor on desktop, and Preview
   expect(app.shows("id:markdown-preview-body")).toBe(false);
   expect(app.texts()).toContain("36,003 lines");
   expect(app.texts()).toContain("1.0 MB");
+  app.dispose();
+});
+
+test("markdown over 200 KB leaves plain paths as text; written links and web addresses still work", async () => {
+  const app = await openFiles();
+  const links = "Plain docs/plan.md and src/retry/backoff.ts:2 here.\n\nWritten [the backoff](../src/retry/backoff.ts) and https://example.com/spec.\n";
+  // A link is an element of its own, between word joiners; a plain path is only part of its paragraph's text.
+  const link = (text: string) => `text:/^\\x{FFFC}?\\x{2060}?${text}\\x{2060}?\\x{FFFC}?$/`;
+  const preview = async (name: string, content: string) => {
+    await app.host.send("files.touch", { path: `${ROOT}/docs/${name}`, content });
+    await app.host.send("files.openLine", { path: `docs/${name}` });
+    await app.waitFor(link("the backoff"));
+  };
+  await preview("small-report.md", links);
+  expect(app.shows(link("docs/plan.md"))).toBe(true);
+  expect(app.shows(link("src/retry/backoff.ts:2"))).toBe(true);
+  await app.press("role:tab[Files]");
+
+  await preview("large-report.md", links + "\nA paragraph of notes.\n".repeat(9_000));
+  expect(app.shows(link("docs/plan.md"))).toBe(false);
+  expect(app.shows(link("src/retry/backoff.ts:2"))).toBe(false);
+  expect(app.shows(link("https://example.com/spec"))).toBe(true);
+  await app.press(link("the backoff"));
+  await app.waitFor("role:tab[backoff.ts]");
   app.dispose();
 });
 

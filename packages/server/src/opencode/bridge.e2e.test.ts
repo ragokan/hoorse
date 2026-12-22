@@ -717,6 +717,8 @@ test("the Files tree lists with OpenCode's fs.list: confined, symlinks inside ad
   await mkdir(join(root, "sibling"));
   await writeFile(join(folder, "..drafts", "notes.txt"), "");
   await writeFile(join(folder, "CLAUDE.md"), "");
+  await mkdir(join(folder, "..drafts "));
+  await writeFile(join(folder, "..drafts ", "spaced.txt"), "");
   await writeFile(join(folder, ".gitignore"), "..drafts/\n");
   await symlink("CLAUDE.md", join(folder, "AGENTS.md"));
   await symlink(join(root, "sibling"), join(folder, "outside-link"));
@@ -733,6 +735,7 @@ test("the Files tree lists with OpenCode's fs.list: confined, symlinks inside ad
   // Hidden and Git-ignored entries are listed; the app decides what to show.
   expect(await kinds(".")).toEqual({
     "..drafts": "directory",
+    "..drafts ": "directory",
     ".git": "directory",
     ".hidden": "directory",
     ".gitignore": "file",
@@ -743,6 +746,8 @@ test("the Files tree lists with OpenCode's fs.list: confined, symlinks inside ad
   // A child literally named "~" is the folder's, not the home folder; the app escapes it as "./~".
   expect(await kinds("./~")).toEqual({ "~/notes.md": "file" });
   expect(await kinds("..drafts")).toEqual({ "..drafts/notes.txt": "file" });
+  // A trailing space is part of the name: the sibling's rows never answer for it.
+  expect(await kinds("..drafts ")).toEqual({ "..drafts /spaced.txt": "file" });
   // A file link asks for a listing to learn whether its target is a folder.
   await expect(listFolderDirectory(list, folder, "CLAUDE.md")).rejects.toMatchObject({
     code: "not_a_directory",

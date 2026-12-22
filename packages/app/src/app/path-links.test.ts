@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { configureHosts } from "./hosts";
 import { resolvePathLink } from "./navigation/path-links";
 
-const dirs = new Set(["docs", "/Users/me/other", "pkg.v2"]);
+const dirs = new Set(["docs", "/Users/me/other", "pkg.v2", "~/projects"]);
 configureHosts({
   hostIds: () => ["h"],
   registryLoaded: () => true,
@@ -32,6 +32,8 @@ test("paths outside the folder", async () => {
   expect(await at("../other/")).toEqual({ kind: "outside-directory", path: "/Users/me/other" });
   expect(await at("/etc/hosts")).toEqual({ kind: "file", path: "/etc/hosts", inFolder: false });
   expect(await at("~")).toEqual({ kind: "outside-directory", path: "~" });
+  // A home folder written without a trailing slash is asked about, like any other.
+  expect(await at("~/projects")).toEqual({ kind: "outside-directory", path: "~/projects" });
   expect(await at("~/notes/")).toEqual({ kind: "outside-directory", path: "~/notes" });
   expect(await at("~/notes.md")).toEqual({ kind: "file", path: "~/notes.md", inFolder: false });
   expect(await at("/Users/me/application/x.ts")).toEqual({ kind: "file", path: "/Users/me/application/x.ts", inFolder: false });

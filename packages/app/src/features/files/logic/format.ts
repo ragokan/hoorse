@@ -9,3 +9,9 @@ export const MAX_VIEWABLE_BYTES = 10 * 1024 * 1024;
  * reader can still switch to it.
  */
 export const MAX_PREVIEW_BYTES = 1024 * 1024;
+
+/**
+ * Above this length a Markdown preview leaves the paths and file names its text only names as text (Markdown's
+ * `proseLinks`): in a link-heavy document, finding them takes most of the render and freezes the app for seconds.
+ */
+export const MAX_PROSE_LINK_LENGTH = 200 * 1024;

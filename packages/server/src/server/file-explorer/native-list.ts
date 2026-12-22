@@ -59,7 +59,7 @@ export async function listFolderDirectory(
   if (directory === path.resolve(homedir()) || path.dirname(directory) === directory)
     throw new Error(OUTSIDE_FOLDER_MESSAGE);
   // "./~" names a child called "~"; the policy resolves the path inside the folder either way.
-  const listed = path.posix.normalize(relativePath.trim() || ".").replace(/\/+$/, "") || ".";
+  const listed = path.posix.normalize(relativePath || ".").replace(/\/+$/, "") || ".";
   const rows = [
     ...(await list({ directory, path: listed })),
     ...(await linksInside(directory, listed)),

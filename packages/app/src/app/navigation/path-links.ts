@@ -74,7 +74,7 @@ export async function resolvePathLink(link: PathLink): Promise<PathLinkDestinati
   const outside = isHomePath(raw) || isAbsolutePath(raw) ? normalizeOutside(raw) : folder ? normalizeOutside(`${folder}/${raw}`) : null;
   if (!outside) return null;
   if (named || outside === "~") return { kind: "outside-directory", path: outside };
-  if (link.lineStart === undefined && !isHomePath(outside) && (await isDirectory(link.hostId, folder ?? "/", outside))) {
+  if (link.lineStart === undefined && (await isDirectory(link.hostId, folder ?? "/", outside))) {
     return { kind: "outside-directory", path: outside };
   }
   return { kind: "file", path: outside, inFolder: false, ...lines };

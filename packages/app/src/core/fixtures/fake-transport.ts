@@ -503,6 +503,15 @@ export class FakeTransport implements HostTransport {
     return { path: listed, entries };
   }
 
+  async statPath(cwd: string, path: string): Promise<"file" | "directory"> {
+    if (this.latencyMs) await sleep(this.latencyMs);
+    const home = path === "~" || path.startsWith("~/");
+    const target = this.resolve(cwd, home ? `${FIXTURE_HOME}${path.slice(1)}` : path);
+    if (this.fileAt(target) !== undefined) return "file";
+    if (this.isDirectory(target)) return "directory";
+    throw fileError("Requested path does not exist", "not_found");
+  }
+
   async readFile(
     cwd: string,
     path: string,

@@ -90,6 +90,10 @@ describe("resolveFolderFilePaths", () => {
     expect(resolveFolderFilePaths({ path: "/repo/src/a.ts", folderRoot: "/repo" })).toEqual({ absolutePath: "/repo/src/a.ts", relativePath: "src/a.ts" });
   });
 
+  test("spaces at a name's ends belong to the name", () => {
+    expect(resolveFolderFilePaths({ path: "notes.txt ", folderRoot: "/repo " })).toEqual({ absolutePath: "/repo /notes.txt ", relativePath: "notes.txt " });
+  });
+
   test("an absolute path outside the folder has no relative path; the folder itself, an escape and `~` resolve to nothing", () => {
     expect(resolveFolderFilePaths({ path: "/etc/hosts", folderRoot: "/repo" })).toEqual({ absolutePath: "/etc/hosts", relativePath: null });
     expect(resolveFolderFilePaths({ path: "/repo", folderRoot: "/repo" })).toBeNull();

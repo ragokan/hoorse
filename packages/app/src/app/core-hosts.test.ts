@@ -69,6 +69,34 @@ test("hosts answer through one host object per Core, built once, not once per qu
   expect(otherReads).toBe(1);
   expect(registryReads).toBe(1);
 });
+test("a link outside the folder asks what the path is, never for a listing", async () => {
+  const asked: string[][] = [];
+  const host = {
+    files: {
+      list: async () => {
+        throw new Error("Only folders inside a project can be listed");
+      },
+      stat: async (folder: string, path: string) => {
+        asked.push([folder, path]);
+        if (path.endsWith("gone")) throw new Error("Requested path does not exist");
+        return path.endsWith(".md") ? "file" : "directory";
+      },
+    },
+  };
+  const hosts = coreHostsSource(() => ({ registry: { ready: Promise.resolve() }, host: () => host }) as unknown as Core);
+  expect(await hosts.isDirectory!("h", "/Users/me/app", "/Users/me/other")).toBe(true);
+  expect(await hosts.isDirectory!("h", "/Users/me/app", "~/projects")).toBe(true);
+  expect(await hosts.isDirectory!("h", "/", "/etc/notes.md")).toBe(false);
+  expect(await hosts.isDirectory!("h", "/Users/me/app", "~/gone")).toBe(false);
+  // Asked from the disk root: the daemon confines the answer to the folder the request names.
+  expect(asked).toEqual([
+    ["/", "/Users/me/other"],
+    ["/", "~/projects"],
+    ["/", "/etc/notes.md"],
+    ["/", "~/gone"],
+  ]);
+});
+
 test("a link's folder test asks the host to list, except in the folders the daemon refuses to list", async () => {
   const listed: string[][] = [];
   const host = {

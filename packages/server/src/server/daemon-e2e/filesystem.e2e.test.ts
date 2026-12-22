@@ -226,6 +226,31 @@ describe("file explorer", () => {
     expect(readdirSync(outside)).toEqual(["secret.txt"]);
   });
 
+  test("reads and deletes a name ending in a space, leaving its trimmed sibling", async () => {
+    const cwd = tmpCwd();
+    using _removal = removeAfter(cwd);
+    writeFileSync(path.join(cwd, "notes.txt"), "plain\n");
+    writeFileSync(path.join(cwd, "notes.txt "), "spaced\n");
+
+    const read = await ctx.client.readFile(cwd, "notes.txt ");
+    expect(new TextDecoder().decode(read.bytes)).toBe("spaced\n");
+    const deleted = await ctx.client.deleteEntry({ cwd, path: "notes.txt " });
+    expect(deleted).toMatchObject({ path: "notes.txt ", success: true, error: null });
+    expect(readdirSync(cwd)).toEqual(["notes.txt"]);
+  });
+
+  test("answers what an outside path is over the wire", async () => {
+    const directory = tmpCwd();
+    using _removal = removeAfter(directory);
+    writeFileSync(path.join(directory, "notes.md"), "notes\n");
+
+    await expect(ctx.client.statPath("/", directory)).resolves.toBe("directory");
+    await expect(ctx.client.statPath("/", path.join(directory, "notes.md"))).resolves.toBe("file");
+    await expect(ctx.client.statPath("/", path.join(directory, "gone"))).rejects.toThrow(
+      "Requested path does not exist",
+    );
+  });
+
   test("server_info reports whether Files Delete moves entries to the Trash", async () => {
     expect(ctx.client.getLastServerInfoMessage()?.deleteMovesToTrash).toBe(false);
     const withTrash = await createDaemonTestContext({

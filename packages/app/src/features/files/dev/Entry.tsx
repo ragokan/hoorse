@@ -5,7 +5,8 @@
 // `app.host.send("files.link", { status })` sets the fixture host's connection ("online", "offline",
 // "connecting": the host reconnecting), `app.host.send("files.openLine", { path, lineStart? })` opens a
 // file (at a line, as a Markdown link to a line does), `app.host.send("files.side-chat", { reason })` registers the
-// session feature's New Side chat action (the panel's "+" menu). Each file the host reads is recorded in Storage under
+// session feature's New Side chat action (the panel's "+" menu), `app.host.send("files.fail-list", { path })` makes
+// the host refuse to list that folder ("." is the root; null: none). Each file the host reads is recorded in Storage under
 // `READS_RECORD_KEY` (`app.storage()`: the paths as asked). Add to chat (`composer.add-file`) has no composer
 // here: a stand-in records each request in Storage under `ADD_TO_CHAT_RECORD_KEY` (`app.storage()`). Downloads
 // never touch the disk: each one is recorded in Storage under `DOWNLOADS_RECORD_KEY` (`{ path, size }`, saved as
@@ -95,6 +96,14 @@ transport.readFile = (cwd, path, maxBytes) => {
   void Storage.setItem(READS_RECORD_KEY, JSON.stringify(reads)).catch(() => {});
   return readFile(cwd, path, maxBytes);
 };
+
+let unreadable: string | null = null;
+host.on<{ path: string | null }>("files.fail-list", (data) => {
+  unreadable = data.path;
+});
+const listDirectory = transport.listDirectory.bind(transport);
+transport.listDirectory = (cwd, path) =>
+  path === unreadable ? Promise.reject(new Error("EACCES: permission denied, scandir")) : listDirectory(cwd, path);
 
 const ADD_TO_CHAT_RECORD_KEY = "@hoorse:files-dev/add-to-chat";
 const addedToChat: AddToChatRequest[] = [];

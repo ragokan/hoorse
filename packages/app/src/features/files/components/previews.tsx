@@ -17,6 +17,7 @@ import { cx, monoFont, Pressable, ScrollArea, UiText, ZoomableImage } from "../.
 import { openInSidePanel, type SidePanelScope } from "../../../app";
 import type { PanelFile } from "../logic/file-handle";
 import { parseMarkdownPreviewDocument } from "../logic/markdown-document";
+import { MAX_PROSE_LINK_LENGTH } from "../logic/format";
 import { imageMimeType, isLocalImageSource } from "../logic/markdown-images";
 import { resolveMarkdownLink } from "../logic/markdown-links";
 import { escapeExplorerPath, resolveFilePreviewReadTarget } from "../logic/paths";
@@ -240,6 +241,7 @@ export function MarkdownPreview(props: { text: string; path: string; scope: Side
         <Markdown
           text={document().body}
           onLinkPress={pressLink}
+          proseLinks={document().body.length <= MAX_PROSE_LINK_LENGTH}
           renderImage={(image, context) => (
             <DocumentImage
               image={image}

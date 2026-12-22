@@ -1,7 +1,7 @@
 # Files
 
 The side panel's **Files** tab (the folder's file tree) and **file** tabs (the read-only viewer). Files is
-**read-only apart from Delete**: it has no editor, Save, Find in file, create/rename/duplicate, HTML preview, Size or Modified sort, or syntax colors for an editor. Delete removes a file or folder for good (no Trash), after a confirm dialog.
+**read-only apart from Delete**: it has no editor, Save, Find in file, create/rename/duplicate, HTML preview, Size or Modified sort, or syntax colors for an editor. Delete moves a file or folder to the Trash where the host has one, and removes it for good elsewhere, after a confirm dialog.
 
 `src/features/index.ts` registers it with the rest of the features (`registerFeatures`):
 
@@ -44,6 +44,7 @@ file tabs this way.
     failed read is read again when the host comes back. Web, `data:` and `blob:` images show as they are.
   - A link to a line opens **Source** at that line, and so does a Markdown file over 1 MiB (it opens on
     Source; Preview stays one press away).
+  - Over 200 KB, paths and file names the text only names stay text ([why](../../../../../docs/markdown-renderer.md)).
 - **File actions** are one shared menu (`components/file-actions-menu.tsx`): Open file, Open in default app,
   Reveal in Files (not on the tree's own rows), Copy path, Copy relative path, Reveal in Finder, Add to chat
   (explorer rows and filter results, files only, while a session shows the folder), Collapse folder, Open in Zed
@@ -69,6 +70,12 @@ file tabs this way.
 - **Large files**: up to 10 MiB open as source (`MAX_VIEWABLE_BYTES`); larger ones say "This file is too large
   to display". Binary files show the binary state; images open in the zoomable image panel.
 
+## A folder that can't be read
+
+Only the root's failure takes the pane (error, Retry). Another folder the host can't read closes and says so in
+a toast; one that fails while the host is away stays open and is read by the Refresh on reconnect. The phone's
+side sheet covers the shell's toasts, so the pane mounts its own `ToastHost` there.
+
 ## Delete (`fs.entry.delete`)
 
 The menu's last item, after a separator: destructive text and the trash glyph, on a file (tree row, filter
@@ -88,7 +95,8 @@ always "Delete". It always asks first through `confirmDialog` (`state/host-actio
 `files.write`). The daemon's `deleteExplorerEntry` resolves the path inside the canonical project folder
 (lexically and after `realpath` of the parent), refuses the root itself ("Cannot delete the project root"),
 paths outside it and symlinks whose target escapes the folder ("Access outside of the folder is not allowed");
-a link that stays inside is removed as a link. Every guard runs before any command. With the guards passed,
+a link that stays inside is removed as a link, and so is a broken one, wherever it points. Every guard runs
+before any command. With the guards passed,
 the daemon moves the entry to the Trash when the platform has its command (`file-explorer/trash.ts`): on
 macOS `/usr/bin/trash` when it exists, run with the resolved path as one argument, no shell and an absolute
 executable path; on Linux `gio trash` when `gio` is on PATH. Otherwise it deletes permanently with
@@ -96,6 +104,10 @@ executable path; on Linux `gio trash` when `gio` is on PATH. Otherwise it delete
 stderr (or exit code) and never falls back to permanent deletion. `server_info.deleteMovesToTrash` reports the
 same platform check. `FileObserver.recheckRemoved` re-checks watched files under the removed path so their
 tabs report the deleted state even when the directory watcher misses a parent folder's removal.
+
+Names go to the daemon and are resolved as listed, spaces included: `notes.txt ` and `notes.txt` are two
+files, and trimming the folder or the entry on either side deletes the sibling. A path the user types (Add
+project, a new folder's name) is trimmed where it is typed.
 
 After success `dropExplorerEntry` removes the row (with cached listings and expanded paths under it) and the
 toast confirms; a failed call shows the daemon's message with `toast.error` and keeps the row.

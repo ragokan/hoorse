@@ -336,6 +336,21 @@ describe("files-reconnect.test", () => {
     app.dispose();
   });
 
+  test("a folder opened while the host is away stays open without a toast, and lists once it is back", async () => {
+    const app = await openApp();
+    await openFiles(app);
+    await app.waitFor("id:file-explorer-row-0");
+    await link(app, "offline");
+    await app.press("label:src");
+    await app.wait(300);
+    expect(app.shows("id:files-host-offline")).toBe(false);
+    expect(app.shows("label:package.json")).toBe(true);
+    expect(app.shows("id:toast")).toBe(false);
+    await link(app, "online");
+    await app.waitFor("label:retry");
+    app.dispose();
+  });
+
   test("an open file stays on screen with a Reconnecting mark, and the mark goes with the connection", async () => {
     const app = await openApp();
     await openFiles(app);

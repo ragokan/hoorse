@@ -421,6 +421,7 @@ export class HostConnection implements HostLink {
     },
     listDirectory: (cwd, path) =>
       this.inner ? this.inner.listDirectory(cwd, path) : Promise.reject(notConnected()),
+    statPath: (cwd, path) => this.forward((inner) => inner.statPath(cwd, path)),
     readFile: (cwd, path, maxBytes, onProgress) =>
       this.inner ? this.inner.readFile(cwd, path, maxBytes, onProgress) : Promise.reject(notConnected()),
     uploadFile: (input) => (this.inner ? this.inner.uploadFile(input) : Promise.reject(notConnected())),

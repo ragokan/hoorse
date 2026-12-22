@@ -7,7 +7,7 @@ import { FileHandle, type FileContents } from "./file-handle";
 import { releaseFilterKeyboard } from "./filter-keyboard";
 import { MAX_FRONT_MATTER_LENGTH, parseMarkdownPreviewDocument } from "./markdown-document";
 import { imageMimeType, isLocalImageSource } from "./markdown-images";
-import { buildAbsoluteExplorerPath, resolveExplorerActionPaths } from "./paths";
+import { buildAbsoluteExplorerPath, resolveExplorerActionPaths, resolveFilePreviewReadTarget } from "./paths";
 import { flattenExplorerTree, type ExplorerDirectory, type ExplorerEntry } from "./tree";
 
 describe("file-handle.image-urls.test", () => {
@@ -160,6 +160,14 @@ describe("paths.test", () => {
       ];
       for (const [folderRoot, entryPath, expected] of cases) {
         expect(buildAbsoluteExplorerPath({ folderRoot, entryPath })).toBe(expected);
+      }
+    });
+  });
+
+  describe("resolveFilePreviewReadTarget", () => {
+    test("keeps the spaces of a file's and a folder's name", () => {
+      for (const path of ["notes.txt ", " notes.txt"]) {
+        expect(resolveFilePreviewReadTarget({ path, folderRoot: "/repo " })).toEqual({ cwd: "/repo ", path });
       }
     });
   });

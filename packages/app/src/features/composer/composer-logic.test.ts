@@ -251,6 +251,11 @@ describe("folder-drag.test", () => {
     expect(resolveFolderFileDrop(payload, { serverId: "other", folderId: "/repo" })).toBe(null);
     expect(resolveFolderFileDrop(payload, { serverId: "local", folderId: "/elsewhere" })).toBe(null);
   });
+
+  test("the attachment names the file as listed, spaces included", () => {
+    const spaced = createFolderFileDragPayload({ serverId: "local", folderId: "/repo", path: "./ notes.txt " });
+    expect(spaced.attachment.path).toBe(" notes.txt ");
+  });
 });
 
 describe("agent-controls hints", () => {

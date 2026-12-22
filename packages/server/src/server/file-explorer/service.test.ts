@@ -14,6 +14,7 @@ import {
 } from "./service.js";
 import { realpath, symlink } from "node:fs/promises";
 import { trashDeletionAvailable, type FileDeleteEnvironment } from "./trash.js";
+import { listFolderDirectory, type ListFolder } from "./native-list.js";
 
 interface StreamedFile extends Omit<FileExplorerFileStream, "chunks"> {
   bytes: Buffer;
@@ -371,12 +372,76 @@ describe("file explorer delete", () => {
     await expect(fs.lstat(path.join(root, "bundle"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  it("removes a broken link itself, wherever it points", async () => {
+    const root = await createTempDir("hoorse-entry-delete-broken-link-");
+    await writeFile(path.join(root, "keep.txt"), "keep\n", "utf8");
+    const links = {
+      missing: "gone.txt",
+      "missing-outside": path.join(os.tmpdir(), "hoorse-no-such-target"),
+      "under-a-file": "keep.txt/child",
+      loop: "loop",
+    };
+    for (const [name, target] of Object.entries(links))
+      await symlink(target, path.join(root, name));
+
+    for (const relativePath of Object.keys(links))
+      expect(await deleteExplorerEntry({ root, relativePath }, PERMANENT)).toMatchObject({
+        status: "ok",
+        path: relativePath,
+      });
+
+    expect(await fs.readdir(root)).toEqual(["keep.txt"]);
+  });
+
   it("reports a missing entry without touching the folder", async () => {
     const root = await createTempDir("hoorse-entry-delete-missing-");
     expect(await deleteExplorerEntry({ root, relativePath: "gone.txt" }, PERMANENT)).toEqual({
       status: "error",
       error: "Requested path does not exist",
     });
+  });
+});
+
+describe("file explorer names with spaces", () => {
+  // Trimming a requested name points it at its sibling, which Delete then removes.
+  it("reads, lists and deletes the entry named, never its trimmed sibling", async () => {
+    const root = await createTempDir("hoorse-entry-spaces-");
+    const names = ["notes.txt", "notes.txt ", " notes.txt"];
+    for (const name of names) await writeFile(path.join(root, name), `[${name}]`);
+    for (const folder of ["docs", "docs ", " docs"]) {
+      await mkdir(path.join(root, folder));
+      await writeFile(path.join(root, folder, `in${folder}.md`), folder);
+    }
+    const list: ListFolder = async ({ directory, path: listed }) =>
+      (await fs.readdir(path.join(directory, listed))).map((name) => ({
+        path: `${listed}/${name}`,
+        type: "file",
+      }));
+
+    for (const name of names) {
+      const streamed = await readStreamedFile({ root, relativePath: name });
+      expect([streamed.path, streamed.bytes.toString()]).toEqual([name, `[${name}]`]);
+      expect(await getExplorerFileVersion({ root, relativePath: name })).toMatchObject({
+        status: "ready",
+        path: name,
+        size: name.length + 2,
+      });
+      // An absolute path is an entry path too.
+      expect(
+        await getDownloadableFileInfo({ root, relativePath: path.join(root, name) }),
+      ).toMatchObject({ path: name, fileName: name });
+    }
+    for (const folder of ["docs ", " docs"]) {
+      const listing = await listFolderDirectory(list, root, folder);
+      expect(listing.entries.map((entry) => entry.path)).toEqual([`${folder}/in${folder}.md`]);
+    }
+
+    for (const relativePath of ["notes.txt ", " notes.txt", "docs ", " docs"])
+      expect(await deleteExplorerEntry({ root, relativePath }, PERMANENT)).toMatchObject({
+        status: "ok",
+        path: relativePath,
+      });
+    expect((await fs.readdir(root)).sort()).toEqual(["docs", "notes.txt"]);
   });
 });
 

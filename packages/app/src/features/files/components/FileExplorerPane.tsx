@@ -8,7 +8,7 @@
 import { cleanup, computed, effect, untracked, View, signal } from "nsh";
 import { Tree, type TreeItem, type TreeRef } from "nsh/base";
 import { hostReadState, useCore } from "../../../core";
-import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type ColorToken, type IconName } from "../../../ui";
+import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SearchField, type SearchFieldHandle, Spinner, toast, ToastHost, UiText, cx, type ColorToken, type IconName } from "../../../ui";
 import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelPresentation, sidePanelShowing, type SidePanelScope } from "../../../app";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { releaseFilterKeyboard } from "../logic/filter-keyboard";
@@ -71,7 +71,7 @@ export function explorerToolbarHitSlop(side: "left" | "right") {
 const EMPTY_DIRECTORIES: ReadonlyMap<string, ExplorerDirectory> = new Map();
 
 function trimSlashes(path: string): string {
-  return path.trim().replace(/(.)\/+$/, "$1");
+  return path.replace(/(.)\/+$/, "$1");
 }
 
 /** A changed directory as the explorer keys it ("." for the root), or null outside the folder. */
@@ -99,7 +99,17 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
   const key = explorerKey(scope);
   const hasFolderScope = Boolean(scope.folder.trim());
   const host = () => core.host(scope.hostId);
-  const list = (path: string) => requestDirectoryListing(untracked(host), scope, path);
+  const read = (path: string) => requestDirectoryListing(untracked(host), scope, path);
+  // An open folder the host can't read closes with a toast, and the rest of the tree stays. A host that is away keeps
+  // it open: the Refresh on its return reads it.
+  const list = async (path: string) => {
+    const result = await read(path);
+    if (result === null && path !== "." && untracked(online) && untracked(expandedPaths).has(path)) {
+      handleCollapseDirectory(path);
+      toast.error(`Could not open the folder ${showHiddenCharacters(path)}`);
+    }
+    return result;
+  };
 
   const state = () => explorerState(key);
   const directories = () => state()?.directories ?? EMPTY_DIRECTORIES;
@@ -303,7 +313,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
     untracked(() => {
       const isCurrent = () => revealRequest(key) === request;
       void (async () => {
-        const ancestors = await loadExplorerReveal({ ...request, isCurrent, requestDirectoryListing: list });
+        const ancestors = await loadExplorerReveal({ ...request, isCurrent, requestDirectoryListing: read });
         if (!isCurrent()) return;
         if (!ancestors) {
           toast.error("Could not find the entry in Files");
@@ -495,7 +505,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
             // revealInFiles(scope, path, true) from the Files tab itself.
             clearFilter();
             selectExplorerEntry(scope, path);
-            void loadExplorerReveal({ path, expand: true, requestDirectoryListing: list, isCurrent: () => true }).then((ancestors) => {
+            void loadExplorerReveal({ path, expand: true, requestDirectoryListing: read, isCurrent: () => true }).then((ancestors) => {
               if (!ancestors) {
                 toast.error("Could not find the entry in Files");
                 return;
@@ -520,6 +530,10 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
         }
       >
         {offlineView()}
+      </If>
+      {/* The phone's sheet covers the shell's toasts, so the pane shows them itself. */}
+      <If when={sheet()}>
+        <ToastHost />
       </If>
     </View>
     </BookTextProvider>

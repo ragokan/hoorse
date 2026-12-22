@@ -186,6 +186,8 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
   /** One resumable listener; `update` changes its demand. */
   events(demand: EventDemand, listener: (frame: EventFrame) => void): EventsHandle;
   listDirectory(cwd: string, path: string): Promise<DirectoryListing>;
+  /** What a path is, without reading or listing it (`DaemonClient.statPath`). */
+  statPath(cwd: string, path: string): Promise<"file" | "directory">;
   /** Reads a file's bytes, reporting chunk progress (received/total) as they arrive. */
   readFile(
     cwd: string,
@@ -269,6 +271,7 @@ export function daemonTransport(client: DaemonClient): HostTransport {
       return { update: (next) => handle.update(next), release: () => handle.release() };
     },
     listDirectory: (cwd, path) => client.listDirectory(cwd, path) as Promise<DirectoryListing>,
+    statPath: (cwd, path) => client.statPath(cwd, path),
     readFile: (cwd, path, maxBytes, onProgress) =>
       client.readFile(cwd, path, undefined, maxBytes, undefined, onProgress) as Promise<FileContent>,
     uploadFile: async (input) => {

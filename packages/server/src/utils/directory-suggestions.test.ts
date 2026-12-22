@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as fsPromises from "node:fs/promises";
-import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, jest, mock } from "bun:test";
 import type {
   DirectorySuggestionsRequest,
   SessionOutboundMessage,
@@ -1192,6 +1192,45 @@ describe("filesystem threads held by concurrent searches", () => {
       entries: [{ path: path.join(shared, "kept"), kind: "directory" }],
       sharedCalls: 1,
     });
+  });
+
+  it("frees the slot of a read that never returns, and skips everything under it", async () => {
+    const [deadA, deadB, live] = ["a", "b", "c"].map((name) => path.join(scanRoot, name));
+    for (const directory of [deadA, deadB, path.join(live, "kept")])
+      mkdirSync(directory, { recursive: true });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const stalled: string[] = [];
+    const realpath = async (target: string) => {
+      if (!target.startsWith(deadA) && !target.startsWith(deadB)) return nativeFs.realpath(target);
+      stalled.push(target);
+      await gate;
+      return nativeFs.realpath(target);
+    };
+    const searchPastStalledFolders = async () => {
+      const noAnswer = null;
+      jest.useFakeTimers();
+      // Both slots go to the two stalled folders; the third search waits for one.
+      const stuckA = searchAbsolute({ root: deadA, query: "none" });
+      const stuckB = searchAbsolute({ root: deadB, query: "none" });
+      const survivor = searchAbsolute({ root: live, query: "kept" });
+      while (stalled.length < 2) await Promise.resolve();
+      jest.advanceTimersByTime(5_000);
+      jest.useRealTimers();
+      const completed = await settlesWithin(Promise.all([stuckA, stuckB, survivor]), 1_000);
+      return {
+        completed,
+        survivor: completed ? await survivor : noAnswer,
+        under: await searchAbsolute({ root: path.join(deadA, "sub"), query: "x", timeoutMs: 500 }),
+      };
+    };
+    const outcome = await withFs({ realpath }, searchPastStalledFolders).finally(release);
+    expect(outcome).toEqual({
+      completed: true,
+      survivor: [{ path: path.join(live, "kept"), kind: "directory" }],
+      under: [],
+    });
+    expect(stalled).toEqual([deadA, deadB]);
   });
 
   it("leaves threadpool threads free for the rest of the daemon", async () => {

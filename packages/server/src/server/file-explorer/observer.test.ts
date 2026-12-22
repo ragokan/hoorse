@@ -299,6 +299,60 @@ describe("FileObserver", () => {
     subscription.unsubscribe();
   });
 
+  // The watcher is on the parent folder, which never hears about its own parent going.
+  test("notices a removed ancestor folder on the recheck tick", async () => {
+    const root = await realpath(await workspace());
+    await mkdir(path.join(root, "docs", "nested"), { recursive: true });
+    await writeFile(path.join(root, "docs", "nested", "plan.md"), "plan\n", "utf8");
+    const controls = new ObservationControls();
+    const observer = new FileObserver(controls);
+    const updates: string[] = [];
+    const subscription = await observer.subscribe(
+      { cwd: root, path: "docs/nested/plan.md" },
+      (version) => updates.push(version.status),
+    );
+
+    await rm(path.join(root, "docs"), { recursive: true });
+    await controls.tickIntervals();
+
+    expect(updates).toEqual(["missing"]);
+    subscription.unsubscribe();
+  });
+
+  test("keeps watching for a listener that joins as the last one leaves", async () => {
+    const root = await realpath(await workspace());
+    const input = { cwd: root, path: "file.txt" };
+    const controls = new ObservationControls();
+    const observer = new FileObserver(controls);
+    const leaving = await observer.subscribe(input, () => {});
+    const joinedUpdates: string[] = [];
+    const originalOpen = fileSystem.open;
+    // The last listener leaves while the newcomer reads its first version.
+    fileSystem.open = async (...args: Parameters<typeof originalOpen>) => {
+      leaving.unsubscribe();
+      return originalOpen(...args);
+    };
+    let joined;
+    try {
+      joined = await observer.subscribe(input, (version) => joinedUpdates.push(version.status));
+    } finally {
+      fileSystem.open = originalOpen;
+    }
+    const laterUpdates: string[] = [];
+    const later = await observer.subscribe(input, (version) => laterUpdates.push(version.status));
+
+    await writeFile(path.join(root, input.path), "changed content", "utf8");
+    await controls.fileChanged(input.path);
+    expect(joinedUpdates).toEqual(["ready"]);
+
+    joined.unsubscribe();
+    await unlink(path.join(root, input.path));
+    await controls.fileChanged(input.path);
+    expect(laterUpdates).toEqual(["ready", "missing"]);
+    later.unsubscribe();
+    expect(controls.closes).toBe(controls.watches);
+  });
+
   test("publishes deletion without dropping the subscription", async () => {
     const root = await workspace();
     const controls = new ObservationControls();

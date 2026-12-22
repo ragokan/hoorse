@@ -125,6 +125,9 @@ export const FileExplorerRequestSchema = type({
   requestId: "string",
   "acceptBinary?": "boolean",
   "maxBytes?": "number.integer > 0 & number.safe",
+  // With mode "file": answer what the path is (`kind`), reading and listing nothing. A daemon that
+  // ignores it refuses the read for its missing binary channel.
+  "statOnly?": "boolean",
 });
 
 export const FileVersionSchema = type.or(
@@ -469,6 +472,8 @@ export const FileExplorerResponseSchema = type({
     mode: "'list' | 'file'",
     directory: FileExplorerDirectorySchema.or("null"),
     file: FileExplorerFileSchema.or("null"),
+    // The answer to `statOnly`.
+    "kind?": "'file' | 'directory'",
     error: "string | null",
     "errorCode?": "string",
     requestId: "string",

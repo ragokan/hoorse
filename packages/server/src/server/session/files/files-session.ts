@@ -31,6 +31,7 @@ import {
   deleteExplorerEntry,
   getDownloadableFileInfo,
   RequestedPathError,
+  statExplorerEntry,
   streamExplorerFile,
 } from "../../file-explorer/service.js";
 
@@ -156,7 +157,7 @@ export class FilesSession {
   }
 
   async handleFileEntryDeleteRequest(request: FileEntryDeleteRequest): Promise<void> {
-    const cwd = request.cwd.trim();
+    const { cwd } = request;
     const fail = (error: string): void => {
       this.host.emit({
         type: "fs.entry.delete.response",
@@ -169,7 +170,7 @@ export class FilesSession {
         },
       });
     };
-    if (!cwd) {
+    if (!cwd.trim()) {
       fail("cwd is required");
       return;
     }
@@ -191,8 +192,7 @@ export class FilesSession {
   }
 
   async handleFileExplorerRequest(request: FileExplorerRequest, source?: object): Promise<void> {
-    const { cwd: folderCwd, path: requestedPath = ".", mode, requestId } = request;
-    const cwd = folderCwd.trim();
+    const { cwd, path: requestedPath = ".", mode, requestId } = request;
     const fail = (failureCwd: string, error: string, errorCode?: string): void =>
       this.host.emit(
         {
@@ -210,13 +210,31 @@ export class FilesSession {
         },
         source,
       );
-    if (!cwd) {
-      fail(folderCwd, "cwd is required");
+    if (!cwd.trim()) {
+      fail(cwd, "cwd is required");
       return;
     }
 
     try {
-      if (mode === "list") {
+      if (request.statOnly) {
+        const kind = await statExplorerEntry({ root: cwd, relativePath: requestedPath });
+        this.host.emit(
+          {
+            type: "file_explorer_response",
+            payload: {
+              cwd,
+              path: requestedPath,
+              mode,
+              directory: null,
+              file: null,
+              kind,
+              error: null,
+              requestId,
+            },
+          },
+          source,
+        );
+      } else if (mode === "list") {
         if (!this.listFolder) throw new Error("OpenCode is unavailable");
         const directory = await listFolderDirectory(this.listFolder, cwd, requestedPath);
 
@@ -326,8 +344,7 @@ export class FilesSession {
   }
 
   async handleFileDownloadTokenRequest(request: FileDownloadTokenRequest): Promise<void> {
-    const { cwd: folderCwd, path: requestedPath, requestId } = request;
-    const cwd = folderCwd.trim();
+    const { cwd, path: requestedPath, requestId } = request;
     const fail = (failureCwd: string, error: string): void =>
       this.host.emit({
         type: "file_download_token_response",
@@ -342,8 +359,8 @@ export class FilesSession {
           requestId,
         },
       });
-    if (!cwd) {
-      fail(folderCwd, "cwd is required");
+    if (!cwd.trim()) {
+      fail(cwd, "cwd is required");
       return;
     }
 

@@ -210,6 +210,36 @@ describe("file uploads", () => {
     await expect(uploads.receiveFrame(uploadChunk("req-unknown", "hello"))).resolves.toBeNull();
   });
 
+  it("refuses an end before the file begins, and a second begin", async () => {
+    const hoorseHome = makeHoorseHome();
+    const uploads = new FileUploadStore({ hoorseHome });
+    const begin = (requestId: string, size: number) =>
+      uploads.beginUpload({
+        type: "file.upload.request",
+        fileName: "notes.txt",
+        mimeType: "text/plain",
+        size,
+        modifiedAt: "2026-05-02T00:00:00.000Z",
+        requestId,
+      });
+    const refusal = (error: string) => ({ payload: { file: null, error } });
+
+    // An empty file passes the size check, so only the order says nothing was written.
+    begin("req-no-begin", 0);
+    await expect(uploads.receiveFrame(uploadEnds("req-no-begin"))).resolves.toMatchObject(
+      refusal("Upload ended before file begin."),
+    );
+
+    begin("req-twice", 4);
+    await uploads.receiveFrame(uploadBegins("req-twice"));
+    await uploads.receiveFrame(uploadChunk("req-twice", "ab"));
+    await expect(uploads.receiveFrame(uploadBegins("req-twice"))).resolves.toMatchObject(
+      refusal("Upload began twice."),
+    );
+    await expect(uploads.receiveFrame(uploadChunk("req-twice", "cd"))).resolves.toBeNull();
+    expect(readdirSync(join(hoorseHome, "uploads"))).toEqual([]);
+  });
+
   it("preserves chunk order when frames arrive before earlier disk writes finish", async () => {
     const hoorseHome = makeHoorseHome();
     const uploads = new FileUploadStore({ hoorseHome });
