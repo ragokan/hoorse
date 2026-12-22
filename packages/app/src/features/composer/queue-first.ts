@@ -3,7 +3,7 @@
 // OpenCode has no inbox reorder: the new prompt and copies of every queued prompt are admitted
 // again in order, then the originals are cancelled. Only idempotent cancels survive admission.
 import { type Accessor, signal, Storage, untracked } from "nsh";
-import { createMessageID, type HostStore, type InboxItem, isNotFound, type PromptFile, type SkillAttachment } from "../../core";
+import { createMessageID, type HostStore, type InboxItem, inboxSender, isNotFound, type PromptFile, type SkillAttachment } from "../../core";
 
 type QueuedPrompt = Extract<InboxItem, { type: "user" }>;
 
@@ -246,9 +246,11 @@ export function queueFirstAdmission(host: HostStore, cleanup: QueueCleanupTask) 
     try {
       const signal = joined.signal;
       const pending = await host.api.listInbox(input.sessionID, signal);
-      if (pending.some((item) => item.delivery === "queue" && item.type !== "user"))
+      if (pending.some((item) => item.delivery === "queue" && item.type !== "user" && item.type !== "synthetic"))
         throw new Error("A queued control action must finish before queueing first.");
-      const queued = pending.filter((item): item is QueuedPrompt => item.type === "user" && item.delivery === "queue");
+      // Only the user's own prompts move. Another agent's message and a system note stay where they are: a copy
+      // under a new ID would lose the sender's receipt.
+      const queued = pending.filter((item): item is QueuedPrompt => item.type === "user" && item.delivery === "queue" && !inboxSender(item));
       const replacements = [
         {
           id: input.id,

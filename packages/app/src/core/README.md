@@ -1104,8 +1104,8 @@ File API notes:
 
 **Queued prompts and the history epoch** (`stores/session-timeline.ts`)
 
-- `stream()`, `rows()` and `messageIDs()` leave out the prompts queued for delivery: user input with
-  `delivery: "queue"` (`queuedPromptIDs(inbox)`).
+- `stream()`, `rows()` and `messageIDs()` leave out what is queued for delivery (`queuedPromptIDs(inbox)`):
+  user input with `delivery: "queue"` and other agents' queued messages (`inboxSender`).
   `messages()` still materializes them last; the composer's queue reads `inbox()`. A steering prompt
   is listed (before, `messageIDs()` dropped every pending id).
 - `historyEpoch()` is `<sessionID>:<n>` (agent-stream/native-history.ts): n grows when a message

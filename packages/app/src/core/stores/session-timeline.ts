@@ -16,7 +16,7 @@ import {
   replaceLatest,
   type TimelineState,
 } from "../model/reducer";
-import { executionTurns, type ChatRow, type ChatStreamSnapshot } from "../model/rows";
+import { executionTurns, inboxSender, type ChatRow, type ChatStreamSnapshot } from "../model/rows";
 import { createNativeHistoryStream } from "../model/history-placeholders";
 import { forkBefore, MAX_MESSAGE_PAGE } from "../model/fork";
 import { backgroundCommandWait, blockingCommand, type BlockingCommand } from "../model/background-command";
@@ -37,12 +37,13 @@ export const AWAY_CHARS = 512 * 1024;
 const EMPTY_CHAT_STREAM: ChatStreamSnapshot = { items: [], head: [], running: false, turnId: null };
 
 /**
- * The inbox's prompts queued for delivery (@opencode/client `session.pending.status` is "queued":
- * user input with `delivery: "queue"`). Steering and synthetic input are not.
+ * The inbox's messages queued for delivery, which the chat shows once they are delivered: the user's
+ * prompts (@opencode/client `session.pending.status` is "queued") and other agents' messages. Steering
+ * input is not one, nor are the system's notes, which show no row.
  */
 export function queuedPromptIDs(pending: readonly InboxItem[]): ReadonlySet<string> {
   const ids = new Set<string>();
-  for (const item of pending) if (item.type === "user" && item.delivery === "queue") ids.add(item.id);
+  for (const item of pending) if (item.delivery === "queue" && (item.type === "user" || inboxSender(item) !== undefined)) ids.add(item.id);
   return ids;
 }
 

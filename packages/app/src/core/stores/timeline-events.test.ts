@@ -520,3 +520,27 @@ describe("a turn the host is not running", () => {
     timeline.release();
   });
 });
+
+describe("a message from another chat, queued", () => {
+  test("stays out of the transcript until it is delivered", async () => {
+    const { host, fake } = await ready();
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the chat");
+    const shown = () => timeline.rows().filter((row) => row.kind === "peer_message").length;
+    fake.emit("session.inbox.enqueued", {
+      sessionID: fixtureIds.idle,
+      inboxID: "msg_peer_queued",
+      item: {
+        type: "synthetic",
+        delivery: "queue",
+        payload: { text: "The migration is merged.", description: "Migration", metadata: { source: "opencode-improved.peer", fromSessionID: "ses_other", preview: "The migration is merged." } },
+      },
+    });
+    await until(() => timeline.inbox().length === 1, "the queued message");
+    expect(shown()).toBe(0);
+    expect(timeline.messageIDs()).not.toContain("msg_peer_queued");
+    fake.emit("session.inbox.delivered", { sessionID: fixtureIds.idle, inboxID: "msg_peer_queued" });
+    await until(() => shown() === 1, "the delivery");
+    timeline.release();
+  });
+});

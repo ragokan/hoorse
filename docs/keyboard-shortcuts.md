@@ -41,6 +41,12 @@ The median input-acceptance budget is 50 ms, including animation. On an idle mac
 ## Sending
 
 Enter sends; while a turn runs, Enter steers it. There is no Steer/Queue preference. Alt/Option+Enter queues a follow-up first while a turn runs, and sends while idle. Cmd+Enter queues a draft while a turn runs. With no text or attachments and a running turn, Cmd+Enter steers the next queued prompt; plain Enter does nothing. Queue first and each queued row's Send now are also touch controls.
+
+The queue also lists what another agent queued for the chat (another chat's message, a parent's
+`subagent_send`), with the sender, and the transcript shows it once it is delivered. Those are not
+the user's prompts: Queue first and Cmd+Enter pass over them, and Queue first neither copies nor
+cancels them, since a copy under a new ID loses the sender's receipt.
+
 Reserve Queue first's row only while prompts are queued, and keep it visible but disabled when
 it cannot act. Starting or stopping execution must not change composer height or move a question's
 Submit control; native child-completion reactions can restart a parent while its question is open.

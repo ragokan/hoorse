@@ -7,6 +7,7 @@ import type {
   AssistantMessage,
   AssistantTool,
   IdleMessage,
+  InboxItem,
   MessageInfo,
   StructuredError,
   SyntheticMessage,
@@ -351,9 +352,23 @@ export function automationMarker(message: UserMessage | SyntheticMessage) {
   return { label, compact: owned };
 }
 
+const PEER_SOURCE = "opencode-improved.peer";
+
+/**
+ * Who sent a pending input, when it was another agent and not the user: another chat's title, or the parent
+ * of a subagent (`subagent_send`). Undefined for the user's prompts and the system's notes.
+ */
+export function inboxSender(item: InboxItem): string | undefined {
+  if (item.type === "synthetic")
+    return item.payload.metadata?.source === PEER_SOURCE ? item.payload.description || "another chat" : undefined;
+  if (item.type !== "user") return;
+  const input = item.payload.metadata?.opencodeImprovedInput as { type?: unknown } | undefined;
+  return input?.type === "parent-work" ? "the parent agent" : undefined;
+}
+
 function peerMarker(message: SyntheticMessage): ChatRow | undefined {
   const { source, fromSessionID, preview } = message.metadata ?? {};
-  if (source !== "opencode-improved.peer" || typeof fromSessionID !== "string") return;
+  if (source !== PEER_SOURCE || typeof fromSessionID !== "string") return;
   return {
     key: message.id,
     messageID: message.id,
