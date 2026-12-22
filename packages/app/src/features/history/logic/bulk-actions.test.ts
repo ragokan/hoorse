@@ -32,6 +32,7 @@ const store = {
   archivedSessions: () => undefined,
   sessionStatus: () => undefined,
   api: {
+    getSession: async () => parent,
     listSessions: async (query: { parentID?: string | null }) => ({
       data: byParent.get(query.parentID ?? "") ?? [],
       cursor: { next: null },
@@ -55,6 +56,7 @@ test("the walk refuses a page that repeats a cursor", async () => {
   const repeating = {
     ...store,
     api: {
+      getSession: async () => parent,
       listSessions: async () => ({ data: [child], cursor: { next: "again" } }),
       activeSessions: async () => ({}),
     },
@@ -124,6 +126,7 @@ function slowRoots(count: number, gate: Promise<void>, signalAt?: () => void) {
     archivedSessions: () => [],
     sessionStatus: () => undefined,
     api: {
+      getSession: async (id: string) => session(id),
       listSessions: async () => {
         stats.calls += 1;
         stats.open += 1;

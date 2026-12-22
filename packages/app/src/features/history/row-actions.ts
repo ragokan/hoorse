@@ -6,7 +6,7 @@ import { navigate, setFocusMode } from "../../app";
 import { errorMessage, type Core, type SessionNode } from "../../core";
 import { confirmDialog, toast } from "../../ui";
 import { copySessionId } from "../sidebar/actions";
-import { inspectNativeDelete, restoreBranch, singleDeleteConfirmation } from "./logic/bulk-actions";
+import { confirmFresh, inspectNativeDelete, restoreBranch, singleDeleteConfirmation } from "./logic/bulk-actions";
 import { sessionRowKey } from "../sidebar/logic";
 import { coreBulkHost } from "./bulk";
 
@@ -95,9 +95,14 @@ export function historyRowActions(core: Core, node: SessionNode, scope: HistoryR
       try {
         const host = core.host(node.serverId);
         if (!host || !host.connected()) throw new Error("Host is disconnected");
-        const counts = await inspectNativeDelete(host, node.session.id, signal);
-        // History was left while the host answered: no confirmation opens over whatever the user went to.
-        if (!signal.aborted && (await confirmDialog(singleDeleteConfirmation(node, counts)))) {
+        const confirmed = await confirmFresh(
+          await inspectNativeDelete(host, node.session.id, signal),
+          // History was left while the host answered: no confirmation opens over whatever the user went to.
+          async (counts, changed) => !signal.aborted && (await confirmDialog(singleDeleteConfirmation(node, counts, changed))),
+          // Confirmed: leaving History no longer stops the delete.
+          () => inspectNativeDelete(host, node.session.id),
+        );
+        if (confirmed) {
           await host.deleteSession(node.session.id);
           await host.sync().catch(() => {});
         }

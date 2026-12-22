@@ -4,6 +4,7 @@ import { effect, signal } from "nsh";
 import type { Core, SessionNode } from "../../core";
 import { confirmDialog, toast } from "../../ui";
 import {
+  confirmFresh,
   deleteConfirmation,
   describeOutcome,
   planDelete,
@@ -46,8 +47,13 @@ export function createHistoryBulk(input: { selectedNodes: () => readonly Session
     const starting = () => phase.set({ action, stage: "running", done: 0, total });
     phase.set({ action, stage: "checking", done: 0, total });
     if (action === "delete") {
-      const plan = await planDelete(nodes, input.host, signal);
-      if (signal.aborted || !(await confirmDialog(deleteConfirmation(plan)))) return null;
+      const read = () => planDelete(nodes, input.host, signal);
+      const plan = await confirmFresh(
+        await read(),
+        async (shown, changed) => !signal.aborted && (await confirmDialog(deleteConfirmation(shown, changed))),
+        read,
+      );
+      if (!plan) return null;
       starting();
       return runDelete(plan, input.host, { signal, onProgress });
     }

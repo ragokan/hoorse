@@ -106,6 +106,24 @@ host.on("dev.palette.fail-call", (payload) => {
   if (input.message) failures.set(input.call, new Error(input.message));
   else failures.delete(input.call);
 });
+// `app.host.send("dev.history.change", { sessionID, change })`: another client starts ("run") or restores the
+// session once its next delete inspection has been answered, so while that delete's confirmation is up.
+host.on("dev.history.change", (payload) => {
+  const input = payload as { sessionID: string; change: "run" | "restore" };
+  const transport = fixtureLink(core, "local").transport;
+  let walked = false;
+  const remove = transport.addRoute((call) => {
+    if (call.path === "/api/session" && call.query?.parentID === input.sessionID) walked = true;
+    if (walked && call.path === "/api/session/active") {
+      remove();
+      setTimeout(() => {
+        if (input.change === "run") transport.active.add(input.sessionID);
+        else void core.host("local")?.unarchive(input.sessionID);
+      }, 0);
+    }
+    return undefined;
+  });
+});
 host.on("dev.history.refuse-unarchive", (payload) => {
   const input = payload as { sessionID: string; message?: string };
   if (input.message) refusedUnarchive.set(input.sessionID, input.message);

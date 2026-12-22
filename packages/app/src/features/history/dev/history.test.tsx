@@ -4,7 +4,7 @@
 // their confirmations, and the row's delete and menu.
 //   nsh test src/features/history/dev/history.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { alertShown, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
+import { alertMessage, alertShown, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 import { rowActionHitSlop } from "../ui/rows";
 
 const ENTRY = "../../palette/dev/Entry.tsx";
@@ -400,6 +400,37 @@ test("the row's delete asks first and removes the session", async () => {
   await app.press("id:history-delete-ses_fx_archived_failed");
   await alertShown(app);
   await app.waitUntil(() => !app.shows("id:session-ses_fx_archived_failed"));
+});
+
+/** Another client changes `sessionID` while the first alert is up; it is confirmed, every later one is cancelled. */
+async function changeWhileAsked(app: App, sessionID: string, change: "run" | "restore") {
+  await app.host.send("dev.history.change", { sessionID, change });
+  let asked = 0;
+  app.onDialog((dialog) => dialog.buttons[asked++ ? 0 : dialog.buttons.length - 1] ?? null);
+}
+
+test("bulk delete asks again when a session started running while the dialog was open", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await reveal(app, "ses_fx_archived");
+  await app.press("id:history-checkbox-ses_fx_archived");
+  await changeWhileAsked(app, "ses_fx_archived", "run");
+  await app.press("id:history-bulk-delete");
+  await app.waitUntil(() => app.dialogs().length === 2);
+  expect(alertMessage(app)).toContain("1 session is currently running");
+  expect(app.shows("id:session-ses_fx_archived")).toBe(true);
+  expect(summary(app)).toBe(`${TOP_LEVEL} of ${TOTAL} sessions`);
+});
+
+test("the row's delete asks again when the session was restored while the dialog was open", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await reveal(app, "ses_fx_archived_failed");
+  await app.hover("id:session-ses_fx_archived_failed");
+  await changeWhileAsked(app, "ses_fx_archived_failed", "restore");
+  await app.press("id:history-delete-ses_fx_archived_failed");
+  await app.waitUntil(() => app.dialogs().length === 2);
+  expect(alertMessage(app)).toContain("started running or was restored");
 });
 
 test("the row menu copies the id and restores the session; it offers no archive, read or done action", async () => {
