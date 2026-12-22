@@ -92,13 +92,17 @@ above; nothing else differs and no second manifest is kept). The beta's channel 
 data folder's name (`src/core/native/app-channel.ts`), which names the Keychain services too. A release's
 stamp commit ("Hoorse X.Y.Z: version X.Y.Z", on its last Beta) moves `BETA_TRAIN_VERSION` there with the version, so
 the Betas on `beta/<version>` before it carry the previous release's version and only their build moves (Beta 42 of
-0.1.3 was 0.1.2, build `101020042`). Mac and iOS icons: `assets/images/beta/`; Android
-keeps Hoorse's foreground on an azure (`#3B82F6`) adaptive background. The vector masters of every icon are in
-`assets/images/source/`. `package-macos.sh --beta` and `package-mobile.sh ios-device --beta` also give the beta's icon a dark variant of its
-own (`scripts/app-icon.mjs`; the Mac's is an Icon Composer icon compiled with Xcode's `actool`, so the packaging host
-needs Xcode): with the `.icns`, or iOS's single image, alone, a Mac or iPad whose icon style is Dark (on the Mac
-`defaults read -g AppleIconAppearanceTheme` = `RegularDark`) draws the azure tile black. The beta's icon stays blue in
-light and dark; Tinted and Clear are the system's.
+0.1.3 was 0.1.2, build `101020042`). Mac and iOS icons: Icon Composer documents, `assets/images/beta/macos/AppIcon.icon`
+and `assets/images/beta/ios/AppIcon.icon`, which `nsh package` compiles with Xcode's `actool` (the packaging host needs
+Xcode). Android keeps Hoorse's foreground on an azure (`#3B82F6`) adaptive background. The vector masters of every icon
+are in `assets/images/source/`.
+
+The beta's icon stays blue in light and dark; Tinted and Clear are the system's. A single image is not enough: a Mac or
+iPad whose icon style is Dark (on the Mac `defaults read -g AppleIconAppearanceTheme` = `RegularDark`) draws an icon
+with no dark variant of its own on a black tile. So each `icon.json` gives the same colour for light and dark in
+`fill-specializations`, and has no top-level `fill`: with one, `actool` drops the dark entry and draws the system's
+dark gradient. There are two documents because the iOS mark is larger than the
+Mac's, and one document places its layer the same on both. Each holds its own copy of the mark. `node --test scripts/channel.test.mjs` checks all of this.
 
 `package-macos.sh --beta` builds the bundled `hoorse-beta` with the CI Bun for `scripts/bun-version.txt`
 (`~/.cache/hoorse/tools/bun-<version>/bun`; it stops when that is missing), AOT with bounds-check hardening, and puts the AOT
@@ -144,7 +148,8 @@ changing them.
 Packaging, from `packages/app`:
 
 - **Mac:** `scripts/package-macos.sh --trustme [--beta-build N]` writes `artifacts/packages/macos-trustme/Trustme.app`,
-  signed with the same Developer ID and given its own dark icon (`scripts/app-icon.mjs`). It carries no bundled
+  signed with the same Developer ID, its icon the Icon Composer documents under `assets/images/trustme/` (the same
+  [rules](#hoorse-beta) as the beta's). It carries no bundled
   `hoorse-beta` CLI. Replacing an old `Trustme.app` in place archives the old app and its data folder first, keeps the
   same bundle ID and data folder, and leaves the app quit unless it was open. `--sign-only` finishes an unsigned build
   on the host that holds the identity.

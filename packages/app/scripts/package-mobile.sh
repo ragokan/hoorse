@@ -200,10 +200,6 @@ ios_simulator() {
   mirror_package_begin ios-simulator
   write_channel_manifest "$mirror/nsh.json" ios
   mirror_nsh_package --target ios-simulator --out "$ios_sim_out" $extra_args
-  if [ -n "$channel" ]; then
-    ios_channel_icon "$(first_app "$ios_sim_out")"
-    codesign --force --sign - "$(first_app "$ios_sim_out")"
-  fi
   mirror_package_end
   node scripts/check-package-fakes.mjs "$ios_sim_out"/*.app
   node scripts/check-bundled-fonts.mjs --none "$ios_sim_out"/*.app
@@ -423,12 +419,6 @@ PBX
   echo "profile: $profile"
 }
 
-# The channel's icon with a dark variant of its own, or the Dark icon style of iPadOS draws the tile black (scripts/app-icon.mjs).
-ios_channel_icon() {
-  [ -n "$channel" ] || return 0
-  node scripts/app-icon.mjs --ios "$1" "$mirror/nsh.json"
-}
-
 ios_device() {
   if [ -z "$no_sign" ]; then
     [ -n "$IPAD" ] || { echo "HOORSE_IPAD_UDID is not set: add the iPad's UDID to the environment or ~/.config/hoorse/devices.env" >&2; exit 2; }
@@ -451,7 +441,6 @@ ios_device() {
   if [ -n "$no_sign" ]; then
     # shellcheck disable=SC2086
     mirror_nsh_package --target ios --out "$ios_out" $extra_args
-    ios_channel_icon "$(first_app "$ios_out")"
     mirror_package_end
     node scripts/check-package-fakes.mjs "$ios_out"/*.app
     node scripts/check-bundled-fonts.mjs --none "$ios_out"/*.app
@@ -460,12 +449,6 @@ ios_device() {
   fi
   # shellcheck disable=SC2086
   mirror_nsh_package --target ios --sign "$identity" --profile "$profile" --out "$ios_out" $extra_args
-  if [ -n "$channel" ]; then
-    # The icon is in the bundle's resources, so the signature nsh made no longer covers it: sign again with the same entitlements.
-    codesign -d --entitlements - --xml "$(first_app "$ios_out")" 2> /dev/null > "$tmp/ios.entitlements"
-    ios_channel_icon "$(first_app "$ios_out")"
-    codesign --force --sign "$identity" --entitlements "$tmp/ios.entitlements" "$(first_app "$ios_out")"
-  fi
   mirror_package_end
   node scripts/check-package-fakes.mjs "$ios_out"/*.app
   node scripts/check-bundled-fonts.mjs --none "$ios_out"/*.app

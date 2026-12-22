@@ -22,10 +22,8 @@ export const CHANNEL_ICONS = {
 };
 
 const TILES = {
-  /** Full bleed: nsh's icon.ios (hoorse-icon.svg). */
+  /** Full bleed, as Hoorse's icon.png (hoorse-icon.svg). */
   square: (fill) => `<rect width="1024" height="1024" fill="${fill}"/>`,
-  /** The Mac's inset rounded square (hoorse-icon-macos.svg). */
-  macos: (fill) => `<rect x="61.44" y="61.44" width="901.12" height="901.12" rx="201.6" fill="${fill}"/>`,
   /** Full bleed with round corners: the splash and the favicon. */
   rounded: (fill) => `<rect width="1024" height="1024" rx="230" fill="${fill}"/>`,
 };
@@ -33,7 +31,6 @@ const TILES = {
 /** The files, by name: pixel size, tile, and the mark's scale about the frame's centre or the share of the size its ink fills. */
 export const ASSETS = {
   "icon.png": { size: 1024, tile: "square", scale: 1, opaque: true },
-  "icon-macos.png": { size: 512, tile: "macos", scale: 0.88 },
   "android-icon-foreground.png": { size: 1024, scale: 0.577 },
   "notification-icon.png": { size: 96, fit: 0.75 },
   "favicon.png": { size: 48, tile: "rounded", fit: 0.75 },

@@ -156,8 +156,6 @@ app=$(ls -d "$out"/*.app | head -1)
 node scripts/check-package-fakes.mjs "$app"
 node scripts/check-bundled-fonts.mjs "$app"
 if [ -n "$channel" ]; then
-  # The tile is also an Icon Composer icon of the channel's colour and mark, or macOS's Dark icon style draws the .icns tile black (app-icon.mjs).
-  node scripts/app-icon.mjs "$app" "$(node scripts/channel.mjs "$channel" --get iconFill)" "$(node scripts/channel.mjs "$channel" --get iconMark)"
   if [ "$channel" = beta ]; then
     bin_dir=$(cd "$app/Contents/MacOS" && pwd)
     target=darwin-$(node -p 'process.arch')
