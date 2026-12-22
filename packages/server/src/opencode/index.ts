@@ -34,10 +34,13 @@ import { nativeClient } from "./sdk-fetch.js";
 import { NativeCallDiagnostics } from "./diagnostics.js";
 import {
   FolderIndex,
+  attachesWithin,
+  isScopeFolder,
   isSessionId,
   namedStrings,
   scopeFolders,
   withoutHidden,
+  type MemberRules,
   type OpenCodeScope,
   type ScopeFolders,
 } from "./scope.js";
@@ -646,6 +649,7 @@ export class OpenCodeBridge {
     signal?: AbortSignal,
   ) {
     if (!scope) return;
+    const body: unknown = prepared.body === undefined ? null : JSON.parse(prepared.body);
     const folders = scopeFolders(scope);
     if (folders) {
       const refuse = () => {
@@ -658,7 +662,6 @@ export class OpenCodeBridge {
       if (prepared.folder && !this.isControlCall(prepared) && folders.outside(prepared.folder))
         refuse();
       await this.scopeAutomation(prepared, folders, signal);
-      const body: unknown = prepared.body === undefined ? null : JSON.parse(prepared.body);
       for (const value of namedStrings([
         prepared.folder ?? null,
         prepared.params,
@@ -673,10 +676,38 @@ export class OpenCodeBridge {
         if (folder && (folders.hidden(folder) || folders.outside(folder))) refuse();
       }
     }
-    if (scope.prompt && prepared.route.operation === "session.prompt" && prepared.body) {
-      const body: unknown = JSON.parse(prepared.body);
-      if (isRecord(body)) prepared.body = JSON.stringify(scope.prompt(body, prepared.params[0]));
-    }
+    if (scope.member) await this.applyMember(scope, scope.member, prepared, body, signal);
+    if (scope.prompt && prepared.route.operation === "session.prompt" && isRecord(body))
+      prepared.body = JSON.stringify(scope.prompt(body, prepared.params[0]));
+  }
+
+  /**
+   * What a household member's call must also keep to: it runs in an agent folder itself, so do the sessions and the
+   * automation it names, and a file it attaches is really in an agent folder or the daemon's uploads.
+   */
+  private async applyMember(
+    scope: OpenCodeScope,
+    member: MemberRules,
+    prepared: PreparedCall,
+    body: unknown,
+    signal?: AbortSignal,
+  ) {
+    const agents = scope.visibleFolders?.() ?? new Set<string>();
+    const folders: unknown[] = [
+      field(field(body, "location"), "directory"),
+      field(body, "directory"),
+    ];
+    if (!this.isControlCall(prepared)) folders.push(prepared.folder);
+    if (prepared.route.path.startsWith(AUTOMATION_ROUTE))
+      folders.push(await this.folderOfAutomation(prepared.params[0], signal));
+    // The pending list only reads folders OpenCode already has open, so naming a session there opens nothing.
+    if (prepared.route.operation !== "rpc.sessions.pending.list")
+      for (const value of namedStrings([prepared.params, body]))
+        if (isSessionId(value)) folders.push(await this.folderOfSession(value, signal));
+    for (const folder of folders)
+      if (typeof folder === "string" && !(await isScopeFolder(folder, agents)))
+        throw hiddenFolderFault();
+    if (!(await attachesWithin(body, [...agents, member.uploads]))) throw hiddenFolderFault();
   }
 
   /** A cross-folder answer (host routes, control-folder RPCs) without what the scope hides. */

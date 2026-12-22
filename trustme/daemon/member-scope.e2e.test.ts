@@ -1,0 +1,456 @@
+// Trustme's household boundary over a real daemon and an isolated OpenCode: what a household member's connection may
+// ask, and that the maintainer's own connection stays as before (docs/trustme.md, docs/security.md). The household is
+// made up: Alex is the maintainer (the local person), Robin a member.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import {
+  createEncryptedTransportFactory,
+  decodeDaemonPublicKey,
+  E2EE_WS_PATH,
+} from "@hoorse/client/e2ee";
+import { nobleE2eePrimitives } from "@hoorse/client/e2ee/noble";
+import { field } from "@hoorse/protocol/guards";
+import { DaemonClient } from "@hoorse/client/internal/daemon-client";
+import { createWebSocketTransportFactory } from "@hoorse/client/internal/daemon-client-websocket-transport";
+import { hashDaemonPassword } from "../../packages/server/src/server/auth";
+import { createHoorseDaemon } from "../../packages/server/src/server/bootstrap";
+import { createLogger } from "../../packages/server/src/server/logger";
+import { BunWebSocket } from "../../packages/server/src/server/test-utils/bun-websocket";
+import { git } from "../../packages/server/src/server/test-utils/git-daemon";
+import { isolatedOpenCode } from "../../packages/server/src/opencode/test-utils/isolated";
+import { AccessCerts } from "./access";
+import { Devices } from "./devices";
+import { createTrustmeExtension } from "./extension";
+
+const TUNNEL = "trustme.example.test";
+const TEAM = "household.cloudflareaccess.com";
+const PASSWORD = "maintainer-only";
+const OUTSIDE = "a file outside the household";
+
+function put(file: string, text: string) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+}
+
+async function household() {
+  Object.assign(process.env, {
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@example.invalid",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@example.invalid",
+  });
+  const service = await isolatedOpenCode({
+    projectConfig: true,
+    plugins: [join(import.meta.dirname, "../../packages/oc-plugin")],
+  });
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "member-scope-")));
+  const root = join(base, "trustme");
+  const own = join(root, "agents", "robins-agent");
+  const other = join(root, "agents", "alexs-agent");
+  const outside = join(base, "outside", "host.txt");
+  put(join(own, "own.txt"), "robin's own file\n");
+  put(join(own, "files", "note.txt"), "robin's note\n");
+  put(join(other, "secret.txt"), "alex's secret\n");
+  put(join(other, "sub", "x.txt"), "x\n");
+  put(join(root, "memory", "people", "alex.md"), "- alex's private memory\n");
+  put(outside, OUTSIDE);
+  // An agent can make links inside its own folder's files/.
+  symlinkSync(other, join(own, "files", "to-other"));
+  symlinkSync(join(other, "secret.txt"), join(own, "files", "secret-link"));
+  symlinkSync(own, join(own, "files", "to-self"));
+  await git(own, ["init", "-q", "-b", "main"]);
+  await git(other, ["init", "-q", "-b", "main"]);
+  put(
+    join(root, "daemon", "people.json"),
+    JSON.stringify({
+      access: { team: TEAM, aud: ["aud"] },
+      local: "alex",
+      people: [
+        { id: "alex", name: "Alex", email: "alex@example.test" },
+        { id: "robin", name: "Robin", email: "robin@example.test" },
+      ],
+    }),
+  );
+  put(
+    join(root, "daemon", "config.json"),
+    JSON.stringify({
+      version: 1,
+      daemon: { hostnames: [TUNNEL], encryptedHostnames: [TUNNEL] },
+    }),
+  );
+  put(
+    join(root, "daemon", "agents.json"),
+    JSON.stringify({
+      agents: {
+        [other]: { owner: "alex", sharedWith: [] },
+        [own]: { owner: "robin", sharedWith: [] },
+      },
+    }),
+  );
+
+  const keys = await crypto.subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
+    true,
+    ["sign", "verify"],
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  const certs = new AccessCerts(
+    (team) => `https://${team}/certs`,
+    Object.assign(async () => Response.json({ keys: [{ ...jwk, kid: "k1" }] }), {
+      preconnect: () => {},
+    }),
+  );
+  const sign = async (email: string) => {
+    const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const now = Math.floor(Date.now() / 1000);
+    const head = `${part({ alg: "RS256", kid: "k1" })}.${part({ iss: `https://${TEAM}`, aud: ["aud"], exp: now + 3600, nbf: now - 10, email })}`;
+    const signature = await crypto.subtle.sign(
+      "RSASSA-PKCS1-v1_5",
+      keys.privateKey,
+      new TextEncoder().encode(head),
+    );
+    return `${head}.${Buffer.from(signature).toString("base64url")}`;
+  };
+
+  const restarts: unknown[] = [];
+  const hoorseHome = join(root, "daemon");
+  const daemon = await createHoorseDaemon(
+    {
+      listen: "127.0.0.1:0",
+      hoorseHome,
+      corsAllowedOrigins: [],
+      auth: { password: hashDaemonPassword(PASSWORD) },
+      hostnames: [TUNNEL],
+      encryptedHostnames: [TUNNEL],
+      onLifecycleIntent: (intent) => void restarts.push(intent),
+    },
+    createLogger({ level: "silent" }),
+    {
+      extension: createTrustmeExtension({ root, certs }),
+      opencodeBridge: {
+        serviceFile: service.serviceFile,
+        controlFolder: join(service.root, "control"),
+      },
+      opencodeDiscovery: { environment: service.env },
+      fileDelete: { platform: "win32" },
+    },
+  );
+  await daemon.start();
+  const bound = daemon.getListenTarget();
+  if (bound?.type !== "tcp") throw new Error("no port");
+  const { port } = bound;
+  const key = decodeDaemonPublicKey(
+    JSON.parse(readFileSync(join(hoorseHome, "e2ee-key.json"), "utf8")).publicKey,
+  );
+  const { token } = new Devices(root).issue("robin", {
+    name: "Robin's phone",
+    platform: "android",
+  });
+  const clients: DaemonClient[] = [];
+  const connect = async (
+    path: string,
+    options: { host?: string; jwt?: string; password?: string; encrypted?: true },
+  ) => {
+    const sockets = createWebSocketTransportFactory(
+      (url, extra) =>
+        new BunWebSocket(url, {
+          protocols: extra?.protocols,
+          headers: {
+            ...extra?.headers,
+            ...(options.host ? { Host: options.host } : {}),
+            ...(options.jwt ? { "cf-access-jwt-assertion": options.jwt } : {}),
+          },
+        }),
+    );
+    const client = new DaemonClient({
+      url: `ws://127.0.0.1:${port}${path}`,
+      clientId: crypto.randomUUID(),
+      reconnect: { enabled: false },
+      ...(options.password ? { password: options.password } : {}),
+      transportFactory: options.encrypted
+        ? createEncryptedTransportFactory(sockets, key, { primitives: nobleE2eePrimitives })
+        : sockets,
+    });
+    await client.connect();
+    clients.push(client);
+    return client;
+  };
+  return {
+    base,
+    root,
+    own,
+    other,
+    outside,
+    port,
+    restarts,
+    service,
+    // Robin in the web app, through Access; Robin's phone with its device token; Alex with the daemon password.
+    member: await connect(E2EE_WS_PATH, {
+      host: TUNNEL,
+      jwt: await sign("robin@example.test"),
+      encrypted: true,
+    }),
+    phone: await connect("/ws", { password: token }),
+    owner: await connect("/ws", { password: PASSWORD }),
+    async close() {
+      await Promise.all(clients.map((client) => client.close()));
+      await daemon.stop();
+      await service.close();
+      rmSync(base, { recursive: true, force: true });
+    },
+  };
+}
+
+let home: Awaited<ReturnType<typeof household>>;
+beforeAll(async () => {
+  home = await household();
+}, 120_000);
+afterAll(async () => {
+  await home?.close();
+}, 60_000);
+
+/** "allowed", or the code the daemon refused with. */
+const outcome = (call: Promise<unknown>) =>
+  call.then(
+    () => "allowed",
+    (error: { code?: string; message: string }) => error.code ?? error.message,
+  );
+
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
+const tunnel = (
+  client: DaemonClient,
+  method: Method,
+  path: string,
+  body?: unknown,
+  query?: Record<string, string>,
+) =>
+  client.opencode.call({
+    method,
+    path,
+    ...(body === undefined ? {} : { body }),
+    ...(query ? { query } : {}),
+  });
+const at = (directory: string) => ({ "location[directory]": directory });
+async function session(client: DaemonClient, directory: string) {
+  const reply = await tunnel(client, "POST", "/api/session", { location: { directory } });
+  const id = field(field(field(reply.body, "data"), "data"), "id");
+  if (typeof id !== "string") throw new Error(`No session: ${JSON.stringify(reply.body)}`);
+  return id;
+}
+
+const messageId = () => "msg_" + crypto.randomUUID().replaceAll("-", "");
+const prompt = (client: DaemonClient, id: string, uri: string) =>
+  tunnel(client, "POST", `/api/session/${id}/prompt`, {
+    id: messageId(),
+    text: "read this",
+    files: [{ uri, name: "f.txt" }],
+  });
+
+describe("a household member", () => {
+  test("asks the daemon only for what a member needs; git and the daemon itself are the maintainer's", async () => {
+    const { member, phone, own } = home;
+    const refused = [
+      member.getGitStatus(own),
+      phone.getGitStatus(own),
+      member.listGitRepos(own),
+      member.listDaemonLogs(),
+      member.clearDaemonLogs(),
+      member.getDaemonConfig(),
+      member.reloadDaemonConfig(),
+      member.createDirectory({ cwd: own, parentPath: ".", name: "made" }),
+      member.listMachines(),
+      member.getOpenDesignUsage(),
+      member.observeConnectedClients().ready,
+      member.restartServer("test", undefined, { timeout: 3_000 }),
+    ];
+    expect(await Promise.all(refused.map(outcome))).toEqual(refused.map(() => "access_denied"));
+    expect(existsSync(join(own, "made"))).toBe(false);
+    expect(home.restarts).toEqual([]);
+    expect(await outcome(member.getDaemonStatus())).toBe("allowed");
+    const uploaded = await member.uploadFile({
+      fileName: "from-robin.txt",
+      mimeType: "text/plain",
+      bytes: new TextEncoder().encode("from robin"),
+    });
+    expect(uploaded.error).toBeNull();
+  }, 60_000);
+
+  test("reaches files only through an agent folder itself", async () => {
+    const { member, phone, own, other, root } = home;
+    const elsewhere = [other, root, "/", join(own, "files"), join(own, "files", "to-other")];
+    for (const cwd of [...elsewhere, join(own, "files", "to-self")]) {
+      const calls = [
+        member.listDirectory(cwd, "."),
+        phone.listDirectory(cwd, "."),
+        member.readFile(cwd, "secret.txt"),
+        member.subscribeFile({ cwd, path: "secret.txt" }, () => {}),
+        member.requestDownloadToken(cwd, "secret.txt"),
+        member.deleteEntry({ cwd, path: "secret.txt" }),
+        member.getDirectorySuggestions({ cwd, query: "s", includeFiles: true }),
+      ];
+      expect({ cwd, outcomes: await Promise.all(calls.map(outcome)) }).toEqual({
+        cwd,
+        outcomes: calls.map(() => "access_denied"),
+      });
+    }
+    expect(await outcome(member.getDirectorySuggestions({ query: "s" }))).toBe("access_denied");
+    expect(existsSync(join(other, "secret.txt"))).toBe(true);
+    // A link that leaves the agent folder stays refused by the file service itself.
+    await expect(member.readFile(own, "files/secret-link")).rejects.toThrow();
+
+    expect((await member.listDirectory(own, ".")).entries.map((entry) => entry.name)).toContain(
+      "own.txt",
+    );
+    expect(
+      await outcome(member.getDirectorySuggestions({ cwd: own, query: "own", includeFiles: true })),
+    ).toBe("allowed");
+    const download = await member.requestDownloadToken(own, "own.txt");
+    expect(download.error).toBeNull();
+    const response = await fetch(
+      `http://127.0.0.1:${home.port}/api/files/download?token=${download.token}`,
+    );
+    expect(await response.text()).toBe("robin's own file\n");
+    expect(await outcome(member.deleteEntry({ cwd: own, path: "files/note.txt" }))).toBe("allowed");
+    expect(existsSync(join(own, "files", "note.txt"))).toBe(false);
+  }, 60_000);
+
+  test("attaches only files that are really in an agent folder or the daemon's uploads", async () => {
+    const { member, own, other, root, outside } = home;
+    const id = await session(member, own);
+    const refused = [
+      `file://${outside}`,
+      `file://localhost${outside}`,
+      `FILE://${outside}`,
+      `file:${outside}`,
+      ` file://${outside}`,
+      `fi\tle://${outside}`,
+      `file://${own}/%2e%2e/%2e%2e/%2e%2e/outside/host.txt`,
+      `file://${own}/..%2F..%2F..%2Foutside%2Fhost.txt`,
+      `file://${other}/secret.txt`,
+      `file://${own}/files/secret-link`,
+      `file://${own}/files/to-other/secret.txt`,
+      `file://${root}/memory/people/alex.md`,
+      `file://${root}/daemon/people.json`,
+    ];
+    for (const uri of refused)
+      expect({ uri, outcome: await outcome(prompt(member, id, uri)) }).toEqual({
+        uri,
+        outcome: "permission_denied",
+      });
+    expect(
+      await outcome(
+        tunnel(member, "POST", `/api/session/${id}/generate`, {
+          prompt: "read this",
+          files: [{ uri: `file://${outside}` }],
+        }),
+      ),
+    ).toBe("permission_denied");
+
+    const uploaded = await member.uploadFile({
+      fileName: "from robin.txt",
+      mimeType: "text/plain",
+      bytes: new TextEncoder().encode("from robin"),
+    });
+    for (const uri of [
+      `file://${own}/own.txt`,
+      `file://${uploaded.file!.path.split("/").map(encodeURIComponent).join("/")}`,
+      "data:text/plain;base64,aGk=",
+    ])
+      expect({ uri, status: (await prompt(member, id, uri)).status }).toEqual({ uri, status: 200 });
+    const messages = await tunnel(member, "GET", `/api/session/${id}/message`);
+    expect(JSON.stringify(messages.body)).not.toContain(Buffer.from(OUTSIDE).toString("base64"));
+  }, 60_000);
+
+  test("runs in an agent folder itself, never a folder inside it or a link", async () => {
+    const { member, own, other, base } = home;
+    const elsewhere = [
+      join(own, "files"),
+      join(own, "files", "to-other"),
+      join(own, "files", "to-self"),
+      join(base, "outside"),
+      other,
+    ];
+    for (const directory of elsewhere) {
+      const calls = [
+        tunnel(member, "GET", "/api/location", undefined, at(directory)),
+        tunnel(member, "POST", "/api/session", { location: { directory } }),
+        tunnel(member, "POST", "/api/experimental/automation", {
+          sessionID: "ses_none",
+          directory,
+          name: "elsewhere",
+          trigger: { type: "every", every: "1 day" },
+          action: { type: "prompt", prompt: "hello" },
+        }),
+      ];
+      expect({ directory, outcomes: await Promise.all(calls.map(outcome)) }).toEqual({
+        directory,
+        outcomes: calls.map(() => "permission_denied"),
+      });
+    }
+    // A session already in a folder inside the agent's (made outside the tunnel) is not the member's to use.
+    const inside = await home.service.client.session.create({
+      location: { directory: join(own, "files") },
+    });
+    expect(await outcome(prompt(member, inside.id, "data:text/plain;base64,aGk="))).toBe(
+      "permission_denied",
+    );
+    // So is an automation that runs there.
+    const automation = await home.service.client.experimental.automation.create({
+      sessionID: inside.id,
+      directory: join(own, "files"),
+      name: "inside",
+      trigger: { type: "every", every: "1 day" },
+      action: { type: "prompt", prompt: "hello" },
+    });
+    expect(
+      await outcome(tunnel(member, "POST", `/api/experimental/automation/${automation.id}/run`)),
+    ).toBe("permission_denied");
+    expect(await outcome(tunnel(member, "GET", "/api/location", undefined, at(own)))).toBe(
+      "allowed",
+    );
+    expect(await session(member, own)).toStartWith("ses_");
+  }, 60_000);
+});
+
+describe("the maintainer's own connection", () => {
+  test("keeps git, the daemon and every folder, links and attachments as before", async () => {
+    const { owner, own, other, outside } = home;
+    const calls = [
+      owner.getGitStatus(own),
+      owner.getGitStatus(other),
+      owner.listDaemonLogs(),
+      owner.getDaemonConfig(),
+      owner.listDirectory(own, "."),
+      owner.listDirectory(join(own, "files"), "."),
+      owner.requestDownloadToken(other, "secret.txt"),
+      owner.createDirectory({ cwd: other, parentPath: ".", name: "made" }),
+      tunnel(owner, "GET", "/api/location", undefined, at(other)),
+      session(owner, join(other, "sub")),
+    ];
+    expect(await Promise.all(calls.map(outcome))).toEqual(calls.map(() => "allowed"));
+    const id = await session(owner, other);
+    expect((await prompt(owner, id, `file://${outside}`)).status).toBe(200);
+    // The tunnel still hides another person's agent from the maintainer, as before.
+    expect(await outcome(tunnel(owner, "GET", "/api/location", undefined, at(own)))).toBe(
+      "permission_denied",
+    );
+  }, 60_000);
+});

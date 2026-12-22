@@ -176,6 +176,9 @@ OpenCode service registration), `opencode.db` and its WAL/SHM files, `opencode.j
 `~/.hoorse-beta`, `HOORSE_HOME` and configured protected roots. Session and VCS diffs blank
 private patches. See `packages/server/src/opencode/policy.ts`.
 
+A daemon that serves a household (Trustme) also holds every member's connection, its own requests and the tunnel's
+calls, to that person's agent folders ([what a member may ask](trustme.md#what-a-member-may-ask)).
+
 OpenCode's stored media route requires `session.read` and reads by media hash. Tool images use
 that route or inline raster bytes from the message, within the 8 MiB response budget.
 

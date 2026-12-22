@@ -102,6 +102,27 @@ file built and signed elsewhere. A build that fails stops the refresh and leaves
 build is a new code identity every time, so a macOS privacy grant made to the file does not survive a refresh: where
 the daemon needs one, build on the signing Mac and pass `--daemon-binary`. To go back to source, run `daemon.ts --hostname HOST --restart` without `--binary`.
 
+## What a member may ask
+
+The maintainer's own connection (the daemon password or local credential) has the daemon as Hoorse's owner does.
+Every other connection, a person through Access or a signed-in device, is a member's: it reaches the agent folders
+that person sees and nothing else on the host. `people.json` can't admit a person named `owner`, the maintainer's
+principal.
+
+- **Daemon requests** each have one rule in `trustme/daemon/member-requests.ts`. A new type fails the typecheck until
+  it has one, and an unknown one is refused. File reads, watches, downloads, Delete and directory suggestions take a
+  `cwd` that is one of the member's agent folders. Git is refused there too, because a repository's configuration can
+  name programs the host runs. Logs, config, restart and Machine are the maintainer's.
+- **A folder** is an agent folder itself, as `agents.json` spells it or by its real path. A folder inside it is
+  refused, because OpenCode loads the `.opencode` it finds where a session runs and an agent can write `files/`. A
+  link to it is refused, because it can be repointed after the check. This holds for a tunnel call's location, for
+  `session.create`, and for the sessions and automations a call names.
+- **Attachments:** a `file:` URI must resolve, every link followed, into an agent folder or the daemon's uploads.
+- **One limit:** the daemon checks a path and OpenCode reads it a moment later. An agent that swaps a folder inside
+  `files/` for a link between the two isn't caught.
+
+`trustme/daemon/member-scope.e2e.test.ts` holds these against a made-up household.
+
 ## Agent computers
 
 Each agent's commands run in a computer of its own: a [smolvm](https://github.com/smol-machines/smolvm) microVM

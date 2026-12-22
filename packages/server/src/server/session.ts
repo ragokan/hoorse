@@ -174,7 +174,10 @@ export class Session {
         { messageType: msg.type, payloadBytes: JSON.stringify(msg).length },
         "session.inbound",
       );
-    if (!this.authorization.allowsInbound(msg)) {
+    // A household member's connection is held to its own rules too (opencode/scope.ts, MemberRules).
+    const held = this.options.opencodeScope?.member?.allowsRequest(msg) ?? true;
+    const allowed = typeof held === "boolean" ? held : await held;
+    if (!allowed || !this.authorization.allowsInbound(msg)) {
       const requestId = sessionRequestId(msg);
       if (requestId) {
         this.emit({
