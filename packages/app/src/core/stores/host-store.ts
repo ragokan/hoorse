@@ -2934,10 +2934,14 @@ export class HostStore {
     await this.api.compact(sessionID, signal);
   }
 
-  /** Stop (`store.stopSession`): cancels the session's automatic resumes, then interrupts it. */
+  /**
+   * Stop (`store.stopSession`): cancels the session's automatic resumes, then interrupts it. A failed
+   * cancel does not hold the interrupt back; it is thrown after it.
+   */
   async stopSession(sessionID: string, signal?: AbortSignal) {
-    await this.poolResumes.cancel(sessionID, signal);
-    return this.api.interrupt(sessionID);
+    const failed = await this.poolResumes.cancel(sessionID, signal).then(() => null, (error: unknown) => ({ error }));
+    await this.api.interrupt(sessionID);
+    if (failed) throw new Error(`Stopped, but the automatic resume may still be scheduled: ${errorMessage(failed.error)}`);
   }
 
   async rename(sessionID: string, title: string): Promise<void> {

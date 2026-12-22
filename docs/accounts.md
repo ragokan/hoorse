@@ -55,7 +55,8 @@ waits; the wake or your next message starts a new one. With a plugin-owned nativ
 schedule, the conversation shows its local resume time and offers Cancel; Stop deletes that
 recovery before interrupting. Both actions read native inventory at entry and verify after
 deletion, even when the displayed inventory is empty, because another client can change automations
-without an event. A window that becomes visible or focused reconciles observed inventories once,
+without an event. A read or delete that fails does not hold Stop back: the interrupt goes out, then
+Stop says the resume may still be scheduled. A window that becomes visible or focused reconciles observed inventories once,
 without reconnecting the retained stream. Without a readable active recovery and known deadline,
 recovery stays manual. [Notifications](notifications.md) owns failure-delivery suppression.
 

@@ -138,6 +138,20 @@ test("cancel reads, deletes and reads again; one left over throws; Stop cancels 
   release();
 });
 
+test("Stop still interrupts when the resumes cannot be read, and says the resume may remain", async () => {
+  const { host, fake } = await ready();
+  fake.addRoute((call) =>
+    call.method === "GET" && call.path === "/api/experimental/automation"
+      ? { status: 503, headers: {}, body: { encoding: "json", data: { message: "Plugin unavailable" } } }
+      : undefined,
+  );
+  const before = fake.calls.length;
+  const stopped = host.stopSession(SES).then(() => "", (error: Error) => error.message);
+  const message = await stopped;
+  expect(fake.calls.slice(before).map((call) => `${call.method} ${call.path}`)).toContain(`POST /api/session/${SES}/interrupt`);
+  expect(message).toBe("Stopped, but the automatic resume may still be scheduled: Plugin unavailable");
+});
+
 test("automations turned off read as none; a disconnect hides the rows until a resume", async () => {
   const { core, host, fake } = await ready();
   const off = automationRoutes(fake, [], { refuse: { _tag: "ForbiddenError", message: "Automations are disabled; set experimental.automations in config" } });

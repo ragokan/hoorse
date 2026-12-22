@@ -1113,7 +1113,8 @@ File API notes:
 - `rows()` lists them only while the read is ready (`usePoolResumeControls`'s `owned`). Automations
   turned off, or a daemon without the route, read as none.
 - `host.cancelPoolResume(id)` reads, deletes each, reads again, and throws "Automatic resume is still
-  scheduled. Try again." when one remains. `host.stopSession(id)` cancels, then interrupts.
+  scheduled. Try again." when one remains. `host.stopSession(id)` cancels, then interrupts; a failed cancel is
+  thrown after the interrupt, which goes out either way.
   `host.refreshPoolResumes()` is the app-resume re-read.
 
 **Tool images and stored originals** (`api.ts`, `media.ts`; tool-image-gallery.tsx)
