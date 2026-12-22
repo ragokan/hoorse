@@ -215,7 +215,9 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
         model,
         ...(title ? { title } : {}),
       });
-      saveSelection({ ...choice, model });
+      // A list that was too slow or failed leaves the Agent or model to the host for this session only: saving that
+      // would erase what was remembered.
+      if (!catalogTimedOut && !currentCatalog.error()) saveSelection({ ...choice, model });
       const session = await creating;
       created = true;
       form.title.set("");

@@ -638,15 +638,18 @@ test("Create waits for an unread Agent list and falls back when the saved Agent 
   expect((await waitForCall(app, "POST", "/api/session")).body?.agent).toBe("build");
 });
 
-test("Create leaves Agent to the host if the Agent catalog is unavailable", async () => {
+test("Create leaves Agent to the host if the Agent catalog is unavailable, and keeps the remembered one", async () => {
+  const remembered = { agent: "removed-agent" };
   using app = await open(ENTRY, { ...WINDOW, storage: {
     ...WINDOW.storage,
     "@hoorse:dev/composer-agent-read": "offline",
-    [PREFS_KEY]: seedPrefs({ local: { agent: "removed-agent" } }),
+    [PREFS_KEY]: seedPrefs({ local: remembered }),
   } });
   await app.waitFor("id:workspace-create-submit");
   await app.press("id:workspace-create-submit");
   expect((await waitForCall(app, "POST", "/api/session")).body?.agent).toBe(undefined);
+  await app.waitFor("id:dev-session-screen");
+  expect(savedPrefs(app).selections?.local).toEqual(remembered);
 });
 
 test("a typed folder-missing catalog error moves the launcher to a live project", async () => {
@@ -685,6 +688,9 @@ test("Create stops waiting for a stalled catalog after 1.5 seconds", async () =>
   expect(create?.body?.agent).toBe(undefined);
   expect(create?.body?.model).toBe(undefined);
   expect(find(app, "POST", models).length).toBe(modelReads);
+  // The host's defaults are for this session only: the next launch opens on what was remembered.
+  await app.clock!.runFor(500);
+  expect(savedPrefs(app).selections?.local).toEqual({ agent: "removed-agent", model: { providerID: "anthropic", id: "claude-haiku-5-5" } });
 });
 
 test("on a phone the host picker rows are 44 pt tall; on the Mac they stay 36", async () => {
