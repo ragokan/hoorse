@@ -1760,6 +1760,11 @@ export class HostStore {
     return true;
   }
 
+  /** The session whose Side chats list this one, if any (tracked). */
+  sideChatOwner(sessionID: string): string | undefined {
+    return this.sideChatOwners().get(sessionID);
+  }
+
   /** Every session listed as a Side chat by its owner, keyed to that owner (per catalog). */
   private sideChatOwners(): ReadonlyMap<string, string> {
     const sessions = this.sessionsSignal();

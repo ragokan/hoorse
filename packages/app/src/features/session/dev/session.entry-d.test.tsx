@@ -857,6 +857,16 @@ describe("session.side-chat.test", () => {
     expect(app.count("id:side-panel-tab-row")).toBe(1);
   });
 
+  test("a route naming a Side chat of a Side chat opens the chat that lists it, with it in the side panel", async () => {
+    // A notification tap: the fork's parent is the middle Side chat, and the route's session lists both.
+    using app = await open("./Entry.tsx", { platform: "macos", width: 1440, height: 900, storage: { [ROUTE_KEY]: fixtureIds.agedDone, "@hoorse:dev/session-fixture": JSON.stringify({ nestedSideChat: true }) } });
+    await app.waitFor("id:side-chat-session");
+    await app.waitFor("id:session-screen");
+    expect(app.count("id:side-panel-tab-row")).toBe(1);
+    // The main column is the chat that lists it, not the Side chat on its own.
+    await app.waitFor("id:session-screen >> text:How do events flow from the API to the workers?");
+  });
+
   test("a managed Side chat's footer follows its latest answer: the second turn's question goes to the main chat", async () => {
     using app = await session();
     await app.waitFor("id:side-chat-availability");

@@ -347,24 +347,20 @@ export function SessionView(props: SessionViewProps) {
   });
 
   // Hidden/nested sessions: a route naming a session with a
-  // visible ancestor — a subagent behind its parent, a Side chat behind its owner — opens the ancestor
-  // instead, with this session as a tab in the ancestor's side panel. Every arrival lands here (deep
+  // visible ancestor — a subagent behind its parent, a Side chat behind the chat that lists it — opens the
+  // ancestor instead, with this session as a tab in the ancestor's side panel. Every arrival lands here (deep
   // links, notification taps, the palette's pasted ID, the restored last route), and this route
-  // component decides it. The chain follows parentID only: a plain
-  // fork's `fork.sessionID` is not ancestry, so "Fork to a new session" stays a main-column session; a
-  // Side chat redirects only when its owner lists it. A session whose chain is not in the catalog yet
+  // component decides it. The chain follows parentID and Side chat lists: a fork's `fork.sessionID` is not
+  // ancestry, so "Fork to a new session" stays a main-column session, and a Side chat of a Side chat names
+  // the middle one while the route's chat lists it. A session whose chain is not in the catalog yet
   // waits for it (the reads below track the catalog), showing a loading state meanwhile; an archived
   // read-only open and a chain through an archived ancestor stay main-column sessions.
   const hiddenAncestor = computed((): string | null => {
     if (props.panel || props.archivedOpen) return null;
     const value = info();
     if (!value || value.time.archived) return null;
-    let ancestor: string | null = value.parentID ?? null;
-    if (!ancestor && value.fork?.sessionID) {
-      const owner = host.sideChats(value.fork.sessionID);
-      if (owner.phase === "ready" && owner.data.sessionIDs.includes(props.sessionId)) ancestor = value.fork.sessionID;
-      else return null;
-    }
+    const above = (session: SessionInfo) => session.parentID ?? host.sideChatOwner(session.id);
+    let ancestor = above(value);
     if (!ancestor) return null;
     const seen = new Set([props.sessionId]);
     for (;;) {
@@ -372,8 +368,9 @@ export function SessionView(props: SessionViewProps) {
       seen.add(ancestor);
       const next = host.session(ancestor);
       if (!next || next.time.archived) return null;
-      if (!next.parentID) return ancestor;
-      ancestor = next.parentID;
+      const higher = above(next);
+      if (!higher) return ancestor;
+      ancestor = higher;
     }
   });
   let hiddenRedirected = false;

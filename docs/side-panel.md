@@ -109,6 +109,11 @@ Domain owners supply data demand, lifecycle work, and creation and failure handl
 session-owner action for New Side chat in the column and sheet. The panel shell and tab strip own
 no execution and make no native calls.
 
+A route that names a hidden session (a notification tap, a deep link) opens the visible chat above
+it with that session as a tab (`hiddenAncestor`). Above is its parent, or the chat whose annotation
+lists it as a Side chat, never `fork.sessionID`: a Side chat of a Side chat is forked from the middle
+one and listed by the route's chat.
+
 ## Closing
 
 `onCloseTab(tab)` returns `false` on cancellation and throws on failure. Failure keeps the tab
