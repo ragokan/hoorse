@@ -4,8 +4,10 @@
 import { isRecord } from "../shared/record";
 import { runGh, type GhFailure, type GhOk } from "./gh";
 import {
+  completeChecks,
   isProjectScopeError,
   parseRepoResponse,
+  queryByGh,
   quote,
   refFields,
   withProjectFallback,
@@ -113,7 +115,11 @@ function isMiss(body: Record<string, unknown>, alias: string): boolean {
  * error and still prints it). Null means the repository did not answer at all; an alias that is null
  * is a miss when GitHub says it was not found, and an alias that is incomplete has no reading.
  */
-export function parseWatchResponse(body: unknown, target: WatchTarget): RepoWatchReading | null {
+export function parseWatchResponse(
+  body: unknown,
+  target: WatchTarget,
+  unread?: ReadonlySet<Record<string, unknown>>,
+): RepoWatchReading | null {
   if (!isRecord(body) || !isRecord(body.data)) return null;
   const repository = body.data.repository;
   if (!isRecord(repository)) return null;
@@ -125,7 +131,8 @@ export function parseWatchResponse(body: unknown, target: WatchTarget): RepoWatc
     const alias = `r${index}`;
     const node = repository[alias];
     if (node === null && isMiss(body, alias)) missing.push(number);
-    if (!isRecord(node)) return;
+    // Checks half read would look finished: no reading this time.
+    if (!isRecord(node) || unread?.has(node)) return;
     // graphql.ts maps one alias per number: hand it this one as its only alias.
     const mapped = parseRepoResponse(
       { data: { repository: { nameWithOwner, r0: node } } },
@@ -188,7 +195,8 @@ export async function queryWatchRepository(
   );
   const printed = result.ok ? result.value : result.stdout;
   const body = printed === undefined ? undefined : parseJson(printed);
-  const reading = parseWatchResponse(body, clean);
+  const unread = await completeChecks(body, (query) => queryByGh(query, opts.signal));
+  const reading = parseWatchResponse(body, clean, unread);
   if (reading) return { ok: true, value: reading };
   if (!result.ok) return result;
   if (body === undefined) return failure("failed", "gh returned an unreadable GitHub response");

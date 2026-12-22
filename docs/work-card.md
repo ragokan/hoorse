@@ -329,6 +329,11 @@ watched item with one `gh api graphql` per repository a minute and says nothing 
 true when the watch began. It reads nothing while `gh` is missing or signed out. A link's unfolded
 details show its set as a Watching row.
 
+A commit keeps every check run, so one that a newer run replaced (a re-triggered workflow cancels the old one) is
+dropped before anything is counted: only the newest of each name, workflow and event stands, as in `gh pr checks`. A
+pull request with more than a hundred checks is read to the end; if a later page can't be read, its checks are left
+out rather than counted short.
+
 A `checks` watch reports a result, `passed` or `failed`, when the state changes to it, when the checks still running
 under an earlier report finish, and when a new head commit gets its result, even the same one as before. A result still
 waiting for the send window is dropped once the head moves or the checks run again. The snapshot keeps the head commit

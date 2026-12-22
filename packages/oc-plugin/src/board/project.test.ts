@@ -288,6 +288,58 @@ test("project reads are cached under the project's name in any case; a failed re
   expect(stale.columns).toEqual(first.columns);
 });
 
+test("a card whose counts hold a cancelled run reads the names, so a replaced run doesn't count as failing", async () => {
+  const run = (conclusion: string, startedAt: string) => ({
+    __typename: "CheckRun",
+    name: "test",
+    status: "COMPLETED",
+    conclusion,
+    startedAt,
+    checkSuite: { workflowRun: { event: "pull_request", workflow: { name: "CI" } } },
+  });
+  const card = (number: number, id: string, state: string) =>
+    projectEntry({
+      id: `PVTI_${number}`,
+      content: prNode({
+        number,
+        extra: {
+          id,
+          statusCheckRollup: {
+            contexts: {
+              checkRunCountsByState: [
+                { state: "SUCCESS", count: 1 },
+                { state, count: 1 },
+              ],
+              statusContextCountsByState: [],
+            },
+          },
+        },
+      }),
+    });
+  const gh = await harness.install(
+    data(
+      { ...projectOf(0), items: [card(1, "PR_1", "CANCELLED"), card(2, "PR_2", "FAILURE")] },
+      {
+        checks: {
+          PR_1: [run("CANCELLED", "2026-12-20T10:00:00Z"), run("SUCCESS", "2026-12-20T10:05:00Z")],
+        },
+      },
+    ),
+  );
+  const answer = await readProject(boardDeps(), { project: PROJECT });
+  expect(
+    answer.items
+      .map((entry) => entry.item)
+      .flatMap((item) => (item.kind === "pr" ? [[item.number, item.checks]] : []))
+      .sort((a, b) => Number(a[0]) - Number(b[0])),
+  ).toEqual([
+    [1, { passed: 1, total: 1, state: "pass" }],
+    // A genuinely failed run stays as counted, and costs no second read.
+    [2, { passed: 1, total: 2, state: "fail", failing: 1 }],
+  ]);
+  expect(gh.ops()).toEqual(["BoardProject", "BoardCards", "MoreChecks"]);
+});
+
 test("gh missing or signed out answers its status without a call", async () => {
   const gh = await harness.install(data(projectOf(1)));
   const answer = await readProject(boardDeps({ ghStatus: async () => "signed-out" }), {

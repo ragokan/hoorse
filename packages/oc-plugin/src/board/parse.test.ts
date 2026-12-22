@@ -189,6 +189,25 @@ test("check counts: running checks are pending, skipped and neutral pass, nothin
   expect(countedChecks({})).toBeUndefined();
 });
 
+test("an item page lists only the newest of a check that was run again", () => {
+  const at = (conclusion: string, startedAt: string) => ({
+    __typename: "CheckRun",
+    name: "Build",
+    status: "COMPLETED",
+    conclusion,
+    startedAt,
+    checkSuite: { workflowRun: { event: "pull_request", workflow: { name: "CI" } } },
+  });
+  const node = {
+    statusCheckRollup: {
+      contexts: {
+        nodes: [at("CANCELLED", "2026-12-20T10:00:00Z"), at("SUCCESS", "2026-12-20T10:01:00Z")],
+      },
+    },
+  };
+  expect(parseCheckRuns(node)).toEqual([{ name: "Build", state: "pass" }]);
+});
+
 test("a read that doesn't ask for the merge state leaves it out instead of saying unknown", () => {
   const node = prNode();
   delete node.mergeStateStatus;

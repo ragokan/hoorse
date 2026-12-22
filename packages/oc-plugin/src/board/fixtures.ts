@@ -407,6 +407,8 @@ export interface BoardGhData {
   >;
   /** Raw nodes by lower-case `owner/repo#N`, as `issueOrPullRequest` answers them. */
   items?: Record<string, Raw>;
+  /** Check contexts by pull request node id, as the follow-up read of its names answers them. */
+  checks?: Record<string, Raw[]>;
   /** The token can't read projects: a query asking for them gets INSUFFICIENT_SCOPES. */
   scopeMissing?: boolean;
   /** Every mutation answers with this error type (`INSUFFICIENT_SCOPES`, `FORBIDDEN`, `NOT_FOUND`) or fails with it as text. */
@@ -523,6 +525,12 @@ if (op === "BoardProject") {
     field: found.noStatus ? null : { id: "F_status", options: found.options ?? [] },
     items: { totalCount: found.items.length, pageInfo: { hasNextPage: next < found.items.length, endCursor: String(next) }, nodes },
   } } } });
+}
+if (op === "MoreChecks") {
+  const result = {};
+  for (const m of query.matchAll(/(\w+): node\(id: "([^"]+)"\)/g))
+    result[m[1]] = { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: data.checks?.[m[2]] ?? [] } } };
+  await out({ data: result });
 }
 if (op === "BoardCards") {
   if (data.cardsDown) fail("HTTP 502: Bad Gateway");
