@@ -644,6 +644,13 @@ rows, then fetches one older native page through the host store. Native pages ca
 execution; the local render window still respects its available execution boundaries. An empty page
 establishes the end of history, because a nonempty final page can carry a cursor.
 
+A re-read of the newest page keeps what is loaded only where the two meet. A page that shares no message
+with the loaded range stands alone and takes its own cursor: more arrived than it holds, and kept,
+the old range left a hole that nothing filled. A reader scrolled up in that range is read back to it
+first, up to 500 newer messages, so their place holds (`readBack`). A re-read that loses the oldest
+held message (a rewind from another client) takes the new cursor too: a native cursor names a
+message, and once that message is gone it answers an empty last page.
+
 Folded turns can leave a chat shorter than its viewport. Nothing scrolls, so nothing would ask for
 older history, and an underfilled chat loads older pages on its own until its rows fill the viewport
 or history ends, at most five pages per fill. A page that fails or adds nothing ends the fill, and a

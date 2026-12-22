@@ -380,3 +380,67 @@ describe("timeline per-delta work", () => {
     expect(chatStreamWork.fullRebuilds).toBe(fullBefore + 1);
   });
 });
+
+describe("older history after a reload", () => {
+  const BASE = Date.parse("2026-12-01T00:00:00Z");
+  const id = (n: number) => `msg_old_${String(n).padStart(3, "0")}`;
+  const range = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, index) => ({ id: id(from + index), type: "user", text: `Prompt ${from + index}`, time: { created: BASE + (from + index) * 1000 } }) as MessageInfo);
+  const ids = (from: number, to: number) => range(from, to).map((message) => message.id);
+  const loaded = (timeline: SessionTimeline) => timeline.messages().map((message) => message.id);
+
+  /**
+   * A chat of `count` messages with its newest page loaded, paged as OpenCode pages it: a cursor names the
+   * message the next page goes on from, and finds nothing once that message is gone.
+   */
+  async function chat(count: number) {
+    const { core, host, fake } = await ready();
+    const set = (messages: MessageInfo[]) => fake.timelines.set(fixtureIds.idle, { ...fake.timelines.get(fixtureIds.idle)!, messages });
+    set(range(1, count));
+    fake.addRoute(async (call, next) => {
+      if (call.method !== "GET" || call.path !== `/api/session/${fixtureIds.idle}/message`) return next();
+      const desc = [...fake.timelines.get(fixtureIds.idle)!.messages].reverse();
+      const cursor = call.query?.cursor as string | undefined;
+      const at = cursor ? desc.findIndex((message) => message.id === cursor) : -1;
+      const data = cursor && at < 0 ? [] : desc.slice(at + 1, at + 1 + Number(call.query?.limit ?? 20));
+      const more = data.length > 0 && data.at(-1) !== desc.at(-1);
+      return { status: 200, headers: {}, body: { encoding: "json", data: { data, cursor: more ? { next: data.at(-1)!.id } : {} } } };
+    });
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the chat");
+    expect(loaded(timeline)).toEqual(ids(count - 19, count));
+    return { core, host, fake, timeline, set };
+  }
+
+  test("more new messages than a page leave no hole, and the ones between load again as older history", async () => {
+    const { timeline, set } = await chat(60);
+    set(range(1, 105));
+    await timeline.load();
+    expect(loaded(timeline)).toEqual(ids(86, 105));
+    await timeline.loadOlder();
+    expect(loaded(timeline)).toEqual(ids(66, 105));
+    timeline.release();
+  });
+
+  test("a reader scrolled up keeps their place: the new messages are read back to the ones they were in", async () => {
+    const { timeline, set } = await chat(60);
+    timeline.keepReadingFrom(id(45));
+    set(range(1, 105));
+    await timeline.load();
+    // Every message from the reader's range to the newest, in order.
+    const after = loaded(timeline);
+    expect(after).toEqual(ids(105 - after.length + 1, 105));
+    expect(after).toContain(id(41));
+    timeline.release();
+  });
+
+  test("a rewind elsewhere past everything loaded leaves the older messages reachable", async () => {
+    const { timeline, set } = await chat(60);
+    set(range(1, 35));
+    await timeline.load();
+    expect(loaded(timeline)).toEqual(ids(16, 35));
+    await timeline.loadOlder();
+    expect(loaded(timeline)).toEqual(ids(1, 35));
+    timeline.release();
+  });
+});

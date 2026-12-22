@@ -28,6 +28,10 @@ import { isSettledPage, type CachedSession } from "../cache/tail-store";
 import { heldTextOnPage, lacking, type HeldText } from "./inflight-text";
 
 export const MESSAGE_PAGE_SIZE = 20;
+
+/** How far a read goes back to a scrolled-up reader's messages (`readBack`): at most 500 newer ones. */
+const READ_BACK_PAGE_SIZE = 50;
+const READ_BACK_PAGES = 10;
 /** The message JSON a chat no screen shows keeps at most (`SessionTimeline.setAway`), beyond what it always keeps. */
 export const AWAY_CHARS = 512 * 1024;
 const EMPTY_CHAT_STREAM: ChatStreamSnapshot = { items: [], head: [], running: false, turnId: null };
@@ -799,10 +803,12 @@ export class SessionTimeline {
       if (seq !== this.loadSeq || this.disposed || controller.signal.aborted) return;
       const info = untracked(this.info);
       const checkpoint = Date.now();
-      const [page, [inbox, permissions, forms]] = await Promise.all([
+      let [page, [inbox, permissions, forms]] = await Promise.all([
         probed ?? this.host.readWhileCreated(id, () => this.host.readMessagePage({ sessionID: id, limit: MESSAGE_PAGE_SIZE, order: "desc" }, controller.signal), controller.signal),
         inputs,
       ]);
+      if (seq !== this.loadSeq || this.disposed) return;
+      if (!probed) page = await this.readBack(page, controller.signal);
       if (seq !== this.loadSeq || this.disposed) return;
       this.kept = false;
       if (!probed) this.heldSnapshot = info ? { info, checkpoint } : null;
@@ -834,8 +840,14 @@ export class SessionTimeline {
           this.host.queueRefresh(id);
         }
         this.setState(next);
+        // The read let go of the oldest held message (more new ones than it holds, or a rewind past it): the held
+        // cursor goes on from a place no longer loaded, or no longer in the chat.
+        const oldest = current.messages[0];
+        const lost = !!oldest && !next.messages.some((message) => message.id === oldest.id);
         // A trimmed range keeps its rebuild (`loadOlder`): this page's cursor would re-read what it holds.
-        if (!probed && ((this.olderCursor === undefined && !this.trimmed) || current.messages.length === 0)) {
+        if (!probed && ((this.olderCursor === undefined && !this.trimmed) || current.messages.length === 0 || lost)) {
+          // An older read still in flight continues the range that was just let go.
+          if (lost) this.trims++;
           this.olderCursor = page.cursor.next ?? undefined;
           this.trimmed = false;
           // A page under the session's learned budget can hold fewer than 20 and still have more.
@@ -902,6 +914,31 @@ export class SessionTimeline {
       // A chat the host keeps live without a screen fails only itself: it is let go.
       this.host.noteReadFailure(this.sessionID, error);
     }
+  }
+
+  /**
+   * The newest page, or it and the pages back to the loaded range. A read that shares no message with what is loaded
+   * drops the loaded ones (`replaceLatest`); a reader scrolled up in them would be thrown from their place, so what
+   * arrived is read back to them, up to `READ_BACK_PAGES`. Past that, or once they are gone, the page stands alone.
+   */
+  private async readBack(page: Page<MessageInfo>, signal: AbortSignal): Promise<Page<MessageInfo>> {
+    const state = untracked(() => this.stateSignal());
+    // Without the prompts still waiting: the host's history doesn't hold them, and theirs is the newest time.
+    const waiting = new Set(state.pending.map((item) => item.id));
+    const held = state.messages.filter((message) => !waiting.has(message.id));
+    const newest = held.at(-1);
+    if (!this.readingFrom || !newest || !held.some((message) => message.id === this.readingFrom)) return page;
+    const ids = new Set(held.map((message) => message.id));
+    const reaches = (data: readonly MessageInfo[]) => data.some((message) => ids.has(message.id));
+    let { data, cursor } = page;
+    // A page older than what is held is a rewind, not new messages: there is nothing to reach.
+    for (let pages = 0; pages < READ_BACK_PAGES && cursor.next && !reaches(data) && (data.at(-1)?.time.created ?? 0) >= newest.time.created; pages++) {
+      const next = cursor.next;
+      const older = await this.host.readWhileCreated(this.sessionID, () => this.host.readMessagePage({ sessionID: this.sessionID, limit: READ_BACK_PAGE_SIZE, cursor: next }, signal), signal);
+      data = [...data, ...older.data];
+      cursor = older.cursor;
+    }
+    return reaches(data) ? { data, cursor } : page;
   }
 
   /** Loads the next older page (20 messages). */
