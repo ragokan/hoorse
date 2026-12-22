@@ -3,7 +3,7 @@
 Ledger of issues Hoorse filed on [NSH](https://github.com/longbridge/nsh) or waits on, with what
 Hoorse does about each. Hoorse builds on NSH nightly `d596c3c`, pinned in
 `packages/app/nsh.lock` and `packages/app/nsh.json` ([app guide](../packages/app/AGENTS.md#nsh-version)).
-States were read from GitHub on 2026-12-23, and every open row was re-checked against `d596c3c` the same day, except the TextView link menu row (#6030, #5695). The headless sweep ran 444 files green on it.
+States were read from GitHub on 2026-12-23, and every open row was re-checked against `d596c3c` the same day. The headless sweep ran 444 files green on it.
 
 ## Filing
 
