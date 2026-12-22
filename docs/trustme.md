@@ -120,10 +120,11 @@ principal.
   - choosing a session's agent, or what it may do without asking;
   - `/commands`, because a command's arguments run as shell syntax on the host;
   - shell, code and event schedules and subagent targets, and running, resuming or changing such a schedule that is
-    already there (a member can pause or delete it).- **A folder** is an agent folder itself, as `agents.json` spells it or by its real path. A folder inside it is
-    refused, because OpenCode loads the `.opencode` it finds where a session runs and an agent can write `files/`. A
-    link to it is refused, because it can be repointed after the check. This holds for a tunnel call's location, for
-    `session.create`, and for the sessions and automations a call names.
+    already there (a member can pause or delete it).
+- **A folder** is an agent folder itself, as `agents.json` spells it or by its real path. A folder inside it is
+  refused, because OpenCode loads the `.opencode` it finds where a session runs and an agent can write `files/`. A
+  link to it is refused, because it can be repointed after the check. This holds for a tunnel call's location, for
+  `session.create`, and for the sessions and automations a call names.
 - **A file** in it is named by a path that stays in the folder at every step, links included, for the daemon's file
   requests and for OpenCode's file routes.
 - **A refusal says nothing about the host.** The folder and path are judged before anything is read for the call, and

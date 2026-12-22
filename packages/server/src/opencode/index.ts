@@ -224,7 +224,6 @@ export class OpenCodeBridge {
     };
   }
 
-  /** OpenCode's own answer, never the usage cache's. */
   /** What a tunnel call is checked against before anything is read for it (policy.ts). */
   private callPolicy(scope: OpenCodeScope | undefined) {
     return {
@@ -238,6 +237,7 @@ export class OpenCodeBridge {
     };
   }
 
+  /** OpenCode's own answer, never the usage cache's. */
   async forward(
     permissions: readonly OpenCodePermission[],
     input: OpenCodeCallRequest,
