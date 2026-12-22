@@ -46,16 +46,11 @@ export async function stagePaths(
   return { error: add.code === 0 ? null : gitErrorText(add, "git add failed") };
 }
 
-async function resetIndexPaths(root: string, paths: string[] | null): Promise<void> {
-  const reset = paths
-    ? await runGit(root, ["reset", "-q", "HEAD", "--", ...paths])
-    : await runGit(root, ["reset", "-q", "HEAD"]);
-  if (reset.code === 0) return;
-  // Unborn HEAD has no commit for reset; remove the paths from the index directly.
-  const rm = paths
-    ? await runGit(root, ["rm", "--cached", "-r", "-q", "--ignore-unmatch", "--", ...paths])
-    : await runGit(root, ["rm", "--cached", "-r", "-q", "--ignore-unmatch", "."]);
-  void rm;
+/** Unstages `paths`, or everything when null, also before the first commit. Returns the failure. */
+async function resetIndex(root: string, paths: string[] | null): Promise<string | null> {
+  // No `HEAD` argument: a file of that name would make it ambiguous.
+  const reset = await runGit(root, ["reset", "-q", ...(paths ? ["--", ...paths] : [])]);
+  return reset.code === 0 ? null : gitErrorText(reset, "git reset failed");
 }
 
 export async function unstagePaths(
@@ -65,14 +60,10 @@ export async function unstagePaths(
   const found = await resolveRepository(directory);
   if ("error" in found) return { error: found.error };
   const root = found.root;
-  if (input.all) {
-    await resetIndexPaths(root, null);
-    return { error: null };
-  }
+  if (input.all) return { error: await resetIndex(root, null) };
   const checked = normalizePaths(root, input.paths);
   if ("error" in checked) return checked;
-  await resetIndexPaths(root, checked.paths);
-  return { error: null };
+  return { error: await resetIndex(root, checked.paths) };
 }
 
 /** Porcelain status lines for one literal path, parsed as (code, path) pairs. */
@@ -131,7 +122,8 @@ export async function discardPaths(
     if ((await statusOf(root, path)).unmerged.length > 0) {
       return { error: `${path} has unresolved merge conflicts; resolve them first.` };
     }
-    await resetIndexPaths(root, [path]);
+    const failed = await resetIndex(root, [path]);
+    if (failed) return { error: failed };
     const state = await statusOf(root, path);
     if (state.tracked.length > 0) {
       const restore = await runGit(root, ["checkout", "-q", "--", path]);

@@ -807,4 +807,28 @@ describe("git daemon mutations keep what was not picked", () => {
     expect(await read(root, "hello.txt")).toBe("resolved by hand\n");
     expect(await porcelain(root)).toBe("UU hello.txt\n");
   });
+
+  test("unstage says why it failed and never stages a file for deletion", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "HEAD"), "not the ref\n");
+    await git(root, ["add", "HEAD"]);
+    await git(root, ["commit", "-q", "-m", "a file named HEAD"]);
+    await writeFile(join(root, "hello.txt"), "changed\n");
+    await git(root, ["add", "hello.txt"]);
+    expect(await mutate("git.unstage.request", root, { all: true })).toBeNull();
+    expect(await porcelain(root)).toBe(" M hello.txt\n");
+
+    await git(root, ["add", "hello.txt"]);
+    await writeFile(join(root, ".git", "index.lock"), "");
+    expect(await mutate("git.unstage.request", root, { paths: ["hello.txt"] })).toContain(
+      "index.lock",
+    );
+    expect(await mutate("git.unstage.request", root, { all: true })).toContain("index.lock");
+    // Discard stops on that failure instead of going on to the file.
+    expect(await mutate("git.discard.request", root, { paths: ["hello.txt"] })).toContain(
+      "index.lock",
+    );
+    expect(await read(root, "hello.txt")).toBe("changed\n");
+  });
 });
