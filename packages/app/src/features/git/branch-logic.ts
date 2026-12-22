@@ -100,9 +100,17 @@ export function syncCounts(ahead: number, behind: number): string {
 }
 
 /** Whether the Push action can run: there must be a current branch and no merge/rebase in progress. */
-export function canPush(input: { branch: string | null; detached: boolean; operations: string | null }): { ok: boolean; reason?: string } {
+export const NO_COMMITS = "No commits yet";
+
+export function canPush(input: {
+  branch: string | null;
+  detached: boolean;
+  operations: string | null;
+  unborn?: boolean;
+}): { ok: boolean; reason?: string } {
   if (input.operations) return { ok: false, reason: `Finish the in-progress ${input.operations} first` };
   if (input.detached || !input.branch) return { ok: false, reason: "Cannot push a detached HEAD" };
+  if (input.unborn) return { ok: false, reason: NO_COMMITS };
   return { ok: true };
 }
 

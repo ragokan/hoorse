@@ -335,6 +335,10 @@ test("Track C's shared helpers: folder name from a trailing-slash root, and sync
     ok: false,
     reason: "Finish the in-progress rebase first",
   });
+  expect(canPush({ branch: "main", detached: false, operations: null, unborn: true })).toEqual({
+    ok: false,
+    reason: "No commits yet",
+  });
   expect(canPush({ branch: null, detached: true, operations: null })).toEqual({
     ok: false,
     reason: "Cannot push a detached HEAD",
@@ -351,4 +355,15 @@ test("a sync that ends after switching repository is not shown under the other o
   await app.waitUntil(() => changed(app) === 1, { timeout: 3000 });
   await app.waitUntil(() => app.enabled("id:git-sync-push"));
   expect(app.shows("id:git-sync-success")).toBe(false);
+});
+
+test("a repository with no commits offers no Push, and the readout says why", async () => {
+  using app = await openSync(PHONE);
+  await app.host.send("git.patch", {
+    root: AU,
+    patch: { unborn: true, upstream: null, ahead: 0, behind: 0, commits: [] },
+  });
+  await app.waitUntil(() => text(app, "git-sync-counts") === "No commits yet in aurora");
+  expect(app.enabled("id:git-sync-push")).toBe(false);
+  expect(app.enabled("id:git-sync-pull")).toBe(false);
 });

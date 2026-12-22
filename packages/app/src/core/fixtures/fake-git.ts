@@ -68,6 +68,8 @@ export interface FakeRepo {
   conflicted?: string[];
   /** Staged paths edited again since (listed under Staged and under Changes). */
   editedSinceStaged?: string[];
+  /** No commit yet. */
+  unborn?: boolean;
   /** Untracked paths among `working` (default: added files). */
   untracked?: string[];
   /** Discard calls, for assertions. */
@@ -315,7 +317,7 @@ export class FakeGit {
       isRepo: true,
       branch: repo.branch.current ?? null,
       detached: !repo.branch.current,
-      unborn: false,
+      unborn: repo.unborn === true,
       upstream: repo.upstream ?? null,
       ahead: repo.ahead ?? (repo.committed.length > 0 ? repo.committed.length : 0),
       behind: repo.behind ?? 0,
