@@ -2,7 +2,7 @@
 // Run: nsh test src/features/timeline/cards/form.test.ts
 import { describe, expect, test } from "nsh/test";
 import { createFormDrafts, type SavedFormDraft, type FormDraftSlot } from "./form-drafts";
-import type { FormInfo } from "../../../core/index";
+import { ApiError, type FormInfo } from "../../../core/index";
 import { createFormModel } from "./question-form-card";
 
 describe("form-drafts.test", () => {
@@ -191,6 +191,40 @@ describe("form-model.test", () => {
     expect(slot.read()?.texts).toEqual({ q0: "unsent" });
     await dismissed.cancel();
     expect(slot.read()).toBeUndefined();
+  });
+
+  // OpenCode refuses an answer past a field's counts, lengths or bounds: the card holds Submit back before that.
+  test("an answer past a field's limits does not submit", () => {
+    const limited: FormInfo = {
+      ...paged,
+      metadata: {},
+      fields: [
+        { key: "tags", type: "multiselect", maxItems: 1, minItems: 1, options: [{ value: "a", label: "a" }, { value: "b", label: "b" }] },
+        { key: "name", type: "string", minLength: 2, maxLength: 4 },
+        { key: "count", type: "integer", minimum: 1, maximum: 9 },
+      ],
+    };
+    const { model } = open(limited, createFormDrafts().slot("host", limited));
+    model.toggleOption("tags", 0);
+    model.setText("name", "abcd");
+    model.setText("count", "9");
+    expect(model.state().canSubmit).toBe(true);
+    for (const [key, over, back] of [["name", "abcde", "abcd"], ["name", "a", "ab"], ["count", "10", "9"], ["count", "0", "1"]] as const) {
+      model.setText(key, over);
+      expect([key, over, model.state().canSubmit]).toEqual([key, over, false]);
+      model.setText(key, back);
+      expect([key, back, model.state().canSubmit]).toEqual([key, back, true]);
+    }
+    model.toggleOption("tags", 1);
+    expect(model.state().canSubmit).toBe(false);
+  });
+
+  test("a reply OpenCode refuses shows its reason", async () => {
+    const host = fakeHost([() => Promise.reject(new ApiError("Field q0 must be one of the options", 400))]);
+    const { model } = open(single, createFormDrafts().slot("host", single), host);
+    model.toggleOption("q0", 0);
+    await model.submit();
+    expect((model.state().error as Error).message).toBe("Could not send your response: Field q0 must be one of the options");
   });
 
   test("keeps the page inside the fields still active when a draft's page is past them", () => {

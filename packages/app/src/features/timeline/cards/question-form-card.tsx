@@ -19,8 +19,10 @@ import { type TextSize, UiText } from "../../../ui/text";
 import { SHADOW_CLASS, SHADOW_ELEVATION } from "../../../ui/tokens";
 import { fontSizes, lineHeightOf } from "../../../ui/appearance";
 import {
+  ApiError,
   errorMessage,
   evaluateForm,
+  formLimit,
   initialFormDraft,
   setFormText,
   setFormValue,
@@ -106,7 +108,9 @@ export function createFormModel(
     } catch (cause) {
       if (closed) return;
       phase.set("editing");
-      error.set(action === "reply" ? new Error("Could not send your response. Try again.") : cause);
+      // A refusal (400) says why, and sending it again would not help; anything else may pass on a second try.
+      const reason = cause instanceof ApiError && cause.status === 400 ? `Could not send your response: ${cause.message}` : "Could not send your response. Try again.";
+      error.set(action === "reply" ? new Error(reason) : cause);
     }
   };
   /** Writes the answer in progress (and the page) to the slot, where it outlives this model. */
@@ -179,9 +183,11 @@ function actionStatus(input: { state: FormState; field: Field | undefined; index
   if (!field) return undefined;
   const needsAnswer = (candidate: Field) => (candidate.type === "external" || ("required" in candidate && candidate.required)) && !answered(candidate, state);
   if (needsAnswer(field)) return missing(field, state);
+  const over = (candidate: Field) => formLimit(candidate, state.answer[candidate.key]);
+  if (over(field)) return over(field);
   if (!last || state.canSubmit) return undefined;
-  const blocker = state.fields.findIndex((candidate, at) => at !== index && needsAnswer(candidate));
-  if (blocker >= 0) return `Question ${blocker + 1} still needs an answer.`;
+  const blocker = state.fields.findIndex((candidate, at) => at !== index && (needsAnswer(candidate) || over(candidate)));
+  if (blocker >= 0) return needsAnswer(state.fields[blocker]!) ? `Question ${blocker + 1} still needs an answer.` : `Question ${blocker + 1}: ${over(state.fields[blocker]!)}`;
   return field.type === "number" || field.type === "integer" ? missing(field, state) : "Check your answers before submitting.";
 }
 
@@ -629,7 +635,8 @@ export function QuestionFormCard(props: QuestionFormCardProps) {
   const disabled = () => !props.writable || state().phase !== "editing";
   const last = () => index() === state().fields.length - 1;
   const primaryDisabled = () =>
-    disabled() || (last() ? !state().canSubmit : !field() || (needsAnswer(field()!) && !answered(field()!, state())));
+    disabled() ||
+    (last() ? !state().canSubmit : !field() || (needsAnswer(field()!) && !answered(field()!, state())) || !!formLimit(field()!, state().answer[field()!.key]));
   const next = () => {
     if (primaryDisabled()) return;
     if (last()) void model.submit();
