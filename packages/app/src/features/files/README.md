@@ -69,6 +69,12 @@ file tabs this way.
 - **Large files**: up to 10 MiB open as source (`MAX_VIEWABLE_BYTES`); larger ones say "This file is too large
   to display". Binary files show the binary state; images open in the zoomable image panel.
 
+## A folder that can't be read
+
+Only the root's failure takes the pane (error, Retry). Another folder the host can't read closes and says so in
+a toast; one that fails while the host is away stays open and is read by the Refresh on reconnect. The phone's
+side sheet covers the shell's toasts, so the pane mounts its own `ToastHost` there.
+
 ## Delete (`fs.entry.delete`)
 
 The menu's last item, after a separator: destructive text and the trash glyph, on a file (tree row, filter

@@ -88,15 +88,19 @@ export function dropExplorerEntry(scope: SidePanelScope, path: string): void {
   if (remaining.length !== expanded.size) setExpandedPathsForFolder(key, remaining);
 }
 
-/** Lists `path` (folder-relative) through the host and caches it (loadExplorerDirectory). */
+/**
+ * Lists `path` (folder-relative) through the host and caches it (loadExplorerDirectory); null when it failed.
+ * `lastError` is the root's alone: it takes the whole pane, which another folder's failure must not.
+ */
 export async function requestDirectoryListing(host: HostStore | undefined, scope: SidePanelScope, rawPath: string): Promise<DirectoryListingResult> {
   const key = explorerKey(scope);
   const path = rawPath && rawPath.length > 0 ? rawPath : ".";
   const folder = scope.folder;
+  const root = path === ".";
   const initial = updateExplorerState(key, (state) => ({
     ...state,
     isLoading: true,
-    lastError: null,
+    lastError: root ? null : state.lastError,
     pendingRequest: { path, mode: "list" },
   }));
   const generation = initial.listingGeneration;
@@ -118,7 +122,7 @@ export async function requestDirectoryListing(host: HostStore | undefined, scope
       accepted = true;
       const directories = new Map(state.directories);
       directories.set(directory.path, directory);
-      return { ...state, directories, isLoading: false, lastError: null, pendingRequest: null };
+      return { ...state, directories, isLoading: false, lastError: root ? null : state.lastError, pendingRequest: null };
     });
     return accepted ? directory : DIRECTORY_LISTING_INVALIDATED;
   } catch (error) {
@@ -129,7 +133,7 @@ export async function requestDirectoryListing(host: HostStore | undefined, scope
         invalidated = true;
         return state;
       }
-      return { ...state, isLoading: false, lastError: message, pendingRequest: null };
+      return { ...state, isLoading: false, lastError: root ? message : state.lastError, pendingRequest: null };
     });
     return invalidated ? DIRECTORY_LISTING_INVALIDATED : null;
   }

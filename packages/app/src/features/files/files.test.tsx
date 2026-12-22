@@ -71,6 +71,21 @@ test("tree: expanded folders restore on reopen, and a sort an earlier version sa
   app.dispose();
 });
 
+test("tree: a folder that cannot be read closes with a toast; only the root's failure takes the pane", async () => {
+  const app = await openFiles();
+  await app.host.send("files.fail-list", { path: "src" });
+  await app.press("label:src");
+  await app.waitFor("text:Could not open the folder src");
+  expect(app.shows("id:files-error")).toBe(false);
+  expect(rowNames(app)).toEqual(["assets", "docs", "src", ".env.example", "package.json", "README.md"]);
+  await app.waitUntil(() => !(app.storage()["@hoorse:files/explorer"] ?? "").includes('"src"'));
+
+  await app.host.send("files.fail-list", { path: "." });
+  await app.press("id:files-refresh");
+  await app.waitFor("id:files-error");
+  app.dispose();
+});
+
 test("toolbar: hidden files toggle and refresh", async () => {
   const app = await openFiles();
   // Hidden files are on by default: the toggle offers to hide them.
