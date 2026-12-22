@@ -71,7 +71,8 @@ root. For a folder holding repositories (or a subfolder of one) a reader (`logic
 repositories' **uncommitted** lines from `git.status`; the pill never reads commits, so commits ahead
 of the base count in the single-repo pill but not in a folder-of-repositories sum (the open Git tab
 shows them, labelled). A folder with no git provider at all (a parent of checkouts) therefore
-still gets a pill.
+still gets a pill. A change the status probe sees during the first `vcs.diff` reads it again once
+that lands.
 
 The reader is bounded because a folder like `~/coding` holds dozens of repositories and the pill
 is live in every visible folder:
@@ -80,6 +81,7 @@ is live in every visible folder:
   hidden, and one fresh read (discovery + a sweep) runs on return.
 - `git.repos` runs on start, on branch/plugin/worktree events, on a reconnect and every five minutes
   (the daemon's discovery cache), never for a file write. A repository added or removed shows by then.
+  Between scans the daemon reads a repository's branch and changed count again once they are 15 s old.
 - File writes (`filesystem.changed`) are coalesced: one `git.status` sweep 2 s after the last write
   and at most 10 s into an unbroken stream. A sweep reads the repositories known to be dirty, then a
   rotating slice of at most six clean ones (16 reads a sweep, four at a time, 32 repositories a folder).

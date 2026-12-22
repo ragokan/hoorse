@@ -239,6 +239,26 @@ test("the open Changes tab re-reads after a tool succeeds or a run ends in its f
   expect(hidden.counts.status + hidden.counts.commits).toBe(0);
 });
 
+test("an edit during the pill's first read of the totals reads them again", async () => {
+  using app = await open(ENTRY, {
+    platform: "macos",
+    width: 1440,
+    height: 900,
+    clock: { time: START },
+    storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL, "@hoorse:git-dev/hold-diff": "1" },
+  });
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.clock!.runFor(1_000);
+  // Written after the first look at the status, while the totals are still being read.
+  await app.host.send("git.agent-wrote", { file: "late.ts" });
+  await app.clock!.runFor(4_000);
+  await app.host.send("git.release-diff");
+  await app.clock!.runFor(1_000);
+  await app.waitFor("id:composer-diff-stat-pill");
+  // The seeded +7 −1 and the new file's line.
+  expect(app.accessibility("id:composer-diff-stat-pill")?.name).toBe("Changes: +8 −1");
+});
+
 /** Steps the clock and fails the moment the pill is not on screen. */
 async function stayVisible(app: App, steps: number, stepMs: number, when: string): Promise<void> {
   for (let index = 0; index < steps; index += 1) {

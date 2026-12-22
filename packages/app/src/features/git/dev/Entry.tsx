@@ -26,6 +26,20 @@ registerPanelFeature();
 registerGitFeature();
 registerSessionFeature(core);
 
+// With `@hoorse:git-dev/hold-diff` set, OpenCode's diff answers from the tree as it was asked and
+// arrives only after `git.release-diff` (a slow read of a large repository).
+let releaseDiff = () => {};
+const diffHeld = Storage.getItem("@hoorse:git-dev/hold-diff").then((hold) =>
+  hold ? new Promise<void>((resolve) => (releaseDiff = resolve)) : undefined,
+);
+const call = transport.call.bind(transport);
+transport.call = async (input, options) => {
+  const answer = call(input, options);
+  if (input.path === "/api/vcs/diff") await diffHeld;
+  return answer;
+};
+host.on("git.release-diff", () => releaseDiff());
+
 host.on<{ status: "online" | "offline" | "connecting" }>("git.link", (data) => {
   fixtureLink(core).setStatus(data.status);
 });
