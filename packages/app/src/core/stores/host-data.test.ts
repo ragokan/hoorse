@@ -291,7 +291,7 @@ describe("git", () => {
       // Discarding an untracked file needs the confirmation flag; with it the file goes.
       expect((await host.git.discard(dir, { paths: ["test/jitter.test.ts"] })).error).toContain("untracked");
       expect(await host.git.discard(dir, { paths: ["test/jitter.test.ts"], untracked: true })).toEqual({ error: null });
-      expect(fake.git.repo(dir).discards).toEqual([{ paths: ["test/jitter.test.ts"], untracked: true }]);
+      expect(fake.git.repo(dir).discards).toEqual([{ paths: ["test/jitter.test.ts"], untracked: true, staged: false }]);
       // Commit requires a non-empty message and something staged.
       expect(await host.git.commit(dir, { message: "  " })).toEqual({ error: "A commit message is required." });
       expect((await host.git.commit(dir, { message: "fix" })).error).toBe("Nothing is staged for commit.");
