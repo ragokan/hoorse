@@ -21,6 +21,10 @@ not as an `rpc_error`. The daemon runs git with argv arrays only
 names rather than patterns, keeps them inside the work tree, and queues mutations per repository
 root.
 
+The daemon creates branches without tracking. When a branch's upstream is the remote's default
+branch under another name, a push goes to the branch's own name and tracks that; any other
+upstream is left to `push.default`.
+
 OpenCode 2.4 has no general working-tree change event, so a visible pill probes `vcs.status`
 every two seconds and on `filesystem.changed`. Don't use `vcs.diff` for that poll: it returns
 patches, hundreds of KB for a large change. Don't sum status counts in place of diff totals:

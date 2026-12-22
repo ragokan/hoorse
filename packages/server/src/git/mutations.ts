@@ -181,7 +181,8 @@ export async function checkoutBranch(
   const format = await runGit(root, ["check-ref-format", "--branch", name]);
   if (format.code !== 0) return { error: "Enter a valid branch name.", reason: "invalid" };
   if (input.create) {
-    const args = ["switch", "-c", name];
+    // No tracking: a branch started from origin/main must not push to main or refuse to push.
+    const args = ["switch", "--no-track", "-c", name];
     if (input.startPoint) {
       const verify = await runGit(root, [
         "rev-parse",
@@ -254,6 +255,32 @@ export async function stashAction(
   return { error: null };
 }
 
+/**
+ * A branch started from origin/main has the default branch as its upstream: `push.default` "simple"
+ * refuses to push it and "upstream" lands it on main. Such a push goes to the branch's own name and
+ * tracks that. Any other differently named upstream is deliberate, and `args` is null.
+ */
+async function ownNamePush(
+  root: string,
+  branch: string,
+): Promise<{ args: string[] | null } | { error: string }> {
+  const config = async (key: string) =>
+    (await runGit(root, ["config", "--get", key])).stdout.trim();
+  const merge = await config(`branch.${branch}.merge`);
+  const remote = await config(`branch.${branch}.remote`);
+  if (!remote || remote === "." || merge === `refs/heads/${branch}`) return { args: null };
+  // A push to another remote than the upstream's (a fork) already uses the branch's name.
+  const pushRemote =
+    (await config(`branch.${branch}.pushRemote`)) || (await config("remote.pushDefault")) || remote;
+  if (pushRemote !== remote) return { args: null };
+  const head = await runGit(root, ["ls-remote", "--symref", remote, "HEAD"], {
+    timeoutMs: NETWORK_TIMEOUT_MS,
+  });
+  if (head.code !== 0) return { error: gitErrorText(head, "git push failed") };
+  if (!head.stdout.includes(`ref: ${merge}\tHEAD`)) return { args: null };
+  return { args: ["push", "--set-upstream", remote, `HEAD:refs/heads/${branch}`] };
+}
+
 export async function syncAction(
   directory: string,
   input: { action: "fetch" | "pull" | "push" },
@@ -282,7 +309,12 @@ export async function syncAction(
     "--symbolic-full-name",
     "@{u}",
   ]);
-  const args = upstream.code === 0 ? ["push"] : ["push", "--set-upstream", "origin", branchName];
+  let args = ["push", "--set-upstream", "origin", branchName];
+  if (upstream.code === 0) {
+    const own = await ownNamePush(root, branchName);
+    if ("error" in own) return { ok: false, error: own.error };
+    args = own.args ?? ["push"];
+  }
   const pushed = await runGit(root, args, options);
   if (pushed.code !== 0) {
     const text = pushed.stderr + pushed.stdout;

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { waitFor } from "../../../../../test-utils/bun.js";
 import { git, gitDaemonHarness } from "../test-utils/git-daemon.js";
 import type { GitOutboundMessage } from "@hoorse/protocol/git-messages";
 
@@ -860,5 +861,73 @@ describe("git daemon mutations keep what was not picked", () => {
     );
     expect(await read(root, "sub/hello.txt")).toBe("edited inside\n");
     expect(await read(root, "nested/a.txt")).toBe("a\n");
+  });
+});
+
+type SyncReply = Extract<GitOutboundMessage, { type: "git.sync.response" }>;
+type Branches = Extract<GitOutboundMessage, { type: "git.branches.response" }>;
+type CheckoutReply = Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>;
+const sync = async (directory: string, action: "pull" | "push") =>
+  (
+    await ask<SyncReply>({
+      type: "git.sync.request",
+      requestId: crypto.randomUUID(),
+      directory,
+      action,
+    })
+  ).payload;
+const checkout = async (
+  directory: string,
+  input: { branch: string; create?: boolean; startPoint?: string },
+) =>
+  (
+    await ask<CheckoutReply>({
+      type: "git.branch.checkout.request",
+      requestId: crypto.randomUUID(),
+      directory,
+      ...input,
+    })
+  ).payload;
+const rev = async (directory: string, ref: string) =>
+  (await git(directory, ["rev-parse", ref])).trim();
+const commitFile = async (directory: string, name: string, content: string) => {
+  await writeFile(join(directory, name), content);
+  await git(directory, ["add", "--", name]);
+  await git(directory, ["commit", "-q", "-m", name]);
+  return rev(directory, "HEAD");
+};
+const hook = (directory: string, name: string, script: string) =>
+  writeFile(join(directory, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+describe("git daemon pushes, pulls and names", () => {
+  test("a branch started from origin/main is pushed under its own name, never to main", async () => {
+    const { root, remote, baseSha } = await makeRepo();
+    await connect();
+    for (const [branch, pushDefault] of [
+      ["feature", "simple"],
+      ["other", "upstream"],
+    ]) {
+      await git(root, ["switch", "-q", "-c", branch, "origin/main"]);
+      await git(root, ["config", "push.default", pushDefault]);
+      const head = await commitFile(root, `${branch}.txt`, "work\n");
+      expect(await sync(root, "push")).toMatchObject({ ok: true, error: null });
+      expect(await rev(remote, "main")).toBe(baseSha);
+      expect(await rev(remote, branch)).toBe(head);
+      expect(await git(root, ["rev-parse", "--abbrev-ref", "@{u}"])).toBe(`origin/${branch}\n`);
+    }
+
+    // A differently named upstream that is not the remote's default is deliberate.
+    await git(root, ["push", "-q", "origin", "main:release"]);
+    await git(root, ["switch", "-q", "-c", "hotfix", "origin/release"]);
+    const hotfix = await commitFile(root, "hotfix.txt", "fix\n");
+    expect(await sync(root, "push")).toMatchObject({ ok: true, error: null });
+    expect(await rev(remote, "release")).toBe(hotfix);
+
+    // A branch the app creates tracks nothing until it is pushed.
+    expect(
+      await checkout(root, { branch: "from-main", create: true, startPoint: "origin/main" }),
+    ).toMatchObject({ error: null });
+    expect(await git(root, ["for-each-ref", "--format=%(upstream)", "refs/heads/from-main"])).toBe(
+      "\n",
+    );
   });
 });
