@@ -221,12 +221,6 @@ function contributionSearchFields(
 }
 
 /**
- * Order two sections. Total and transitive: the mixed case (one score present, one absent)
- * cannot occur, because scores exist exactly on band-0 sections with a non-empty query, band is
- * compared first so cross-band pairs never reach the score clause, and within band 0 either
- * every section has a score or none does.
- */
-/**
  * `next` with the rows `previous` listed keeping their order, section by section; new rows follow them. Command scrolls
  * to the highlighted row whenever its place changes, so an open list keeps its order while live activity would re-sort it.
  */
@@ -239,6 +233,12 @@ export function keepResultOrder(
   return next.map((section) => ({ ...section, results: [...section.results].sort((a, b) => place(a) - place(b)) }));
 }
 
+/**
+ * Order two sections. Total and transitive: the mixed case (one score present, one absent)
+ * cannot occur, because scores exist exactly on band-0 sections with a non-empty query, band is
+ * compared first so cross-band pairs never reach the score clause, and within band 0 either
+ * every section has a score or none does.
+ */
 export function compareResultSections(
   left: CommandCenterResultSection,
   right: CommandCenterResultSection,
