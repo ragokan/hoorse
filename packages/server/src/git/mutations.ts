@@ -127,11 +127,12 @@ export async function discardPaths(
   const checked = normalizePaths(root, input.paths);
   if ("error" in checked) return checked;
   for (const path of checked.paths) {
-    await resetIndexPaths(root, [path]);
-    const state = await statusOf(root, path);
-    if (state.unmerged.length > 0) {
+    // Read before the index moves: a reset drops the conflict, and with it a resolution by hand.
+    if ((await statusOf(root, path)).unmerged.length > 0) {
       return { error: `${path} has unresolved merge conflicts; resolve them first.` };
     }
+    await resetIndexPaths(root, [path]);
+    const state = await statusOf(root, path);
     if (state.tracked.length > 0) {
       const restore = await runGit(root, ["checkout", "-q", "--", path]);
       if (restore.code !== 0) return { error: gitErrorText(restore, `Could not discard ${path}.`) };

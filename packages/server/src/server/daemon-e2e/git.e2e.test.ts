@@ -796,4 +796,15 @@ describe("git daemon mutations keep what was not picked", () => {
     const own = commitDiff.payload.files!.find((file) => file.path === "app/[id].tsx")!;
     expect(own.patch).not.toContain("d.tsx");
   });
+
+  test("discard refuses a conflicted file and leaves a hand-resolved one as written", async () => {
+    const { root } = await conflictedRepo();
+    await connect();
+    await writeFile(join(root, "hello.txt"), "resolved by hand\n");
+    expect(await mutate("git.discard.request", root, { paths: ["hello.txt"] })).toContain(
+      "unresolved merge conflicts",
+    );
+    expect(await read(root, "hello.txt")).toBe("resolved by hand\n");
+    expect(await porcelain(root)).toBe("UU hello.txt\n");
+  });
 });
