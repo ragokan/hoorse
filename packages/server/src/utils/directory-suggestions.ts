@@ -92,10 +92,36 @@ const NO_MATCH_TIER = 5;
 
 // Each pending fs call holds one of the threads in Bun's shared work pool (one per core), and a read on
 // a hung mount or a protected folder never returns. Searches pile up while the user types, so they
-// share two threads and leave the rest of the pool to the daemon. Searches over one tree walk it
+// share two slots and leave the rest of the pool to the daemon. Searches over one tree walk it
 // in the same order and stop at the same stuck folder, so they share its pending call and hold one
 // thread between them instead of both.
 const filesystemCalls = createLimit(2);
+// A call that has not answered by then gives its slot back, or two hung folders would end every
+// search until a restart. Longer than a search waits for its reply, so only a hung read reaches it.
+const FILESYSTEM_CALL_TIMEOUT_MS = 5_000;
+// The calls given up on and not yet returned, by key. Each still holds its thread, so nothing at or
+// under its path is started again until it does.
+const stalledCalls = new Map<string, string>();
+
+function boundedFilesystemCall<T>(key: string, target: string, call: () => Promise<T>): Promise<T> {
+  return filesystemCalls(() => {
+    for (const stalled of stalledCalls.values())
+      if (isPathInsideRoot(stalled, target))
+        throw new Error(`A read of ${stalled} has not returned`);
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        stalledCalls.set(key, target);
+        reject(new Error(`A read of ${target} has not returned`));
+      }, FILESYSTEM_CALL_TIMEOUT_MS);
+      void call()
+        .then(resolve, reject)
+        .finally(() => {
+          clearTimeout(timer);
+          stalledCalls.delete(key);
+        });
+    });
+  });
+}
 // A shared call serves every search waiting on it, so it cannot carry one search's signal: each
 // search checks its own.
 const pendingReaddirs = new Map<string, Promise<Dirent[]>>();
@@ -105,13 +131,14 @@ const pendingStats = new Map<string, Promise<Stats>>();
 async function sharedFilesystemCall<T>(
   pendingCalls: Map<string, Promise<T>>,
   key: string,
+  target: string,
   call: () => Promise<T>,
   signal?: AbortSignal,
 ): Promise<T> {
   signal?.throwIfAborted();
   let pending = pendingCalls.get(key);
   if (!pending) {
-    pending = filesystemCalls(call).finally(() => pendingCalls.delete(key));
+    pending = boundedFilesystemCall(key, target, call).finally(() => pendingCalls.delete(key));
     pendingCalls.set(key, pending);
   }
   const value = await pending;
@@ -123,6 +150,7 @@ function readdir(directory: string, signal?: AbortSignal): Promise<Dirent[]> {
   return sharedFilesystemCall(
     pendingReaddirs,
     `readdir:${directory}`,
+    directory,
     () => fs.readdir(directory, { withFileTypes: true }),
     signal,
   );
@@ -132,13 +160,20 @@ function realpath(target: string, signal?: AbortSignal): Promise<string> {
   return sharedFilesystemCall(
     pendingRealpaths,
     `realpath:${target}`,
+    target,
     () => fs.realpath(target),
     signal,
   );
 }
 
 function stat(target: string, signal?: AbortSignal): Promise<Stats> {
-  return sharedFilesystemCall(pendingStats, `stat:${target}`, () => fs.stat(target), signal);
+  return sharedFilesystemCall(
+    pendingStats,
+    `stat:${target}`,
+    target,
+    () => fs.stat(target),
+    signal,
+  );
 }
 
 const IGNORED_DIRECTORY_NAMES = new Set([
@@ -254,6 +289,7 @@ async function withResolvedSpelling(
     const entry = await sharedFilesystemCall(
       pendingStats,
       `lstat:${entryPath}`,
+      entryPath,
       () => fs.lstat(entryPath),
       signal,
     ).catch(() => null);
