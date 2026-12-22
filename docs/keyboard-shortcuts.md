@@ -18,7 +18,7 @@ The [side panel](side-panel.md) owns slot lifecycle and confirmation.
 
 ## Command Center
 
-Cmd+P opens Command Center without repeating when held. Search commands, folders and sessions across connected hosts. All starts with the three most recently active folders. Workspaces lists folders and active sessions; a title match can also surface its folder, even from the archive. Show a loading notice while archive results are pending. Archived sessions appear only as pasted-reference matches; otherwise open or restore them in [History](history.md).
+Cmd+P opens Command Center without repeating when held. Search commands, folders and sessions across connected hosts. All starts with the three most recently active folders. Workspaces lists folders and active sessions; a title match can also surface its folder, even from the archive. Chats and folders are dated and ordered by their last run, so marking an old chat unread or renaming it does not make it look recent. Show a loading notice while archive results are pending. Archived sessions appear only as pasted-reference matches; otherwise open or restore them in [History](history.md).
 
 A standalone `ses_` ID, `@session:` mention, `opencode://session/<id>` link or `hoorse://h/<host>/s/<id>` link triggers an ID lookup. `opencode://` is paste-only, not a registered scheme. A foreign site's URL is ordinary text even if its path matches. Decode link segments once; malformed escapes and text a URL parser would repair (spaces, tabs, newlines, backslashes, dot segments or characters it would encode) are ordinary search. Don't look up IDs over 256 characters.
 
@@ -32,7 +32,7 @@ Rename opens the existing rename sheet, as does Cmd+Shift+R; only a sidebar row'
 
 **Jump to earlier prompt** searches the complete native index of user messages and automation wakes, including unloaded prompts, and uses the Chat outline's paging and scroll path. It remains available through Search on phones with the outline off. Run **Side chat** from Command Center.
 
-**Rewind latest turn** returns its prompt to the composer. The **and files** variant also asks OpenCode to restore files. Both require confirmation and a current, idle chat and are unavailable for an attachment-only latest prompt.
+**Rewind latest turn** returns its prompt and attachments to an empty composer. The **and files** variant also asks OpenCode to restore files. Both require confirmation and a current, idle chat.
 
 Don't prepare the catalog or track its sources while Command Center is closed. On opening, use fresh rows for selection and focus the visible editor in time for the first keystroke. Ranking and highlights must not delay input acceptance. Close Command Center before presenting another sheet.
 
@@ -41,6 +41,12 @@ The median input-acceptance budget is 50 ms, including animation. On an idle mac
 ## Sending
 
 Enter sends; while a turn runs, Enter steers it. There is no Steer/Queue preference. Alt/Option+Enter queues a follow-up first while a turn runs, and sends while idle. Cmd+Enter queues a draft while a turn runs. With no text or attachments and a running turn, Cmd+Enter steers the next queued prompt; plain Enter does nothing. Queue first and each queued row's Send now are also touch controls.
+
+The queue also lists what another agent queued for the chat (another chat's message, a parent's
+`subagent_send`), with the sender, and the transcript shows it once it is delivered. Those are not
+the user's prompts: Queue first and Cmd+Enter pass over them, and Queue first neither copies nor
+cancels them, since a copy under a new ID loses the sender's receipt.
+
 Reserve Queue first's row only while prompts are queued, and keep it visible but disabled when
 it cannot act. Starting or stopping execution must not change composer height or move a question's
 Submit control; native child-completion reactions can restart a parent while its question is open.

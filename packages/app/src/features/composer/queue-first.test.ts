@@ -210,3 +210,25 @@ test("Queue first admits the new prompt, then a copy of each queued prompt (its 
   });
   task.dispose();
 });
+
+test("Queue first leaves another chat's message, a parent's and a system note where they are: none is copied or cancelled", async () => {
+  const sent: Array<Record<string, unknown>> = [];
+  const queued = [
+    { id: "msg_peer", type: "synthetic", delivery: "queue", payload: { text: "peer", metadata: { source: "opencode-improved.peer" } } },
+    { id: "msg_watch", type: "synthetic", delivery: "queue", payload: { text: "watch", metadata: { source: "work-watch" } } },
+    { id: "msg_parent", type: "user", delivery: "queue", payload: { text: "from the parent", metadata: { opencodeImprovedInput: { type: "parent-work", kind: "parent-send" } } } },
+    { id: "msg_mine", type: "user", delivery: "queue", payload: { text: "mine" } },
+  ];
+  const writes: Array<QueueCleanupJournal | null> = [];
+  const host = {
+    cancelQueued: async () => undefined,
+    sendPrompt: async (_session: string, prompt: Record<string, unknown>) => void sent.push(prompt),
+    api: { listInbox: async () => queued, getMessage: async () => Promise.reject(new ApiError("gone", 404)) },
+  } as never;
+  const task = openQueueCleanup(host, "ses_1", { read: async () => null, write: async (value) => void writes.push(value) });
+  await queueFirstAdmission(host, task)({ id: "msg_new", sessionID: "ses_1", text: "first", files: [] }, { signal: new AbortController().signal });
+  await cleared(task);
+  expect(sent.map((prompt) => prompt.text)).toEqual(["first", "mine"]);
+  expect(writes.find((value) => value?.kind === "cancel")).toEqual({ kind: "cancel", pairs: [{ original: "msg_mine", copy: sent[1]!.id as string }] });
+  task.dispose();
+});

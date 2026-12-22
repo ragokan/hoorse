@@ -57,6 +57,10 @@ const DIFF_KEY = "@hoorse:dev/composer-diff";
 const SUBAGENT_JOB_KEY = "@hoorse:dev/composer-subagent-job";
 // = a session id: that session has a running subagent job (not a background task; tracks.test.tsx).
 const SUBAGENT_TASK_KEY = "@hoorse:dev/composer-subagent-task";
+// A chat's title: it sends the working session a message that waits in the queue.
+const PEER_KEY = "@hoorse:dev/composer-peer";
+// "<childID>" or "<childID>:permission": a subagent of that child, still working or asking for a permission.
+const GRANDCHILD_KEY = "@hoorse:dev/composer-grandchild";
 // = JSON [{ title?, agent?, model: { providerID, id, variant? } }]: replaces the parent's fixture subagents
 // with these rows (the session's reported model), e.g. one per provider for the provider-label tests.
 const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
@@ -627,6 +631,33 @@ const flags = Promise.all([
     if (!sessionID) return;
     const fake = fixtureTransport(core);
     fake.addJob({ id: "job_fx_code", kind: "codemode", status: "running", sessionID, time: { started: Date.now() } });
+  }),
+  Storage.getItem(PEER_KEY).then((sender) => {
+    if (!sender) return;
+    const preview = "The migration is merged: rebase before you go on.";
+    fixtureTransport(core).emit("session.inbox.enqueued", {
+      sessionID: fixtureIds.working,
+      inboxID: "msg_peer_queued",
+      item: {
+        type: "synthetic",
+        delivery: "queue",
+        payload: { text: preview, description: sender, metadata: { source: "opencode-improved.peer", fromSessionID: "ses_fx_review", preview } },
+      },
+    });
+  }),
+  Storage.getItem(GRANDCHILD_KEY).then((value) => {
+    if (!value) return;
+    const fake = fixtureTransport(core);
+    const [parentID, asks] = value.split(":");
+    const parent = fake.sessions.get(parentID!)!;
+    const id = "ses_fx_grandchild";
+    const info = { ...parent, id, parentID, title: "Check the retry budget" };
+    fake.sessions.set(id, info);
+    fake.emit("session.created", { sessionID: id, info }, { location: info.location });
+    if (!asks) return void fake.emit("session.execution.started", { sessionID: id });
+    const request = { id: "per_fx_grandchild", sessionID: id, action: "shell", resources: ["bun test retry"] };
+    fake.permissions.push(request);
+    fake.emit("permission.asked", request);
   }),
   Storage.getItem(SUBAGENT_TASK_KEY).then((sessionID) => {
     if (!sessionID) return;

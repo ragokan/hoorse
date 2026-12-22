@@ -244,7 +244,9 @@ function SessionComposer(props: ComposerProps) {
 
   // A steer left behind is listed only while no turn runs: a running one still picks it up.
   const queued = () => queuedMessagesFromInbox(timeline?.inbox(), isRunning() ? undefined : timeline?.unsent());
-  const queuedPrompts = () => queued().filter((item) => !item.unsent).length;
+  // The user's own prompts: what Queue first goes ahead of, and what an empty composer's Mod+Enter promotes.
+  const ownQueued = () => queued().filter((item) => !item.from);
+  const queuedPrompts = () => ownQueued().filter((item) => !item.unsent).length;
   const queueDisabledReason = () => queueSendDisabledReason(writable(), pending());
 
   function runAction(label: string, task: () => Promise<unknown>) {
@@ -496,10 +498,10 @@ function SessionComposer(props: ComposerProps) {
             onSubmitLoadingPress={canStop() ? interrupt : undefined}
             onQueueFirst={queueFirst}
             steerNextQueued={() => {
-              const first = untracked(queued)[0];
+              const first = untracked(ownQueued)[0];
               if (first) sendQueuedNow(first);
             }}
-            canSteerNextQueued={() => writable() && !pending() && queued().length > 0}
+            canSteerNextQueued={() => writable() && !pending() && ownQueued().length > 0}
             recallMessages={() => sentMessageTexts(timeline?.messages() ?? [])}
             attachmentMenu={attachments.menu}
             pendingAttachments={attachments.pending()}
@@ -570,7 +572,10 @@ function QueueControls(props: {
   );
 }
 
-/** The queued prompts, each with Edit (unsupported) and Send now; one that was never sent also has Remove. */
+/**
+ * The queued prompts and agents' messages, each with Edit (unsupported) and Send now; one that was never sent
+ * also has Remove.
+ */
 function QueueTrack(props: {
   items: readonly QueuedMessage[];
   disabledReason: string | undefined;
@@ -590,6 +595,11 @@ function QueueTrack(props: {
                 <UiText size="base" numberOfLines={2}>
                   {item().text}
                 </UiText>
+                <If when={item().from}>
+                  <UiText size="sm" color="foreground-muted" numberOfLines={1}>
+                    {`From ${item().from}`}
+                  </UiText>
+                </If>
                 <If when={item().unsent}>
                   <UiText size="sm" color="foreground-muted">
                     Not sent yet

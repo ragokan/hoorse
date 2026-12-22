@@ -14,7 +14,7 @@ import { EventHub, type DemandLease, type LeaseDemand } from "../events";
 import { PoolResumeReads, type PoolResumeRead } from "./pool-resume";
 import { createdSessions, readWhileJustCreated, type CreatedSessions } from "./created-session";
 import { createDevicesApi, type DevicesApi } from "./devices";
-import { createMessageID } from "../ids";
+import { createMessageID, createSessionID } from "../ids";
 import { coalesced, nowMinute } from "../time";
 import type { HostLink } from "../hosts/connection";
 import { activeConnection, hostName, type ActiveConnection, type HostEntry } from "../hosts/registry";
@@ -49,6 +49,7 @@ import type {
   PromptFile,
   SessionInfo,
   SessionStatus,
+  StoredFileAttachment,
 } from "../types";
 import {
   applySessionEvent,
@@ -84,6 +85,7 @@ import {
 import { chooseProject, projectOptions, retainProjectIcons } from "../model/projects";
 import {
   PROMPT_FILES_MAX_BYTES,
+  attachmentId,
   directoryPromptFile,
   fileUri,
   folderFileLabel,
@@ -352,9 +354,16 @@ export class HostStore {
   private readonly cacheDropped = new Set<() => void>();
   /** Whether a real catalog sync has landed (the replica seed stops applying then). */
   private catalogSynced = false;
+  /** Whether `session.active` has been read since the connection or its stream last changed. */
+  private readonly activeReadSignal = signal(false);
   private replicaInvalidated = false;
   private replicaSeed: CachedReplica | null = null;
   private replicaTimer: ReturnType<typeof setTimeout> | undefined;
+  private replicaSavedAt = 0;
+  /** The catalog changed in a way the next sync replaces anyway: written when the app hides or closes. */
+  private replicaStale = false;
+  /** The session IDs of creates that got no answer, by what was asked (`createSession`). */
+  private readonly unanswered = new Map<string, string>();
   /**
    * When the data shown was last known current (tracked): the replica's save time at a cold start, then the moment
    * the host went away, so an offline note can say how old it is. Null until a replica or a sync gives one.
@@ -474,6 +483,7 @@ export class HostStore {
     if (this.visibleSignal() !== visible) this.visibleSignal.set(visible);
     // Saves are spaced while a stream runs; a hidden app may be closed before the next one.
     if (!visible) void this.flushTails();
+    if (!visible && (this.replicaTimer !== undefined || this.replicaStale)) void this.flushReplica();
     this.notifyPreload();
   }
 
@@ -930,6 +940,8 @@ export class HostStore {
       }
       if (answersChanged) this.foldersAnsweredSignal.set(answers);
     });
+    // A chat a screen opened before the replica was read had no catalog entry to check its kept page against.
+    for (const { timeline } of this.timelines.values()) timeline.seedKept();
   }
 
   /** Removes unconfirmed offline cards when the connection identity changes. */
@@ -954,16 +966,40 @@ export class HostStore {
   }
 
   /** Keeps the replica current (debounced): the catalog and pending cards as they stand now. */
-  private saveReplica(): void {
+  private saveReplica(spaced = false): void {
     if (!this.replica || this.disposed) return;
+    // A spaced save never pushes back one already due.
+    if (spaced && this.replicaTimer !== undefined) return;
     clearTimeout(this.replicaTimer);
-    this.replicaTimer = setTimeout(() => void this.flushReplica(), 250);
+    const wait = spaced ? Math.max(250, this.replicaSavedAt + CACHE_SAVE_INTERVAL_MS - Date.now()) : 250;
+    this.replicaTimer = setTimeout(() => void this.flushReplica(), wait);
+  }
+
+  /**
+   * A change of the catalog after its sync, to the sessions `changed`. Only one the next launch would show
+   * wrong schedules a save (spaced like the chat pages): a session added, removed, archived, unarchived or
+   * renamed. Usage and run events change the catalog all the time and the next sync replaces what they
+   * changed, so they only leave the replica stale.
+   */
+  private setCatalog(catalog: ReadonlyMap<string, SessionInfo>, changed: readonly string[]): void {
+    const previous = untracked(this.sessionsSignal);
+    this.sessionsSignal.set(catalog);
+    const lasting = changed.some((id) => {
+      const before = previous.get(id);
+      const after = catalog.get(id);
+      if (!before || !after) return before !== after;
+      return before.title !== after.title || !before.time.archived !== !after.time.archived;
+    });
+    if (lasting) this.saveReplica(true);
+    else this.replicaStale = true;
   }
 
   private async flushReplica(): Promise<void> {
     clearTimeout(this.replicaTimer);
     this.replicaTimer = undefined;
     if (!this.replica || this.disposed || !this.catalogSynced) return;
+    this.replicaSavedAt = Date.now();
+    this.replicaStale = false;
     const replica: CachedReplica = untracked(() => {
       const pending: Record<string, { permissions: readonly PermissionRequest[]; forms: readonly FormInfo[] }> = {};
       for (const [sessionID, permissions] of this.permissionsSignal())
@@ -1173,6 +1209,11 @@ export class HostStore {
     const retry = this.timelines.get(id)?.timeline.retry();
     if (retry) return { type: "retry", attempt: retry.attempt, next: retry.at, message: retry.error.message };
     return { type: "busy" };
+  }
+
+  /** Tracked: the host says, read on this connection, that it is not running the session. */
+  notRunning(sessionID: string): boolean {
+    return this.activeReadSignal() && this.sessionStatus(sessionID)?.type === "idle";
   }
 
   sessionPermissions(id: string): readonly PermissionRequest[] {
@@ -1750,6 +1791,11 @@ export class HostStore {
     return true;
   }
 
+  /** The session whose Side chats list this one, if any (tracked). */
+  sideChatOwner(sessionID: string): string | undefined {
+    return this.sideChatOwners().get(sessionID);
+  }
+
   /** Every session listed as a Side chat by its owner, keyed to that owner (per catalog). */
   private sideChatOwners(): ReadonlyMap<string, string> {
     const sessions = this.sessionsSignal();
@@ -1997,6 +2043,7 @@ export class HostStore {
         for (const info of this.created.recentRecords()) if (!catalog.has(info.id)) catalog.set(info.id, info);
         this.sessionsSignal.set(catalog);
         this.activeSignal.set(new Set(Object.keys(active)));
+        this.activeReadSignal.set(true);
         this.errorSignal.set(null);
         this.syncErrorSignal.set(null);
         this.phaseSignal.set("ready");
@@ -2175,7 +2222,7 @@ export class HostStore {
     for (const session of upserts) map.set(session.id, session);
     for (const id of removed) map.delete(id);
     batch(() => {
-      this.sessionsSignal.set(map);
+      this.setCatalog(map, ids);
       if (removed.length) this.forgetSessions(removed);
     });
     // A catalog entry read again after its event (a run's start moves `time.updated`): the preload and
@@ -2216,7 +2263,7 @@ export class HostStore {
     if (next === current) return;
     const map = new Map(this.sessionsSignal());
     map.set(id, next);
-    this.sessionsSignal.set(map);
+    this.setCatalog(map, [id]);
   }
 
   /** Clears a committed revert's stage on the catalog record (the timeline's re-read landing calls this, in its own batch). */
@@ -2307,7 +2354,7 @@ export class HostStore {
   upsertSession(session: SessionInfo) {
     const map = new Map(this.sessionsSignal());
     map.set(session.id, this.preservingNewerAnnotation(this.preservingPendingRevert(session)));
-    this.sessionsSignal.set(map);
+    this.setCatalog(map, [session.id]);
     this.notifyPreload();
   }
 
@@ -2458,6 +2505,7 @@ export class HostStore {
 
   private onStatus(status: string) {
     if (this.disposed) return;
+    this.activeReadSignal.set(false);
     if (status === "online") {
       this.api.resetUnsupportedMethods();
       this.connectionEpochSignal.update((epoch) => epoch + 1);
@@ -2498,6 +2546,7 @@ export class HostStore {
   /** The catalog snapshot, the marks and, for watched folders, their commands and skills (a reset reads all of them again). */
   private readSnapshots() {
     this.snapshotsHeld = false;
+    this.activeReadSignal.set(false);
     void this.sync();
     void this.refreshMarks();
     // watchFolder: a restart of the folder's coverage reads its commands and skills again.
@@ -2549,7 +2598,7 @@ export class HostStore {
         }
         this.tails?.drop([id]).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
         const map = new Map(this.sessionsSignal());
-        if (map.delete(id)) this.sessionsSignal.set(map);
+        if (map.delete(id)) this.setCatalog(map, [id]);
         this.forgetSessions([id]);
         return;
       }
@@ -2850,13 +2899,28 @@ export class HostStore {
       (latestRead === null || (input.modelVerifiedAt ?? 0) >= latestRead);
     const model =
       input.model && !verified ? await this.currentModel(input.directory, input.model) : input.model;
-    const session = await this.api.createSession({
-      location: { directory: input.directory },
-      ...(input.title ? { title: input.title } : {}),
-      ...(input.agent ? { agent: input.agent } : {}),
-      ...(model ? { model } : {}),
-      ...(input.permissions ? { permissions: input.permissions } : {}),
-    });
+    // One ID per submission. A create whose reply was lost may have made the session, and OpenCode answers
+    // a second create under its ID with that session instead of making another. Keyed by what the user
+    // chose, so a changed value is a new chat, and so is a lost one that has been used since.
+    const submission = JSON.stringify([input.directory, input.title, input.agent, input.model, input.permissions]);
+    let id = this.unanswered.get(submission);
+    this.unanswered.delete(submission);
+    const lost = id ? untracked(() => this.session(id!)) : undefined;
+    if (!id || (lost && lost.time.updated !== lost.time.created)) id = createSessionID();
+    let session: SessionInfo;
+    try {
+      session = await this.api.createSession({
+        id,
+        location: { directory: input.directory },
+        ...(input.title ? { title: input.title } : {}),
+        ...(input.agent ? { agent: input.agent } : {}),
+        ...(model ? { model } : {}),
+        ...(input.permissions ? { permissions: input.permissions } : {}),
+      });
+    } catch (error) {
+      this.unanswered.set(submission, id);
+      throw error;
+    }
     this.rememberCreated(session);
     if (input.text?.trim() || input.files?.length)
       await this.sendPrompt(session.id, { text: input.text ?? "", ...(input.files ? { files: input.files } : {}) });
@@ -3161,21 +3225,25 @@ export class HostStore {
    * message `messageID` (`files`: "Rewind conversation and files"), then commits it, then re-reads
    * the session and its timeline. A failed commit throws `RewindIncompleteError` ("Rewind didn't
    * finish. Choose the message again to complete it.") and leaves the stage in place.
-   * Resolves the rewound prompt's text for `restoreComposerTextIfEmpty`, or null when it did nothing:
-   * `messageID` is not a loaded, delivered prompt of the open session, or a turn is running.
-   * `signal` only skips the re-reads, as in the app.
+   * Resolves the rewound prompt's text and, asked for `attachments`, its files ready to send again, or
+   * null when it did nothing: `messageID` is not a loaded, delivered prompt of the open session, or a turn
+   * is running. The files are in hand before anything is cut, so one that can't be brought back fails the
+   * rewind with the history whole. `signal` only skips the re-reads, as in the app.
    */
   async rewind(
     sessionID: string,
     messageID: string,
     files: boolean,
-    options: { signal?: AbortSignal } = {},
-  ): Promise<{ text: string } | null> {
+    options: { signal?: AbortSignal; attachments?: boolean } = {},
+  ): Promise<{ text: string; files: PreparedPromptFile[] } | null> {
     const timeline = this.timeline(sessionID);
     const queued = new Set(timeline?.inbox().map((item) => item.id) ?? []);
     const message = queued.has(messageID) ? undefined : timeline?.messages().find((item) => item.id === messageID);
     if (!message || (message.type !== "user" && !isAutomationWake(message)) || sessionIsRunning(this.sessionStatus(sessionID)))
       return null;
+    const restored = options.attachments && message.type === "user" && message.files?.length ? await this.restoredFiles(message.files) : [];
+    // Reading and uploading take time: a turn that started meanwhile ends the rewind before it cuts.
+    if (restored.length && sessionIsRunning(this.sessionStatus(sessionID))) return null;
     await this.api.revertStage(sessionID, messageID, files);
     try {
       await this.api.revertCommit(sessionID);
@@ -3186,7 +3254,39 @@ export class HostStore {
       if (timeline) await timeline.load();
       else await this.refreshSessionNow(sessionID);
     }
-    return { text: message.text };
+    return { text: message.text, files: restored };
+  }
+
+  /**
+   * A delivered prompt's attachments as a draft's again. OpenCode keeps each file's bytes on the message, so
+   * its source is not read; a folder goes back by its `file:` URI, as attaching it did.
+   */
+  private async restoredFiles(files: readonly StoredFileAttachment[]): Promise<PreparedPromptFile[]> {
+    const isFolder = (file: StoredFileAttachment) => file.mime === "application/x-directory";
+    try {
+      const prepared = await this.preparePromptFiles(files.filter((file) => !isFolder(file)).map((file) => ({
+        fileName: file.name ?? "File",
+        mimeType: file.mime,
+        readBytes: async () => {
+          if (typeof file.data !== "string") throw new Error(`${file.name ?? "A file"} is not in the chat history.`);
+          return Buffer.from(file.data, "base64");
+        },
+      })));
+      let next = 0;
+      return files.map((file) => {
+        let restored: PreparedPromptFile;
+        if (!isFolder(file)) restored = prepared[next++]!;
+        else {
+          const name = file.name ?? "Folder";
+          if (file.source.type !== "uri") throw new Error(`${name} is not in the chat history.`);
+          restored = { id: attachmentId(), name, mimeType: file.mime, size: 0, part: { uri: file.source.uri, name }, hostId: this.id };
+        }
+        const { description, mention } = file;
+        return { ...restored, part: { ...restored.part, ...(description ? { description } : {}), ...(mention ? { mention } : {}) } };
+      });
+    } catch (error) {
+      throw new Error(`Nothing was rewound: ${errorMessage(error)}`);
+    }
   }
 
   /** Re-reads one session now (a failed read keeps the record). */
@@ -3269,7 +3369,7 @@ export class HostStore {
     this.created.remove(sessionID);
     const map = new Map(this.sessionsSignal());
     batch(() => {
-      if (map.delete(sessionID)) this.sessionsSignal.set(map);
+      if (map.delete(sessionID)) this.setCatalog(map, [sessionID]);
       this.forgetSessions([sessionID]);
       this.archivedSignal.update((list) => list?.filter((session) => session.id !== sessionID));
     });

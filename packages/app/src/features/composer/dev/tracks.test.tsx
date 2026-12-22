@@ -295,6 +295,29 @@ test("subagents: a running Code Mode job keeps an idle child working and out of 
   expect(has(app, "id:subagents-track-archive-finished")).toBe(false);
 });
 
+test("subagents: a working grandchild keeps its idle parent working and out of Archive finished", async () => {
+  using app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_parent", "@hoorse:dev/composer-grandchild": "ses_fx_child_done" },
+  });
+  await app.waitFor("text:2 working");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-row-ses_fx_child_done");
+  expect(app.count("id:subagents-track-row-ses_fx_child_done >> label:Agent running")).toBe(1);
+  expect(has(app, "id:subagents-track-archive-finished")).toBe(false);
+});
+
+test("subagents: a grandchild asking for a permission makes its parent need you", async () => {
+  using app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_parent", "@hoorse:dev/composer-grandchild": "ses_fx_child_done:permission" },
+  });
+  await app.waitFor("text:1 needs you");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-row-ses_fx_child_done");
+  expect(has(app, "id:subagents-track-archive-finished")).toBe(false);
+});
+
 const PROVIDER_ROWS = [
   { title: "Gateway audit", agent: "general", mark: "gateway", model: { providerID: "bifrost", id: "deepseek-v4.1-flash", variant: "max" } },
   { title: "OpenDesign review", agent: "explore", mark: "opendesign", model: { providerID: "opendesign", id: "deepseek-v4.1-flash-1214", variant: "max" } },

@@ -29,9 +29,15 @@ and reconciles native snapshots when it can't; see
 
 OpenCode also emits session interruptions with reason `shutdown` after a denied permission or
 dismissed question. Use stream lifecycle signals for host connectivity; that session reason does
-not establish service loss. OpenCode records no idle for such a turn, so its messages still read open;
-the timeline (`SessionTimeline.stalled`) reports the stream as not running from that event until the
-next `session.execution.started`.
+not establish service loss.
+
+OpenCode records no idle for a turn a shutdown or a crash cut, so its messages read open for good.
+The timeline ends such a turn itself (`closeTurn`): it projects a closing record, so the running
+sign goes and its tool calls read as canceled. It does so from a `shutdown` interruption to the next
+`session.execution.started` (`SessionTimeline.stalled`), or once `session.active`, read on this
+connection, does not list the chat (`HostStore.notRunning`). Offline, or before that read, the turn
+stays as the messages say. So does one whose newest message is a prompt still waiting for delivery:
+the run starts a moment after OpenCode takes the prompt.
 
 OpenCode drops changed-file metadata from its step-ended reducer. The completion read repairs
 assistant snapshot metadata only: replacing the transcript there would overwrite a queued
@@ -446,9 +452,15 @@ The host store keeps a bounded native replica on the device in two parts, so a c
 it before admission or network reads finish.
 
 - **The envelope** is one versioned value per host that seeds up to 500 active session records and
-  pending cards before the first sync, with the time it was saved (`at`, the offline note's "last updated") and
-  the person it was saved for (`person`: Trustme's signed-in person, set by `HostStore.setPerson`; a replica of
-  another person is dropped before it shows). History's archive needs a connection. A cold start parses
+  pending cards before the first sync. It is saved after each catalog read and when pending cards or
+  project reads change. A later change of the catalog schedules a save only if the next launch would show it
+  wrong without one: a session added, removed, archived, unarchived or renamed, at most every 10 s
+  (`CACHE_SAVE_INTERVAL_MS`). Any other change (usage, a run's times) marks the envelope out of date, and it
+  is written once when the app hides or closes. Those events arrive on every step and the next sync replaces
+  what they changed, so writing up to 1.5 MB for them costs the phone for nothing. It holds the time it was
+  saved (`at`, the offline note's "last updated") and the person it was saved for (`person`: Trustme's
+  signed-in person, set by `HostStore.setPerson`; a replica of another person is dropped before it shows).
+  History's archive needs a connection. A cold start parses
   the value whole, so `REPLICA_CHARS` caps it at 1,572,864 characters. Reject incompatible formats,
   including old envelopes that may contain permission metadata or form defaults. A saved replay
   point needs the newest page of every chat its demand names, open or lingering. If trimming drops
@@ -462,7 +474,8 @@ it before admission or network reads finish.
 - **Stored pages** keep the newest retained page per chat outside the envelope: what a chat no
   screen shows keeps in memory, the newest 20 messages within about 512 KB, never more. Open from disk
   only if the page validates and its saved `time.updated` matches the catalog; verify it like a
-  memory tail. The per-host caps are 20 entries and 16,777,216 characters, least recently used
+  memory tail. A cold start opens the chat before the replica or the catalog is there, so both of
+  them hand the open chats to their kept page when they arrive (`seedKept`). The per-host caps are 20 entries and 16,777,216 characters, least recently used
   first (by last open or save), the preload's pages before any of a chat that was opened, with age and per-entry limits. Preserve stored file references where present; not all
   payloads are inline. Compatible pages can survive app upgrades. Bump `TAIL_FORMAT` (currently
   `2:nsh`, which cleared the 200-entry pages) when the stored core message or inbox shape changes
@@ -615,8 +628,9 @@ only messages created in that Side chat. Keep those display filters separate fro
 ## Rows and execution boundaries
 
 Keep display projection separate from native history. A native idle marker closes the execution; user
-and synthetic messages can open it. Synthetic subagent markers carry their native child identity and
-attribution. Read that attribution from native metadata. Failed executions must remain visible after
+and synthetic messages can open it, a subagent's question and permission notices included (the plugin
+wakes the parent with them). A synthetic message still in the inbox opens nothing. Synthetic subagent
+markers carry their native child identity and attribution. Read that attribution from native metadata. Failed executions must remain visible after
 idle without repeating the same failure from both assistant and idle records.
 
 Compaction projects to the existing status marker without its summary text or an expansion control.
@@ -642,6 +656,13 @@ Opening a session starts at the latest 20 native messages, subject to the adapti
 rows, then fetches one older native page through the host store. Native pages can split an
 execution; the local render window still respects its available execution boundaries. An empty page
 establishes the end of history, because a nonempty final page can carry a cursor.
+
+A re-read of the newest page keeps what is loaded only where the two meet. A page that shares no message
+with the loaded range stands alone and takes its own cursor: more arrived than it holds, and kept,
+the old range left a hole that nothing filled. A reader scrolled up in that range is read back to it
+first, up to 500 newer messages, so their place holds (`readBack`). A re-read that loses the oldest
+held message (a rewind from another client) takes the new cursor too: a native cursor names a
+message, and once that message is gone it answers an empty last page.
 
 Folded turns can leave a chat shorter than its viewport. Nothing scrolls, so nothing would ask for
 older history, and an underfilled chat loads older pages on its own until its rows fill the viewport

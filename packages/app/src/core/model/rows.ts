@@ -7,6 +7,7 @@ import type {
   AssistantMessage,
   AssistantTool,
   IdleMessage,
+  InboxItem,
   MessageInfo,
   StructuredError,
   SyntheticMessage,
@@ -271,21 +272,6 @@ function mediaMarker(message: SyntheticMessage): ChatRow | undefined {
   };
 }
 
-/**
- * Subagent permission and question notices are passive inbox records: they never wake the parent,
- * so no assistant turn or idle record follows them and they must not open a turn.
- */
-function isPassiveAttention(message: MessageInfo): boolean {
-  if (message.type !== "synthetic") return false;
-  const { source, state, childID, hostID } = message.metadata ?? {};
-  return (
-    source === "subagent" &&
-    typeof childID === "string" &&
-    typeof hostID === "string" &&
-    (state === "permission-required" || state === "question-required")
-  );
-}
-
 /** The context primer native 2.3 persists when a session is forked (no execution follows it). */
 export function isForkNotice(message: MessageInfo, sessionID: string): boolean {
   return message.type === "synthetic" && message.id === `msg_fork_notice_${sessionID}`;
@@ -294,7 +280,7 @@ export function isForkNotice(message: MessageInfo, sessionID: string): boolean {
 /** Where an execution begins: a prompt, or a synthetic message that wakes the session. */
 export function startsExecution(message: MessageInfo, sessionID: string): boolean {
   if (isForkNotice(message, sessionID)) return false;
-  return message.type === "user" || (message.type === "synthetic" && !isPassiveAttention(message));
+  return message.type === "user" || message.type === "synthetic";
 }
 
 /** A request on a native descendant of the child pends in that descendant, not in the child. */
@@ -366,9 +352,23 @@ export function automationMarker(message: UserMessage | SyntheticMessage) {
   return { label, compact: owned };
 }
 
+const PEER_SOURCE = "opencode-improved.peer";
+
+/**
+ * Who sent a pending input, when it was another agent and not the user: another chat's title, or the parent
+ * of a subagent (`subagent_send`). Undefined for the user's prompts and the system's notes.
+ */
+export function inboxSender(item: InboxItem): string | undefined {
+  if (item.type === "synthetic")
+    return item.payload.metadata?.source === PEER_SOURCE ? item.payload.description || "another chat" : undefined;
+  if (item.type !== "user") return;
+  const input = item.payload.metadata?.opencodeImprovedInput as { type?: unknown } | undefined;
+  return input?.type === "parent-work" ? "the parent agent" : undefined;
+}
+
 function peerMarker(message: SyntheticMessage): ChatRow | undefined {
   const { source, fromSessionID, preview } = message.metadata ?? {};
-  if (source !== "opencode-improved.peer" || typeof fromSessionID !== "string") return;
+  if (source !== PEER_SOURCE || typeof fromSessionID !== "string") return;
   return {
     key: message.id,
     messageID: message.id,

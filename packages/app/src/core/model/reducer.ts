@@ -521,7 +521,9 @@ export function hasOpenTools(messages: readonly MessageInfo[]): boolean {
  * loaded messages that come before it. Unchanged messages keep their identity. When the page's
  * first message is not loaded there is no place to cut at, so a loaded message is older when it
  * was created before that one: IDs do not sort in transcript order (queued prompts keep their
- * admission IDs, automation prompts are msg_aut_*).
+ * admission IDs, automation prompts are msg_aut_*). A page that holds none of the loaded messages
+ * may not touch them at all (more arrived than it holds), so nothing older is kept: kept, the
+ * ones between would be missing for good. They load again as older history.
  */
 export function replaceLatest(current: readonly MessageInfo[], page: readonly MessageInfo[]): readonly MessageInfo[] {
   if (page.length === 0) return current.length === 0 ? current : [];
@@ -531,7 +533,9 @@ export function replaceLatest(current: readonly MessageInfo[], page: readonly Me
   const older =
     anchor >= 0
       ? current.slice(0, anchor).filter((item) => !pageIDs.has(item.id))
-      : current.filter((item) => !pageIDs.has(item.id) && item.time.created < first.time.created);
+      : current.some((item) => pageIDs.has(item.id))
+        ? current.filter((item) => !pageIDs.has(item.id) && item.time.created < first.time.created)
+        : [];
   const byID = new Map(current.map((item) => [item.id, item] as const));
   const fresh = page.map((item) => {
     const existing = byID.get(item.id);

@@ -181,6 +181,17 @@ describe("composer.test", () => {
     app.dispose();
   });
 
+  test("the queue lists a message from another chat with its sender, and Send now steers it", async () => {
+    const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_working", "@hoorse:dev/composer-peer": "Billing migration" } });
+    await app.waitFor("id:composer-queued-message-msg_peer_queued");
+    await app.waitFor("id:composer-queued-message-msg_peer_queued >> text:From Billing migration");
+    await app.waitFor("id:composer-queued-message-msg_peer_queued >> text:The migration is merged: rebase before you go on.");
+    await app.press("id:composer-queued-send-msg_peer_queued");
+    const patch = await waitForCall(app, "PATCH", /^\/api\/session\/ses_fx_working\/inbox\/msg_peer_queued$/);
+    expect(patch.body).toEqual({ delivery: "steer" });
+    app.dispose();
+  });
+
   test("a steer left behind by Stop waits as Not sent yet: Send now goes through the queue, Remove cancels it", async () => {
     const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_working" } });
     await app.waitFor("id:composer-queue-track");

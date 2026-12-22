@@ -6,7 +6,7 @@
 // an empty query leaves a tab for All.
 import { computed, effect, type Edges, keymap, signal, untracked, View } from "nsh";
 import { Command, type CommandItem, type CommandRef, Tab, Tabs } from "nsh/base";
-import { shortenPath, useCore, type Core } from "../../../core";
+import { sessionDoneStay, shortenPath, useCore, type Core } from "../../../core";
 import { isCompact, navigate } from "../../../app";
 import { BareInput, BottomSheet, controlSizing, type ControlSizing, Icon, PanelDialog, PanelDialogPanel, rowIconHitSlop, SHEET_BACKDROP_OPACITY, sizingClass, Spinner, UiText, cx, useSheetHiddenBottom } from "../../../ui";
 import { archivedFailures, archivedLoading, ensureArchived } from "../../history/archived";
@@ -102,7 +102,7 @@ function sessionIdSections(lookup: SessionIdLookup | null): CommandCenterResultS
       title: session.title || session.id,
       // Every row names its host: the same ID can be on more than one.
       subtitle: joinSubtitleParts([match.label, shortenPath(session.location.directory), archived ? "Archived" : null]),
-      activityAt: new Date(session.time.updated),
+      activityAt: new Date(sessionDoneStay(session)),
       run: () => navigate({ kind: "session", hostId: serverId, sessionId: session.id, ...(archived ? { archived: true } : {}) }),
     };
   });

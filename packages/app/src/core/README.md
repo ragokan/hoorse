@@ -78,7 +78,7 @@ component body is `createSidebarModel`.
 | `model/history-placeholders.ts` | `createNativeHistoryStream(sessionID, forkedAt?, sideChatCreatedAt?)`: the chat stream with placeholder notices and a Side chat's cut (the app's `agent-stream/history-placeholders.ts`) |
 | `model/side-chat.ts` | `readSideChats`, `SideChatsState`, `SideChatTabs`, `SIDE_CHAT_TITLE`, `SideChatArchived` (the app's `side-chat/source.ts`) |
 | `model/background-command.ts` | `blockingCommand`, `backgroundCommandWait`, `BlockingCommand`, `BACKGROUND_COMMAND_DELAY_MS` (the app's `tool-calls/background-command/model.ts`) |
-| `model/rewind.ts` | Rewinding: `RewindIncompleteError`, `REWIND_INCOMPLETE`, `rewindConfirmation`, `latestRewindTarget`, `canOfferLatestRewind`, `restoreComposerTextIfEmpty`, `sessionIsRunning`, `hasStagedRevert`, `STAGED_REVERT_NOTICE`, `LATEST_TURN_CHANGED` (the app's `session/rewind.ts`, `components/rewind-menu.tsx`, `command-center/rewind-registration.tsx`) |
+| `model/rewind.ts` | Rewinding: `RewindIncompleteError`, `REWIND_INCOMPLETE`, `rewindConfirmation`, `latestRewindTarget`, `canOfferLatestRewind`, `sessionIsRunning`, `hasStagedRevert`, `STAGED_REVERT_NOTICE`, `LATEST_TURN_CHANGED` (the app's `session/rewind.ts`, `components/rewind-menu.tsx`, `command-center/rewind-registration.tsx`) |
 | `model/git.ts` | Native VCS: `VcsInfo`, `parseVcsInfo`, `VcsDiffMode`, `GitResponseError` |
 | `model/add-project.ts` | Add project rules: `buildAddProjectMethods` (no Clone), `filterAddProjectHosts`, `folderSearch`, `buildWorkingDirectorySuggestions`, `buildProjectPickerOptions`, `typedFolderPath` (a typed `/repo/app/` opens `/repo/app`), `expandHomePath` / `homeFromTildeSearch` (a typed `~/x` expands against the host's home, read off a `~` search), `isOpenableProjectPath`, `shortenPath`, `describeDirectory`, `joinDirectoryPath`, `directoryNameError`, `isAbsoluteFolder` |
 | `stores/host-store.ts` | `HostStore`: everything for one host; `RunningJob`, `FOLDER_HOLD_MS`, `addProjectHosts` |
@@ -149,7 +149,10 @@ What the features read from core:
 - **Question audience.** `host.questionAudience(id)` is native ancestry (`parentID`), no read.
 - **Live command output.** `host.readLiveShellOutput(sessionID, shellID, previous?)` every
   `LIVE_SHELL_OUTPUT_POLL_MS` while the output shows.
-- **New session.** `host.createSession({ …, title, permissions, modelVerifiedAt })`.
+- **New session.** `host.createSession({ …, title, permissions, modelVerifiedAt })`. It names the session
+  itself: a create that got no answer keeps the ID, and the same folder, title, Agent, model and permissions
+  send it again, which OpenCode answers with the session it already made. A changed value, or a lost session
+  that has been used since, gets a new ID.
 - **Visibility and reconnects.** Call `watchAppState(core)` once in the app's root component; see
   "Phone connectivity". `HostConnection.setVisible(visible)` pauses route checks and suspend detection.
 - **Not in core:** terminals (`TerminalsApi`, `attachTerminal`), file writes
@@ -438,7 +441,7 @@ class HostStore {
   forkReply(id, throughMessageID, { signal? }?): Promise<SessionInfo>;   // the reply's Fork (keeps its idle record)
   forkTranscript(id, throughMessageID, { describeTool?, capturedAt?, signal? }?): Promise<{ text; file }>;
   canRewind(id): boolean;                        // connected, known, not archived, not running
-  rewind(id, messageID, files, { signal? }?): Promise<{ text } | null>;   // stage + commit; null: nothing to do
+  rewind(id, messageID, files, { signal?, attachments? }?): Promise<{ text, files } | null>;   // stage + commit; null: nothing to do
   setAgent(id, agent); setModel(id, model);
   replyPermission(request, "once" | "always" | "reject", message?);
   replyForm(form, answer); cancelForm(form, message?);
@@ -627,7 +630,10 @@ Fork and rewind notes (app `session/screen.tsx`, `session/rewind.ts`, `session/f
   has three items: "Rewind conversation" (`files: false`), "Rewind conversation and files" (`true`),
   and "Rewind files", which is always disabled. The command center confirms with
   `rewindConfirmation(files)` and checks `latestRewindTarget()` again before it runs. A staged
-  revert shows `STAGED_REVERT_NOTICE`, hidden while a rewind runs.
+  revert shows `STAGED_REVERT_NOTICE`, hidden while a rewind runs. With `attachments` the prompt's files
+  come back from the bytes OpenCode keeps on the message, prepared before the stage, so a file that can't
+  be brought back fails the rewind with the history whole. While it runs the screen holds the draft
+  (`draft.hold()`): a prompt sent between the stage and the commit is deleted by the commit, or stops it.
 - **Unarchive.** The plugin archives a whole branch and restores one session per call. The app reads
   the archive when Unarchive is pressed and restores the session, then each archived child, depth
   first. A failed archive read restores the session alone; a child's failure ends the walk. The app
@@ -656,7 +662,10 @@ The chat cache (app `opencode/cache.ts`, `replica-cache.ts`, `tail-store.ts`, `p
 - **Saves** (`HostStore.noteTailChange` / `flushTails`): a chat whose newest page changes saves after
   250 ms of quiet, and while it keeps changing (a reply streaming) at most every 10 s
   (`CACHE_SAVE_INTERVAL_MS`); a run's end saves after the quiet alone. `setVisible(false)` (the app going to the background,
-  `core.setAppState`), leaving the chat (its last release) and `dispose` (quit) save at once.
+  `core.setAppState`), leaving the chat (its last release) and `dispose` (quit) save at once. The replica
+  saves 250 ms after a sync, a card or a project read. A later catalog change (`setCatalog`) saves, at most
+  every 10 s, only for a session added, removed, archived or renamed; anything else waits for the app to hide
+  or quit, which also writes a due save at once.
 - **Dropped**: a `session.deleted` drops the chat's page; each catalog read drops the pages of chats
   it no longer lists or lists as changed since (`prune`). Removing a host or changing its password
   clears its pages (`core.ts`: `clearTails`), and once saved hosts load, pages of hosts no longer
@@ -1096,8 +1105,8 @@ File API notes:
 
 **Queued prompts and the history epoch** (`stores/session-timeline.ts`)
 
-- `stream()`, `rows()` and `messageIDs()` leave out the prompts queued for delivery: user input with
-  `delivery: "queue"` (`queuedPromptIDs(inbox)`).
+- `stream()`, `rows()` and `messageIDs()` leave out what is queued for delivery (`queuedPromptIDs(inbox)`):
+  user input with `delivery: "queue"` and other agents' queued messages (`inboxSender`).
   `messages()` still materializes them last; the composer's queue reads `inbox()`. A steering prompt
   is listed (before, `messageIDs()` dropped every pending id).
 - `historyEpoch()` is `<sessionID>:<n>` (agent-stream/native-history.ts): n grows when a message

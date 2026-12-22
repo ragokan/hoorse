@@ -380,3 +380,167 @@ describe("timeline per-delta work", () => {
     expect(chatStreamWork.fullRebuilds).toBe(fullBefore + 1);
   });
 });
+
+describe("older history after a reload", () => {
+  const BASE = Date.parse("2026-12-01T00:00:00Z");
+  const id = (n: number) => `msg_old_${String(n).padStart(3, "0")}`;
+  const range = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, index) => ({ id: id(from + index), type: "user", text: `Prompt ${from + index}`, time: { created: BASE + (from + index) * 1000 } }) as MessageInfo);
+  const ids = (from: number, to: number) => range(from, to).map((message) => message.id);
+  const loaded = (timeline: SessionTimeline) => timeline.messages().map((message) => message.id);
+
+  /**
+   * A chat of `count` messages with its newest page loaded, paged as OpenCode pages it: a cursor names the
+   * message the next page goes on from, and finds nothing once that message is gone.
+   */
+  async function chat(count: number) {
+    const { core, host, fake } = await ready();
+    const set = (messages: MessageInfo[]) => fake.timelines.set(fixtureIds.idle, { ...fake.timelines.get(fixtureIds.idle)!, messages });
+    set(range(1, count));
+    fake.addRoute(async (call, next) => {
+      if (call.method !== "GET" || call.path !== `/api/session/${fixtureIds.idle}/message`) return next();
+      const desc = [...fake.timelines.get(fixtureIds.idle)!.messages].reverse();
+      const cursor = call.query?.cursor as string | undefined;
+      const at = cursor ? desc.findIndex((message) => message.id === cursor) : -1;
+      const data = cursor && at < 0 ? [] : desc.slice(at + 1, at + 1 + Number(call.query?.limit ?? 20));
+      const more = data.length > 0 && data.at(-1) !== desc.at(-1);
+      return { status: 200, headers: {}, body: { encoding: "json", data: { data, cursor: more ? { next: data.at(-1)!.id } : {} } } };
+    });
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the chat");
+    expect(loaded(timeline)).toEqual(ids(count - 19, count));
+    return { core, host, fake, timeline, set };
+  }
+
+  test("more new messages than a page leave no hole, and the ones between load again as older history", async () => {
+    const { timeline, set } = await chat(60);
+    set(range(1, 105));
+    await timeline.load();
+    expect(loaded(timeline)).toEqual(ids(86, 105));
+    await timeline.loadOlder();
+    expect(loaded(timeline)).toEqual(ids(66, 105));
+    timeline.release();
+  });
+
+  test("a reader scrolled up keeps their place: the new messages are read back to the ones they were in", async () => {
+    const { timeline, set } = await chat(60);
+    timeline.keepReadingFrom(id(45));
+    set(range(1, 105));
+    await timeline.load();
+    // Every message from the reader's range to the newest, in order.
+    const after = loaded(timeline);
+    expect(after).toEqual(ids(105 - after.length + 1, 105));
+    expect(after).toContain(id(41));
+    timeline.release();
+  });
+
+  test("a rewind elsewhere past everything loaded leaves the older messages reachable", async () => {
+    const { timeline, set } = await chat(60);
+    set(range(1, 35));
+    await timeline.load();
+    expect(loaded(timeline)).toEqual(ids(16, 35));
+    await timeline.loadOlder();
+    expect(loaded(timeline)).toEqual(ids(1, 35));
+    timeline.release();
+  });
+});
+
+describe("a turn the host is not running", () => {
+  const SESSION = fixtureIds.idle;
+  const open = (fake: FakeTransport) =>
+    fake.timelines.set(SESSION, {
+      ...fake.timelines.get(SESSION)!,
+      messages: [
+        { id: "msg_dead_1", type: "user", text: "Run it", time: { created: 1_000 } },
+        {
+          id: "msg_dead_2", type: "assistant", agent: "build", model: { providerID: "anthropic", id: "claude" }, time: { created: 2_000 },
+          content: [{ type: "tool", id: "call_dead", name: "shell", time: { created: 2_500 }, state: { status: "running", input: { command: "sleep 100" }, structured: {}, content: [] } }],
+        } as unknown as MessageInfo,
+      ],
+    });
+  const toolStatus = (timeline: SessionTimeline) => timeline.rows().flatMap((row) => (row.kind === "tool_call" ? [row.props.status] : []));
+
+  test("reads as ended once the host has synced without it in session.active, and not before", async () => {
+    const { host, fake, core } = await ready();
+    open(fake);
+    const timeline = host.openSession(SESSION);
+    await until(() => timeline.state() === "ready", "the chat");
+    // The history has no closing record, as after a crash of OpenCode.
+    expect(timeline.stream().running).toBe(false);
+    expect(toolStatus(timeline)).toEqual(["canceled"]);
+
+    // Away, the status is unknown; back, it is unknown until the host is read again.
+    const link = fixtureLink(core);
+    link.setStatus("offline");
+    expect(timeline.stream().running).toBe(true);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fake.addRoute(async (call, next) => {
+      if (call.path === "/api/session/active") await gate;
+      return next();
+    });
+    link.setStatus("online");
+    expect(timeline.stream().running).toBe(true);
+    release();
+    await until(() => !timeline.stream().running, "the chat ending after the host synced");
+
+    // A run that starts is running.
+    fake.emit("session.execution.started", { sessionID: SESSION });
+    await until(() => timeline.stream().running, "the run");
+    timeline.release();
+  });
+
+  const asked = (state: string) => ({
+    type: "synthetic", delivery: "steer",
+    payload: { text: "The child asks something.", metadata: { source: "subagent", state, childID: "ses_child", hostID: "host" } },
+  });
+
+  test("a subagent's question notice wakes the chat into a turn once delivered, not while it waits in the inbox", async () => {
+    const { host, fake } = await ready();
+    const timeline = host.openSession(SESSION);
+    await until(() => timeline.state() === "ready", "the chat");
+    timeline.apply({ type: "session.inbox.enqueued", created: Date.now(), data: { sessionID: SESSION, inboxID: "msg_notice", item: asked("question-required") } } as never);
+    // Left in the inbox (a stopped parent): no turn.
+    expect(timeline.stream().running).toBe(false);
+    fake.emit("session.execution.started", { sessionID: SESSION });
+    timeline.apply({ type: "session.inbox.delivered", created: Date.now(), data: { sessionID: SESSION, inboxID: "msg_notice" } } as never);
+    await until(() => host.sessionStatus(SESSION)?.type === "busy", "the run");
+    expect(timeline.stream().running).toBe(true);
+    expect(timeline.stream().turnId).toBe("msg_notice");
+    timeline.release();
+  });
+
+  test("a prompt just sent stays working until the host says it started", async () => {
+    const { host, fake } = await ready();
+    const timeline = host.openSession(SESSION);
+    await until(() => timeline.state() === "ready", "the chat");
+    expect(timeline.stream().running).toBe(false);
+    timeline.apply({ type: "session.inbox.enqueued", created: Date.now(), data: { sessionID: SESSION, inboxID: "msg_dead_new", item: { type: "user", delivery: "steer", payload: { text: "Again" } } } } as never);
+    expect(timeline.stream().running).toBe(true);
+    timeline.release();
+  });
+});
+
+describe("a message from another chat, queued", () => {
+  test("stays out of the transcript until it is delivered", async () => {
+    const { host, fake } = await ready();
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the chat");
+    const shown = () => timeline.rows().filter((row) => row.kind === "peer_message").length;
+    fake.emit("session.inbox.enqueued", {
+      sessionID: fixtureIds.idle,
+      inboxID: "msg_peer_queued",
+      item: {
+        type: "synthetic",
+        delivery: "queue",
+        payload: { text: "The migration is merged.", description: "Migration", metadata: { source: "opencode-improved.peer", fromSessionID: "ses_other", preview: "The migration is merged." } },
+      },
+    });
+    await until(() => timeline.inbox().length === 1, "the queued message");
+    expect(shown()).toBe(0);
+    expect(timeline.messageIDs()).not.toContain("msg_peer_queued");
+    fake.emit("session.inbox.delivered", { sessionID: fixtureIds.idle, inboxID: "msg_peer_queued" });
+    await until(() => shown() === 1, "the delivery");
+    timeline.release();
+  });
+});

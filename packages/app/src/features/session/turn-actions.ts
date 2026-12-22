@@ -1,10 +1,10 @@
-// The session screen's rewind and fork handlers. Rewind: the prompt goes back into an empty composer, the
-// stream follows to the bottom. Transcript fork: a new-session draft in the session's folder with
+// The session screen's rewind and fork handlers. Rewind: the prompt and its attachments go back into an empty
+// composer, the stream follows to the bottom. Transcript fork: a new-session draft in the session's folder with
 // "Chat history.txt" attached and the composer's agent, model and permissions. Each runs as the session's
 // action, which owns its error feedback.
 import { signal, untracked } from "nsh";
 import { navigate, runAction, runSessionAction, type RouteOf, type SessionRef } from "../../app";
-import { type HostStore, type PermissionRule, restoreComposerTextIfEmpty, type ModelRef, type SessionInfo } from "../../core";
+import { type HostStore, type PermissionRule, type ModelRef, type SessionInfo } from "../../core";
 import { prepareNewSessionDraft } from "../composer";
 import { draftForAttachment } from "../composer/draft";
 import { type AssistantForkMode, describeTranscriptTool } from "../timeline";
@@ -34,14 +34,24 @@ export function sessionRewindHandler(input: { host: HostStore; ref: SessionRef; 
   const { host, ref } = input;
   return async (messageID, files) => {
     const result = await runSessionAction(ref, "Rewinding", async () => {
-      const rewound = await host.rewind(ref.sessionId, messageID, files);
-      if (!rewound) return false;
       const draft = composerDraft(ref);
-      const currentText = draft.getSnapshot().text;
-      const nextText = restoreComposerTextIfEmpty({ currentText, rewoundText: rewound.text });
-      if (nextText !== currentText) draft.replaceText(nextText);
-      input.scrollToBottom();
-      return true;
+      // Only an empty composer takes the prompt back, text and files: a draft of the user's is not mixed with it.
+      const empty = () => !draft.getSnapshot().text && !draft.getSnapshot().files.length;
+      // A prompt sent now lands before the revert commits, which then deletes it or fails: Send and Queue wait, and
+      // the draft stays.
+      const release = draft.hold();
+      try {
+        const rewound = await host.rewind(ref.sessionId, messageID, files, { attachments: empty() });
+        if (!rewound) return false;
+        if (empty()) {
+          draft.replaceText(rewound.text);
+          if (rewound.files.length) draft.addFiles(rewound.files);
+        }
+        input.scrollToBottom();
+        return true;
+      } finally {
+        release();
+      }
     });
     if (result.ok && result.value) runAction("message-input.focus");
   };

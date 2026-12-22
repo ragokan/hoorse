@@ -24,6 +24,15 @@ export function createMessageID(now: number = Date.now()): string {
   return `msg_${time}${Array.from(bytes, (byte) => chars[byte % 62]).join("")}`;
 }
 
+/**
+ * A session ID in OpenCode's form (`Session.ID.create`: "ses_" + the descending time and counter in 12
+ * hex digits + 14 base62 chars), for a create that must name the same session again if it is retried.
+ */
+export function createSessionID(now: number = Date.now()): string {
+  const time = (~(BigInt(now) * 0x1000n + 1n) & 0xffffffffffffn).toString(16).padStart(12, "0");
+  return `ses_${time}${Array.from(crypto.getRandomValues(new Uint8Array(14)), (byte) => chars[byte % 62]).join("")}`;
+}
+
 /** A client id as the app makes them: `cid_<uuid without dashes>`. */
 export function createClientId(): string {
   return `cid_${crypto.randomUUID().replace(/-/g, "")}`;

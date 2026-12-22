@@ -16,7 +16,7 @@ import {
   replaceLatest,
   type TimelineState,
 } from "../model/reducer";
-import { executionTurns, type ChatRow, type ChatStreamSnapshot } from "../model/rows";
+import { executionTurns, inboxSender, type ChatRow, type ChatStreamSnapshot } from "../model/rows";
 import { createNativeHistoryStream } from "../model/history-placeholders";
 import { forkBefore, MAX_MESSAGE_PAGE } from "../model/fork";
 import { backgroundCommandWait, blockingCommand, type BlockingCommand } from "../model/background-command";
@@ -28,17 +28,22 @@ import { isSettledPage, type CachedSession } from "../cache/tail-store";
 import { heldTextOnPage, lacking, type HeldText } from "./inflight-text";
 
 export const MESSAGE_PAGE_SIZE = 20;
+
+/** How far a read goes back to a scrolled-up reader's messages (`readBack`): at most 500 newer ones. */
+const READ_BACK_PAGE_SIZE = 50;
+const READ_BACK_PAGES = 10;
 /** The message JSON a chat no screen shows keeps at most (`SessionTimeline.setAway`), beyond what it always keeps. */
 export const AWAY_CHARS = 512 * 1024;
 const EMPTY_CHAT_STREAM: ChatStreamSnapshot = { items: [], head: [], running: false, turnId: null };
 
 /**
- * The inbox's prompts queued for delivery (@opencode/client `session.pending.status` is "queued":
- * user input with `delivery: "queue"`). Steering and synthetic input are not.
+ * The inbox's messages queued for delivery, which the chat shows once they are delivered: the user's
+ * prompts (@opencode/client `session.pending.status` is "queued") and other agents' messages. Steering
+ * input is not one, nor are the system's notes, which show no row.
  */
 export function queuedPromptIDs(pending: readonly InboxItem[]): ReadonlySet<string> {
   const ids = new Set<string>();
-  for (const item of pending) if (item.type === "user" && item.delivery === "queue") ids.add(item.id);
+  for (const item of pending) if (item.delivery === "queue" && (item.type === "user" || inboxSender(item) !== undefined)) ids.add(item.id);
   return ids;
 }
 
@@ -292,13 +297,12 @@ export class SessionTimeline {
   /** What `chat` was made for: the fork time and the Side chat's creation time. */
   private chatKey: { forkedAt: number | undefined; sideChatCreatedAt: number | undefined } | null = null;
   /**
-   * A shutdown interrupted the turn that is open (OpenCode records no idle for it, so the messages still read open): nothing runs until
-   * the next execution starts, so the stream says it is not running. Set and cleared by `apply`.
+   * A shutdown interrupted the turn that is open: nothing runs until the next execution starts, even if the
+   * host's active set has not caught up. Set and cleared by `apply`.
    */
   private readonly stalled = signal(false);
-  /** `stream()`'s last snapshot and the stalled one made from it (stream() runs often; the same snapshot keeps the same view). */
-  private stalledFrom: ChatStreamSnapshot | null = null;
-  private stalledView: ChatStreamSnapshot | null = null;
+  /** The last history `closeTurn` closed, and what it made of it (stream() runs often). */
+  private closed: { messages: readonly MessageInfo[]; out: readonly MessageInfo[] } | null = null;
   /** The last `sentMessages` input and output (stream() runs often). */
   private visible: { messages: readonly MessageInfo[]; pending: readonly InboxItem[]; out: readonly MessageInfo[] } | null = null;
   /** The history epoch: bumped when a message id leaves `messageIDs`. */
@@ -617,7 +621,7 @@ export class SessionTimeline {
       visible = { messages: state.messages, pending: state.pending, out: sentMessages(state.messages, state.pending) };
       this.visible = visible;
     }
-    const messages = visible.out;
+    const messages = this.closeTurn(state, visible.out);
     const info = this.host.session(this.sessionID);
     const forkedAt = info?.fork ? info.time.created : undefined;
     const sideChatCreatedAt = this.host.sideChatCreatedAt(this.sessionID);
@@ -626,14 +630,34 @@ export class SessionTimeline {
       this.chat = createNativeHistoryStream(this.sessionID, forkedAt, sideChatCreatedAt);
       this.chatKey = { forkedAt, sideChatCreatedAt };
     }
-    const snapshot = this.chat.update(messages);
-    if (!snapshot.running || !this.stalled()) return snapshot;
-    if (this.stalledFrom !== snapshot) {
-      this.stalledFrom = snapshot;
-      this.stalledView = { ...snapshot, running: false };
-    }
-    return this.stalledView!;
+    return this.chat.update(messages);
   };
+
+  /**
+   * The messages the stream projects. A turn with no closing record reads as running, so one is added here
+   * when nothing is running it, and the turn and its tool calls read as ended:
+   * - a notice still in the inbox has started no turn (a stopped parent keeps it there);
+   * - a crash or a shutdown of OpenCode writes no record, so a turn the host is not running is over.
+   *   A prompt still on its way keeps the chat working: the host says the run started a moment after it
+   *   takes the prompt.
+   */
+  private closeTurn(state: TimelineState, messages: readonly MessageInfo[]): readonly MessageInfo[] {
+    const last = messages.at(-1);
+    if (!last) return messages;
+    const waits = (message: MessageInfo) => state.pending.some((item) => item.id === message.id);
+    let at = messages.length - 1;
+    while (at >= 0 && messages[at]!.type === "synthetic" && waits(messages[at]!)) at--;
+    const noTurn = at < messages.length - 1 && (at < 0 || messages[at]!.type === "idle");
+    if (!noTurn) {
+      if (last.type === "idle") return messages;
+      if (!this.stalled() && (!this.host.notRunning(this.sessionID) || waits(last))) return messages;
+    }
+    if (this.closed?.messages !== messages) {
+      const created = (last.type === "assistant" && last.time.completed) || last.time.created;
+      this.closed = { messages, out: [...messages, { id: `${last.id}:ended`, type: "idle", outcome: "interrupted", time: { created } }] };
+    }
+    return this.closed.out;
+  }
 
   /**
    * Loaded message ids, oldest first, without the prompts queued for delivery (the app store's
@@ -799,10 +823,12 @@ export class SessionTimeline {
       if (seq !== this.loadSeq || this.disposed || controller.signal.aborted) return;
       const info = untracked(this.info);
       const checkpoint = Date.now();
-      const [page, [inbox, permissions, forms]] = await Promise.all([
+      let [page, [inbox, permissions, forms]] = await Promise.all([
         probed ?? this.host.readWhileCreated(id, () => this.host.readMessagePage({ sessionID: id, limit: MESSAGE_PAGE_SIZE, order: "desc" }, controller.signal), controller.signal),
         inputs,
       ]);
+      if (seq !== this.loadSeq || this.disposed) return;
+      if (!probed) page = await this.readBack(page, controller.signal);
       if (seq !== this.loadSeq || this.disposed) return;
       this.kept = false;
       if (!probed) this.heldSnapshot = info ? { info, checkpoint } : null;
@@ -834,8 +860,14 @@ export class SessionTimeline {
           this.host.queueRefresh(id);
         }
         this.setState(next);
+        // The read let go of the oldest held message (more new ones than it holds, or a rewind past it): the held
+        // cursor goes on from a place no longer loaded, or no longer in the chat.
+        const oldest = current.messages[0];
+        const lost = !!oldest && !next.messages.some((message) => message.id === oldest.id);
         // A trimmed range keeps its rebuild (`loadOlder`): this page's cursor would re-read what it holds.
-        if (!probed && ((this.olderCursor === undefined && !this.trimmed) || current.messages.length === 0)) {
+        if (!probed && ((this.olderCursor === undefined && !this.trimmed) || current.messages.length === 0 || lost)) {
+          // An older read still in flight continues the range that was just let go.
+          if (lost) this.trims++;
           this.olderCursor = page.cursor.next ?? undefined;
           this.trimmed = false;
           // A page under the session's learned budget can hold fewer than 20 and still have more.
@@ -902,6 +934,31 @@ export class SessionTimeline {
       // A chat the host keeps live without a screen fails only itself: it is let go.
       this.host.noteReadFailure(this.sessionID, error);
     }
+  }
+
+  /**
+   * The newest page, or it and the pages back to the loaded range. A read that shares no message with what is loaded
+   * drops the loaded ones (`replaceLatest`); a reader scrolled up in them would be thrown from their place, so what
+   * arrived is read back to them, up to `READ_BACK_PAGES`. Past that, or once they are gone, the page stands alone.
+   */
+  private async readBack(page: Page<MessageInfo>, signal: AbortSignal): Promise<Page<MessageInfo>> {
+    const state = untracked(() => this.stateSignal());
+    // Without the prompts still waiting: the host's history doesn't hold them, and theirs is the newest time.
+    const waiting = new Set(state.pending.map((item) => item.id));
+    const held = state.messages.filter((message) => !waiting.has(message.id));
+    const newest = held.at(-1);
+    if (!this.readingFrom || !newest || !held.some((message) => message.id === this.readingFrom)) return page;
+    const ids = new Set(held.map((message) => message.id));
+    const reaches = (data: readonly MessageInfo[]) => data.some((message) => ids.has(message.id));
+    let { data, cursor } = page;
+    // A page older than what is held is a rewind, not new messages: there is nothing to reach.
+    for (let pages = 0; pages < READ_BACK_PAGES && cursor.next && !reaches(data) && (data.at(-1)?.time.created ?? 0) >= newest.time.created; pages++) {
+      const next = cursor.next;
+      const older = await this.host.readWhileCreated(this.sessionID, () => this.host.readMessagePage({ sessionID: this.sessionID, limit: READ_BACK_PAGE_SIZE, cursor: next }, signal), signal);
+      data = [...data, ...older.data];
+      cursor = older.cursor;
+    }
+    return reaches(data) ? { data, cursor } : page;
   }
 
   /** Loads the next older page (20 messages). */

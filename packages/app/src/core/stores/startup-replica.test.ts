@@ -15,6 +15,7 @@ import { deferred, sleep, testProject, testSession, until } from "../fixtures/te
 import { boundReplica, createReplicaStore, REPLICA_CATALOG, type CachedReplica } from "../cache/replica-store";
 import { createKeptStore } from "../cache/kept-store";
 import { memoryTailStorage } from "../cache/tail-storage";
+import { createTailStore } from "../cache/tail-store";
 import { createCore } from "../core";
 import type { HostEntry } from "../hosts/registry";
 import { HostStore } from "./host-store";
@@ -53,7 +54,7 @@ function coldHost(fake: FakeTransport, storage: ReturnType<typeof memoryTailStor
     ? { id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" }
     : { id: key, kind: "remote", label: key, url: "ws://host/ws" };
   const link = new FakeLink(fake, { status: "offline", localServerId: fake.serverId });
-  const host = new HostStore(key, () => entry, link, { replica: createReplicaStore(storage, key), kept: createKeptStore(storage, key) });
+  const host = new HostStore(key, () => entry, link, { tails: createTailStore({ storage, key }), replica: createReplicaStore(storage, key), kept: createKeptStore(storage, key) });
   return { host, link };
 }
 
@@ -127,6 +128,36 @@ describe("replica v3 sidebar seed", () => {
     }
   });
 
+  test("a chat opened before the stored replica loaded shows its kept page once it has, while the host has answered nothing", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const info = fake.sessions.get(fixtureIds.idle)!;
+    const messages = fake.timelines.get(fixtureIds.idle)!.messages.slice(-20);
+    await createReplicaStore(storage, "local").save(fixtureReplica(fake));
+    await createTailStore({ storage, key: "local" }).put([{ info, messages, inbox: [], hasOlder: false }]);
+    const gate = deferred<void>();
+    // A remote host still connecting answers nothing: what shows can only come from the device.
+    fake.addRoute(async () => {
+      await gate.promise;
+      return undefined;
+    });
+    const { host } = coldHost(fake, storage);
+    try {
+      // The app's order at a cold start: the store is made, and the screen opens its chat before the replica is read.
+      expect(host.sessions().length).toBe(0);
+      const timeline = host.openSession(fixtureIds.idle);
+      await until(() => timeline.messages().length > 0, "the kept page, with no answer from the host");
+      expect(timeline.state()).toBe("loading");
+      expect(timeline.messages().map((message) => message.id)).toEqual(messages.map((message) => message.id));
+      expect(timeline.syncState()?.status).not.toBe("loading");
+      timeline.release();
+    } finally {
+      gate.resolve();
+      await sleep(10);
+      host.dispose();
+    }
+  });
+
   test("updatedAt: the saved time at a cold start, the moment the host went away after a sync, saved for the next launch", async () => {
     const storage = memoryTailStorage();
     const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
@@ -151,6 +182,66 @@ describe("replica v3 sidebar seed", () => {
       }
       expect(stored).toBeGreaterThanOrEqual(before);
     } finally {
+      host.dispose();
+    }
+  });
+
+  test("an archive and a delete are saved by the time the app hides, so neither comes back after a restart", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const { host, link } = coldHost(fake, storage);
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list");
+      await savedReplica(storage, (replica) => replica.catalog.some((session) => session.id === fixtureIds.idle), "the first save");
+      await host.archiveBranch(fixtureIds.idle, () => true);
+      // Deleted by another client: only its event tells.
+      await fake.call({ method: "DELETE", path: `/api/session/${fixtureIds.done}` } as never);
+      await until(() => !host.session(fixtureIds.done), "the delete");
+      host.setVisible(false);
+      const saved = await savedReplica(storage, (replica) => !replica.catalog.some((session) => session.id === fixtureIds.done), "the delete");
+      expect(saved.catalog.find((session) => session.id === fixtureIds.idle)?.time.archived).toBeDefined();
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("usage and run events write nothing, an archive does, and a hidden app writes once, only after a change", async () => {
+    const storage = memoryTailStorage();
+    let writes = 0;
+    const set = storage.setMany;
+    storage.setMany = (entries) => {
+      if (V3("local") in entries) writes++;
+      return set(entries);
+    };
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const { host, link } = coldHost(fake, storage);
+    const clock = Date.now;
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list");
+      await sleep(600);
+      // A minute on: the spacing of saves is over, so a save scheduled now would land within its debounce.
+      Date.now = () => clock() + 60_000;
+      const synced = writes;
+      fake.emit("session.usage.updated", { sessionID: fixtureIds.idle, cost: 1.25, tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } });
+      fake.emit("session.execution.started", { sessionID: fixtureIds.idle });
+      fake.emit("session.execution.succeeded", { sessionID: fixtureIds.idle });
+      await sleep(600);
+      expect(host.session(fixtureIds.idle)?.cost).toBe(1.25);
+      expect(writes).toBe(synced);
+      host.setVisible(false);
+      await until(() => writes === synced + 1, "the hidden app's write");
+      host.setVisible(true);
+      host.setVisible(false);
+      await sleep(100);
+      expect(writes).toBe(synced + 1);
+      host.setVisible(true);
+      Date.now = () => clock() + 120_000;
+      await host.archiveBranch(fixtureIds.idle, () => true);
+      await until(() => writes > synced + 1, "the archive's write");
+    } finally {
+      Date.now = clock;
       host.dispose();
     }
   });

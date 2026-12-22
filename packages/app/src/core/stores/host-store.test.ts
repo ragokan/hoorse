@@ -596,6 +596,42 @@ describe("actions", () => {
     expect(unresolved.model).not.toEqual({ providerID: "openai", id: "gpt-legacy" });
   });
 
+  test("Create again after a lost reply names the same session, and another once a value changes or it was touched", async () => {
+    const { core, host } = await ready({ autoReply: false });
+    const fake = fixtureTransport(core);
+    let lose = false;
+    // OpenCode takes the create, and the reply never arrives.
+    fake.addRoute(async (call, next) => {
+      if (!lose || call.method !== "POST" || call.path !== "/api/session") return next();
+      await next();
+      throw new Error("The connection was lost.");
+    });
+    const create = (title: string) => host.createSession({ directory: FOLDERS.lab, title });
+    const made = (title: string) => [...fake.sessions.values()].filter((session) => session.title === title);
+    const lost = async (title: string) => {
+      lose = true;
+      await expect(create(title)).rejects.toThrow("The connection was lost.");
+      lose = false;
+    };
+
+    await lost("Sweep");
+    const retried = await create("Sweep");
+    expect(made("Sweep").map((session) => session.id)).toEqual([retried.id]);
+    // Once a create answered, the next one is a new chat.
+    expect((await create("Sweep")).id).not.toBe(retried.id);
+
+    await lost("Spectrum");
+    const other = await create("Spectrum, again");
+    expect(made("Spectrum").map((session) => session.id)).not.toContain(other.id);
+
+    // The lost one turned up in the list and was used: the same form makes a new chat.
+    await lost("Plot");
+    const [first] = made("Plot");
+    fake.sessions.set(first!.id, { ...first!, time: { ...first!.time, updated: first!.time.updated + 1_000 } });
+    host.upsertSession(fake.sessions.get(first!.id)!);
+    expect((await create("Plot")).id).not.toBe(first!.id);
+  });
+
   test("reads files, git and the catalog through the host", async () => {
     const { core, host } = await ready();
     const listing = await host.files.list(FOLDERS.harbor, ".");

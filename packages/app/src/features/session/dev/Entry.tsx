@@ -70,6 +70,28 @@ export const CALL_COUNTS_KEY = "@hoorse:dev/session-call-counts";
 export const PAGE_READS_KEY = "@hoorse:dev/session-page-reads";
 const CREATED_READS_KEY = "@hoorse:dev/session-created-reads";
 
+/** `hold` in the fixture options: these calls (`"POST /api/…"`) answer only after `app.host.send("dev.release")`. */
+function holdCalls(core: Core, calls: readonly string[]) {
+  const released = new Promise<void>((resolve) => host.on("dev.release", () => resolve()));
+  fixtureTransport(core).addRoute(async (call, next) => {
+    if (calls.includes(`${call.method} ${call.path}`)) await released;
+    return next();
+  });
+}
+
+/**
+ * `nestedSideChat` in the fixture options: `done` is a Side chat of `idle`, and `agedDone` a Side chat forked
+ * from that one. OpenCode's fork names the Side chat it was made from; the route's session lists both.
+ */
+function nestSideChats(core: Core) {
+  const fake = fixtureTransport(core);
+  const patch = (id: string, change: Partial<SessionInfo>) => fake.sessions.set(id, { ...fake.sessions.get(id)!, ...change });
+  patch(fixtureIds.idle, { metadata: { "opencode-improved": { v: 1, sessionID: fixtureIds.idle, rev: 1, sideChats: [fixtureIds.done, fixtureIds.agedDone] } } });
+  const boundary = { type: "through", messageID: "" } as const;
+  patch(fixtureIds.done, { fork: { sessionID: fixtureIds.idle, boundary } });
+  patch(fixtureIds.agedDone, { fork: { sessionID: fixtureIds.done, boundary } });
+}
+
 function failPromptIndexOnce(core: Core) {
   let refused = false;
   fixtureTransport(core).addRoute(async (call, next) => {
@@ -319,7 +341,10 @@ void Promise.all([
   Storage.getItem(OLDER_PAGES_NOW_KEY).catch(() => null),
   Storage.getItem(PROMPT_INDEX_FAIL_KEY).catch(() => null),
 ]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big, olderPages, olderPagesNow, promptIndexFail]) => {
-  const { core } = createTimelineFixture(parseOptions(options));
+  const fixtureOptions = parseOptions(options) as TimelineFixtureOptions & { hold?: string[]; nestedSideChat?: boolean };
+  const { core } = createTimelineFixture(fixtureOptions);
+  if (fixtureOptions.hold) holdCalls(core, fixtureOptions.hold);
+  if (fixtureOptions.nestedSideChat) nestSideChats(core);
   if (big) inflate(core, Number(big));
   if (olderPages) installOlderPages(core, olderPages, olderPagesNow);
   // `app.host.send("dev.indicator-report", { seq })`: the looping indicators now, into storage (headless tests read it).

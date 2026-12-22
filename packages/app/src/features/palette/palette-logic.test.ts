@@ -9,7 +9,7 @@ import { openInSidePanel, registerSidePanelScopeResolver, setSidePanelFocus, typ
 import { resetNavigation } from "../../app";
 import { createFixtureCore, FOLDERS, fixtureTransport, disposeFixtureCores } from "../../core/fixtures";
 import { until } from "../../core/fixtures/test-helpers";
-import { folderActivity } from "./built-in";
+import { buildBuiltInRows, folderActivity } from "./built-in";
 import { commandContext } from "./context";
 
 afterEach(disposeFixtureCores);
@@ -154,4 +154,18 @@ test("the palette context follows the focused panel tab, else the route session"
   expect(ctx.focusedTabKind).toBe("session");
   expect(ctx.focusedSessionID).toBe("ses_fx_idle");
   off();
+});
+
+test("a chat and its folder are dated by the last run, not by a mark, a rename or a view since", async () => {
+  const core = createFixtureCore({ now: Date.now(), streamDelayMs: 1 });
+  const host = core.host("local")!;
+  await until(() => host.phase() === "ready", "the fixture host to sync");
+  const info = host.session("ses_fx_idle")!;
+  const ran = Math.max(info.time.created, info.time.busy ?? 0, info.time.idle ?? 0);
+  // Marking it unread writes the session, which moves `time.updated`.
+  host.upsertSession({ ...info, time: { ...info.time, updated: ran + 30 * 24 * 3_600_000 } });
+  const rows = buildBuiltInRows(core, false);
+  expect(rows.sessions.find((row) => row.session.id === info.id)?.activityAt?.getTime()).toBe(ran);
+  const newestFolder = Math.max(...rows.folders.map((row) => row.activityAt?.getTime() ?? 0));
+  expect(newestFolder).toBeLessThan(ran + 30 * 24 * 3_600_000);
 });

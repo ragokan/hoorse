@@ -34,12 +34,14 @@ export function rewindConfirmation(files: boolean) {
 
 /**
  * The message "Rewind latest turn" targets: the newest user message in the live head, else in
- * the settled history; none when it is a sub-agent's message, an automation's or blank.
+ * the settled history; none when it is a sub-agent's message, an automation's or has neither
+ * text nor attachments.
  */
 export function latestRewindTarget(history: readonly StreamItem[], head: readonly StreamItem[]): string | undefined {
   const latest =
     head.findLast((item) => item.kind === "user_message") ?? history.findLast((item) => item.kind === "user_message");
-  return latest?.kind === "user_message" && !latest.agentEvent && !latest.automationLabel && latest.text.trim()
+  return latest?.kind === "user_message" && !latest.agentEvent && !latest.automationLabel &&
+    (latest.text.trim() || latest.images?.length || latest.attachments?.length)
     ? latest.messageId
     : undefined;
 }
@@ -47,12 +49,6 @@ export function latestRewindTarget(history: readonly StreamItem[], head: readonl
 /** Whether the command center offers "Rewind latest turn" (screen.tsx): framed, not syncing, nothing staged. */
 export function canOfferLatestRewind(framed: boolean | undefined, syncing: boolean, staged: boolean): boolean {
   return framed === true && !syncing && !staged;
-}
-
-/** The rewound prompt goes back to an empty composer only (rewind.ts). */
-export function restoreComposerTextIfEmpty(input: { currentText: string; rewoundText: string }): string {
-  if (input.currentText.length > 0) return input.currentText;
-  return input.rewoundText;
 }
 
 /** A turn runs (busy or waiting to retry); the app offers no rewind then (screen.tsx). */
