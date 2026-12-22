@@ -2,7 +2,7 @@
 // it applies and what it does. Keyboard shortcuts (NSH keymap), the application menu and the
 // Command Center all run actions by id. Defaults come from ./defaults.ts.
 import type { Bounds, Point, ViewRef } from "nsh";
-import { computed, keymap, signal, untracked, type JSX } from "nsh";
+import { cleanup, computed, keymap, signal, untracked, type JSX } from "nsh";
 import {
   CHORD_TIMEOUT_MS,
   DEFAULT_ACTIONS,
@@ -84,13 +84,37 @@ export interface Action {
 
 // ── Keyboard context ────────────────────────────────────────────────────────────────────────────
 
-const focusScopeSignal = signal<FocusScope>("other");
+// One hold per focused input, in focus order. The newest one's scope applies, so it does not matter whether the next
+// input's focus arrives before or after the last one's blur.
+const focusHolds = signal<readonly { scope: FocusScope }[]>([]);
 const commandCenterOpenSignal = signal(false);
 const backgroundCommandSignal = signal(false);
 
-/** Where the keyboard focus is (features set it from their inputs' onFocus / onBlur). */
-export const focusScope = (): FocusScope => focusScopeSignal();
-export const setFocusScope = (scope: FocusScope): void => focusScopeSignal.set(scope);
+/** Where the keyboard focus is, as its inputs report it (`focusScopeHold`). */
+export const focusScope = computed<FocusScope>(() => focusHolds().at(-1)?.scope ?? "other");
+
+/**
+ * An input's hold on the keyboard's scope: call `focus` and `blur` from the input's own events. Call it in a
+ * component body, so an input that goes while focused lets go too.
+ */
+export function focusScopeHold(scope: FocusScope): { focus(): void; blur(): void } {
+  let held: { scope: FocusScope } | undefined;
+  const blur = () => {
+    const gone = held;
+    if (!gone) return;
+    held = undefined;
+    focusHolds.update((holds) => holds.filter((each) => each !== gone));
+  };
+  cleanup(blur);
+  return {
+    focus: () => {
+      blur();
+      const next = (held = { scope });
+      focusHolds.update((holds) => [...holds, next]);
+    },
+    blur,
+  };
+}
 export const setCommandCenterOpen = (open: boolean): void => commandCenterOpenSignal.set(open);
 /** A foreground command can be moved to the background (the timeline feature sets it). */
 export const setBackgroundCommandAvailable = (available: boolean): void => backgroundCommandSignal.set(available);
@@ -101,7 +125,7 @@ export function conditionHolds(condition: ShortcutCondition | undefined): boolea
   if (condition.backgroundCommand && !backgroundCommandSignal()) return false;
   if (condition.focusScope !== undefined) {
     const scopes = typeof condition.focusScope === "string" ? [condition.focusScope] : condition.focusScope;
-    if (!scopes.includes(focusScopeSignal())) return false;
+    if (!scopes.includes(focusScope())) return false;
   }
   return true;
 }

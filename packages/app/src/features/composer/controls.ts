@@ -184,7 +184,7 @@ export function sessionAgentControls(input: {
     selectedPermissions: () => info()?.permissions ?? agent()?.permissions,
     ...cycles(model, selection, selectedModel),
     /**
-     * The composer shows an unset level as its resolved level and unset rules as Full access:
+     * The composer shows the picked model, an unset level as its resolved level and unset rules as Full access:
      * apply them before a send, so the run matches what is shown.
      */
     async applyShownSelection() {
@@ -193,10 +193,13 @@ export function sessionAgentControls(input: {
       if (!host || !current) return;
       const shown = untracked(selection);
       const ref = untracked(selectedModel);
-      if (current.model && shown.effort && current.model.variant !== shown.effort)
-        await host.setModel(input.sessionId, { ...current.model, variant: shown.effort });
-      else if (!current.model && ref && shown.effort && ref.variant !== shown.effort)
-        await host.setModel(input.sessionId, { ...ref, variant: shown.effort });
+      if (ref) {
+        // A pick still in flight is not in the session yet: it goes again and is waited for, so the prompt cannot
+        // start on the old model. OpenCode ignores a switch to the model the session already has.
+        const unsettled = !!untracked(pendingPick)?.model && !pendingSelectionSettled(current, untracked(pendingPick));
+        const unleveled = !!shown.effort && (current.model ?? ref).variant !== shown.effort;
+        if (unsettled || unleveled) await host.setModel(input.sessionId, shown.effort ? { ...ref, variant: shown.effort } : ref);
+      }
       // Full access only when neither the session nor its Agent has rules of its own:
       // an Agent's Ask/custom rules are kept.
       const shownAgent = untracked(agent);

@@ -53,6 +53,8 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
 
 ### Picker and tracks
 
+- A folder's model and Agent lists follow OpenCode's events only while a view holds the folder, so a chat reads an
+  old list again as it comes to the front (older than a minute) and as its picker opens (older than 5 s).
 - The wide picker is NSH's `Command`: one 368 pt list with a heading per provider (its mark and the
   models it shows). The highlight opens on the selected model, else the first row. Search spans all
   providers and the configured Agents, including folded models tagged **Older**; the app ranks it
@@ -102,8 +104,19 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
   the track panels open as sheets. The context meter opens details on press.
 - `Picker.pickImages` requests compatible photos with a 2,000 px longest edge and 0.85 JPEG
   quality. `Picker.pickFiles` gets the remaining byte budget. The same Core preparation checks
-  the combined 4 MiB total before uploads and draft updates. `Input.onPaste` inserts normal
-  text and forwards native raster image bytes. On iOS, **Paste image** reads the system clipboard
+  the combined 4 MiB total before uploads and draft updates.
+  - OpenCode sends a model PNG, JPEG, GIF and WebP only and drops other images without a word, so HEIC, TIFF, AVIF
+    and BMP are converted to PNG first (`image-convert.ts`: the platform decodes, an offscreen canvas encodes).
+    macOS and iOS decode all four; Android has no TIFF decoder and reads AVIF from Android 12. An image the device
+    cannot decode is refused by name and the rest of the selection attaches. A headless test run renders no canvas,
+    so tests of the conversion pass their own converter. The connection is not checked again after a pick or a
+  paste (a phone's picker can outlast it): files that go inline attach, and a failed upload names its file in the
+  attachment error. A paste inserts its text natively and
+  forwards native raster image bytes. The Mac's own paste would also type the names of files copied in Finder, so
+  there the input only reports the paste (`pasteBehavior`) and inserts the text with `insertText`, unless the text
+  just names the pasted files (`namesPastedFiles`). A folder dropped or pasted from this device is sent by its path,
+  like an `@` folder, so it needs a host on this machine; on another host it is left out, the composer says so, and
+  the files beside it attach. On iOS, **Paste image** reads the system clipboard
   on demand. On Android the menu omits **Paste image** because NSH only reads clipboard text there;
   pasting an image from the keyboard still works.
 
@@ -118,6 +131,8 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
   - An open composer's draft keeps its prompt.
   - A new draft refuses to send until a composer adopts it.
 - A mounted composer for that session takes the focus.
+- While a file is being read (here, an `@` mention or a Files-tree drag), the draft does not send and New session
+  does not Create: `attachWhenRead` holds it until the file is in or the read has failed.
 - When a read fails, the draft shows the attachment error.
 - An unknown host returns false.
 
@@ -127,7 +142,7 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
 
 | Key | |
 |---|---|
-| `@hoorse:draft:["<hostId>","<sessionId>"]` | The draft checkpoint (text, files, selection). An image's preview is not in it: a small inline image's data is kept once and restored as its preview; a large image's bytes are a file under the data folder (`draft-images/<attachment id>`), which the checkpoint names and which goes with the attachment (removed, sent, discarded); files no draft names are removed when drafts load. Where there is no data folder, a restored large image has no preview. |
+| `@hoorse:draft:["<hostId>","<sessionId>"]` | The draft checkpoint (text, files, selection). Storage holds 5 MiB for the whole app, so no attachment's bytes are in it: each is written once to a file under the data folder (`draft-images/<attachment id>`) that the checkpoint names, an inline attachment's data or a large image's preview. A file is removed only after a checkpoint that no longer names it is saved; files no draft names are removed when drafts load. A refused write leaves the checkpoint saved before and says so in the composer. A session's `session.deleted` event removes its draft; a deletion this device never hears of leaves it. Where there is no data folder (the web), the checkpoint holds inline data and a restored large image has no preview. Checkpoints written before the files still load, and move to files on their next save. |
 | `@hoorse:queue-cleanup:["<hostId>","<sessionId>"]` | Queue first's cleanup journal: the queued prompts still to cancel after their copies were admitted. |
 | `@hoorse:composer-model-speeds` | The speed tier last chosen per standard model (`{ state, version: 0 }`). |
 | `@hoorse:new-session-preferences` | The Agent/model a new session was last created with, per host (`../new-session/preferences.ts`); the Mode is never stored. |

@@ -75,7 +75,7 @@ export const DEFAULT_ACTIONS: Readonly<Record<string, ActionDefaults>> = {
   "settings.close": {
     title: "Close settings",
     keys: ["escape"],
-    condition: { commandCenter: false, focusScope: ["message-input", "other"] },
+    condition: { commandCenter: false, focusScope: ["message-input", "editable", "other"] },
   },
 
   // Folders & Sessions

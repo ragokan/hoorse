@@ -57,8 +57,11 @@ validation errors belong beside the field.
 
 A form whose primary action stays disabled while the answer is incomplete says why beside it. On a
 phone nothing hovers, so a dimmed button alone reads as broken. A question card names the blocker:
-a missing answer, another open question, or an unreachable host. Show the reply in flight, then
+a missing answer, an answer past the field's counts, lengths or bounds, another open question, or an unreachable
+host. Show the reply in flight, then
 show sent or dismissed when the host accepts it, without waiting for the pending read to catch up.
+`formLimit` mirrors the checks OpenCode makes before it takes a reply. It leaves `pattern` and `format` to OpenCode,
+and a reply OpenCode refuses (400) shows OpenCode's reason instead of "Try again".
 
 Keep the question actions and their reason below the options and custom-answer field on every
 layout, scrolling with the transcript. Use a row on wide layouts and stack the actions on phones.

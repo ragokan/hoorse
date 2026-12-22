@@ -42,6 +42,27 @@ async function openPicker(app: App) {
 
 await warmUp(ENTRY, EXTENDED);
 
+// A config edit made while no view held the folder sends it no event.
+test("an old model list is read again when the chat comes back to the front and when the picker opens", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:combined-model-selector");
+  const reads = () => calls(app).filter((call) => call.path.endsWith("/catalog.model.list")).length;
+  await app.waitUntil(() => reads() > 0);
+  const first = reads();
+  await app.setLifecycle("background");
+  await app.setLifecycle("active");
+  // Just read: nothing to do.
+  expect(reads()).toBe(first);
+  await app.setLifecycle("background");
+  await app.clock!.runFor(61_000);
+  await app.setLifecycle("active");
+  await app.waitUntil(() => reads() === first + 1);
+  await app.clock!.runFor(6_000);
+  await app.press("id:combined-model-selector");
+  await app.waitUntil(() => reads() === first + 2);
+  app.dispose();
+});
+
 test("older releases fold behind Older models; the heading counts what shows", async () => {
   const app = await open(ENTRY, EXTENDED);
   await openPicker(app);

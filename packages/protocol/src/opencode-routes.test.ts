@@ -40,3 +40,13 @@ test("worktree remove is allowlisted with manage and file-write permissions, and
     body: "worktreeRemove",
   });
 });
+
+// OpenCode answers a slash command only after it has prepared it (a command's shell lines run first), so it may take
+// far longer than a call's default 30 seconds. Cut off there, the command never runs.
+test("a slash command may take as long as a generation", () => {
+  const timeout = (operation: string) =>
+    openCodeRoutes.find((route) => route.operation === operation)?.timeoutMs;
+  expect(timeout("session.command")).toBe(10 * 60_000);
+  expect(timeout("session.command")).toBe(timeout("session.generate"));
+  expect(timeout("session.prompt")).toBeUndefined();
+});

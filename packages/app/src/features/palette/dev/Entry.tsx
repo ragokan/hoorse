@@ -106,6 +106,11 @@ host.on("dev.palette.fail-call", (payload) => {
   if (input.message) failures.set(input.call, new Error(input.message));
   else failures.delete(input.call);
 });
+// `app.host.send("dev.palette.emit", { type, data })`: a live event of the local host.
+host.on("dev.palette.emit", (payload) => {
+  const { type, data } = payload as { type: string; data: Record<string, unknown> };
+  fixtureLink(core, "local").transport.emit(type as never, data as never);
+});
 // `app.host.send("dev.history.change", { sessionID, change })`: another client starts ("run") or restores the
 // session once its next delete inspection has been answered, so while that delete's confirmation is up.
 host.on("dev.history.change", (payload) => {

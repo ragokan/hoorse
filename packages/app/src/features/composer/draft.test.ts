@@ -3,7 +3,8 @@
 import { computed, effect, Storage } from "nsh";
 import { describe, expect, test } from "nsh/test";
 import { preparePromptFiles } from "../../core/model/prompt-files";
-import { DRAFT_STORAGE_PREFIX, draftKey, newSessionDraft, openComposerDraft, resetComposerDrafts, useDraftImages, type Admit } from "./draft";
+import { createFixtureCore, fixtureIds } from "../../core/fixtures";
+import { DRAFT_STORAGE_PREFIX, draftKey, useDeletedSessionDrafts, newSessionDraft, openComposerDraft, resetComposerDrafts, sessionDraft, useDraftImages, type Admit } from "./draft";
 import { fileDraftImages, type DraftImageFiles, dataUriBytes, imageFileName, isRefused } from "./draft-images";
 
 describe("draft-checkpoint.test", () => {
@@ -242,6 +243,326 @@ describe("draft-checkpoint.test", () => {
     resetComposerDrafts();
     useDraftImages(undefined);
     await Storage.removeItem(DRAFT_STORAGE_PREFIX + draftKey("local", "ses_n25_adopted"));
+  });
+
+  // ---- every inline attachment's bytes are in a file; the record only names them ----
+
+  /** `count` inline images of `bytes` each, as a paste of screenshots prepares them. */
+  const screenshots = (count: number, bytes: number) =>
+    preparePromptFiles(
+      Array.from({ length: count }, (_, index) => ({
+        fileName: `shot-${index}.png`,
+        mimeType: "image/png",
+        readBytes: async () => Uint8Array.from({ length: bytes }, (__, at) => (at * 31 + index) & 255),
+      })),
+      async () => ({ path: "/unused" }),
+    );
+
+  async function reopen(sessionID: string, key: string) {
+    resetComposerDrafts();
+    const draft = openComposerDraft({ sessionID, draftKey: key, prompt: refuse });
+    await draft.ready;
+    return draft;
+  }
+
+  async function clean(key: string) {
+    resetComposerDrafts();
+    useDraftImages(undefined);
+    await Storage.removeItem(DRAFT_STORAGE_PREFIX + key);
+  }
+
+  test("sixteen screenshots and the text survive a restart: their bytes are not in the 5 MiB storage", async () => {
+    const folder = memoryFolder();
+    useDraftImages(folder.images);
+    const key = "d10-many";
+    const draft = openComposerDraft({ sessionID: "ses_d10_many", draftKey: key, prompt: refuse });
+    await draft.ready;
+    const files = await screenshots(16, 250_000);
+    draft.addFiles(files);
+    draft.setText("with all of them");
+    await draft.flush();
+    expect((await stored(key)).length).toBeLessThan(16 * 1024);
+    expect(folder.names().length).toBe(16);
+    const restored = await reopen("ses_d10_many", key);
+    expect(restored.getSnapshot().text).toBe("with all of them");
+    expect(restored.files().map((file) => file.part.uri)).toEqual(files.map((file) => file.part.uri));
+    expect(restored.files()[0]!.previewUri).toBe(restored.files()[0]!.part.uri);
+    await clean(key);
+  });
+
+  test("an attachment's file is written once, however much is typed", async () => {
+    const folder = memoryFolder();
+    let writes = 0;
+    const write = folder.images.write.bind(folder.images);
+    folder.images.write = async (name, bytes) => {
+      writes++;
+      await write(name, bytes);
+    };
+    useDraftImages(folder.images);
+    const key = "d10-once";
+    const draft = openComposerDraft({ sessionID: "ses_d10_once", draftKey: key, prompt: refuse });
+    await draft.ready;
+    draft.addFiles(await screenshots(2, 1000));
+    for (const letter of "typing") draft.setText(draft.getSnapshot().text + letter);
+    await draft.flush();
+    const restored = await reopen("ses_d10_once", key);
+    restored.setText("more");
+    await restored.flush();
+    expect(writes).toBe(2);
+    await clean(key);
+  });
+
+  test("a draft saved the old way, data in its record, loads and then moves the data to files", async () => {
+    const folder = memoryFolder();
+    useDraftImages(folder.images);
+    const key = "d10-old";
+    const image = "data:image/png;base64,AQID";
+    const note = "data:text/plain;base64,aGVsbG8=";
+    const old = [
+      { id: "attachment-1-1", name: "a.png", mimeType: "image/png", size: 3, part: { uri: image, name: "a.png" } },
+      { id: "attachment-1-2", name: "note.txt", mimeType: "text/plain", size: 5, part: { uri: note, name: "note.txt" } },
+    ];
+    await Storage.setItem(DRAFT_STORAGE_PREFIX + key, JSON.stringify({ state: { text: "old draft", files: old, selection: null }, version: 0 }));
+    const draft = openComposerDraft({ sessionID: "ses_d10_old", draftKey: key, prompt: refuse });
+    await draft.ready;
+    expect(draft.getSnapshot().text).toBe("old draft");
+    expect(draft.files().map((file) => file.part.uri)).toEqual([image, note]);
+    await draft.flush();
+    expect(await stored(key)).not.toContain("base64,AQID");
+    expect(folder.names()).toEqual(["attachment-1-1", "attachment-1-2"]);
+    const restored = await reopen("ses_d10_old", key);
+    expect(restored.files().map((file) => [file.name, file.part.uri])).toEqual([["a.png", image], ["note.txt", note]]);
+    await clean(key);
+  });
+
+  test("a write the storage refuses keeps the draft saved before, with its files, and says so", async () => {
+    const folder = memoryFolder();
+    useDraftImages(folder.images);
+    const key = "d10-full";
+    const draft = openComposerDraft({ sessionID: "ses_d10_full", draftKey: key, prompt: refuse });
+    await draft.ready;
+    const [file] = await screenshots(1, 1000);
+    draft.addFiles([file!]);
+    draft.setText("saved");
+    await draft.flush();
+    const before = await stored(key);
+    const setItem = Storage.setItem;
+    let refused = 0;
+    Storage.setItem = async (name, value) => {
+      if (name !== DRAFT_STORAGE_PREFIX + key) return setItem.call(Storage, name, value);
+      refused++;
+      throw Object.assign(new Error("storage is full"), { code: "ERR_NSH_QUOTA_EXCEEDED" });
+    };
+    try {
+      draft.removeFile(file!.id);
+      draft.setText("not saved");
+      await draft.flush();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(await stored(key)).toBe(before);
+      expect(folder.names()).toEqual([NAME(file!.id)]);
+      expect(String((draft.attachmentError() as Error).message)).toContain("could not be saved");
+      // One report, and no write after write while nothing changes.
+      const attempts = refused;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(refused).toBe(attempts);
+    } finally {
+      Storage.setItem = setItem;
+    }
+    // The next save goes through: the record and the files follow the draft again.
+    draft.setText("saved again");
+    await draft.flush();
+    expect(await stored(key)).toContain("saved again");
+    expect(draft.attachmentError()).toBeUndefined();
+    await until(() => folder.names().length === 0, "the removed file to go");
+    await clean(key);
+  });
+
+  const gate = () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    return { held, release };
+  };
+
+  test("an attachment put back while its removal is being saved keeps its file", async () => {
+    const folder = memoryFolder();
+    useDraftImages(folder.images);
+    const key = "d10-back-saving";
+    const draft = openComposerDraft({ sessionID: "ses_d10_back_saving", draftKey: key, prompt: refuse });
+    await draft.ready;
+    const [file] = await screenshots(1, 1000);
+    draft.addFiles([file!]);
+    draft.setText("keep");
+    await draft.flush();
+    const setItem = Storage.setItem;
+    const write = gate();
+    let writing = false;
+    Storage.setItem = async (name, value) => {
+      if (name === DRAFT_STORAGE_PREFIX + key && !writing) {
+        writing = true;
+        await write.held;
+      }
+      return setItem.call(Storage, name, value);
+    };
+    try {
+      draft.removeFile(file!.id);
+      const saving = draft.flush();
+      await until(() => writing, "the checkpoint to be written");
+      draft.addFiles([file!]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      write.release();
+      await saving;
+      await draft.flush();
+    } finally {
+      Storage.setItem = setItem;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const restored = await reopen("ses_d10_back_saving", key);
+    expect([folder.names(), restored.files().map((each) => each.part.uri)]).toEqual([[NAME(file!.id)], [file!.part.uri]]);
+    await clean(key);
+  });
+
+  // The removal is under way, after a save or at the end of a write whose attachment had gone: the new file waits for it.
+  for (const when of ["after its record was saved", "as its file was first written"] as const) {
+    test(`an attachment put back while its file is being removed, ${when}, keeps its file`, async () => {
+      const folder = memoryFolder();
+      const write = gate();
+      const removal = gate();
+      let removing = false;
+      const written = folder.images.write.bind(folder.images);
+      const removed = folder.images.remove.bind(folder.images);
+      folder.images.write = async (name, bytes) => {
+        await write.held;
+        await written(name, bytes);
+      };
+      folder.images.remove = async (names) => {
+        removing = true;
+        await removal.held;
+        await removed(names);
+      };
+      useDraftImages(folder.images);
+      const session = `ses_d10_back_${when.startsWith("after") ? "saved" : "written"}`;
+      const draft = openComposerDraft({ sessionID: session, draftKey: session, prompt: refuse });
+      await draft.ready;
+      const [file] = await screenshots(1, 1000);
+      draft.addFiles([file!]);
+      draft.setText("keep");
+      if (when === "after its record was saved") {
+        write.release();
+        await draft.flush();
+        draft.removeFile(file!.id);
+        await draft.flush();
+      } else {
+        draft.removeFile(file!.id);
+        write.release();
+      }
+      await until(() => removing, "the removal to start");
+      draft.addFiles([file!]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      removal.release();
+      await draft.flush();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const restored = await reopen(session, session);
+      expect([folder.names(), restored.files().map((each) => each.part.uri)]).toEqual([[NAME(file!.id)], [file!.part.uri]]);
+      await clean(session);
+    });
+  }
+
+  test("a file that cannot be read now stays in the record; one that is gone is named", async () => {
+    const folder = memoryFolder();
+    useDraftImages(folder.images);
+    const key = "d10-unread";
+    const draft = openComposerDraft({ sessionID: "ses_d10_unread", draftKey: key, prompt: refuse });
+    await draft.ready;
+    const files = await screenshots(2, 1000);
+    draft.addFiles(files);
+    draft.setText("keep");
+    await draft.flush();
+    const read = folder.images.read.bind(folder.images);
+    folder.images.read = async (name) => {
+      if (name === NAME(files[0]!.id)) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+      return name === NAME(files[1]!.id) ? null : read(name);
+    };
+    const restored = await reopen("ses_d10_unread", key);
+    expect(restored.files()).toEqual([]);
+    expect(String((restored.attachmentError() as Error).message)).toContain("shot-1.png");
+    restored.setText("keep typing");
+    await restored.flush();
+    folder.images.read = read;
+    const again = await reopen("ses_d10_unread", key);
+    expect(again.files().map((file) => file.name)).toEqual(["shot-0.png"]);
+    await clean(key);
+  });
+
+  test("a file added while the draft is still loading joins the saved ones", async () => {
+    const folder = memoryFolder();
+    useDraftImages(folder.images);
+    const key = "d10-adopt";
+    const draft = openComposerDraft({ sessionID: "ses_d10_adopt", draftKey: key, prompt: refuse });
+    await draft.ready;
+    const [saved, added] = await screenshots(2, 1000);
+    draft.addFiles([saved!]);
+    await draft.flush();
+    resetComposerDrafts();
+    const restored = openComposerDraft({ sessionID: "ses_d10_adopt", draftKey: key, prompt: refuse });
+    restored.addFiles([added!]);
+    await restored.ready;
+    expect(restored.files().map((file) => file.id)).toEqual([saved!.id, added!.id]);
+    await clean(key);
+  });
+
+  test("a deleted session's draft goes, live or only stored, with its files", async () => {
+    const folder = memoryFolder();
+    useDraftImages(folder.images);
+    const core = createFixtureCore({ streamDelayMs: 1, offlineHost: false });
+    useDeletedSessionDrafts(core);
+    const host = core.host("local")!;
+    await until(() => host.phase() === "ready", "the fixture host to sync");
+    const open = sessionDraft("local", fixtureIds.idle, refuse);
+    const stored_ = sessionDraft("local", fixtureIds.working, refuse);
+    for (const [draft, text] of [[open, "open"], [stored_, "stored"]] as const) {
+      await draft.ready;
+      draft.addFiles(await screenshots(1, 1000));
+      draft.setText(text);
+      await draft.flush();
+    }
+    // One of them is only in storage (no composer has opened it in this run).
+    resetComposerDrafts();
+    const live = sessionDraft("local", fixtureIds.idle, refuse);
+    await live.ready;
+    expect(folder.names().length).toBe(2);
+    await host.deleteSession(fixtureIds.idle);
+    await host.deleteSession(fixtureIds.working);
+    await until(() => folder.names().length === 0, "the files to go");
+    expect(await stored(draftKey("local", fixtureIds.idle))).toBe("");
+    expect(await stored(draftKey("local", fixtureIds.working))).toBe("");
+    resetComposerDrafts();
+    useDraftImages(undefined);
+    core.dispose();
+  });
+
+  test("a new session adopted while its file is still being written keeps the file", async () => {
+    const folder = memoryFolder();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const write = folder.images.write.bind(folder.images);
+    folder.images.write = async (name, bytes) => {
+      await gate;
+      await write(name, bytes);
+    };
+    useDraftImages(folder.images);
+    const created = newSessionDraft("local", refuse, "d10-adopt-early");
+    await created.model.ready;
+    const [file] = await screenshots(1, 1000);
+    created.model.addFiles([file!]);
+    created.adopt({ hostId: "local", sessionId: "ses_d10_early" });
+    release();
+    await created.model.flush();
+    expect(folder.names()).toEqual([NAME(file!.id)]);
+    const key = draftKey("local", "ses_d10_early");
+    const restored = await reopen("ses_d10_early", key);
+    expect(restored.files().map((each) => each.part.uri)).toEqual([file!.part.uri]);
+    expect(await Storage.getItem(DRAFT_STORAGE_PREFIX + draftKey("local", "new-workspace:d10-adopt-early"))).toBe(null);
+    await clean(key);
   });
 
   test("a file that is gone reads as null, lists nothing, and removing it is no error", async () => {

@@ -1,9 +1,9 @@
-// Where a draft's large images wait (draft.ts). An image over the inline limit is sent as its uploaded file,
-// and only its preview needs the image's own bytes: they live in one file each under the app's data folder, so
-// the draft's checkpoint (written while typing) holds a file name, not megabytes of base64, and the image comes
-// back after a restart. Phones and the Mac have a data folder (`process.dataDir`); with none (headless runs),
-// or where `fs` refuses (ERR_FEATURE_UNAVAILABLE_ON_PLATFORM, ERR_ACCESS_DENIED), the draft keeps no image
-// file and a restored large image has no preview, as before.
+// Where a draft's attachment bytes wait (draft.ts): an inline attachment's data, and the preview of a large image
+// (which is sent as its uploaded file). They live in one file each under the app's data folder, so the draft's
+// checkpoint (written while typing, in Storage's 5 MiB) holds file names, not megabytes of base64, and the
+// attachments come back after a restart. Phones and the Mac have a data folder (`process.dataDir`); with none
+// (the web), or where `fs` refuses (ERR_FEATURE_UNAVAILABLE_ON_PLATFORM, ERR_ACCESS_DENIED), the checkpoint holds
+// the data itself and a restored large image has no preview. The folder keeps its first name, `draft-images`.
 import fs from "fs/promises";
 import process from "process";
 

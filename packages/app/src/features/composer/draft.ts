@@ -1,9 +1,10 @@
 // The composer's draft: text, files, the chosen agent/model of a new session, and the send attempt.
 // One live draft per session for the app's life; the `@hoorse:draft:<key>` checkpoint is written at most every 200 ms.
 // Reads are signals, so a binding re-renders only what it reads. Picker preparation lives in attachments.ts.
-import { batch, signal, Storage, type Accessor } from "nsh";
+import { batch, effect, signal, Storage, type Accessor } from "nsh";
 import type { RouteOf } from "../../app";
-import { assertPromptFileSize, assertPromptSize, createMessageID, type ModelRef, type PermissionRule, type PromptFile } from "../../core";
+import { assertPromptFileSize, assertPromptSize, type Core, createMessageID, type ModelRef, type PermissionRule, type PromptFile } from "../../core";
+import { eventSessionID } from "../../core/model/reducer";
 import {
   dataUriBytes,
   deviceDraftImages,
@@ -70,14 +71,14 @@ interface Attempt {
 const DRAFT_PERSIST_INTERVAL_MS = 200;
 export const DRAFT_STORAGE_PREFIX = "@hoorse:draft:";
 
-// The files large images are kept in (draft-images.ts): this device's, unless a test sets its own.
+// The files attachments' bytes are kept in (draft-images.ts): this device's, unless a test sets its own.
 let images: DraftImages | null | undefined;
 
 function draftImages(): DraftImages | null {
   return images === undefined ? (images = deviceDraftImages()) : images;
 }
 
-/** Tests: use `next` as the image store (null: none; undefined: this device's again). */
+/** Tests: use `next` as the file store (null: none; undefined: this device's again). */
 export function useDraftImages(next: DraftImages | null | undefined): void {
   images = next;
   swept = false;
@@ -90,8 +91,32 @@ interface SavedDraft {
   selection?: DraftSelection | null;
 }
 
-/** A saved draft, and the image file each of its attachments kept (attachment id → file name). */
-type ParsedDraft = SavedDraft & { kept: Map<string, string> };
+/** The file an attachment's bytes are in. */
+interface KeptFile {
+  name: string;
+  /**
+   * The `data:…;base64,` head, when the file holds what the prompt sends (`part.uri`). Without it the file holds a
+   * large image's preview, and the prompt sends the upload.
+   */
+  head?: string;
+  /** The `blob:` URL made for a large image's preview this run. */
+  url?: string;
+}
+
+/** A saved draft, and the file each of its attachments kept (attachment id → file). */
+type ParsedDraft = SavedDraft & { kept: Map<string, KeptFile> };
+
+/** `data:…;base64,` of a base64 data URI, null for any other. */
+function dataHead(uri: string): string | null {
+  if (!uri.startsWith("data:")) return null;
+  const at = uri.indexOf(";base64,");
+  return at < 0 ? null : uri.slice(0, at + ";base64,".length);
+}
+
+/** An inline image's preview is its own data, which a checkpoint does not keep twice. */
+function withPreview(file: ComposerFile): ComposerFile {
+  return file.previewUri === undefined && file.part.uri.startsWith("data:image/") ? { ...file, previewUri: file.part.uri } : file;
+}
 
 function parseSavedDraft(raw: string | null): ParsedDraft | undefined {
   if (!raw) return undefined;
@@ -99,16 +124,17 @@ function parseSavedDraft(raw: string | null): ParsedDraft | undefined {
     const parsed = JSON.parse(raw) as { state?: Partial<SavedDraft> };
     const state = parsed?.state;
     if (!state || typeof state.text !== "string" || !Array.isArray(state.files)) return undefined;
-    const kept = new Map<string, string>();
+    const kept = new Map<string, KeptFile>();
     const files = state.files
       .filter(
-        (file): file is ComposerFile & { previewFile?: unknown } =>
+        (file): file is ComposerFile & { previewFile?: unknown; dataFile?: unknown; dataHead?: unknown } =>
           !!file && typeof file.id === "string" && typeof file.name === "string" && typeof file.part?.uri === "string",
       )
-      .map(({ previewFile, ...file }) => {
-        if (typeof previewFile === "string" && previewFile) kept.set(file.id, previewFile);
-        // A small inline image's preview is its own data, which a checkpoint no longer keeps twice.
-        return file.previewUri === undefined && file.part.uri.startsWith("data:image/") ? { ...file, previewUri: file.part.uri } : file;
+      .map(({ previewFile, dataFile, dataHead: head, ...file }) => {
+        if (typeof dataFile === "string" && dataFile && typeof head === "string") kept.set(file.id, { name: dataFile, head });
+        else if (typeof previewFile === "string" && previewFile) kept.set(file.id, { name: previewFile });
+        // Drafts saved before the bytes moved to files hold them in `part.uri`.
+        return withPreview(file);
       });
     const selection = state.selection;
     const validSelection =
@@ -119,12 +145,18 @@ function parseSavedDraft(raw: string | null): ParsedDraft | undefined {
   }
 }
 
-/** The image files this run made or restored: the sweep leaves them alone. */
+/** The files this run made or restored: the sweep leaves them alone. */
 const liveImages = new Set<string>();
 
-/** Where the platform refused `fs`, the draft keeps no image files for the rest of the run. */
+/** Where the platform refused `fs`, the draft keeps no files for the rest of the run. */
 function stopImages(error: unknown): void {
   if (isRefused(error)) images = null;
+}
+
+/** The removals under way, in order: a file written again under a removed name waits for them. */
+let removing: Promise<void> = Promise.resolve();
+function removeImages(store: DraftImages, names: readonly string[]): void {
+  removing = removing.then(() => store.remove(names)).catch(stopImages);
 }
 
 /** A file no draft's checkpoint names is left over from a crash: removed once, when the first draft loads. */
@@ -140,7 +172,7 @@ function sweepDraftImages(): void {
       const referenced = new Set<string>();
       for (const key of await Storage.keys()) {
         if (!key.startsWith(DRAFT_STORAGE_PREFIX)) continue;
-        for (const stored of parseSavedDraft(await Storage.getItem(key))?.kept.values() ?? []) referenced.add(stored);
+        for (const file of parseSavedDraft(await Storage.getItem(key))?.kept.values() ?? []) referenced.add(file.name);
       }
       const stale = present.filter((stored) => !referenced.has(stored) && !liveImages.has(stored));
       if (stale.length > 0) await store.remove(stale);
@@ -150,91 +182,145 @@ function sweepDraftImages(): void {
   })();
 }
 
-/** What a checkpoint keeps of an attachment's image: the file its bytes are in. */
-interface KeptImage {
-  name: string;
-  /** The `blob:` URL made for its preview this run. */
-  url?: string;
-}
+const emptyDraft = (draft: SavedDraft) => !draft.text && draft.files.length === 0 && !draft.selection;
 
 /**
- * The checkpoint of one draft. An attachment's preview is never stored: a small inline image's is its
- * own data (parseSavedDraft restores it), and a large image's bytes are kept in a file of their own
- * (draft-images.ts), written when it is attached, off the write below, and named in the checkpoint. The
- * file goes when the attachment does (removed, sent, cleared, discarded). `onPreview` is told the short
- * URL that replaces the full data URI once the file is written, and when a restored preview has loaded.
+ * The checkpoint of one draft, in Storage (5 MiB for the whole app). An attachment's bytes are not in it: each is
+ * written once to a file of its own (draft-images.ts) and the record names the file: an inline attachment's data,
+ * and a large image's preview (its data is the upload). Drafts saved before this hold the data in the record and
+ * move to files on their first save. Where no file can be written the record holds the data.
+ *
+ * Nothing saved is lost to a failed write: the record changes only when Storage takes it, and a file is removed
+ * only after a record that no longer names it was saved. A refused write is told to `onError` once, and goes
+ * again with the next change. `onPreview` is told the short URL that replaces a large image's data URI once its
+ * file is written, and when a restored preview has loaded.
  */
-function draftCheckpoint(key: string, options: { onPreview?: (id: string, url: string) => void; kept?: Map<string, KeptImage> } = {}) {
-  const name = DRAFT_STORAGE_PREFIX + key;
+function draftCheckpoint(
+  key: string,
+  options: { onPreview?: (id: string, url: string) => void; onError?: (error: unknown) => void; onSaved?: () => void } = {},
+) {
+  let name = DRAFT_STORAGE_PREFIX + key;
+  /** Keys the draft moved away from: their records go once it is saved under the new one. */
+  const left = new Set<string>();
   let pending: SavedDraft | null | undefined; // undefined: nothing pending; null: a clear
   let latest: SavedDraft | undefined;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastWriteAt = -Infinity;
-  let kept = options.kept ?? new Map<string, KeptImage>();
+  let writing: Promise<void> = Promise.resolve();
+  let failing = false;
+  const kept = new Map<string, KeptFile>();
   const keeping = new Map<string, Promise<void>>();
   let ids = new Set<string>();
   let trackedFiles: readonly ComposerFile[] | null | undefined;
+  /** Files of attachments that are gone, removed after the record that no longer names them is saved. */
+  const dropped = new Set<string>();
+  /** Attachments whose bytes the saved record itself holds. */
+  let inlined = new Set<string>();
+  /** Saved attachments whose file could not be read this time: the record keeps naming them. */
+  let unread: { file: ComposerFile; kept: KeptFile }[] = [];
 
-  const compact = (draft: SavedDraft): SavedDraft => ({
-    ...draft,
-    files: draft.files.map((file) => {
-      const { previewUri, ...rest } = file;
-      void previewUri;
-      const image = kept.get(file.id);
-      return (image ? { ...rest, previewFile: image.name } : rest) as ComposerFile;
-    }),
-  });
-  const writeNow = async () => {
+  /** An attachment as the record holds it. */
+  const record = (file: ComposerFile, stored: KeptFile | undefined): object => {
+    const { previewUri, ...rest } = file;
+    void previewUri;
+    if (!stored) return rest;
+    if (!stored.head) return { ...rest, previewFile: stored.name };
+    return { ...rest, part: { ...rest.part, uri: "" }, dataFile: stored.name, dataHead: stored.head };
+  };
+  // An attachment whose bytes are on their way to a file is not written into the record meanwhile (a write never
+  // waits for a file), unless the record already holds them.
+  const written = (draft: SavedDraft) =>
+    draft.files.filter((file) => !keeping.has(file.id) || inlined.has(file.id) || !dataHead(file.part.uri));
+
+  const save = async () => {
     if (timer) clearTimeout(timer);
     timer = null;
     const value = pending;
     pending = undefined;
     if (value === undefined) return;
     lastWriteAt = Date.now();
-    if (value === null) await Storage.removeItem(name);
-    else await Storage.setItem(name, JSON.stringify({ state: compact(value), version: 0 }));
+    const gone = [...dropped];
+    const moved = [...left];
+    try {
+      if (value === null || (emptyDraft(value) && unread.length === 0)) {
+        await Storage.removeItem(name);
+        inlined = new Set();
+      } else {
+        const files = written(value);
+        const state = { ...value, files: [...unread.map((entry) => record(entry.file, entry.kept)), ...files.map((file) => record(file, kept.get(file.id)))] };
+        await Storage.setItem(name, JSON.stringify({ state, version: 0 }));
+        inlined = new Set(files.filter((file) => !kept.has(file.id) && dataHead(file.part.uri)).map((file) => file.id));
+      }
+    } catch (error) {
+      if (pending === undefined) pending = value;
+      if (!failing) {
+        failing = true;
+        options.onError?.(error);
+      }
+      throw error;
+    }
+    if (failing) {
+      failing = false;
+      options.onSaved?.();
+    }
+    for (const other of moved) {
+      left.delete(other);
+      if (other !== name) await Storage.removeItem(other);
+    }
+    // An attachment put back during the write has left `dropped`: its file stays.
+    const stale = gone.filter((stored) => dropped.delete(stored));
+    const store = draftImages();
+    if (store && stale.length) removeImages(store, stale);
+  };
+  /** One write at a time, in order; rejects when Storage refuses it. */
+  const writeNow = () => {
+    const done = writing.then(save);
+    writing = done.catch(() => {});
+    return done;
   };
   const schedule = () => {
     if (timer) return;
     const wait = Math.max(0, DRAFT_PERSIST_INTERVAL_MS - (Date.now() - lastWriteAt));
-    timer = setTimeout(() => void writeNow(), wait);
+    timer = setTimeout(() => void writeNow().catch(() => {}), wait);
   };
-  // Waits for the image files being written, so a flush stores their names too.
+  // Waits for the files being written, so a flush stores their names too.
   const settled = async () => {
     await Promise.all([...keeping.values()]);
     await writeNow();
   };
 
-  const wantsFile = (file: ComposerFile) => !!file.previewUri?.startsWith("data:") && file.part.uri !== file.previewUri;
   function drop(id: string) {
-    const image = kept.get(id);
-    if (!image) return;
+    const stored = kept.get(id);
+    if (!stored) return;
     kept.delete(id);
-    liveImages.delete(image.name);
-    if (image.url) releasePreview(image.url);
-    void draftImages()?.remove([image.name]).catch(stopImages);
+    liveImages.delete(stored.name);
+    if (stored.url) releasePreview(stored.url);
+    dropped.add(stored.name);
   }
   function keep(file: ComposerFile) {
+    const head = dataHead(file.part.uri);
+    // An inline attachment's data; else a large image's preview, whose prompt sends the upload.
+    const uri = head ? file.part.uri : file.previewUri?.startsWith("data:") ? file.previewUri : undefined;
     const store = draftImages();
-    const uri = file.previewUri;
     if (!store || !uri || kept.has(file.id) || keeping.has(file.id)) return;
     const stored = imageFileName(file.id);
+    dropped.delete(stored);
     const task = (async () => {
-      await Promise.resolve(); // Out of the caller's turn: typing is never held up by the file.
+      await removing; // Out of the caller's turn (typing is never held up by the file), and after a removal of this name.
       const bytes = dataUriBytes(uri);
       if (!bytes) return;
       liveImages.add(stored);
       await store.write(stored, bytes);
       if (!ids.has(file.id)) {
         liveImages.delete(stored);
-        await store.remove([stored]);
+        removeImages(store, [stored]);
         return;
       }
-      const image: KeptImage = { name: stored };
-      kept.set(file.id, image);
-      if (options.onPreview) {
-        image.url = previewUrl(bytes, file.mimeType);
-        options.onPreview(file.id, image.url);
+      const made: KeptFile = { name: stored, ...(head ? { head } : {}) };
+      kept.set(file.id, made);
+      if (!head && options.onPreview) {
+        made.url = previewUrl(bytes, file.mimeType);
+        options.onPreview(file.id, made.url);
       }
       // The next checkpoint names the file.
       if (pending === undefined && latest) pending = latest;
@@ -243,6 +329,9 @@ function draftCheckpoint(key: string, options: { onPreview?: (id: string, url: s
       .catch((error: unknown) => {
         liveImages.delete(stored);
         stopImages(error);
+        // The record holds the data instead.
+        if (pending === undefined && latest) pending = latest;
+        schedule();
       })
       .finally(() => keeping.delete(file.id));
     keeping.set(file.id, task);
@@ -250,71 +339,104 @@ function draftCheckpoint(key: string, options: { onPreview?: (id: string, url: s
   function track(files: readonly ComposerFile[] | null) {
     trackedFiles = files;
     ids = new Set(files?.map((file) => file.id));
-    for (const file of files ?? []) if (wantsFile(file)) keep(file);
+    for (const file of files ?? []) keep(file);
     for (const id of [...kept.keys()]) if (!ids.has(id)) drop(id);
   }
 
   return {
+    /** The saved draft, with its attachments' data read back; `lost` names those whose file is gone or unreadable. */
     read: async () => {
       // A route can remount before the coalesced write has reached storage.
-      await settled();
-      const raw = await Storage.getItem(name);
-      const saved = parseSavedDraft(raw);
-      for (const [id, stored] of saved?.kept ?? []) {
-        kept.set(id, { name: stored });
-        liveImages.add(stored);
+      await settled().catch(() => {});
+      const saved = parseSavedDraft(await Storage.getItem(name));
+      if (!saved) return undefined;
+      const files: ComposerFile[] = [];
+      const lost: string[] = [];
+      for (const file of saved.files) {
+        const stored = saved.kept.get(file.id);
+        if (!stored) {
+          if (dataHead(file.part.uri)) inlined.add(file.id);
+          files.push(file);
+          continue;
+        }
+        liveImages.add(stored.name);
+        if (!stored.head) {
+          kept.set(file.id, stored);
+          files.push(file);
+          continue;
+        }
+        try {
+          const store = draftImages();
+          if (!store) throw new Error("This device keeps no files.");
+          const bytes = await store.read(stored.name);
+          if (!bytes) {
+            liveImages.delete(stored.name);
+            lost.push(file.name);
+            continue;
+          }
+          kept.set(file.id, stored);
+          files.push(withPreview({ ...file, part: { ...file.part, uri: stored.head + Buffer.from(bytes).toString("base64") } }));
+        } catch (error) {
+          stopImages(error);
+          unread.push({ file, kept: stored });
+          lost.push(file.name);
+        }
       }
-      return saved;
+      return { text: saved.text, selection: saved.selection, files, lost };
     },
     write: (draft: SavedDraft) => {
       pending = draft;
-      // Kept so an image file that finishes writing later can schedule a checkpoint naming it.
+      // Kept so a file that finishes writing later can schedule a checkpoint naming it.
       latest = draft;
       // Typing replaces only the text; the attachment list is the same array and need not be scanned.
       if (draft.files !== trackedFiles) track(draft.files);
-      schedule();
+      // An emptied draft (sent, or everything deleted) goes at once.
+      if (emptyDraft(draft)) void writeNow().catch(() => {});
+      else schedule();
     },
+    /** Forgets the draft, an attachment that could not be read included. */
     clear: () => {
       pending = null;
       latest = undefined;
+      for (const entry of unread) dropped.add(entry.kept.name);
+      unread = [];
       if (trackedFiles !== null) track(null);
       return writeNow();
     },
     flush: settled,
-    /** Loads the preview of each restored image that has a file and none yet, off the hydration's path. */
+    /** A new session's draft becomes the created session's: saved under `next`, then the old record goes. */
+    move: (next: string) => {
+      left.add(name);
+      name = DRAFT_STORAGE_PREFIX + next;
+    },
+    /** Loads the preview of each restored large image that has a file and none yet, off the hydration's path. */
     restorePreviews: async (files: readonly ComposerFile[]) => {
       const store = draftImages();
       if (!store || !options.onPreview) return;
       for (const file of files) {
-        const image = kept.get(file.id);
-        if (!image || image.url || file.previewUri) continue;
+        const stored = kept.get(file.id);
+        if (!stored || stored.url || file.previewUri) continue;
         try {
-          const bytes = await store.read(image.name);
-          if (!ids.has(file.id) || kept.get(file.id) !== image) continue;
+          const bytes = await store.read(stored.name);
+          if (!ids.has(file.id) || kept.get(file.id) !== stored) continue;
           if (!bytes) {
             // The file is gone: the next checkpoint no longer names it.
             kept.delete(file.id);
-            liveImages.delete(image.name);
+            liveImages.delete(stored.name);
             continue;
           }
-          image.url = previewUrl(bytes, file.mimeType);
-          options.onPreview(file.id, image.url);
+          stored.url = previewUrl(bytes, file.mimeType);
+          options.onPreview(file.id, stored.url);
         } catch (error) {
           stopImages(error);
         }
       }
     },
-    /** The files go with the draft to another key (moveTo): the next checkpoint owns them. */
-    handOver: () => {
-      const given = kept;
-      kept = new Map();
-      return given;
-    },
     /** The draft closed: its preview URLs go, its files stay for the next open. */
     release: () => {
-      for (const image of kept.values()) {
-        if (image.url) releasePreview(image.url);
-        image.url = undefined;
+      for (const stored of kept.values()) {
+        if (stored.url) releasePreview(stored.url);
+        stored.url = undefined;
       }
     },
   };
@@ -346,11 +468,14 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
   const canSendSignal = signal(initial.canSend);
   const canRetrySignal = signal(initial.canRetry);
   const hydratedSignal = signal(initial.hydrated);
+  const holdingSignal = signal(false);
   const replacementSignal = signal(initial.replacement);
   const draftSelectionSignal = signal(initial.draftSelection);
   const attachmentErrorSignal = signal(initial.attachmentError);
   let snapshot = state();
-  let checkpoint = options.draftKey ? draftCheckpoint(options.draftKey, { onPreview: adoptPreview }) : null;
+  const checkpointOf = (key: string) => draftCheckpoint(key, { onPreview: adoptPreview, onError: unsaved, onSaved: savedAgain });
+  let unsavedError: Error | undefined;
+  let checkpoint = options.draftKey ? checkpointOf(options.draftKey) : null;
   let sessionID = options.sessionID;
   let prompt = options.prompt;
   const mounted: Admit[] = [];
@@ -367,9 +492,19 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
 
   function save(next: DraftState) {
     if (!checkpoint) return;
-    if (next.text || next.files.length || next.draftSelection)
-      checkpoint.write({ text: next.text, files: next.files, selection: next.draftSelection });
-    else void checkpoint.clear();
+    if (next.discarded) void checkpoint.clear().catch(() => {});
+    else checkpoint.write({ text: next.text, files: next.files, selection: next.draftSelection });
+  }
+
+  /** Storage refused the checkpoint (it is full): the draft stays as it is, and says it is not saved. */
+  function unsaved(error: unknown) {
+    console.warn("Composer draft could not be saved", error);
+    unsavedError = new Error("This draft could not be saved on this device. It is lost if the app closes.");
+    publish({ ...snapshot, attachmentError: unsavedError });
+  }
+
+  function savedAgain() {
+    if (snapshot.attachmentError === unsavedError) publish({ ...snapshot, attachmentError: undefined });
   }
 
   function publish(next: DraftState) {
@@ -393,6 +528,7 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
       canSendSignal.set(snapshot.canSend);
       canRetrySignal.set(snapshot.canRetry);
       hydratedSignal.set(snapshot.hydrated);
+      holdingSignal.set(holds > 0);
       replacementSignal.set(snapshot.replacement);
       draftSelectionSignal.set(snapshot.draftSelection);
       attachmentErrorSignal.set(snapshot.attachmentError);
@@ -455,9 +591,13 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
     ? checkpoint.read().then((saved) => {
         hydrating = false;
         const text = textRevision === 0 ? (saved?.text ?? snapshot.text) : snapshot.text;
-        const files = filesEdited ? snapshot.files : (saved?.files ?? snapshot.files);
+        // A file added while the draft loaded (Add to chat) joins the saved ones.
+        const files = !saved || snapshot.discarded ? snapshot.files : filesEdited ? [...saved.files, ...snapshot.files] : saved.files;
         const draftSelection = selectionEdited ? snapshot.draftSelection : (saved?.selection ?? null);
-        publish({ ...snapshot, hydrated: true, text, files, draftSelection, replacement: snapshot.replacement + 1 });
+        const attachmentError = saved?.lost.length
+          ? new Error(`Could not restore ${saved.lost.join(", ")} from this draft.`)
+          : snapshot.attachmentError;
+        publish({ ...snapshot, hydrated: true, text, files, draftSelection, attachmentError, replacement: snapshot.replacement + 1 });
         // After the first frame of the draft: the restored images' previews read their files, and files no draft names go.
         void checkpoint?.restorePreviews(snapshot.files);
         sweepDraftImages();
@@ -475,6 +615,8 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
     canSend: canSendSignal,
     canRetry: canRetrySignal,
     hydrated: hydratedSignal,
+    /** A file that was asked for is still being read (`hold`): the draft does not send without it. */
+    holding: holdingSignal,
     replacement: replacementSignal,
     draftSelection: draftSelectionSignal,
     attachmentError: attachmentErrorSignal,
@@ -502,10 +644,9 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
       sessionID = targetSessionID;
       if (currentAttempt) currentAttempt.input = { ...currentAttempt.input, sessionID };
       if (failed) failed.input = { ...failed.input, sessionID };
-      // The image files go with the draft to its new key.
-      const kept = checkpoint?.handOver();
-      if (checkpoint) void checkpoint.clear();
-      checkpoint = draftCheckpoint(draftKey, { onPreview: adoptPreview, kept });
+      // The attachments' files go with the draft to its new key.
+      if (checkpoint) checkpoint.move(draftKey);
+      else checkpoint = checkpointOf(draftKey);
       snapshot = { ...snapshot, draftSelection: null };
       checkpoint.write({ text: snapshot.text, files: snapshot.files });
     },
@@ -601,11 +742,12 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
       if (closed || holds || !snapshot.writable || snapshot.submission.kind !== "failed" || !failed) return Promise.resolve(false);
       return submit(failed);
     },
-    flush: () => ready.then(() => checkpoint?.flush()),
+    // A refused write is already on the draft (`unsaved`).
+    flush: () => ready.then(() => checkpoint?.flush()).catch(() => {}),
     close({ discard = false }: { discard?: boolean } = {}) {
       if (checkpoint) {
-        if (discard) void checkpoint.clear();
-        else void ready.then(() => checkpoint?.flush()).then(() => checkpoint?.release());
+        if (discard) void checkpoint.clear().catch(() => {});
+        else void ready.then(() => checkpoint?.flush()).catch(() => {}).then(() => checkpoint?.release());
       }
       closed = true;
       active?.abort();
@@ -616,6 +758,33 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
 // ---- one live draft per session ----
 
 const drafts = new Map<string, ComposerDraft>();
+
+/** A deleted session's draft goes, live or only stored, with its files: nothing can open that session again. */
+async function forgetSessionDraft(hostId: string, sessionId: string): Promise<void> {
+  const key = draftKey(hostId, sessionId);
+  const name = DRAFT_STORAGE_PREFIX + key;
+  const saved = parseSavedDraft(await Storage.getItem(name));
+  drafts.get(key)?.close({ discard: true });
+  drafts.delete(key);
+  if (!saved) return;
+  await Storage.removeItem(name);
+  const files = [...saved.kept.values()].map((file) => file.name);
+  if (files.length) await draftImages()?.remove(files).catch(stopImages);
+}
+
+/** Drops the draft of every session a host reports deleted. A deletion this device never hears of keeps its draft. */
+export function useDeletedSessionDrafts(core: Core): void {
+  effect(() => {
+    const offs = core.hosts().map((host) =>
+      host.events.subscribe((frame) => {
+        if (frame.type !== "event" || frame.event.type !== "session.deleted") return;
+        const sessionId = eventSessionID(frame.event);
+        if (sessionId) void forgetSessionDraft(host.id, sessionId).catch((error: unknown) => console.warn("Composer draft of a deleted session could not be removed", error));
+      }),
+    );
+    return () => offs.forEach((off) => off());
+  });
+}
 
 export function draftKey(hostId: string, sessionId: string): string {
   return JSON.stringify([hostId, sessionId]);

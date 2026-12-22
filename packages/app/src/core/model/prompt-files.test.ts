@@ -10,6 +10,8 @@ import {
   preparePromptFile,
   preparePromptFiles,
   selectFolderFileBytes,
+  type PromptFileSource,
+  type PromptSelectionError,
 } from "./prompt-files";
 
 describe("preparePromptFile(s)", () => {
@@ -30,6 +32,56 @@ describe("preparePromptFile(s)", () => {
       );
     });
   }
+
+  const noUpload = async () => {
+    throw new Error("Unexpected upload");
+  };
+  const image = (fileName: string, mimeType: string, size = 8): PromptFileSource => ({
+    fileName,
+    mimeType,
+    byteSize: size,
+    readBytes: async () => new Uint8Array(size),
+  });
+
+  // OpenCode sends a model PNG, JPEG, GIF and WebP only: any other image would be dropped without a word.
+  for (const [name, mimeType, renamed] of [
+    ["photo.HEIC", "image/heic", "photo.png"],
+    ["scan.tif", "image/tiff", "scan.png"],
+    ["still.avif", "image/avif", "still.png"],
+    ["shot.bmp", "image/bmp", "shot.png"],
+  ] as const) {
+    test(`${name} goes as a PNG, and the budget counts what is sent, not the original`, async () => {
+      const [prepared] = await preparePromptFiles([image(name, mimeType, 5 * 1024 * 1024)], noUpload, 0, async () => new Uint8Array([1, 2, 3]));
+      expect([prepared!.name, prepared!.mimeType, prepared!.part.name, prepared!.part.uri]).toEqual([renamed, "image/png", renamed, "data:image/png;base64,AQID"]);
+    });
+  }
+
+  test("a converted image that does not fit what is left is made smaller", async () => {
+    const edges: number[] = [];
+    const [prepared] = await preparePromptFiles(
+      [image("photo.heic", "image/heic")],
+      noUpload,
+      4 * 1024 * 1024 - 100,
+      async (_bytes, _type, edge) => {
+        edges.push(edge);
+        return new Uint8Array(edge > 1024 ? 200 : 50);
+      },
+    );
+    expect([edges, prepared!.size]).toEqual([[1568, 1024], 50]);
+  });
+
+  test("an image this device cannot convert is refused by name, and the files with it are kept", async () => {
+    const refused = await preparePromptFiles([image("scan.tiff", "image/tiff"), image("a.txt", "text/plain")], noUpload, 0, async () => {
+      throw new Error("cannot read the size");
+    }).then(
+      () => undefined,
+      (error: PromptSelectionError) => error,
+    );
+    expect([refused!.message, refused!.prepared.map((file) => file.name)]).toEqual([
+      "scan.tiff can't be attached: models read PNG, JPEG, GIF and WebP images, and this device could not convert it.",
+      ["a.txt"],
+    ]);
+  });
 
   test("refuses the combined prompt budget before reading or uploading the selection", async () => {
     await expect(

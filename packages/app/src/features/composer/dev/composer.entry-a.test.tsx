@@ -51,6 +51,23 @@ describe("composer.test", () => {
     app.dispose();
   });
 
+  // A file copied in Finder carries its name as text too; the Mac's own paste would type it.
+  test("pasting copied files types none of their names, and text pasted with a file is kept", async () => {
+    const app = await open(ENTRY, WINDOW);
+    await app.waitFor("id:message-input");
+    await app.type("id:message-input", "look at ");
+    const report = "file:///Users/demo/my%20report.pdf";
+    const data = "file:///Users/demo/data.csv";
+    await app.paste("id:message-input", { text: "my report.pdf", uris: [report] });
+    await app.paste("id:message-input", { text: "my report.pdf\rdata.csv", uris: [report, data] });
+    await app.paste("id:message-input", { text: "/Users/demo/data.csv", uris: [data] });
+    expect(app.value("id:message-input")).toBe("look at ");
+    await app.paste("id:message-input", { text: "the numbers,", uris: [data] });
+    await app.paste("id:message-input", { text: " and data.csv again" });
+    await app.waitUntil(() => app.value("id:message-input") === "look at the numbers, and data.csv again");
+    app.dispose();
+  });
+
   // The Mod+Enter send shortcut was removed: a saved value is cleared on load, and Enter sends.
   test("a saved Mod+Enter send shortcut is ignored: Enter sends and adds no newline", async () => {
     const app = await open(ENTRY, {

@@ -409,3 +409,50 @@ test("an update to another session leaves the shown selection as it was, so noth
   await until(() => catalog() === 2, "the catalog's writes");
   expect(runs).toBe(1);
 });
+
+// A send right after a pick: the session does not show the pick yet, so what goes to the host before the prompt
+// must be the shown model, never the session's old one, and it must have gone before the prompt does.
+test("a send right after a model pick asks for the picked model, not the session's old one", async () => {
+  const model = (id: string, variants: string[]) => ({ providerID: "p", id, name: id, variants: variants.map((v) => ({ id: v })) });
+  const models = [model("opus", ["low", "high"]), model("sonnet", ["low", "medium"]), model("plain", [])];
+  const catalog = {
+    agents: () => [{ id: "build", name: "build", mode: "primary" }],
+    models: () => models,
+    providers: () => [],
+    state: () => "ready",
+    error: () => null,
+    defaultModel: () => null,
+  };
+  for (const pick of [{ providerID: "p", id: "sonnet", variant: "low" }, { providerID: "p", id: "plain" }]) {
+    const sent: unknown[] = [];
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const info = { id: "ses_x", agent: "build", model: { providerID: "p", id: "opus", variant: "high" }, permissions: DEFAULT_PERMISSION_RULES, location: { directory: "/repo" } };
+    const host = {
+      // The selected event has not arrived: the session still shows the old model.
+      session: () => info,
+      catalog: () => catalog,
+      setModel: (_id: string, ref: unknown) => {
+        sent.push(ref);
+        return held;
+      },
+      setAgent: async () => {},
+      setPermissions: async () => {},
+      refreshSessionNow: async () => {},
+    } as never;
+    const controls = sessionAgentControls({ host: () => host, sessionId: "ses_x", disabled: () => false, onError: (message) => { throw new Error(message); } });
+    controls.model.selectModel(pick as never);
+    let applied = false;
+    const applying = controls.applyShownSelection().then(() => {
+      applied = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The pick's own request and the one the send waits for, both for the picked model.
+    expect(sent).toEqual([pick, pick]);
+    expect(applied).toBe(false);
+    release();
+    await applying;
+  }
+});

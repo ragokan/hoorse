@@ -95,6 +95,9 @@ const POOL_RESUME_CANCELED = "Automatic resume canceled. An already-starting tur
 const DOCK_SHRINK_WEIGHT = 1000;
 /** The composer column's gap between its children (`gap-3`). */
 const COLUMN_GAP = 12;
+/** How old a folder's model list may be before it is read again: as its chat comes to the front, as its picker opens. */
+const CHAT_CATALOG_STALE_MS = 60_000;
+const PICKER_CATALOG_STALE_MS = 5_000;
 
 function errorMessage(error: unknown): string | undefined {
   if (error === undefined || error === null) return undefined;
@@ -160,6 +163,20 @@ function SessionComposer(props: ComposerProps) {
     ownerKey: sessionId,
     sourceId: `session-selection:${hostId}:${sessionId}`,
     enabled: () => pane.focused() && !controls.model.disabled(),
+  });
+
+  // A config edit made while no view held the folder sent it no event, so an old model list is read again: as the
+  // chat comes to the front, and, sooner, as its picker opens.
+  const readStaleCatalog = (maxAgeMs: number) => {
+    const folder = directory();
+    const current = folder && connected() ? host() : undefined;
+    if (folder && current) void untracked(() => current.catalog(folder).refreshIfStale(maxAgeMs));
+  };
+  effect(() => {
+    if (appDataActive() && composerActive()) readStaleCatalog(CHAT_CATALOG_STALE_MS);
+  });
+  effect(() => {
+    if (controls.model.modelPickerOpen()) untracked(() => readStaleCatalog(PICKER_CATALOG_STALE_MS));
   });
 
   // submitPrompt: apply the shown selection, then route a leading /command and $skills.

@@ -1,0 +1,21 @@
+import { Image, OffscreenCanvas } from "nsh";
+
+/**
+ * `bytes`, an image of `mimeType`, as a PNG at most `maxEdge` pixels on its longer side: decoded by the platform
+ * (ImageIO on macOS and iOS, BitmapFactory on Android) and drawn on an offscreen canvas. Rejects when this device
+ * cannot decode it.
+ */
+export async function convertImageToPng(bytes: Uint8Array, mimeType: string, maxEdge: number): Promise<Uint8Array> {
+  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeType }));
+  try {
+    // A canvas skips an image that fails to load and renders nothing: ask for its size first, which rejects.
+    const { width, height } = await Image.getSize(url);
+    const scale = Math.min(1, maxEdge / Math.max(width, height));
+    const size = [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))] as const;
+    const canvas = new OffscreenCanvas(...size);
+    canvas.getContext("2d").drawImage(url, 0, 0, ...size);
+    return new Uint8Array(await (await canvas.convertToBlob({ scale: 1 })).arrayBuffer());
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

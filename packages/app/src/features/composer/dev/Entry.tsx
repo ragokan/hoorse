@@ -22,6 +22,7 @@
 // (`work.search`) and a send's lookup (`work.resolve`) from `items`, newest first, as the plugin would: `repos` is how many
 // GitHub repositories the folder holds (default 1), `gh` the host's gh status,
 // `oldPlugin` makes both methods refuse as an older plugin does.
+// Storage "@hoorse:dev/composer-slow-read" (milliseconds): each folder file read takes that long.
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
 // ignored file), "not-git", or "busy" (the diff answers in 400 ms while the working tree changes and
 // filesystem.changed arrives every 150 ms). Storage "@hoorse:dev/composer-script-job" (JSON { sessionID, after?,
@@ -36,7 +37,7 @@ import { addFileToChat, navigate, HoorseApp, registerScreen, route, runSessionAc
 import { Button } from "../../../ui";
 import type { AssistantMessage, Core, MessageInfo, OpenCodeCall, OpenCodeCallResult, SessionInfo } from "../../../core";
 import { useCore } from "../../../core";
-import { createFixtureCore, FakeCallError, type FakeJob, FOLDERS, fixtureIds, fixtureTokens, fixtureTransport } from "../../../core/fixtures";
+import { createFixtureCore, FakeCallError, type FakeJob, FOLDERS, fixtureIds, fixtureLink, fixtureTokens, fixtureTransport } from "../../../core/fixtures";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerNewSessionFeature } from "../../new-session";
 import { registerAddProjectFeature } from "../../add-project";
@@ -548,6 +549,18 @@ host.on("dev.composer.hold", (payload) => {
   });
 });
 host.on("dev.composer.release", () => release?.());
+// The local host drops (its folder search and command list fail, as a real one's do) and comes back:
+// `app.host.send("dev.composer-link", { status: "offline" | "online" })`.
+let restoreLink: (() => void) | undefined;
+host.on("dev.composer-link", (payload) => {
+  const { status } = payload as { status: "offline" | "online" };
+  restoreLink?.();
+  restoreLink = status === "online" ? undefined : fixtureTransport(core).addRoute(async (call, next) => {
+    if (call.path !== "/api/fs/find" && call.path !== "/api/command") return next();
+    throw new FakeCallError(503, { message: "The host is not connected." }, "The host is not connected.");
+  });
+  fixtureLink(core, "local").setStatus(status);
+});
 // `app.host.send("dev.composer-subagent-model", { sessionID, model })`.
 host.on("dev.composer-subagent-model", (payload) => {
   const { sessionID, model } = (payload ?? {}) as { sessionID?: string; model?: { providerID: string; id: string; variant?: string } };
@@ -601,6 +614,15 @@ const flags = Promise.all([
       if (value) installHashFixture(core, JSON.parse(value) as HashFixture);
     }),
   Storage.getItem(FAIL_CREATE_DELAY_KEY).then((value) => (failCreateDelay = Number(value ?? 0))),
+  Storage.getItem("@hoorse:dev/composer-slow-read").then((value) => {
+    if (!value) return;
+    const transport = fixtureTransport(core);
+    const readFile = transport.readFile.bind(transport);
+    transport.readFile = async (...args: Parameters<typeof readFile>) => {
+      await new Promise((resolve) => setTimeout(resolve, Number(value)));
+      return readFile(...args);
+    };
+  }),
   Storage.getItem(SUBAGENT_JOB_KEY).then((sessionID) => {
     if (!sessionID) return;
     const fake = fixtureTransport(core);

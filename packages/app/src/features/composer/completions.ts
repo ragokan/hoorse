@@ -95,7 +95,7 @@ export function createCompletions(input: {
   const dismissedAt = signal<string | null>(null);
   const commandEntries = signal<Catalog<CommandEntry> | null>(null);
   const skillEntries = signal<Catalog<SkillEntry> | null>(null);
-  const fileEntries = signal<{ key: string; entries: { path: string; type: "file" | "directory" }[] } | null>(null);
+  const fileEntries = signal<{ key: string; entries: { path: string; type: "file" | "directory" }[]; failed?: true } | null>(null);
   const failure = signal<string | null>(null);
 
   // What the `#` list reads the repositories of, or null when a `#` is text.
@@ -130,7 +130,11 @@ export function createCompletions(input: {
     input.host();
     return null;
   });
-  const catalogKey = (kind: "command" | "skill") => `${input.directory()}:${kind}`;
+  // What a list was read from: the folder, on this connection of the host (`connectionEpoch`), so a list read
+  // before the host dropped, its error included, is asked again once it is back.
+  const source = () => `${input.directory()}:${input.host()?.connectionEpoch()}`;
+  const catalogKey = (kind: "command" | "skill") => `${source()}:${kind}`;
+  const fileKey = (query: string) => `${source()}:${query}`;
 
   // The folder's catalog for the open `/` or `$` list: commands for one, skills for the other. A list that opens again
   // after the catalog went stale reads it again, showing the last one meanwhile (TanStack's refetch on mount).
@@ -145,9 +149,9 @@ export function createCompletions(input: {
       const directory = input.directory();
       const host = input.host();
       if (!directory || !host) return;
-      const key = `${directory}:${kind}`;
+      const key = catalogKey(kind);
       const cached = untracked(get);
-      if (cached?.key === key && Date.now() - cached.at < CATALOG_STALE_MS) return;
+      if (cached?.key === key && !cached.failed && Date.now() - cached.at < CATALOG_STALE_MS) return;
       const controller = new AbortController();
       failure.set(null);
       read(host, directory, controller.signal).then(
@@ -172,8 +176,9 @@ export function createCompletions(input: {
     const directory = input.directory();
     const host = input.host();
     if (!requested() || current?.kind !== "file" || !directory || !host) return;
-    const key = `${directory}:${current.range.query}`;
-    if (untracked(fileEntries)?.key === key) return;
+    const key = fileKey(current.range.query);
+    const cached = untracked(fileEntries);
+    if (cached?.key === key && !cached.failed) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       failure.set(null);
@@ -183,7 +188,7 @@ export function createCompletions(input: {
         },
         (error) => {
           if (controller.signal.aborted) return;
-          fileEntries.set({ key, entries: [] });
+          fileEntries.set({ key, entries: [], failed: true });
           failure.set(error instanceof Error ? error.message : String(error));
         },
       );
@@ -291,7 +296,7 @@ export function createCompletions(input: {
     if (current.kind === "command") return catalog("command", commandEntries) === null;
     if (current.kind === "skill") return false;
     if (current.kind === "hash") return hashView()?.waiting ?? false;
-    return fileEntries()?.key !== `${input.directory()}:${current.range.query}`;
+    return fileEntries()?.key !== fileKey(current.range.query);
   });
 
   // The list is drawn above the input with its best match last: the cursor starts there.

@@ -215,7 +215,9 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
         model,
         ...(title ? { title } : {}),
       });
-      saveSelection({ ...choice, model });
+      // A list that was too slow or failed leaves the Agent or model to the host for this session only: saving that
+      // would erase what was remembered.
+      if (!catalogTimedOut && !currentCatalog.error()) saveSelection({ ...choice, model });
       const session = await creating;
       created = true;
       form.title.set("");
@@ -288,7 +290,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
   };
 
   function onSend() {
-    if (untracked(form.pending) || untracked(attachments.busy) || !untracked(directory) || !untracked(connected)) return;
+    if (untracked(form.pending) || untracked(attachments.busy) || untracked(draft.holding) || !untracked(directory) || !untracked(connected)) return;
     const snapshot = draft.getSnapshot();
     if (!snapshot.hydrated || snapshot.submission.kind === "sending") return;
     if (snapshot.canRetry) {
@@ -339,7 +341,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
       )}
     </If>
   );
-  const availability = () => form.pending() || draft.submission().kind === "sending" || !draft.hydrated() || !directory();
+  const availability = () => form.pending() || draft.submission().kind === "sending" || !draft.hydrated() || draft.holding() || !directory();
 
   return (
     <View class="flex-1 bg-surface0" testID="new-workspace-screen">
@@ -390,7 +392,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                   hostId={hostId}
                   host={host()}
                   form={form}
-                  disabled={attachments.busy()}
+                  disabled={attachments.busy() || draft.holding()}
                   onSelectHost={selectHost}
                 />
                 <If when={inspectionError()}>

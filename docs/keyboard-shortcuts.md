@@ -78,7 +78,7 @@ Command Center claims its own keys and exposes `commandCenterOpen`; actions that
 
 Don't introduce a History focus scope: it would switch off bindings that use `other`. Select All belongs to the focused list in `other`, not a text editor or the composer. See [History's keyboard ownership](history.md#selection).
 
-History claims Escape only while its list owns keys and has an active selection. It stands down if a drawer covers the list, a bulk action is in progress or an overlay owns Escape. `settings.close` uses Escape outside Command Center in `message-input` and `other`, not `editable`.
+History claims Escape only while its list owns keys and has an active selection. It stands down if a drawer covers the list, a bulk action is in progress or an overlay owns Escape. `settings.close` uses Escape outside Command Center in every focus scope, a text field included; a field with its own Escape (`onEscape`) takes the press first.
 
 ## Board
 
@@ -86,12 +86,14 @@ Cmd+F opens the Board's search and puts the focus in it, or takes the focus into
 
 ## Focus scopes
 
-Register editing surfaces through the shared focus API. Scope comes from the focused surface
-and top overlay, not from whichever component last handled a key.
+Register editing surfaces through the shared focus API (`focusScopeHold`). Scope comes from the
+focused surface and top overlay, not from whichever component last handled a key. `BareInput`,
+`TextField` and `SearchField` hold `editable` while focused and the composer holds
+`message-input`; a bare NSH `Input` holds nothing, so build a new field from one of those. NSH's
+`Command` search field reports no focus, so the pickers built on it don't set a scope.
 
-A sidebar row's inline rename field is such a surface: a focused `input` resolves to the
-`editable` scope, which the Escape bindings (interrupt, close Settings) skip, so Escape cancels
-the rename and Enter or blur saves it. Escape during IME composition belongs to the IME. Enter and
+A sidebar row's inline rename field is such a surface: a focused `BareInput` resolves to the
+`editable` scope, which interrupt skips, and Escape cancels the rename while Enter or blur saves it. Escape during IME composition belongs to the IME. Enter and
 Escape return focus to the row; a blur leaves it where the user sent it. Bindings without a scope
 still run, and anything that takes focus from the field, such as Command Center or a dialog,
 saves it as a blur does.

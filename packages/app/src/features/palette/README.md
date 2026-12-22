@@ -18,6 +18,9 @@ The ⌘P Command Center. It covers:
 - loading: while a source is still resolving (a contribution's
   `loading`, the folder list, archived sessions on a query, a session lookup) the selection follows the first
   row; an equivalent re-registration keeps its listed row (`registry.ts` `sameValue`, ignoring `run`)
+- live updates: once a list has settled, its rows keep their order until the query, the tab or the palette
+  changes (`keepResultOrder`), and `highlight()` is called only for a row Command doesn't already highlight. NSH's
+  `Command` scrolls to the highlighted row whenever its place changes, which would pull a scrolled list back
 
 Register it once at startup:
 

@@ -221,6 +221,19 @@ function contributionSearchFields(
 }
 
 /**
+ * `next` with the rows `previous` listed keeping their order, section by section; new rows follow them. Command scrolls
+ * to the highlighted row whenever its place changes, so an open list keeps its order while live activity would re-sort it.
+ */
+export function keepResultOrder(
+  previous: readonly CommandCenterResultSection[],
+  next: readonly CommandCenterResultSection[],
+): CommandCenterResultSection[] {
+  const places = new Map(previous.flatMap((section) => section.results.map((result, at) => [result.id, at] as const)));
+  const place = (result: CommandCenterResult) => places.get(result.id) ?? Number.MAX_SAFE_INTEGER;
+  return next.map((section) => ({ ...section, results: [...section.results].sort((a, b) => place(a) - place(b)) }));
+}
+
+/**
  * Order two sections. Total and transitive: the mixed case (one score present, one absent)
  * cannot occur, because scores exist exactly on band-0 sections with a non-empty query, band is
  * compared first so cross-band pairs never reach the score clause, and within band 0 either

@@ -1,4 +1,5 @@
 import { type AutoCapitalize, type Edges, type InputRef, type JSX, type KeyboardType, signal, type StyleProp, token, View, type ViewStyle } from "nsh";
+import { focusScopeHold } from "../../app/actions/registry";
 import { codeFontStyle, codeFontWeight } from "../appearance/store";
 import { Input, type InputProps } from "nsh/base";
 import { Icon } from "../icons/Icon";
@@ -138,6 +139,7 @@ export function TextField(props: TextFieldProps) {
   const focused = signal(false);
   const composing = signal(false);
   bindFieldEscape(() => props.onEscape, focused, composing);
+  const typing = focusScopeHold("editable");
   const size = () => props.size ?? "md";
   const text = () => FIELD_TEXT[size()];
   const plain = () => (props.chrome && props.chrome !== "field" ? PLAIN_CHROME[props.chrome] : undefined);
@@ -196,16 +198,16 @@ export function TextField(props: TextFieldProps) {
         returnKeyType={props.returnKeyType}
         maxLength={props.maxLength}
         onSubmit={(e) => props.onSubmit?.(e.text)}
-        onFocus={props.onEscape ? () => focused.set(true) : undefined}
-        onBlur={
-          props.onBlur || props.onEscape
-            ? () => {
-                focused.set(false);
-                composing.set(false);
-                props.onBlur?.();
-              }
-            : undefined
-        }
+        onFocus={() => {
+          focused.set(true);
+          typing.focus();
+        }}
+        onBlur={() => {
+          focused.set(false);
+          composing.set(false);
+          typing.blur();
+          props.onBlur?.();
+        }}
         onCompositionChange={props.onEscape ? (e) => composing.set(e.composing) : undefined}
       />
       {props.trailing}
@@ -293,6 +295,7 @@ export function SearchField(props: SearchFieldProps) {
   const escapable = signal(false);
   const composing = signal(false);
   bindFieldEscape(() => props.onEscape, escapable, composing);
+  const typing = focusScopeHold("editable");
   props.ref?.({ isFocused: () => focused, focus: () => input?.focus(), blur: () => input?.blur() });
   return (
     <View
@@ -319,11 +322,13 @@ export function SearchField(props: SearchFieldProps) {
         onFocus={() => {
           focused = true;
           escapable.set(true);
+          typing.focus();
         }}
         onBlur={() => {
           focused = false;
           escapable.set(false);
           composing.set(false);
+          typing.blur();
         }}
         onCompositionChange={(e) => composing.set(e.composing)}
         onChange={(e) => props.onChange(e.value)}

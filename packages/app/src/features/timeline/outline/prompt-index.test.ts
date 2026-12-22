@@ -5,6 +5,7 @@ import { POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "@hoorse/protocol/pool-resu
 import { describe, expect, test } from "nsh/test";
 import type { MessageInfo } from "../../../core";
 import { createFixtureCore, fixtureIds, fixtureTransport } from "../../../core/fixtures";
+import { createMessagePageReader } from "../../../core/model/fork";
 import { resolveActivePromptID, type ChatPromptIndex } from "./model";
 import type { HostStore } from "../../../core";
 import { promptOf, readPromptIndex, visiblePromptIndex } from "./prompt-index";
@@ -99,18 +100,20 @@ const wake = (id: string, created: number, text: string, name = "Nightly") =>
 const notice = (id: string, created: number) =>
   ({ id, type: "synthetic", text: "Child finished", time: { created }, metadata: { source: "subagent", childID: "ses_c" } }) as unknown as MessageInfo;
 
-function pagedHost(messages: MessageInfo[], pageSize = 2) {
-  const calls: { type?: string; limit?: number; order?: string; cursor?: string }[] = [];
+/** `largest`: a page asked for more messages than this passes the daemon's reply limit. */
+function pagedHost(messages: MessageInfo[], pageSize = 2, largest = Infinity) {
+  const calls: { type?: string; limit?: number; order?: "asc"; cursor?: string }[] = [];
+  async function listMessages(_sessionID: string, query: (typeof calls)[number]) {
+    calls.push(query);
+    if (query.limit! > largest) throw Object.assign(new Error("The reply is too large."), { code: "too_large" });
+    const all = messages.filter((message) => message.type === query.type);
+    const from = query.cursor ? Number(query.cursor) : 0;
+    const data = all.slice(from, from + pageSize);
+    return { data, cursor: { next: data.length ? String(from + data.length) : null } };
+  }
   const host = {
-    api: {
-      async listMessages(_sessionID: string, query: (typeof calls)[number]) {
-        calls.push(query);
-        const all = messages.filter((message) => message.type === query.type);
-        const from = query.cursor ? Number(query.cursor) : 0;
-        const data = all.slice(from, from + pageSize);
-        return { data, cursor: { next: data.length ? String(from + data.length) : null } };
-      },
-    },
+    api: { listMessages },
+    readMessagePage: createMessagePageReader(({ sessionID, ...query }) => listMessages(sessionID, query as (typeof calls)[number]) as never),
   } as unknown as HostStore;
   return { host, calls };
 }
@@ -137,6 +140,14 @@ describe("readPromptIndex with automation wakes", () => {
     // 200 a page, oldest first: both reads page to their end.
     expect(calls.filter((call) => call.type === "user").map((call) => call.limit)).toEqual([200, 200]);
     expect(calls.filter((call) => call.type === "synthetic")[0]).toEqual({ type: "synthetic", limit: 200, order: "asc" });
+  });
+
+  // User messages carry their attachments' bytes, so 200 of them can pass the daemon's 8 MiB reply limit.
+  test("a page too large for the host is asked again in halves, and later pages stay that size", async () => {
+    const { host, calls } = pagedHost([user("msg_u1", 1), user("msg_u2", 2), user("msg_u3", 3)], 2, 60);
+    const index = await readPromptIndex({ host, sessionID: "ses_a", epoch: () => "e" });
+    expect(index.prompts.map((prompt) => prompt.messageID)).toEqual(["msg_u1", "msg_u2", "msg_u3"]);
+    expect(calls.filter((call) => call.type === "user").map((call) => call.limit)).toEqual([200, 100, 50, 50, 50]);
   });
 
   test("a kept index resumes both reads where they stopped: one request each, no repeats", async () => {

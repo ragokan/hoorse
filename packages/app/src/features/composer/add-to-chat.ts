@@ -4,6 +4,7 @@
 import { untracked } from "nsh";
 import { addToChatCommand, type AddToChatRequest, type SessionRef } from "../../app";
 import type { Core } from "../../core";
+import { attachWhenRead } from "./attachments";
 import { draftForAttachment } from "./draft";
 
 const focusListeners = new Set<(session: SessionRef) => void>();
@@ -30,10 +31,7 @@ export function addToChat(core: Core, request: AddToChatRequest): boolean {
     return true;
   }
   const used = untracked(draft.files).reduce((total, file) => total + file.size, 0);
-  void host
-    .attachFolderFile(folder, path, selection, used)
-    .then((file) => draft.addFiles([file]))
-    .catch((error: unknown) => draft.setAttachmentError(error));
+  void attachWhenRead(draft, () => host.attachFolderFile(folder, path, selection, used));
   return true;
 }
 

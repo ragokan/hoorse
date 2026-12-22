@@ -31,6 +31,27 @@ function isActive(field: FormField, answer: FormAnswer) {
   });
 }
 
+/**
+ * What keeps an answer past its field's counts, lengths or bounds, as OpenCode checks them before it takes a reply;
+ * nothing while it fits or there is none. A pattern or a format is left to OpenCode, whose refusal the card shows.
+ */
+export function formLimit(field: FormField, value: FormValue | undefined): string | undefined {
+  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (field.type === "multiselect" && Array.isArray(value)) {
+    if (field.minItems !== undefined && value.length < field.minItems) return `Choose at least ${count(field.minItems, "option")}.`;
+    if (field.maxItems !== undefined && value.length > field.maxItems) return `Choose at most ${count(field.maxItems, "option")}.`;
+  }
+  if (field.type === "string" && typeof value === "string") {
+    if (field.minLength !== undefined && value.length < field.minLength) return `Use at least ${count(field.minLength, "character")}.`;
+    if (field.maxLength !== undefined && value.length > field.maxLength) return `Use at most ${count(field.maxLength, "character")}.`;
+  }
+  if ((field.type === "number" || field.type === "integer") && typeof value === "number") {
+    if (typeof field.minimum === "number" && value < field.minimum) return `Enter ${field.minimum} or more.`;
+    if (typeof field.maximum === "number" && value > field.maximum) return `Enter ${field.maximum} or less.`;
+  }
+  return undefined;
+}
+
 function isValid(field: FormField, value: FormValue | undefined, text?: string) {
   if (field.type === "external") return value === true;
   if (
@@ -38,6 +59,7 @@ function isValid(field: FormField, value: FormValue | undefined, text?: string) 
     (value === undefined || (typeof value === "string" && !value.trim()) || (Array.isArray(value) && !value.length))
   )
     return false;
+  if (formLimit(field, value)) return false;
   if ((field.type === "number" || field.type === "integer") && text?.trim())
     return typeof value === "number" && Number.isFinite(value) && (field.type !== "integer" || Number.isInteger(value));
   return true;
@@ -69,11 +91,13 @@ export function evaluateForm(form: FormInfo, draft: FormDraft) {
   let valid = true;
   for (const field of formFields(form)) {
     if (!isActive(field, answer)) continue;
-    let value = draft.values[field.key];
+    let value: FormValue | undefined = draft.values[field.key];
     const text = draft.texts[field.key];
     if (field.type === "multiselect" && text?.trim()) value = [...new Set([...array(value), text.trim()])];
     if (field.type === "string" && field.options?.length && text?.trim())
       value = [value, text.trim()].filter(Boolean).join(", ");
+    // An optional multiselect emptied again is unanswered, as an untouched one: `[]` would be held to `minItems`.
+    if (field.type === "multiselect" && !field.required && Array.isArray(value) && !value.length) value = undefined;
     if (value !== undefined) answer[field.key] = value;
     if (field.type === "external" || !field.hidden) fields.push(field);
     valid &&= isValid(field, value, text);

@@ -57,6 +57,46 @@ test("mod+p opens the Command Center with All, Workspaces and Actions; Escape an
   await app.waitUntil(() => !app.shows("id:command-center-input"));
 });
 
+// With agents running, rows change all the time: the list stays where the user scrolled it.
+test("a live update leaves a scrolled list where it is", async () => {
+  using app = await openIdlePalette();
+  const results = "id:command-center-results";
+  const y = () => app.layout(`${results} >> text:Keyboard shortcuts`)?.y;
+  await app.scroll(results, 100_000);
+  await app.wait(100);
+  const scrolled = y();
+  await app.host.send("dev.palette.emit", { type: "session.renamed", data: { sessionID: "ses_fx_idle", title: "Explain the event bus, renamed" } });
+  await app.waitFor("text:Explain the event bus, renamed");
+  await app.wait(200);
+  expect(y()).toBe(scrolled);
+});
+
+// Command scrolls to the highlighted row when that row's place changes, so rows keep their places while it is open.
+test("rows keep their places while it is open: activity elsewhere neither reorders them nor scrolls", async () => {
+  using app = await openIdlePalette();
+  const results = "id:command-center-results";
+  const y = () => app.layout(`${results} >> text:Keyboard shortcuts`)?.y;
+  const folders = () => {
+    const texts = app.texts();
+    const from = texts.indexOf("Recent workspaces");
+    return texts.slice(from, texts.indexOf("Actions", from)).filter((text) => ["aurora", "feature-retry", "harbor-api"].includes(text));
+  };
+  expect(folders()).toEqual(["aurora", "feature-retry", "harbor-api"]);
+  await app.scroll(results, 100_000);
+  await app.wait(100);
+  const scrolled = y();
+  // A turn starts in harbor-api: it is now the most recent folder.
+  await app.host.send("dev.palette.emit", { type: "session.execution.started", data: { sessionID: "ses_fx_failed" } });
+  await app.wait(300);
+  expect(y()).toBe(scrolled);
+  expect(folders()).toEqual(["aurora", "feature-retry", "harbor-api"]);
+  // The next opening sorts them afresh.
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:command-center-input"));
+  await openPalette(app);
+  await app.waitUntil(() => folders()[0] === "harbor-api");
+});
+
 test("a press on the backdrop closes it", async () => {
   using app = await openIdlePalette();
   await app.press("id:command-center-backdrop", { position: { x: 20, y: 20 } });

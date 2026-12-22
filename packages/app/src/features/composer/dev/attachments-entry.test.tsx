@@ -2,12 +2,13 @@
 // Run: nsh test src/features/composer/dev/attachments-entry.test.tsx
 import { Storage } from "nsh";
 import { describe, expect, test } from "nsh/test";
-import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS } from "../../../core/fixtures";
+import { createFixtureCore, fixtureIds, fixtureLink, fixtureTransport, FOLDERS } from "../../../core/fixtures";
 import { until } from "../../../core/fixtures/test-helpers";
 import { attachFolderPath, attachmentController, readClipboardImage } from "../attachments";
 import { DRAFT_STORAGE_PREFIX, draftKey, resetComposerDrafts, sessionDraft, draftForAttachment } from "../draft";
 import { addToChatCommand } from "../../../app";
 import { addToChat, registerAddToChat } from "../add-to-chat";
+import { createFolderFileDragPayload } from "../folder-drag";
 import { editingTextEntry, toast } from "../../../ui";
 
 describe("attachments.test", () => {
@@ -61,7 +62,7 @@ describe("attachments.test", () => {
       draft,
       host: () => host,
       disabled: () => false,
-      statLocalFile: async (path: string) => ({ isFile: () => true, size: `bytes of ${path}`.length }),
+      statLocalFile: async (path: string) => ({ isFile: () => true, isDirectory: () => false, size: `bytes of ${path}`.length }),
       readLocalFile: async (path) => new TextEncoder().encode(`bytes of ${path}`),
     });
     withReader.paste(paste([], ["file:///Users/demo/code/notes.md"]), "desktop");
@@ -100,6 +101,52 @@ describe("attachments.test", () => {
     await until(() => draft.files().length === beforeCount + 1, "the dropped file", 10_000);
     expect(draft.files()[0]!.part.uri.startsWith("data:")).toBe(true);
     expect(draft.files()[0]!.name).toBe("note.txt");
+    resetComposerDrafts();
+    core.dispose();
+  });
+
+  test("a dropped folder attaches by its path where the host is this machine; elsewhere it is left out and the files stay", async () => {
+    const core = createFixtureCore({ streamDelayMs: 1 });
+    const host = core.host("local")!;
+    const remote = core.host("buildbox")!;
+    await until(() => host.phase() === "ready" && remote.connectionEpoch() > 0, "the fixture hosts to sync");
+    fixtureLink(core, "buildbox").setStatus("online");
+    expect([host.isLocal(), remote.isLocal()]).toEqual([true, false]);
+    const dropOn = async (target: typeof host, sessionID: string) => {
+      const draft = sessionDraft(target.id, sessionID, async () => undefined);
+      await draft.ready;
+      const attachments = attachmentController({
+        draft,
+        host: () => target,
+        disabled: () => false,
+        statLocalFile: async (path: string) => ({ isFile: () => !path.endsWith("notes"), isDirectory: () => path.endsWith("notes"), size: 3 }),
+        readLocalFile: async () => new TextEncoder().encode("abc"),
+      });
+      attachments.drop({ uris: ["file:///Users/demo/notes", "file:///Users/demo/a.txt"], files: [] });
+      await until(() => !attachments.busy() && (draft.files().length > 0 || draft.attachmentError() !== undefined), "the drop", 10_000);
+      return { files: draft.files().map((file) => file.name), error: (draft.attachmentError() as Error | undefined)?.message };
+    };
+    expect(await dropOn(host, fixtureIds.done)).toEqual({ files: ["a.txt", "notes"], error: undefined });
+    expect(await dropOn(remote, "ses_fx_remote_drop")).toEqual({
+      files: ["a.txt"],
+      error: "A folder can be attached only to a chat on this machine, so notes was left out.",
+    });
+    resetComposerDrafts();
+    core.dispose();
+  });
+
+  // Headless runs render no canvas, as a device that cannot decode the image: it is refused, never sent as it is.
+  test("an image of a type the system does not know is typed by its name, and refused when it cannot be converted", async () => {
+    const { core, host } = await ready();
+    const draft = sessionDraft("local", "ses_fx_unreadable_image", async () => undefined);
+    await draft.ready;
+    const attachments = attachmentController({ draft, host: () => host, disabled: () => false });
+    attachments.paste(paste([new File([new Uint8Array([66, 77])], "scan.bmp", { type: "application/octet-stream" })]), "desktop");
+    await until(() => !attachments.busy() && (draft.files().length > 0 || draft.attachmentError() !== undefined), "the paste");
+    expect([draft.files().map((file) => file.mimeType), (draft.attachmentError() as Error | undefined)?.message]).toEqual([
+      [],
+      "scan.bmp can't be attached: models read PNG, JPEG, GIF and WebP images, and this device could not convert it.",
+    ]);
     resetComposerDrafts();
     core.dispose();
   });
@@ -165,7 +212,7 @@ describe("attachments.test", () => {
       draft,
       host: () => host,
       disabled: () => false,
-      statLocalFile: async () => ({ isFile: () => true, size: 300 * 1024 }),
+      statLocalFile: async () => ({ isFile: () => true, isDirectory: () => false, size: 300 * 1024 }),
       readLocalFile: async () => new Uint8Array(300 * 1024),
     });
     const before = draft.files().length;
@@ -179,9 +226,41 @@ describe("attachments.test", () => {
     core.dispose();
   });
 
+  test("a connection lost after the pick loses no file: the small ones attach and a failed upload says which", async () => {
+    const { core, host } = await ready();
+    resetComposerDrafts();
+    await Storage.removeItem(DRAFT_STORAGE_PREFIX + draftKey("local", fixtureIds.readyToReview));
+    const draft = sessionDraft("local", fixtureIds.readyToReview, async () => undefined);
+    await draft.ready;
+    let offline = false;
+    fixtureTransport(core).uploadFile = async () => {
+      throw new Error("Daemon client is disconnected");
+    };
+    const attachments = attachmentController({
+      draft,
+      host: () => host,
+      disabled: () => offline,
+      // The connection goes while the choice is looked up, as it does while a picker is up.
+      statLocalFile: async (path: string) => {
+        offline = true;
+        return { isFile: () => true, isDirectory: () => false, size: path.endsWith(".bin") ? 300 * 1024 : 3 };
+      },
+      readLocalFile: async (path) => new Uint8Array(path.endsWith(".bin") ? 300 * 1024 : 3),
+    });
+    attachments.paste(paste([], ["file:///Users/demo/small.txt", "file:///Users/demo/big.bin"]), "desktop");
+    await until(() => draft.attachmentError() !== undefined, "the upload error");
+    expect(draft.files().map((file) => file.name)).toEqual(["small.txt"]);
+    expect((draft.attachmentError() as Error).message).toBe("Could not upload big.bin: Daemon client is disconnected");
+    // Already offline, a pasted small file still attaches.
+    attachments.paste(paste([new File(["hi"], "note.txt", { type: "text/plain" })]), "desktop");
+    await until(() => draft.files().length === 2, "the file pasted offline");
+    resetComposerDrafts();
+    core.dispose();
+  });
+
   for (const [path, stat, expected] of [
-    ["directory", { isFile: () => false, size: 0 }, "directory is not a file"],
-    ["oversize.bin", { isFile: () => true, size: 65 * 1024 * 1024 }, "Attachments are limited to 4 MiB per prompt"],
+    ["socket", { isFile: () => false, isDirectory: () => false, size: 0 }, "socket is not a file"],
+    ["oversize.bin", { isFile: () => true, isDirectory: () => false, size: 65 * 1024 * 1024 }, "Attachments are limited to 4 MiB per prompt"],
   ] as const) {
     test(`pasting ${path} is rejected before reading local bytes`, async () => {
       const { core, host } = await ready();
@@ -219,7 +298,7 @@ describe("attachments.test", () => {
       disabled: () => false,
       statLocalFile: async (path: string) => {
         statPaths.push(path);
-        return { isFile: () => true, size: 3 };
+        return { isFile: () => true, isDirectory: () => false, size: 3 };
       },
       readLocalFile: async (path) => {
         readPaths.push(path);
@@ -337,5 +416,55 @@ describe("text-entry.test", () => {
   test("editing text entry: sentences and autocorrect on iOS and Android; none and off on the Mac and the web", () => {
     expect(editingTextEntry(true)).toEqual({ autoCapitalize: "sentences", autoCorrect: true });
     expect(editingTextEntry(false)).toEqual({ autoCapitalize: "none", autoCorrect: false });
+  });
+});
+
+describe("held-send.test", () => {
+  /** The fixture's folder reads wait until `release`. */
+  function slowReads(core: ReturnType<typeof createFixtureCore>) {
+    const transport = fixtureTransport(core);
+    const readFile = transport.readFile.bind(transport);
+    let release: () => void = () => {};
+    let gate = Promise.resolve();
+    transport.readFile = async (...args: Parameters<typeof readFile>) => {
+      await gate;
+      return readFile(...args);
+    };
+    return {
+      hold: () => (gate = new Promise<void>((resolve) => (release = resolve))),
+      release: () => release(),
+    };
+  }
+
+  test("nothing sends while a file is still being read: @ mention, Add to chat, a Files-tree drag", async () => {
+    const core = createFixtureCore({ streamDelayMs: 1, offlineHost: false });
+    const host = core.host("local")!;
+    await until(() => host.phase() === "ready", "the fixture host to sync");
+    resetComposerDrafts();
+    await Storage.removeItem(DRAFT_STORAGE_PREFIX + draftKey("local", fixtureIds.readyToReview));
+    const reads = slowReads(core);
+    const sent: { text: string; files: number }[] = [];
+    const draft = sessionDraft("local", fixtureIds.readyToReview, async (input) => void sent.push({ text: input.text, files: input.files.length }));
+    await draft.ready;
+    draft.setWritable(true);
+    const attachments = attachmentController({ draft, host: () => host, disabled: () => false, directory: () => FOLDERS.harbor });
+    const paths = [
+      () => attachFolderPath({ draft, host: () => host, directory: () => FOLDERS.harbor })("src/dispatch/backoff.ts", "file"),
+      () => void addToChat(core, { session: { hostId: "local", sessionId: fixtureIds.readyToReview }, folder: FOLDERS.harbor, path: "src/dispatch/backoff.ts", selection: { kind: "whole_file" } }),
+      () => attachments.drop({ uris: [], files: [], folderFiles: [createFolderFileDragPayload({ serverId: "local", folderId: FOLDERS.harbor, path: "src/dispatch/backoff.ts" })] }),
+    ];
+    for (const attach of paths) {
+      draft.setText("look at this");
+      reads.hold();
+      attach();
+      expect(draft.canSend()).toBe(false);
+      expect(await draft.send()).toBe(false);
+      reads.release();
+      await until(() => draft.canSend(), "the read");
+      expect(await draft.send()).toBe(true);
+    }
+    expect(sent).toEqual(paths.map(() => ({ text: "look at this", files: 1 })));
+    resetComposerDrafts();
+    core.dispose();
   });
 });
