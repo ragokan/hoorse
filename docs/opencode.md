@@ -298,7 +298,7 @@ existing process coordinators and durable receipts.
 
 ### Stored media
 
-The template also sets `experimental.media_blob`: OpenCode keeps each new attachment and tool image once, in
+`experimental.media_blob` is off, and the template leaves it out. With it on, OpenCode keeps each new attachment and tool image once, in
 a blob store beside its database, and message reads that ask get `media:<hash>` in place of the bytes
 ([wire shapes](protocol-compatibility.md#prompt-size-and-tool-images)). A page of 11 screenshots drops
 from about 1 MB to 6 KB, and the app fetches an image when its row shows.

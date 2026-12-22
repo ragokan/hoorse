@@ -470,7 +470,7 @@ destination host and merge it into the existing config. It sets `package` to the
 `~/coding/hoorse-live/packages/oc-plugin` and refuses unless that checkout is [ready](#plugin-checkout). It resolves
 `ccProxyRoot` to `~/.cc-proxy`, `ccProxyPath` to `~/.local/bin/cc-proxy`, `ccProxyHelperHome` to
 `~/.cc-proxy/helper`, and sets `ccProxyUrl` to `http://127.0.0.1:7474`. The snippet also supplies the
-todo/idle timeout, the [stored media setting](docs/opencode.md#stored-media), MCP startup/catalog timeouts and the
+todo/idle timeout, MCP startup/catalog timeouts and the
 [web search defaults](docs/opencode.md#config-and-plugin) from `scripts/opencode/opencode.jsonc.in`.
 
 - Merge `mcp.timeout` into the existing `mcp` object, keeping `mcp.servers`; never replace `mcp`.
