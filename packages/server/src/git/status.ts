@@ -1,3 +1,4 @@
+import { lstat } from "node:fs/promises";
 import path from "node:path";
 import type { GitFileStatus, GitPorcelainLetter, GitStatusResponse } from "@hoorse/protocol/git";
 import { parseNumstat, type Numstat } from "./numstat.js";
@@ -12,7 +13,9 @@ async function untrackedStats(
   filePath: string,
 ): Promise<{ additions: number; deletions: number; binary: boolean }> {
   try {
-    const info = await Bun.file(path.join(root, filePath)).stat();
+    const info = await lstat(path.join(root, filePath));
+    // A link is one line, the path it points to; the file behind it is not read.
+    if (info.isSymbolicLink()) return { additions: 1, deletions: 0, binary: false };
     // Do not read huge untracked files just to count lines: report 0 lines for files over 1 MiB.
     if (!info.isFile() || info.size > 1024 * 1024)
       return { additions: 0, deletions: 0, binary: false };

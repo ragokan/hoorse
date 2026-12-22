@@ -1,3 +1,5 @@
+import type { Stats } from "node:fs";
+import { lstat, readlink } from "node:fs/promises";
 import path from "node:path";
 import type { GitFileChangeKind, GitFileDiff } from "@hoorse/protocol/git";
 import { COMMIT_FLAGS, fileChangeKind, parseChangedFiles } from "./history.js";
@@ -72,9 +74,9 @@ async function indexState(
 
 async function buildUntracked(root: string, filePath: string): Promise<GitFileDiff> {
   const full = path.join(root, filePath);
-  let info: Awaited<ReturnType<ReturnType<typeof Bun.file>["stat"]>>;
+  let info: Stats;
   try {
-    info = await Bun.file(full).stat();
+    info = await lstat(full);
   } catch {
     return {
       path: filePath,
@@ -85,7 +87,9 @@ async function buildUntracked(root: string, filePath: string): Promise<GitFileDi
       tooLarge: false,
     };
   }
-  if (!info.isFile()) {
+  // A link is shown as git stores it, the path it points to: never the file behind it.
+  const link = info.isSymbolicLink();
+  if (!link && !info.isFile()) {
     return {
       path: filePath,
       status: "untracked",
@@ -105,7 +109,9 @@ async function buildUntracked(root: string, filePath: string): Promise<GitFileDi
       tooLarge: true,
     };
   }
-  const bytes = new Uint8Array(await Bun.file(full).arrayBuffer());
+  const bytes = new Uint8Array(
+    link ? await readlink(full, "buffer") : await Bun.file(full).arrayBuffer(),
+  );
   if (bytes.includes(0)) {
     return {
       path: filePath,
@@ -132,7 +138,7 @@ async function buildUntracked(root: string, filePath: string): Promise<GitFileDi
   const lines = body.split("\n");
   const patch = [
     `diff --git a/${filePath} b/${filePath}`,
-    "new file mode 100644",
+    `new file mode ${link ? "120000" : "100644"}`,
     "--- /dev/null",
     `+++ b/${filePath}`,
     `@@ -0,0 +1,${lines.length} @@`,

@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, mkdir, realpath, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isRecord } from "hoorse-oc-plugin/src/shared/record.js";
@@ -802,6 +802,48 @@ describe("git daemon RPCs", () => {
     const theirs = await diff("gone.txt");
     expect(theirs.patch).toContain("+by them");
     expect(theirs).toMatchObject({ status: "added", additions: 2 });
+  });
+
+  test("a new link is shown as the path it points to, never the file behind it", async () => {
+    const { root } = await makeRepo();
+    const outside = await mkdtemp(join(tmpdir(), "hoorse-git-e2e-outside-"));
+    roots.push(outside);
+    await writeFile(join(outside, "secret.txt"), "one secret\ntwo secret\n");
+    await symlink(join(outside, "secret.txt"), join(root, "link"));
+    await symlink("nowhere", join(root, "broken"));
+    await connect();
+    const status = await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+      type: "git.status.request",
+      requestId: "s1",
+      directory: root,
+    });
+    expect(status.payload.files!.map((file) => [file.path, file.additions])).toEqual([
+      ["broken", 1],
+      ["link", 1],
+    ]);
+    for (const [path, target] of [
+      ["link", join(outside, "secret.txt")],
+      ["broken", "nowhere"],
+    ]) {
+      const reply = await ask<Extract<GitOutboundMessage, { type: "git.diff.response" }>>({
+        type: "git.diff.request",
+        requestId: path,
+        directory: root,
+        path,
+        staged: false,
+      });
+      expect(reply.payload.file!.patch).toBe(
+        [
+          `diff --git a/${path} b/${path}`,
+          "new file mode 120000",
+          "--- /dev/null",
+          `+++ b/${path}`,
+          "@@ -0,0 +1,1 @@",
+          `+${target}`,
+          "\\ No newline at end of file",
+        ].join("\n"),
+      );
+    }
   });
 
   test("a refused push, a pull that cannot fast-forward, no remote, a detached HEAD and a missing start point each say so", async () => {
