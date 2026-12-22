@@ -1,4 +1,5 @@
 import {
+  type GitResult,
   gitErrorText,
   NETWORK_TIMEOUT_MS,
   resolveRepository,
@@ -281,6 +282,32 @@ async function ownNamePush(
   return { args: ["push", "--set-upstream", remote, `HEAD:refs/heads/${branch}`] };
 }
 
+/** Why a push failed, from git's report of the refs. */
+function pushError(pushed: GitResult): string {
+  const text = `${pushed.stderr}\n${pushed.stdout}`;
+  // The remote itself refused (a hook, a protected branch): pulling would not help, its words do.
+  const refused = /\[remote rejected\][^\n]*?\(([^\n]*)\)[ \t]*$/m.exec(text);
+  if (refused) {
+    const said = [...text.matchAll(/^remote:(.*)$/gm)]
+      .map((line) => line[1].trim())
+      .filter(Boolean);
+    return [`Push rejected by the remote (${refused[1]}).`, ...said.slice(-6)]
+      .join("\n")
+      .slice(0, 500);
+  }
+  if (/\[rejected\]|non-fast-forward|fetch first/.test(text)) {
+    return "Push rejected: the remote has commits you do not have. Pull first.";
+  }
+  if (
+    /no configured push destination|does not appear to be a git repository|No such remote/i.test(
+      text,
+    )
+  ) {
+    return "No remote is configured for this repository.";
+  }
+  return gitErrorText(pushed, "git push failed");
+}
+
 export async function syncAction(
   directory: string,
   input: { action: "fetch" | "pull" | "push" },
@@ -316,22 +343,6 @@ export async function syncAction(
     args = own.args ?? ["push"];
   }
   const pushed = await runGit(root, args, options);
-  if (pushed.code !== 0) {
-    const text = pushed.stderr + pushed.stdout;
-    if (/non-fast-forward|rejected|fetch first/i.test(text)) {
-      return {
-        ok: false,
-        error: "Push rejected: the remote has commits you do not have. Pull first.",
-      };
-    }
-    if (
-      /no configured push destination|does not appear to be a git repository|No such remote/i.test(
-        text,
-      )
-    ) {
-      return { ok: false, error: "No remote is configured for this repository." };
-    }
-    return { ok: false, error: gitErrorText(pushed, "git push failed") };
-  }
+  if (pushed.code !== 0) return { ok: false, error: pushError(pushed) };
   return { ok: true, error: null, ...(summary(pushed) ? { summary: summary(pushed) } : {}) };
 }

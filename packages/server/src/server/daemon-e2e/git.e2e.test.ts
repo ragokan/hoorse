@@ -930,4 +930,15 @@ describe("git daemon pushes, pulls and names", () => {
       "\n",
     );
   });
+  test("a push the remote's hook refuses shows what the hook said", async () => {
+    const { root, remote } = await makeRepo();
+    await connect();
+    await hook(remote, "hooks/pre-receive", "echo 'main is protected'\nexit 1");
+    await commitFile(root, "local.txt", "local\n");
+    const pushed = await sync(root, "push");
+    expect(pushed.ok).toBe(false);
+    expect(pushed.error).toBe(
+      "Push rejected by the remote (pre-receive hook declined).\nmain is protected",
+    );
+  });
 });
