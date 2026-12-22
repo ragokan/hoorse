@@ -7,6 +7,7 @@ import {
   mergeChanges,
   readingToSnapshot,
   stillTrue,
+  type WatchChanges,
   type WatchSnapshot,
 } from "./watch-diff";
 
@@ -418,7 +419,9 @@ test("checks: a new head with a final result reports, even the same result as be
 });
 
 test("checks: a result still waiting to be sent is dropped once it is about an older head", () => {
-  const waiting = { checks: { state: "fail", failed: ["lint"], passed: 1, total: 2 } } as const;
+  const waiting: WatchChanges = {
+    checks: { state: "fail", failed: ["lint"], passed: 1, total: 2 },
+  };
   const prev = snap({ head: "a", checks: "fail", pending: 0 });
   expect(stillTrue(waiting, prev, snap({ head: "b", checks: "pending", pending: 2 }))).toEqual({});
   expect(stillTrue(waiting, prev, snap({ head: "b", checks: null }))).toEqual({});

@@ -852,17 +852,17 @@ test.each(["script", "subagent", "queued input", "running turn"] as const)(
   async (other) => {
     archivedHistory = false;
     const child = historical[299].id;
-    const base = {
+    const beside = {
       id: "other",
       sessionID: child,
       status: "running" as const,
       time: { started: 1 },
     };
     jobs = [job("root")];
-    if (other === "script") jobs.push({ ...base, kind: "codemode" });
+    if (other === "script") jobs.push({ ...beside, kind: "codemode" });
     if (other === "subagent")
       jobs.push({
-        ...base,
+        ...beside,
         kind: "subagent",
         childSessionID: "grandchild",
         agent: "build",

@@ -497,7 +497,7 @@ test("a token without read:project reads the watched items again without the boa
 /** The snapshot of one recorded pull request. */
 function seen(node: Omit<FixtureNode, "kind">) {
   const body = recordedRepo("a/b", [[1, { kind: "pr", ...node }]]);
-  return parseWatchResponse(body, { repo: "a/b", numbers: [1] })!.readings[0]!.snapshot;
+  return parseWatchResponse(body, { repo: "a/b", numbers: [1] })!.readings[0].snapshot;
 }
 
 const WATCHED = ["checks", "review", "comment"] as const;

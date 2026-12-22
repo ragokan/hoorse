@@ -9,7 +9,7 @@ import { settlementBudget } from "./settlement-diagnostics.js";
 import { SessionSettlementOutput } from "#aot/src/delegation/settlement.schema.js";
 
 interface SettlementAnswer {
-  settlement: typeof settlement;
+  settlement: string;
   running: boolean;
   settled: boolean;
   reason?: "deadline" | "session_missing";
@@ -49,7 +49,10 @@ export function createSettlementRpc(ctx: Context, timeoutMs = 4_000, now: () => 
       },
     } as const,
     handlers: {
-      async "sessions.settlement"(input: unknown, call: { signal: AbortSignal }) {
+      async "sessions.settlement"(
+        input: unknown,
+        call: { signal: AbortSignal },
+      ): Promise<SettlementAnswer> {
         if (!isRecord(input) || typeof input.sessionID !== "string")
           throw new TypeError("Invalid sessions.settlement input");
         const { sessionID } = input;
