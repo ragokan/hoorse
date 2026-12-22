@@ -7,7 +7,7 @@ dependencies run Hoorse → oc-plugin → cc-proxy, and `scripts/standalone.test
 subscription pool as a pinned private dependency and builds its own account and launch CLI. Do not
 build it in a checkout OpenCode loads.
 
-Requires OpenCode 2.6.6 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
+Requires OpenCode 2.6.7 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
 load its source entry without bundling a second runtime.
 
 **Install.** In a Hoorse checkout, run `bun install --frozen-lockfile` at the root: it installs

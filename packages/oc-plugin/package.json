@@ -45,8 +45,8 @@
   },
   "dependencies": {
     "@ark/aot": "3.0.10",
-    "@opencode/client": "2.6.6",
-    "@opencode/plugin": "2.6.6",
+    "@opencode/client": "2.6.7",
+    "@opencode/plugin": "2.6.7",
     "@types/bun": "1.4.4",
     "@types/node": "24.19.5",
     "arktype": "3.0.10",
