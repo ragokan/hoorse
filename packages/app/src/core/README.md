@@ -149,7 +149,10 @@ What the features read from core:
 - **Question audience.** `host.questionAudience(id)` is native ancestry (`parentID`), no read.
 - **Live command output.** `host.readLiveShellOutput(sessionID, shellID, previous?)` every
   `LIVE_SHELL_OUTPUT_POLL_MS` while the output shows.
-- **New session.** `host.createSession({ …, title, permissions, modelVerifiedAt })`.
+- **New session.** `host.createSession({ …, title, permissions, modelVerifiedAt })`. It names the session
+  itself: a create that got no answer keeps the ID, and the same folder, title, Agent, model and permissions
+  send it again, which OpenCode answers with the session it already made. A changed value, or a lost session
+  that has been used since, gets a new ID.
 - **Visibility and reconnects.** Call `watchAppState(core)` once in the app's root component; see
   "Phone connectivity". `HostConnection.setVisible(visible)` pauses route checks and suspend detection.
 - **Not in core:** terminals (`TerminalsApi`, `attachTerminal`), file writes

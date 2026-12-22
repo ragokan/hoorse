@@ -1920,6 +1920,9 @@ export class FakeTransport implements HostTransport {
     if (!directory) throw new HttpError(400, "location.directory is required");
     const now = Date.now();
     const project = this.data.projects.find((entry) => entry.canonical === directory || entry.sandboxes.includes(directory));
+    // As OpenCode answers a create that names an existing session: that session, as it is.
+    const existing = body.id ? this.sessions.get(body.id) : undefined;
+    if (existing) return existing;
     const id = body.id ?? `ses_fx_${createMessageID().slice(-12)}`;
     const session: SessionInfo = {
       id,

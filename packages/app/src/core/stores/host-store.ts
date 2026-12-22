@@ -14,7 +14,7 @@ import { EventHub, type DemandLease, type LeaseDemand } from "../events";
 import { PoolResumeReads, type PoolResumeRead } from "./pool-resume";
 import { createdSessions, readWhileJustCreated, type CreatedSessions } from "./created-session";
 import { createDevicesApi, type DevicesApi } from "./devices";
-import { createMessageID } from "../ids";
+import { createMessageID, createSessionID } from "../ids";
 import { coalesced, nowMinute } from "../time";
 import type { HostLink } from "../hosts/connection";
 import { activeConnection, hostName, type ActiveConnection, type HostEntry } from "../hosts/registry";
@@ -359,6 +359,8 @@ export class HostStore {
   private replicaSeed: CachedReplica | null = null;
   private replicaTimer: ReturnType<typeof setTimeout> | undefined;
   private replicaSavedAt = 0;
+  /** The session IDs of creates that got no answer, by what was asked (`createSession`). */
+  private readonly unanswered = new Map<string, string>();
   /**
    * When the data shown was last known current (tracked): the replica's save time at a cold start, then the moment
    * the host went away, so an offline note can say how old it is. Null until a replica or a sync gives one.
@@ -2861,13 +2863,28 @@ export class HostStore {
       (latestRead === null || (input.modelVerifiedAt ?? 0) >= latestRead);
     const model =
       input.model && !verified ? await this.currentModel(input.directory, input.model) : input.model;
-    const session = await this.api.createSession({
-      location: { directory: input.directory },
-      ...(input.title ? { title: input.title } : {}),
-      ...(input.agent ? { agent: input.agent } : {}),
-      ...(model ? { model } : {}),
-      ...(input.permissions ? { permissions: input.permissions } : {}),
-    });
+    // One ID per submission. A create whose reply was lost may have made the session, and OpenCode answers
+    // a second create under its ID with that session instead of making another. Keyed by what the user
+    // chose, so a changed value is a new chat, and so is a lost one that has been used since.
+    const submission = JSON.stringify([input.directory, input.title, input.agent, input.model, input.permissions]);
+    let id = this.unanswered.get(submission);
+    this.unanswered.delete(submission);
+    const lost = id ? untracked(() => this.session(id!)) : undefined;
+    if (!id || (lost && lost.time.updated !== lost.time.created)) id = createSessionID();
+    let session: SessionInfo;
+    try {
+      session = await this.api.createSession({
+        id,
+        location: { directory: input.directory },
+        ...(input.title ? { title: input.title } : {}),
+        ...(input.agent ? { agent: input.agent } : {}),
+        ...(model ? { model } : {}),
+        ...(input.permissions ? { permissions: input.permissions } : {}),
+      });
+    } catch (error) {
+      this.unanswered.set(submission, id);
+      throw error;
+    }
     this.rememberCreated(session);
     if (input.text?.trim() || input.files?.length)
       await this.sendPrompt(session.id, { text: input.text ?? "", ...(input.files ? { files: input.files } : {}) });
