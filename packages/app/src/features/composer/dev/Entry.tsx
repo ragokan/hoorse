@@ -533,6 +533,21 @@ host.on("dev.composer-turn-ended", (payload) => {
   fake.emit("session.execution.succeeded", { sessionID }, { location: fake.sessions.get(sessionID)?.location });
 });
 // A test moves a subagent's actual model as OpenCode's provider fallback does (`session.model.selected`):
+// `app.host.send("dev.composer.hold", { method })` holds the next call of that plugin RPC until
+// `app.host.send("dev.composer.release")`.
+let release: (() => void) | undefined;
+host.on("dev.composer.hold", (payload) => {
+  const { method } = payload as { method: string };
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const fake = fixtureTransport(core);
+  const remove = fake.addRoute(async (call, next) => {
+    if (call.path !== `/api/rpc/opencode-improved/${method}`) return undefined;
+    remove();
+    await gate;
+    return next();
+  });
+});
+host.on("dev.composer.release", () => release?.());
 // `app.host.send("dev.composer-subagent-model", { sessionID, model })`.
 host.on("dev.composer-subagent-model", (payload) => {
   const { sessionID, model } = (payload ?? {}) as { sessionID?: string; model?: { providerID: string; id: string; variant?: string } };
