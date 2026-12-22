@@ -887,6 +887,36 @@ describe("git daemon RPCs", () => {
     }
   });
 
+  test("over 5,000 changed files, the status says it is cut instead of failing", async () => {
+    const { root } = await makeRepo();
+    // Names as long as a dependency folder's, so "Stage all" of the listed ones is a long command.
+    const folder = join(
+      root,
+      "node_modules",
+      "a-package-with-a-long-name",
+      "distribution",
+      "compiled-output",
+    );
+    await mkdir(folder, { recursive: true });
+    await Promise.all(
+      Array.from({ length: 5001 }, (_, i) =>
+        writeFile(join(folder, `generated-module-${String(i).padStart(5, "0")}.js`), "x\n"),
+      ),
+    );
+    await connect();
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+      type: "git.status.request",
+      requestId: "many",
+      directory: root,
+    });
+    expect(reply.payload.error ?? null).toBeNull();
+    expect(reply.payload.truncated).toBe(true);
+    expect(reply.payload.files).toHaveLength(5000);
+    const paths = reply.payload.files!.map((file) => file.path);
+    expect(await mutate("git.stage.request", root, { paths })).toBeNull();
+    expect(await porcelain(root)).toContain("generated-module-04999.js");
+  }, 60_000);
+
   test("a refused push, a pull that cannot fast-forward, no remote, a detached HEAD and a missing start point each say so", async () => {
     type Sync = Extract<GitOutboundMessage, { type: "git.sync.response" }>;
     type Checkout = Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>;

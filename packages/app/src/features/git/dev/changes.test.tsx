@@ -500,3 +500,17 @@ test("a staged rename is read and unstaged with both its paths, and its header s
   await app.waitUntil(() => unstaged() === both);
   app.dispose();
 });
+
+test("a status cut short lists what it has under a notice, and the actions keep working", async () => {
+  const app = await openMac();
+  await openChanges(app);
+  await app.host.send("git.many-files", { count: 3, answer: { truncated: true } });
+  const notice = "id:git-files-truncated";
+  await app.waitFor(`${notice} >> text:Showing the first 3 changed files; there are more.`);
+  const row = "id:git-file-untracked-node_modules/left-pad/dist/module-00000.js";
+  await app.press(row);
+  await app.waitFor("id:git-stage-file");
+  await app.press("id:git-stage-file");
+  await app.waitFor("id:git-group-staged");
+  app.dispose();
+});

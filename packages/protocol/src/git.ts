@@ -87,6 +87,8 @@ export const GitStatusResponse = type({
     "behind?": count,
     "operation?": gitOperation.or("null"),
     "files?": GitFileStatus.array(),
+    // More files changed than are listed. Older daemons send an error instead.
+    "truncated?": "boolean",
     "error?": "string | null",
   },
 });

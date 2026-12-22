@@ -150,7 +150,8 @@ async function parseStatus(
     behind,
     operation,
     files,
-    ...(complete ? {} : { error: "Too many changed files to list completely." }),
+    // Not an error: the files listed are right, and the app keeps acting on them.
+    ...(complete ? {} : { truncated: true }),
   };
 }
 

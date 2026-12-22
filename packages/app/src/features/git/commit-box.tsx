@@ -309,7 +309,9 @@ export function CommitBox(props: CommitBoxProps) {
                 ? conflictReason()
                 : !hasMessage()
                   ? "Type a commit message first"
-                  : `Stage all ${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} and commit`
+                  : read()?.truncated
+                    ? "Stage all changed files, listed or not, and commit"
+                    : `Stage all ${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} and commit`
             }
             testID="git-commit-stage-all"
             onPress={() => void run("stage-all")}

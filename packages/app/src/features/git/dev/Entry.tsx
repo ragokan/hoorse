@@ -220,6 +220,17 @@ host.on("git.renamed", () => {
   transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
 });
 
+// `count` untracked files of which the status says more exist, as the daemon answers over its limit
+// (`truncated`), or as an older daemon did (`error`).
+host.on<{ count: number; answer: { truncated?: boolean; error?: string } }>("git.many-files", (data) => {
+  const repo = transport.git.repo(FOLDERS.aurora);
+  const patch = "@@ -0,0 +1,1 @@\n+x";
+  repo.working = Array.from({ length: data.count }, (_, i) => fakeVcsFile(`node_modules/left-pad/dist/module-${String(i).padStart(5, "0")}.js`, "added", patch));
+  const status = transport.git.status.bind(transport.git);
+  transport.git.status = (directory) => ({ ...status(directory), ...data.answer });
+  transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
+});
+
 host.on<{ directory: string; patch: Record<string, unknown> }>("git.repo", (data) => {
   Object.assign(transport.git.repo(data.directory), data.patch);
   transport.emit("filesystem.changed", {}, { location: { directory: data.directory } });

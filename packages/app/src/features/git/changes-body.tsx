@@ -42,6 +42,8 @@ export interface ChangesBodyProps {
   notRepo: () => boolean;
   reposLoading: () => boolean;
   truncated: () => boolean;
+  /** The number of changed files listed when the status has more; 0 when the list is whole. */
+  listedOnly: () => number;
   selectedRoot: () => string | null;
   currentRepo: () => GitRepo | null;
   onSelectRepo: (root: string) => void;
@@ -464,6 +466,11 @@ export function ChangesBody(props: ChangesBodyProps) {
         <If when={props.truncated()}>
           <View class="shrink-0 bg-surface1 px-2 py-1" testID="git-repos-truncated">
             <UiText size="xs" color="foreground-muted">Showing the first repositories found; this folder has more.</UiText>
+          </View>
+        </If>
+        <If when={props.listedOnly() > 0}>
+          <View class="shrink-0 bg-surface1 px-2 py-1" testID="git-files-truncated">
+            <UiText size="xs" color="foreground-muted">{`Showing the first ${props.listedOnly().toLocaleString("en-US")} changed files; there are more.`}</UiText>
           </View>
         </If>
         <SummaryLine totals={props.branchTotals} />

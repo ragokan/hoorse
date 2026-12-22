@@ -377,6 +377,7 @@ export function ChangesTab(props: ChangesTabProps) {
             notRepo={notRepo}
             reposLoading={() => repos.loading() && !repos()}
             truncated={() => repos()?.truncated === true}
+            listedOnly={() => (statusOf().truncated ? files().length : 0)}
             selectedRoot={selectedRoot}
             currentRepo={currentRepo}
             onSelectRepo={selectRepoRoot}
