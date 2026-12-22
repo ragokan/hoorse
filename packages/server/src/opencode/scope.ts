@@ -49,6 +49,8 @@ export interface MemberRules {
    * The answer says nothing about what else is on the host, so the bridge asks before it reads the disk (policy.ts).
    */
   opens(folder: string, path?: string): Promise<boolean>;
+  /** Whether the tunnel serves this operation with this body; one it has no rule for is refused. */
+  allowsCall(operation: string, body: unknown): boolean;
   /** A folder beside the agent folders whose files a member may attach: the daemon's uploads. */
   uploads: string;
 }

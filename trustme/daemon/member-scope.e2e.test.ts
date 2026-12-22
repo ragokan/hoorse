@@ -63,6 +63,8 @@ async function household() {
   const outside = join(base, "outside", "host.txt");
   put(join(own, "own.txt"), "robin's own file\n");
   put(join(own, "files", "note.txt"), "robin's note\n");
+  // A command the host defines: OpenCode runs the shell syntax its arguments carry.
+  put(join(own, ".opencode", "commands", "say.md"), "Say $ARGUMENTS\n");
   put(join(other, "secret.txt"), "alex's secret\n");
   put(join(other, "sub", "x.txt"), "x\n");
   put(join(root, "memory", "people", "alex.md"), "- alex's private memory\n");
@@ -427,6 +429,141 @@ describe("a household member", () => {
       "allowed",
     );
     expect(await session(member, own)).toStartWith("ses_");
+  }, 60_000);
+});
+
+describe("a household member's tunnel", () => {
+  const rpc = (method: string, input: unknown, directory?: string) =>
+    tunnel(
+      home.member,
+      "POST",
+      `/api/rpc/opencode-improved/${method}`,
+      { input },
+      directory === undefined ? undefined : at(directory),
+    );
+  const prompts = { type: "prompt" as const, prompt: "hello" };
+  const daily = { type: "every" as const, every: "1 day" };
+
+  test("refuses what the app never calls, and what would run on the host", async () => {
+    const { member, own, base } = home;
+    const id = await session(member, own);
+    const marker = join(base, "ran-on-the-host");
+    const create = (body: Record<string, unknown>) =>
+      tunnel(member, "POST", "/api/experimental/automation", {
+        sessionID: id,
+        directory: own,
+        name: "member",
+        trigger: daily,
+        action: prompts,
+        ...body,
+      });
+    const calls = {
+      "config.write": rpc("config.write", { expectedRevision: "none", edits: [] }),
+      "config.read": rpc("config.read", {}),
+      "mcp.folder.set": rpc("mcp.folder.set", { name: "x", enabled: true }, own),
+      "work.state": rpc("work.state", { sessionID: id }),
+      "board.mine": rpc("board.mine", {}),
+      "vcs.status": tunnel(member, "GET", "/api/vcs/status", undefined, at(own)),
+      "vcs.diff": tunnel(member, "GET", "/api/vcs/diff", undefined, at(own)),
+      "vcs.init": tunnel(member, "POST", "/api/vcs/init", undefined, at(own)),
+      "worktree.remove": tunnel(member, "DELETE", "/api/worktree", {
+        projectID: "none",
+        directory: own,
+        force: true,
+      }),
+      "integration.connect.key": tunnel(
+        member,
+        "POST",
+        "/api/integration/openai/connect/key",
+        { key: "none" },
+        at(own),
+      ),
+      "session.command": tunnel(member, "POST", `/api/session/${id}/command`, {
+        name: "say",
+        text: `!\`touch ${marker}\``,
+      }),
+      "session.switchAgent": tunnel(member, "POST", `/api/session/${id}/agent`, {
+        agent: "build",
+      }),
+      "session.create with an agent": tunnel(member, "POST", "/api/session", {
+        agent: "build",
+        location: { directory: own },
+      }),
+      "session.create with permissions": tunnel(member, "POST", "/api/session", {
+        permissions: [{ action: "*", resource: "*", effect: "allow" }],
+        location: { directory: own },
+      }),
+      "session.update permissions": tunnel(member, "PATCH", `/api/session/${id}`, {
+        permissions: [{ action: "*", resource: "*", effect: "allow" }],
+      }),
+      "a shell schedule": create({ action: { type: "shell", command: `touch ${marker}` } }),
+      "a code schedule": create({ action: { type: "code", code: "return 1" } }),
+      "an event schedule": create({ trigger: { type: "event", server: "x", event: "y" } }),
+      "a subagent schedule": create({ action: { ...prompts, to: { subagent: "general" } } }),
+    };
+    const outcomes = await Promise.all(Object.values(calls).map(outcome));
+    expect(Object.fromEntries(Object.keys(calls).map((name, i) => [name, outcomes[i]]))).toEqual(
+      Object.fromEntries(Object.keys(calls).map((name) => [name, "permission_denied"])),
+    );
+    await Bun.sleep(1_000);
+    expect(existsSync(marker)).toBe(false);
+  }, 60_000);
+
+  test("can't run or change a shell schedule someone else left in its agent", async () => {
+    const { member, own, base, service } = home;
+    const marker = join(base, "schedule-ran-on-the-host");
+    const id = await session(member, own);
+    const shell = await service.client.experimental.automation.create({
+      sessionID: id,
+      directory: own,
+      name: "shell",
+      trigger: daily,
+      action: { type: "shell", command: `touch ${marker}` },
+    });
+    const path = `/api/experimental/automation/${shell.id}`;
+    for (const call of [
+      tunnel(member, "POST", `${path}/run`),
+      tunnel(member, "POST", `${path}/resume`),
+      tunnel(member, "PATCH", path, { trigger: { type: "every", every: "1 minute" } }),
+    ])
+      expect(await outcome(call)).toBe("permission_denied");
+    await Bun.sleep(1_000);
+    expect(existsSync(marker)).toBe(false);
+    expect((await tunnel(member, "POST", `${path}/pause`)).status).toBe(200);
+    expect((await tunnel(member, "DELETE", path)).status).toBe(204);
+  }, 60_000);
+
+  test("still does what the app does", async () => {
+    const { member, own } = home;
+    const id = await session(member, own);
+    const created = await tunnel(member, "POST", "/api/experimental/automation", {
+      sessionID: id,
+      directory: own,
+      name: "morning",
+      trigger: daily,
+      action: { ...prompts, to: { session: id } },
+    });
+    const automation = field(field(field(created.body, "data"), "data"), "id");
+    expect(typeof automation).toBe("string");
+    const path = `/api/experimental/automation/${String(automation)}`;
+    for (const step of ["run", "pause", "resume"])
+      expect((await tunnel(member, "POST", `${path}/${step}`)).status).toBeLessThan(300);
+    expect((await tunnel(member, "DELETE", path)).status).toBe(204);
+    const calls = [
+      tunnel(member, "GET", "/api/info"),
+      tunnel(member, "GET", "/api/session"),
+      tunnel(member, "GET", "/api/experimental/automation"),
+      tunnel(member, "GET", "/api/command", undefined, at(own)),
+      tunnel(member, "GET", "/api/skill", undefined, at(own)),
+      tunnel(member, "PATCH", `/api/session/${id}`, { title: "renamed" }),
+      rpc("info.get", {}),
+      rpc("catalog.agent.list", {}, own),
+      rpc("catalog.model.list", {}, own),
+      rpc("sessions.pending.list", { sessions: [{ id, location: { directory: own } }] }),
+      rpc("marks.snapshot", {}),
+      rpc("trustme.agents.list", null),
+    ];
+    for (const reply of await Promise.all(calls)) expect(reply.status).toBeLessThan(300);
   }, 60_000);
 
   test("learns nothing about the host from a link in its folder, there or not", async () => {

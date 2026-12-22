@@ -113,10 +113,17 @@ principal.
   it has one, and an unknown one is refused. File reads, watches, downloads, Delete and directory suggestions take a
   `cwd` that is one of the member's agent folders. Git is refused there too, because a repository's configuration can
   name programs the host runs. Logs, config, restart and Machine are the maintainer's.
-- **A folder** is an agent folder itself, as `agents.json` spells it or by its real path. A folder inside it is
-  refused, because OpenCode loads the `.opencode` it finds where a session runs and an agent can write `files/`. A
-  link to it is refused, because it can be repointed after the check. This holds for a tunnel call's location, for
-  `session.create`, and for the sessions and automations a call names.
+- **Tunnel calls** have one row per OpenCode route and plugin method (`MEMBER_CALLS`, same file); one without a row is
+  refused, and `member-requests.test.ts` fails until it has one. A member gets their sessions, files, forms,
+  permissions, schedules and the lists their screens read. Configuration, integrations, MCP, worktrees, VCS, the Board
+  and the Work card are the maintainer's. So are:
+  - choosing a session's agent, or what it may do without asking;
+  - `/commands`, because a command's arguments run as shell syntax on the host;
+  - shell, code and event schedules and subagent targets, and running, resuming or changing such a schedule that is
+    already there (a member can pause or delete it).- **A folder** is an agent folder itself, as `agents.json` spells it or by its real path. A folder inside it is
+    refused, because OpenCode loads the `.opencode` it finds where a session runs and an agent can write `files/`. A
+    link to it is refused, because it can be repointed after the check. This holds for a tunnel call's location, for
+    `session.create`, and for the sessions and automations a call names.
 - **A file** in it is named by a path that stays in the folder at every step, links included, for the daemon's file
   requests and for OpenCode's file routes.
 - **A refusal says nothing about the host.** The folder and path are judged before anything is read for the call, and

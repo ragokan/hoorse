@@ -85,6 +85,11 @@ const CLAUDE_CHECK = "POST /api/rpc/opencode-improved/ccproxy.accounts.check";
 const DEFAULT_TIMEOUT_MS = 30_000;
 // Host routes that name one automation by id (get, pause, resume, delete, run).
 const AUTOMATION_ROUTE = "/api/experimental/automation/{automationID}";
+const ARMS_AUTOMATION = new Set([
+  "experimental.automation.run",
+  "experimental.automation.resume",
+  "experimental.automation.update",
+]);
 const DELETE_DRAIN_MS = 8_000;
 // Sockets that open closer together than this share one warm-up of the control folder.
 const WARM_INTERVAL_MS = 5_000;
@@ -600,6 +605,16 @@ export class OpenCodeBridge {
   ): Promise<string | null> {
     const known = this.automationFolders.get(automationID);
     if (known !== undefined) return known;
+    const automation = await this.automation(automationID, signal);
+    if (automation === null) return null;
+    const folder = field(automation, "directory");
+    if (typeof folder !== "string" || !folder) throw hiddenFolderFault();
+    this.automationFolders.set(automationID, folder);
+    return folder;
+  }
+
+  /** The automation as OpenCode holds it now; null when there is none, undefined when it can't be read. */
+  private async automation(automationID: string, signal?: AbortSignal): Promise<unknown> {
     const endpoint = await this.connection.endpoint();
     const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
     const url = `${endpoint.url.replace(/\/+$/, "")}/api/experimental/automation/${encodeURIComponent(automationID)}`;
@@ -613,10 +628,7 @@ export class OpenCodeBridge {
     }
     if (response.status === 404) return null;
     const body: unknown = response.ok ? await response.json() : undefined;
-    const folder = field(field(body, "data"), "directory");
-    if (typeof folder !== "string" || !folder) throw hiddenFolderFault();
-    this.automationFolders.set(automationID, folder);
-    return folder;
+    return field(body, "data");
   }
 
   /** An automation is named by its id alone: its folder decides, as a session's does. */
@@ -698,18 +710,28 @@ export class OpenCodeBridge {
     body: unknown,
     signal?: AbortSignal,
   ) {
+    const { operation, path } = prepared.route;
+    if (!member.allowsCall(operation, body)) throw memberFault();
+    // Running, resuming or changing a schedule arms what it already holds, so that must be a member's too.
+    if (
+      ARMS_AUTOMATION.has(operation) &&
+      !member.allowsCall(
+        "experimental.automation.create",
+        await this.automation(prepared.params[0], signal),
+      )
+    )
+      throw memberFault();
     const agents = scope.visibleFolders?.() ?? new Set<string>();
     const folders: unknown[] = [];
-    if (prepared.route.path.startsWith(AUTOMATION_ROUTE))
+    if (path.startsWith(AUTOMATION_ROUTE))
       folders.push(await this.folderOfAutomation(prepared.params[0], signal));
     // The pending list only reads folders OpenCode already has open, so naming a session there opens nothing.
-    if (prepared.route.operation !== "rpc.sessions.pending.list")
+    if (operation !== "rpc.sessions.pending.list")
       for (const value of namedStrings([prepared.params, body]))
         if (isSessionId(value)) folders.push(await this.folderOfSession(value, signal));
     for (const folder of folders)
-      if (typeof folder === "string" && !(await isScopeFolder(folder, agents)))
-        throw hiddenFolderFault();
-    if (!(await attachesWithin(body, [...agents, member.uploads]))) throw hiddenFolderFault();
+      if (typeof folder === "string" && !(await isScopeFolder(folder, agents))) throw memberFault();
+    if (!(await attachesWithin(body, [...agents, member.uploads]))) throw memberFault();
   }
 
   /** A cross-folder answer (host routes, control-folder RPCs) without what the scope hides. */
@@ -864,6 +886,14 @@ async function untilDeadline<Value>(
 }
 
 const UNREAD_SESSION = "OpenCode could not read the session, so nothing was sent.";
+
+function memberFault() {
+  return new OpenCodePolicyFault(
+    "permission_denied",
+    "member_refused",
+    "OpenCode operation is not authorized",
+  );
+}
 
 // Native errors can name the service URL, so only a code and a fixed message leave. The fixed
 // message names what is down, as the app's sidebar and Settings do.
