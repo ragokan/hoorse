@@ -88,7 +88,8 @@ always "Delete". It always asks first through `confirmDialog` (`state/host-actio
 `files.write`). The daemon's `deleteExplorerEntry` resolves the path inside the canonical project folder
 (lexically and after `realpath` of the parent), refuses the root itself ("Cannot delete the project root"),
 paths outside it and symlinks whose target escapes the folder ("Access outside of the folder is not allowed");
-a link that stays inside is removed as a link. Every guard runs before any command. With the guards passed,
+a link that stays inside is removed as a link, and so is a broken one, wherever it points. Every guard runs
+before any command. With the guards passed,
 the daemon moves the entry to the Trash when the platform has its command (`file-explorer/trash.ts`): on
 macOS `/usr/bin/trash` when it exists, run with the resolved path as one argument, no shell and an absolute
 executable path; on Linux `gio trash` when `gio` is on PATH. Otherwise it deletes permanently with

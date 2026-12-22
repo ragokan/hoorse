@@ -372,6 +372,27 @@ describe("file explorer delete", () => {
     await expect(fs.lstat(path.join(root, "bundle"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  it("removes a broken link itself, wherever it points", async () => {
+    const root = await createTempDir("hoorse-entry-delete-broken-link-");
+    await writeFile(path.join(root, "keep.txt"), "keep\n", "utf8");
+    const links = {
+      missing: "gone.txt",
+      "missing-outside": path.join(os.tmpdir(), "hoorse-no-such-target"),
+      "under-a-file": "keep.txt/child",
+      loop: "loop",
+    };
+    for (const [name, target] of Object.entries(links))
+      await symlink(target, path.join(root, name));
+
+    for (const relativePath of Object.keys(links))
+      expect(await deleteExplorerEntry({ root, relativePath }, PERMANENT)).toMatchObject({
+        status: "ok",
+        path: relativePath,
+      });
+
+    expect(await fs.readdir(root)).toEqual(["keep.txt"]);
+  });
+
   it("reports a missing entry without touching the folder", async () => {
     const root = await createTempDir("hoorse-entry-delete-missing-");
     expect(await deleteExplorerEntry({ root, relativePath: "gone.txt" }, PERMANENT)).toEqual({
