@@ -16,7 +16,7 @@ staged/unstaged/untracked split, `git.diff` one bounded per-file patch (512 KiB 
 `git.commit`, `git.branch.checkout`, `git.stash` (push/pop) and `git.sync` (fetch, pull
 `--ff-only`, push without force). Reads require `files.read`; mutations `files.write`. Expected
 refusals (dirty switch, rejected push, empty commit message) come back in the reply's `error` field,
-not as an `rpc_error`. The daemon runs git with argv arrays only
+not as an `rpc_error`. A hook's refusal reads as its last lines, since git adds no error line of its own. The daemon runs git with argv arrays only
 (`GIT_TERMINAL_PROMPT=0`, no shell), refuses the home/system folder as a repository, reads paths as
 names rather than patterns, turns off `core.fsmonitor` (a command from the repository's config that
 every index read would run; hooks and filters still run), keeps them inside the work tree, and queues mutations per repository

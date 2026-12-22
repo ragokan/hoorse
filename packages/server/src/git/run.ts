@@ -131,20 +131,28 @@ async function readCapped(
   return { text: new TextDecoder().decode(bytes), truncated };
 }
 
+const ERROR_TAIL_LINES = 8;
+const ERROR_TAIL_CHARS = 600;
+
 /**
  * git's refusal without its "fatal: " prefix: the first fatal or error line, which follows the
- * preamble a fetch prints ("From <remote>") and precedes the hints. Output with neither reads as its
- * first line that is not a hint.
+ * preamble a fetch prints ("From <remote>") and precedes the hints. Output with neither is a hook's
+ * own (git adds nothing when a hook stops a commit), and says why at the end: the last lines.
  */
 export function gitErrorText(result: GitResult, fallback: string): string {
   const lines = (result.stderr.trim() || result.stdout.trim())
     .split("\n")
-    .map((line) => line.trim())
+    .map((line) => line.trimEnd())
     .filter(Boolean);
-  const line =
-    lines.find((entry) => /^(fatal|error):/i.test(entry)) ??
-    lines.find((entry) => !/^hint:/i.test(entry));
-  return line?.replace(/^(fatal|error|warning):\s*/i, "").trim() || fallback;
+  const marked = lines.find((line) => /^\s*(fatal|error):/i.test(line));
+  const text =
+    marked ??
+    lines
+      .filter((line) => !/^\s*hint:/i.test(line))
+      .slice(-ERROR_TAIL_LINES)
+      .join("\n")
+      .slice(-ERROR_TAIL_CHARS);
+  return text.trim().replace(/^(fatal|error|warning):\s*/i, "") || fallback;
 }
 
 /** The checked-out branch, or null when HEAD is detached. `--short` says "heads/x" when a tag is x too. */

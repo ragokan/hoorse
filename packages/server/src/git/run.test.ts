@@ -93,14 +93,23 @@ test("a git failure reads as its fatal or error line, not the fetch preamble or 
   expect(
     text(failed("remote: hook output\nERROR: Repository not found.\nfatal: Could not read\n")),
   ).toBe("Repository not found.");
-  // No fatal or error line: the first line that is not a hint, as before.
+  // No fatal or error line (a hook's own output): the last lines, without hints.
   expect(
     text(
       failed(
         "The following paths are ignored by one of your .gitignore files:\na.log\nhint: Use -f\n",
       ),
     ),
-  ).toBe("The following paths are ignored by one of your .gitignore files:");
+  ).toBe("The following paths are ignored by one of your .gitignore files:\na.log");
+  const hook = [
+    "> lint",
+    "  12:7  warning",
+    ...Array.from({ length: 7 }, (_, i) => `problem ${i}`),
+  ];
+  expect(text(failed(`husky - pre-commit\n\n${hook.join("\n")}\n`))).toBe(
+    hook.slice(-8).join("\n").trim(),
+  );
+  expect(text(failed("x".repeat(1000)))).toBe("x".repeat(600));
   expect(text(failed("", "nothing to commit, working tree clean\n"))).toBe(
     "nothing to commit, working tree clean",
   );
