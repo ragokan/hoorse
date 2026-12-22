@@ -825,28 +825,24 @@ Reveal in Finder and Open in default app, implemented in `editor-targets/ipc.ts`
 
 ## Folder picker (`desktop/folder-picker.ts`)
 
-The Browse action ("Choose or create a directory in Finder") uses AppleScript's `choose folder` through `osascript`, because NSH's Picker picks files only. The panel has New Folder.
+The Browse action ("Choose or create a directory in Finder") uses NSH's `FileDialog.openFolder` (nsh.json
+`"picker": true`): the system's open panel as a sheet of the app's window, with New Folder. NSH's `Picker` picks
+files only.
 
 ```ts
 configureAddProjectBrowse(folderPickerAvailable() ? () => pickFolder() : null);
 ```
 
 - `pickFolder({ prompt?, defaultPath? })` resolves the folder's absolute path without a trailing
-  slash (`/` stays `/`), or null when the user cancels (AppleScript error -128).
-  - Other failures reject:
-    - `osascript` not granted (`ERR_ACCESS_DENIED`; nsh.json grants it) or missing;
-    - another AppleScript error ("The folder picker failed: …");
-    - not macOS (`ERR_FEATURE_UNAVAILABLE_ON_PLATFORM`).
+  slash (`/` stays `/`), or null when the user cancels.
+  - A failed dialog rejects, as does a platform other than macOS (`ERR_FEATURE_UNAVAILABLE_ON_PLATFORM`).
   - A call while the panel is open gets that panel's answer.
-- The prompt and `defaultPath` follow `--` as arguments of the script's `run` handler
-  (`FOLDER_PICKER_SCRIPT`), so they need no quoting: there is no shell and no AppleScript string.
-  A `defaultPath` that doesn't exist opens the panel at its default folder.
-- It waits for the user with no deadline (`run` stops a child after 30 s by default). The script
-  calls `activate` so the panel opens in front of the app's window.
+- A `defaultPath` that is gone or relative is left out, so the panel opens at its default folder. NSH passes a
+  path to AppKit unchecked and rejects a relative one.
 - It picks on the machine the app runs on, so offer it for the local host only (`isLocalHost`).
 - `folderPickerAvailable()` is true on macOS.
-- `configureFolderPicker({ run?, platform? })` stubs the process in tests and returns a restore
-  function.
+- `nsh test` cannot answer a `FileDialog`: `configureFolderPicker({ openFolder?, stat?, platform? })` stubs it and
+  returns a restore function. Check the real panel on a Mac.
 
 ## Open in editor (`desktop/editors.ts`, `headers/editor-plan.ts`, `headers/editor-buttons.tsx`)
 
@@ -1015,8 +1011,9 @@ One icon button, Open in Zed, at the right of the session and folder headers, an
 - `nsh test src/app/data-demand.test.tsx` uses `testing/data-demand-app.tsx`. Readers pause in the
   background, `actively` ones also while inactive, and both resume on return. It also checks
   `when`, unmounting and `rememberLastRoute`. `navigation/routes.test.ts` covers the route params.
-- `nsh test src/app/desktop/folder-picker.test.ts` covers the folder picker over a stubbed `osascript`:
-  arguments, the trailing slash, cancel, errors, platform, and a second call while the panel is open.
+- `nsh test src/app/desktop/folder-picker.test.ts` covers the folder picker over a stubbed `FileDialog`: its
+  options, the trailing slash, a missing start folder, cancel, errors, platform, and a second call while the panel
+  is open.
 - `nsh test src/app/tab-state.test.tsx` (`testing/tab-state-app.tsx`) counts tab body mounts: writing a
   tab's state N times mounts it once, for the fixed Files tab and for a closable tab, and a panel never shown
   mounts none. Headless and `--target web`.

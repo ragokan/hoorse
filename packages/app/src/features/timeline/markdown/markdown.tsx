@@ -399,7 +399,7 @@ interface DocumentProps {
   quoted?: boolean;
   onLinkPress: (url: string) => void;
   renderImage?: RenderImage;
-  /** The Mac's link menu: the reply's file actions, set once the view exists (link-menu.ts). */
+  /** The Mac's link menu: the reply's file actions (link-menu.ts). */
   linkMenu?: LinkMenu;
 }
 
@@ -451,14 +451,6 @@ function DocumentView(props: DocumentProps & { document: TextViewDocument }) {
     const parts = partClasses(t(), !props.muted && !props.quoted);
     return props.quoted ? { ...parts, root: cx(parts.root, "text-foreground-secondary") } : parts;
   };
-  // A TextView made with app items in `contextMenu` shows them over its plain text too: the text outside links reads
-  // the menu when the view is made, so the items are set a frame after it exists.
-  const menuSet = signal(false);
-  effect(() => {
-    if (!props.linkMenu || untracked(menuSet)) return;
-    const frame = requestAnimationFrame(() => menuSet.set(true));
-    return () => cancelAnimationFrame(frame);
-  });
   return (
     <TextView
       document={props.document}
@@ -480,7 +472,7 @@ function DocumentView(props: DocumentProps & { document: TextViewDocument }) {
       }
       renderImage={props.renderImage}
       onLinkPress={(event) => props.onLinkPress(event.url)}
-      contextMenu={menuSet() ? props.linkMenu?.items : undefined}
+      contextMenu={props.linkMenu?.items}
       onContextMenuSelect={props.linkMenu?.select}
     />
   );

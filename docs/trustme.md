@@ -387,8 +387,8 @@ widget frames alone. Hoorse carries it because both builds and the tests share o
 `scripts/channel.mjs trustme` supplies the identity, icons, theme, Android launch screen, local-network text and the
 `hoorse-trustme` condition to every package target. `scripts/package-macos.sh --trustme`, and
 `scripts/package-mobile.sh {android,ios-device,ios-simulator} --trustme` take `--beta-build N` to follow the beta train;
-without it they carry Hoorse's version and build. Mac and iOS get their own dark icon variants through
-`scripts/app-icon.mjs`; Android's adaptive and monochrome icons come from the manifest.
+without it they carry Hoorse's version and build. Mac and iOS icons are the Icon Composer documents under
+`assets/images/trustme/` ([icon rules](../UPDATE.md#hoorse-beta)); Android's adaptive and monochrome icons come from the manifest.
 
 Trustme's Android notification icon and colour are in `ext/hoorse-push`: `android/build-res.sh` builds
 `android/libs/hoorse-push-res.aar` (Hoorse's) and `android/libs/trustme-push-res.aar`, both defining drawable

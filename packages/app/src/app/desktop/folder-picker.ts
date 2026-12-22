@@ -1,11 +1,9 @@
-// A native folder picker on this Mac. NSH's `Picker.pickFolder` (v0.10) reads the folder's files (at most 100,
-// else it rejects), returns no path to the folder and has no prompt or start folder, so this runs AppleScript's
-// `choose folder` through `osascript` (capabilities.process.execute), whose panel has New Folder.
-// The prompt and the default folder are arguments of the script's `run` handler, after `--`: no
-// shell and no AppleScript quoting. It picks on the machine the app runs on, so offer it for the
-// local host only (`isLocalHost`).
+// A native folder picker on this Mac: NSH's `FileDialog.openFolder` (nsh.json `"picker": true`), the system's
+// open panel as a sheet of the app's window, with New Folder. It picks on the machine the app runs on, so
+// offer it for the local host only (`isLocalHost`).
+import fs from "fs/promises";
 import { platform } from "nsh";
-import { run, type CommandOutput, type RunOptions } from "process";
+import { FileDialog, type OpenFolderOptions } from "nsh/desktop";
 import { windowless } from "../window/windowless";
 
 export interface PickFolderOptions {
@@ -17,39 +15,17 @@ export interface PickFolderOptions {
 
 /** What the picker reaches the system through; tests replace it (`configureFolderPicker`). */
 export interface FolderPickerDeps {
-  /** `process.run`. */
-  run(command: string, args: string[], options: RunOptions): Promise<CommandOutput>;
+  /** `FileDialog.openFolder`. */
+  openFolder(options: OpenFolderOptions): Promise<string | null>;
+  /** `fs/promises`' `stat`. */
+  stat(path: string): Promise<unknown>;
   /** The platform the app runs as (`platform.os`, `"macos"`); not `process.platform`, the runtime's machine. */
   platform(): string;
 }
 
-/** `choose folder` (item 1: the prompt, item 2: the default folder or ""). */
-export const FOLDER_PICKER_SCRIPT: readonly string[] = [
-  "on run argv",
-  "set promptText to item 1 of argv",
-  "set defaultPath to item 2 of argv",
-  "set defaultFolder to missing value",
-  'if defaultPath is not "" then',
-  "try",
-  "set defaultFolder to (POSIX file defaultPath) as alias",
-  "end try",
-  "end if",
-  // osascript is a background process: bring its panel in front of the app's window.
-  "activate",
-  "if defaultFolder is missing value then",
-  "set chosen to choose folder with prompt promptText",
-  "else",
-  "set chosen to choose folder with prompt promptText default location defaultFolder",
-  "end if",
-  "return POSIX path of chosen",
-  "end run",
-];
-
-/** `run` stops a child after 30 s by default; the panel waits for the user (NSH's longest deadline). */
-const NO_DEADLINE_MS = 4_294_967_295;
-
 const systemDeps: FolderPickerDeps = {
-  run: (command, args, options) => run(command, args, options),
+  openFolder: (options) => FileDialog.openFolder(options),
+  stat: (path) => fs.stat(path),
   platform: () => platform.os,
 };
 
@@ -67,14 +43,13 @@ export function configureFolderPicker(overrides: Partial<FolderPickerDeps>): () 
 
 /** Whether this machine has the picker (macOS). */
 export function folderPickerAvailable(): boolean {
-  // Not in a browser, which runs no processes.
+  // Not in a browser, which has no folder paths.
   return !windowless && deps.platform() === "macos";
 }
 
 /**
  * Asks for a folder on this Mac: its absolute path without a trailing slash, or null when the user
- * cancels (AppleScript error -128). Other failures reject: osascript not granted or missing, or
- * another AppleScript error. A call while the panel is open gets that panel's answer.
+ * cancels. A failed dialog rejects. A call while the panel is open gets that panel's answer.
  */
 export function pickFolder(options: PickFolderOptions = {}): Promise<string | null> {
   if (pending) return pending;
@@ -89,17 +64,26 @@ async function choose(options: PickFolderOptions): Promise<string | null> {
   if (!folderPickerAvailable()) {
     throw Object.assign(new Error("The folder picker needs macOS"), { code: "ERR_FEATURE_UNAVAILABLE_ON_PLATFORM" });
   }
-  const args = [...FOLDER_PICKER_SCRIPT.flatMap((line) => ["-e", line]), "--", options.prompt ?? "", options.defaultPath ?? ""];
-  const out = await deps.run("osascript", args, { timeoutMs: NO_DEADLINE_MS });
-  if (out.code === 0) {
-    const path = out.stdout.replace(/\r?\n$/, "");
-    if (!path.startsWith("/")) throw new Error(`The folder picker returned no folder: ${JSON.stringify(out.stdout)}`);
-    // `POSIX path of` a folder ends in "/"; the returned path doesn't (except the root).
-    return path.length > 1 ? path.replace(/\/+$/, "") : path;
+  const directory = await startFolder(options.defaultPath);
+  const path = await deps.openFolder({
+    ...(options.prompt ? { title: options.prompt } : {}),
+    buttonLabel: "Choose",
+    ...(directory ? { directory } : {}),
+  });
+  // A folder's path without the trailing slash (except the root).
+  return path && path.length > 1 ? path.replace(/\/+$/, "") : path;
+}
+
+/**
+ * The start folder, unless it is gone or relative (`FileDialog` rejects a relative one). A path the app may
+ * not read is passed on: the panel decides.
+ */
+async function startFolder(path: string | undefined): Promise<string | undefined> {
+  if (!path?.startsWith("/")) return undefined;
+  try {
+    await deps.stat(path);
+  } catch (cause) {
+    if ((cause as { code?: string }).code === "ENOENT") return undefined;
   }
-  const stderr = out.stderr.trim();
-  // "0:17: execution error: User canceled. (-128)"
-  if (/\(-128\)$/.test(stderr)) return null;
-  const detail = stderr.replace(/^\d+:\d+: execution error: /, "") || (out.signal ? `osascript ended by ${out.signal}` : `osascript exited with ${out.code}`);
-  throw new Error(`The folder picker failed: ${detail}`);
+  return path;
 }

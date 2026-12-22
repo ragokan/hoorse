@@ -51,9 +51,6 @@ mkdir -p "$tree/src/trustme/connect" && cp "$root/src/trustme/connect/server.ts"
 base_build=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["build"])' "$tree/nsh.json")
 beta_build_default=$(cd "$tree" && node scripts/channel.mjs beta --get build)
 trustme_beta7=$(cd "$tree" && node scripts/channel.mjs trustme --get build --beta-build 7)
-cat > "$tree/scripts/app-icon.mjs" <<'STUB'
-console.log("APP_ICON_ARGS: " + process.argv.slice(2).join(" "));
-STUB
 printf 'export const fromSharedClient = true;\n' > "$sandbox/repo/packages/client/src/daemon-client.ts"
 
 cat > "$bin/nsh" <<'STUB'
@@ -70,6 +67,7 @@ if [ -f nsh.json ]; then
 try:
   j = json.load(open("nsh.json"))
   print("NSH_MANIFEST:", j.get("name"), j.get("id"), j.get("build"))
+  print("NSH_ICON:", j.get("icon", {}).get("macos"), j.get("icon", {}).get("ios"))
   print("NSH_CONDITIONS:", ",".join(j.get("resolve", {}).get("conditions", [])))
 except Exception:
   print("NSH_MANIFEST: unreadable")'
@@ -280,7 +278,7 @@ expect_rc "macos --beta --no-sign succeeds" zero "$rc" "$out"
 expect_contains "macos --beta defaults to macos-beta" "$out" "--out artifacts/packages/macos-beta"
 expect_contains "macos --beta uses the beta manifest" "$out" "NSH_MANIFEST: Hoorse Beta com.ragokan.hoorse.beta $beta_build_default"
 expect_contains "macos --beta passes its bundle id" "$out" "--id com.ragokan.hoorse.beta"
-expect_contains "macos --beta gives the app its own dark icon" "$out" "APP_ICON_ARGS: artifacts/packages/macos-beta/Fake.app #3B82F6 assets/images/source/hoorse-mark.svg"
+expect_contains "macos --beta gives nsh the beta's icon documents" "$out" "NSH_ICON: assets/images/beta/macos/AppIcon.icon assets/images/beta/ios/AppIcon.icon"
 expect_contains "macos --beta restores nsh.json" "$(cat "$tree/nsh.json")" '"name": "Hoorse"'
 
 run_case scripts/package-macos.sh --trustme --no-sign
@@ -288,7 +286,7 @@ expect_rc "macos --trustme --no-sign succeeds" zero "$rc" "$out"
 expect_contains "macos --trustme defaults to macos-trustme" "$out" "--out artifacts/packages/macos-trustme"
 expect_contains "macos --trustme uses Hoorse's build" "$out" "NSH_MANIFEST: Trustme com.ragokan.trustme.nsh $base_build"
 expect_contains "macos --trustme passes its bundle id" "$out" "--id com.ragokan.trustme.nsh"
-expect_contains "macos --trustme gives the app the Trustme dark icon" "$out" "APP_ICON_ARGS: artifacts/packages/macos-trustme/Fake.app #1A73E8 assets/images/source/trustme-mark.svg"
+expect_contains "macos --trustme gives nsh Trustme's icon documents" "$out" "NSH_ICON: assets/images/trustme/macos/AppIcon.icon assets/images/trustme/ios/AppIcon.icon"
 expect_contains "macos --trustme restores nsh.json" "$(cat "$tree/nsh.json")" '"name": "Hoorse"'
 expect_contains "macos --trustme restores the committed server" "$(cmp "$root/src/trustme/connect/server.ts" "$tree/src/trustme/connect/server.ts" && echo same)" "same"
 
@@ -315,13 +313,13 @@ run_case scripts/package-mobile.sh ios-device --trustme --no-sign --no-install
 expect_rc "ios-device --trustme --no-sign succeeds" zero "$rc" "$out"
 expect_contains "ios-device --trustme writes to ios-device-trustme" "$out" "artifacts/mobile/package/ios-device-trustme/Fake.app"
 expect_contains "ios-device --trustme uses the Trustme manifest" "$out" "NSH_MANIFEST: Trustme com.ragokan.trustme.nsh $base_build"
-expect_contains "ios-device --trustme gives the iOS app a dark icon" "$out" "APP_ICON_ARGS: --ios "
+expect_contains "ios-device --trustme gives nsh Trustme's iOS icon document" "$out" "assets/images/trustme/ios/AppIcon.icon"
 
 run_case scripts/package-mobile.sh ios-simulator --trustme --no-install
 expect_rc "ios-simulator --trustme succeeds" zero "$rc" "$out"
 expect_contains "ios-simulator --trustme writes to ios-simulator-trustme" "$out" "artifacts/mobile/package/ios-simulator-trustme"
 expect_contains "ios-simulator --trustme uses the Trustme manifest" "$out" "NSH_MANIFEST: Trustme com.ragokan.trustme.nsh $base_build"
-expect_contains "ios-simulator --trustme gives the iOS app a dark icon" "$out" "APP_ICON_ARGS: --ios "
+expect_contains "ios-simulator --trustme gives nsh Trustme's iOS icon document" "$out" "assets/images/trustme/ios/AppIcon.icon"
 
 run_case scripts/package-mobile.sh ios-device --trustme --install
 expect_rc "ios-device --trustme --install is refused" two "$rc" "$out"

@@ -28,7 +28,11 @@ export function linkFileActions(scope: SidePanelScope, target: Pick<InlinePathTa
   return [...files, { id: "open-in-zed", label: "Open in Zed", run }];
 }
 
-/** NSH's two link items and the file actions, as `contextMenu` lists them. Which actions there are does not depend on the file. */
+/**
+ * NSH's two link items and the file actions, as `contextMenu` lists them. Which actions there are does not depend on the file.
+ * The file actions show over paths and `file:` links only: plain text and web links keep the system menu (`linkSchemes`).
+ */
 export function linkMenuItems(scope: SidePanelScope): TextViewMenuItem[] {
-  return [{ id: "openLink" }, { id: "copyLink" }, ...linkFileActions(scope, { path: "file" }).map(({ id, label }) => ({ id, label }))];
+  const files = linkFileActions(scope, { path: "file" }).map(({ id, label }) => ({ id, label, linkSchemes: ["path", "file"] }));
+  return [{ id: "openLink" }, { id: "copyLink" }, ...files];
 }

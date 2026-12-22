@@ -22,11 +22,9 @@
 //                        state and logs are its own, so it runs beside Hoorse. src/core/native/app-channel.ts reads the
 //                        beta back from this folder's name (Trustme is known at build time, by its condition)
 //   schemes              the channel's URL scheme
-//   icon                 the Mac and iOS icons (their vector masters are in assets/images/source/), Android's adaptive
-//                        background (and Trustme's own foreground and themed icon). The Mac app also gets an Icon
-//                        Composer icon on `iconFill` and the iOS app a dark icon of its own (scripts/app-icon.mjs, run by
-//                        the package scripts): the .icns, or iOS's single image, alone is drawn black in the Dark icon
-//                        style of macOS and iPadOS. Trustme's PNGs are made by scripts/channel-icons.mjs
+//   icon                 the Mac and iOS icons, each an Icon Composer document that nsh compiles (assets/images/<channel>/
+//                        {macos,ios}/AppIcon.icon; UPDATE.md "Hoorse Beta"), Android's adaptive background (and Trustme's
+//                        own foreground and themed icon). Trustme's PNGs are made by scripts/channel-icons.mjs
 //   launch screen, theme, resolve.conditions, the local network text, Android notification resources, the web view hosts of the
 //   sign-in (Cloudflare Access's and Google's sign-in pages, src/trustme/connect/access.ts SIGN_IN_HOSTS): Trustme only
 import { readFileSync, writeFileSync } from "node:fs";
@@ -46,11 +44,8 @@ export const CHANNELS = {
     dataDirName: "Hoorse Beta",
     scheme: "hoorse-beta",
     icons: {
-      macos: "assets/images/beta/icon-macos.png",
-      ios: "assets/images/beta/icon.png",
-      /** The colour of the Mac app's Icon Composer icon (scripts/app-icon.mjs): it keeps it in macOS's Dark icon style. */
-      macosFill: "#3B82F6",
-      macosMark: "assets/images/source/hoorse-mark.svg",
+      macos: "assets/images/beta/macos/AppIcon.icon",
+      ios: "assets/images/beta/ios/AppIcon.icon",
       androidBackground: "#3B82F6",
     },
   },
@@ -64,10 +59,8 @@ export const CHANNELS = {
     dataDirName: "Trustme",
     scheme: "trustme",
     icons: {
-      macos: "assets/images/trustme/icon-macos.png",
-      ios: "assets/images/trustme/icon.png",
-      macosFill: "#1A73E8",
-      macosMark: "assets/images/source/trustme-mark.svg",
+      macos: "assets/images/trustme/macos/AppIcon.icon",
+      ios: "assets/images/trustme/ios/AppIcon.icon",
       androidForeground: "assets/images/trustme/android-icon-foreground.png",
       androidMonochrome: "assets/images/trustme/android-icon-foreground.png",
       androidBackground: "#1A73E8",
@@ -257,8 +250,6 @@ function main(argv) {
       iosId: () => channel.androidId,
       version: () => channelVersion(baseManifest(), name, n).version,
       build: () => channelVersion(baseManifest(), name, n).build,
-      iconFill: () => channel.icons.macosFill,
-      iconMark: () => channel.icons.macosMark,
     };
     if (!(key in values)) throw new Error(`channel: --get takes one of ${Object.keys(values).join(", ")}`);
     console.log(values[key]());

@@ -1,8 +1,8 @@
 // The channel manifest generator (scripts/channel.mjs) against the committed nsh.json.
 //   node --test scripts/channel.test.mjs        (run from packages/app, through rb.sh)
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -51,10 +51,10 @@ test("the beta's manifest changes the identity keys and nothing else", () => {
   assert.equal(manifest.dataDir, "${homeDir}/Library/Application Support/Hoorse Beta");
   assert.equal(manifest.window.title, "Hoorse Beta");
   assert.deepEqual(manifest.schemes, ["hoorse-beta"]);
-  assert.equal(manifest.icon.macos, "assets/images/beta/icon-macos.png");
+  assert.equal(manifest.icon.macos, "assets/images/beta/macos/AppIcon.icon");
   assert.equal(manifest.icon.android.foreground, base.icon.android.foreground);
   assert.equal(manifest.icon.android.background, "#3B82F6");
-  assert.equal(manifest.icon.ios, "assets/images/beta/icon.png");
+  assert.equal(manifest.icon.ios, "assets/images/beta/ios/AppIcon.icon");
   assert.equal("web" in manifest.icon, false);
   assert.equal("web" in manifest, false);
   // Hoorse's theme, launch screen and resolve conditions: the beta is Hoorse's code as it is.
@@ -76,13 +76,13 @@ test("Trustme's manifest: its identity, icons, theme and the hoorse-trustme cond
   assert.equal(manifest.window.title, "Trustme");
   assert.deepEqual(manifest.schemes, ["trustme"]);
   assert.deepEqual(manifest.icon, {
-    ios: "assets/images/trustme/icon.png",
+    ios: "assets/images/trustme/ios/AppIcon.icon",
     android: {
       foreground: "assets/images/trustme/android-icon-foreground.png",
       background: "#1A73E8",
       monochrome: "assets/images/trustme/android-icon-foreground.png",
     },
-    macos: "assets/images/trustme/icon-macos.png",
+    macos: "assets/images/trustme/macos/AppIcon.icon",
     web: "assets/images/trustme/icon.png",
   });
   assert.deepEqual(manifest.web, { base: "/" });
@@ -102,6 +102,43 @@ test("Trustme's manifest: its identity, icons, theme and the hoorse-trustme cond
   });
   assert.deepEqual(base.capabilities.webview.hosts, []);
   assert.deepEqual(restore(manifest), base);
+});
+
+/** Each channel's Icon Composer documents: what nsh compiles for the Mac's and iOS's icon. */
+const ICON_DOCUMENTS = Object.entries(CHANNELS).flatMap(([name, channel]) =>
+  ["macos", "ios"].map((platform) => ({ channel, platform, dir: channel.icons[platform], mark: `assets/images/source/${name === "beta" ? "hoorse" : name}-mark.svg` })),
+);
+
+test("each icon document draws the channel's mark on its colour in light and dark, the fill in fill-specializations only", () => {
+  for (const { channel, dir, mark } of ICON_DOCUMENTS) {
+    const document = JSON.parse(readFileSync(app(`${dir}/icon.json`), "utf8"));
+    // With a top-level `fill` as well, actool drops the dark entry and draws the system's dark gradient: a black tile.
+    assert.equal("fill" in document, false, dir);
+    const [r, g, b] = [1, 3, 5].map((at) => (parseInt(channel.icons.androidBackground.slice(at, at + 2), 16) / 255).toFixed(5));
+    const value = { solid: `srgb:${r},${g},${b},1.00000` };
+    assert.deepEqual(document["fill-specializations"], [{ value }, { appearance: "dark", value }], dir);
+    assert.deepEqual(readFileSync(app(`${dir}/Assets/mark.svg`)), readFileSync(app(mark)), `${dir}: copy ${mark} again`);
+  }
+});
+
+const noActool = !(process.platform === "darwin" && spawnSync("xcrun", ["--find", "actool"]).status === 0) && "needs Xcode's actool";
+
+test("Xcode compiles each icon document with a dark appearance of its own", { skip: noActool }, () => {
+  for (const { platform, dir } of ICON_DOCUMENTS) {
+    const out = mkdtempSync(join(tmpdir(), "channel-icon-"));
+    try {
+      const [sdk, dark, ...devices] = platform === "macos" ? ["macosx", "NSAppearanceNameDarkAqua", "mac"] : ["iphoneos", "UIAppearanceDark", "iphone", "ipad"];
+      execFileSync("xcrun", [
+        "actool", app(dir).pathname, "--compile", out, "--app-icon", "AppIcon", "--platform", sdk, "--minimum-deployment-target", "27.0",
+        ...devices.flatMap((device) => ["--target-device", device]), "--output-partial-info-plist", join(out, "partial.plist"),
+      ], { stdio: "pipe" });
+      const entries = JSON.parse(execFileSync("xcrun", ["assetutil", "--info", join(out, "Assets.car")], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
+      assert.ok(entries.some((entry) => entry.Name === "AppIcon" && entry.Appearance === dark), `${dir}: no dark appearance`);
+      assert.ok(!entries.some((entry) => entry.AssetType === "Named Gradient" && /system-dark$/.test(entry.Name ?? "")), `${dir}: the system's dark gradient`);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }
 });
 
 test("each channel's push resources define the notification icon and colour the crate's meta-data names", () => {
@@ -140,7 +177,7 @@ test("Trustme carries Hoorse's version and build, or the beta train's with a bet
 test("the files the manifests name exist, and the schemes are ones nsh accepts", () => {
   for (const name of Object.keys(CHANNELS)) {
     const manifest = channelManifest(base, name);
-    const files = [manifest.icon.macos, manifest.icon.ios, manifest.icon.android.foreground, manifest.icon.android.monochrome, manifest.icon.web, manifest.ios.launchScreen.image, manifest.theme, CHANNELS[name].icons.macosMark];
+    const files = [manifest.icon.macos, manifest.icon.ios, manifest.icon.android.foreground, manifest.icon.android.monochrome, manifest.icon.web, manifest.ios.launchScreen.image, manifest.theme];
     for (const file of files.filter(Boolean)) assert.ok(existsSync(app(file)), `${name}: ${file}`);
     assert.match(CHANNELS[name].scheme, /^[a-z][a-z0-9+.-]*$/);
     assert.notEqual(CHANNELS[name].scheme, base.schemes[0]);
@@ -201,11 +238,9 @@ test("the command line writes the manifests and answers --get", () => {
   assert.equal(get("beta", "--get", "androidId"), "com.ragokan.hoorse.beta");
   assert.equal(get("beta", "--get", "iosId"), "com.ragokan.hoorse.beta");
   assert.equal(get("beta", "--get", "build", "--beta-build", "3"), String(betaBuild(BETA_TRAIN_VERSION, 3)));
-  assert.equal(get("beta", "--get", "iconMark"), "assets/images/source/hoorse-mark.svg");
   assert.equal(get("trustme", "--get", "iosId"), "com.ragokan.trustme.nsh");
   assert.equal(get("trustme", "--get", "build"), String(base.build));
   assert.equal(get("trustme", "--get", "build", "--beta-build", "2"), String(betaBuild(BETA_TRAIN_VERSION, 2)));
-  assert.equal(get("trustme", "--get", "iconFill"), "#1A73E8");
   assert.throws(() => get("beta", "--get", "nope"), /--get takes/);
   assert.throws(() => get("nope", "--get", "name"), /no channel/);
 });
