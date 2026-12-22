@@ -452,9 +452,12 @@ The host store keeps a bounded native replica on the device in two parts, so a c
 it before admission or network reads finish.
 
 - **The envelope** is one versioned value per host that seeds up to 500 active session records and
-  pending cards before the first sync, with the time it was saved (`at`, the offline note's "last updated") and
-  the person it was saved for (`person`: Trustme's signed-in person, set by `HostStore.setPerson`; a replica of
-  another person is dropped before it shows). History's archive needs a connection. A cold start parses
+  pending cards before the first sync. It is saved after each catalog read and when pending cards or
+  project reads change. A later change of the catalog (an archive, a delete, a title, a run) is saved too,
+  at most every 10 s (`CACHE_SAVE_INTERVAL_MS`) since usage and run events arrive all the time, and at once
+  when the app hides or closes: unsaved, an archived chat came back at the next launch. It holds the
+  time it was saved (`at`, the offline note's "last updated") and the person it was saved for (`person`: Trustme's signed-in person, set by
+  `HostStore.setPerson`; a replica of another person is dropped before it shows). History's archive needs a connection. A cold start parses
   the value whole, so `REPLICA_CHARS` caps it at 1,572,864 characters. Reject incompatible formats,
   including old envelopes that may contain permission metadata or form defaults. A saved replay
   point needs the newest page of every chat its demand names, open or lingering. If trimming drops

@@ -186,6 +186,26 @@ describe("replica v3 sidebar seed", () => {
     }
   });
 
+  test("an archive and a delete are saved by the time the app hides, so neither comes back after a restart", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const { host, link } = coldHost(fake, storage);
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list");
+      await savedReplica(storage, (replica) => replica.catalog.some((session) => session.id === fixtureIds.idle), "the first save");
+      await host.archiveBranch(fixtureIds.idle, () => true);
+      // Deleted by another client: only its event tells.
+      await fake.call({ method: "DELETE", path: `/api/session/${fixtureIds.done}` } as never);
+      await until(() => !host.session(fixtureIds.done), "the delete");
+      host.setVisible(false);
+      const saved = await savedReplica(storage, (replica) => !replica.catalog.some((session) => session.id === fixtureIds.done), "the delete");
+      expect(saved.catalog.find((session) => session.id === fixtureIds.idle)?.time.archived).toBeDefined();
+    } finally {
+      host.dispose();
+    }
+  });
+
   test("a replica saved for another person is never shown, and is removed; the same person's is", async () => {
     const storage = memoryTailStorage();
     const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
