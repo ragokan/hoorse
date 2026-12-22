@@ -91,11 +91,13 @@ export function evaluateForm(form: FormInfo, draft: FormDraft) {
   let valid = true;
   for (const field of formFields(form)) {
     if (!isActive(field, answer)) continue;
-    let value = draft.values[field.key];
+    let value: FormValue | undefined = draft.values[field.key];
     const text = draft.texts[field.key];
     if (field.type === "multiselect" && text?.trim()) value = [...new Set([...array(value), text.trim()])];
     if (field.type === "string" && field.options?.length && text?.trim())
       value = [value, text.trim()].filter(Boolean).join(", ");
+    // An optional multiselect emptied again is unanswered, as an untouched one: `[]` would be held to `minItems`.
+    if (field.type === "multiselect" && !field.required && Array.isArray(value) && !value.length) value = undefined;
     if (value !== undefined) answer[field.key] = value;
     if (field.type === "external" || !field.hidden) fields.push(field);
     valid &&= isValid(field, value, text);

@@ -219,6 +219,14 @@ describe("form-model.test", () => {
     expect(model.state().canSubmit).toBe(false);
   });
 
+  test("an optional choice emptied again is left out of the answer, its minimum with it", () => {
+    const optional: FormInfo = { ...paged, metadata: {}, fields: [{ key: "tags", type: "multiselect", minItems: 1, options: [{ value: "a", label: "a" }] }] };
+    const { model } = open(optional, createFormDrafts().slot("host", optional));
+    model.toggleOption("tags", 0);
+    model.toggleOption("tags", 0);
+    expect([model.state().answer, model.state().canSubmit]).toEqual([{}, true]);
+  });
+
   test("a reply OpenCode refuses shows its reason", async () => {
     const host = fakeHost([() => Promise.reject(new ApiError("Field q0 must be one of the options", 400))]);
     const { model } = open(single, createFormDrafts().slot("host", single), host);
