@@ -18,7 +18,7 @@ The [side panel](side-panel.md) owns slot lifecycle and confirmation.
 
 ## Command Center
 
-Cmd+P opens Command Center without repeating when held. Search commands, folders and sessions across connected hosts. All starts with the three most recently active folders. Workspaces lists folders and active sessions; a title match can also surface its folder, even from the archive. Show a loading notice while archive results are pending. Archived sessions appear only as pasted-reference matches; otherwise open or restore them in [History](history.md).
+Cmd+P opens Command Center without repeating when held. Search commands, folders and sessions across connected hosts. All starts with the three most recently active folders. Workspaces lists folders and active sessions; a title match can also surface its folder, even from the archive. Chats and folders are dated and ordered by their last run, so marking an old chat unread or renaming it does not make it look recent. Show a loading notice while archive results are pending. Archived sessions appear only as pasted-reference matches; otherwise open or restore them in [History](history.md).
 
 A standalone `ses_` ID, `@session:` mention, `opencode://session/<id>` link or `hoorse://h/<host>/s/<id>` link triggers an ID lookup. `opencode://` is paste-only, not a registered scheme. A foreign site's URL is ordinary text even if its path matches. Decode link segments once; malformed escapes and text a URL parser would repair (spaces, tabs, newlines, backslashes, dot segments or characters it would encode) are ordinary search. Don't look up IDs over 256 characters.
 

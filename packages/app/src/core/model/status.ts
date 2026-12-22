@@ -321,8 +321,8 @@ export function sessionIsDone(
   return markedStay === stay || now - stay >= IDLE_DONE_AFTER_MS;
 }
 
-/** The latest native execution boundary; renaming and viewing do not replace a stay. */
-export function sessionDoneStay(session: SessionInfo): number {
+/** The latest native execution boundary, the chat's last run; renaming and viewing do not move it. */
+export function sessionDoneStay(session: Pick<SessionInfo, "time">): number {
   return Math.max(session.time.created, session.time.busy ?? 0, session.time.idle ?? 0);
 }
 

@@ -1,14 +1,9 @@
-import { folderName } from "../../../core";
+import { folderName, sessionDoneStay, type SessionInfo } from "../../../core";
 import type { CommandCenterFolderResult } from "./results";
 
 export interface FolderSession {
   serverId: string;
-  session: {
-    location: { directory: string };
-    projectID: string;
-    title?: string;
-    time: { updated: number };
-  };
+  session: Pick<SessionInfo, "location" | "projectID" | "title" | "time">;
 }
 
 export interface FolderActivityIndex {
@@ -67,7 +62,7 @@ export function indexFolderActivity(
         if (isArchived) value.archived++;
         else {
           value.active++;
-          value.latest = Math.max(value.latest, session.time.updated);
+          value.latest = Math.max(value.latest, sessionDoneStay(session));
         }
         value.titles.push(session.title ?? "");
         index.set(path, value);

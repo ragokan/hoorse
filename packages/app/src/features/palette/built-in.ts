@@ -9,6 +9,7 @@ import {
   resolveHostProjectPresentations,
   type ProjectPresentation,
   rollupBuckets,
+  sessionDoneStay,
   sessionTree,
   shortenPath,
   sidebarRowSource,
@@ -73,7 +74,7 @@ export function buildBuiltInRows(core: Core, archiveDemand: boolean): BuiltInRow
         node,
         title: node.session.title || "Loading...",
         subtitle: joinSubtitleParts([showHost ? host?.name() : null, shortenPath(node.session.location.directory)]),
-        activityAt: new Date(node.session.time.updated),
+        activityAt: new Date(sessionDoneStay(node.session)),
         run: () => navigate({ kind: "session", hostId: node.serverId, sessionId: node.session.id }),
       });
       visit(node.children);
