@@ -8,6 +8,7 @@ import type {
   AssistantTool,
   IdleMessage,
   InboxItem,
+  MessageFile,
   MessageInfo,
   StructuredError,
   SyntheticMessage,
@@ -380,6 +381,12 @@ function peerMarker(message: SyntheticMessage): ChatRow | undefined {
   };
 }
 
+/** A stored file's size: of the bytes it carries, or as its ref says. */
+function storedSize({ data, bytes }: MessageFile): number {
+  if (data === undefined) return bytes ?? 0;
+  return (data.length / 4) * 3 - (data.length - data.replace(/=+$/, "").length);
+}
+
 function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
   const rows: ChatRow[] = [];
   if (message.type === "synthetic" && !isAutomationWake(message)) {
@@ -413,16 +420,16 @@ function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
         ...(message.metadata ? { metadata: message.metadata } : {}),
         ...(files?.length
           ? {
-              images: files
+              images: (files as MessageFile[])
                 .filter((file) => file.mime.startsWith("image/"))
-                .map((file) => ({ uri: `data:${file.mime};base64,${file.data}`, name: file.name ?? "Image" })),
-              attachments: files
+                .map((file) => ({ uri: file.uri ?? `data:${file.mime};base64,${file.data}`, name: file.name ?? "Image", mime: file.mime })),
+              attachments: (files as MessageFile[])
                 .filter((file) => !file.mime.startsWith("image/"))
                 .map((file) => ({
                   type: "uploaded_file" as const,
                   fileName: file.name ?? "File",
                   mimeType: file.mime,
-                  size: (file.data.length / 4) * 3 - (file.data.length - file.data.replace(/=+$/, "").length),
+                  size: storedSize(file),
                 })),
             }
           : {}),

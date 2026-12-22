@@ -50,7 +50,9 @@ import type {
   SessionInfo,
   SessionStatus,
   StoredFileAttachment,
+  MessageFile,
 } from "../types";
+import { isStoredMedia, readStoredMedia } from "../media";
 import {
   applySessionEvent,
   eventSessionID,
@@ -356,6 +358,12 @@ export class HostStore {
   private catalogSynced = false;
   /** Whether `session.active` has been read since the connection or its stream last changed. */
   private readonly activeReadSignal = signal(false);
+  /**
+   * Chats whose run the event stream said started or ended since `session.active` was last asked: for them the
+   * stream is the authority, and an end's own `idle` record is on its way (`notRunning`). Not a signal: every
+   * read that empties it also publishes a new active set.
+   */
+  private readonly reportedRuns = new Set<string>();
   private replicaInvalidated = false;
   private replicaSeed: CachedReplica | null = null;
   private replicaTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1211,9 +1219,12 @@ export class HostStore {
     return { type: "busy" };
   }
 
-  /** Tracked: the host says, read on this connection, that it is not running the session. */
+  /**
+   * Tracked: the host says, read on this connection, that it is not running the session, and nothing is going
+   * to report how its last run ended.
+   */
   notRunning(sessionID: string): boolean {
-    return this.activeReadSignal() && this.sessionStatus(sessionID)?.type === "idle";
+    return this.activeReadSignal() && this.sessionStatus(sessionID)?.type === "idle" && !this.reportedRuns.has(sessionID);
   }
 
   sessionPermissions(id: string): readonly PermissionRequest[] {
@@ -1962,6 +1973,7 @@ export class HostStore {
     const seq = ++this.syncSeq;
     if (this.phaseSignal() !== "ready") this.phaseSignal.set("syncing");
     this.touched = new Set();
+    this.reportedRuns.clear();
     const api = this.api;
     const current = () => seq === this.syncSeq && !this.disposed;
     // Each side read publishes as soon as it answers; none waits for another.
@@ -2171,6 +2183,7 @@ export class HostStore {
   }
 
   private async refreshActive() {
+    this.reportedRuns.clear();
     try {
       const active = await this.api.activeSessions();
       this.activeSignal.set(new Set(Object.keys(active)));
@@ -2603,6 +2616,7 @@ export class HostStore {
         return;
       }
       case "session.execution.started":
+        if (id) this.reportedRuns.add(id);
         this.forgetUsageLimit(id);
         // The run's start is patched in with the busy flag, in one update: the sidebar sorts its row by
         // `time.busy` and groups it by the flag, and the re-read below lands a frame later (it moved the row twice).
@@ -2617,6 +2631,9 @@ export class HostStore {
       case "session.execution.succeeded":
       case "session.execution.failed":
       case "session.execution.interrupted":
+        // Before the batch below shows the run as over. A shutdown cuts a run and writes no record.
+        if (id && type === "session.execution.interrupted" && data.reason === "shutdown") this.reportedRuns.delete(id);
+        else if (id) this.reportedRuns.add(id);
         this.forgetUsageLimit(id);
         // Likewise its end: `time.idle` and the outcome (which make a row unread or failed) land with the flag.
         batch(() => {
@@ -3267,9 +3284,13 @@ export class HostStore {
       const prepared = await this.preparePromptFiles(files.filter((file) => !isFolder(file)).map((file) => ({
         fileName: file.name ?? "File",
         mimeType: file.mime,
+        byteSize: (file as MessageFile).bytes,
         readBytes: async () => {
-          if (typeof file.data !== "string") throw new Error(`${file.name ?? "A file"} is not in the chat history.`);
-          return Buffer.from(file.data, "base64");
+          // A file the read named by ref is fetched here, before anything is cut: a revert deletes what it alone held.
+          const { data, uri } = file as MessageFile;
+          if (data !== undefined) return Buffer.from(data, "base64");
+          if (uri && isStoredMedia(uri)) return Buffer.from(await readStoredMedia(this.api, uri), "base64");
+          throw new Error(`${file.name ?? "A file"} is not in the chat history.`);
         },
       })));
       let next = 0;

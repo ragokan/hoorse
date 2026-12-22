@@ -296,6 +296,23 @@ Compose plugin areas through the single registration in
 method map. Handler lifetime follows a Location; work that must survive unload needs the
 existing process coordinators and durable receipts.
 
+### Stored media
+
+The template also sets `experimental.media_blob`: OpenCode keeps each new attachment and tool image once, in
+a blob store beside its database, and message reads that ask get `media:<hash>` in place of the bytes
+([wire shapes](protocol-compatibility.md#prompt-size-and-tool-images)). A page of 11 screenshots drops
+from about 1 MB to 6 KB, and the app fetches an image when its row shows.
+
+- **Turning it on:** merge the field into the host's `experimental` object ([provisioning](../UPDATE.md#opencode-provisioning)).
+  A running OpenCode picks it up within seconds. Ship the app that reads refs first; an older app doesn't
+  ask and keeps getting inline bytes.
+- **Old chats:** what was stored before stays inline in the database and in reads. Only new media gets smaller.
+- **Turning it off:** stored media stays where it is. Reads return it inline again, header or not, the media
+  route still serves it, and new media is stored inline. Turned on again, the same media reads as refs.
+- **Downgrading OpenCode** below 2.6 can lose stored media ([rollback](../UPDATE.md#upgrade-opencode)).
+
+Trustme's instance writes its own config and leaves the setting off.
+
 ### Plugin code in an AOT OpenCode
 
 An OpenCode built ahead of time with `--aot-allow-code-from-disk` runs the plugin from disk, interpreted,

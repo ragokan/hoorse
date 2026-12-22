@@ -1,9 +1,9 @@
 // Tool image tiles load where the timeline mounts them near the viewport. NSH decodes
 // the original at the tile's display size and crops it to fill the same 3:2 box.
-import { cleanup, effect, Image, signal, View } from "nsh";
+import { cleanup, effect, Image, signal, untracked, View } from "nsh";
 import { isCompact } from "../../../app";
 import { inlineImageByteLength, MAX_OPENCODE_RESPONSE_BYTES } from "@hoorse/protocol/opencode/tool-attachment";
-import { type HostStore, loadStoredOriginal, type StoredOriginal, type ToolImage } from "../../../core/index";
+import { type HostStore, isStoredMedia, keptOriginal, loadStoredOriginal, type StoredOriginal, type ToolImage } from "../../../core/index";
 import { Pressable } from "../../../ui/controls/pressable";
 import { Spinner } from "../../../ui/controls/spinner";
 import { Icon } from "../../../ui/icons/Icon";
@@ -16,41 +16,75 @@ function inlineOriginal(uri: string): StoredOriginal {
   return inlineImageByteLength(uri) <= MAX_OPENCODE_RESPONSE_BYTES ? { type: "uri", uri } : { type: "too-large" };
 }
 
-/** The lightbox's entry for a tool image. */
-export function toolImageOriginal(host: HostStore, image: ToolImage): LightboxImage {
-  if (image.kind !== "image") return { name: image.name, original: { type: "failed" } };
+/** The lightbox's entry for an image of the host's: inline, or a stored original read when its page shows. */
+export function imageOriginal(host: HostStore, image: { uri: string; mime: string; name?: string }): LightboxImage {
   return {
     name: image.name,
     mime: image.mime,
-    original: image.uri.startsWith("media:") ? () => loadStoredOriginal(host.api, image.uri, image.mime) : inlineOriginal(image.uri),
+    original: isStoredMedia(image.uri)
+      ? (keptOriginal(image.uri, image.mime) ?? (() => loadStoredOriginal(host.api, image.uri, image.mime)))
+      : inlineOriginal(image.uri),
   };
 }
 
-function TileImage(props: { host: HostStore; image: ImageAttachment }) {
-  const source = signal<StoredOriginal | undefined>(undefined);
+/** The lightbox's entry for a tool image. */
+export function toolImageOriginal(host: HostStore, image: ToolImage): LightboxImage {
+  return image.kind === "image" ? imageOriginal(host, image) : { name: image.name, original: { type: "failed" } };
+}
+
+/** What a tile or a thumbnail has to draw: the image, why there is none, or (undefined) a read under way. */
+type TileSource = StoredOriginal | { type: "offline" };
+
+/**
+ * The image of a tile or a thumbnail: at hand for a data URI or a kept original, else read from the host
+ * (`media:<hash>`) once it is connected. A failed read stays until `retry` (a press), never on a timer.
+ */
+export function createTileImage(host: () => HostStore, image: () => { uri: string; mime: string }) {
+  const source = signal<TileSource | undefined>(undefined);
+  const attempt = signal(0);
   effect(() => {
-    const { uri, mime } = props.image;
-    if (!uri.startsWith("media:")) {
-      source.set(inlineOriginal(uri));
-      return;
-    }
-    const controller = new AbortController();
-    cleanup(() => controller.abort());
+    const { uri, mime } = image();
+    attempt();
+    if (!isStoredMedia(uri)) return source.set(inlineOriginal(uri));
+    const held = keptOriginal(uri, mime);
+    if (held) return source.set(held);
+    if (!host().connected()) return source.set({ type: "offline" });
+    let stale = false;
+    cleanup(() => (stale = true));
     source.set(undefined);
-    void loadStoredOriginal(props.host.api, uri, mime, controller.signal).then((value) => {
-      if (!controller.signal.aborted) source.set(value);
+    void loadStoredOriginal(host().api, uri, mime).then((value) => {
+      if (!stale) source.set(value);
     });
   });
+  return {
+    source,
+    failed: () => source.set({ type: "failed" }),
+    retry: () => {
+      if (untracked(source)?.type === "failed") attempt.set(untracked(attempt) + 1);
+    },
+  };
+}
+
+export function TileImage(props: { tile: ReturnType<typeof createTileImage> }) {
   return (
     <>
       {(() => {
-        const current = source();
+        const current = props.tile.source();
         if (!current) return (
           <View testID="tool-image-thumbnail-loading">
             <Spinner size="small" color="foreground-muted" />
           </View>
         );
-        if (current.type !== "uri") return <Icon name="image-off" size={20} color="foreground-muted" />;
+        if (current.type === "offline") return (
+          <View testID="tool-image-thumbnail-offline">
+            <Icon name="image" size={20} color="foreground-muted" />
+          </View>
+        );
+        if (current.type !== "uri") return (
+          <View testID="tool-image-thumbnail-failed">
+            <Icon name="image-off" size={20} color="foreground-muted" />
+          </View>
+        );
         return (
           <Image
             src={current.uri}
@@ -58,7 +92,7 @@ function TileImage(props: { host: HostStore; image: ImageAttachment }) {
             style={{ width: "100%", height: "100%", objectFit: "cover" }}
             testID="tool-image-thumbnail"
             onError={() => {
-              if (source() === current) source.set({ type: "failed" });
+              if (untracked(props.tile.source) === current) props.tile.failed();
             }}
           />
         );
@@ -89,17 +123,23 @@ export function UnavailableTile(props: { name: string | undefined; size: TileSiz
  */
 export function ImageTile(props: { host: HostStore; image: ImageAttachment; label: string; size: TileSize; onOpen: () => void }) {
   const connected = () => props.host.connected();
+  const tile = createTileImage(() => props.host, () => props.image);
+  // A stored original kept in memory still shows and opens while the host is away.
+  const stored = () => isStoredMedia(props.image.uri);
   return (
     <Pressable
       class={`${TILE} hover:opacity-90`}
       style={props.size}
       accessibilityLabel={props.label}
-      disabled={!connected()}
+      disabled={!connected() && !(stored() && tile.source()?.type === "uri")}
       testID="tool-image-tile"
-      onPress={props.onOpen}
+      onPress={() => {
+        tile.retry();
+        props.onOpen();
+      }}
     >
-      <If when={connected()} else={<Icon name="image" size={20} color="foreground-muted" />}>
-        <TileImage host={props.host} image={props.image} />
+      <If when={connected() || stored()} else={<Icon name="image" size={20} color="foreground-muted" />}>
+        <TileImage tile={tile} />
       </If>
     </Pressable>
   );

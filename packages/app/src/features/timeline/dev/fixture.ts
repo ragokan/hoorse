@@ -89,6 +89,9 @@ export const MEDIA_IMAGES = {
  */
 export const STORED_IMAGES = { release: "a1".repeat(32), huge: "b2".repeat(32) } as const;
 
+/** `TIMELINE_FIXTURE_IDS.thumbs`' two prompt screenshots as `media:<hash>` refs (`storedThumbs`). */
+export const STORED_THUMBS = { wide: "c3".repeat(32), tall: "d4".repeat(32) } as const;
+
 /** Long enough for "Show more" (well past 240 pt). */
 export const LONG_PROMPT = [
   "Here is everything I found about the retry storm last night, please read it all before changing code:",
@@ -185,12 +188,17 @@ function mediaMessages(now: number): MessageInfo[] {
 export const THUMB_REPLY =
   "The blue icon is ready. On the iPad's dark icon style, the beta tile stays blue:\n\n![Tall iPad screenshot](test/fixtures/thumbs-tall.png)\n\n![Wide Mac screenshot](test/fixtures/thumbs-wide.png)\n\n![Android screenshot](test/fixtures/thumbs-wide.png)\n\nMac and Android are unchanged.";
 
-function thumbsMessages(now: number): MessageInfo[] {
+function thumbsMessages(now: number, stored: boolean): MessageInfo[] {
   const start = now - 10 * MIN;
-  const attachment = (name: string, data: string) => ({ data, mime: "image/png", source: { type: "inline" as const }, name });
+  const attachment = (name: "wide" | "tall") => ({
+    ...(stored ? { uri: `media:${STORED_THUMBS[name]}`, bytes: atob(MEDIA_IMAGES[name]).length } : { data: MEDIA_IMAGES[name] }),
+    mime: "image/png",
+    source: { type: "inline" as const },
+    name: `${name}.png`,
+  });
   const prompt = {
     ...user(start, "Look at these screenshots."),
-    files: [attachment("wide.png", MEDIA_IMAGES.wide), attachment("tall.png", MEDIA_IMAGES.tall)],
+    files: [attachment("wide"), attachment("tall")],
   } as MessageInfo;
   return [prompt, assistant(start + 30_000, [{ type: "text", text: THUMB_REPLY }]), idle(start + 60_000)];
 }
@@ -401,6 +409,8 @@ export interface TimelineFixtureOptions {
   toolGroup?: boolean;
   /** Adds `TIMELINE_FIXTURE_IDS.thumbs`: a screenshot prompt and a reply of tall Markdown screenshots. */
   thumbs?: boolean;
+  /** With `thumbs`: the prompt's screenshots come as `media:<hash>` refs, their bytes on the host (`media_blob` on). */
+  storedThumbs?: boolean;
   /** Sessions with an automatic Claude resume scheduled (`Usage limited · resumes automatically at …`). */
   poolResume?: string[];
   /** Folders `location.get` reports as gone. */
@@ -488,7 +498,8 @@ export function createTimelineFixture(options: TimelineFixtureOptions = {}): Tim
   if (options.thumbs) {
     const thumbs: SessionInfo = { ...media, id: TIMELINE_FIXTURE_IDS.thumbs, title: "Icon screenshots", location: { directory: FOLDERS.harbor }, time: { created: now - 10 * MIN, updated: now - 9 * MIN } };
     fake.sessions.set(thumbs.id, thumbs);
-    fake.timelines.set(thumbs.id, { messages: thumbsMessages(now), pending: [], info: thumbs });
+    fake.timelines.set(thumbs.id, { messages: thumbsMessages(now, !!options.storedThumbs), pending: [], info: thumbs });
+    if (options.storedThumbs) for (const name of ["wide", "tall"] as const) fake.media.set(STORED_THUMBS[name], { mime: "image/png", data: MEDIA_IMAGES[name] });
     const png = (data: string) => Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
     fake.data.binaryFiles = {
       ...(fake.data.binaryFiles ?? {}),

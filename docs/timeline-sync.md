@@ -39,6 +39,12 @@ connection, does not list the chat (`HostStore.notRunning`). Offline, or before 
 stays as the messages say. So does one whose newest message is a prompt still waiting for delivery:
 the run starts a moment after OpenCode takes the prompt.
 
+The closing record is only for a run whose end nobody will report. Once the stream has reported a
+chat's start or end, the active set alone doesn't end its turn until `session.active` is asked again:
+the host drops the chat from that set before the timeline applies the `idle` record, so ending it there
+would draw every normal turn as interrupted, then draw it again. A `shutdown` interruption doesn't
+count, since no record follows it.
+
 OpenCode drops changed-file metadata from its step-ended reducer. The completion read repairs
 assistant snapshot metadata only: replacing the transcript there would overwrite a queued
 follow-up's live deltas.

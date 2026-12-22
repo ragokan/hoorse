@@ -92,6 +92,24 @@ function nestSideChats(core: Core) {
   patch(fixtureIds.agedDone, { fork: { sessionID: fixtureIds.done, boundary } });
 }
 
+/**
+ * `flakyMedia` in the fixture options: the first read of that stored original fails. Storage
+ * "@hoorse:dev/session-media-reads" holds the hashes read, in order.
+ */
+function watchStoredMedia(core: Core, flaky: string | undefined) {
+  const reads: string[] = [];
+  let failed = false;
+  fixtureTransport(core).addRoute(async (call, next) => {
+    const hash = /^\/api\/experimental\/media\/([^/]+)$/.exec(call.path)?.[1];
+    if (!hash) return next();
+    reads.push(hash);
+    void Storage.setItem("@hoorse:dev/session-media-reads", JSON.stringify(reads));
+    if (hash !== flaky || failed) return next();
+    failed = true;
+    return { status: 500, headers: {}, body: { encoding: "json", data: { message: "Media offline" } } };
+  });
+}
+
 function failPromptIndexOnce(core: Core) {
   let refused = false;
   fixtureTransport(core).addRoute(async (call, next) => {
@@ -341,8 +359,9 @@ void Promise.all([
   Storage.getItem(OLDER_PAGES_NOW_KEY).catch(() => null),
   Storage.getItem(PROMPT_INDEX_FAIL_KEY).catch(() => null),
 ]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big, olderPages, olderPagesNow, promptIndexFail]) => {
-  const fixtureOptions = parseOptions(options) as TimelineFixtureOptions & { hold?: string[]; nestedSideChat?: boolean };
+  const fixtureOptions = parseOptions(options) as TimelineFixtureOptions & { hold?: string[]; nestedSideChat?: boolean; flakyMedia?: string };
   const { core } = createTimelineFixture(fixtureOptions);
+  if (fixtureOptions.storedThumbs) watchStoredMedia(core, fixtureOptions.flakyMedia);
   if (fixtureOptions.hold) holdCalls(core, fixtureOptions.hold);
   if (fixtureOptions.nestedSideChat) nestSideChats(core);
   if (big) inflate(core, Number(big));

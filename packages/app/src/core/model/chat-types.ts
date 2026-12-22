@@ -97,8 +97,10 @@ export type UserMessageAttachment =
   | { type: "uploaded_file"; fileName: string; mimeType: string; size: number };
 
 export interface UserMessageImageSource {
+  /** A `data:` URI, or a stored original (`media:<hash>`) read from the host as it shows. */
   uri: string;
   name: string;
+  mime?: string;
 }
 
 export type ToolImage = ToolResultAttachment;

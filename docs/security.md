@@ -179,8 +179,11 @@ private patches. See `packages/server/src/opencode/policy.ts`.
 A daemon that serves a household (Trustme) also holds every member's connection, its own requests and the tunnel's
 calls, to that person's agent folders ([what a member may ask](trustme.md#what-a-member-may-ask)).
 
-OpenCode's stored media route requires `session.read` and reads by media hash. Tool images use
-that route or inline raster bytes from the message, within the 8 MiB response budget.
+OpenCode's stored media route (`GET /api/experimental/media/<hash>`) requires `session.read`, and the
+daemon forwards only a 64-digit lowercase hex hash, so the path can't name anything else. A reply over
+8 MiB is refused. The route is not tied to a session: whoever may call it reads any stored file whose
+hash they know. The hash is the SHA-256 of the file's bytes, so it can't be guessed, but someone who
+already has the same bytes can learn that the host stores them. A Trustme member may call it.
 
 These exclusions apply to the OpenCode tunnel. The retained daemon file service has its own
 cwd/path confinement and saves no edits to files in a folder. A caller can select a cwd the daemon

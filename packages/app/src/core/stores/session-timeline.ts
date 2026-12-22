@@ -4,6 +4,7 @@
 import { batch, signal, untracked, type Accessor } from "nsh";
 import { errorMessage, isConnectionEnded, isNotFound, sameJSON, type Page } from "../api";
 import { isOpenCodeUnavailableOrStarting } from "../model/host-availability";
+import { keepMediaBytes } from "../media";
 import type { EventFrame } from "../transport";
 import type { AssistantContent, AssistantMessage, InboxItem, MessageInfo, OpenCodeEvent, SessionInfo, SessionStatus } from "../types";
 import {
@@ -832,6 +833,7 @@ export class SessionTimeline {
       if (seq !== this.loadSeq || this.disposed) return;
       this.kept = false;
       if (!probed) this.heldSnapshot = info ? { info, checkpoint } : null;
+      keepMediaBytes(this.stateSignal().messages, page.data);
       // A reconnect follows a lost stream, which can skip deltas: the text the chat held goes then.
       const { page: latest, covered } = restoreHeld(
         restoreOpenReasoning([...page.data].reverse(), cause === "reconnect" ? [] : this.stateSignal().messages),

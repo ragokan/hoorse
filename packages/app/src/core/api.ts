@@ -131,6 +131,11 @@ export interface CallOptions {
   refresh?: boolean;
   /** Asks with the tag of the answer the device kept for this call (`REVALIDATED_RPCS`). */
   revalidate?: boolean;
+  /**
+   * A message read: with OpenCode's `media_blob` on, stored images and files come back as `media:<hash>` refs
+   * (`media.ts`). Without it, and on a host that doesn't know the header, they come inline.
+   */
+  mediaRefs?: boolean;
 }
 
 /**
@@ -231,6 +236,7 @@ export class OpenCodeApi {
           ...(options.body !== undefined ? { body: options.body } : {}),
           ...(options.refresh ? { refresh: true } : {}),
           ...(answers ? { headers: { "if-none-match": kept?.etag ?? NO_TAG } } : {}),
+          ...(options.mediaRefs ? { headers: { "x-opencode-capabilities": "experimental-media-uri" } } : {}),
         },
         { ...(options.signal ? { signal: options.signal } : {}), ...(method === "GET" ? { share: true } : {}) },
       );
@@ -379,10 +385,11 @@ export class OpenCodeApi {
     return this.native<Page<MessageInfo>>("GET", `/api/session/${sessionID}/message`, {
       query,
       signal,
+      mediaRefs: true,
     });
   }
   getMessage(sessionID: string, messageID: string, signal?: AbortSignal) {
-    return this.native<{ data: MessageInfo }>("GET", `/api/session/${sessionID}/message/${messageID}`, { signal }).then((reply) => reply.data);
+    return this.native<{ data: MessageInfo }>("GET", `/api/session/${sessionID}/message/${messageID}`, { signal, mediaRefs: true }).then((reply) => reply.data);
   }
   listInbox(sessionID: string, signal?: AbortSignal) {
     return this.native<{ data: InboxItem[] }>("GET", `/api/session/${sessionID}/inbox`, { signal }).then((reply) => reply.data);

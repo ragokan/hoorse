@@ -1128,12 +1128,21 @@ File API notes:
   thrown after the interrupt, which goes out either way.
   `host.refreshPoolResumes()` is the app-resume re-read.
 
-**Tool images and stored originals** (`api.ts`, `media.ts`; tool-image-gallery.tsx)
+**Images and stored originals** (`api.ts`, `media.ts`; timeline `rows/tool-images.tsx`)
 
 ```ts
 api.storedMedia(hash, signal?); api.binary(method, path, options?);   // any native read of bytes
-loadStoredOriginal(api, "media:<hash>", mime, signal?): Promise<{ type: "uri", uri } | { type: "too-large" } | { type: "failed" }>;
+loadStoredOriginal(api, "media:<hash>", mime): Promise<{ type: "uri", uri } | { type: "too-large" } | { type: "failed" }>;
+readStoredMedia(api, "media:<hash>"); keptOriginal("media:<hash>", mime);   // bytes (rejects with why); already in memory
 ```
+
+- `listMessages` and `getMessage` ask for media refs, so a stored image or file arrives as `media:<hash>`
+  when the host's `media_blob` is on ([wire shapes](../../../../docs/protocol-compatibility.md#prompt-size-and-tool-images)).
+- Originals are kept in memory, 24 MB at most, least recently used first out, and never on disk. A failed
+  read isn't kept.
+- Live events carry bytes. A re-read of the same messages keeps them under the ref's name
+  (`keepMediaBytes`), so an image on screen isn't read twice.
+- A saved page holds what was read: the ref, or the bytes of a message only events have built.
 
 The tunnel's `too_large` stays the `ApiError`'s `code`, and a 413 reads as `too_large` too;
 `isTooLargeError(error)` tells (it also reads a raw transport error's `code`).

@@ -180,10 +180,41 @@ describe("stored originals", () => {
     expect(await loadStoredOriginal(api, "media:nope", "image/png")).toEqual({ type: "failed" });
     fake.media.set("hash_big", { mime: "image/png", data: "A".repeat(Math.ceil((MAX_OPENCODE_RESPONSE_BYTES + 3) / 3) * 4) });
     expect(await loadStoredOriginal(api, "media:hash_big", "image/png")).toEqual({ type: "too-large" });
-    fake.tooLargeMedia.add("hash_png");
-    expect(await loadStoredOriginal(api, "media:hash_png", "image/png")).toEqual({ type: "too-large" });
+    fake.tooLargeMedia.add("hash_413");
+    expect(await loadStoredOriginal(api, "media:hash_413", "image/png")).toEqual({ type: "too-large" });
     fake.failures.set("GET /api/experimental/media/hash_tunnel", Object.assign(new Error("The reply is too large."), { code: "too_large" }));
     expect(await loadStoredOriginal(api, "media:hash_tunnel", "image/png")).toEqual({ type: "too-large" });
+  });
+
+  test("a stored original is read once and kept in memory, the least recently used dropped past 24 MB; a failed read is not kept", async () => {
+    const fake = new FakeTransport(buildFixture(Date.now()));
+    const api = new OpenCodeApi(fake);
+    const reads = () => fake.calls.filter((call) => call.path.startsWith("/api/experimental/media/")).length;
+    const put = (name: string, data: string) => fake.media.set(name, { mime: "image/png", data });
+    const load = (name: string) => loadStoredOriginal(api, `media:${name}`, "image/png");
+    // Four of 7 MB don't fit in 24.
+    const seven = "A".repeat(7 * 1024 * 1024);
+    for (const name of ["kept_1", "kept_2", "kept_3"]) {
+      put(name, seven);
+      await load(name);
+    }
+    expect((await load("kept_1")).type).toBe("uri");
+    expect(reads()).toBe(3);
+    put("kept_4", seven);
+    await load("kept_4");
+    // kept_1 was used after kept_2, so kept_2 went.
+    await load("kept_1");
+    await load("kept_3");
+    expect(reads()).toBe(4);
+    await load("kept_2");
+    expect(reads()).toBe(5);
+    // Asked twice at once: one read.
+    put("kept_both", "c3RvcmVk");
+    await Promise.all([load("kept_both"), load("kept_both")]);
+    expect(reads()).toBe(6);
+    expect(await load("kept_later")).toEqual({ type: "failed" });
+    put("kept_later", "c3RvcmVk");
+    expect((await load("kept_later")).type).toBe("uri");
   });
 });
 

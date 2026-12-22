@@ -96,6 +96,12 @@ export type AssistantMessage = Omit<SessionMessageAssistant, "content"> & { cont
 
 export type MessageInfo = Exclude<SessionMessageInfo, { type: "assistant" }> | AssistantMessage;
 export type UserMessage = Extract<MessageInfo, { type: "user" }>;
+/**
+ * A stored prompt's file as a message read gives it: its bytes in `data`, or, with `media_blob` on (the reads ask for
+ * media refs), `media:<hash>` in `uri` and its size in `bytes`. Plain text stays in `data`. The client's type knows
+ * only the first.
+ */
+export type MessageFile = Omit<NonNullable<UserMessage["files"]>[number], "data"> & { data?: string; uri?: string; bytes?: number };
 export type SyntheticMessage = Extract<MessageInfo, { type: "synthetic" }>;
 export type IdleMessage = Extract<MessageInfo, { type: "idle" }>;
 export type CompactionMessage = Extract<MessageInfo, { type: "compaction" }>;

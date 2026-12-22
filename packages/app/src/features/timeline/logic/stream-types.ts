@@ -15,6 +15,7 @@ export type StreamItem =
 export interface UserMessageImageSource {
   uri: string;
   name: string;
+  mime?: string;
 }
 
 export type AgentMessageEvent = AgentMessage["event"];
