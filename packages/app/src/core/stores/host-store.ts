@@ -353,6 +353,8 @@ export class HostStore {
   private readonly cacheDropped = new Set<() => void>();
   /** Whether a real catalog sync has landed (the replica seed stops applying then). */
   private catalogSynced = false;
+  /** Whether `session.active` has been read since the connection or its stream last changed. */
+  private readonly activeReadSignal = signal(false);
   private replicaInvalidated = false;
   private replicaSeed: CachedReplica | null = null;
   private replicaTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1178,6 +1180,11 @@ export class HostStore {
     return { type: "busy" };
   }
 
+  /** Tracked: the host says, read on this connection, that it is not running the session. */
+  notRunning(sessionID: string): boolean {
+    return this.activeReadSignal() && this.sessionStatus(sessionID)?.type === "idle";
+  }
+
   sessionPermissions(id: string): readonly PermissionRequest[] {
     return this.permissionsSignal().get(id) ?? EMPTY;
   }
@@ -1982,6 +1989,7 @@ export class HostStore {
         for (const info of this.created.recentRecords()) if (!catalog.has(info.id)) catalog.set(info.id, info);
         this.sessionsSignal.set(catalog);
         this.activeSignal.set(new Set(Object.keys(active)));
+        this.activeReadSignal.set(true);
         this.errorSignal.set(null);
         this.syncErrorSignal.set(null);
         this.phaseSignal.set("ready");
@@ -2443,6 +2451,7 @@ export class HostStore {
 
   private onStatus(status: string) {
     if (this.disposed) return;
+    this.activeReadSignal.set(false);
     if (status === "online") {
       this.api.resetUnsupportedMethods();
       this.connectionEpochSignal.update((epoch) => epoch + 1);
@@ -2483,6 +2492,7 @@ export class HostStore {
   /** The catalog snapshot, the marks and, for watched folders, their commands and skills (a reset reads all of them again). */
   private readSnapshots() {
     this.snapshotsHeld = false;
+    this.activeReadSignal.set(false);
     void this.sync();
     void this.refreshMarks();
     // watchFolder: a restart of the folder's coverage reads its commands and skills again.

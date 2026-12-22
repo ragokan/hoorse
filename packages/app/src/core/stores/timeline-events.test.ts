@@ -444,3 +444,59 @@ describe("older history after a reload", () => {
     timeline.release();
   });
 });
+
+describe("a turn the host is not running", () => {
+  const SESSION = fixtureIds.idle;
+  const open = (fake: FakeTransport) =>
+    fake.timelines.set(SESSION, {
+      ...fake.timelines.get(SESSION)!,
+      messages: [
+        { id: "msg_dead_1", type: "user", text: "Run it", time: { created: 1_000 } },
+        {
+          id: "msg_dead_2", type: "assistant", agent: "build", model: { providerID: "anthropic", id: "claude" }, time: { created: 2_000 },
+          content: [{ type: "tool", id: "call_dead", name: "shell", time: { created: 2_500 }, state: { status: "running", input: { command: "sleep 100" }, structured: {}, content: [] } }],
+        } as unknown as MessageInfo,
+      ],
+    });
+  const toolStatus = (timeline: SessionTimeline) => timeline.rows().flatMap((row) => (row.kind === "tool_call" ? [row.props.status] : []));
+
+  test("reads as ended once the host has synced without it in session.active, and not before", async () => {
+    const { host, fake, core } = await ready();
+    open(fake);
+    const timeline = host.openSession(SESSION);
+    await until(() => timeline.state() === "ready", "the chat");
+    // The history has no closing record, as after a crash of OpenCode.
+    expect(timeline.stream().running).toBe(false);
+    expect(toolStatus(timeline)).toEqual(["canceled"]);
+
+    // Away, the status is unknown; back, it is unknown until the host is read again.
+    const link = fixtureLink(core);
+    link.setStatus("offline");
+    expect(timeline.stream().running).toBe(true);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fake.addRoute(async (call, next) => {
+      if (call.path === "/api/session/active") await gate;
+      return next();
+    });
+    link.setStatus("online");
+    expect(timeline.stream().running).toBe(true);
+    release();
+    await until(() => !timeline.stream().running, "the chat ending after the host synced");
+
+    // A run that starts is running.
+    fake.emit("session.execution.started", { sessionID: SESSION });
+    await until(() => timeline.stream().running, "the run");
+    timeline.release();
+  });
+
+  test("a prompt just sent stays working until the host says it started", async () => {
+    const { host, fake } = await ready();
+    const timeline = host.openSession(SESSION);
+    await until(() => timeline.state() === "ready", "the chat");
+    expect(timeline.stream().running).toBe(false);
+    timeline.apply({ type: "session.inbox.enqueued", created: Date.now(), data: { sessionID: SESSION, inboxID: "msg_dead_new", item: { type: "user", delivery: "steer", payload: { text: "Again" } } } } as never);
+    expect(timeline.stream().running).toBe(true);
+    timeline.release();
+  });
+});
