@@ -377,6 +377,96 @@ describe("draft-checkpoint.test", () => {
     await clean(key);
   });
 
+  const gate = () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    return { held, release };
+  };
+
+  test("an attachment put back while its removal is being saved keeps its file", async () => {
+    const folder = memoryFolder();
+    useDraftImages(folder.images);
+    const key = "d10-back-saving";
+    const draft = openComposerDraft({ sessionID: "ses_d10_back_saving", draftKey: key, prompt: refuse });
+    await draft.ready;
+    const [file] = await screenshots(1, 1000);
+    draft.addFiles([file!]);
+    draft.setText("keep");
+    await draft.flush();
+    const setItem = Storage.setItem;
+    const write = gate();
+    let writing = false;
+    Storage.setItem = async (name, value) => {
+      if (name === DRAFT_STORAGE_PREFIX + key && !writing) {
+        writing = true;
+        await write.held;
+      }
+      return setItem.call(Storage, name, value);
+    };
+    try {
+      draft.removeFile(file!.id);
+      const saving = draft.flush();
+      await until(() => writing, "the checkpoint to be written");
+      draft.addFiles([file!]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      write.release();
+      await saving;
+      await draft.flush();
+    } finally {
+      Storage.setItem = setItem;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const restored = await reopen("ses_d10_back_saving", key);
+    expect([folder.names(), restored.files().map((each) => each.part.uri)]).toEqual([[NAME(file!.id)], [file!.part.uri]]);
+    await clean(key);
+  });
+
+  // The removal is under way, after a save or at the end of a write whose attachment had gone: the new file waits for it.
+  for (const when of ["after its record was saved", "as its file was first written"] as const) {
+    test(`an attachment put back while its file is being removed, ${when}, keeps its file`, async () => {
+      const folder = memoryFolder();
+      const write = gate();
+      const removal = gate();
+      let removing = false;
+      const written = folder.images.write.bind(folder.images);
+      const removed = folder.images.remove.bind(folder.images);
+      folder.images.write = async (name, bytes) => {
+        await write.held;
+        await written(name, bytes);
+      };
+      folder.images.remove = async (names) => {
+        removing = true;
+        await removal.held;
+        await removed(names);
+      };
+      useDraftImages(folder.images);
+      const session = `ses_d10_back_${when.startsWith("after") ? "saved" : "written"}`;
+      const draft = openComposerDraft({ sessionID: session, draftKey: session, prompt: refuse });
+      await draft.ready;
+      const [file] = await screenshots(1, 1000);
+      draft.addFiles([file!]);
+      draft.setText("keep");
+      if (when === "after its record was saved") {
+        write.release();
+        await draft.flush();
+        draft.removeFile(file!.id);
+        await draft.flush();
+      } else {
+        draft.removeFile(file!.id);
+        write.release();
+      }
+      await until(() => removing, "the removal to start");
+      draft.addFiles([file!]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      removal.release();
+      await draft.flush();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const restored = await reopen(session, session);
+      expect([folder.names(), restored.files().map((each) => each.part.uri)]).toEqual([[NAME(file!.id)], [file!.part.uri]]);
+      await clean(session);
+    });
+  }
+
   test("a file that cannot be read now stays in the record; one that is gone is named", async () => {
     const folder = memoryFolder();
     useDraftImages(folder.images);

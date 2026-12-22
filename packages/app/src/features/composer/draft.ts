@@ -153,6 +153,12 @@ function stopImages(error: unknown): void {
   if (isRefused(error)) images = null;
 }
 
+/** The removals under way, in order: a file written again under a removed name waits for them. */
+let removing: Promise<void> = Promise.resolve();
+function removeImages(store: DraftImages, names: readonly string[]): void {
+  removing = removing.then(() => store.remove(names)).catch(stopImages);
+}
+
 /** A file no draft's checkpoint names is left over from a crash: removed once, when the first draft loads. */
 let swept = false;
 function sweepDraftImages(): void {
@@ -261,8 +267,10 @@ function draftCheckpoint(
       left.delete(other);
       if (other !== name) await Storage.removeItem(other);
     }
-    for (const stored of gone) dropped.delete(stored);
-    if (gone.length) void draftImages()?.remove(gone).catch(stopImages);
+    // An attachment put back during the write has left `dropped`: its file stays.
+    const stale = gone.filter((stored) => dropped.delete(stored));
+    const store = draftImages();
+    if (store && stale.length) removeImages(store, stale);
   };
   /** One write at a time, in order; rejects when Storage refuses it. */
   const writeNow = () => {
@@ -298,14 +306,14 @@ function draftCheckpoint(
     const stored = imageFileName(file.id);
     dropped.delete(stored);
     const task = (async () => {
-      await Promise.resolve(); // Out of the caller's turn: typing is never held up by the file.
+      await removing; // Out of the caller's turn (typing is never held up by the file), and after a removal of this name.
       const bytes = dataUriBytes(uri);
       if (!bytes) return;
       liveImages.add(stored);
       await store.write(stored, bytes);
       if (!ids.has(file.id)) {
         liveImages.delete(stored);
-        await store.remove([stored]);
+        removeImages(store, [stored]);
         return;
       }
       const made: KeptFile = { name: stored, ...(head ? { head } : {}) };
