@@ -370,6 +370,26 @@ test("a bulk Unarchive the host refuses for one session reports it, and Retry fa
   expect(summary(app)).toBe(`1 of ${TOTAL - 2} sessions`);
 });
 
+test("a child session a bulk Unarchive cannot restore is counted, and Retry failed reaches it through its restored parent", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await app.host.send("dev.history.nest", { sessionID: "ses_fx_archived_failed", parentID: "ses_fx_archived" });
+  await openHistory(app);
+  await app.host.send("dev.history.refuse-unarchive", { sessionID: "ses_fx_archived_failed", message: "The folder is unavailable (fixture)" });
+  // Only the parent is selected; Unarchive takes its child along.
+  await reveal(app, "ses_fx_archived");
+  await app.press("id:history-checkbox-ses_fx_archived");
+  await app.press("id:history-bulk-unarchive");
+  await app.waitFor("id:history-bulk-report");
+  expect(app.texts()).toContain("Could not unarchive 1 of 2 sessions");
+  expect(app.accessibility("id:history-bulk-report-summary")?.name).toBe("1 succeeded, 1 failed.");
+  expect(app.texts()).toContain("Webhook signing spike: The folder is unavailable (fixture)");
+  // The parent is restored and gone from History; Retry still runs its branch.
+  await app.host.send("dev.history.refuse-unarchive", { sessionID: "ses_fx_archived_failed" });
+  await app.press("id:history-bulk-retry");
+  await app.waitUntil(() => !app.shows("id:history-bulk-report"));
+  await app.waitUntil(() => summary(app) === "1 of 2 sessions");
+});
+
 test("bulk delete asks first; Cancel keeps the sessions, Delete removes them", async () => {
   using app = await open(ENTRY, WINDOW);
   await openHistory(app);

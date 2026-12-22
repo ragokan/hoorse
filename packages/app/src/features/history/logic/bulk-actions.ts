@@ -44,10 +44,12 @@ export interface BulkFailure {
 }
 export interface BulkOutcome {
   action: BulkAction;
-  /** Sessions the action was asked to act on. */
+  /** Sessions the action was asked to act on, plus the child sessions Unarchive took along that failed. */
   total: number;
   succeeded: string[];
   failed: BulkFailure[];
+  /** Sessions Unarchive restored above a child it could not: Retry runs their branch again to reach it. */
+  partial: string[];
   /** Nothing to do for these, with the reason; not a failure. */
   skipped: { key: string; title: string; reason: string }[];
   /** The user pressed Stop; sessions not yet started were left alone. */
@@ -133,6 +135,9 @@ function byHost(nodes: readonly SessionNode[]) {
   }
   return hosts;
 }
+
+/** Every session a projected branch holds under `node`. */
+const below = (node: SessionNode): SessionNode[] => node.children.flatMap((child) => [child, ...below(child)]);
 
 /** Whether a projected archived branch contains the selected child. */
 function containsSession(outer: SessionNode, inner: SessionNode): boolean {
@@ -435,11 +440,18 @@ export async function runUnarchive(nodes: readonly SessionNode[], host: BulkHost
       const group = [node, ...archived.filter((entry) => entry !== node && containsSession(node, entry))];
       const failures = new Map<string, unknown>();
       await restoreBranch(host, node, hosts, failures);
-      for (const member of group) {
+      // Every session of the branch counts, selected or not: a child left archived is not a success.
+      const selected = new Set(group.map(sessionRowKey));
+      let childFailed = false;
+      for (const member of [node, ...below(node)]) {
         const key = sessionRowKey(member);
-        if (failures.has(key)) outcome.failed.push({ key, title: title(member), message: messageOf(failures.get(key)) });
-        else outcome.succeeded.push(key);
+        if (failures.has(key)) {
+          outcome.failed.push({ key, title: title(member), message: messageOf(failures.get(key)) });
+          if (!selected.has(key)) outcome.total++;
+          childFailed = true;
+        } else if (selected.has(key)) outcome.succeeded.push(key);
       }
+      if (childFailed && !failures.has(sessionRowKey(node))) outcome.partial.push(sessionRowKey(node));
       done += group.length;
       options.onProgress?.({ done, total: nodes.length });
     },
@@ -457,7 +469,7 @@ export interface BulkRunOptions {
 }
 
 function emptyOutcome(action: BulkAction, total: number): BulkOutcome {
-  return { action, total, succeeded: [], failed: [], skipped: [], stopped: false };
+  return { action, total, succeeded: [], failed: [], partial: [], skipped: [], stopped: false };
 }
 
 /** The native events update the replica; this settles hosts whose events were missed. */

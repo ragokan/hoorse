@@ -60,7 +60,7 @@ Escape clears an active selection only while History owns focus. `history.clear-
 
 The bar enables each action only when there are eligible selected sessions and shows how many it can act on.
 
-Delete and Unarchive report progress and keep at most four native calls in flight per action. Stop prevents new items from starting without cancelling calls already in flight. An individual failure does not stop the batch: failed rows stay selected, and Retry failed runs only those failures.
+Delete and Unarchive report progress and keep at most four native calls in flight per action. Stop prevents new items from starting without cancelling calls already in flight. An individual failure does not stop the batch: failed rows stay selected, and Retry failed runs only those failures. Unarchive also counts a child it took along and could not restore. Its parent is restored by then and has left the list, so it cannot stay selected; Retry failed still runs that branch again, which restoring an active session allows.
 
 **The report outlives the selection.** Failures, skipped sessions and a Stop are reported in `HistoryBulkReport`, which the screen mounts beside the bar, not in it. An action that skips every session leaves nothing selected and the bar goes away with the selection; the report stays until Dismiss or the next action. The failed sessions travel with the report, so Retry failed still works after the selection was cleared.
 

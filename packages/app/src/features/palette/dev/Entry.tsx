@@ -124,6 +124,13 @@ host.on("dev.history.change", (payload) => {
     return undefined;
   });
 });
+// `app.host.send("dev.history.nest", { sessionID, parentID })`: makes one archived session a child of another, before the
+// archive is read.
+host.on("dev.history.nest", (payload) => {
+  const input = payload as { sessionID: string; parentID: string };
+  const session = fixtureLink(core, "local").transport.archived.get(input.sessionID)!;
+  session.parentID = input.parentID;
+});
 host.on("dev.history.refuse-unarchive", (payload) => {
   const input = payload as { sessionID: string; message?: string };
   if (input.message) refusedUnarchive.set(input.sessionID, input.message);

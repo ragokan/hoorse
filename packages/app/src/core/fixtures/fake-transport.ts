@@ -1882,6 +1882,8 @@ export class FakeTransport implements HostTransport {
       }
       case "sessions.unarchive": {
         const session = this.archived.get(input.sessionID);
+        // As the plugin: unarchiving a session that is not archived succeeds.
+        if (!session && this.sessions.has(input.sessionID)) return { unarchived: [input.sessionID] };
         if (!session) throw new HttpError(404, "Session not found");
         const { archived: _archived, ...time } = session.time;
         this.archived.delete(session.id);
