@@ -2587,7 +2587,10 @@ export class DaemonClient {
   ) {
     return this.callPayload({ type: "git.branch.checkout.request", directory, ...input });
   }
-  async stashGitChanges(directory: string, input: { action: "push" | "pop"; message?: string }) {
+  async stashGitChanges(
+    directory: string,
+    input: { action: "push" | "pop" | "find"; message?: string; entry?: string },
+  ) {
     return this.callPayload({ type: "git.stash.request", directory, ...input });
   }
   async syncGit(directory: string, action: "fetch" | "pull" | "push") {

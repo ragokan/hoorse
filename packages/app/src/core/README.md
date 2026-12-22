@@ -1051,7 +1051,7 @@ interface GitApi {                                 // host.git; every method tak
   branches(dir, { search?, limit? }?); commits(dir, { base?, limit? }?); commitDiff(dir, sha);
   stage(dir, { paths?, all? }); unstage(dir, { paths?, all? }); discard(dir, { paths, untracked? });   // UI confirms discard first
   commit(dir, { message, amend? }); checkoutBranch(dir, { branch, create?, startPoint? });
-  stash(dir, { action: "push" | "pop", message? }); sync(dir, "fetch" | "pull" | "push");
+  stash(dir, { action: "push" | "pop" | "find", message?, entry? }); sync(dir, "fetch" | "pull" | "push");
 }
 // model/git.ts: parseVcsInfo, VcsInfo, VcsDiffMode, GitResponseError.
 ```

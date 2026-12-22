@@ -379,3 +379,40 @@ test("a conflicted file is not counted as staged, and nothing stages it wholesal
   expect(app.enabled("id:git-commit-push")).toBe(false);
   expect(text(app, "git-commit-conflicts")).toBe("1 conflicted file: resolve and stage it first");
 });
+
+test("Stash & switch's stash is offered on the branch it came from, and Restore pops that entry", async () => {
+  using app = await openBox();
+  await app.host.send("git.patch", {
+    root: AU,
+    patch: {
+      working: [],
+      staged: [],
+      stashes: ["hoorse: switch to feature/retry", "mine"],
+      stashedOn: ["main", "main"],
+    },
+  });
+  // harbor-api has no such stash; selecting aurora again reads aurora's.
+  await app.host.send("git.select", { root: HARBOR });
+  await app.waitUntil(() => text(app, "git-commit-repo") === "Repository harbor-api");
+  expect(app.shows("id:git-stash-row")).toBe(false);
+  await app.host.send("git.select", { root: AU });
+  await app.waitUntil(() => app.shows("id:git-stash-row"));
+  await app.press("id:git-stash-restore");
+  await app.waitUntil(() => app.shows("id:git-commit-success"));
+  expect(text(app, "git-commit-success")).toBe("Restored stashed changes");
+  const popped = callsOf(app, "stash").filter((call) => (call.args[0] as { action: string }).action === "pop");
+  expect(popped.map((call) => call.args)).toEqual([[{ action: "pop", entry: "stash-0" }]]);
+  await app.waitUntil(() => !app.shows("id:git-stash-row"));
+  expect(changed(app)).toBe(1);
+});
+
+test("a host that refuses the stash read (an older daemon) leaves the commit box as it was", async () => {
+  using app = await openBox();
+  await app.host.send("git.throw", { action: "stash", message: "Version mismatch" });
+  await app.host.send("git.select", { root: HARBOR });
+  await app.waitUntil(() => callsOf(app, "stash").some((call) => call.threw !== undefined));
+  await app.type("id:git-commit-message", "Still works");
+  await app.waitUntil(() => app.enabled("id:git-commit-stage-all"));
+  expect(app.shows("id:git-stash-row")).toBe(false);
+  expect(app.shows("id:git-commit-error")).toBe(false);
+});

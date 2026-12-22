@@ -237,9 +237,11 @@ test("offline: the controls show a notice and are disabled, nothing is sent; bac
   await app.waitUntil(() => app.shows("id:git-sync-offline") === false);
   await app.waitUntil(() => app.enabled("id:git-sync-push"));
   expect(text(app, "git-sync-counts")).toBe("↑2 ↓1 in aurora");
-  // Nothing was sent while offline: only reads ran (status and the branch button's branches).
+  // Nothing was sent while offline: only reads ran (status, the branch button's branches and the
+  // commit box's look for a stash).
   expect(callsOf(app, "sync")).toHaveLength(0);
-  expect(calls(app).every((call) => call.method === "status" || call.method === "branches")).toBe(true);
+  expect(calls(app).every((call) => ["status", "branches", "stash"].includes(call.method))).toBe(true);
+  expect(callsOf(app, "stash").every((call) => (call.args[0] as { action: string }).action === "find")).toBe(true);
 });
 
 test("a success line goes when the host disconnects and does not return with the connection", async () => {

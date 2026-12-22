@@ -53,6 +53,10 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
 - `dev/` — the fixture entry and tests: `changes.test.tsx` (headless app tests), the two `*.screens.test.tsx` frame tests and
   `logic.test.ts` (pure helpers).
 
+The commit box shows a "Stashed changes" row with Restore on a branch that "Stash & switch" left
+changes behind on. It is read after the app's own Git work and on a change of branch, not on file
+writes, so a stash popped in a terminal leaves the row until then; Restore says it is gone.
+
 ## Composer pill
 
 `features/composer/tracks/diff-stat.tsx` keeps its geometry (29.4 pt pill, mono +N −M) and is now a

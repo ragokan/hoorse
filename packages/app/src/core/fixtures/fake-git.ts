@@ -19,9 +19,11 @@ import type {
   GitMutationPayload,
   GitRepo,
   GitReposPayload,
+  GitStashPayload,
   GitStatusPayload,
   GitSyncPayload,
 } from "@hoorse/protocol/git";
+import { SWITCH_STASH_PREFIX } from "@hoorse/protocol/git";
 
 /** A changed file as native VCS reports it. */
 export interface FakeVcsFile {
@@ -78,6 +80,8 @@ export interface FakeRepo {
   commitMessages?: string[];
   /** stashes pushed (messages). */
   stashes?: string[];
+  /** The branch each of `stashes` was made on. */
+  stashedOn?: string[];
   /** sync actions called. */
   syncs?: string[];
   /** `/api/vcs/diff` refuses as too large (the daemon's `too_large`). */
@@ -494,13 +498,21 @@ export class FakeGit {
     return { error: null, branch: name, reason: null };
   }
 
-  stash(directory: string, input: { action: "push" | "pop"; message?: string }): GitMutationPayload {
+  stash(directory: string, input: { action: "push" | "pop" | "find"; message?: string; entry?: string }): GitStashPayload {
     const repo = this.repo(directory);
     if (repo.provider !== "git") return { error: "Not a Git repository." };
+    if (input.action === "find") {
+      const branch = repo.branch.current;
+      const index = (repo.stashes ?? []).findLastIndex(
+        (message, i) => repo.stashedOn?.[i] === branch && message.startsWith(SWITCH_STASH_PREFIX),
+      );
+      return { error: null, entry: index < 0 ? null : `stash-${index}` };
+    }
     if (input.action === "push") {
       if (repo.working.length === 0) return { error: "No local changes to stash." };
       const message = (input.message ?? "").trim() || "hoorse: work in progress";
       repo.stashes = [...(repo.stashes ?? []), message];
+      repo.stashedOn = [...(repo.stashedOn ?? []), repo.branch.current ?? ""];
       repo.working = [];
       repo.staged = [];
       repo.untracked = [];
@@ -508,7 +520,9 @@ export class FakeGit {
       return { error: null };
     }
     if ((repo.stashes ?? []).length === 0) return { error: "No stash entries found." };
-    repo.stashes = (repo.stashes ?? []).slice(0, -1);
+    const index = input.entry ? Number(input.entry.slice("stash-".length)) : repo.stashes!.length - 1;
+    repo.stashes = repo.stashes!.filter((_, i) => i !== index);
+    repo.stashedOn = repo.stashedOn?.filter((_, i) => i !== index);
     repo.working = [...defaultFakeRepo().working];
     this.emit("filesystem.changed", directory);
     return { error: null };

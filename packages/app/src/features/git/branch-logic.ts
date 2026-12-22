@@ -84,7 +84,7 @@ export function exitCreateMode(state: BranchSheetState): BranchSheetState {
 export type DirtyBranchChoice = "commit" | "stash" | "cancel";
 
 /** The text the commit box uses for a commit's pending state. */
-export type CommitPending = "none" | "commit" | "stage-all" | "push";
+export type CommitPending = "none" | "commit" | "stage-all" | "push" | "restore";
 
 /** Whether the commit message is usable (trimmed, non-empty). */
 export function commitMessageProblem(message: string): string | null {

@@ -9,6 +9,7 @@ import type {
   GitCommitsPayload,
   GitDiffPayload,
   GitMutationPayload,
+  GitStashPayload,
   GitReposPayload,
   GitStatusPayload,
   GitSyncPayload,
@@ -274,7 +275,7 @@ export interface GitApi {
     directory: string,
     input: { branch: string; create?: boolean; startPoint?: string },
   ): Promise<GitBranchCheckoutPayload>;
-  stash(directory: string, input: { action: "push" | "pop"; message?: string }): Promise<GitMutationPayload>;
+  stash(directory: string, input: { action: "push" | "pop" | "find"; message?: string; entry?: string }): Promise<GitStashPayload>;
   sync(directory: string, action: "fetch" | "pull" | "push"): Promise<GitSyncPayload>;
 }
 

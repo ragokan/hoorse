@@ -762,6 +762,21 @@ const mutate = async (
   );
   return reply.payload.error;
 };
+type StashReply = Extract<GitOutboundMessage, { type: "git.stash.response" }>;
+const stash = async (
+  directory: string,
+  action: "push" | "pop" | "find",
+  extra: { message?: string; entry?: string } = {},
+) =>
+  (
+    await ask<StashReply>({
+      type: "git.stash.request",
+      requestId: crypto.randomUUID(),
+      directory,
+      action,
+      ...extra,
+    })
+  ).payload;
 const porcelain = (root: string) => git(root, ["status", "--porcelain", "--untracked-files=all"]);
 const read = (root: string, path: string) => Bun.file(join(root, path)).text();
 const exists = (root: string, path: string) => Bun.file(join(root, path)).exists();
@@ -937,6 +952,45 @@ describe("git daemon mutations keep what was not picked", () => {
     ).toBeNull();
     expect(await porcelain(root)).toBe("");
     expect(await exists(root, "intent.txt")).toBe(false);
+  });
+
+  test("the stash of 'Stash & switch' is found on its branch and popped by id, not as the newest", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "hello.txt"), "switch work\n");
+    await writeFile(join(root, "new.txt"), "new\n");
+    expect((await stash(root, "push", { message: "hoorse: switch to feature" })).error).toBeNull();
+    const { entry } = await stash(root, "find");
+    expect(entry).toMatch(/^[0-9a-f]{40}$/);
+    // A newer stash of your own stays where it is.
+    await writeFile(join(root, "hello.txt"), "mine\n");
+    await git(root, ["stash", "push", "-q", "-m", "mine"]);
+    await git(root, ["switch", "-q", "-c", "feature"]);
+    expect((await stash(root, "find")).entry).toBeNull();
+    await git(root, ["switch", "-q", "main"]);
+    expect((await stash(root, "pop", { entry: entry! })).error).toBeNull();
+    expect(await read(root, "hello.txt")).toBe("switch work\n");
+    expect(await read(root, "new.txt")).toBe("new\n");
+    expect(await git(root, ["stash", "list", "--format=%gs"])).toBe("On main: mine\n");
+    expect((await stash(root, "pop", { entry: entry! })).error).toBe(
+      "Those stashed changes are no longer in the stash.",
+    );
+    expect(await read(root, "hello.txt")).toBe("switch work\n");
+  });
+
+  test("restoring a stash that conflicts says so and keeps the entry", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "hello.txt"), "stashed\n");
+    await stash(root, "push", { message: "hoorse: switch to feature" });
+    const { entry } = await stash(root, "find");
+    await writeFile(join(root, "hello.txt"), "committed since\n");
+    await git(root, ["commit", "-q", "-am", "since"]);
+    expect((await stash(root, "pop", { entry: entry! })).error).toBe(
+      "The stashed changes conflict with this branch. Resolve the conflicted files; the stash entry is kept.",
+    );
+    expect(await porcelain(root)).toBe("UU hello.txt\n");
+    expect((await stash(root, "find")).entry).toBe(entry);
   });
 
   test("discard says so when a submodule or a nested repository is left as it was", async () => {

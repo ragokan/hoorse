@@ -14,6 +14,7 @@ import { errorMessage, folderName } from "../../core";
 import {
   bumpGitRevision,
   buttonSize,
+  gitRevision,
   gitSource,
   hostOnline,
   inSheet,
@@ -71,6 +72,24 @@ export function CommitBox(props: CommitBoxProps) {
   const hasMessage = () => commitMessageProblem(message()) === null;
   const branch = () => read()?.branch ?? null;
   const detached = () => read()?.detached === true;
+  // What "Stash & switch" left behind on this branch. Re-read after the app's own Git work and a
+  // change of branch, not on every status refresh.
+  const stashBranch = computed(() => branch());
+  const stashSource = computed(() => {
+    const host = props.host();
+    const at = stashBranch();
+    if (!props.active() || !host || !at || !hostOnline(host)) return null;
+    return { host, root: root(), branch: at, key: gitRevision() };
+  });
+  const stash = resource(stashSource, async (src) => ({
+    source: src,
+    answer: await src.host.git.stash(src.root, { action: "find" }),
+  }));
+  const stashEntry = () => {
+    const found = stash();
+    if (!found || found.source.root !== root() || found.source.branch !== branch()) return null;
+    return online() ? (found.answer.entry ?? null) : null;
+  };
   const pushReady = () => !detached() && branch() !== null;
 
   const canCommit = () => online() && loaded() && !busy() && hasMessage() && stagedCount() > 0;
@@ -80,7 +99,29 @@ export function CommitBox(props: CommitBoxProps) {
     online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0 && pushReady() &&
     (conflictCount() === 0 || stagedCount() > 0);
 
-  const run = async (mode: Exclude<CommitPending, "none">) => {
+  const restore = async () => {
+    const host = props.host();
+    const repoRoot = root();
+    const entry = stashEntry();
+    if (!host || !repoRoot || !entry || busy()) return;
+    error.set(null);
+    success.set(null);
+    pending.set("restore");
+    try {
+      const popped = await host.git.stash(repoRoot, { action: "pop", entry });
+      bumpGitRevision();
+      props.onRepoChanged();
+      if (root() !== repoRoot) return;
+      if (popped.error) error.set(popped.error);
+      else success.set("Restored stashed changes");
+    } catch (err) {
+      if (root() === repoRoot) error.set(errorMessage(err));
+    } finally {
+      pending.set("none");
+    }
+  };
+
+  const run = async (mode: Exclude<CommitPending, "none" | "restore">) => {
     const host = props.host();
     const repoRoot = root();
     if (!host || !repoRoot || busy()) return;
@@ -188,6 +229,25 @@ export function CommitBox(props: CommitBoxProps) {
         <UiText size="sm" color="destructive-text" role="alert" testID="git-commit-status-error">
           {readError() ?? ""}
         </UiText>
+      </If>
+      <If when={stashEntry()}>
+        <View class="flex-row items-center gap-1.5" testID="git-stash-row">
+          <Icon name="archive" size="sm" color="foreground-muted" />
+          <UiText size="sm" color="foreground-secondary" numberOfLines={1} class="min-w-0 flex-1">
+            {"Stashed changes"}
+          </UiText>
+          <Button
+            variant="outline"
+            size={secondarySize()}
+            loading={pending() === "restore"}
+            disabled={busy()}
+            accessibilityHint={`Put the changes stashed when you left ${branch() ?? "this branch"} back into ${repo()}`}
+            testID="git-stash-restore"
+            onPress={() => void restore()}
+          >
+            {"Restore"}
+          </Button>
+        </View>
       </If>
       <TextField
         value={message()}

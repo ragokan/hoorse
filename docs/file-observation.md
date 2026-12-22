@@ -13,7 +13,7 @@ and sidebar. The Git tab reads and acts through the daemon's own `git.*` RPCs
 staged/unstaged/untracked split, `git.diff` one bounded per-file patch (512 KiB / 4000 lines, else
 `tooLarge`), `git.branches` / `git.commits` / `git.commitDiff` history, and the mutations
 `git.stage`, `git.unstage`, `git.discard` (explicit paths only, the app confirms first),
-`git.commit`, `git.branch.checkout`, `git.stash` (push/pop) and `git.sync` (fetch, pull
+`git.commit`, `git.branch.checkout`, `git.stash` (push/pop/find) and `git.sync` (fetch, pull
 `--ff-only`, push without force). Reads require `files.read`; mutations `files.write`. Expected
 refusals (dirty switch, rejected push, empty commit message) come back in the reply's `error` field,
 not as an `rpc_error`. A hook's refusal reads as its last lines, since git adds no error line of its own. The daemon runs git with argv arrays only
@@ -30,6 +30,10 @@ Discard goes back to what the picked row is compared with. From Changes the file
 index, so staged edits survive; from Staged (`staged: true`) it returns to HEAD. A new or renamed
 file is removed only with `untracked: true`. Conflicted files are refused, and submodules and nested
 repositories are discarded from inside them.
+
+"Stash & switch" names its stash `hoorse: switch to <branch>`. `git.stash` `find` returns the newest
+one made on the current branch and `pop` takes that entry by commit id, so a newer stash of yours is
+never popped in its place.
 
 The daemon creates branches without tracking. When a branch's upstream is the remote's default
 branch under another name, a push goes to the branch's own name and tracks that; any other

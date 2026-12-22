@@ -1,3 +1,4 @@
+import { SWITCH_STASH_PREFIX } from "@hoorse/protocol/git";
 import { pickRemote } from "hoorse-oc-plugin/src/work/git.js";
 import {
   currentBranch,
@@ -310,10 +311,43 @@ function pushedReason(stderr: string): boolean {
   return /would be overwritten|local changes/i.test(stderr);
 }
 
+/** The newest stash "Stash & switch" made on the current branch: its commit id. */
+async function switchStash(root: string): Promise<{ error: string | null; entry?: string | null }> {
+  const branch = await currentBranch(root);
+  if (!branch) return { error: null, entry: null };
+  const list = await runGit(root, ["stash", "list", "--format=%H%x00%gs"]);
+  if (list.code !== 0) return { error: gitErrorText(list, "git stash failed") };
+  // A branch name has no ":", so the prefix is this branch's alone.
+  const prefix = `On ${branch}: ${SWITCH_STASH_PREFIX}`;
+  const found = list.stdout
+    .split("\n")
+    .map((line) => line.split("\0"))
+    .find(([, subject]) => subject?.startsWith(prefix));
+  return { error: null, entry: found?.[0] ?? null };
+}
+
+/** Pops one stash by commit id, or the newest without one. */
+async function popStash(root: string, entry: string | undefined): Promise<string | null> {
+  const args = ["stash", "pop", "-q"];
+  if (entry) {
+    const list = await runGit(root, ["stash", "list", "--format=%H"]);
+    const index = list.stdout.split("\n").indexOf(entry);
+    if (index < 0) return "Those stashed changes are no longer in the stash.";
+    args.push(`stash@{${index}}`);
+  }
+  const popped = await runGit(root, args);
+  if (popped.code === 0) return null;
+  // With conflicts git only says that it kept the entry.
+  const unmerged = await runGit(root, ["--no-optional-locks", "ls-files", "--unmerged", "-z"]);
+  return unmerged.stdout
+    ? "The stashed changes conflict with this branch. Resolve the conflicted files; the stash entry is kept."
+    : gitErrorText(popped, "git stash pop failed");
+}
+
 export async function stashAction(
   directory: string,
-  input: { action: "push" | "pop"; message?: string },
-): Promise<{ error: string | null }> {
+  input: { action: "push" | "pop" | "find"; message?: string; entry?: string },
+): Promise<{ error: string | null; entry?: string | null }> {
   const found = await resolveRepository(directory);
   if ("error" in found) return { error: found.error };
   const root = found.root;
@@ -333,9 +367,8 @@ export async function stashAction(
       return { error: "No local changes to stash." };
     return { error: null };
   }
-  const popped = await runGit(root, ["stash", "pop", "-q"]);
-  if (popped.code !== 0) return { error: gitErrorText(popped, "git stash pop failed") };
-  return { error: null };
+  if (input.action === "find") return switchStash(root);
+  return { error: await popStash(root, input.entry) };
 }
 
 /**
