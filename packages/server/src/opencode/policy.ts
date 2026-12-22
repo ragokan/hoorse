@@ -10,6 +10,7 @@ import {
 } from "@hoorse/protocol/opencode";
 import { OpenCodeFault } from "./connection.js";
 import { prepareControlFolder } from "./control-folder.js";
+import type { MemberRules } from "./scope.js";
 import { openCodeRpcMethods, type OpenCodeRpcMethod } from "@hoorse/protocol/opencode-rpc-methods";
 import {
   openCodeRoutes,
@@ -37,6 +38,8 @@ export interface CallPolicy {
   rpcMethods: Readonly<Record<string, OpenCodeRpcMethod>>;
   controlFolder: string;
   protectedPaths: readonly string[];
+  /** Set for a household member's connection (scope.ts). */
+  member?: MemberRules;
 }
 
 const LOCATION = "location[directory]";
@@ -242,6 +245,7 @@ export async function prepareCall(
   const matched = matchRoute(request.method, request.path);
   if (!matched) notAllowed("route_not_allowlisted");
   identify(matched.route.operation, matched.route.path);
+  await keepToMember(policy.member, request);
   if (matched.route.operation === "rpc.call")
     return prepareRpc(policy, held, request, matched.params[0], matched.params[1], (operation) =>
       identify(operation, matched.route.path),
@@ -285,6 +289,20 @@ export async function prepareCall(
     folder: query.get(LOCATION),
     ...forwardable(path, query, body, request.headers),
   };
+}
+
+// A member names only their agent folders. Asked before anything on the disk is read, so a folder that isn't theirs is
+// refused the same whether or not it is there.
+async function keepToMember(member: MemberRules | undefined, request: OpenCodeCallRequest) {
+  if (!member) return;
+  for (const folder of [
+    request.query?.[LOCATION],
+    field(field(request.body, "location"), "directory"),
+    field(request.body, "directory"),
+  ])
+    if (folder !== undefined && folder !== null)
+      if (typeof folder !== "string" || !(await member.opens(folder)))
+        permissionDenied("member_refused");
 }
 
 // Only the route's own keys, plus a checked `location[directory]` where the route takes one.
@@ -454,9 +472,13 @@ async function confineFile(
   matched: Matched,
   query: Map<string, string>,
 ): Promise<string> {
-  const folder = await realpath(query.get(LOCATION)!);
+  const location = query.get(LOCATION)!;
   const read = matched.route.path.startsWith("/api/fs/read/");
   const requested = read ? matched.params[0] : (query.get("path") ?? ".");
+  // Before the file is looked for, so a member is refused the same whether or not one is there.
+  if (policy.member && !(await policy.member.opens(location, requested)))
+    permissionDenied("member_refused");
+  const folder = await realpath(location);
   let file: string;
   try {
     file = await realpath(resolve(folder, requested));

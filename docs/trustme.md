@@ -102,6 +102,39 @@ file built and signed elsewhere. A build that fails stops the refresh and leaves
 build is a new code identity every time, so a macOS privacy grant made to the file does not survive a refresh: where
 the daemon needs one, build on the signing Mac and pass `--daemon-binary`. To go back to source, run `daemon.ts --hostname HOST --restart` without `--binary`.
 
+## What a member may ask
+
+The maintainer's own connection (the daemon password or local credential) has the daemon as Hoorse's owner does.
+Every other connection, a person through Access or a signed-in device, is a member's: it reaches the agent folders
+that person sees and nothing else on the host. `people.json` can't admit a person named `owner`, the maintainer's
+principal.
+
+- **Daemon requests** each have one rule in `trustme/daemon/member-requests.ts`. A new type fails the typecheck until
+  it has one, and an unknown one is refused. File reads, watches, downloads, Delete and directory suggestions take a
+  `cwd` that is one of the member's agent folders. Git is refused there too, because a repository's configuration can
+  name programs the host runs. Logs, config, restart and Machine are the maintainer's.
+- **Tunnel calls** have one row per OpenCode route and plugin method (`MEMBER_CALLS`, same file); one without a row is
+  refused, and `member-requests.test.ts` fails until it has one. A member gets their sessions, files, forms,
+  permissions, schedules and the lists their screens read. Configuration, integrations, MCP, worktrees, VCS, the Board
+  and the Work card are the maintainer's. So are:
+  - choosing a session's agent, or what it may do without asking;
+  - `/commands`, because a command's arguments run as shell syntax on the host;
+  - shell, code and event schedules and subagent targets, and running, resuming or changing such a schedule that is
+    already there (a member can pause or delete it).
+- **A folder** is an agent folder itself, as `agents.json` spells it or by its real path. A folder inside it is
+  refused, because OpenCode loads the `.opencode` it finds where a session runs and an agent can write `files/`. A
+  link to it is refused, because it can be repointed after the check. This holds for a tunnel call's location, for
+  `session.create`, and for the sessions and automations a call names.
+- **A file** in it is named by a path that stays in the folder at every step, links included, for the daemon's file
+  requests and for OpenCode's file routes.
+- **A refusal says nothing about the host.** The folder and path are judged before anything is read for the call, and
+  a link that leads out is refused the same whether or not its target exists.
+- **Attachments:** a `file:` URI must resolve, every link followed, into an agent folder or the daemon's uploads.
+- **One limit:** a path is checked and then read a moment later. An agent that swaps a folder inside `files/` for a link
+  between the two isn't caught, except by a download, which compares the file it opens with the one its token was issued
+  for. A link put in place of a file the app is already watching says whether its target exists, never what it holds.
+  `trustme/daemon/member-scope.e2e.test.ts` holds these against a made-up household.
+
 ## Agent computers
 
 Each agent's commands run in a computer of its own: a [smolvm](https://github.com/smol-machines/smolvm) microVM
@@ -163,7 +196,9 @@ internet, and connects to exactly that address, for every redirect too, so a nam
 the home network. Its HTML-to-Markdown is Bun's `HTMLRewriter`, plainer than OpenCode's. `generate_image` takes no web
 addresses, since OpenCode downloads those on the host and follows their redirects unchecked; the agent downloads the
 picture in its computer and passes the file. A tool the plugin doesn't list is refused, so a new tool stays off until
-someone checks where it reaches.
+someone checks where it reaches. `automation` and code mode (`execute`) aren't listed, so an agent can't schedule
+anything or run a script on the host; people make schedules in the app. `sandbox.harness.test.ts` holds this against a
+real OpenCode.
 
 ## Memory
 

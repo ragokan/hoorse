@@ -4,8 +4,11 @@
 // A scope hides whole folders: those it names hidden, and, when it names the folders it shows, every other one. A call
 // that names a hidden folder, a session in one or a project of one is refused; lists that span folders lose their rows
 // and keys for them; events from them don't reach the connection.
+import type { SessionInboundMessage } from "@hoorse/protocol/messages";
 import type { OpenCodeCallRequest, OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { isRecord } from "@hoorse/protocol/guards";
+import { realpath } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 export interface OpenCodeScope {
   /**
@@ -27,6 +30,78 @@ export interface OpenCodeScope {
   ): Promise<{ status: number; body: unknown } | undefined>;
   /** The body a prompt reaches OpenCode with (e.g. its author's stamp). */
   prompt?(body: Record<string, unknown>, sessionID: string): Record<string, unknown>;
+  /** What a household member's connection is held to as well; the maintainer's own connection has none. */
+  member?: MemberRules;
+}
+
+/**
+ * A member's connection reaches agent folders and nothing else on the host: `visibleFolders` names them, the daemon
+ * checks its own requests with `allowsRequest`, and the bridge holds tunnel calls to the folders (index.ts).
+ */
+export interface MemberRules {
+  /**
+   * Whether the daemon serves this request; one it has no rule for is refused. Answers at once unless a folder must be
+   * read, so a request that needs none keeps its place before the frames that follow it.
+   */
+  allowsRequest(message: SessionInboundMessage): boolean | Promise<boolean>;
+  /**
+   * Whether the member may name `folder`, and `path` in it: an agent folder itself, and a path that never leaves it.
+   * The answer says nothing about what else is on the host, so the bridge asks before it reads the disk (policy.ts).
+   */
+  opens(folder: string, path?: string): Promise<boolean>;
+  /** Whether the tunnel serves this operation with this body; one it has no rule for is refused. */
+  allowsCall(operation: string, body: unknown): boolean;
+  /** A folder beside the agent folders whose files a member may attach: the daemon's uploads. */
+  uploads: string;
+}
+
+function realPath(path: string): Promise<string> {
+  return realpath(path).catch(() => path);
+}
+
+/**
+ * Whether `path` is one of `folders` itself, as spelled there or by its real path. A folder inside one doesn't count
+ * (OpenCode would load the configuration found in it), nor does a link to one (it could be repointed after this check).
+ */
+export async function isScopeFolder(path: string, folders: ReadonlySet<string>): Promise<boolean> {
+  const spelled = path.replace(/(?<=.)\/+$/, "");
+  return folders.has(spelled) || (await Promise.all([...folders].map(realPath))).includes(spelled);
+}
+
+/** Every `uri` a call's body carries, at any depth: what OpenCode reads attachments from. */
+function attachedUris(value: unknown, out: string[] = [], depth = 0): string[] {
+  if (depth > 12) return out;
+  if (Array.isArray(value)) for (const item of value) attachedUris(item, out, depth + 1);
+  else if (isRecord(value))
+    for (const [key, nested] of Object.entries(value))
+      if (key === "uri" && typeof nested === "string") out.push(nested);
+      else attachedUris(nested, out, depth + 1);
+  return out;
+}
+
+/**
+ * Whether every host file a body attaches is really inside one of `folders`, every link followed. A URI is read as a
+ * URL, as OpenCode reads it (spaces, tabs and `..` in either spelling included). Other schemes are OpenCode's to judge:
+ * it takes `data:` and refuses the rest.
+ */
+export async function attachesWithin(body: unknown, folders: readonly string[]): Promise<boolean> {
+  const files = attachedUris(body).flatMap((uri) => {
+    const url = URL.parse(uri);
+    return url?.protocol === "file:" ? [url] : [];
+  });
+  if (files.length === 0) return true;
+  const roots = new Set(await Promise.all(folders.map(realPath)));
+  const inside = await Promise.all(
+    files.map(async (url) => {
+      try {
+        // A URL that names no local file (another host, an encoded slash) throws, as a missing file does.
+        return underFolder(await realpath(fileURLToPath(url)), roots);
+      } catch {
+        return false;
+      }
+    }),
+  );
+  return inside.every(Boolean);
 }
 
 const SESSION_ID = /^ses_[A-Za-z0-9]+$/;

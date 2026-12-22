@@ -22,6 +22,7 @@ import { DEVICE_WS_PATH } from "./device-http";
 import { DEVICE_PRINCIPAL, DeviceError, Devices } from "./devices";
 import { GoogleConnections } from "./google";
 import { serveTunnelHttp, webBootstrap } from "./http";
+import { memberRules } from "./member-requests";
 import { People, type Person } from "./people";
 import { updateProfile } from "./profile";
 import { Providers } from "./providers";
@@ -343,6 +344,15 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       hiddenFolders: () => agents!.hiddenFor(person()),
       // A member's connection reaches their agents' folders and nothing else on the host.
       visibleFolders: () => agents!.visibleFor(person()),
+      // Every connection but the maintainer's own (the daemon password or local credential) is a member's.
+      ...(principalId === "owner"
+        ? {}
+        : {
+            member: memberRules(
+              () => agents!.visibleFor(person()),
+              join(context!.hoorseHome, "uploads"),
+            ),
+          }),
       async answer(call) {
         if (call.method !== "POST" || !call.path.startsWith(RPC_PREFIX)) return undefined;
         const who = person();
@@ -406,7 +416,8 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       if (new URL(request.url).pathname === DEVICE_WS_PATH) return { extensionOnly: true };
       if (!encryptedHost) return undefined;
       const result = await identify(request);
-      return "person" in result
+      // `owner` is the daemon's name for the maintainer's own connection, so no person is admitted under it.
+      return "person" in result && result.person.id !== "owner"
         ? { principalId: result.person.id }
         : new Response("Forbidden", { status: 403 });
     },

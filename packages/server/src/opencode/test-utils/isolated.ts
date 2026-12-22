@@ -41,6 +41,8 @@ export async function isolatedOpenCode(
   options: {
     plugins?: OpenCodeConfig["plugins"];
     version?: string;
+    /** Load a folder's own `opencode.json` and `.opencode`, as an installed service does; the harness turns it off. */
+    projectConfig?: true;
   } = {},
 ) {
   // Every prompt any case sends gets the same reply, so no file counts the prompts of the others.
@@ -51,6 +53,9 @@ export async function isolatedOpenCode(
   const service = await withHarnessVersion(options.version, (binary) =>
     startOpenCode({
       binary,
+      ...(options.projectConfig
+        ? { plain: { env: { OPENCODE_DISABLE_PROJECT_CONFIG: undefined } } }
+        : {}),
       config: {
         ...model.config,
         plugins: options.plugins,
