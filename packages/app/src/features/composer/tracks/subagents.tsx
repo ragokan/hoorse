@@ -1,6 +1,7 @@
 // The subagents pill: the status segments, "Archive finished subagents" with its progress or retry count, a row per
 // child with its provider mark under the status overlay, the title base over the facts sm muted, the
-// archive action revealed on hover. The children are the direct children of the session in the tree, each with its status.
+// archive action revealed on hover. The children are the direct children of the session in the tree, each with its
+// status and that of the subagents below it.
 // TODO: virtualize more than 20 rows (a fixed-width panel without its own scroll, a FlatList up to 400 tall, its
 // keyboard); this panel scrolls them all (README).
 import { type JSX, View } from "nsh";
@@ -60,6 +61,19 @@ function directChildren(nodes: readonly SessionNode[], sessionID: string): Sessi
   return [];
 }
 
+/**
+ * A child's status with what runs below it: it needs you when it or a descendant does, and works while any
+ * of them does (which keeps it out of "Archive finished").
+ */
+function treeStatus(host: HostStore, node: SessionNode, launched: boolean): TrackBucket {
+  const own = childStatus(host, node.session, launched);
+  if (!node.children.length) return own;
+  const launchedBelow = host.launchedSubagents(node.session.id);
+  const below = node.children.map((child) => treeStatus(host, child, launchedBelow.has(child.session.id)));
+  if (own === "needs_input" || below.includes("needs_input")) return "needs_input";
+  return below.includes("running") ? "running" : own;
+}
+
 /** A child is also working while its parent's subagent job runs. */
 function childStatus(host: HostStore, session: SessionInfo, launched: boolean): TrackBucket {
   const sources = host.statusSources(session.id);
@@ -93,7 +107,7 @@ export function subagentRows(host: HostStore, sessionId: string): SubagentRow[] 
     return {
       id: node.session.id,
       title: node.session.title ?? "",
-      status: childStatus(host, node.session, launched.has(node.session.id)),
+      status: treeStatus(host, node, launched.has(node.session.id)),
       unavailable,
       facts: facts?.text ?? null,
       factsParts: facts,

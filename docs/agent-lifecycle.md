@@ -68,7 +68,8 @@ be undone by the wake request. If the note is then delivered, it can be replied 
 The focused session's Background work panel follows native job events. Waiting discovers running
 jobs of every kind across the host (shell, Code Mode, subagent launch, media) without demanding
 those sessions' transcripts, as the plugin's notification settlement counts them. A child stays
-working while its native launch job or a job of its own runs. A running job's row shows the progress
+working while its native launch job, a job of its own or any subagent below it runs, and needs you when
+one below it does: the Subagents pill shows that, and "Archive finished subagents" leaves the child. A running job's row shows the progress
 OpenCode reports for it, as the TUI does: the share done, else the step it names. Only a video render
 reports progress in 2.6.0.
 
