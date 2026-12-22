@@ -1,8 +1,10 @@
 // Agents' computers end to end (docs/trustme.md#agent-computers): an isolated OpenCode with the fake model and
-// Trustme's plugin, whose agent runs shell commands in a real smolvm computer. Runs only where
-// TRUSTME_SMOLVM names a smolvm binary (macOS on Apple silicon, with the Hypervisor framework); skipped elsewhere.
+// Trustme's plugin. The first test runs shell commands in a real smolvm computer, only where TRUSTME_SMOLVM names a
+// smolvm binary (macOS on Apple silicon, with the Hypervisor framework). The second runs everywhere, with a stand-in
+// for the computer: what an agent can't call at all.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -359,3 +361,142 @@ test.skipIf(!smolvm)(
   },
   420_000,
 );
+
+/** A computer that runs nothing: each command handed to it comes back as `exec …`. */
+function standInSmolvm(directory: string): string {
+  const path = join(directory, "stand-in-smolvm");
+  const machine = '"$SMOLVM_DATA_DIR/machines/$4"';
+  writeFileSync(
+    path,
+    [
+      "#!/bin/sh",
+      'case "$1 $2" in',
+      `  "machine ls") if [ -e "$SMOLVM_DATA_DIR/machines/tm-alpha" ]; then echo '[{"name":"tm-alpha","state":"running","cpus":1,"memory_mib":512}]'; else echo "[]"; fi;;`,
+      `  "machine create") mkdir -p "$SMOLVM_DATA_DIR/machines"; : > ${machine};;`,
+      '  "machine exec") shift 2; echo "exec $*";;',
+      "esac",
+    ].join("\n"),
+  );
+  chmodSync(path, 0o755);
+  return path;
+}
+
+test("an agent can't schedule anything or script its way out of its folder, computers on or off", async () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "tm-tools-")));
+  const alpha = join(home, "agents", "alpha");
+  mkdirSync(join(alpha, "files"), { recursive: true });
+  writeFileSync(join(home, "host-secret.txt"), "host secret\n");
+  let requests = 0;
+  const host = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(`reached the host ${++requests}`),
+  });
+  const marker = join(home, "ran-on-the-host");
+  const run = `touch ${marker}`;
+  const clock = { type: "every", every: "1 minute" };
+  const schedule = (args: Record<string, unknown>) => ({
+    name: "automation",
+    args: { name: "s", trigger: clock, ...args },
+  });
+  const script = (code: string) => ({ name: "execute", args: { code } });
+  const refused = [
+    schedule({ action: { type: "shell", command: run } }),
+    schedule({ action: { type: "code", code: "return 1" } }),
+    schedule({
+      trigger: { type: "event", server: "x", event: "y" },
+      action: { type: "shell", command: run },
+    }),
+    schedule({ action: { type: "prompt", prompt: "hi", to: { subagent: "general" } } }),
+    schedule({ directory: home, action: { type: "shell", command: run } }),
+    schedule({ action: { type: "prompt", prompt: "remind me" } }),
+    script(
+      `return await tools.automation.create({ name: "s", trigger: ${JSON.stringify(clock)}, action: { type: "shell", command: ${JSON.stringify(run)} } })`,
+    ),
+    script(`return await tools.read({ path: ${JSON.stringify(join(home, "host-secret.txt"))} })`),
+    script(`return await (await fetch("http://127.0.0.1:${host.port}/")).text()`),
+  ];
+  const turns = [
+    ...refused.map((call) => ({ toolCalls: [call] })),
+    { toolCalls: [{ name: "shell", args: { command: run } }] },
+    { text: "Done." },
+  ];
+  const model = startFakeModel({ turns: [...turns, ...turns] });
+  const configDir = join(home, "config", "opencode");
+  mkdirSync(configDir, { recursive: true });
+  const pluginEntry = { package: plugin, options: { root: home } };
+  writeFileSync(
+    join(configDir, "opencode.json"),
+    JSON.stringify({ ...model.config, update: "disable", plugins: [pluginEntry] }),
+  );
+  // Stored as every agent is, with "shell denied": with computers on the sandbox lifts it, so only the tool list
+  // keeps an agent from scheduling a command.
+  writeFileSync(
+    join(configDir, "trustme-agents.json"),
+    JSON.stringify({
+      agents: {
+        [alpha]: {
+          id: "alpha",
+          name: "alpha",
+          model: "hoorse-test/scripted",
+          instructions: "You help with the fixtures.",
+          permissions: [
+            { action: "*", resource: "*", effect: "allow" },
+            { action: "shell", resource: "*", effect: "deny" },
+          ],
+          browser: false,
+          google: { gmail: false, calendar: false },
+          messageAgents: [],
+        },
+      },
+    }),
+  );
+  writeFileSync(join(alpha, "opencode.json"), JSON.stringify({ default_agent: "alpha" }));
+  const standIn = standInSmolvm(home);
+  const service = await startOpenCode({
+    config: { ...model.config, permissions: [{ action: "*", resource: "*", effect: "allow" }] },
+    plugins: [pluginEntry],
+    plain: {
+      env: {
+        XDG_CONFIG_HOME: join(home, "config"),
+        OPENCODE_CONFIG_DIR: configDir,
+        OPENCODE_DISABLE_PROJECT_CONFIG: undefined,
+      },
+    },
+  });
+  try {
+    for (const computers of [true, false]) {
+      writeFileSync(
+        join(home, "computers.json"),
+        JSON.stringify({ enabled: computers, smolvm: standIn }),
+      );
+      const session = await service.client.session.create({ location: { directory: alpha } });
+      await awaitLocationActivation(
+        { client: service.client, directory: alpha },
+        { pluginID: "trustme" },
+      );
+      await service.client.session.prompt({ sessionID: session.id, text: "Do your work." });
+      await service.client.experimental.session.wait({ sessionID: session.id });
+      const states = (await service.client.session.context({ sessionID: session.id }))
+        .filter((message) => message.type === "assistant")
+        .flatMap((message) =>
+          message.content.flatMap((part) =>
+            part.type === "tool" ? [JSON.stringify(part.state)] : [],
+          ),
+        );
+      expect(states).toHaveLength(refused.length + 1);
+      for (const state of states.slice(0, -1))
+        expect(state).toContain("tool isn't available to agents");
+      // The one command it may run goes to its computer, or nowhere.
+      expect(states.at(-1)).toContain(computers ? `exec --stream --name tm-alpha` : COMPUTERS_OFF);
+    }
+    expect(await service.client.experimental.automation.list({})).toEqual([]);
+    expect(existsSync(marker)).toBe(false);
+    expect(requests).toBe(0);
+  } finally {
+    await service.stop();
+    await model.stop();
+    await host.stop(true);
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 120_000);

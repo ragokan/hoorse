@@ -196,7 +196,9 @@ internet, and connects to exactly that address, for every redirect too, so a nam
 the home network. Its HTML-to-Markdown is Bun's `HTMLRewriter`, plainer than OpenCode's. `generate_image` takes no web
 addresses, since OpenCode downloads those on the host and follows their redirects unchecked; the agent downloads the
 picture in its computer and passes the file. A tool the plugin doesn't list is refused, so a new tool stays off until
-someone checks where it reaches.
+someone checks where it reaches. `automation` and code mode (`execute`) aren't listed, so an agent can't schedule
+anything or run a script on the host; people make schedules in the app. `sandbox.harness.test.ts` holds this against a
+real OpenCode.
 
 ## Memory
 
