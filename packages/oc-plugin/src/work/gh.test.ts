@@ -209,6 +209,25 @@ test("resolveRef maps an issue and a pull request with the canonical name", asyn
   });
 });
 
+test("a closed draft pull request is closed, not a draft", async () => {
+  useFake({
+    "api graphql": {
+      stdout: graphqlResponse({
+        __typename: "PullRequest",
+        title: "Abandoned",
+        url: "https://github.com/Owner/Repo/pull/5",
+        state: "CLOSED",
+        isDraft: true,
+        merged: false,
+      }),
+    },
+  });
+  expect(await resolveRef({ repo: "Owner/Repo", number: 5 })).toMatchObject({
+    ok: true,
+    value: { state: "closed" },
+  });
+});
+
 test("resolveRef passes owner and name as raw strings and only number coerced", async () => {
   const fake = useFake({
     "api graphql": {

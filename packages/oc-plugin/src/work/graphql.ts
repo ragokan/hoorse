@@ -148,9 +148,9 @@ export function clipTitle(value: string | null): string | null {
 
 export function linkedStateName(node: Record<string, unknown>): LinkStateName {
   if (node.merged === true || text(node.state)?.toUpperCase() === "MERGED") return "merged";
-  if (node.isDraft === true) return "draft";
+  // Closed first: GitHub keeps a closed draft's draft flag.
   if (text(node.state)?.toUpperCase() === "CLOSED") return "closed";
-  return "open";
+  return node.isDraft === true ? "draft" : "open";
 }
 
 const PASS_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);

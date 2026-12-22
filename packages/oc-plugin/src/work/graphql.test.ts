@@ -292,6 +292,23 @@ test("a pull request with over a hundred checks is read to the end", async () =>
   expect(gh.calls()[1]?.join(" ")).toContain('after: "c1"');
 });
 
+test("a closed draft pull request reads as closed, a merged one as merged", () => {
+  const node = (state: string, merged: boolean) => ({
+    __typename: "PullRequest",
+    title: "Draft",
+    url: "https://github.com/a/b/pull/1",
+    state,
+    merged,
+    isDraft: true,
+  });
+  const read = (value: unknown) =>
+    parseRepoResponse({ data: { repository: { r0: value } } }, { repo: "a/b", numbers: [1] }, 0)!
+      .links[0]?.state.state;
+  expect(read(node("CLOSED", false))).toBe("closed");
+  expect(read(node("MERGED", true))).toBe("merged");
+  expect(read(node("OPEN", false))).toBe("draft");
+});
+
 test("reviewDecision mapping covers every value and falls back to none", () => {
   expect(mapReview("APPROVED")).toBe("approved");
   expect(mapReview("CHANGES_REQUESTED")).toBe("changes");

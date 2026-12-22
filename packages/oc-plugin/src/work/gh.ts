@@ -121,8 +121,8 @@ export interface ResolvedRef {
 function pullState(node: { state?: unknown; isDraft?: unknown; merged?: unknown }): LinkStateName {
   const raw = typeof node.state === "string" ? node.state.toUpperCase() : "OPEN";
   if (node.merged === true || raw === "MERGED") return "merged";
-  if (node.isDraft === true) return "draft";
-  return raw === "CLOSED" ? "closed" : "open";
+  if (raw === "CLOSED") return "closed";
+  return node.isDraft === true ? "draft" : "open";
 }
 
 function mapResolved(
