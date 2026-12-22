@@ -102,7 +102,9 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
   the track panels open as sheets. The context meter opens details on press.
 - `Picker.pickImages` requests compatible photos with a 2,000 px longest edge and 0.85 JPEG
   quality. `Picker.pickFiles` gets the remaining byte budget. The same Core preparation checks
-  the combined 4 MiB total before uploads and draft updates. `Input.onPaste` inserts normal
+  the combined 4 MiB total before uploads and draft updates. The connection is not checked again after a pick or a
+  paste (a phone's picker can outlast it): files that go inline attach, and a failed upload names its file in the
+  attachment error. `Input.onPaste` inserts normal
   text and forwards native raster image bytes. On iOS, **Paste image** reads the system clipboard
   on demand. On Android the menu omits **Paste image** because NSH only reads clipboard text there;
   pasting an image from the keyboard still works.

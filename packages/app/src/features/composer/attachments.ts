@@ -7,6 +7,7 @@ import fs, { type Stats } from "fs/promises";
 import { Clipboard, Picker, type PasteEvent, signal, untracked } from "nsh";
 import { isIOS, isNative } from "../../app";
 import { attachmentId, type HostStore, mimeTypeForPath, PROMPT_FILES_MAX_BYTES, type PromptFileSource } from "../../core";
+import { PromptUploadError } from "../../core/model/prompt-files";
 import { toast } from "../../ui";
 import type { ComposerDraft } from "./draft";
 import { resolveFolderFileDrop, type FolderFileDragPayload } from "./folder-drag";
@@ -114,22 +115,32 @@ export function attachmentController(input: {
   const picking = signal(false);
   const preparing = () => pending().length > 0;
   const busy = () => !draft.hydrated() || picking() || preparing();
-  const canAdd = () => !untracked(input.disabled) && untracked(draft.hydrated) && untracked(draft.submission).kind !== "sending";
+  const draftTakes = () => untracked(draft.hydrated) && untracked(draft.submission).kind !== "sending";
+  const canAdd = () => !untracked(input.disabled) && draftTakes();
 
-  /** accept: prepare the selection after what the draft holds; a failure is the draft's attachment error. */
+  /**
+   * accept: prepare the selection after what the draft holds; a failure is the draft's attachment error. The
+   * connection is not asked here: what was picked or pasted stays, and only a file that needs an upload can fail.
+   */
   const accept = async (sources: readonly PromptFileSource[], extra: readonly ComposerFile[] = [], onError = draft.setAttachmentError) => {
-    if (!canAdd() || untracked(preparing) || (!sources.length && !extra.length)) return;
+    if (untracked(preparing) || (!sources.length && !extra.length)) return;
     const release = draft.hold();
     pending.set(sources.map((file) => ({ id: attachmentId(), name: file.fileName })));
     draft.setAttachmentError(undefined);
+    const add = (files: readonly ComposerFile[]) => {
+      if (files.length) draft.addFiles([...files]);
+    };
     try {
       const host = untracked(input.host);
       if (sources.length && !host) throw new Error("The host is not connected.");
       const used = untracked(draft.files).reduce((sum, file) => sum + file.size, 0);
       const prepared = sources.length && host ? await host.preparePromptFiles(sources, used) : [];
-      const ready = [...prepared, ...extra];
-      if (ready.length) draft.addFiles(ready);
+      add([...prepared, ...extra]);
     } catch (error) {
+      if (error instanceof PromptUploadError) {
+        const hostId = untracked(input.host)?.id;
+        add([...error.prepared.map((file) => ({ ...file, hostId })), ...extra]);
+      }
       onError(error);
     } finally {
       pending.set([]);
@@ -138,8 +149,8 @@ export function attachmentController(input: {
   };
 
   const reportPasteError = (error: unknown) => toast.error(error instanceof Error ? error.message : String(error));
-  async function select(load: () => Promise<readonly PromptFileSource[]>, onError = draft.setAttachmentError) {
-    if (!canAdd() || untracked(busy)) return;
+  async function select(load: () => Promise<readonly PromptFileSource[]>, onError = draft.setAttachmentError, open = canAdd) {
+    if (!open() || untracked(busy)) return;
     picking.set(true);
     try {
       await accept(await load(), [], onError);
@@ -239,7 +250,7 @@ export function attachmentController(input: {
     /** with-paste-input / usePromptPaste: normal text stays native; image bytes arrive separately.
      * Native file-manager paths belong to the device, never to the chat's remote host. */
     paste(event: PasteEvent, source: "native" | "desktop") {
-      if (!canAdd() || untracked(busy)) return;
+      if (!draftTakes() || untracked(busy)) return;
       const onError = source === "native" ? reportPasteError : draft.setAttachmentError;
       const refused = event.tooLarge[0];
       if (refused) {
@@ -264,7 +275,7 @@ export function attachmentController(input: {
       // any other selection (usePromptPaste's clipboard files), never by its path alone — a
       // remote host cannot read this device's disk, and the budget applies either way.
       const paths = localFilePaths(event.uris);
-      if (paths.length) void select(async () => [...sources, ...await localFileSources(paths)], onError);
+      if (paths.length) void select(async () => [...sources, ...await localFileSources(paths)], onError, draftTakes);
       else void accept(sources, [], onError);
     },
   };

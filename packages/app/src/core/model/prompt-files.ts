@@ -136,9 +136,18 @@ export async function preparePromptFile(file: PromptFileSource, upload: PromptFi
   };
 }
 
+/** Some of a selection could not be uploaded (the connection went): the files that could be are `prepared`. */
+export class PromptUploadError extends Error {
+  constructor(readonly prepared: readonly PreparedPromptFile[], names: readonly string[], cause: unknown) {
+    super(`Could not upload ${names.join(", ")}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.name = "PromptUploadError";
+  }
+}
+
 /**
  * Prepares a selection: checks it all against the 4 MiB budget (`usedBytes` already in the draft)
- * before uploading anything, so a failure never leaves part of it in the draft.
+ * before uploading anything. A failed upload leaves the rest of the selection: it throws a
+ * `PromptUploadError` that carries the files that need no upload or had one.
  */
 export async function preparePromptFiles(
   files: readonly PromptFileSource[],
@@ -154,7 +163,17 @@ export async function preparePromptFiles(
     buffered.push({ ...file, byteSize: bytes.length, readBytes: async () => bytes });
   }
   const prepared: PreparedPromptFile[] = [];
-  for (const file of buffered) prepared.push(await preparePromptFile(file, upload));
+  const failed: string[] = [];
+  let cause: unknown;
+  for (const file of buffered) {
+    try {
+      prepared.push(await preparePromptFile(file, upload));
+    } catch (error) {
+      failed.push(file.fileName);
+      cause = error;
+    }
+  }
+  if (failed.length) throw new PromptUploadError(prepared, failed, cause);
   return prepared;
 }
 

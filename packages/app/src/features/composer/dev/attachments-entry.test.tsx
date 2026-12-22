@@ -180,6 +180,38 @@ describe("attachments.test", () => {
     core.dispose();
   });
 
+  test("a connection lost after the pick loses no file: the small ones attach and a failed upload says which", async () => {
+    const { core, host } = await ready();
+    resetComposerDrafts();
+    await Storage.removeItem(DRAFT_STORAGE_PREFIX + draftKey("local", fixtureIds.readyToReview));
+    const draft = sessionDraft("local", fixtureIds.readyToReview, async () => undefined);
+    await draft.ready;
+    let offline = false;
+    fixtureTransport(core).uploadFile = async () => {
+      throw new Error("Daemon client is disconnected");
+    };
+    const attachments = attachmentController({
+      draft,
+      host: () => host,
+      disabled: () => offline,
+      // The connection goes while the choice is looked up, as it does while a picker is up.
+      statLocalFile: async (path: string) => {
+        offline = true;
+        return { isFile: () => true, size: path.endsWith(".bin") ? 300 * 1024 : 3 };
+      },
+      readLocalFile: async (path) => new Uint8Array(path.endsWith(".bin") ? 300 * 1024 : 3),
+    });
+    attachments.paste(paste([], ["file:///Users/demo/small.txt", "file:///Users/demo/big.bin"]), "desktop");
+    await until(() => draft.attachmentError() !== undefined, "the upload error");
+    expect(draft.files().map((file) => file.name)).toEqual(["small.txt"]);
+    expect((draft.attachmentError() as Error).message).toBe("Could not upload big.bin: Daemon client is disconnected");
+    // Already offline, a pasted small file still attaches.
+    attachments.paste(paste([new File(["hi"], "note.txt", { type: "text/plain" })]), "desktop");
+    await until(() => draft.files().length === 2, "the file pasted offline");
+    resetComposerDrafts();
+    core.dispose();
+  });
+
   for (const [path, stat, expected] of [
     ["directory", { isFile: () => false, size: 0 }, "directory is not a file"],
     ["oversize.bin", { isFile: () => true, size: 65 * 1024 * 1024 }, "Attachments are limited to 4 MiB per prompt"],
