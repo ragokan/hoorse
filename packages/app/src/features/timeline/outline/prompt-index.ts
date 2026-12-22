@@ -91,9 +91,9 @@ async function readPages(input: {
   let continuation = input.from;
   let cursor = input.from;
   do {
-    const page = await input.host.api.listMessages(
-      input.sessionID,
-      { type: input.type, limit: 200, ...(cursor ? { cursor } : { order: "asc" }) },
+    // Through the session's page budget: a page too large for the host is asked again in halves.
+    const page = await input.host.readMessagePage(
+      { sessionID: input.sessionID, type: input.type, limit: 200, ...(cursor ? { cursor } : { order: "asc" }) },
       input.signal,
     );
     input.signal?.throwIfAborted();
