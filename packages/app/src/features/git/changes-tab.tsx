@@ -33,7 +33,7 @@ import {
   type GitListFile,
 } from "./logic/files";
 import { createCoalescer, type CoalesceTiming } from "./logic/coalesce";
-import { agentWorkedIn } from "./shared";
+import { agentWorkedIn, noteHistoryAnswer, readsHistoryAfter } from "./shared";
 import { pickInitialRepo, repoBranchTotals, type RepoBranchTotals } from "./logic/repos";
 import {
   fileKey,
@@ -166,6 +166,7 @@ export function ChangesTab(props: ChangesTabProps) {
   });
   const commits = resource(historySource, async (source) => {
     const reply = await source.host.git.commits(source.repo, { limit: 100 });
+    noteHistoryAnswer(source.host, reply);
     return {
       repo: source.repo,
       baseRef: reply.baseRef ?? null,
@@ -255,7 +256,7 @@ export function ChangesTab(props: ChangesTabProps) {
       const type = frame.event.type;
       if (type === "filesystem.changed" || untracked(() => agentWorkedIn(current, frame.event, root(), folder()))) {
         writes.poke();
-        historyWrites.poke();
+        if (readsHistoryAfter(current, type)) historyWrites.poke();
         return;
       }
       if (type !== "vcs.branch.updated" && type !== "plugin.updated" && type !== "rpc.opencode-improved.worktree.changed") return;

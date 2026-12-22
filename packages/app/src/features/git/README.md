@@ -96,7 +96,9 @@ is live in every visible folder:
 - OpenCode 2.6 sends no event when an agent writes a file, so a tool that succeeded or a run that
   ended in that folder counts as a file write (`agentWorkedIn`). Tool events reach the app only for
   the sessions it follows; a subagent's edits show when its run ends. An edit made outside OpenCode
-  shows at the next of these, on Refresh or when the tab is shown again. The tab does not poll: a
+  shows at the next of these, on Refresh or when the tab is shown again. A daemon whose commits answer
+  has no `total` runs three git processes a commit, so there a tool re-reads only the status and the
+  history waits for the run to end (`readsHistoryAfter`). The tab does not poll: a
   `vcs.status` probe like the pill's would cost 4 to 5 git processes every two seconds.
 - The surfaces ask for the same status and history in one moment; the daemon answers reads that
   arrive within 200 ms of each other from one run, and drops them at any change (`service.ts`).

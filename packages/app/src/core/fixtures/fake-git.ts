@@ -380,7 +380,14 @@ export class FakeGit {
       isOnRemote: commit.isOnRemote,
       files: commit.files.map((file) => ({ ...diffOf(file, false), patch: "", tooLarge: false })),
     }));
-    return { baseRef: repo.branch.default ?? "main", commits, error: null };
+    const total = { additions: 0, deletions: 0 };
+    for (const commit of repo.commits ?? []) {
+      for (const file of commit.files) {
+        total.additions += file.additions;
+        total.deletions += file.deletions;
+      }
+    }
+    return { baseRef: repo.branch.default ?? "main", commits, total, error: null };
   }
 
   commitDiff(directory: string, sha: string): GitCommitDiffPayload {

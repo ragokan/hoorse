@@ -17,6 +17,7 @@ import {
   inSheet,
   hostOnline,
   matchesSource,
+  noteHistoryAnswer,
   ROW_MIN_HEIGHT_CLASS,
   useGitEvents,
 } from "./shared";
@@ -28,12 +29,13 @@ function commitTime(date: string): string {
 }
 
 export function HistorySection(props: HistorySectionProps) {
-  const tick = useGitEvents(props, { writes: HISTORY_REFRESH });
+  const tick = useGitEvents(props, { writes: HISTORY_REFRESH, history: true });
   const source = computed(() => gitSource(props, tick));
-  const commits = resource(source, async (src) => ({
-    source: src,
-    answer: await src.host.git.commits(src.root, { limit: 100 }),
-  }));
+  const commits = resource(source, async (src) => {
+    const answer = await src.host.git.commits(src.root, { limit: 100 });
+    noteHistoryAnswer(src.host, answer);
+    return { source: src, answer };
+  });
   const read = computed(() => matchesSource(commits(), props)?.answer ?? null);
   /** A refusal comes back in the payload's `error` (resolved, not thrown); a transport failure in `commits.error()`. */
   const readError = () => (commits.error() !== undefined ? errorMessage(commits.error()) : (read()?.error ?? null));

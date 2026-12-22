@@ -95,6 +95,14 @@ host.on<{ count?: number }>("git.write", (data) => {
 });
 
 // An agent's write to the session folder's repository. OpenCode 2.6 sends no event for one.
+// A released 0.1.5 daemon: its commits answer carries no `total`.
+host.on("git.old-daemon", () => {
+  const commits = transport.git.commits.bind(transport.git);
+  transport.git.commits = (directory) => {
+    const { total: _, ...answer } = commits(directory);
+    return answer;
+  };
+});
 host.on<{ file: string }>("git.agent-wrote", (data) => {
   const repo = transport.git.repo(FOLDERS.aurora);
   repo.working = [...repo.working, fakeVcsFile(data.file, "added", "@@ -0,0 +1,1 @@\n+x")];

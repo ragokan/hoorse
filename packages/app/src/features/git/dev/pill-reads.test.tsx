@@ -298,3 +298,31 @@ test("the pill keeps its last value while the app is hidden and across the fresh
   await stayVisible(app, 60, 50, "on return");
   expect(app.accessibility("id:composer-diff-stat-pill")?.name).toBe(label);
 });
+
+test("a daemon without the cheap history read gets no history read per tool, only when a run ends", async () => {
+  using app = await open(ENTRY, {
+    platform: "macos",
+    width: 1440,
+    height: 900,
+    clock: { time: START },
+    storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
+  });
+  lastSeq = 0;
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.host.send("git.old-daemon");
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-history-section");
+  await app.clock!.runFor(15_000);
+  await app.host.send("git.reads-reset");
+  await app.host.send("git.event", { type: "session.tool.success", directory: FOLDERS.aurora, sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(40_000);
+  const tool = await reads(app);
+  expect(tool.counts.status).toBeGreaterThan(0);
+  expect(tool.counts.commits).toBe(0);
+  await app.host.send("git.reads-reset");
+  await app.host.send("git.event", { type: "session.execution.succeeded", sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(40_000);
+  expect((await reads(app)).counts.commits).toBeGreaterThan(0);
+});
