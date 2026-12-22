@@ -14,8 +14,8 @@ import { ghStatus as realGhStatus } from "./gh";
 import { WorkError } from "./ops";
 import { sameRef } from "./refs";
 import { readWork, WATCH, type GhStatus, type WatchEvent } from "./shared";
-import { diffSnapshots, hasChanges, limitChanges, mergeChanges } from "./watch-diff";
-import { readWatched, type WatchedRead } from "./watch-graphql";
+import { diffSnapshots, hasChanges, limitChanges, mergeChanges, stillTrue } from "./watch-diff";
+import { rateLimitReset, readWatched, type WatchedRead } from "./watch-graphql";
 import { watchIndex, type WatchEntry, type WatchIndex } from "./watch-index";
 import { watchDescription, watchMessage, watchMetadata } from "./watch-message";
 import {
@@ -40,6 +40,8 @@ export const MAX_MISSES = 10;
 export const ENTRY_GRACE_MS = 30_000;
 /** The longest the loop waits after a failure. */
 export const MAX_BACKOFF_MS = 5 * 60_000;
+/** The longest the reads stop for a spent rate limit: GitHub's window is an hour. */
+export const MAX_PAUSE_MS = 60 * 60_000;
 /** A claim older than this belongs to a sender that died. */
 export const CLAIM_TTL_MS = 90_000;
 /** Wait for a competing poller's claim to land before reading the reservation back. */
@@ -83,6 +85,8 @@ export interface WatchPollerDeps {
   client(): Promise<WatchClient>;
   ghStatus(signal?: AbortSignal): Promise<GhStatus>;
   read(refs: string[], signal?: AbortSignal): Promise<WatchedRead>;
+  /** When a spent GitHub rate limit returns (epoch ms); undefined when it isn't spent or can't be told. */
+  rateLimitReset?(signal?: AbortSignal): Promise<number | undefined>;
   /** Clear the record's watch on a ref: the `work.watch` op with `[]`. */
   clearWatch(sessionID: string, ref: string, signal?: AbortSignal): Promise<void>;
   now(): number;
@@ -102,7 +106,7 @@ export interface WatchPollerDeps {
 export interface TickResult {
   /** The tick read GitHub and every repository failed: the loop backs off. */
   failed: boolean;
-  /** gh is missing or signed out: nothing was read. */
+  /** gh is missing or signed out, or the rate limit is spent: nothing was read. */
   paused: boolean;
   /** The own service was not reachable: nothing was done. */
   idle: boolean;
@@ -168,6 +172,8 @@ export function createWatchPoller(deps: WatchPollerDeps) {
   const owner = deps.owner ?? crypto.randomUUID();
   const report = (message: string) => deps.report?.(message);
   const { index, states } = deps;
+  /** Until then GitHub is not read; everything else in a tick goes on. */
+  let readAgainAt = 0;
 
   async function drop(entry: { sessionID: string; ref: string }) {
     await index.remove(entry.sessionID, entry.ref);
@@ -295,13 +301,23 @@ export function createWatchPoller(deps: WatchPollerDeps) {
           updated: now,
         };
       }
-      const diff = diffSnapshots(state.snapshot, reading.snapshot, entry.events, read.viewer);
+      // `updated` is about when the last snapshot was taken: what an older one is judged by.
+      const diff = diffSnapshots(
+        state.snapshot,
+        reading.snapshot,
+        entry.events,
+        read.viewer,
+        state.updated,
+      );
       return {
         ...state,
         kind: entry.kind,
         url: reading.url,
         snapshot: reading.snapshot,
-        pending: mergeChanges(state.pending, diff.changes),
+        pending: mergeChanges(
+          stillTrue(state.pending, state.snapshot, reading.snapshot),
+          diff.changes,
+        ),
         terminal: diff.terminal,
         misses: 0,
         updated: now,
@@ -446,12 +462,16 @@ export function createWatchPoller(deps: WatchPollerDeps) {
       if (!state?.terminal) refs.push(entry.ref);
     }
     if (refs.length === 0) return;
-    if ((await deps.ghStatus(signal)) !== "ok") {
+    if (deps.now() < readAgainAt || (await deps.ghStatus(signal)) !== "ok") {
       result.paused = true;
       return;
     }
     const read = await deps.read(refs, signal);
     result.read = read.readings.size;
+    if (read.failures.some((failure) => /rate limit/i.test(failure.message))) {
+      const reset = await deps.rateLimitReset?.(signal);
+      if (reset !== undefined) readAgainAt = Math.min(reset, deps.now() + MAX_PAUSE_MS);
+    }
     for (const { entry } of live) await fold(entry, read);
     if (read.attempted === 0 || read.failures.length < read.attempted) return;
     // Every repository failed. A gh that is missing or signed out is a pause, anything else a failure.
@@ -517,11 +537,9 @@ export function createWatchPoller(deps: WatchPollerDeps) {
         report(`A watch poll failed (${error instanceof Error ? error.name : "error"})`);
       }
       failures = failed ? failures + 1 : 0;
-      const delay =
-        failures === 0
-          ? pollMs
-          : Math.min(MAX_BACKOFF_MS, FAILURE_BACKOFF_MS * 2 ** (failures - 1));
-      await deps.sleep(delay, signal);
+      // A failure never brings the next read closer: the interval at least, then longer.
+      const backoff = Math.min(MAX_BACKOFF_MS, FAILURE_BACKOFF_MS * 2 ** (failures - 1));
+      await deps.sleep(failures === 0 ? pollMs : Math.max(pollMs, backoff), signal);
     }
   }
 
@@ -550,6 +568,7 @@ export function realWatchDeps(storage: WatchStorage): WatchPollerDeps {
     client: () => ownService(),
     ghStatus: realGhStatus,
     read: (refs, signal) => readWatched(refs, { signal }),
+    rateLimitReset,
     clearWatch: async (sessionID, ref, signal) => {
       // With storage, the writer takes the ref out of the watch index in the same step.
       await applyWorkOps(

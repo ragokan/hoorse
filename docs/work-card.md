@@ -329,6 +329,31 @@ watched item with one `gh api graphql` per repository a minute and says nothing 
 true when the watch began. It reads nothing while `gh` is missing or signed out. A link's unfolded
 details show its set as a Watching row.
 
+Signed out means the active login on the host in use (`GH_HOST`, else github.com): a bare `gh auth status`
+fails for any account on any host. `gh` also calls a token invalid when it can't reach GitHub, so a failed status is
+checked with `rate_limit` before it counts.
+
+A failed poll waits the poll interval at least, then longer, up to 5 minutes. When the rate limit is spent, GitHub
+is not read until the reset time `rate_limit` names, and messages already found still go out.
+
+`review` reports the decision turning to approved or changes requested, and every review someone else submits, so a
+second request for changes and the inline replies (each is a review) are told. `comment` reports others' new and edited
+comments. Both compare the comments and reviews themselves, the last 10 changed comments and the last 20 reviews,
+and leave out only those of the login `gh` uses. A snapshot saved before they were kept tells what was made or edited
+since it was taken. The extra reviews list costs a poll one more point in a repository with 38 or more watched pull
+requests, and nothing below that.
+
+A commit keeps every check run, so one that a newer run replaced (a re-triggered workflow cancels the old one) is
+dropped before anything is counted: only the newest of each name, workflow and event stands, as in `gh pr checks`. A
+pull request with more than a hundred checks is read to the end; if a later page can't be read, its checks are left
+out rather than counted short.
+
+A `checks` watch reports a result, `passed` or `failed`, when the state changes to it, when the checks still running
+under an earlier report finish, and when a new head commit gets its result, even the same one as before. A result still
+waiting for the send window is dropped once the head moves or the checks run again. The snapshot keeps the head commit
+and the running count for this; one saved without them is compared by what it holds, and reads checks started since it
+was taken as a new result.
+
 A change of the project Status (from one Status to another, not from or to none: a board added or the scope granted is not a
 move) counts under `review` for a pull request and under `comment` for an issue, and reads "project status: <name>", the name
 sanitised like a check name. The Status rides on the same query as the rest.

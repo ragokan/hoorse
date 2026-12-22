@@ -102,6 +102,8 @@ type PushSession = SessionInfo;
 interface ReadyCompletion {
   signal: AbortSignal;
   finish(result: "done" | "retry"): void;
+  /** Shell commands the finished session still runs. */
+  commands?: number;
 }
 interface QueuedPush {
   attention: SessionAttention;
@@ -606,7 +608,9 @@ export class OpenCodePush {
     await this.readAudience(sessionID);
     // Optional content must finish before the final authoritative target check.
     const assistantText =
-      ready && this.desktopRecipient(sessionID) ? await this.preview(attention, signal) : undefined;
+      ready && !ready.commands && this.desktopRecipient(sessionID)
+        ? await this.preview(attention, signal)
+        : undefined;
     signal.throwIfAborted();
     const session = await this.readSession(sessionID, signal);
     signal.throwIfAborted();
@@ -617,7 +621,7 @@ export class OpenCodePush {
     if (this.yieldsToNewer(attention)) return "retry";
     if (ready && this.obsolete(attention, session)) return "done";
     const delivered = ready
-      ? await this.desktopCompletion(attention, session, assistantText, signal)
+      ? await this.desktopCompletion(attention, session, assistantText, ready.commands, signal)
       : false;
     return await this.phonePush(attention, session, delivered, ready, signal);
   }
@@ -644,6 +648,7 @@ export class OpenCodePush {
       serverId: this.options.serverId,
       attention: subject === session ? attention : { ...attention, sessionID: subject.id },
       session: subject,
+      commands: ready?.commands,
     });
     if (payload) {
       const accepted = await this.options.send(payload, signal, this.allowed(sessionID));
@@ -660,6 +665,7 @@ export class OpenCodePush {
     attention: SessionAttention,
     session: PushSession,
     assistantText: string | undefined,
+    commands: number | undefined,
     signal: AbortSignal,
   ): Promise<boolean> {
     const desktop = this.desktopRecipient(attention.sessionID);
@@ -669,6 +675,7 @@ export class OpenCodePush {
       attention,
       session,
       assistantText,
+      commands,
     });
     if (!notification) return false;
     signal.throwIfAborted();
@@ -816,11 +823,13 @@ export class OpenCodePush {
     if (this.acknowledged(session) || this.alreadyNotified(session)) return "done";
     if (!(await this.bindTurn(attention, session, signal))) return "done";
     if (!recipient) return "retry";
-    if (!(await this.settled(sessionID, signal))) return "retry";
+    const settled = await this.settled(sessionID, signal);
+    if (!settled) return "retry";
     signal.throwIfAborted();
     if (this.focused(sessionID)) return "done";
     return await new Promise<"done" | "retry">((resolve) =>
       this.enqueue(attention, {
+        ...settled,
         signal: cancel,
         finish: resolve,
       }),
@@ -969,8 +978,15 @@ export class OpenCodePush {
     return undefined;
   }
 
-  private async settled(sessionID: string, signal: AbortSignal): Promise<boolean> {
-    // Any answer but a settled subtree, including a failed read, waits for the next attempt.
+  /**
+   * A settled subtree, or one where only shell commands have run for five idle minutes, with their
+   * count: the plugin keeps the time, so a restart neither loses nor resets it.
+   */
+  private async settled(
+    sessionID: string,
+    signal: AbortSignal,
+  ): Promise<{ commands?: number } | undefined> {
+    // Any other answer, including a failed read, waits for the next attempt.
     const result = await this.opencode.rpc
       .call(
         { rpcID: "opencode-improved", method: "sessions.settlement", input: { sessionID } },
@@ -981,7 +997,9 @@ export class OpenCodePush {
         return undefined;
       });
     const proof = SessionSettlement(result?.output);
-    return !(proof instanceof type.errors) && proof.settled && !proof.running;
+    if (proof instanceof type.errors) return undefined;
+    if (proof.commands) return { commands: proof.commands };
+    return proof.settled && !proof.running ? {} : undefined;
   }
 
   private hasRecipient(sessionID: string): boolean {

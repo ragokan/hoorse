@@ -63,6 +63,14 @@ result. The matching plugin's
 [notification-settlement policy](../packages/oc-plugin/README.md#notification-settlement)
 owns missing-folder retirement and proof diagnostics.
 
+A shell command that never ends, such as a dev server, holds a finished turn for five minutes. Once
+the root has been idle that long and only shell commands still run in its tree, the plugin's answer
+counts them, and the turn's one finished notification goes out with "1 command still running" as its
+body, on phone and desktop. A running turn, a subagent, a Code Mode script or any other job still
+holds it, as does waiting input. The plugin measures the idle time from the native session, so a
+restart of the daemon or OpenCode neither resets nor repeats it. When the command later ends and
+wakes the session, that new turn notifies as any turn does.
+
 A parent-routable question on a native child (one with `parentID`) goes to its parent agent, so the
 daemon and desktop never notify for it, even when the plugin is unavailable; they read `parentID`
 from the `session.get` they already make. A root's question notifies. Such a question never
@@ -90,7 +98,9 @@ The app's attention counts wait for the same settlement. The dock badge, Command
 activity and a Side chat tab's unread dot leave out a session's unread completion while it or an
 unarchived catalog descendant is busy or retrying, or owns a running job of any kind: shell, Code
 Mode, subagent launch or media. OpenCode wakes the session when that work reports, so the completion
-counts once, after its last turn; the sidebar shows Waiting meanwhile. The dock does not count a
+counts once, after its last turn; the sidebar shows Waiting meanwhile. Shell commands alone stop
+counting five minutes after the tree's last turn, as the notification does: the session reads Ready
+to review until it is opened, then Waiting while the command runs. The dock does not count a
 nested child's unread, but still counts its human input and usage limit. A `needs_user` item counts
 nowhere, in a root or a subagent: not its own row, its parent's row, the sidebar's status groups or the
 dock. Needs input, failure and usage limit count at once. The phone app icon carries no badge, and the app shows no in-app
@@ -165,8 +175,10 @@ without one. That optional preview has a separate 500 ms budget; the final nativ
 follows that read. A release deadline retains the record rather than accepting an unsent completion.
 Permission/form work takes priority in the bounded pending queue.
 
-Tokens have a daemon-wide 48-hour lease, and each keeps whether its device asked for Board alerts. Removing a host saves removal, revokes the token while
-the connection is usable, then stops the host. An offline removal leaves the lease to expire.
+Tokens have a daemon-wide 30-day lease, counted from the last connection (a renewal is written at most once a day),
+and each keeps whether its device asked for Board alerts. Removing a host saves removal, revokes the token while
+the connection is usable, then stops the host. A host removed while it is offline can keep notifying the device until
+the lease ends. An uninstalled app receives nothing; Expo's `DeviceNotRegistered` answer then drops its token.
 See `packages/server/src/server/push/index.ts`.
 
 `packages/server/src/server/push/push-service.ts` sends bounded Expo batches. Request-level

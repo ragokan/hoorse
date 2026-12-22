@@ -13,6 +13,8 @@ import { pendingPoolResume } from "../accounts/claude/auto-resume.js";
 import { reportRetiredMembers } from "./settlement-diagnostics.js";
 
 export const settlement = "subtree-v1";
+/** How long an idle session's shell commands hold its finished notification: a dev server never ends. */
+export const COMMANDS_HOLD_MS = 5 * 60_000;
 const MEMBER_READS = 3;
 const REFRESH_READS = 16;
 
@@ -21,6 +23,8 @@ interface Observation {
   root?: SessionInfo;
   running: boolean;
   unknown: boolean;
+  /** With shell commands set aside: how many the tree runs. */
+  commands?: number;
 }
 interface LocalSnapshot extends Observation {
   turns: Map<string, string>;
@@ -160,6 +164,11 @@ async function recovering(ctx: Context, ids: Iterable<string>, signal: AbortSign
   return false;
 }
 
+/** The work without the sessions that run nothing but shell commands. */
+function commandsAside(work: ActiveWork): ActiveWork {
+  return { ...work, jobs: new Set([...work.jobs].filter((id) => !work.commands?.has(id))) };
+}
+
 /** Blank, failed and retained descendants can all be quiet. */
 function quiet({ inbox, forms, permissions }: MemberInput) {
   return (
@@ -176,6 +185,7 @@ async function localSnapshot(
   ids: Set<string>,
   signal: AbortSignal,
   notification: boolean,
+  aside: boolean,
 ): Promise<LocalSnapshot> {
   return withAdmissions(
     [...ids],
@@ -193,7 +203,8 @@ async function localSnapshot(
         return { ...result, unknown: true };
       const session = await client.session.get({ sessionID: rootID }, { signal });
       const known = turnsOf([session, ...children]);
-      const state = await workState(ctx, ids, await activeWork(client, signal), signal);
+      const work = await activeWork(client, signal);
+      const state = await workState(ctx, ids, aside ? commandsAside(work) : work, signal);
       if (state.running || state.unknown) return { ...result, ...state };
       const input = await snapshotInput(
         client,
@@ -211,6 +222,9 @@ async function localSnapshot(
         root: input.root,
         turns: turnsOf([...now.values()]),
         retired: input.retired.length,
+        ...(aside
+          ? { commands: [...ids].reduce((sum, id) => sum + (work.commands?.get(id) ?? 0), 0) }
+          : {}),
       };
     },
     signal,
@@ -224,19 +238,50 @@ export async function observeDescendants(
   work: ActiveWork,
   signal: AbortSignal,
   notification = false,
+  /** Shell commands don't count as work; `work` comes with them already set aside. */
+  aside = false,
 ): Promise<Observation> {
   if (working(work, rootID)) return { running: true, unknown: false };
   const children = await members(client, rootID, signal, notification);
   if (children === undefined) return { running: false, unknown: true };
   const ids = new Set([rootID, ...children.map((child) => child.id)]);
   if ([...ids].some((id) => working(work, id))) return { running: true, unknown: false };
-  const before = await localSnapshot(ctx, client, rootID, ids, signal, notification);
+  const before = await localSnapshot(ctx, client, rootID, ids, signal, notification, aside);
   if (before.running || before.unknown) return before;
-  const after = await localSnapshot(ctx, client, rootID, ids, signal, notification);
+  const after = await localSnapshot(ctx, client, rootID, ids, signal, notification, aside);
   if (after.running || after.unknown) return after;
   if ([...after.turns].some(([id, turn]) => turn !== before.turns.get(id)))
     return { ...after, unknown: true };
   signal.throwIfAborted();
   if (notification) await reportRetiredMembers(ctx, rootID, after.retired);
   return after;
+}
+
+/**
+ * The shell commands that are all that still runs in a tree whose root has been idle for
+ * `COMMANDS_HOLD_MS`; undefined while anything else holds it: a turn, a subagent, a script or
+ * another job, a recovery, or input that waits.
+ */
+export async function commandsLeft(
+  ctx: Context,
+  client: OwnServiceClient,
+  rootID: string,
+  work: ActiveWork,
+  signal: AbortSignal,
+  now: number,
+): Promise<number | undefined> {
+  if (!work.commands) return undefined;
+  const { time } = await client.session.get({ sessionID: rootID }, { signal });
+  if (time.idle === undefined || (time.busy ?? 0) > time.idle) return undefined;
+  if (now - time.idle < COMMANDS_HOLD_MS) return undefined;
+  const rest = await observeDescendants(
+    ctx,
+    client,
+    rootID,
+    commandsAside(work),
+    signal,
+    true,
+    true,
+  );
+  return rest.running || rest.unknown ? undefined : rest.commands || undefined;
 }

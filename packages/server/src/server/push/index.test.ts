@@ -999,6 +999,80 @@ describe("push notifications", () => {
     expect(push.deliveredIDs()).toEqual(["root"]);
   });
 
+  // The plugin's answer once a session has been idle five minutes with nothing but shell commands left.
+  const commandsLeft = (commands: number) => ({
+    body: { output: { settlement: "subtree-v1", running: true, settled: false, commands } },
+  });
+
+  test("with only shell commands left the finished notification goes out once and says so", async () => {
+    let commands = 0;
+    await using push = slowPush(undefined, {
+      title: "Dev",
+      proof: () => (commands ? commandsLeft(commands) : {}),
+      settled: () => false,
+    });
+    push.release();
+    push.emit("session.execution.succeeded", "root");
+    await waitFor(() => expect(push.proofs()).toBe(1));
+    expect(push.deliveries).toEqual([]);
+    commands = 1;
+    await waitFor(() => expect(push.deliveries).toHaveLength(1), { timeout: 3_000 });
+    expect(push.deliveries[0]).toMatchObject({
+      title: "Session completed: Dev",
+      body: "1 command still running",
+    });
+    expect(
+      JSON.parse(readFileSync(path.join(push.home, "pending-completions.json"), "utf8")),
+    ).toEqual([]);
+    const proofs = push.proofs();
+    push.emit("session.execution.succeeded", "child");
+    await push.notifications.close();
+    expect(push.deliveredIDs()).toEqual(["root"]);
+    expect(push.proofs()).toBe(proofs);
+  });
+
+  test("the desktop notification says how many commands still run, in place of the reply", async () => {
+    await using push = slowPush(undefined, {
+      tokens: false,
+      proof: () => commandsLeft(2),
+      messages: {
+        data: [
+          { id: "msg_test-0", type: "idle" },
+          { id: "msg_reply", type: "assistant", content: [{ type: "text", text: "A reply" }] },
+        ],
+      },
+    });
+    desktop(push);
+    push.emit("session.execution.succeeded", "root");
+    await waitFor(() => expect(push.desktop).toHaveLength(1));
+    expect(push.desktop[0]?.body).toBe("2 commands still running");
+  });
+
+  test("a restart neither loses nor repeats the notification of a session with commands left", async () => {
+    // Still within the five minutes when the daemon stops.
+    const first = slowPush(undefined, { settled: () => false });
+    first.release();
+    first.emit("session.execution.succeeded", "root");
+    await waitFor(() => expect(first.proofs()).toBe(1));
+    await first.notifications.close();
+    expect(first.deliveries).toEqual([]);
+
+    const second = slowPush(undefined, { home: first.home, proof: () => commandsLeft(1) });
+    second.release();
+    try {
+      await waitFor(() => expect(second.deliveries).toHaveLength(1), { timeout: 3_000 });
+      expect(second.deliveries[0]?.body).toBe("1 command still running");
+    } finally {
+      await second.notifications.close();
+    }
+
+    const third = slowPush(undefined, { home: first.home, proof: () => commandsLeft(1) });
+    third.release();
+    await third.notifications.close();
+    expect(third.proofs()).toBe(0);
+    expect(third.deliveries).toEqual([]);
+  });
+
   test("a new parent turn cancels a saved completion instead of delivering it on child settlement", async () => {
     let settled = false;
     await using push = slowPush(undefined, { settled: () => settled });
@@ -1390,7 +1464,7 @@ describe("push notifications", () => {
     },
   );
 
-  test("an offline device stops receiving notifications after 48 hours", async () => {
+  test("an offline device keeps receiving notifications for 30 days after it last connected", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-notifications-"));
     homes.push(home);
     const filePath = path.join(home, "push-tokens.json");
@@ -1405,8 +1479,17 @@ describe("push notifications", () => {
       },
     });
 
+    const day = 24 * 60 * 60 * 1000;
     pushNotifications.renew("ExponentPushToken[offline-device]");
-    now += 48 * 60 * 60 * 1000;
+    // Still connected ten days later: the 30 days start again from there.
+    now += 10 * day;
+    pushNotifications.renew("ExponentPushToken[offline-device]");
+    now += 30 * day - 1;
+    await pushNotifications.send({ title: "Agent finished", body: "Done" });
+    expect(deliveries).toEqual([["ExponentPushToken[offline-device]"]]);
+
+    deliveries.length = 0;
+    now += 1;
     await pushNotifications.send({ title: "Agent finished", body: "Done" });
 
     expect(deliveries).toEqual([]);

@@ -4,14 +4,21 @@
 import { isRecord } from "../shared/record";
 import { runGh, type GhFailure, type GhOk } from "./gh";
 import {
+  completeChecks,
   isProjectScopeError,
   parseRepoResponse,
+  queryByGh,
   quote,
   refFields,
   withProjectFallback,
 } from "./graphql";
 import type { LinkKind } from "./shared";
-import { readingToSnapshot, type WatchSnapshot } from "./watch-diff";
+import {
+  readingToSnapshot,
+  type ReviewVerdict,
+  type WatchNote,
+  type WatchSnapshot,
+} from "./watch-diff";
 
 export interface WatchTarget {
   /** owner/repo, any case. */
@@ -41,11 +48,16 @@ export interface RepoWatchReading {
   missing: number[];
 }
 
-const COMMENTS = "comments(last: 1) { totalCount nodes { author { login } } }";
+// The last changed, not the newest: a bot edits one summary comment for the life of a pull request.
+const COMMENTS =
+  "comments(last: 10, orderBy: {field: UPDATED_AT, direction: ASC}) { totalCount nodes { id author { login } createdAt updatedAt lastEditedAt } }";
+// Every reply to an inline comment is a review, so the viewer's own can fill a short window.
+const REVIEWS = "reviews(last: 20) { nodes { id author { login } state submittedAt } }";
+const HEAD = "headRefOid";
 
 // The fields graphql.ts reads for a link, plus the comments on both kinds.
 const watchFields = (projects: boolean) =>
-  `${refFields(projects)} ... on Issue { ${COMMENTS} } ... on PullRequest { ${COMMENTS} }`;
+  `${refFields(projects)} ... on Issue { ${COMMENTS} } ... on PullRequest { ${HEAD} ${COMMENTS} ${REVIEWS} }`;
 
 /** The query text for one repository: `viewer` and one alias per number. Numbers are positive integers. */
 export function buildWatchQuery(target: WatchTarget, opts: { projects?: boolean } = {}): string {
@@ -63,13 +75,63 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-function commentsOf(node: Record<string, unknown>): { count: number; by: string | null } {
+function when(value: unknown): number {
+  const parsed = Date.parse(text(value) ?? "");
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+const VERDICTS: Partial<Record<string, ReviewVerdict>> = {
+  APPROVED: "approved",
+  CHANGES_REQUESTED: "changes",
+  COMMENTED: "commented",
+};
+
+/**
+ * A connection's comments, or its submitted reviews when `reviews`; undefined when the answer lacks
+ * them, which is not the same as none. A pending review is nobody's yet, and a dismissed one is old.
+ */
+function notesOf(connection: unknown, reviews: boolean): WatchNote[] | undefined {
+  if (!isRecord(connection) || !Array.isArray(connection.nodes)) return undefined;
+  return connection.nodes.flatMap((entry): WatchNote[] => {
+    if (!isRecord(entry)) return [];
+    const id = text(entry.id);
+    const verdict = VERDICTS[text(entry.state) ?? ""];
+    if (!id || (reviews && !verdict)) return [];
+    const made = when(reviews ? entry.submittedAt : entry.createdAt);
+    const edited = when(entry.lastEditedAt);
+    return [
+      {
+        id,
+        by: isRecord(entry.author) ? text(entry.author.login) : null,
+        made,
+        at: Math.max(made, when(entry.updatedAt)),
+        ...(edited ? { edited } : {}),
+        ...(verdict ? { verdict } : {}),
+      },
+    ];
+  });
+}
+
+function commentsOf(node: Record<string, unknown>) {
   const comments = node.comments;
-  if (!isRecord(comments)) return { count: 0, by: null };
-  const count = typeof comments.totalCount === "number" ? comments.totalCount : 0;
-  const newest = Array.isArray(comments.nodes) ? comments.nodes.at(-1) : undefined;
-  const author = isRecord(newest) && isRecord(newest.author) ? text(newest.author.login) : null;
-  return { count, by: author };
+  const thread = notesOf(comments, false);
+  const count =
+    isRecord(comments) && typeof comments.totalCount === "number" ? comments.totalCount : 0;
+  const newest = thread?.toSorted((a, b) => a.made - b.made).at(-1);
+  return { count, by: newest?.by ?? null, thread };
+}
+
+/** When the newest of a pull request's check runs started; undefined without any. */
+function lastRun(node: Record<string, unknown>): number | undefined {
+  const rollup = node.statusCheckRollup;
+  const contexts = isRecord(rollup) ? rollup.contexts : undefined;
+  const nodes = isRecord(contexts) && Array.isArray(contexts.nodes) ? contexts.nodes : [];
+  let newest: number | undefined;
+  for (const entry of nodes) {
+    const started = isRecord(entry) ? Date.parse(text(entry.startedAt) ?? "") : Number.NaN;
+    if (started > (newest ?? 0)) newest = started;
+  }
+  return newest;
 }
 
 /** The errors GitHub attached to one alias of the answer (by `path`), as plain objects. */
@@ -99,7 +161,11 @@ function isMiss(body: Record<string, unknown>, alias: string): boolean {
  * error and still prints it). Null means the repository did not answer at all; an alias that is null
  * is a miss when GitHub says it was not found, and an alias that is incomplete has no reading.
  */
-export function parseWatchResponse(body: unknown, target: WatchTarget): RepoWatchReading | null {
+export function parseWatchResponse(
+  body: unknown,
+  target: WatchTarget,
+  unread?: ReadonlySet<Record<string, unknown>>,
+): RepoWatchReading | null {
   if (!isRecord(body) || !isRecord(body.data)) return null;
   const repository = body.data.repository;
   if (!isRecord(repository)) return null;
@@ -111,7 +177,8 @@ export function parseWatchResponse(body: unknown, target: WatchTarget): RepoWatc
     const alias = `r${index}`;
     const node = repository[alias];
     if (node === null && isMiss(body, alias)) missing.push(number);
-    if (!isRecord(node)) return;
+    // Checks half read would look finished: no reading this time.
+    if (!isRecord(node) || unread?.has(node)) return;
     // graphql.ts maps one alias per number: hand it this one as its only alias.
     const mapped = parseRepoResponse(
       { data: { repository: { nameWithOwner, r0: node } } },
@@ -119,7 +186,7 @@ export function parseWatchResponse(body: unknown, target: WatchTarget): RepoWatc
       0,
     )?.links[0];
     if (!mapped) return;
-    const { count, by } = commentsOf(node);
+    const { count, by, thread } = commentsOf(node);
     readings.push({
       ref: mapped.ref,
       number,
@@ -130,6 +197,10 @@ export function parseWatchResponse(body: unknown, target: WatchTarget): RepoWatc
         state: mapped.state,
         comments: count,
         lastCommentBy: by,
+        thread,
+        reviews: notesOf(node.reviews, true),
+        head: text(node.headRefOid) ?? undefined,
+        ran: lastRun(node),
       }),
     });
   });
@@ -172,7 +243,8 @@ export async function queryWatchRepository(
   );
   const printed = result.ok ? result.value : result.stdout;
   const body = printed === undefined ? undefined : parseJson(printed);
-  const reading = parseWatchResponse(body, clean);
+  const unread = await completeChecks(body, (query) => queryByGh(query, opts.signal));
+  const reading = parseWatchResponse(body, clean, unread);
   if (reading) return { ok: true, value: reading };
   if (!result.ok) return result;
   if (body === undefined) return failure("failed", "gh returned an unreadable GitHub response");
@@ -184,6 +256,19 @@ export async function queryWatchRepository(
   if (/could not resolve to|not found/i.test(message))
     return failure("not-found", "That GitHub repository was not found");
   return failure("failed", message || "GitHub returned an error");
+}
+
+/**
+ * When GitHub's spent GraphQL budget returns (epoch ms), from `rate_limit`, which costs none of it;
+ * undefined while any is left.
+ */
+export async function rateLimitReset(signal?: AbortSignal): Promise<number | undefined> {
+  const result = await runGh(["api", "rate_limit"], { signal });
+  const body = result.ok ? parseJson(result.value) : undefined;
+  const resources = isRecord(body) && isRecord(body.resources) ? body.resources : undefined;
+  const graphql = isRecord(resources?.graphql) ? resources.graphql : undefined;
+  if (graphql?.remaining !== 0 || typeof graphql.reset !== "number") return undefined;
+  return graphql.reset * 1000;
 }
 
 export function refKey(ref: string): string {

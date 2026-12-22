@@ -260,3 +260,23 @@ test("metadata carries only the source, session, ref and events", () => {
   });
   expect(WATCH.source).toBe("opencode-improved.watch");
 });
+
+test("reviews and edited comments, one and many", () => {
+  const first = (changes: Parameters<typeof message>[0]) =>
+    message(changes)?.split("\n")[0]?.replace(`. ${URL679}`, "").split(": ").slice(1).join(": ");
+  expect(first({ reviews: { added: 1, by: "rev", verdict: "commented" } })).toBe(
+    "1 new review, by @rev",
+  );
+  expect(first({ reviews: { added: 1, by: "rev", verdict: "changes" } })).toBe(
+    "1 new review (changes requested), by @rev",
+  );
+  // The decision's phrase says the verdict already.
+  expect(first({ review: "approved", reviews: { added: 1, by: "rev", verdict: "approved" } })).toBe(
+    "review: approved; 1 new review, by @rev",
+  );
+  expect(first({ reviews: { added: 3, by: null, verdict: "approved" } })).toBe("3 new reviews");
+  expect(first({ edited: { count: 1, by: "codex" } })).toBe("1 comment edited, by @codex");
+  expect(first({ comments: { added: 1, by: "a" }, edited: { count: 2, by: "<bot>" } })).toBe(
+    "1 new comment, by @a; 2 comments edited, the latest by @bot",
+  );
+});

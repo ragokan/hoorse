@@ -11,6 +11,8 @@ export const SessionSettlement = type({
   running: "boolean",
   settled: "boolean",
   "reason?": "'deadline' | 'session_missing'",
+  // Not settled, but only shell commands have run for five idle minutes: how many.
+  "commands?": "number.integer > 0",
 });
 
 const { $schema: _, ...output } = SessionSettlement.toJsonSchema({ io: "out" });

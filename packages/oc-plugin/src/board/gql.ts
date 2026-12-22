@@ -9,7 +9,7 @@
 // JSON is an answer with `errors`; over HTTP that answer comes back as it is.
 import { isRecord } from "../shared/record";
 import { runGh, type GhFailure, type GhOk } from "../work/gh";
-import { isProjectScopeError, withProjectFallback } from "../work/graphql";
+import { completeChecks, isProjectScopeError, withProjectFallback } from "../work/graphql";
 import type { WorkStorage } from "../work/writer";
 import { noteTokenSource, readBoardSettings, refuseFileToken } from "./env";
 import type { GhStatus } from "./shared";
@@ -304,6 +304,14 @@ export function graphqlWithProjects(
     (result) => result.ok && isProjectScopeError({ errors: result.value.errors }),
     opts.now,
   );
+}
+
+/** `completeChecks` for a Board answer, over the Board's own transport. */
+export async function completeBoardChecks(data: unknown, signal?: AbortSignal): Promise<void> {
+  await completeChecks(data, async (query) => {
+    const result = await graphql(query, {}, { signal });
+    return result.ok ? result.value : undefined;
+  });
 }
 
 /** What an answer's errors say, one line. */

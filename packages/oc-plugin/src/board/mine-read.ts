@@ -1,6 +1,6 @@
 import type { GhFailure, GhOk } from "../work/gh";
 import { boardOwners, ownersKeyPart } from "./env";
-import { errorText, ghOf, graphqlWithProjects } from "./gql";
+import { completeBoardChecks, errorText, ghOf, graphqlWithProjects } from "./gql";
 import { groupMine, repoCount, type MineLists } from "./mine";
 import { parseItem, text } from "./parse";
 import { readProject } from "./project";
@@ -51,6 +51,7 @@ async function loadMine(
       reason: "failed",
       message: errorText(errors) || "GitHub returned no signed-in user",
     };
+  await completeBoardChecks(data);
   const lists: MineLists = {};
   for (const alias of aliases) {
     const search = data?.[alias];

@@ -14,6 +14,7 @@ test("the RPC output stays strict while a parse keeps the reason and drops unkno
       settled: { type: "boolean" },
       settlement: { type: "string", const: settlement },
       reason: { type: "string", enum: ["deadline", "session_missing"] },
+      commands: { type: "integer", exclusiveMinimum: 0 },
     },
     required: ["running", "settled", "settlement"],
     additionalProperties: false,

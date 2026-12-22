@@ -368,8 +368,10 @@ archive's final guard does the same, and holds the archive. The rules:
   mis-route or a removal, and it fails closed like any unreadable list (unknown, with one
   `delegation.jobs_route_not_found` warning per process). Nothing is remembered between proofs.
   Only a client that does not expose the call at all (a test double) reads as before jobs existed.
-- A job that never ends, such as a dev server, keeps its tree running, so no completion push is sent
-  until it stops.
+- A job that never ends, such as a dev server, keeps its tree running. When only shell commands are
+  left and the root has been idle for five minutes, the proof stays unsettled and adds `commands`,
+  their count, after proving everything else quiet; Hoorse's daemon then sends the finished
+  notification. Every other job kind keeps holding it, and an older daemon ignores the field.
 - An archived child's orphaned job does not hold notification settlement. Status and wait can
   still report its running job.
 - Automatic cleanup and archive inspection use the same running work, so a child that only waits for

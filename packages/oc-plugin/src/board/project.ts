@@ -4,7 +4,7 @@ import type { GhFailure, GhOk } from "../work/gh";
 import { isProjectScopeError } from "../work/graphql";
 import type { BoardDeps } from "./deps";
 import { boardOwners, ownersKeyPart } from "./env";
-import { errorText, ghOf, graphql, type GraphAnswer } from "./gql";
+import { completeBoardChecks, errorText, ghOf, graphql, type GraphAnswer } from "./gql";
 import { parseDraft, parseItem, projectKeyOf, text } from "./parse";
 import { cardsQuery, projectQuery } from "./query";
 import {
@@ -169,6 +169,7 @@ function cardReader(login: () => string, signal: AbortSignal) {
         reason: "failed",
         message: errorText(result.value.errors) || "GitHub returned no cards",
       });
+    await completeBoardChecks(nodes, signal);
     for (const node of nodes) {
       const card = parseCard(node, login());
       if (card) cards.set(card[0], card[1]);

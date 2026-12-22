@@ -207,6 +207,108 @@ test("summarizeChecks: passed, pending, failed and the three-name cap", () => {
   expect(summarizeChecks(undefined)).toBeUndefined();
 });
 
+/** One check run as the answer holds it. */
+function run(name: string, conclusion: string | null, startedAt: string | null, workflow = "CI") {
+  return {
+    __typename: "CheckRun",
+    name,
+    status: conclusion === null ? "QUEUED" : "COMPLETED",
+    conclusion,
+    startedAt,
+    checkSuite: { workflowRun: { event: "pull_request", workflow: { name: workflow } } },
+  };
+}
+
+test("summarizeChecks: a run that a newer one replaced does not count", () => {
+  const cancelled = run("test", "CANCELLED", "2026-12-20T10:00:00Z");
+  const passed = run("test", "SUCCESS", "2026-12-20T10:05:00Z");
+  for (const nodes of [
+    [cancelled, passed],
+    [passed, cancelled],
+  ])
+    expect(summarizeChecks(nodes)).toEqual({ passed: 1, total: 1, state: "pass" });
+  // A queued replacement has not started: it is the newest all the same.
+  expect(summarizeChecks([cancelled, run("test", null, null)])).toEqual({
+    passed: 0,
+    total: 1,
+    state: "pending",
+  });
+  // The same job name in another workflow, or under another event, is another check.
+  const push = run("test", "FAILURE", "2026-12-20T09:00:00Z");
+  push.checkSuite.workflowRun.event = "push";
+  expect(
+    summarizeChecks([push, passed, run("test", "FAILURE", "2026-12-20T09:00:00Z", "Nightly")]),
+  ).toMatchObject({ passed: 1, total: 3, failing: 2 });
+});
+
+test("a pull request with over a hundred checks is read to the end", async () => {
+  const page = (nodes: unknown[], cursor: string | null) => ({
+    pageInfo: { hasNextPage: cursor !== null, endCursor: cursor },
+    nodes,
+  });
+  const first = Array.from({ length: 100 }, (_, index) => run(`ok ${index}`, "SUCCESS", null));
+  const gh = installFakeGh(dir, {
+    "api graphql": [
+      {
+        when: "MoreChecks",
+        stdout: JSON.stringify({
+          data: {
+            p0: {
+              statusCheckRollup: { contexts: page([run("late", "FAILURE", null)], null) },
+            },
+          },
+        }),
+      },
+      {
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              nameWithOwner: "acme/widget",
+              r0: {
+                __typename: "PullRequest",
+                id: "PR_1",
+                title: "Big",
+                url: "https://github.com/acme/widget/pull/1",
+                state: "OPEN",
+                statusCheckRollup: { contexts: page(first, "c1") },
+              },
+            },
+          },
+        }),
+      },
+    ],
+  });
+  process.env.PATH = gh.env.PATH;
+  const read = await readLiveState({ refs: ["acme/widget#1"] });
+  expect(read.links.get(linkCacheKey("acme/widget#1")!)?.value.state.checks).toEqual({
+    passed: 100,
+    total: 101,
+    state: "fail",
+    failing: 1,
+    failed: ["late"],
+  });
+  expect(gh.calls()).toHaveLength(2);
+  expect(gh.calls()[1]?.join(" ")).toContain('node(id: "PR_1")');
+  expect(gh.calls()[1]?.join(" ")).toContain('after: "c1"');
+});
+
+test("a closed draft pull request reads as closed, a merged one as merged", () => {
+  const node = (state: string, merged: boolean) => ({
+    __typename: "PullRequest",
+    title: "Draft",
+    url: "https://github.com/a/b/pull/1",
+    state,
+    merged,
+    isDraft: true,
+  });
+  const read = (value: unknown) =>
+    parseRepoResponse({ data: { repository: { r0: value } } }, { repo: "a/b", numbers: [1] }, 0)!
+      .links[0]?.state.state;
+  expect(read(node("CLOSED", false))).toBe("closed");
+  expect(read(node("MERGED", true))).toBe("merged");
+  expect(read(node("OPEN", false))).toBe("draft");
+});
+
 test("reviewDecision mapping covers every value and falls back to none", () => {
   expect(mapReview("APPROVED")).toBe("approved");
   expect(mapReview("CHANGES_REQUESTED")).toBe("changes");

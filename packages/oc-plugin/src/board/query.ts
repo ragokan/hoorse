@@ -1,6 +1,6 @@
 // The GraphQL text of every Board read and write. The Work card's field selection (`refFields`) is the
 // base of every item; what the Board adds is composed on top of it, never copied.
-import { PROJECT_FIELDS, quote, refFields } from "../work/graphql";
+import { checksField, PROJECT_FIELDS, quote, refFields } from "../work/graphql";
 import { BOARD, boardOwnerQualifier, type BoardSources } from "./shared";
 
 const ACTOR = "login __typename";
@@ -40,7 +40,7 @@ const COUNTS =
 
 const CLOSED_BY = [
   "closedByPullRequestsReferences(first: 3, includeClosedPrs: true) {",
-  "nodes { number title additions deletions state isDraft merged reviewDecision repository { nameWithOwner }",
+  "nodes { id number title additions deletions state isDraft merged reviewDecision repository { nameWithOwner }",
   `author { ${ACTOR} }`,
   COUNTS,
   "} }",
@@ -82,7 +82,7 @@ export function cardFields(): string {
   return [
     "__typename",
     `... on Issue { title url state ${COMMON} ${CLOSED_BY} }`,
-    `... on PullRequest { title url state isDraft merged reviewDecision additions deletions mergedAt ${COUNTS} ${COMMON} }`,
+    `... on PullRequest { id title url state isDraft merged reviewDecision additions deletions mergedAt ${COUNTS} ${COMMON} }`,
   ].join(" ");
 }
 
@@ -207,9 +207,6 @@ const PROJECT_DETAIL = [
   "} }",
 ].join(" ");
 
-const CHECK_RUNS =
-  "statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt detailsUrl } ... on StatusContext { context state targetUrl } } } }";
-
 /** The item page's one read, by repository and number. */
 export function itemQuery(projects = true): string {
   const detail = [
@@ -218,7 +215,7 @@ export function itemQuery(projects = true): string {
     `thread: comments(last: ${BOARD.commentsLast}) { nodes { author { ${ACTOR} } body createdAt url } }`,
     projects ? PROJECT_DETAIL : "",
   ].join(" ");
-  const pull = `headRefName baseRefName changedFiles ${CHECK_RUNS}`;
+  const pull = `headRefName baseRefName changedFiles ${checksField(true)}`;
   return [
     "query BoardItem($owner: String!, $name: String!, $number: Int!) {",
     "viewer { login id }",

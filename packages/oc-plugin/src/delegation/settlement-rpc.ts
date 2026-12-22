@@ -2,7 +2,7 @@ import type { Context } from "@opencode/plugin/promise/plugin";
 import { isRecord } from "../shared/record.js";
 import { ownService } from "./service.js";
 import { activeWork } from "./active-work.js";
-import { observeDescendants, settlement } from "./settlement.js";
+import { commandsLeft, observeDescendants, settlement } from "./settlement.js";
 import { isSessionNotFound } from "./native-errors.js";
 import { NativeTransportError } from "../runtime/own-service.js";
 import { settlementBudget } from "./settlement-diagnostics.js";
@@ -13,6 +13,7 @@ interface SettlementAnswer {
   running: boolean;
   settled: boolean;
   reason?: "deadline" | "session_missing";
+  commands?: number;
 }
 
 /** Classify only a wholly expected failure; a genuine sibling in a joined read still fails loudly. */
@@ -66,11 +67,15 @@ export function createSettlementRpc(ctx: Context, timeoutMs = 4_000, now: () => 
           signal.throwIfAborted();
           const work = await activeWork(client, signal);
           const observation = await observeDescendants(ctx, client, sessionID, work, signal, true);
+          const commands = observation.running
+            ? await commandsLeft(ctx, client, sessionID, work, signal, now())
+            : undefined;
           signal.throwIfAborted();
           const response: SettlementAnswer = {
             settlement,
             running: observation.running,
             settled: !observation.running && !observation.unknown,
+            ...(commands === undefined ? {} : { commands }),
           };
           await settlementBudget(ctx, sessionID, undefined, now);
           return response;

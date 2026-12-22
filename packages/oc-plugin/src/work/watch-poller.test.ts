@@ -36,7 +36,18 @@ function snap(over: Partial<WatchSnapshot> = {}): WatchSnapshot {
     passed: 3,
     total: 9,
     ...over,
+    thread: over.thread ?? thread(over.comments ?? 0, over.lastCommentBy),
   };
+}
+
+/** `count` comments as a reading lists them, the newest by `last`. */
+function thread(count: number, last: string | null | undefined): WatchSnapshot["thread"] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `c${index}`,
+    by: index + 1 === count && last !== undefined ? last : "alice",
+    made: index + 1,
+    at: index + 1,
+  }));
 }
 
 type FakeSession = Awaited<ReturnType<WatchClient["session"]["get"]>>;
@@ -58,6 +69,7 @@ function harness() {
     reads: [] as string[][],
     readFailures: [] as WatchedRead["failures"],
     attempted: 1,
+    resetAt: undefined as number | undefined,
     ghChecks: 0,
     cleared: [] as [string, string][],
     clearError: null as Error | null,
@@ -148,6 +160,7 @@ function harness() {
           failures: world.readFailures,
         };
       },
+      rateLimitReset: async () => world.resetAt,
       clearWatch: async (sessionID, ref) => {
         if (world.clearError) throw world.clearError;
         world.cleared.push([sessionID, ref]);
@@ -341,6 +354,34 @@ test("a later state replaces an earlier one inside the window: checks that faile
   expect(h.messages()).toHaveLength(2);
   expect(h.messages()[1]?.text.split("\n")[0]).toBe(
     `Watch update for ${REF} (pull request): checks passed (9/9). ${URL679}`,
+  );
+});
+
+test("a new head with the same result is told, and an older head's waiting result is not", async () => {
+  const h = harness();
+  const poller = await baseline(h, { head: "a", pending: 1 });
+  h.world.now += MINUTE;
+  h.see(REF, snap({ head: "a", pending: 0, checks: "pass", passed: 9 }));
+  await poller.tick();
+  expect(h.messages()).toHaveLength(1);
+  // Inside the window a failure waits; then a push moves the head, and its checks still run.
+  h.world.now += MINUTE;
+  h.see(REF, snap({ head: "a", pending: 0, checks: "fail", failed: ["Build"] }));
+  await poller.tick();
+  h.world.now += MINUTE;
+  h.see(REF, snap({ head: "b", pending: 2, checks: "pending" }));
+  await poller.tick();
+  h.world.now += WATCH.minGapMs;
+  await poller.tick();
+  expect(h.messages()).toHaveLength(1);
+  h.see(REF, snap({ head: "b", pending: 0, checks: "pass", passed: 9 }));
+  h.world.now += MINUTE;
+  await poller.tick();
+  h.world.now += WATCH.minGapMs;
+  h.see(REF, snap({ head: "c", pending: 0, checks: "pass", passed: 9 }));
+  await poller.tick();
+  expect(h.messages().map((message) => message.text.split(". https")[0])).toEqual(
+    Array(3).fill(`Watch update for ${REF} (pull request): checks passed (9/9)`),
   );
 });
 
@@ -958,11 +999,12 @@ test("the loop waits the start delay, then the poll interval; a failing read bac
     owner: "loop",
   });
   await poller.run(controller.signal);
+  // Never sooner than the poll interval, then longer.
   expect(delays).toEqual([
     1234,
-    15_000,
-    30_000,
-    60_000,
+    WATCH.pollMs,
+    WATCH.pollMs,
+    WATCH.pollMs,
     120_000,
     240_000,
     MAX_BACKOFF_MS,
@@ -1004,8 +1046,38 @@ test("a tick that throws is survived: the loop backs off and carries on", async 
     startDelayMs: 1,
   });
   await poller.run(controller.signal);
-  expect(delays).toEqual([1, 15_000, WATCH.pollMs, WATCH.pollMs]);
+  expect(delays).toEqual([1, WATCH.pollMs, WATCH.pollMs, WATCH.pollMs]);
   expect(reads).toBe(3);
+});
+
+test("a spent rate limit stops the reads until GitHub says it returns; waiting messages still go", async () => {
+  const h = harness();
+  const poller = await baseline(h);
+  h.world.now += MINUTE;
+  h.see(REF, snap({ checks: "pass", passed: 9 }));
+  await poller.tick();
+  h.world.now += MINUTE;
+  h.see(REF, snap({ checks: "fail", failed: ["Build"] }));
+  await poller.tick();
+  h.world.readings.clear();
+  h.world.readFailures = [
+    { ok: false, reason: "failed", message: "gh: API rate limit exceeded for user ID 1." },
+  ];
+  h.world.resetAt = h.world.now + 30 * MINUTE;
+  h.world.now += MINUTE;
+  await poller.tick();
+  const reads = h.world.reads.length;
+  for (let minute = 2; minute < 30; minute++) {
+    h.world.now += MINUTE;
+    await poller.tick();
+  }
+  expect(h.world.reads).toHaveLength(reads);
+  // The failure found before the limit was waiting for the send window: it went out meanwhile.
+  expect(h.messages()).toHaveLength(2);
+  h.world.readFailures = [];
+  h.world.now += MINUTE;
+  await poller.tick();
+  expect(h.world.reads).toHaveLength(reads + 1);
 });
 
 test("many watched refs are read in one call for all of them", async () => {

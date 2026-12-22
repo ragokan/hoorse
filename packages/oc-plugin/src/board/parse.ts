@@ -1,7 +1,14 @@
 // GraphQL nodes to the Board's shapes. Every reader returns what it understood and drops what it didn't:
 // a node that can't be read is left out, never thrown on.
 import { isRecord } from "../shared/record";
-import { checksOf, linkedStateName, mapMerge, mapReview, projectOf } from "../work/graphql";
+import {
+  checksOf,
+  latestRuns,
+  linkedStateName,
+  mapMerge,
+  mapReview,
+  projectOf,
+} from "../work/graphql";
 import type { ChecksSummary, ReviewState } from "../work/shared";
 import {
   BOARD,
@@ -370,7 +377,7 @@ export function parseCheckRuns(node: Record<string, unknown>): BoardCheck[] {
   const rollup = node.statusCheckRollup;
   const contexts = isRecord(rollup) ? rollup.contexts : undefined;
   const runs: BoardCheck[] = [];
-  for (const entry of nodes(contexts)) {
+  for (const entry of latestRuns(nodes(contexts))) {
     const status = entry.__typename === "StatusContext";
     const name = status ? text(entry.context) : text(entry.name);
     if (!name) continue;

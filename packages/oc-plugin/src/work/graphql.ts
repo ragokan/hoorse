@@ -40,6 +40,17 @@ export interface RepoReading {
 export const PROJECT_FIELDS =
   'projectItems(first: 5) { nodes { project { title } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name color } } } }';
 
+const CHECK_RUN =
+  "name status conclusion startedAt checkSuite { workflowRun { event workflow { name } } }";
+
+/** A commit's checks, a hundred a page from `after`; `detail` adds what the item page lists. */
+export function checksField(detail = false, after?: string): string {
+  const run = detail ? `${CHECK_RUN} completedAt detailsUrl` : CHECK_RUN;
+  const status = detail ? "context state targetUrl" : "context state";
+  const cursor = after === undefined ? "" : `, after: ${quote(after)}`;
+  return `statusCheckRollup { contexts(first: 100${cursor}) { pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { ${run} } ... on StatusContext { ${status} } } } }`;
+}
+
 /** The fields of one linked ref, with or without its project Status. */
 export function refFields(projects = true): string {
   const board = projects ? PROJECT_FIELDS : "";
@@ -47,8 +58,9 @@ export function refFields(projects = true): string {
     "__typename",
     `... on Issue { title url state ${board} }`,
     "... on PullRequest {",
-    `  title url state isDraft merged reviewDecision mergeStateStatus mergeable baseRefName headRefName ${board}`,
-    "  statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } }",
+    // The id is what the pages of checks past the first are read by.
+    `  id title url state isDraft merged reviewDecision mergeStateStatus mergeable baseRefName headRefName ${board}`,
+    `  ${checksField()}`,
     "}",
   ].join(" ");
 }
@@ -136,9 +148,9 @@ export function clipTitle(value: string | null): string | null {
 
 export function linkedStateName(node: Record<string, unknown>): LinkStateName {
   if (node.merged === true || text(node.state)?.toUpperCase() === "MERGED") return "merged";
-  if (node.isDraft === true) return "draft";
+  // Closed first: GitHub keeps a closed draft's draft flag.
   if (text(node.state)?.toUpperCase() === "CLOSED") return "closed";
-  return "open";
+  return node.isDraft === true ? "draft" : "open";
 }
 
 const PASS_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
@@ -196,6 +208,43 @@ function addStatusContext(tally: CheckTally, node: Record<string, unknown>) {
   tally.pending = true;
 }
 
+/** When a run started; one that waits to start has no time yet, and is the newest there is. */
+function startOf(node: Record<string, unknown>): number {
+  const started = Date.parse(text(node.startedAt) ?? "");
+  if (!Number.isNaN(started)) return started;
+  return text(node.status)?.toUpperCase() === "COMPLETED" ? 0 : Number.POSITIVE_INFINITY;
+}
+
+/** The name, workflow and event of a check run; null for a status, which GitHub lists once. */
+function runKey(node: Record<string, unknown>): string | null {
+  const name = text(node.name);
+  if (!name || node.__typename === "StatusContext") return null;
+  const suite = isRecord(node.checkSuite) ? node.checkSuite.workflowRun : undefined;
+  const run = isRecord(suite) ? suite : {};
+  const workflow = isRecord(run.workflow) ? text(run.workflow.name) : null;
+  return JSON.stringify([name, workflow, text(run.event)]);
+}
+
+/**
+ * A commit keeps every check run, so one that a newer run replaced (a re-triggered workflow cancels
+ * the old one) is still listed. Only the newest of each name, workflow and event counts, as
+ * `gh pr checks` has it.
+ */
+export function latestRuns(nodes: readonly unknown[]): Record<string, unknown>[] {
+  const runs: Record<string, unknown>[] = [];
+  const places = new Map<string, number>();
+  for (const node of nodes) {
+    if (!isRecord(node)) continue;
+    const key = runKey(node);
+    const place = key === null ? undefined : places.get(key);
+    if (place === undefined) {
+      if (key !== null) places.set(key, runs.length);
+      runs.push(node);
+    } else if (startOf(node) >= startOf(runs[place])) runs[place] = node;
+  }
+  return runs;
+}
+
 /** Summarise `statusCheckRollup.contexts.nodes`. Undefined when there are no checks. */
 export function summarizeChecks(nodes: unknown): ChecksSummary | undefined {
   if (!Array.isArray(nodes)) return undefined;
@@ -207,8 +256,7 @@ export function summarizeChecks(nodes: unknown): ChecksSummary | undefined {
     failedCount: 0,
     failedNames: [],
   };
-  for (const node of nodes) {
-    if (!isRecord(node)) continue;
+  for (const node of latestRuns(nodes)) {
     tally.total++;
     const typename = text(node.__typename);
     const isStatus = typename === "StatusContext" || (typename === null && "state" in node);
@@ -223,6 +271,111 @@ export function summarizeChecks(nodes: unknown): ChecksSummary | undefined {
   if (tally.failed) summary.failing = tally.failedCount;
   if (tally.failed && tally.failedNames.length > 0) summary.failed = tally.failedNames.slice(0, 3);
   return summary;
+}
+
+// ---- the checks a first answer leaves out ----
+
+/** Pages of one pull request's checks followed: no commit holds more than a thousand. */
+const CHECK_PAGES = 10;
+/** How many pull requests one follow-up query asks. */
+const CHECK_BATCH = 20;
+
+interface ShortChecks {
+  node: Record<string, unknown>;
+  id: string;
+  contexts: Record<string, unknown>;
+  after: string | undefined;
+  runs: unknown[];
+  /** Read by counts: those stand when the names can't be read. */
+  counted: boolean;
+}
+
+function nextPage(contexts: Record<string, unknown>): string | undefined {
+  const page = isRecord(contexts.pageInfo) ? contexts.pageInfo : {};
+  return page.hasNextPage === true ? (text(page.endCursor) ?? undefined) : undefined;
+}
+
+/** A pull request node whose checks need another read: more pages, or counts with a cancelled run. */
+function shortChecks(node: Record<string, unknown>): ShortChecks | null {
+  const rollup = node.statusCheckRollup;
+  const contexts = isRecord(rollup) ? rollup.contexts : undefined;
+  const id = text(node.id);
+  if (!id || !isRecord(contexts)) return null;
+  const after = nextPage(contexts);
+  if (after !== undefined && Array.isArray(contexts.nodes))
+    return { node, id, contexts, after, runs: [...contexts.nodes], counted: false };
+  // A replaced run is a cancelled one, and counts can't tell it from a failure.
+  const counts = contexts.checkRunCountsByState;
+  const cancelled =
+    Array.isArray(counts) &&
+    counts.some((entry) => isRecord(entry) && entry.state === "CANCELLED" && Number(entry.count));
+  return cancelled ? { node, id, contexts, after: undefined, runs: [], counted: true } : null;
+}
+
+function findShort(value: unknown, found: ShortChecks[]) {
+  if (Array.isArray(value)) for (const entry of value) findShort(entry, found);
+  if (!isRecord(value)) return;
+  const short = shortChecks(value);
+  if (short) found.push(short);
+  else for (const entry of Object.values(value)) findShort(entry, found);
+}
+
+/**
+ * Read the checks an answer left out into its own pull request nodes: the pages past the first
+ * hundred, and the names behind counts that include a cancelled run. `send` runs one query and gives
+ * its parsed answer. A node whose later pages can't be read loses its checks, rather than pass on
+ * the first hundred alone, and is returned.
+ */
+export async function completeChecks(
+  answer: unknown,
+  send: (query: string) => Promise<unknown>,
+): Promise<Set<Record<string, unknown>>> {
+  const unread = new Set<Record<string, unknown>>();
+  let left: ShortChecks[] = [];
+  findShort(answer, left);
+  for (let page = 1; left.length > 0; page++) {
+    const more: ShortChecks[] = [];
+    for (let at = 0; at < left.length; at += CHECK_BATCH) {
+      const batch = left.slice(at, at + CHECK_BATCH);
+      const fields = batch.map(
+        (short, index) =>
+          `p${index}: node(id: ${quote(short.id)}) { ... on PullRequest { ${checksField(true, short.after)} } }`,
+      );
+      const body = await send(`query MoreChecks { ${fields.join(" ")} }`);
+      const data = isRecord(body) && isRecord(body.data) ? body.data : {};
+      batch.forEach((short, index) => {
+        const node = data[`p${index}`];
+        const rollup = isRecord(node) ? node.statusCheckRollup : undefined;
+        const contexts = isRecord(rollup) ? rollup.contexts : undefined;
+        if (!isRecord(contexts) || !Array.isArray(contexts.nodes)) {
+          if (short.counted) return;
+          delete short.node.statusCheckRollup;
+          unread.add(short.node);
+          return;
+        }
+        short.runs.push(...contexts.nodes);
+        const after = nextPage(contexts);
+        if (after !== undefined && page < CHECK_PAGES) more.push({ ...short, after });
+        else {
+          short.contexts.nodes = short.runs;
+          delete short.contexts.pageInfo;
+        }
+      });
+    }
+    left = more;
+  }
+  return unread;
+}
+
+/** One query through gh, for a follow-up read; undefined when it gave no answer. */
+export async function queryByGh(query: string, signal?: AbortSignal): Promise<unknown> {
+  const result = await runGh(["api", "graphql", "-f", `query=${query}`], { signal });
+  if (!result.ok) return undefined;
+  try {
+    return JSON.parse(result.value);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Map a GitHub `reviewDecision` to the card's wording. */
@@ -343,6 +496,7 @@ export function parseRepoResponse(
   body: unknown,
   target: QueryTarget,
   fetched: number,
+  unread?: ReadonlySet<Record<string, unknown>>,
 ): RepoReading | null {
   if (!isRecord(body)) return null;
   const data = body.data;
@@ -353,7 +507,7 @@ export function parseRepoResponse(
   const links: LinkReading[] = [];
   target.numbers.forEach((number, index) => {
     const node = repository[`r${index}`];
-    if (!isRecord(node)) return;
+    if (!isRecord(node) || unread?.has(node)) return;
     const title = text(node.title);
     const url = text(node.url);
     if (!title || !url) return;
@@ -416,7 +570,8 @@ export async function queryRepository(
   } catch {
     return { ok: false, reason: "failed", message: "gh returned an unreadable GitHub response" };
   }
-  const reading = parseRepoResponse(body, { ...target, numbers }, (opts.now ?? Date.now)());
+  const unread = await completeChecks(body, (query) => queryByGh(query, opts.signal));
+  const reading = parseRepoResponse(body, { ...target, numbers }, (opts.now ?? Date.now)(), unread);
   if (!reading) {
     const errors = isRecord(body) && Array.isArray(body.errors) ? body.errors : [];
     const message = errors

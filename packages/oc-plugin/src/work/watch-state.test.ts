@@ -24,6 +24,10 @@ const snapshot: WatchSnapshot = {
   lastCommentBy: "alice",
   passed: 9,
   total: 9,
+  head: "abc123",
+  pending: 0,
+  thread: [{ id: "IC_1", by: "bob", made: 10, at: 20, edited: 20 }],
+  reviews: [{ id: "PRR_1", by: null, made: 30, at: 30, verdict: "changes" }],
 };
 
 function store() {
@@ -40,6 +44,8 @@ function full(): WatchState {
       checks: { state: "fail", failed: ["Build"], passed: 1, total: 2 },
       review: "changes",
       comments: { added: 2, by: "bob" },
+      edited: { count: 1, by: "carol" },
+      reviews: { added: 3, by: null, verdict: "commented" },
       merged: true,
     },
     terminal: "merged",

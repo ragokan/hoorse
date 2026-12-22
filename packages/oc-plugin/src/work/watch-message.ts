@@ -55,11 +55,23 @@ function checksPhrase(checks: NonNullable<WatchChanges["checks"]>): string {
   return names.length > 0 ? `checks failed (${names.join(", ")})` : "checks failed";
 }
 
-function commentsPhrase(comments: NonNullable<WatchChanges["comments"]>): string {
-  const by = cleanLogin(comments.by);
-  const added = Math.max(1, Math.floor(comments.added));
-  if (added === 1) return by ? `1 new comment, by @${by}` : "1 new comment";
-  return by ? `${added} new comments, the latest by @${by}` : `${added} new comments`;
+/** `1 new comment, by @a`, or `3 new comments, the latest by @a`: `one` and `many` without the count. */
+function countPhrase(n: number, login: string | null, one: string, many: string): string {
+  const by = cleanLogin(login);
+  const count = Math.max(1, Math.floor(n));
+  if (count === 1) return by ? `1 ${one}, by @${by}` : `1 ${one}`;
+  return by ? `${count} ${many}, the latest by @${by}` : `${count} ${many}`;
+}
+
+const VERDICT = { approved: " (approved)", changes: " (changes requested)", commented: "" };
+
+function reviewsPhrase(
+  reviews: NonNullable<WatchChanges["reviews"]>,
+  decision: WatchChanges["review"],
+): string {
+  // The decision's own phrase already says a single review's verdict.
+  const verdict = reviews.added > 1 || decision ? "" : VERDICT[reviews.verdict ?? "commented"];
+  return countPhrase(reviews.added, reviews.by, `new review${verdict}`, "new reviews");
 }
 
 /** The phrases of the changes, in the template's order. */
@@ -68,12 +80,17 @@ export function changePhrases(changes: WatchChanges): string[] {
   if (changes.checks) phrases.push(checksPhrase(changes.checks));
   if (changes.review)
     phrases.push(changes.review === "approved" ? "review: approved" : "review: changes requested");
+  if (changes.reviews) phrases.push(reviewsPhrase(changes.reviews, changes.review));
   if (changes.status) {
     // A board's Status names are its owners' text: sanitised like a check name.
     const status = cleanCheckName(changes.status);
     if (status) phrases.push(`project status: ${status}`);
   }
-  if (changes.comments) phrases.push(commentsPhrase(changes.comments));
+  const { comments, edited } = changes;
+  if (comments)
+    phrases.push(countPhrase(comments.added, comments.by, "new comment", "new comments"));
+  if (edited)
+    phrases.push(countPhrase(edited.count, edited.by, "comment edited", "comments edited"));
   if (changes.merged) phrases.push("merged");
   if (changes.closed) phrases.push("closed");
   if (changes.gone) phrases.push("no longer readable (watching stopped)");

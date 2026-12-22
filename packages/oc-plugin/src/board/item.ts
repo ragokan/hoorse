@@ -4,7 +4,7 @@ import { isRecord } from "../shared/record";
 import type { GhFailure, GhOk } from "../work/gh";
 import { parseRef, type ParsedRef } from "../work/refs";
 import type { BoardDeps } from "./deps";
-import { errorText, ghOf, graphqlWithProjects } from "./gql";
+import { completeBoardChecks, errorText, ghOf, graphqlWithProjects } from "./gql";
 import {
   clipUtf8,
   parseCheckRuns,
@@ -92,6 +92,7 @@ async function loadItem(deps: BoardDeps, ref: ParsedRef): Promise<GhOk<ItemReadi
       value: { login, fetched: deps.now(), item: null, error: "Not found or no access" },
     };
   }
+  await completeBoardChecks(node);
   const detail = parseDetail(node, login ?? "");
   if (!detail)
     return { ok: false, reason: "failed", message: "GitHub returned an item this can't read" };
