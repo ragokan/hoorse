@@ -109,7 +109,9 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
   attachment error. A paste inserts its text natively and
   forwards native raster image bytes. The Mac's own paste would also type the names of files copied in Finder, so
   there the input only reports the paste (`pasteBehavior`) and inserts the text with `insertText`, unless the text
-  just names the pasted files (`namesPastedFiles`). On iOS, **Paste image** reads the system clipboard
+  just names the pasted files (`namesPastedFiles`). A folder dropped or pasted from this device is sent by its path,
+  like an `@` folder, so it needs a host on this machine; on another host it is left out, the composer says so, and
+  the files beside it attach. On iOS, **Paste image** reads the system clipboard
   on demand. On Android the menu omits **Paste image** because NSH only reads clipboard text there;
   pasting an image from the keyboard still works.
 

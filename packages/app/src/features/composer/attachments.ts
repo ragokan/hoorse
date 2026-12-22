@@ -68,7 +68,7 @@ export interface FileDropSink {
   }): void;
 }
 
-type StatLocalFile = (path: string) => Promise<Pick<Stats, "isFile" | "size">>;
+type StatLocalFile = (path: string) => Promise<Pick<Stats, "isFile" | "isDirectory" | "size">>;
 
 /**
  * Whether a paste's text only names the files that come with it: a file manager puts their names (or paths) beside
@@ -114,18 +114,23 @@ export function attachmentController(input: {
   const statLocal = input.statLocalFile ?? fs.stat;
   const readLocal = input.readLocalFile ?? fs.readFile;
 
-  function localFileSources(paths: readonly string[]): Promise<PromptFileSource[]> {
-    return Promise.all(paths.map(async (path) => {
-      const name = path.split("/").filter(Boolean).pop() ?? path;
-      const stat = await statLocal(path);
-      if (!stat.isFile()) throw new Error(`${name} is not a file.`);
-      return {
-        fileName: name,
-        mimeType: mimeTypeForPath(name),
-        byteSize: stat.size,
-        readBytes: async (maxBytes: number) => (await readLocal(path)).subarray(0, maxBytes + 1),
-      };
-    }));
+  /** This device's paths that a drop or a paste carries: the files to read, and the folders. */
+  async function localSelection(paths: readonly string[]) {
+    const entries = await Promise.all(paths.map(async (path) => ({ path, name: path.split("/").filter(Boolean).pop() ?? path, stat: await statLocal(path) })));
+    const sources: PromptFileSource[] = [];
+    const folders: { path: string; name: string }[] = [];
+    for (const { path, name, stat } of entries) {
+      if (stat.isDirectory()) folders.push({ path, name });
+      else if (!stat.isFile()) throw new Error(`${name} is not a file.`);
+      else
+        sources.push({
+          fileName: name,
+          mimeType: mimeTypeForPath(name),
+          byteSize: stat.size,
+          readBytes: async (maxBytes: number) => (await readLocal(path)).subarray(0, maxBytes + 1),
+        });
+    }
+    return { sources, folders };
   }
   const pending = signal<PendingAttachment[]>([]);
   const picking = signal(false);
@@ -135,11 +140,11 @@ export function attachmentController(input: {
   const canAdd = () => !untracked(input.disabled) && draftTakes();
 
   /**
-   * accept: prepare the selection after what the draft holds; a failure is the draft's attachment error. The
+   * accept: prepare the selection after what the draft holds; a failure is the draft's attachment error (false). The
    * connection is not asked here: what was picked or pasted stays, and only a file that needs an upload can fail.
    */
   const accept = async (sources: readonly PromptFileSource[], extra: readonly ComposerFile[] = [], onError = draft.setAttachmentError) => {
-    if (untracked(preparing) || (!sources.length && !extra.length)) return;
+    if (untracked(preparing) || (!sources.length && !extra.length)) return true;
     const release = draft.hold();
     pending.set(sources.map((file) => ({ id: attachmentId(), name: file.fileName })));
     draft.setAttachmentError(undefined);
@@ -152,12 +157,14 @@ export function attachmentController(input: {
       const used = untracked(draft.files).reduce((sum, file) => sum + file.size, 0);
       const prepared = sources.length && host ? await host.preparePromptFiles(sources, used) : [];
       add([...prepared, ...extra]);
+      return true;
     } catch (error) {
       if (error instanceof PromptUploadError) {
         const hostId = untracked(input.host)?.id;
         add([...error.prepared.map((file) => ({ ...file, hostId })), ...extra]);
       }
       onError(error);
+      return false;
     } finally {
       pending.set([]);
       release();
@@ -170,6 +177,33 @@ export function attachmentController(input: {
     picking.set(true);
     try {
       await accept(await load(), [], onError);
+    } catch (error) {
+      onError(error);
+    } finally {
+      picking.set(false);
+    }
+  }
+
+  /**
+   * Adds a drop's or a paste's paths from this device. Files are read here. A folder is sent by its path, which only
+   * this machine's host can open: on another host it is left out and said so, and the files stay.
+   */
+  async function selectLocal(paths: readonly string[], sources: readonly PromptFileSource[], onError = draft.setAttachmentError, open = canAdd) {
+    if (!open() || untracked(busy)) return;
+    picking.set(true);
+    try {
+      const local = await localSelection(paths);
+      const host = untracked(input.host);
+      const here = !!host && untracked(() => host.isLocal());
+      const folders = !here ? [] : local.folders.map(({ path, name }) => {
+        const file = host.attachDirectory("", path);
+        return { ...file, name, part: { ...file.part, name } };
+      });
+      const added = await accept([...sources, ...local.sources], folders, onError);
+      if (added && !here && local.folders.length) {
+        const names = local.folders.map((folder) => folder.name).join(", ");
+        onError(new Error(`A folder can be attached only to a chat on this machine, so ${names} ${local.folders.length > 1 ? "were" : "was"} left out.`));
+      }
     } catch (error) {
       onError(error);
     } finally {
@@ -236,7 +270,7 @@ export function attachmentController(input: {
     const sources: PromptFileSource[] = [];
     for (const entry of event.files) if (entry.file) sources.push(fileSource(entry.file));
     const paths = localFilePaths(event.uris);
-    if (paths.length) void select(async () => [...sources, ...await localFileSources(paths)]);
+    if (paths.length) void selectLocal(paths, sources);
     else if (sources.length) void accept(sources);
     // A Files-tree drag (folder-drag.ts): read the dragged file through the host's folder
     // service, resolving it against this session's host and folder.
@@ -291,7 +325,7 @@ export function attachmentController(input: {
       // any other selection (usePromptPaste's clipboard files), never by its path alone — a
       // remote host cannot read this device's disk, and the budget applies either way.
       const paths = localFilePaths(event.uris);
-      if (paths.length) void select(async () => [...sources, ...await localFileSources(paths)], onError, draftTakes);
+      if (paths.length) void selectLocal(paths, sources, onError, draftTakes);
       else void accept(sources, [], onError);
     },
   };
