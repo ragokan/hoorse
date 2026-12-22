@@ -3,7 +3,7 @@
 import { describe, expect, open, test, type App } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";
 import { rowIconRunHitSlop } from "../../../ui";
-import { last, openTimeline, scrollBy, scrollUpTo } from "./test-support";
+import { inView, last, openTimeline, scrollBy, scrollUpTo } from "./test-support";
 
 await warmUp("./Entry.tsx", { width: 1100, height: 1400 });
 
@@ -442,10 +442,13 @@ describe("timeline.controls.test", () => {
 
   test("scrolling up shows Scroll to bottom, which goes back to the end", async () => {
     const app = await timeline();
+    const prompt = "text:Finish the loop conversion and run the whole suite.";
+    // Where it is, not whether its row is mounted: the list keeps some rows past its edges.
+    await app.waitUntil(() => inView(app, prompt));
     await app.scroll("id:agent-stream-list", -1500);
-    await app.waitUntil(() => !app.shows("Finish the loop conversion and run the whole suite."));
+    await app.waitUntil(() => !inView(app, prompt));
     await app.press("id:scroll-to-bottom-button");
-    await app.waitFor("text:Finish the loop conversion and run the whole suite.");
+    await app.waitUntil(() => inView(app, prompt));
   });
 
   test("scrolling to the top loads older pages", async () => {
