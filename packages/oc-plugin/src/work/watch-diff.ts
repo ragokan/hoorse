@@ -97,6 +97,22 @@ function itemState(name: LinkState["state"]): WatchSnapshot["state"] {
   return "open";
 }
 
+function failedNames(checks: LinkState["checks"]): string[] {
+  return checks?.state === "fail" ? [...(checks.failed ?? [])].slice(0, 3) : [];
+}
+
+/** What only a pull request's reading keeps, after the counts. */
+function pullFields(
+  { head, ran }: WatchReadingFields,
+  checks: LinkState["checks"],
+): Pick<WatchSnapshot, "pending" | "head" | "ran"> {
+  return {
+    pending: count((checks?.total ?? 0) - (checks?.passed ?? 0) - (checks?.failing ?? 0)),
+    ...(head ? { head } : {}),
+    ...(ran ? { ran } : {}),
+  };
+}
+
 /** The snapshot of one reading. A draft pull request is open; an issue has no checks or review. */
 export function readingToSnapshot(reading: WatchReadingFields): WatchSnapshot {
   const isPr = reading.kind === "pr";
@@ -104,7 +120,7 @@ export function readingToSnapshot(reading: WatchReadingFields): WatchSnapshot {
   return {
     state: itemState(reading.state.state),
     checks: checks?.state ?? null,
-    failed: checks?.state === "fail" ? [...(checks.failed ?? [])].slice(0, 3) : [],
+    failed: failedNames(checks),
     review: isPr ? (reading.state.review ?? null) : null,
     status: reading.state.project?.status ?? null,
     comments: count(reading.comments),
@@ -113,11 +129,7 @@ export function readingToSnapshot(reading: WatchReadingFields): WatchSnapshot {
     ...(isPr && reading.reviews ? { reviews: reading.reviews } : {}),
     passed: count(checks?.passed ?? 0),
     total: count(checks?.total ?? 0),
-    ...(isPr
-      ? { pending: count((checks?.total ?? 0) - (checks?.passed ?? 0) - (checks?.failing ?? 0)) }
-      : {}),
-    ...(isPr && reading.head ? { head: reading.head } : {}),
-    ...(isPr && reading.ran ? { ran: reading.ran } : {}),
+    ...(isPr ? pullFields(reading, checks) : {}),
   };
 }
 
@@ -197,6 +209,36 @@ function news(
   return { made, edited };
 }
 
+/** Others' new and edited comments; `by` is the newest one's author. */
+function commentChanges(
+  prev: WatchSnapshot,
+  next: WatchSnapshot,
+  viewer: string | null,
+  since: number | undefined,
+): Pick<WatchChanges, "comments" | "edited"> {
+  if (!next.thread) return {};
+  const { made, edited } = news(prev.thread, next.thread, viewer, since);
+  return {
+    ...(made.length > 0 ? { comments: { added: made.length, by: made.at(-1)!.by } } : {}),
+    ...(edited.length > 0 ? { edited: { count: edited.length, by: edited.at(-1)!.by } } : {}),
+  };
+}
+
+/** Others' new reviews; the author and verdict are the newest one's. */
+function newReviews(
+  prev: WatchSnapshot,
+  next: WatchSnapshot,
+  viewer: string | null,
+  since: number | undefined,
+): WatchChanges["reviews"] {
+  if (!next.reviews) return undefined;
+  const { made } = news(prev.reviews, next.reviews, viewer, since);
+  const newest = made.at(-1);
+  if (!newest) return undefined;
+  const { by, verdict } = newest;
+  return { added: made.length, by, ...(verdict ? { verdict } : {}) };
+}
+
 /**
  * What changed from `prev` to `next` for the subscribed events. The first reading of an entry
  * (`prev` null) is its baseline and reports nothing. A merged or closed item is terminal whatever
@@ -222,21 +264,9 @@ export function diffSnapshots(
   // issue cannot watch `review`, so either one subscribes).
   const status = wants("review") || wants("comment") ? statusChange(prev, next) : undefined;
   if (status) changes.status = status;
-  if (wants("comment") && next.thread) {
-    const { made, edited } = news(prev.thread, next.thread, viewer, since);
-    if (made.length > 0) changes.comments = { added: made.length, by: made.at(-1)!.by };
-    if (edited.length > 0) changes.edited = { count: edited.length, by: edited.at(-1)!.by };
-  }
-  if (wants("review") && next.reviews) {
-    const { made } = news(prev.reviews, next.reviews, viewer, since);
-    const newest = made.at(-1);
-    if (newest)
-      changes.reviews = {
-        added: made.length,
-        by: newest.by,
-        ...(newest.verdict ? { verdict: newest.verdict } : {}),
-      };
-  }
+  if (wants("comment")) Object.assign(changes, commentChanges(prev, next, viewer, since));
+  const reviews = wants("review") ? newReviews(prev, next, viewer, since) : undefined;
+  if (reviews) changes.reviews = reviews;
   if (wants("merge") && prev.state !== "merged" && next.state === "merged") changes.merged = true;
   if (wants("close") && prev.state !== "closed" && next.state === "closed") changes.closed = true;
   return { changes, terminal };
