@@ -17,4 +17,11 @@ describe("resolveHoorseHome", () => {
   test("defaults to the permanent Hoorse home", () => {
     expect(resolveHoorseHome({})).toBe(path.join(homedir(), ".hoorse"));
   });
+
+  // An exported but empty variable must not put keys and logs in whatever folder you are in.
+  test("reads a blank HOORSE_HOME as unset", () => {
+    for (const blank of ["", "  "]) {
+      expect(resolveHoorseHome({ HOORSE_HOME: blank })).toBe(path.join(homedir(), ".hoorse"));
+    }
+  });
 });

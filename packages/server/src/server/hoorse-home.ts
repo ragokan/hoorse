@@ -12,7 +12,7 @@ function expandHomeDir(input: string): string {
 }
 
 export function resolveHoorseHome(env: NodeJS.ProcessEnv = process.env): string {
-  const raw = env.HOORSE_HOME ?? "~/.hoorse";
+  const raw = env.HOORSE_HOME?.trim() || "~/.hoorse";
   const resolved = path.resolve(expandHomeDir(raw));
   return resolved;
 }
