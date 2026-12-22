@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitErrorText, refusedRootReason, type GitResult } from "./run.js";
+import { waitFor } from "../../../../test-utils/bun.js";
+import { gitErrorText, refusedRootReason, runGit, type GitResult } from "./run.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -92,16 +93,73 @@ test("a git failure reads as its fatal or error line, not the fetch preamble or 
   expect(
     text(failed("remote: hook output\nERROR: Repository not found.\nfatal: Could not read\n")),
   ).toBe("Repository not found.");
-  // No fatal or error line: the first line that is not a hint, as before.
+  // No fatal or error line (a hook's own output): the last lines, without hints.
   expect(
     text(
       failed(
         "The following paths are ignored by one of your .gitignore files:\na.log\nhint: Use -f\n",
       ),
     ),
-  ).toBe("The following paths are ignored by one of your .gitignore files:");
+  ).toBe("The following paths are ignored by one of your .gitignore files:\na.log");
+  const hook = [
+    "> lint",
+    "  12:7  warning",
+    ...Array.from({ length: 7 }, (_, i) => `problem ${i}`),
+  ];
+  expect(text(failed(`husky - pre-commit\n\n${hook.join("\n")}\n`))).toBe(
+    hook.slice(-8).join("\n").trim(),
+  );
+  expect(text(failed("x".repeat(1000)))).toBe("x".repeat(600));
   expect(text(failed("", "nothing to commit, working tree clean\n"))).toBe(
     "nothing to commit, working tree clean",
   );
   expect(text(failed(""))).toBe("fallback");
+});
+
+const ISOLATED = {
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Hoorse Test",
+  GIT_AUTHOR_EMAIL: "hoorse-test@example.invalid",
+  GIT_COMMITTER_NAME: "Hoorse Test",
+  GIT_COMMITTER_EMAIL: "hoorse-test@example.invalid",
+};
+
+/** A temporary repository with one hook. */
+async function repoWithHook(name: string, script: string): Promise<string> {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "hoorse-git-run-")));
+  roots.push(root);
+  await git(root, ["init", "-q"]);
+  await writeFile(join(root, ".git", "hooks", name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  return root;
+}
+
+const commit = (root: string) =>
+  runGit(root, ["commit", "--allow-empty", "-q", "-m", "x"], { timeoutMs: 1_000, env: ISOLATED });
+
+test("a timeout ends a command whose hook is still running, and stops the hook", async () => {
+  const root = await repoWithHook("pre-commit", "sleep 30 &\necho $! > child.pid\nwait");
+  const result = await commit(root);
+  expect(result.code).not.toBe(0);
+  expect(gitErrorText(result, "fallback")).toBe("git timed out after 1 s.");
+  const child = Number(await Bun.file(join(root, "child.pid")).text());
+  await waitFor(() => expect(() => process.kill(child, 0)).toThrow());
+  // SIGTERM lets git remove its own lock.
+  expect(await Bun.file(join(root, ".git", "index.lock")).exists()).toBe(false);
+});
+
+test("output held open by a process git left behind does not hold the result", async () => {
+  const root = await repoWithHook("post-commit", "sleep 30 &\necho $! > child.pid");
+  const result = await commit(root);
+  process.kill(Number(await Bun.file(join(root, "child.pid")).text()), "SIGKILL");
+  expect(result.code).toBe(0);
+});
+
+test("a repository's core.fsmonitor command never runs", async () => {
+  const root = await repoWithHook("fsmonitor", "touch fsmonitor-ran");
+  await writeFile(join(root, "a.txt"), "a\n");
+  await git(root, ["add", "a.txt"]);
+  await git(root, ["config", "core.fsmonitor", ".git/hooks/fsmonitor"]);
+  expect((await runGit(root, ["status", "--porcelain"], { env: ISOLATED })).code).toBe(0);
+  expect(await Bun.file(join(root, "fsmonitor-ran")).exists()).toBe(false);
 });

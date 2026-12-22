@@ -2,14 +2,14 @@
 // (Fetch, Refresh). The Changes tab's repo row already shows the repository name, so the readout
 // keeps it in its accessible names ("↑2 ↓1 in aurora", "Sync aurora") without repeating it on
 // screen. Pull is fast-forward only and push never forces: the daemon refuses both and this UI
-// offers neither. A missing upstream reads "Not published" in the readout (Push's tooltip and hint say it publishes to origin); a detached HEAD is explained inline; when an action fails
+// offers neither. A repository with no commits reads "No commits yet" and offers no Push. A missing upstream reads "Not published" in the readout (Push's tooltip and hint say it publishes to origin); a detached HEAD is explained inline; when an action fails
 // the daemon's own text is shown. Every host.git.* call passes `props.selectedRepoRoot()` as its
 // directory, never the session folder.
 
 import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Button, controlSizing, IconButton, Menu, MenuItem, toast, TOOLTIP_DELAY, UiText } from "../../ui";
 import type { SyncActionsProps } from "./contracts";
-import { canPush, syncCounts } from "./branch-logic";
+import { canPush, NO_COMMITS, syncCounts } from "./branch-logic";
 import { errorMessage, folderName } from "../../core";
 import {
   bumpGitRevision,
@@ -70,6 +70,7 @@ export function SyncActions(props: SyncActionsProps) {
   const branch = () => read()?.branch ?? null;
   const detached = () => read()?.detached === true;
   const upstream = () => read()?.upstream ?? null;
+  const unborn = () => read()?.unborn === true;
   const operation = () => read()?.operation ?? null;
   const busy = () => pending() !== null;
   const loaded = () => read() !== null && readError() === null;
@@ -79,7 +80,7 @@ export function SyncActions(props: SyncActionsProps) {
     if (!online()) return "Host is not connected";
     if (readError()) return "The repository status could not be read";
     if (!loaded()) return "Reading the repository...";
-    return canPush({ branch: branch(), detached: detached(), operations: operation() }).reason ?? null;
+    return canPush({ branch: branch(), detached: detached(), operations: operation(), unborn: unborn() }).reason ?? null;
   };
   /** Why Pull cannot run right now, or null when it can (fast-forward only, so it needs an upstream). */
   const pullBlocked = (): string | null => {
@@ -88,7 +89,9 @@ export function SyncActions(props: SyncActionsProps) {
     if (!loaded()) return "Reading the repository...";
     if (detached() || !branch()) return "Cannot pull a detached HEAD";
     if (operation()) return `Finish the in-progress ${operation()} first`;
-    if (!upstream()) return `${branch() ?? "This branch"} has no upstream branch yet. Push first to publish it.`;
+    if (!upstream()) {
+      return unborn() ? NO_COMMITS : `${branch() ?? "This branch"} has no upstream branch yet. Push first to publish it.`;
+    }
     return null;
   };
   const operationLabel = () => {
@@ -96,9 +99,11 @@ export function SyncActions(props: SyncActionsProps) {
     return op ? `${op[0]!.toUpperCase()}${op.slice(1)}` : "";
   };
   const noUpstream = () => loaded() && branch() !== null && !detached() && upstream() === null;
-  /** The readout: counts, else "Not published" for a branch with no upstream (it is not "up to date" with nothing), else up to date. */
-  const readout = () => counts() || (noUpstream() ? "Not published" : touch() ? "✓" : "Up to date");
-  const readoutName = () => counts() || (noUpstream() ? "Not published" : "Up to date");
+  /** Why a branch with nothing to compare reads as it does: it is not "up to date" with nothing. */
+  const unpublished = () => (loaded() && unborn() ? NO_COMMITS : noUpstream() ? "Not published" : "");
+  /** The readout: counts, else why there are none to have, else up to date. */
+  const readout = () => counts() || unpublished() || (touch() ? "✓" : "Up to date");
+  const readoutName = () => counts() || unpublished() || "Up to date";
   const pushLabel = () =>
     noUpstream() ? `Publish ${branch() ?? ""} in ${repo()} to origin` : `Push ${branch() ?? ""} in ${repo()}`;
 
@@ -109,19 +114,21 @@ export function SyncActions(props: SyncActionsProps) {
     error.set(null);
     success.set(null);
     pending.set(kind);
+    // The lines under the buttons are the selected repository's; the toast names its own.
+    const selected = () => selectedRoot() === repoRoot;
     try {
       const answer = await host.git.sync(repoRoot, kind);
       if (!answer.ok || answer.error) {
-        error.set(answer.error ?? `${kind[0]!.toUpperCase()}${kind.slice(1)} failed.`);
+        if (selected()) error.set(answer.error ?? `${kind[0]!.toUpperCase()}${kind.slice(1)} failed.`);
         return;
       }
       const text = `${VERB[kind]} ${folderName(repoRoot)}${answer.summary ? " · " + answer.summary : ""}`;
-      success.set(text);
+      if (selected()) success.set(text);
       toast.show(text, { variant: "success", testID: "git-sync-toast" });
       bumpGitRevision();
       props.onRepoChanged();
     } catch (err) {
-      error.set(errorMessage(err));
+      if (selected()) error.set(errorMessage(err));
     } finally {
       pending.set(null);
     }

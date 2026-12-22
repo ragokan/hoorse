@@ -13,6 +13,7 @@ import type {
   GitCommitsPayload,
   GitDiffPayload,
   GitMutationPayload,
+  GitStashPayload,
   GitReposPayload,
   GitStatusPayload,
   GitSyncPayload,
@@ -228,13 +229,13 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
   gitCommitDiff(directory: string, sha: string): Promise<GitCommitDiffPayload>;
   gitStage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
   gitUnstage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
-  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean }): Promise<GitMutationPayload>;
+  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }): Promise<GitMutationPayload>;
   gitCommit(directory: string, input: { message: string; amend?: boolean }): Promise<GitCommitPayload>;
   gitCheckoutBranch(
     directory: string,
     input: { branch: string; create?: boolean; startPoint?: string },
   ): Promise<GitBranchCheckoutPayload>;
-  gitStash(directory: string, input: { action: "push" | "pop"; message?: string }): Promise<GitMutationPayload>;
+  gitStash(directory: string, input: { action: "push" | "pop" | "find"; message?: string; entry?: string }): Promise<GitStashPayload>;
   gitSync(directory: string, action: "fetch" | "pull" | "push"): Promise<GitSyncPayload>;
   /** The host's HTTP origin for `/api/files/download?token=`; null when there is none. */
   downloadBaseUrl?(): string | null;
@@ -311,7 +312,10 @@ export function daemonTransport(client: DaemonClient): HostTransport {
     gitDiscard: async (directory, input) => ({ error: (await client.discardGitPaths(directory, input)).error ?? null }),
     gitCommit: (directory, input) => client.commitGitChanges(directory, input),
     gitCheckoutBranch: (directory, input) => client.checkoutGitBranch(directory, input),
-    gitStash: async (directory, input) => ({ error: (await client.stashGitChanges(directory, input)).error ?? null }),
+    gitStash: async (directory, input) => {
+      const { error, entry } = await client.stashGitChanges(directory, input);
+      return { error: error ?? null, entry: entry ?? null };
+    },
     gitSync: (directory, action) => client.syncGit(directory, action),
     subscribeFile: async (input, onUpdate) => {
       const subscription = await client.subscribeFile(input, (version) => onUpdate(version as FileVersion));

@@ -317,7 +317,9 @@ export function ChangesBody(props: ChangesBodyProps) {
             onSelect={props.onSelectFile}
             onStageAll={(section) => {
               const group = props.groups().find((g) => g.section === section);
-              if (group && group.files.length > 0) void props.stage({ paths: group.files.map((file) => file.path) });
+              // Staging marks a conflict resolved: that is one file at a time, from its own Stage button.
+              const paths = group?.files.filter((file) => file.letter !== "U").map((file) => file.path) ?? [];
+              if (paths.length > 0) void props.stage({ paths });
             }}
             onUnstageAll={(section) => {
               const group = props.groups().find((g) => g.section === section);

@@ -2572,7 +2572,10 @@ export class DaemonClient {
     return this.callPayload({ type: "git.unstage.request", directory, ...input });
   }
   /** The app confirms first; paths are required and stay inside the repository. */
-  async discardGitPaths(directory: string, input: { paths: string[]; untracked?: boolean }) {
+  async discardGitPaths(
+    directory: string,
+    input: { paths: string[]; untracked?: boolean; staged?: boolean },
+  ) {
     return this.callPayload({ type: "git.discard.request", directory, ...input });
   }
   async commitGitChanges(directory: string, input: { message: string; amend?: boolean }) {
@@ -2584,7 +2587,10 @@ export class DaemonClient {
   ) {
     return this.callPayload({ type: "git.branch.checkout.request", directory, ...input });
   }
-  async stashGitChanges(directory: string, input: { action: "push" | "pop"; message?: string }) {
+  async stashGitChanges(
+    directory: string,
+    input: { action: "push" | "pop" | "find"; message?: string; entry?: string },
+  ) {
     return this.callPayload({ type: "git.stash.request", directory, ...input });
   }
   async syncGit(directory: string, action: "fetch" | "pull" | "push") {

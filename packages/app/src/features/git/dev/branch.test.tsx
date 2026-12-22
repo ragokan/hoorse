@@ -32,6 +32,9 @@ interface RecordedCall {
 
 const calls = (app: App) => JSON.parse(app.storage()[CALLS_KEY] ?? "[]") as RecordedCall[];
 const callsOf = (app: App, method: string) => calls(app).filter((call) => call.method === method);
+/** The stash calls that change something (the commit box also reads for one to restore). */
+const stashChanges = (app: App) =>
+  callsOf(app, "stash").filter((call) => (call.args[0] as { action: string }).action !== "find");
 const text = (app: App, id: string) => app.accessibility(`id:${id}`)?.name ?? "";
 
 async function openPage(options: object = MAC): Promise<App> {
@@ -166,7 +169,7 @@ test("a dirty switch opens the dirty-branch dialog naming the repository and bra
   // The sheet is still open on the branch list, nothing was staged, stashed, committed or switched.
   expect(app.shows("id:git-branch-sheet")).toBe(true);
   expect(app.shows("id:git-branch-error")).toBe(false);
-  expect(callsOf(app, "stash")).toHaveLength(0);
+  expect(stashChanges(app)).toHaveLength(0);
   expect(callsOf(app, "commit")).toHaveLength(0);
   expect(callsOf(app, "checkoutBranch")).toHaveLength(1);
   expect(calls(app).every((call) => call.state.branch === "main")).toBe(true);
@@ -182,7 +185,7 @@ test("Stash & switch stashes everything with a branch-named message, then retrie
   await app.waitFor("id:git-dirty-dialog");
   await app.press("id:git-dirty-stash");
   await app.waitUntil(() => !app.shows("id:git-dirty-dialog") && !app.shows("id:git-branch-sheet"));
-  const stashed = callsOf(app, "stash");
+  const stashed = stashChanges(app);
   expect(stashed).toHaveLength(1);
   expect(stashed[0]!.directory).toBe(AU);
   expect(stashed[0]!.args).toEqual([{ action: "push", message: "hoorse: switch to feature/retry" }]);
@@ -439,7 +442,7 @@ test("switching the selected repository re-reads the sheet's repository: harbor-
   const checkouts = callsOf(app, "checkoutBranch");
   expect(checkouts.map((call) => call.directory)).toEqual([HARBOR, HARBOR]);
   expect(checkouts[1]!.state.branch).toBe("main");
-  const stashed = callsOf(app, "stash");
+  const stashed = stashChanges(app);
   expect(stashed).toHaveLength(1);
   expect(stashed[0]!.directory).toBe(HARBOR);
   expect(stashed[0]!.args).toEqual([{ action: "push", message: "hoorse: switch to main" }]);
@@ -522,6 +525,6 @@ test("Track C's registered gitDialogs(): discard confirmation names the paths, c
   await app.waitUntil(() => app.storage()[SWITCH_KEY] === "commit");
   expect(app.shows("id:git-dirty-dialog")).toBe(false);
   // The registered dialogs made no git call themselves: Track B decides what to run.
-  expect(callsOf(app, "stash")).toHaveLength(0);
+  expect(stashChanges(app)).toHaveLength(0);
   expect(callsOf(app, "commit")).toHaveLength(0);
 });

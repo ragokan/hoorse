@@ -9,6 +9,7 @@
 
 import { computed, effect, resource, signal, untracked, View } from "nsh";
 import { Command, type CommandItem } from "nsh/base";
+import { SWITCH_STASH_PREFIX } from "@hoorse/protocol/git";
 import { Alert, bareInputClass, Button, controlSizing, cx, Dialog, Icon, lineHeight, Pressable, Spinner, TextField, toast, UiText } from "../../ui";
 import type { BranchButtonProps } from "./contracts";
 import {
@@ -209,7 +210,7 @@ export function BranchSheet(props: BranchSheetProps) {
     const failure =
       answer.choice === "commit"
         ? (await host.git.stage(root, { all: true })).error || (await host.git.commit(root, { message: answer.message })).error
-        : (await host.git.stash(root, { action: "push", message: `hoorse: switch to ${branch}` })).error;
+        : (await host.git.stash(root, { action: "push", message: `${SWITCH_STASH_PREFIX}${branch}` })).error;
     if (failure) return setError(failure);
     const via = answer.choice === "commit" ? "Committed and switched to" : "Stashed changes and switched to";
     // The repository changed: refresh every Track C read before the retry so the branch list and

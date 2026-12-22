@@ -84,7 +84,7 @@ export function exitCreateMode(state: BranchSheetState): BranchSheetState {
 export type DirtyBranchChoice = "commit" | "stash" | "cancel";
 
 /** The text the commit box uses for a commit's pending state. */
-export type CommitPending = "none" | "commit" | "stage-all" | "push";
+export type CommitPending = "none" | "commit" | "stage-all" | "push" | "restore";
 
 /** Whether the commit message is usable (trimmed, non-empty). */
 export function commitMessageProblem(message: string): string | null {
@@ -100,9 +100,17 @@ export function syncCounts(ahead: number, behind: number): string {
 }
 
 /** Whether the Push action can run: there must be a current branch and no merge/rebase in progress. */
-export function canPush(input: { branch: string | null; detached: boolean; operations: string | null }): { ok: boolean; reason?: string } {
+export const NO_COMMITS = "No commits yet";
+
+export function canPush(input: {
+  branch: string | null;
+  detached: boolean;
+  operations: string | null;
+  unborn?: boolean;
+}): { ok: boolean; reason?: string } {
   if (input.operations) return { ok: false, reason: `Finish the in-progress ${input.operations} first` };
   if (input.detached || !input.branch) return { ok: false, reason: "Cannot push a detached HEAD" };
+  if (input.unborn) return { ok: false, reason: NO_COMMITS };
   return { ok: true };
 }
 

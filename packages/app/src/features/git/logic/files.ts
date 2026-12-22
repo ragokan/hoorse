@@ -52,8 +52,25 @@ export function statusLabel(letter: string): string {
   }
 }
 
-function isConflict(file: GitFileStatus): boolean {
-  return file.index === "U" || file.worktree === "U";
+/** An unmerged file: porcelain's `U` pairs, and both added (`AA`) or both deleted (`DD`). */
+export function isConflict(file: GitFileStatus): boolean {
+  const { index, worktree } = file;
+  return index === "U" || worktree === "U" || (index === worktree && (index === "A" || index === "D"));
+}
+
+/**
+ * What discarding a row asks of the daemon. `staged` (a row under Staged) goes back to HEAD; without
+ * it the staged edits stay. A new or renamed file has no copy to go back to on that side, so it is
+ * removed from disk (`untracked`), and a rename also names the old path to bring it back.
+ */
+export function discardRequest(file: GitListFile): { paths: string[]; untracked?: true; staged?: true } {
+  const from = file.letter === "R" ? file.originalPath : undefined;
+  const removes = file.untracked || from !== undefined || file.letter === "A" || file.letter === "C";
+  return {
+    paths: from === undefined ? [file.path] : [file.path, from],
+    ...(removes ? { untracked: true } : {}),
+    ...(file.staged ? { staged: true } : {}),
+  };
 }
 
 /** The sections for one repository's status: Staged (index changes), Changes (worktree changes), Untracked. */

@@ -237,9 +237,11 @@ test("offline: the controls show a notice and are disabled, nothing is sent; bac
   await app.waitUntil(() => app.shows("id:git-sync-offline") === false);
   await app.waitUntil(() => app.enabled("id:git-sync-push"));
   expect(text(app, "git-sync-counts")).toBe("↑2 ↓1 in aurora");
-  // Nothing was sent while offline: only reads ran (status and the branch button's branches).
+  // Nothing was sent while offline: only reads ran (status, the branch button's branches and the
+  // commit box's look for a stash).
   expect(callsOf(app, "sync")).toHaveLength(0);
-  expect(calls(app).every((call) => call.method === "status" || call.method === "branches")).toBe(true);
+  expect(calls(app).every((call) => ["status", "branches", "stash"].includes(call.method))).toBe(true);
+  expect(callsOf(app, "stash").every((call) => (call.args[0] as { action: string }).action === "find")).toBe(true);
 });
 
 test("a success line goes when the host disconnects and does not return with the connection", async () => {
@@ -335,10 +337,35 @@ test("Track C's shared helpers: folder name from a trailing-slash root, and sync
     ok: false,
     reason: "Finish the in-progress rebase first",
   });
+  expect(canPush({ branch: "main", detached: false, operations: null, unborn: true })).toEqual({
+    ok: false,
+    reason: "No commits yet",
+  });
   expect(canPush({ branch: null, detached: true, operations: null })).toEqual({
     ok: false,
     reason: "Cannot push a detached HEAD",
   });
   expect(commitMessageProblem("  ")).toBe("A commit message is required.");
   expect(commitMessageProblem(" x ")).toBeNull();
+});
+
+test("a sync that ends after switching repository is not shown under the other one", async () => {
+  using app = await openSync();
+  await app.host.send("git.delay", { action: "sync", ms: 600 });
+  await app.press("id:git-sync-push");
+  await app.host.send("git.select", { root: HARBOR });
+  await app.waitUntil(() => changed(app) === 1, { timeout: 3000 });
+  await app.waitUntil(() => app.enabled("id:git-sync-push"));
+  expect(app.shows("id:git-sync-success")).toBe(false);
+});
+
+test("a repository with no commits offers no Push, and the readout says why", async () => {
+  using app = await openSync(PHONE);
+  await app.host.send("git.patch", {
+    root: AU,
+    patch: { unborn: true, upstream: null, ahead: 0, behind: 0, commits: [] },
+  });
+  await app.waitUntil(() => text(app, "git-sync-counts") === "No commits yet in aurora");
+  expect(app.enabled("id:git-sync-push")).toBe(false);
+  expect(app.enabled("id:git-sync-pull")).toBe(false);
 });

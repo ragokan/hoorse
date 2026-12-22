@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { waitFor } from "../../../../../test-utils/bun.js";
 import { git, gitDaemonHarness } from "../test-utils/git-daemon.js";
 import type { GitOutboundMessage } from "@hoorse/protocol/git-messages";
 
@@ -200,6 +201,7 @@ describe("git daemon RPCs", () => {
       requestId: "x3",
       directory: root,
       paths: ["hello.txt"],
+      staged: true,
     });
     expect(stagedThenDiscarded.payload.error).toBeNull();
     expect(await Bun.file(join(root, "hello.txt")).text()).toBe("one\nTWO\n");
@@ -722,5 +724,480 @@ describe("git daemon RPCs", () => {
       code: "access_denied",
       requestType: "git.stage.request",
     });
+  });
+});
+
+/** A repository on `main` whose merge of `side` stopped with `hello.txt` unmerged. */
+async function conflictedRepo() {
+  const repo = await makeRepo();
+  const { root } = repo;
+  await git(root, ["switch", "-q", "-c", "side"]);
+  await writeFile(join(root, "hello.txt"), "one\nside\n");
+  await git(root, ["commit", "-q", "-am", "side change"]);
+  await git(root, ["switch", "-q", "main"]);
+  await writeFile(join(root, "hello.txt"), "one\nmain\n");
+  await git(root, ["commit", "-q", "-am", "main change"]);
+  await git(root, ["merge", "side"]).catch(() => undefined);
+  return repo;
+}
+
+type Mutation = Extract<
+  GitOutboundMessage,
+  { type: "git.stage.response" | "git.unstage.response" | "git.discard.response" }
+>;
+const mutate = async (
+  type: "git.stage.request" | "git.unstage.request" | "git.discard.request",
+  directory: string,
+  {
+    paths,
+    all,
+    ...discard
+  }: { paths?: string[]; all?: boolean; untracked?: boolean; staged?: boolean },
+) => {
+  const request = { requestId: crypto.randomUUID(), directory };
+  const reply = await ask<Mutation>(
+    type === "git.discard.request"
+      ? { ...request, ...discard, type, paths: paths ?? [] }
+      : { ...request, type, paths, all },
+  );
+  return reply.payload.error;
+};
+type StashReply = Extract<GitOutboundMessage, { type: "git.stash.response" }>;
+const stash = async (
+  directory: string,
+  action: "push" | "pop" | "find",
+  extra: { message?: string; entry?: string } = {},
+) =>
+  (
+    await ask<StashReply>({
+      type: "git.stash.request",
+      requestId: crypto.randomUUID(),
+      directory,
+      action,
+      ...extra,
+    })
+  ).payload;
+const porcelain = (root: string) => git(root, ["status", "--porcelain", "--untracked-files=all"]);
+const read = (root: string, path: string) => Bun.file(join(root, path)).text();
+const exists = (root: string, path: string) => Bun.file(join(root, path)).exists();
+
+describe("git daemon mutations keep what was not picked", () => {
+  test("a path with glob characters is that one file, in discard and in both diffs", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await mkdir(join(root, "app"));
+    for (const name of ["[id].tsx", "d.tsx", "i.tsx"]) {
+      await writeFile(join(root, "app", name), `${name}\n`);
+    }
+    expect(
+      await mutate("git.discard.request", root, { paths: ["app/[id].tsx"], untracked: true }),
+    ).toBeNull();
+    expect(await porcelain(root)).toBe("?? app/d.tsx\n?? app/i.tsx\n");
+
+    await writeFile(join(root, "app", "[id].tsx"), "id\n");
+    await git(root, ["add", "-A"]);
+    await git(root, ["commit", "-q", "-m", "three"]);
+    for (const name of ["[id].tsx", "d.tsx"]) {
+      await writeFile(join(root, "app", name), `changed ${name}\n`);
+    }
+    const diff = await ask<Extract<GitOutboundMessage, { type: "git.diff.response" }>>({
+      type: "git.diff.request",
+      requestId: "glob-diff",
+      directory: root,
+      path: "app/[id].tsx",
+      staged: false,
+    });
+    expect(diff.payload.file!.patch).not.toContain("d.tsx");
+    await git(root, ["commit", "-q", "-am", "both"]);
+    const commitDiff = await ask<Extract<GitOutboundMessage, { type: "git.commitDiff.response" }>>({
+      type: "git.commitDiff.request",
+      requestId: "glob-commit",
+      directory: root,
+      sha: (await git(root, ["rev-parse", "HEAD"])).trim(),
+    });
+    const own = commitDiff.payload.files!.find((file) => file.path === "app/[id].tsx")!;
+    expect(own.patch).not.toContain("d.tsx");
+  });
+
+  test("discard refuses a conflicted file and leaves a hand-resolved one as written", async () => {
+    const { root } = await conflictedRepo();
+    await connect();
+    await writeFile(join(root, "hello.txt"), "resolved by hand\n");
+    expect(await mutate("git.discard.request", root, { paths: ["hello.txt"] })).toContain(
+      "unresolved merge conflicts",
+    );
+    expect(await read(root, "hello.txt")).toBe("resolved by hand\n");
+    expect(await porcelain(root)).toBe("UU hello.txt\n");
+  });
+
+  test("stage all refuses while a file is unmerged; staging that file resolves it", async () => {
+    const { root } = await conflictedRepo();
+    await connect();
+    await writeFile(join(root, "other.txt"), "other\n");
+    expect(await mutate("git.stage.request", root, { all: true })).toBe(
+      "Resolve the merge conflicts first, then stage each conflicted file.",
+    );
+    expect(await porcelain(root)).toBe("UU hello.txt\n?? other.txt\n");
+    await writeFile(join(root, "hello.txt"), "one\nboth\n");
+    expect(await mutate("git.stage.request", root, { paths: ["hello.txt"] })).toBeNull();
+    expect(await mutate("git.stage.request", root, { all: true })).toBeNull();
+    expect(await porcelain(root)).toBe("M  hello.txt\nA  other.txt\n");
+  });
+
+  test("unstage says why it failed and never stages a file for deletion", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "HEAD"), "not the ref\n");
+    await git(root, ["add", "HEAD"]);
+    await git(root, ["commit", "-q", "-m", "a file named HEAD"]);
+    await writeFile(join(root, "hello.txt"), "changed\n");
+    await git(root, ["add", "hello.txt"]);
+    expect(await mutate("git.unstage.request", root, { all: true })).toBeNull();
+    expect(await porcelain(root)).toBe(" M hello.txt\n");
+
+    await git(root, ["add", "hello.txt"]);
+    await writeFile(join(root, ".git", "index.lock"), "");
+    expect(await mutate("git.unstage.request", root, { paths: ["hello.txt"] })).toContain(
+      "index.lock",
+    );
+    expect(await mutate("git.unstage.request", root, { all: true })).toContain("index.lock");
+    // Discard stops on that failure instead of going on to the file.
+    expect(
+      await mutate("git.discard.request", root, { paths: ["hello.txt"], staged: true }),
+    ).toContain("index.lock");
+    expect(await read(root, "hello.txt")).toBe("changed\n");
+  });
+
+  test("discard from Changes keeps staged edits and restores the file from the index", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "hello.txt"), "staged\n");
+    await writeFile(join(root, "added.txt"), "staged new\n");
+    await git(root, ["add", "hello.txt", "added.txt"]);
+    await writeFile(join(root, "hello.txt"), "later\n");
+    await writeFile(join(root, "added.txt"), "later new\n");
+    for (const path of ["hello.txt", "added.txt"]) {
+      expect(await mutate("git.discard.request", root, { paths: [path] })).toBeNull();
+    }
+    expect(await porcelain(root)).toBe("A  added.txt\nM  hello.txt\n");
+    expect(await read(root, "hello.txt")).toBe("staged\n");
+    expect(await read(root, "added.txt")).toBe("staged new\n");
+    // Nothing is left to discard outside the index, so a request without `staged` changes nothing.
+    expect(await mutate("git.discard.request", root, { paths: ["hello.txt"] })).toBe(
+      "hello.txt has only staged changes. Discard it under Staged.",
+    );
+  });
+
+  test("discard from Staged goes back to HEAD, for new and renamed files too", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    const content = "one\ntwo\nthree\nfour\nfive\n";
+    await writeFile(join(root, "old.txt"), content);
+    await git(root, ["add", "old.txt"]);
+    await git(root, ["commit", "-q", "-m", "old"]);
+
+    await writeFile(join(root, "added.txt"), "new\n");
+    await git(root, ["add", "added.txt"]);
+    // Removing a file needs the same confirmation as an untracked one, asked before the index moves.
+    expect(await mutate("git.discard.request", root, { paths: ["added.txt"], staged: true })).toBe(
+      "added.txt is new; confirming removal is required.",
+    );
+    expect(await porcelain(root)).toBe("A  added.txt\n");
+    expect(
+      await mutate("git.discard.request", root, {
+        paths: ["added.txt"],
+        staged: true,
+        untracked: true,
+      }),
+    ).toBeNull();
+    expect(await porcelain(root)).toBe("");
+    expect(await exists(root, "added.txt")).toBe(false);
+
+    await git(root, ["mv", "old.txt", "new.txt"]);
+    expect(
+      await mutate("git.discard.request", root, {
+        paths: ["new.txt", "old.txt"],
+        staged: true,
+        untracked: true,
+      }),
+    ).toBeNull();
+    expect(await porcelain(root)).toBe("");
+    expect(await read(root, "old.txt")).toBe(content);
+
+    // The old name in use again is a file of its own: its content stays.
+    await git(root, ["mv", "old.txt", "new.txt"]);
+    await writeFile(join(root, "old.txt"), "written after the rename\n");
+    expect(
+      await mutate("git.discard.request", root, {
+        paths: ["new.txt", "old.txt"],
+        staged: true,
+        untracked: true,
+      }),
+    ).toBeNull();
+    expect(await porcelain(root)).toBe(" M old.txt\n");
+    expect(await read(root, "old.txt")).toBe("written after the rename\n");
+  });
+
+  test("discard removes an intent-to-add file instead of emptying it", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "intent.txt"), "not staged yet\n");
+    await git(root, ["add", "-N", "intent.txt"]);
+    expect(await mutate("git.discard.request", root, { paths: ["intent.txt"] })).toBe(
+      "intent.txt is new; confirming removal is required.",
+    );
+    expect(await read(root, "intent.txt")).toBe("not staged yet\n");
+    expect(
+      await mutate("git.discard.request", root, { paths: ["intent.txt"], untracked: true }),
+    ).toBeNull();
+    expect(await porcelain(root)).toBe("");
+    expect(await exists(root, "intent.txt")).toBe(false);
+  });
+
+  test("the stash of 'Stash & switch' is found on its branch and popped by id, not as the newest", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "hello.txt"), "switch work\n");
+    await writeFile(join(root, "new.txt"), "new\n");
+    expect((await stash(root, "push", { message: "hoorse: switch to feature" })).error).toBeNull();
+    const { entry } = await stash(root, "find");
+    expect(entry).toMatch(/^[0-9a-f]{40}$/);
+    // A newer stash of your own stays where it is.
+    await writeFile(join(root, "hello.txt"), "mine\n");
+    await git(root, ["stash", "push", "-q", "-m", "mine"]);
+    await git(root, ["switch", "-q", "-c", "feature"]);
+    expect((await stash(root, "find")).entry).toBeNull();
+    await git(root, ["switch", "-q", "main"]);
+    expect((await stash(root, "pop", { entry: entry! })).error).toBeNull();
+    expect(await read(root, "hello.txt")).toBe("switch work\n");
+    expect(await read(root, "new.txt")).toBe("new\n");
+    expect(await git(root, ["stash", "list", "--format=%gs"])).toBe("On main: mine\n");
+    expect((await stash(root, "pop", { entry: entry! })).error).toBe(
+      "Those stashed changes are no longer in the stash.",
+    );
+    expect(await read(root, "hello.txt")).toBe("switch work\n");
+  });
+
+  test("restoring a stash that conflicts says so and keeps the entry", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "hello.txt"), "stashed\n");
+    await stash(root, "push", { message: "hoorse: switch to feature" });
+    const { entry } = await stash(root, "find");
+    await writeFile(join(root, "hello.txt"), "committed since\n");
+    await git(root, ["commit", "-q", "-am", "since"]);
+    expect((await stash(root, "pop", { entry: entry! })).error).toBe(
+      "The stashed changes conflict with this branch. Resolve the conflicted files; the stash entry is kept.",
+    );
+    expect(await porcelain(root)).toBe("UU hello.txt\n");
+    expect((await stash(root, "find")).entry).toBe(entry);
+  });
+
+  test("discard says so when a submodule or a nested repository is left as it was", async () => {
+    const { root } = await makeRepo();
+    const library = await makeRepo();
+    await connect();
+    await git(root, [
+      "-c",
+      "protocol.file.allow=always",
+      "submodule",
+      "add",
+      "-q",
+      library.root,
+      "sub",
+    ]);
+    await git(root, ["commit", "-q", "-m", "submodule"]);
+    await writeFile(join(root, "sub", "hello.txt"), "edited inside\n");
+    const nested = join(root, "nested");
+    await mkdir(nested);
+    await git(nested, ["init", "-q", "-b", "main"]);
+    await writeFile(join(nested, "a.txt"), "a\n");
+
+    expect(await mutate("git.discard.request", root, { paths: ["sub"] })).toBe(
+      "sub still has changes. A submodule or a nested repository is discarded from inside it.",
+    );
+    expect(await mutate("git.discard.request", root, { paths: ["nested/"], untracked: true })).toBe(
+      "nested/ still has changes. A submodule or a nested repository is discarded from inside it.",
+    );
+    expect(await read(root, "sub/hello.txt")).toBe("edited inside\n");
+    expect(await read(root, "nested/a.txt")).toBe("a\n");
+  });
+});
+
+type SyncReply = Extract<GitOutboundMessage, { type: "git.sync.response" }>;
+type Branches = Extract<GitOutboundMessage, { type: "git.branches.response" }>;
+type CheckoutReply = Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>;
+const sync = async (directory: string, action: "pull" | "push") =>
+  (
+    await ask<SyncReply>({
+      type: "git.sync.request",
+      requestId: crypto.randomUUID(),
+      directory,
+      action,
+    })
+  ).payload;
+const checkout = async (
+  directory: string,
+  input: { branch: string; create?: boolean; startPoint?: string },
+) =>
+  (
+    await ask<CheckoutReply>({
+      type: "git.branch.checkout.request",
+      requestId: crypto.randomUUID(),
+      directory,
+      ...input,
+    })
+  ).payload;
+const rev = async (directory: string, ref: string) =>
+  (await git(directory, ["rev-parse", ref])).trim();
+const commitFile = async (directory: string, name: string, content: string) => {
+  await writeFile(join(directory, name), content);
+  await git(directory, ["add", "--", name]);
+  await git(directory, ["commit", "-q", "-m", name]);
+  return rev(directory, "HEAD");
+};
+const hook = (directory: string, name: string, script: string) =>
+  writeFile(join(directory, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+describe("git daemon pushes, pulls and names", () => {
+  test("a branch started from origin/main is pushed under its own name, never to main", async () => {
+    const { root, remote, baseSha } = await makeRepo();
+    await connect();
+    for (const [branch, pushDefault] of [
+      ["feature", "simple"],
+      ["other", "upstream"],
+    ]) {
+      await git(root, ["switch", "-q", "-c", branch, "origin/main"]);
+      await git(root, ["config", "push.default", pushDefault]);
+      const head = await commitFile(root, `${branch}.txt`, "work\n");
+      expect(await sync(root, "push")).toMatchObject({ ok: true, error: null });
+      expect(await rev(remote, "main")).toBe(baseSha);
+      expect(await rev(remote, branch)).toBe(head);
+      expect(await git(root, ["rev-parse", "--abbrev-ref", "@{u}"])).toBe(`origin/${branch}\n`);
+    }
+
+    // A differently named upstream that is not the remote's default is deliberate.
+    await git(root, ["push", "-q", "origin", "main:release"]);
+    await git(root, ["switch", "-q", "-c", "hotfix", "origin/release"]);
+    const hotfix = await commitFile(root, "hotfix.txt", "fix\n");
+    expect(await sync(root, "push")).toMatchObject({ ok: true, error: null });
+    expect(await rev(remote, "release")).toBe(hotfix);
+
+    // A branch the app creates tracks nothing until it is pushed.
+    expect(
+      await checkout(root, { branch: "from-main", create: true, startPoint: "origin/main" }),
+    ).toMatchObject({ error: null });
+    expect(await git(root, ["for-each-ref", "--format=%(upstream)", "refs/heads/from-main"])).toBe(
+      "\n",
+    );
+  });
+  test("a first push goes to the only remote when none is called origin", async () => {
+    const { root, remote } = await makeRepo();
+    await connect();
+    await git(root, ["remote", "rename", "origin", "fork"]);
+    await git(root, ["switch", "-q", "-c", "topic"]);
+    const head = await commitFile(root, "topic.txt", "topic\n");
+    expect(await sync(root, "push")).toMatchObject({ ok: true, error: null });
+    expect(await rev(remote, "topic")).toBe(head);
+
+    // With several remotes and no origin, which one to publish to is not ours to guess.
+    await git(root, ["remote", "add", "second", remote]);
+    await git(root, ["switch", "-q", "-c", "unpublished"]);
+    expect(await sync(root, "push")).toMatchObject({
+      ok: false,
+      error: "Several remotes and none is called origin. Publish this branch from a terminal.",
+    });
+  });
+  test("a push the remote's hook refuses shows what the hook said", async () => {
+    const { root, remote } = await makeRepo();
+    await connect();
+    await hook(remote, "hooks/pre-receive", "echo 'main is protected'\nexit 1");
+    await commitFile(root, "local.txt", "local\n");
+    const pushed = await sync(root, "push");
+    expect(pushed.ok).toBe(false);
+    expect(pushed.error).toBe(
+      "Push rejected by the remote (pre-receive hook declined).\nmain is protected",
+    );
+  });
+  test("a pull waits for the repository's queue, and its fetch leaves status readable", async () => {
+    const { root, remote } = await makeRepo();
+    await connect();
+    const other = join(root, "..", "other");
+    await git(root, ["clone", "-q", remote, other]);
+    await commitFile(other, "remote.txt", "remote\n");
+    await git(other, ["push", "-q", "origin", "main"]);
+
+    const log = join(root, "..", "order");
+    await hook(
+      root,
+      ".git/hooks/pre-commit",
+      `echo start >> "${log}"; sleep 1; echo end >> "${log}"; exit 1`,
+    );
+    await hook(root, ".git/hooks/post-merge", `echo merge >> "${log}"`);
+    await writeFile(join(root, "local.txt"), "local\n");
+    await git(root, ["add", "local.txt"]);
+    const committing = ask<Extract<GitOutboundMessage, { type: "git.commit.response" }>>({
+      type: "git.commit.request",
+      requestId: "slow-commit",
+      directory: root,
+      message: "refused",
+    });
+    await waitFor(async () => expect(await Bun.file(log).text()).toContain("start"));
+    const [pulled] = await Promise.all([sync(root, "pull"), committing]);
+    expect(pulled).toMatchObject({ ok: true, error: null });
+    expect(await Bun.file(log).text()).toBe("start\nend\nmerge\n");
+
+    // A fetch that takes its time.
+    await commitFile(other, "later.txt", "later\n");
+    await git(other, ["push", "-q", "origin", "main"]);
+    await git(root, ["config", "remote.origin.uploadpack", "sleep 2; git-upload-pack"]);
+    let done = false;
+    const slow = sync(root, "pull").then((payload) => {
+      done = true;
+      return payload;
+    });
+    await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+      type: "git.status.request",
+      requestId: "while-fetching",
+      directory: root,
+    });
+    expect(done).toBe(false);
+    expect(await slow).toMatchObject({ ok: true, error: null });
+    expect(await Bun.file(join(root, "later.txt")).text()).toBe("later\n");
+  });
+  test("a file name with a tilde or a backslash is taken as written", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    const names = ["~$report.docx", "a\\b.txt"];
+    for (const name of names) await writeFile(join(root, name), "content\n");
+    expect(await mutate("git.stage.request", root, { paths: names })).toBeNull();
+    expect(await git(root, ["diff", "--cached", "--name-only", "-z"])).toBe(
+      "a\\b.txt\0~$report.docx\0",
+    );
+    expect(await mutate("git.unstage.request", root, { paths: names })).toBeNull();
+    for (const name of names) {
+      expect(
+        await mutate("git.discard.request", root, { paths: [name], untracked: true }),
+      ).toBeNull();
+    }
+    expect(await porcelain(root)).toBe("");
+  });
+  test("a branch that shares a tag's name keeps its own name", async () => {
+    const { root, remote } = await makeRepo();
+    await connect();
+    await git(root, ["switch", "-q", "-c", "v2"]);
+    await git(root, ["tag", "v2"]);
+    const listed = await ask<Branches>({
+      type: "git.branches.request",
+      requestId: "tagged",
+      directory: root,
+    });
+    expect(listed.payload.current).toBe("v2");
+    expect(listed.payload.branches!.map((branch) => branch.name).sort()).toEqual(["main", "v2"]);
+    const head = await commitFile(root, "v2.txt", "two\n");
+    expect(await sync(root, "push")).toMatchObject({ ok: true, error: null });
+    expect(await rev(remote, "refs/heads/v2")).toBe(head);
+    expect(await checkout(root, { branch: "main" })).toMatchObject({ error: null });
+    expect(await checkout(root, { branch: "v2" })).toMatchObject({ error: null, branch: "v2" });
+    expect(await git(root, ["symbolic-ref", "HEAD"])).toBe("refs/heads/v2\n");
   });
 });

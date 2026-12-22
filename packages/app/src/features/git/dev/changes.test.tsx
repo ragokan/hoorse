@@ -421,3 +421,61 @@ test("phone: stage/unstage actions are touch-sized buttons inside the drill-in; 
   await app.waitFor("id:git-file-unstaged-src/dispatch/backoff.ts");
   app.dispose();
 });
+
+test("Stage all leaves a conflicted file for you to stage once it is resolved", async () => {
+  const app = await openMac();
+  await app.host.send("git.repo", {
+    directory: FOLDERS.aurora,
+    patch: { conflicted: ["src/dispatch/backoff.ts"] },
+  });
+  await openChanges(app);
+  await app.waitFor("id:git-group-unstaged");
+  // The untracked group stages normally; the Changes group holds only the conflicted file.
+  expect(app.enabled("id:git-stage-all-unstaged")).toBe(false);
+  expect(app.enabled("id:git-stage-all-untracked")).toBe(true);
+  app.dispose();
+});
+
+test("Discard under Changes keeps the staged edits of the same file; under Staged it goes back to HEAD", async () => {
+  const app = await openMac();
+  await app.host.send("git.repo", {
+    directory: FOLDERS.aurora,
+    patch: { staged: ["src/dispatch/backoff.ts"], editedSinceStaged: ["src/dispatch/backoff.ts"] },
+  });
+  await openChanges(app);
+  confirmAlerts(app);
+  await app.press("id:git-file-unstaged-src/dispatch/backoff.ts");
+  await app.waitFor("id:git-discard-file");
+  await app.press("id:git-discard-file");
+  await alertShown(app);
+  await app.waitUntil(() => !has(app, "id:git-file-unstaged-src/dispatch/backoff.ts"));
+  expect(has(app, "id:git-file-staged-src/dispatch/backoff.ts")).toBe(true);
+  expect(has(app, "id:git-action-error")).toBe(false);
+  await app.press("id:git-file-staged-src/dispatch/backoff.ts");
+  await app.waitFor("id:git-discard-file");
+  await app.press("id:git-discard-file");
+  await alertShown(app);
+  await app.waitUntil(() => !has(app, "id:git-file-staged-src/dispatch/backoff.ts"));
+  expect(has(app, "id:git-action-error")).toBe(false);
+  app.dispose();
+});
+
+test("discarding a staged new file says it is removed from disk, and removes it", async () => {
+  const app = await openMac();
+  await app.host.send("git.repo", {
+    directory: FOLDERS.aurora,
+    patch: { staged: ["test/jitter.test.ts"], untracked: [] },
+  });
+  await openChanges(app);
+  confirmAlerts(app);
+  await app.press("id:git-file-staged-test/jitter.test.ts");
+  await app.waitFor("id:git-discard-file");
+  await app.press("id:git-discard-file");
+  await alertShown(app);
+  expect(alertTexts(app)).toContain(
+    "Discard changes to test/jitter.test.ts? This new file will be removed from disk. This cannot be undone.",
+  );
+  await app.waitUntil(() => !has(app, "id:git-file-staged-test/jitter.test.ts"));
+  await app.waitFor("text:Removed test/jitter.test.ts");
+  app.dispose();
+});

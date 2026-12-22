@@ -9,10 +9,12 @@ import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Alert, Button, Icon, TextField, toast, UiText } from "../../ui";
 import type { CommitBoxProps } from "./contracts";
 import { commitMessageProblem, type CommitPending } from "./branch-logic";
+import { isConflict } from "./logic/files";
 import { errorMessage, folderName } from "../../core";
 import {
   bumpGitRevision,
   buttonSize,
+  gitRevision,
   gitSource,
   hostOnline,
   inSheet,
@@ -59,27 +61,67 @@ export function CommitBox(props: CommitBoxProps) {
   });
 
   const files = () => read()?.files ?? [];
-  const stagedCount = () => files().filter((file) => file.staged).length;
+  // The daemon reports a conflicted file as staged; it is not ready to commit.
+  const stagedCount = () => files().filter((file) => file.staged && !isConflict(file)).length;
+  const conflictCount = () => files().filter(isConflict).length;
+  const conflictReason = () =>
+    `${conflictCount()} conflicted ${conflictCount() === 1 ? "file: resolve and stage it" : "files: resolve and stage each one"} first`;
   const dirtyCount = () => files().length;
   const busy = () => pending() !== "none";
   const loaded = () => read() !== null && readError() === null;
   const hasMessage = () => commitMessageProblem(message()) === null;
   const branch = () => read()?.branch ?? null;
   const detached = () => read()?.detached === true;
+  // What "Stash & switch" left behind on this branch. Re-read after the app's own Git work and a
+  // change of branch, not on every status refresh.
+  const stashBranch = computed(() => branch());
+  const stashSource = computed(() => {
+    const host = props.host();
+    const at = stashBranch();
+    if (!props.active() || !host || !at || !hostOnline(host)) return null;
+    return { host, root: root(), branch: at, key: gitRevision() };
+  });
+  const stash = resource(stashSource, async (src) => ({
+    source: src,
+    answer: await src.host.git.stash(src.root, { action: "find" }),
+  }));
+  const stashEntry = () => {
+    const found = stash();
+    if (!found || found.source.root !== root() || found.source.branch !== branch()) return null;
+    return online() ? (found.answer.entry ?? null) : null;
+  };
   const pushReady = () => !detached() && branch() !== null;
 
   const canCommit = () => online() && loaded() && !busy() && hasMessage() && stagedCount() > 0;
-  const canStageAll = () => online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0;
-  const canPush = () => online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0 && pushReady();
+  // Stage all would commit the conflict markers, and so would Commit & push with nothing staged.
+  const canStageAll = () => online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0 && conflictCount() === 0;
+  const canPush = () =>
+    online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0 && pushReady() &&
+    (conflictCount() === 0 || stagedCount() > 0);
 
-  const finish = (text: string) => {
-    success.set(text);
-    toast.show(text, { variant: "success", testID: "git-commit-toast" });
-    bumpGitRevision();
-    props.onRepoChanged();
+  const restore = async () => {
+    const host = props.host();
+    const repoRoot = root();
+    const entry = stashEntry();
+    if (!host || !repoRoot || !entry || busy()) return;
+    error.set(null);
+    success.set(null);
+    pending.set("restore");
+    try {
+      const popped = await host.git.stash(repoRoot, { action: "pop", entry });
+      bumpGitRevision();
+      props.onRepoChanged();
+      if (root() !== repoRoot) return;
+      if (popped.error) error.set(popped.error);
+      else success.set("Restored stashed changes");
+    } catch (err) {
+      if (root() === repoRoot) error.set(errorMessage(err));
+    } finally {
+      pending.set("none");
+    }
   };
 
-  const run = async (mode: Exclude<CommitPending, "none">) => {
+  const run = async (mode: Exclude<CommitPending, "none" | "restore">) => {
     const host = props.host();
     const repoRoot = root();
     if (!host || !repoRoot || busy()) return;
@@ -104,6 +146,19 @@ export function CommitBox(props: CommitBoxProps) {
     success.set(null);
     pending.set(mode);
     const messageUsed = message().trim();
+    // The lines under the box are the selected repository's: a result that lands after switching away
+    // is not shown there.
+    const selected = () => root() === repoRoot;
+    const refuse = (text: string) => {
+      if (selected()) error.set(text);
+    };
+    const finish = (text: string) => {
+      bumpGitRevision();
+      props.onRepoChanged();
+      if (!selected()) return;
+      success.set(text);
+      toast.show(text, { variant: "success", testID: "git-commit-toast" });
+    };
     try {
       // Stage all & Commit always stages every change; Commit & push stages everything only when
       // nothing is staged yet, so a partial staging stays as it was.
@@ -111,13 +166,13 @@ export function CommitBox(props: CommitBoxProps) {
       if (needsStageAll) {
         const staged = await host.git.stage(repoRoot, { all: true });
         if (staged.error) {
-          error.set(staged.error);
+          refuse(staged.error);
           return;
         }
       }
       const committed = await host.git.commit(repoRoot, { message: messageUsed });
       if (committed.error) {
-        error.set(committed.error);
+        refuse(committed.error);
         return;
       }
       const sha = committed.sha ? committed.sha.slice(0, 7) : null;
@@ -129,7 +184,7 @@ export function CommitBox(props: CommitBoxProps) {
           message.set("");
           bumpGitRevision();
           props.onRepoChanged();
-          error.set(pushed.error ?? "Push failed after the commit was made.");
+          refuse(pushed.error ?? "Push failed after the commit was made.");
           return;
         }
         message.set("");
@@ -139,7 +194,7 @@ export function CommitBox(props: CommitBoxProps) {
       message.set("");
       finish(`Committed${sha ? " " + sha : ""}`);
     } catch (err) {
-      error.set(errorMessage(err));
+      refuse(errorMessage(err));
     } finally {
       pending.set("none");
     }
@@ -174,6 +229,25 @@ export function CommitBox(props: CommitBoxProps) {
         <UiText size="sm" color="destructive-text" role="alert" testID="git-commit-status-error">
           {readError() ?? ""}
         </UiText>
+      </If>
+      <If when={stashEntry()}>
+        <View class="flex-row items-center gap-1.5" testID="git-stash-row">
+          <Icon name="archive" size="sm" color="foreground-muted" />
+          <UiText size="sm" color="foreground-secondary" numberOfLines={1} class="min-w-0 flex-1">
+            {"Stashed changes"}
+          </UiText>
+          <Button
+            variant="outline"
+            size={secondarySize()}
+            loading={pending() === "restore"}
+            disabled={busy()}
+            accessibilityHint={`Put the changes stashed when you left ${branch() ?? "this branch"} back into ${repo()}`}
+            testID="git-stash-restore"
+            onPress={() => void restore()}
+          >
+            {"Restore"}
+          </Button>
+        </View>
       </If>
       <TextField
         value={message()}
@@ -230,9 +304,11 @@ export function CommitBox(props: CommitBoxProps) {
             disabled={!canStageAll()}
             class="grow"
             accessibilityHint={
-              !hasMessage()
-                ? "Type a commit message first"
-                : `Stage all ${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} and commit`
+              conflictCount() > 0
+                ? conflictReason()
+                : !hasMessage()
+                  ? "Type a commit message first"
+                  : `Stage all ${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} and commit`
             }
             testID="git-commit-stage-all"
             onPress={() => void run("stage-all")}
@@ -247,7 +323,9 @@ export function CommitBox(props: CommitBoxProps) {
             leftIcon="upload"
             class="grow"
             accessibilityHint={
-              !hasMessage()
+              conflictCount() > 0 && stagedCount() === 0
+                ? conflictReason()
+                : !hasMessage()
                 ? "Type a commit message first"
                 : !pushReady()
                   ? "Cannot push a detached HEAD"
@@ -263,6 +341,11 @@ export function CommitBox(props: CommitBoxProps) {
       <If when={dirtyCount() > 0 && !busy()}>
         <UiText size="sm" color="foreground-muted" testID="git-commit-summary">
           {`${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} · ${stagedCount()} staged`}
+        </UiText>
+      </If>
+      <If when={conflictCount() > 0}>
+        <UiText size="sm" color="status-warning" testID="git-commit-conflicts">
+          {conflictReason()}
         </UiText>
       </If>
     </View>

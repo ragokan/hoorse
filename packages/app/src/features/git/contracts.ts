@@ -120,6 +120,10 @@ export interface DiscardConfirmation {
   paths: string[];
   /** True when any path is untracked and will be removed from disk. */
   untracked?: boolean;
+  /** The path is a new file under Staged (or added with `git add -N`): it is removed from disk. */
+  added?: boolean;
+  /** The path was renamed from this: discarding brings the old name back and removes the new one. */
+  renamedFrom?: string;
 }
 
 /** The dialogs Track B asks through before destructive or branch-changing work. */

@@ -19,9 +19,11 @@ import type {
   GitMutationPayload,
   GitRepo,
   GitReposPayload,
+  GitStashPayload,
   GitStatusPayload,
   GitSyncPayload,
 } from "@hoorse/protocol/git";
+import { SWITCH_STASH_PREFIX } from "@hoorse/protocol/git";
 
 /** A changed file as native VCS reports it. */
 export interface FakeVcsFile {
@@ -64,14 +66,22 @@ export interface FakeRepo {
   behind?: number;
   /** Commit history (ahead of base), newest first. */
   commits?: FakeCommit[];
+  /** Paths among `working` that a merge left conflicted. */
+  conflicted?: string[];
+  /** Staged paths edited again since (listed under Staged and under Changes). */
+  editedSinceStaged?: string[];
+  /** No commit yet. */
+  unborn?: boolean;
   /** Untracked paths among `working` (default: added files). */
   untracked?: string[];
-  /** staged discard calls (path + untracked flag) for assertions. */
-  discards?: { paths: string[]; untracked: boolean }[];
+  /** Discard calls, for assertions. */
+  discards?: { paths: string[]; untracked: boolean; staged: boolean }[];
   /** commit messages passed to `git.commit`. */
   commitMessages?: string[];
   /** stashes pushed (messages). */
   stashes?: string[];
+  /** The branch each of `stashes` was made on. */
+  stashedOn?: string[];
   /** sync actions called. */
   syncs?: string[];
   /** `/api/vcs/diff` refuses as too large (the daemon's `too_large`). */
@@ -298,12 +308,20 @@ export class FakeGit {
     if (failure !== undefined) return { isRepo: true, error: failure };
     const repo = this.repo(directory);
     if (repo.provider !== "git") return { isRepo: false, error: "Not a Git repository." };
-    const files = repo.working.map((file) => statusOfFile(file, this.isStaged(repo, file.file), this.isUntracked(repo, file.file)));
+    const files = repo.working.map((file) => {
+      const status = statusOfFile(file, this.isStaged(repo, file.file), this.isUntracked(repo, file.file));
+      // As the daemon reports an unmerged file.
+      if (repo.conflicted?.includes(file.file)) return { ...status, index: "U" as const, worktree: "U" as const, staged: true };
+      if (status.staged && repo.editedSinceStaged?.includes(file.file)) {
+        return { ...status, worktree: "M" as const, additions: file.additions, deletions: file.deletions };
+      }
+      return status;
+    });
     return {
       isRepo: true,
       branch: repo.branch.current ?? null,
       detached: !repo.branch.current,
-      unborn: false,
+      unborn: repo.unborn === true,
       upstream: repo.upstream ?? null,
       ahead: repo.ahead ?? (repo.committed.length > 0 ? repo.committed.length : 0),
       behind: repo.behind ?? 0,
@@ -373,6 +391,7 @@ export class FakeGit {
     const paths = input.all ? repo.working.map((file) => file.file) : (input.paths ?? []);
     if (paths.length === 0) return { error: "No paths were given." };
     repo.staged = [...new Set([...(repo.staged ?? []), ...paths])];
+    repo.conflicted = repo.conflicted?.filter((path) => !paths.includes(path));
     this.emit("filesystem.changed", directory);
     return { error: null };
   }
@@ -389,17 +408,31 @@ export class FakeGit {
     return { error: null };
   }
 
-  discard(directory: string, input: { paths: string[]; untracked?: boolean }): GitMutationPayload {
+  discard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }): GitMutationPayload {
     const repo = this.repo(directory);
     if (repo.provider !== "git") return { error: "Not a Git repository." };
     if (!input.paths.length) return { error: "No paths were given." };
-    const drop = new Set(input.paths);
+    const drop = new Set<string>();
     for (const path of input.paths) {
-      if (this.isUntracked(repo, path) && input.untracked !== true) {
-        return { error: `${path} is untracked; confirming removal is required.` };
+      const staged = this.isStaged(repo, path);
+      // As the daemon: a file with no copy to go back to is removed only when the request says so.
+      const isNew =
+        this.isUntracked(repo, path) ||
+        (input.staged === true && repo.working.some((file) => file.file === path && file.status === "added"));
+      if (isNew && input.untracked !== true) {
+        return { error: `${path} is ${this.isUntracked(repo, path) ? "untracked" : "new"}; confirming removal is required.` };
+      }
+      // From Changes a staged file keeps its staged edits.
+      if (!staged || input.staged) drop.add(path);
+      else if (!repo.editedSinceStaged?.includes(path)) {
+        return { error: `${path} has only staged changes. Discard it under Staged.` };
       }
     }
-    repo.discards = [...(repo.discards ?? []), { paths: [...input.paths], untracked: input.untracked === true }];
+    repo.editedSinceStaged = repo.editedSinceStaged?.filter((path) => !input.paths.includes(path));
+    repo.discards = [
+      ...(repo.discards ?? []),
+      { paths: [...input.paths], untracked: input.untracked === true, staged: input.staged === true },
+    ];
     repo.working = repo.working.filter((file) => !drop.has(file.file));
     repo.staged = (repo.staged ?? []).filter((path) => !drop.has(path));
     repo.untracked = (repo.untracked ?? []).filter((path) => !drop.has(path));
@@ -465,13 +498,21 @@ export class FakeGit {
     return { error: null, branch: name, reason: null };
   }
 
-  stash(directory: string, input: { action: "push" | "pop"; message?: string }): GitMutationPayload {
+  stash(directory: string, input: { action: "push" | "pop" | "find"; message?: string; entry?: string }): GitStashPayload {
     const repo = this.repo(directory);
     if (repo.provider !== "git") return { error: "Not a Git repository." };
+    if (input.action === "find") {
+      const branch = repo.branch.current;
+      const index = (repo.stashes ?? []).findLastIndex(
+        (message, i) => repo.stashedOn?.[i] === branch && message.startsWith(SWITCH_STASH_PREFIX),
+      );
+      return { error: null, entry: index < 0 ? null : `stash-${index}` };
+    }
     if (input.action === "push") {
       if (repo.working.length === 0) return { error: "No local changes to stash." };
       const message = (input.message ?? "").trim() || "hoorse: work in progress";
       repo.stashes = [...(repo.stashes ?? []), message];
+      repo.stashedOn = [...(repo.stashedOn ?? []), repo.branch.current ?? ""];
       repo.working = [];
       repo.staged = [];
       repo.untracked = [];
@@ -479,7 +520,9 @@ export class FakeGit {
       return { error: null };
     }
     if ((repo.stashes ?? []).length === 0) return { error: "No stash entries found." };
-    repo.stashes = (repo.stashes ?? []).slice(0, -1);
+    const index = input.entry ? Number(input.entry.slice("stash-".length)) : repo.stashes!.length - 1;
+    repo.stashes = repo.stashes!.filter((_, i) => i !== index);
+    repo.stashedOn = repo.stashedOn?.filter((_, i) => i !== index);
     repo.working = [...defaultFakeRepo().working];
     this.emit("filesystem.changed", directory);
     return { error: null };

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { githubRemote, parseGithubRemote, runGit } from "./git.js";
@@ -93,4 +93,16 @@ test("parseGithubRemote accepts GitHub forms and rejects others", () => {
   expect(parseGithubRemote("not a url")).toBeNull();
   expect(parseGithubRemote("https://github.com/owner/repo/extra")).toBeNull();
   expect(parseGithubRemote("")).toBeNull();
+});
+
+test("runGit never runs a repository's core.fsmonitor command", async () => {
+  const cwd = await repo("monitored");
+  const marker = join(dir, "ran");
+  const monitor = join(dir, "monitor.sh");
+  await writeFile(monitor, `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 });
+  await writeFile(join(cwd, "a.txt"), "a\n");
+  expect((await runGit(["add", "a.txt"], { cwd })).ok).toBe(true);
+  expect((await runGit(["config", "core.fsmonitor", monitor], { cwd })).ok).toBe(true);
+  expect((await runGit(["status", "--porcelain"], { cwd })).ok).toBe(true);
+  expect(await Bun.file(marker).exists()).toBe(false);
 });

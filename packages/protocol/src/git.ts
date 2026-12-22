@@ -238,7 +238,10 @@ export const GitDiscardRequest = type({
   requestId: "string",
   directory: nonEmpty,
   paths: nonEmptyArray,
+  /** The app confirmed that untracked and new files among the paths are removed from disk. */
   "untracked?": "boolean",
+  /** The file was picked under Staged: it goes back to HEAD. Without it staged edits are kept. */
+  "staged?": "boolean",
 });
 export type GitDiscardRequest = typeof GitDiscardRequest.infer;
 export const GitDiscardResponse = type({
@@ -285,17 +288,23 @@ export const GitBranchCheckoutResponse = type({
 });
 export type GitBranchCheckoutResponse = typeof GitBranchCheckoutResponse.infer;
 
+/** How "Stash & switch" names its stash, followed by the branch it switched to. */
+export const SWITCH_STASH_PREFIX = "hoorse: switch to ";
+
 export const GitStashRequest = type({
   type: "'git.stash.request'",
   requestId: "string",
   directory: nonEmpty,
-  action: "'push' | 'pop'",
+  /** `find` reads the newest "Stash & switch" stash made on the current branch. */
+  action: "'push' | 'pop' | 'find'",
   "message?": "string",
+  /** The entry `pop` takes, as `find` returned it; without it the newest. */
+  "entry?": "string",
 });
 export type GitStashRequest = typeof GitStashRequest.infer;
 export const GitStashResponse = type({
   type: "'git.stash.response'",
-  payload: { requestId: "string", "error?": "string | null" },
+  payload: { requestId: "string", "error?": "string | null", "entry?": "string | null" },
 });
 export type GitStashResponse = typeof GitStashResponse.infer;
 
@@ -327,6 +336,7 @@ export interface GitMutationPayload {
   error: string | null;
 }
 export type GitCommitPayload = Omit<GitCommitResponse["payload"], "requestId">;
+export type GitStashPayload = Omit<GitStashResponse["payload"], "requestId">;
 export type GitBranchCheckoutPayload = Omit<GitBranchCheckoutResponse["payload"], "requestId">;
 export type GitSyncPayload = Omit<GitSyncResponse["payload"], "requestId">;
 export type GitReposPayload = Omit<GitReposResponse["payload"], "requestId">;

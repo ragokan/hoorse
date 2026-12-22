@@ -26,6 +26,7 @@ import {
   gitDialogs,
 } from "./contracts";
 import {
+  discardRequest,
   groupFiles,
   uncommittedTotals,
   type FileGroup,
@@ -306,12 +307,15 @@ export function ChangesTab(props: ChangesTabProps) {
   const discard = async (file: GitListFile) => {
     const current = actor();
     if (!current) return;
-    const extra = file.untracked ? { untracked: true } : {};
-    if (!(await gitDialogs().confirmDiscard({ scope, repoRoot: root(), paths: [file.path], ...extra }))) return;
+    const request = discardRequest(file);
+    const renamedFrom = request.paths[1];
+    const removed = request.untracked === true && renamedFrom === undefined;
+    const kind = file.untracked ? { untracked: true } : removed ? { added: true } : renamedFrom ? { renamedFrom } : {};
+    if (!(await gitDialogs().confirmDiscard({ scope, repoRoot: root(), paths: [file.path], ...kind }))) return;
     await act(
       current,
-      (git, repo) => git.discard(repo, { paths: [file.path], ...extra }),
-      () => toast.show(file.untracked ? `Removed ${file.path}` : `Discarded changes to ${file.path}`),
+      (git, repo) => git.discard(repo, request),
+      () => toast.show(removed ? `Removed ${file.path}` : `Discarded changes to ${file.path}`),
     );
   };
   const openFile = () => {

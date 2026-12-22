@@ -339,7 +339,7 @@ export class FakeTransport implements HostTransport {
   gitUnstage(directory: string, input: { paths?: string[]; all?: boolean }) {
     return Promise.resolve(this.git.unstage(directory, input));
   }
-  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean }) {
+  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }) {
     return Promise.resolve(this.git.discard(directory, input));
   }
   gitCommit(directory: string, input: { message: string; amend?: boolean }) {
@@ -348,7 +348,7 @@ export class FakeTransport implements HostTransport {
   gitCheckoutBranch(directory: string, input: { branch: string; create?: boolean; startPoint?: string }) {
     return Promise.resolve(this.git.checkoutBranch(directory, input));
   }
-  gitStash(directory: string, input: { action: "push" | "pop"; message?: string }) {
+  gitStash(directory: string, input: { action: "push" | "pop" | "find"; message?: string; entry?: string }) {
     return Promise.resolve(this.git.stash(directory, input));
   }
   gitSync(directory: string, action: "fetch" | "pull" | "push") {

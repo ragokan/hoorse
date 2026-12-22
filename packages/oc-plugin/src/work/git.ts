@@ -10,7 +10,8 @@ export async function runGit(
   opts: { cwd: string; signal?: AbortSignal; timeoutMs?: number },
 ): Promise<GitResult> {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
-  const result = await spawnCapture(["git", ...args], {
+  // `core.fsmonitor` is a command from the repository's own config, run on every index read.
+  const result = await spawnCapture(["git", "-c", "core.fsmonitor=false", ...args], {
     cwd: opts.cwd,
     env: { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" },
     stdin: "ignore",
@@ -29,6 +30,14 @@ export async function runGit(
   }
   if (result.code === 0) return { ok: true, stdout: result.stdout };
   return { ok: false, message: result.stderr.trim() || `git exited with code ${result.code}` };
+}
+
+/** The remote OpenCode compares with: origin, else the only remote, else upstream, else the first. */
+export function pickRemote(names: readonly string[]): string | undefined {
+  if (names.includes("origin")) return "origin";
+  if (names.length === 1) return names[0];
+  if (names.includes("upstream")) return "upstream";
+  return names[0];
 }
 
 const GITHUB_HOST = /^(?:www\.)?github\.com$/i;

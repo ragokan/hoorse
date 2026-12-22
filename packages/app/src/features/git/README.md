@@ -30,9 +30,11 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   summary ("Uncommitted changes" and "Commits ahead of base", each with its own counts), the list
   rail (wide columns ≥ 720 pt) and the diff pane (wide: side by side; narrow: tap a file to drill
   in, Back returns to the list), file actions (Stage / Unstage / Discard changes / Delete file /
-  Open file), Track C slots.
+  Open file; discard under Changes keeps staged edits, under Staged it goes back to HEAD), Track C
+  slots.
 - `file-list.tsx` — NSH `List` over a plain array of grouped rows or tree rows (stable keys),
-  section headers with Stage all / Unstage all, tree toggle on wide rails.
+  section headers with Stage all / Unstage all (Stage all leaves conflicted files), tree toggle on
+  wide rails.
 - `diff-view.tsx` — shows one bounded `git.diff` patch on NSH's native `DiffView`: unified (phone)
   or split (wide columns), Wrap lines, Hide whitespace (the server's `ignoreWhitespace` re-read, whose
   patch has no whitespace-only change), Collapse diff, Refresh; states loading, error + Retry, binary, too large
@@ -50,6 +52,10 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   without an explicit confirmation).
 - `dev/` — the fixture entry and tests: `changes.test.tsx` (headless app tests), the two `*.screens.test.tsx` frame tests and
   `logic.test.ts` (pure helpers).
+
+The commit box shows a "Stashed changes" row with Restore on a branch that "Stash & switch" left
+changes behind on. It is read after the app's own Git work and on a change of branch, not on file
+writes, so a stash popped in a terminal leaves the row until then; Restore says it is gone.
 
 ## Composer pill
 

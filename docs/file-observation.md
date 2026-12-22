@@ -13,12 +13,32 @@ and sidebar. The Git tab reads and acts through the daemon's own `git.*` RPCs
 staged/unstaged/untracked split, `git.diff` one bounded per-file patch (512 KiB / 4000 lines, else
 `tooLarge`), `git.branches` / `git.commits` / `git.commitDiff` history, and the mutations
 `git.stage`, `git.unstage`, `git.discard` (explicit paths only, the app confirms first),
-`git.commit`, `git.branch.checkout`, `git.stash` (push/pop) and `git.sync` (fetch, pull
+`git.commit`, `git.branch.checkout`, `git.stash` (push/pop/find) and `git.sync` (fetch, pull
 `--ff-only`, push without force). Reads require `files.read`; mutations `files.write`. Expected
 refusals (dirty switch, rejected push, empty commit message) come back in the reply's `error` field,
-not as an `rpc_error`. The daemon runs git with argv arrays only
-(`GIT_TERMINAL_PROMPT=0`, no shell), refuses the home/system folder as a repository, keeps paths
-inside the work tree, and queues mutations per repository root.
+not as an `rpc_error`. A hook's refusal reads as its last lines, since git adds no error line of its own. The daemon runs git with argv arrays only
+(`GIT_TERMINAL_PROMPT=0`, no shell), refuses the home/system folder as a repository, reads paths as
+names rather than patterns, turns off `core.fsmonitor` (a command from the repository's config that
+every index read would run; hooks and filters still run), keeps them inside the work tree, and queues mutations per repository
+root.
+
+Staging everything refuses while a file is unmerged, so conflict markers are not staged wholesale;
+staging that one file by path resolves it, which the app offers only file by file (its section
+Stage all skips conflicted files and "Stage all & Commit" is disabled).
+
+Discard goes back to what the picked row is compared with. From Changes the file returns to the
+index, so staged edits survive; from Staged (`staged: true`) it returns to HEAD. A new or renamed
+file is removed only with `untracked: true`. Conflicted files are refused, and submodules and nested
+repositories are discarded from inside them.
+
+"Stash & switch" names its stash `hoorse: switch to <branch>`. `git.stash` `find` returns the newest
+one made on the current branch and `pop` takes that entry by commit id, so a newer stash of yours is
+never popped in its place.
+
+The daemon creates branches without tracking. When a branch's upstream is the remote's default
+branch under another name, a push goes to the branch's own name and tracks that; any other
+upstream is left to `push.default`. A pull fetches outside the repository's queue and only
+fast-forwards inside it, so a slow remote doesn't block status.
 
 OpenCode 2.4 has no general working-tree change event, so a visible pill probes `vcs.status`
 every two seconds and on `filesystem.changed`. Don't use `vcs.diff` for that poll: it returns

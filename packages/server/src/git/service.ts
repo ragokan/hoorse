@@ -90,7 +90,7 @@ export async function handleGitRequest(message: GitInboundRequest): Promise<GitO
     }
     case "git.discard.request": {
       const result = await serialized(message.directory, () =>
-        discardPaths(message.directory, { paths: message.paths, untracked: message.untracked }),
+        discardPaths(message.directory, message),
       );
       return { type: "git.discard.response", payload: { requestId, error: result.error } };
     }
@@ -123,12 +123,14 @@ export async function handleGitRequest(message: GitInboundRequest): Promise<GitO
     }
     case "git.stash.request": {
       const result = await serialized(message.directory, () =>
-        stashAction(message.directory, { action: message.action, message: message.message }),
+        stashAction(message.directory, message),
       );
-      return { type: "git.stash.response", payload: { requestId, error: result.error } };
+      return { type: "git.stash.response", payload: { requestId, ...result } };
     }
     case "git.sync.request": {
-      const result = await syncAction(message.directory, { action: message.action });
+      const result = await syncAction(message.directory, message, (run) =>
+        serialized(message.directory, run),
+      );
       return {
         type: "git.sync.response",
         payload: {

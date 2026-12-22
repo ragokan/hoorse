@@ -5,6 +5,7 @@ import { getErrorMessage } from "@hoorse/protocol/error-utils";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { killProcessTree } from "../utils/process-tree.js";
 
 /** A git command's result. Never throws for a non-zero exit; callers classify it. */
 export interface GitResult {
@@ -37,15 +38,18 @@ export async function runGit(
   args: readonly string[],
   options: { timeoutMs?: number; env?: Record<string, string> } = {},
 ): Promise<GitResult> {
+  // A path is that one file, never a pattern ("app/[id].tsx" also matches app/d.tsx). Only commands
+  // that take paths get the flag: hooks inherit it, and `stash push -u` misbehaves under it.
+  const literal = args.includes("--") ? ["--literal-pathspecs"] : [];
   let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
   try {
-    proc = Bun.spawn(["git", ...args], {
+    // `core.fsmonitor` is a command from the repository's own config, run on every index read.
+    proc = Bun.spawn(["git", "-c", "core.fsmonitor=false", ...literal, ...args], {
       cwd,
       env: { ...gitEnv(), ...options.env },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      timeout: options.timeoutMs ?? READ_TIMEOUT_MS,
     });
   } catch (error) {
     return {
@@ -55,23 +59,44 @@ export async function runGit(
       truncated: false,
     };
   }
+  // A hook or an ssh child holds git's pipes open, and outlives a git that is killed alone. At the
+  // timeout the whole tree is signalled (SIGTERM, so git removes its locks) and the pipes dropped.
+  const timeoutMs = options.timeoutMs ?? READ_TIMEOUT_MS;
+  const expired = new AbortController();
+  const timer = setTimeout(async () => {
+    // A git that already exited has no tree left to find.
+    if (proc.exitCode === null && proc.signalCode === null) {
+      await killProcessTree(proc.pid, "SIGTERM").catch(() => {
+        // Refused: the pipes are dropped either way.
+      });
+    }
+    expired.abort();
+  }, timeoutMs);
   const [stdout, stderr, code] = await Promise.all([
-    readCapped(proc.stdout),
-    new Response(proc.stderr).text(),
+    readCapped(proc.stdout, expired.signal),
+    readCapped(proc.stderr, expired.signal),
     proc.exited,
   ]);
+  clearTimeout(timer);
+  const timedOut = expired.signal.aborted && code !== 0;
   return {
     code,
     stdout: stdout.text,
-    stderr: stderr.slice(0, 64 * 1024),
+    stderr: timedOut
+      ? `fatal: git timed out after ${timeoutMs / 1000} s.\n${stderr.text}`
+      : stderr.text.slice(0, 64 * 1024),
     truncated: stdout.truncated,
   };
 }
 
 async function readCapped(
   stream: ReadableStream<Uint8Array>,
+  abandon: AbortSignal,
 ): Promise<{ text: string; truncated: boolean }> {
   const reader = stream.getReader();
+  // Ends the pending read: what arrived so far is the result.
+  const cancel = () => void reader.cancel().catch(() => {});
+  abandon.addEventListener("abort", cancel, { once: true });
   const chunks: Uint8Array[] = [];
   let total = 0;
   let truncated = false;
@@ -94,6 +119,7 @@ async function readCapped(
       total += value.byteLength;
     }
   } finally {
+    abandon.removeEventListener("abort", cancel);
     reader.releaseLock();
   }
   const bytes = new Uint8Array(total);
@@ -105,20 +131,34 @@ async function readCapped(
   return { text: new TextDecoder().decode(bytes), truncated };
 }
 
+const ERROR_TAIL_LINES = 8;
+const ERROR_TAIL_CHARS = 600;
+
 /**
  * git's refusal without its "fatal: " prefix: the first fatal or error line, which follows the
- * preamble a fetch prints ("From <remote>") and precedes the hints. Output with neither reads as its
- * first line that is not a hint.
+ * preamble a fetch prints ("From <remote>") and precedes the hints. Output with neither is a hook's
+ * own (git adds nothing when a hook stops a commit), and says why at the end: the last lines.
  */
 export function gitErrorText(result: GitResult, fallback: string): string {
   const lines = (result.stderr.trim() || result.stdout.trim())
     .split("\n")
-    .map((line) => line.trim())
+    .map((line) => line.trimEnd())
     .filter(Boolean);
-  const line =
-    lines.find((entry) => /^(fatal|error):/i.test(entry)) ??
-    lines.find((entry) => !/^hint:/i.test(entry));
-  return line?.replace(/^(fatal|error|warning):\s*/i, "").trim() || fallback;
+  const marked = lines.find((line) => /^\s*(fatal|error):/i.test(line));
+  const text =
+    marked ??
+    lines
+      .filter((line) => !/^\s*hint:/i.test(line))
+      .slice(-ERROR_TAIL_LINES)
+      .join("\n")
+      .slice(-ERROR_TAIL_CHARS);
+  return text.trim().replace(/^(fatal|error|warning):\s*/i, "") || fallback;
+}
+
+/** The checked-out branch, or null when HEAD is detached. `--short` says "heads/x" when a tag is x too. */
+export async function currentBranch(root: string): Promise<string | null> {
+  const head = await runGit(root, ["--no-optional-locks", "symbolic-ref", "--quiet", "HEAD"]);
+  return head.code === 0 ? head.stdout.trim().replace(/^refs\/heads\//, "") : null;
 }
 
 /** The folder's repository root (symlinks resolved), or null when it is not inside a work tree. */
@@ -186,8 +226,9 @@ export async function resolveRepository(
 /** A repo-relative path that cannot escape the root: no absolute path, no "..", no NUL. */
 export function safeRepoPath(root: string, input: string): string | null {
   if (!input || input.includes("\0")) return null;
-  if (path.isAbsolute(input) || input.startsWith("~")) return null;
-  const normalized = path.posix.normalize(input.replaceAll("\\", "/"));
+  // "~" and "\\" are ordinary characters in a name git reports ("~$report.docx"): nothing expands them.
+  if (path.isAbsolute(input)) return null;
+  const normalized = path.posix.normalize(input);
   if (
     normalized === "." ||
     normalized === ".." ||
