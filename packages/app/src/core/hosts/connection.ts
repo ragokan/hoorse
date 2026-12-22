@@ -437,6 +437,7 @@ export class HostConnection implements HostLink {
     subscribeFile: (input, onUpdate) => this.subscribeFile(input, onUpdate),
     gitRepos: (directory, options) => this.forward((inner) => inner.gitRepos(directory, options)),
     gitStatus: (directory) => this.forward((inner) => inner.gitStatus(directory)),
+    gitUnreachableCommits: (directory) => this.forward((inner) => inner.gitUnreachableCommits(directory)),
     gitDiff: (input) => this.forward((inner) => inner.gitDiff(input)),
     gitBranches: (directory, options) => this.forward((inner) => inner.gitBranches(directory, options)),
     gitCommits: (directory, options) => this.forward((inner) => inner.gitCommits(directory, options)),

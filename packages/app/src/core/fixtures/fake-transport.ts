@@ -321,6 +321,9 @@ export class FakeTransport implements HostTransport {
   gitStatus(directory: string) {
     return Promise.resolve(this.git.logRead("status", directory, this.git.status(directory)));
   }
+  gitUnreachableCommits(directory: string) {
+    return Promise.resolve(this.git.unreachableCommits(directory));
+  }
   gitDiff(input: { directory: string; path: string; originalPath?: string; staged: boolean; context?: number; ignoreWhitespace?: boolean }) {
     return Promise.resolve(this.git.diff(input));
   }

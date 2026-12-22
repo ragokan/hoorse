@@ -10,6 +10,7 @@ import type {
   GitDiffPayload,
   GitMutationPayload,
   GitReposPayload,
+  GitWorktreeUnreachablePayload,
   GitStatusPayload,
   GitSyncPayload,
 } from "@hoorse/protocol/git";
@@ -252,6 +253,8 @@ export interface GitApi {
 
   /** The repositories in or around a folder: the containing repo (if any) and nested repos (bounded). */
   repos(directory: string, options?: { refresh?: boolean }): Promise<GitReposPayload>;
+  /** The commits removing a worktree would lose, and a free branch name to keep them under. */
+  unreachableCommits(directory: string): Promise<GitWorktreeUnreachablePayload>;
   // The daemon's `git.*` RPCs (packages/protocol/src/git.ts): exact status/staged split, per-file
   // bounded patches, staging, discard (after confirmation), commit, branches, stashes and sync.
   /** Branch, upstream, ahead/behind and per-file index/worktree state (no patches). */
@@ -360,6 +363,7 @@ export function createGitApi(api: OpenCodeApi, events?: GitEventSource, transpor
       return JSON.stringify(data);
     },
     repos: (directory, options) => need().gitRepos(directory, options),
+    unreachableCommits: (directory) => need().gitUnreachableCommits(directory),
     status: (directory) => need().gitStatus(directory),
     fileDiff: (directory, path, options) => need().gitDiff({ directory, path, ...options }),
     branches: (directory, options) => need().gitBranches(directory, options),

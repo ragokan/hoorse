@@ -16,6 +16,7 @@ import type {
   GitReposPayload,
   GitStatusPayload,
   GitSyncPayload,
+  GitWorktreeUnreachablePayload,
 } from "@hoorse/protocol/git";
 import type { OpenCodeEvent } from "./types";
 
@@ -215,6 +216,7 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
   /** Daemon git RPCs (`git.*.request`): the live client's methods, or the in-memory fake. */
   gitRepos(directory: string, options?: { refresh?: boolean }): Promise<GitReposPayload>;
   gitStatus(directory: string): Promise<GitStatusPayload>;
+  gitUnreachableCommits(directory: string): Promise<GitWorktreeUnreachablePayload>;
   gitDiff(input: {
     directory: string;
     path: string;
@@ -302,6 +304,7 @@ export function daemonTransport(client: DaemonClient): HostTransport {
     requestDownloadToken: async (cwd, path) => strip(await client.requestDownloadToken(cwd, path)) as DownloadTokenResponse,
     gitRepos: (directory, options) => client.listGitRepos(directory, options),
     gitStatus: (directory) => client.getGitStatus(directory),
+    gitUnreachableCommits: (directory) => client.getUnreachableCommits(directory),
     gitDiff: (input) => client.getGitDiff(input),
     gitBranches: (directory, options) => client.listGitBranches(directory, options),
     gitCommits: (directory, options) => client.listGitCommits(directory, options),

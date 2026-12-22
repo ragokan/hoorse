@@ -11,7 +11,8 @@ branch and provider information, and branch-mode `vcs.diff` supplies the totals 
 and sidebar. The Git tab reads and acts through the daemon's own `git.*` RPCs
 (`packages/protocol/src/git.ts`, `packages/server/src/git/`): `git.status` gives the exact
 staged/unstaged/untracked split, `git.diff` one bounded per-file patch (512 KiB / 4000 lines, else
-`tooLarge`), `git.branches` / `git.commits` / `git.commitDiff` history, and the mutations
+`tooLarge`), `git.branches` / `git.commits` / `git.commitDiff` history, `git.worktree.unreachable`
+(what removing a worktree would lose), and the mutations
 `git.stage`, `git.unstage`, `git.discard` (explicit paths only, the app confirms first),
 `git.commit`, `git.branch.checkout`, `git.stash` (push/pop) and `git.sync` (fetch, pull
 `--ff-only`, push without force). Reads require `files.read`; mutations `files.write`. Expected

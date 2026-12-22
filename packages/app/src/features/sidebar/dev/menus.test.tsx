@@ -1,7 +1,7 @@
 // Headless tests of the sidebar's menus: the session kebab and context menu.
 //   nsh test src/features/sidebar/dev/menus.test.tsx
 import { expect, open, test } from "nsh/test";
-import { alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
+import { alertMessage, alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 
 const ENTRY = "./Entry.tsx";
 const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
@@ -360,7 +360,48 @@ test("a session in an agent's new worktree offers Remove worktree, and removing 
   expect(removals(app)[0]).toEqual({ projectID: "prj_aurora", directory: "/Users/demo/code/aurora-worktrees/row-check", force: false });
 });
 
+// OpenCode removes a worktree with commits on no branch without refusing.
+test("Remove worktree keeps commits on no branch under one first", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { [WORKTREE_RISK_KEY]: JSON.stringify({ commits: 2 }) } });
+  await app.waitFor("id:sidebar-session-row-ses_fx_worktree");
+  app.onDialog((dialog) => dialog.buttons.find((button) => button === "Keep as a branch") ?? null);
+  await app.rightClick("id:sidebar-session-row-ses_fx_worktree");
+  await app.press("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
+  await alertShown(app);
+  expect(alertMessage(app)).toContain("2 commits there are on no branch, tag or remote and would be lost.");
+  expect(alertMessage(app)).toContain("Keep as a branch saves them as kept-3f2a9c1.");
+  await app.waitUntil(() => removals(app).length === 1);
+  expect(calls(app).map((call) => call.method)).toEqual(["BRANCH", "DELETE"]);
+  expect(calls(app)[0]!.body).toEqual({ branch: "kept-3f2a9c1", create: true });
+  await app.waitFor("text:Worktree removed. Its commits are on kept-3f2a9c1.");
+});
+
+test("a worktree whose branch cannot be made stays", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { [WORKTREE_RISK_KEY]: JSON.stringify({ commits: 1, branchError: "cannot lock ref" }) } });
+  await app.waitFor("id:sidebar-session-row-ses_fx_worktree");
+  app.onDialog((dialog) => dialog.buttons.find((button) => button === "Keep as a branch") ?? null);
+  await app.rightClick("id:sidebar-session-row-ses_fx_worktree");
+  await app.press("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
+  await alertShown(app);
+  expect(alertMessage(app)).toContain("1 commit there is on no branch, tag or remote and would be lost.");
+  await app.waitFor("text:cannot lock ref");
+  expect(removals(app)).toEqual([]);
+});
+
+test("Remove worktree says when the commits there could not be checked", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { [WORKTREE_RISK_KEY]: JSON.stringify({ commits: null }) } });
+  await app.waitFor("id:sidebar-session-row-ses_fx_worktree");
+  cancelAlerts(app);
+  await app.rightClick("id:sidebar-session-row-ses_fx_worktree");
+  await app.press("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
+  const asked = await alertShown(app);
+  expect(alertMessage(app)).toContain("Its commits could not be checked: any on no branch, tag or remote would be lost.");
+  expect(asked.buttons).toEqual(["Cancel", "Remove"]);
+  expect(removals(app)).toEqual([]);
+});
+
 const WORKTREE_DIRTY_KEY = "@hoorse:dev/sidebar-worktree-dirty";
+const WORKTREE_RISK_KEY = "@hoorse:dev/sidebar-worktree-risk";
 const CALLS_KEY = "@hoorse:dev/sidebar-calls";
 type Call = { method: string; path: string; body?: Record<string, unknown> };
 function calls(app: { storage(): Record<string, string> }): Call[] {

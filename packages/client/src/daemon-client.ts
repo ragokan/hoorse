@@ -2541,6 +2541,10 @@ export class DaemonClient {
   async listGitRepos(directory: string, options: { refresh?: boolean } = {}) {
     return this.callPayload({ type: "git.repos.request", directory, ...options });
   }
+  /** The commits removing a worktree would lose, and a free branch name to keep them under. */
+  async getUnreachableCommits(directory: string) {
+    return this.callPayload({ type: "git.worktree.unreachable.request", directory });
+  }
   /** One folder's git state: branch, upstream, ahead/behind and per-file counts (no patches). */
   async getGitStatus(directory: string): Promise<Omit<GitStatusResponse["payload"], "requestId">> {
     return this.callPayload({ type: "git.status.request", directory });

@@ -2,7 +2,16 @@
 // (openSidebarSession and the jump actions), agent copy menu items, the open-in-file-manager menu item,
 // session rename, archiving and Remove worktree. Mutations go through the Core's HostStore.
 import { Clipboard, computed } from "nsh";
-import { errorMessage, isForceRequired, nodeNested, noteInteraction, sessionActivity, type HostStore, type SessionNode } from "../../core";
+import { AlertDialog } from "nsh/base";
+import {
+  errorMessage,
+  isForceRequired,
+  nodeNested,
+  noteInteraction,
+  sessionActivity,
+  type HostStore,
+  type SessionNode,
+} from "../../core";
 import { linkedWorktree } from "../../core/client/opencode/project-worktrees";
 import {
   FINDER_TARGET,
@@ -216,17 +225,41 @@ function rowWorktree(state: SidebarState, node: SessionNode): { projectID: strin
 }
 
 /**
- * Remove worktree: confirm, then OpenCode's worktree.remove. Git refuses a checkout with modified or untracked files,
- * so that answer asks again before removing it with force. The sidebar's projects follow OpenCode's worktree.updated.
+ * Remove worktree: confirm, then OpenCode's worktree.remove. The question counts the commits that would go with the
+ * folder (on no branch, tag or remote) and offers to keep them under a new branch first. Git refuses a checkout with
+ * modified or untracked files, so that answer asks again before removing it with force. The sidebar's projects follow
+ * OpenCode's worktree.updated.
  */
 export async function removeWorktree(host: HostStore, target: { projectID: string; directory: string }): Promise<void> {
-  const confirmed = await confirmDialog({
+  // A host that cannot say (an older daemon, a failed read) is not the same as nothing to lose.
+  const commits = await host.git.unreachableCommits(target.directory).catch(() => null);
+  const count = commits && !commits.error ? commits.count : undefined;
+  const branch = count ? commits!.branch : undefined;
+  const { action } = await AlertDialog.show({
     title: "Remove worktree?",
-    message: `Removing ${target.directory} deletes the folder and its checkout on ${host.name()}. Its sessions stay in the sidebar and History, without their folder.`,
-    confirmLabel: "Remove",
-    destructive: true,
+    description: [
+      `Removing ${target.directory} deletes the folder and its checkout on ${host.name()}. Its sessions stay in the sidebar and History, without their folder.`,
+      count === undefined ? "Its commits could not be checked: any on no branch, tag or remote would be lost." : "",
+      branch
+        ? `${count} ${count === 1 ? "commit there is" : "commits there are"} on no branch, tag or remote and would be lost. Keep as a branch saves them as ${branch}.`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    actions: [
+      { id: "cancel", label: "Cancel", role: "cancel" },
+      ...(branch ? [{ id: "keep", label: "Keep as a branch" }] : []),
+      { id: "remove", label: "Remove", role: "destructive" },
+    ],
+    closeOnEscape: true,
+    closeOnBackdropPress: true,
   });
-  if (!confirmed) return;
+  const keep = action === "keep" ? branch : undefined;
+  if (!keep && action !== "remove") return;
+  if (keep) {
+    const kept = await host.git.checkoutBranch(target.directory, { branch: keep, create: true });
+    if (kept.error) throw new Error(kept.error);
+  }
   try {
     await host.api.removeWorktree({ ...target, force: false });
   } catch (error) {
@@ -240,7 +273,7 @@ export async function removeWorktree(host: HostStore, target: { projectID: strin
     if (!forced) return;
     await host.api.removeWorktree({ ...target, force: true });
   }
-  toast.show("Worktree removed", { variant: "success" });
+  toast.show(keep ? `Worktree removed. Its commits are on ${keep}.` : "Worktree removed", { variant: "success" });
 }
 
 export function copySessionId(sessionID: string): void {

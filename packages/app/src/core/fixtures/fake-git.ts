@@ -19,6 +19,7 @@ import type {
   GitMutationPayload,
   GitRepo,
   GitReposPayload,
+  GitWorktreeUnreachablePayload,
   GitStatusPayload,
   GitSyncPayload,
 } from "@hoorse/protocol/git";
@@ -165,6 +166,13 @@ export class FakeGit {
   private readonly nestedRepos = new Map<string, { root: string; rel: string; submodule: boolean; repo: FakeRepo }[]>();
   /** The next git.repos answer reports truncated (a cap was hit). */
   reposTruncated = false;
+  /** Commits on no branch by worktree folder, as `git.worktree.unreachable` counts them; null: the read is refused. */
+  readonly unreachable = new Map<string, number | null>();
+  unreachableCommits(directory: string): GitWorktreeUnreachablePayload {
+    const count = this.unreachable.has(directory) ? this.unreachable.get(directory)! : 0;
+    if (count === null) return { error: "git rev-list failed" };
+    return { error: null, count, ...(count ? { branch: "kept-3f2a9c1" } : {}) };
+  }
   /** Expected refusals for the app's tests: "repos" | "status" | "diff" -> error message (the daemon's error field). */
   readonly failures = new Map<string, string>();
   /** Every git.diff read (tests assert the hide-whitespace refetch). */

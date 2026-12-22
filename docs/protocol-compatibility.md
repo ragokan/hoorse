@@ -225,7 +225,7 @@ host has no account or no read has succeeded; a refusal counts as a failed read.
 
 Git reads and actions use the daemon's `git.*.request` / `git.*.response` pair
 (`packages/protocol/src/git.ts`): reads (`git.status`, `git.diff`, `git.branches`, `git.commits`,
-`git.commitDiff`) require `files.read`, mutations (`git.stage`, `git.unstage`, `git.discard`,
+`git.commitDiff`, `git.worktree.unreachable`) require `files.read`, mutations (`git.stage`, `git.unstage`, `git.discard`,
 `git.commit`, `git.branch.checkout`, `git.stash`, `git.sync`) require `files.write`. Expected
 git refusals are the reply's `error` field, so they never look like a transport failure. Native
 `vcs.*` stays the composer/sidebar read path.

@@ -35,6 +35,7 @@ export const OPENDESIGN_KEY = "@hoorse:dev/sidebar-opendesign";
 export const OPENCODE_KEY = "@hoorse:dev/sidebar-opencode";
 const WORKTREE_DIRTY_KEY = "@hoorse:dev/sidebar-worktree-dirty";
 const CALLS_KEY = "@hoorse:dev/sidebar-calls";
+const WORKTREE_RISK_KEY = "@hoorse:dev/sidebar-worktree-risk";
 export const DAEMON_VERSION_KEY = "@hoorse:dev/sidebar-daemon-version";
 
 function emptyCore(): Core {
@@ -163,8 +164,10 @@ function showDevCallouts() {
 /**
  * Remove worktree: the local host's worktree writes go to Storage "@hoorse:dev/sidebar-calls"; with Storage
  * "@hoorse:dev/sidebar-worktree-dirty" = "true" the fixture's worktree holds changes, so removing it needs force.
+ * "@hoorse:dev/sidebar-worktree-risk" (JSON) says what else removing it would lose: `commits` on no branch (null:
+ * they cannot be read), and `branchError` when keeping them fails.
  */
-function recordWorktreeCalls(core: Core, dirty: boolean) {
+function recordWorktreeCalls(core: Core, dirty: boolean, risk: { commits?: number | null; branchError?: string }) {
   let transport: FakeTransport;
   try {
     transport = fixtureTransport(core);
@@ -172,18 +175,27 @@ function recordWorktreeCalls(core: Core, dirty: boolean) {
     return;
   }
   if (dirty) transport.dirtyWorktrees.add(FOLDERS.auroraWorktree);
+  if (risk.commits !== undefined) transport.git.unreachable.set(FOLDERS.auroraWorktree, risk.commits);
   const log: unknown[] = [];
+  const record = (entry: unknown) => {
+    log.push(entry);
+    void Storage.setItem(CALLS_KEY, JSON.stringify(log));
+  };
   transport.addRoute((call) => {
     if (call.path !== "/api/worktree" || call.method === "GET") return undefined;
-    log.push({ method: call.method, path: call.path, body: call.body });
-    void Storage.setItem(CALLS_KEY, JSON.stringify(log));
+    record({ method: call.method, path: call.path, body: call.body });
     return undefined;
   });
+  const checkout = transport.git.checkoutBranch.bind(transport.git);
+  transport.git.checkoutBranch = (directory, input) => {
+    record({ method: "BRANCH", path: directory, body: input });
+    return risk.branchError ? { error: risk.branchError } : checkout(directory, input);
+  };
 }
-void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY), Storage.getItem(DAEMON_VERSION_KEY), Storage.getItem(OPENCODE_KEY), Storage.getItem(WORKTREE_DIRTY_KEY)].map((read) => read.catch(() => null)))
-  .then(([scenario, opendesign, daemonVersion, opencode, worktreeDirty]) => {
+void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY), Storage.getItem(DAEMON_VERSION_KEY), Storage.getItem(OPENCODE_KEY), Storage.getItem(WORKTREE_DIRTY_KEY), Storage.getItem(WORKTREE_RISK_KEY)].map((read) => read.catch(() => null)))
+  .then(([scenario, opendesign, daemonVersion, opencode, worktreeDirty, worktreeRisk]) => {
     const core = scenarioCore(scenario, daemonVersion);
-    recordWorktreeCalls(core, worktreeDirty === "true");
+    recordWorktreeCalls(core, worktreeDirty === "true", JSON.parse(worktreeRisk ?? "{}"));
     host.on("dev.sidebar.daemon-version", (payload) => {
       const input = payload as { version?: string; hostId?: string };
       if (input.version) fixtureLink(core, input.hostId ?? "local").setVersion(input.version);
