@@ -75,84 +75,158 @@ export async function unstagePaths(
   return { error: await resetIndex(root, checked.paths) };
 }
 
-/** Porcelain status lines for one literal path, parsed as (code, path) pairs. */
-async function statusOf(
+/** One porcelain v1 record: the index and worktree letters, and a rename's original path. */
+interface Change {
+  path: string;
+  from?: string;
+  index: string;
+  worktree: string;
+}
+
+const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
+/** Letters of a path that side holds and the other does not: new, renamed or copied. */
+const NEW_PATH = /[ARC]/;
+
+async function changesAt(
   root: string,
-  path: string,
-): Promise<{ untracked: string[]; tracked: string[]; unmerged: string[] }> {
+  paths: string[],
+): Promise<{ changes: Change[] } | { error: string }> {
   const status = await runGit(root, [
     "--no-optional-locks",
     "status",
     "--porcelain=v1",
     "-z",
     "--untracked-files=all",
+    "--find-renames",
     "--",
-    path,
+    ...paths,
   ]);
-  const entries = status.stdout.split("\0").filter(Boolean);
-  const untracked: string[] = [];
-  const tracked: string[] = [];
-  const unmerged: string[] = [];
-  const codes = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
+  if (status.code !== 0) return { error: gitErrorText(status, "git status failed") };
+  const entries = status.stdout.split("\0");
+  const changes: Change[] = [];
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
-    if (entry.startsWith("?? ")) untracked.push(entry.slice(3));
-    else if (entry.startsWith("u ")) unmerged.push(entry.slice(2));
-    else if (entry.startsWith("!! ")) continue;
-    else if (entry.length > 3) {
-      const xy = entry.slice(0, 2);
-      const filePath = entry.slice(3);
-      if (codes.has(xy)) unmerged.push(filePath);
-      else tracked.push(filePath);
-      // Renames in porcelain v1 -z carry the original path as the next NUL entry.
-      if (xy.includes("R") || xy.includes("C")) i++;
+    if (entry.length < 4) continue;
+    const change: Change = { index: entry[0], worktree: entry[1], path: entry.slice(3) };
+    // A rename or copy carries the original path as the next NUL entry.
+    if (/[RC]/.test(entry.slice(0, 2))) change.from = entries[++i];
+    changes.push(change);
+  }
+  return { changes };
+}
+
+interface DiscardInput {
+  paths: string[];
+  untracked?: boolean;
+  staged?: boolean;
+}
+
+/** Why nothing may be discarded yet. Read before the index moves: a reset drops a conflict. */
+function discardRefusal(changes: Change[], input: DiscardInput): string | null {
+  for (const { path, index, worktree } of changes) {
+    if (UNMERGED.has(index + worktree)) {
+      return `${path} has unresolved merge conflicts; resolve them first.`;
+    }
+    const untracked = !input.staged && worktree === "?";
+    const added = NEW_PATH.test(input.staged ? index : worktree);
+    if ((untracked || added) && input.untracked !== true) {
+      return `${path} is ${untracked ? "untracked" : "new"}; confirming removal is required.`;
     }
   }
-  return { untracked, tracked, unmerged };
+  return null;
+}
+
+interface DiscardPlan {
+  restore: string[];
+  remove: string[];
+  /** `git add -N` files: the index holds an empty file, which restoring would write over the real one. */
+  intent: string[];
+}
+
+/** What to do with each path's worktree side so that it matches the index. */
+function planDiscard(changes: Change[], keep: Set<string>): DiscardPlan {
+  const plan: DiscardPlan = { restore: [], remove: [], intent: [] };
+  for (const { path, from, worktree } of changes) {
+    if (keep.has(path) || worktree === " ") continue;
+    if (worktree === "?") plan.remove.push(path);
+    else if (NEW_PATH.test(worktree)) {
+      plan.intent.push(path);
+      plan.remove.push(path);
+      if (worktree === "R" && from) plan.restore.push(from);
+    } else plan.restore.push(path);
+  }
+  return plan;
+}
+
+async function runDiscard(root: string, plan: DiscardPlan): Promise<string | null> {
+  if (plan.intent.length > 0) {
+    const failed = await resetIndex(root, plan.intent);
+    if (failed) return failed;
+  }
+  if (plan.restore.length > 0) {
+    const restored = await runGit(root, ["checkout", "-q", "--", ...plan.restore]);
+    if (restored.code !== 0) return gitErrorText(restored, `Could not discard ${plan.restore[0]}.`);
+  }
+  if (plan.remove.length > 0) {
+    // Never -x: ignored build output must stay.
+    const clean = await runGit(root, ["clean", "-fd", "-q", "--", ...plan.remove]);
+    if (clean.code !== 0) return gitErrorText(clean, `Could not remove ${plan.remove[0]}.`);
+  }
+  return null;
 }
 
 /**
- * Discards uncommitted changes for explicit paths. The app asks the user first; the daemon never
- * discards a whole tree: paths must be non-empty and stay inside the repository. Staged changes
- * are unstaged first. Tracked files are restored from the index; untracked files are removed with
- * `git clean -fd` only for the given paths and only when the request marks them untracked.
+ * Discards uncommitted changes for explicit paths; the app asks the user first. With `staged` (a
+ * file picked under Staged) the paths go back to HEAD, both names for a rename. Without it staged
+ * edits stay and the files go back to the index. A file that side does not hold is removed, only
+ * when the request says `untracked`. Everything is checked before anything changes.
  */
 export async function discardPaths(
   directory: string,
-  input: { paths: string[]; untracked?: boolean },
+  input: DiscardInput,
 ): Promise<{ error: string | null }> {
   const found = await resolveRepository(directory);
   if ("error" in found) return { error: found.error };
   const root = found.root;
   const checked = normalizePaths(root, input.paths);
   if ("error" in checked) return checked;
-  for (const path of checked.paths) {
-    // Read before the index moves: a reset drops the conflict, and with it a resolution by hand.
-    if ((await statusOf(root, path)).unmerged.length > 0) {
-      return { error: `${path} has unresolved merge conflicts; resolve them first.` };
-    }
-    const failed = await resetIndex(root, [path]);
+  const { paths } = checked;
+  const before = await changesAt(root, paths);
+  if ("error" in before) return before;
+  const refusal = discardRefusal(before.changes, input);
+  if (refusal) return { error: refusal };
+  // Untracked before the reset is a file of its own (a name used again after a rename): it stays.
+  const keep = new Set(
+    input.staged ? before.changes.filter((c) => c.worktree === "?").map((c) => c.path) : [],
+  );
+  let now = before;
+  if (input.staged) {
+    const failed = await resetIndex(root, paths);
     if (failed) return { error: failed };
-    const state = await statusOf(root, path);
-    if (state.tracked.length > 0) {
-      const restore = await runGit(root, ["checkout", "-q", "--", path]);
-      if (restore.code !== 0) return { error: gitErrorText(restore, `Could not discard ${path}.`) };
-    }
-    if (state.untracked.length > 0) {
-      if (input.untracked !== true) {
-        return { error: `${path} is untracked; confirming removal is required.` };
-      }
-      // Never -x: ignored build output must stay.
-      const clean = await runGit(root, ["clean", "-fd", "-q", "--", ...state.untracked]);
-      if (clean.code !== 0) return { error: gitErrorText(clean, `Could not remove ${path}.`) };
-    }
-    // git leaves submodules and nested repositories as they are and still exits 0.
-    const left = await statusOf(root, path);
-    if (left.tracked.length > 0 || left.untracked.length > 0) {
-      return {
-        error: `${path} still has changes. A submodule or a nested repository is discarded from inside it.`,
-      };
-    }
+    const reread = await changesAt(root, paths);
+    if ("error" in reread) return reread;
+    now = reread;
+  }
+  const plan = planDiscard(now.changes, keep);
+  const failed = await runDiscard(root, plan);
+  if (failed) return { error: failed };
+  // git leaves submodules and nested repositories as they are and still exits 0.
+  const after = await changesAt(root, paths);
+  if ("error" in after) return after;
+  const left = after.changes.find(
+    (c) => !keep.has(c.path) && (c.worktree !== " " || (input.staged && c.index !== " ")),
+  );
+  if (left) {
+    return {
+      error: `${left.path} still has changes. A submodule or a nested repository is discarded from inside it.`,
+    };
+  }
+  if (
+    !input.staged &&
+    before.changes.length > 0 &&
+    plan.restore.length + plan.remove.length === 0
+  ) {
+    return { error: `${before.changes[0].path} has only staged changes. Discard it under Staged.` };
   }
   return { error: null };
 }

@@ -339,7 +339,7 @@ export class FakeTransport implements HostTransport {
   gitUnstage(directory: string, input: { paths?: string[]; all?: boolean }) {
     return Promise.resolve(this.git.unstage(directory, input));
   }
-  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean }) {
+  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }) {
     return Promise.resolve(this.git.discard(directory, input));
   }
   gitCommit(directory: string, input: { message: string; amend?: boolean }) {

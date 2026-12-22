@@ -2572,7 +2572,10 @@ export class DaemonClient {
     return this.callPayload({ type: "git.unstage.request", directory, ...input });
   }
   /** The app confirms first; paths are required and stay inside the repository. */
-  async discardGitPaths(directory: string, input: { paths: string[]; untracked?: boolean }) {
+  async discardGitPaths(
+    directory: string,
+    input: { paths: string[]; untracked?: boolean; staged?: boolean },
+  ) {
     return this.callPayload({ type: "git.discard.request", directory, ...input });
   }
   async commitGitChanges(directory: string, input: { message: string; amend?: boolean }) {

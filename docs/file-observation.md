@@ -26,6 +26,11 @@ Staging everything refuses while a file is unmerged, so conflict markers are not
 staging that one file by path resolves it, which the app offers only file by file (its section
 Stage all skips conflicted files and "Stage all & Commit" is disabled).
 
+Discard goes back to what the picked row is compared with. From Changes the file returns to the
+index, so staged edits survive; from Staged (`staged: true`) it returns to HEAD. A new or renamed
+file is removed only with `untracked: true`. Conflicted files are refused, and submodules and nested
+repositories are discarded from inside them.
+
 The daemon creates branches without tracking. When a branch's upstream is the remote's default
 branch under another name, a push goes to the branch's own name and tracks that; any other
 upstream is left to `push.default`. A pull fetches outside the repository's queue and only

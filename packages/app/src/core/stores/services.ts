@@ -268,7 +268,7 @@ export interface GitApi {
   stage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
   unstage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
   /** Discard explicit paths. The UI must confirm with the user first; the daemon refuses untracked paths unless `untracked: true`. */
-  discard(directory: string, input: { paths: string[]; untracked?: boolean }): Promise<GitMutationPayload>;
+  discard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }): Promise<GitMutationPayload>;
   commit(directory: string, input: { message: string; amend?: boolean }): Promise<GitCommitPayload>;
   checkoutBranch(
     directory: string,

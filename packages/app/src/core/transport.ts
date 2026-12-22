@@ -228,7 +228,7 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
   gitCommitDiff(directory: string, sha: string): Promise<GitCommitDiffPayload>;
   gitStage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
   gitUnstage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
-  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean }): Promise<GitMutationPayload>;
+  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }): Promise<GitMutationPayload>;
   gitCommit(directory: string, input: { message: string; amend?: boolean }): Promise<GitCommitPayload>;
   gitCheckoutBranch(
     directory: string,

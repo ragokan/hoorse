@@ -18,9 +18,17 @@ import { buttonSize } from "./shared";
 
 /** The text the discard confirmation shows: it names the paths, says it cannot be undone and warns
  * when untracked files will be removed from disk. */
-export function discardConfirmationMessage(input: Pick<DiscardConfirmation, "paths" | "untracked">): { title: string; message: string } {
+export function discardConfirmationMessage(
+  input: Pick<DiscardConfirmation, "paths" | "untracked" | "added" | "renamedFrom">,
+): { title: string; message: string } {
   const paths = input.paths;
   const untracked = input.untracked === true;
+  if (input.renamedFrom !== undefined) {
+    return {
+      title: "Discard changes?",
+      message: `Discard the rename of ${input.renamedFrom} to ${paths[0]}? ${input.renamedFrom} comes back and ${paths[0]} is removed from disk. This cannot be undone.`,
+    };
+  }
   const warning = untracked ? " Untracked files will be removed from disk." : "";
   if (paths.length === 1) {
     const path = paths[0]!;
@@ -28,7 +36,9 @@ export function discardConfirmationMessage(input: Pick<DiscardConfirmation, "pat
       title: "Discard changes?",
       message: untracked
         ? `Discard changes to ${path}? This untracked file will be removed from disk. This cannot be undone.`
-        : `Discard changes to ${path}? This cannot be undone.`,
+        : input.added
+          ? `Discard changes to ${path}? This new file will be removed from disk. This cannot be undone.`
+          : `Discard changes to ${path}? This cannot be undone.`,
     };
   }
   // Name the paths (up to four, then a count) so the confirmation says what is being discarded.

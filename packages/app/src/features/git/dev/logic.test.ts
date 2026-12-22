@@ -3,7 +3,7 @@
 //   nsh test src/features/git/dev/logic.test.ts
 import { expect, test } from "nsh/test";
 import type { GitCommit, GitFileStatus } from "@hoorse/protocol/git";
-import { groupFiles, treeFileRows, uncommittedTotals } from "../logic/files";
+import { discardRequest, groupFiles, treeFileRows, uncommittedTotals } from "../logic/files";
 import { pickStatusReads } from "../logic/pill";
 import { aheadTotals, pickInitialRepo, repoBranchTotals, sumBranchTotals } from "../logic/repos";
 
@@ -125,4 +125,19 @@ test("groupFiles: both added and both deleted are conflicts too", () => {
     file({ path: "dd.ts", index: "D", worktree: "D", staged: true }),
   ]);
   expect(groups.map((g) => [g.section, g.files.map((f) => f.letter)])).toEqual([["unstaged", ["U", "U"]]]);
+});
+
+test("discardRequest: what each row asks the daemon to discard", () => {
+  const rows = groupFiles([
+    file({ path: "new.ts", originalPath: "old.ts", index: "R", worktree: ".", staged: true }),
+    file({ path: "added.ts", index: "A", worktree: "M", staged: true }),
+    file({ path: "loose.ts", index: "?", worktree: "?", untracked: true }),
+  ]);
+  const of = (section: string, path: string) =>
+    discardRequest(rows.find((group) => group.section === section)!.files.find((f) => f.path === path)!);
+  expect(of("staged", "new.ts")).toEqual({ paths: ["new.ts", "old.ts"], untracked: true, staged: true });
+  expect(of("staged", "added.ts")).toEqual({ paths: ["added.ts"], untracked: true, staged: true });
+  // Edited again since it was staged: from Changes the file goes back to what is staged.
+  expect(of("unstaged", "added.ts")).toEqual({ paths: ["added.ts"] });
+  expect(of("untracked", "loose.ts")).toEqual({ paths: ["loose.ts"], untracked: true });
 });

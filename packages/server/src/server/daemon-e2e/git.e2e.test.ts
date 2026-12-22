@@ -201,6 +201,7 @@ describe("git daemon RPCs", () => {
       requestId: "x3",
       directory: root,
       paths: ["hello.txt"],
+      staged: true,
     });
     expect(stagedThenDiscarded.payload.error).toBeNull();
     expect(await Bun.file(join(root, "hello.txt")).text()).toBe("one\nTWO\n");
@@ -747,18 +748,23 @@ type Mutation = Extract<
 const mutate = async (
   type: "git.stage.request" | "git.unstage.request" | "git.discard.request",
   directory: string,
-  { paths, ...input }: { paths?: string[]; all?: boolean; untracked?: boolean; staged?: boolean },
+  {
+    paths,
+    all,
+    ...discard
+  }: { paths?: string[]; all?: boolean; untracked?: boolean; staged?: boolean },
 ) => {
-  const request = { requestId: crypto.randomUUID(), directory, ...input };
+  const request = { requestId: crypto.randomUUID(), directory };
   const reply = await ask<Mutation>(
     type === "git.discard.request"
-      ? { ...request, type, paths: paths ?? [] }
-      : { ...request, type, paths },
+      ? { ...request, ...discard, type, paths: paths ?? [] }
+      : { ...request, type, paths, all },
   );
   return reply.payload.error;
 };
 const porcelain = (root: string) => git(root, ["status", "--porcelain", "--untracked-files=all"]);
 const read = (root: string, path: string) => Bun.file(join(root, path)).text();
+const exists = (root: string, path: string) => Bun.file(join(root, path)).exists();
 
 describe("git daemon mutations keep what was not picked", () => {
   test("a path with glob characters is that one file, in discard and in both diffs", async () => {
@@ -841,10 +847,96 @@ describe("git daemon mutations keep what was not picked", () => {
     );
     expect(await mutate("git.unstage.request", root, { all: true })).toContain("index.lock");
     // Discard stops on that failure instead of going on to the file.
-    expect(await mutate("git.discard.request", root, { paths: ["hello.txt"] })).toContain(
-      "index.lock",
-    );
+    expect(
+      await mutate("git.discard.request", root, { paths: ["hello.txt"], staged: true }),
+    ).toContain("index.lock");
     expect(await read(root, "hello.txt")).toBe("changed\n");
+  });
+
+  test("discard from Changes keeps staged edits and restores the file from the index", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "hello.txt"), "staged\n");
+    await writeFile(join(root, "added.txt"), "staged new\n");
+    await git(root, ["add", "hello.txt", "added.txt"]);
+    await writeFile(join(root, "hello.txt"), "later\n");
+    await writeFile(join(root, "added.txt"), "later new\n");
+    for (const path of ["hello.txt", "added.txt"]) {
+      expect(await mutate("git.discard.request", root, { paths: [path] })).toBeNull();
+    }
+    expect(await porcelain(root)).toBe("A  added.txt\nM  hello.txt\n");
+    expect(await read(root, "hello.txt")).toBe("staged\n");
+    expect(await read(root, "added.txt")).toBe("staged new\n");
+    // Nothing is left to discard outside the index, so a request without `staged` changes nothing.
+    expect(await mutate("git.discard.request", root, { paths: ["hello.txt"] })).toBe(
+      "hello.txt has only staged changes. Discard it under Staged.",
+    );
+  });
+
+  test("discard from Staged goes back to HEAD, for new and renamed files too", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    const content = "one\ntwo\nthree\nfour\nfive\n";
+    await writeFile(join(root, "old.txt"), content);
+    await git(root, ["add", "old.txt"]);
+    await git(root, ["commit", "-q", "-m", "old"]);
+
+    await writeFile(join(root, "added.txt"), "new\n");
+    await git(root, ["add", "added.txt"]);
+    // Removing a file needs the same confirmation as an untracked one, asked before the index moves.
+    expect(await mutate("git.discard.request", root, { paths: ["added.txt"], staged: true })).toBe(
+      "added.txt is new; confirming removal is required.",
+    );
+    expect(await porcelain(root)).toBe("A  added.txt\n");
+    expect(
+      await mutate("git.discard.request", root, {
+        paths: ["added.txt"],
+        staged: true,
+        untracked: true,
+      }),
+    ).toBeNull();
+    expect(await porcelain(root)).toBe("");
+    expect(await exists(root, "added.txt")).toBe(false);
+
+    await git(root, ["mv", "old.txt", "new.txt"]);
+    expect(
+      await mutate("git.discard.request", root, {
+        paths: ["new.txt", "old.txt"],
+        staged: true,
+        untracked: true,
+      }),
+    ).toBeNull();
+    expect(await porcelain(root)).toBe("");
+    expect(await read(root, "old.txt")).toBe(content);
+
+    // The old name in use again is a file of its own: its content stays.
+    await git(root, ["mv", "old.txt", "new.txt"]);
+    await writeFile(join(root, "old.txt"), "written after the rename\n");
+    expect(
+      await mutate("git.discard.request", root, {
+        paths: ["new.txt", "old.txt"],
+        staged: true,
+        untracked: true,
+      }),
+    ).toBeNull();
+    expect(await porcelain(root)).toBe(" M old.txt\n");
+    expect(await read(root, "old.txt")).toBe("written after the rename\n");
+  });
+
+  test("discard removes an intent-to-add file instead of emptying it", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await writeFile(join(root, "intent.txt"), "not staged yet\n");
+    await git(root, ["add", "-N", "intent.txt"]);
+    expect(await mutate("git.discard.request", root, { paths: ["intent.txt"] })).toBe(
+      "intent.txt is new; confirming removal is required.",
+    );
+    expect(await read(root, "intent.txt")).toBe("not staged yet\n");
+    expect(
+      await mutate("git.discard.request", root, { paths: ["intent.txt"], untracked: true }),
+    ).toBeNull();
+    expect(await porcelain(root)).toBe("");
+    expect(await exists(root, "intent.txt")).toBe(false);
   });
 
   test("discard says so when a submodule or a nested repository is left as it was", async () => {

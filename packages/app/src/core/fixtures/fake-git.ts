@@ -66,10 +66,12 @@ export interface FakeRepo {
   commits?: FakeCommit[];
   /** Paths among `working` that a merge left conflicted. */
   conflicted?: string[];
+  /** Staged paths edited again since (listed under Staged and under Changes). */
+  editedSinceStaged?: string[];
   /** Untracked paths among `working` (default: added files). */
   untracked?: string[];
-  /** staged discard calls (path + untracked flag) for assertions. */
-  discards?: { paths: string[]; untracked: boolean }[];
+  /** Discard calls, for assertions. */
+  discards?: { paths: string[]; untracked: boolean; staged: boolean }[];
   /** commit messages passed to `git.commit`. */
   commitMessages?: string[];
   /** stashes pushed (messages). */
@@ -304,6 +306,9 @@ export class FakeGit {
       const status = statusOfFile(file, this.isStaged(repo, file.file), this.isUntracked(repo, file.file));
       // As the daemon reports an unmerged file.
       if (repo.conflicted?.includes(file.file)) return { ...status, index: "U" as const, worktree: "U" as const, staged: true };
+      if (status.staged && repo.editedSinceStaged?.includes(file.file)) {
+        return { ...status, worktree: "M" as const, additions: file.additions, deletions: file.deletions };
+      }
       return status;
     });
     return {
@@ -397,17 +402,31 @@ export class FakeGit {
     return { error: null };
   }
 
-  discard(directory: string, input: { paths: string[]; untracked?: boolean }): GitMutationPayload {
+  discard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }): GitMutationPayload {
     const repo = this.repo(directory);
     if (repo.provider !== "git") return { error: "Not a Git repository." };
     if (!input.paths.length) return { error: "No paths were given." };
-    const drop = new Set(input.paths);
+    const drop = new Set<string>();
     for (const path of input.paths) {
-      if (this.isUntracked(repo, path) && input.untracked !== true) {
-        return { error: `${path} is untracked; confirming removal is required.` };
+      const staged = this.isStaged(repo, path);
+      // As the daemon: a file with no copy to go back to is removed only when the request says so.
+      const isNew =
+        this.isUntracked(repo, path) ||
+        (input.staged === true && repo.working.some((file) => file.file === path && file.status === "added"));
+      if (isNew && input.untracked !== true) {
+        return { error: `${path} is ${this.isUntracked(repo, path) ? "untracked" : "new"}; confirming removal is required.` };
+      }
+      // From Changes a staged file keeps its staged edits.
+      if (!staged || input.staged) drop.add(path);
+      else if (!repo.editedSinceStaged?.includes(path)) {
+        return { error: `${path} has only staged changes. Discard it under Staged.` };
       }
     }
-    repo.discards = [...(repo.discards ?? []), { paths: [...input.paths], untracked: input.untracked === true }];
+    repo.editedSinceStaged = repo.editedSinceStaged?.filter((path) => !input.paths.includes(path));
+    repo.discards = [
+      ...(repo.discards ?? []),
+      { paths: [...input.paths], untracked: input.untracked === true, staged: input.staged === true },
+    ];
     repo.working = repo.working.filter((file) => !drop.has(file.file));
     repo.staged = (repo.staged ?? []).filter((path) => !drop.has(path));
     repo.untracked = (repo.untracked ?? []).filter((path) => !drop.has(path));

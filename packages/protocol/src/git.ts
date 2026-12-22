@@ -238,7 +238,10 @@ export const GitDiscardRequest = type({
   requestId: "string",
   directory: nonEmpty,
   paths: nonEmptyArray,
+  /** The app confirmed that untracked and new files among the paths are removed from disk. */
   "untracked?": "boolean",
+  /** The file was picked under Staged: it goes back to HEAD. Without it staged edits are kept. */
+  "staged?": "boolean",
 });
 export type GitDiscardRequest = typeof GitDiscardRequest.infer;
 export const GitDiscardResponse = type({
