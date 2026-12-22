@@ -533,7 +533,8 @@ describe("git daemon RPCs", () => {
     const processes = gitProcesses(spawn.mock.calls, root);
     spawn.mockRestore();
 
-    expect(processes).toBeLessThanOrEqual(10);
+    // A constant, whatever the number of commits (three a commit made this 63).
+    expect(processes).toBeLessThanOrEqual(12);
     expect(reply.payload.error).toBeNull();
     const commits = reply.payload.commits!;
     const bySha = new Map(commits.map((entry) => [entry.sha, entry]));
@@ -740,6 +741,33 @@ describe("git daemon RPCs", () => {
     expect(subjects(await early)).toEqual(["ahead"]);
     expect(subjects(late)).toEqual(["while reading", "ahead"]);
   }, 20_000);
+
+  test("commits ahead are counted from the remote's default branch, a line once", async () => {
+    const { root, remote } = await makeRepo();
+    // The only remote is not called origin, and the local main is behind it.
+    const work = join(root, "..", "fork");
+    await git(root, ["clone", "-q", "-o", "upstream", remote, work]);
+    const commit = async (cwd: string, text: string) => {
+      await writeFile(join(cwd, "hello.txt"), text);
+      await git(cwd, ["commit", "-qam", text.replaceAll("\n", " ")]);
+    };
+    await commit(root, "one\ntwo\ntheirs\n");
+    await git(root, ["push", "-q", "origin", "main"]);
+    await git(work, ["fetch", "-q", "upstream"]);
+    await git(work, ["switch", "-qc", "feature", "upstream/main"]);
+    await commit(work, "one\ntwo\ntheirs\ndraft\n");
+    await commit(work, "one\ntwo\ntheirs\nfinal\n");
+    await connect();
+
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commits.response" }>>({
+      type: "git.commits.request",
+      requestId: "ahead",
+      directory: work,
+    });
+    expect(reply.payload.baseRef).toBe("upstream/main");
+    expect(reply.payload.commits).toHaveLength(2);
+    expect(reply.payload.total).toEqual({ additions: 1, deletions: 0 });
+  });
 
   test("a refused push, a pull that cannot fast-forward, no remote, a detached HEAD and a missing start point each say so", async () => {
     type Sync = Extract<GitOutboundMessage, { type: "git.sync.response" }>;

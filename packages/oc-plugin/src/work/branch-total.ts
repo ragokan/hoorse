@@ -5,9 +5,9 @@
 // base of that and HEAD; `git diff --no-renames --numstat` of the merge base against the working
 // tree; and the lines of the untracked files, which the caller counts once for the uncommitted row.
 import { join } from "node:path";
-import { pickRemote, runGit } from "./git";
-import { commonDirOf } from "./repo-worktrees";
-import type { LineTotal } from "./shared";
+import { pickRemote, runGit } from "./git.js";
+import { commonDirOf } from "./repo-worktrees.js";
+import type { LineTotal } from "./shared.js";
 
 const REMOTE_HEAD = /^ref:\s*refs\/remotes\/(origin\/\S+)$/;
 

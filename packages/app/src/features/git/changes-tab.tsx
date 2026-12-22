@@ -166,14 +166,25 @@ export function ChangesTab(props: ChangesTabProps) {
   });
   const commits = resource(historySource, async (source) => {
     const reply = await source.host.git.commits(source.repo, { limit: 100 });
-    return { repo: source.repo, baseRef: reply.baseRef ?? null, commits: reply.commits ?? [], error: reply.error ?? null };
+    return {
+      repo: source.repo,
+      baseRef: reply.baseRef ?? null,
+      commits: reply.commits ?? [],
+      total: reply.total,
+      error: reply.error ?? null,
+    };
   });
   const commitsOf = () => {
     const current = commits();
     return current && current.repo === root() ? current : null;
   };
   const branchTotals = computed<RepoBranchTotals>(() =>
-    repoBranchTotals({ files: files(), commits: commitsOf()?.commits ?? NO_COMMITS.commits, baseRef: commitsOf()?.baseRef ?? null }),
+    repoBranchTotals({
+      files: files(),
+      commits: commitsOf()?.commits ?? NO_COMMITS.commits,
+      baseRef: commitsOf()?.baseRef ?? null,
+      total: commitsOf()?.total,
+    }),
   );
 
   // Re-read the selected repo's status, commits and the repo list after a mutation (stage/unstage/

@@ -80,6 +80,9 @@ test("repo totals: uncommitted + commits ahead of base, each part labelled, and 
   expect(totals.uncommitted).toEqual({ files: 1, additions: 3, deletions: 2 });
   expect(totals.ahead).toEqual({ commits: 2, baseRef: "main", additions: 7, deletions: 1 });
   expect(totals.total).toEqual({ additions: 10, deletions: 3 });
+  // The daemon's total against the merge base counts a line once; the sum is for an older daemon.
+  const net = repoBranchTotals({ files: [], commits, baseRef: "main", total: { additions: 4, deletions: 0 } });
+  expect(net.ahead).toEqual({ commits: 2, baseRef: "main", additions: 4, deletions: 0 });
   expect(sumBranchTotals([totals.total, { additions: 1, deletions: 4 }])).toEqual({ additions: 11, deletions: 7 });
   expect(sumBranchTotals([])).toEqual({ additions: 0, deletions: 0 });
 });

@@ -21,7 +21,10 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   "Changes, commits and branches"; the fixed tab after Files).
 - `changes-tab.tsx` — the one owner of the selected repository (`state.ts` per panel scope). Reads
   `git.repos` for the folder, `git.status` for the selected root, `git.commits` for the commits
-  ahead (the "ahead" part of the pill's numbers). An explicit repository root (from the pill or
+  ahead (the "ahead" part of the pill's numbers). The daemon counts them from the pill's default
+  branch (oc-plugin's `defaultBaseRef`; `origin`'s copy first when a remote has no HEAD, so unpushed
+  commits stay listed) and sends the net lines as `total`; with an older daemon the tab sums the
+  commits, which counts a line rewritten twice two times. An explicit repository root (from the pill or
   `openRepository`) is set as the scope's selection before the tab focuses; the repo switcher can
   then choose another repository. Reads only while the tab is active and the app is visible. Re-reads on
   host events and reconnects (`refetch` keeps the current value on screen, so a list does not blank

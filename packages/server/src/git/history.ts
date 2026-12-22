@@ -1,4 +1,6 @@
 import type { GitBranch, GitCommit, GitFileChangeKind, GitFileDiff } from "@hoorse/protocol/git";
+import { defaultBaseRef } from "hoorse-oc-plugin/src/work/branch-total.js";
+import { parseNumstat } from "./numstat.js";
 import { currentBranch, resolveRepository, runGit } from "./run.js";
 
 const DEFAULT_BRANCH_LIMIT = 100;
@@ -56,37 +58,48 @@ function parseBranchLine(line: string, current: string | null): GitBranch | null
   };
 }
 
-/** Resolves the comparison base: an explicit ref, else origin/HEAD, else main/master when they exist. */
+/**
+ * The base the commits are counted from: the one asked for, else the default branch OpenCode and the
+ * composer's pill compare with. A remote with no HEAD leaves that as a local branch, so its copy on
+ * origin comes first: that is what unpushed commits are ahead of.
+ */
 async function resolveBase(root: string, explicit?: string): Promise<string | null> {
-  const candidates: string[] = [];
-  if (explicit) candidates.push(explicit);
-  const head = await runGit(root, [
-    "symbolic-ref",
-    "--quiet",
-    "--short",
-    "refs/remotes/origin/HEAD",
-  ]);
-  if (head.code === 0 && head.stdout.trim()) candidates.push(head.stdout.trim());
-  candidates.push("origin/main", "origin/master", "main", "master");
+  const exists = async (ref: string) => {
+    const verify = await runGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+    return verify.code === 0;
+  };
+  if (explicit) return (await exists(explicit)) ? explicit : null;
+  const chosen = await defaultBaseRef(root);
+  const candidates = ["origin/main", "origin/master", "main", "master"];
+  if (chosen) candidates.unshift(chosen);
+  if (chosen && !chosen.startsWith("origin/")) candidates.unshift(`origin/${chosen}`);
   for (const candidate of candidates) {
-    if (explicit && candidate === explicit) {
-      const verify = await runGit(root, [
-        "rev-parse",
-        "--verify",
-        "--quiet",
-        `${candidate}^{commit}`,
-      ]);
-      return verify.code === 0 ? candidate : null;
-    }
-    const verify = await runGit(root, [
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      `${candidate}^{commit}`,
-    ]);
-    if (verify.code === 0) return candidate;
+    if (await exists(candidate)) return candidate;
   }
   return null;
+}
+
+/** The lines `HEAD` changed since `from`, a line rewritten by two commits counted once. */
+async function netTotal(root: string, from: string) {
+  const diff = await runGit(root, [
+    "--no-optional-locks",
+    "diff",
+    "--no-ext-diff",
+    "--no-renames",
+    "--numstat",
+    "-z",
+    "-O/dev/null",
+    from,
+    "HEAD",
+    "--",
+  ]);
+  if (diff.code !== 0 || diff.truncated) return undefined;
+  const total = { additions: 0, deletions: 0 };
+  for (const file of parseNumstat(diff.stdout).values()) {
+    total.additions += file.additions;
+    total.deletions += file.deletions;
+  }
+  return total;
 }
 
 export function fileChangeKind(status: string): GitFileChangeKind {
@@ -253,7 +266,12 @@ export async function listCommits(
   directory: string,
   base?: string,
   limit?: number,
-): Promise<{ baseRef: string | null; commits: GitCommit[]; error: string | null }> {
+): Promise<{
+  baseRef: string | null;
+  commits: GitCommit[];
+  total?: { additions: number; deletions: number };
+  error: string | null;
+}> {
   const found = await resolveRepository(directory);
   if ("error" in found) return { baseRef: null, commits: [], error: found.error };
   const root = found.root;
@@ -263,6 +281,7 @@ export async function listCommits(
   if (base && !baseRef) return { baseRef: null, commits: [], error: "Base branch not found." };
 
   let range: string[] = ["HEAD"];
+  let forkedAt: string | undefined;
   if (baseRef) {
     const mergeBase = await runGit(root, ["merge-base", baseRef, "HEAD"]);
     if (mergeBase.code !== 0) {
@@ -271,9 +290,10 @@ export async function listCommits(
     const sha = mergeBase.stdout.trim();
     if (sha === head.stdout.trim()) return { baseRef, commits: [], error: null };
     range = [`${sha}..HEAD`];
+    forkedAt = sha;
   }
   const count = limit ?? DEFAULT_COMMIT_LIMIT;
-  const [logged, local] = await Promise.all([
+  const [logged, local, total] = await Promise.all([
     logCommits(root, range, count),
     // The listed commits no remote-tracking branch holds: the same range, so none is missed.
     runGit(root, [
@@ -284,11 +304,12 @@ export async function listCommits(
       "--not",
       "--remotes",
     ]),
+    forkedAt ? netTotal(root, forkedAt) : undefined,
   ]);
   if ("error" in logged) return { baseRef, commits: [], error: logged.error };
   const notOnRemote = new Set(local.stdout.split("\n"));
   const commits = logged.commits.map((commit) =>
     Object.assign(commit, { isOnRemote: local.code === 0 && !notOnRemote.has(commit.sha) }),
   );
-  return { baseRef, commits, error: null };
+  return { baseRef, commits, ...(total ? { total } : {}), error: null };
 }

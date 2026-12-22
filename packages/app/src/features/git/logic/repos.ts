@@ -42,9 +42,11 @@ export function repoBranchTotals(input: {
   files: readonly GitFileStatus[];
   commits: readonly GitCommit[];
   baseRef: string | null;
+  /** The daemon's net lines since the base; without it (an older daemon) the commits' lines are summed. */
+  total?: { additions: number; deletions: number };
 }): RepoBranchTotals {
   const uncommitted = uncommittedTotals(input.files);
-  const ahead = aheadTotals(input.commits);
+  const ahead = input.total ?? aheadTotals(input.commits);
   return {
     uncommitted: { files: uncommitted.count, additions: uncommitted.additions, deletions: uncommitted.deletions },
     ahead: { commits: input.commits.length, baseRef: input.baseRef, additions: ahead.additions, deletions: ahead.deletions },

@@ -146,6 +146,8 @@ export const GitCommitsResponse = type({
     requestId: "string",
     "baseRef?": "string | null",
     "commits?": GitCommit.array(),
+    // Lines HEAD changed since it left the base, each once. Older daemons send none.
+    "total?": { additions: "number", deletions: "number" },
     "error?": "string | null",
   },
 });
