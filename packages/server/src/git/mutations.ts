@@ -1,3 +1,4 @@
+import { pickRemote } from "hoorse-oc-plugin/src/work/git.js";
 import {
   type GitResult,
   gitErrorText,
@@ -336,11 +337,22 @@ export async function syncAction(
     "--symbolic-full-name",
     "@{u}",
   ]);
-  let args = ["push", "--set-upstream", "origin", branchName];
+  let args: string[];
   if (upstream.code === 0) {
     const own = await ownNamePush(root, branchName);
     if ("error" in own) return { ok: false, error: own.error };
     args = own.args ?? ["push"];
+  } else {
+    const listed = await runGit(root, ["remote"]);
+    const remotes = listed.stdout.split("\n").filter(Boolean);
+    // origin, else the only remote. pickRemote would also take one of several: not to publish to.
+    if (remotes.length > 1 && !remotes.includes("origin")) {
+      return {
+        ok: false,
+        error: "Several remotes and none is called origin. Publish this branch from a terminal.",
+      };
+    }
+    args = ["push", "--set-upstream", pickRemote(remotes) ?? "origin", branchName];
   }
   const pushed = await runGit(root, args, options);
   if (pushed.code !== 0) return { ok: false, error: pushError(pushed) };

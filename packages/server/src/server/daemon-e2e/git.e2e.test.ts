@@ -930,6 +930,23 @@ describe("git daemon pushes, pulls and names", () => {
       "\n",
     );
   });
+  test("a first push goes to the only remote when none is called origin", async () => {
+    const { root, remote } = await makeRepo();
+    await connect();
+    await git(root, ["remote", "rename", "origin", "fork"]);
+    await git(root, ["switch", "-q", "-c", "topic"]);
+    const head = await commitFile(root, "topic.txt", "topic\n");
+    expect(await sync(root, "push")).toMatchObject({ ok: true, error: null });
+    expect(await rev(remote, "topic")).toBe(head);
+
+    // With several remotes and no origin, which one to publish to is not ours to guess.
+    await git(root, ["remote", "add", "second", remote]);
+    await git(root, ["switch", "-q", "-c", "unpublished"]);
+    expect(await sync(root, "push")).toMatchObject({
+      ok: false,
+      error: "Several remotes and none is called origin. Publish this branch from a terminal.",
+    });
+  });
   test("a push the remote's hook refuses shows what the hook said", async () => {
     const { root, remote } = await makeRepo();
     await connect();

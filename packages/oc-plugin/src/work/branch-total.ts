@@ -5,7 +5,7 @@
 // base of that and HEAD; `git diff --no-renames --numstat` of the merge base against the working
 // tree; and the lines of the untracked files, which the caller counts once for the uncommitted row.
 import { join } from "node:path";
-import { runGit } from "./git";
+import { pickRemote, runGit } from "./git";
 import { commonDirOf } from "./repo-worktrees";
 import type { LineTotal } from "./shared";
 
@@ -17,14 +17,6 @@ function linesOf(stdout: string): string[] {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-}
-
-/** The remote OpenCode compares with: origin, else the only remote, else upstream, else the first. */
-function pickRemote(names: readonly string[]): string | undefined {
-  if (names.includes("origin")) return "origin";
-  if (names.length === 1) return names[0];
-  if (names.includes("upstream")) return "upstream";
-  return names[0];
 }
 
 /**

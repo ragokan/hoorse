@@ -31,6 +31,14 @@ export async function runGit(
   return { ok: false, message: result.stderr.trim() || `git exited with code ${result.code}` };
 }
 
+/** The remote OpenCode compares with: origin, else the only remote, else upstream, else the first. */
+export function pickRemote(names: readonly string[]): string | undefined {
+  if (names.includes("origin")) return "origin";
+  if (names.length === 1) return names[0];
+  if (names.includes("upstream")) return "upstream";
+  return names[0];
+}
+
 const GITHUB_HOST = /^(?:www\.)?github\.com$/i;
 
 /** `owner/repo` from a GitHub https or ssh remote URL, else null. */
