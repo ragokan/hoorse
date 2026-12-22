@@ -125,6 +125,7 @@ export class FileUploadStore {
   }
 
   private async startWriting(upload: PendingUpload): Promise<void> {
+    if (upload.started) throw new Error("Upload began twice.");
     await mkdir(join(this.hoorseHome, "uploads", upload.id), { recursive: true });
     upload.handle = await open(upload.path, "w");
     upload.started = true;
@@ -156,6 +157,7 @@ export class FileUploadStore {
   }
 
   private async completeUpload(upload: PendingUpload): Promise<FileUploadResponse> {
+    if (!upload.started) throw new Error("Upload ended before file begin.");
     this.clearPendingUpload(upload);
     await this.closeUploadHandle(upload);
     if (upload.receivedBytes !== upload.size) {
