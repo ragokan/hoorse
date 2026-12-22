@@ -2,7 +2,7 @@
 // connection has none of these rules. A request type without a rule here fails the typecheck, and one this build doesn't
 // know is refused.
 import { readlink, realpath } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import type { SessionInboundMessage } from "@hoorse/protocol/messages";
 import { isScopeFolder, type MemberRules } from "../../packages/server/src/opencode/scope";
 import { resolvePathFromBase } from "../../packages/server/src/server/path-utils";
@@ -70,6 +70,13 @@ export const MEMBER_REQUESTS: Readonly<Record<SessionInboundMessage["type"], Rul
  */
 async function staysInFolder(folder: string, path: string): Promise<boolean> {
   const root = await realpath(folder).catch(() => folder);
+  // As the daemon's file service reads a path (path-utils) and as OpenCode's file routes do: each reading must stay.
+  for (const named of new Set([resolvePathFromBase(folder, path), resolve(folder, path)]))
+    if (!(await walksInside(folder, root, named))) return false;
+  return true;
+}
+
+async function walksInside(folder: string, root: string, named: string): Promise<boolean> {
   // An absolute path, or a link's absolute target, has to begin in the folder.
   const below = (target: string) => {
     for (const start of [root, folder.replace(/(?<=.)\/+$/, "")])
@@ -77,8 +84,7 @@ async function staysInFolder(folder: string, path: string): Promise<boolean> {
         return target.slice(start.length).split("/");
     return null;
   };
-  // The path as the file service reads it (path-utils), then each link as the file system follows it.
-  const rest = below(resolvePathFromBase(folder, path));
+  const rest = below(named);
   if (!rest) return false;
   const walked: string[] = [];
   let links = 0;
@@ -103,21 +109,22 @@ async function staysInFolder(folder: string, path: string): Promise<boolean> {
   return true;
 }
 
-async function reachesInside(message: SessionInboundMessage, folders: ReadonlySet<string>) {
-  const cwd = "cwd" in message ? message.cwd : undefined;
-  if (typeof cwd !== "string" || !(await isScopeFolder(cwd, folders))) return false;
-  const path = "path" in message ? message.path : undefined;
-  return typeof path !== "string" || staysInFolder(cwd, path);
-}
-
 /** A member's rules over the agent folders they see now, so a sharing change applies to the next request. */
 export function memberRules(folders: () => ReadonlySet<string>, uploads: string): MemberRules {
+  const opens = async (folder: string, path?: string) =>
+    (await isScopeFolder(folder, folders())) &&
+    (path === undefined || (await staysInFolder(folder, path)));
   return {
     allowsRequest(message) {
       const rule = MEMBER_REQUESTS[message.type];
       if (rule !== "folder") return rule === "always";
-      return reachesInside(message, folders());
+      const cwd = "cwd" in message ? message.cwd : undefined;
+      const path = "path" in message ? message.path : undefined;
+      return typeof cwd === "string"
+        ? opens(cwd, typeof path === "string" ? path : undefined)
+        : false;
     },
+    opens,
     uploads,
   };
 }

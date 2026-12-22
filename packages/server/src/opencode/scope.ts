@@ -44,6 +44,11 @@ export interface MemberRules {
    * read, so a request that needs none keeps its place before the frames that follow it.
    */
   allowsRequest(message: SessionInboundMessage): boolean | Promise<boolean>;
+  /**
+   * Whether the member may name `folder`, and `path` in it: an agent folder itself, and a path that never leaves it.
+   * The answer says nothing about what else is on the host, so the bridge asks before it reads the disk (policy.ts).
+   */
+  opens(folder: string, path?: string): Promise<boolean>;
   /** A folder beside the agent folders whose files a member may attach: the daemon's uploads. */
   uploads: string;
 }

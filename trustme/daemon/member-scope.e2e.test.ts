@@ -484,6 +484,43 @@ describe("a household member", () => {
       });
     expect(await outcome(member.readFile(own, "links/nothing"))).not.toBe("access_denied");
   }, 60_000);
+
+  test("learns nothing about the host from a folder or a file its tunnel names, there or not", async () => {
+    const { member, own, base, outside } = home;
+    const there = [join(base, "outside"), outside];
+    const missing = [join(base, "nowhere"), join(base, "outside", "nothing.txt")];
+    for (const directory of [...there, ...missing]) {
+      const calls = [
+        tunnel(member, "GET", "/api/location", undefined, at(directory)),
+        tunnel(member, "GET", "/api/fs/read/host.txt", undefined, at(directory)),
+        tunnel(member, "POST", "/api/session", { location: { directory } }),
+        tunnel(member, "POST", "/api/rpc/opencode-improved/catalog.agent.list", {}, at(directory)),
+      ];
+      expect({ directory, outcomes: await Promise.all(calls.map(outcome)) }).toEqual({
+        directory,
+        outcomes: calls.map(() => "permission_denied"),
+      });
+    }
+    // The links the file requests above were refused for, read through OpenCode instead.
+    for (const name of ["agent", "agent-missing", "host", "host-missing", "detour", " spaced"]) {
+      if (name === " spaced") symlinkSync(join(base, "nowhere"), join(own, "links", name));
+      const calls = [
+        tunnel(member, "GET", `/api/fs/read/links/${encodeURIComponent(name)}`, undefined, at(own)),
+        tunnel(member, "GET", "/api/fs/list", undefined, { ...at(own), path: `links/${name}` }),
+      ];
+      expect({ name, outcomes: await Promise.all(calls.map(outcome)) }).toEqual({
+        name,
+        outcomes: calls.map(() => "permission_denied"),
+      });
+    }
+    expect((await tunnel(member, "GET", "/api/fs/read/own.txt", undefined, at(own))).status).toBe(
+      200,
+    );
+    expect(
+      (await tunnel(member, "GET", "/api/fs/list", undefined, { ...at(own), path: "links" }))
+        .status,
+    ).toBe(200);
+  }, 60_000);
 });
 
 describe("the maintainer's own connection", () => {

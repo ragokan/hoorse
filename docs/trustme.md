@@ -111,18 +111,21 @@ principal.
 
 - **Daemon requests** each have one rule in `trustme/daemon/member-requests.ts`. A new type fails the typecheck until
   it has one, and an unknown one is refused. File reads, watches, downloads, Delete and directory suggestions take a
-  `cwd` that is one of the member's agent folders, with a `path` that stays in it at every step, links included. A
-  link that leads out is refused the same whether or not its target exists, so it says nothing about the host. Git is refused there too, because a repository's configuration can
+  `cwd` that is one of the member's agent folders. Git is refused there too, because a repository's configuration can
   name programs the host runs. Logs, config, restart and Machine are the maintainer's.
 - **A folder** is an agent folder itself, as `agents.json` spells it or by its real path. A folder inside it is
   refused, because OpenCode loads the `.opencode` it finds where a session runs and an agent can write `files/`. A
   link to it is refused, because it can be repointed after the check. This holds for a tunnel call's location, for
   `session.create`, and for the sessions and automations a call names.
+- **A file** in it is named by a path that stays in the folder at every step, links included, for the daemon's file
+  requests and for OpenCode's file routes.
+- **A refusal says nothing about the host.** The folder and path are judged before anything is read for the call, and
+  a link that leads out is refused the same whether or not its target exists.
 - **Attachments:** a `file:` URI must resolve, every link followed, into an agent folder or the daemon's uploads.
-- **One limit:** the daemon checks a path and OpenCode reads it a moment later. An agent that swaps a folder inside
-  `files/` for a link between the two isn't caught.
-
-`trustme/daemon/member-scope.e2e.test.ts` holds these against a made-up household.
+- **One limit:** a path is checked and then read a moment later. An agent that swaps a folder inside `files/` for a link
+  between the two isn't caught, except by a download, which compares the file it opens with the one its token was issued
+  for. A link put in place of a file the app is already watching says whether its target exists, never what it holds.
+  `trustme/daemon/member-scope.e2e.test.ts` holds these against a made-up household.
 
 ## Agent computers
 

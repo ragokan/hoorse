@@ -220,6 +220,19 @@ export class OpenCodeBridge {
   }
 
   /** OpenCode's own answer, never the usage cache's. */
+  /** What a tunnel call is checked against before anything is read for it (policy.ts). */
+  private callPolicy(scope: OpenCodeScope | undefined) {
+    return {
+      rpcMethods: this.options.rpcMethods ?? {},
+      controlFolder: this.options.controlFolder ?? defaultControlFolder(),
+      protectedPaths: [
+        ...(this.options.protectedPaths ?? []),
+        ...(this.connection.serviceFile ? [this.connection.serviceFile] : []),
+      ],
+      member: scope?.member,
+    };
+  }
+
   async forward(
     permissions: readonly OpenCodePermission[],
     input: OpenCodeCallRequest,
@@ -246,14 +259,7 @@ export class OpenCodeBridge {
       const parsed = OpenCodeCallRequestSchema(input);
       if (parsed instanceof type.errors)
         throw new OpenCodePolicyFault("bad_request", "invalid_call", "Invalid OpenCode call");
-      const policy = {
-        rpcMethods: this.options.rpcMethods ?? {},
-        controlFolder: this.options.controlFolder ?? defaultControlFolder(),
-        protectedPaths: [
-          ...(this.options.protectedPaths ?? []),
-          ...(this.connection.serviceFile ? [this.connection.serviceFile] : []),
-        ],
-      };
+      const policy = this.callPolicy(scope);
       const prepared = await prepareCall(policy, permissions, parsed, (name, template) => {
         operation = name;
         route = template;
@@ -682,8 +688,8 @@ export class OpenCodeBridge {
   }
 
   /**
-   * What a household member's call must also keep to: it runs in an agent folder itself, so do the sessions and the
-   * automation it names, and a file it attaches is really in an agent folder or the daemon's uploads.
+   * What a household member's call must also keep to, beyond the folders it names (policy.ts): the sessions and the
+   * automation it names run in an agent folder itself, and a file it attaches is really in one or the daemon's uploads.
    */
   private async applyMember(
     scope: OpenCodeScope,
@@ -693,11 +699,7 @@ export class OpenCodeBridge {
     signal?: AbortSignal,
   ) {
     const agents = scope.visibleFolders?.() ?? new Set<string>();
-    const folders: unknown[] = [
-      field(field(body, "location"), "directory"),
-      field(body, "directory"),
-    ];
-    if (!this.isControlCall(prepared)) folders.push(prepared.folder);
+    const folders: unknown[] = [];
     if (prepared.route.path.startsWith(AUTOMATION_ROUTE))
       folders.push(await this.folderOfAutomation(prepared.params[0], signal));
     // The pending list only reads folders OpenCode already has open, so naming a session there opens nothing.
