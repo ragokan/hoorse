@@ -663,8 +663,9 @@ The chat cache (app `opencode/cache.ts`, `replica-cache.ts`, `tail-store.ts`, `p
   250 ms of quiet, and while it keeps changing (a reply streaming) at most every 10 s
   (`CACHE_SAVE_INTERVAL_MS`); a run's end saves after the quiet alone. `setVisible(false)` (the app going to the background,
   `core.setAppState`), leaving the chat (its last release) and `dispose` (quit) save at once. The replica
-  saves 250 ms after a sync, a card or a project read, and a later catalog change (`setCatalog`) at most every
-  10 s; hiding or quitting writes a due save at once.
+  saves 250 ms after a sync, a card or a project read. A later catalog change (`setCatalog`) saves, at most
+  every 10 s, only for a session added, removed, archived or renamed; anything else waits for the app to hide
+  or quit, which also writes a due save at once.
 - **Dropped**: a `session.deleted` drops the chat's page; each catalog read drops the pages of chats
   it no longer lists or lists as changed since (`prune`). Removing a host or changing its password
   clears its pages (`core.ts`: `clearTails`), and once saved hosts load, pages of hosts no longer

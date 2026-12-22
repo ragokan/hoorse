@@ -359,6 +359,8 @@ export class HostStore {
   private replicaSeed: CachedReplica | null = null;
   private replicaTimer: ReturnType<typeof setTimeout> | undefined;
   private replicaSavedAt = 0;
+  /** The catalog changed in a way the next sync replaces anyway: written when the app hides or closes. */
+  private replicaStale = false;
   /** The session IDs of creates that got no answer, by what was asked (`createSession`). */
   private readonly unanswered = new Map<string, string>();
   /**
@@ -480,7 +482,7 @@ export class HostStore {
     if (this.visibleSignal() !== visible) this.visibleSignal.set(visible);
     // Saves are spaced while a stream runs; a hidden app may be closed before the next one.
     if (!visible) void this.flushTails();
-    if (!visible && this.replicaTimer !== undefined) void this.flushReplica();
+    if (!visible && (this.replicaTimer !== undefined || this.replicaStale)) void this.flushReplica();
     this.notifyPreload();
   }
 
@@ -973,13 +975,22 @@ export class HostStore {
   }
 
   /**
-   * A change of the catalog after its sync: an archive or a delete left unsaved would come back at the next
-   * launch. Spaced like the chat pages, since usage and run events change it all the time; a hidden or
-   * closing app saves at once.
+   * A change of the catalog after its sync, to the sessions `changed`. Only one the next launch would show
+   * wrong schedules a save (spaced like the chat pages): a session added, removed, archived, unarchived or
+   * renamed. Usage and run events change the catalog all the time and the next sync replaces what they
+   * changed, so they only leave the replica stale.
    */
-  private setCatalog(catalog: ReadonlyMap<string, SessionInfo>): void {
+  private setCatalog(catalog: ReadonlyMap<string, SessionInfo>, changed: readonly string[]): void {
+    const previous = untracked(this.sessionsSignal);
     this.sessionsSignal.set(catalog);
-    this.saveReplica(true);
+    const lasting = changed.some((id) => {
+      const before = previous.get(id);
+      const after = catalog.get(id);
+      if (!before || !after) return before !== after;
+      return before.title !== after.title || !before.time.archived !== !after.time.archived;
+    });
+    if (lasting) this.saveReplica(true);
+    else this.replicaStale = true;
   }
 
   private async flushReplica(): Promise<void> {
@@ -987,6 +998,7 @@ export class HostStore {
     this.replicaTimer = undefined;
     if (!this.replica || this.disposed || !this.catalogSynced) return;
     this.replicaSavedAt = Date.now();
+    this.replicaStale = false;
     const replica: CachedReplica = untracked(() => {
       const pending: Record<string, { permissions: readonly PermissionRequest[]; forms: readonly FormInfo[] }> = {};
       for (const [sessionID, permissions] of this.permissionsSignal())
@@ -2191,7 +2203,7 @@ export class HostStore {
     for (const session of upserts) map.set(session.id, session);
     for (const id of removed) map.delete(id);
     batch(() => {
-      this.setCatalog(map);
+      this.setCatalog(map, ids);
       if (removed.length) this.forgetSessions(removed);
     });
     // A catalog entry read again after its event (a run's start moves `time.updated`): the preload and
@@ -2232,7 +2244,7 @@ export class HostStore {
     if (next === current) return;
     const map = new Map(this.sessionsSignal());
     map.set(id, next);
-    this.setCatalog(map);
+    this.setCatalog(map, [id]);
   }
 
   /** Clears a committed revert's stage on the catalog record (the timeline's re-read landing calls this, in its own batch). */
@@ -2323,7 +2335,7 @@ export class HostStore {
   upsertSession(session: SessionInfo) {
     const map = new Map(this.sessionsSignal());
     map.set(session.id, this.preservingNewerAnnotation(this.preservingPendingRevert(session)));
-    this.setCatalog(map);
+    this.setCatalog(map, [session.id]);
     this.notifyPreload();
   }
 
@@ -2567,7 +2579,7 @@ export class HostStore {
         }
         this.tails?.drop([id]).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
         const map = new Map(this.sessionsSignal());
-        if (map.delete(id)) this.setCatalog(map);
+        if (map.delete(id)) this.setCatalog(map, [id]);
         this.forgetSessions([id]);
         return;
       }
@@ -3338,7 +3350,7 @@ export class HostStore {
     this.created.remove(sessionID);
     const map = new Map(this.sessionsSignal());
     batch(() => {
-      if (map.delete(sessionID)) this.setCatalog(map);
+      if (map.delete(sessionID)) this.setCatalog(map, [sessionID]);
       this.forgetSessions([sessionID]);
       this.archivedSignal.update((list) => list?.filter((session) => session.id !== sessionID));
     });

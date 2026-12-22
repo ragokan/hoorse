@@ -206,6 +206,46 @@ describe("replica v3 sidebar seed", () => {
     }
   });
 
+  test("usage and run events write nothing, an archive does, and a hidden app writes once, only after a change", async () => {
+    const storage = memoryTailStorage();
+    let writes = 0;
+    const set = storage.setMany;
+    storage.setMany = (entries) => {
+      if (V3("local") in entries) writes++;
+      return set(entries);
+    };
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const { host, link } = coldHost(fake, storage);
+    const clock = Date.now;
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list");
+      await sleep(600);
+      // A minute on: the spacing of saves is over, so a save scheduled now would land within its debounce.
+      Date.now = () => clock() + 60_000;
+      const synced = writes;
+      fake.emit("session.usage.updated", { sessionID: fixtureIds.idle, cost: 1.25, tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } });
+      fake.emit("session.execution.started", { sessionID: fixtureIds.idle });
+      fake.emit("session.execution.succeeded", { sessionID: fixtureIds.idle });
+      await sleep(600);
+      expect(host.session(fixtureIds.idle)?.cost).toBe(1.25);
+      expect(writes).toBe(synced);
+      host.setVisible(false);
+      await until(() => writes === synced + 1, "the hidden app's write");
+      host.setVisible(true);
+      host.setVisible(false);
+      await sleep(100);
+      expect(writes).toBe(synced + 1);
+      host.setVisible(true);
+      Date.now = () => clock() + 120_000;
+      await host.archiveBranch(fixtureIds.idle, () => true);
+      await until(() => writes > synced + 1, "the archive's write");
+    } finally {
+      Date.now = clock;
+      host.dispose();
+    }
+  });
+
   test("a replica saved for another person is never shown, and is removed; the same person's is", async () => {
     const storage = memoryTailStorage();
     const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
