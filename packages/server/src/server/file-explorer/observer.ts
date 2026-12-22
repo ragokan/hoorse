@@ -43,7 +43,10 @@ interface ObservedFile {
 
 interface ObservedDirectory {
   watcher: FileWatch | null;
-  fallback: ReturnType<typeof setInterval> | null;
+  /** Restats the files every 5 s: a watcher misses a removed ancestor, and may fail outright. */
+  recheck: ReturnType<typeof setInterval>;
+  /** The watcher failed, so the recheck is all there is. */
+  polling: boolean;
   logger?: Logger;
   files: Map<string, ObservedFile>;
 }
@@ -78,24 +81,14 @@ export class FileObserver {
     logger?: Logger,
   ): Promise<{ initial: FileVersion; unsubscribe: () => void }> {
     const target = await resolveExplorerFilePath({ root: input.cwd, relativePath: input.path });
-    let observed = this.observed.get(target);
-    if (!observed) {
-      observed = {
-        cwd: input.cwd,
-        path: input.path,
-        basename: path.basename(target),
-        directory: path.dirname(target),
-        listeners: new Map(),
-        debounce: null,
-        logger,
-      };
-      this.observed.set(target, observed);
-      this.watchFile(target, observed);
-    }
+    // Watch before reading, so a change during the read is not missed.
+    this.observe(target, input, logger);
     const initial = await getExplorerFileVersion({
       root: input.cwd,
       relativePath: input.path,
     });
+    // The last listener may have left during the read, taking the watch with it.
+    const observed = this.observe(target, input, logger);
     observed.listeners.set(listener, {
       cwd: initial.cwd,
       path: initial.path,
@@ -108,8 +101,8 @@ export class FileObserver {
       unsubscribe: () => {
         if (!active) return;
         active = false;
-        observed?.listeners.delete(listener);
-        if (observed && observed.listeners.size === 0) {
+        observed.listeners.delete(listener);
+        if (observed.listeners.size === 0 && this.observed.get(target) === observed) {
           this.stopWatching(target, observed);
           this.observed.delete(target);
         }
@@ -126,17 +119,7 @@ export class FileObserver {
   }
 
   dispose(): void {
-    for (const directory of this.directories.values()) {
-      directory.watcher?.close();
-      if (directory.fallback) {
-        this.dependencies.clearInterval(directory.fallback);
-        this.fallbacks--;
-        directory.logger?.debug(
-          { code: "files.observation.polling_stopped", fallbackActive: this.fallbacks },
-          "File observation polling stopped",
-        );
-      }
-    }
+    for (const directory of this.directories.values()) this.closeDirectory(directory);
     for (const observed of this.observed.values()) {
       if (observed.debounce) this.dependencies.clearTimeout(observed.debounce);
     }
@@ -144,17 +127,45 @@ export class FileObserver {
     this.directories.clear();
   }
 
+  private observe(
+    target: string,
+    input: { cwd: string; path: string },
+    logger: Logger | undefined,
+  ): ObservedFile {
+    let observed = this.observed.get(target);
+    if (!observed) {
+      observed = {
+        cwd: input.cwd,
+        path: input.path,
+        basename: path.basename(target),
+        directory: path.dirname(target),
+        listeners: new Map(),
+        debounce: null,
+        logger,
+      };
+      this.observed.set(target, observed);
+      this.watchFile(target, observed);
+    }
+    return observed;
+  }
+
   private watchFile(target: string, observed: ObservedFile): void {
-    let directory = this.directories.get(observed.directory);
+    const directoryPath = observed.directory;
+    let directory = this.directories.get(directoryPath);
     if (!directory) {
       directory = {
         watcher: null,
-        fallback: null,
+        recheck: this.dependencies.setInterval(async () => {
+          const current = this.directories.get(directoryPath);
+          if (!current) return;
+          await Promise.all([...current.files].map(([file, entry]) => this.restate(file, entry)));
+        }, 5_000),
+        polling: false,
         logger: observed.logger,
         files: new Map(),
       };
-      this.directories.set(observed.directory, directory);
-      this.startWatching(observed.directory, directory);
+      this.directories.set(directoryPath, directory);
+      this.startWatching(directoryPath, directory);
     }
     directory.files.set(target, observed);
   }
@@ -182,19 +193,13 @@ export class FileObserver {
     if (!directory) return;
     directory.watcher?.close();
     directory.watcher = null;
-    if (directory.fallback) return;
+    if (directory.polling) return;
+    directory.polling = true;
     this.fallbacks++;
     directory.logger?.info(
       { code: "files.observation.polling", fallbackActive: this.fallbacks, intervalMs: 5000 },
       "File observation switched to polling",
     );
-    directory.fallback = this.dependencies.setInterval(async () => {
-      const current = this.directories.get(directoryPath);
-      if (!current) return;
-      await Promise.all(
-        [...current.files].map(([target, observed]) => this.restate(target, observed)),
-      );
-    }, 5_000);
   }
 
   private scheduleRestat(target: string, observed: ObservedFile): void {
@@ -235,18 +240,20 @@ export class FileObserver {
     if (!directory) return;
     directory.files.delete(target);
     if (directory.files.size > 0) return;
-    directory.watcher?.close();
-    if (directory.fallback) {
-      this.dependencies.clearInterval(directory.fallback);
-      this.fallbacks--;
-      directory.logger?.debug(
-        { code: "files.observation.polling_stopped", fallbackActive: this.fallbacks },
-        "File observation polling stopped",
-      );
-    }
-    directory.watcher = null;
-    directory.fallback = null;
+    this.closeDirectory(directory);
     this.directories.delete(observed.directory);
+  }
+
+  private closeDirectory(directory: ObservedDirectory): void {
+    directory.watcher?.close();
+    directory.watcher = null;
+    this.dependencies.clearInterval(directory.recheck);
+    if (!directory.polling) return;
+    this.fallbacks--;
+    directory.logger?.debug(
+      { code: "files.observation.polling_stopped", fallbackActive: this.fallbacks },
+      "File observation polling stopped",
+    );
   }
 }
 

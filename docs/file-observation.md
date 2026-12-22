@@ -46,8 +46,9 @@ The daemon's git RPCs run on request only (no poller or file watcher). Folder se
 
 An open file tab follows its file on disk through `fs.file.subscribe.request`. Listeners share one
 observation per canonical file. The observer watches the parent directory without recursion and
-debounces events before restatting that file. If the watch fails, it polls instead. The final
-listener's departure releases the observation (`packages/server/src/server/file-explorer/observer.ts`).
+debounces events before restatting that file. It also restats every 5 seconds: a watch on the parent
+says nothing when a folder above it is removed or renamed, and if the watch fails the restat is all
+there is. The final listener's departure releases the observation (`packages/server/src/server/file-explorer/observer.ts`).
 
 Keep these subscriptions separate from native Git demand. The connection owner is
 `packages/server/src/server/session/files/files-session.ts`. File tabs are read-only: the daemon
