@@ -19,7 +19,7 @@ const SWEEP_READS = DIRTY + 6;
 
 interface Reads {
   seq: number;
-  counts: { repos: number; status: number; commits: number };
+  counts: { repos: number; status: number; commits: number; diff: number };
   bytes: { repos: number; status: number; commits: number };
 }
 
@@ -183,6 +183,60 @@ test("a session folder that is itself a repository: 20 file writes cost a few co
   // About 16 s of writes: a status read per surface (tab, commit box, sync) for each coalesced burst,
   // not one per write.
   expect(writes.counts.status).toBeLessThanOrEqual(12);
+});
+
+test("the open Changes tab re-reads after a tool succeeds or a run ends in its folder, and not elsewhere", async () => {
+  using app = await open(ENTRY, {
+    platform: "macos",
+    width: 1440,
+    height: 900,
+    clock: { time: START },
+    storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
+  });
+  lastSeq = 0;
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-history-section");
+  await app.clock!.runFor(15_000);
+  const listed = () => app.accessibility("id:git-summary-uncommitted")?.name;
+  const before = listed();
+  await app.host.send("git.reads-reset");
+  // The write itself says nothing, and a tool in another folder is not this tab's business.
+  await app.host.send("git.agent-wrote", { file: "one.ts" });
+  await app.host.send("git.event", { type: "session.tool.success", directory: "/somewhere/else", sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(8_000);
+  expect((await reads(app)).counts.status).toBe(0);
+  expect(listed()).toBe(before);
+  // A tool that succeeded here: one read for each surface (tab, commit box, sync actions).
+  await app.host.send("git.reads-reset");
+  await app.host.send("git.event", { type: "session.tool.success", directory: FOLDERS.aurora, sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(2_000);
+  const tool = await reads(app);
+  expect(tool.counts.status).toBeGreaterThanOrEqual(1);
+  expect(tool.counts.status).toBeLessThanOrEqual(3);
+  // The open file's diff is read again, once.
+  expect(tool.counts.diff).toBe(1);
+  expect(listed()).not.toBe(before);
+  // A run's end names only its session, whose folder this is. The commits follow on their slower beat.
+  await app.clock!.runFor(6_000);
+  await app.host.send("git.agent-wrote", { file: "two.ts" });
+  await app.host.send("git.reads-reset");
+  const afterTool = listed();
+  await app.host.send("git.event", { type: "session.execution.succeeded", sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(7_000);
+  const run = await reads(app);
+  expect(run.counts.status).toBeGreaterThanOrEqual(1);
+  expect(run.counts.commits).toBeGreaterThanOrEqual(1);
+  expect(listed()).not.toBe(afterTool);
+  // Nothing while the app is hidden.
+  await app.host.send("git.reads-reset");
+  await app.setLifecycle("background");
+  await app.host.send("git.event", { type: "session.tool.success", directory: FOLDERS.aurora, sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(8_000);
+  const hidden = await reads(app);
+  expect(hidden.counts.status + hidden.counts.commits).toBe(0);
 });
 
 /** Steps the clock and fails the moment the pill is not on screen. */

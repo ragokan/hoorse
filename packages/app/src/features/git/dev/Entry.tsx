@@ -80,12 +80,24 @@ host.on<{ count?: number }>("git.write", (data) => {
   }
 });
 
+// An agent's write to the session folder's repository. OpenCode 2.6 sends no event for one.
+host.on<{ file: string }>("git.agent-wrote", (data) => {
+  const repo = transport.git.repo(FOLDERS.aurora);
+  repo.working = [...repo.working, fakeVcsFile(data.file, "added", "@@ -0,0 +1,1 @@\n+x")];
+});
+
+// Any other native event, as OpenCode sends it: a session event names its folder or only its session.
+host.on<{ type: string; directory?: string; sessionID?: string }>("git.event", (data) => {
+  const location = data.directory ? { location: { directory: data.directory } } : {};
+  transport.emit(data.type, data.sessionID ? { sessionID: data.sessionID } : {}, location);
+});
+
 // A branch moved in the session folder (plugin / vcs events make the pill discover again).
 host.on("git.branch-moved", () => {
   transport.emit("vcs.branch.updated", {}, { location: { directory: FOLDERS.aurora } });
 });
 
-// The reads the app made so far: counts per RPC and the replies' JSON bytes (Storage key
+// The reads the app made so far: counts per RPC (diffs too) and the replies' JSON bytes (Storage key
 // @hoorse:git-dev/reads), then `git.reads-reset` starts a new window.
 let readSeq = 0;
 host.on("git.reads", () => {
@@ -96,10 +108,12 @@ host.on("git.reads", () => {
     counts[read.rpc] = (counts[read.rpc] ?? 0) + 1;
     bytes[read.rpc] = (bytes[read.rpc] ?? 0) + read.bytes;
   }
+  counts.diff = transport.git.diffCalls.length;
   void Storage.setItem("@hoorse:git-dev/reads", JSON.stringify({ seq: readSeq, counts, bytes })).catch(() => {});
 });
 host.on("git.reads-reset", () => {
   transport.git.readLog.length = 0;
+  transport.git.diffCalls.length = 0;
 });
 
 host.on<{ repoRoot?: string; folder?: string } | null>("git.open-changes", (payload) => {

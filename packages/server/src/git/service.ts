@@ -40,7 +40,58 @@ async function serialized<T>(directory: string, run: () => Promise<T>): Promise<
   }
 }
 
+/**
+ * The reads running now, by what they ask. The Git tab's surfaces ask for the same status and history
+ * in one moment, and one run of git answers them all.
+ */
+function sharedReads<T>() {
+  const running = new Map<string, { result: Promise<T>; asked: number }>();
+  return {
+    read(key: string, run: () => Promise<T>): Promise<T> {
+      const found = running.get(key);
+      // An older one may have missed the change that made this one be asked for.
+      if (found && Date.now() - found.asked < 200) return found.result;
+      const entry = { result: run(), asked: Date.now() };
+      running.set(key, entry);
+      const finished = () => {
+        if (running.get(key) === entry) running.delete(key);
+      };
+      void entry.result.then(finished, finished);
+      return entry.result;
+    },
+    forget: () => running.clear(),
+  };
+}
+
+const statusReads = sharedReads<Awaited<ReturnType<typeof readStatus>>>();
+const commitReads = sharedReads<Awaited<ReturnType<typeof listCommits>>>();
+
+const READS = new Set<GitInboundRequest["type"]>([
+  "git.repos.request",
+  "git.worktree.unreachable.request",
+  "git.status.request",
+  "git.diff.request",
+  "git.branches.request",
+  "git.commits.request",
+  "git.commitDiff.request",
+]);
+
 export async function handleGitRequest(message: GitInboundRequest): Promise<GitOutboundMessage> {
+  if (READS.has(message.type)) return answer(message);
+  // A change: no read asked for from here on takes the answer of one from before it.
+  const forget = () => {
+    statusReads.forget();
+    commitReads.forget();
+  };
+  forget();
+  try {
+    return await answer(message);
+  } finally {
+    forget();
+  }
+}
+
+async function answer(message: GitInboundRequest): Promise<GitOutboundMessage> {
   const requestId = message.requestId;
   switch (message.type) {
     case "git.repos.request": {
@@ -52,7 +103,9 @@ export async function handleGitRequest(message: GitInboundRequest): Promise<GitO
       return { type: "git.worktree.unreachable.response", payload: { requestId, ...result } };
     }
     case "git.status.request": {
-      const status = await serialized(message.directory, () => readStatus(message.directory));
+      const status = await statusReads.read(message.directory, () =>
+        serialized(message.directory, () => readStatus(message.directory)),
+      );
       return { type: "git.status.response", payload: { requestId, ...status } };
     }
     case "git.diff.request": {
@@ -74,7 +127,10 @@ export async function handleGitRequest(message: GitInboundRequest): Promise<GitO
       return { type: "git.branches.response", payload: { requestId, ...result } };
     }
     case "git.commits.request": {
-      const result = await listCommits(message.directory, message.base, message.limit);
+      const { directory, base, limit } = message;
+      const result = await commitReads.read(JSON.stringify([directory, base, limit]), () =>
+        listCommits(directory, base, limit),
+      );
       return { type: "git.commits.response", payload: { requestId, ...result } };
     }
     case "git.commitDiff.request": {

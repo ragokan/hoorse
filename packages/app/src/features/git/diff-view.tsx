@@ -80,15 +80,18 @@ export function DiffView(props: DiffViewProps) {
   const hideWs = signal(false);
   const collapsed = signal(false);
   const showPath = () => props.showPath?.() ?? true;
-  const root = () => props.repoRoot();
-  const filePath = () => props.path();
+  // Each memoized: a status reply that leaves them alone does not read the diff a second time.
+  const root = computed(() => props.repoRoot());
+  const filePath = computed(() => props.path());
+  const staged = computed(() => props.staged);
+  const revision = computed(() => props.revision());
   const online = computed(() => hostReadState(props.host()) === "online");
   const source = computed(() => {
     const host = props.host();
     const repo = root();
     const p = filePath();
     if (!host || !repo || !p) return null;
-    return { host, repo, p, staged: props.staged, rev: props.revision() };
+    return { host, repo, p, staged: staged(), rev: revision() };
   });
   const load = resource(source, async (target) => {
     const reply = await target.host.git.fileDiff(target.repo, target.p, { staged: target.staged, ignoreWhitespace: hideWs() });

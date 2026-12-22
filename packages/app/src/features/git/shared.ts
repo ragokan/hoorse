@@ -103,6 +103,8 @@ export interface GitReadContext {
   host: () => HostStore | undefined;
   selectedRepoRoot: () => string;
   active: () => boolean;
+  /** The panel's own folder, which a session event names even when the repository's path is resolved. */
+  scope?: { folder: string };
 }
 
 export interface GitSource {
@@ -125,6 +127,30 @@ export function gitSource(ctx: GitReadContext, tick: () => number): GitSource | 
   return { host, root, key: tick() + gitRevision() };
 }
 
+const RUN_ENDED = new Set([
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.execution.interrupted",
+]);
+
+/**
+ * True for a tool that succeeded, or a run that ended, in the repository, a folder of it, a folder
+ * holding it or the panel's folder. OpenCode 2.6 sends no event for a file an agent writes, so this
+ * is when a reader looks again. A tool's event names its folder; a run's end only its session.
+ */
+export function agentWorkedIn(
+  host: HostStore,
+  event: { type: string; data?: unknown; location?: { directory?: string } },
+  root: string,
+  folder: string | undefined,
+): boolean {
+  if (event.type !== "session.tool.success" && !RUN_ENDED.has(event.type)) return false;
+  const sessionID = (event.data as { sessionID?: string } | undefined)?.sessionID;
+  const at = event.location?.directory ?? (sessionID ? host.session(sessionID)?.location?.directory : undefined);
+  if (!at || !root) return false;
+  return at === folder || at === root || at.startsWith(`${root}/`) || root.startsWith(`${at}/`);
+}
+
 /** A reader of the working tree (status) waits this long for quiet after file writes, at most this long in a stream. */
 export const WORKTREE_REFRESH: CoalesceTiming = { delayMs: 1_000, maxWaitMs: 5_000 };
 /**
@@ -139,9 +165,9 @@ export const HISTORY_REFRESH: CoalesceTiming = { delayMs: 5_000, maxWaitMs: 30_0
  * Holds a folder demand lease so the daemon keeps sending them. Returns a reactive tick; pass it to
  * `gitSource`. Call in the component body.
  *
- * File writes (`filesystem.changed`) fire constantly while an agent works, so they bump the tick only
- * for a reader that asks for them (`writes`: how long to coalesce a burst), and then once per
- * burst. A branch tab or a commit diff asks for none.
+ * File writes (`filesystem.changed`, a tool or a run that ended) come often while an agent works, so
+ * they bump the tick only for a reader that asks for them (`writes`: how long to coalesce a burst),
+ * and then once per burst. A branch tab or a commit diff asks for none.
  */
 export function useGitEvents(ctx: GitReadContext, options: { writes?: CoalesceTiming } = {}): () => number {
   const tick = signal(0);
@@ -155,6 +181,10 @@ export function useGitEvents(ctx: GitReadContext, options: { writes?: CoalesceTi
     const unsubscribe = host.events.subscribe((frame) => {
       if (frame.type === "event") {
         const event = frame.event;
+        if (options.writes && untracked(() => agentWorkedIn(host, event, root, ctx.scope?.folder))) {
+          writes.poke();
+          return;
+        }
         const directory = (event as { location?: { directory?: string } }).location?.directory;
         if (directory && directory !== root) return;
         const type = event.type;

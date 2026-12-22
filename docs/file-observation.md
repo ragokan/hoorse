@@ -61,7 +61,9 @@ A cold VCS read can be empty while repository detection and plugin activation fi
 also mean a clean folder. Retry an empty result once, after `plugin.updated` or one second. Don't
 add a daemon Git poller for a readiness race.
 
-The daemon's git RPCs run on request only (no poller or file watcher). Folder search is OpenCode's
+The daemon's git RPCs run on request only (no poller or file watcher). The Git tab asks again after a
+tool succeeds or a run ends in its folder, since OpenCode sends no event for an agent's writes
+([the Git feature](../packages/app/src/features/git/README.md#composer-pill)). Folder search is OpenCode's
 `fs.find`, which applies `.gitignore` itself.
 
 ## Open files

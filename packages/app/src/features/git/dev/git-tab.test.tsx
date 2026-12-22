@@ -178,7 +178,7 @@ test("an unselected Git tab triggers no git reads, and a hidden one stops readin
   await app.host.send("git.write", { count: 10 });
   await app.clock!.runFor(7_000);
   const unselected = await reads(app);
-  expect(unselected.counts).toEqual({ repos: 0, status: 0, commits: 0 });
+  expect(unselected.counts).toEqual({ repos: 0, status: 0, commits: 0, diff: 0 });
   // Selecting the tab is what reads its repository, status and commits.
   await app.press("id:side-panel-tab-git");
   await app.waitFor("id:changes-tab");
@@ -200,5 +200,5 @@ test("an unselected Git tab triggers no git reads, and a hidden one stops readin
   await app.host.send("git.write", { count: 10 });
   await app.clock!.runFor(7_000);
   const hidden = await reads(app);
-  expect(hidden.counts).toEqual({ repos: 0, status: 0, commits: 0 });
+  expect(hidden.counts).toEqual({ repos: 0, status: 0, commits: 0, diff: 0 });
 });

@@ -672,6 +672,75 @@ describe("git daemon RPCs", () => {
     expect(files[1].patch).toContain("++resolved");
   });
 
+  test("status and history reads asked together run git once, and none is shared across a change", async () => {
+    const { root: made } = await makeRepo();
+    const root = await realpath(made);
+    await git(root, ["commit", "-q", "--allow-empty", "-m", "ahead"]);
+    await writeFile(join(root, "new.txt"), "new\n");
+    await connect();
+    const counted = async <T>(run: () => Promise<T>) => {
+      const spawn = spyOn(Bun, "spawn");
+      const result = await run();
+      const processes = gitProcesses(spawn.mock.calls, root);
+      spawn.mockRestore();
+      return { result, processes };
+    };
+    const status = (requestId: string) =>
+      ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+        type: "git.status.request",
+        requestId,
+        directory: root,
+      });
+    const history = (requestId: string) =>
+      ask<Extract<GitOutboundMessage, { type: "git.commits.response" }>>({
+        type: "git.commits.request",
+        requestId,
+        directory: root,
+        limit: 100,
+      });
+
+    const one = await counted(() => Promise.all([status("s1"), history("h1")]));
+    const many = await counted(() =>
+      Promise.all([status("s2"), status("s3"), status("s4"), history("h2"), history("h3")]),
+    );
+    expect(many.processes).toBe(one.processes);
+    for (const reply of many.result.slice(0, 3)) {
+      expect({ ...reply.payload, requestId: "s1" }).toEqual(one.result[0].payload);
+    }
+
+    // A history read is not queued, so one can still be running when a commit's reply is sent. The
+    // read sent after that reply must not take its answer. This `git` answers `log` a second late.
+    const bin = await mkdtemp(join(tmpdir(), "hoorse-git-e2e-bin-"));
+    roots.push(bin);
+    const marker = join(bin, "logged");
+    const real = Bun.which("git")!;
+    await hook(
+      bin,
+      "git",
+      `case " $* " in *" log "*) "${real}" "$@"; touch "${marker}"; sleep 1; exit;; esac\nexec "${real}" "$@"`,
+    );
+    const searched = process.env.PATH;
+    process.env.PATH = `${bin}:${searched}`;
+    // A stopped clock: the two reads are apart only because of the commit between them.
+    const clock = spyOn(Date, "now").mockReturnValue(Date.now());
+    const early = history("h4");
+    await waitFor(async () => expect(await Bun.file(marker).exists()).toBe(true));
+    await git(root, ["add", "new.txt"]);
+    const committed = await ask<Extract<GitOutboundMessage, { type: "git.commit.response" }>>({
+      type: "git.commit.request",
+      requestId: "c1",
+      directory: root,
+      message: "while reading",
+    });
+    const late = await history("h5");
+    clock.mockRestore();
+    process.env.PATH = searched;
+    expect(committed.payload.error).toBeNull();
+    const subjects = (reply: typeof late) => reply.payload.commits!.map((entry) => entry.subject);
+    expect(subjects(await early)).toEqual(["ahead"]);
+    expect(subjects(late)).toEqual(["while reading", "ahead"]);
+  }, 20_000);
+
   test("a refused push, a pull that cannot fast-forward, no remote, a detached HEAD and a missing start point each say so", async () => {
     type Sync = Extract<GitOutboundMessage, { type: "git.sync.response" }>;
     type Checkout = Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>;
