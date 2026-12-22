@@ -84,11 +84,13 @@ New session starts the session in the chosen folder on its host. It makes no wor
 one through OpenCode when a task needs it, and OpenCode decides where its folder goes.
 A session row whose folder lies in a project's worktree offers **Remove worktree…**, which confirms
 and calls `worktree.remove`; git's refusal of a changed checkout asks again before `force`. The
-folder goes and its sessions stay. OpenCode makes worktrees on a detached HEAD, so their commits
-are on no branch and go with the folder. The question counts them (`git.worktree.unreachable`). **Keep as a branch** creates `kept-<sha>` through
-`git.branch.checkout` first; a count that cannot be read is said, not taken as zero. Hoorse picks no worktree folder and archives nothing with it. A
-session in a worktree opens as any other, and the project lists fold it under its source project
-through `worktree.list` (`packages/client/src/opencode/project-worktrees.ts`).
+folder goes and its sessions stay. OpenCode neither refuses nor interrupts for a session running
+there, and it makes worktrees on a detached HEAD, so their commits are on no branch and go with the
+folder. The question therefore names the running sessions in the folder with their subagents, and
+counts those commits (`git.worktree.unreachable`). **Keep as a branch** creates `kept-<sha>` through
+`git.branch.checkout` first; a count that cannot be read is said, not taken as zero. Hoorse picks no
+worktree folder and archives nothing with it. A session in a worktree opens as any other, and the
+project lists fold it under its source project through `worktree.list` (`packages/client/src/opencode/project-worktrees.ts`).
 
 Create sends the model the form resolved without reading the host's catalog again when the read
 that listed it as enabled is under a minute old at the request (`MODEL_VERIFICATION_MS`); an older

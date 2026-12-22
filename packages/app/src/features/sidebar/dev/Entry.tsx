@@ -165,9 +165,10 @@ function showDevCallouts() {
  * Remove worktree: the local host's worktree writes go to Storage "@hoorse:dev/sidebar-calls"; with Storage
  * "@hoorse:dev/sidebar-worktree-dirty" = "true" the fixture's worktree holds changes, so removing it needs force.
  * "@hoorse:dev/sidebar-worktree-risk" (JSON) says what else removing it would lose: `commits` on no branch (null:
- * they cannot be read), and `branchError` when keeping them fails.
+ * they cannot be read), `branchError` when keeping them fails, and `elsewhere`, which moves its running subagent to
+ * another folder under the worktree's own session.
  */
-function recordWorktreeCalls(core: Core, dirty: boolean, risk: { commits?: number | null; branchError?: string }) {
+function recordWorktreeCalls(core: Core, dirty: boolean, risk: { commits?: number | null; branchError?: string; elsewhere?: boolean }) {
   let transport: FakeTransport;
   try {
     transport = fixtureTransport(core);
@@ -176,6 +177,10 @@ function recordWorktreeCalls(core: Core, dirty: boolean, risk: { commits?: numbe
   }
   if (dirty) transport.dirtyWorktrees.add(FOLDERS.auroraWorktree);
   if (risk.commits !== undefined) transport.git.unreachable.set(FOLDERS.auroraWorktree, risk.commits);
+  if (risk.elsewhere) {
+    const child = transport.data.sessions.find((session) => session.id === "ses_fx_child_running")!;
+    Object.assign(child, { parentID: "ses_fx_worktree", location: { directory: FOLDERS.aurora } });
+  }
   const log: unknown[] = [];
   const record = (entry: unknown) => {
     log.push(entry);
