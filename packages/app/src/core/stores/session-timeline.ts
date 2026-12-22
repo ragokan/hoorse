@@ -300,7 +300,7 @@ export class SessionTimeline {
    * host's active set has not caught up. Set and cleared by `apply`.
    */
   private readonly stalled = signal(false);
-  /** The last history `endedIfDead` closed, and what it made of it (stream() runs often). */
+  /** The last history `closeTurn` closed, and what it made of it (stream() runs often). */
   private closed: { messages: readonly MessageInfo[]; out: readonly MessageInfo[] } | null = null;
   /** The last `sentMessages` input and output (stream() runs often). */
   private visible: { messages: readonly MessageInfo[]; pending: readonly InboxItem[]; out: readonly MessageInfo[] } | null = null;
@@ -620,7 +620,7 @@ export class SessionTimeline {
       visible = { messages: state.messages, pending: state.pending, out: sentMessages(state.messages, state.pending) };
       this.visible = visible;
     }
-    const messages = this.endedIfDead(state, visible.out);
+    const messages = this.closeTurn(state, visible.out);
     const info = this.host.session(this.sessionID);
     const forkedAt = info?.fork ? info.time.created : undefined;
     const sideChatCreatedAt = this.host.sideChatCreatedAt(this.sessionID);
@@ -633,15 +633,24 @@ export class SessionTimeline {
   };
 
   /**
-   * The messages the stream projects. A turn with no closing record reads as running, and a crash or a
-   * shutdown of OpenCode writes none: when the host is not running the chat, the record is added here, so the
-   * turn and its tool calls read as ended. A prompt still on its way keeps the chat working: the host says the
-   * run started a moment after it takes the prompt.
+   * The messages the stream projects. A turn with no closing record reads as running, so one is added here
+   * when nothing is running it, and the turn and its tool calls read as ended:
+   * - a notice still in the inbox has started no turn (a stopped parent keeps it there);
+   * - a crash or a shutdown of OpenCode writes no record, so a turn the host is not running is over.
+   *   A prompt still on its way keeps the chat working: the host says the run started a moment after it
+   *   takes the prompt.
    */
-  private endedIfDead(state: TimelineState, messages: readonly MessageInfo[]): readonly MessageInfo[] {
+  private closeTurn(state: TimelineState, messages: readonly MessageInfo[]): readonly MessageInfo[] {
     const last = messages.at(-1);
-    if (!last || last.type === "idle") return messages;
-    if (!this.stalled() && (!this.host.notRunning(this.sessionID) || state.pending.some((item) => item.id === last.id))) return messages;
+    if (!last) return messages;
+    const waits = (message: MessageInfo) => state.pending.some((item) => item.id === message.id);
+    let at = messages.length - 1;
+    while (at >= 0 && messages[at]!.type === "synthetic" && waits(messages[at]!)) at--;
+    const noTurn = at < messages.length - 1 && (at < 0 || messages[at]!.type === "idle");
+    if (!noTurn) {
+      if (last.type === "idle") return messages;
+      if (!this.stalled() && (!this.host.notRunning(this.sessionID) || waits(last))) return messages;
+    }
     if (this.closed?.messages !== messages) {
       const created = (last.type === "assistant" && last.time.completed) || last.time.created;
       this.closed = { messages, out: [...messages, { id: `${last.id}:ended`, type: "idle", outcome: "interrupted", time: { created } }] };

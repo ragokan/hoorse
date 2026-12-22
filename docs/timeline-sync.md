@@ -32,7 +32,7 @@ dismissed question. Use stream lifecycle signals for host connectivity; that ses
 not establish service loss.
 
 OpenCode records no idle for a turn a shutdown or a crash cut, so its messages read open for good.
-The timeline ends such a turn itself (`endedIfDead`): it projects a closing record, so the running
+The timeline ends such a turn itself (`closeTurn`): it projects a closing record, so the running
 sign goes and its tool calls read as canceled. It does so from a `shutdown` interruption to the next
 `session.execution.started` (`SessionTimeline.stalled`), or once `session.active`, read on this
 connection, does not list the chat (`HostStore.notRunning`). Offline, or before that read, the turn
@@ -622,8 +622,9 @@ only messages created in that Side chat. Keep those display filters separate fro
 ## Rows and execution boundaries
 
 Keep display projection separate from native history. A native idle marker closes the execution; user
-and synthetic messages can open it. Synthetic subagent markers carry their native child identity and
-attribution. Read that attribution from native metadata. Failed executions must remain visible after
+and synthetic messages can open it, a subagent's question and permission notices included (the plugin
+wakes the parent with them). A synthetic message still in the inbox opens nothing. Synthetic subagent
+markers carry their native child identity and attribution. Read that attribution from native metadata. Failed executions must remain visible after
 idle without repeating the same failure from both assistant and idle records.
 
 Compaction projects to the existing status marker without its summary text or an expansion control.

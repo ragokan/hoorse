@@ -271,21 +271,6 @@ function mediaMarker(message: SyntheticMessage): ChatRow | undefined {
   };
 }
 
-/**
- * Subagent permission and question notices are passive inbox records: they never wake the parent,
- * so no assistant turn or idle record follows them and they must not open a turn.
- */
-function isPassiveAttention(message: MessageInfo): boolean {
-  if (message.type !== "synthetic") return false;
-  const { source, state, childID, hostID } = message.metadata ?? {};
-  return (
-    source === "subagent" &&
-    typeof childID === "string" &&
-    typeof hostID === "string" &&
-    (state === "permission-required" || state === "question-required")
-  );
-}
-
 /** The context primer native 2.3 persists when a session is forked (no execution follows it). */
 export function isForkNotice(message: MessageInfo, sessionID: string): boolean {
   return message.type === "synthetic" && message.id === `msg_fork_notice_${sessionID}`;
@@ -294,7 +279,7 @@ export function isForkNotice(message: MessageInfo, sessionID: string): boolean {
 /** Where an execution begins: a prompt, or a synthetic message that wakes the session. */
 export function startsExecution(message: MessageInfo, sessionID: string): boolean {
   if (isForkNotice(message, sessionID)) return false;
-  return message.type === "user" || (message.type === "synthetic" && !isPassiveAttention(message));
+  return message.type === "user" || message.type === "synthetic";
 }
 
 /** A request on a native descendant of the child pends in that descendant, not in the child. */

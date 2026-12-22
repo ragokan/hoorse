@@ -490,6 +490,26 @@ describe("a turn the host is not running", () => {
     timeline.release();
   });
 
+  const asked = (state: string) => ({
+    type: "synthetic", delivery: "steer",
+    payload: { text: "The child asks something.", metadata: { source: "subagent", state, childID: "ses_child", hostID: "host" } },
+  });
+
+  test("a subagent's question notice wakes the chat into a turn once delivered, not while it waits in the inbox", async () => {
+    const { host, fake } = await ready();
+    const timeline = host.openSession(SESSION);
+    await until(() => timeline.state() === "ready", "the chat");
+    timeline.apply({ type: "session.inbox.enqueued", created: Date.now(), data: { sessionID: SESSION, inboxID: "msg_notice", item: asked("question-required") } } as never);
+    // Left in the inbox (a stopped parent): no turn.
+    expect(timeline.stream().running).toBe(false);
+    fake.emit("session.execution.started", { sessionID: SESSION });
+    timeline.apply({ type: "session.inbox.delivered", created: Date.now(), data: { sessionID: SESSION, inboxID: "msg_notice" } } as never);
+    await until(() => host.sessionStatus(SESSION)?.type === "busy", "the run");
+    expect(timeline.stream().running).toBe(true);
+    expect(timeline.stream().turnId).toBe("msg_notice");
+    timeline.release();
+  });
+
   test("a prompt just sent stays working until the host says it started", async () => {
     const { host, fake } = await ready();
     const timeline = host.openSession(SESSION);
