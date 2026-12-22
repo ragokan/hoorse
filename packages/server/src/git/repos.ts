@@ -62,7 +62,8 @@ async function summarize(
   const segments = root.split("/");
   const name = segments.findLast((part) => part.length > 0) ?? root;
   const [branch, status] = await Promise.all([
-    runGit(root, ["--no-optional-locks", "symbolic-ref", "--quiet", "--short", "HEAD"]),
+    // The full ref: git's short form of a branch a tag is named like is "heads/x".
+    runGit(root, ["--no-optional-locks", "symbolic-ref", "--quiet", "HEAD"]),
     runGit(root, [
       "--no-optional-locks",
       "status",
@@ -72,7 +73,8 @@ async function summarize(
     ]),
   ]);
   if (status.code !== 0) return null;
-  const current = branch.code === 0 ? branch.stdout.trim() || null : null;
+  const ref = branch.code === 0 ? branch.stdout.trim() : "";
+  const current = ref.replace(/^refs\/heads\//, "") || null;
   return {
     root,
     rel: base.rel,
@@ -93,6 +95,23 @@ interface DiscoveryCacheEntry {
 
 const discoveryCache = new Map<string, DiscoveryCacheEntry>();
 const statusCache = new Map<string, { at: number; repo: GitRepo }>();
+
+/** Reads a cached list's old statuses again, a few repositories at a time, within a scan's budget. */
+async function rereadStale(repos: readonly GitRepo[]): Promise<void> {
+  const started = Date.now();
+  const stale = repos.filter((repo) => {
+    const known = statusCache.get(repo.root);
+    return !known || started - known.at >= REPO_SCAN.statusCacheMs;
+  });
+  for (let i = 0; i < stale.length && Date.now() - started < SCAN_BUDGET_MS; i += 4) {
+    await Promise.all(
+      stale.slice(i, i + 4).map(async (repo) => {
+        const summary = await summarize(repo.root, { rel: repo.rel });
+        if (summary) statusCache.set(repo.root, { at: Date.now(), repo: summary });
+      }),
+    );
+  }
+}
 
 /** Forgets the bounded caches (tests and daemon shutdown). */
 export function clearRepoDiscoveryCache(): void {
@@ -238,15 +257,12 @@ export async function discoverRepos(directory: string, refresh = false): Promise
   const now = Date.now();
   const cached = discoveryCache.get(key);
   if (!refresh && cached && now - cached.at < REPO_SCAN.discoveryCacheMs) {
+    await rereadStale(cached.repos);
     const repos = cached.repos.map((repo) => {
-      const fresh = statusCache.get(repo.root);
-      if (!fresh || now - fresh.at >= REPO_SCAN.statusCacheMs) return repo;
-      return {
-        ...repo,
-        branch: fresh.repo.branch ?? repo.branch,
-        detached: fresh.repo.detached ?? repo.detached,
-        changed: fresh.repo.changed,
-      };
+      const latest = statusCache.get(repo.root)?.repo;
+      if (!latest) return repo;
+      const { branch, detached, changed } = latest;
+      return Object.assign({ ...repo }, { branch, detached, changed });
     });
     return { repos, truncated: cached.truncated, error: null };
   }

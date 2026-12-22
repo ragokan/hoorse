@@ -7,7 +7,8 @@ card's Repository rows focus it through `openChangesTab` / `openRepository` inst
 closable tab; a saved panel holding the old closable `changes` tab migrates to the fixed tab on
 load. It shows the repositories in or around the session folder (or "Not a Git repository"), the
 selected repository's uncommitted files grouped Staged / Changes / Untracked, and the selected
-file's diff. Commit box, branch button, sync actions, history and commit diff are
+file's diff. The history and the commit viewer show a rename as one file (`old → new`) and a merge
+against its first parent, whatever the user's git settings say. Commit box, branch button, sync actions, history and commit diff are
 **Track C's** components, mounted through the slots in `contracts.ts`; when they are not
 registered the tab shows a compact commits-ahead list and leaves the toolbar to the repo switcher.
 
@@ -21,7 +22,10 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   "Changes, commits and branches"; the fixed tab after Files).
 - `changes-tab.tsx` — the one owner of the selected repository (`state.ts` per panel scope). Reads
   `git.repos` for the folder, `git.status` for the selected root, `git.commits` for the commits
-  ahead (the "ahead" part of the pill's numbers). An explicit repository root (from the pill or
+  ahead (the "ahead" part of the pill's numbers). The daemon counts them from the pill's default
+  branch (oc-plugin's `defaultBaseRef`; `origin`'s copy first when a remote has no HEAD, so unpushed
+  commits stay listed) and sends the net lines as `total`; with an older daemon the tab sums the
+  commits, which counts a line rewritten twice two times. An explicit repository root (from the pill or
   `openRepository`) is set as the scope's selection before the tab focuses; the repo switcher can
   then choose another repository. Reads only while the tab is active and the app is visible. Re-reads on
   host events and reconnects (`refetch` keeps the current value on screen, so a list does not blank
@@ -30,7 +34,8 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   summary ("Uncommitted changes" and "Commits ahead of base", each with its own counts), the list
   rail (wide columns ≥ 720 pt) and the diff pane (wide: side by side; narrow: tap a file to drill
   in, Back returns to the list), file actions (Stage / Unstage / Discard changes / Delete file /
-  Open file; discard under Changes keeps staged edits, under Staged it goes back to HEAD), Track C
+  Open file; discard under Changes keeps staged edits, under Staged it goes back to HEAD; a rename is
+  two paths, so its diff, Stage and Unstage name both and its header reads `old → new`), Track C
   slots.
 - `file-list.tsx` — NSH `List` over a plain array of grouped rows or tree rows (stable keys),
   section headers with Stage all / Unstage all (Stage all leaves conflicted files), tree toggle on
@@ -53,6 +58,12 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
 - `dev/` — the fixture entry and tests: `changes.test.tsx` (headless app tests), the two `*.screens.test.tsx` frame tests and
   `logic.test.ts` (pure helpers).
 
+A commit or sync that fails after you have switched repository raises a toast that names its
+repository; the lines under the box and the buttons belong to the selected one.
+
+Over 5,000 changed files the daemon lists the first 5,000 and says `truncated`: the tab shows a
+notice and keeps working on them. The counts are of the listed files.
+
 The commit box shows a "Stashed changes" row with Restore on a branch that "Stash & switch" left
 changes behind on. It is read after the app's own Git work and on a change of branch, not on file
 writes, so a stash popped in a terminal leaves the row until then; Restore says it is gone.
@@ -68,7 +79,8 @@ root. For a folder holding repositories (or a subfolder of one) a reader (`logic
 repositories' **uncommitted** lines from `git.status`; the pill never reads commits, so commits ahead
 of the base count in the single-repo pill but not in a folder-of-repositories sum (the open Git tab
 shows them, labelled). A folder with no git provider at all (a parent of checkouts) therefore
-still gets a pill.
+still gets a pill. A change the status probe sees during the first `vcs.diff` reads it again once
+that lands.
 
 The reader is bounded because a folder like `~/coding` holds dozens of repositories and the pill
 is live in every visible folder:
@@ -77,6 +89,7 @@ is live in every visible folder:
   hidden, and one fresh read (discovery + a sweep) runs on return.
 - `git.repos` runs on start, on branch/plugin/worktree events, on a reconnect and every five minutes
   (the daemon's discovery cache), never for a file write. A repository added or removed shows by then.
+  Between scans the daemon reads a repository's branch and changed count again once they are 15 s old.
 - File writes (`filesystem.changed`) are coalesced: one `git.status` sweep 2 s after the last write
   and at most 10 s into an unbroken stream. A sweep reads the repositories known to be dirty, then a
   rotating slice of at most six clean ones (16 reads a sweep, four at a time, 32 repositories a folder).
@@ -85,6 +98,15 @@ is live in every visible folder:
   (1 s / 5 s: the tab, the commit box, the sync actions) and the commits on a slower beat (5 s / 30 s:
   the tab's ahead summary and the history section; a commit made outside the app shows no event of its
   own). Branch and plugin events re-read at once; the branch list and a commit's diff ignore file writes.
+- OpenCode 2.6 sends no event when an agent writes a file, so a tool that succeeded or a run that
+  ended in that folder counts as a file write (`agentWorkedIn`). Tool events reach the app only for
+  the sessions it follows; a subagent's edits show when its run ends. An edit made outside OpenCode
+  shows at the next of these, on Refresh or when the tab is shown again. A daemon whose commits answer
+  has no `total` runs three git processes a commit, so there a tool re-reads only the status and the
+  history waits for the run to end (`readsHistoryAfter`). The tab does not poll: a
+  `vcs.status` probe like the pill's would cost 4 to 5 git processes every two seconds.
+- The surfaces ask for the same status and history in one moment; the daemon answers reads that
+  arrive within 200 ms of each other from one run, and drops them at any change (`service.ts`).
 
 ## Tests
 

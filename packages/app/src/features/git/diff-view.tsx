@@ -44,6 +44,8 @@ export interface DiffViewProps {
   repoRoot: () => string;
   /** Repository-relative path. */
   path: () => string;
+  /** A renamed file's earlier path: git reads the change from the two together. */
+  originalPath?: () => string | undefined;
   /** The file's staged (index) diff or its worktree diff. */
   staged: boolean;
   /** Reactive behavior flag: refetch and relayout when it changes. */
@@ -80,18 +82,26 @@ export function DiffView(props: DiffViewProps) {
   const hideWs = signal(false);
   const collapsed = signal(false);
   const showPath = () => props.showPath?.() ?? true;
-  const root = () => props.repoRoot();
-  const filePath = () => props.path();
+  // Each memoized: a status reply that leaves them alone does not read the diff a second time.
+  const root = computed(() => props.repoRoot());
+  const filePath = computed(() => props.path());
+  const originalPath = computed(() => props.originalPath?.());
+  const staged = computed(() => props.staged);
+  const revision = computed(() => props.revision());
   const online = computed(() => hostReadState(props.host()) === "online");
   const source = computed(() => {
     const host = props.host();
     const repo = root();
     const p = filePath();
     if (!host || !repo || !p) return null;
-    return { host, repo, p, staged: props.staged, rev: props.revision() };
+    return { host, repo, p, from: originalPath(), staged: staged(), rev: revision() };
   });
   const load = resource(source, async (target) => {
-    const reply = await target.host.git.fileDiff(target.repo, target.p, { staged: target.staged, ignoreWhitespace: hideWs() });
+    const reply = await target.host.git.fileDiff(target.repo, target.p, {
+      staged: target.staged,
+      ...(target.from ? { originalPath: target.from } : {}),
+      ignoreWhitespace: hideWs(),
+    });
     return { reply, target };
   });
   // Re-read when hide-whitespace changes (the server re-runs git with --ignore-all-space); the
@@ -140,7 +150,9 @@ export function DiffView(props: DiffViewProps) {
       <View class="shrink-0 flex-row items-center gap-1 border-b border-border px-2 py-1">
         <View class="min-w-0 flex-1">
           <If when={showPath()}>
-            <UiText size="sm" color="foreground" numberOfLines={1} testID="git-diff-path">{filePath()}</UiText>
+            <UiText size="sm" color="foreground" numberOfLines={1} ellipsizeMode={originalPath() ? "head" : "tail"} testID="git-diff-path">
+              {originalPath() ? `${originalPath()} → ${filePath()}` : filePath()}
+            </UiText>
           </If>
         </View>
         <If when={props.wide()}>

@@ -26,6 +26,20 @@ registerPanelFeature();
 registerGitFeature();
 registerSessionFeature(core);
 
+// With `@hoorse:git-dev/hold-diff` set, OpenCode's diff answers from the tree as it was asked and
+// arrives only after `git.release-diff` (a slow read of a large repository).
+let releaseDiff = () => {};
+const diffHeld = Storage.getItem("@hoorse:git-dev/hold-diff").then((hold) =>
+  hold ? new Promise<void>((resolve) => (releaseDiff = resolve)) : undefined,
+);
+const call = transport.call.bind(transport);
+transport.call = async (input, options) => {
+  const answer = call(input, options);
+  if (input.path === "/api/vcs/diff") await diffHeld;
+  return answer;
+};
+host.on("git.release-diff", () => releaseDiff());
+
 host.on<{ status: "online" | "offline" | "connecting" }>("git.link", (data) => {
   fixtureLink(core).setStatus(data.status);
 });
@@ -80,12 +94,32 @@ host.on<{ count?: number }>("git.write", (data) => {
   }
 });
 
+// An agent's write to the session folder's repository. OpenCode 2.6 sends no event for one.
+// A released 0.1.5 daemon: its commits answer carries no `total`.
+host.on("git.old-daemon", () => {
+  const commits = transport.git.commits.bind(transport.git);
+  transport.git.commits = (directory) => {
+    const { total: _, ...answer } = commits(directory);
+    return answer;
+  };
+});
+host.on<{ file: string }>("git.agent-wrote", (data) => {
+  const repo = transport.git.repo(FOLDERS.aurora);
+  repo.working = [...repo.working, fakeVcsFile(data.file, "added", "@@ -0,0 +1,1 @@\n+x")];
+});
+
+// Any other native event, as OpenCode sends it: a session event names its folder or only its session.
+host.on<{ type: string; directory?: string; sessionID?: string }>("git.event", (data) => {
+  const location = data.directory ? { location: { directory: data.directory } } : {};
+  transport.emit(data.type, data.sessionID ? { sessionID: data.sessionID } : {}, location);
+});
+
 // A branch moved in the session folder (plugin / vcs events make the pill discover again).
 host.on("git.branch-moved", () => {
   transport.emit("vcs.branch.updated", {}, { location: { directory: FOLDERS.aurora } });
 });
 
-// The reads the app made so far: counts per RPC and the replies' JSON bytes (Storage key
+// The reads the app made so far: counts per RPC (diffs too) and the replies' JSON bytes (Storage key
 // @hoorse:git-dev/reads), then `git.reads-reset` starts a new window.
 let readSeq = 0;
 host.on("git.reads", () => {
@@ -96,10 +130,12 @@ host.on("git.reads", () => {
     counts[read.rpc] = (counts[read.rpc] ?? 0) + 1;
     bytes[read.rpc] = (bytes[read.rpc] ?? 0) + read.bytes;
   }
+  counts.diff = transport.git.diffCalls.length;
   void Storage.setItem("@hoorse:git-dev/reads", JSON.stringify({ seq: readSeq, counts, bytes })).catch(() => {});
 });
 host.on("git.reads-reset", () => {
   transport.git.readLog.length = 0;
+  transport.git.diffCalls.length = 0;
 });
 
 host.on<{ repoRoot?: string; folder?: string } | null>("git.open-changes", (payload) => {
@@ -152,6 +188,49 @@ host.on<{
 });
 
 // Merge fields into one repository (branches, upstream, ahead, behind, ...) and notify readers.
+// `src/dispatch/backoff.ts` staged as a rename of delay.ts. The diff answers as the daemon does: asked
+// without the old path, git sees a new file. The unstaged paths land in Storage (@hoorse:git-dev/unstaged).
+host.on("git.renamed", () => {
+  const renamed = "src/dispatch/backoff.ts";
+  const from = "src/dispatch/delay.ts";
+  const git = transport.git;
+  const status = git.status.bind(git);
+  git.status = (directory) => {
+    const reply = status(directory);
+    const files = reply.files?.map((file) => (file.path === renamed && file.staged ? { ...file, index: "R" as const, originalPath: from } : file));
+    return { ...reply, files };
+  };
+  const diff = git.diff.bind(git);
+  git.diff = (input) => {
+    const reply = diff(input);
+    if (input.path !== renamed || !input.staged || !reply.file) return reply;
+    const lines = ["export function backoff(attempt: number): number {", "  const base = Math.min(30_000, 2 ** attempt * 100);", "  return Math.round(Math.random() * base);", "}"];
+    const patch =
+      input.originalPath === from
+        ? `@@ -1,3 +1,4 @@\n ${lines[0]}\n-  return Math.min(30_000, 2 ** attempt * 100);\n+${lines[1]}\n+${lines[2]}\n ${lines[3]}`
+        : `@@ -0,0 +1,4 @@\n${lines.map((line) => `+${line}`).join("\n")}`;
+    return { ...reply, file: { ...reply.file, patch } };
+  };
+  const unstage = git.unstage.bind(git);
+  git.unstage = (directory, input) => {
+    void Storage.setItem("@hoorse:git-dev/unstaged", JSON.stringify(input.paths ?? []));
+    return unstage(directory, input);
+  };
+  git.repo(FOLDERS.aurora).staged = [renamed];
+  transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
+});
+
+// `count` untracked files of which the status says more exist, as the daemon answers over its limit
+// (`truncated`), or as an older daemon did (`error`).
+host.on<{ count: number; answer: { truncated?: boolean; error?: string } }>("git.many-files", (data) => {
+  const repo = transport.git.repo(FOLDERS.aurora);
+  const patch = "@@ -0,0 +1,1 @@\n+x";
+  repo.working = Array.from({ length: data.count }, (_, i) => fakeVcsFile(`node_modules/left-pad/dist/module-${String(i).padStart(5, "0")}.js`, "added", patch));
+  const status = transport.git.status.bind(transport.git);
+  transport.git.status = (directory) => ({ ...status(directory), ...data.answer });
+  transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
+});
+
 host.on<{ directory: string; patch: Record<string, unknown> }>("git.repo", (data) => {
   Object.assign(transport.git.repo(data.directory), data.patch);
   transport.emit("filesystem.changed", {}, { location: { directory: data.directory } });

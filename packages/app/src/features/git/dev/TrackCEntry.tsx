@@ -141,10 +141,11 @@ host.on<{ root: string; patch: Record<string, unknown> }>("git.patch", (data) =>
 });
 host.on<{ action: GitMethod; ms: number }>("git.delay", (data) => {
   const git = transport.git as unknown as Record<string, (...args: unknown[]) => unknown>;
-  const wrapped = latest[data.action] ?? (git[data.action] as (...args: unknown[]) => unknown);
+  // Over whatever answers now, so a `git.fail` sent first is delayed too.
+  const wrapped = git[data.action] as (...args: unknown[]) => unknown;
   git[data.action] = (...args: unknown[]) => {
     git[data.action] = wrapped;
-    // `wrapped` is the instrumented method: it records the call once when it actually runs.
+    // `wrapped` records the call once when it actually runs.
     return new Promise((resolve) => {
       setTimeout(() => resolve(wrapped.apply(git, args)), data.ms);
     });

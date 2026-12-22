@@ -19,7 +19,7 @@ const SWEEP_READS = DIRTY + 6;
 
 interface Reads {
   seq: number;
-  counts: { repos: number; status: number; commits: number };
+  counts: { repos: number; status: number; commits: number; diff: number };
   bytes: { repos: number; status: number; commits: number };
 }
 
@@ -185,6 +185,80 @@ test("a session folder that is itself a repository: 20 file writes cost a few co
   expect(writes.counts.status).toBeLessThanOrEqual(12);
 });
 
+test("the open Changes tab re-reads after a tool succeeds or a run ends in its folder, and not elsewhere", async () => {
+  using app = await open(ENTRY, {
+    platform: "macos",
+    width: 1440,
+    height: 900,
+    clock: { time: START },
+    storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
+  });
+  lastSeq = 0;
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-history-section");
+  await app.clock!.runFor(15_000);
+  const listed = () => app.accessibility("id:git-summary-uncommitted")?.name;
+  const before = listed();
+  await app.host.send("git.reads-reset");
+  // The write itself says nothing, and a tool in another folder is not this tab's business.
+  await app.host.send("git.agent-wrote", { file: "one.ts" });
+  await app.host.send("git.event", { type: "session.tool.success", directory: "/somewhere/else", sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(8_000);
+  expect((await reads(app)).counts.status).toBe(0);
+  expect(listed()).toBe(before);
+  // A tool that succeeded here: one read for each surface (tab, commit box, sync actions).
+  await app.host.send("git.reads-reset");
+  await app.host.send("git.event", { type: "session.tool.success", directory: FOLDERS.aurora, sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(2_000);
+  const tool = await reads(app);
+  expect(tool.counts.status).toBeGreaterThanOrEqual(1);
+  expect(tool.counts.status).toBeLessThanOrEqual(3);
+  // The open file's diff is read again, once.
+  expect(tool.counts.diff).toBe(1);
+  expect(listed()).not.toBe(before);
+  // A run's end names only its session, whose folder this is. The commits follow on their slower beat.
+  await app.clock!.runFor(6_000);
+  await app.host.send("git.agent-wrote", { file: "two.ts" });
+  await app.host.send("git.reads-reset");
+  const afterTool = listed();
+  await app.host.send("git.event", { type: "session.execution.succeeded", sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(7_000);
+  const run = await reads(app);
+  expect(run.counts.status).toBeGreaterThanOrEqual(1);
+  expect(run.counts.commits).toBeGreaterThanOrEqual(1);
+  expect(listed()).not.toBe(afterTool);
+  // Nothing while the app is hidden.
+  await app.host.send("git.reads-reset");
+  await app.setLifecycle("background");
+  await app.host.send("git.event", { type: "session.tool.success", directory: FOLDERS.aurora, sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(8_000);
+  const hidden = await reads(app);
+  expect(hidden.counts.status + hidden.counts.commits).toBe(0);
+});
+
+test("an edit during the pill's first read of the totals reads them again", async () => {
+  using app = await open(ENTRY, {
+    platform: "macos",
+    width: 1440,
+    height: 900,
+    clock: { time: START },
+    storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL, "@hoorse:git-dev/hold-diff": "1" },
+  });
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.clock!.runFor(1_000);
+  // Written after the first look at the status, while the totals are still being read.
+  await app.host.send("git.agent-wrote", { file: "late.ts" });
+  await app.clock!.runFor(4_000);
+  await app.host.send("git.release-diff");
+  await app.clock!.runFor(1_000);
+  await app.waitFor("id:composer-diff-stat-pill");
+  // The seeded +7 −1 and the new file's line.
+  expect(app.accessibility("id:composer-diff-stat-pill")?.name).toBe("Changes: +8 −1");
+});
+
 /** Steps the clock and fails the moment the pill is not on screen. */
 async function stayVisible(app: App, steps: number, stepMs: number, when: string): Promise<void> {
   for (let index = 0; index < steps; index += 1) {
@@ -223,4 +297,32 @@ test("the pill keeps its last value while the app is hidden and across the fresh
   await app.setLifecycle("active");
   await stayVisible(app, 60, 50, "on return");
   expect(app.accessibility("id:composer-diff-stat-pill")?.name).toBe(label);
+});
+
+test("a daemon without the cheap history read gets no history read per tool, only when a run ends", async () => {
+  using app = await open(ENTRY, {
+    platform: "macos",
+    width: 1440,
+    height: 900,
+    clock: { time: START },
+    storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
+  });
+  lastSeq = 0;
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.host.send("git.old-daemon");
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-history-section");
+  await app.clock!.runFor(15_000);
+  await app.host.send("git.reads-reset");
+  await app.host.send("git.event", { type: "session.tool.success", directory: FOLDERS.aurora, sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(40_000);
+  const tool = await reads(app);
+  expect(tool.counts.status).toBeGreaterThan(0);
+  expect(tool.counts.commits).toBe(0);
+  await app.host.send("git.reads-reset");
+  await app.host.send("git.event", { type: "session.execution.succeeded", sessionID: "ses_fx_idle" });
+  await app.clock!.runFor(40_000);
+  expect((await reads(app)).counts.commits).toBeGreaterThan(0);
 });

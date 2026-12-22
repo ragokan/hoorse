@@ -82,10 +82,21 @@ export function useVisibleFolderDiffStat(input: {
     if (vcs.loading() && vcs()?.target !== location()) return;
     vcs.refetch();
   };
+  // A change seen while the first read runs is read once it lands: that read may predate it.
+  let overtaken: unknown;
   const invalidateDiff = () => {
-    if (diff.loading() && diff()?.target !== git()) return;
+    if (diff.loading() && diff()?.target !== git()) {
+      overtaken = git();
+      return;
+    }
     diff.refetch();
   };
+  effect(() => {
+    const landed = diff();
+    if (diff.loading() || !overtaken || landed?.target !== overtaken) return;
+    overtaken = undefined;
+    untracked(() => diff.refetch());
+  });
   const invalidateStatus = () => {
     if (status.loading() && status()?.target !== git()) return;
     status.refetch();

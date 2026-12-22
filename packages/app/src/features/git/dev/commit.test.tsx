@@ -367,6 +367,8 @@ test("a result that lands after switching repository is not shown under the othe
   await app.waitUntil(() => callsOf(app, "commit").length === 2, { timeout: 3000 });
   await app.waitUntil(() => !app.texts().includes("Staging..."));
   expect(app.shows("id:git-commit-error")).toBe(false);
+  // It is not lost: a toast says which repository refused.
+  await app.waitUntil(() => app.texts().includes("aurora: hook refused"));
 });
 
 test("a conflicted file is not counted as staged, and nothing stages it wholesale", async () => {

@@ -87,6 +87,8 @@ export const GitStatusResponse = type({
     "behind?": count,
     "operation?": gitOperation.or("null"),
     "files?": GitFileStatus.array(),
+    // More files changed than are listed. Older daemons send an error instead.
+    "truncated?": "boolean",
     "error?": "string | null",
   },
 });
@@ -146,6 +148,8 @@ export const GitCommitsResponse = type({
     requestId: "string",
     "baseRef?": "string | null",
     "commits?": GitCommit.array(),
+    // Lines HEAD changed since it left the base, each once. Older daemons send none.
+    "total?": { additions: "number", deletions: "number" },
     "error?": "string | null",
   },
 });

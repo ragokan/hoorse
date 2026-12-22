@@ -339,7 +339,7 @@ export class FakeGit {
     };
   }
 
-  diff(input: { directory: string; path: string; staged: boolean; ignoreWhitespace?: boolean }): GitDiffPayload {
+  diff(input: { directory: string; path: string; originalPath?: string; staged: boolean; ignoreWhitespace?: boolean }): GitDiffPayload {
     this.diffCalls.push({ directory: input.directory, path: input.path, staged: input.staged, ignoreWhitespace: input.ignoreWhitespace === true });
     const failure = this.failures.get("diff");
     if (failure !== undefined) return { file: null, error: failure };
@@ -380,7 +380,14 @@ export class FakeGit {
       isOnRemote: commit.isOnRemote,
       files: commit.files.map((file) => ({ ...diffOf(file, false), patch: "", tooLarge: false })),
     }));
-    return { baseRef: repo.branch.default ?? "main", commits, error: null };
+    const total = { additions: 0, deletions: 0 };
+    for (const commit of repo.commits ?? []) {
+      for (const file of commit.files) {
+        total.additions += file.additions;
+        total.deletions += file.deletions;
+      }
+    }
+    return { baseRef: repo.branch.default ?? "main", commits, total, error: null };
   }
 
   commitDiff(directory: string, sha: string): GitCommitDiffPayload {

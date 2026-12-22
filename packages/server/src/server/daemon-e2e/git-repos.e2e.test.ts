@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, mkdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -132,6 +132,46 @@ describe("git.repos discovery", () => {
       refresh: true,
     });
     expect(freshReply.payload.repos!.some((repo) => repo.rel === "gamma")).toBe(true);
+  });
+
+  test("a cached list reads statuses older than 15 s again, and a tag does not rename a branch", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "hoorse-repos-stale-"));
+    roots.push(parent);
+    const one = join(parent, "one");
+    await makeRepo(one);
+    await makeRepo(join(parent, "two"));
+    // A tag of the branch's name makes git's short form `heads/main`.
+    await git(one, ["tag", "main"]);
+    await connect();
+    const list = async (requestId: string) => {
+      const reply = await ask<Extract<GitOutboundMessage, { type: "git.repos.response" }>>({
+        type: "git.repos.request",
+        requestId,
+        directory: parent,
+      });
+      return reply.payload.repos!.map((repo) => [repo.rel, repo.branch, repo.changed]);
+    };
+    expect(await list("c1")).toEqual([
+      ["one", "main", 0],
+      ["two", "main", 0],
+    ]);
+    await git(one, ["switch", "-qc", "feature"]);
+    await writeFile(join(one, "new.txt"), "new\n");
+    expect((await list("c2"))[0]).toEqual(["one", "main", 0]);
+    const now = Date.now();
+    const clock = spyOn(Date, "now").mockReturnValue(now + 16_000);
+    try {
+      expect(await list("c3")).toEqual([
+        ["one", "feature", 1],
+        ["two", "main", 0],
+      ]);
+      // A detached head is not shown under the branch it was on.
+      await git(one, ["switch", "-q", "--detach"]);
+      clock.mockReturnValue(now + 32_000);
+      expect((await list("c4"))[0]).toEqual(["one", null, 1]);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   test("lists shallower repositories first, and a linked worktree beside its repository", async () => {

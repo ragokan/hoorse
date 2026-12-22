@@ -33,6 +33,7 @@ import {
   type GitListFile,
 } from "./logic/files";
 import { createCoalescer, type CoalesceTiming } from "./logic/coalesce";
+import { agentWorkedIn, noteHistoryAnswer, readsHistoryAfter } from "./shared";
 import { pickInitialRepo, repoBranchTotals, type RepoBranchTotals } from "./logic/repos";
 import {
   fileKey,
@@ -165,14 +166,26 @@ export function ChangesTab(props: ChangesTabProps) {
   });
   const commits = resource(historySource, async (source) => {
     const reply = await source.host.git.commits(source.repo, { limit: 100 });
-    return { repo: source.repo, baseRef: reply.baseRef ?? null, commits: reply.commits ?? [], error: reply.error ?? null };
+    noteHistoryAnswer(source.host, reply);
+    return {
+      repo: source.repo,
+      baseRef: reply.baseRef ?? null,
+      commits: reply.commits ?? [],
+      total: reply.total,
+      error: reply.error ?? null,
+    };
   });
   const commitsOf = () => {
     const current = commits();
     return current && current.repo === root() ? current : null;
   };
   const branchTotals = computed<RepoBranchTotals>(() =>
-    repoBranchTotals({ files: files(), commits: commitsOf()?.commits ?? NO_COMMITS.commits, baseRef: commitsOf()?.baseRef ?? null }),
+    repoBranchTotals({
+      files: files(),
+      commits: commitsOf()?.commits ?? NO_COMMITS.commits,
+      baseRef: commitsOf()?.baseRef ?? null,
+      total: commitsOf()?.total,
+    }),
   );
 
   // Re-read the selected repo's status, commits and the repo list after a mutation (stage/unstage/
@@ -224,7 +237,7 @@ export function ChangesTab(props: ChangesTabProps) {
     untracked(() => setSelectedFile(scope, moved ? current.path : null, moved ?? null));
   });
 
-  // Refresh on host events: working-tree changes, branch moves, reconnects and when the tab shows
+  // Refresh on host events: working-tree changes, an agent's tools and runs, branch moves, reconnects and when the tab shows
   // again. Refetch keeps the current value meanwhile, so the list does not blank on each event.
   const writes = createCoalescer(() => refreshedAt.set(untracked(refreshedAt) + 1), TAB_REFRESH);
   const historyWrites = createCoalescer(() => historyAt.set(untracked(historyAt) + 1), TAB_HISTORY_REFRESH);
@@ -240,14 +253,13 @@ export function ChangesTab(props: ChangesTabProps) {
         });
         return;
       }
-      const event = frame.event as { type?: string; location?: { directory?: string } };
-      const type = event.type ?? "";
-      if (type !== "filesystem.changed" && type !== "vcs.branch.updated" && type !== "plugin.updated" && type !== "rpc.opencode-improved.worktree.changed") return;
-      if (type === "filesystem.changed") {
+      const type = frame.event.type;
+      if (type === "filesystem.changed" || untracked(() => agentWorkedIn(current, frame.event, root(), folder()))) {
         writes.poke();
-        historyWrites.poke();
+        if (readsHistoryAfter(current, type)) historyWrites.poke();
         return;
       }
+      if (type !== "vcs.branch.updated" && type !== "plugin.updated" && type !== "rpc.opencode-improved.worktree.changed") return;
       untracked(() => {
         refreshedAt.set(refreshedAt() + 1);
         historyAt.set(historyAt() + 1);
@@ -365,6 +377,7 @@ export function ChangesTab(props: ChangesTabProps) {
             notRepo={notRepo}
             reposLoading={() => repos.loading() && !repos()}
             truncated={() => repos()?.truncated === true}
+            listedOnly={() => (statusOf().truncated ? files().length : 0)}
             selectedRoot={selectedRoot}
             currentRepo={currentRepo}
             onSelectRepo={selectRepoRoot}

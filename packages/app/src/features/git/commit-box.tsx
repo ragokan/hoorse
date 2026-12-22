@@ -147,10 +147,11 @@ export function CommitBox(props: CommitBoxProps) {
     pending.set(mode);
     const messageUsed = message().trim();
     // The lines under the box are the selected repository's: a result that lands after switching away
-    // is not shown there.
+    // is not shown there. A failure still is, in a toast that names its repository.
     const selected = () => root() === repoRoot;
     const refuse = (text: string) => {
       if (selected()) error.set(text);
+      else toast.show(`${folderName(repoRoot)}: ${text}`, { variant: "error", durationMs: 3200, testID: "git-commit-failed-toast" });
     };
     const finish = (text: string) => {
       bumpGitRevision();
@@ -308,7 +309,9 @@ export function CommitBox(props: CommitBoxProps) {
                 ? conflictReason()
                 : !hasMessage()
                   ? "Type a commit message first"
-                  : `Stage all ${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} and commit`
+                  : read()?.truncated
+                    ? "Stage all changed files, listed or not, and commit"
+                    : `Stage all ${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} and commit`
             }
             testID="git-commit-stage-all"
             onPress={() => void run("stage-all")}

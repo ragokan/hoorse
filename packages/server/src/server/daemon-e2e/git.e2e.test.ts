@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { describe, expect, spyOn, test } from "bun:test";
+import { mkdtemp, mkdir, realpath, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "hoorse-oc-plugin/src/shared/record.js";
 import { waitFor } from "../../../../../test-utils/bun.js";
 import { git, gitDaemonHarness } from "../test-utils/git-daemon.js";
 import type { GitOutboundMessage } from "@hoorse/protocol/git-messages";
@@ -24,6 +25,25 @@ async function makeRepo(): Promise<{ root: string; remote: string; baseSha: stri
   await git(root, ["remote", "add", "origin", remote]);
   await git(root, ["push", "-q", "-u", "origin", "main"]);
   return { root, remote, baseSha };
+}
+
+/** The git processes `Bun.spawn` started in `cwd`, from a spy's calls. */
+function gitProcesses(calls: readonly unknown[][], cwd: string): number {
+  return calls.filter(
+    ([command, options]) =>
+      Array.isArray(command) && command[0] === "git" && isRecord(options) && options.cwd === cwd,
+  ).length;
+}
+
+/** A `git fast-import` commit on trunk that adds 12,000 empty files with long names. */
+function largeCommit(n: number): string {
+  const folder = "d".repeat(200);
+  const files: string[] = [];
+  for (let i = 0; i < 12_000; i += 1) {
+    files.push(`M 100644 inline ${folder}/${n}-${String(i).padStart(5, "0")}\ndata 0`);
+  }
+  const head = `commit refs/heads/trunk\ncommitter a <a@example.invalid> 17800000${n}0 +0000`;
+  return `${head}\ndata 8\ncommit ${n}\n${files.join("\n")}\n`;
 }
 
 describe("git daemon RPCs", () => {
@@ -470,6 +490,432 @@ describe("git daemon RPCs", () => {
     expect(fetched.payload.ok).toBe(true);
     void aheadCommit;
   });
+
+  test("history reads a branch with one git log: its root, a rename, a binary and a merge", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "hoorse-git-e2e-"));
+    roots.push(parent);
+    const root = await realpath(parent);
+    // A branch no default name matches, so the latest commits are listed, the root commit included.
+    await git(root, ["init", "-q", "-b", "trunk"]);
+    // A user's setting that hides the root commit's files.
+    await git(root, ["config", "log.showRoot", "false"]);
+    const commit = async (subject: string) => {
+      await git(root, ["add", "-A"]);
+      await git(root, ["commit", "-q", "-m", subject]);
+      return (await git(root, ["rev-parse", "HEAD"])).trim();
+    };
+    await writeFile(join(root, "a.txt"), "1\n2\n3\n");
+    await writeFile(join(root, "bin"), new Uint8Array([0, 1, 2]));
+    const rootSha = await commit("root");
+    for (let i = 0; i < 12; i += 1) {
+      await writeFile(join(root, "count.txt"), `${i}\n`);
+      await commit(`count ${i}`);
+    }
+    await git(root, ["mv", "a.txt", "é b.txt"]);
+    const renameSha = await commit("rename\ttab");
+    await writeFile(join(root, "bin"), new Uint8Array([0, 9]));
+    const binarySha = await commit("binary");
+    await git(root, ["update-ref", "refs/remotes/origin/trunk", "HEAD"]);
+    await git(root, ["switch", "-qc", "side"]);
+    await writeFile(join(root, "side.txt"), "side\n");
+    await commit("side");
+    await git(root, ["switch", "-q", "trunk"]);
+    await git(root, ["commit", "-q", "--allow-empty", "-m", "", "--allow-empty-message"]);
+    await git(root, ["merge", "-q", "--no-ff", "side", "-m", "merge side"]);
+    await connect();
+
+    const spawn = spyOn(Bun, "spawn");
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commits.response" }>>({
+      type: "git.commits.request",
+      requestId: "h1",
+      directory: root,
+    });
+    const processes = gitProcesses(spawn.mock.calls, root);
+    spawn.mockRestore();
+
+    // A constant, whatever the number of commits (three a commit made this 63).
+    expect(processes).toBeLessThanOrEqual(12);
+    expect(reply.payload.error).toBeNull();
+    const commits = reply.payload.commits!;
+    const bySha = new Map(commits.map((entry) => [entry.sha, entry]));
+    expect(commits).toHaveLength(18);
+    // A merge lists what it brought to the branch.
+    expect(commits[0]).toMatchObject({
+      subject: "merge side",
+      isOnRemote: false,
+      files: [{ path: "side.txt", status: "added", additions: 1, deletions: 0 }],
+    });
+    expect(commits.find((entry) => entry.subject === "")?.files).toEqual([]);
+    expect(bySha.get(binarySha)).toMatchObject({
+      isOnRemote: true,
+      files: [{ path: "bin", status: "modified", additions: 0, deletions: 0, binary: true }],
+    });
+    expect(bySha.get(renameSha)).toMatchObject({
+      subject: "rename\ttab",
+      files: [
+        { path: "é b.txt", originalPath: "a.txt", status: "renamed", additions: 0, deletions: 0 },
+      ],
+    });
+    expect(bySha.get(rootSha)!.files).toEqual([
+      { path: "a.txt", status: "added", additions: 3, deletions: 0 },
+      { path: "bin", status: "added", additions: 0, deletions: 0, binary: true },
+    ]);
+  });
+
+  test("a history too large for one git log is still listed whole", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "hoorse-git-e2e-"));
+    roots.push(parent);
+    await git(parent, ["init", "-q", "-b", "trunk"]);
+    // Two commits of 12,000 long names each: more than the 8 MiB one git command may answer.
+    const stream = [1, 2].map(largeCommit);
+    const imported = Bun.spawn(["git", "fast-import", "--quiet"], {
+      cwd: parent,
+      stdin: new Blob([stream.join("")]),
+      stderr: "pipe",
+    });
+    expect(await imported.exited).toBe(0);
+    await connect();
+
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commits.response" }>>({
+      type: "git.commits.request",
+      requestId: "big",
+      directory: parent,
+    });
+    expect(reply.payload.error).toBeNull();
+    expect(reply.payload.commits!.map((entry) => [entry.subject, entry.files!.length])).toEqual([
+      ["commit 2", 100],
+      ["commit 1", 100],
+    ]);
+  }, 60_000);
+
+  test("a large commit opens within the message limit, in one read for its counts and one for its patches", async () => {
+    const { root: made } = await makeRepo();
+    const root = await realpath(made);
+    // Twelve files of 450 KB each, under the per-file cap and together over 4 MiB.
+    const line = "x".repeat(150);
+    for (let i = 10; i < 22; i += 1) {
+      await writeFile(join(root, `big-${i}.txt`), `${line}\n`.repeat(3000));
+    }
+    await writeFile(join(root, "long.txt"), "line\n".repeat(5000));
+    await writeFile(join(root, "zz small.txt"), "small\n");
+    await git(root, ["add", "-A"]);
+    await git(root, ["commit", "-q", "-m", "large"]);
+    const sha = (await git(root, ["rev-parse", "HEAD"])).trim();
+    await connect();
+
+    const spawn = spyOn(Bun, "spawn");
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commitDiff.response" }>>({
+      type: "git.commitDiff.request",
+      requestId: "large",
+      directory: root,
+      sha,
+    });
+    const processes = gitProcesses(spawn.mock.calls, root);
+    spawn.mockRestore();
+
+    expect(JSON.stringify(reply).length).toBeLessThan(4.5 * 1024 * 1024);
+    expect(processes).toBeLessThanOrEqual(4);
+    const files = reply.payload.files!;
+    expect(files).toHaveLength(14);
+    const sent = files.filter((file) => !file.tooLarge);
+    expect(sent.map((file) => file.path)).toEqual([
+      ...Array.from({ length: 9 }, (_, i) => `big-${10 + i}.txt`),
+      "zz small.txt",
+    ]);
+    expect(sent[0].patch!.startsWith("diff --git a/big-10.txt b/big-10.txt\n")).toBe(true);
+    expect(sent.at(-1)!.patch).toContain("\n+small\n");
+    expect(
+      files.filter((file) => file.tooLarge).map((file) => [file.patch, file.additions]),
+    ).toEqual([
+      ["", 3000],
+      ["", 3000],
+      ["", 3000],
+      ["", 5000],
+    ]);
+  }, 60_000);
+
+  test("a merge is shown against its first parent, with accented names as they are", async () => {
+    const { root } = await makeRepo();
+    const lines = Array.from({ length: 30 }, (_, i) => `${i}`);
+    const write = (name: string, at: number, text: string) =>
+      writeFile(join(root, name), `${lines.with(at, text).join("\n")}\n`);
+    const commit = async (message: string) => {
+      await git(root, ["add", "-A"]);
+      await git(root, ["commit", "-q", "-m", message]);
+    };
+    await write("both é.txt", 0, "0");
+    await write("clash.txt", 0, "0");
+    await commit("base");
+    await git(root, ["switch", "-qc", "side"]);
+    await write("both é.txt", 1, "side");
+    await write("clash.txt", 5, "side");
+    await commit("side");
+    await git(root, ["switch", "-q", "main"]);
+    await write("both é.txt", 25, "main");
+    await write("clash.txt", 5, "main");
+    await commit("main");
+    await git(root, ["merge", "-q", "side"]).catch(() => {});
+    await write("clash.txt", 5, "resolved");
+    await commit("merge");
+    const sha = (await git(root, ["rev-parse", "HEAD"])).trim();
+    await connect();
+
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commitDiff.response" }>>({
+      type: "git.commitDiff.request",
+      requestId: "merge",
+      directory: root,
+      sha,
+    });
+    const files = reply.payload.files!;
+    expect(files.map((file) => [file.path, file.additions, file.deletions])).toEqual([
+      ["both é.txt", 1, 1],
+      ["clash.txt", 1, 1],
+    ]);
+    // What the merge brought to the branch: the other side's line, and the resolved one.
+    expect(files[0].patch!.startsWith("diff --git a/both é.txt b/both é.txt\n")).toBe(true);
+    expect(files[0].patch).toContain("\n+side\n");
+    expect(files[1].patch).toContain("\n-main\n+resolved\n");
+  });
+
+  test("a renamed file is one entry holding its edit, beside one too large to send", async () => {
+    const { root } = await makeRepo();
+    const lines = Array.from({ length: 20 }, (_, i) => `line ${i}`);
+    await writeFile(join(root, "old é.txt"), `${lines.join("\n")}\n`);
+    await git(root, ["add", "-A"]);
+    await git(root, ["commit", "-q", "-m", "before"]);
+    await git(root, ["mv", "old é.txt", "new é.txt"]);
+    await writeFile(join(root, "new é.txt"), `${lines.with(3, "edited").join("\n")}\n`);
+    await writeFile(join(root, "big.txt"), "x\n".repeat(5000));
+    await git(root, ["add", "-A"]);
+    await git(root, ["commit", "-q", "-m", "move"]);
+    // The user's own settings must not undo it.
+    await git(root, ["config", "diff.renames", "false"]);
+    const sha = (await git(root, ["rev-parse", "HEAD"])).trim();
+    await connect();
+
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commitDiff.response" }>>({
+      type: "git.commitDiff.request",
+      requestId: "move",
+      directory: root,
+      sha,
+    });
+    const moved = reply.payload.files!.find((file) => file.path === "new é.txt")!;
+    expect(moved).toMatchObject({
+      originalPath: "old é.txt",
+      status: "renamed",
+      additions: 1,
+      deletions: 1,
+    });
+    expect(moved.patch).toContain("rename from old é.txt\nrename to new é.txt\n");
+    expect(moved.patch).toContain("\n-line 3\n+edited\n");
+    expect(reply.payload.files!.map((file) => [file.path, file.tooLarge])).toEqual([
+      ["big.txt", true],
+      ["new é.txt", false],
+    ]);
+  });
+
+  test("status and history reads asked together run git once, and none is shared across a change", async () => {
+    const { root: made } = await makeRepo();
+    const root = await realpath(made);
+    await git(root, ["commit", "-q", "--allow-empty", "-m", "ahead"]);
+    await writeFile(join(root, "new.txt"), "new\n");
+    await connect();
+    const counted = async <T>(run: () => Promise<T>) => {
+      const spawn = spyOn(Bun, "spawn");
+      const result = await run();
+      const processes = gitProcesses(spawn.mock.calls, root);
+      spawn.mockRestore();
+      return { result, processes };
+    };
+    const status = (requestId: string) =>
+      ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+        type: "git.status.request",
+        requestId,
+        directory: root,
+      });
+    const history = (requestId: string) =>
+      ask<Extract<GitOutboundMessage, { type: "git.commits.response" }>>({
+        type: "git.commits.request",
+        requestId,
+        directory: root,
+        limit: 100,
+      });
+
+    const one = await counted(() => Promise.all([status("s1"), history("h1")]));
+    const many = await counted(() =>
+      Promise.all([status("s2"), status("s3"), status("s4"), history("h2"), history("h3")]),
+    );
+    expect(many.processes).toBe(one.processes);
+    for (const reply of many.result.slice(0, 3)) {
+      expect({ ...reply.payload, requestId: "s1" }).toEqual(one.result[0].payload);
+    }
+
+    // A history read is not queued, so one can still be running when a commit's reply is sent. The
+    // read sent after that reply must not take its answer. This `git` answers `log` a second late.
+    const bin = await mkdtemp(join(tmpdir(), "hoorse-git-e2e-bin-"));
+    roots.push(bin);
+    const marker = join(bin, "logged");
+    const real = Bun.which("git")!;
+    await hook(
+      bin,
+      "git",
+      `case " $* " in *" log "*) "${real}" "$@"; touch "${marker}"; sleep 1; exit;; esac\nexec "${real}" "$@"`,
+    );
+    const searched = process.env.PATH;
+    process.env.PATH = `${bin}:${searched}`;
+    // A stopped clock: the two reads are apart only because of the commit between them.
+    const clock = spyOn(Date, "now").mockReturnValue(Date.now());
+    const early = history("h4");
+    await waitFor(async () => expect(await Bun.file(marker).exists()).toBe(true));
+    await git(root, ["add", "new.txt"]);
+    const committed = await ask<Extract<GitOutboundMessage, { type: "git.commit.response" }>>({
+      type: "git.commit.request",
+      requestId: "c1",
+      directory: root,
+      message: "while reading",
+    });
+    const late = await history("h5");
+    clock.mockRestore();
+    process.env.PATH = searched;
+    expect(committed.payload.error).toBeNull();
+    const subjects = (reply: typeof late) => reply.payload.commits!.map((entry) => entry.subject);
+    expect(subjects(await early)).toEqual(["ahead"]);
+    expect(subjects(late)).toEqual(["while reading", "ahead"]);
+  }, 20_000);
+
+  test("commits ahead are counted from the remote's default branch, a line once", async () => {
+    const { root, remote } = await makeRepo();
+    // The only remote is not called origin, and the local main is behind it.
+    const work = join(root, "..", "fork");
+    await git(root, ["clone", "-q", "-o", "upstream", remote, work]);
+    const commit = async (cwd: string, text: string) => {
+      await writeFile(join(cwd, "hello.txt"), text);
+      await git(cwd, ["commit", "-qam", text.replaceAll("\n", " ")]);
+    };
+    await commit(root, "one\ntwo\ntheirs\n");
+    await git(root, ["push", "-q", "origin", "main"]);
+    await git(work, ["fetch", "-q", "upstream"]);
+    await git(work, ["switch", "-qc", "feature", "upstream/main"]);
+    await commit(work, "one\ntwo\ntheirs\ndraft\n");
+    await commit(work, "one\ntwo\ntheirs\nfinal\n");
+    await connect();
+
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commits.response" }>>({
+      type: "git.commits.request",
+      requestId: "ahead",
+      directory: work,
+    });
+    expect(reply.payload.baseRef).toBe("upstream/main");
+    expect(reply.payload.commits).toHaveLength(2);
+    expect(reply.payload.total).toEqual({ additions: 1, deletions: 0 });
+  });
+
+  test("a conflicted file is shown against HEAD, one we deleted as theirs adds it", async () => {
+    const { root } = await makeRepo();
+    await writeFile(join(root, "gone.txt"), "kept\n");
+    await git(root, ["add", "gone.txt"]);
+    await git(root, ["commit", "-q", "-m", "add gone"]);
+    await git(root, ["switch", "-q", "-c", "side"]);
+    await writeFile(join(root, "hello.txt"), "one\nside\n");
+    await writeFile(join(root, "gone.txt"), "kept\nby them\n");
+    await git(root, ["commit", "-q", "-am", "side change"]);
+    await git(root, ["switch", "-q", "main"]);
+    await writeFile(join(root, "hello.txt"), "one\nmain\n");
+    await git(root, ["rm", "-q", "gone.txt"]);
+    await git(root, ["commit", "-q", "-am", "main change"]);
+    await git(root, ["merge", "side"]).catch(() => undefined);
+    await connect();
+    const diff = async (path: string) => {
+      const reply = await ask<Extract<GitOutboundMessage, { type: "git.diff.response" }>>({
+        type: "git.diff.request",
+        requestId: path,
+        directory: root,
+        path,
+        staged: false,
+      });
+      return reply.payload.file!;
+    };
+
+    const both = await diff("hello.txt");
+    expect(both.patch).toMatch(/^@@ -1,2 \+1,6 @@/m);
+    expect(both.patch).toContain("\n+<<<<<<< HEAD\n");
+    expect(both).toMatchObject({ additions: 4, deletions: 0 });
+    const theirs = await diff("gone.txt");
+    expect(theirs.patch).toContain("+by them");
+    expect(theirs).toMatchObject({ status: "added", additions: 2 });
+  });
+
+  test("a new link is shown as the path it points to, never the file behind it", async () => {
+    const { root } = await makeRepo();
+    const outside = await mkdtemp(join(tmpdir(), "hoorse-git-e2e-outside-"));
+    roots.push(outside);
+    await writeFile(join(outside, "secret.txt"), "one secret\ntwo secret\n");
+    await symlink(join(outside, "secret.txt"), join(root, "link"));
+    await symlink("nowhere", join(root, "broken"));
+    await connect();
+    const status = await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+      type: "git.status.request",
+      requestId: "s1",
+      directory: root,
+    });
+    expect(status.payload.files!.map((file) => [file.path, file.additions])).toEqual([
+      ["broken", 1],
+      ["link", 1],
+    ]);
+    for (const [path, target] of [
+      ["link", join(outside, "secret.txt")],
+      ["broken", "nowhere"],
+    ]) {
+      const reply = await ask<Extract<GitOutboundMessage, { type: "git.diff.response" }>>({
+        type: "git.diff.request",
+        requestId: path,
+        directory: root,
+        path,
+        staged: false,
+      });
+      expect(reply.payload.file!.patch).toBe(
+        [
+          `diff --git a/${path} b/${path}`,
+          "new file mode 120000",
+          "--- /dev/null",
+          `+++ b/${path}`,
+          "@@ -0,0 +1,1 @@",
+          `+${target}`,
+          "\\ No newline at end of file",
+        ].join("\n"),
+      );
+    }
+  });
+
+  test("over 5,000 changed files, the status says it is cut instead of failing", async () => {
+    const { root } = await makeRepo();
+    // Names as long as a dependency folder's, so "Stage all" of the listed ones is a long command.
+    const folder = join(
+      root,
+      "node_modules",
+      "a-package-with-a-long-name",
+      "distribution",
+      "compiled-output",
+    );
+    await mkdir(folder, { recursive: true });
+    await Promise.all(
+      Array.from({ length: 5001 }, (_, i) =>
+        writeFile(join(folder, `generated-module-${String(i).padStart(5, "0")}.js`), "x\n"),
+      ),
+    );
+    await connect();
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+      type: "git.status.request",
+      requestId: "many",
+      directory: root,
+    });
+    expect(reply.payload.error ?? null).toBeNull();
+    expect(reply.payload.truncated).toBe(true);
+    expect(reply.payload.files).toHaveLength(5000);
+    const paths = reply.payload.files!.map((file) => file.path);
+    expect(await mutate("git.stage.request", root, { paths })).toBeNull();
+    expect(await porcelain(root)).toContain("generated-module-04999.js");
+  }, 60_000);
 
   test("a refused push, a pull that cannot fast-forward, no remote, a detached HEAD and a missing start point each say so", async () => {
     type Sync = Extract<GitOutboundMessage, { type: "git.sync.response" }>;
