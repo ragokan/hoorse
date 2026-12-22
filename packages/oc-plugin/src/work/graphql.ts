@@ -48,7 +48,7 @@ export function refFields(projects = true): string {
     `... on Issue { title url state ${board} }`,
     "... on PullRequest {",
     `  title url state isDraft merged reviewDecision mergeStateStatus mergeable baseRefName headRefName ${board}`,
-    "  statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } }",
+    "  statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state } } } }",
     "}",
   ].join(" ");
 }

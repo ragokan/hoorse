@@ -6,6 +6,7 @@ import {
   limitChanges,
   mergeChanges,
   readingToSnapshot,
+  stillTrue,
   type WatchSnapshot,
 } from "./watch-diff";
 
@@ -31,8 +32,9 @@ function diff(
   next: Partial<WatchSnapshot>,
   events: WatchEvent[] = ALL,
   viewer: string | null = "ragokan",
+  since?: number,
 ) {
-  return diffSnapshots(prev === null ? null : snap(prev), snap(next), events, viewer);
+  return diffSnapshots(prev === null ? null : snap(prev), snap(next), events, viewer, since);
 }
 
 function reading(
@@ -76,6 +78,7 @@ test("a reading maps to a snapshot: draft is open, failed names are kept, issues
     lastCommentBy: "alice",
     passed: 7,
     total: 9,
+    pending: 2,
   });
   // The project Status travels on pull requests and issues alike.
   expect(
@@ -368,4 +371,97 @@ test("hasChanges and limitChanges", () => {
   // The watch ending for good is told whatever was subscribed, and alone it is a change.
   expect(hasChanges({ gone: true })).toBe(true);
   expect(limitChanges({ gone: true, review: "approved" }, ["comment"])).toEqual({ gone: true });
+});
+
+// 7.1: a result is news again when the rest of the checks settle, and on every new head.
+test("checks: the remaining checks settling after a reported failure reports the final result", () => {
+  expect(
+    diff(
+      { head: "a", checks: "fail", failed: ["lint"], pending: 1 },
+      { head: "a", checks: "fail", failed: ["lint", "test"], pending: 0, passed: 7, total: 9 },
+    ).changes,
+  ).toEqual({ checks: { state: "fail", failed: ["lint", "test"], passed: 7, total: 9 } });
+  // Still running: the first failure was told, nothing more until the end.
+  expect(
+    diff(
+      { head: "a", checks: "fail", failed: ["lint"], pending: 2 },
+      { head: "a", checks: "fail", failed: ["lint"], pending: 1 },
+    ).changes,
+  ).toEqual({});
+});
+
+test("checks: a new head with a final result reports, even the same result as before", () => {
+  for (const checks of ["pass", "fail"] as const)
+    expect(
+      diff(
+        { head: "a", checks, pending: 0 },
+        { head: "b", checks, pending: 0, passed: 9, total: 9 },
+      ).changes.checks?.state,
+    ).toBe(checks);
+  // A new head whose checks still run, with the old state: told when they finish.
+  expect(
+    diff({ head: "a", checks: "fail", pending: 0 }, { head: "b", checks: "fail", pending: 3 })
+      .changes,
+  ).toEqual({});
+  expect(diff({ head: "a", checks: "pass" }, { head: "b", checks: null }).changes).toEqual({});
+});
+
+test("checks: a result still waiting to be sent is dropped once it is about an older head", () => {
+  const waiting = { checks: { state: "fail", failed: ["lint"], passed: 1, total: 2 } } as const;
+  const prev = snap({ head: "a", checks: "fail", pending: 0 });
+  expect(stillTrue(waiting, prev, snap({ head: "b", checks: "pending", pending: 2 }))).toEqual({});
+  expect(stillTrue(waiting, prev, snap({ head: "b", checks: null }))).toEqual({});
+  // The same head running again (a re-run) makes the waiting result stale too.
+  expect(stillTrue(waiting, prev, snap({ head: "a", checks: "pending", pending: 2 }))).toEqual({});
+  expect(stillTrue(waiting, prev, snap({ head: "a", checks: "fail", pending: 0 }))).toEqual(
+    waiting,
+  );
+  // A snapshot saved before heads were kept cannot say the head moved.
+  expect(stillTrue(waiting, snap(), snap({ head: "b", checks: "fail" }))).toEqual(waiting);
+});
+
+// Snapshots saved before the head and the pending count were kept: no false report on the first
+// reading after the update, and no real change lost.
+test("checks: an older snapshot without a head or pending count", () => {
+  const next = { head: "b", pending: 0, passed: 9, total: 9 } as const;
+  const since = 1_000_000;
+  // The same result, and nothing ran since the last reading: quiet.
+  expect(
+    diff(
+      { checks: "pass", passed: 9 },
+      { ...next, checks: "pass", ran: since - 1 },
+      ALL,
+      "ragokan",
+      since,
+    ).changes,
+  ).toEqual({});
+  // Checks started after the last reading are a new result, though the state reads the same.
+  expect(
+    diff(
+      { checks: "pass", passed: 9 },
+      { ...next, checks: "pass", ran: since + 1 },
+      ALL,
+      "ragokan",
+      since,
+    ).changes.checks?.state,
+  ).toBe("pass");
+  // Fewer failed names than three: the rest of the total were still running.
+  expect(
+    diff(
+      { checks: "fail", failed: ["lint"], passed: 1, total: 3 },
+      { ...next, checks: "fail", failed: ["lint"], passed: 2, total: 3 },
+      ALL,
+      "ragokan",
+      since,
+    ).changes.checks?.state,
+  ).toBe("fail");
+  expect(
+    diff(
+      { checks: "fail", failed: ["lint"], passed: 2, total: 3 },
+      { ...next, checks: "fail", failed: ["lint"], passed: 2, total: 3 },
+      ALL,
+      "ragokan",
+      since,
+    ).changes,
+  ).toEqual({});
 });

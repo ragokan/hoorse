@@ -96,6 +96,8 @@ function snapshotOf(value: unknown): WatchSnapshot | null {
     lastCommentBy: text(value.lastCommentBy, 100),
     passed: count(value.passed),
     total: count(value.total),
+    ...(text(value.head) ? { head: text(value.head)! } : {}),
+    ...(typeof value.pending === "number" ? { pending: count(value.pending) } : {}),
   };
 }
 

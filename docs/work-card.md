@@ -329,6 +329,12 @@ watched item with one `gh api graphql` per repository a minute and says nothing 
 true when the watch began. It reads nothing while `gh` is missing or signed out. A link's unfolded
 details show its set as a Watching row.
 
+A `checks` watch reports a result, `passed` or `failed`, when the state changes to it, when the checks still running
+under an earlier report finish, and when a new head commit gets its result, even the same one as before. A result still
+waiting for the send window is dropped once the head moves or the checks run again. The snapshot keeps the head commit
+and the running count for this; one saved without them is compared by what it holds, and reads checks started since it
+was taken as a new result.
+
 A change of the project Status (from one Status to another, not from or to none: a board added or the scope granted is not a
 move) counts under `review` for a pull request and under `comment` for an issue, and reads "project status: <name>", the name
 sanitised like a check name. The Status rides on the same query as the rest.

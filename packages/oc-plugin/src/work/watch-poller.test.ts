@@ -344,6 +344,34 @@ test("a later state replaces an earlier one inside the window: checks that faile
   );
 });
 
+test("a new head with the same result is told, and an older head's waiting result is not", async () => {
+  const h = harness();
+  const poller = await baseline(h, { head: "a", pending: 1 });
+  h.world.now += MINUTE;
+  h.see(REF, snap({ head: "a", pending: 0, checks: "pass", passed: 9 }));
+  await poller.tick();
+  expect(h.messages()).toHaveLength(1);
+  // Inside the window a failure waits; then a push moves the head, and its checks still run.
+  h.world.now += MINUTE;
+  h.see(REF, snap({ head: "a", pending: 0, checks: "fail", failed: ["Build"] }));
+  await poller.tick();
+  h.world.now += MINUTE;
+  h.see(REF, snap({ head: "b", pending: 2, checks: "pending" }));
+  await poller.tick();
+  h.world.now += WATCH.minGapMs;
+  await poller.tick();
+  expect(h.messages()).toHaveLength(1);
+  h.see(REF, snap({ head: "b", pending: 0, checks: "pass", passed: 9 }));
+  h.world.now += MINUTE;
+  await poller.tick();
+  h.world.now += WATCH.minGapMs;
+  h.see(REF, snap({ head: "c", pending: 0, checks: "pass", passed: 9 }));
+  await poller.tick();
+  expect(h.messages().map((message) => message.text.split(". https")[0])).toEqual(
+    Array(3).fill(`Watch update for ${REF} (pull request): checks passed (9/9)`),
+  );
+});
+
 test("the viewer's own comments never send, and other authors' do", async () => {
   const h = harness();
   const poller = await baseline(h);

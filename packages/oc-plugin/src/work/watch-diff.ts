@@ -22,6 +22,12 @@ export interface WatchSnapshot {
    */
   passed: number;
   total: number;
+  /** A pull request's head commit. Absent in a snapshot saved before it was kept. */
+  head?: string;
+  /** Checks still running, beside a failure too. Absent in a snapshot saved before it was kept. */
+  pending?: number;
+  /** When the newest check run of the reading started, epoch ms. */
+  ran?: number;
 }
 
 /** What `readingToSnapshot` needs of one reading of a watched ref. */
@@ -30,6 +36,8 @@ export interface WatchReadingFields {
   state: Pick<LinkState, "state" | "checks" | "review" | "project">;
   comments: number;
   lastCommentBy: string | null;
+  head?: string;
+  ran?: number;
 }
 
 /** The changes a poll found, only for the events the watch subscribes to. */
@@ -78,6 +86,11 @@ export function readingToSnapshot(reading: WatchReadingFields): WatchSnapshot {
     lastCommentBy: reading.lastCommentBy,
     passed: count(checks?.passed ?? 0),
     total: count(checks?.total ?? 0),
+    ...(isPr
+      ? { pending: count((checks?.total ?? 0) - (checks?.passed ?? 0) - (checks?.failing ?? 0)) }
+      : {}),
+    ...(isPr && reading.head ? { head: reading.head } : {}),
+    ...(isPr && reading.ran ? { ran: reading.ran } : {}),
   };
 }
 
@@ -85,10 +98,37 @@ function sameLogin(a: string | null, b: string | null): boolean {
   return a !== null && b !== null && a.toLowerCase() === b.toLowerCase();
 }
 
-/** The checks state became `pass` or `fail` from another state; never `pending` or none. */
-function checksChange(prev: WatchSnapshot, next: WatchSnapshot): WatchChanges["checks"] {
+/**
+ * The checks a snapshot saw still running. An older one has only counts: what neither passed nor is
+ * among the failed names was running, unless the names were cut at 3.
+ */
+function running(snapshot: WatchSnapshot): number {
+  if (snapshot.pending !== undefined) return snapshot.pending;
+  const { total, passed, failed } = snapshot;
+  return failed.length < 3 ? Math.max(0, total - passed - failed.length) : 0;
+}
+
+function headMoved(prev: WatchSnapshot, next: WatchSnapshot): boolean {
+  return prev.head !== undefined && next.head !== undefined && prev.head !== next.head;
+}
+
+/**
+ * The checks result is news: the state became `pass` or `fail`, the checks still running under an
+ * earlier report finished, or a new head got its final result. Never `pending` or none. A snapshot
+ * without a head can't say it moved: checks started since it was taken (`since`) stand for that.
+ */
+function checksChange(
+  prev: WatchSnapshot,
+  next: WatchSnapshot,
+  since: number | undefined,
+): WatchChanges["checks"] {
   if (next.checks !== "pass" && next.checks !== "fail") return undefined;
-  if (next.checks === prev.checks) return undefined;
+  const final = next.pending === 0;
+  const settled = final && running(prev) > 0;
+  const ranSince =
+    prev.head === undefined && since !== undefined && next.ran !== undefined && next.ran > since;
+  const anew = final && (headMoved(prev, next) || ranSince);
+  if (next.checks === prev.checks && !settled && !anew) return undefined;
   const failed = next.checks === "fail" ? next.failed.slice(0, 3) : [];
   return { state: next.checks, failed, passed: next.passed, total: next.total };
 }
@@ -115,13 +155,14 @@ export function diffSnapshots(
   next: WatchSnapshot,
   subscribed: readonly WatchEvent[],
   viewer: string | null,
+  since?: number,
 ): WatchDiff {
   const terminal = next.state === "open" ? null : next.state;
   const changes: WatchChanges = {};
   if (!prev) return { changes, terminal };
   const wants = (event: WatchEvent) => subscribed.includes(event);
 
-  const checks = wants("checks") ? checksChange(prev, next) : undefined;
+  const checks = wants("checks") ? checksChange(prev, next, since) : undefined;
   if (checks) changes.checks = checks;
   const review = wants("review") ? reviewChange(prev, next) : undefined;
   if (review) changes.review = review;
@@ -134,6 +175,21 @@ export function diffSnapshots(
   if (wants("merge") && prev.state !== "merged" && next.state === "merged") changes.merged = true;
   if (wants("close") && prev.state !== "closed" && next.state === "closed") changes.closed = true;
   return { changes, terminal };
+}
+
+/**
+ * The changes still waiting for the send window, without a checks result the pull request has moved
+ * past: it has a new head, or the same one is running again.
+ */
+export function stillTrue(
+  pending: WatchChanges,
+  prev: WatchSnapshot | null,
+  next: WatchSnapshot,
+): WatchChanges {
+  if (!pending.checks || !prev) return pending;
+  if (!headMoved(prev, next) && next.checks !== "pending") return pending;
+  const { checks: _checks, ...rest } = pending;
+  return rest;
 }
 
 export function hasChanges(changes: WatchChanges): boolean {

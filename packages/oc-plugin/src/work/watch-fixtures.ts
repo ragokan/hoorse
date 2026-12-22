@@ -70,6 +70,8 @@ export interface FixtureNode {
   checks?: FixtureCheck[];
   comments?: number;
   lastCommentBy?: string | null;
+  /** The pull request's head commit; absent: one per number. */
+  head?: string;
   /** The item's project Status: a name, or null for a board item that has none. Absent: no project items at all. */
   status?: string | null;
 }
@@ -113,6 +115,7 @@ export function recordedNode(repo: string, number: number, node: FixtureNode) {
     mergeable: "MERGEABLE",
     baseRefName: "main",
     headRefName: `branch-${number}`,
+    headRefOid: node.head ?? `head-${number}`,
     statusCheckRollup: node.checks
       ? {
           contexts: {

@@ -42,10 +42,11 @@ export interface RepoWatchReading {
 }
 
 const COMMENTS = "comments(last: 1) { totalCount nodes { author { login } } }";
+const HEAD = "headRefOid";
 
 // The fields graphql.ts reads for a link, plus the comments on both kinds.
 const watchFields = (projects: boolean) =>
-  `${refFields(projects)} ... on Issue { ${COMMENTS} } ... on PullRequest { ${COMMENTS} }`;
+  `${refFields(projects)} ... on Issue { ${COMMENTS} } ... on PullRequest { ${HEAD} ${COMMENTS} }`;
 
 /** The query text for one repository: `viewer` and one alias per number. Numbers are positive integers. */
 export function buildWatchQuery(target: WatchTarget, opts: { projects?: boolean } = {}): string {
@@ -70,6 +71,19 @@ function commentsOf(node: Record<string, unknown>): { count: number; by: string 
   const newest = Array.isArray(comments.nodes) ? comments.nodes.at(-1) : undefined;
   const author = isRecord(newest) && isRecord(newest.author) ? text(newest.author.login) : null;
   return { count, by: author };
+}
+
+/** When the newest of a pull request's check runs started; undefined without any. */
+function lastRun(node: Record<string, unknown>): number | undefined {
+  const rollup = node.statusCheckRollup;
+  const contexts = isRecord(rollup) ? rollup.contexts : undefined;
+  const nodes = isRecord(contexts) && Array.isArray(contexts.nodes) ? contexts.nodes : [];
+  let newest: number | undefined;
+  for (const entry of nodes) {
+    const started = isRecord(entry) ? Date.parse(text(entry.startedAt) ?? "") : Number.NaN;
+    if (started > (newest ?? 0)) newest = started;
+  }
+  return newest;
 }
 
 /** The errors GitHub attached to one alias of the answer (by `path`), as plain objects. */
@@ -130,6 +144,8 @@ export function parseWatchResponse(body: unknown, target: WatchTarget): RepoWatc
         state: mapped.state,
         comments: count,
         lastCommentBy: by,
+        head: text(node.headRefOid) ?? undefined,
+        ran: lastRun(node),
       }),
     });
   });

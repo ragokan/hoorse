@@ -14,7 +14,7 @@ import { ghStatus as realGhStatus } from "./gh";
 import { WorkError } from "./ops";
 import { sameRef } from "./refs";
 import { readWork, WATCH, type GhStatus, type WatchEvent } from "./shared";
-import { diffSnapshots, hasChanges, limitChanges, mergeChanges } from "./watch-diff";
+import { diffSnapshots, hasChanges, limitChanges, mergeChanges, stillTrue } from "./watch-diff";
 import { readWatched, type WatchedRead } from "./watch-graphql";
 import { watchIndex, type WatchEntry, type WatchIndex } from "./watch-index";
 import { watchDescription, watchMessage, watchMetadata } from "./watch-message";
@@ -295,13 +295,23 @@ export function createWatchPoller(deps: WatchPollerDeps) {
           updated: now,
         };
       }
-      const diff = diffSnapshots(state.snapshot, reading.snapshot, entry.events, read.viewer);
+      // `updated` is about when the last snapshot was taken: what an older one is judged by.
+      const diff = diffSnapshots(
+        state.snapshot,
+        reading.snapshot,
+        entry.events,
+        read.viewer,
+        state.updated,
+      );
       return {
         ...state,
         kind: entry.kind,
         url: reading.url,
         snapshot: reading.snapshot,
-        pending: mergeChanges(state.pending, diff.changes),
+        pending: mergeChanges(
+          stillTrue(state.pending, state.snapshot, reading.snapshot),
+          diff.changes,
+        ),
         terminal: diff.terminal,
         misses: 0,
         updated: now,

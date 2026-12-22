@@ -38,7 +38,7 @@ test("the query reads the viewer and every number of one repository in one docum
     ["r1", 12],
   ] as const)
     expect(query).toContain(
-      `${alias}: issueOrPullRequest(number: ${number}) { ${REF_FIELDS} ... on Issue { ${comments} } ... on PullRequest { ${comments} } }`,
+      `${alias}: issueOrPullRequest(number: ${number}) { ${REF_FIELDS} ... on Issue { ${comments} } ... on PullRequest { headRefOid ${comments} } }`,
     );
   expect(query).toContain("r0: issueOrPullRequest(number: 679)");
   expect(query).toContain("r1: issueOrPullRequest(number: 12)");
@@ -96,6 +96,8 @@ test("a recorded pull request reads as a snapshot with its comments and failed c
         lastCommentBy: "alice",
         passed: 1,
         total: 3,
+        pending: 0,
+        head: "head-679",
       },
     },
   ]);
