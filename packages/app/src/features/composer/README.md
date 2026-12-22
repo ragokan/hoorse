@@ -53,6 +53,8 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
 
 ### Picker and tracks
 
+- A folder's model and Agent lists follow OpenCode's events only while a view holds the folder, so a chat reads an
+  old list again as it comes to the front (older than a minute) and as its picker opens (older than 5 s).
 - The wide picker is NSH's `Command`: one 368 pt list with a heading per provider (its mark and the
   models it shows). The highlight opens on the selected model, else the first row. Search spans all
   providers and the configured Agents, including folded models tagged **Older**; the app ranks it
