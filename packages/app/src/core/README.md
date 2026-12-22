@@ -78,7 +78,7 @@ component body is `createSidebarModel`.
 | `model/history-placeholders.ts` | `createNativeHistoryStream(sessionID, forkedAt?, sideChatCreatedAt?)`: the chat stream with placeholder notices and a Side chat's cut (the app's `agent-stream/history-placeholders.ts`) |
 | `model/side-chat.ts` | `readSideChats`, `SideChatsState`, `SideChatTabs`, `SIDE_CHAT_TITLE`, `SideChatArchived` (the app's `side-chat/source.ts`) |
 | `model/background-command.ts` | `blockingCommand`, `backgroundCommandWait`, `BlockingCommand`, `BACKGROUND_COMMAND_DELAY_MS` (the app's `tool-calls/background-command/model.ts`) |
-| `model/rewind.ts` | Rewinding: `RewindIncompleteError`, `REWIND_INCOMPLETE`, `rewindConfirmation`, `latestRewindTarget`, `canOfferLatestRewind`, `restoreComposerTextIfEmpty`, `sessionIsRunning`, `hasStagedRevert`, `STAGED_REVERT_NOTICE`, `LATEST_TURN_CHANGED` (the app's `session/rewind.ts`, `components/rewind-menu.tsx`, `command-center/rewind-registration.tsx`) |
+| `model/rewind.ts` | Rewinding: `RewindIncompleteError`, `REWIND_INCOMPLETE`, `rewindConfirmation`, `latestRewindTarget`, `canOfferLatestRewind`, `sessionIsRunning`, `hasStagedRevert`, `STAGED_REVERT_NOTICE`, `LATEST_TURN_CHANGED` (the app's `session/rewind.ts`, `components/rewind-menu.tsx`, `command-center/rewind-registration.tsx`) |
 | `model/git.ts` | Native VCS: `VcsInfo`, `parseVcsInfo`, `VcsDiffMode`, `GitResponseError` |
 | `model/add-project.ts` | Add project rules: `buildAddProjectMethods` (no Clone), `filterAddProjectHosts`, `folderSearch`, `buildWorkingDirectorySuggestions`, `buildProjectPickerOptions`, `typedFolderPath` (a typed `/repo/app/` opens `/repo/app`), `expandHomePath` / `homeFromTildeSearch` (a typed `~/x` expands against the host's home, read off a `~` search), `isOpenableProjectPath`, `shortenPath`, `describeDirectory`, `joinDirectoryPath`, `directoryNameError`, `isAbsoluteFolder` |
 | `stores/host-store.ts` | `HostStore`: everything for one host; `RunningJob`, `FOLDER_HOLD_MS`, `addProjectHosts` |
@@ -438,7 +438,7 @@ class HostStore {
   forkReply(id, throughMessageID, { signal? }?): Promise<SessionInfo>;   // the reply's Fork (keeps its idle record)
   forkTranscript(id, throughMessageID, { describeTool?, capturedAt?, signal? }?): Promise<{ text; file }>;
   canRewind(id): boolean;                        // connected, known, not archived, not running
-  rewind(id, messageID, files, { signal? }?): Promise<{ text } | null>;   // stage + commit; null: nothing to do
+  rewind(id, messageID, files, { signal?, attachments? }?): Promise<{ text, files } | null>;   // stage + commit; null: nothing to do
   setAgent(id, agent); setModel(id, model);
   replyPermission(request, "once" | "always" | "reject", message?);
   replyForm(form, answer); cancelForm(form, message?);
@@ -627,7 +627,9 @@ Fork and rewind notes (app `session/screen.tsx`, `session/rewind.ts`, `session/f
   has three items: "Rewind conversation" (`files: false`), "Rewind conversation and files" (`true`),
   and "Rewind files", which is always disabled. The command center confirms with
   `rewindConfirmation(files)` and checks `latestRewindTarget()` again before it runs. A staged
-  revert shows `STAGED_REVERT_NOTICE`, hidden while a rewind runs.
+  revert shows `STAGED_REVERT_NOTICE`, hidden while a rewind runs. With `attachments` the prompt's files
+  come back from the bytes OpenCode keeps on the message, prepared before the stage, so a file that can't
+  be brought back fails the rewind with the history whole.
 - **Unarchive.** The plugin archives a whole branch and restores one session per call. The app reads
   the archive when Unarchive is pressed and restores the session, then each archived child, depth
   first. A failed archive read restores the session alone; a child's failure ends the walk. The app

@@ -402,6 +402,36 @@ describe("session.turn-actions.test", () => {
     expect(app.value("id:message-input")).toBe("Keep this draft");
   });
 
+  test("a rewind puts the prompt's images back with its text, into an empty composer only", async () => {
+    const thumbs = async () => {
+      const app = await open("./Entry.tsx", {
+        platform: "macos",
+        width: 1280,
+        height: 900,
+        storage: { [ROUTE_KEY]: "ses_tl_thumbs", [FIXTURE_KEY]: JSON.stringify({ thumbs: true }) },
+      });
+      await app.waitFor("text:Look at these screenshots.");
+      return app;
+    };
+    const rewind = async (app: App) => {
+      await app.hover("text:Look at these screenshots. >> nth=0");
+      await app.press(last(app, "id:rewind-menu-trigger"));
+      await app.waitFor(REWIND_ITEMS);
+      await app.press("id:rewind-menu-conversation");
+      await app.waitUntil(() => app.count("id:rewind-menu-trigger") === 0 && app.count(REWIND_ITEMS) === 0);
+    };
+    const empty = await thumbs();
+    await rewind(empty);
+    await empty.waitUntil(() => empty.value("id:message-input") === "Look at these screenshots.");
+    await empty.waitUntil(() => empty.count("id:composer-attachment-remove") === 2);
+
+    const drafting = await thumbs();
+    await drafting.type("id:message-input", "Keep this draft");
+    await rewind(drafting);
+    expect(drafting.value("id:message-input")).toBe("Keep this draft");
+    expect(drafting.count("id:composer-attachment-remove")).toBe(0);
+  });
+
   test("the reply's fork menu offers both forks", async () => {
     const app = await session();
     await app.waitUntil(() => app.count("id:assistant-fork-menu-trigger") > 0);

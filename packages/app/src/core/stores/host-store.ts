@@ -49,6 +49,7 @@ import type {
   PromptFile,
   SessionInfo,
   SessionStatus,
+  StoredFileAttachment,
 } from "../types";
 import {
   applySessionEvent,
@@ -83,6 +84,7 @@ import {
 import { chooseProject, projectOptions, retainProjectIcons } from "../model/projects";
 import {
   PROMPT_FILES_MAX_BYTES,
+  attachmentId,
   directoryPromptFile,
   fileUri,
   folderFileLabel,
@@ -3144,21 +3146,25 @@ export class HostStore {
    * message `messageID` (`files`: "Rewind conversation and files"), then commits it, then re-reads
    * the session and its timeline. A failed commit throws `RewindIncompleteError` ("Rewind didn't
    * finish. Choose the message again to complete it.") and leaves the stage in place.
-   * Resolves the rewound prompt's text for `restoreComposerTextIfEmpty`, or null when it did nothing:
-   * `messageID` is not a loaded, delivered prompt of the open session, or a turn is running.
-   * `signal` only skips the re-reads, as in the app.
+   * Resolves the rewound prompt's text and, asked for `attachments`, its files ready to send again, or
+   * null when it did nothing: `messageID` is not a loaded, delivered prompt of the open session, or a turn
+   * is running. The files are in hand before anything is cut, so one that can't be brought back fails the
+   * rewind with the history whole. `signal` only skips the re-reads, as in the app.
    */
   async rewind(
     sessionID: string,
     messageID: string,
     files: boolean,
-    options: { signal?: AbortSignal } = {},
-  ): Promise<{ text: string } | null> {
+    options: { signal?: AbortSignal; attachments?: boolean } = {},
+  ): Promise<{ text: string; files: PreparedPromptFile[] } | null> {
     const timeline = this.timeline(sessionID);
     const queued = new Set(timeline?.inbox().map((item) => item.id) ?? []);
     const message = queued.has(messageID) ? undefined : timeline?.messages().find((item) => item.id === messageID);
     if (!message || (message.type !== "user" && !isAutomationWake(message)) || sessionIsRunning(this.sessionStatus(sessionID)))
       return null;
+    const restored = options.attachments && message.type === "user" && message.files?.length ? await this.restoredFiles(message.files) : [];
+    // Reading and uploading take time: a turn that started meanwhile ends the rewind before it cuts.
+    if (restored.length && sessionIsRunning(this.sessionStatus(sessionID))) return null;
     await this.api.revertStage(sessionID, messageID, files);
     try {
       await this.api.revertCommit(sessionID);
@@ -3169,7 +3175,39 @@ export class HostStore {
       if (timeline) await timeline.load();
       else await this.refreshSessionNow(sessionID);
     }
-    return { text: message.text };
+    return { text: message.text, files: restored };
+  }
+
+  /**
+   * A delivered prompt's attachments as a draft's again. OpenCode keeps each file's bytes on the message, so
+   * its source is not read; a folder goes back by its `file:` URI, as attaching it did.
+   */
+  private async restoredFiles(files: readonly StoredFileAttachment[]): Promise<PreparedPromptFile[]> {
+    const isFolder = (file: StoredFileAttachment) => file.mime === "application/x-directory";
+    try {
+      const prepared = await this.preparePromptFiles(files.filter((file) => !isFolder(file)).map((file) => ({
+        fileName: file.name ?? "File",
+        mimeType: file.mime,
+        readBytes: async () => {
+          if (typeof file.data !== "string") throw new Error(`${file.name ?? "A file"} is not in the chat history.`);
+          return Buffer.from(file.data, "base64");
+        },
+      })));
+      let next = 0;
+      return files.map((file) => {
+        let restored: PreparedPromptFile;
+        if (!isFolder(file)) restored = prepared[next++]!;
+        else {
+          const name = file.name ?? "Folder";
+          if (file.source.type !== "uri") throw new Error(`${name} is not in the chat history.`);
+          restored = { id: attachmentId(), name, mimeType: file.mime, size: 0, part: { uri: file.source.uri, name }, hostId: this.id };
+        }
+        const { description, mention } = file;
+        return { ...restored, part: { ...restored.part, ...(description ? { description } : {}), ...(mention ? { mention } : {}) } };
+      });
+    } catch (error) {
+      throw new Error(`Nothing was rewound: ${errorMessage(error)}`);
+    }
   }
 
   /** Re-reads one session now (a failed read keeps the record). */

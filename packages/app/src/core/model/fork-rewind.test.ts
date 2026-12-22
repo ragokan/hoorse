@@ -19,7 +19,6 @@ import {
   RewindIncompleteError,
   canOfferLatestRewind,
   latestRewindTarget,
-  restoreComposerTextIfEmpty,
   rewindConfirmation,
   sessionIsRunning,
 } from "./rewind";
@@ -171,12 +170,13 @@ describe("rewind rules", () => {
     expect(latestRewindTarget([item("u1", { automationLabel: "Nightly" })], [])).toBe(undefined);
     expect(latestRewindTarget([item("u1", { text: "  " })], [])).toBe(undefined);
     expect(latestRewindTarget([], [])).toBe(undefined);
+    // A prompt of only attachments has something to bring back.
+    expect(latestRewindTarget([item("u1", { text: "", images: [{ uri: "data:image/png;base64,AA==", name: "a.png" }] })], [])).toBe("u1");
+    expect(latestRewindTarget([item("u1", { text: " ", attachments: [{ type: "uploaded_file", fileName: "a.log", mimeType: "text/plain", size: 1 }] })], [])).toBe("u1");
   });
-  test("the confirmation, the composer and the incomplete-rewind error", () => {
+  test("the confirmation and the incomplete-rewind error", () => {
     expect(rewindConfirmation(true).title).toBe("Rewind latest turn and files?");
     expect(rewindConfirmation(false)).toMatchObject({ title: "Rewind latest turn?", message: "This action cannot be undone.", confirmLabel: "Rewind" });
-    expect(restoreComposerTextIfEmpty({ currentText: "", rewoundText: "Fix it" })).toBe("Fix it");
-    expect(restoreComposerTextIfEmpty({ currentText: "draft", rewoundText: "Fix it" })).toBe("draft");
     expect(canOfferLatestRewind(true, false, false)).toBe(true);
     expect(canOfferLatestRewind(undefined, false, false) || canOfferLatestRewind(true, true, false) || canOfferLatestRewind(true, false, true)).toBe(false);
     expect([sessionIsRunning({ type: "busy" }), sessionIsRunning({ type: "retry", attempt: 1, next: 0, message: "" }), sessionIsRunning({ type: "idle" }), sessionIsRunning(undefined)]).toEqual([true, true, false, false]);

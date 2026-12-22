@@ -124,7 +124,7 @@ describe("rewind", () => {
     expect(timeline.latestRewindTarget()).toBe(prompt.id);
     expect(host.canRewind(fixtureIds.idle)).toBe(true);
     const result = await host.rewind(fixtureIds.idle, prompt.id, true);
-    expect(result).toEqual({ text: PROMPT });
+    expect(result).toEqual({ text: PROMPT, files: [] });
     expect(fake.reverts.at(-1)).toEqual({ sessionID: fixtureIds.idle, messageID: prompt.id, files: true });
     expect(timeline.messages().some((message) => message.id === prompt.id)).toBe(false);
     expect(timeline.messages().at(-1)?.id).toBe(preceding.id);
@@ -136,6 +136,43 @@ describe("rewind", () => {
   // OpenCode 2.5.1 (#68219): a revert committed by another client cuts at the boundary's
   // place; when the boundary is not in the loaded page, or prompts are queued, the client
   // re-reads instead of trusting ID order (queued and automation IDs do not sort).
+  const notes = { data: Buffer.from("remember the jitter\n").toString("base64"), mime: "text/plain", name: "notes.txt", source: { type: "inline" as const } };
+  const folder = { data: Buffer.from("a.txt").toString("base64"), mime: "application/x-directory", name: "sub", source: { type: "uri" as const, uri: "file:///work/sub" } };
+
+  /** The finished turn's prompt given these files, as the host would list them. */
+  async function promptWith(files: unknown[]) {
+    const turn = await finishedTurn();
+    const timeline = turn.fake.timelines.get(fixtureIds.idle)!;
+    turn.fake.timelines.set(fixtureIds.idle, { ...timeline, messages: timeline.messages.map((message) => (message.id === turn.prompt.id ? ({ ...message, files } as MessageInfo) : message)) });
+    await turn.timeline.load();
+    return turn;
+  }
+
+  test("the prompt's attachments come back ready to send, a large one uploaded again and a folder by its URI", async () => {
+    const big = { data: Buffer.alloc(300 * 1024, "a").toString("base64"), mime: "text/plain", name: "big.log", source: { type: "uri" as const, uri: "file:///gone/big.log" } };
+    const { host, fake, prompt } = await promptWith([notes, folder, big]);
+    const rewound = await host.rewind(fixtureIds.idle, prompt.id, false, { attachments: true });
+    expect(rewound!.files.map((file) => [file.name, file.mimeType])).toEqual([["notes.txt", "text/plain"], ["sub", "application/x-directory"], ["big.log", "text/plain"]]);
+    expect(rewound!.files[0]!.part.uri).toBe(`data:text/plain;base64,${notes.data}`);
+    expect(rewound!.files[1]!.part.uri).toBe("file:///work/sub");
+    // Sent again as the composer sends a large file: its bytes uploaded to the host now, not the old path.
+    expect(fake.uploads.map((upload) => [upload.fileName, upload.size])).toEqual([["big.log", 300 * 1024]]);
+    expect(rewound!.files[2]!.part.uri.startsWith("file://")).toBe(true);
+    expect(rewound!.files[2]!.part.uri).not.toBe("file:///gone/big.log");
+    expect(fake.reverts).toHaveLength(1);
+  });
+
+  test("a file that can't be brought back says so and cuts nothing", async () => {
+    const { host, fake, timeline, prompt } = await promptWith([notes, { mime: "image/png", name: "gone.png", source: { type: "inline" as const } }]);
+    const count = timeline.messages().length;
+    await expect(host.rewind(fixtureIds.idle, prompt.id, true, { attachments: true })).rejects.toThrow("Nothing was rewound: gone.png");
+    expect(fake.reverts).toEqual([]);
+    expect(timeline.messages()).toHaveLength(count);
+    // Asked for no attachments (the composer holds a draft), the rewind goes ahead with the text.
+    expect(await host.rewind(fixtureIds.idle, prompt.id, false)).toEqual({ text: PROMPT, files: [] });
+    expect(fake.reverts).toHaveLength(1);
+  });
+
   test("another client's revert to a message outside the loaded page re-reads the session", async () => {
     const { core, host, fake } = await ready();
     const timeline = await open(host, fixtureIds.idle);
@@ -243,7 +280,7 @@ describe("rewind", () => {
     } as never);
     expect(timeline.inbox().map((item) => item.id)).not.toContain(prompt.id);
     expect(timeline.messages().filter((message) => message.id === prompt.id)).toHaveLength(1);
-    expect(await host.rewind(fixtureIds.idle, prompt.id, false)).toEqual({ text: PROMPT });
+    expect(await host.rewind(fixtureIds.idle, prompt.id, false)).toEqual({ text: PROMPT, files: [] });
     expect(fake.reverts.at(-1)).toEqual({ sessionID: fixtureIds.idle, messageID: prompt.id, files: false });
     timeline.release();
   });
@@ -254,7 +291,7 @@ describe("rewind", () => {
   test("a local rewind at 50 ms latency still clears the stage on timeline and host record", async () => {
     const { core, host, timeline, prompt } = await finishedTurn(1, 50);
     const result = await host.rewind(fixtureIds.idle, prompt.id, true);
-    expect(result).toEqual({ text: PROMPT });
+    expect(result).toEqual({ text: PROMPT, files: [] });
     await until(
       () => !timeline.stagedRevert() && host.session(fixtureIds.idle)?.revert === undefined,
       "the stage cleared after the superseded load",

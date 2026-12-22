@@ -32,7 +32,7 @@ Rename opens the existing rename sheet, as does Cmd+Shift+R; only a sidebar row'
 
 **Jump to earlier prompt** searches the complete native index of user messages and automation wakes, including unloaded prompts, and uses the Chat outline's paging and scroll path. It remains available through Search on phones with the outline off. Run **Side chat** from Command Center.
 
-**Rewind latest turn** returns its prompt to the composer. The **and files** variant also asks OpenCode to restore files. Both require confirmation and a current, idle chat and are unavailable for an attachment-only latest prompt.
+**Rewind latest turn** returns its prompt and attachments to an empty composer. The **and files** variant also asks OpenCode to restore files. Both require confirmation and a current, idle chat.
 
 Don't prepare the catalog or track its sources while Command Center is closed. On opening, use fresh rows for selection and focus the visible editor in time for the first keystroke. Ranking and highlights must not delay input acceptance. Close Command Center before presenting another sheet.
 
