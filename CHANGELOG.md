@@ -4,6 +4,16 @@ What each version changed, newest first.
 
 ## Unreleased
 
+- **Discard and Unstage do what they say:** a file name with brackets or `*` means only that file, Discard under Changes keeps staged edits, and staged new or renamed files can be discarded. Discard leaves conflicted files alone, Stage all no longer stages files that still hold conflict markers, and both say when they couldn't do the job.
+- **Push and pull:** Push works for a branch made from origin/main and when the only remote isn't called origin, and a refused push shows why. Pull no longer holds up other Git actions while it fetches, and a stuck hook or ssh times out. A commit refused by a hook shows the hook's last lines, and results stay with the repository they belong to.
+- **Restore after "Stash & switch":** the Git tab offers the changes it stashed back when you return to the branch.
+- **Unusual names in Git:** file names with `~` or `\` and branches that share a tag's name work. Hoorse's Git reads no longer run a repository's `core.fsmonitor` command.
+- **Files:** Delete no longer removes a same-named neighbour when a name starts or ends with a space, and works on a link whose target is gone. A chat link to a folder outside the session's folder opens that folder, open files keep updating after a parent folder is removed, and a folder that can't be read closes with a message instead of replacing the tree. Add project's search recovers when a folder stops responding.
+- **Large Markdown previews open faster:** past 200 KB, a preview no longer turns plain file paths into links.
+- **Stop always stops,** also when the check for a scheduled automatic resume fails. A message caught by Stop is listed as "Not sent yet", with Send now and Remove; after Deny or Dismiss it is sent.
+- **Remove worktree** says how many commits you would lose, offers to keep them as a branch and names the sessions still running there.
+- **Archive and delete:** archiving a chat cancels its background jobs, so they no longer wake it. History's Delete asks again when a session started running or was restored while the question was open, bulk Unarchive reports the child sessions it couldn't restore, and a subagent's Archive shows progress.
+- **NSH nightly 2026-12-22 (`d596c3c`).** Searchable pickers on the Mac also match a row's description, a web link in a reply no longer offers file actions, Add project › Browse opens as a sheet on Hoorse's window, and the Hoorse Beta and Trustme icons on iPhone and iPad have a faint glass edge.
 - **Long messages stay inside the chat:** pasted logs and JSON wrap in the right-aligned message bubble instead of running off the left edge.
 - **OpenCode 2.6.7:** the tested OpenCode is 2.6.7. Claude agents can call a tool by its short name (`render_spec` as well as `mcp__opencode__render_spec`), so a chat that restarts its Claude session from earlier history no longer loses its tools. OpenCode 2.6.5 changed how idle sessions wake, so the plugin now admits and wakes in one write: `peer_send`, Work card watch updates and their wake-ups reach idle sessions again on 2.6.5 and later.
 - **Trustme: Gemini 4 Hydrogen.** Agents can run Gemini 4 Hydrogen beside Gemini 4 Neon and Gemini Helium, on the same Gemini AI key, at half Neon's price per token. It is in each agent's model picker.
