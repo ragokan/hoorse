@@ -226,12 +226,7 @@ export function attachmentController(input: {
       const attachment = resolveFolderFileDrop(payload, { serverId: store.id, folderId: folder });
       if (!attachment || !canAdd()) return;
       const used = untracked(draft.files).reduce((sum, file) => sum + file.size, 0);
-      try {
-        draft.addFiles([await store.attachFolderFile(folder, attachment.path, attachment.selection, used)]);
-      } catch (error) {
-        draft.setAttachmentError(error);
-        return;
-      }
+      if (!(await attachWhenRead(draft, () => store.attachFolderFile(folder, attachment.path, attachment.selection, used)))) return;
     }
   }
 
@@ -275,6 +270,20 @@ export function attachmentController(input: {
   };
 }
 
+/** A file that is being read joins the draft: until it has, the draft does not send. A failed read is its attachment error. */
+export async function attachWhenRead(draft: ComposerDraft, read: () => Promise<ComposerFile>): Promise<boolean> {
+  const release = draft.hold();
+  try {
+    draft.addFiles([await read()]);
+    return true;
+  } catch (error) {
+    draft.setAttachmentError(error);
+    return false;
+  } finally {
+    release();
+  }
+}
+
 /**
  * The completion list's attach-by-path (`createCompletions`' attachPath): a folder by its host path, a file
  * read through the folder service. Nothing happens without a folder and a host.
@@ -294,9 +303,6 @@ export function attachFolderPath({ draft, host, directory }: {
       return;
     }
     const used = untracked(draft.files).reduce((total, file) => total + file.size, 0);
-    void store
-      .attachFolderFile(folder, path, { kind: "whole_file" }, used)
-      .then((file) => draft.addFiles([file]))
-      .catch((error: unknown) => draft.setAttachmentError(error));
+    void attachWhenRead(draft, () => store.attachFolderFile(folder, path, { kind: "whole_file" }, used));
   };
 }

@@ -718,3 +718,19 @@ test("New session offers no New worktree for a git project", async () => {
   expect(app.shows("id:new-session-worktree-toggle")).toBe(false);
   expect(app.texts()).not.toContain("New worktree");
 });
+
+test("Create waits for an @-mentioned file that is still being read", async () => {
+  using app = await openWith({ "@hoorse:dev/composer-slow-read": "1500" });
+  await app.waitFor("id:workspace-create-submit");
+  await app.type("id:message-input", "@sched");
+  await app.waitFor("id:composer-autocomplete-option-src/scheduler.ts");
+  await app.press("id:composer-autocomplete-option-src/scheduler.ts");
+  await app.waitUntil(() => app.value("id:message-input")?.includes("src/scheduler.ts") === true);
+  expect(app.enabled("id:workspace-create-submit")).toBe(false);
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => app.enabled("id:workspace-create-submit"));
+  expect(find(app, "POST", "/api/session").length).toBe(0);
+  await app.press("id:workspace-create-submit");
+  const prompt = await waitForCall(app, "POST", PROMPT);
+  expect((prompt.body?.files as unknown[]).length).toBe(1);
+});

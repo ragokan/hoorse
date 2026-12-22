@@ -22,6 +22,7 @@
 // (`work.search`) and a send's lookup (`work.resolve`) from `items`, newest first, as the plugin would: `repos` is how many
 // GitHub repositories the folder holds (default 1), `gh` the host's gh status,
 // `oldPlugin` makes both methods refuse as an older plugin does.
+// Storage "@hoorse:dev/composer-slow-read" (milliseconds): each folder file read takes that long.
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
 // ignored file), "not-git", or "busy" (the diff answers in 400 ms while the working tree changes and
 // filesystem.changed arrives every 150 ms). Storage "@hoorse:dev/composer-script-job" (JSON { sessionID, after?,
@@ -601,6 +602,15 @@ const flags = Promise.all([
       if (value) installHashFixture(core, JSON.parse(value) as HashFixture);
     }),
   Storage.getItem(FAIL_CREATE_DELAY_KEY).then((value) => (failCreateDelay = Number(value ?? 0))),
+  Storage.getItem("@hoorse:dev/composer-slow-read").then((value) => {
+    if (!value) return;
+    const transport = fixtureTransport(core);
+    const readFile = transport.readFile.bind(transport);
+    transport.readFile = async (...args: Parameters<typeof readFile>) => {
+      await new Promise((resolve) => setTimeout(resolve, Number(value)));
+      return readFile(...args);
+    };
+  }),
   Storage.getItem(SUBAGENT_JOB_KEY).then((sessionID) => {
     if (!sessionID) return;
     const fake = fixtureTransport(core);

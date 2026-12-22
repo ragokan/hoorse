@@ -346,6 +346,7 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
   const canSendSignal = signal(initial.canSend);
   const canRetrySignal = signal(initial.canRetry);
   const hydratedSignal = signal(initial.hydrated);
+  const holdingSignal = signal(false);
   const replacementSignal = signal(initial.replacement);
   const draftSelectionSignal = signal(initial.draftSelection);
   const attachmentErrorSignal = signal(initial.attachmentError);
@@ -393,6 +394,7 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
       canSendSignal.set(snapshot.canSend);
       canRetrySignal.set(snapshot.canRetry);
       hydratedSignal.set(snapshot.hydrated);
+      holdingSignal.set(holds > 0);
       replacementSignal.set(snapshot.replacement);
       draftSelectionSignal.set(snapshot.draftSelection);
       attachmentErrorSignal.set(snapshot.attachmentError);
@@ -475,6 +477,8 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
     canSend: canSendSignal,
     canRetry: canRetrySignal,
     hydrated: hydratedSignal,
+    /** A file that was asked for is still being read (`hold`): the draft does not send without it. */
+    holding: holdingSignal,
     replacement: replacementSignal,
     draftSelection: draftSelectionSignal,
     attachmentError: attachmentErrorSignal,

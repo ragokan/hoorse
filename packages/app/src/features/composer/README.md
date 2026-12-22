@@ -118,6 +118,8 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
   - An open composer's draft keeps its prompt.
   - A new draft refuses to send until a composer adopts it.
 - A mounted composer for that session takes the focus.
+- While a file is being read (here, an `@` mention or a Files-tree drag), the draft does not send and New session
+  does not Create: `attachWhenRead` holds it until the file is in or the read has failed.
 - When a read fails, the draft shows the attachment error.
 - An unknown host returns false.
 

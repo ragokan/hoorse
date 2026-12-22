@@ -8,6 +8,7 @@ import { attachFolderPath, attachmentController, readClipboardImage } from "../a
 import { DRAFT_STORAGE_PREFIX, draftKey, resetComposerDrafts, sessionDraft, draftForAttachment } from "../draft";
 import { addToChatCommand } from "../../../app";
 import { addToChat, registerAddToChat } from "../add-to-chat";
+import { createFolderFileDragPayload } from "../folder-drag";
 import { editingTextEntry, toast } from "../../../ui";
 
 describe("attachments.test", () => {
@@ -337,5 +338,55 @@ describe("text-entry.test", () => {
   test("editing text entry: sentences and autocorrect on iOS and Android; none and off on the Mac and the web", () => {
     expect(editingTextEntry(true)).toEqual({ autoCapitalize: "sentences", autoCorrect: true });
     expect(editingTextEntry(false)).toEqual({ autoCapitalize: "none", autoCorrect: false });
+  });
+});
+
+describe("held-send.test", () => {
+  /** The fixture's folder reads wait until `release`. */
+  function slowReads(core: ReturnType<typeof createFixtureCore>) {
+    const transport = fixtureTransport(core);
+    const readFile = transport.readFile.bind(transport);
+    let release: () => void = () => {};
+    let gate = Promise.resolve();
+    transport.readFile = async (...args: Parameters<typeof readFile>) => {
+      await gate;
+      return readFile(...args);
+    };
+    return {
+      hold: () => (gate = new Promise<void>((resolve) => (release = resolve))),
+      release: () => release(),
+    };
+  }
+
+  test("nothing sends while a file is still being read: @ mention, Add to chat, a Files-tree drag", async () => {
+    const core = createFixtureCore({ streamDelayMs: 1, offlineHost: false });
+    const host = core.host("local")!;
+    await until(() => host.phase() === "ready", "the fixture host to sync");
+    resetComposerDrafts();
+    await Storage.removeItem(DRAFT_STORAGE_PREFIX + draftKey("local", fixtureIds.readyToReview));
+    const reads = slowReads(core);
+    const sent: { text: string; files: number }[] = [];
+    const draft = sessionDraft("local", fixtureIds.readyToReview, async (input) => void sent.push({ text: input.text, files: input.files.length }));
+    await draft.ready;
+    draft.setWritable(true);
+    const attachments = attachmentController({ draft, host: () => host, disabled: () => false, directory: () => FOLDERS.harbor });
+    const paths = [
+      () => attachFolderPath({ draft, host: () => host, directory: () => FOLDERS.harbor })("src/dispatch/backoff.ts", "file"),
+      () => void addToChat(core, { session: { hostId: "local", sessionId: fixtureIds.readyToReview }, folder: FOLDERS.harbor, path: "src/dispatch/backoff.ts", selection: { kind: "whole_file" } }),
+      () => attachments.drop({ uris: [], files: [], folderFiles: [createFolderFileDragPayload({ serverId: "local", folderId: FOLDERS.harbor, path: "src/dispatch/backoff.ts" })] }),
+    ];
+    for (const attach of paths) {
+      draft.setText("look at this");
+      reads.hold();
+      attach();
+      expect(draft.canSend()).toBe(false);
+      expect(await draft.send()).toBe(false);
+      reads.release();
+      await until(() => draft.canSend(), "the read");
+      expect(await draft.send()).toBe(true);
+    }
+    expect(sent).toEqual(paths.map(() => ({ text: "look at this", files: 1 })));
+    resetComposerDrafts();
+    core.dispose();
   });
 });

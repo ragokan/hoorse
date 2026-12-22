@@ -288,7 +288,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
   };
 
   function onSend() {
-    if (untracked(form.pending) || untracked(attachments.busy) || !untracked(directory) || !untracked(connected)) return;
+    if (untracked(form.pending) || untracked(attachments.busy) || untracked(draft.holding) || !untracked(directory) || !untracked(connected)) return;
     const snapshot = draft.getSnapshot();
     if (!snapshot.hydrated || snapshot.submission.kind === "sending") return;
     if (snapshot.canRetry) {
@@ -339,7 +339,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
       )}
     </If>
   );
-  const availability = () => form.pending() || draft.submission().kind === "sending" || !draft.hydrated() || !directory();
+  const availability = () => form.pending() || draft.submission().kind === "sending" || !draft.hydrated() || draft.holding() || !directory();
 
   return (
     <View class="flex-1 bg-surface0" testID="new-workspace-screen">
@@ -390,7 +390,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                   hostId={hostId}
                   host={host()}
                   form={form}
-                  disabled={attachments.busy()}
+                  disabled={attachments.busy() || draft.holding()}
                   onSelectHost={selectHost}
                 />
                 <If when={inspectionError()}>
