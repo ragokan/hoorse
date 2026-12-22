@@ -1,5 +1,4 @@
-import type { GitBranch, GitCommit, GitFileChangeKind } from "@hoorse/protocol/git";
-import { parseNumstat } from "./numstat.js";
+import type { GitBranch, GitCommit, GitFileChangeKind, GitFileDiff } from "@hoorse/protocol/git";
 import { currentBranch, resolveRepository, runGit } from "./run.js";
 
 const DEFAULT_BRANCH_LIMIT = 100;
@@ -90,8 +89,8 @@ async function resolveBase(root: string, explicit?: string): Promise<string | nu
   return null;
 }
 
-function nameStatusKind(letter: string | undefined): GitFileChangeKind {
-  switch (letter?.[0]) {
+export function fileChangeKind(status: string): GitFileChangeKind {
+  switch (status[0]) {
     case "A":
       return "added";
     case "D":
@@ -109,35 +108,141 @@ function nameStatusKind(letter: string | undefined): GitFileChangeKind {
   }
 }
 
-/** Files one commit touched: status letters from diff-tree and line counts from numstat. No patches. */
-async function commitFiles(
-  root: string,
-  sha: string,
-  isRoot: boolean,
-): Promise<NonNullable<GitCommit["files"]>> {
-  const base = isRoot
-    ? ["show", "--no-ext-diff", "--format="]
-    : ["diff-tree", "--no-commit-id", "--no-ext-diff", "-r"];
-  const [names, numstat] = await Promise.all([
-    runGit(root, [...base, "--no-renames", "--name-status", "-z", sha]),
-    runGit(root, [...base, "--no-renames", "--numstat", "-z", sha]),
-  ]);
-  if (names.code !== 0) return [];
-  const nameParts = names.stdout.split("\0").filter((part) => part.length > 0);
-  const stats = parseNumstat(numstat.stdout);
-  const files: NonNullable<GitCommit["files"]> = [];
-  for (let i = 0; i + 1 < nameParts.length && files.length < MAX_FILES_PER_COMMIT; i += 2) {
-    const filePath = nameParts[i + 1];
-    const stat = stats.get(filePath);
-    files.push({
-      path: filePath,
-      status: nameStatusKind(nameParts[i]),
-      additions: stat?.additions ?? 0,
-      deletions: stat?.deletions ?? 0,
-      ...(stat?.binary ? { binary: true } : {}),
+/** One file of a `--raw --numstat -z` list. */
+export interface ChangedFile {
+  path: string;
+  originalPath?: string;
+  status: GitFileChangeKind;
+  /** A merge's combined entry (`::`), whose patch starts `diff --cc`. */
+  combined: boolean;
+  additions: number;
+  deletions: number;
+  binary: boolean;
+}
+
+/**
+ * One commit's `--raw --numstat -z` list, from `fields[start]` up to the next commit header
+ * (`\x01`) or the end. A file is what has a raw entry: a merge also counts, against its first
+ * parent, files it lists no entry for.
+ */
+export function parseChangedFiles(
+  fields: readonly string[],
+  start = 0,
+): { files: ChangedFile[]; end: number } {
+  const files: Omit<ChangedFile, "additions" | "deletions" | "binary">[] = [];
+  const counts = new Map<string, { additions: number; deletions: number; binary: boolean }>();
+  let i = start;
+  for (; i < fields.length; i++) {
+    // `git log` puts a newline between the format and the first entry.
+    const field = fields[i].replace(/^\n/, "");
+    if (field.startsWith("\x01")) break;
+    if (field.startsWith(":")) {
+      // `:<modes> <ids> <status>`, then the path, or the old and new paths of a rename or a copy.
+      const letters = field.slice(field.lastIndexOf(" ") + 1);
+      const combined = field.startsWith("::");
+      const originalPath = !combined && /^[RC]/.test(letters) ? fields[++i] : undefined;
+      const path = fields[++i];
+      // A list cut at the output cap can end inside an entry.
+      if (!path) continue;
+      const status = fileChangeKind(letters);
+      files.push({ path, status, combined, ...(originalPath ? { originalPath } : {}) });
+      continue;
+    }
+    const numstat = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(field);
+    if (!numstat) continue;
+    const [, additions, deletions] = numstat;
+    let path = numstat[3];
+    // A rename's counts name no path: the old and new ones follow.
+    if (!path) path = fields[(i += 2)];
+    counts.set(path, {
+      additions: Number(additions) || 0,
+      deletions: Number(deletions) || 0,
+      binary: additions === "-",
     });
   }
-  return files;
+  const none = { additions: 0, deletions: 0, binary: false };
+  const counted = files.map((file) => Object.assign(file, counts.get(file.path) ?? none));
+  return { files: counted, end: i };
+}
+
+/** What the history and the commit viewer read the same way whatever the user's git config says. */
+export const COMMIT_FLAGS = [
+  "--root",
+  "--no-renames",
+  "--no-ext-diff",
+  "--no-color",
+  "--no-show-signature",
+  "-O/dev/null",
+];
+
+const LOG = [
+  "--no-optional-locks",
+  "log",
+  "-z",
+  ...COMMIT_FLAGS,
+  "--diff-merges=off",
+  "--ignore-submodules=none",
+  "--raw",
+  "--numstat",
+  "--format=%x01%H%x00%h%x00%s%x00%an%x00%aI",
+];
+
+type LoggedCommit = Omit<GitCommit, "isOnRemote">;
+
+/** A commit's file as the history lists it: no patch. */
+function listedFile(file: ChangedFile): GitFileDiff {
+  const { path, originalPath, status, additions, deletions, binary } = file;
+  const listed: GitFileDiff = { path, status, additions, deletions };
+  if (originalPath) listed.originalPath = originalPath;
+  if (binary) listed.binary = true;
+  return listed;
+}
+
+/** The commits of one `LOG` output: five header fields each, then its files. */
+function parseLog(stdout: string): LoggedCommit[] {
+  const fields = stdout.split("\0");
+  const commits: LoggedCommit[] = [];
+  let i = 0;
+  while (i + 4 < fields.length) {
+    const [first, shortSha, subject, authorName, authorDate] = fields.slice(i, i + 5);
+    const mark = first.startsWith("\n") ? first.slice(1) : first;
+    if (!mark.startsWith("\x01") || !shortSha) break;
+    const { files, end } = parseChangedFiles(fields, i + 5);
+    i = end;
+    commits.push({
+      sha: mark.slice(1),
+      shortSha,
+      subject,
+      authorName,
+      authorDate,
+      files: files.slice(0, MAX_FILES_PER_COMMIT).map(listedFile),
+    });
+  }
+  return commits;
+}
+
+/** Up to `count` commits of `range` with their files, from as few `git log` runs as the output cap allows. */
+async function logCommits(
+  root: string,
+  range: readonly string[],
+  count: number,
+): Promise<{ commits: LoggedCommit[] } | { error: string }> {
+  const commits: LoggedCommit[] = [];
+  for (;;) {
+    const skip = commits.length;
+    const log = await runGit(root, [
+      ...LOG,
+      `--skip=${skip}`,
+      `--max-count=${count - skip}`,
+      ...range,
+    ]);
+    if (log.code !== 0 && !log.truncated) return { error: log.stderr.trim() || "git log failed" };
+    const page = parseLog(log.stdout);
+    // The last commit of a cut output is partial: the next run starts with it.
+    if (log.truncated && page.length > 1) page.pop();
+    commits.push(...page);
+    if (!log.truncated || page.length === 0 || commits.length >= count) return { commits };
+  }
 }
 
 /**
@@ -157,51 +262,33 @@ export async function listCommits(
   const baseRef = await resolveBase(root, base);
   if (base && !baseRef) return { baseRef: null, commits: [], error: "Base branch not found." };
 
-  let range: string[] = [];
+  let range: string[] = ["HEAD"];
   if (baseRef) {
     const mergeBase = await runGit(root, ["merge-base", baseRef, "HEAD"]);
     if (mergeBase.code !== 0) {
       return { baseRef, commits: [], error: mergeBase.stderr.trim() || "git merge-base failed" };
     }
-    range = [`${mergeBase.stdout.trim()}..HEAD`];
+    const sha = mergeBase.stdout.trim();
+    if (sha === head.stdout.trim()) return { baseRef, commits: [], error: null };
+    range = [`${sha}..HEAD`];
   }
-  const log = await runGit(root, [
-    "--no-optional-locks",
-    "log",
-    `--max-count=${limit ?? DEFAULT_COMMIT_LIMIT}`,
-    "--format=%H%x00%h%x00%s%x00%an%x00%aI",
-    ...range,
-    "HEAD",
+  const count = limit ?? DEFAULT_COMMIT_LIMIT;
+  const [logged, local] = await Promise.all([
+    logCommits(root, range, count),
+    // The listed commits no remote-tracking branch holds: the same range, so none is missed.
+    runGit(root, [
+      "--no-optional-locks",
+      "rev-list",
+      `--max-count=${count}`,
+      ...range,
+      "--not",
+      "--remotes",
+    ]),
   ]);
-  if (log.code !== 0) return { baseRef, commits: [], error: log.stderr.trim() || "git log failed" };
-
-  // Every commit reachable from any remote-tracking branch, read once.
-  const remotes = await runGit(root, [
-    "--no-optional-locks",
-    "log",
-    "--format=%H",
-    "--remotes",
-    "-n",
-    "5000",
-  ]);
-  const onRemote = new Set(remotes.code === 0 ? remotes.stdout.split("\n").filter(Boolean) : []);
-
-  const commits: GitCommit[] = [];
-  for (const line of log.stdout.split("\n")) {
-    if (!line) continue;
-    const [sha, shortSha, subject, authorName, authorDate] = line.split("\0");
-    if (!sha || !shortSha) continue;
-    const parent = await runGit(root, ["rev-parse", "--verify", "--quiet", `${sha}^`]);
-    const isRoot = parent.code !== 0;
-    commits.push({
-      sha,
-      shortSha,
-      subject: subject ?? "",
-      authorName: authorName ?? "",
-      authorDate: authorDate ?? "",
-      isOnRemote: onRemote.has(sha),
-      files: await commitFiles(root, sha, isRoot),
-    });
-  }
+  if ("error" in logged) return { baseRef, commits: [], error: logged.error };
+  const notOnRemote = new Set(local.stdout.split("\n"));
+  const commits = logged.commits.map((commit) =>
+    Object.assign(commit, { isOnRemote: local.code === 0 && !notOnRemote.has(commit.sha) }),
+  );
   return { baseRef, commits, error: null };
 }

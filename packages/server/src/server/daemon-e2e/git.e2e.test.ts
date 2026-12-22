@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { describe, expect, spyOn, test } from "bun:test";
+import { mkdtemp, mkdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "hoorse-oc-plugin/src/shared/record.js";
 import { waitFor } from "../../../../../test-utils/bun.js";
 import { git, gitDaemonHarness } from "../test-utils/git-daemon.js";
 import type { GitOutboundMessage } from "@hoorse/protocol/git-messages";
@@ -24,6 +25,25 @@ async function makeRepo(): Promise<{ root: string; remote: string; baseSha: stri
   await git(root, ["remote", "add", "origin", remote]);
   await git(root, ["push", "-q", "-u", "origin", "main"]);
   return { root, remote, baseSha };
+}
+
+/** The git processes `Bun.spawn` started in `cwd`, from a spy's calls. */
+function gitProcesses(calls: readonly unknown[][], cwd: string): number {
+  return calls.filter(
+    ([command, options]) =>
+      Array.isArray(command) && command[0] === "git" && isRecord(options) && options.cwd === cwd,
+  ).length;
+}
+
+/** A `git fast-import` commit on trunk that adds 12,000 empty files with long names. */
+function largeCommit(n: number): string {
+  const folder = "d".repeat(200);
+  const files: string[] = [];
+  for (let i = 0; i < 12_000; i += 1) {
+    files.push(`M 100644 inline ${folder}/${n}-${String(i).padStart(5, "0")}\ndata 0`);
+  }
+  const head = `commit refs/heads/trunk\ncommitter a <a@example.invalid> 17800000${n}0 +0000`;
+  return `${head}\ndata 8\ncommit ${n}\n${files.join("\n")}\n`;
 }
 
 describe("git daemon RPCs", () => {
@@ -470,6 +490,98 @@ describe("git daemon RPCs", () => {
     expect(fetched.payload.ok).toBe(true);
     void aheadCommit;
   });
+
+  test("history reads a branch with one git log: its root, a rename, a binary and a merge", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "hoorse-git-e2e-"));
+    roots.push(parent);
+    const root = await realpath(parent);
+    // A branch no default name matches, so the latest commits are listed, the root commit included.
+    await git(root, ["init", "-q", "-b", "trunk"]);
+    // A user's setting that hides the root commit's files.
+    await git(root, ["config", "log.showRoot", "false"]);
+    const commit = async (subject: string) => {
+      await git(root, ["add", "-A"]);
+      await git(root, ["commit", "-q", "-m", subject]);
+      return (await git(root, ["rev-parse", "HEAD"])).trim();
+    };
+    await writeFile(join(root, "a.txt"), "1\n2\n3\n");
+    await writeFile(join(root, "bin"), new Uint8Array([0, 1, 2]));
+    const rootSha = await commit("root");
+    for (let i = 0; i < 12; i += 1) {
+      await writeFile(join(root, "count.txt"), `${i}\n`);
+      await commit(`count ${i}`);
+    }
+    await git(root, ["mv", "a.txt", "é b.txt"]);
+    const renameSha = await commit("rename\ttab");
+    await writeFile(join(root, "bin"), new Uint8Array([0, 9]));
+    const binarySha = await commit("binary");
+    await git(root, ["update-ref", "refs/remotes/origin/trunk", "HEAD"]);
+    await git(root, ["switch", "-qc", "side"]);
+    await writeFile(join(root, "side.txt"), "side\n");
+    await commit("side");
+    await git(root, ["switch", "-q", "trunk"]);
+    await git(root, ["commit", "-q", "--allow-empty", "-m", "", "--allow-empty-message"]);
+    await git(root, ["merge", "-q", "--no-ff", "side", "-m", "merge side"]);
+    await connect();
+
+    const spawn = spyOn(Bun, "spawn");
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commits.response" }>>({
+      type: "git.commits.request",
+      requestId: "h1",
+      directory: root,
+    });
+    const processes = gitProcesses(spawn.mock.calls, root);
+    spawn.mockRestore();
+
+    expect(processes).toBeLessThanOrEqual(10);
+    expect(reply.payload.error).toBeNull();
+    const commits = reply.payload.commits!;
+    const bySha = new Map(commits.map((entry) => [entry.sha, entry]));
+    expect(commits).toHaveLength(18);
+    expect(commits[0]).toMatchObject({ subject: "merge side", isOnRemote: false, files: [] });
+    expect(commits.find((entry) => entry.subject === "")?.files).toEqual([]);
+    expect(bySha.get(binarySha)).toMatchObject({
+      isOnRemote: true,
+      files: [{ path: "bin", status: "modified", additions: 0, deletions: 0, binary: true }],
+    });
+    expect(bySha.get(renameSha)).toMatchObject({
+      subject: "rename\ttab",
+      files: [
+        { path: "a.txt", status: "deleted", additions: 0, deletions: 3 },
+        { path: "é b.txt", status: "added", additions: 3, deletions: 0 },
+      ],
+    });
+    expect(bySha.get(rootSha)!.files).toEqual([
+      { path: "a.txt", status: "added", additions: 3, deletions: 0 },
+      { path: "bin", status: "added", additions: 0, deletions: 0, binary: true },
+    ]);
+  });
+
+  test("a history too large for one git log is still listed whole", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "hoorse-git-e2e-"));
+    roots.push(parent);
+    await git(parent, ["init", "-q", "-b", "trunk"]);
+    // Two commits of 12,000 long names each: more than the 8 MiB one git command may answer.
+    const stream = [1, 2].map(largeCommit);
+    const imported = Bun.spawn(["git", "fast-import", "--quiet"], {
+      cwd: parent,
+      stdin: new Blob([stream.join("")]),
+      stderr: "pipe",
+    });
+    expect(await imported.exited).toBe(0);
+    await connect();
+
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commits.response" }>>({
+      type: "git.commits.request",
+      requestId: "big",
+      directory: parent,
+    });
+    expect(reply.payload.error).toBeNull();
+    expect(reply.payload.commits!.map((entry) => [entry.subject, entry.files!.length])).toEqual([
+      ["commit 2", 100],
+      ["commit 1", 100],
+    ]);
+  }, 60_000);
 
   test("a refused push, a pull that cannot fast-forward, no remote, a detached HEAD and a missing start point each say so", async () => {
     type Sync = Extract<GitOutboundMessage, { type: "git.sync.response" }>;
