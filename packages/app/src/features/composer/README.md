@@ -104,8 +104,10 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
   quality. `Picker.pickFiles` gets the remaining byte budget. The same Core preparation checks
   the combined 4 MiB total before uploads and draft updates. The connection is not checked again after a pick or a
   paste (a phone's picker can outlast it): files that go inline attach, and a failed upload names its file in the
-  attachment error. `Input.onPaste` inserts normal
-  text and forwards native raster image bytes. On iOS, **Paste image** reads the system clipboard
+  attachment error. A paste inserts its text natively and
+  forwards native raster image bytes. The Mac's own paste would also type the names of files copied in Finder, so
+  there the input only reports the paste (`pasteBehavior`) and inserts the text with `insertText`, unless the text
+  just names the pasted files (`namesPastedFiles`). On iOS, **Paste image** reads the system clipboard
   on demand. On Android the menu omits **Paste image** because NSH only reads clipboard text there;
   pasting an image from the keyboard still works.
 

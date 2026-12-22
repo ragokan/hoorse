@@ -70,6 +70,22 @@ export interface FileDropSink {
 
 type StatLocalFile = (path: string) => Promise<Pick<Stats, "isFile" | "size">>;
 
+/**
+ * Whether a paste's text only names the files that come with it: a file manager puts their names (or paths) beside
+ * them, and the Mac's own paste would type those into the message.
+ */
+export function namesPastedFiles(text: string, uris: readonly string[]): boolean {
+  if (!uris.length) return false;
+  const names = new Set<string>(uris);
+  for (const path of localFilePaths(uris)) {
+    const whole = path.replace(/\/+$/, "");
+    const name = whole.slice(whole.lastIndexOf("/") + 1);
+    // Finder can leave a hidden extension off.
+    for (const each of [whole, name, name.replace(/\.[^.]+$/, "")]) names.add(each.normalize("NFC"));
+  }
+  return text.split(/[\r\n]+/).every((line) => !line || names.has(line.normalize("NFC")));
+}
+
 function localFilePaths(uris: readonly string[]): string[] {
   const paths: string[] = [];
   for (const uri of uris) {
