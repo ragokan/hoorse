@@ -37,32 +37,23 @@ export async function stagePaths(
   if ("error" in found) return { error: found.error };
   const root = found.root;
   if (input.all) {
-    const add = await runGit(root, ["--literal-pathspecs", "add", "-A"]);
+    const add = await runGit(root, ["add", "-A"]);
     return { error: add.code === 0 ? null : gitErrorText(add, "git add failed") };
   }
   const checked = normalizePaths(root, input.paths);
   if ("error" in checked) return checked;
-  const add = await runGit(root, ["--literal-pathspecs", "add", "--", ...checked.paths]);
+  const add = await runGit(root, ["add", "--", ...checked.paths]);
   return { error: add.code === 0 ? null : gitErrorText(add, "git add failed") };
 }
 
 async function resetIndexPaths(root: string, paths: string[] | null): Promise<void> {
   const reset = paths
-    ? await runGit(root, ["--literal-pathspecs", "reset", "-q", "HEAD", "--", ...paths])
+    ? await runGit(root, ["reset", "-q", "HEAD", "--", ...paths])
     : await runGit(root, ["reset", "-q", "HEAD"]);
   if (reset.code === 0) return;
   // Unborn HEAD has no commit for reset; remove the paths from the index directly.
   const rm = paths
-    ? await runGit(root, [
-        "--literal-pathspecs",
-        "rm",
-        "--cached",
-        "-r",
-        "-q",
-        "--ignore-unmatch",
-        "--",
-        ...paths,
-      ])
+    ? await runGit(root, ["rm", "--cached", "-r", "-q", "--ignore-unmatch", "--", ...paths])
     : await runGit(root, ["rm", "--cached", "-r", "-q", "--ignore-unmatch", "."]);
   void rm;
 }
@@ -142,7 +133,7 @@ export async function discardPaths(
       return { error: `${path} has unresolved merge conflicts; resolve them first.` };
     }
     if (state.tracked.length > 0) {
-      const restore = await runGit(root, ["--literal-pathspecs", "checkout", "-q", "--", path]);
+      const restore = await runGit(root, ["checkout", "-q", "--", path]);
       if (restore.code !== 0) return { error: gitErrorText(restore, `Could not discard ${path}.`) };
     }
     if (state.untracked.length > 0) {
@@ -150,14 +141,7 @@ export async function discardPaths(
         return { error: `${path} is untracked; confirming removal is required.` };
       }
       // Never -x: ignored build output must stay.
-      const clean = await runGit(root, [
-        "--literal-pathspecs",
-        "clean",
-        "-fd",
-        "-q",
-        "--",
-        ...state.untracked,
-      ]);
+      const clean = await runGit(root, ["clean", "-fd", "-q", "--", ...state.untracked]);
       if (clean.code !== 0) return { error: gitErrorText(clean, `Could not remove ${path}.`) };
     }
   }

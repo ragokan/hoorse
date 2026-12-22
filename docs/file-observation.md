@@ -17,8 +17,9 @@ staged/unstaged/untracked split, `git.diff` one bounded per-file patch (512 KiB 
 `--ff-only`, push without force). Reads require `files.read`; mutations `files.write`. Expected
 refusals (dirty switch, rejected push, empty commit message) come back in the reply's `error` field,
 not as an `rpc_error`. The daemon runs git with argv arrays only
-(`GIT_TERMINAL_PROMPT=0`, no shell), refuses the home/system folder as a repository, keeps paths
-inside the work tree, and queues mutations per repository root.
+(`GIT_TERMINAL_PROMPT=0`, no shell), refuses the home/system folder as a repository, reads paths as
+names rather than patterns, keeps them inside the work tree, and queues mutations per repository
+root.
 
 OpenCode 2.4 has no general working-tree change event, so a visible pill probes `vcs.status`
 every two seconds and on `filesystem.changed`. Don't use `vcs.diff` for that poll: it returns

@@ -37,9 +37,12 @@ export async function runGit(
   args: readonly string[],
   options: { timeoutMs?: number; env?: Record<string, string> } = {},
 ): Promise<GitResult> {
+  // A path is that one file, never a pattern ("app/[id].tsx" also matches app/d.tsx). Only commands
+  // that take paths get the flag: hooks inherit it, and `stash push -u` misbehaves under it.
+  const literal = args.includes("--") ? ["--literal-pathspecs"] : [];
   let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
   try {
-    proc = Bun.spawn(["git", ...args], {
+    proc = Bun.spawn(["git", ...literal, ...args], {
       cwd,
       env: { ...gitEnv(), ...options.env },
       stdin: "ignore",

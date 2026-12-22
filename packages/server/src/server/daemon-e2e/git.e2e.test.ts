@@ -724,3 +724,76 @@ describe("git daemon RPCs", () => {
     });
   });
 });
+
+/** A repository on `main` whose merge of `side` stopped with `hello.txt` unmerged. */
+async function conflictedRepo() {
+  const repo = await makeRepo();
+  const { root } = repo;
+  await git(root, ["switch", "-q", "-c", "side"]);
+  await writeFile(join(root, "hello.txt"), "one\nside\n");
+  await git(root, ["commit", "-q", "-am", "side change"]);
+  await git(root, ["switch", "-q", "main"]);
+  await writeFile(join(root, "hello.txt"), "one\nmain\n");
+  await git(root, ["commit", "-q", "-am", "main change"]);
+  await git(root, ["merge", "side"]).catch(() => undefined);
+  return repo;
+}
+
+type Mutation = Extract<
+  GitOutboundMessage,
+  { type: "git.stage.response" | "git.unstage.response" | "git.discard.response" }
+>;
+const mutate = async (
+  type: "git.stage.request" | "git.unstage.request" | "git.discard.request",
+  directory: string,
+  { paths, ...input }: { paths?: string[]; all?: boolean; untracked?: boolean; staged?: boolean },
+) => {
+  const request = { requestId: crypto.randomUUID(), directory, ...input };
+  const reply = await ask<Mutation>(
+    type === "git.discard.request"
+      ? { ...request, type, paths: paths ?? [] }
+      : { ...request, type, paths },
+  );
+  return reply.payload.error;
+};
+const porcelain = (root: string) => git(root, ["status", "--porcelain", "--untracked-files=all"]);
+const read = (root: string, path: string) => Bun.file(join(root, path)).text();
+
+describe("git daemon mutations keep what was not picked", () => {
+  test("a path with glob characters is that one file, in discard and in both diffs", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    await mkdir(join(root, "app"));
+    for (const name of ["[id].tsx", "d.tsx", "i.tsx"]) {
+      await writeFile(join(root, "app", name), `${name}\n`);
+    }
+    expect(
+      await mutate("git.discard.request", root, { paths: ["app/[id].tsx"], untracked: true }),
+    ).toBeNull();
+    expect(await porcelain(root)).toBe("?? app/d.tsx\n?? app/i.tsx\n");
+
+    await writeFile(join(root, "app", "[id].tsx"), "id\n");
+    await git(root, ["add", "-A"]);
+    await git(root, ["commit", "-q", "-m", "three"]);
+    for (const name of ["[id].tsx", "d.tsx"]) {
+      await writeFile(join(root, "app", name), `changed ${name}\n`);
+    }
+    const diff = await ask<Extract<GitOutboundMessage, { type: "git.diff.response" }>>({
+      type: "git.diff.request",
+      requestId: "glob-diff",
+      directory: root,
+      path: "app/[id].tsx",
+      staged: false,
+    });
+    expect(diff.payload.file!.patch).not.toContain("d.tsx");
+    await git(root, ["commit", "-q", "-am", "both"]);
+    const commitDiff = await ask<Extract<GitOutboundMessage, { type: "git.commitDiff.response" }>>({
+      type: "git.commitDiff.request",
+      requestId: "glob-commit",
+      directory: root,
+      sha: (await git(root, ["rev-parse", "HEAD"])).trim(),
+    });
+    const own = commitDiff.payload.files!.find((file) => file.path === "app/[id].tsx")!;
+    expect(own.patch).not.toContain("d.tsx");
+  });
+});
