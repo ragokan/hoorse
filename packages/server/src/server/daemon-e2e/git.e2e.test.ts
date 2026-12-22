@@ -831,4 +831,34 @@ describe("git daemon mutations keep what was not picked", () => {
     );
     expect(await read(root, "hello.txt")).toBe("changed\n");
   });
+
+  test("discard says so when a submodule or a nested repository is left as it was", async () => {
+    const { root } = await makeRepo();
+    const library = await makeRepo();
+    await connect();
+    await git(root, [
+      "-c",
+      "protocol.file.allow=always",
+      "submodule",
+      "add",
+      "-q",
+      library.root,
+      "sub",
+    ]);
+    await git(root, ["commit", "-q", "-m", "submodule"]);
+    await writeFile(join(root, "sub", "hello.txt"), "edited inside\n");
+    const nested = join(root, "nested");
+    await mkdir(nested);
+    await git(nested, ["init", "-q", "-b", "main"]);
+    await writeFile(join(nested, "a.txt"), "a\n");
+
+    expect(await mutate("git.discard.request", root, { paths: ["sub"] })).toBe(
+      "sub still has changes. A submodule or a nested repository is discarded from inside it.",
+    );
+    expect(await mutate("git.discard.request", root, { paths: ["nested/"], untracked: true })).toBe(
+      "nested/ still has changes. A submodule or a nested repository is discarded from inside it.",
+    );
+    expect(await read(root, "sub/hello.txt")).toBe("edited inside\n");
+    expect(await read(root, "nested/a.txt")).toBe("a\n");
+  });
 });

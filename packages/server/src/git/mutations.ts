@@ -137,6 +137,13 @@ export async function discardPaths(
       const clean = await runGit(root, ["clean", "-fd", "-q", "--", ...state.untracked]);
       if (clean.code !== 0) return { error: gitErrorText(clean, `Could not remove ${path}.`) };
     }
+    // git leaves submodules and nested repositories as they are and still exits 0.
+    const left = await statusOf(root, path);
+    if (left.tracked.length > 0 || left.untracked.length > 0) {
+      return {
+        error: `${path} still has changes. A submodule or a nested repository is discarded from inside it.`,
+      };
+    }
   }
   return { error: null };
 }
