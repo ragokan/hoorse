@@ -929,6 +929,8 @@ export class HostStore {
       }
       if (answersChanged) this.foldersAnsweredSignal.set(answers);
     });
+    // A chat a screen opened before the replica was read had no catalog entry to check its kept page against.
+    for (const { timeline } of this.timelines.values()) timeline.seedKept();
   }
 
   /** Removes unconfirmed offline cards when the connection identity changes. */

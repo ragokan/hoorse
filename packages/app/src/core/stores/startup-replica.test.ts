@@ -15,6 +15,7 @@ import { deferred, sleep, testProject, testSession, until } from "../fixtures/te
 import { boundReplica, createReplicaStore, REPLICA_CATALOG, type CachedReplica } from "../cache/replica-store";
 import { createKeptStore } from "../cache/kept-store";
 import { memoryTailStorage } from "../cache/tail-storage";
+import { createTailStore } from "../cache/tail-store";
 import { createCore } from "../core";
 import type { HostEntry } from "../hosts/registry";
 import { HostStore } from "./host-store";
@@ -53,7 +54,7 @@ function coldHost(fake: FakeTransport, storage: ReturnType<typeof memoryTailStor
     ? { id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" }
     : { id: key, kind: "remote", label: key, url: "ws://host/ws" };
   const link = new FakeLink(fake, { status: "offline", localServerId: fake.serverId });
-  const host = new HostStore(key, () => entry, link, { replica: createReplicaStore(storage, key), kept: createKeptStore(storage, key) });
+  const host = new HostStore(key, () => entry, link, { tails: createTailStore({ storage, key }), replica: createReplicaStore(storage, key), kept: createKeptStore(storage, key) });
   return { host, link };
 }
 
@@ -120,6 +121,36 @@ describe("replica v3 sidebar seed", () => {
       const projects = sidebarProjects(host);
       expect(projects.length).toBeGreaterThan(0);
       expect(projects.reduce((count, project) => count + project.nodes.length, 0)).toBeGreaterThan(0);
+    } finally {
+      gate.resolve();
+      await sleep(10);
+      host.dispose();
+    }
+  });
+
+  test("a chat opened before the stored replica loaded shows its kept page once it has, while the host has answered nothing", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const info = fake.sessions.get(fixtureIds.idle)!;
+    const messages = fake.timelines.get(fixtureIds.idle)!.messages.slice(-20);
+    await createReplicaStore(storage, "local").save(fixtureReplica(fake));
+    await createTailStore({ storage, key: "local" }).put([{ info, messages, inbox: [], hasOlder: false }]);
+    const gate = deferred<void>();
+    // A remote host still connecting answers nothing: what shows can only come from the device.
+    fake.addRoute(async () => {
+      await gate.promise;
+      return undefined;
+    });
+    const { host } = coldHost(fake, storage);
+    try {
+      // The app's order at a cold start: the store is made, and the screen opens its chat before the replica is read.
+      expect(host.sessions().length).toBe(0);
+      const timeline = host.openSession(fixtureIds.idle);
+      await until(() => timeline.messages().length > 0, "the kept page, with no answer from the host");
+      expect(timeline.state()).toBe("loading");
+      expect(timeline.messages().map((message) => message.id)).toEqual(messages.map((message) => message.id));
+      expect(timeline.syncState()?.status).not.toBe("loading");
+      timeline.release();
     } finally {
       gate.resolve();
       await sleep(10);

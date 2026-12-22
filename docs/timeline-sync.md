@@ -462,7 +462,8 @@ it before admission or network reads finish.
 - **Stored pages** keep the newest retained page per chat outside the envelope: what a chat no
   screen shows keeps in memory, the newest 20 messages within about 512 KB, never more. Open from disk
   only if the page validates and its saved `time.updated` matches the catalog; verify it like a
-  memory tail. The per-host caps are 20 entries and 16,777,216 characters, least recently used
+  memory tail. A cold start opens the chat before the replica or the catalog is there, so both of
+  them hand the open chats to their kept page when they arrive (`seedKept`). The per-host caps are 20 entries and 16,777,216 characters, least recently used
   first (by last open or save), the preload's pages before any of a chat that was opened, with age and per-entry limits. Preserve stored file references where present; not all
   payloads are inline. Compatible pages can survive app upgrades. Bump `TAIL_FORMAT` (currently
   `2:nsh`, which cleared the 200-entry pages) when the stored core message or inbox shape changes
