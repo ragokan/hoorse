@@ -172,6 +172,7 @@ async function asModelImage(file: PromptFileSource, room: number, convert: Image
       if (bytes.byteLength <= room) break;
     }
   } catch (cause) {
+    console.warn(`Could not convert ${file.mimeType} to PNG`, cause);
     throw new Error(`${file.fileName} can't be attached: models read PNG, JPEG, GIF and WebP images, and this device could not convert it.`, { cause });
   }
   return {
