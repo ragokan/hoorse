@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { deflateSync } from "node:zlib";
 import {
   createEncryptedTransportFactory,
   decodeDaemonPublicKey,
@@ -251,6 +252,32 @@ const tunnel = (
     ...(query ? { query } : {}),
   });
 const at = (directory: string) => ({ "location[directory]": directory });
+
+/** A real PNG of random pixels: over the 256 KiB the app inlines, so it uploads and sends the file. */
+function photo(size: number): Buffer {
+  const chunk = (name: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(name), data]);
+    const out = Buffer.alloc(data.length + 12);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(Bun.hash.crc32(body), data.length + 8);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const pixels = Buffer.alloc((size * 3 + 1) * size);
+  for (let row = 0; row < size; row += 1)
+    crypto.getRandomValues(pixels.subarray(row * (size * 3 + 1) + 1, (row + 1) * (size * 3 + 1)));
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(pixels)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
 async function session(client: DaemonClient, directory: string) {
   const reply = await tunnel(client, "POST", "/api/session", { location: { directory } });
   const id = field(field(field(reply.body, "data"), "data"), "id");
@@ -429,6 +456,71 @@ describe("a household member", () => {
       "allowed",
     );
     expect(await session(member, own)).toStartWith("ses_");
+  }, 60_000);
+
+  // The app's own calls, so a tighter rule that would break a screen fails here.
+  test("still sends a photo and reads it back from the chat, never from the upload", async () => {
+    const { member, own, service } = home;
+    const bytes = photo(400);
+    expect(bytes.byteLength).toBeGreaterThan(256 * 1024);
+    // preparePromptFile: upload, then prompt with the upload's `file:` URI.
+    const uploaded = await member.uploadFile({
+      fileName: "photo of me.png",
+      mimeType: "image/png",
+      bytes: new Uint8Array(bytes),
+    });
+    const path = uploaded.file!.path;
+    const id = await session(member, own);
+    const uri = `file://${path.split("/").map(encodeURIComponent).join("/")}`;
+    expect((await prompt(member, id, uri)).status).toBe(200);
+    await service.client.experimental.session.wait({ sessionID: id });
+    // The sent bubble, its full-size viewer and Save all draw `data:<mime>;base64,<data>` from the message.
+    const reply = await tunnel(member, "GET", `/api/session/${id}/message`);
+    const messages: unknown = field(field(reply.body, "data"), "data");
+    const sent = (Array.isArray(messages) ? messages : []).find(
+      (message) => field(message, "type") === "user",
+    );
+    const files: unknown = field(sent, "files");
+    const file = Array.isArray(files) ? files[0] : undefined;
+    // OpenCode may re-encode a large picture; whatever it keeps is in the message.
+    expect(String(field(file, "mime"))).toStartWith("image/");
+    const kept = Buffer.from(String(field(file, "data")), "base64");
+    expect(kept.byteLength).toBeGreaterThan(64 * 1024);
+    // Nothing reads the upload by its path, and a member can't.
+    expect(await outcome(member.readFile("/", path))).toBe("access_denied");
+  }, 60_000);
+
+  test("still opens a file in its folder, a picture the agent made, and the Files dialog's Delete", async () => {
+    const { member, own, port } = home;
+    const bytes = photo(32);
+    // generate_image saves to <agent folder>/images/ (opencode-plugin/src/images.ts); its row links that path.
+    const made = join(own, "images", "image-20261223-101010-abc123.png");
+    put(join(own, "trip", "plan.txt"), "a plan\n");
+    mkdirSync(dirname(made), { recursive: true });
+    writeFileSync(made, bytes);
+    const names = async (path: string) =>
+      (await member.listDirectory(own, path)).entries.map((entry) => entry.name);
+    expect(await names(".")).toContain("images");
+    expect(await names("images")).toEqual(["image-20261223-101010-abc123.png"]);
+    expect(
+      (await member.getDirectorySuggestions({ cwd: own, query: "plan", includeFiles: true })).error,
+    ).toBeNull();
+    // A file link or tab, and Download: a read of the absolute path from the session's folder.
+    expect((await member.readFile(own, made)).bytes).toEqual(new Uint8Array(bytes));
+    const watch = await member.subscribeFile({ cwd: own, path: made }, () => {});
+    expect(watch.initial.status).toBe("ready");
+    await watch.unsubscribe();
+    const token = await member.requestDownloadToken(own, made);
+    const download = await fetch(
+      `http://127.0.0.1:${port}/api/files/download?token=${token.token}`,
+    );
+    expect(new Uint8Array(await download.arrayBuffer())).toEqual(new Uint8Array(bytes));
+    // Delete, of a file and of a folder.
+    for (const path of ["images/image-20261223-101010-abc123.png", "trip"]) {
+      const deleted = await member.deleteEntry({ cwd: own, path });
+      expect({ path, error: deleted.error }).toEqual({ path, error: null });
+      expect(existsSync(join(own, path))).toBe(false);
+    }
   }, 60_000);
 });
 
