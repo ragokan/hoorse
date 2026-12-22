@@ -43,7 +43,8 @@ export async function runGit(
   const literal = args.includes("--") ? ["--literal-pathspecs"] : [];
   let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
   try {
-    proc = Bun.spawn(["git", ...literal, ...args], {
+    // `core.fsmonitor` is a command from the repository's own config, run on every index read.
+    proc = Bun.spawn(["git", "-c", "core.fsmonitor=false", ...literal, ...args], {
       cwd,
       env: { ...gitEnv(), ...options.env },
       stdin: "ignore",

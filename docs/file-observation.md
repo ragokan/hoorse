@@ -18,7 +18,8 @@ staged/unstaged/untracked split, `git.diff` one bounded per-file patch (512 KiB 
 refusals (dirty switch, rejected push, empty commit message) come back in the reply's `error` field,
 not as an `rpc_error`. The daemon runs git with argv arrays only
 (`GIT_TERMINAL_PROMPT=0`, no shell), refuses the home/system folder as a repository, reads paths as
-names rather than patterns, keeps them inside the work tree, and queues mutations per repository
+names rather than patterns, turns off `core.fsmonitor` (a command from the repository's config that
+every index read would run; hooks and filters still run), keeps them inside the work tree, and queues mutations per repository
 root.
 
 The daemon creates branches without tracking. When a branch's upstream is the remote's default

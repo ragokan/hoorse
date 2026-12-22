@@ -10,7 +10,8 @@ export async function runGit(
   opts: { cwd: string; signal?: AbortSignal; timeoutMs?: number },
 ): Promise<GitResult> {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
-  const result = await spawnCapture(["git", ...args], {
+  // `core.fsmonitor` is a command from the repository's own config, run on every index read.
+  const result = await spawnCapture(["git", "-c", "core.fsmonitor=false", ...args], {
     cwd: opts.cwd,
     env: { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" },
     stdin: "ignore",

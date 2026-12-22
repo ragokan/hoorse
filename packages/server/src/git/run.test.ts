@@ -145,3 +145,12 @@ test("output held open by a process git left behind does not hold the result", a
   process.kill(Number(await Bun.file(join(root, "child.pid")).text()), "SIGKILL");
   expect(result.code).toBe(0);
 });
+
+test("a repository's core.fsmonitor command never runs", async () => {
+  const root = await repoWithHook("fsmonitor", "touch fsmonitor-ran");
+  await writeFile(join(root, "a.txt"), "a\n");
+  await git(root, ["add", "a.txt"]);
+  await git(root, ["config", "core.fsmonitor", ".git/hooks/fsmonitor"]);
+  expect((await runGit(root, ["status", "--porcelain"], { env: ISOLATED })).code).toBe(0);
+  expect(await Bun.file(join(root, "fsmonitor-ran")).exists()).toBe(false);
+});
