@@ -217,8 +217,9 @@ const emptyContext = {
     scan: async () => ({ entries: [] }),
   },
 };
+// The root's turn ended at 10, just now to these proofs: its shell commands are still within their hold.
 const proof = (timeoutMs?: number) =>
-  createSettlementRpc(emptyContext, timeoutMs).handlers["sessions.settlement"](
+  createSettlementRpc(emptyContext, timeoutMs, () => 10).handlers["sessions.settlement"](
     { sessionID: "root" },
     { signal: new AbortController().signal },
   );
@@ -688,7 +689,7 @@ const holding = (sessionID: string) => {
   };
 };
 const proofWith = (ctx: Context) =>
-  createSettlementRpc(ctx).handlers["sessions.settlement"](
+  createSettlementRpc(ctx, undefined, () => 10).handlers["sessions.settlement"](
     { sessionID: "root" },
     { signal: new AbortController().signal },
   );
@@ -823,3 +824,57 @@ test("retirement INFO counts are coalesced per proof root and capped", async () 
   retired = diagnostics();
   expect(retired.length).toBeLessThanOrEqual(RETIREMENT_INFO_LIMIT);
 });
+
+// Only shell commands left: after five idle minutes they stop holding the finished notification.
+const FIVE_MINUTES = 5 * 60_000;
+const proofAt = (idleFor: number) =>
+  // The root's turn ended at 10.
+  createSettlementRpc(emptyContext, undefined, () => 10 + idleFor).handlers["sessions.settlement"](
+    { sessionID: "root" },
+    { signal: new AbortController().signal },
+  );
+const held = { settlement: "subtree-v1", running: true, settled: false };
+
+test("five idle minutes with only shell commands left counts them, still unsettled", async () => {
+  archivedHistory = false;
+  const child = historical[299].id;
+  jobs = [job("root"), job(child), { ...job(child), id: "second" }, job("another-tree")];
+  try {
+    expect(await proofAt(FIVE_MINUTES - 1)).toEqual(held);
+    expect(await proofAt(FIVE_MINUTES)).toEqual({ ...held, commands: 3 });
+  } finally {
+    jobs = [];
+  }
+});
+
+test.each(["script", "subagent", "queued input", "running turn"] as const)(
+  "a %s still holds the notification beside a shell command",
+  async (other) => {
+    archivedHistory = false;
+    const child = historical[299].id;
+    const base = {
+      id: "other",
+      sessionID: child,
+      status: "running" as const,
+      time: { started: 1 },
+    };
+    jobs = [job("root")];
+    if (other === "script") jobs.push({ ...base, kind: "codemode" });
+    if (other === "subagent")
+      jobs.push({
+        ...base,
+        kind: "subagent",
+        childSessionID: "grandchild",
+        agent: "build",
+        description: "work",
+      });
+    if (other === "queued input") pendingChild = child;
+    if (other === "running turn") activeChild = child;
+    try {
+      expect(await proofAt(FIVE_MINUTES * 2)).toEqual(held);
+    } finally {
+      jobs = [];
+      pendingChild = activeChild = undefined;
+    }
+  },
+);

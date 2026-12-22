@@ -230,7 +230,9 @@ export function rollupBuckets(
         ? nodeOwnQuietness(node.session, nested, sources)
         : nodeOwnBucket(node.session, nested, sources);
     const children = node.children.map((child) => visit(child, node));
-    const bucket = connected ? rollupSessionStatus(own, children) : "unknown";
+    let bucket = connected ? rollupSessionStatus(own, children) : "unknown";
+    // Only shell commands past their hold run below a finished turn: it reads Ready to review, as its push says.
+    if (bucket === "waiting" && own === "attention" && host?.subtreeWorking(node.session.id) === false) bucket = "attention";
     buckets.set(node, bucket);
     return bucket;
   };

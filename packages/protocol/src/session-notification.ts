@@ -113,6 +113,8 @@ interface SessionNotificationInput {
   attention: SessionAttention;
   session: { title?: string; location?: { directory: string } };
   assistantText?: string;
+  /** Shell commands a finished session still runs; the completion says so in place of its reply. */
+  commands?: number;
 }
 
 /** Expo relays push off the host: only the session name, event reason and permission tool leave. */
@@ -123,6 +125,7 @@ export function buildSessionPushNotification(
   return buildSessionNotification({
     serverId: input.serverId,
     session: input.session,
+    commands: input.commands,
     attention: {
       type: attention.type,
       sessionID: attention.sessionID,
@@ -149,7 +152,9 @@ export function buildSessionNotification(input: SessionNotificationInput) {
   const title = `${reason}: ${truncateText(name, 160, 768)}`;
   let detail: string | undefined;
   if (attention.type === "session.execution.succeeded") {
-    detail = cleanText(input.assistantText ?? "");
+    detail = input.commands
+      ? `${input.commands} ${input.commands === 1 ? "command" : "commands"} still running`
+      : cleanText(input.assistantText ?? "");
   } else if (attention.type === "permission.asked" || attention.type === "form.created") {
     detail = attention.detail;
   }

@@ -16,6 +16,8 @@ export interface ActiveWork {
   jobs: ReadonlySet<string>;
   /** The job list could not be read, so no session can be called idle. */
   unreadable: boolean;
+  /** Sessions whose running jobs are all shell commands, with how many each runs. */
+  commands?: ReadonlyMap<string, number>;
 }
 
 /** The job read gets its own bound, so a stalled list reads as unknown instead of eating a proof. */
@@ -70,7 +72,7 @@ async function report(reason: keyof typeof diagnostics) {
 }
 
 /** Running jobs' owners, or `unreadable` when the list cannot be read completely. */
-type JobRead = ReadonlySet<string> | "unreadable";
+type JobRead = NonNullable<ReturnType<typeof ownersOf>> | "unreadable";
 
 /**
  * Absence of the route is never inferred from a 404. Every supported server has the job list: a
@@ -106,18 +108,28 @@ async function readJobs(
   return owners ?? "unreadable";
 }
 
-/** Job kind does not affect ownership, including Code Mode; only the owner and status matter. */
+/**
+ * Job kind does not affect ownership, including Code Mode; only the owner and status matter. A
+ * session that runs nothing but shell commands is also counted apart, for the finished notification.
+ */
 function ownersOf(rows: unknown) {
   if (!Array.isArray(rows)) return undefined;
   const owners = new Set<string>();
+  const commands = new Map<string, number>();
+  const others = new Set<string>();
   for (const row of rows) {
     if (!isRecord(row) || typeof row.sessionID !== "string" || typeof row.status !== "string")
       return undefined;
-    if (row.status === "running") owners.add(row.sessionID);
+    if (row.status === "running") {
+      owners.add(row.sessionID);
+      if (row.kind === "shell") commands.set(row.sessionID, (commands.get(row.sessionID) ?? 0) + 1);
+      else others.add(row.sessionID);
+    }
     // Any other state is neither running nor known to be over: unknown, never settled.
     else if (!finished.has(row.status)) return undefined;
   }
-  return owners;
+  for (const id of others) commands.delete(id);
+  return { owners, commands };
 }
 
 /**
@@ -143,10 +155,13 @@ export async function activeWork(
 ): Promise<ActiveWork> {
   const first = await client.session.active({ signal });
   const jobs = await readJobs(client, signal, timeoutMs);
-  const second = jobs instanceof Set ? await client.session.active({ signal }) : first;
+  const second = jobs === "unreadable" ? first : await client.session.active({ signal });
+  const active = { ...first, ...second };
+  if (jobs === "unreadable") return { active, jobs: new Set(), unreadable: true };
   return {
-    active: { ...first, ...second },
-    jobs: jobs instanceof Set ? jobs : new Set(),
-    unreadable: jobs === "unreadable",
+    active,
+    jobs: jobs.owners,
+    unreadable: false,
+    ...(jobs.commands.size > 0 ? { commands: jobs.commands } : {}),
   };
 }

@@ -122,6 +122,71 @@ describe("background shells", () => {
   });
 });
 
+describe("shell commands past five idle minutes", () => {
+  const MINUTES = 60_000;
+  const activityOf = (host: HostStore, id: string) =>
+    host.settledActivities()[host.sessions().filter((session) => !session.time.archived).findIndex((session) => session.id === id)];
+
+  test("a dev server alone stops holding Ready to review; opened, the session reads Waiting", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const review = fixtureIds.readyToReview; // finished 25 minutes ago, unread
+    fake.startBackgroundShell(review, "bun run dev");
+    await until(() => host.sessionRunningJobs(review).length === 1, "the shell");
+    expect(host.sessionStatusModel(review).label).toBe("Ready to review");
+    expect(activityOf(host, review)).toBe("attention");
+    expect(host.subtreeWorking(review)).toBe(false);
+
+    // A script beside it still holds it.
+    fake.addJob({ id: "job_fx_hold", kind: "code", status: "running", sessionID: review, title: "Code Mode" });
+    await until(() => host.sessionRunningJobs(review).length === 2, "the script");
+    expect(host.sessionBucket(review)).toBe("waiting");
+    expect(activityOf(host, review)).toBe("running");
+    fake.updateJob("job_fx_hold", { status: "completed" });
+    await until(() => host.sessionRunningJobs(review).length === 1, "the script to end");
+
+    await host.markRead(review);
+    await until(() => host.sessionBucket(review) === "waiting", "the read session to wait");
+  });
+
+  test("a turn that just ended keeps waiting for five minutes", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    await fake.streamTurn(fixtureIds.idle);
+    await until(() => host.session(fixtureIds.idle)?.outcome === "succeeded" && host.sessionBucket(fixtureIds.idle) === "attention", "the finished turn");
+    fake.startBackgroundShell(fixtureIds.idle, "bun run dev");
+    await until(() => host.sessionRunningJobs(fixtureIds.idle).length === 1, "the shell");
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("waiting");
+    const real = Date.now;
+    const later = real() + 5 * MINUTES;
+    Date.now = () => later;
+    try {
+      expect(host.sessionBucket(fixtureIds.idle)).toBe("attention");
+    } finally {
+      Date.now = real;
+    }
+  });
+
+  test("a parent whose finished subagent only left a command running reads Ready to review", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const { parent, childRunning, childDone } = fixtureIds;
+    await fake.streamTurn(childRunning);
+    await host.markUnread(parent);
+    fake.startBackgroundShell(childDone, "bun run dev");
+    await until(() => host.sessionRunningJobs(childDone).length === 1, "the shell");
+    await until(() => !host.subtreeWorking(parent), "the subtree to finish");
+    // Read again after each change: a tree node keeps the session it was built from.
+    const bucket = () => {
+      const row = findNode(sessionTree(core.hosts()), parent)!;
+      return rollupBuckets(core.hosts(), [row]).get(row);
+    };
+    expect(bucket()).toBe("attention");
+    await host.markRead(parent);
+    await until(() => bucket() === "waiting", "the read parent to wait");
+  });
+});
+
 describe("running jobs of any kind", () => {
   test("a Code Mode job reads Waiting and holds the session's attention until it reports back", async () => {
     const { core, host } = await ready({ offlineHost: false });

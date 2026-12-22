@@ -40,19 +40,33 @@ const STATUS_MODEL_BY_BUCKET: Record<StatusBucket, StatusModel> = {
   unknown: { bucket: "unknown", label: "Unknown", variant: "muted", icon: "question", tone: "muted" },
 };
 
+/** How long shell commands alone hold a finished turn's "Ready to review", as its push waits (notifications.md). */
+export const COMMANDS_HOLD_MS = 5 * 60 * 1000;
+
+/**
+ * A session's running jobs as its status reads them: false for none, "commands" once they are all shell
+ * commands and the tree's last turn ended `COMMANDS_HOLD_MS` ago, true while they count as work.
+ */
+export function jobsSource(jobs: readonly { kind: string }[], idleSince: number | undefined, now: number): boolean | "commands" {
+  if (!jobs.length) return false;
+  if (idleSince === undefined || jobs.some((job) => job.kind !== "shell")) return true;
+  return now - idleSince < COMMANDS_HOLD_MS ? true : "commands";
+}
+
 /** The app's status badge model: bucket, label ("Working", "Waiting", "Done"…), icon and tone. */
 export function sessionStatusModel(
   status: SessionStatus | undefined,
   activity: ActivityState | null,
   done = false,
-  jobs = false,
+  jobs: boolean | "commands" = false,
 ): StatusModel {
   if (activity === "needs_input") return STATUS_MODEL_BY_BUCKET.needs_input;
   if (status?.type === "busy" || (activity === "running" && status?.type !== "retry")) return STATUS_MODEL_BY_BUCKET.running;
   if (status?.type === "retry") return STATUS_MODEL_BY_BUCKET.waiting;
   if (activity === "usage_limited") return STATUS_MODEL_BY_BUCKET.usage_limited;
   if (activity === "failed") return STATUS_MODEL_BY_BUCKET.failed;
-  if (jobs && status?.type === "idle") return STATUS_MODEL_BY_BUCKET.waiting;
+  // Commands past their hold leave a finished turn Ready to review until it is opened.
+  if (jobs && status?.type === "idle" && !(jobs === "commands" && activity === "attention")) return STATUS_MODEL_BY_BUCKET.waiting;
   if (activity === "attention") return STATUS_MODEL_BY_BUCKET.attention;
   if (status?.type === "idle") return done ? STATUS_MODEL_BY_BUCKET.done : STATUS_MODEL_BY_BUCKET.idle;
   return STATUS_MODEL_BY_BUCKET.unknown;
@@ -336,9 +350,10 @@ export interface StatusSources {
   done: boolean;
   /**
    * The session owns a running job of any kind: shell, Code Mode, subagent launch or media
-   * (`HostStore.sessionRunningJobs`). An idle session with one reads "Waiting".
+   * (`HostStore.sessionRunningJobs`). An idle session with one reads "Waiting"; "commands" (`jobsSource`)
+   * lets an unread finished turn read "Ready to review".
    */
-  jobs?: boolean;
+  jobs?: boolean | "commands";
   usageLimited?: boolean;
   usageLimit?: SessionUsageLimit | null;
   questionAudience?: QuestionAudience;
@@ -363,7 +378,7 @@ export function nodeOwnStatusModel(session: SessionInfo, nested: boolean, source
   });
   // A nested child with a failed outcome marks itself failed (it has no unread of its own).
   const childFailed = !quiet && nested && session.outcome === "failed";
-  return sessionStatusModel(sources.status, activity ?? (childFailed ? "failed" : null), sources.done, !!sources.jobs);
+  return sessionStatusModel(sources.status, activity ?? (childFailed ? "failed" : null), sources.done, sources.jobs);
 }
 
 /** One session's own bucket, before rolling up children. `nested`: shown under its parent. */

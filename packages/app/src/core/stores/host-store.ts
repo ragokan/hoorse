@@ -69,6 +69,7 @@ import {
   sessionIsDone as isDone,
   sessionStatusModel,
   sessionActivity,
+  jobsSource,
   settleActivities,
   subtreesWorking,
   withDescendants,
@@ -1237,7 +1238,7 @@ export class HostStore {
       permissions: this.sessionPermissions(id),
       forms: this.sessionForms(id),
       done: this.sessionIsDone(id),
-      jobs: this.sessionRunningJobs(id).length > 0,
+      jobs: this.sessionJobsSource(id),
       usageLimited: !!usageLimit,
       usageLimit,
       questionAudience: this.questionAudience(id),
@@ -1300,12 +1301,30 @@ export class HostStore {
   /**
    * A session's running jobs of any kind (tracked).
    * A session that owns one still works: an idle one reads "Waiting", and its attention waits
-   * (`settledActivities`).
+   * (`settledActivities`). Shell commands alone stop doing that after their hold (`sessionJobsSource`).
    */
   sessionRunningJobs(id: string): readonly RunningJob[] {
     const jobs = this.runningJobsSignal();
     if (!jobs?.length) return EMPTY;
     return this.jobsBySession(jobs).get(id) ?? EMPTY;
+  }
+
+  /** `jobsSource` of a session's running jobs (tracked). */
+  private sessionJobsSource(id: string): boolean | "commands" {
+    const jobs = this.sessionRunningJobs(id);
+    if (!jobs.length) return false;
+    const session = this.session(id);
+    // The hold runs from the last turn of the session or an ancestor, as the push measures its root's.
+    let idle = session?.time.idle;
+    for (let parent = session?.parentID, depth = 0; idle !== undefined && parent && depth < 16; depth++) {
+      const above = this.session(parent);
+      idle = Math.max(idle, above?.time.idle ?? 0);
+      parent = above?.parentID;
+    }
+    const source = jobsSource(jobs, idle, Date.now());
+    // Time alone ends a command's hold, so follow the minute clock while one is inside it.
+    if (source === true && jobs.every((job) => job.kind === "shell")) nowMinute();
+    return source;
   }
 
   /**
@@ -1320,7 +1339,7 @@ export class HostStore {
     return {
       id: session.id,
       ...(session.parentID ? { parentID: session.parentID } : {}),
-      working: status?.type === "busy" || status?.type === "retry" || this.sessionRunningJobs(session.id).length > 0,
+      working: status?.type === "busy" || status?.type === "retry" || this.sessionJobsSource(session.id) === true,
       activity: sessionActivity({
         session,
         nested,
