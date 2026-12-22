@@ -4,6 +4,7 @@ import { computed } from "nsh";
 import { fixtureIds, fixtureTransport, type FakeTransport, fixtureLink, disposeFixtureCores } from "../fixtures";
 import { chatStreamWork, createChatStream } from "../model/rows";
 import type { AssistantMessage, InboxItem, MessageInfo } from "../types";
+import type { HostStore } from "./host-store";
 import type { SessionTimeline } from "./session-timeline";
 
 afterEach(disposeFixtureCores);
@@ -507,6 +508,84 @@ describe("a turn the host is not running", () => {
     await until(() => host.sessionStatus(SESSION)?.type === "busy", "the run");
     expect(timeline.stream().running).toBe(true);
     expect(timeline.stream().turnId).toBe("msg_notice");
+    timeline.release();
+  });
+
+  /** An event the host alone hears, as if the chat's own copy never reached it. */
+  const heard = (host: HostStore, type: string, data: object = {}) =>
+    host.handleEvent({ id: `evt_${type}`, type, created: Date.now(), data: { sessionID: SESSION, ...data } } as never);
+
+  test("a normal end never draws the turn as interrupted before its own record lands", async () => {
+    const { host, fake } = await ready();
+    // Subscribed after the host and before the chat, so it reads the chat between the two, as a view does.
+    let chat: SessionTimeline | undefined;
+    const between: boolean[] = [];
+    host.events.subscribe((frame) => {
+      if (frame.type === "event" && chat?.state() === "ready") between.push(chat.stream().running);
+    });
+    const timeline = host.openSession(SESSION);
+    chat = timeline;
+    await until(() => timeline.state() === "ready", "the chat");
+    // Every history the chat is projected from, so a record added for a moment shows too.
+    const added: string[] = [];
+    const view = timeline as unknown as { closeTurn(state: unknown, messages: readonly MessageInfo[]): readonly MessageInfo[] };
+    const closeTurn = view.closeTurn.bind(timeline);
+    view.closeTurn = (state, messages) => {
+      const out = closeTurn(state, messages);
+      for (const message of out) if (message.type === "idle" && (message.id.endsWith(":ended") || message.outcome === "interrupted")) added.push(message.id);
+      return out;
+    };
+    const send = (type: string, data: object = {}) => {
+      fake.emit(type, { sessionID: SESSION, ...data });
+      timeline.stream();
+    };
+    const turn = (inboxID: string, order: readonly ("session.execution.started" | "session.inbox.delivered")[]) => {
+      send("session.inbox.enqueued", { inboxID, item: { type: "user", delivery: "steer", payload: { text: "Run it" } } });
+      for (const type of order) send(type, type === "session.inbox.delivered" ? { inboxID } : {});
+      const reply = { assistantMessageID: `${inboxID}_reply` };
+      send("session.step.started", { ...reply, agent: "build", model: { providerID: "anthropic", id: "claude" }, started: Date.now() });
+      send("session.step.ended", { ...reply, finish: "stop", cost: 0, tokens: { input: 1, output: 1 } });
+      between.length = 0;
+      send("session.execution.succeeded");
+    };
+
+    // OpenCode's order.
+    turn("msg_turn_1", ["session.execution.started", "session.inbox.delivered"]);
+    // Still running between the host hearing the end and the chat applying its record.
+    expect(between).toEqual([true]);
+    expect(timeline.stream().running).toBe(false);
+    // A delivery that lands before the start, after an end the stream reported.
+    turn("msg_turn_2", ["session.inbox.delivered", "session.execution.started"]);
+    expect(between).toEqual([true]);
+    expect(timeline.stream().running).toBe(false);
+    expect(added).toEqual([]);
+    timeline.release();
+  });
+
+  test("an end whose record never reaches the chat is closed by the next read of session.active", async () => {
+    const { host, fake } = await ready();
+    open(fake);
+    const timeline = host.openSession(SESSION);
+    await until(() => timeline.state() === "ready", "the chat");
+    heard(host, "session.execution.started");
+    expect(timeline.stream().running).toBe(true);
+    heard(host, "session.execution.succeeded");
+    expect(timeline.stream().running).toBe(true);
+    await host.sync();
+    expect(timeline.stream().running).toBe(false);
+    expect(toolStatus(timeline)).toEqual(["canceled"]);
+    timeline.release();
+  });
+
+  test("a turn a shutdown cut reads as ended in a chat opened after the event", async () => {
+    const { host, fake } = await ready();
+    open(fake);
+    heard(host, "session.execution.started");
+    heard(host, "session.execution.interrupted", { reason: "shutdown" });
+    const timeline = host.openSession(SESSION);
+    await until(() => timeline.state() === "ready", "the chat");
+    expect(timeline.stream().running).toBe(false);
+    expect(toolStatus(timeline)).toEqual(["canceled"]);
     timeline.release();
   });
 
