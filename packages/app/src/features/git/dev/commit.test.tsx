@@ -341,3 +341,30 @@ test("phone: the box is stacked with 44 pt actions and the same behavior", async
   await app.waitUntil(() => app.shows("id:git-commit-success"));
   expect(callsOf(app, "commit")[0]!.directory).toBe(AU);
 });
+
+test("a result that lands after switching repository is not shown under the other one", async () => {
+  using app = await openBox();
+  await app.host.send("git.delay", { action: "commit", ms: 600 });
+  await app.type("id:git-commit-message", "Tune backoff cap");
+  await app.waitUntil(() => app.enabled("id:git-commit-submit"));
+  await app.press("id:git-commit-submit");
+  await app.waitUntil(() => app.texts().includes("Committing..."));
+  await app.host.send("git.select", { root: HARBOR });
+  await app.waitUntil(() => text(app, "git-commit-repo") === "Repository harbor-api");
+  await app.waitUntil(() => changed(app) === 1, { timeout: 3000 });
+  expect(app.shows("id:git-commit-success")).toBe(false);
+  expect(app.shows("id:git-commit-toast")).toBe(false);
+
+  // A refusal is aurora's too.
+  await app.host.send("git.select", { root: AU });
+  await app.host.send("git.fail", { action: "commit", error: "hook refused" });
+  await app.host.send("git.delay", { action: "stage", ms: 600 });
+  await app.waitUntil(() => text(app, "git-commit-repo") === "Repository aurora");
+  await app.type("id:git-commit-message", "Again");
+  await app.waitUntil(() => app.enabled("id:git-commit-stage-all"));
+  await app.press("id:git-commit-stage-all");
+  await app.host.send("git.select", { root: HARBOR });
+  await app.waitUntil(() => callsOf(app, "commit").length === 2, { timeout: 3000 });
+  await app.waitUntil(() => !app.texts().includes("Staging..."));
+  expect(app.shows("id:git-commit-error")).toBe(false);
+});

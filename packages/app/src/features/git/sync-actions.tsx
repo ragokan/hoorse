@@ -109,19 +109,21 @@ export function SyncActions(props: SyncActionsProps) {
     error.set(null);
     success.set(null);
     pending.set(kind);
+    // The lines under the buttons are the selected repository's; the toast names its own.
+    const selected = () => selectedRoot() === repoRoot;
     try {
       const answer = await host.git.sync(repoRoot, kind);
       if (!answer.ok || answer.error) {
-        error.set(answer.error ?? `${kind[0]!.toUpperCase()}${kind.slice(1)} failed.`);
+        if (selected()) error.set(answer.error ?? `${kind[0]!.toUpperCase()}${kind.slice(1)} failed.`);
         return;
       }
       const text = `${VERB[kind]} ${folderName(repoRoot)}${answer.summary ? " · " + answer.summary : ""}`;
-      success.set(text);
+      if (selected()) success.set(text);
       toast.show(text, { variant: "success", testID: "git-sync-toast" });
       bumpGitRevision();
       props.onRepoChanged();
     } catch (err) {
-      error.set(errorMessage(err));
+      if (selected()) error.set(errorMessage(err));
     } finally {
       pending.set(null);
     }

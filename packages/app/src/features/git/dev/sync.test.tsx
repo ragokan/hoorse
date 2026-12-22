@@ -342,3 +342,13 @@ test("Track C's shared helpers: folder name from a trailing-slash root, and sync
   expect(commitMessageProblem("  ")).toBe("A commit message is required.");
   expect(commitMessageProblem(" x ")).toBeNull();
 });
+
+test("a sync that ends after switching repository is not shown under the other one", async () => {
+  using app = await openSync();
+  await app.host.send("git.delay", { action: "sync", ms: 600 });
+  await app.press("id:git-sync-push");
+  await app.host.send("git.select", { root: HARBOR });
+  await app.waitUntil(() => changed(app) === 1, { timeout: 3000 });
+  await app.waitUntil(() => app.enabled("id:git-sync-push"));
+  expect(app.shows("id:git-sync-success")).toBe(false);
+});

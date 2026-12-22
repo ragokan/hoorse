@@ -72,12 +72,6 @@ export function CommitBox(props: CommitBoxProps) {
   const canStageAll = () => online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0;
   const canPush = () => online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0 && pushReady();
 
-  const finish = (text: string) => {
-    success.set(text);
-    toast.show(text, { variant: "success", testID: "git-commit-toast" });
-    bumpGitRevision();
-    props.onRepoChanged();
-  };
 
   const run = async (mode: Exclude<CommitPending, "none">) => {
     const host = props.host();
@@ -104,6 +98,19 @@ export function CommitBox(props: CommitBoxProps) {
     success.set(null);
     pending.set(mode);
     const messageUsed = message().trim();
+    // The lines under the box are the selected repository's: a result that lands after switching away
+    // is not shown there.
+    const selected = () => root() === repoRoot;
+    const refuse = (text: string) => {
+      if (selected()) error.set(text);
+    };
+    const finish = (text: string) => {
+      bumpGitRevision();
+      props.onRepoChanged();
+      if (!selected()) return;
+      success.set(text);
+      toast.show(text, { variant: "success", testID: "git-commit-toast" });
+    };
     try {
       // Stage all & Commit always stages every change; Commit & push stages everything only when
       // nothing is staged yet, so a partial staging stays as it was.
@@ -111,13 +118,13 @@ export function CommitBox(props: CommitBoxProps) {
       if (needsStageAll) {
         const staged = await host.git.stage(repoRoot, { all: true });
         if (staged.error) {
-          error.set(staged.error);
+          refuse(staged.error);
           return;
         }
       }
       const committed = await host.git.commit(repoRoot, { message: messageUsed });
       if (committed.error) {
-        error.set(committed.error);
+        refuse(committed.error);
         return;
       }
       const sha = committed.sha ? committed.sha.slice(0, 7) : null;
@@ -129,7 +136,7 @@ export function CommitBox(props: CommitBoxProps) {
           message.set("");
           bumpGitRevision();
           props.onRepoChanged();
-          error.set(pushed.error ?? "Push failed after the commit was made.");
+          refuse(pushed.error ?? "Push failed after the commit was made.");
           return;
         }
         message.set("");
@@ -139,7 +146,7 @@ export function CommitBox(props: CommitBoxProps) {
       message.set("");
       finish(`Committed${sha ? " " + sha : ""}`);
     } catch (err) {
-      error.set(errorMessage(err));
+      refuse(errorMessage(err));
     } finally {
       pending.set("none");
     }
