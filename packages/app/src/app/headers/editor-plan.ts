@@ -45,8 +45,8 @@ function normalizeAbsolute(value: string): string | null {
 
 /** A file's absolute path and its path in the folder (null outside it); null for the folder itself. */
 export function resolveFolderFilePaths(input: { path: string; folderRoot: string }): ResolvedFolderFilePaths | null {
-  const filePath = input.path.trim();
-  const root = normalizeAbsolute(input.folderRoot.trim());
+  const filePath = input.path;
+  const root = normalizeAbsolute(input.folderRoot);
   if (!filePath || !root) return null;
   const within = root.endsWith("/") ? root : `${root}/`;
   if (filePath.startsWith("/")) {

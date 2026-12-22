@@ -1,7 +1,7 @@
 # Files
 
 The side panel's **Files** tab (the folder's file tree) and **file** tabs (the read-only viewer). Files is
-**read-only apart from Delete**: it has no editor, Save, Find in file, create/rename/duplicate, HTML preview, Size or Modified sort, or syntax colors for an editor. Delete removes a file or folder for good (no Trash), after a confirm dialog.
+**read-only apart from Delete**: it has no editor, Save, Find in file, create/rename/duplicate, HTML preview, Size or Modified sort, or syntax colors for an editor. Delete moves a file or folder to the Trash where the host has one, and removes it for good elsewhere, after a confirm dialog.
 
 `src/features/index.ts` registers it with the rest of the features (`registerFeatures`):
 
