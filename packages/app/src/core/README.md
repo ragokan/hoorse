@@ -629,7 +629,8 @@ Fork and rewind notes (app `session/screen.tsx`, `session/rewind.ts`, `session/f
   `rewindConfirmation(files)` and checks `latestRewindTarget()` again before it runs. A staged
   revert shows `STAGED_REVERT_NOTICE`, hidden while a rewind runs. With `attachments` the prompt's files
   come back from the bytes OpenCode keeps on the message, prepared before the stage, so a file that can't
-  be brought back fails the rewind with the history whole.
+  be brought back fails the rewind with the history whole. While it runs the screen holds the draft
+  (`draft.hold()`): a prompt sent between the stage and the commit is deleted by the commit, or stops it.
 - **Unarchive.** The plugin archives a whole branch and restores one session per call. The app reads
   the archive when Unarchive is pressed and restores the session, then each archived child, depth
   first. A failed archive read restores the session alone; a child's failure ends the walk. The app

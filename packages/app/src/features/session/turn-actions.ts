@@ -37,14 +37,21 @@ export function sessionRewindHandler(input: { host: HostStore; ref: SessionRef; 
       const draft = composerDraft(ref);
       // Only an empty composer takes the prompt back, text and files: a draft of the user's is not mixed with it.
       const empty = () => !draft.getSnapshot().text && !draft.getSnapshot().files.length;
-      const rewound = await host.rewind(ref.sessionId, messageID, files, { attachments: empty() });
-      if (!rewound) return false;
-      if (empty()) {
-        draft.replaceText(rewound.text);
-        if (rewound.files.length) draft.addFiles(rewound.files);
+      // A prompt sent now lands before the revert commits, which then deletes it or fails: Send and Queue wait, and
+      // the draft stays.
+      const release = draft.hold();
+      try {
+        const rewound = await host.rewind(ref.sessionId, messageID, files, { attachments: empty() });
+        if (!rewound) return false;
+        if (empty()) {
+          draft.replaceText(rewound.text);
+          if (rewound.files.length) draft.addFiles(rewound.files);
+        }
+        input.scrollToBottom();
+        return true;
+      } finally {
+        release();
       }
-      input.scrollToBottom();
-      return true;
     });
     if (result.ok && result.value) runAction("message-input.focus");
   };

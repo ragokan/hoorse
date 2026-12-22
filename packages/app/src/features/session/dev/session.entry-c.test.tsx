@@ -432,6 +432,29 @@ describe("session.turn-actions.test", () => {
     expect(drafting.count("id:composer-attachment-remove")).toBe(0);
   });
 
+  test("a prompt is held, and stays in the composer, while the rewind runs", async () => {
+    const app = await session({ hold: [`POST /api/session/${MEDIA}/revert/stage`] });
+    await app.waitFor("id:message-input");
+    await app.type("id:message-input", "Do this next");
+    await app.waitUntil(() => app.enabled("id:message-input-send-button"));
+    const prompts = await openRewindMenu(app);
+    await app.press("id:rewind-menu-conversation");
+    await app.waitUntil(() => !app.enabled("id:message-input-send-button"));
+    // Return in the composer, which on a Mac a press reaches through the open menu.
+    await app.type("id:message-input", "");
+    await app.keyboard.press("enter");
+    await app.keyboard.press("mod+enter");
+    await app.keyboard.press("alt+enter");
+    expect(app.value("id:message-input")).toBe("Do this next");
+    app.host.send("dev.release");
+    await app.waitUntil(() => app.count("id:rewind-menu-trigger") === prompts - 1);
+    // Sendable again, and still the reader's to send.
+    await app.waitUntil(() => app.enabled("id:message-input-send-button"));
+    expect(app.value("id:message-input")).toBe("Do this next");
+    await app.press("id:message-input-send-button");
+    await app.waitUntil(() => app.value("id:message-input") === "");
+  });
+
   test("the reply's fork menu offers both forks", async () => {
     const app = await session();
     await app.waitUntil(() => app.count("id:assistant-fork-menu-trigger") > 0);
