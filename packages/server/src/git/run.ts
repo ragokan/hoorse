@@ -211,8 +211,9 @@ export async function resolveRepository(
 /** A repo-relative path that cannot escape the root: no absolute path, no "..", no NUL. */
 export function safeRepoPath(root: string, input: string): string | null {
   if (!input || input.includes("\0")) return null;
-  if (path.isAbsolute(input) || input.startsWith("~")) return null;
-  const normalized = path.posix.normalize(input.replaceAll("\\", "/"));
+  // "~" and "\\" are ordinary characters in a name git reports ("~$report.docx"): nothing expands them.
+  if (path.isAbsolute(input)) return null;
+  const normalized = path.posix.normalize(input);
   if (
     normalized === "." ||
     normalized === ".." ||

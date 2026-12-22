@@ -1004,4 +1004,21 @@ describe("git daemon pushes, pulls and names", () => {
     expect(await slow).toMatchObject({ ok: true, error: null });
     expect(await Bun.file(join(root, "later.txt")).text()).toBe("later\n");
   });
+  test("a file name with a tilde or a backslash is taken as written", async () => {
+    const { root } = await makeRepo();
+    await connect();
+    const names = ["~$report.docx", "a\\b.txt"];
+    for (const name of names) await writeFile(join(root, name), "content\n");
+    expect(await mutate("git.stage.request", root, { paths: names })).toBeNull();
+    expect(await git(root, ["diff", "--cached", "--name-only", "-z"])).toBe(
+      "a\\b.txt\0~$report.docx\0",
+    );
+    expect(await mutate("git.unstage.request", root, { paths: names })).toBeNull();
+    for (const name of names) {
+      expect(
+        await mutate("git.discard.request", root, { paths: [name], untracked: true }),
+      ).toBeNull();
+    }
+    expect(await porcelain(root)).toBe("");
+  });
 });
