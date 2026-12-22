@@ -79,9 +79,9 @@ test("rows keep their places while it is open: activity elsewhere neither reorde
   const folders = () => {
     const texts = app.texts();
     const from = texts.indexOf("Recent workspaces");
-    return texts.slice(from, texts.indexOf("Actions", from)).filter((text) => ["aurora", "feature-retry", "harbor-api"].includes(text));
+    return texts.slice(from, texts.indexOf("Actions", from)).filter((text) => ["signal-lab", "aurora", "harbor-api"].includes(text));
   };
-  expect(folders()).toEqual(["aurora", "feature-retry", "harbor-api"]);
+  expect(folders()).toEqual(["signal-lab", "aurora", "harbor-api"]);
   await app.scroll(results, 100_000);
   await app.wait(100);
   const scrolled = y();
@@ -89,7 +89,7 @@ test("rows keep their places while it is open: activity elsewhere neither reorde
   await app.host.send("dev.palette.emit", { type: "session.execution.started", data: { sessionID: "ses_fx_failed" } });
   await app.wait(300);
   expect(y()).toBe(scrolled);
-  expect(folders()).toEqual(["aurora", "feature-retry", "harbor-api"]);
+  expect(folders()).toEqual(["signal-lab", "aurora", "harbor-api"]);
   // The next opening sorts them afresh.
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:command-center-input"));
