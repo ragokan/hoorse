@@ -111,7 +111,8 @@ principal.
 
 - **Daemon requests** each have one rule in `trustme/daemon/member-requests.ts`. A new type fails the typecheck until
   it has one, and an unknown one is refused. File reads, watches, downloads, Delete and directory suggestions take a
-  `cwd` that is one of the member's agent folders. Git is refused there too, because a repository's configuration can
+  `cwd` that is one of the member's agent folders, with a `path` that stays in it at every step, links included. A
+  link that leads out is refused the same whether or not its target exists, so it says nothing about the host. Git is refused there too, because a repository's configuration can
   name programs the host runs. Logs, config, restart and Machine are the maintainer's.
 - **A folder** is an agent folder itself, as `agents.json` spells it or by its real path. A folder inside it is
   refused, because OpenCode loads the `.opencode` it finds where a session runs and an agent can write `files/`. A

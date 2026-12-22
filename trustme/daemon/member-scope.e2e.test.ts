@@ -428,6 +428,62 @@ describe("a household member", () => {
     );
     expect(await session(member, own)).toStartWith("ses_");
   }, 60_000);
+
+  test("learns nothing about the host from a link in its folder, there or not", async () => {
+    const { member, own, other, base, outside } = home;
+    const links = join(own, "links");
+    mkdirSync(links);
+    // Links an agent could plant: to what is there, to what isn't, through another link and back up through one.
+    const planted = {
+      agent: join(other, "secret.txt"),
+      "agent-missing": join(other, "missing.txt"),
+      host: outside,
+      "host-missing": join(base, "outside", "missing.txt"),
+      relative: "../../alexs-agent/missing.txt",
+      chain: "host-missing",
+      "to-outside": join(base, "outside"),
+      detour: "to-outside/../missing",
+    };
+    for (const [name, target] of Object.entries(planted)) symlinkSync(target, join(links, name));
+    const paths = [
+      ...Object.keys(planted).flatMap((name) => [`links/${name}`, `links/${name}/deeper`]),
+      outside,
+      join(base, "outside", "missing.txt"),
+      "../alexs-agent/secret.txt",
+    ];
+    for (const path of paths) {
+      const calls = [
+        member.listDirectory(own, path),
+        member.readFile(own, path),
+        member.subscribeFile({ cwd: own, path }, () => {}),
+        member.requestDownloadToken(own, path),
+        member.deleteEntry({ cwd: own, path }),
+      ];
+      expect({ path, outcomes: await Promise.all(calls.map(outcome)) }).toEqual({
+        path,
+        outcomes: calls.map(() => "access_denied"),
+      });
+    }
+    for (const query of [outside, join(base, "outside") + "/", "../alexs-agent/", "./../../"])
+      for (const includeFiles of [true, false]) {
+        const found = await member.getDirectorySuggestions({
+          cwd: own,
+          query,
+          includeFiles,
+          matchMode: "suffix",
+        });
+        expect(JSON.stringify(found.entries)).not.toMatch(/host\.txt|secret\.txt|alexs-agent/);
+      }
+    // Links that stay inside, and names that aren't there yet, are the file service's to answer.
+    symlinkSync("../own.txt", join(links, "inside"));
+    symlinkSync(join(own, "own.txt"), join(links, "inside-absolute"));
+    for (const path of ["links/inside", "links/inside-absolute", join(own, "own.txt")])
+      expect({ path, content: (await member.readFile(own, path)).bytes.byteLength }).toEqual({
+        path,
+        content: 17,
+      });
+    expect(await outcome(member.readFile(own, "links/nothing"))).not.toBe("access_denied");
+  }, 60_000);
 });
 
 describe("the maintainer's own connection", () => {
