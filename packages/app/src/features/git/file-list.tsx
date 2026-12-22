@@ -39,6 +39,8 @@ function SectionHeader(props: {
   title: string;
   count: number;
   busy: boolean;
+  /** Every file in the section is conflicted: there is nothing for Stage all to take. */
+  conflictsOnly: boolean;
   onStageAll: () => void;
   onUnstageAll: () => void;
 }) {
@@ -55,7 +57,7 @@ function SectionHeader(props: {
               role="button"
               highlight="interaction"
               accessibilityLabel="Stage all changes"
-              disabled={props.busy}
+              disabled={props.busy || props.conflictsOnly}
               class={cx(inSheet() ? "min-h-8" : sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-(--radius-small) px-1.5")}
               hitSlop={inSheet() ? SHEET_ROW_SLOP : undefined}
               onPress={() => props.onStageAll()}
@@ -204,6 +206,7 @@ function FileListRow(props: {
         title={group().title}
         count={group().files.length}
         busy={props.busy()}
+        conflictsOnly={group().files.every((file) => file.letter === "U")}
         onStageAll={() => props.onStageAll(group().section)}
         onUnstageAll={() => props.onUnstageAll(group().section)}
       />

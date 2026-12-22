@@ -52,8 +52,10 @@ export function statusLabel(letter: string): string {
   }
 }
 
-function isConflict(file: GitFileStatus): boolean {
-  return file.index === "U" || file.worktree === "U";
+/** An unmerged file: porcelain's `U` pairs, and both added (`AA`) or both deleted (`DD`). */
+export function isConflict(file: GitFileStatus): boolean {
+  const { index, worktree } = file;
+  return index === "U" || worktree === "U" || (index === worktree && (index === "A" || index === "D"));
 }
 
 /** The sections for one repository's status: Staged (index changes), Changes (worktree changes), Untracked. */

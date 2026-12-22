@@ -22,6 +22,10 @@ names rather than patterns, turns off `core.fsmonitor` (a command from the repos
 every index read would run; hooks and filters still run), keeps them inside the work tree, and queues mutations per repository
 root.
 
+Staging everything refuses while a file is unmerged, so conflict markers are not staged wholesale;
+staging that one file by path resolves it, which the app offers only file by file (its section
+Stage all skips conflicted files and "Stage all & Commit" is disabled).
+
 The daemon creates branches without tracking. When a branch's upstream is the remote's default
 branch under another name, a push goes to the branch's own name and tracks that; any other
 upstream is left to `push.default`. A pull fetches outside the repository's queue and only

@@ -40,6 +40,12 @@ export async function stagePaths(
   if ("error" in found) return { error: found.error };
   const root = found.root;
   if (input.all) {
+    // `add -A` would take the files a merge left conflicted, markers and all.
+    const unmerged = await runGit(root, ["--no-optional-locks", "ls-files", "--unmerged", "-z"]);
+    if (unmerged.code !== 0) return { error: gitErrorText(unmerged, "git add failed") };
+    if (unmerged.stdout) {
+      return { error: "Resolve the merge conflicts first, then stage each conflicted file." };
+    }
     const add = await runGit(root, ["add", "-A"]);
     return { error: add.code === 0 ? null : gitErrorText(add, "git add failed") };
   }

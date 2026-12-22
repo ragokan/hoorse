@@ -368,3 +368,14 @@ test("a result that lands after switching repository is not shown under the othe
   await app.waitUntil(() => !app.texts().includes("Staging..."));
   expect(app.shows("id:git-commit-error")).toBe(false);
 });
+
+test("a conflicted file is not counted as staged, and nothing stages it wholesale", async () => {
+  using app = await openBox();
+  await app.host.send("git.patch", { root: AU, patch: { staged: [], conflicted: ["src/dispatch/backoff.ts"] } });
+  await app.waitUntil(() => text(app, "git-commit-summary") === "2 changed files · 0 staged");
+  await app.type("id:git-commit-message", "Merge retry work");
+  expect(app.enabled("id:git-commit-submit")).toBe(false);
+  expect(app.enabled("id:git-commit-stage-all")).toBe(false);
+  expect(app.enabled("id:git-commit-push")).toBe(false);
+  expect(text(app, "git-commit-conflicts")).toBe("1 conflicted file: resolve and stage it first");
+});

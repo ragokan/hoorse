@@ -118,3 +118,11 @@ test("pickStatusReads: every dirty repository, then a rotating slice of the clea
   expect(pickStatusReads(["a"], new Set(["a"]), 7)).toEqual({ reads: ["a"], cursor: 0 });
   expect(pickStatusReads([], new Set(), 0)).toEqual({ reads: [], cursor: 0 });
 });
+
+test("groupFiles: both added and both deleted are conflicts too", () => {
+  const groups = groupFiles([
+    file({ path: "aa.ts", index: "A", worktree: "A", staged: true }),
+    file({ path: "dd.ts", index: "D", worktree: "D", staged: true }),
+  ]);
+  expect(groups.map((g) => [g.section, g.files.map((f) => f.letter)])).toEqual([["unstaged", ["U", "U"]]]);
+});

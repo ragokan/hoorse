@@ -32,7 +32,8 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   in, Back returns to the list), file actions (Stage / Unstage / Discard changes / Delete file /
   Open file), Track C slots.
 - `file-list.tsx` — NSH `List` over a plain array of grouped rows or tree rows (stable keys),
-  section headers with Stage all / Unstage all, tree toggle on wide rails.
+  section headers with Stage all / Unstage all (Stage all leaves conflicted files), tree toggle on
+  wide rails.
 - `diff-view.tsx` — shows one bounded `git.diff` patch on NSH's native `DiffView`: unified (phone)
   or split (wide columns), Wrap lines, Hide whitespace (the server's `ignoreWhitespace` re-read, whose
   patch has no whitespace-only change), Collapse diff, Refresh; states loading, error + Retry, binary, too large

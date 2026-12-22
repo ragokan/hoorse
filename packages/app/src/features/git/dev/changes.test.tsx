@@ -421,3 +421,17 @@ test("phone: stage/unstage actions are touch-sized buttons inside the drill-in; 
   await app.waitFor("id:git-file-unstaged-src/dispatch/backoff.ts");
   app.dispose();
 });
+
+test("Stage all leaves a conflicted file for you to stage once it is resolved", async () => {
+  const app = await openMac();
+  await app.host.send("git.repo", {
+    directory: FOLDERS.aurora,
+    patch: { conflicted: ["src/dispatch/backoff.ts"] },
+  });
+  await openChanges(app);
+  await app.waitFor("id:git-group-unstaged");
+  // The untracked group stages normally; the Changes group holds only the conflicted file.
+  expect(app.enabled("id:git-stage-all-unstaged")).toBe(false);
+  expect(app.enabled("id:git-stage-all-untracked")).toBe(true);
+  app.dispose();
+});

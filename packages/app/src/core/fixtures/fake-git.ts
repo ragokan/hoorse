@@ -64,6 +64,8 @@ export interface FakeRepo {
   behind?: number;
   /** Commit history (ahead of base), newest first. */
   commits?: FakeCommit[];
+  /** Paths among `working` that a merge left conflicted. */
+  conflicted?: string[];
   /** Untracked paths among `working` (default: added files). */
   untracked?: string[];
   /** staged discard calls (path + untracked flag) for assertions. */
@@ -298,7 +300,12 @@ export class FakeGit {
     if (failure !== undefined) return { isRepo: true, error: failure };
     const repo = this.repo(directory);
     if (repo.provider !== "git") return { isRepo: false, error: "Not a Git repository." };
-    const files = repo.working.map((file) => statusOfFile(file, this.isStaged(repo, file.file), this.isUntracked(repo, file.file)));
+    const files = repo.working.map((file) => {
+      const status = statusOfFile(file, this.isStaged(repo, file.file), this.isUntracked(repo, file.file));
+      // As the daemon reports an unmerged file.
+      if (repo.conflicted?.includes(file.file)) return { ...status, index: "U" as const, worktree: "U" as const, staged: true };
+      return status;
+    });
     return {
       isRepo: true,
       branch: repo.branch.current ?? null,
@@ -373,6 +380,7 @@ export class FakeGit {
     const paths = input.all ? repo.working.map((file) => file.file) : (input.paths ?? []);
     if (paths.length === 0) return { error: "No paths were given." };
     repo.staged = [...new Set([...(repo.staged ?? []), ...paths])];
+    repo.conflicted = repo.conflicted?.filter((path) => !paths.includes(path));
     this.emit("filesystem.changed", directory);
     return { error: null };
   }

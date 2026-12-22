@@ -809,6 +809,20 @@ describe("git daemon mutations keep what was not picked", () => {
     expect(await porcelain(root)).toBe("UU hello.txt\n");
   });
 
+  test("stage all refuses while a file is unmerged; staging that file resolves it", async () => {
+    const { root } = await conflictedRepo();
+    await connect();
+    await writeFile(join(root, "other.txt"), "other\n");
+    expect(await mutate("git.stage.request", root, { all: true })).toBe(
+      "Resolve the merge conflicts first, then stage each conflicted file.",
+    );
+    expect(await porcelain(root)).toBe("UU hello.txt\n?? other.txt\n");
+    await writeFile(join(root, "hello.txt"), "one\nboth\n");
+    expect(await mutate("git.stage.request", root, { paths: ["hello.txt"] })).toBeNull();
+    expect(await mutate("git.stage.request", root, { all: true })).toBeNull();
+    expect(await porcelain(root)).toBe("M  hello.txt\nA  other.txt\n");
+  });
+
   test("unstage says why it failed and never stages a file for deletion", async () => {
     const { root } = await makeRepo();
     await connect();

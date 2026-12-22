@@ -9,6 +9,7 @@ import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Alert, Button, Icon, TextField, toast, UiText } from "../../ui";
 import type { CommitBoxProps } from "./contracts";
 import { commitMessageProblem, type CommitPending } from "./branch-logic";
+import { isConflict } from "./logic/files";
 import { errorMessage, folderName } from "../../core";
 import {
   bumpGitRevision,
@@ -59,7 +60,11 @@ export function CommitBox(props: CommitBoxProps) {
   });
 
   const files = () => read()?.files ?? [];
-  const stagedCount = () => files().filter((file) => file.staged).length;
+  // The daemon reports a conflicted file as staged; it is not ready to commit.
+  const stagedCount = () => files().filter((file) => file.staged && !isConflict(file)).length;
+  const conflictCount = () => files().filter(isConflict).length;
+  const conflictReason = () =>
+    `${conflictCount()} conflicted ${conflictCount() === 1 ? "file: resolve and stage it" : "files: resolve and stage each one"} first`;
   const dirtyCount = () => files().length;
   const busy = () => pending() !== "none";
   const loaded = () => read() !== null && readError() === null;
@@ -69,9 +74,11 @@ export function CommitBox(props: CommitBoxProps) {
   const pushReady = () => !detached() && branch() !== null;
 
   const canCommit = () => online() && loaded() && !busy() && hasMessage() && stagedCount() > 0;
-  const canStageAll = () => online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0;
-  const canPush = () => online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0 && pushReady();
-
+  // Stage all would commit the conflict markers, and so would Commit & push with nothing staged.
+  const canStageAll = () => online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0 && conflictCount() === 0;
+  const canPush = () =>
+    online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0 && pushReady() &&
+    (conflictCount() === 0 || stagedCount() > 0);
 
   const run = async (mode: Exclude<CommitPending, "none">) => {
     const host = props.host();
@@ -237,9 +244,11 @@ export function CommitBox(props: CommitBoxProps) {
             disabled={!canStageAll()}
             class="grow"
             accessibilityHint={
-              !hasMessage()
-                ? "Type a commit message first"
-                : `Stage all ${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} and commit`
+              conflictCount() > 0
+                ? conflictReason()
+                : !hasMessage()
+                  ? "Type a commit message first"
+                  : `Stage all ${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} and commit`
             }
             testID="git-commit-stage-all"
             onPress={() => void run("stage-all")}
@@ -254,7 +263,9 @@ export function CommitBox(props: CommitBoxProps) {
             leftIcon="upload"
             class="grow"
             accessibilityHint={
-              !hasMessage()
+              conflictCount() > 0 && stagedCount() === 0
+                ? conflictReason()
+                : !hasMessage()
                 ? "Type a commit message first"
                 : !pushReady()
                   ? "Cannot push a detached HEAD"
@@ -270,6 +281,11 @@ export function CommitBox(props: CommitBoxProps) {
       <If when={dirtyCount() > 0 && !busy()}>
         <UiText size="sm" color="foreground-muted" testID="git-commit-summary">
           {`${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} · ${stagedCount()} staged`}
+        </UiText>
+      </If>
+      <If when={conflictCount() > 0}>
+        <UiText size="sm" color="status-warning" testID="git-commit-conflicts">
+          {conflictReason()}
         </UiText>
       </If>
     </View>
