@@ -339,7 +339,7 @@ export class FakeGit {
     };
   }
 
-  diff(input: { directory: string; path: string; staged: boolean; ignoreWhitespace?: boolean }): GitDiffPayload {
+  diff(input: { directory: string; path: string; originalPath?: string; staged: boolean; ignoreWhitespace?: boolean }): GitDiffPayload {
     this.diffCalls.push({ directory: input.directory, path: input.path, staged: input.staged, ignoreWhitespace: input.ignoreWhitespace === true });
     const failure = this.failures.get("diff");
     if (failure !== undefined) return { file: null, error: failure };

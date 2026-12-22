@@ -29,7 +29,7 @@ import { DiffView } from "./diff-view";
 import { FileList } from "./file-list";
 import { RepoSwitcher } from "./repo-switcher";
 import { GitToolbarWidth, inSheet, sheetToolProps } from "./shared";
-import type { FileGroup, GitListFile } from "./logic/files";
+import { filePaths, fileTitle, renamedFrom, type FileGroup, type GitListFile } from "./logic/files";
 import type { RepoBranchTotals } from "./logic/repos";
 import type { GitFileSection } from "./state";
 
@@ -238,7 +238,7 @@ function FileActions(props: { body: ChangesBodyProps }) {
           size={buttonSize()}
           variant="secondary"
           disabled={body.busy()}
-          onPress={onFile((current) => body.stage({ paths: [current.path] }))}
+          onPress={onFile((current) => body.stage({ paths: filePaths(current) }))}
           testID="git-stage-file"
         >
           {"Stage"}
@@ -249,7 +249,7 @@ function FileActions(props: { body: ChangesBodyProps }) {
           size={buttonSize()}
           variant="secondary"
           disabled={body.busy()}
-          onPress={onFile((current) => body.unstage({ paths: [current.path] }))}
+          onPress={onFile((current) => body.unstage({ paths: filePaths(current) }))}
           testID="git-unstage-file"
         >
           {"Unstage"}
@@ -318,12 +318,12 @@ export function ChangesBody(props: ChangesBodyProps) {
             onStageAll={(section) => {
               const group = props.groups().find((g) => g.section === section);
               // Staging marks a conflict resolved: that is one file at a time, from its own Stage button.
-              const paths = group?.files.filter((file) => file.letter !== "U").map((file) => file.path) ?? [];
+              const paths = group?.files.filter((file) => file.letter !== "U").flatMap(filePaths) ?? [];
               if (paths.length > 0) void props.stage({ paths });
             }}
             onUnstageAll={(section) => {
               const group = props.groups().find((g) => g.section === section);
-              if (group && group.files.length > 0) void props.unstage({ paths: group.files.map((file) => file.path) });
+              if (group && group.files.length > 0) void props.unstage({ paths: group.files.flatMap(filePaths) });
             }}
             busy={props.busy}
           />
@@ -355,6 +355,11 @@ export function ChangesBody(props: ChangesBodyProps) {
     </View>
   );
 
+  const title = () => {
+    const current = props.selectedFile();
+    return current ? fileTitle(current) : "";
+  };
+
   const diffPane = () => (
     <View class="min-h-0 flex-1" testID="git-diff-pane">
       <If when={!wide()}>
@@ -369,8 +374,8 @@ export function ChangesBody(props: ChangesBodyProps) {
             testID="git-drill-back"
             onPress={props.onBack}
           />
-          <UiText size="sm" weight="medium" numberOfLines={1} class="min-w-0 flex-1" testID="git-drill-title">
-            {props.selectedFile()?.path ?? ""}
+          <UiText size="sm" weight="medium" numberOfLines={1} ellipsizeMode={props.selectedFile()?.originalPath ? "head" : "tail"} class="min-w-0 flex-1" testID="git-drill-title">
+            {title()}
           </UiText>
         </View>
       </If>
@@ -379,6 +384,10 @@ export function ChangesBody(props: ChangesBodyProps) {
           host={props.host}
           repoRoot={props.root}
           path={() => props.selectedFile()?.path ?? ""}
+          originalPath={() => {
+            const current = props.selectedFile();
+            return current ? renamedFrom(current) : undefined;
+          }}
           staged={props.selectedSection() === "staged"}
           revision={props.revision}
           wide={wide}

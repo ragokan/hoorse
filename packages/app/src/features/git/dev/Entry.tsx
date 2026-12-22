@@ -188,6 +188,38 @@ host.on<{
 });
 
 // Merge fields into one repository (branches, upstream, ahead, behind, ...) and notify readers.
+// `src/dispatch/backoff.ts` staged as a rename of delay.ts. The diff answers as the daemon does: asked
+// without the old path, git sees a new file. The unstaged paths land in Storage (@hoorse:git-dev/unstaged).
+host.on("git.renamed", () => {
+  const renamed = "src/dispatch/backoff.ts";
+  const from = "src/dispatch/delay.ts";
+  const git = transport.git;
+  const status = git.status.bind(git);
+  git.status = (directory) => {
+    const reply = status(directory);
+    const files = reply.files?.map((file) => (file.path === renamed && file.staged ? { ...file, index: "R" as const, originalPath: from } : file));
+    return { ...reply, files };
+  };
+  const diff = git.diff.bind(git);
+  git.diff = (input) => {
+    const reply = diff(input);
+    if (input.path !== renamed || !input.staged || !reply.file) return reply;
+    const lines = ["export function backoff(attempt: number): number {", "  const base = Math.min(30_000, 2 ** attempt * 100);", "  return Math.round(Math.random() * base);", "}"];
+    const patch =
+      input.originalPath === from
+        ? `@@ -1,3 +1,4 @@\n ${lines[0]}\n-  return Math.min(30_000, 2 ** attempt * 100);\n+${lines[1]}\n+${lines[2]}\n ${lines[3]}`
+        : `@@ -0,0 +1,4 @@\n${lines.map((line) => `+${line}`).join("\n")}`;
+    return { ...reply, file: { ...reply.file, patch } };
+  };
+  const unstage = git.unstage.bind(git);
+  git.unstage = (directory, input) => {
+    void Storage.setItem("@hoorse:git-dev/unstaged", JSON.stringify(input.paths ?? []));
+    return unstage(directory, input);
+  };
+  git.repo(FOLDERS.aurora).staged = [renamed];
+  transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
+});
+
 host.on<{ directory: string; patch: Record<string, unknown> }>("git.repo", (data) => {
   Object.assign(transport.git.repo(data.directory), data.patch);
   transport.emit("filesystem.changed", {}, { location: { directory: data.directory } });

@@ -479,3 +479,24 @@ test("discarding a staged new file says it is removed from disk, and removes it"
   await app.waitFor("text:Removed test/jitter.test.ts");
   app.dispose();
 });
+
+test("a staged rename is read and unstaged with both its paths, and its header says old → new", async () => {
+  const app = await openMac();
+  await openChanges(app);
+  await app.host.send("git.renamed");
+  const row = "id:git-file-staged-src/dispatch/backoff.ts";
+  const unstaged = () => app.storage()["@hoorse:git-dev/unstaged"];
+  const both = JSON.stringify(["src/dispatch/backoff.ts", "src/dispatch/delay.ts"]);
+  await app.waitFor(row);
+  await app.press(row);
+  await app.waitUntil(() => app.accessibility("id:git-diff-path")?.name === "src/dispatch/delay.ts → src/dispatch/backoff.ts");
+  // Asked with the old path too, the diff is the rename's edit: the line it replaced is in it.
+  await app.waitUntil(() => app.texts().join("").includes("return Math.min(30_000, 2 ** attempt * 100);"));
+  await app.press("id:git-unstage-file");
+  await app.waitUntil(() => unstaged() === both);
+  await app.host.send("git.renamed");
+  await app.waitFor("id:git-unstage-all-staged");
+  await app.press("id:git-unstage-all-staged");
+  await app.waitUntil(() => unstaged() === both);
+  app.dispose();
+});

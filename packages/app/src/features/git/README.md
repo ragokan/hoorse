@@ -33,7 +33,8 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   summary ("Uncommitted changes" and "Commits ahead of base", each with its own counts), the list
   rail (wide columns ≥ 720 pt) and the diff pane (wide: side by side; narrow: tap a file to drill
   in, Back returns to the list), file actions (Stage / Unstage / Discard changes / Delete file /
-  Open file; discard under Changes keeps staged edits, under Staged it goes back to HEAD), Track C
+  Open file; discard under Changes keeps staged edits, under Staged it goes back to HEAD; a rename is
+  two paths, so its diff, Stage and Unstage name both and its header reads `old → new`), Track C
   slots.
 - `file-list.tsx` — NSH `List` over a plain array of grouped rows or tree rows (stable keys),
   section headers with Stage all / Unstage all (Stage all leaves conflicted files), tree toggle on

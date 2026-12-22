@@ -58,16 +58,33 @@ export function isConflict(file: GitFileStatus): boolean {
   return index === "U" || worktree === "U" || (index === worktree && (index === "A" || index === "D"));
 }
 
+/** The path a row's file had before it was renamed, when the row's own change is that rename. */
+export function renamedFrom(file: GitListFile): string | undefined {
+  return file.letter === "R" ? file.originalPath : undefined;
+}
+
+/** Every path a row's change is made of: a rename is two, and staging or unstaging one of them leaves half. */
+export function filePaths(file: GitListFile): string[] {
+  const from = renamedFrom(file);
+  return from === undefined ? [file.path] : [file.path, from];
+}
+
+/** How a diff's header names the row: `old → new` for a rename. */
+export function fileTitle(file: GitListFile): string {
+  const from = renamedFrom(file);
+  return from === undefined ? file.path : `${from} → ${file.path}`;
+}
+
 /**
  * What discarding a row asks of the daemon. `staged` (a row under Staged) goes back to HEAD; without
  * it the staged edits stay. A new or renamed file has no copy to go back to on that side, so it is
  * removed from disk (`untracked`), and a rename also names the old path to bring it back.
  */
 export function discardRequest(file: GitListFile): { paths: string[]; untracked?: true; staged?: true } {
-  const from = file.letter === "R" ? file.originalPath : undefined;
+  const from = renamedFrom(file);
   const removes = file.untracked || from !== undefined || file.letter === "A" || file.letter === "C";
   return {
-    paths: from === undefined ? [file.path] : [file.path, from],
+    paths: filePaths(file),
     ...(removes ? { untracked: true } : {}),
     ...(file.staged ? { staged: true } : {}),
   };
