@@ -122,6 +122,27 @@ describe("draft-checkpoint.test", () => {
     await Storage.removeItem(DRAFT_STORAGE_PREFIX + key);
   });
 
+  test("a small file that is no image comes back after a restart as a file, with no preview", async () => {
+    useDraftImages(memoryFolder().images);
+    const key = "restored-text-file";
+    const draft = openComposerDraft({ sessionID: "ses_restored_file", draftKey: key, prompt: refuse });
+    await draft.flush();
+    const [file] = await preparePromptFiles(
+      [{ fileName: "report.txt", mimeType: "text/plain", readBytes: async () => new TextEncoder().encode("hello") }],
+      async ({ fileName }) => ({ path: "/uploads/" + fileName }),
+    );
+    draft.addFiles([file!]);
+    await draft.flush();
+    resetComposerDrafts();
+    const restored = openComposerDraft({ sessionID: "ses_restored_file", draftKey: key, prompt: refuse });
+    await restored.ready;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(restored.files().map((each) => [each.name, each.part.uri, each.previewUri])).toEqual([["report.txt", file!.part.uri, undefined]]);
+    resetComposerDrafts();
+    useDraftImages(undefined);
+    await Storage.removeItem(DRAFT_STORAGE_PREFIX + key);
+  });
+
   test("once the image is in its file the draft no longer holds its data URI", async () => {
     useDraftImages(memoryFolder().images);
     const key = "n25-memory";

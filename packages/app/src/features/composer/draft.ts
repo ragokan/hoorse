@@ -415,7 +415,8 @@ function draftCheckpoint(
       if (!store || !options.onPreview) return;
       for (const file of files) {
         const stored = kept.get(file.id);
-        if (!stored || stored.url || file.previewUri) continue;
+        // An inline attachment needs none: an image's preview is its own data, and any other file has no preview.
+        if (!stored || stored.head || stored.url || file.previewUri) continue;
         try {
           const bytes = await store.read(stored.name);
           if (!ids.has(file.id) || kept.get(file.id) !== stored) continue;
