@@ -3,6 +3,23 @@
 // ~/.local/state/hoorse/work-card/INTERFACES.md section 12.4.
 import type { ChecksState, LinkKind, LinkState, ReviewState, WatchEvent } from "./shared";
 
+export type ReviewVerdict = "approved" | "changes" | "commented";
+
+/** A comment or review as a reading saw it: what tells a new one from one already told. */
+export interface WatchNote {
+  id: string;
+  /** The author's login; null when GitHub gave none. */
+  by: string | null;
+  /** Created or submitted, epoch ms. */
+  made: number;
+  /** Last changed, epoch ms. */
+  at: number;
+  /** A comment's last edit, epoch ms. */
+  edited?: number;
+  /** A review's verdict. */
+  verdict?: ReviewVerdict;
+}
+
 /** What is kept per watched (session, ref) between polls. */
 export interface WatchSnapshot {
   state: "open" | "merged" | "closed";
@@ -12,10 +29,12 @@ export interface WatchSnapshot {
   review: ReviewState | null;
   /** The item's project Status (GitHub Projects v2); null when it has none or could not be read. */
   status: string | null;
-  /** Issue comments on the item (GitHub's `comments.totalCount`). */
+  /** Issue comments on the item (GitHub's `comments.totalCount`) and the newest one's author: not compared, kept for an older plugin after a rollback. */
   comments: number;
-  /** The newest comment's author login; null when there is none or GitHub gave no author. */
   lastCommentBy: string | null;
+  /** The comments and reviews last changed. Absent in a snapshot saved before they were kept. */
+  thread?: WatchNote[];
+  reviews?: WatchNote[];
   /**
    * The check counts of the reading, for the message's `checks passed (9/9)`. Not compared by the
    * diff: only the checks state is.
@@ -36,6 +55,8 @@ export interface WatchReadingFields {
   state: Pick<LinkState, "state" | "checks" | "review" | "project">;
   comments: number;
   lastCommentBy: string | null;
+  thread?: WatchNote[];
+  reviews?: WatchNote[];
   head?: string;
   ran?: number;
 }
@@ -47,8 +68,12 @@ export interface WatchChanges {
   review?: "approved" | "changes";
   /** The item moved to this project Status (GitHub Projects v2). Never from or to none. */
   status?: string;
-  /** `added` new comments since the last send; `by` is the newest one's author. */
+  /** `added` new comments by others since the last send; `by` is the newest one's author. */
   comments?: { added: number; by: string | null };
+  /** Others' comments edited since the last send. */
+  edited?: { count: number; by: string | null };
+  /** Others' reviews since the last send; `by` and `verdict` are the newest one's. */
+  reviews?: { added: number; by: string | null; verdict?: ReviewVerdict };
   merged?: true;
   closed?: true;
   /** The item could not be read for too many polls in a row: the watch is ending. Not an event; never limited. */
@@ -84,6 +109,8 @@ export function readingToSnapshot(reading: WatchReadingFields): WatchSnapshot {
     status: reading.state.project?.status ?? null,
     comments: count(reading.comments),
     lastCommentBy: reading.lastCommentBy,
+    ...(reading.thread ? { thread: reading.thread } : {}),
+    ...(isPr && reading.reviews ? { reviews: reading.reviews } : {}),
     passed: count(checks?.passed ?? 0),
     total: count(checks?.total ?? 0),
     ...(isPr
@@ -146,6 +173,31 @@ function statusChange(prev: WatchSnapshot, next: WatchSnapshot): string | undefi
 }
 
 /**
+ * Others' comments or reviews that `next` shows and `prev` did not: newly made, or edited since. An
+ * older one that slid back into the window is neither. A snapshot saved before they were kept is
+ * judged by when it was taken (`since`). Newest last.
+ */
+function news(
+  prev: readonly WatchNote[] | undefined,
+  next: readonly WatchNote[],
+  viewer: string | null,
+  since: number | undefined,
+): { made: WatchNote[]; edited: WatchNote[] } {
+  const seen = new Set(prev?.map((note) => note.id));
+  const mark = prev ? Math.max(0, ...prev.map((note) => note.at)) : (since ?? Infinity);
+  const made: WatchNote[] = [];
+  const edited: WatchNote[] = [];
+  for (const note of next) {
+    if (sameLogin(note.by, viewer)) continue;
+    if (!seen.has(note.id) && note.made >= mark) made.push(note);
+    else if ((note.edited ?? 0) > mark) edited.push(note);
+  }
+  made.sort((a, b) => a.made - b.made);
+  edited.sort((a, b) => (a.edited ?? 0) - (b.edited ?? 0));
+  return { made, edited };
+}
+
+/**
  * What changed from `prev` to `next` for the subscribed events. The first reading of an entry
  * (`prev` null) is its baseline and reports nothing. A merged or closed item is terminal whatever
  * the subscription was, and even on its baseline: the watch ends, with or without a message.
@@ -170,8 +222,21 @@ export function diffSnapshots(
   // issue cannot watch `review`, so either one subscribes).
   const status = wants("review") || wants("comment") ? statusChange(prev, next) : undefined;
   if (status) changes.status = status;
-  if (wants("comment") && next.comments > prev.comments && !sameLogin(next.lastCommentBy, viewer))
-    changes.comments = { added: next.comments - prev.comments, by: next.lastCommentBy };
+  if (wants("comment") && next.thread) {
+    const { made, edited } = news(prev.thread, next.thread, viewer, since);
+    if (made.length > 0) changes.comments = { added: made.length, by: made.at(-1)!.by };
+    if (edited.length > 0) changes.edited = { count: edited.length, by: edited.at(-1)!.by };
+  }
+  if (wants("review") && next.reviews) {
+    const { made } = news(prev.reviews, next.reviews, viewer, since);
+    const newest = made.at(-1);
+    if (newest)
+      changes.reviews = {
+        added: made.length,
+        by: newest.by,
+        ...(newest.verdict ? { verdict: newest.verdict } : {}),
+      };
+  }
   if (wants("merge") && prev.state !== "merged" && next.state === "merged") changes.merged = true;
   if (wants("close") && prev.state !== "closed" && next.state === "closed") changes.closed = true;
   return { changes, terminal };
@@ -198,6 +263,8 @@ export function hasChanges(changes: WatchChanges): boolean {
     changes.review !== undefined ||
     changes.status !== undefined ||
     changes.comments !== undefined ||
+    changes.edited !== undefined ||
+    changes.reviews !== undefined ||
     changes.merged === true ||
     changes.closed === true ||
     changes.gone === true
@@ -219,6 +286,16 @@ export function mergeChanges(pending: WatchChanges, later: WatchChanges): WatchC
       added: (pending.comments?.added ?? 0) + later.comments.added,
       by: later.comments.by,
     };
+  if (later.edited)
+    merged.edited = {
+      count: (pending.edited?.count ?? 0) + later.edited.count,
+      by: later.edited.by,
+    };
+  if (later.reviews)
+    merged.reviews = {
+      ...later.reviews,
+      added: (pending.reviews?.added ?? 0) + later.reviews.added,
+    };
   if (later.merged) merged.merged = true;
   if (later.closed) merged.closed = true;
   if (later.gone) merged.gone = true;
@@ -236,6 +313,8 @@ export function limitChanges(
   if (changes.status && (subscribed.includes("review") || subscribed.includes("comment")))
     limited.status = changes.status;
   if (changes.comments && subscribed.includes("comment")) limited.comments = changes.comments;
+  if (changes.edited && subscribed.includes("comment")) limited.edited = changes.edited;
+  if (changes.reviews && subscribed.includes("review")) limited.reviews = changes.reviews;
   if (changes.merged && subscribed.includes("merge")) limited.merged = true;
   if (changes.closed && subscribed.includes("close")) limited.closed = true;
   // The watch itself is ending: that is told whatever was subscribed.

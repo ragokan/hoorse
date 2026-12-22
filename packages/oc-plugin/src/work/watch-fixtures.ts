@@ -70,17 +70,44 @@ export interface FixtureNode {
   checks?: FixtureCheck[];
   comments?: number;
   lastCommentBy?: string | null;
+  /** The comments themselves, `made` and `edited` in minutes; absent: `comments` of them are made up. */
+  thread?: { id: string; by: string | null; made: number; edited?: number }[];
+  /** A pull request's reviews, `made` in minutes. */
+  reviews?: { id: string; by: string; state: string; made: number }[];
   /** The pull request's head commit; absent: one per number. */
   head?: string;
   /** The item's project Status: a name, or null for a board item that has none. Absent: no project items at all. */
   status?: string | null;
 }
 
-/** The newest comment of a recorded node: by `lastCommentBy`, by nobody (null), or none at all. */
-function commentNodes(node: FixtureNode) {
-  if (!node.comments) return [];
-  if (node.lastCommentBy === null) return [{ author: null }];
-  return [{ author: { login: node.lastCommentBy ?? "alice" } }];
+/** The time of a recorded comment or review, `minute` minutes into the fixture's day. */
+export function stamp(minute: number): string {
+  return new Date(Date.UTC(2026, 11, 20, 10, minute)).toISOString();
+}
+
+/** A recorded node's comments: its `thread`, else `comments` of them, the newest by `lastCommentBy`. */
+function commentsOf(number: number, node: FixtureNode) {
+  const made =
+    node.thread ??
+    Array.from({ length: node.comments ?? 0 }, (_, index) => ({
+      id: `IC_${number}_${index}`,
+      by:
+        index + 1 === node.comments && node.lastCommentBy !== undefined
+          ? node.lastCommentBy
+          : "alice",
+      made: index,
+      edited: undefined,
+    }));
+  return {
+    totalCount: made.length,
+    nodes: made.map((comment) => ({
+      id: comment.id,
+      author: comment.by === null ? null : { login: comment.by },
+      createdAt: stamp(comment.made),
+      updatedAt: stamp(comment.edited ?? comment.made),
+      lastEditedAt: comment.edited === undefined ? null : stamp(comment.edited),
+    })),
+  };
 }
 
 /** One recorded alias value, shaped like the answer to the watch query. */
@@ -90,7 +117,7 @@ export function recordedNode(repo: string, number: number, node: FixtureNode) {
     url:
       node.url ?? `https://github.com/${repo}/${node.kind === "pr" ? "pull" : "issues"}/${number}`,
     state: node.state ?? "OPEN",
-    comments: { totalCount: node.comments ?? 0, nodes: commentNodes(node) },
+    comments: commentsOf(number, node),
     ...(node.status === undefined
       ? {}
       : {
@@ -111,6 +138,14 @@ export function recordedNode(repo: string, number: number, node: FixtureNode) {
     isDraft: node.draft ?? false,
     merged: node.state === "MERGED",
     reviewDecision: node.review ?? null,
+    reviews: {
+      nodes: (node.reviews ?? []).map((review) => ({
+        id: review.id,
+        author: { login: review.by },
+        state: review.state,
+        submittedAt: stamp(review.made),
+      })),
+    },
     mergeStateStatus: "CLEAN",
     mergeable: "MERGEABLE",
     baseRefName: "main",

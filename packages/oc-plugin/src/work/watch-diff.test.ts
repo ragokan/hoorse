@@ -24,7 +24,18 @@ function snap(over: Partial<WatchSnapshot> = {}): WatchSnapshot {
     passed: 3,
     total: 9,
     ...over,
+    thread: over.thread ?? thread(over.comments ?? 2, over.lastCommentBy),
   };
+}
+
+/** `count` comments as a reading lists them, the newest by `last`. */
+function thread(count: number, last: string | null | undefined): WatchSnapshot["thread"] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `c${index}`,
+    by: index + 1 === count && last !== undefined ? last : "alice",
+    made: index + 1,
+    at: index + 1,
+  }));
 }
 
 function diff(

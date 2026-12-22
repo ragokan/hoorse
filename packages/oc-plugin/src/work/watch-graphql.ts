@@ -13,7 +13,12 @@ import {
   withProjectFallback,
 } from "./graphql";
 import type { LinkKind } from "./shared";
-import { readingToSnapshot, type WatchSnapshot } from "./watch-diff";
+import {
+  readingToSnapshot,
+  type ReviewVerdict,
+  type WatchNote,
+  type WatchSnapshot,
+} from "./watch-diff";
 
 export interface WatchTarget {
   /** owner/repo, any case. */
@@ -43,12 +48,16 @@ export interface RepoWatchReading {
   missing: number[];
 }
 
-const COMMENTS = "comments(last: 1) { totalCount nodes { author { login } } }";
+// The last changed, not the newest: a bot edits one summary comment for the life of a pull request.
+const COMMENTS =
+  "comments(last: 10, orderBy: {field: UPDATED_AT, direction: ASC}) { totalCount nodes { id author { login } createdAt updatedAt lastEditedAt } }";
+// Every reply to an inline comment is a review, so the viewer's own can fill a short window.
+const REVIEWS = "reviews(last: 20) { nodes { id author { login } state submittedAt } }";
 const HEAD = "headRefOid";
 
 // The fields graphql.ts reads for a link, plus the comments on both kinds.
 const watchFields = (projects: boolean) =>
-  `${refFields(projects)} ... on Issue { ${COMMENTS} } ... on PullRequest { ${HEAD} ${COMMENTS} }`;
+  `${refFields(projects)} ... on Issue { ${COMMENTS} } ... on PullRequest { ${HEAD} ${COMMENTS} ${REVIEWS} }`;
 
 /** The query text for one repository: `viewer` and one alias per number. Numbers are positive integers. */
 export function buildWatchQuery(target: WatchTarget, opts: { projects?: boolean } = {}): string {
@@ -66,13 +75,50 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-function commentsOf(node: Record<string, unknown>): { count: number; by: string | null } {
+function when(value: unknown): number {
+  const parsed = Date.parse(text(value) ?? "");
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+const VERDICTS: Partial<Record<string, ReviewVerdict>> = {
+  APPROVED: "approved",
+  CHANGES_REQUESTED: "changes",
+  COMMENTED: "commented",
+};
+
+/**
+ * A connection's comments, or its submitted reviews when `reviews`; undefined when the answer lacks
+ * them, which is not the same as none. A pending review is nobody's yet, and a dismissed one is old.
+ */
+function notesOf(connection: unknown, reviews: boolean): WatchNote[] | undefined {
+  if (!isRecord(connection) || !Array.isArray(connection.nodes)) return undefined;
+  return connection.nodes.flatMap((entry): WatchNote[] => {
+    if (!isRecord(entry)) return [];
+    const id = text(entry.id);
+    const verdict = VERDICTS[text(entry.state) ?? ""];
+    if (!id || (reviews && !verdict)) return [];
+    const made = when(reviews ? entry.submittedAt : entry.createdAt);
+    const edited = when(entry.lastEditedAt);
+    return [
+      {
+        id,
+        by: isRecord(entry.author) ? text(entry.author.login) : null,
+        made,
+        at: Math.max(made, when(entry.updatedAt)),
+        ...(edited ? { edited } : {}),
+        ...(verdict ? { verdict } : {}),
+      },
+    ];
+  });
+}
+
+function commentsOf(node: Record<string, unknown>) {
   const comments = node.comments;
-  if (!isRecord(comments)) return { count: 0, by: null };
-  const count = typeof comments.totalCount === "number" ? comments.totalCount : 0;
-  const newest = Array.isArray(comments.nodes) ? comments.nodes.at(-1) : undefined;
-  const author = isRecord(newest) && isRecord(newest.author) ? text(newest.author.login) : null;
-  return { count, by: author };
+  const thread = notesOf(comments, false);
+  const count =
+    isRecord(comments) && typeof comments.totalCount === "number" ? comments.totalCount : 0;
+  const newest = thread?.toSorted((a, b) => a.made - b.made).at(-1);
+  return { count, by: newest?.by ?? null, thread };
 }
 
 /** When the newest of a pull request's check runs started; undefined without any. */
@@ -140,7 +186,7 @@ export function parseWatchResponse(
       0,
     )?.links[0];
     if (!mapped) return;
-    const { count, by } = commentsOf(node);
+    const { count, by, thread } = commentsOf(node);
     readings.push({
       ref: mapped.ref,
       number,
@@ -151,6 +197,8 @@ export function parseWatchResponse(
         state: mapped.state,
         comments: count,
         lastCommentBy: by,
+        thread,
+        reviews: notesOf(node.reviews, true),
         head: text(node.headRefOid) ?? undefined,
         ran: lastRun(node),
       }),

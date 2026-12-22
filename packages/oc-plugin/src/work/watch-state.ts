@@ -8,7 +8,13 @@ import { json } from "../delegation/values";
 import { locked } from "../runtime/locks";
 import { isRecord } from "../shared/record";
 import type { ChecksState, LinkKind, ReviewState } from "./shared";
-import type { WatchChanges, WatchSnapshot, WatchTerminal } from "./watch-diff";
+import type {
+  ReviewVerdict,
+  WatchChanges,
+  WatchNote,
+  WatchSnapshot,
+  WatchTerminal,
+} from "./watch-diff";
 
 export const WATCH_STATE_PREFIX = "work/watch-state/v1/";
 
@@ -18,6 +24,7 @@ const PAGE = 100;
 const MAX_FAILED = 3;
 const MAX_TEXT = 200;
 const MAX_URL = 300;
+const MAX_NOTES = 20;
 const MAX_COUNT = 1_000_000;
 
 /** A send in progress: the message id is fixed up front so a retry or a recovery names the same message. */
@@ -81,11 +88,39 @@ function names(value: unknown): string[] {
 const CHECKS: readonly ChecksState[] = ["pass", "fail", "pending"];
 const REVIEWS: readonly ReviewState[] = ["approved", "changes", "required", "none"];
 
+const VERDICTS: readonly ReviewVerdict[] = ["approved", "changes", "commented"];
+
+function verdictOf(value: unknown): ReviewVerdict | undefined {
+  return VERDICTS.find((entry) => entry === value);
+}
+
+function notes(value: unknown): WatchNote[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.slice(-MAX_NOTES).flatMap((entry): WatchNote[] => {
+    if (!isRecord(entry)) return [];
+    const id = text(entry.id);
+    if (!id) return [];
+    const verdict = verdictOf(entry.verdict);
+    return [
+      {
+        id,
+        by: text(entry.by, 100),
+        made: time(entry.made),
+        at: time(entry.at),
+        ...(time(entry.edited) ? { edited: time(entry.edited) } : {}),
+        ...(verdict ? { verdict } : {}),
+      },
+    ];
+  });
+}
+
 function snapshotOf(value: unknown): WatchSnapshot | null {
   if (!isRecord(value)) return null;
   if (value.state !== "open" && value.state !== "merged" && value.state !== "closed") return null;
   const checks = CHECKS.find((entry) => entry === value.checks) ?? null;
   const review = REVIEWS.find((entry) => entry === value.review) ?? null;
+  const thread = notes(value.thread);
+  const reviews = notes(value.reviews);
   return {
     state: value.state,
     checks,
@@ -98,6 +133,8 @@ function snapshotOf(value: unknown): WatchSnapshot | null {
     total: count(value.total),
     ...(text(value.head) ? { head: text(value.head)! } : {}),
     ...(typeof value.pending === "number" ? { pending: count(value.pending) } : {}),
+    ...(thread ? { thread } : {}),
+    ...(reviews ? { reviews } : {}),
   };
 }
 
@@ -118,6 +155,18 @@ function changesOf(value: unknown): WatchChanges {
   const comments = value.comments;
   if (isRecord(comments) && count(comments.added) > 0)
     changes.comments = { added: count(comments.added), by: text(comments.by, 100) };
+  const edited = value.edited;
+  if (isRecord(edited) && count(edited.count) > 0)
+    changes.edited = { count: count(edited.count), by: text(edited.by, 100) };
+  const reviews = value.reviews;
+  if (isRecord(reviews) && count(reviews.added) > 0) {
+    const verdict = verdictOf(reviews.verdict);
+    changes.reviews = {
+      added: count(reviews.added),
+      by: text(reviews.by, 100),
+      ...(verdict ? { verdict } : {}),
+    };
+  }
   if (value.merged === true) changes.merged = true;
   if (value.closed === true) changes.closed = true;
   if (value.gone === true) changes.gone = true;

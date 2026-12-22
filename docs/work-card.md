@@ -329,6 +329,13 @@ watched item with one `gh api graphql` per repository a minute and says nothing 
 true when the watch began. It reads nothing while `gh` is missing or signed out. A link's unfolded
 details show its set as a Watching row.
 
+`review` reports the decision turning to approved or changes requested, and every review someone else submits, so a
+second request for changes and the inline replies (each is a review) are told. `comment` reports others' new and edited
+comments. Both compare the comments and reviews themselves, the last 10 changed comments and the last 20 reviews,
+and leave out only those of the login `gh` uses. A snapshot saved before they were kept tells what was made or edited
+since it was taken. The extra reviews list costs a poll one more point in a repository with 38 or more watched pull
+requests, and nothing below that.
+
 A commit keeps every check run, so one that a newer run replaced (a re-triggered workflow cancels the old one) is
 dropped before anything is counted: only the newest of each name, workflow and event stands, as in `gh pr checks`. A
 pull request with more than a hundred checks is read to the end; if a later page can't be read, its checks are left
