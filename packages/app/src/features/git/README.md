@@ -56,6 +56,9 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
 - `dev/` — the fixture entry and tests: `changes.test.tsx` (headless app tests), the two `*.screens.test.tsx` frame tests and
   `logic.test.ts` (pure helpers).
 
+A commit or sync that fails after you have switched repository raises a toast that names its
+repository; the lines under the box and the buttons belong to the selected one.
+
 The commit box shows a "Stashed changes" row with Restore on a branch that "Stash & switch" left
 changes behind on. It is read after the app's own Git work and on a change of branch, not on file
 writes, so a stash popped in a terminal leaves the row until then; Restore says it is gone.

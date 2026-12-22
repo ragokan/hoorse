@@ -147,6 +147,17 @@ test("a repository with no upstream explains why Pull is disabled and offers Pus
   expect(calls(app).slice(firstHarbor).every((call) => call.directory === HARBOR)).toBe(true);
 });
 
+test("a push that fails after switching repository is a toast naming the one it ran in", async () => {
+  using app = await openSync();
+  await app.host.send("git.fail", { action: "sync", error: "Non-fast-forward update refused; pull first." });
+  await app.host.send("git.delay", { action: "sync", ms: 600 });
+  await app.waitUntil(() => app.enabled("id:git-sync-push"));
+  await app.press("id:git-sync-push");
+  await app.host.send("git.select", { root: HARBOR });
+  await app.waitUntil(() => app.texts().includes("aurora: Non-fast-forward update refused; pull first."), { timeout: 3000 });
+  expect(app.shows("id:git-sync-error")).toBe(false);
+});
+
 test("a detached HEAD disables Push and Pull and says so; switching back to a branch enables them again", async () => {
   using app = await openSync();
   await app.host.send("git.statusMock", { answer: { branch: null, detached: true } });

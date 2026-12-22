@@ -147,10 +147,11 @@ export function CommitBox(props: CommitBoxProps) {
     pending.set(mode);
     const messageUsed = message().trim();
     // The lines under the box are the selected repository's: a result that lands after switching away
-    // is not shown there.
+    // is not shown there. A failure still is, in a toast that names its repository.
     const selected = () => root() === repoRoot;
     const refuse = (text: string) => {
       if (selected()) error.set(text);
+      else toast.show(`${folderName(repoRoot)}: ${text}`, { variant: "error", durationMs: 3200, testID: "git-commit-failed-toast" });
     };
     const finish = (text: string) => {
       bumpGitRevision();
