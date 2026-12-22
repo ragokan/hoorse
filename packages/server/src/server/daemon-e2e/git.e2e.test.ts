@@ -539,7 +539,12 @@ describe("git daemon RPCs", () => {
     const commits = reply.payload.commits!;
     const bySha = new Map(commits.map((entry) => [entry.sha, entry]));
     expect(commits).toHaveLength(18);
-    expect(commits[0]).toMatchObject({ subject: "merge side", isOnRemote: false, files: [] });
+    // A merge lists what it brought to the branch.
+    expect(commits[0]).toMatchObject({
+      subject: "merge side",
+      isOnRemote: false,
+      files: [{ path: "side.txt", status: "added", additions: 1, deletions: 0 }],
+    });
     expect(commits.find((entry) => entry.subject === "")?.files).toEqual([]);
     expect(bySha.get(binarySha)).toMatchObject({
       isOnRemote: true,
@@ -548,8 +553,7 @@ describe("git daemon RPCs", () => {
     expect(bySha.get(renameSha)).toMatchObject({
       subject: "rename\ttab",
       files: [
-        { path: "a.txt", status: "deleted", additions: 0, deletions: 3 },
-        { path: "é b.txt", status: "added", additions: 3, deletions: 0 },
+        { path: "é b.txt", originalPath: "a.txt", status: "renamed", additions: 0, deletions: 0 },
       ],
     });
     expect(bySha.get(rootSha)!.files).toEqual([
@@ -630,7 +634,7 @@ describe("git daemon RPCs", () => {
     ]);
   }, 60_000);
 
-  test("a merge's diff keeps the counts, and the patch of what was resolved", async () => {
+  test("a merge is shown against its first parent, with accented names as they are", async () => {
     const { root } = await makeRepo();
     const lines = Array.from({ length: 30 }, (_, i) => `${i}`);
     const write = (name: string, at: number, text: string) =>
@@ -667,10 +671,47 @@ describe("git daemon RPCs", () => {
       ["both é.txt", 1, 1],
       ["clash.txt", 1, 1],
     ]);
-    // Merged without a conflict: git prints no combined patch for it.
-    expect(files[0].patch).toBe("");
-    expect(files[1].patch!.startsWith("diff --cc clash.txt\n")).toBe(true);
-    expect(files[1].patch).toContain("++resolved");
+    // What the merge brought to the branch: the other side's line, and the resolved one.
+    expect(files[0].patch!.startsWith("diff --git a/both é.txt b/both é.txt\n")).toBe(true);
+    expect(files[0].patch).toContain("\n+side\n");
+    expect(files[1].patch).toContain("\n-main\n+resolved\n");
+  });
+
+  test("a renamed file is one entry holding its edit, beside one too large to send", async () => {
+    const { root } = await makeRepo();
+    const lines = Array.from({ length: 20 }, (_, i) => `line ${i}`);
+    await writeFile(join(root, "old é.txt"), `${lines.join("\n")}\n`);
+    await git(root, ["add", "-A"]);
+    await git(root, ["commit", "-q", "-m", "before"]);
+    await git(root, ["mv", "old é.txt", "new é.txt"]);
+    await writeFile(join(root, "new é.txt"), `${lines.with(3, "edited").join("\n")}\n`);
+    await writeFile(join(root, "big.txt"), "x\n".repeat(5000));
+    await git(root, ["add", "-A"]);
+    await git(root, ["commit", "-q", "-m", "move"]);
+    // The user's own settings must not undo it.
+    await git(root, ["config", "diff.renames", "false"]);
+    const sha = (await git(root, ["rev-parse", "HEAD"])).trim();
+    await connect();
+
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commitDiff.response" }>>({
+      type: "git.commitDiff.request",
+      requestId: "move",
+      directory: root,
+      sha,
+    });
+    const moved = reply.payload.files!.find((file) => file.path === "new é.txt")!;
+    expect(moved).toMatchObject({
+      originalPath: "old é.txt",
+      status: "renamed",
+      additions: 1,
+      deletions: 1,
+    });
+    expect(moved.patch).toContain("rename from old é.txt\nrename to new é.txt\n");
+    expect(moved.patch).toContain("\n-line 3\n+edited\n");
+    expect(reply.payload.files!.map((file) => [file.path, file.tooLarge])).toEqual([
+      ["big.txt", true],
+      ["new é.txt", false],
+    ]);
   });
 
   test("status and history reads asked together run git once, and none is shared across a change", async () => {

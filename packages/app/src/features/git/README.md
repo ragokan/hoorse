@@ -7,7 +7,8 @@ card's Repository rows focus it through `openChangesTab` / `openRepository` inst
 closable tab; a saved panel holding the old closable `changes` tab migrates to the fixed tab on
 load. It shows the repositories in or around the session folder (or "Not a Git repository"), the
 selected repository's uncommitted files grouped Staged / Changes / Untracked, and the selected
-file's diff. Commit box, branch button, sync actions, history and commit diff are
+file's diff. The history and the commit viewer show a rename as one file (`old → new`) and a merge
+against its first parent, whatever the user's git settings say. Commit box, branch button, sync actions, history and commit diff are
 **Track C's** components, mounted through the slots in `contracts.ts`; when they are not
 registered the tab shows a compact commits-ahead list and leaves the toolbar to the repo switcher.
 

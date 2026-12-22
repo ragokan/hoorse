@@ -275,21 +275,21 @@ function unquotePath(text: string): string {
 
 /** The file one patch section is about, from its header lines. */
 function sectionPath(section: string): string {
-  const header = section.slice(0, section.indexOf("\n"));
-  const combined = /^diff --(?:cc|combined) (.*)$/.exec(header);
-  if (combined) return unquotePath(combined[1]);
-  const names = header.slice("diff --git ".length);
-  // Without renames both names are the same, so an unquoted one is half of what `a/` and `b/` leave.
+  // A rename's header names two paths; the line naming the new one comes before the first hunk.
+  const moved = /^rename to (.*)$/m.exec(section);
+  if (moved) return unquotePath(moved[1]);
+  const names = section.slice("diff --git ".length, section.indexOf("\n"));
+  // Otherwise both names are the same, so an unquoted one is half of what `a/` and `b/` leave.
   if (!names.startsWith('"')) return names.slice(2, 2 + (names.length - 5) / 2);
   return unquotePath(/^"(?:\\.|[^"\\])*"/.exec(names)![0]).slice(2);
 }
 
 /**
- * Each file's patch out of one `git show --patch`. A typechange has two sections; a merged file that
- * needed no resolving has none. A cut output drops its last, partial section.
+ * Each file's patch out of one `git show --patch`. A typechange has two sections. A cut output drops
+ * its last, partial section.
  */
 function splitPatches(stdout: string, truncated: boolean): Map<string, string> {
-  const sections = stdout.split(/(?<=\n)(?=diff --(?:git|cc|combined) )/).filter(Boolean);
+  const sections = stdout.split(/(?<=\n)(?=diff --git )/).filter(Boolean);
   const cut = truncated ? sections.pop() : undefined;
   const patches = new Map<string, string>();
   for (const section of sections) {
@@ -315,9 +315,13 @@ export async function readCommitDiff(
   if (verify.code !== 0) return { files: [], truncated: false, error: "Commit not found." };
   const commit = verify.stdout.trim();
   const show = [
+    // Accented names stay readable in the patch's headers.
+    "-c",
+    "core.quotePath=false",
     "show",
     ...COMMIT_FLAGS,
-    "--diff-merges=dense-combined",
+    // A merge is what it brought to the branch it was made on.
+    "--diff-merges=first-parent",
     "--submodule=short",
     "--src-prefix=a/",
     "--dst-prefix=b/",
@@ -329,14 +333,18 @@ export async function readCommitDiff(
   const changed = parseChangedFiles(listed.stdout.split("\0")).files;
   const shown = changed.slice(0, MAX_COMMIT_FILES);
   // A file that changed more lines than the cap is too large whatever its patch says, so git is not
-  // asked for it. A merge's counts are against its first parent and say nothing of its patch.
-  const readable = shown.filter(
-    (file) => file.combined || file.additions + file.deletions <= MAX_PATCH_LINES,
-  );
+  // asked for it.
+  const readable = shown.filter((file) => file.additions + file.deletions <= MAX_PATCH_LINES);
   let patches = new Map<string, string>();
   let cut = false;
   if (readable.length > 0) {
-    const paths = readable.length < changed.length ? readable.map((file) => file.path) : [];
+    // Git pairs a rename only when it is given both of its paths.
+    const paths =
+      readable.length < changed.length
+        ? readable.flatMap((file) =>
+            file.originalPath ? [file.originalPath, file.path] : [file.path],
+          )
+        : [];
     const patch = await runGit(root, [...show, "--patch", "-U3", commit, "--", ...paths]);
     cut = patch.truncated;
     patches = splitPatches(patch.stdout, cut);
@@ -353,10 +361,19 @@ export async function readCommitDiff(
       size > room ||
       overPatchCap(patch);
     if (!tooLarge) room -= size;
-    const { status, additions, deletions, binary } = file;
+    const { originalPath, status, additions, deletions, binary } = file;
     const sent = tooLarge ? "" : patch;
-    const diff = { path: file.path, status, additions, deletions, patch: sent, tooLarge };
-    return binary ? Object.assign(diff, { binary }) : diff;
+    const diff: GitFileDiff = {
+      path: file.path,
+      status,
+      additions,
+      deletions,
+      patch: sent,
+      tooLarge,
+    };
+    if (originalPath) diff.originalPath = originalPath;
+    if (binary) diff.binary = true;
+    return diff;
   });
   const truncated = listed.truncated || changed.length > MAX_COMMIT_FILES;
   return { files, truncated, error: null };

@@ -18,6 +18,8 @@ export interface CommitDiffRow {
   kind: "file" | "line" | "binary" | "tooLarge";
   /** File rows: the path; line rows leave it empty. */
   path: string;
+  /** File rows: what the row reads, `old → new` for a rename. */
+  title: string;
   statusLabel: string;
   statusLetter: string;
   additions: number;
@@ -49,6 +51,7 @@ function fileRow(file: GitFileDiff, kind: CommitDiffRow["kind"]): CommitDiffRow 
     key: `${kind}:${file.path}`,
     kind,
     path: file.path,
+    title: file.originalPath ? `${file.originalPath} → ${file.path}` : file.path,
     statusLabel: fileChangeLabel(file.status as GitFileChangeKind),
     statusLetter: fileChangeLetter(file.status as GitFileChangeKind),
     additions: file.additions,
@@ -84,6 +87,7 @@ export function commitDiffRows(files: readonly GitFileDiff[]): CommitDiffRow[] {
         key: `line:${fileIndex}:${index}`,
         kind: "line",
         path: "",
+        title: "",
         statusLabel: "",
         statusLetter: "",
         additions: 0,
@@ -245,10 +249,11 @@ function CommitDiffLine(props: { row: CommitDiffRow }) {
               mono
               size="sm"
               numberOfLines={1}
+              ellipsizeMode="head"
               class="min-w-0 flex-1"
-              accessibilityLabel={`${row().statusLabel} ${row().path}`}
+              accessibilityLabel={`${row().statusLabel} ${row().title}`}
             >
-              {row().path}
+              {row().title}
             </UiText>
             <UiText mono size="sm" color="diff-addition">{`+${row().additions}`}</UiText>
             <UiText mono size="sm" color="diff-deletion">{`-${row().deletions}`}</UiText>

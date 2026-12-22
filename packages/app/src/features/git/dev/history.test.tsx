@@ -178,6 +178,15 @@ test("binary files, too-large files and a truncated answer explain themselves in
   expect(app.texts()).toContain("-3");
 });
 
+test("a renamed file's row in a commit reads old → new", async () => {
+  using app = await openHistory();
+  const file = { path: "docs/café-hours.md", originalPath: "docs/café.md", status: "renamed", additions: 1, deletions: 1, patch: "@@ -1 +1 @@\n-8 to 6\n+9 to 5", tooLarge: false };
+  await app.host.send("git.commitDiffMock", { root: AU, sha: COMMIT, answer: { files: [file], truncated: false } });
+  await openDiff(app, COMMIT);
+  const row = "id:git-commit-file-docs/café-hours.md";
+  expect(app.shows(`${row} >> text:docs/café.md → docs/café-hours.md`)).toBe(true);
+});
+
 test("a commit that changed no files says so", async () => {
   using app = await openHistory();
   await app.host.send("git.commitDiffMock", { root: AU, sha: COMMIT, answer: { files: [], truncated: false } });

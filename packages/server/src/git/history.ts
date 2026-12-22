@@ -126,8 +126,6 @@ export interface ChangedFile {
   path: string;
   originalPath?: string;
   status: GitFileChangeKind;
-  /** A merge's combined entry (`::`), whose patch starts `diff --cc`. */
-  combined: boolean;
   additions: number;
   deletions: number;
   binary: boolean;
@@ -135,8 +133,7 @@ export interface ChangedFile {
 
 /**
  * One commit's `--raw --numstat -z` list, from `fields[start]` up to the next commit header
- * (`\x01`) or the end. A file is what has a raw entry: a merge also counts, against its first
- * parent, files it lists no entry for.
+ * (`\x01`) or the end. A file is what has a raw entry.
  */
 export function parseChangedFiles(
   fields: readonly string[],
@@ -152,13 +149,12 @@ export function parseChangedFiles(
     if (field.startsWith(":")) {
       // `:<modes> <ids> <status>`, then the path, or the old and new paths of a rename or a copy.
       const letters = field.slice(field.lastIndexOf(" ") + 1);
-      const combined = field.startsWith("::");
-      const originalPath = !combined && /^[RC]/.test(letters) ? fields[++i] : undefined;
+      const originalPath = /^[RC]/.test(letters) ? fields[++i] : undefined;
       const path = fields[++i];
       // A list cut at the output cap can end inside an entry.
       if (!path) continue;
       const status = fileChangeKind(letters);
-      files.push({ path, status, combined, ...(originalPath ? { originalPath } : {}) });
+      files.push({ path, status, ...(originalPath ? { originalPath } : {}) });
       continue;
     }
     const numstat = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(field);
@@ -181,7 +177,7 @@ export function parseChangedFiles(
 /** What the history and the commit viewer read the same way whatever the user's git config says. */
 export const COMMIT_FLAGS = [
   "--root",
-  "--no-renames",
+  "--find-renames",
   "--no-ext-diff",
   "--no-color",
   "--no-show-signature",
@@ -194,7 +190,7 @@ const LOG = [
   "log",
   "-z",
   ...COMMIT_FLAGS,
-  "--diff-merges=off",
+  "--diff-merges=first-parent",
   "--raw",
   "--numstat",
   "--format=%x01%H%x00%h%x00%s%x00%an%x00%aI",
