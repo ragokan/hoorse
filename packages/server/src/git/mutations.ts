@@ -312,6 +312,8 @@ function pushError(pushed: GitResult): string {
 export async function syncAction(
   directory: string,
   input: { action: "fetch" | "pull" | "push" },
+  /** Runs a change to the working tree in the repository's queue. */
+  queued: <T>(run: () => Promise<T>) => Promise<T> = (run) => run(),
 ): Promise<{ ok: boolean; error: string | null; summary?: string }> {
   const found = await resolveRepository(directory);
   if ("error" in found) return { ok: false, error: found.error };
@@ -323,10 +325,20 @@ export async function syncAction(
     return { ok: true, error: null, ...(summary(fetched) ? { summary: summary(fetched) } : {}) };
   }
   if (input.action === "pull") {
-    // Fast-forward only: never create a merge commit behind the user's back.
-    const pulled = await runGit(root, ["pull", "--ff-only"], options);
+    // The network runs outside the repository's queue, so status stays readable while it is slow.
+    const fetched = await runGit(root, ["fetch"], options);
+    if (fetched.code !== 0) return { ok: false, error: gitErrorText(fetched, "git pull failed") };
+    const pulled = await queued(async () => {
+      const upstream = await runGit(root, ["rev-parse", "--symbolic-full-name", "@{u}"]);
+      if (upstream.code !== 0) return upstream;
+      // Fast-forward only: never create a merge commit behind the user's back. From "." (this
+      // repository) nothing is fetched again, and pull's own settings (submodules) still apply.
+      return runGit(root, ["pull", "--ff-only", ".", upstream.stdout.trim()], options);
+    });
     if (pulled.code !== 0) return { ok: false, error: gitErrorText(pulled, "git pull failed") };
-    return { ok: true, error: null, ...(summary(pulled) ? { summary: summary(pulled) } : {}) };
+    // stderr is only the local "From ." report.
+    const said = summary({ stdout: pulled.stdout, stderr: "" });
+    return { ok: true, error: null, ...(said ? { summary: said } : {}) };
   }
   const branch = await runGit(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   if (branch.code !== 0) return { ok: false, error: "Cannot push a detached HEAD." };

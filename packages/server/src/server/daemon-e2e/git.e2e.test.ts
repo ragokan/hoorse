@@ -958,4 +958,50 @@ describe("git daemon pushes, pulls and names", () => {
       "Push rejected by the remote (pre-receive hook declined).\nmain is protected",
     );
   });
+  test("a pull waits for the repository's queue, and its fetch leaves status readable", async () => {
+    const { root, remote } = await makeRepo();
+    await connect();
+    const other = join(root, "..", "other");
+    await git(root, ["clone", "-q", remote, other]);
+    await commitFile(other, "remote.txt", "remote\n");
+    await git(other, ["push", "-q", "origin", "main"]);
+
+    const log = join(root, "..", "order");
+    await hook(
+      root,
+      ".git/hooks/pre-commit",
+      `echo start >> "${log}"; sleep 1; echo end >> "${log}"; exit 1`,
+    );
+    await hook(root, ".git/hooks/post-merge", `echo merge >> "${log}"`);
+    await writeFile(join(root, "local.txt"), "local\n");
+    await git(root, ["add", "local.txt"]);
+    const committing = ask<Extract<GitOutboundMessage, { type: "git.commit.response" }>>({
+      type: "git.commit.request",
+      requestId: "slow-commit",
+      directory: root,
+      message: "refused",
+    });
+    await waitFor(async () => expect(await Bun.file(log).text()).toContain("start"));
+    const [pulled] = await Promise.all([sync(root, "pull"), committing]);
+    expect(pulled).toMatchObject({ ok: true, error: null });
+    expect(await Bun.file(log).text()).toBe("start\nend\nmerge\n");
+
+    // A fetch that takes its time.
+    await commitFile(other, "later.txt", "later\n");
+    await git(other, ["push", "-q", "origin", "main"]);
+    await git(root, ["config", "remote.origin.uploadpack", "sleep 2; git-upload-pack"]);
+    let done = false;
+    const slow = sync(root, "pull").then((payload) => {
+      done = true;
+      return payload;
+    });
+    await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+      type: "git.status.request",
+      requestId: "while-fetching",
+      directory: root,
+    });
+    expect(done).toBe(false);
+    expect(await slow).toMatchObject({ ok: true, error: null });
+    expect(await Bun.file(join(root, "later.txt")).text()).toBe("later\n");
+  });
 });

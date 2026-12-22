@@ -128,7 +128,9 @@ export async function handleGitRequest(message: GitInboundRequest): Promise<GitO
       return { type: "git.stash.response", payload: { requestId, error: result.error } };
     }
     case "git.sync.request": {
-      const result = await syncAction(message.directory, { action: message.action });
+      const result = await syncAction(message.directory, message, (run) =>
+        serialized(message.directory, run),
+      );
       return {
         type: "git.sync.response",
         payload: {

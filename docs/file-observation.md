@@ -23,7 +23,8 @@ root.
 
 The daemon creates branches without tracking. When a branch's upstream is the remote's default
 branch under another name, a push goes to the branch's own name and tracks that; any other
-upstream is left to `push.default`.
+upstream is left to `push.default`. A pull fetches outside the repository's queue and only
+fast-forwards inside it, so a slow remote doesn't block status.
 
 OpenCode 2.4 has no general working-tree change event, so a visible pill probes `vcs.status`
 every two seconds and on `filesystem.changed`. Don't use `vcs.diff` for that poll: it returns
