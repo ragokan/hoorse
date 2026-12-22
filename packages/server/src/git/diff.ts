@@ -52,15 +52,22 @@ function numstatKind(
   };
 }
 
-async function isTracked(root: string, filePath: string): Promise<boolean> {
-  const result = await runGit(root, [
+/** What the index holds for a file: nothing, one copy, or the two or three sides of a conflict. */
+async function indexState(
+  root: string,
+  filePath: string,
+): Promise<"untracked" | "tracked" | "unmerged"> {
+  const entries = await runGit(root, [
     "--no-optional-locks",
     "ls-files",
-    "--error-unmatch",
+    "--stage",
+    "-z",
     "--",
     filePath,
   ]);
-  return result.code === 0;
+  if (entries.code !== 0 || !entries.stdout) return "untracked";
+  // `<mode> <object> <stage>\t<path>`, where a stage above 0 is one side of a conflict.
+  return /^\d+ [0-9a-f]+ [1-3]\t/.test(entries.stdout) ? "unmerged" : "tracked";
 }
 
 async function buildUntracked(root: string, filePath: string): Promise<GitFileDiff> {
@@ -171,8 +178,8 @@ export async function readFileDiff(input: {
   if (!filePath) return { file: null, error: "Path is outside the repository." };
   const originalPath = input.originalPath ? safeRepoPath(root, input.originalPath) : null;
 
-  const untrackedNow = !input.staged && !(await isTracked(root, filePath));
-  if (untrackedNow) {
+  const state = input.staged ? "tracked" : await indexState(root, filePath);
+  if (state === "untracked") {
     const file = await buildUntracked(root, filePath);
     return { file, error: null };
   }
@@ -187,6 +194,8 @@ export async function readFileDiff(input: {
     "--find-renames",
     `-U${context}`,
     ...(input.ignoreWhitespace ? ["--ignore-all-space"] : []),
+    // Git's own diff of a conflicted file is a combined one, which shows as no changes.
+    ...(state === "unmerged" ? ["HEAD"] : []),
   ];
   const pathspec =
     originalPath && originalPath !== filePath ? [originalPath, filePath] : [filePath];

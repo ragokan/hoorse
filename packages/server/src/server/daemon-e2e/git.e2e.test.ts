@@ -769,6 +769,41 @@ describe("git daemon RPCs", () => {
     expect(reply.payload.total).toEqual({ additions: 1, deletions: 0 });
   });
 
+  test("a conflicted file is shown against HEAD, one we deleted as theirs adds it", async () => {
+    const { root } = await makeRepo();
+    await writeFile(join(root, "gone.txt"), "kept\n");
+    await git(root, ["add", "gone.txt"]);
+    await git(root, ["commit", "-q", "-m", "add gone"]);
+    await git(root, ["switch", "-q", "-c", "side"]);
+    await writeFile(join(root, "hello.txt"), "one\nside\n");
+    await writeFile(join(root, "gone.txt"), "kept\nby them\n");
+    await git(root, ["commit", "-q", "-am", "side change"]);
+    await git(root, ["switch", "-q", "main"]);
+    await writeFile(join(root, "hello.txt"), "one\nmain\n");
+    await git(root, ["rm", "-q", "gone.txt"]);
+    await git(root, ["commit", "-q", "-am", "main change"]);
+    await git(root, ["merge", "side"]).catch(() => undefined);
+    await connect();
+    const diff = async (path: string) => {
+      const reply = await ask<Extract<GitOutboundMessage, { type: "git.diff.response" }>>({
+        type: "git.diff.request",
+        requestId: path,
+        directory: root,
+        path,
+        staged: false,
+      });
+      return reply.payload.file!;
+    };
+
+    const both = await diff("hello.txt");
+    expect(both.patch).toMatch(/^@@ -1,2 \+1,6 @@/m);
+    expect(both.patch).toContain("\n+<<<<<<< HEAD\n");
+    expect(both).toMatchObject({ additions: 4, deletions: 0 });
+    const theirs = await diff("gone.txt");
+    expect(theirs.patch).toContain("+by them");
+    expect(theirs).toMatchObject({ status: "added", additions: 2 });
+  });
+
   test("a refused push, a pull that cannot fast-forward, no remote, a detached HEAD and a missing start point each say so", async () => {
     type Sync = Extract<GitOutboundMessage, { type: "git.sync.response" }>;
     type Checkout = Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>;
