@@ -14,7 +14,8 @@ import {
 
 export type { PushAudience, PushPayload };
 
-const PUSH_TOKEN_LEASE_MS = 48 * 60 * 60 * 1000;
+/** How long a device keeps its notifications after it last connected. */
+const PUSH_TOKEN_LEASE_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface PushNotifications {
   /**

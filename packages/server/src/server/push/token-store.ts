@@ -4,6 +4,9 @@ import { field } from "@hoorse/protocol/guards";
 
 import { ensurePrivateFile, writePrivateFileAtomicSync } from "../private-files.js";
 
+/** How much of a lease is used up before a renewal is written again (or half of a shorter lease). */
+const RENEW_AFTER_MS = 24 * 60 * 60 * 1000;
+
 interface Subscription {
   expiresAt: number;
   principal?: string;
@@ -49,7 +52,7 @@ export class PushTokenStore {
     const alerts = boardAlerts === undefined ? current?.boardAlerts === true : boardAlerts;
     if (
       current !== undefined &&
-      current.expiresAt - now > this.leaseMs / 2 &&
+      current.expiresAt - now > this.leaseMs - Math.min(RENEW_AFTER_MS, this.leaseMs / 2) &&
       current.principal === principal &&
       (current.boardAlerts === true) === alerts
     )

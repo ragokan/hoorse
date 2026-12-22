@@ -1390,7 +1390,7 @@ describe("push notifications", () => {
     },
   );
 
-  test("an offline device stops receiving notifications after 48 hours", async () => {
+  test("an offline device keeps receiving notifications for 30 days after it last connected", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-notifications-"));
     homes.push(home);
     const filePath = path.join(home, "push-tokens.json");
@@ -1405,8 +1405,17 @@ describe("push notifications", () => {
       },
     });
 
+    const day = 24 * 60 * 60 * 1000;
     pushNotifications.renew("ExponentPushToken[offline-device]");
-    now += 48 * 60 * 60 * 1000;
+    // Still connected ten days later: the 30 days start again from there.
+    now += 10 * day;
+    pushNotifications.renew("ExponentPushToken[offline-device]");
+    now += 30 * day - 1;
+    await pushNotifications.send({ title: "Agent finished", body: "Done" });
+    expect(deliveries).toEqual([["ExponentPushToken[offline-device]"]]);
+
+    deliveries.length = 0;
+    now += 1;
     await pushNotifications.send({ title: "Agent finished", body: "Done" });
 
     expect(deliveries).toEqual([]);

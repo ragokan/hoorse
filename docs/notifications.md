@@ -165,8 +165,10 @@ without one. That optional preview has a separate 500 ms budget; the final nativ
 follows that read. A release deadline retains the record rather than accepting an unsent completion.
 Permission/form work takes priority in the bounded pending queue.
 
-Tokens have a daemon-wide 48-hour lease, and each keeps whether its device asked for Board alerts. Removing a host saves removal, revokes the token while
-the connection is usable, then stops the host. An offline removal leaves the lease to expire.
+Tokens have a daemon-wide 30-day lease, counted from the last connection (a renewal is written at most once a day),
+and each keeps whether its device asked for Board alerts. Removing a host saves removal, revokes the token while
+the connection is usable, then stops the host. A host removed while it is offline can keep notifying the device until
+the lease ends. An uninstalled app receives nothing; Expo's `DeviceNotRegistered` answer then drops its token.
 See `packages/server/src/server/push/index.ts`.
 
 `packages/server/src/server/push/push-service.ts` sends bounded Expo batches. Request-level
