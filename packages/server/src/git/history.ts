@@ -172,6 +172,7 @@ export const COMMIT_FLAGS = [
   "--no-ext-diff",
   "--no-color",
   "--no-show-signature",
+  "--ignore-submodules=none",
   "-O/dev/null",
 ];
 
@@ -181,7 +182,6 @@ const LOG = [
   "-z",
   ...COMMIT_FLAGS,
   "--diff-merges=off",
-  "--ignore-submodules=none",
   "--raw",
   "--numstat",
   "--format=%x01%H%x00%h%x00%s%x00%an%x00%aI",

@@ -583,6 +583,95 @@ describe("git daemon RPCs", () => {
     ]);
   }, 60_000);
 
+  test("a large commit opens within the message limit, in one read for its counts and one for its patches", async () => {
+    const { root: made } = await makeRepo();
+    const root = await realpath(made);
+    // Twelve files of 450 KB each, under the per-file cap and together over 4 MiB.
+    const line = "x".repeat(150);
+    for (let i = 10; i < 22; i += 1) {
+      await writeFile(join(root, `big-${i}.txt`), `${line}\n`.repeat(3000));
+    }
+    await writeFile(join(root, "long.txt"), "line\n".repeat(5000));
+    await writeFile(join(root, "zz small.txt"), "small\n");
+    await git(root, ["add", "-A"]);
+    await git(root, ["commit", "-q", "-m", "large"]);
+    const sha = (await git(root, ["rev-parse", "HEAD"])).trim();
+    await connect();
+
+    const spawn = spyOn(Bun, "spawn");
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commitDiff.response" }>>({
+      type: "git.commitDiff.request",
+      requestId: "large",
+      directory: root,
+      sha,
+    });
+    const processes = gitProcesses(spawn.mock.calls, root);
+    spawn.mockRestore();
+
+    expect(JSON.stringify(reply).length).toBeLessThan(4.5 * 1024 * 1024);
+    expect(processes).toBeLessThanOrEqual(4);
+    const files = reply.payload.files!;
+    expect(files).toHaveLength(14);
+    const sent = files.filter((file) => !file.tooLarge);
+    expect(sent.map((file) => file.path)).toEqual([
+      ...Array.from({ length: 9 }, (_, i) => `big-${10 + i}.txt`),
+      "zz small.txt",
+    ]);
+    expect(sent[0].patch!.startsWith("diff --git a/big-10.txt b/big-10.txt\n")).toBe(true);
+    expect(sent.at(-1)!.patch).toContain("\n+small\n");
+    expect(
+      files.filter((file) => file.tooLarge).map((file) => [file.patch, file.additions]),
+    ).toEqual([
+      ["", 3000],
+      ["", 3000],
+      ["", 3000],
+      ["", 5000],
+    ]);
+  }, 60_000);
+
+  test("a merge's diff keeps the counts, and the patch of what was resolved", async () => {
+    const { root } = await makeRepo();
+    const lines = Array.from({ length: 30 }, (_, i) => `${i}`);
+    const write = (name: string, at: number, text: string) =>
+      writeFile(join(root, name), `${lines.with(at, text).join("\n")}\n`);
+    const commit = async (message: string) => {
+      await git(root, ["add", "-A"]);
+      await git(root, ["commit", "-q", "-m", message]);
+    };
+    await write("both é.txt", 0, "0");
+    await write("clash.txt", 0, "0");
+    await commit("base");
+    await git(root, ["switch", "-qc", "side"]);
+    await write("both é.txt", 1, "side");
+    await write("clash.txt", 5, "side");
+    await commit("side");
+    await git(root, ["switch", "-q", "main"]);
+    await write("both é.txt", 25, "main");
+    await write("clash.txt", 5, "main");
+    await commit("main");
+    await git(root, ["merge", "-q", "side"]).catch(() => {});
+    await write("clash.txt", 5, "resolved");
+    await commit("merge");
+    const sha = (await git(root, ["rev-parse", "HEAD"])).trim();
+    await connect();
+
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.commitDiff.response" }>>({
+      type: "git.commitDiff.request",
+      requestId: "merge",
+      directory: root,
+      sha,
+    });
+    const files = reply.payload.files!;
+    expect(files.map((file) => [file.path, file.additions, file.deletions])).toEqual([
+      ["both é.txt", 1, 1],
+      ["clash.txt", 1, 1],
+    ]);
+    // Merged without a conflict: git prints no combined patch for it.
+    expect(files[0].patch).toBe("");
+    expect(files[1].patch!.startsWith("diff --cc clash.txt\n")).toBe(true);
+    expect(files[1].patch).toContain("++resolved");
+  });
+
   test("a refused push, a pull that cannot fast-forward, no remote, a detached HEAD and a missing start point each say so", async () => {
     type Sync = Extract<GitOutboundMessage, { type: "git.sync.response" }>;
     type Checkout = Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>;
