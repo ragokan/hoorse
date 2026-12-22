@@ -21,7 +21,7 @@ export function createFolderFileDragPayload(input: {
     folderId: input.folderId,
     attachment: {
       kind: "folder_file",
-      path: input.path.trim().replace(/^\.\//, ""),
+      path: input.path.replace(/^\.\//, ""),
       selection: input.selection ?? { kind: "whole_file" },
     },
   };

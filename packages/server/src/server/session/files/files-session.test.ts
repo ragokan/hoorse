@@ -319,6 +319,28 @@ describe("FilesSession", () => {
     expect(readdirSync(cwd)).toEqual(["docs"]);
   });
 
+  // A folder name is not typed: trimming it moves the request into the sibling folder.
+  test("deletes in the folder named, not in its trimmed sibling", async () => {
+    const parent = makeDir("folder-files-delete-spaced-root-");
+    const cwd = join(parent, "proj ");
+    for (const folder of [join(parent, "proj"), cwd]) {
+      mkdirSync(folder);
+      writeFileSync(join(folder, "notes.txt"), "notes");
+    }
+    const { subsystem, emitted } = makeSubsystem();
+
+    await subsystem.handleFileEntryDeleteRequest({
+      type: "fs.entry.delete.request",
+      cwd,
+      path: "notes.txt",
+      requestId: "req-spaced",
+    });
+
+    expect(emitted.at(-1)).toMatchObject({ payload: { cwd, success: true } });
+    expect(readdirSync(cwd)).toEqual([]);
+    expect(readdirSync(join(parent, "proj"))).toEqual(["notes.txt"]);
+  });
+
   test("deletes through the Trash command when available and reports its failure without falling back", async () => {
     const cwd = makeDir("folder-files-delete-trash-");
     const trashDir = makeDir("folder-files-delete-trash-bin-");

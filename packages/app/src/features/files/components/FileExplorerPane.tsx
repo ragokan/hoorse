@@ -71,7 +71,7 @@ export function explorerToolbarHitSlop(side: "left" | "right") {
 const EMPTY_DIRECTORIES: ReadonlyMap<string, ExplorerDirectory> = new Map();
 
 function trimSlashes(path: string): string {
-  return path.trim().replace(/(.)\/+$/, "$1");
+  return path.replace(/(.)\/+$/, "$1");
 }
 
 /** A changed directory as the explorer keys it ("." for the root), or null outside the folder. */

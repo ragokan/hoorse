@@ -172,6 +172,20 @@ test("open: a file opens in the preview tab as highlighted source with its toolb
   app.dispose();
 });
 
+test("open: a name ending in a space opens that file, not its trimmed sibling", async () => {
+  const app = await openFiles();
+  await app.host.send("files.touch", { path: `${ROOT}/notes.txt`, content: "the plain one\n" });
+  await app.host.send("files.touch", { path: `${ROOT}/notes.txt `, content: "the spaced one\n" });
+  await app.press("id:files-refresh");
+  // A row's accessibility name drops the trailing space; the longer name sorts second.
+  const rows = () => rowNames(app).flatMap((name, index) => (name.trim() === "notes.txt" ? [index] : []));
+  await app.waitUntil(() => rows().length === 2);
+  await app.press(`id:file-explorer-row-${rows()[1]}`);
+  await app.waitFor("id:file-code-viewer");
+  expect(app.texts().some((text) => text.includes("the spaced one"))).toBe(true);
+  app.dispose();
+});
+
 test("source: follows changes on disk, and says when the file is deleted", async () => {
   const app = await openFiles();
   await pressFile(app, "package.json");

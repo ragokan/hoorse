@@ -38,7 +38,7 @@ function createExplorerState(): ExplorerState {
 
 /** The key of a folder's explorer state and expanded paths (buildFolderExplorerStateKey). */
 export function explorerKey(scope: SidePanelScope): string {
-  return `${scope.hostId}:${scope.folder.trim()}`;
+  return `${scope.hostId}:${scope.folder}`;
 }
 
 const explorers = signal<ReadonlyMap<string, ExplorerState>>(new Map());
@@ -92,7 +92,7 @@ export function dropExplorerEntry(scope: SidePanelScope, path: string): void {
 export async function requestDirectoryListing(host: HostStore | undefined, scope: SidePanelScope, rawPath: string): Promise<DirectoryListingResult> {
   const key = explorerKey(scope);
   const path = rawPath && rawPath.length > 0 ? rawPath : ".";
-  const folder = scope.folder.trim();
+  const folder = scope.folder;
   const initial = updateExplorerState(key, (state) => ({
     ...state,
     isLoading: true,

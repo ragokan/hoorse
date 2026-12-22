@@ -97,6 +97,10 @@ stderr (or exit code) and never falls back to permanent deletion. `server_info.d
 same platform check. `FileObserver.recheckRemoved` re-checks watched files under the removed path so their
 tabs report the deleted state even when the directory watcher misses a parent folder's removal.
 
+Names go to the daemon and are resolved as listed, spaces included: `notes.txt ` and `notes.txt` are two
+files, and trimming the folder or the entry on either side deletes the sibling. A path the user types (Add
+project, a new folder's name) is trimmed where it is typed.
+
 After success `dropExplorerEntry` removes the row (with cached listings and expanded paths under it) and the
 toast confirms; a failed call shows the daemon's message with `toast.error` and keeps the row.
 

@@ -64,8 +64,9 @@ export function waitingForHost(state: HostReadState, file: FileHandleSnapshot["s
 export function FilePane(props: { scope: SidePanelScope; target: () => FileTarget; active: () => boolean }) {
   const core = useCore();
   const host = () => core.host(props.scope.hostId);
-  const root = props.scope.folder.trim();
-  const path = () => props.target().path.trim();
+  // Both are names on the host: a trimmed one names a sibling.
+  const root = props.scope.folder;
+  const path = () => props.target().path;
   const revision = signal(0);
 
   // Each new line target is a navigation (navigationRevision).

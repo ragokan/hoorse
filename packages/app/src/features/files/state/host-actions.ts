@@ -46,7 +46,7 @@ export async function deleteExplorerEntry(input: {
   });
   if (!confirmed) return false;
   try {
-    await input.host.files.delete(input.scope.folder.trim(), escapeExplorerPath(input.path));
+    await input.host.files.delete(input.scope.folder, escapeExplorerPath(input.path));
   } catch (error) {
     toast.error(
       error instanceof Error && error.message

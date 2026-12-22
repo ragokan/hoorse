@@ -102,10 +102,10 @@ function isHomeRelativePath(value: string): boolean {
 }
 
 export function resolveFilePreviewReadTarget(input: { path: string; folderRoot?: string }): FilePreviewReadTarget | null {
-  const previewPath = input.path.trim();
+  const previewPath = input.path;
   if (!previewPath) return null;
   if (isHomeRelativePath(previewPath)) return { cwd: "~", path: previewPath };
-  const folderRoot = input.folderRoot?.trim();
+  const folderRoot = input.folderRoot;
   if (!isAbsolutePath(previewPath)) {
     if (!folderRoot || !isAbsolutePath(folderRoot)) return null;
     return { cwd: folderRoot, path: previewPath };

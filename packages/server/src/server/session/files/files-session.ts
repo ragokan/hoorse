@@ -156,7 +156,7 @@ export class FilesSession {
   }
 
   async handleFileEntryDeleteRequest(request: FileEntryDeleteRequest): Promise<void> {
-    const cwd = request.cwd.trim();
+    const { cwd } = request;
     const fail = (error: string): void => {
       this.host.emit({
         type: "fs.entry.delete.response",
@@ -169,7 +169,7 @@ export class FilesSession {
         },
       });
     };
-    if (!cwd) {
+    if (!cwd.trim()) {
       fail("cwd is required");
       return;
     }
@@ -191,8 +191,7 @@ export class FilesSession {
   }
 
   async handleFileExplorerRequest(request: FileExplorerRequest, source?: object): Promise<void> {
-    const { cwd: folderCwd, path: requestedPath = ".", mode, requestId } = request;
-    const cwd = folderCwd.trim();
+    const { cwd, path: requestedPath = ".", mode, requestId } = request;
     const fail = (failureCwd: string, error: string, errorCode?: string): void =>
       this.host.emit(
         {
@@ -210,8 +209,8 @@ export class FilesSession {
         },
         source,
       );
-    if (!cwd) {
-      fail(folderCwd, "cwd is required");
+    if (!cwd.trim()) {
+      fail(cwd, "cwd is required");
       return;
     }
 
@@ -326,8 +325,7 @@ export class FilesSession {
   }
 
   async handleFileDownloadTokenRequest(request: FileDownloadTokenRequest): Promise<void> {
-    const { cwd: folderCwd, path: requestedPath, requestId } = request;
-    const cwd = folderCwd.trim();
+    const { cwd, path: requestedPath, requestId } = request;
     const fail = (failureCwd: string, error: string): void =>
       this.host.emit({
         type: "file_download_token_response",
@@ -342,8 +340,8 @@ export class FilesSession {
           requestId,
         },
       });
-    if (!cwd) {
-      fail(folderCwd, "cwd is required");
+    if (!cwd.trim()) {
+      fail(cwd, "cwd is required");
       return;
     }
 
