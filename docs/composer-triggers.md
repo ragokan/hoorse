@@ -105,6 +105,12 @@ gives the agent the address of the one you pick.
   stays in its sending state for that long, and a dropped connection cancels the command. A daemon from before this
   still cuts it at 30 s: the send fails with "OpenCode did not answer in time" and the command does not run.
 
+## Lists and the connection
+
+The `@`, `/` and `$` lists are kept per folder and per connection of the host (`connectionEpoch`), and a failed
+read is not kept: a list that failed while the host was away, a phone that just woke, is asked again once it is
+back, with nothing typed.
+
 ## Regression checks
 
 See `packages/app/src/features/composer/dev/composer.completions.test.tsx` for the `@`, `$` and `#` completions and

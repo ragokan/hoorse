@@ -60,6 +60,25 @@ describe("completions.test", () => {
     app.dispose();
   });
 
+  test("an @ or / list that failed while the host was away is read again when it is back", async () => {
+    const app = await open(ENTRY, WINDOW);
+    await app.waitFor("id:message-input");
+    app.host.send("dev.composer-link", { status: "offline" });
+    await app.type("id:message-input", "@sched");
+    await app.waitFor("text:The host is not connected.");
+    app.host.send("dev.composer-link", { status: "online" });
+    // Nothing is typed: the same query is asked again.
+    await app.waitFor("id:composer-autocomplete-option-src/scheduler.ts");
+    expect(app.count("text:The host is not connected.")).toBe(0);
+    app.host.send("dev.composer-link", { status: "offline" });
+    await app.clear("id:message-input");
+    await app.type("id:message-input", "/");
+    await app.waitFor("text:The host is not connected.");
+    app.host.send("dev.composer-link", { status: "online" });
+    await app.waitFor("id:composer-autocomplete-option-review");
+    app.dispose();
+  });
+
   test("the keyboard moves through the list; Enter picks; Escape closes", async () => {
     const app = await open(ENTRY, WINDOW);
     await app.waitFor("id:message-input");

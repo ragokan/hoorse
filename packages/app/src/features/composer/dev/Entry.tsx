@@ -37,7 +37,7 @@ import { addFileToChat, navigate, HoorseApp, registerScreen, route, runSessionAc
 import { Button } from "../../../ui";
 import type { AssistantMessage, Core, MessageInfo, OpenCodeCall, OpenCodeCallResult, SessionInfo } from "../../../core";
 import { useCore } from "../../../core";
-import { createFixtureCore, FakeCallError, type FakeJob, FOLDERS, fixtureIds, fixtureTokens, fixtureTransport } from "../../../core/fixtures";
+import { createFixtureCore, FakeCallError, type FakeJob, FOLDERS, fixtureIds, fixtureLink, fixtureTokens, fixtureTransport } from "../../../core/fixtures";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerNewSessionFeature } from "../../new-session";
 import { registerAddProjectFeature } from "../../add-project";
@@ -549,6 +549,18 @@ host.on("dev.composer.hold", (payload) => {
   });
 });
 host.on("dev.composer.release", () => release?.());
+// The local host drops (its folder search and command list fail, as a real one's do) and comes back:
+// `app.host.send("dev.composer-link", { status: "offline" | "online" })`.
+let restoreLink: (() => void) | undefined;
+host.on("dev.composer-link", (payload) => {
+  const { status } = payload as { status: "offline" | "online" };
+  restoreLink?.();
+  restoreLink = status === "online" ? undefined : fixtureTransport(core).addRoute(async (call, next) => {
+    if (call.path !== "/api/fs/find" && call.path !== "/api/command") return next();
+    throw new FakeCallError(503, { message: "The host is not connected." }, "The host is not connected.");
+  });
+  fixtureLink(core, "local").setStatus(status);
+});
 // `app.host.send("dev.composer-subagent-model", { sessionID, model })`.
 host.on("dev.composer-subagent-model", (payload) => {
   const { sessionID, model } = (payload ?? {}) as { sessionID?: string; model?: { providerID: string; id: string; variant?: string } };
