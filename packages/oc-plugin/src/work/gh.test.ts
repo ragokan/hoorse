@@ -228,6 +228,80 @@ test("a closed draft pull request is closed, not a draft", async () => {
   });
 });
 
+// 7.6: a stale login elsewhere, an old gh and a network error are not a sign-out.
+const HOST = "auth status --hostname github.com";
+const INVALID =
+  "github.com\n  X Failed to log in to github.com account me (keyring)\n  - The token in keyring is invalid.\n  - To re-authenticate, run: gh auth login -h github.com\n";
+
+function forget() {
+  delete (globalThis as Record<symbol, unknown>)[statusKey];
+}
+
+test("ghStatus asks about the active login on the host in use only", async () => {
+  const savedHost = process.env.GH_HOST;
+  delete process.env.GH_HOST;
+  try {
+    let fake = useFake({
+      [`${HOST} --active`]: { stdout: "Logged in\n" },
+      "auth status": { stderr: INVALID, code: 1 },
+    });
+    expect(await ghStatus()).toBe("ok");
+    expect(fake.calls()).toEqual([["auth", "status", "--hostname", "github.com", "--active"]]);
+    forget();
+    process.env.GH_HOST = "ghe.example.com";
+    fake = useFake({ "auth status": { stdout: "Logged in\n" } });
+    expect(await ghStatus()).toBe("ok");
+    expect(fake.calls()[0]).toContain("ghe.example.com");
+  } finally {
+    if (savedHost === undefined) delete process.env.GH_HOST;
+    else process.env.GH_HOST = savedHost;
+  }
+});
+
+test("ghStatus falls back to a call without --active for a gh older than 2.57", async () => {
+  const fake = useFake({
+    [`${HOST} --active`]: { stderr: "unknown flag: --active\n\nUsage: gh auth status\n", code: 1 },
+    [HOST]: { stdout: "Logged in\n" },
+  });
+  expect(await ghStatus()).toBe("ok");
+  expect(fake.calls()).toHaveLength(2);
+  forget();
+  useFake({
+    [`${HOST} --active`]: { stderr: "unknown flag: --active\n", code: 1 },
+    [HOST]: { stderr: "You are not logged into any accounts on github.com\n", code: 1 },
+  });
+  expect(await ghStatus()).toBe("signed-out");
+});
+
+test("ghStatus does not read a connection error as signed out", async () => {
+  // gh calls a token invalid whenever its check of it fails, a network error included.
+  let fake = useFake({
+    "auth status": { stderr: INVALID, code: 1 },
+    "api --hostname github.com rate_limit": {
+      stderr: "error connecting to api.github.com\ncheck your internet connection\n",
+      code: 1,
+    },
+  });
+  expect(await ghStatus()).toBe("ok");
+  forget();
+  fake = useFake({
+    "auth status": { stderr: INVALID, code: 1 },
+    "api --hostname github.com rate_limit": { stderr: "gh: Bad credentials (HTTP 401)\n", code: 1 },
+  });
+  expect(await ghStatus()).toBe("signed-out");
+  expect(fake.calls()).toHaveLength(2);
+  forget();
+  // No login at all needs no second look.
+  fake = useFake({
+    "auth status": {
+      stderr: "You are not logged into any GitHub hosts. To log in, run: gh auth login\n",
+      code: 1,
+    },
+  });
+  expect(await ghStatus()).toBe("signed-out");
+  expect(fake.calls()).toHaveLength(1);
+});
+
 test("resolveRef passes owner and name as raw strings and only number coerced", async () => {
   const fake = useFake({
     "api graphql": {

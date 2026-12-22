@@ -11,6 +11,8 @@ export interface GhFailure {
    * exits 1 for a GraphQL error and still prints the answer, so a partial `data` is here.
    */
   stdout?: string;
+  /** Signed out for want of any login for the host. */
+  noLogin?: boolean;
 }
 export interface GhOk<T> {
   ok: true;
@@ -33,8 +35,11 @@ function failure(reason: GhFailure["reason"], message: string, stdout?: string):
 
 function classify(stderr: string, code: number, stdout: string): GhFailure {
   const lower = stderr.toLowerCase();
-  if (lower.includes("not logged in") || lower.includes("gh auth login"))
-    return failure("signed-out", "gh isn't signed in on this host");
+  if (lower.includes("not logged in") || lower.includes("gh auth login")) {
+    const signedOut = failure("signed-out", "gh isn't signed in on this host");
+    // "not logged in(to any accounts on …)" says there is no login at all, not that one failed.
+    return lower.includes("not logged in") ? { ...signedOut, noLogin: true } : signedOut;
+  }
   if (lower.includes("could not resolve to") || /(^|\D)404(\D|$)/.test(lower))
     return failure("not-found", "That GitHub issue or pull request was not found", stdout);
   const message = stderr.trim();
@@ -83,16 +88,34 @@ export async function runGh(
   return classify(result.stderr, result.code, result.stdout);
 }
 
+/**
+ * The status of the login `gh` would use: the active account on the host in use. A bare `auth status`
+ * fails for any account on any host, so a token long forgotten would sign the whole machine out.
+ */
+async function authStatus(signal?: AbortSignal): Promise<GhStatus> {
+  const host = process.env.GH_HOST || "github.com";
+  const args = ["auth", "status", "--hostname", host];
+  let result = await runGh([...args, "--active"], { signal });
+  // `--active` came with gh 2.57.
+  if (!result.ok && result.message.includes("unknown flag: --active"))
+    result = await runGh(args, { signal });
+  if (result.ok) return "ok";
+  if (result.reason === "missing") return "missing";
+  if (result.reason !== "signed-out") return "ok";
+  if (result.noLogin) return "signed-out";
+  // gh calls a token invalid whenever its check of it fails, offline too. A call that costs no rate
+  // limit tells a refused token from a connection that never got there.
+  const probe = await runGh(["api", "--hostname", host, "rate_limit"], { signal });
+  if (probe.ok) return "ok";
+  const refused = probe.reason === "signed-out" || /HTTP 401|bad credentials/i.test(probe.message);
+  return refused ? "signed-out" : "ok";
+}
+
 /** Whether gh is usable here: "ok" | "missing" | "signed-out"; cached 60 s per process. */
 export async function ghStatus(signal?: AbortSignal): Promise<GhStatus> {
   const cached = globals[statusKey];
   if (cached && Date.now() - cached.at < STATUS_TTL_MS) return cached.status;
-  const result = await runGh(["auth", "status"], { signal });
-  let status: GhStatus;
-  if (result.ok) status = "ok";
-  else if (result.reason === "missing") status = "missing";
-  else if (result.reason === "signed-out") status = "signed-out";
-  else status = "ok";
+  const status = await authStatus(signal);
   globals[statusKey] = { status, at: Date.now() };
   return status;
 }

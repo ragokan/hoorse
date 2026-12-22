@@ -329,6 +329,10 @@ watched item with one `gh api graphql` per repository a minute and says nothing 
 true when the watch began. It reads nothing while `gh` is missing or signed out. A link's unfolded
 details show its set as a Watching row.
 
+Signed out means the active login on the host in use (`GH_HOST`, else github.com): a bare `gh auth status`
+fails for any account on any host. `gh` also calls a token invalid when it can't reach GitHub, so a failed status is
+checked with `rate_limit` before it counts.
+
 `review` reports the decision turning to approved or changes requested, and every review someone else submits, so a
 second request for changes and the inline replies (each is a review) are told. `comment` reports others' new and edited
 comments. Both compare the comments and reviews themselves, the last 10 changed comments and the last 20 reviews,

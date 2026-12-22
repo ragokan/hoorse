@@ -179,7 +179,7 @@ test("work.state answers links with live state, the work tree and its branch PR 
   // One auth status check, then ONE GraphQL call for the two links; no branch lookup.
   const calls = fake.calls();
   expect(calls).toHaveLength(2);
-  expect(calls[0]).toEqual(["auth", "status"]);
+  expect(calls[0]).toEqual(["auth", "status", "--hostname", "github.com", "--active"]);
   expect(calls[1].slice(0, 2)).toEqual(["api", "graphql"]);
   const query = calls[1].find((arg) => arg.startsWith("query=")) ?? "";
   expect(query).toContain("issueOrPullRequest(number: 680)");
@@ -298,5 +298,5 @@ test("gh signed out: gh is signed-out, links is empty and no GraphQL process run
   const api = requests(service);
   const state = object(await api.rpc(folder, "work.state", { sessionID: session.id }));
   expect(state).toEqual({ links: {}, repo: null, gh: "signed-out" });
-  expect(fake.calls()).toEqual([["auth", "status"]]);
+  expect(fake.calls()).toEqual([["auth", "status", "--hostname", "github.com", "--active"]]);
 }, 60_000);
