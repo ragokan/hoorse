@@ -190,7 +190,8 @@ export interface SelectProps {
 export function Select(props: SelectProps) {
   if (untracked(() => props.title) !== undefined && !selectPresentsAsPopup()) return <TitledSelect {...props} />;
   const byValue = computed(() => new Map(props.options.map((o) => [o.value, o])));
-  const items = computed(() => props.options.map((o) => ({ value: o.value, title: o.label, disabled: o.disabled, group: o.group })));
+  // The list's search matches titles and keywords: the description too, as the phone's picker does (combobox-logic.ts).
+  const items = computed(() => props.options.map((o) => ({ value: o.value, title: o.label, keywords: o.description ? [o.description] : undefined, disabled: o.disabled, group: o.group })));
   const selected = () => (props.value == null ? undefined : byValue().get(props.value));
   const tooltipState = popupOpenState(() => props.open);
   return (

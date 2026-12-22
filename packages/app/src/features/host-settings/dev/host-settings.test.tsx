@@ -312,6 +312,15 @@ test("MCP servers: a route with a directory opens on that project", async () => 
   await app.waitFor("id:mcp-folder");
 });
 
+test("MCP servers: the Mac's project search matches a project's path, as the phone's does", async () => {
+  using app = await open(ENTRY, at("mcp"));
+  await app.waitFor("id:mcp-project-picker");
+  await app.press("id:mcp-project-picker");
+  await app.type("text:Select a project", "code/harbor");
+  await app.waitUntil(() => app.count("role:option") === 1, { timeout: 2000 });
+  expect(app.texts("role:option").join(" ")).toContain("harbor-api");
+});
+
 test("MCP servers: a project server's failure, refused reconnects and a server nothing listens for", async () => {
   using app = await open(ENTRY, at("mcp"));
   await app.waitFor("id:mcp-project-row-docs");
