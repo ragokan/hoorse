@@ -20,12 +20,12 @@ parts since 2026-12-21 (below).
 Hoorse 0.1.4, 0.1.3, 0.1.2 and 0.1.1 were released on 2026-12-18 and Hoorse 0.1.0 on 2026-12-17. Later changes reach the
 beta train first. Nothing is published from this repository; [UPDATE.md](UPDATE.md) owns building and installing a release.
 
-**After 0.1.5: OpenCode 2.6.6 (2026-12-20, unreleased).** `main` raises the tested OpenCode to 2.6.6 and ports the
-plugin's peer and watch wakes to 2.6.5's doorbell ([changelog](CHANGELOG.md), PR 1). It runs on every host: `hoorse-live`
-is at `main` (`10e678dd`, after PR 2) on the three Macs, which run the AOT 2.6.6 build, and Trustme runs the same plugin
-changes on its 0.1.1 base. `beta/0.1.6` starts at `10e678dd`: Beta 52 (0.1.5, build `101050052`) is on the three Macs, the
-iPad and the S25. The installed Hoorse daemons stay 0.1.5 and warn that 2.6.6 is newer
-than tested until the 0.1.6 release.
+**After 0.1.5: OpenCode 2.6.7 (2026-12-22, unreleased).** `main` raises the tested OpenCode to 2.6.7; the plugin's peer
+and watch wakes were ported to 2.6.5's doorbell with 2.6.6 ([changelog](CHANGELOG.md), PR 1). It runs on every host:
+`hoorse-live` is at `45ec840e` on the three Macs, which run the AOT 2.6.7 build, and Trustme runs that build too, with the
+same plugin changes on its unchanged 0.1.1 checkout. `beta/0.1.6` starts at `10e678dd`, before 2.6.7: Beta 52 (0.1.5,
+build `101050052`) is on the three Macs, the iPad and the S25. The installed Hoorse daemons stay 0.1.5 and warn that
+2.6.7 is newer than tested until the 0.1.6 release.
 
 **Trustme on 2026-12-21.** PR 2 is on `main` and Trustme's 0.1.1 line: GenUI replay reads a stored `spec`, `patches` or
 `edits` that the model sent as a JSON string (OpenCode ran those calls after its input repair, but the card stayed on "This
