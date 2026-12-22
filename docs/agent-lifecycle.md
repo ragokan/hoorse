@@ -18,6 +18,13 @@ Normal composer sends use native prompt admission. Steer joins the next executio
 waits for the current run to finish. Sending leaves running tools and pending permissions intact.
 Use Stop to interrupt explicitly.
 
+A turn that ends early (Stop, a failure, Deny without a message, Dismiss) leaves its undelivered
+steers in the inbox with the session idle, and the next prompt would deliver them first. After Deny
+or Dismiss the app delivers them itself. Otherwise, a steer admitted before the last `idle` record is
+not drawn in the chat: the composer lists it as **Not sent yet**, with Send now and Remove. OpenCode
+refuses to steer a steer again, so Send now switches it to `queue` and back. A cancel answers OK for
+a message already sent, so Remove looks the message up afterwards.
+
 An accepted queue-first draft must clear even if the host drops during cleanup. Keep cleanup
 as a host/session-scoped, persisted task in the queue track, independent of composer Retry.
 
@@ -77,9 +84,13 @@ New session starts the session in the chosen folder on its host. It makes no wor
 one through OpenCode when a task needs it, and OpenCode decides where its folder goes.
 A session row whose folder lies in a project's worktree offers **Remove worktree…**, which confirms
 and calls `worktree.remove`; git's refusal of a changed checkout asks again before `force`. The
-folder goes and its sessions stay. Hoorse picks no worktree folder and archives nothing with it. A
-session in a worktree opens as any other, and the project lists fold it under its source project
-through `worktree.list` (`packages/client/src/opencode/project-worktrees.ts`).
+folder goes and its sessions stay. OpenCode neither refuses nor interrupts for a session running
+there, and it makes worktrees on a detached HEAD, so their commits are on no branch and go with the
+folder. The question therefore names the running sessions in the folder with their subagents, and
+counts those commits (`git.worktree.unreachable`). **Keep as a branch** creates `kept-<sha>` through
+`git.branch.checkout` first; a count that cannot be read is said, not taken as zero. Hoorse picks no
+worktree folder and archives nothing with it. A session in a worktree opens as any other, and the
+project lists fold it under its source project through `worktree.list` (`packages/client/src/opencode/project-worktrees.ts`).
 
 Create sends the model the form resolved without reading the host's catalog again when the read
 that listed it as enabled is under a minute old at the request (`MODEL_VERIFICATION_MS`); an older
@@ -217,6 +228,10 @@ reloads. Private admission budgets defer work to later passes, and large trees a
 credits for an isolated fresh attempt, so the work budget is amortized rather than a hard
 per-pass ceiling. It does not cap total RPCs or elapsed time. Complete native catalog and
 edge-history reads remain prerequisites. Final archive guards always read fresh state.
+
+A manual archive also cancels the tree's background jobs, or one would wake its archived session when
+it ended ([how](../packages/oc-plugin/README.md)). Automatic archive never takes a session with a
+running job.
 
 Archive preserves native session history and leaves checkout folders untouched. Archiving or deleting a
 chat also clears its [pin](data-model.md#pins), from any client; unarchiving does not pin it again. Explicit

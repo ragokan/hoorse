@@ -702,6 +702,48 @@ describe("git daemon RPCs", () => {
     expect(nestedHead.payload).toMatchObject({ isRepo: false });
   });
 
+  test("counts what removing a worktree would lose: commits on no branch, tag or remote", async () => {
+    const { root } = await makeRepo();
+    // As OpenCode makes one: on a detached HEAD.
+    const tree = join(root, "..", "tree");
+    await git(root, ["worktree", "add", "-q", "--detach", tree]);
+    await connect(["files.read"]);
+    const read = async (requestId: string, directory = tree) =>
+      (
+        await ask<Extract<GitOutboundMessage, { type: "git.worktree.unreachable.response" }>>({
+          type: "git.worktree.unreachable.request",
+          requestId,
+          directory,
+        })
+      ).payload;
+    expect(await read("u1")).toEqual({ requestId: "u1", error: null, count: 0 });
+
+    for (const name of ["a.txt", "b.txt"]) {
+      await writeFile(join(tree, name), name);
+      await git(tree, ["add", name]);
+      await git(tree, ["commit", "-q", "-m", name]);
+    }
+    const sha = (await git(tree, ["rev-parse", "--short", "HEAD"])).trim();
+    expect(await read("u2")).toEqual({
+      requestId: "u2",
+      error: null,
+      count: 2,
+      branch: `kept-${sha}`,
+    });
+    // The offered name is one the repository does not have.
+    await git(root, ["branch", `kept-${sha}`, "main"]);
+    expect((await read("u3")).branch).toBe(`kept-${sha}-2`);
+    // A tag or a remote branch holds them as well as a branch does.
+    await git(tree, ["push", "-q", "origin", "HEAD:refs/heads/elsewhere"]);
+    expect((await read("u4")).count).toBe(0);
+
+    const outside = await mkdtemp(join(tmpdir(), "hoorse-no-git-"));
+    roots.push(outside);
+    const refused = await read("u5", outside);
+    expect(refused.error).toContain("Not a Git repository");
+    expect(refused.count).toBeUndefined();
+  });
+
   test("requires files.read for git reads and files.write for mutations", async () => {
     const { root } = await makeRepo();
     const reader = await connect(["files.read"]);

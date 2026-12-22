@@ -1,10 +1,24 @@
 import type { SessionInfo } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
-import type { OwnServiceClient } from "../runtime/own-service.js";
+import { ownService, type OwnServiceClient } from "../runtime/own-service.js";
 import { retireInputNotices } from "./wake.js";
 import { ArchiveError, type ArchiveProgress } from "./archive-error.js";
 import { revalidateAutomaticArchive, type ArchiveInput } from "./archive-inspection.js";
 import { settleStaleBusy } from "./settle-busy.js";
+
+// Sessions a manual archive is stopping. Every Location's plugin copy shares it: the archive runs in
+// one, a held session's run in its own. In memory, so a restart cannot leave a session held.
+const stoppingKey = Symbol.for("opencode-improved.delegation.archive-stopping.v1");
+const globals = globalThis as typeof globalThis & { [stoppingKey]?: Set<string> };
+const stopping = (globals[stoppingKey] ??= new Set());
+
+/** A run that starts in a session being archived ends at its first step, before any model call. */
+export async function registerArchiveHold(ctx: Plugin.Context) {
+  await ctx.session.hook("experimental.step", async ({ sessionID, first }) => {
+    if (!first || !stopping.has(sessionID)) return;
+    await (await ownService()).session.interrupt({ sessionID, resume: false });
+  });
+}
 
 interface CommitInput {
   ctx: Plugin.Context;
@@ -81,7 +95,14 @@ async function commitLocalArchive(
   // Refresh the tree after confirmation reads, before mutating any member.
   if (mode === "automatic") await revalidateAutomaticArchive(ctx, client, sessions, signal);
   else await retireInputNotices(ctx, [...localIDs], signal);
-  await archiveSessions({ ctx, client, sessions, mode, signal, confirmedSessionIDs });
+  // Cancelling a job, or interrupting a child, wakes a session of the tree. Hold those runs.
+  const held = mode === "automatic" ? [] : sessions.map((session) => session.id);
+  for (const id of held) stopping.add(id);
+  try {
+    await archiveSessions({ ctx, client, sessions, mode, signal, confirmedSessionIDs });
+  } finally {
+    for (const id of held) stopping.delete(id);
+  }
   if (mode === "automatic" && removedSessionIDs.length)
     await retireInputNotices(ctx, removedSessionIDs, signal);
 }
@@ -111,10 +132,13 @@ async function archiveSessions({
       // archive in 2.2.7; the final read/write gap still is not atomic.
     } else {
       await ctx.storage.remove(automaticKey);
+      await cancelJobs(client, session.id, signal);
       const { interrupted } = await client.session.interrupt(
         { sessionID: session.id, resume: false },
         { signal },
       );
+      // The run that just stopped may have started another job on its way out.
+      await cancelJobs(client, session.id, signal);
       // A run that was stopping settles itself; only a turn nothing runs needs settling.
       if (!interrupted) await settleStaleBusy(ctx, client, session, signal);
     }
@@ -134,6 +158,12 @@ async function archiveSessions({
       sessions.map((session) => session.id),
       signal,
     );
+}
+
+/** OpenCode leaves an archived session's background jobs running, and one that ends wakes it. */
+async function cancelJobs(client: OwnServiceClient, sessionID: string, signal: AbortSignal) {
+  for (const job of await client.experimental.job.list({ sessionID }, { signal }))
+    if (job.status === "running") await client.experimental.job.cancel({ id: job.id }, { signal });
 }
 
 /**

@@ -48,6 +48,7 @@ const SESSION_OUTBOUND_TYPES = {
   "git.branch.checkout.response": true,
   "git.stash.response": true,
   "git.sync.response": true,
+  "git.worktree.unreachable.response": true,
   pong: true,
   "push.unregister.response": true,
   "subscription.release.response": true,

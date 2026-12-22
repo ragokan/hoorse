@@ -164,6 +164,48 @@ describe("composer.test", () => {
     app.dispose();
   });
 
+  test("a steer left behind by Stop waits as Not sent yet: Send now goes through the queue, Remove cancels it", async () => {
+    const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_working" } });
+    await app.waitFor("id:composer-queue-track");
+    const inbox = /^\/api\/session\/ses_fx_working\/inbox\/[^/]+$/;
+    const steerAndStop = async (text: string, nth: number) => {
+      await app.type("id:message-input", text);
+      await app.keyboard.press("enter");
+      const prompt = await waitForCall(app, "POST", "/api/session/ses_fx_working/prompt", nth);
+      await app.waitUntil(() => app.value("id:message-input") === "");
+      await app.press("id:message-input-stop-button");
+      await app.waitFor("text:Not sent yet");
+      return prompt.body!.id as string;
+    };
+    const first = await steerAndStop("Check the zero case too", 1);
+    expect(app.count("text:Not sent yet")).toBe(1);
+    // Only the unsent row has Remove; a queued one keeps Edit (disabled) and Send now.
+    expect(app.count("label:Remove message")).toBe(1);
+    expect(app.count("id:composer-queue-first")).toBe(1);
+    await app.press(`id:composer-queued-send-${first}`);
+    await waitForCall(app, "PATCH", inbox, 2);
+    expect(find(app, "PATCH", inbox).map((call) => call.body)).toEqual([{ delivery: "queue" }, { delivery: "steer" }]);
+    await app.waitFor("text:Not sent yet", { state: "gone" });
+    app.dispose();
+  });
+
+  test("Remove drops an unsent steer and looks it up, since a cancel answers OK for a sent one", async () => {
+    const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_working" } });
+    await app.waitFor("id:composer-queue-track");
+    await app.type("id:message-input", "Never mind this one");
+    await app.keyboard.press("enter");
+    const prompt = await waitForCall(app, "POST", "/api/session/ses_fx_working/prompt");
+    await app.waitUntil(() => app.value("id:message-input") === "");
+    await app.press("id:message-input-stop-button");
+    await app.waitFor("text:Not sent yet");
+    await app.press("label:Remove message");
+    const id = prompt.body!.id as string;
+    await waitForCall(app, "DELETE", `/api/session/ses_fx_working/inbox/${id}`);
+    await waitForCall(app, "GET", `/api/session/ses_fx_working/message/${id}`);
+    await app.waitFor("text:Not sent yet", { state: "gone" });
+    app.dispose();
+  });
+
   test("a failed session action shows a red alert above the editor and clears on send", async () => {
     const app = await open(ENTRY, { ...WINDOW, storage: { [SESSION_ACTIONS_KEY]: "true" } });
     await app.waitFor("id:message-input");

@@ -1,6 +1,7 @@
 // Archiving from the composer: a subagent from the subagents pill, or this agent (/exit, /clear).
 // Archiving the finished subagents: inspect each finished child, one question for all of them when running
 // work stops, archive them one by one with progress, count failures.
+import { signal, untracked } from "nsh";
 import type { HostStore } from "../../core";
 import { confirmDialog, type ConfirmDialogInput, toast } from "../../ui";
 import { showArchiveToast } from "../history/archive-undo";
@@ -11,6 +12,15 @@ export type ArchiveFinishedStatus =
   | { kind: "idle" }
   | { kind: "archiving"; completedCount: number; totalCount: number }
   | { kind: "failed"; failedCount: number; totalCount: number };
+
+/** The subagents being archived, by session id, from a row or the finished ones together: none is taken twice. */
+const archiving = signal<ReadonlySet<string>>(new Set());
+export const isArchivingSubagent = (id: string) => archiving().has(id);
+function setArchiving(ids: readonly string[], on: boolean) {
+  const next = new Set(untracked(archiving));
+  for (const id of ids) on ? next.add(id) : next.delete(id);
+  archiving.set(next);
+}
 
 /** Inspects a session's archive:reviewQuestion(checked: { check: { inspection?: ArchiveInspectionLike | null } }): ConfirmDialogInput | null when it is archived already. */
 export async function review(host: HostStore, id: string) {
@@ -36,6 +46,8 @@ export function reviewQuestion(checked: { check: { inspection?: ArchiveInspectio
 
 /** One child: inspect it, ask when work stops, archive it. */
 export async function archiveSubagent(host: HostStore, id: string): Promise<void> {
+  if (untracked(() => isArchivingSubagent(id))) return;
+  setArchiving([id], true);
   try {
     const checked = await review(host, id);
     if (!checked) return;
@@ -45,16 +57,28 @@ export async function archiveSubagent(host: HostStore, id: string): Promise<void
     showArchiveToast(host, [id]);
   } catch (error) {
     toast.error(composerErrorMessage(error));
+  } finally {
+    setArchiving([id], false);
   }
 }
 
 /** Every finished child (not running, not needing input): one question, then one by one with progress. */
 export async function archiveFinishedSubagents(
   host: HostStore,
-  ids: readonly string[],
+  finished: readonly string[],
   onStatus: (status: ArchiveFinishedStatus) => void,
 ): Promise<void> {
+  const ids = finished.filter((id) => !untracked(() => isArchivingSubagent(id)));
   if (!ids.length) return;
+  setArchiving(ids, true);
+  try {
+    await archiveEach(host, ids, onStatus);
+  } finally {
+    setArchiving(ids, false);
+  }
+}
+
+async function archiveEach(host: HostStore, ids: readonly string[], onStatus: (status: ArchiveFinishedStatus) => void): Promise<void> {
   let completedCount = 0;
   let failedCount = 0;
   let totalCount = ids.length;

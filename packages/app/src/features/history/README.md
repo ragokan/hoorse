@@ -19,7 +19,7 @@ The row menu's labels come from src/app's action catalog (`actionMenuTitle`), wi
 ## State and data
 
 - Filters persist in Storage `@hoorse:history-filters` as `{ state, version }`. The folder isn't saved. Unknown keys are kept, but saved Archive and Status filters are dropped on read; neither filter is offered. The age filter accepts a custom day count (`BareInput` in `ui/filters.tsx`).
-- Bulk actions run against a `BulkStore` (a `HostStore` satisfies it), four at a time. Busy counts come from `sessionStatus().type === "busy"`. Successful bulk unarchive removes the restored rows without a manual refresh. Row and bulk deletes both prompt with **Cancel** and **Delete**; an already-gone session counts as deleted.
+- Bulk actions run against a `BulkStore` (a `HostStore` satisfies it), four at a time. Busy counts come from `sessionStatus().type === "busy"`. Successful bulk unarchive removes the restored rows without a manual refresh. Row and bulk deletes both prompt with **Cancel** and **Delete**, then read the host again (`confirmFresh`) and ask again if a session started running or was restored; an already-gone session counts as deleted.
 - After an action History calls `HostStore.sync()`, which re-reads a loaded archive with the catalog, so a newly archived session moves into History on the same refresh.
 - Row state (pending operation, delete error, open menu) lives in signals keyed by row, because `List` recycles rows.
 - `archived.ts` builds the archived-session tree; the Command Center uses it too.

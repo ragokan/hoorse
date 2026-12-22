@@ -205,6 +205,25 @@ export const GitReposResponse = type({
 });
 export type GitReposResponse = typeof GitReposResponse.infer;
 
+/** What removing a worktree would lose: the commits of its HEAD that no branch, tag or remote holds. */
+export const GitWorktreeUnreachableRequest = type({
+  type: "'git.worktree.unreachable.request'",
+  requestId: "string",
+  directory: nonEmpty,
+});
+export type GitWorktreeUnreachableRequest = typeof GitWorktreeUnreachableRequest.infer;
+export const GitWorktreeUnreachableResponse = type({
+  type: "'git.worktree.unreachable.response'",
+  payload: {
+    requestId: "string",
+    "error?": "string | null",
+    "count?": count,
+    /** With a count above 0: a branch name the repository does not have, to keep them under. */
+    "branch?": "string",
+  },
+});
+export type GitWorktreeUnreachableResponse = typeof GitWorktreeUnreachableResponse.infer;
+
 export const GitStageRequest = type({
   type: "'git.stage.request'",
   requestId: "string",
@@ -340,6 +359,10 @@ export type GitStashPayload = Omit<GitStashResponse["payload"], "requestId">;
 export type GitBranchCheckoutPayload = Omit<GitBranchCheckoutResponse["payload"], "requestId">;
 export type GitSyncPayload = Omit<GitSyncResponse["payload"], "requestId">;
 export type GitReposPayload = Omit<GitReposResponse["payload"], "requestId">;
+export type GitWorktreeUnreachablePayload = Omit<
+  GitWorktreeUnreachableResponse["payload"],
+  "requestId"
+>;
 
 /** Every git request and response, for the messages unions and dispatch. */
 export const GitInboundSchemas = [
@@ -356,6 +379,7 @@ export const GitInboundSchemas = [
   GitBranchCheckoutRequest,
   GitStashRequest,
   GitSyncRequest,
+  GitWorktreeUnreachableRequest,
 ] as const;
 
 export const GitOutboundSchemas = [
@@ -372,4 +396,5 @@ export const GitOutboundSchemas = [
   GitBranchCheckoutResponse,
   GitStashResponse,
   GitSyncResponse,
+  GitWorktreeUnreachableResponse,
 ] as const;

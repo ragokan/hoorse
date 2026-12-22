@@ -57,7 +57,7 @@ export interface OwnServiceClient {
   model: Pick<OpenCodeClient["model"], "list">;
   provider: Pick<OpenCodeClient["provider"], "list">;
   experimental: {
-    job: Pick<OpenCodeClient["experimental"]["job"], "list">;
+    job: Pick<OpenCodeClient["experimental"]["job"], "list" | "cancel">;
     automation: Pick<
       OpenCodeClient["experimental"]["automation"],
       "create" | "list" | "get" | "delete"

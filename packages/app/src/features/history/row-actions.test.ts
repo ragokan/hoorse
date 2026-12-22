@@ -25,6 +25,7 @@ function gatedCore() {
   const host = {
     connected: () => true,
     api: {
+      getSession: async () => info,
       listSessions: async () => {
         await gate;
         return { data: [], cursor: { next: null } };

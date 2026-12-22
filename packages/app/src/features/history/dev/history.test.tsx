@@ -4,7 +4,7 @@
 // their confirmations, and the row's delete and menu.
 //   nsh test src/features/history/dev/history.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { alertShown, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
+import { alertMessage, alertShown, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 import { rowActionHitSlop } from "../ui/rows";
 
 const ENTRY = "../../palette/dev/Entry.tsx";
@@ -370,6 +370,26 @@ test("a bulk Unarchive the host refuses for one session reports it, and Retry fa
   expect(summary(app)).toBe(`1 of ${TOTAL - 2} sessions`);
 });
 
+test("a child session a bulk Unarchive cannot restore is counted, and Retry failed reaches it through its restored parent", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await app.host.send("dev.history.nest", { sessionID: "ses_fx_archived_failed", parentID: "ses_fx_archived" });
+  await openHistory(app);
+  await app.host.send("dev.history.refuse-unarchive", { sessionID: "ses_fx_archived_failed", message: "The folder is unavailable (fixture)" });
+  // Only the parent is selected; Unarchive takes its child along.
+  await reveal(app, "ses_fx_archived");
+  await app.press("id:history-checkbox-ses_fx_archived");
+  await app.press("id:history-bulk-unarchive");
+  await app.waitFor("id:history-bulk-report");
+  expect(app.texts()).toContain("Could not unarchive 1 of 2 sessions");
+  expect(app.accessibility("id:history-bulk-report-summary")?.name).toBe("1 succeeded, 1 failed.");
+  expect(app.texts()).toContain("Webhook signing spike: The folder is unavailable (fixture)");
+  // The parent is restored and gone from History; Retry still runs its branch.
+  await app.host.send("dev.history.refuse-unarchive", { sessionID: "ses_fx_archived_failed" });
+  await app.press("id:history-bulk-retry");
+  await app.waitUntil(() => !app.shows("id:history-bulk-report"));
+  await app.waitUntil(() => summary(app) === "1 of 2 sessions");
+});
+
 test("bulk delete asks first; Cancel keeps the sessions, Delete removes them", async () => {
   using app = await open(ENTRY, WINDOW);
   await openHistory(app);
@@ -400,6 +420,37 @@ test("the row's delete asks first and removes the session", async () => {
   await app.press("id:history-delete-ses_fx_archived_failed");
   await alertShown(app);
   await app.waitUntil(() => !app.shows("id:session-ses_fx_archived_failed"));
+});
+
+/** Another client changes `sessionID` while the first alert is up; it is confirmed, every later one is cancelled. */
+async function changeWhileAsked(app: App, sessionID: string, change: "run" | "restore") {
+  await app.host.send("dev.history.change", { sessionID, change });
+  let asked = 0;
+  app.onDialog((dialog) => dialog.buttons[asked++ ? 0 : dialog.buttons.length - 1] ?? null);
+}
+
+test("bulk delete asks again when a session started running while the dialog was open", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await reveal(app, "ses_fx_archived");
+  await app.press("id:history-checkbox-ses_fx_archived");
+  await changeWhileAsked(app, "ses_fx_archived", "run");
+  await app.press("id:history-bulk-delete");
+  await app.waitUntil(() => app.dialogs().length === 2);
+  expect(alertMessage(app)).toContain("1 session is currently running");
+  expect(app.shows("id:session-ses_fx_archived")).toBe(true);
+  expect(summary(app)).toBe(`${TOP_LEVEL} of ${TOTAL} sessions`);
+});
+
+test("the row's delete asks again when the session was restored while the dialog was open", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await reveal(app, "ses_fx_archived_failed");
+  await app.hover("id:session-ses_fx_archived_failed");
+  await changeWhileAsked(app, "ses_fx_archived_failed", "restore");
+  await app.press("id:history-delete-ses_fx_archived_failed");
+  await app.waitUntil(() => app.dialogs().length === 2);
+  expect(alertMessage(app)).toContain("started running or was restored");
 });
 
 test("the row menu copies the id and restores the session; it offers no archive, read or done action", async () => {

@@ -13,6 +13,7 @@ export type BulkAction = "delete" | "unarchive";
 export interface BulkStore {
   /** The host's session reads, for a fresh delete inspection; absent in test stubs (catalog fallback). */
   api?: {
+    getSession(sessionID: string, signal?: AbortSignal): Promise<SessionInfo>;
     listSessions(
       query: { parentID?: string | null; limit?: number; cursor?: string },
       signal?: AbortSignal,
@@ -43,10 +44,12 @@ export interface BulkFailure {
 }
 export interface BulkOutcome {
   action: BulkAction;
-  /** Sessions the action was asked to act on. */
+  /** Sessions the action was asked to act on, plus the child sessions Unarchive took along that failed. */
   total: number;
   succeeded: string[];
   failed: BulkFailure[];
+  /** Sessions Unarchive restored above a child it could not: Retry runs their branch again to reach it. */
+  partial: string[];
   /** Nothing to do for these, with the reason; not a failure. */
   skipped: { key: string; title: string; reason: string }[];
   /** The user pressed Stop; sessions not yet started were left alone. */
@@ -133,6 +136,9 @@ function byHost(nodes: readonly SessionNode[]) {
   return hosts;
 }
 
+/** Every session a projected branch holds under `node`. */
+const below = (node: SessionNode): SessionNode[] => node.children.flatMap((child) => [child, ...below(child)]);
+
 /** Whether a projected archived branch contains the selected child. */
 function containsSession(outer: SessionNode, inner: SessionNode): boolean {
   return outer.children.some(
@@ -178,6 +184,8 @@ export interface DeletePlan {
   roots: SessionNode[];
   /** Each root with the selected sessions beneath it, which its delete removes too. */
   groups: Map<string, SessionNode[]>;
+  /** The sessions (`sessionRowKey`) it takes that are in use: running, or not archived. */
+  live: ReadonlySet<string>;
 }
 
 /** What a fresh host read says a delete takes: every native descendant id, and how many run. */
@@ -185,6 +193,8 @@ export interface NativeDeleteCounts {
   descendants: number;
   running: number;
   ids: ReadonlySet<string>;
+  /** Those among `ids` that are running, or not archived. */
+  live: ReadonlySet<string>;
 }
 
 /**
@@ -200,6 +210,13 @@ export async function inspectNativeDelete(
   const api = store.api;
   if (!api) throw new Error("The host cannot be inspected for native descendants.");
   const ids = new Set([sessionID]);
+  const live = new Set<string>();
+  // A session already gone has nothing left to lose.
+  const root = await api.getSession(sessionID, signal).catch((error: unknown) => {
+    if (isNotFound(error)) return null;
+    throw error;
+  });
+  if (root && !root.time.archived) live.add(sessionID);
   for (const parentID of ids) {
     let cursor: string | undefined;
     const seen = new Set<string>();
@@ -209,6 +226,7 @@ export async function inspectNativeDelete(
       for (const child of page.data) {
         if (child.parentID !== parentID) throw new Error("OpenCode returned an unexpected child session");
         ids.add(child.id);
+        if (!child.time.archived) live.add(child.id);
       }
       cursor = page.cursor.next ?? undefined;
       if (cursor && seen.has(cursor)) throw new Error("OpenCode repeated a session page");
@@ -216,7 +234,9 @@ export async function inspectNativeDelete(
     } while (cursor);
   }
   const active = await api.activeSessions(signal);
-  return { descendants: ids.size - 1, running: [...ids].filter((id) => active[id]).length, ids };
+  const running = [...ids].filter((id) => active[id]);
+  for (const id of running) live.add(id);
+  return { descendants: ids.size - 1, running: running.length, ids, live };
 }
 /**
  * Walks every root of one host in the bulk pool (a remote host answers each page in a round trip, so one root
@@ -259,6 +279,8 @@ export async function planDelete(nodes: readonly SessionNode[], host: BulkHost, 
   let running = 0;
   let runningUnknown = false;
   let archiveUnknown = false;
+  const live = new Set<string>();
+  const inUse = (serverId: string, id: string) => live.add(sessionRowKey({ serverId, session: { id } }));
   for (const [serverId, group] of byHost(nodes)) {
     const store = host.store(serverId);
     if (!store) {
@@ -279,6 +301,7 @@ export async function planDelete(nodes: readonly SessionNode[], host: BulkHost, 
         if (counts.descendants) parents += 1;
         running += counts.running;
         for (const id of counts.ids) everything.add(id);
+        for (const id of counts.live) inUse(serverId, id);
       }
     } else {
       if (store.archivedSessions() === undefined) archiveUnknown = true;
@@ -289,6 +312,10 @@ export async function planDelete(nodes: readonly SessionNode[], host: BulkHost, 
       }
       if (!store.connected()) runningUnknown = true;
       else running += [...everything].filter((id) => store.sessionStatus(id)?.type === "busy").length;
+      for (const id of everything) {
+        const known = catalog.byID.get(id);
+        if ((known && !known.time.archived) || store.sessionStatus(id)?.type === "busy") inUse(serverId, id);
+      }
     }
     total += everything.size;
     // A selected session under a selected root goes with that root.
@@ -298,12 +325,32 @@ export async function planDelete(nodes: readonly SessionNode[], host: BulkHost, 
         if (node.serverId === serverId && below.has(node.session.id)) groups.get(sessionRowKey(root))?.push(node);
     }
   }
-  return { selected: nodes.length, total, childSessions: total - nodes.length, parents, running, runningUnknown, archiveUnknown, roots, groups };
+  return { selected: nodes.length, total, childSessions: total - nodes.length, parents, running, runningUnknown, archiveUnknown, roots, groups, live };
 }
+
+/**
+ * A confirmation can stay open for any length of time, so the host is read again once it is confirmed, and
+ * asked again if the delete now takes a session that started running or was restored. Resolves the read
+ * to delete from, or null when declined.
+ */
+export async function confirmFresh<T extends { live: ReadonlySet<string> }>(
+  shown: T,
+  ask: (state: T, changed: boolean) => Promise<boolean>,
+  read: () => Promise<T>,
+): Promise<T | null> {
+  for (let changed = false; await ask(shown, changed); changed = true) {
+    const now = await read();
+    if ([...now.live].every((key) => shown.live.has(key))) return now;
+    shown = now;
+  }
+  return null;
+}
+
+const CHANGED = "A session here started running or was restored since you were asked. ";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-export function deleteConfirmation(plan: DeletePlan): ConfirmDialogInput {
+export function deleteConfirmation(plan: DeletePlan, changed = false): ConfirmDialogInput {
   let children = plan.childSessions
     ? ` ${plural(plan.parents, "of them has", "of them have")} native child sessions, so ${plural(plan.childSessions, "more child session is", "more child sessions are")} deleted with them (${plural(plan.total, "session", "sessions")} in total), including archived sessions, even when the filters do not show them.`
     : " None of them has native child sessions.";
@@ -315,7 +362,7 @@ export function deleteConfirmation(plan: DeletePlan): ConfirmDialogInput {
   else if (plan.runningUnknown) running = " Whether any are running could not be checked.";
   return {
     title: `Delete ${plural(plan.selected, "session", "sessions")}?`,
-    message: `Permanently delete ${plural(plan.selected, "selected session", "selected sessions")} and all their messages.${children}${running} This cannot be undone.`,
+    message: `${changed ? CHANGED : ""}Permanently delete ${plural(plan.selected, "selected session", "selected sessions")} and all their messages.${children}${running} This cannot be undone.`,
     confirmLabel: `Delete ${plan.total === plan.selected ? plural(plan.selected, "session", "sessions") : plural(plan.total, "session", "sessions")}`,
     destructive: true,
   };
@@ -393,11 +440,18 @@ export async function runUnarchive(nodes: readonly SessionNode[], host: BulkHost
       const group = [node, ...archived.filter((entry) => entry !== node && containsSession(node, entry))];
       const failures = new Map<string, unknown>();
       await restoreBranch(host, node, hosts, failures);
-      for (const member of group) {
+      // Every session of the branch counts, selected or not: a child left archived is not a success.
+      const selected = new Set(group.map(sessionRowKey));
+      let childFailed = false;
+      for (const member of [node, ...below(node)]) {
         const key = sessionRowKey(member);
-        if (failures.has(key)) outcome.failed.push({ key, title: title(member), message: messageOf(failures.get(key)) });
-        else outcome.succeeded.push(key);
+        if (failures.has(key)) {
+          outcome.failed.push({ key, title: title(member), message: messageOf(failures.get(key)) });
+          if (!selected.has(key)) outcome.total++;
+          childFailed = true;
+        } else if (selected.has(key)) outcome.succeeded.push(key);
       }
+      if (childFailed && !failures.has(sessionRowKey(node))) outcome.partial.push(sessionRowKey(node));
       done += group.length;
       options.onProgress?.({ done, total: nodes.length });
     },
@@ -415,7 +469,7 @@ export interface BulkRunOptions {
 }
 
 function emptyOutcome(action: BulkAction, total: number): BulkOutcome {
-  return { action, total, succeeded: [], failed: [], skipped: [], stopped: false };
+  return { action, total, succeeded: [], failed: [], partial: [], skipped: [], stopped: false };
 }
 
 /** The native events update the replica; this settles hosts whose events were missed. */
@@ -434,7 +488,7 @@ export function describeOutcome(outcome: BulkOutcome): string {
 }
 
 /** The single-row delete's confirmation, from a fresh inspection. */
-export function singleDeleteConfirmation(node: SessionNode, counts: { descendants: number; running: number }): ConfirmDialogInput {
+export function singleDeleteConfirmation(node: SessionNode, counts: { descendants: number; running: number }, changed = false): ConfirmDialogInput {
   const count = counts.descendants;
   const running = counts.running;
   const scope = count
@@ -445,6 +499,6 @@ export function singleDeleteConfirmation(node: SessionNode, counts: { descendant
     title: "Delete session?",
     confirmLabel: "Delete",
     destructive: true,
-    message: `Permanently delete “${node.session.title ?? "Untitled session"}”${scope}${warning} This cannot be undone.`,
+    message: `${changed ? CHANGED : ""}Permanently delete “${node.session.title ?? "Untitled session"}”${scope}${warning} This cannot be undone.`,
   };
 }

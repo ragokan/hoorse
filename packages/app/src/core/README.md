@@ -423,6 +423,8 @@ class HostStore {
   readState(): HostReadState;                    // tracked: online | connecting | offline (hostReadState(host))
   abort(id); rename(id, title);
   stopSession(id, signal?);                      // Stop: cancelPoolResume, then interrupt
+  deliverSteer(id, inboxID); removePrompt(id, inboxID);  // a steer a turn ended without; remove → true if it had been sent
+  replyPermission(); cancelForm();               // a bare Deny or a Dismiss also delivers the session's pending steers
   poolResume(id): PoolResumeRead;                // automatic Claude resumes: retain(); state(); rows(); refresh()
   cancelPoolResume(id, signal?): Promise<number>; refreshPoolResumes();   // read, delete, read again; app resume
   inspectArchive(id, { scope?: "local" }?): Promise<ArchiveCheck>;
@@ -1113,7 +1115,8 @@ File API notes:
 - `rows()` lists them only while the read is ready (`usePoolResumeControls`'s `owned`). Automations
   turned off, or a daemon without the route, read as none.
 - `host.cancelPoolResume(id)` reads, deletes each, reads again, and throws "Automatic resume is still
-  scheduled. Try again." when one remains. `host.stopSession(id)` cancels, then interrupts.
+  scheduled. Try again." when one remains. `host.stopSession(id)` cancels, then interrupts; a failed cancel is
+  thrown after the interrupt, which goes out either way.
   `host.refreshPoolResumes()` is the app-resume re-read.
 
 **Tool images and stored originals** (`api.ts`, `media.ts`; tool-image-gallery.tsx)

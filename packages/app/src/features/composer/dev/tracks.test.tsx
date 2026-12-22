@@ -235,6 +235,27 @@ test("subagents: a refused archive says why and keeps the child; Archive finishe
   expect(has(app, "id:subagents-track-archive-failed")).toBe(false);
 });
 
+test("subagents: a child being archived says so and takes no second archive, from its row or Archive finished", async () => {
+  using app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_parent" } });
+  await app.waitFor("id:subagents-track-header");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-row-ses_fx_child_done");
+  await app.host.send("dev.composer.hold", { method: "sessions.inspect_archive" });
+  const button = "id:subagents-track-archive-ses_fx_child_done";
+  await app.hover("id:subagents-track-row-ses_fx_child_done");
+  await app.press(button);
+  // A spinner holds the button, also with the pointer gone, and another press does nothing.
+  await app.hover("id:subagents-track-archive-finished");
+  expect(app.accessibility(button)).toMatchObject({ disabled: true });
+  expect(app.count("label:Archiving")).toBe(1);
+  await app.press(button).catch(() => {});
+  await app.press("id:subagents-track-archive-finished");
+  await app.host.send("dev.composer.release");
+  await app.waitUntil(() => !has(app, "id:subagents-track-row-ses_fx_child_done"));
+  expect(rpc(app, "sessions.inspect_archive").length).toBe(1);
+  expect(rpc(app, "sessions.archive").length).toBe(1);
+});
+
 test("subagents: a child's own archive action says why when the host refuses, and works on the next press", async () => {
   using app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_parent", [REFUSE_ONCE_KEY]: "sessions.archive" } });
   await app.waitFor("id:subagents-track-header");

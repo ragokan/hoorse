@@ -4,6 +4,7 @@ import { effect, signal } from "nsh";
 import type { Core, SessionNode } from "../../core";
 import { confirmDialog, toast } from "../../ui";
 import {
+  confirmFresh,
   deleteConfirmation,
   describeOutcome,
   planDelete,
@@ -46,8 +47,13 @@ export function createHistoryBulk(input: { selectedNodes: () => readonly Session
     const starting = () => phase.set({ action, stage: "running", done: 0, total });
     phase.set({ action, stage: "checking", done: 0, total });
     if (action === "delete") {
-      const plan = await planDelete(nodes, input.host, signal);
-      if (signal.aborted || !(await confirmDialog(deleteConfirmation(plan)))) return null;
+      const read = () => planDelete(nodes, input.host, signal);
+      const plan = await confirmFresh(
+        await read(),
+        async (shown, changed) => !signal.aborted && (await confirmDialog(deleteConfirmation(shown, changed))),
+        read,
+      );
+      if (!plan) return null;
       starting();
       return runDelete(plan, input.host, { signal, onProgress });
     }
@@ -69,11 +75,12 @@ export function createHistoryBulk(input: { selectedNodes: () => readonly Session
     controller = null;
     phase.set(null);
     if (!outcome) return;
-    // What failed stays selected, so Retry and the row menus still reach it.
-    input.selection.replace(outcome.failed.map((entry) => entry.key));
+    // What failed stays selected, so Retry and the row menus still reach it. A restored parent of a failed child
+    // has left the list, and with it the selection; Retry holds on to it.
+    const again = new Set([...outcome.failed.map((entry) => entry.key), ...outcome.partial]);
+    input.selection.replace(again);
     if (outcome.failed.length || outcome.stopped || outcome.skipped.length) {
-      const failed = new Set(outcome.failed.map((entry) => entry.key));
-      reported.set({ outcome, failedNodes: nodes.filter((node) => failed.has(sessionRowKey(node))) });
+      reported.set({ outcome, failedNodes: nodes.filter((node) => again.has(sessionRowKey(node))) });
     } else toast.show(describeOutcome(outcome), { testID: "history-bulk-toast" });
   }
 

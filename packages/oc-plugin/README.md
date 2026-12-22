@@ -95,9 +95,12 @@ OpenCode owns the delegation depth limit
 validation failure happens before any edge is recorded, and a `subagent_send` that has nothing to
 deliver is refused before it revives an automatically archived child.
 
-Manual and UI archive interrupt a running child before archiving it. OpenCode 2.2.7 then reports
-that cancellation to the child's parent, archived or not, and the wake can start after the
-parent's own interrupt. Once the archive is written the plugin reads the native execution map and
+Manual and UI archive interrupt a running child before archiving it, and cancel the background jobs
+of every member before and after its interrupt: a job left running would wake its archived session
+when it ends. Cancelling a job wakes its session too, with a `cancelled` notice, and OpenCode 2.2.7
+reports an interrupted child to its parent, archived or not, possibly after the parent's own
+interrupt. While it stops the tree the plugin therefore ends any run that starts there at its first
+step, before a model call. Once the archive is written it reads the native execution map and
 interrupts any archived member it finds running, so no archived session stays marked running.
 The wasted wake request itself cannot be prevented from the plugin.
 
@@ -373,7 +376,7 @@ archive's final guard does the same, and holds the archive. The rules:
   a background job is never automatically archived and an
   archive inspection lists it as `running`. A job list that cannot be read makes cleanup skip its
   pass (`JobsUnreadableError`), holds an automatic archive and leaves a manual inspection `unknown`,
-  including when the route answers 404. A manual archive still interrupts the session it archives, which does not stop its job, so confirm it only when the job may be abandoned.
+  including when the route answers 404. A manual archive cancels the jobs of the sessions it archives, so confirm it only when they may be abandoned, and fails if it cannot list them.
 
 ## Same-host peer messages
 

@@ -44,6 +44,13 @@ handler for `composer.add-file` (Add to chat) for every session's draft, mounted
   after the promise resolves. `/clear` uses this export; see the New session README for the
   transcript-fork call in `src/features/session/turn-actions.ts`.
 
+### The queue
+
+The track above the input lists the queued prompts and, while no turn runs, each steer a turn ended
+without (`SessionTimeline.unsent`), marked **Not sent yet**: Send now and Remove, and the disabled
+Edit. Queue first counts queued prompts only. What leaves a steer behind is in
+[agent lifecycle](../../../../../docs/agent-lifecycle.md#execution).
+
 ### Picker and tracks
 
 - The wide picker is NSH's `Command`: one 368 pt list with a heading per provider (its mark and the
@@ -155,7 +162,7 @@ The tests use `createFixtureCore()` via `dev/Entry.tsx`. Its FakeTransport recor
 | `dev/composer.completions.test.tsx` (client-commands describe) | The app's commands first in the list, aliases; /account explains and clears; /btw and /side validate; /btw asks `session.generate` and opens the side question tab (Send to main chat); /side forks into a Side chat tab; /exit from the list archives at once; /clear archives and opens a fresh draft in the project with its model; `/exit now` goes to the agent; /compact from the list (`session.compact`, draft cleared) and sent mid-turn (the toast) |
 | `dev/composer.entry-a.test.tsx` (queue-first describe) | Queue first admits ahead of the queued prompt and cancels the original; Alt+Enter while running, steer when idle; refuses a native command, and any leading `/name` without reading the catalog; failed cleanup shows its note and Retry |
 | `dev/model-picker.test.tsx` | Wide keys and Older models; narrow settings and accordion (no Agents section), bottom search, three-stage Escape, keyboard toggle, Thinking/Speed/Mode picks, and remembered speed; the view logic without an app: the picker opens on the selected model's provider (else the first), the phone's sections list providers only, the Mac's list is every provider under its heading, and the phone page stacks providers |
-| `dev/tracks.test.tsx`, `dev/composer.entry-a.test.tsx` (focus-hint describe) | Pill geometry, tasks and subagents (a row's archive action is a toolbar button: tooltip after 300 ms, its glyph a fixed `foreground-muted`), MCP, job controls and incremental output, Move to background (⌘B), Git gating, event refresh and visibility-aware polling, and the diff pill in a folder whose `filesystem.changed` events keep coming while its first read is in flight (a read in flight restarts only once there are totals, as TanStack's `invalidateQueries`); focus hint at wide and narrow widths, the placeholder's one short copy at every width, and the resting look (border, hint) while the window isn't key |
+| `dev/tracks.test.tsx`, `dev/composer.entry-a.test.tsx` (focus-hint describe) | Pill geometry, tasks and subagents (a row's archive action is a toolbar button: tooltip after 300 ms, its glyph a fixed `foreground-muted`; while it archives it holds a spinner and takes no second press), MCP, job controls and incremental output, Move to background (⌘B), Git gating, event refresh and visibility-aware polling, and the diff pill in a folder whose `filesystem.changed` events keep coming while its first read is in flight (a read in flight restarts only once there are totals, as TanStack's `invalidateQueries`); focus hint at wide and narrow widths, the placeholder's one short copy at every width, and the resting look (border, hint) while the window isn't key |
 | `dev/attachments-entry.test.tsx` (attachments describe) | A small paste is inlined; a file over 256 KiB is uploaded (`file:` URI, the host's id); a copied local file (`file:` URL) is read on this device and inlined or uploaded like a picked file; past 4 MiB the attachment error, nothing uploaded. Fails against the previous inline-only `attachments.ts`. Paste image (`readClipboardImage`, clipboard-image.ts): an empty clipboard is never read (`hasImage` first), an image becomes `clipboard.png` with its bytes |
 | `dev/attachments-entry.test.tsx` (add-to-chat describe) | Add to chat without a mounted composer: a line range goes into the saved draft and the composer that opens later adopts it; a missing file shows as the attachment error; an unknown host is refused |
 | `src/features/new-session/new-session.test.tsx` | Launcher fields, Create, inline failures and retries, per-ID drafts, real fixture transcript-to-draft handoff |

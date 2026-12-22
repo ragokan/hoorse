@@ -321,6 +321,9 @@ export class FakeTransport implements HostTransport {
   gitStatus(directory: string) {
     return Promise.resolve(this.git.logRead("status", directory, this.git.status(directory)));
   }
+  gitUnreachableCommits(directory: string) {
+    return Promise.resolve(this.git.unreachableCommits(directory));
+  }
   gitDiff(input: { directory: string; path: string; originalPath?: string; staged: boolean; context?: number; ignoreWhitespace?: boolean }) {
     return Promise.resolve(this.git.diff(input));
   }
@@ -1402,8 +1405,8 @@ export class FakeTransport implements HostTransport {
       if (!pending) throw new HttpError(409, "The inbox item was already delivered");
       const delivery = body.delivery === "steer" ? "steer" : "queue";
       this.emit("session.inbox.delivery.changed", { sessionID: id, inboxID, delivery });
-      // Steering joins the running turn.
-      if (delivery === "steer" && this.active.has(id))
+      // Steering joins the running turn, or wakes an idle session, which delivers it.
+      if (delivery === "steer")
         void sleep(this.streamDelayMs).then(() => this.emit("session.inbox.delivered", { sessionID: id, inboxID }));
       return empty();
     }
@@ -1888,6 +1891,8 @@ export class FakeTransport implements HostTransport {
       }
       case "sessions.unarchive": {
         const session = this.archived.get(input.sessionID);
+        // As the plugin: unarchiving a session that is not archived succeeds.
+        if (!session && this.sessions.has(input.sessionID)) return { unarchived: [input.sessionID] };
         if (!session) throw new HttpError(404, "Session not found");
         const { archived: _archived, ...time } = session.time;
         this.archived.delete(session.id);

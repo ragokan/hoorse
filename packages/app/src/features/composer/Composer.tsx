@@ -12,7 +12,7 @@ import { sessionAgentControls } from "./controls";
 import { useAgentControlPalette } from "./palette-actions";
 import { type Admit, type Submission, sessionDraft } from "./draft";
 import { messagePlaceholder } from "./logic/labels";
-import { QUEUE_EDIT_DISABLED_REASON, queuedMessagesFromInbox, queueSendDisabledReason, sentMessageTexts } from "./logic/queue";
+import { QUEUE_EDIT_DISABLED_REASON, type QueuedMessage, queuedMessagesFromInbox, queueSendDisabledReason, sentMessageTexts } from "./logic/queue";
 import { AgentControls } from "./ui/agent-controls";
 import { SendError } from "./ui/attachments";
 import { onAddedToChat } from "./add-to-chat";
@@ -225,7 +225,9 @@ function SessionComposer(props: ComposerProps) {
   props.registerDropSink?.({ canDrop: attachments.canDrop, drop: attachments.drop });
   cleanup(() => props.registerDropSink?.(null));
 
-  const queued = () => queuedMessagesFromInbox(timeline?.inbox());
+  // A steer left behind is listed only while no turn runs: a running one still picks it up.
+  const queued = () => queuedMessagesFromInbox(timeline?.inbox(), isRunning() ? undefined : timeline?.unsent());
+  const queuedPrompts = () => queued().filter((item) => !item.unsent).length;
   const queueDisabledReason = () => queueSendDisabledReason(writable(), pending());
 
   function runAction(label: string, task: () => Promise<unknown>) {
@@ -233,10 +235,14 @@ function SessionComposer(props: ComposerProps) {
     commandError.set(undefined);
     void runSessionAction(session, label, task);
   }
-  const sendQueuedNow = (id: string) =>
+  const sendQueuedNow = (item: QueuedMessage) =>
     void runAction("Sending queued message", async () => {
       const current = host();
-      if (current) await current.sendQueuedNow(sessionId, id);
+      if (current) await (item.unsent ? current.deliverSteer(sessionId, item.id) : current.sendQueuedNow(sessionId, item.id));
+    });
+  const removeQueued = (item: QueuedMessage) =>
+    void runAction("Removing message", async () => {
+      if (await host()?.removePrompt(sessionId, item.id)) toast.show("That message was already sent.");
     });
   // Interrupt: poolResume.stop() ("Interrupting"; refused unless writable), then the input
   // takes the focus.
@@ -442,7 +448,7 @@ function SessionComposer(props: ComposerProps) {
           </If>
           <QueueControls
             cleanup={queueCleanupState}
-            queued={() => queued().length}
+            queued={queuedPrompts}
             writable={() => writable() && !attachments.busy() && draft.submission().kind !== "sending"}
             canSend={() => draft.canSend()}
             commandPending={() => clientCommandPending()}
@@ -453,6 +459,7 @@ function SessionComposer(props: ComposerProps) {
             items={queued()}
             disabledReason={queueDisabledReason()}
             onSendNow={sendQueuedNow}
+            onRemove={removeQueued}
           />
           <SendError message={sendError()} />
         </If>
@@ -473,7 +480,7 @@ function SessionComposer(props: ComposerProps) {
             onQueueFirst={queueFirst}
             steerNextQueued={() => {
               const first = untracked(queued)[0];
-              if (first) sendQueuedNow(first.id);
+              if (first) sendQueuedNow(first);
             }}
             canSteerNextQueued={() => writable() && !pending() && queued().length > 0}
             recallMessages={() => sentMessageTexts(timeline?.messages() ?? [])}
@@ -546,28 +553,49 @@ function QueueControls(props: {
   );
 }
 
-/** The queued prompts, each with Edit (unsupported) and Send now. */
-function QueueTrack(props: { items: readonly { id: string; text: string }[]; disabledReason: string | undefined; onSendNow: (id: string) => void }) {
+/** The queued prompts, each with Edit (unsupported) and Send now; one that was never sent also has Remove. */
+function QueueTrack(props: {
+  items: readonly QueuedMessage[];
+  disabledReason: string | undefined;
+  onSendNow: (item: QueuedMessage) => void;
+  onRemove: (item: QueuedMessage) => void;
+}) {
   return (
     <If when={props.items.length}>
       <View class="gap-2" testID="composer-queue-track">
-        <Each of={props.items as { id: string; text: string }[]} key={(item) => item.id}>
+        <Each of={props.items as QueuedMessage[]} key={(item) => item.id}>
           {(item) => (
             <View
               class="flex-row items-center justify-between gap-2 rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 px-3 py-2"
               testID={`composer-queued-message-${item().id}`}
             >
-              <UiText size="base" numberOfLines={2} class="flex-1">
-                {item().text}
-              </UiText>
+              <View class="flex-1">
+                <UiText size="base" numberOfLines={2}>
+                  {item().text}
+                </UiText>
+                <If when={item().unsent}>
+                  <UiText size="sm" color="foreground-muted">
+                    Not sent yet
+                  </UiText>
+                </If>
+              </View>
               <View class="flex-row items-center gap-2">
                 <QueueButton icon="pencil" label="Edit queued message" disabledReason={QUEUE_EDIT_DISABLED_REASON} />
+                <If when={item().unsent}>
+                  <QueueButton
+                    icon="trash"
+                    label="Remove message"
+                    disabledReason={props.disabledReason}
+                    onPress={() => props.onRemove(item())}
+                    testID={`composer-queued-remove-${item().id}`}
+                  />
+                </If>
                 <QueueButton
                   icon="arrow-up"
                   accent
                   label="Send queued message now"
                   disabledReason={props.disabledReason}
-                  onPress={() => props.onSendNow(item().id)}
+                  onPress={() => props.onSendNow(item())}
                   testID={`composer-queued-send-${item().id}`}
                 />
               </View>
@@ -580,7 +608,7 @@ function QueueTrack(props: { items: readonly { id: string; text: string }[]; dis
 }
 
 function QueueButton(props: {
-  icon: "pencil" | "arrow-up";
+  icon: "pencil" | "arrow-up" | "trash";
   label: string;
   accent?: boolean;
   disabledReason?: string;

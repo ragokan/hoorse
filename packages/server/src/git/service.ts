@@ -15,6 +15,7 @@ import {
 import { findRepositoryRoot } from "./run.js";
 import { readStatus } from "./status.js";
 import { discoverRepos } from "./repos.js";
+import { unreachableCommits } from "./worktree.js";
 
 const queues = new Map<string, Promise<unknown>>();
 
@@ -45,6 +46,10 @@ export async function handleGitRequest(message: GitInboundRequest): Promise<GitO
     case "git.repos.request": {
       const result = await discoverRepos(message.directory, message.refresh === true);
       return { type: "git.repos.response", payload: { requestId, ...result } };
+    }
+    case "git.worktree.unreachable.request": {
+      const result = await unreachableCommits(message.directory);
+      return { type: "git.worktree.unreachable.response", payload: { requestId, ...result } };
     }
     case "git.status.request": {
       const status = await serialized(message.directory, () => readStatus(message.directory));

@@ -6,10 +6,10 @@
 import { type JSX, View } from "nsh";
 import type { HostStore, SessionInfo, SessionNode } from "../../../core";
 import { modelKey, projectSessionTree, sessionActivity } from "../../../core";
-import { Icon, IconButton, STATUS_GEOMETRY, StatusRing, TOOLTIP_DELAY, UiText } from "../../../ui";
+import { Icon, IconButton, iconButtonGlyphSize, Spinner, STATUS_GEOMETRY, StatusRing, TOOLTIP_DELAY, UiText } from "../../../ui";
 import { isCompact, isNative } from "../../../app";
 import { modelProviderBrand } from "../logic/agent-controls";
-import type { ArchiveFinishedStatus } from "../archive";
+import { type ArchiveFinishedStatus, isArchivingSubagent } from "../archive";
 import { ComposerTrackActions, ComposerTrackPill, ComposerTrackRow, type ComposerTrackPillSegment, type TrackBucket } from "./bar";
 
 /** The facts under a subagent's title, split so only the model ID truncates (`agent · providerID/` stays whole). */
@@ -212,7 +212,8 @@ export function SubagentsTrack(props: {
 
 function SubagentsTrackRow(props: { row: SubagentRow; onOpen: () => void; onArchive: () => void }) {
   const label = () => (props.row.title || props.row.unavailable ? rowLabel(props.row) : "Loading...");
-  const showAction = (hovered: boolean) => isNative || hovered;
+  const archiving = () => isArchivingSubagent(props.row.id);
+  const showAction = (hovered: boolean) => isNative || hovered || archiving();
   return (
     <ComposerTrackRow accessibilityLabel={label()} testID={`subagents-track-row-${props.row.id}`} onPress={props.onOpen}>
       {(active) => (
@@ -265,7 +266,10 @@ function SubagentsTrackRow(props: { row: SubagentRow; onOpen: () => void; onArch
               tooltipPlacement="top"
               tooltipDelay={TOOLTIP_DELAY.toolbar}
               testID={`subagents-track-archive-${props.row.id}`}
+              disabled={archiving()}
               onPress={props.onArchive}
+              // The glyph gives way to a spinner while it is archived.
+              children={archiving() ? <Spinner size={iconButtonGlyphSize("small", isCompact())} color="foreground-muted" accessibilityLabel="Archiving" /> : undefined}
             />
           </View>
         </>

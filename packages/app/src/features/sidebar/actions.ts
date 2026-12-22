@@ -2,8 +2,19 @@
 // (openSidebarSession and the jump actions), agent copy menu items, the open-in-file-manager menu item,
 // session rename, archiving and Remove worktree. Mutations go through the Core's HostStore.
 import { Clipboard, computed } from "nsh";
-import { errorMessage, isForceRequired, nodeNested, noteInteraction, sessionActivity, type HostStore, type SessionNode } from "../../core";
-import { linkedWorktree } from "../../core/client/opencode/project-worktrees";
+import { AlertDialog } from "nsh/base";
+import {
+  errorMessage,
+  isForceRequired,
+  nodeNested,
+  noteInteraction,
+  sessionActivity,
+  sessionIsRunning,
+  sessionTitle,
+  type HostStore,
+  type SessionNode,
+} from "../../core";
+import { directoryContains, linkedWorktree } from "../../core/client/opencode/project-worktrees";
 import {
   FINDER_TARGET,
   hasDesktopOpenBridge,
@@ -216,17 +227,57 @@ function rowWorktree(state: SidebarState, node: SessionNode): { projectID: strin
 }
 
 /**
- * Remove worktree: confirm, then OpenCode's worktree.remove. Git refuses a checkout with modified or untracked files,
- * so that answer asks again before removing it with force. The sidebar's projects follow OpenCode's worktree.updated.
+ * The running sessions whose folder is in `directory`, and the running subagents of any session there, as a
+ * sentence; "" for none. OpenCode removes the folder under them without refusing or stopping them.
+ */
+function runningThere(host: HostStore, directory: string): string {
+  const there = host.sessions().filter((session) => directoryContains(directory, session.location.directory));
+  const names = host
+    .descendants(there)
+    .filter((session) => sessionIsRunning(host.sessionStatus(session.id)))
+    .map((session) => `${sessionTitle(session)}${session.parentID ? " (subagent)" : ""}`);
+  if (!names.length) return "";
+  const listed = names.length > 5 ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more` : names.join(", ");
+  return `Still running there: ${listed}. Removing the folder does not stop ${names.length === 1 ? "it" : "them"}.`;
+}
+
+/**
+ * Remove worktree: confirm, then OpenCode's worktree.remove. The question names what runs there, and the commits that
+ * would go with the folder (on no branch, tag or remote), which it offers to keep under a new branch first. Git refuses
+ * a checkout with modified or untracked files, so that answer asks again before removing it with force. The sidebar's
+ * projects follow OpenCode's worktree.updated.
  */
 export async function removeWorktree(host: HostStore, target: { projectID: string; directory: string }): Promise<void> {
-  const confirmed = await confirmDialog({
+  // A host that cannot say (an older daemon, a failed read) is not the same as nothing to lose.
+  const commits = await host.git.unreachableCommits(target.directory).catch(() => null);
+  const count = commits && !commits.error ? commits.count : undefined;
+  const branch = count ? commits!.branch : undefined;
+  const { action } = await AlertDialog.show({
     title: "Remove worktree?",
-    message: `Removing ${target.directory} deletes the folder and its checkout on ${host.name()}. Its sessions stay in the sidebar and History, without their folder.`,
-    confirmLabel: "Remove",
-    destructive: true,
+    description: [
+      `Removing ${target.directory} deletes the folder and its checkout on ${host.name()}. Its sessions stay in the sidebar and History, without their folder.`,
+      runningThere(host, target.directory),
+      count === undefined ? "Its commits could not be checked: any on no branch, tag or remote would be lost." : "",
+      branch
+        ? `${count} ${count === 1 ? "commit there is" : "commits there are"} on no branch, tag or remote and would be lost. Keep as a branch saves them as ${branch}.`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    actions: [
+      { id: "cancel", label: "Cancel", role: "cancel" },
+      ...(branch ? [{ id: "keep", label: "Keep as a branch" }] : []),
+      { id: "remove", label: "Remove", role: "destructive" },
+    ],
+    closeOnEscape: true,
+    closeOnBackdropPress: true,
   });
-  if (!confirmed) return;
+  const keep = action === "keep" ? branch : undefined;
+  if (!keep && action !== "remove") return;
+  if (keep) {
+    const kept = await host.git.checkoutBranch(target.directory, { branch: keep, create: true });
+    if (kept.error) throw new Error(kept.error);
+  }
   try {
     await host.api.removeWorktree({ ...target, force: false });
   } catch (error) {
@@ -240,7 +291,7 @@ export async function removeWorktree(host: HostStore, target: { projectID: strin
     if (!forced) return;
     await host.api.removeWorktree({ ...target, force: true });
   }
-  toast.show("Worktree removed", { variant: "success" });
+  toast.show(keep ? `Worktree removed. Its commits are on ${keep}.` : "Worktree removed", { variant: "success" });
 }
 
 export function copySessionId(sessionID: string): void {
