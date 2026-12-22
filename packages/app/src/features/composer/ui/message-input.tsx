@@ -4,7 +4,7 @@
 // and the recall arrows are keymap bindings made while the editor has the focus.
 import { computed, effect, inputModality, type InputRef, type JSX, keymap, type PasteEvent, type PointerType, signal, Text, untracked, View, windowSize } from "nsh";
 import { BackHandler, Haptics } from "nsh/mobile";
-import { appActive, appActivelyVisible, blockMobilePanelOpen, focusScope, focusedAppWindow, isAndroid, isCompact, isDesktop, isNative, setFocusScope, usePaneFocus } from "../../../app";
+import { appActive, appActivelyVisible, blockMobilePanelOpen, focusScopeHold, focusedAppWindow, isAndroid, isCompact, isDesktop, isNative, usePaneFocus } from "../../../app";
 import { householdChrome } from "../../../app/layout/household-chrome";
 import { PROMPT_FILES_MAX_BYTES } from "../../../core";
 import { BareInput, cx, composerTextWeightClass, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
@@ -110,6 +110,7 @@ export function MessageInput(props: MessageInputProps) {
   const fullscreen = () => props.fullscreen?.() ?? false;
   const closeFullscreen = () => props.setFullscreen?.(false);
   const composing = signal(false);
+  const typingScope = focusScopeHold("message-input");
   const heldSend = signal(false);
   let exitAfterRelease = false;
   const sendContact = (down: boolean) => {
@@ -461,13 +462,13 @@ export function MessageInput(props: MessageInputProps) {
             pasteMaxSize={isNative ? PROMPT_FILES_MAX_BYTES : undefined}
             onFocus={() => {
               props.focused.set(true);
-              setFocusScope("message-input");
+              typingScope.focus();
               props.onFocusChange?.(true);
             }}
             onBlur={() => {
               composing.set(false);
               props.focused.set(false);
-              if (focusScope() === "message-input") setFocusScope("other");
+              typingScope.blur();
               props.onFocusChange?.(false);
             }}
             submitBehavior={isDesktop && !isCompact() ? "submit" : "newline"}

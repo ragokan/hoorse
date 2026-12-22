@@ -434,8 +434,9 @@ const off = registerAction({
   - Each stroke is bound again only when its actions change. In NSH the newest binding of a key
     wins, so a screen's or an overlay's own `keymap.bind` stays on top when an unrelated action
     registers.
-  - Features report the focus with `setFocusScope("message-input" | "editable" | "other")`,
-    `setCommandCenterOpen` and `setBackgroundCommandAvailable`.
+  - Inputs report the focus with `focusScopeHold("message-input" | "editable")` (focus and blur; the
+    newest hold wins, none is `other`), features with `setCommandCenterOpen` and
+    `setBackgroundCommandAvailable`.
 - Lookups: `actions()`, `action(id)`, `runAction(id, ctx?)` (false when missing or disabled),
   `shortcutOf(id)`, `shortcutLabel(stroke)` ("⌘⇧N").
 - Shortcuts can't be rebound: the keys are the defaults, and Settings › Shortcuts lists them

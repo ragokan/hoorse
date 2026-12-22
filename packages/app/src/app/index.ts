@@ -184,12 +184,12 @@ export {
 export {
   action,
   focusScope,
+  focusScopeHold,
   registerAction,
   registerActions,
   runAction,
   setBackgroundCommandAvailable,
   setCommandCenterOpen,
-  setFocusScope,
   shortcutOf,
   type ActionAnchor,
   type ActionContext,

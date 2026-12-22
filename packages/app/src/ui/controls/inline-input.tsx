@@ -1,5 +1,6 @@
 import { type AutoCapitalize, effect, keymap, signal, split, View } from "nsh";
 import { Input, type InputProps } from "nsh/base";
+import { focusScopeHold } from "../../app/actions/registry";
 import { weightClass } from "../design/weights";
 import { Icon } from "../icons/Icon";
 import { lineHeight, scopedInputWeightClass, textSize, type TextSize } from "../text";
@@ -61,6 +62,7 @@ export function BareInput(props: BareInputProps) {
   const focused = signal(false);
   const composing = signal(false);
   bindFieldEscape(() => own.onEscape, focused, composing);
+  const typing = focusScopeHold("editable");
   return (
     <Input
       autoCorrect={false}
@@ -70,11 +72,14 @@ export function BareInput(props: BareInputProps) {
       style={own.style}
       onFocus={() => {
         focused.set(true);
+        typing.focus();
+        // After the typing hold, so a caller's own scope (`focusScopeHold`) is the newer one.
         own.onFocus?.();
       }}
       onBlur={() => {
         focused.set(false);
         composing.set(false);
+        typing.blur();
         own.onBlur?.();
       }}
       onCompositionChange={(e) => {
