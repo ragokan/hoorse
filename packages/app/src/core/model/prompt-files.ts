@@ -1,6 +1,7 @@
 // Prompt attachments: when a file is inlined as a `data:` URI and when it is uploaded to the host
 // and sent as a `file:` URI, and the size limits. See docs/client-api.md §5.5.
 import type { PromptFile } from "../types";
+import { convertImageToPng } from "./image-convert";
 
 /**
  * Attachments per prompt. Native admits 20 MiB, but its inline event frames have an 8 MiB ceiling,
@@ -136,27 +137,78 @@ export async function preparePromptFile(file: PromptFileSource, upload: PromptFi
   };
 }
 
-/** Some of a selection could not be uploaded (the connection went): the files that could be are `prepared`. */
-export class PromptUploadError extends Error {
-  constructor(readonly prepared: readonly PreparedPromptFile[], names: readonly string[], cause: unknown) {
-    super(`Could not upload ${names.join(", ")}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
-    this.name = "PromptUploadError";
+/**
+ * Some of a selection could not be attached (an image this device cannot convert, or an upload the connection lost):
+ * the message says which and why, and the files that could be are `prepared`.
+ */
+export class PromptSelectionError extends Error {
+  constructor(message: string, readonly prepared: readonly PreparedPromptFile[], cause: unknown) {
+    super(message, { cause });
+    this.name = "PromptSelectionError";
   }
 }
 
 /**
- * Prepares a selection: checks it all against the 4 MiB budget (`usedBytes` already in the draft)
- * before uploading anything. A failed upload leaves the rest of the selection: it throws a
- * `PromptUploadError` that carries the files that need no upload or had one.
+ * Images OpenCode (2.6.7) drops without a word: a model is sent PNG, JPEG, GIF and WebP only. They go as PNG. SVG is
+ * left as it is: it is text.
+ */
+const CONVERTED_IMAGE_TYPES = new Set(["image/heic", "image/heif", "image/tiff", "image/avif", "image/bmp", "image/x-ms-bmp"]);
+/** An original is read whole to convert it, so it has its own limit; what is sent still counts against the 4 MiB. */
+const CONVERTED_SOURCE_MAX_BYTES = 32 * 1024 * 1024;
+/** The plugin scales images to 1568 px, so nothing the model sees is lost; a photo that does not fit goes smaller. */
+const CONVERTED_EDGES = [1568, 1024];
+
+export type ImageConverter = typeof convertImageToPng;
+
+/** `file` as a PNG when the model cannot read it, at the largest edge that fits `room` bytes. */
+async function asModelImage(file: PromptFileSource, room: number, convert: ImageConverter): Promise<PromptFileSource> {
+  if (!CONVERTED_IMAGE_TYPES.has(file.mimeType)) return file;
+  const original = await readPromptFileBytes(file, CONVERTED_SOURCE_MAX_BYTES);
+  if (original.byteLength > CONVERTED_SOURCE_MAX_BYTES) throw promptFileSizeError(file.fileName);
+  let bytes = original;
+  try {
+    for (const edge of CONVERTED_EDGES) {
+      bytes = await convert(original, file.mimeType, edge);
+      if (bytes.byteLength <= room) break;
+    }
+  } catch (cause) {
+    throw new Error(`${file.fileName} can't be attached: models read PNG, JPEG, GIF and WebP images, and this device could not convert it.`, { cause });
+  }
+  return {
+    // A folder file keeps `promptName`, its path there.
+    ...file,
+    fileName: `${file.fileName.replace(/\.[^.]+$/, "")}.png`,
+    mimeType: "image/png",
+    byteSize: bytes.byteLength,
+    readBytes: async () => bytes,
+  };
+}
+
+/**
+ * Prepares a selection: converts the images a model cannot read, then checks it all against the 4 MiB budget
+ * (`usedBytes` already in the draft) before uploading anything. A file that cannot be converted or uploaded leaves
+ * the rest of the selection: it throws a `PromptSelectionError` that carries them.
  */
 export async function preparePromptFiles(
   files: readonly PromptFileSource[],
   upload: PromptFileUpload,
   usedBytes = 0,
+  convert: ImageConverter = convertImageToPng,
 ): Promise<PreparedPromptFile[]> {
-  assertPromptFileSize(usedBytes + files.reduce((sum, file) => sum + (file.byteSize ?? 0), 0), "This selection");
+  const asIs = files.reduce((sum, file) => sum + (CONVERTED_IMAGE_TYPES.has(file.mimeType) ? 0 : (file.byteSize ?? 0)), 0);
+  assertPromptFileSize(usedBytes + asIs, "This selection");
   const buffered: PromptFileSource[] = [];
-  for (const file of files) {
+  const problems: string[] = [];
+  let cause: unknown;
+  for (const source of files) {
+    let file: PromptFileSource;
+    try {
+      file = await asModelImage(source, PROMPT_FILES_MAX_BYTES - usedBytes, convert);
+    } catch (error) {
+      cause = error;
+      problems.push((error as Error).message);
+      continue;
+    }
     const bytes = await readPromptFileBytes(file, PROMPT_FILES_MAX_BYTES - usedBytes);
     usedBytes += bytes.length;
     assertPromptFileSize(usedBytes, "This selection");
@@ -164,7 +216,6 @@ export async function preparePromptFiles(
   }
   const prepared: PreparedPromptFile[] = [];
   const failed: string[] = [];
-  let cause: unknown;
   for (const file of buffered) {
     try {
       prepared.push(await preparePromptFile(file, upload));
@@ -173,7 +224,8 @@ export async function preparePromptFiles(
       cause = error;
     }
   }
-  if (failed.length) throw new PromptUploadError(prepared, failed, cause);
+  if (failed.length) problems.push(`Could not upload ${failed.join(", ")}: ${cause instanceof Error ? cause.message : String(cause)}`);
+  if (problems.length) throw new PromptSelectionError(problems.join(" "), prepared, cause);
   return prepared;
 }
 

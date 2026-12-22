@@ -104,7 +104,12 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
   the track panels open as sheets. The context meter opens details on press.
 - `Picker.pickImages` requests compatible photos with a 2,000 px longest edge and 0.85 JPEG
   quality. `Picker.pickFiles` gets the remaining byte budget. The same Core preparation checks
-  the combined 4 MiB total before uploads and draft updates. The connection is not checked again after a pick or a
+  the combined 4 MiB total before uploads and draft updates.
+  - OpenCode sends a model PNG, JPEG, GIF and WebP only and drops other images without a word, so HEIC, TIFF, AVIF
+    and BMP are converted to PNG first (`image-convert.ts`: the platform decodes, an offscreen canvas encodes).
+    macOS and iOS decode all four; Android has no TIFF decoder and reads AVIF from Android 12. An image the device
+    cannot decode is refused by name and the rest of the selection attaches. A headless test run renders no canvas,
+    so tests of the conversion pass their own converter. The connection is not checked again after a pick or a
   paste (a phone's picker can outlast it): files that go inline attach, and a failed upload names its file in the
   attachment error. A paste inserts its text natively and
   forwards native raster image bytes. The Mac's own paste would also type the names of files copied in Finder, so

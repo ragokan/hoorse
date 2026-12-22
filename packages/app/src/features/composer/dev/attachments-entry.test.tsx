@@ -135,6 +135,22 @@ describe("attachments.test", () => {
     core.dispose();
   });
 
+  // Headless runs render no canvas, as a device that cannot decode the image: it is refused, never sent as it is.
+  test("an image of a type the system does not know is typed by its name, and refused when it cannot be converted", async () => {
+    const { core, host } = await ready();
+    const draft = sessionDraft("local", "ses_fx_unreadable_image", async () => undefined);
+    await draft.ready;
+    const attachments = attachmentController({ draft, host: () => host, disabled: () => false });
+    attachments.paste(paste([new File([new Uint8Array([66, 77])], "scan.bmp", { type: "application/octet-stream" })]), "desktop");
+    await until(() => !attachments.busy() && (draft.files().length > 0 || draft.attachmentError() !== undefined), "the paste");
+    expect([draft.files().map((file) => file.mimeType), (draft.attachmentError() as Error | undefined)?.message]).toEqual([
+      [],
+      "scan.bmp can't be attached: models read PNG, JPEG, GIF and WebP images, and this device could not convert it.",
+    ]);
+    resetComposerDrafts();
+    core.dispose();
+  });
+
   test("a file the system reports as too large is refused, dropped or pasted, with nothing attached", async () => {
     const { core, host } = await ready();
     const draft = sessionDraft("local", fixtureIds.idle, async () => undefined);

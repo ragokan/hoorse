@@ -7,7 +7,7 @@ import fs, { type Stats } from "fs/promises";
 import { Clipboard, Picker, type PasteEvent, signal, untracked } from "nsh";
 import { isIOS, isNative } from "../../app";
 import { attachmentId, type HostStore, mimeTypeForPath, PROMPT_FILES_MAX_BYTES, type PromptFileSource } from "../../core";
-import { PromptUploadError } from "../../core/model/prompt-files";
+import { PromptSelectionError } from "../../core/model/prompt-files";
 import { toast } from "../../ui";
 import type { ComposerDraft } from "./draft";
 import { resolveFolderFileDrop, type FolderFileDragPayload } from "./folder-drag";
@@ -42,11 +42,11 @@ export async function readClipboardImage(clipboard: Pick<typeof Clipboard, "hasI
   };
 }
 
-/** A picked or pasted file as a selection (SelectedFile's web-file). */
+/** A picked or pasted file as a selection (SelectedFile's web-file). A type the system does not know is read off its name. */
 function fileSource(file: File): PromptFileSource {
   return {
     fileName: file.name,
-    mimeType: file.type || mimeTypeForPath(file.name),
+    mimeType: file.type && file.type !== "application/octet-stream" ? file.type : mimeTypeForPath(file.name),
     byteSize: file.size,
     readBytes: async () => new Uint8Array(await file.arrayBuffer()),
   };
@@ -159,7 +159,7 @@ export function attachmentController(input: {
       add([...prepared, ...extra]);
       return true;
     } catch (error) {
-      if (error instanceof PromptUploadError) {
+      if (error instanceof PromptSelectionError) {
         const hostId = untracked(input.host)?.id;
         add([...error.prepared.map((file) => ({ ...file, hostId })), ...extra]);
       }
