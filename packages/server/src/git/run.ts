@@ -146,6 +146,12 @@ export function gitErrorText(result: GitResult, fallback: string): string {
   return line?.replace(/^(fatal|error|warning):\s*/i, "").trim() || fallback;
 }
 
+/** The checked-out branch, or null when HEAD is detached. `--short` says "heads/x" when a tag is x too. */
+export async function currentBranch(root: string): Promise<string | null> {
+  const head = await runGit(root, ["--no-optional-locks", "symbolic-ref", "--quiet", "HEAD"]);
+  return head.code === 0 ? head.stdout.trim().replace(/^refs\/heads\//, "") : null;
+}
+
 /** The folder's repository root (symlinks resolved), or null when it is not inside a work tree. */
 export async function findRepositoryRoot(directory: string): Promise<string | null> {
   if (!directory || !path.isAbsolute(directory)) return null;

@@ -1,6 +1,6 @@
 import type { GitBranch, GitCommit, GitFileChangeKind } from "@hoorse/protocol/git";
 import { parseNumstat } from "./numstat.js";
-import { resolveRepository, runGit } from "./run.js";
+import { currentBranch, resolveRepository, runGit } from "./run.js";
 
 const DEFAULT_BRANCH_LIMIT = 100;
 const DEFAULT_COMMIT_LIMIT = 50;
@@ -15,19 +15,18 @@ export async function listBranches(
   const found = await resolveRepository(directory);
   if ("error" in found) return { current: null, branches: [], error: found.error };
   const root = found.root;
-  const [head, refs] = await Promise.all([
-    runGit(root, ["--no-optional-locks", "symbolic-ref", "--quiet", "--short", "HEAD"]),
+  const [current, refs] = await Promise.all([
+    currentBranch(root),
     runGit(root, [
       "--no-optional-locks",
       "for-each-ref",
       "--sort=-committerdate",
-      "--format=%(refname:short)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(subject)%00%(committerdate:iso-strict)%00%(HEAD)",
+      "--format=%(refname:lstrip=2)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(subject)%00%(committerdate:iso-strict)%00%(HEAD)",
       "refs/heads",
     ]),
   ]);
   if (refs.code !== 0)
     return { current: null, branches: [], error: refs.stderr.trim() || "git for-each-ref failed" };
-  const current = head.code === 0 ? head.stdout.trim() || null : null;
   const needle = search?.trim().toLowerCase() ?? "";
   const max = limit ?? DEFAULT_BRANCH_LIMIT;
   const branches: GitBranch[] = [];

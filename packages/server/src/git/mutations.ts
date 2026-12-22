@@ -1,5 +1,6 @@
 import { pickRemote } from "hoorse-oc-plugin/src/work/git.js";
 import {
+  currentBranch,
   type GitResult,
   gitErrorText,
   NETWORK_TIMEOUT_MS,
@@ -340,9 +341,8 @@ export async function syncAction(
     const said = summary({ stdout: pulled.stdout, stderr: "" });
     return { ok: true, error: null, ...(said ? { summary: said } : {}) };
   }
-  const branch = await runGit(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
-  if (branch.code !== 0) return { ok: false, error: "Cannot push a detached HEAD." };
-  const branchName = branch.stdout.trim();
+  const branchName = await currentBranch(root);
+  if (branchName === null) return { ok: false, error: "Cannot push a detached HEAD." };
   const upstream = await runGit(root, [
     "rev-parse",
     "--abbrev-ref",
@@ -364,7 +364,8 @@ export async function syncAction(
         error: "Several remotes and none is called origin. Publish this branch from a terminal.",
       };
     }
-    args = ["push", "--set-upstream", pickRemote(remotes) ?? "origin", branchName];
+    // The full ref: a tag of the same name makes the short one ambiguous.
+    args = ["push", "--set-upstream", pickRemote(remotes) ?? "origin", `refs/heads/${branchName}`];
   }
   const pushed = await runGit(root, args, options);
   if (pushed.code !== 0) return { ok: false, error: pushError(pushed) };

@@ -1021,4 +1021,23 @@ describe("git daemon pushes, pulls and names", () => {
     }
     expect(await porcelain(root)).toBe("");
   });
+  test("a branch that shares a tag's name keeps its own name", async () => {
+    const { root, remote } = await makeRepo();
+    await connect();
+    await git(root, ["switch", "-q", "-c", "v2"]);
+    await git(root, ["tag", "v2"]);
+    const listed = await ask<Branches>({
+      type: "git.branches.request",
+      requestId: "tagged",
+      directory: root,
+    });
+    expect(listed.payload.current).toBe("v2");
+    expect(listed.payload.branches!.map((branch) => branch.name).sort()).toEqual(["main", "v2"]);
+    const head = await commitFile(root, "v2.txt", "two\n");
+    expect(await sync(root, "push")).toMatchObject({ ok: true, error: null });
+    expect(await rev(remote, "refs/heads/v2")).toBe(head);
+    expect(await checkout(root, { branch: "main" })).toMatchObject({ error: null });
+    expect(await checkout(root, { branch: "v2" })).toMatchObject({ error: null, branch: "v2" });
+    expect(await git(root, ["symbolic-ref", "HEAD"])).toBe("refs/heads/v2\n");
+  });
 });
