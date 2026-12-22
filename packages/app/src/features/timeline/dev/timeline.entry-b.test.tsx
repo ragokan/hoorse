@@ -139,15 +139,25 @@ describe("timeline.link-menu.test", () => {
     }
   }
 
-  test("a reply with file links adds the file actions to its links' menu; plain text keeps the system menu", async () => {
+  test("a reply with file links adds the file actions to its path links' menu only; plain text keeps the system menu", async () => {
     const app = await links();
     await armed(app);
     const every = [...BUILT_IN, ...FILE_ITEMS];
     expect(await menuAt(app, FILE_LINK)).toEqual(every);
     expect(await menuAt(app, `${span("src/dispatch/backoff.ts:2")} >> nth=1`)).toEqual(every);
     expect(await menuAt(app, "text:the helper")).toEqual(every);
-    expect(await menuAt(app, WEB_LINK)).toEqual(every);
+    expect(await menuAt(app, WEB_LINK)).toEqual(BUILT_IN);
     expect(await menuAt(app, "text:/Related session/")).toBeNull();
+    app.dispose();
+  });
+
+  // No `armed`: the items are there when the reply first shows, and they stay off its plain text.
+  test("the first right click on a file link has every item, and the text beside it opens no menu", async () => {
+    const app = await links();
+    await app.waitFor(FILE_LINK);
+    expect(await menuAt(app, FILE_LINK)).toEqual([...BUILT_IN, ...FILE_ITEMS]);
+    expect(await menuAt(app, "text:/Related session/")).toBeNull();
+    expect(await menuAt(app, "text:/^Run /")).toBeNull();
     app.dispose();
   });
 
@@ -169,20 +179,6 @@ describe("timeline.link-menu.test", () => {
     await app.waitUntil(() => launched(app) === `reveal ${BACKOFF}`);
     await choose(app, `${span("src/dispatch/backoff.ts:2")} >> nth=0`, "Open in Zed");
     await app.waitUntil(() => launched(app).endsWith(`|zed ${HARBOR} ${BACKOFF}:2`));
-    app.dispose();
-  });
-
-  test("a file action chosen on a web link does nothing", async () => {
-    const app = await links();
-    await armed(app);
-    for (const label of FILE_ITEMS) {
-      await choose(app, WEB_LINK, label);
-    }
-    // The choices were heard: a file link's would have copied or launched by now.
-    await choose(app, FILE_LINK, "Copy path");
-    await app.waitUntil(() => app.clipboard() === BACKOFF);
-    expect(launched(app)).toBe("");
-    expect(app.shows("text:/No file found|Couldn't/")).toBe(false);
     app.dispose();
   });
 
