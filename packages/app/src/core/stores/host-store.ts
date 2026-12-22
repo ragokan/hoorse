@@ -50,7 +50,9 @@ import type {
   SessionInfo,
   SessionStatus,
   StoredFileAttachment,
+  MessageFile,
 } from "../types";
+import { isStoredMedia, readStoredMedia } from "../media";
 import {
   applySessionEvent,
   eventSessionID,
@@ -3263,9 +3265,13 @@ export class HostStore {
       const prepared = await this.preparePromptFiles(files.filter((file) => !isFolder(file)).map((file) => ({
         fileName: file.name ?? "File",
         mimeType: file.mime,
+        byteSize: (file as MessageFile).bytes,
         readBytes: async () => {
-          if (typeof file.data !== "string") throw new Error(`${file.name ?? "A file"} is not in the chat history.`);
-          return Buffer.from(file.data, "base64");
+          // A file the read named by ref is fetched here, before anything is cut: a revert deletes what it alone held.
+          const { data, uri } = file as MessageFile;
+          if (data !== undefined) return Buffer.from(data, "base64");
+          if (uri && isStoredMedia(uri)) return Buffer.from(await readStoredMedia(this.api, uri), "base64");
+          throw new Error(`${file.name ?? "A file"} is not in the chat history.`);
         },
       })));
       let next = 0;

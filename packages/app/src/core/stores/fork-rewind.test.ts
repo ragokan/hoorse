@@ -173,6 +173,20 @@ describe("rewind", () => {
     expect(fake.reverts).toHaveLength(1);
   });
 
+  test("a stored attachment is read from the host before anything is cut, and a failed read cuts nothing", async () => {
+    const hash = "4".repeat(64);
+    const shot = { uri: `media:${hash}`, bytes: 6, mime: "image/png", name: "shot.png", source: { type: "inline" as const } };
+    const { host, fake, prompt } = await promptWith([shot]);
+    await expect(host.rewind(fixtureIds.idle, prompt.id, false, { attachments: true })).rejects.toThrow("Nothing was rewound: Media not found");
+    expect(fake.reverts).toEqual([]);
+    fake.media.set(hash, { mime: "image/png", data: "c3RvcmVk" });
+    const rewound = await host.rewind(fixtureIds.idle, prompt.id, false, { attachments: true });
+    expect(rewound!.files.map((file) => [file.name, file.part.uri, file.size])).toEqual([["shot.png", "data:image/png;base64,c3RvcmVk", 6]]);
+    const paths = fake.calls.map((call) => call.path);
+    expect(paths.lastIndexOf(`/api/experimental/media/${hash}`)).toBeLessThan(paths.indexOf(`/api/session/${fixtureIds.idle}/revert/stage`));
+    expect(fake.reverts).toHaveLength(1);
+  });
+
   test("another client's revert to a message outside the loaded page re-reads the session", async () => {
     const { core, host, fake } = await ready();
     const timeline = await open(host, fixtureIds.idle);

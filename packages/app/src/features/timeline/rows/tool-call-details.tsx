@@ -4,7 +4,7 @@ import { isCompact, pollWhileAppDataActive } from "../../../app";
 import { appearanceSettings, codeFontStyle, ReadOnlyCodeView, textSize, UiText, pressCursor, cx } from "../../../ui";
 import { lineHeightOf, stepLineHeight } from "../../../ui/appearance";
 import { lineHeight, textRole } from "../../../ui/text";
-import { type HostStore, LIVE_SHELL_OUTPUT_POLL_MS, loadStoredOriginal, type LiveShellOutput, type ToolCallDetail } from "../../../core/index";
+import { type HostStore, keptOriginal, LIVE_SHELL_OUTPUT_POLL_MS, loadStoredOriginal, type LiveShellOutput, type ToolCallDetail } from "../../../core/index";
 import { Pressable } from "../../../ui/controls/pressable";
 import type { ToolResultAttachment } from "@hoorse/protocol/opencode/tool-attachment";
 import { toolImageOriginal } from "./tool-images";
@@ -413,9 +413,12 @@ function ToolResultFile(props: { file: NonNullable<ToolCallDetail["files"]>[numb
   const file = props.file;
   const stored = file.uri.startsWith("media:");
   const image = file.mime.startsWith("image/") && (file.uri.startsWith("data:image/") || (stored && !!env));
-  // A stored image's preview, read from the host (its original again when opened).
+  // A stored image's preview, read from the host; a failed one is read again when pressed.
+  const attempt = signal(0);
+  const held = stored ? keptOriginal(file.uri, file.mime) : undefined;
   const preview = computed(async (): Promise<string | undefined> => {
-    if (!image || !stored || !env) return undefined;
+    attempt();
+    if (!image || !stored || !env || held) return undefined;
     const original = await loadStoredOriginal(env.host.api, file.uri, file.mime);
     return original.type === "uri" ? original.uri : "failed";
   });
@@ -430,7 +433,11 @@ function ToolResultFile(props: { file: NonNullable<ToolCallDetail["files"]>[numb
     </View>
   );
   if (!image) return pill;
-  const shown = () => (stored ? (preview() === "failed" ? null : preview()) : file.uri);
+  const shown = () => {
+    if (!stored) return file.uri;
+    const read = held?.type === "uri" ? held.uri : preview();
+    return read === "failed" ? null : read;
+  };
   const picture = (
     <If when={shown()} else={pill}>
       {(url) => (
@@ -449,7 +456,10 @@ function ToolResultFile(props: { file: NonNullable<ToolCallDetail["files"]>[numb
     <Pressable
       accessibilityLabel="Open image attachment"
       testID="tool-result-file-image"
-      onPress={() => env.view.openLightbox([toolImageOriginal(env.host, attachment)], 0, false)}
+      onPress={() => {
+        if (stored && untracked(preview) === "failed") attempt.set(untracked(attempt) + 1);
+        env.view.openLightbox([toolImageOriginal(env.host, attachment)], 0, false);
+      }}
     >
       {picture}
     </Pressable>

@@ -4,7 +4,7 @@ import { describe, type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
 import { warmUp } from "../../../testing/warm-up";
 import { THEME_OPTIONS } from "../../../ui/tokens";
-import { GLOBAL_FORM, LONG_QUESTION } from "../../timeline/dev/fixture";
+import { GLOBAL_FORM, LONG_QUESTION, STORED_THUMBS, TIMELINE_FIXTURE_IDS } from "../../timeline/dev/fixture";
 
 await warmUp("./Entry.tsx", { platform: "android", width: 412, height: 915, safeArea: { top: 24, bottom: 24 } });
 await warmUp("./SyncStatusEntry.tsx", { platform: "macos", width: 900, height: 400 });
@@ -1104,5 +1104,60 @@ describe("session.permission-diff.test", () => {
     const line = app.layout(`${VIEWER} >> text:/const url/ >> nth=0`)!;
     expect(line.height).toBe(row);
     expect(line.width).toBeGreaterThan(view.width);
+  });
+});
+
+describe("session.stored-media.test", () => {
+  const MAC = { platform: "macos" as const, width: 1280, height: 900 };
+  const READS_KEY = "@hoorse:dev/session-media-reads";
+  const reads = (app: App) => JSON.parse(app.storage()[READS_KEY] ?? "[]") as string[];
+  const tile = (name: "wide" | "tall", state: string) => `label:Open ${name}.png >> id:tool-image-thumbnail${state}`;
+
+  async function thumbs(fixture: object): Promise<App> {
+    const app = await open("./Entry.tsx", {
+      ...MAC,
+      storage: {
+        "@hoorse:dev/session-route": TIMELINE_FIXTURE_IDS.thumbs,
+        "@hoorse:dev/session-fixture": JSON.stringify({ thumbs: true, storedThumbs: true, ...fixture }),
+        "@hoorse:dev/session-sync": "0",
+      },
+    });
+    await app.waitFor("id:user-message-image", { timeout: 15_000 });
+    await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
+    return app;
+  }
+
+  test("a prompt's stored screenshots are read once; a failed one keeps its place and is read again when pressed", async () => {
+    using app = await thumbs({ flakyMedia: STORED_THUMBS.wide });
+    await app.waitFor(tile("tall", ""));
+    await app.waitFor(tile("wide", "-failed"));
+    const failed = app.layout("label:Open wide.png")!;
+    expect(reads(app)).toEqual([STORED_THUMBS.wide, STORED_THUMBS.tall]);
+    // No timer reads it again.
+    await app.wait(1500);
+    expect(reads(app)).toHaveLength(2);
+    await app.press("label:Open wide.png");
+    await app.waitFor("id:attachment-lightbox-image");
+    await app.keyboard.press("escape");
+    await app.waitFor(tile("wide", ""));
+    expect(reads(app)).toEqual([STORED_THUMBS.wide, STORED_THUMBS.tall, STORED_THUMBS.wide]);
+    expect(app.layout("label:Open wide.png")).toEqual(failed);
+    // Kept in memory: offline they still show and open.
+    await app.press("id:dev-host-offline");
+    await app.waitFor(tile("tall", ""));
+    await app.press("label:Open tall.png");
+    await app.waitFor("id:attachment-lightbox-image");
+    expect(reads(app)).toHaveLength(3);
+  });
+
+  test("offline, a stored screenshot that was never read holds its place, and is read once the host is back", async () => {
+    using app = await thumbs({ flakyMedia: STORED_THUMBS.wide });
+    await app.waitFor(tile("wide", "-failed"));
+    await app.press("id:dev-host-offline");
+    await app.waitFor(tile("wide", "-offline"));
+    expect(app.count(tile("tall", ""))).toBe(1);
+    await app.press("id:dev-host-online");
+    await app.waitFor(tile("wide", ""));
+    expect(reads(app)).toHaveLength(3);
   });
 });

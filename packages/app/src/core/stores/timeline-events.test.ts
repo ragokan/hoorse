@@ -2,7 +2,8 @@ import { readyFixtureCore, until } from "../fixtures/test-helpers";
 import { afterEach, expect, test, describe } from "nsh/test";
 import { computed } from "nsh";
 import { fixtureIds, fixtureTransport, type FakeTransport, fixtureLink, disposeFixtureCores } from "../fixtures";
-import { chatStreamWork, createChatStream } from "../model/rows";
+import { chatStreamWork, createChatStream, type ChatRow } from "../model/rows";
+import { loadStoredOriginal } from "../media";
 import type { AssistantMessage, InboxItem, MessageInfo } from "../types";
 import type { HostStore } from "./host-store";
 import type { SessionTimeline } from "./session-timeline";
@@ -620,6 +621,49 @@ describe("a message from another chat, queued", () => {
     expect(timeline.messageIDs()).not.toContain("msg_peer_queued");
     fake.emit("session.inbox.delivered", { sessionID: fixtureIds.idle, inboxID: "msg_peer_queued" });
     await until(() => shown() === 1, "the delivery");
+    timeline.release();
+  });
+});
+
+describe("stored media (media_blob)", () => {
+  const prompt = (timeline: { messages: readonly MessageInfo[] }) => timeline.messages.find((message) => message.type === "user")!;
+  /** The idle chat's first prompt given `files`, as the host lists it now. */
+  function holds(fake: FakeTransport, files: unknown[]) {
+    const timeline = fake.timelines.get(fixtureIds.idle)!;
+    const id = prompt(timeline).id;
+    fake.timelines.set(fixtureIds.idle, { ...timeline, messages: timeline.messages.map((message) => (message.id === id ? ({ ...message, files } as MessageInfo) : message)) });
+    return id;
+  }
+  const source = { type: "inline" as const };
+
+  test("message reads ask for media refs and inbox reads don't; a stored attachment's row names it and its size", async () => {
+    const { host, fake } = await ready();
+    const id = holds(fake, [
+      { uri: `media:${"1".repeat(64)}`, bytes: 6, mime: "image/png", name: "shot.png", source },
+      { uri: `media:${"2".repeat(64)}`, bytes: 1234, mime: "application/pdf", name: "report.pdf", source },
+    ]);
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the chat");
+    const read = (path: string) => fake.calls.find((call) => call.method === "GET" && call.path === `/api/session/${fixtureIds.idle}${path}`)!;
+    expect(read("/message").headers).toEqual({ "x-opencode-capabilities": "experimental-media-uri" });
+    expect(read("/inbox").headers).toBeUndefined();
+    const row = timeline.rows().find((item) => item.kind === "user_message" && item.messageID === id) as Extract<ChatRow, { kind: "user_message" }>;
+    expect(row.props.images).toEqual([{ uri: `media:${"1".repeat(64)}`, name: "shot.png", mime: "image/png" }]);
+    expect(row.props.attachments).toEqual([{ type: "uploaded_file", fileName: "report.pdf", mimeType: "application/pdf", size: 1234 }]);
+    timeline.release();
+  });
+
+  test("bytes the chat already holds are not read again once a re-read names them", async () => {
+    const { host, fake } = await ready();
+    holds(fake, [{ data: "c3RvcmVk", mime: "image/png", name: "shot.png", source }]);
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the chat");
+    const hash = "3".repeat(64);
+    holds(fake, [{ uri: `media:${hash}`, bytes: 6, mime: "image/png", name: "shot.png", source }]);
+    await timeline.load();
+    expect((prompt({ messages: timeline.messages() }) as { files?: Array<{ uri?: string }> }).files?.[0]?.uri).toBe(`media:${hash}`);
+    expect(await loadStoredOriginal(host.api, `media:${hash}`, "image/png")).toEqual({ type: "uri", uri: "data:image/png;base64,c3RvcmVk" });
+    expect(fake.calls.filter((call) => call.path === `/api/experimental/media/${hash}`)).toEqual([]);
     timeline.release();
   });
 });

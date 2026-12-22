@@ -8,7 +8,7 @@ import { Icon, type IconName } from "../../../ui/icons/Icon";
 import { fontSizes, lineHeightOf } from "../../../ui/appearance";
 import { textClass, UiText } from "../../../ui/text";
 import { POINTER_TARGET, TOUCH_TARGET } from "../../../ui/mobile/sizing";
-import { formatDuration, formatMessageTimestamp, nowMinute, type UserMessageAttachment } from "../../../core/index";
+import { formatDuration, formatMessageTimestamp, isStoredMedia, nowMinute, type UserMessageAttachment } from "../../../core/index";
 import { capAssistantMessageForRender, getUtf8ByteLength } from "../logic/render-limit";
 import type { TaskActivity, TodoEntry, UserMessageImageSource } from "../logic/stream-types";
 import { copyStateLabel, createCopyFeedback } from "../markdown/copy";
@@ -23,6 +23,7 @@ import { useOptionalTimeline } from "../view-state";
 import { AssistantForkMenu, type AssistantForkMode } from "./assistant-fork-menu";
 import { ExpandableBadge } from "./expandable-badge";
 import { RewindMenu } from "./rewind-menu";
+import { createTileImage, imageOriginal, TileImage } from "./tool-images";
 
 /** `useMessageTimestamp`: the 24-hour chat time, moved on once a minute. Empty without a time. */
 export function messageTimestamp(timestampMs: number | null | undefined): string {
@@ -235,6 +236,35 @@ function AttachmentLabel(props: { attachment: UserMessageAttachment }) {
   );
 }
 
+/** A prompt's image, 48 × 48 (`NativeUserMessageImage`): a press opens it in the lightbox. */
+function PromptImage(props: { image: UserMessageImageSource }) {
+  const env = useOptionalTimeline();
+  const image = () => ({ uri: props.image.uri, mime: props.image.mime ?? "image/png", name: props.image.name });
+  // A stored one (`media:<hash>`) is read from the host and draws as a tool image's tile does.
+  const tile = env ? createTileImage(() => env.host, image) : null;
+  const stored = () => isStoredMedia(props.image.uri);
+  return (
+    <Pressable
+      class={ATTACHMENT_FRAME}
+      accessibilityLabel={`Open ${props.image.name}`}
+      disabled={!env || (stored() && !env.host.connected() && tile?.source()?.type !== "uri")}
+      testID="user-message-image"
+      onPress={() => {
+        tile?.retry();
+        if (env) env.view.openLightbox([imageOriginal(env.host, image())], 0, false);
+      }}
+    >
+      {stored() && tile ? (
+        <View class="items-center justify-center overflow-hidden" style={{ width: 48, height: 48 }}>
+          <TileImage tile={tile} />
+        </View>
+      ) : (
+        <Image src={props.image.uri} style={{ width: 48, height: 48 }} accessibilityLabel={props.image.name} />
+      )}
+    </Pressable>
+  );
+}
+
 export interface UserMessageProps {
   itemId: string;
   message: string;
@@ -280,16 +310,7 @@ export function UserMessage(props: UserMessageProps) {
           // The images' previews, then the file chips, right-aligned above the bubble.
           <View class={cx("flex-row flex-wrap items-center justify-end gap-[6px]", hasText() && "mb-[6px]")}>
             {images().map((image) => (
-              // `NativeUserMessageImage`: a press opens the message's images in the lightbox.
-              <Pressable
-                class={ATTACHMENT_FRAME}
-                accessibilityLabel={`Open ${image.name}`}
-                disabled={!env}
-                testID="user-message-image"
-                onPress={() => env?.view.openLightbox([{ name: image.name, original: { type: "uri", uri: image.uri } }], 0, false)}
-              >
-                <Image src={image.uri} style={{ width: 48, height: 48 }} accessibilityLabel={image.name} />
-              </Pressable>
+              <PromptImage image={image} />
             ))}
             {attachments().map((attachment) => (
               <AttachmentLabel attachment={attachment} />
