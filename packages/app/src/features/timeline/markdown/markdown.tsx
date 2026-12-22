@@ -76,6 +76,11 @@ export interface MarkdownProps {
   selectable?: boolean;
   /** No links of its own: file names, paths, session and skill mentions stay text (a choice's label). The engine's `https://` links stay. */
   plain?: boolean;
+  /**
+   * False: the paths, file names and mentions the text only names stay text, because finding them in a large
+   * document blocks the app for seconds. Written links and the web addresses the engine links itself stay.
+   */
+  proseLinks?: boolean;
   /** The text is still arriving: open syntax at its end shows as closed. */
   streaming?: boolean;
   /** Replaces the default link handling (web links open, file links go to the Files panel). */
@@ -559,7 +564,9 @@ export function Markdown(props: MarkdownProps) {
     const skillMention = mention();
     // Prose links (linkMetadata's `text` recognition): paths, extended bare URLs, session and skill mentions.
     const prose =
-      mayHaveProseLinks(source()) || skillMention ? proseTextPattern(sessionIDs(), skillMention) : null;
+      props.proseLinks !== false && (mayHaveProseLinks(source()) || skillMention)
+        ? proseTextPattern(sessionIDs(), skillMention)
+        : null;
     const restyle = mayRestyleInlineCode(source());
     // A fence parses here too: only a parsed document can ready its code blocks for the native frame.
     const fences = hasFencedCodeBlock(source()) || /<pre\b/i.test(source());

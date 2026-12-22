@@ -320,6 +320,30 @@ test("markdown over 1 MiB opens on Source, in one Editor on desktop, and Preview
   app.dispose();
 });
 
+test("markdown over 200 KB leaves plain paths as text; written links and web addresses still work", async () => {
+  const app = await openFiles();
+  const links = "Plain docs/plan.md and src/retry/backoff.ts:2 here.\n\nWritten [the backoff](../src/retry/backoff.ts) and https://example.com/spec.\n";
+  // A link is an element of its own, between word joiners; a plain path is only part of its paragraph's text.
+  const link = (text: string) => `text:/^\\x{FFFC}?\\x{2060}?${text}\\x{2060}?\\x{FFFC}?$/`;
+  const preview = async (name: string, content: string) => {
+    await app.host.send("files.touch", { path: `${ROOT}/docs/${name}`, content });
+    await app.host.send("files.openLine", { path: `docs/${name}` });
+    await app.waitFor(link("the backoff"));
+  };
+  await preview("small-report.md", links);
+  expect(app.shows(link("docs/plan.md"))).toBe(true);
+  expect(app.shows(link("src/retry/backoff.ts:2"))).toBe(true);
+  await app.press("role:tab[Files]");
+
+  await preview("large-report.md", links + "\nA paragraph of notes.\n".repeat(9_000));
+  expect(app.shows(link("docs/plan.md"))).toBe(false);
+  expect(app.shows(link("src/retry/backoff.ts:2"))).toBe(false);
+  expect(app.shows(link("https://example.com/spec"))).toBe(true);
+  await app.press(link("the backoff"));
+  await app.waitFor("role:tab[backoff.ts]");
+  app.dispose();
+});
+
 test("markdown: front matter over 64 KiB stays text", async () => {
   const app = await openFiles();
   await openFile(app, "docs", "wide.md");

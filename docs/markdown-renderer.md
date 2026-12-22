@@ -16,7 +16,7 @@ Preserve selection across adjacent prose. Check it on a native device across blo
 
 ## Code viewer
 
-[Files](../packages/app/src/features/files/logic/format.ts) opens Markdown over 1 MiB on Source because Preview renders the whole document. Readers can still switch to Preview. Keep front-matter parsing bounded: leave malformed or oversized YAML in the document. Preserve line jumps in Source, and keep downloads available when a file is too large to display.
+[Files](../packages/app/src/features/files/logic/format.ts) opens Markdown over 1 MiB on Source because Preview renders the whole document. Readers can still switch to Preview. Over 200 KB, Preview also stops turning plain-text paths and file names into links, because that pass takes most of the render in a link-heavy document. Written links and web addresses (TextView links those itself) still work, and chat is not affected. Keep front-matter parsing bounded: leave malformed or oversized YAML in the document. Preserve line jumps in Source, and keep downloads available when a file is too large to display.
 
 [Source](../packages/app/src/ui/code-view.tsx) draws in NSH's read-only Editor, which picks the grammar from the file's path. TextView provides **Copy code** for code blocks. Keep touch controls from intercepting selection, and apply the same hidden-character policy to displayed and copied code without rewriting prose.
 

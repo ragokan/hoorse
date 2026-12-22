@@ -44,6 +44,7 @@ file tabs this way.
     failed read is read again when the host comes back. Web, `data:` and `blob:` images show as they are.
   - A link to a line opens **Source** at that line, and so does a Markdown file over 1 MiB (it opens on
     Source; Preview stays one press away).
+  - Over 200 KB, paths and file names the text only names stay text ([why](../../../../../docs/markdown-renderer.md)).
 - **File actions** are one shared menu (`components/file-actions-menu.tsx`): Open file, Open in default app,
   Reveal in Files (not on the tree's own rows), Copy path, Copy relative path, Reveal in Finder, Add to chat
   (explorer rows and filter results, files only, while a session shows the folder), Collapse folder, Open in Zed
