@@ -49,6 +49,7 @@ export const MEMBER_REQUESTS: Readonly<Record<SessionInboundMessage["type"], Rul
   "git.status.request": "never",
   "git.sync.request": "never",
   "git.unstage.request": "never",
+  "git.worktree.unreachable.request": "never",
 
   // The daemon and the machine are the maintainer's.
   "daemon.clients.subscribe.request": "never",

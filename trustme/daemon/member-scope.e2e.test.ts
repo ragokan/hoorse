@@ -684,6 +684,8 @@ describe("a household member's tunnel", () => {
       const calls = [
         member.listDirectory(own, path),
         member.readFile(own, path),
+        member.statPath(own, path),
+        member.statPath("/", join(own, path)),
         member.subscribeFile({ cwd: own, path }, () => {}),
         member.requestDownloadToken(own, path),
         member.deleteEntry({ cwd: own, path }),
@@ -712,6 +714,8 @@ describe("a household member's tunnel", () => {
         content: 17,
       });
     expect(await outcome(member.readFile(own, "links/nothing"))).not.toBe("access_denied");
+    expect(await member.statPath(own, "own.txt")).toBe("file");
+    expect(await member.statPath(own, "links")).toBe("directory");
   }, 60_000);
 
   test("learns nothing about the host from a folder or a file its tunnel names, there or not", async () => {
