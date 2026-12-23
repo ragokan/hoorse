@@ -35,7 +35,7 @@ and cursors.
   installed daemon (`ws://127.0.0.1:3737/ws`, credential `~/.hoorse/local-credential`) are read-only
   unless the task says otherwise: never send prompts, delete, archive or rename real sessions.
 - Never kill processes by pattern; kill only PIDs you started.
-- **Never open windows on someone's screen:** no `--target macos` tests or `nsh run` unless asked.
+- **Never open windows on someone's screen:** no `--target macos` tests without `--headless`, and no `nsh run`, unless asked.
   Use headless tests and `--target web` screenshots.
 - **Devices:** run tests and packages on the iPad simulator and Android emulator only through
   `scripts/device-test.sh` and `scripts/package-mobile.sh`, never `nsh test --target ios|android` or
@@ -55,6 +55,7 @@ nsh check                 # type check (the only one)
 nsh build                 # bundle; catches what check doesn't (text outside <Text>, unknown classes)
 nsh test                  # headless tests (*.test.tsx), fast; fs and network are sandboxed
 nsh test --target web path/to/x.test.tsx     # headless Chrome, no window: use for screenshots (app.screenshot(path))
+nsh test --target macos --headless path/to/x.test.tsx   # real AppKit with its windows kept off the screen: use for what a browser can't stand in for
 nsh test --target macos path/to/x.test.tsx   # real AppKit window on your screen: only when asked
 nsh run --target macos    # run the app: only when asked
 

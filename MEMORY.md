@@ -647,6 +647,11 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 
 ## Testing
 
+- What the platform draws or decodes needs the platform: image conversion passed on the web target and gave empty
+  pictures on the Mac. `nsh test --target macos --headless <file>` runs real AppKit with no window on screen.
+- A script that fills the Mac's clipboard with several files must stay alive about 1.5 s after `writeObjects`, or later
+  items lose their `public.file-url` and the paste looks like a Hoorse bug.
+- A test draft typed into the installed beta comes back at its next launch. Clear it before you quit.
 - `nsh test --target web` takes only desktop platforms, so a phone-width frame is `platform: "macos"` at
   390 pt: the compact layout follows the width. A build host may have no Chrome; pass `--browser` a Playwright
   `chrome-headless-shell`.
