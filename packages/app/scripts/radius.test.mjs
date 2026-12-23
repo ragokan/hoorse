@@ -15,7 +15,7 @@ const APP = new URL("../", import.meta.url);
 const SRC = new URL("src/", APP);
 const MODULE = "ui/design/radius.ts";
 // The count of uses of legacy tokens today: lower it when sites move to a role, never raise it.
-const LEGACY_USES_MAX = 93;
+const LEGACY_USES_MAX = 92;
 
 function sourceFiles(dir) {
   const out = [];
