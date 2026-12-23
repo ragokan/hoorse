@@ -786,6 +786,8 @@ describe("session.side-chat.test", () => {
     expect(app.count("id:side-chat-session >> text:Finish the loop conversion and run the whole suite.")).toBe(0);
     // Only the route's session has the header: the side chat has none.
     expect(app.count("id:side-chat-session >> id:session-header")).toBe(0);
+    // Four tabs are wider than the panel and the strip keeps its place, so the new tab's close control starts under "+".
+    await app.scroll("id:side-panel-tab-row", 100);
     await app.hover("label:Close Side chat");
     await app.press("label:Close Side chat");
     await app.waitUntil(() => app.count("id:side-chat-session") === 0);
