@@ -53,7 +53,7 @@ An nshm crate, FCM as `nsh-extra`'s push provider (`nsh_extra::push::PushProvide
 
 ```json
 "dependencies": {
-  "nsh-extra": { "version": "0.10.0", "features": ["push"], "targets": ["android"] },
+  "nsh-extra": { "version": "0.11.0", "features": ["push"], "targets": ["android"] },
   "hoorse-push": { "path": "ext/hoorse-push", "targets": ["android"] }
 }
 ```

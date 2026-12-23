@@ -72,7 +72,7 @@ work lands. It is a second app beside Hoorse:
 | URL scheme                 | `hoorse`                               | `hoorse-beta`                                                              |
 | CLI and daemon home        | `hoorse`, `~/.hoorse`                  | `hoorse-beta`, `~/.hoorse-beta`                                            |
 | Daemon port                | `3737`                                 | `3738`, on `127.0.0.1` only                                                |
-| Version, build             | the release (0.1.6: `101060999`)       | the release's version, `1010600NN` (beta 1 of 0.1.6: `101060001`)          |
+| Version, build             | the release (0.1.7: `101070999`)       | the release's version, `1010700NN` (beta 1 of 0.1.7: `101070001`)          |
 
 Both are signed with the same identities (see [Sign the Mac builds](#sign-the-mac-builds)), so the
 beta is a different program to the Keychain and needs its own "Always Allow" on the first launch. On
@@ -162,7 +162,7 @@ Packaging, from `packages/app`:
 - **iOS:** `scripts/package-mobile.sh ios-device --trustme [--beta-build N] [--no-sign]` writes
   `artifacts/mobile/package/ios-device-trustme/`; `--install` is refused and the script never installs on the iPad. The
   simulator build is `ios-simulator --trustme`. Build iOS in CI like Hoorse and do not unlock the iPad for an install.
-- `--trustme --beta-build N` puts Trustme on the beta train (the beta train's version, `0.1.6`, beta `N`, build `1010600NN`). `--beta`
+- `--trustme --beta-build N` puts Trustme on the beta train (the beta train's version, `0.1.7`, beta `N`, build `1010700NN`). `--beta`
   and `--trustme` are mutually exclusive, and `all --trustme` builds the simulator app and the Android APK.
 
 The web shell is the Trustme build of the app served same-origin by the Trustme daemon behind Access. Build the static
@@ -172,7 +172,7 @@ site from the repo root with:
 node trustme/web/build.mjs --out ~/.trustme/web
 ```
 
-The builder runs `nsh package App.tsx --target web` with the Trustme manifest and needs `nsh` (the pinned nightly) and
+The builder runs `nsh package App.tsx --target web` with the Trustme manifest and needs `nsh` (the pinned version) and
 the app's dependencies; on a build host run it through `rb.sh`. It writes the site to `~/.trustme/web` (or `--out`):
 `index.html`, hashed assets, `manifest.webmanifest`, Trustme icons, `trustme-pwa.js` and `sw.js`. The manifest uses
 the Trustme identity, `start_url`/`scope` `/`, Ink background `#1b1c1e` and theme colour `#1a73e8`. The daemon's
