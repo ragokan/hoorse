@@ -28,7 +28,7 @@ daemon, CLI, protocol, client and plugin source is 0.1.6's: only their version m
   0.1.5's too (0.03% of a core and 57 MiB for the app, 0.02% and 12.5 MiB for the daemon), but since 0.1.6 the app wakes about 0.7 times
   a second instead of 0.45. The cause is not looked for. Two or three runs per version; a hidden app and one with no host were not
   measured: `~/coding/hoorse-reports/idle-0.1.7`.
-- **On `main`, not pushed.** The `v0.1.6` and `v0.1.7` tags go with the push.
+- **On GitHub** since 2026-12-23, with the `v0.1.6` and `v0.1.7` tags (`v0.1.7` is the second build's commit).
 - **Open, for the maintainer:** a tab opened in a full side panel strip can start partly under "+", because the strip keeps its scroll
   position when the selection changes ([side panel](docs/side-panel.md)). Samsung's keyboard is untried with the new drag.
 
@@ -48,13 +48,11 @@ after images are in `~/coding/hoorse-reports/wave1`, `wave2` and `attention-copy
   references. The kit's `install.sh rollback` restores both.
 - **Plugin:** every Mac's `hoorse-live` runs the release's oc-plugin (`594efcd9` on two, `37f51ce8` on the third, which has the same
   plugin source).
-- **On `main`, not pushed.** The `v0.1.6` tag goes with the push. GitHub's app job on that commit fetches a nightly NSH replaces every
-  night, so it can fail there; 0.1.7 fetches the v0.11.0 release's files, which stay.
 - **Stored media:** `experimental.media_blob` ([stored media](docs/opencode.md#stored-media)) is on for the three Macs (on two of them
   since at least 2026-12-12) and is not in the config template. 0.1.5 apps never asked for references; 0.1.6 apps do, so new screenshots there load
   when their row shows.
 - **Trustme** is on 0.1.7 since 2026-12-23 (`956964f5`: its server, web shell and two Macs; its Android app is build `101071000` from `0f670b51`), with its message times and 5.6
-  default models. Its passwords and keys still need replacing.
+  default models.
 
 Two saved-data readers stay by decision: the saved-host rows this build can't read (hidden, written back unchanged:
 [connected hosts](docs/connected-hosts.md)) and the registry's row-embedded passwords from older builds.
