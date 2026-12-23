@@ -25,6 +25,7 @@
     "packages/oc-plugin"
   ],
   "scripts": {
+    "prepare": "bun run --cwd packages/oc-plugin prepare",
     "dev": "bun run dev:server",
     "dev:server": "HOORSE_LISTEN=127.0.0.1:6869 ./scripts/dev-daemon.sh",
     "dev:server:watch": "bun run --cwd packages/server dev",

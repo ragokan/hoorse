@@ -32,8 +32,9 @@ fake model; pass a file to run one. The cached test binary is installed by
 **Validation.** ArkType Types in `src/**/*.schema.ts` check outside input: plugin storage,
 `opencode.jsonc` edits, RPC requests, OpenCode's service registration, replies and events, and
 cc-proxy's switch event. `ark emit` precompiles them into `aot/`, which is generated and gitignored:
-Hoorse's root `bun install` runs it as this workspace member's `prepare` (a no-op while the schemas
-are unchanged), and `bun run aot` forces it.
+Hoorse's root `prepare` runs it on every `bun install` (a no-op while the schemas and ArkType are
+unchanged), and `bun run aot` forces it. With the hoisted linker, Bun runs a workspace member's own
+`prepare` only on its first install, which left an updated checkout with validators for the old ArkType.
 Runtime code imports the validators from `#aot/…` and `ArkErrors` from `arktype/runtime`, so the plugin
 never loads ArkType's parser. Run `bun install` after a checkout that changes a schema, before
 OpenCode loads the checkout. `arktype.config.ts` must stay identical to
