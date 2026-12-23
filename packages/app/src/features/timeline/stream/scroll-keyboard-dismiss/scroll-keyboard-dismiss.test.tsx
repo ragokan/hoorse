@@ -135,29 +135,79 @@ describe("use-scroll-keyboard-dismiss.test", () => {
     handlers.onScrollDragEnd(delivered(clock, release[0], release[1]));
   }
 
-  /** A keyboard of the given shift, and the calls the hook makes to it, in order. */
-  function keyboard(shift: number) {
+  const ANDROID_10 = { os: "android", version: "29" } as const;
+  const ANDROID_11 = { os: "android", version: "30" } as const;
+
+  /** A keyboard of the given shift, the calls the hook makes to it, in order, and what it put off until later. */
+  function keyboard(shift: number, device: Parameters<typeof scrollKeyboardDismissMode>[0] = ANDROID_10) {
     const clock = { now: 0 };
+    const board = { shift };
     const calls: string[] = [];
+    const later: (() => void)[] = [];
     const env: ScrollKeyboardDismissEnv = {
       now: () => clock.now,
-      shift: () => shift,
+      shift: () => board.shift,
       blur: () => {
         calls.push("blur");
       },
       dismiss: () => {
         calls.push("dismiss");
       },
+      later: (run) => {
+        later.push(run);
+      },
     };
-    return { clock, calls, handlers: createScrollKeyboardDismiss(env) };
+    const runLater = () => {
+      for (const run of later.splice(0)) run();
+    };
+    return { clock, board, calls, runLater, handlers: createScrollKeyboardDismiss(env, device) };
   }
 
-  // Android closes the keyboard from the chat on a fast flick toward older messages and on nothing else.
-  describe("chat history keyboard dismissal on Android", () => {
-    test("does not use the platform's on-drag mode", () => {
-      expect(scrollKeyboardDismissMode(false)).toBe("none");
+  /** A flick toward older messages: 120 points in 40 ms is 3 points per millisecond. */
+  const FLICK: [t: number, y: number][] = [
+    [1000, 1000],
+    [1040, 880],
+    [1080, 760],
+  ];
+
+  describe("the chat list's keyboardDismissMode", () => {
+    test("follows the finger on iOS and on Android 11 (API 30) and later", () => {
+      expect(scrollKeyboardDismissMode({ os: "ios", version: "18.2" })).toBe("interactive");
+      for (const version of ["30", "34", "36"]) expect(scrollKeyboardDismissMode({ os: "android", version })).toBe("interactive");
     });
 
+    // NSH runs "interactive" as "on-drag" there, which closes the keyboard on a peek-scroll's first pixel.
+    test("is off before Android 11", () => {
+      for (const version of ["26", "29"]) expect(scrollKeyboardDismissMode({ os: "android", version })).toBe("none");
+    });
+
+    test("is off without a software keyboard", () => {
+      for (const os of ["macos", "web"] as const) expect(scrollKeyboardDismissMode({ os, version: "26.1" })).toBe("none");
+    });
+  });
+
+  // From Android 11 a drag that reaches the keyboard takes it along, and NSH settles it as the finger lifts: the drag's end
+  // arrives before the keyboard's new height does.
+  describe("chat history flick next to the interactive drag on Android 11+", () => {
+    test("leaves a keyboard the drag sent away alone", () => {
+      const { clock, board, calls, runLater, handlers } = keyboard(320, ANDROID_11);
+      drag(handlers, clock, FLICK);
+      expect(calls).toEqual([]);
+      board.shift = 0;
+      runLater();
+      expect(calls).toEqual([]);
+    });
+
+    test("closes a keyboard the finger never reached, once", () => {
+      const { clock, calls, runLater, handlers } = keyboard(320, ANDROID_11);
+      drag(handlers, clock, FLICK);
+      runLater();
+      runLater();
+      expect(calls).toEqual(["blur", "dismiss"]);
+    });
+  });
+
+  describe("chat history keyboard dismissal on Android before 11", () => {
     test("closes the keyboard, and blurs the input, on a flick above 1.5 points per millisecond", () => {
       // 120 points in 40 ms: 3 points per millisecond.
       const { clock, calls, handlers } = keyboard(320);
@@ -215,8 +265,10 @@ describe("use-scroll-keyboard-dismiss.test", () => {
   });
 
   describe("chat history keyboard dismissal on iOS", () => {
-    test("lets a drag that reaches the keyboard pull it down", () => {
-      expect(scrollKeyboardDismissMode(true)).toBe("interactive");
+    test("closes on a flick as it is released, next to the interactive drag", () => {
+      const { clock, calls, handlers } = keyboard(320, { os: "ios", version: "18.2" });
+      drag(handlers, clock, FLICK);
+      expect(calls).toEqual(["blur", "dismiss"]);
     });
   });
 });

@@ -2,6 +2,10 @@
 
 What each version changed, newest first.
 
+## Unreleased
+
+- **Android keyboard follows your finger:** on Android 11 and later, drag the chat down into the keyboard and it moves with your finger, as on iPad: let go low to close it, or drag back up to keep typing. A quick flick still closes it, and a drag that stays above it leaves it open.
+
 ## 0.1.7 (2026-12-23)
 
 - **NSH 0.11.0,** the finished release in place of the 2026-12-23 nightly. On the Mac, option lists grow to fit their longest entry, selected text stays selected when you press a button, and tooltips along a toolbar share one panel. On Android, photos show upright and sharp.
