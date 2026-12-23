@@ -53,7 +53,7 @@ test("the owner's sheet shows General, Instructions, Tools and Sharing; saving s
   await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
   expect(lastCall(app, "trustme.agent.update")).toEqual({
     directory: FOLDERS.harbor,
-    model: "claude-agent/claude-sonnet-5-5#xhigh",
+    model: "claude-agent/claude-sonnet-5-6#xhigh",
     browser: true,
     images: false,
     messageAgents: [FOLDERS.aurora],
@@ -149,7 +149,7 @@ test("creating an agent sends its name, picture, model and instructions and open
   await app.waitFor("id:trustme-new-agent-dialog", { state: "gone" });
   expect(lastCall(app, "trustme.agent.create")).toEqual({
     name: "Garden Helper",
-    model: "claude-agent/claude-sonnet-5-5#medium",
+    model: "claude-agent/claude-sonnet-5-6#medium",
     icon: "mail",
     color: "#2f9e44",
     instructions: "Water the plants.",

@@ -178,7 +178,7 @@ function start(scenario: string, probe: boolean): void {
                 owner: target.owner,
                 sharedWith: target.sharedWith.filter((id) => id !== target.owner),
                 archived: false,
-                model: "claude-agent/claude-sonnet-5-5#high",
+                model: "claude-agent/claude-sonnet-5-6#high",
                 instructions: "",
                 instructionsSource: "file",
                 browser: false,

@@ -10,7 +10,7 @@ export const NAME_MAX = 60;
 export const INSTRUCTIONS_MAX_BYTES = 64 * 1024;
 /** The picture's data URI (as Hoorse's project picker writes it: a raster, or its square SVG wrapper). */
 export const IMAGE_MAX_BYTES = 128 * 1024;
-export const DEFAULT_MODEL = "claude-agent/claude-sonnet-5-5#high";
+export const DEFAULT_MODEL = "claude-agent/claude-sonnet-5-6#high";
 
 export function parseName(value: unknown): string {
   if (typeof value !== "string") throw new AgentError("name is required");

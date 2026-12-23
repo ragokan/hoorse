@@ -5,6 +5,7 @@ What each version changed, newest first.
 ## Unreleased
 
 - **Trustme: every message carries its send time.** Each message an agent reads (a person's, another agent's, a schedule's prompt, a background note) starts with when it was sent, in the host's time zone with its weekday, and who sent it when a person did. Agents can now tell how long ago the earlier messages came, not only who sent the latest one. A compaction's summary carries none.
+- **Trustme: new agents start on Claude Sonnet 5.6,** and the model list an app shows before it has the host's own offers Opus 5.6 and Sonnet 5.6 in place of 5.5.
 
 ## 0.1.7 (2026-12-23)
 
