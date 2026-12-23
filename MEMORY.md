@@ -414,7 +414,8 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
 - If wireless adb reports "No route to host" while `nc` reaches the same port, check macOS Local
   Network permission: ask the owner to clear stacked alerts and grant access, then start a fresh adb
   server. Don't kill a shared server while another agent holds a device. Use a free private port,
-  for example `adb -P 5038 start-server && adb -P 5038 connect <ip>:<port>`.
+  for example `adb -P 5038 start-server`, a few seconds' wait, then `adb -P 5038 connect <ip>:<port>`. Pass the port with `-P`:
+  `ANDROID_ADB_SERVER_PORT` failed with a protocol fault (2026-12-23).
 - Typing into a form over adb: hide the keyboard before tapping the next field (`KEYCODE_BACK` only
   while `dumpsys input_method` shows `mInputShown=true`). A tap under the keyboard lands on a key, and
   the next `input text` goes into the previous field; that once put a secret into a visible field.

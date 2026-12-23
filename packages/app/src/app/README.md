@@ -306,7 +306,7 @@ on Android the shell is the one page of a header-less `NavStack` asking `support
 
 **Keyboard** (`platform/keyboard-shift.tsx`, keyboard/shift/): `keyboardShift()` (the keyboard's
 overlap above the safe area's bottom; iOS ignores < 120 pt, the accessory bar), `contentKeyboardShift()`
-(less what a `KeyboardContainerInsetScope { inset }` around it pads), `keyboardWindowInset()` (for
+(0 inside a `KeyboardContainerInsetScope`, whose container stands on the keyboard itself, as `BottomSheet` does), `keyboardWindowInset()` (for
 modal overlays), `KeyboardTranslateView { enabled, bottomClearance, keyboardGap }` (lifts its content
 by `resolveKeyboardLift` with the keyboard's duration; a plain view on the Mac), `KeyboardFillView
 { fill }` and `keyboardAnchor()`. Plain layout that ends at the keyboard uses
