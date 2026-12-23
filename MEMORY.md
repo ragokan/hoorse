@@ -388,6 +388,9 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
   the default platform at 390×844. Create the `artifacts/<dir>` the test saves to first (git-ignored, so not mirrored, and
   `screenshot` does not create it) and `--pull` the frames. Compare two trees' frames byte for byte, then with `readPng`
   (`features/timeline/dev/png.ts`).
+- Run `sh .githooks/scrub-guard.sh --base auto --head HEAD` and `node --test scripts/radius.test.mjs` (in `packages/app`)
+  before a gate. The first rejects a machine's name in STATUS, and the second fails when a change removes a legacy radius without
+  lowering its count (2026-12-23: two gate runs lost).
 
 ## Devices
 
