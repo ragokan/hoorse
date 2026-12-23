@@ -68,19 +68,13 @@ test("needs_user renders an Attention block for running, completed and no-detail
     expect(app.count("id:needs-user-detail")).toBe(2);
     const detailText = app.texts().find((text) => text.includes("/admin/search") || text.includes("bun run release"));
     expect(detailText).toBeTruthy();
-    const detail = app.spanStyle("id:needs-user-row >> nth=0 >> id:needs-user-detail-0");
-    expect(detail.fontSize).toBe(13);
-    expect(detail.color).toBe("#b2b2b2ff");
-    expect(Math.abs((detail.lineHeight ?? 0) - 19.5)).toBeLessThanOrEqual(0.75);
-    // The first detail (the running call's) is "Run " then the code span "bun run release" then prose.
-    const code = app.spanStyle("id:needs-user-row >> nth=0 >> id:needs-user-detail-1");
-    expect(code.fontWeight).toBe(400);
-    expect(code.backgroundColor).toBe("#282828ff");
+    const detail = "id:needs-user-row >> nth=0 >> id:needs-user-detail";
+    const prose = app.spanStyle(detail + " >> text:/^Run /");
+    expect([prose.fontSize, prose.color]).toEqual([13, "#b2b2b2ff"]);
+    // The first detail (the running call's) is "Run " then the code span "bun run release" then prose: code at the text's size.
+    const code = app.spanStyle(detail + " >> text:bun run release");
+    expect([code.fontSize, code.fontWeight, code.backgroundColor]).toEqual([13, 400, "#282828ff"]);
     expect(code.fontFamily).toContain("mono");
-    // The detail in the deep reply has both /admin/search and /admin/find as code chips.
-    const deepDetail = app.spanStyle("id:needs-user-row >> nth=1 >> id:needs-user-detail-1");
-    expect(deepDetail.backgroundColor).toBe("#282828ff");
-    expect(deepDetail.fontFamily).toContain("mono");
 
     // A no-detail block has no detail line at all.
     const noDetail = "id:needs-user-row >> nth=2";

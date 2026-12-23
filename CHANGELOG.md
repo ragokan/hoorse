@@ -4,6 +4,7 @@ What each version changed, newest first.
 
 ## Unreleased
 
+- **Copy from an Attention block:** its text can be selected, a Copy button takes the whole item, and a command an agent puts in a code block has its own Copy. Links and formatting in it work as in a reply.
 - **Discard and Unstage do what they say:** a file name with brackets or `*` means only that file, Discard under Changes keeps staged edits, and staged new or renamed files can be discarded. Discard leaves conflicted files alone, Stage all no longer stages files that still hold conflict markers, and both say when they couldn't do the job.
 - **Push and pull:** Push works for a branch made from origin/main and when the only remote isn't called origin, and a refused push shows why. Pull no longer holds up other Git actions while it fetches, and a stuck hook or ssh times out. A commit refused by a hook shows the hook's last lines, and results stay with the repository they belong to.
 - **Restore after "Stash & switch":** the Git tab offers the changes it stashed back when you return to the branch.

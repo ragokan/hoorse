@@ -68,9 +68,9 @@ export interface MarkdownProps {
   text: string;
   /**
    * Base size instead of the content size (cards, details); `"compact"` the `compact` step (13, a phone's 14: the answered
-   * card's lines); `"question"` the question card's title (`textRole("question")`: its size, book (400, 450 in the stream), its line).
+   * card's lines); `"note"` the `note` step (the Attention block's message); `"question"` the question card's title (`textRole("question")`: its size, book (400, 450 in the stream), its line).
    */
-  compact?: boolean | "compact" | "question";
+  compact?: boolean | "compact" | "note" | "question";
   /** Muted text color (`"secondary"`: one step under the text, the answered question's). Compact surfaces only. */
   muted?: boolean | "secondary";
   selectable?: boolean;
@@ -231,6 +231,8 @@ export function countMarkdownMatches(text: string, query: string): number {
 }
 
 interface Typography {
+  /** Inline code at the text's size, where the code size would stand over small text; else the code size. */
+  inlineCodeSize: number | undefined;
   fontSize: number;
   /** The heading steps: h1–h4 scale with the chat text; h5 and h6 take the text's own size. */
   headingSizes: { h1: number; h2: number; h3: number; h4: number };
@@ -243,13 +245,14 @@ interface Typography {
   heavier: boolean;
 }
 
-function typography(compact: boolean | "compact" | "question", muted: boolean | "secondary", heavier = false): Typography {
+function typography(compact: boolean | "compact" | "note" | "question", muted: boolean | "secondary", heavier = false): Typography {
   const settings = appearanceSettings();
   const sizes = scaleFontSize(settings.uiBaseFontSize, settings.contentFontSize, settings.codeFontSize);
   const role = compact === "question" ? textRole("question") : undefined;
-  const step = role?.size ?? (compact === "compact" ? "compact" : "base");
+  const step = role?.size ?? (compact === "compact" || compact === "note" ? compact : "base");
   return {
     fontSize: compact ? sizes[step] : sizes.content,
+    inlineCodeSize: compact === "note" ? sizes.note : undefined,
     headingSizes: { h1: sizes.h1, h2: sizes.h2, h3: sizes.h3, h4: sizes.h4 },
     sizeClass: compact ? textSize[step] : textSize.content,
     leadingClass: compact ? lineHeight[role?.leading ?? "base"] : lineHeight.content,
@@ -376,7 +379,7 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
 function partStyles(t: Typography): TextViewStyles {
   return {
     // `code_inline`: the mono family at the default stack's regular weight (`codeTextStyle()`: the face's weight, else 400), in the stream too.
-    code: codeTextStyle(),
+    code: { ...codeTextStyle(), ...(t.inlineCodeSize ? { fontSize: t.inlineCodeSize } : {}) },
     // A code block's code: the same face at its weight, on the code line (code size x 1.6). Selectable with its
     // document (the frame selects its text when the TextView is selectable). Its width is the block's: the direct path (a streaming
     // reply, a plain indented block) draws its code in a horizontal scroll, where a long line keeps one row, and so wraps in the
@@ -397,7 +400,7 @@ function partStyles(t: Typography): TextViewStyles {
 }
 
 interface DocumentProps {
-  compact: boolean | "compact" | "question";
+  compact: boolean | "compact" | "note" | "question";
   muted: boolean | "secondary";
   selectable: boolean;
   /** The quote's text color (`${foreground}cc`) inside quotes and alerts. */

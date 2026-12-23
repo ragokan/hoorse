@@ -74,6 +74,10 @@ session scrolls to the dock instead, and a subagent's opens that session. A `nee
 as the Attention block in place of a tool row, and a jump tints it for 1.2 s (not with Reduce Motion).
 A `needs_user` call is never folded into a tool group.
 
+The block draws the `detail` as Markdown and its text can be selected. Its Copy takes the title and the
+whole detail; a command in a fenced code block has a Copy of its own, so the tool's description asks agents
+for one. The card's row leaves the fence lines out, and pressing it is how you reach the block.
+
 The timeline owns the jump registry (`features/timeline/jump.ts`): a mounted stream registers
 itself, and a jump to a session whose stream mounts later waits up to 3 s. `callID` is the tool
 part's bare id, which the tool stores; the stream's own row id is `<messageID>:tool:<part id>`, and

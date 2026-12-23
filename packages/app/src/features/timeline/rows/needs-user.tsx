@@ -2,16 +2,17 @@
 // block in place of the generic tool row, while it runs and after it finishes. While the item is open it has
 // Resolve and Answer buttons (not for a viewer); once resolved it says so ("Resolved by you", "Answered: Done") and
 // has none. A jump landing on it tints the block `surface2` for 1.2 s (agent-stream-view.tsx).
-import { signal, Text, View } from "nsh";
+import { signal, View } from "nsh";
 import type { ToolCallDetail } from "../../../core/index";
 import type { StreamItem } from "../logic/stream-types";
-import { fontSizes } from "../../../ui/appearance";
 import { AnswerDialog } from "../../../ui/controls/answer-dialog";
 import { Button } from "../../../ui/controls/button";
 import { cx } from "../../../ui/controls/shared";
 import { Icon } from "../../../ui/icons/Icon";
-import { codeTextStyle, textClass, UiText } from "../../../ui/text";
+import { UiText } from "../../../ui/text";
+import { Markdown } from "../markdown/markdown";
 import type { AttentionStatus } from "../view-state";
+import { TurnCopyButton } from "./messages";
 
 /** The input `needs_user` carries (INTERFACES.md section 4): a one-line title and an optional detail. */
 export interface NeedsUserContent {
@@ -76,52 +77,6 @@ export function needsUserOfItem(item: StreamItem): NeedsUserContent | undefined 
   return needsUserContent(data.name, data.detail);
 }
 
-export interface NeedsUserDetailPart {
-  text: string;
-  code: boolean;
-}
-
-/** The detail's inline code spans (`like this`) apart from its prose; an unmatched backtick stays prose. */
-export function needsUserDetailParts(detail: string): NeedsUserDetailPart[] {
-  const parts: NeedsUserDetailPart[] = [];
-  let at = 0;
-  for (const match of detail.matchAll(/`([^`\n]+)`/g)) {
-    const index = match.index ?? 0;
-    if (index > at) parts.push({ text: detail.slice(at, index), code: false });
-    parts.push({ text: match[1]!, code: true });
-    at = index + match[0].length;
-  }
-  if (at < detail.length) parts.push({ text: detail.slice(at), code: false });
-  return parts;
-}
-
-/** Line 3: the detail at the note step in secondary ink, 1.5 line height, inline code in mono on surface2. */
-function NeedsUserDetail(props: { detail: string }) {
-  const parts = needsUserDetailParts(props.detail);
-  return (
-    <Text
-      testID="needs-user-detail"
-      class={textClass({ size: "note", color: "foreground-secondary" })}
-      style={{ lineHeight: fontSizes().note * 1.5 }}
-    >
-      <Each of={parts} key="index">
-        {(part, index) =>
-          part().code ? (
-            // A code chip (the mockup's 12.5 mono on surface2, radius 5): the code face at its own weight.
-            <Text testID={`needs-user-detail-${index()}`} class="rounded-(--radius-legacy-5) bg-surface2 px-[5px] font-mono" style={codeTextStyle()}>
-              {part().text}
-            </Text>
-          ) : (
-            <Text testID={`needs-user-detail-${index()}`} class={textClass({ size: "note", color: "foreground-secondary" })}>
-              {part().text}
-            </Text>
-          )
-        }
-      </Each>
-    </Text>
-  );
-}
-
 export interface NeedsUserRowProps {
   title: string;
   detail?: string;
@@ -140,7 +95,7 @@ export function resolvedLine(status: Extract<AttentionStatus, { kind: "resolved"
   return status.outcome?.kind === "resolved" ? "Resolved by you" : "Resolved";
 }
 
-/** The Attention block: accent-yellow left rule, right-rounded, flag label, title, optional detail. */
+/** The Attention block: accent-yellow left rule, right-rounded, flag label with Copy, title, optional detail (Markdown: a command in a code block has its own Copy). */
 export function NeedsUserRow(props: NeedsUserRowProps) {
   const answerOpen = signal(false);
   const open = () => {
@@ -165,13 +120,19 @@ export function NeedsUserRow(props: NeedsUserRowProps) {
         <UiText size="xs" weight="semibold" control color="status-pill-neutral" testID="needs-user-label">
           Attention
         </UiText>
+        <TurnCopyButton
+          class="-my-1 ml-auto p-1"
+          accessibilityLabel="Copy"
+          testID="needs-user-copy"
+          getContent={() => [props.title, props.detail].filter(Boolean).join("\n\n")}
+        />
       </View>
       {/* The base step at weight 500 (medium); control keeps it from the stream's HeavierTextProvider lift. */}
-      <UiText size="base" weight="medium" control color="foreground" class="mt-1" testID="needs-user-title">
+      <UiText size="base" weight="medium" control color="foreground" class="mt-1" selectable testID="needs-user-title">
         {props.title}
       </UiText>
       <If when={!!props.detail}>
-        <NeedsUserDetail detail={props.detail ?? ""} />
+        <Markdown text={props.detail ?? ""} compact="note" muted="secondary" testID="needs-user-detail" />
       </If>
       <If when={open()}>
         <View class="mt-2 flex-row items-center gap-2">

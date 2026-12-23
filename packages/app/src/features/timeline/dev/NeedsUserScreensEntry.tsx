@@ -15,6 +15,9 @@ import { AgentStreamView } from "../stream/agent-stream-view";
 import { createTimelineViewState, type TimelineEnvironment } from "../view-state";
 
 export const SCREENS_SESSION_ID = "ses_tl_needs_screens";
+/** The item's message: prose with code spans, then a command to copy. */
+export const NEED_DETAIL =
+  "`/admin/search` or `/admin/find`? Both work; the e2e spec and the docs need one before I write them. This lists what uses them:\n\n```bash\ngit grep -n \"/admin/\" -- e2e docs\n```";
 const MIN = 60_000;
 const now = Date.now();
 const core = createFixtureCore({ now, offlineHost: false });
@@ -74,7 +77,7 @@ messages.push(
       fixtureCompleted(
         {
           title: "Pick the admin route slug",
-          detail: "`/admin/search` or `/admin/find`? Both work; the e2e spec and the docs need one before I write them.",
+          detail: NEED_DETAIL,
         },
         JSON.stringify({ id: "need_screens" }),
       ),
@@ -122,7 +125,7 @@ const info: SessionInfo = {
         {
           id: "need_screens",
           title: "Pick the admin route slug",
-          detail: "`/admin/search` or `/admin/find`? Both work; the e2e spec and the docs need one before I write them.",
+          detail: NEED_DETAIL,
           messageID: messages[1]!.id,
           callID: "call_need_screens_need",
           created: at(18),

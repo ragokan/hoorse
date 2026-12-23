@@ -2,7 +2,7 @@
 // a failed send keeping the item open with the error in the form.
 //   nsh test src/features/timeline/dev/needs-user-controls.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { SCREENS_NEED } from "./NeedsUserScreensEntry";
+import { NEED_DETAIL, SCREENS_NEED } from "./NeedsUserScreensEntry";
 
 const ROW = "id:needs-user-row";
 
@@ -61,4 +61,17 @@ test("a viewer sees the block without buttons", async () => {
   expect(app.shows("id:needs-user-answer")).toBe(false);
   expect(app.shows("id:needs-user-resolved")).toBe(false);
   expect(app.shows(`${ROW} >> text:${SCREENS_NEED.title}`)).toBe(true);
+});
+
+test("Copy takes the title and the message, before and after it is resolved; the command's code block copies the command alone", async () => {
+  using app = await start();
+  await app.waitFor("id:needs-user-resolve");
+  await app.press("id:needs-user-copy");
+  await app.waitUntil(() => app.clipboard() === `${SCREENS_NEED.title}\n\n${NEED_DETAIL}`);
+  await app.hover("text:/git grep/");
+  await app.press("label:Copy code");
+  await app.waitUntil(() => app.clipboard()?.trim() === 'git grep -n "/admin/" -- e2e docs');
+  await app.press("id:needs-user-resolve");
+  await app.waitFor("id:needs-user-resolved");
+  expect(app.shows("id:needs-user-copy")).toBe(true);
 });

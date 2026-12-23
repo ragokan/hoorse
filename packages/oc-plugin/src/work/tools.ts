@@ -243,7 +243,8 @@ export function createWorkTools(ctx: Context): Info[] {
           },
           detail: {
             type: "string",
-            description: "Optional context the user needs before acting.",
+            description:
+              "Optional context the user needs before acting, in Markdown. Put a command or text to copy in a fenced code block of its own.",
             maxLength: WORK_LIMITS.detail,
           },
         },

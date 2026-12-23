@@ -50,9 +50,9 @@ export interface NeedSession {
   error?: FailedRun | null;
 }
 
-/** One line, trimmed: error messages and form titles may carry line breaks. */
+/** One line, trimmed, without a code block's fence lines: error messages, form titles and details may carry line breaks. */
 function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  return text.replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, "").replace(/\s+/g, " ").trim();
 }
 
 /** `{ detail }` for a text with something in it, else nothing: a need without a message stays one line. */
