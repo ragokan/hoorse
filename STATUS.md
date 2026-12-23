@@ -4,6 +4,14 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
+## Next: `beta/0.1.7`
+
+NSH moved from nightly `58f2f64` to the `v0.11.0` release (`02c8f4f`, 105 commits later). The app needed no code change: the
+desktop's `NavPage` already sets `animation="none"`, launch links already arrive through `UrlScheme.on("open")` and `openFiles`, and
+nothing uses shared elements. Looked at and left alone: `assets` in `nsh.json` for the beta's bundled CLI (NSH signs helpers with the
+app's identity, and ours needs its own identifier and entitlements), `backgroundClip: "text"` for the tool-call shimmer (ours moves a
+mask in steps instead of drawing the text again) and downloads past 8 MiB (`writeFile` still has that limit and no append).
+
 ## 0.1.6 (2026-12-23)
 
 Hoorse 0.1.6 (the app, the daemon, the CLI and Hoorse Beta) comes from Beta 56 on `beta/0.1.6`. Built from the Paseo
@@ -20,12 +28,11 @@ after images are in `~/coding/hoorse-reports/wave1`, `wave2` and `attention-copy
   references. The kit's `install.sh rollback` restores both.
 - **Plugin:** every Mac's `hoorse-live` runs the release's oc-plugin (`594efcd9` on two, `37f51ce8` on the third, which has the same
   plugin source).
-- **On `main`, not pushed:** GitHub's app job needs a mirror of the nightly's files first, because NSH replaces them every night.
-  The `v0.1.6` tag goes with the push. The next work goes to `beta/0.1.7`.
+- **On `main`, not pushed.** The `v0.1.6` tag goes with the push. GitHub's app job on that commit fetches a nightly NSH replaces every
+  night, so it can fail there; `beta/0.1.7` fetches the v0.11.0 release's files, which stay.
 - **Stored media:** `experimental.media_blob` ([stored media](docs/opencode.md#stored-media)) is on for the three Macs (on two of them
   since at least 2026-12-12) and is not in the config template. 0.1.5 apps never asked for references; 0.1.6 apps do, so new screenshots there load
   when their row shows.
-- **Open:** the Work card's Attention row drops a command written as a one-line fence (`features/work/needs.ts`).
 - **Trustme** stays on its 0.1.1 line. Its daemon has run the member access fix (`853183cc`) since 2026-12-23; its passwords
   and keys still need replacing.
 

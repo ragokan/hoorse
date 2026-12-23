@@ -2,6 +2,11 @@
 
 What each version changed, newest first.
 
+## Unreleased
+
+- **NSH 0.11.0,** the finished release in place of the 2026-12-23 nightly. On the Mac, option lists grow to fit their longest entry, selected text stays selected when you press a button, and tooltips along a toolbar share one panel. On Android, photos show upright and sharp.
+- **Work card:** a command an agent writes between ``` marks on one line shows in the Attention row.
+
 ## 0.1.6 (2026-12-23)
 
 - **Copy from an Attention block:** its text can be selected, a Copy button takes the whole item, and a command an agent puts in a code block has its own Copy. Links and formatting in it work as in a reply.

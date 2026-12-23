@@ -1,9 +1,10 @@
 # NSH issues
 
 Ledger of issues Hoorse filed on [NSH](https://github.com/longbridge/nsh) or waits on, with what
-Hoorse does about each. Hoorse builds on NSH nightly `58f2f64`, pinned in
+Hoorse does about each. Hoorse builds on NSH `v0.11.0`, pinned in
 `packages/app/nsh.lock` and `packages/app/nsh.json` ([app guide](../packages/app/AGENTS.md#nsh-version)).
-States were read from GitHub on 2026-12-23, and every open row was re-checked against `d596c3c` the same day. `58f2f64` is 87 commits later; none of them names a row here, and only the `OffscreenCanvas` row was run again on it.
+States were read from GitHub on 2026-12-23, and every open row was re-checked against `d596c3c` the same day. `v0.11.0` (`02c8f4f`) is 192 commits later: none of them names a row here, #5779 and #4751 are still open, and its types
+still have no `spellCheck` or `onLinkHover`. The rows that aren't filed were not run again on it.
 
 ## Filing
 

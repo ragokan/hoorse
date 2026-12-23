@@ -54,6 +54,7 @@ and cursors.
 nsh check                 # type check (the only one)
 nsh build                 # bundle; catches what check doesn't (text outside <Text>, unknown classes)
 nsh test                  # headless tests (*.test.tsx), fast; fs and network are sandboxed
+nsh test --changed=main   # only the tests your changes since main can reach; the whole suite when nsh.json, a manifest or a crate changed, so check that first
 nsh test --target web path/to/x.test.tsx     # headless Chrome, no window: use for screenshots (app.screenshot(path))
 nsh test --target macos --headless path/to/x.test.tsx   # real AppKit with its windows kept off the screen: use for what a browser can't stand in for
 nsh test --target macos path/to/x.test.tsx   # real AppKit window on your screen: only when asked

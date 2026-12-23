@@ -1,5 +1,5 @@
 // Downloading a host's file to this device: the bytes over the connection already open, the size checked against what
-// arrived. NSH has no save dialog, so each platform saves without one:
+// arrived. Nothing asks where to save:
 // - The Mac (and the other desktops): into ~/Downloads (nsh.json `fs.write` `${homeDir}/Downloads`), a taken name
 //   getting " (1)", " (2)"… as a browser's download manager does, then a toast with where it went.
 // - iOS and Android: written under the app's data folder, then the system's share sheet (nsh-extra `Share`),
