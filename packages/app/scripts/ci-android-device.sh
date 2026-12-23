@@ -49,7 +49,8 @@ echo_forward=1
 for test in \
   src/core/cache/tail-storage.device.test.ts \
   src/core/hosts/ws-backpressure.device.test.ts \
-  src/features/composer/draft-restart.device.test.ts
+  src/features/composer/draft-restart.device.test.ts \
+  src/core/model/image-convert.device.test.ts
 do
   nsh test --target android --device "$device" "$test"
 done
