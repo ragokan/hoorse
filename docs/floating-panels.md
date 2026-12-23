@@ -10,7 +10,7 @@ Drive the sheet from the owner's desired visibility and dismissal callbacks, not
 
 ## Context across sheets
 
-A sheet that already supplies keyboard padding exposes it through `KeyboardContainerInsetScope`. Children apply only the remaining shift; applying the full shift again leaves a keyboard-high gap. Nested scopes add up.
+NSH stands a bottom sheet on the keyboard, and knows that only for `env(keyboard-inset-height)`: the shift read in JS does not. `BottomSheet` therefore wraps its content in `KeyboardContainerInsetScope`, and `contentKeyboardShift` reads 0 inside. Lifting by the shift again leaves a keyboard-high gap.
 
 ## Safe areas
 

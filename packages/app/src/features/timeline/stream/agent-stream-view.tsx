@@ -11,7 +11,7 @@
 // outline and the prompt jump picker (chat-outline/), tool image mosaics
 // (`renderToolImages`) and the image lightbox.
 import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, reduceMotion, signal, untracked, View } from "nsh";
-import { appLifecycle, chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, usePageShown, usePaneFocus } from "../../../app";
+import { appLifecycle, chatColumnSidePadding, isAndroid, isCompact, isDesktop, isNative, PHONE_TRANSCRIPT_TEXT_INSET, usePageShown, usePaneFocus } from "../../../app";
 import { sameElements, type SessionTimeline } from "../../../core/index";
 import { frontChange } from "../../../core/model/prepend";
 import { appearanceSettings, chatWidthMax } from "../../../ui/appearance";
@@ -1428,10 +1428,10 @@ export function AgentStreamView(props: AgentStreamViewProps) {
             paddingLeft: gutters().left,
             paddingRight: gutters().right,
           }}
-          // use-scroll-keyboard-dismiss.ts: iOS "interactive" pulls the keyboard down under a drag that reaches it. Android
-          // stays "none" on purpose: "on-drag" would close the keyboard on the first pixel of any peek-scroll while
-          // composing (#2417). Its flick toward older messages closes the keyboard instead (the handlers below).
-          keyboardDismissMode={scrollKeyboardDismissMode(isIOS)}
+          // use-scroll-keyboard-dismiss.ts: "interactive" (iOS, Android 11+) pulls the keyboard down under a drag that
+          // reaches it; older Android has no such mode. A flick toward older messages closes the keyboard on all of them
+          // (the handlers below).
+          keyboardDismissMode={scrollKeyboardDismissMode()}
           onWheel={() => {
             cancelRestore();
             cancelDisclosure();

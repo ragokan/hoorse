@@ -2,17 +2,16 @@
 
 What each version changed, newest first.
 
-## Unreleased
-
-- **Trustme: every message carries its send time.** Each message an agent reads (a person's, another agent's, a schedule's prompt, a background note) starts with when it was sent, in the host's time zone with its weekday, and who sent it when a person did. Agents can now tell how long ago the earlier messages came, not only who sent the latest one. A compaction's summary carries none.
-- **Trustme: new agents start on Claude Sonnet 5.6,** and the model list an app shows before it has the host's own offers Opus 5.6 and Sonnet 5.6 in place of 5.5.
-- **Trustme: agents keep their older memories.** Entries written as `- <day> (<source>): text`, or as a bullet with no date, are read again.
-- **Trustme: an agent can update a card from an older chat.** Calls stored under the old `mcp__trustme__` names count as the card's earlier versions again.
-
 ## 0.1.7 (2026-12-23)
 
 - **NSH 0.11.0,** the finished release in place of the 2026-12-23 nightly. On the Mac, option lists grow to fit their longest entry, selected text stays selected when you press a button, and tooltips along a toolbar share one panel. On Android, photos show upright and sharp.
 - **Work card:** a command an agent writes between ``` marks on one line shows in the Attention row, and a command that asks for permission is listed exactly as it will run.
+- **Android keyboard follows your finger:** on Android 11 and later, drag the chat down into the keyboard and it moves with your finger, as on iPad: let go low to close it, or drag back up to keep typing. A quick flick still closes it, and a drag that stays above it leaves it open.
+- **Side chat no longer floats:** on a phone, or wherever the side chat opens as a sheet, its message box now sits on the keyboard instead of a keyboard's height above it.
+- **Trustme: every message carries its send time.** Each message an agent reads (a person's, another agent's, a schedule's prompt, a background note) starts with when it was sent, in the host's time zone with its weekday, and who sent it when a person did. Agents can now tell how long ago the earlier messages came, not only who sent the latest one. A compaction's summary carries none.
+- **Trustme: new agents start on Claude Sonnet 5.6,** and the model list an app shows before it has the host's own offers Opus 5.6 and Sonnet 5.6 in place of 5.5.
+- **Trustme: agents keep their older memories.** Entries written as `- <day> (<source>): text`, or as a bullet with no date, are read again.
+- **Trustme: an agent can update a card from an older chat.** Calls stored under the old `mcp__trustme__` names count as the card's earlier versions again.
 
 ## 0.1.6 (2026-12-23)
 

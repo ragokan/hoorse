@@ -7,18 +7,23 @@ history keeps earlier states.
 ## 0.1.7 (2026-12-23)
 
 Hoorse 0.1.7 (the app, the daemon, the CLI and Hoorse Beta) is 0.1.6 on NSH `v0.11.0` (`02c8f4f`, 105 commits after nightly
-`58f2f64`), plus the Work card's one-line fence. The daemon, CLI, protocol, client and plugin source is 0.1.6's: only their version
-moved, so a 0.1.7 app works with a 0.1.6 daemon and every `hoorse-live` checkout stays where it is.
+`58f2f64`), plus the Work card's one-line fence. Its first build, `101070999`, went to every device; the second, `101071000`, adds what
+NSH 0.11 offers that fits the app, and the side chat fix below. Outside Trustme's parts, the
+daemon, CLI, protocol, client and plugin source is 0.1.6's: only their version moved, so a 0.1.7 app works with a 0.1.6 daemon and every `hoorse-live` checkout stays where it is.
 
-The move needed no change in the app's code: the desktop's `NavPage` already sets `animation="none"`, launch links already arrive
-through `UrlScheme.on("open")` and `openFiles`, and nothing uses shared elements. Looked at and left alone: `assets` in `nsh.json` for
-the beta's bundled CLI (NSH signs helpers with the app's identity, and ours needs its own identifier and entitlements),
-`backgroundClip: "text"` for the tool-call shimmer (ours moves a mask in steps instead of drawing the text again) and downloads past
-8 MiB (`writeFile` still has that limit and no append). Before and after images of the wider option lists are in
-`~/coding/hoorse-reports/nsh-0.11`.
-
+- **Used from NSH 0.11:** `keyboardDismissMode="interactive"` on Android 11+ in the chat, and the Board table's per-column `renderCell`.
+- **Side chat on a phone:** its composer rose by the keyboard twice, on iOS and Android, since before 0.1.6. `BottomSheet` now tells its
+  content that it stands on the keyboard ([context across sheets](docs/floating-panels.md#context-across-sheets)).
+- **Looked at and left alone:** `Tree.onItemPress` (a press would take the composer's focus, and `Tree` can't turn that off), shared
+  elements for the image viewer (NSH pairs views in one layout root, and the viewer is an `Overlay`), `assets` in `nsh.json` for the
+  beta's bundled CLI (NSH signs helpers with the app's identity, and ours needs its own identifier and entitlements),
+  `backgroundClip: "text"` for the tool-call shimmer (ours moves a mask in steps instead of drawing the text again) and downloads past
+  8 MiB (`writeFile` still has that limit and no append).
+- **Installs:** the root `package.json` runs oc-plugin's `prepare` on every `bun install`. Before, updating an existing checkout across an
+  ArkType version kept the old validators and OpenCode could not load the plugin (it happened on Trustme's host on 2026-12-23).
+- **Images** before and after: `~/coding/hoorse-reports/nsh-0.11`.
 - **Open, for the maintainer:** a tab opened in a full side panel strip can start partly under "+", because the strip keeps its scroll
-  position when the selection changes ([side panel](docs/side-panel.md)).
+  position when the selection changes ([side panel](docs/side-panel.md)). Samsung's keyboard is untried with the new drag.
 
 ## 0.1.6 (2026-12-23)
 
@@ -41,9 +46,8 @@ after images are in `~/coding/hoorse-reports/wave1`, `wave2` and `attention-copy
 - **Stored media:** `experimental.media_blob` ([stored media](docs/opencode.md#stored-media)) is on for the three Macs (on two of them
   since at least 2026-12-12) and is not in the config template. 0.1.5 apps never asked for references; 0.1.6 apps do, so new screenshots there load
   when their row shows.
-- **Trustme** stays on its 0.1.1 line. Its daemon has run the member access fix (`853183cc`) since 2026-12-23; its passwords
-  and keys still need replacing. Branch `trustme-0.1.7` is 0.1.7 with its message times and 5.6 default models, not
-  installed yet.
+- **Trustme** is on 0.1.7 since 2026-12-23 (`956964f5`: its server, web shell, two Macs and the S25), with its message times and 5.6
+  default models. Its passwords and keys still need replacing.
 
 Two saved-data readers stay by decision: the saved-host rows this build can't read (hidden, written back unchanged:
 [connected hosts](docs/connected-hosts.md)) and the registry's row-embedded passwords from older builds.
@@ -58,13 +62,12 @@ card is still being drawn."), and Gemini 4 Hydrogen joins Neon and Helium. Trust
 hand-added entry). Its hotfix build `101011000` (0.1.1, the release's build plus one) is on the Mac app, the S25 and the
 web shell.
 
-**Trustme Clear chat (PR 3, on `main` at `e648302d` and in 0.1.6; not on Trustme yet).** The agent page's chat tabs (the Chats sheet
+**Trustme Clear chat (PR 3, on `main` at `e648302d`, in 0.1.6 and on Trustme since its 0.1.7).** The agent page's chat tabs (the Chats sheet
 on a phone) get Clear chat: OpenCode's revert to the chat's first prompt, committed, so the chat keeps its id for its
 schedules and the agents that message it. The daemon tells the apps when a main chat's revert commits, so the Dashboard's
 last message clears. The same branch fixes the tasks pill after any rewind: a read that failed while an event made it
 stale now runs again (`core/ext/resource.ts`). Subagent chats under a cleared chat are not deleted. Before/after frames:
-`~/coding/hoorse-reports/trustme-clear-chat/`. Reaching Trustme needs its 0.1.1 line to take the commit, a daemon
-restart and new app builds.
+`~/coding/hoorse-reports/trustme-clear-chat/`.
 
 | Part                  | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

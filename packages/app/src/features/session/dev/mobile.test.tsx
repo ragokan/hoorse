@@ -564,3 +564,30 @@ for (const tablet of [IPAD_LANDSCAPE, ANDROID_TABLET]) {
     }
   });
 }
+
+// NSH's bottom sheet stands on the keyboard, so nothing inside it moves for the keyboard again (keyboard-shift.tsx).
+const IPHONE = { platform: "ios" as const, width: 390, height: 844, safeArea: { top: 47, bottom: 34 } };
+for (const size of [ANDROID, IPHONE]) {
+  test(`${size.platform}: with the keyboard up, the composer ends at its top, in the session and in a side chat's sheet`, async () => {
+    using app = await openSession(size);
+    const KEYBOARD = 320;
+    /** The composer over the raised keyboard: from its bottom to the keyboard's top, and its height. */
+    const over = async (scope: string) => {
+      await app.setKeyboardHeight(KEYBOARD);
+      await app.wait(1000);
+      const composer = box(app, `${scope}id:message-input-surface`);
+      await app.setKeyboardHeight(0);
+      await app.wait(1000);
+      return { gap: size.height - KEYBOARD - (composer.y + composer.height), height: composer.height };
+    };
+    await app.waitFor("id:message-input-surface");
+    const session = await over("");
+    expect(session.gap).toBe(16);
+    await app.waitUntil(() => app.enabled("id:side-chat-availability"));
+    await app.press("id:side-chat-availability");
+    await app.waitFor("id:side-chat-session >> id:message-input-surface");
+    await app.wait(1000);
+    // The sheet ends a bottom inset below the keyboard's top, and the composer keeps its phone gap of 4 over that inset.
+    expect(await over("id:side-chat-session >> ")).toEqual({ gap: 4, height: session.height });
+  });
+}

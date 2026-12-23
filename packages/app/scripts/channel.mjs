@@ -9,7 +9,8 @@
 //
 // Channels:
 //   beta      Hoorse Beta (UPDATE.md "Hoorse Beta"): always the beta train's version, build 1_00_<minor>_<patch>_<NNN>
-//             with NNN the beta's number (beta 1 of 0.1.0 is 101000001; 101000999 is left to the 0.1.0 release).
+//             with NNN the beta's number (beta 1 of 0.1.0 is 101000001; 101000999 is left to the 0.1.0 release, and
+//             101001000 up to a rebuild of it).
 //   trustme   Trustme (UPDATE.md "Trustme"): the household's app, the same commit as Hoorse with the `hoorse-trustme`
 //             resolve condition, which swaps the app's `#trustme` import (package.json "imports") from its stub to
 //             src/trustme/: Hoorse's and the beta's bundles hold no Trustme code. Hoorse's version and build, or the beta

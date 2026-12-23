@@ -6,6 +6,7 @@
 import { computed, context, effect, Keyboard, keyboardFrame, PanResponder, type JSX, safeArea, Scroll, signal, untracked, View, windowSize } from "nsh";
 import { Sheet as BaseSheet, type SheetDetent } from "nsh/base";
 import { isNative } from "../../app/platform/form-factor";
+import { KeyboardContainerInsetScope } from "../../app/platform/keyboard-shift";
 import { useOverlayKeys, type OverlayKeyClaim } from "../../app/input/overlay-keys";
 import { cx } from "../controls/shared";
 
@@ -241,29 +242,32 @@ export function BottomSheet(props: BottomSheetProps) {
         )
       }
     >
-      <If
-        when={!fitsContent()}
-        else={
-          <SheetHiddenBottom.Provider value={zeroHiddenBottom}>
-            <View testID={props.testID} class="min-h-0 shrink">
+      {/* NSH stands the sheet on the keyboard (nsh-base sheet.rs). */}
+      <KeyboardContainerInsetScope>
+        <If
+          when={!fitsContent()}
+          else={
+            <SheetHiddenBottom.Provider value={zeroHiddenBottom}>
+              <View testID={props.testID} class="min-h-0 shrink">
+                {props.header}
+                <View class="min-h-0 shrink" {...contentClaim?.panHandlers}>{props.children}</View>
+              </View>
+            </SheetHiddenBottom.Provider>
+          }
+        >
+          <SheetHiddenBottom.Provider value={hiddenBottom}>
+            {/* The visible frame: the header and body fill NSH's panel, whose bottom edge is the visible sheet's bottom. */}
+            <View
+              testID={props.testID}
+              class="min-h-0 flex-1 overflow-hidden"
+              style={{ paddingBottom: props.padBottom !== false && !footer() ? Math.max(0, safeArea().bottom - keyboardFrame().height) : 0 }}
+            >
               {props.header}
-              <View class="min-h-0 shrink" {...contentClaim?.panHandlers}>{props.children}</View>
+              <View class="min-h-0 flex-1" {...contentClaim?.panHandlers}>{props.children}</View>
             </View>
           </SheetHiddenBottom.Provider>
-        }
-      >
-        <SheetHiddenBottom.Provider value={hiddenBottom}>
-          {/* The visible frame: the header and body fill NSH's panel, whose bottom edge is the visible sheet's bottom. */}
-          <View
-            testID={props.testID}
-            class="min-h-0 flex-1 overflow-hidden"
-            style={{ paddingBottom: props.padBottom !== false && !footer() ? Math.max(0, safeArea().bottom - keyboardFrame().height) : 0 }}
-          >
-            {props.header}
-            <View class="min-h-0 flex-1" {...contentClaim?.panHandlers}>{props.children}</View>
-          </View>
-        </SheetHiddenBottom.Provider>
-      </If>
+        </If>
+      </KeyboardContainerInsetScope>
     </BaseSheet>
   );
 }

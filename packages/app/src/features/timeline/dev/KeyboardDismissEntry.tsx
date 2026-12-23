@@ -21,6 +21,7 @@ const keyboard: ScrollKeyboardDismissEnv = {
   now: () => performance.now() / speed(),
   shift: () => KEYBOARD_SHIFT,
   dismiss: () => dismissals.set(dismissals() + 1),
+  later: (run, ms) => setTimeout(run, ms),
 };
 
 function TimelinePage(props: { sessionID: string; testID: string }) {

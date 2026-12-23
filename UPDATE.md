@@ -72,7 +72,10 @@ work lands. It is a second app beside Hoorse:
 | URL scheme                 | `hoorse`                               | `hoorse-beta`                                                              |
 | CLI and daemon home        | `hoorse`, `~/.hoorse`                  | `hoorse-beta`, `~/.hoorse-beta`                                            |
 | Daemon port                | `3737`                                 | `3738`, on `127.0.0.1` only                                                |
-| Version, build             | the release (0.1.7: `101070999`)       | the release's version, `1010700NN` (beta 1 of 0.1.7: `101070001`)          |
+| Version, build             | the release (0.1.7: `101071000`)       | the release's version, `1010700NN` (beta 1 of 0.1.7: `101070001`)          |
+
+A release's build ends in 999. A rebuild of the same version counts up from there (0.1.7 is on `101071000`), because Android
+and the install kits replace an app only with a higher build.
 
 Both are signed with the same identities (see [Sign the Mac builds](#sign-the-mac-builds)), so the
 beta is a different program to the Keychain and needs its own "Always Allow" on the first launch. On

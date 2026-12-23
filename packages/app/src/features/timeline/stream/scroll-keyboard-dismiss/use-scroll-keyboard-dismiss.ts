@@ -15,7 +15,12 @@
 // Keyboard. Keyboard.dismiss() unfocuses the focused input and hides the keyboard (nsh's KeyboardModule). NSH has no
 // accessor for the focused input, so production runs the dismissal alone; `blur` is a separate step, which the tests
 // fill in to pin the sequence.
-import { context, Keyboard, type Point } from "nsh";
+//
+// Two dismissals. From Android 11 a drag that reaches the keyboard takes it along (the list's "interactive"), and NSH
+// decides where it goes as the finger lifts: it starts the keyboard's animation, then reports the drag's end, and the
+// keyboard's new height (0 when it leaves) comes a frame or so later. A Keyboard.dismiss() in between would ask the
+// system to hide a keyboard the drag is still moving. So there the flick looks at the keyboard again a moment later.
+import { context, Keyboard, platform, type Point } from "nsh";
 import { keyboardShift } from "../../../../app/platform/keyboard-shift";
 import {
   beginDrag,
@@ -33,24 +38,36 @@ export interface ScrollKeyboardDismissEnv {
   /** Blur of the focused input, before the dismissal. Unset in production (see above). */
   blur?(): void;
   dismiss(): void;
+  /** Runs `run` after `ms`. */
+  later(run: () => void, ms: number): void;
 }
 
 export const SCROLL_KEYBOARD_DISMISS_ENV: ScrollKeyboardDismissEnv = {
   now: () => performance.now(),
   shift: () => keyboardShift(),
   dismiss: () => Keyboard.dismiss(),
+  later: (run, ms) => setTimeout(run, ms),
 };
 
 /** The environment the timeline's list reads. A provider swaps it (the dev entry's fake keyboard and clock). */
 export const ScrollKeyboardDismissContext = context<ScrollKeyboardDismissEnv>(SCROLL_KEYBOARD_DISMISS_ENV);
 
+type Device = Pick<typeof platform, "os" | "version">;
+
+/** The API level (Android 11) from which NSH's "interactive" follows the finger; before it, it runs as "on-drag". */
+const ANDROID_INTERACTIVE_API = 30;
+/** Room for NSH's report of a keyboard the drag sent away, a flick the system had not yet handed it to included. */
+const ANDROID_DRAG_SETTLE_MS = 100;
+
 /**
- * The list's keyboardDismissMode. iOS "interactive" pulls the keyboard down under a drag that reaches it. Android stays
- * "none" on purpose: "on-drag" would close the keyboard on the first pixel of any peek-scroll while composing (#2417).
- * So the flick below is Android's only drag that closes it, and a slow drag keeps it.
+ * The list's keyboardDismissMode. "interactive" (iOS, Android 11+) moves the keyboard with a finger that drags into it,
+ * down and up again; a drag that stays above it leaves it. Older Android stays "none" on purpose: "on-drag", which
+ * "interactive" falls back to there, would close the keyboard on the first pixel of any peek-scroll while composing
+ * (#2417). So the flick below is its only drag that closes it.
  */
-export function scrollKeyboardDismissMode(ios: boolean): "interactive" | "none" {
-  return ios ? "interactive" : "none";
+export function scrollKeyboardDismissMode(device: Device = platform): "interactive" | "none" {
+  if (device.os === "ios") return "interactive";
+  return device.os === "android" && Number(device.version) >= ANDROID_INTERACTIVE_API ? "interactive" : "none";
 }
 
 /** The list events the gesture needs; the timeline forwards each one. */
@@ -63,8 +80,17 @@ export interface ScrollKeyboardDismissHandlers {
 /** Creates the keyboard-dismiss handlers for one list: the gesture lives in this closure, so each list has its own. */
 export function createScrollKeyboardDismiss(
   env: ScrollKeyboardDismissEnv = SCROLL_KEYBOARD_DISMISS_ENV,
+  device: Device = platform,
 ): ScrollKeyboardDismissHandlers {
   let gesture: ScrollKeyboardDismissGesture = IDLE_SCROLL_KEYBOARD_DISMISS_GESTURE;
+  const dragTakesKeyboard = device.os === "android" && scrollKeyboardDismissMode(device) === "interactive";
+  // `shift` is the keyboard's overlap: 0 with no software keyboard (a hardware keyboard's focused composer), where
+  // nothing is dismissed, and 0 once a drag has sent it away.
+  const close = () => {
+    if (env.shift() <= 0) return;
+    env.blur?.();
+    env.dismiss();
+  };
   const sample = (event: { offset: Point }): ScrollKeyboardDismissEvent => ({
     timeStamp: env.now(),
     nativeEvent: { contentOffset: { y: event.offset.y } },
@@ -79,11 +105,10 @@ export function createScrollKeyboardDismiss(
     onScrollDragEnd(event) {
       const release = releaseDrag(gesture, sample(event));
       gesture = release.gesture;
-      // `shift` is the keyboard's overlap. With no software keyboard (a hardware keyboard's focused composer) nothing
-      // is dismissed.
+      // A keyboard that was down at the release is left alone, also when one comes up before the second look.
       if (!release.shouldDismiss || env.shift() <= 0) return;
-      env.blur?.();
-      env.dismiss();
+      if (dragTakesKeyboard) env.later(close, ANDROID_DRAG_SETTLE_MS);
+      else close();
     },
   };
 }
