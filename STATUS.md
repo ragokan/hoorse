@@ -4,6 +4,12 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
+## On `beta/0.1.8`, not installed
+
+- **A selected side panel tab scrolls into view,** its close control included ([side panel](docs/side-panel.md#tabs)). Images before
+  and after: `~/coding/hoorse-reports/side-panel-tab-scroll`. Run on headless AppKit and the iPad simulator; not on an Android
+  emulator (this Mac has none) or a real device.
+
 ## 0.1.7 (2026-12-23)
 
 Hoorse 0.1.7 (the app, the daemon, the CLI and Hoorse Beta) is 0.1.6 on NSH `v0.11.0` (`02c8f4f`, 105 commits after nightly
@@ -29,8 +35,7 @@ daemon, CLI, protocol, client and plugin source is 0.1.6's: only their version m
   a second instead of 0.45. The cause is not looked for. Two or three runs per version; a hidden app and one with no host were not
   measured: `~/coding/hoorse-reports/idle-0.1.7`.
 - **On `main`, not pushed.** The `v0.1.6` and `v0.1.7` tags go with the push.
-- **Open, for the maintainer:** a tab opened in a full side panel strip can start partly under "+", because the strip keeps its scroll
-  position when the selection changes ([side panel](docs/side-panel.md)). Samsung's keyboard is untried with the new drag.
+- **Open, for the maintainer:** Samsung's keyboard is untried with the new drag.
 
 ## 0.1.6 (2026-12-23)
 

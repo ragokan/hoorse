@@ -2,6 +2,10 @@
 
 What each version changed, newest first.
 
+## Unreleased
+
+- **Side panel tabs scroll into view:** a tab you open or pick now shows whole, its close button included, instead of starting partly under "+". The strip stays where you scrolled it until you pick another tab.
+
 ## 0.1.7 (2026-12-23)
 
 - **NSH 0.11.0,** the finished release in place of the 2026-12-23 nightly. On the Mac, option lists grow to fit their longest entry, selected text stays selected when you press a button, and tooltips along a toolbar share one panel. On Android, photos show upright and sharp.

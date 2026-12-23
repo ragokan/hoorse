@@ -659,6 +659,12 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - `nsh test --target web` takes only desktop platforms, so a phone-width frame is `platform: "macos"` at
   390 pt: the compact layout follows the width. A build host may have no Chrome; pass `--browser` a Playwright
   `chrome-headless-shell`.
+- NSH's `ref.reveal` is dropped, not queued, while its view is hidden (wait for the scroll view's `onLayout` to
+  report a width), and it animates on AppKit with Reduce Motion on, so pass `animated: !reduceMotion()`. Headless
+  applies it at once: test the motion by spying on the call (`features/panel/dev/RevealEntry.tsx`).
+- A `--target macos` test scrolls a cut target into view before it hovers or presses it, which looks like the app
+  scrolled. A headless run does not, and a press on a covered target fails there. Text is wider headless than on
+  AppKit, so a strip that overflows headless may barely overflow natively.
 
 ## Where else to look
 

@@ -56,9 +56,15 @@ falls back to Files. Folder panels have no Work tab. Its content is the [Work ca
 The composer changes pill and Repository rows focus the Git tab rather than adding a tab, and Git
 reads only while it is selected, so an unselected or never-opened tab starts no Git reads. Targets
 select an existing resource when possible. A preview open replaces
-the previous preview. The strip scrolls horizontally and keeps its scroll position when selection
-changes. A tab whose close control the strip's edge cuts does not offer it until the control is whole,
-because the visible sliver beside "+" would still take a tap.
+the previous preview.
+
+The strip scrolls horizontally. A tab that becomes selected, or is opened or pressed again, comes
+fully into view and the strip moves no further than that. Nothing else scrolls it (a close, a
+reorder, a hover, a title or badge change, a panel resize), so your own scroll stays until the next
+selection; a selected tab whose title then grows can end up cut. A hidden strip catches up when it
+shows. The scroll is animated in a strip already on screen, and immediate in one that is appearing
+or with Reduce Motion (`Tabs` in `packages/app/src/ui/controls/tabs.tsx`). A close control the
+strip's edge cuts still takes a press on the part that shows.
 
 Use the same file actions in the tab context menu, the sheet header, Markdown links and Files.
 File operations use the path's host. Offer Finder and system-default-app actions only on desktop

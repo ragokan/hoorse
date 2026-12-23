@@ -228,6 +228,13 @@ export function hideSidePanel(scope: SidePanelScope, presentation: SidePanelPres
   });
 }
 
+/** How often each scope was asked to show something: its tab row brings the selected tab into view again. */
+const opened = signal<Readonly<Record<string, number>>>({});
+
+export function sidePanelOpenCount(scope: SidePanelScope): number {
+  return opened()[scopeKey(scope)] ?? 0;
+}
+
 /**
  * Shows `target` in the folder's side panel: selects the tab that already shows its resource, else
  * fills the preview tab (`preview`) or adds a tab, then reveals the panel unless `reveal: false`.
@@ -270,6 +277,7 @@ export function openInSidePanel(input: OpenInSidePanelInput): string {
       open,
     };
   });
+  opened.set({ ...untracked(opened), [scopeKey(input.scope)]: untracked(() => sidePanelOpenCount(input.scope)) + 1 });
   if (input.reveal !== false) revealSidePanel(input.scope);
   if (untracked(() => panelTabKind(input.target.kind))?.focusOnOpen) setSidePanelFocus(input.scope, "panel");
   return shown;

@@ -1,4 +1,4 @@
-import { computed, type Edges, type JSX, Scroll, View } from "nsh";
+import { computed, type Edges, effect, type JSX, reduceMotion, Scroll, signal, untracked, View, type ViewRef } from "nsh";
 import { Tab as BaseTab, Tabs as BaseTabs } from "nsh/base";
 import { Icon, type IconName } from "../icons/Icon";
 import { UiText } from "../text";
@@ -50,6 +50,10 @@ export interface TabsProps {
   tabMenuWidth?: number;
   accessibilityLabel?: string;
   testID?: string;
+  /** Whose tabs these are (a panel's scope): another owner's selected tab is in view without motion. */
+  owner?: string;
+  /** Counts the owner's openings: a new one brings the selected tab into view again. */
+  opened?: number;
 }
 
 /**
@@ -76,17 +80,47 @@ export function tabCloseHitSlop(sizing: ControlSizing = controlSizing()): number
 export function Tabs(props: TabsProps) {
   // Read once: each read of a JSX prop builds it again.
   const actions = computed(() => props.actions);
+  // The selected tab comes into view when the selection changes, and nothing else scrolls the strip, so the
+  // user's own scroll stays. A hidden strip measures 0 and drops a reveal, so it waits until the strip shows.
+  const width = signal(0);
+  let revealed = "";
+  let onScreen: string | undefined;
+  const reveal = (tab: ViewRef | undefined, animated: boolean) =>
+    tab?.reveal({ horizontal: "nearest", vertical: "nearest", animated: animated && !untracked(reduceMotion) });
   return (
     <View class="min-w-0 flex-row items-center">
-      <Scroll horizontal class="min-w-0 shrink grow-0" contentClass="flex-row items-center gap-1 pl-2 pr-1" scrollbar={false}>
+      <Scroll
+        horizontal
+        class="min-w-0 shrink grow-0"
+        contentClass="flex-row items-center gap-1 pl-2 pr-1"
+        scrollbar={false}
+        onLayout={(event) => width.set(event.bounds.size.width)}
+      >
         <BaseTabs accessibilityLabel={props.accessibilityLabel} testID={props.testID} class="flex-row items-center gap-1" orientation="horizontal">
           {/* Keyed by id: a tab whose label, unread or status changes keeps its row (its hover, its ring's turn). */}
           <Each of={props.tabs as TabItem[]} key={(tab: TabItem) => tab.id}>
             {(tab) => {
-              const active = () => tab().id === props.selected;
+              const active = computed(() => tab().id === props.selected);
+              let node: ViewRef | undefined;
+              effect(() => {
+                if (!active()) return;
+                const owner = props.owner ?? "";
+                const selection = `${owner}\n${untracked(tab).id}\n${props.opened ?? 0}`;
+                if (width() === 0) {
+                  onScreen = undefined;
+                  return;
+                }
+                // A strip that just appeared (mounted, shown again, another owner's) is already in place.
+                const moving = onScreen === owner;
+                onScreen = owner;
+                if (selection === revealed) return;
+                revealed = selection;
+                reveal(node, moving);
+              });
               // Each tab is its own subtree (the menu wraps it), so a drag-to-reorder layer can wrap it the same way.
               const tabElement = () => (
                 <BaseTab
+                  ref={(view: ViewRef) => (node = view)}
                   selected={active()}
                   testID={tab().testID}
                   accessibilityLabel={!active() && tab().unread ? `${tab().label}, unread` : tab().label}
@@ -96,7 +130,11 @@ export function Tabs(props: TabsProps) {
                     tab().closable && "pr-6",
                   )}
                   hitSlop={tabHitSlop()}
-                  onPress={() => props.onSelect(tab().id)}
+                  onPress={() => {
+                    // A press on the selected tab changes nothing, so a cut one is brought into view here.
+                    if (active()) reveal(node, true);
+                    props.onSelect(tab().id);
+                  }}
                 >
                   <View class="relative shrink-0">
                     <StatusIcon

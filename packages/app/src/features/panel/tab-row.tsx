@@ -23,7 +23,7 @@ import {
   type PanelTarget,
   type SidePanelScope,
 } from "../../app";
-import { fixedTabsShown, WORK_TAB_ID } from "../../app/panels/side-panel-store";
+import { fixedTabsShown, scopeKey, sidePanelOpenCount, WORK_TAB_ID } from "../../app/panels/side-panel-store";
 import { BookTextProvider, FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem, UiText, verticalHitSlop, controlSizing, type ControlSizing } from "../../ui";
 import type { Edges } from "nsh";
 import { FILE_ACTIONS_MENU_WIDTH, FileTabMenuItems } from "../files";
@@ -121,6 +121,8 @@ export function SidePanelTabRow(props: { scope: SidePanelScope }) {
       actions={<SidePanelNewTabMenu scope={props.scope} />}
       accessibilityLabel="Side panel tabs"
       testID="side-panel-tab-row"
+      owner={scopeKey(props.scope)}
+      opened={sidePanelOpenCount(props.scope)}
     />
     </BookTextProvider>
   );
