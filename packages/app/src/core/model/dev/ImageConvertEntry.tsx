@@ -33,5 +33,6 @@ const run = async (name: string, bytes: Uint8Array) => {
 mount(() => <View>{results().map((line) => <Text>{line}</Text>)}</View>);
 await run("whole", bmp(64));
 await run("damaged", bmp(64, false));
-const left = (await fs.readdir(process.dataDir!)).filter((name) => name.startsWith("converting-"));
+// A converter that wrote no file may leave no folder to list: its outcomes above are still the thing to report.
+const left = (await fs.readdir(process.dataDir!).catch(() => [])).filter((name) => name.startsWith("converting-"));
 results.set([...results(), `files left: ${left.length}`]);
