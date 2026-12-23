@@ -122,7 +122,9 @@ test("each icon document draws the channel's mark on its colour in light and dar
   }
 });
 
-const noActool = !(process.platform === "darwin" && spawnSync("xcrun", ["--find", "actool"]).status === 0) && "needs Xcode's actool";
+// An older Xcode's actool can't read an Icon Composer document for this target: it fails or writes no Assets.car (GitHub's runner).
+const macSdk = process.platform === "darwin" ? spawnSync("xcrun", ["--sdk", "macosx", "--show-sdk-version"], { encoding: "utf8" }).stdout : "";
+const noActool = !(parseFloat(macSdk) >= 27) && "needs actool from Xcode 27 or newer";
 
 test("Xcode compiles each icon document with a dark appearance of its own", { skip: noActool }, () => {
   for (const { platform, dir } of ICON_DOCUMENTS) {
