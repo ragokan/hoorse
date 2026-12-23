@@ -80,13 +80,17 @@ export function tabCloseHitSlop(sizing: ControlSizing = controlSizing()): number
 export function Tabs(props: TabsProps) {
   // Read once: each read of a JSX prop builds it again.
   const actions = computed(() => props.actions);
-  // The selected tab comes into view when the selection changes, and nothing else scrolls the strip, so the
-  // user's own scroll stays. A hidden strip measures 0 and drops a reveal, so it waits until the strip shows.
+  // The selected tab comes into view when the selection changes, and again as it grows (a title that arrives)
+  // until the user scrolls. Nothing else scrolls the strip, so the user's own scroll stays. A hidden strip
+  // measures 0 and drops a reveal, so it waits until the strip shows.
   const width = signal(0);
   let revealed = "";
   let onScreen: string | undefined;
-  const reveal = (tab: ViewRef | undefined, animated: boolean) =>
+  let following = false;
+  const reveal = (tab: ViewRef | undefined, animated: boolean) => {
+    following = true;
     tab?.reveal({ horizontal: "nearest", vertical: "nearest", animated: animated && !untracked(reduceMotion) });
+  };
   return (
     <View class="min-w-0 flex-row items-center">
       <Scroll
@@ -95,6 +99,8 @@ export function Tabs(props: TabsProps) {
         contentClass="flex-row items-center gap-1 pl-2 pr-1"
         scrollbar={false}
         onLayout={(event) => width.set(event.bounds.size.width)}
+        onScrollDragStart={() => (following = false)}
+        onWheel={() => (following = false)}
       >
         <BaseTabs accessibilityLabel={props.accessibilityLabel} testID={props.testID} class="flex-row items-center gap-1" orientation="horizontal">
           {/* Keyed by id: a tab whose label, unread or status changes keeps its row (its hover, its ring's turn). */}
@@ -102,6 +108,8 @@ export function Tabs(props: TabsProps) {
             {(tab) => {
               const active = computed(() => tab().id === props.selected);
               let node: ViewRef | undefined;
+              let shownWidth = 0;
+              let lastWidth = 0;
               effect(() => {
                 if (!active()) return;
                 const owner = props.owner ?? "";
@@ -130,6 +138,13 @@ export function Tabs(props: TabsProps) {
                     tab().closable && "pr-6",
                   )}
                   hitSlop={tabHitSlop()}
+                  onLayout={(event) => {
+                    // A hidden tab measures 0: what it grew by meanwhile is revealed as it shows, without motion.
+                    const next = event.bounds.size.width;
+                    if (shownWidth > 0 && next > shownWidth && following && active()) reveal(node, lastWidth > 0);
+                    lastWidth = next;
+                    shownWidth = next || shownWidth;
+                  }}
                   onPress={() => {
                     // A press on the selected tab changes nothing, so a cut one is brought into view here.
                     if (active()) reveal(node, true);

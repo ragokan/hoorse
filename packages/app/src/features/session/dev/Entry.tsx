@@ -460,6 +460,11 @@ void Promise.all([
   });
   recordForms(core);
   recordDemandCalls(core);
+  // `app.host.send("dev.fork-title", { title })` titles the newest fork, as OpenCode does after a Side chat's first message.
+  host.on("dev.fork-title", (payload) => {
+    const fake = fixtureTransport(core);
+    fake.emit("session.renamed", { sessionID: fake.forks.at(-1)!.forkID, title: (payload as { title: string }).title });
+  });
   // `app.host.send("dev.session-emit", { type, data })` emits one host event (a hidden-screen demand probe).
   host.on("dev.session-emit", (payload) => {
     const { type, data } = payload as { type: string; data?: Record<string, unknown> };

@@ -6,9 +6,10 @@ history keeps earlier states.
 
 ## On `beta/0.1.8`, not installed
 
-- **A selected side panel tab scrolls into view,** its close control included ([side panel](docs/side-panel.md#tabs)). Images before
-  and after: `~/coding/hoorse-reports/side-panel-tab-scroll`. Run on headless AppKit and the iPad simulator; not on an Android
-  emulator (this Mac has none) or a real device.
+- **A selected side panel tab scrolls into view,** its close control included, and stays in view as its title
+  grows ([side panel](docs/side-panel.md#tabs)). Images before and after: `~/coding/hoorse-reports/side-panel-tab-scroll`. Run on
+  headless AppKit; the iPad simulator ran the scroll on selection, not the title growth. Nothing ran on an Android emulator (this Mac
+  has none) or a real device.
 
 ## 0.1.7 (2026-12-23)
 

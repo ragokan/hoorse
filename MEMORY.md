@@ -662,6 +662,8 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - NSH's `ref.reveal` is dropped, not queued, while its view is hidden (wait for the scroll view's `onLayout` to
   report a width), and it animates on AppKit with Reduce Motion on, so pass `animated: !reduceMotion()`. Headless
   applies it at once: test the motion by spying on the call (`features/panel/dev/RevealEntry.tsx`).
+- A user's own scroll in NSH is `onScrollDragStart` or `onWheel`; `reveal` fires neither, only `onScroll`. The
+  `app.wheel` test step runs headless, on Windows and on Android, not on a Mac target.
 - A `--target macos` test scrolls a cut target into view before it hovers or presses it, which looks like the app
   scrolled. A headless run does not, and a press on a covered target fails there. Text is wider headless than on
   AppKit, so a strip that overflows headless may barely overflow natively.

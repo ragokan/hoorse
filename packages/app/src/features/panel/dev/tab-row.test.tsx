@@ -1,6 +1,6 @@
 // The side panel's tab row over the integrated app (dev/FixtureApp.tsx): a session tab's status mark on its
 // glyph. Over the session frame (session/dev/Entry.tsx): the strip brings a tab that becomes selected fully
-// into view, and otherwise stays where it is.
+// into view, follows that tab as its own title grows until the user scrolls, and otherwise stays where it is.
 //   nsh test src/features/panel/dev/tab-row.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds, FOLDERS } from "../../../core/fixtures";
@@ -46,6 +46,12 @@ async function newSideChat(app: App) {
   await app.waitFor(CLOSE_SIDE_CHAT);
 }
 
+/** Titles the newest Side chat, as its first message does. */
+async function nameSideChat(app: App, title: string) {
+  await app.host.send("dev.fork-title", { title });
+  await app.waitFor(`role:tab[${title}]`);
+}
+
 /** `selector` shows whole in the strip, left of "+". */
 async function expectWhole(app: App, selector: string) {
   await app.wait(50);
@@ -63,10 +69,56 @@ for (const [where, size] of [["the column", WINDOW], ["the phone's sheet", PHONE
     await openPanel(app);
     await newSideChat(app);
     await expectWhole(app, CLOSE_SIDE_CHAT);
-    await app.press(CLOSE_SIDE_CHAT);
+    // Its name arrives with its first message and widens the tab.
+    const named = "Rework the retry backoff with full jitter";
+    await nameSideChat(app, named);
+    await expectWhole(app, `label:Close ${named}`);
+    await app.press(`label:Close ${named}`);
     await app.waitUntil(() => app.count("id:side-chat-session") === 0);
   });
 }
+
+test("after the user's own scroll a title change leaves the strip, until the next selection", async () => {
+  using app = await session(WINDOW);
+  await openPanel(app);
+  await newSideChat(app);
+  await app.scroll("id:side-panel-tab-row", -1000);
+  const byHand = offset(app);
+  await nameSideChat(app, "Retry backoff");
+  await app.wait(50);
+  expect(offset(app)).toBe(byHand);
+  // To Files, then "previous" wraps to the Side chat: selected anew, its title is followed again.
+  await app.keyboard.press("mod+shift+e");
+  await app.keyboard.press("mod+shift+[");
+  await expectWhole(app, "label:Close Retry backoff");
+  await nameSideChat(app, "Retry backoff jitter");
+  await expectWhole(app, "label:Close Retry backoff jitter");
+});
+
+test("a title that grows on a tab out of view, not the selected one, leaves the strip", async () => {
+  using app = await session(WINDOW);
+  await openPanel(app);
+  await newSideChat(app);
+  await app.keyboard.press("mod+shift+e");
+  await app.wait(50);
+  const atFiles = offset(app);
+  await nameSideChat(app, "Rework the retry backoff with full jitter");
+  await app.wait(50);
+  expect(offset(app)).toBe(atFiles);
+});
+
+test("a wheel over the strip is the user's scroll too", async () => {
+  using app = await session(WINDOW);
+  await openPanel(app);
+  await newSideChat(app);
+  // Headless only: a native run has no wheel step.
+  await app.wheel("id:side-panel-tab-row", { x: -30 });
+  const byHand = offset(app);
+  await nameSideChat(app, "Rework the retry backoff with full jitter");
+  await app.wait(50);
+  expect(offset(app)).toBe(byHand);
+  expect(app.layout("label:Close Rework the retry backoff with full jitter")!.clipped).toBe(true);
+});
 
 test("a tab in view leaves the strip where it is; a cut one scrolls it only as far as needed", async () => {
   using app = await session(WINDOW);
@@ -153,10 +205,25 @@ test("a restored panel shows its selected tab whole; a title change, another tab
   await app.waitFor(`label:Close ${LAST}`);
   await expectWhole(app, `label:Close ${LAST}`);
 
+  // Before any scroll of the user's: another tab's title pushes the selected one, and a narrower panel cuts
+  // it, yet neither scrolls.
+  const rename = async (title: string) => {
+    await app.host.send("dev.session-emit", { type: "session.renamed", data: { sessionID: fixtureIds.childRunning, title } });
+    await app.waitFor(`role:tab[${title}]`);
+    await app.wait(50);
+  };
+  await rename("Scan");
+  const revealed = offset(app);
+  await rename("Scan every npm license again");
+  await app.drag("label:Resize side panel", { x: 40 });
+  await app.wait(50);
+  expect(offset(app)).toBe(revealed);
+  expect(app.layout(`label:Close ${LAST}`)!.clipped).toBe(true);
+  await app.drag("label:Resize side panel", { x: -40 });
+
   await app.scroll("id:side-panel-tab-row", -1000);
   const byHand = offset(app);
-  await app.host.send("dev.session-emit", { type: "session.renamed", data: { sessionID: fixtureIds.childRunning, title: "Scan every npm license again" } });
-  await app.waitFor("role:tab[Scan every npm license again]");
+  await rename("Scan npm licenses");
   expect(offset(app)).toBe(byHand);
   await app.hover("role:tab[a.ts]");
   await app.press("label:Close a.ts");
@@ -179,6 +246,22 @@ for (const reducedMotion of [false, true]) {
     expect(asked().at(-1)!.animated).toBe(!reducedMotion);
   });
 }
+
+test("a title that grew while the column was closed is in view when it opens, without motion", async () => {
+  using app = await session(WINDOW, { entry: "./RevealEntry.tsx" });
+  await openPanel(app);
+  await newSideChat(app);
+  await app.press("id:side-panel-toggle");
+  await app.waitFor(PLUS, { state: "gone" });
+  const named = "Rework the retry backoff with full jitter";
+  await app.host.send("dev.fork-title", { title: named });
+  await app.wait(100);
+  const before = (JSON.parse(app.storage()[REVEALS_KEY]!) as unknown[]).length;
+  await openPanel(app);
+  await expectWhole(app, `label:Close ${named}`);
+  const asked = (JSON.parse(app.storage()[REVEALS_KEY]!) as { animated?: boolean }[]).slice(before);
+  expect(asked.map((reveal) => reveal.animated)).toEqual([false]);
+});
 
 test("a running subagent opened in the side panel: its tab's glyph carries the running ring", async () => {
   using app = await open(FIXTURE_APP, WINDOW);

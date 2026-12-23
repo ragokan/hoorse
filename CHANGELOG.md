@@ -4,7 +4,7 @@ What each version changed, newest first.
 
 ## Unreleased
 
-- **Side panel tabs scroll into view:** a tab you open or pick now shows whole, its close button included, instead of starting partly under "+". The strip stays where you scrolled it until you pick another tab.
+- **Side panel tabs scroll into view:** a tab you open or pick now shows whole, its close button included, instead of starting partly under "+", and stays whole when its name arrives, as a new side chat's does. If you scroll the strip yourself, it stays where you left it until you pick another tab.
 
 ## 0.1.7 (2026-12-23)
 

@@ -59,12 +59,14 @@ select an existing resource when possible. A preview open replaces
 the previous preview.
 
 The strip scrolls horizontally. A tab that becomes selected, or is opened or pressed again, comes
-fully into view and the strip moves no further than that. Nothing else scrolls it (a close, a
-reorder, a hover, a title or badge change, a panel resize), so your own scroll stays until the next
-selection; a selected tab whose title then grows can end up cut. A hidden strip catches up when it
-shows. The scroll is animated in a strip already on screen, and immediate in one that is appearing
-or with Reduce Motion (`Tabs` in `packages/app/src/ui/controls/tabs.tsx`). A close control the
-strip's edge cuts still takes a press on the part that shows.
+fully into view and the strip moves no further than that. It comes into view again as its own title
+or badge widens it, so a new side chat keeps its close control when its name arrives, until you
+scroll the strip yourself (a drag or a wheel). Nothing else scrolls it (a close, a reorder, a hover,
+another tab's title or badge, a panel resize), so your scroll stays until the next selection. A
+hidden strip catches up when it shows. The scroll is animated in a strip already on screen, and
+immediate in one that is appearing or with Reduce Motion (`Tabs` in
+`packages/app/src/ui/controls/tabs.tsx`). A close control the strip's edge cuts still takes a press
+on the part that shows.
 
 Use the same file actions in the tab context menu, the sheet header, Markdown links and Files.
 File operations use the path's host. Offer Finder and system-default-app actions only on desktop
