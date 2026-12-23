@@ -33,7 +33,7 @@ name: CI
 # which runs the plugin's jobs too. If cc-proxy ever goes public, deps-access flips to
 # available anonymously and ci-private-deps.sh no-ops - no workflow edit needed.
 #
-# Caching (details in docs/testing.md#ci): the Bun install cache and the NSH nightly d596c3c
+# Caching (details in docs/testing.md#ci): the Bun install cache and the NSH nightly 58f2f64
 # tarball save from every run (small, content-keyed). The Cargo state (the registry
 # and git checkouts, NSH's home and the cargo target dir, as one entry) and the
 # Android SDK/AVD save only on push - never from PRs - to protect the 10 GB per-repo
@@ -422,7 +422,7 @@ jobs:
           target: linux-x86_64
           component: android
           home: "true"
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-d596c3c-linux-9e1f07d1-android-e4b79fee
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-58f2f64-linux-a6152413-android-4915ffc7
       - id: rustc
         uses: ./.github/actions/rust-toolchain
       - name: Cache Cargo registry and git checkouts
@@ -439,8 +439,8 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-d596c3c-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-d596c3c-android-
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-58f2f64-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-58f2f64-android-
       - name: Restore Android SDK cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -509,7 +509,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-d596c3c-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-58f2f64-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
       - name: Save Android SDK cache (push only, to protect the cache quota)
         if: github.event_name == 'push'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -576,7 +576,7 @@ jobs:
         with:
           component: ios-macos-arm64
           home: "true"
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-d596c3c-ios-8449eeb458f5-7d946b8e
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-58f2f64-ios-4540c35078e5-f052e5a6
       - id: rustc
         uses: ./.github/actions/rust-toolchain
         if: steps.ios.outputs.available == 'true'
@@ -596,8 +596,8 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-d596c3c-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-d596c3c-ios-
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-58f2f64-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-58f2f64-ios-
       - uses: ./.github/actions/install-dependencies
         if: steps.ios.outputs.available == 'true'
         with:
@@ -635,7 +635,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-d596c3c-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-58f2f64-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
 
   # The one check branch protection requires. A job the plan leaves out is skipped, and a skipped
   # matrix job reports under its unexpanded name, so requiring the shards by name would wait on them

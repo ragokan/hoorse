@@ -1,6 +1,6 @@
 name: Install NSH
 description: >-
-  The pinned NSH nightly d596c3c: cached, checked against its SHA-256, extracted and put on PATH.
+  The pinned NSH nightly 58f2f64: cached, checked against its SHA-256, extracted and put on PATH.
   Run after actions/checkout.
 
 inputs:
@@ -24,14 +24,14 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Cache NSH nightly d596c3c
+    - name: Cache NSH nightly 58f2f64
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: |
           .cache/nsh-nightly
           ${{ inputs.home == 'true' && '.cache/nsh-home' || '' }}
-        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-d596c3c-8449eeb458f5', runner.os, runner.arch) }}
-    - name: Install NSH nightly d596c3c
+        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-58f2f64-4540c35078e5', runner.os, runner.arch) }}
+    - name: Install NSH nightly 58f2f64
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
@@ -39,22 +39,22 @@ runs:
       run: |
         set -euo pipefail
         case "$TARGET" in
-          macos-arm64) sha=8449eeb458f5342cdc047b4dac77ddea9c3ef37ec19ccaa245d18b6f1230f82b; check=(shasum -a 256 -c -) ;;
-          linux-x86_64) sha=9e1f07d105088937f0d70b781440ba5ea4c4d0f821b4a8a7d8465031dd28dd69; check=(sha256sum -c -) ;;
+          macos-arm64) sha=4540c35078e5cd8d1b9056a8cf0ba48279d665e308af68be21f3632a4d19abe4; check=(shasum -a 256 -c -) ;;
+          linux-x86_64) sha=a61524131f8907871ad33021bdc4844d8dba4b70b2e111a6d582db929822fe6f; check=(sha256sum -c -) ;;
           *) echo "::error::no NSH release asset for $TARGET"; exit 1 ;;
         esac
         case "$COMPONENT" in
           "") component_sha= ;;
-          android) component_sha=e4b79fee44a55d0614fb9bb56d9bf743ea6fbbdca4524fcb4ec8e2bd088653d1 ;;
-          ios-macos-arm64) component_sha=7d946b8ec789fa14f983487d1dbcc6103171c881f525cdac6d67a89596f27791 ;;
+          android) component_sha=4915ffc7219b9c73c8139cc61f7a0bc94049c929b8842ddb053091a08fd94dfe ;;
+          ios-macos-arm64) component_sha=f052e5a6b8e834583227f36efcf1451e92a70820fb2f2548b41bae9bfa9a9635 ;;
           *) echo "::error::no NSH component asset for $COMPONENT"; exit 1 ;;
         esac
-        # Upstream rebuilds the `nightly` release in place every night; the sha256s pin the d596c3c build. The cache keeps
+        # Upstream rebuilds the `nightly` release in place every night; the sha256s pin the 58f2f64 build. The cache keeps
         # what was fetched, so a rotated nightly only affects a cold cache. To fetch from a mirror, change `base`.
         base=https://github.com/longbridge/nsh/releases/download/nightly
-        dir=.cache/nsh-nightly/d596c3c
+        dir=.cache/nsh-nightly/58f2f64
         fetch() {
-          tgz=.cache/nsh-nightly/nsh-$1-d596c3c.tar.gz
+          tgz=.cache/nsh-nightly/nsh-$1-58f2f64.tar.gz
           curl -fsSL --retry 3 -o "$tgz" "$base/nsh-$1.tar.gz"
           echo "$2  $tgz" | "${check[@]}"
           tar -xzf "$tgz" -C "$dir"
@@ -66,5 +66,5 @@ runs:
         fi
         version=$("$dir/nsh/bin/nsh" --version)
         echo "$version"
-        case "$version" in *d596c3c*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+        case "$version" in *58f2f64*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
         echo "$GITHUB_WORKSPACE/$dir/nsh/bin" >> "$GITHUB_PATH"

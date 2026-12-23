@@ -80,8 +80,8 @@ Run `nsh check` and `nsh build` after every change, and the tests you touched.
 
 ### NSH version
 
-Hoorse builds on NSH nightly `d596c3c` (main on 2026-12-22, after `v0.10.1`). `nsh --version` prints
-`nsh 0.10.0 (d596c3c nightly 2026-12-22)`: main has not taken the release branch's version bump. `nsh.lock` pins
+Hoorse builds on NSH nightly `58f2f64` (main on 2026-12-22, after `v0.10.1`). `nsh --version` prints
+`nsh 0.10.0 (58f2f64 nightly 2026-12-22)`: main has not taken the release branch's version bump. `nsh.lock` pins
 nsh-extra at that commit from Git, and `nsh-extra` in `nsh.json` and the `nsh-*` versions in `ext/*/Cargo.toml` and
 `native/*/Cargo.toml` say 0.10.0. Use a side-by-side install of the nightly tarball with every component the build
 uses (CI pins each asset's SHA-256).
