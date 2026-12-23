@@ -22,8 +22,13 @@ daemon, CLI, protocol, client and plugin source is 0.1.6's: only their version m
 - **Installs:** the root `package.json` runs oc-plugin's `prepare` on every `bun install`. Before, updating an existing checkout across an
   ArkType version kept the old validators and OpenCode could not load the plugin (it happened on Trustme's host on 2026-12-23).
 - **Images** before and after: `~/coding/hoorse-reports/nsh-0.11`.
-- **Installed (2026-12-23):** build `101071000` and Beta 59 from `0f670b51` on two Macs, the iPad and the S25; the third Mac has the first
-  build until the idle comparison on it ends. The daemons were not restarted: they are the first build's 0.1.7.
+- **Installed (2026-12-23):** build `101071000` and Beta 59 from `0f670b51` on every device: three Macs, the iPad and the S25. The
+  daemons were not restarted: they are the first build's 0.1.7.
+- **Idle use** (app open and connected, nothing running, 5-minute windows, first build): 0.1.7 equals 0.1.6. CPU and memory equal
+  0.1.5's too (0.03% of a core and 57 MiB for the app, 0.02% and 12.5 MiB for the daemon), but since 0.1.6 the app wakes about 0.7 times
+  a second instead of 0.45. The cause is not looked for. Two or three runs per version; a hidden app and one with no host were not
+  measured: `~/coding/hoorse-reports/idle-0.1.7`.
+- **On `main`, not pushed.** The `v0.1.6` and `v0.1.7` tags go with the push.
 - **Open, for the maintainer:** a tab opened in a full side panel strip can start partly under "+", because the strip keeps its scroll
   position when the selection changes ([side panel](docs/side-panel.md)). Samsung's keyboard is untried with the new drag.
 
