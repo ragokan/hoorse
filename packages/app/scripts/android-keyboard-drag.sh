@@ -15,6 +15,8 @@ adb() { "$sdk/platform-tools/adb" -s "$serial" "$@"; }
 out="$root/artifacts/keyboard-drag"
 mkdir -p "$out"
 log="$out/test.log"
+: > "$log"
+: > "$out/keyboard.txt"
 
 "$root/scripts/device-test.sh" android "$root/src/features/session/dev/keyboard-drag.device.test.tsx" > "$log" 2>&1 &
 test_pid=$!
@@ -32,7 +34,8 @@ fi
 
 size=$(adb shell wm size | tr -d '\r' | sed -n 's/.*size: //p' | tail -1)
 density=$(adb shell wm density | tr -d '\r' | sed -n 's/.*density: //p' | tail -1)
-x=$((${size%x*} / 2))
+# A quarter across: the list's scroll-to-bottom button floats at its middle and takes a finger that starts on it.
+x=$((${size%x*} / 4))
 height=${size#*x}
 px() { echo $(($1 * density / 160)); }
 # Far enough down the keyboard that a release there sends it away.
@@ -60,7 +63,11 @@ move() {
   done
   adb shell "$steps"
 }
-shot() { adb exec-out screencap -p > "$out/$1.png"; }
+# A screenshot, and whether the system says the keyboard is up.
+shot() {
+  adb exec-out screencap -p > "$out/$1.png"
+  echo "$1 $(adb shell dumpsys input_method | tr -d '\r' | grep -o 'mInputShown=[a-z]*' | head -1)" | tee -a "$out/keyboard.txt"
+}
 # record NAME SECONDS: in the background; fetch_recordings waits for them.
 recordings=""
 record() {
@@ -91,12 +98,18 @@ while :; do
   set -- $asked
   name="$step-$1"
   case $1 in
+    tap-field)
+      # The field's text line with the keyboard down, in thousandths of the screen's height: a sheet's layout does not
+      # say where the sheet rests.
+      adb shell input tap "$x" $((height * $2 / 1000))
+      ;;
     above)
       shot "$name-before"
       down "$(px "$2")"; move "$(px "$2")" "$(px "$3")"; up "$(px "$3")"
       sleep 2; shot "$name-after"
       ;;
     into)
+      shot "$name-before"
       record "$name" 20
       down "$(px "$2")"; move "$(px "$2")" "$low"
       sleep 1; shot "$name-held"
