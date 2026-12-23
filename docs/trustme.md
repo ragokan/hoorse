@@ -223,8 +223,8 @@ carry, after their personal instructions, the newest within 8,000 characters. Th
   agent's message, has the agent's memories only.
 - The tools are plugin tools, not an MCP server, because an MCP server can't tell who started the turn. `store.ts`
   holds no tool or model code, so an MCP server can serve the same files later.
-- An entry is one line: `- <day> · <manual|automatic>: <text>`. The store leaves every other line alone, so people can
-  still edit the files by hand.
+- An entry is one line, `- <day> · <manual|automatic>: <text>`. Older entries, `- <day> (<source>): <text>` and an
+  undated `- <text>`, are read too. The store leaves every other line alone, so people can still edit the files by hand.
 - Memories are also saved automatically. Once a chat with a person's messages has been quiet for three minutes, or
   at once after twelve new messages, one side request in the chat's own context (`session.generate`, which the chat
   doesn't show) picks out lasting facts, saved as `automatic` (`src/memory/auto.ts`). `<root>/memory/automatic.json`
