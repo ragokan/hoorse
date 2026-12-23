@@ -1,6 +1,6 @@
 {
   "name": "@hoorse/client",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Hoorse client SDK package",
   "license": "Apache-2.0",
@@ -73,7 +73,7 @@
     "test": "bun test --isolate"
   },
   "dependencies": {
-    "@hoorse/protocol": "0.1.5",
+    "@hoorse/protocol": "0.1.6",
     "@noble/ciphers": "2.5.0",
     "@noble/curves": "2.5.1",
     "@noble/hashes": "^2.5.1",

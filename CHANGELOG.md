@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## Unreleased
+## 0.1.6 (2026-12-23)
 
 - **Copy from an Attention block:** its text can be selected, a Copy button takes the whole item, and a command an agent puts in a code block has its own Copy. Links and formatting in it work as in a reply.
 - **Discard and Unstage do what they say:** a file name with brackets or `*` means only that file, Discard under Changes keeps staged edits, and staged new or renamed files can be discarded. Discard leaves conflicted files alone, Stage all no longer stages files that still hold conflict markers, and both say when they couldn't do the job.

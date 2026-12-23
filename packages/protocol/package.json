@@ -1,6 +1,6 @@
 {
   "name": "@hoorse/protocol",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Hoorse shared protocol schemas and wire types",
   "license": "Apache-2.0",
