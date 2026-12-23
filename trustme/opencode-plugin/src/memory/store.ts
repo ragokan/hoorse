@@ -1,6 +1,7 @@
 // Agent and person memory files (docs/trustme.md#memory). An agent's memories are the Markdown files in its folder's
 // memory/ (its AGENTS.md names MEMORY.md with an @ line, which nothing expands; settings/turn-context.ts adds the entries
-// to each turn); a person's are one private file under the instance root. An entry is a top-level dated bullet (`- <day> · <source>: <text>`); every
+// to each turn); a person's are one private file under the instance root. An entry is a top-level bullet: new ones
+// are `- <day> · <source>: <text>`, and the older `- <day> (<source>): <text>` and undated `- <text>` are read too. Every
 // other line (headings, notes) is kept as it is. No tool or model call lives here, so an MCP server could serve the
 // same files later.
 import { createHash, randomUUID } from "node:crypto";
@@ -32,8 +33,10 @@ export interface MemoryEntry {
 export const MAX_MEMORY_TEXT = 1_000;
 const PERSON_ID = /^[a-z0-9-]{1,32}$/;
 const FILE_NAME = /^[^/\\]+\.md$/;
-// The one entry shape: "- 2026-11-24 · manual: text".
+// "- 2026-11-24 · manual: text", the older "- 2026-11-24 (automatic): text", and an undated "- text".
 const DATED_DOT = /^[-*]\s+(\d{4}-\d{2}-\d{2})\s+·\s+([a-z]+):\s?(.*)$/;
+const DATED_PAREN = /^[-*]\s+(\d{4}-\d{2}-\d{2})\s+\(([a-z]+)\):\s?(.*)$/;
+const BULLET = /^[-*]\s+(.*)$/;
 
 export function agentPlace(agentDir: string): MemoryPlace {
   return { scope: "agent", dir: join(agentDir, "memory"), main: "MEMORY.md", single: false };
@@ -53,8 +56,10 @@ export function personPlace(root: string, person: string): MemoryPlace {
 export function parseEntryLine(
   line: string,
 ): { date?: string; source?: string; text: string } | undefined {
-  const dated = DATED_DOT.exec(line);
-  return dated ? { date: dated[1], source: dated[2], text: (dated[3] ?? "").trim() } : undefined;
+  const dated = DATED_DOT.exec(line) ?? DATED_PAREN.exec(line);
+  if (dated) return { date: dated[1], source: dated[2], text: (dated[3] ?? "").trim() };
+  const bullet = BULLET.exec(line);
+  return bullet ? { text: (bullet[1] ?? "").trim() } : undefined;
 }
 
 /** A new entry's line: `- <day> · <source>: <text>`, the text on one line. */

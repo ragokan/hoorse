@@ -42,7 +42,8 @@ after images are in `~/coding/hoorse-reports/wave1`, `wave2` and `attention-copy
   since at least 2026-12-12) and is not in the config template. 0.1.5 apps never asked for references; 0.1.6 apps do, so new screenshots there load
   when their row shows.
 - **Trustme** stays on its 0.1.1 line. Its daemon has run the member access fix (`853183cc`) since 2026-12-23; its passwords
-  and keys still need replacing.
+  and keys still need replacing. Branch `trustme-0.1.7` is 0.1.7 with its message times and 5.6 default models, not
+  installed yet.
 
 Two saved-data readers stay by decision: the saved-host rows this build can't read (hidden, written back unchanged:
 [connected hosts](docs/connected-hosts.md)) and the registry's row-embedded passwords from older builds.

@@ -223,8 +223,8 @@ carry, after their personal instructions, the newest within 8,000 characters. Th
   agent's message, has the agent's memories only.
 - The tools are plugin tools, not an MCP server, because an MCP server can't tell who started the turn. `store.ts`
   holds no tool or model code, so an MCP server can serve the same files later.
-- An entry is one line: `- <day> · <manual|automatic>: <text>`. The store leaves every other line alone, so people can
-  still edit the files by hand.
+- An entry is one line, `- <day> · <manual|automatic>: <text>`. Older entries, `- <day> (<source>): <text>` and an
+  undated `- <text>`, are read too. The store leaves every other line alone, so people can still edit the files by hand.
 - Memories are also saved automatically. Once a chat with a person's messages has been quiet for three minutes, or
   at once after twelve new messages, one side request in the chat's own context (`session.generate`, which the chat
   doesn't show) picks out lasting facts, saved as `automatic` (`src/memory/auto.ts`). `<root>/memory/automatic.json`
@@ -234,6 +234,24 @@ carry, after their personal instructions, the newest within 8,000 characters. Th
   they are.
 - Writes replace the file atomically and queue per file inside the instance. A writer in another process needs its own
   lock.
+
+## Message times
+
+Every message an agent reads starts with a line saying when it was sent, and by whom when a person sent it:
+`<message-info>Sent Saturday 2026-12-19 17:40 UTC+03:00 by Alex.</message-info>`. People's messages, other agents'
+messages, schedule prompts and background notes all get one; replies and a compaction's summary don't. The time is the
+host's time zone, which is the household's. `src/settings/turn-context.ts` adds the line in the same `context` hook as
+the turn's author and memories.
+
+- The model request has each message's stored id but no time. The hook matches the id to OpenCode's stored context
+  (`session.context`, where `time.created` is) and remembers what it has seen, so it reads the context again only when
+  a request contains a message it hasn't seen.
+- The line is the message's first part, built only from stored values (the time, the author's id, their name in
+  `people.json`). A message reads the same in every request, so the provider's cached prefix still matches. The
+  request's current time isn't sent anywhere: it would change between the steps of one turn. The newest message's
+  time stands in for "now" when a turn starts.
+- `turn-context.harness.test.ts` runs a real OpenCode through two turns and a compaction. It fails if an upgrade
+  stops giving the hook message ids or stops recording send times.
 
 ## Deleting an agent
 

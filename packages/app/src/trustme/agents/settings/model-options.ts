@@ -9,14 +9,14 @@ export interface ModelChoice {
   variants: string[];
 }
 
-export const DEFAULT_MODEL_ID = "claude-agent/claude-sonnet-5-5";
+export const DEFAULT_MODEL_ID = "claude-agent/claude-sonnet-5-6";
 const LEVELS = ["low", "medium", "high", "xhigh"];
 const PROVIDERS = new Set(["claude-agent", "google"]);
 
 /** What an instance offers when its catalog can't be read (the Trustme instance's own models). */
 export const FALLBACK_MODELS: readonly ModelChoice[] = [
-  { id: "claude-agent/claude-opus-5-5", label: "Claude Opus 5.5", variants: LEVELS },
-  { id: "claude-agent/claude-sonnet-5-5", label: "Claude Sonnet 5.5", variants: LEVELS },
+  { id: "claude-agent/claude-opus-5-6", label: "Claude Opus 5.6", variants: LEVELS },
+  { id: "claude-agent/claude-sonnet-5-6", label: "Claude Sonnet 5.6", variants: LEVELS },
   { id: "claude-agent/claude-haiku-5-5", label: "Claude Haiku 5.5", variants: LEVELS },
   { id: "google/gemini-4-neon", label: "Gemini 4 Neon", variants: LEVELS },
   { id: "google/gemini-helium", label: "Gemini Helium", variants: LEVELS },

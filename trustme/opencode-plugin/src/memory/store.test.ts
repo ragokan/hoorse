@@ -24,13 +24,14 @@ beforeAll(async () => {
 
 afterAll(() => rm(root, { recursive: true, force: true }));
 
-const FILE = [
+const LEGACY = [
   "# Trips",
   "",
   "- 2026-11-24 · manual: Alex prefers window seats",
   "- 2026-11-24 · automatic: The family car is a blue estate",
-  "- 2026-12-10 · automatic: Sam's passport expires in March",
-  "- 2026-12-10 · manual: Robin is allergic to peanuts",
+  "- 2026-12-10 (automatic): Sam's passport expires in March",
+  "- 2026-12-10 (manual): Robin is allergic to peanuts",
+  "- An undated note from the old importer",
   "Some text that isn't an entry.",
   "",
 ].join("\n");
@@ -43,8 +44,24 @@ async function agentWith(name: string, files: Record<string, string>) {
   return agentPlace(dir);
 }
 
+test("every legacy entry shape is read, with its date and source", async () => {
+  const place = await agentWith("trips", { "MEMORY.md": LEGACY });
+  const entries = await listEntries(place);
+  expect(entries.map(({ date, source, text }) => ({ date, source, text }))).toEqual([
+    { date: "2026-11-24", source: "manual", text: "Alex prefers window seats" },
+    { date: "2026-11-24", source: "automatic", text: "The family car is a blue estate" },
+    { date: "2026-12-10", source: "automatic", text: "Sam's passport expires in March" },
+    { date: "2026-12-10", source: "manual", text: "Robin is allergic to peanuts" },
+    { date: undefined, source: undefined, text: "An undated note from the old importer" },
+  ]);
+  expect(new Set(entries.map((entry) => entry.id)).size).toBe(5);
+  expect(entries.every((entry) => entry.scope === "agent" && entry.file === "MEMORY.md")).toBe(
+    true,
+  );
+});
+
 test("updating or removing one entry leaves every other byte of the file as it was", async () => {
-  const place = await agentWith("edit", { "MEMORY.md": FILE });
+  const place = await agentWith("edit", { "MEMORY.md": LEGACY });
   const path = join(place.dir, "MEMORY.md");
   const [, car, passport] = await listEntries(place);
   if (!car || !passport) throw new Error("entries missing");
@@ -57,17 +74,17 @@ test("updating or removing one entry leaves every other byte of the file as it w
   );
   expect(updated?.text).toBe("The family car is a green estate");
   expect(await readFile(path, "utf8")).toBe(
-    FILE.replace(
+    LEGACY.replace(
       "- 2026-11-24 · automatic: The family car is a blue estate",
       "- 2026-12-16 · manual: The family car is a green estate",
     ),
   );
   await changeEntry(place, passport.id, undefined, "manual", day);
   expect(await readFile(path, "utf8")).toBe(
-    FILE.replace(
+    LEGACY.replace(
       "- 2026-11-24 · automatic: The family car is a blue estate",
       "- 2026-12-16 · manual: The family car is a green estate",
-    ).replace("- 2026-12-10 · automatic: Sam's passport expires in March\n", ""),
+    ).replace("- 2026-12-10 (automatic): Sam's passport expires in March\n", ""),
   );
   // The old id is gone: the caller is told to search again.
   await expect(changeEntry(place, car.id, "again", "manual", day)).rejects.toThrow("search again");
@@ -169,10 +186,10 @@ test("topic file names stay inside memory/", () => {
 });
 
 test("withIds marks entry lines with the ids edits use", async () => {
-  const place = await agentWith("ids", { "MEMORY.md": FILE });
+  const place = await agentWith("ids", { "MEMORY.md": LEGACY });
   const ids = (await listEntries(place)).map((entry) => entry.id);
-  const shown = withIds(place, "MEMORY.md", FILE).split("\n");
+  const shown = withIds(place, "MEMORY.md", LEGACY).split("\n");
   expect(shown[0]).toBe("# Trips");
   expect(shown[2]).toBe(`[${ids[0]}] - 2026-11-24 · manual: Alex prefers window seats`);
-  expect(shown[6]).toBe("Some text that isn't an entry.");
+  expect(shown[7]).toBe("Some text that isn't an entry.");
 });

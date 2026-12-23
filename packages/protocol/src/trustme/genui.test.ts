@@ -153,8 +153,9 @@ describe("genui catalog", () => {
     ).toEqual(expect.arrayContaining([expect.stringContaining("cycle")]));
   });
 
-  test("tool names are the bare GenUI names, and anything else is undefined", () => {
+  test("tool names accept bare and old prefixed names", () => {
     expect(genuiToolName("render_spec")).toBe("render_spec");
+    expect(genuiToolName("mcp__trustme__show_widget")).toBe("show_widget");
     expect(genuiToolName("read")).toBeUndefined();
   });
 });

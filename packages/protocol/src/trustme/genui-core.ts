@@ -14,9 +14,10 @@ export type GenuiToolName = (typeof GENUI_TOOL_NAMES)[number];
 export const GENUI_UI_TOOLS = ["render_spec", "show_widget", "edit_widget"] as const;
 export type GenuiUiToolName = (typeof GENUI_UI_TOOLS)[number];
 
-/** The GenUI tool a stored tool name is, or undefined. */
+/** The GenUI tool a stored tool name is (older Trustme chats carry the mcp prefix), or undefined. */
 export function genuiToolName(stored: string): GenuiToolName | undefined {
-  return GENUI_TOOL_NAMES.find((name) => name === stored);
+  const bare = stored.startsWith("mcp__trustme__") ? stored.slice("mcp__trustme__".length) : stored;
+  return GENUI_TOOL_NAMES.find((name) => name === bare);
 }
 
 // ---- spec ---------------------------------------------------------------
