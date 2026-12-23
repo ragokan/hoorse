@@ -410,6 +410,60 @@ describe("content-addressed test cache", () => {
     });
   });
 
+  test("9b. NSH 0.11: 'Bundled' lines name the entries, the test's own bundle is no entry, and a ?url import is an input", async () => {
+    const root = fixture();
+    const build = join(app(root), ".nsh/test/build/4243-0");
+    mkdirSync(build, { recursive: true });
+    writeFileSync(
+      join(build, "1.js.map"),
+      JSON.stringify({ file: "c.test.tsx.run.js", sources: ["../../../../src/c/c.test.tsx"] }),
+    );
+    expect(readBundleMaps(app(root), root, 4243)).toBeNull();
+    expect(watchBundleMaps(app(root), root, 4243, 10).stop()).toBeNull();
+    writeFileSync(
+      join(build, "2.js.map"),
+      JSON.stringify({ file: "EntryC.js", sources: ["useC.ts", "EntryC.tsx"] }),
+    );
+    expect(readBundleMaps(app(root), root, 4243)?.files).toBe(1);
+    expect(watchBundleMaps(app(root), root, 4243, 10).stop()?.files).toBe(1);
+    const line = "✓ Bundled src/c/EntryC.tsx (123 B in 4.5 ms)\n";
+    expect(bundledEntries(line, app(root), root)).toEqual(["packages/app/src/c/EntryC.tsx"]);
+
+    writeFileSync(join(app(root), "src/c/font.woff2"), "font");
+    writeFileSync(
+      join(app(root), "src/c/fonts.ts"),
+      'import font from "./font.woff2?url";\nexport const url = font;\n',
+    );
+    const closure = await closureOf(root, [join(app(root), "src/c/fonts.ts")]);
+    expect(closure?.inputs).toEqual([
+      "packages/app/src/c/font.woff2",
+      "packages/app/src/c/fonts.ts",
+    ]);
+  });
+
+  test("9c. a run that bundled something its output does not name is not cached", async () => {
+    const root = fixture();
+    const cache = await cacheFor(root);
+    const file = "src/a/a.test.tsx";
+    const { state } = await cache.lookup(file);
+    const stderr = "✓ Built src/a/EntryA.tsx\n✓ 1 test: 1 passed, 0 failed (0.1s)\n";
+    const maps = { sources: ["packages/app/src/a/EntryA.tsx"], unresolved: [] };
+    expect(
+      await cache.green(file, state, { pid: 1, stdout: "", stderr, ms: 1, maps }),
+    ).toBeUndefined();
+    expect((await cache.lookup(file)).kind).toBe("run");
+  });
+
+  test("9d. an observation from another cache version is not used", async () => {
+    const root = fixture();
+    const cache = await cacheFor(root);
+    const file = "src/a/a.test.tsx";
+    const obs = await observe(cache, file);
+    expect((await cache.lookup(file)).state.obs).toBeDefined();
+    writeObservation(cache.dir, cache.target, file, { ...obs, version: "test-cache-0" });
+    expect((await cache.lookup(file)).state.obs).toBeUndefined();
+  });
+
   test("10. green is cached with its SHA; a red on the same key deletes the green and logs a flake; reds are never stored", async () => {
     const root = fixture();
     const cache = await cacheFor(root);

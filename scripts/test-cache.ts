@@ -8,7 +8,7 @@ import { hostname } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { cacheRoot } from "./cache-root.ts";
 
-export const CACHE_VERSION = "test-cache-2";
+export const CACHE_VERSION = "test-cache-4";
 export const DEFAULT_NODE = "22.23.4";
 const EXTERNAL = [
   "nsh",
@@ -179,6 +179,16 @@ export async function closureOf(
     external: EXTERNAL,
     ...(tsconfig ? { tsconfig } : {}),
     conditions: ["source", "import"],
+    plugins: [
+      {
+        name: "url-assets", // nsh's `./file?url`: the file itself is the input
+        setup(build) {
+          build.onResolve({ filter: /^\.{1,2}\/.*\?url$/ }, (args) => ({
+            path: resolve(dirname(args.importer), args.path.slice(0, -"?url".length)),
+          }));
+        },
+      },
+    ],
   };
   const res = await Bun.build(config);
   if (!res.success || res.logs.length) return null;
@@ -550,7 +560,12 @@ const readObservation = (
   target: string,
   file: string,
   testClosureHash: string,
-): Observation | undefined => readJson(observationPath(dir, target, file, testClosureHash));
+): Observation | undefined => {
+  const obs: Observation | undefined = readJson(
+    observationPath(dir, target, file, testClosureHash),
+  );
+  return obs?.version === CACHE_VERSION ? obs : undefined;
+};
 const readResult = (dir: string, target: string, key: string): CacheEntry | undefined =>
   readJson(resultPath(dir, target, key));
 const deleteResult = (dir: string, target: string, key: string) =>
@@ -580,8 +595,10 @@ export function parseNshSources(raw: readonly string[], appDir: string, repoRoot
   return { sources: [...sources].sort(), unresolved: [...unresolved].sort() };
 }
 
+/** An entry's map sources; null for the test's own bundle (`x.test.ts.run.js`), which its closure covers. */
 const mapSources = (path: string) => {
-  const map: { sources?: unknown } | undefined = readJson(path);
+  const map: { file?: unknown; sources?: unknown } | undefined = readJson(path);
+  if (typeof map?.file === "string" && map.file.endsWith(".run.js")) return null;
   return Array.isArray(map?.sources)
     ? map.sources.filter((source): source is string => typeof source === "string")
     : [];
@@ -603,9 +620,9 @@ export function readBundleMaps(appDir: string, repoRoot: string, pid: number) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
       else if (entry.isFile() && entry.name.endsWith(".js.map")) {
-        const map: { sources?: unknown } | undefined = readJson(path);
-        if (Array.isArray(map?.sources))
-          raw.push(...map.sources.filter((s): s is string => typeof s === "string"));
+        const sources = mapSources(path);
+        if (!sources) continue;
+        raw.push(...sources);
         files++;
       }
     }
@@ -620,6 +637,7 @@ export function watchBundleMaps(appDir: string, repoRoot: string, pid: number, i
   const build = join(appDir, ".nsh/test/build");
   const raw = new Set<string>();
   const seen = new Set<string>();
+  let files = 0;
   const scan = () => {
     let dirs: string[];
     try {
@@ -641,7 +659,10 @@ export function watchBundleMaps(appDir: string, repoRoot: string, pid: number, i
           if (entry.isDirectory()) walk(path);
           else if (entry.isFile() && entry.name.endsWith(".js.map") && !seen.has(path)) {
             seen.add(path);
-            for (const source of mapSources(path)) raw.add(source);
+            const sources = mapSources(path);
+            if (!sources) continue;
+            for (const source of sources) raw.add(source);
+            files++;
           }
         }
       };
@@ -655,15 +676,15 @@ export function watchBundleMaps(appDir: string, repoRoot: string, pid: number, i
     stop() {
       clearInterval(timer);
       scan();
-      if (!seen.size) return null;
-      return { ...parseNshSources([...raw], appDir, repoRoot), files: seen.size };
+      if (!files) return null;
+      return { ...parseNshSources([...raw], appDir, repoRoot), files };
     },
   };
 }
 
 export function bundledEntries(stdout: string, appDir: string, repoRoot: string) {
   const out = new Set<string>();
-  for (const match of Bun.stripANSI(stdout).matchAll(/^✓ bundled (\S+) \(/gm)) {
+  for (const match of Bun.stripANSI(stdout).matchAll(/^✓ bundled (\S+) \(/gim)) {
     const raw = match[1];
     const abs = [resolve(appDir, raw), resolve(repoRoot, raw), raw].find(
       (path) => exists(path) && (path.startsWith("/") || exists(resolve(appDir, path))),
@@ -987,7 +1008,8 @@ export async function prepareAppCache(o: {
         const entries = bundledEntries(output, o.appDir, o.repoRoot);
         const maps =
           givenMaps !== undefined ? givenMaps : readBundleMaps(o.appDir, o.repoRoot, pid);
-        if (entries.length && !maps) return undefined;
+        // One without the other: this NSH reports it in a way the parsers don't know, so nothing is stored.
+        if (!entries.length !== !maps) return undefined;
         obs = {
           version: CACHE_VERSION,
           file: name,

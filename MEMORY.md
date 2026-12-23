@@ -272,6 +272,9 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
 - A fresh worktree needs `bun install --frozen-lockfile` before any test: the Bun preload needs
   `@ark/aot` to precompile ArkType types. Repeat the install after a rebase or merge before
   typecheck: stale `node_modules` can fail far from the change.
+- After an NSH update, check that the app test cache still sees what a test opens: under
+  `~/.cache/hoorse/test-results/obs/headless/`, a test that calls `open()` must list its `entries`, and `sourcePaths` must hold the
+  app's files. It parses NSH's `✓ Bundled` lines and builds each entry with `Bun.build`, so a new line form or import form empties it.
 - A hand-run `nsh test` in a worktree the gate has not built rebuilds the headless runner (55 s and 199
   CPU-seconds) and waits on cargo's lock beside a gate; measure a file's cost through the gate, or with
   `bun test` for Bun suites. An OpenCode start costs 1.1 CPU-seconds bare and 1.5 with the plugin, and

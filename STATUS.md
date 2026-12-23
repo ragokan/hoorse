@@ -4,12 +4,16 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## On `beta/0.1.8`, not installed
+## On `beta/0.1.8`: Beta 60
+
+Beta 60 (`101070060`, commit `0d7829c7`) is on two Macs, the iPad and the S25 since 2026-12-23; the third Mac was away.
 
 - **A selected side panel tab scrolls into view,** its close control included, and stays in view as its title
   grows ([side panel](docs/side-panel.md#tabs)). Images before and after: `~/coding/hoorse-reports/side-panel-tab-scroll`. Run on
-  headless AppKit; the iPad simulator ran the scroll on selection, not the title growth. Nothing ran on an Android emulator (this Mac
-  has none) or a real device.
+  headless AppKit; the iPad simulator ran the scroll on selection, not the title growth. Nobody has watched it on a real device yet.
+- **The gate reused app test results it shouldn't have:** it no longer read NSH's newer output, so it recorded no opened files and a
+  changed component kept its old pass. Fixed, with every older result dropped; all 445 app test files then ran on Beta 60's code and
+  passed. 0.1.7 is not affected: its version bump had made every file run.
 
 ## 0.1.7 (2026-12-23)
 
