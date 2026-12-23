@@ -142,6 +142,7 @@ test("a need's message is one line: a needs_user detail, a permission's message 
       { id: "n1", title: "Long one", detail: "  Line one.\n\nLine   two.  ", messageID: "m1", callID: "c1", created: NOW - 3 * MIN },
       { id: "n2", title: "Bare", detail: "   ", messageID: "m2", callID: "c2", created: NOW - 2 * MIN },
       { id: "n3", title: "Command", detail: "Run this:\n\n```bash\nbun run release\n```\nThen tell me.", messageID: "m3", callID: "c3", created: NOW - 4 * MIN },
+      { id: "n4", title: "One-line fence", detail: "Run this:\n```bun run release```\nThen tell me.", messageID: "m4", callID: "c4", created: NOW - 5 * MIN },
     ]),
     time: { created: NOW, updated: NOW, busy: NOW - 1 * MIN },
     outcome: "failed",
@@ -161,6 +162,8 @@ test("a need's message is one line: a needs_user detail, a permission's message 
   expect(detail("needs_user:ses_d:n1")).toBe("Line one. Line two.");
   // A code block's fence lines are left out; its command stays.
   expect(detail("needs_user:ses_d:n3")).toBe("Run this: bun run release Then tell me.");
+  // So does one written with its fences on the same line.
+  expect(detail("needs_user:ses_d:n4")).toBe("Run this: bun run release Then tell me.");
   expect("detail" in needs.find((need) => need.key === "needs_user:ses_d:n2")!).toBe(false);
   expect(detail("permission:ses_d:per_d")).toBe("Runs the suite. Takes ten minutes.");
   expect("detail" in needs.find((need) => need.key === "permission:ses_d:per_e")!).toBe(false);
