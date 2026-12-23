@@ -6,7 +6,7 @@ history keeps earlier states.
 
 ## On `beta/0.1.8`: Beta 60
 
-Beta 60 (`101070060`, commit `0d7829c7`) is on two Macs, the iPad and the S25 since 2026-12-23; the third Mac was away.
+Beta 60 (`101070060`, commit `0d7829c7`) is on all three Macs, the iPad and the S25 since 2026-12-23.
 
 - **A selected side panel tab scrolls into view,** its close control included, and stays in view as its title
   grows ([side panel](docs/side-panel.md#tabs)). Images before and after: `~/coding/hoorse-reports/side-panel-tab-scroll`. Run on
