@@ -149,6 +149,7 @@ test("a need's message is one line: a needs_user detail, a permission's message 
   });
   const request: PermissionRequest = { id: "per_d", sessionID: "ses_d", action: "shell", resources: ["bun test"], message: "Runs the suite.\nTakes ten minutes." };
   const bare: PermissionRequest = { id: "per_e", sessionID: "ses_d", action: "shell", resources: ["bun lint"] };
+  const fence: PermissionRequest = { id: "per_f", sessionID: "ses_d", action: "shell", resources: [], metadata: { command: "echo '```' >> README.md\n```" }, message: "Closes the ``` block." };
   const question: FormInfo = {
     id: "frm_d",
     sessionID: "ses_d",
@@ -157,7 +158,7 @@ test("a need's message is one line: a needs_user detail, a permission's message 
     fields: [{ key: "q0", type: "string", title: "Which cache?", description: "Results are ~40 KB each." }],
   };
   const untitled: FormInfo = { id: "frm_e", sessionID: "ses_d", title: "Deploy", fields: [{ key: "q0", type: "string", description: "No title here." }] };
-  const needs = collectNeeds(member(session, { permissions: [request, bare], forms: [question, untitled], error: { message: "It failed", messageID: "msg_i", since: NOW } }));
+  const needs = collectNeeds(member(session, { permissions: [request, bare, fence], forms: [question, untitled], error: { message: "It failed", messageID: "msg_i", since: NOW } }));
   const detail = (key: string) => needs.find((need) => need.key === key)?.detail;
   expect(detail("needs_user:ses_d:n1")).toBe("Line one. Line two.");
   // A code block's fence lines are left out; its command stays.
@@ -167,6 +168,8 @@ test("a need's message is one line: a needs_user detail, a permission's message 
   expect("detail" in needs.find((need) => need.key === "needs_user:ses_d:n2")!).toBe(false);
   expect(detail("permission:ses_d:per_d")).toBe("Runs the suite. Takes ten minutes.");
   expect("detail" in needs.find((need) => need.key === "permission:ses_d:per_e")!).toBe(false);
+  // A command is shown as it runs, and lone fence marks in a message are its text.
+  expect(needs.find((need) => need.key === "permission:ses_d:per_f")).toMatchObject({ title: "echo '```' >> README.md ```", detail: "Closes the ``` block." });
   expect(detail("question:ses_d:frm_d")).toBe("Results are ~40 KB each.");
   // The form's own title stands in when no field has one; its fields' descriptions are not the message of that title.
   expect(needs.find((need) => need.key === "form:ses_d:frm_e")).toMatchObject({ title: "Deploy" });

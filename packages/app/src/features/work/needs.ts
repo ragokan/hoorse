@@ -50,14 +50,18 @@ export interface NeedSession {
   error?: FailedRun | null;
 }
 
-/** One line, trimmed, without a code block's fences (a fence line's language goes too): error messages, form titles and details may carry line breaks. */
+/** One line, trimmed: commands, error messages and form titles may carry line breaks. */
 function oneLine(text: string): string {
-  return text.replace(/^[ \t]*(?:`{3,}[^`\n]*|~{3,}.*)$|`{3,}/gm, "").replace(/\s+/g, " ").trim();
+  return text.replace(/\s+/g, " ").trim();
 }
 
-/** `{ detail }` for a text with something in it, else nothing: a need without a message stays one line. */
+/**
+ * `{ detail }` for a message with something in it, else nothing: a need without a message stays one line. The message is
+ * Markdown: a code block's fence lines go, and so do the fences around code on one line.
+ */
 function withDetail(text: unknown): { detail?: string } {
-  const detail = typeof text === "string" ? oneLine(text) : "";
+  if (typeof text !== "string") return {};
+  const detail = oneLine(text.replace(/^[ \t]*(?:`{3,}[^`\n]*|~{3,}.*)$/gm, "").replace(/(`{3,})(.+?)\1/g, "$2"));
   return detail ? { detail } : {};
 }
 
