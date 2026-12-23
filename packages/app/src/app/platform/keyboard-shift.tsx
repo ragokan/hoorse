@@ -77,6 +77,14 @@ export function contentKeyboardShift(): () => number {
   return () => resolveContentKeyboardShift({ shift: keyboardShift(), containerInset: inset() });
 }
 
+/**
+ * For the content of a container that stands clear of the keyboard itself, as NSH's bottom sheet does: nothing
+ * inside moves or pads for the keyboard again. NSH knows this only for `env(keyboard-inset-height)`.
+ */
+export function KeyboardContainerInsetScope(props: { children?: JSX.Element }) {
+  return <ContainerInset.Provider value={keyboardShift}>{props.children}</ContainerInset.Provider>;
+}
+
 // ── Views ───────────────────────────────────────────────────────────────────────────────────────
 
 export interface KeyboardTranslation {

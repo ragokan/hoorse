@@ -5,6 +5,7 @@ What each version changed, newest first.
 ## Unreleased
 
 - **Android keyboard follows your finger:** on Android 11 and later, drag the chat down into the keyboard and it moves with your finger, as on iPad: let go low to close it, or drag back up to keep typing. A quick flick still closes it, and a drag that stays above it leaves it open.
+- **Side chat no longer floats:** on a phone, or wherever the side chat opens as a sheet, its message box now sits on the keyboard instead of a keyboard's height above it.
 
 ## 0.1.7 (2026-12-23)
 

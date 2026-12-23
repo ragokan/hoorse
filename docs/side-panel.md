@@ -189,8 +189,8 @@ grows (the Git commit message starts at two lines). Gate that on the sheet prese
 keeps its controls.
 
 The header owns dragging and content panning is off, so code viewer touches stay with their surface.
-If the sheet already pads for the keyboard, report that padding through `KeyboardContainerInsetScope`
-so `contentKeyboardShift` subtracts it and descendants apply only the remaining clearance.
+The sheet stands on the keyboard, so its content does not lift for it again
+([context across sheets](floating-panels.md#context-across-sheets)).
 
 ## Stored state
 
