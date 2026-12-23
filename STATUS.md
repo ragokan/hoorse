@@ -31,7 +31,7 @@ build `101050052`) is on the three Macs, the iPad and the S25. The installed Hoo
 Trustme member access, Stop/archive/worktrees (Beta 53), then pull request watches, chat sync and rewind, the composer and
 Git reads (Beta 55), all on the NSH nightly. The [changelog](CHANGELOG.md#unreleased) lists them. Visible changes went in
 without image approval, each in its own commit; before and after images are in `~/coding/hoorse-reports/wave1` and
-`wave2`. Plugin fixes work only once a host's `hoorse-live` is at the train's commit. `experimental.media_blob`
+`wave2`. Beta 55 (0.1.5, build `101050055`) is on two of the Macs; the iPad and the S25 still have Beta 52. One Mac's `hoorse-live` is at the train's `d6e442d7`; plugin fixes work on the other hosts only once theirs is too. `experimental.media_blob`
 ([stored media](docs/opencode.md#stored-media)) is supported and off on every host until the maintainer decides. GitHub's
 app job needs a mirror of the nightly's files before this branch is pushed. Trustme's daemon has run the member access fix
 (`853183cc`, its 0.1.1 line) since 2026-12-23; its passwords and keys still need replacing.
