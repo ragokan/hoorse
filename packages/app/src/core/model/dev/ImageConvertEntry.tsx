@@ -1,6 +1,8 @@
-// The image converter on this device (image-convert.device.test.ts): a red 4 × 4 BMP becomes a PNG, and bytes with a
-// readable header but no picture are refused.
+// The image converter on this device (image-convert.device.test.ts): a red 64 × 64 BMP becomes a PNG, and bytes with a
+// readable header but no picture are refused. The files it drew from are gone.
+import fs from "fs/promises";
 import { mount, signal, Text, View } from "nsh";
+import process from "process";
 import { convertImageToPng } from "../image-convert";
 
 /** A 24-bit BMP, all red; `rows` false leaves its pixels out. */
@@ -29,5 +31,7 @@ const run = async (name: string, bytes: Uint8Array) => {
 };
 
 mount(() => <View>{results().map((line) => <Text>{line}</Text>)}</View>);
-await run("whole", bmp(4));
-await run("damaged", bmp(4, false));
+await run("whole", bmp(64));
+await run("damaged", bmp(64, false));
+const left = (await fs.readdir(process.dataDir!)).filter((name) => name.startsWith("converting-"));
+results.set([...results(), `files left: ${left.length}`]);
