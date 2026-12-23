@@ -1,6 +1,6 @@
 name: Install NSH
 description: >-
-  The pinned NSH nightly 58f2f64: cached, checked against its SHA-256, extracted and put on PATH.
+  The pinned NSH v0.11.0 (02c8f4f): cached, checked against its SHA-256, extracted and put on PATH.
   Run after actions/checkout.
 
 inputs:
@@ -9,8 +9,8 @@ inputs:
     default: macos-arm64
   component:
     description: >-
-      A runtime the job builds for, `android` or `ios-macos-arm64`. Name it here: a nightly NSH that has to add a
-      runtime itself upgrades to the newest nightly first once upstream has moved on.
+      A runtime the job builds for, `android` or `ios-macos-arm64`: fetched here, checked against its SHA-256, instead of
+      by NSH on its first build.
     default: ""
   key:
     description: >-
@@ -24,14 +24,14 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Cache NSH nightly 58f2f64
+    - name: Cache NSH v0.11.0 (02c8f4f)
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: |
           .cache/nsh-nightly
           ${{ inputs.home == 'true' && '.cache/nsh-home' || '' }}
-        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-58f2f64-4540c35078e5', runner.os, runner.arch) }}
-    - name: Install NSH nightly 58f2f64
+        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-02c8f4f-0a226c02f5fe', runner.os, runner.arch) }}
+    - name: Install NSH v0.11.0 (02c8f4f)
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
@@ -39,22 +39,21 @@ runs:
       run: |
         set -euo pipefail
         case "$TARGET" in
-          macos-arm64) sha=4540c35078e5cd8d1b9056a8cf0ba48279d665e308af68be21f3632a4d19abe4; check=(shasum -a 256 -c -) ;;
-          linux-x86_64) sha=a61524131f8907871ad33021bdc4844d8dba4b70b2e111a6d582db929822fe6f; check=(sha256sum -c -) ;;
+          macos-arm64) sha=0a226c02f5fed9f2259394f8aabd0ffb5bbdbdf226711ea4be429639ca91761c; check=(shasum -a 256 -c -) ;;
+          linux-x86_64) sha=518c8536ce9c4bbcf47b5827af70404027a2bb7d287c05f1537d0dbbdd4dc287; check=(sha256sum -c -) ;;
           *) echo "::error::no NSH release asset for $TARGET"; exit 1 ;;
         esac
         case "$COMPONENT" in
           "") component_sha= ;;
-          android) component_sha=4915ffc7219b9c73c8139cc61f7a0bc94049c929b8842ddb053091a08fd94dfe ;;
-          ios-macos-arm64) component_sha=f052e5a6b8e834583227f36efcf1451e92a70820fb2f2548b41bae9bfa9a9635 ;;
+          android) component_sha=4684cd0e68c5d2620d7906829942a6c2854c7e9c6095bf5af72810ef7eb69fec ;;
+          ios-macos-arm64) component_sha=01bc9ed8d70dab5c9995bec4702ecb0d301b63190078b755a181cd8c8c5fb7c2 ;;
           *) echo "::error::no NSH component asset for $COMPONENT"; exit 1 ;;
         esac
-        # Upstream rebuilds the `nightly` release in place every night; the sha256s pin the 58f2f64 build. The cache keeps
-        # what was fetched, so a rotated nightly only affects a cold cache. To fetch from a mirror, change `base`.
-        base=https://github.com/longbridge/nsh/releases/download/nightly
-        dir=.cache/nsh-nightly/58f2f64
+        # The sha256s pin the v0.11.0 release's assets.
+        base=https://github.com/longbridge/nsh/releases/download/v0.11.0
+        dir=.cache/nsh-nightly/02c8f4f
         fetch() {
-          tgz=.cache/nsh-nightly/nsh-$1-58f2f64.tar.gz
+          tgz=.cache/nsh-nightly/nsh-$1-02c8f4f.tar.gz
           curl -fsSL --retry 3 -o "$tgz" "$base/nsh-$1.tar.gz"
           echo "$2  $tgz" | "${check[@]}"
           tar -xzf "$tgz" -C "$dir"
@@ -66,5 +65,5 @@ runs:
         fi
         version=$("$dir/nsh/bin/nsh" --version)
         echo "$version"
-        case "$version" in *58f2f64*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+        case "$version" in *02c8f4f*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
         echo "$GITHUB_WORKSPACE/$dir/nsh/bin" >> "$GITHUB_PATH"

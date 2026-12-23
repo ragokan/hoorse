@@ -7,10 +7,10 @@ description = "Hoorse nsh: Android's moveTaskToBack for a Back nothing in the ap
 keywords = ["nshm"]
 
 [dependencies]
-nsh-core = "0.10.0"
+nsh-core = "0.11.0"
 
 [target.'cfg(target_os = "android")'.dependencies]
-nsh-platform-android = { version = "0.10.0", default-features = false }
+nsh-platform-android = { version = "0.11.0", default-features = false }
 
 # Android 11+ hides other apps from a query unless the manifest names it: the default home app, which started_from_home reads.
 [package.metadata.nsh.android]
