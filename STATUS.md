@@ -13,12 +13,20 @@ rewind, the composer, copying from an Attention block, OpenCode 2.6.7 as the tes
 after images are in `~/coding/hoorse-reports/wave1`, `wave2` and `attention-copy`. `MIN_DAEMON_VERSION` stays 0.1.4, so a
 0.1.6 app works with the 0.1.5 daemons and devices that have not moved yet. The cc-proxy pin is 0.1.5's.
 
+- **Installed (2026-12-23):** the daemon, CLI and app on one Mac and the app on a second (it has no daemon), from release commit
+  `594efcd9`; Beta 57 (0.1.6, build `101060057`) is the beta of the same commit. The third Mac follows when it wakes. The iPad and
+  the S25 still have 0.1.5; their signed builds are in the release kit. Until they move, they can't discard a staged file on a
+  0.1.6 daemon (unstage it first).
+- **Going back to 0.1.5** needs the app's data from before the update: 0.1.5 can't draw cached pages and drafts that hold media
+  references. The kit's `install.sh rollback` restores both.
 - **Plugin:** the release's oc-plugin equals `37f51ce8`, which one Mac's `hoorse-live` runs. The others are at `45ec840e` (OpenCode
   2.6.7's plugin, before this train), so the plugin's fixes work there only after their move, which restarts OpenCode.
 - **Not pushed or merged:** the branch and its release commit are local. GitHub's app job needs a mirror of the nightly's
   files first, because NSH replaces them every night.
-- **Off by default:** `experimental.media_blob` ([stored media](docs/opencode.md#stored-media)) stays off on every host until
-  the maintainer decides.
+- **Stored media:** `experimental.media_blob` ([stored media](docs/opencode.md#stored-media)) has been on on two hosts since at least
+  2026-12-12 and is not in the config template. 0.1.5 apps never asked for references; 0.1.6 apps do, so new screenshots there load
+  when their row shows.
+- **Open:** the Work card's Attention row drops a command written as a one-line fence (`features/work/needs.ts`).
 - **Trustme** stays on its 0.1.1 line. Its daemon has run the member access fix (`853183cc`) since 2026-12-23; its passwords
   and keys still need replacing.
 
