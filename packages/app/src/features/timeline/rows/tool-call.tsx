@@ -107,11 +107,10 @@ export function ToolCall(props: ToolCallProps) {
   if (genui?.isTool(props.toolName)) {
     // Trustme's GenUI cards replace the tool row (render_spec, show_widget, edit_widget);
     // read_me and every other tool keep the standard row. The renderer is loaded lazily.
-    const args = props.args ?? (props.detail?.type === "unknown" ? props.detail.input : undefined);
     return (
       <genui.Slot
         toolName={props.toolName}
-        args={args}
+        args={props.args ?? (props.detail?.type === "unknown" ? props.detail.input : undefined)}
         status={props.status}
         itemId={props.itemId}
         messageId={props.messageId}

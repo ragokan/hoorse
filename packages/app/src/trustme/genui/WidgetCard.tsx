@@ -14,6 +14,7 @@ import {
   widgetFramePage,
 } from "@hoorse/protocol/trustme/genui";
 import { draftForAttachment } from "../../features/composer/draft";
+import type { GenuiSlotStatus } from "./contract";
 import { appearanceSettings, confirmDialog, Icon, toast, UiText, uiFont } from "../../ui";
 import {
   createWidgetPromptGate,
@@ -98,13 +99,13 @@ export async function askOpenWidgetLink(url: string): Promise<void> {
 export interface WidgetCardProps {
   /** The widget's title (accessible name; empty allowed). */
   title: string;
-  /** The latest widget's raw HTML; empty when an edit did not apply. */
+  /** The latest widget's raw HTML; empty while the call is being written, and when an edit did not apply. */
   html: string;
+  status: GenuiSlotStatus;
   sessionId: string;
   hostId: string;
   partId: string;
-  /** "edit" with no code shows the failed update note. */
-  kind?: "show" | "edit";
+  kind: "show" | "edit";
 }
 
 export function WidgetCard(props: WidgetCardProps): JSX.Element {
@@ -161,16 +162,21 @@ export function WidgetCard(props: WidgetCardProps): JSX.Element {
   if (player) listenToFrame(player, tag, (data) => onMessage({ data }));
   const source = frameSource(tag);
 
-  const noCode = () => props.kind === "edit" && props.html.trim() === "";
+  const note = () => {
+    const name = title() || "The widget";
+    if (props.status === "running" || props.status === "executing") return `${name} is still being drawn.`;
+    return `${name} could not be ${props.kind === "edit" ? "updated" : "shown"}.`;
+  };
   return (
     <View class="my-2 w-full" testID={`genui-widget-${props.partId}`}>
+      {/* The frame takes its HTML once, so it opens only when there is some. */}
       <If
-        when={!noCode()}
+        when={props.html.trim() !== ""}
         else={
           <View class="flex-row items-center gap-2 rounded-(--radius-container) border border-border bg-surface1 px-3 py-2">
             <Icon name="sparkles" size={14} color="foreground-muted" />
             <UiText size="sm" color="foreground-muted" testID={`genui-widget-note-${props.partId}`}>
-              {`${title() || "The widget"} could not be updated.`}
+              {note()}
             </UiText>
           </View>
         }

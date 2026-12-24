@@ -213,6 +213,20 @@ export const SPEC_FORM: GenuiSpec = {
   },
 };
 
+/** An Input outside a Form, whose Enter sends a message: its own text, or the action's (the multiline one). */
+const SPEC_CITY: GenuiSpec = {
+  root: "city",
+  elements: { city: el("Input", { label: "City", on: { submit: { action: "sendMessage" } } }) },
+};
+const SPEC_SECRET: GenuiSpec = {
+  root: "secret",
+  elements: { secret: el("Input", { label: "Passphrase", inputType: "password", on: { submit: { action: "sendMessage" } } }) },
+};
+const SPEC_NOTE: GenuiSpec = {
+  root: "note",
+  elements: { note: el("Input", { label: "Note", multiline: true, on: { submit: { action: "sendMessage", text: "Note saved" } } }) },
+};
+
 const SPEC_PLAN: GenuiSpec = {
   root: "card",
   elements: {
@@ -249,6 +263,9 @@ export const SCENARIOS: Record<string, ScenarioMessage[]> = {
   ],
   decision: [{ parts: [spec("p_decide", "Choice", SPEC_DECISION)] }],
   form: [{ parts: [spec("p_form", "Form", SPEC_FORM)] }],
+  // The row of this one is Entry.tsx's own.
+  live: [],
+  submit: [{ parts: [spec("p_city", "City", SPEC_CITY), spec("p_note", "Note", SPEC_NOTE), spec("p_secret", "Secret", SPEC_SECRET)] }],
   replay: [
     { parts: [spec("p_v1", "Plan", SPEC_PLAN)] },
     {

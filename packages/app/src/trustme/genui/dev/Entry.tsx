@@ -6,14 +6,19 @@
 // "@hoorse:dev/genui-prompts" the prompts the app sent (JSON array of texts); "@hoorse:dev/genui-draft" the composer
 // draft's text (what a widget's sendPrompt fills). "@hoorse:dev/genui-frame-url": where a browser's widget frames load
 // from (the dev frame server, trustme/daemon/genui/dev-frame-server.ts).
-// The host sends "ticked" ({ partId, key, checked }) to play the daemon's trustme.genui.ticked broadcast.
+// The host sends "ticked" ({ partId, key, checked }) to play the daemon's trustme.genui.ticked broadcast, and "emit"
+// ({ type, data }) to play an OpenCode event of the session. Scenario "live" shows a timeline tool row (rows/tool-call.tsx)
+// of a show_image call still being written; the host's "live" ({ status, input, images }) is the call as it goes on.
 import { cleanup, effect, host, mount, platform, Scroll, signal, Storage, View } from "nsh";
 import { draftForAttachment } from "../../../features/composer/draft";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { ToastHost } from "../../../ui/controls/toast";
 import { createTimelineViewState, TimelineContext, type TimelineEnvironment } from "../../../features/timeline/view-state";
 import { FakeCallError, createFixtureCore, fixtureTransport } from "../../../core/fixtures";
+import type { ToolImage } from "../../../core";
 import type { MessageInfo } from "../../../core/types";
+import { registerGenui } from "../../../features/timeline/logic/genui-registry";
+import { ToolCall } from "../../../features/timeline/rows/tool-call";
 import type { GenuiSlotStatus } from "../contract";
 import { genuiBuild } from "../slot";
 import { setWidgetFrameUrl } from "../WidgetCard";
@@ -101,6 +106,19 @@ host.on("ticked", (data) => {
   fake.emit("trustme.genui.ticked", { sessionId: SESSION_ID, ...(data as object) });
 });
 
+host.on<{ type: string; data: Record<string, unknown> }>("emit", (event) => {
+  fake.emit(event.type, { sessionID: SESSION_ID, ...event.data });
+});
+
+interface LiveCall {
+  status: "running" | "completed";
+  input: unknown;
+  images?: readonly ToolImage[];
+}
+const live = signal<LiveCall>({ status: "running", input: "" });
+host.on<LiveCall>("live", (call) => live.set(call));
+registerGenui(genuiBuild);
+
 function Page(props: { name: string }) {
   void Storage.setItem("harness.platform", platform.os);
   const rows = seed(props.name);
@@ -118,6 +136,15 @@ function Page(props: { name: string }) {
     <TimelineContext.Provider value={env}>
       <Scroll class="flex-1" testID="genui-page">
         <View class="w-full self-center gap-3 px-3 py-3" style={{ maxWidth: 720 }}>
+          <If when={props.name === "live"}>
+            <ToolCall
+              itemId="msg_live:tool:p_live"
+              toolName="show_image"
+              status={live().status}
+              detail={{ type: "unknown", input: live().input, output: null }}
+              images={live().images}
+            />
+          </If>
           {rows.map((row) => (
             <Slot
               toolName={row.name}

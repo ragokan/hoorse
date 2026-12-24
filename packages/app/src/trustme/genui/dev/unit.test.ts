@@ -3,7 +3,7 @@
 // the renderer's catalog wiring.
 //   nsh test src/trustme/genui/dev/unit.test.ts
 import { describe, expect, test } from "nsh/test";
-import { boxRadius, GENUI_COMPONENT_NAMES } from "../components";
+import { boxRadius, GENUI_COMPONENT_NAMES, inputKeyboard } from "../components";
 import { specIcon } from "../icons";
 import { edgesSvg, FLOW_MAX_NODES, layoutFlowchart, parseFlowchart, wrapLabel, type Flowchart, type FlowLayout } from "../flowchart";
 import { FLOW_LOOP, FLOW_ORDER } from "./scenarios";
@@ -608,6 +608,12 @@ describe("a Box's corners", () => {
     expect([boxRadius(4), boxRadius(12), boxRadius(16), boxRadius(9999), boxRadius(-2)]).toEqual([4, 12, 12, 12, 0]);
     expect(boxRadius("full")).toBe(8);
     expect([boxRadius(undefined), boxRadius("large"), boxRadius(Number.NaN)]).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("an Input's keyboard", () => {
+  test("a number's has a decimal separator and a minus sign; text keeps the default", () => {
+    expect([inputKeyboard("number"), inputKeyboard("text"), inputKeyboard("password")]).toEqual(["numbers-and-punctuation", undefined, undefined]);
   });
 });
 

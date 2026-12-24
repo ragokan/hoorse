@@ -3,7 +3,8 @@
 // (a split-cost widget, a permission card) and two extra chats are in its folder (fixture.ts).
 // Storage "@hoorse:dev/chat-attach": "1" attaches the folder's shopping list to the main chat's composer;
 // "@hoorse:dev/genui-frame-url": where a browser's widget frames load from (trustme/daemon/genui/dev-frame-server.ts).
-import { effect, mount, platform, signal, Storage } from "nsh";
+// The host sends "emit" ({ type, data }) to play an OpenCode event (a tool call written live).
+import { effect, host, mount, platform, signal, Storage } from "nsh";
 import { HoorseApp } from "../../../app";
 import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
 import { registerFeatures } from "../../../features";
@@ -53,6 +54,10 @@ transport.addRpcHandler(async (method) => {
     default:
       return undefined;
   }
+});
+
+host.on<{ type: string; data: Record<string, unknown> }>("emit", (event) => {
+  transport.emit(event.type, event.data);
 });
 
 registerFeatures(core);

@@ -1,7 +1,7 @@
 // The 36 spec catalog components, drawn natively with the app's UI layer. GenUI elements are
 // data: every element comes from the spec's elements map, its props from the model. State that is
 // the viewer's own lives in the spec state store; shared checklists go through onTick.
-import { Clipboard, Image, openUrl, Scroll, signal, View, type JSX, type StyleProp, type ViewStyle } from "nsh";
+import { Clipboard, effect, Image, keymap, openUrl, Scroll, signal, View, type JSX, type KeyboardType, type StyleProp, type ViewStyle } from "nsh";
 import { Slider } from "nsh/base";
 import {
   checklistKey,
@@ -51,6 +51,11 @@ import { actionWinner, claimAction, releaseAction, partTicks } from "./ticks";
 export function boxRadius(value: unknown): number | undefined {
   if (value === "full") return 8;
   return typeof value === "number" && Number.isFinite(value) ? Math.min(12, Math.max(0, value)) : undefined;
+}
+
+/** An Input's keyboard: a number may have a decimal separator and a minus sign, which `number-pad` lacks. */
+export function inputKeyboard(inputType: string): KeyboardType | undefined {
+  return inputType === "number" ? "numbers-and-punctuation" : undefined;
 }
 
 export const GENUI_COMPONENT_NAMES = [
@@ -580,8 +585,20 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
       const path = fieldPath(id, element);
       const val = () => str(ctx.state.get(path) ?? p.defaultValue ?? p.value);
       const inputType = str(p.inputType, "text");
+      const multiline = inputType === "text" && p.multiline === true;
+      const submit = () => {
+        const text = val();
+        // What it was submitted with is shown and may be sent: a password goes by its field's name instead.
+        if (!ctx.insideForm && text.trim()) fireEvent(ctx, id, inputType === "password" ? str(p.label ?? p.placeholder, "Password") : text, "submit");
+      };
+      const focused = signal(false);
+      // Enter is a line break in a multiline input, which keeps its keys: Mod+Enter submits it while it has the focus.
+      if (multiline && !ctx.insideForm)
+        effect(() => {
+          if (focused()) return keymap.bind("mod+enter", submit, { when: "always", overFocused: true });
+        });
       return (
-        <View class="gap-1">
+        <View class="gap-1" onFocusIn={() => focused.set(true)} onFocusOut={() => focused.set(false)}>
           <If when={Boolean(p.label)}>
             <UiText size="sm" weight="medium">
               {str(p.label)}
@@ -593,8 +610,9 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
             placeholder={str(p.placeholder)}
             size="md"
             masked={inputType === "password"}
-            multiline={inputType === "text" && p.multiline === true}
-            keyboardType={inputType === "number" ? "number-pad" : undefined}
+            multiline={multiline}
+            onSubmit={submit}
+            keyboardType={inputKeyboard(inputType)}
             accessibilityLabel={str(p.label ?? p.placeholder, "Input")}
             testID={`genui-input-${id}`}
           />
@@ -681,6 +699,11 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
             accessibilityLabel={str(p.label, "Slider")}
             testID={`genui-slider-${id}`}
             class="h-6 w-full"
+            // The padding is half a thumb, so the thumb stays inside at both ends.
+            trackClass="h-6 justify-center px-2"
+            indicatorClass="h-1.5 rounded-(--radius-round) bg-surface3"
+            rangeClass="rounded-(--radius-round) bg-accent"
+            thumbClass="size-4 rounded-(--radius-round) bg-accent focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1"
             onChange={(event: { value: number | number[] }) => {
               const value = typeof event.value === "number" ? event.value : event.value[0];
               ctx.state.set(path, value);

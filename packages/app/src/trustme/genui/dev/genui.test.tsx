@@ -1,6 +1,6 @@
 // GenUI renderer over the fixture host: the lazy slot, the 36 components, charts, checklist ticks (round trip,
 // refusal, broadcast), decisions, forms, spec replay and widget cards. Frames: genui.screens.test.tsx.
-import { type App, expect, open, test } from "nsh/test";
+import { type App, expect, type LayoutTreeNode, open, test } from "nsh/test";
 import { EGGS_KEY, MILK_KEY } from "./scenarios";
 
 const SCENARIO_KEY = "@hoorse:dev/genui-scenario";
@@ -163,4 +163,77 @@ test("a Mermaid flowchart is drawn: its steps and labels, with the source one pr
   await app.press("id:genui-diagram-toggle-order");
   await app.waitUntil(() => app.count("id:genui-flow") === 1);
   expect(app.texts().join("\n")).toContain("flowchart LR");
+});
+
+test("a card keeps its open tab, its typed text and its diagram's source while the agent goes on writing", async () => {
+  using app = await start("all", "id:genui-spec-p_all");
+  await app.press("id:genui-tab-tabs-1");
+  await app.press("id:genui-diagram-toggle-diagram");
+  await app.type("id:genui-input-name", "Alex");
+  const emit = (type: string, data: Record<string, unknown> = {}) => app.host.send("emit", { type, data: { assistantMessageID: "msg_live", ...data } });
+  await emit("session.step.started", { agent: "build", model: { providerID: "a", id: "b" }, started: Date.now() });
+  await emit("session.text.started");
+  await emit("session.text.delta", { delta: "And one more thing" });
+  await app.wait(300);
+  expect(app.accessibility("id:genui-tab-tabs-1")?.selected).toBe(true);
+  expect(app.shows("text:Belem and pasteis.")).toBe(true);
+  expect(app.count("id:genui-flow")).toBe(0);
+  expect(app.value("id:genui-input-name")).toBe("Alex");
+});
+
+test("a slider shows its rail and thumb, and a drag changes its value", async () => {
+  using app = await start("all", "id:genui-spec-p_all");
+  const boxes: { width: number; height: number }[] = [];
+  const collect = (node: LayoutTreeNode, inside: boolean) => {
+    const within = inside || node.testID === "genui-slider-level";
+    if (inside) boxes.push({ width: Math.round(node.frame.width), height: Math.round(node.frame.height) });
+    for (const child of node.children) collect(child, within);
+  };
+  for (const root of app.layoutTree()) collect(root, false);
+  expect(boxes.some((box) => box.width > 200 && box.height === 6)).toBe(true);
+  expect(boxes).toContainEqual({ width: 16, height: 16 });
+  expect(app.shows("text:0")).toBe(true);
+  // Half of the 350 pt rail, of 0 to 10.
+  await app.drag("id:genui-slider-level >> label:Level", { x: 175 });
+  await app.waitFor("text:5");
+});
+
+test("Enter in an input outside a form sends its text", async () => {
+  using app = await start("submit", "id:genui-spec-p_city");
+  await app.submit("id:genui-input-city");
+  expect(read(app, PROMPTS_KEY)).toEqual([]);
+  await app.type("id:genui-input-city", "Lisbon");
+  await app.submit("id:genui-input-city");
+  await app.waitUntil(() => read(app, PROMPTS_KEY).length === 1);
+  expect(read(app, PROMPTS_KEY)).toEqual(["Lisbon"]);
+});
+
+test("a password submitted with Enter is neither sent nor shown", async () => {
+  using app = await start("submit", "id:genui-spec-p_secret");
+  await app.type("id:genui-input-secret", "hunter2");
+  await app.submit("id:genui-input-secret");
+  await app.waitFor("id:genui-winner-p_secret");
+  expect(read(app, PROMPTS_KEY)).toEqual(["Passphrase"]);
+  expect(app.texts().join("\n")).not.toContain("hunter2");
+});
+
+test("Mod+Enter in a multiline input outside a form submits it; Enter alone does not", async () => {
+  using app = await startDesktop("submit", "id:genui-spec-p_note");
+  await app.type("id:genui-input-note", "Bring hats");
+  await app.keyboard.press("enter");
+  expect(read(app, PROMPTS_KEY)).toEqual([]);
+  await app.keyboard.press("mod+enter");
+  await app.waitUntil(() => read(app, PROMPTS_KEY).length === 1);
+  expect(read(app, PROMPTS_KEY)).toEqual(["Note saved"]);
+});
+
+test("a picture shown live has its caption once the call's input is whole", async () => {
+  using app = await start("live", "id:genui-page");
+  await app.host.send("live", {
+    status: "completed",
+    input: { paths: ["images/tent.png"], caption: "The blue tent" },
+    images: [{ kind: "unavailable", name: "tent.png" }],
+  });
+  await app.waitFor("id:trustme-pictures");
+  expect(app.texts("id:trustme-pictures-caption")).toEqual(["The blue tent"]);
 });

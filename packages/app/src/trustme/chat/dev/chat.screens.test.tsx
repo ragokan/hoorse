@@ -7,6 +7,7 @@
 // has no /genui/frame).
 import { type App, expect, open, test } from "nsh/test";
 import { alertShown, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
+import { PACKING_SESSION_ID, startLiveTool } from "./picture-chat";
 import { EARLIER_HISTORY_ID, GROCERIES_SESSION_ID, MAIN_SESSION_ID, PAST_CHAT_ID, SPLIT_WIDGET_PART_ID } from "./fixture";
 
 const ENTRY = "./Entry.tsx";
@@ -155,4 +156,21 @@ test("phone width: a widget card in the timeline", async () => {
   await app.wait(1000);
   expect(app.layout("id:genui-widget-" + SPLIT_WIDGET_PART_ID)!.clipped).toBe(false);
   await shot(app, "phone-widget");
+});
+
+test("phone width: a widget written live shows its content", async () => {
+  using app = await start({ width: 390, height: 844, sessionId: PACKING_SESSION_ID });
+  if (app.storage()["harness.platform"] !== "web") return;
+  await app.waitFor("id:trustme-pictures", { timeout: 20_000 });
+  const play = await startLiveTool(app, "w_live", "show_widget");
+  // Long enough for a frame opened too early to say hello and take an empty page.
+  await app.wait(1500);
+  const input = { title: "Bags", html: '<div style="height:400px">Two bags</div>' };
+  await play("session.tool.called", { input, executed: true });
+  await play("session.tool.success", { content: [{ type: "text", text: "ok" }], metadata: {}, executed: true });
+  // An idle browser page can hold back a host event's update until something moves it.
+  await app.scroll("id:agent-stream-list", 100);
+  // The page reports its content's height; an empty one reports none.
+  await app.waitUntil(() => (app.layout("id:genui-widget-page-w_live")?.height ?? 0) >= 400, { timeout: 10_000 });
+  await shot(app, "phone-widget-live");
 });

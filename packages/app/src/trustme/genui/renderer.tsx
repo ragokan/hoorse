@@ -83,39 +83,40 @@ export function GenuiTool(props: GenuiSlotProps): JSX.Element {
   const onTick = (input: GenuiTickInput) => requestTick(env.host, input);
 
   if (props.toolName === "render_spec") {
-    const resolved = computed((): { title: string; spec: GenuiSpec | undefined; failed: boolean } => {
-      const list = calls();
-      const call = list.find((entry) => entry.toolUseId === ids().partId);
-      const title = titleFromInput(call?.input ?? props.args);
-      return {
-        title,
-        spec: specOfCall(list, ids().partId),
-        failed: props.status === "failed",
-      };
+    const title = () => titleFromInput(calls().find((entry) => entry.toolUseId === ids().partId)?.input ?? props.args);
+    const failed = () => props.status === "failed";
+    // Replayed on every timeline update, into a new object each time: only a changed spec draws the card again, or its open
+    // tabs and focused fields would reset while the agent goes on writing.
+    const spec = computed((): GenuiSpec | undefined => specOfCall(calls(), ids().partId), {
+      equals: (before, after) => JSON.stringify(before) === JSON.stringify(after),
     });
-    const hasSpec = () => resolved().spec !== undefined && Object.keys(resolved().spec?.elements ?? {}).length > 0;
+    const hasSpec = () => Object.keys(spec()?.elements ?? {}).length > 0;
     return (
       <View>
         <If
-          when={!resolved().failed && hasSpec()}
+          when={!failed() && hasSpec()}
           else={
             <View class="my-2" testID={`genui-spec-note-${ids().partId}`}>
               <UiText size="sm" color="foreground-muted">
-                {resolved().failed ? "This card had a problem and was not shown." : "This card is still being drawn."}
+                {failed() ? "This card had a problem and was not shown." : "This card is still being drawn."}
               </UiText>
             </View>
           }
         >
-          <RenderSpecCard
-            title={resolved().title}
-            spec={resolved().spec!}
-            sessionId={env.timeline.sessionID}
-            partId={ids().partId}
-            messageId={ids().messageId}
-            metadata={messageMetadata}
-            onSendMessage={sendMessage}
-            onTick={onTick}
-          />
+          <Each of={[spec()!]}>
+            {(shown) => (
+              <RenderSpecCard
+                title={title()}
+                spec={shown()}
+                sessionId={env.timeline.sessionID}
+                partId={ids().partId}
+                messageId={ids().messageId}
+                metadata={messageMetadata}
+                onSendMessage={sendMessage}
+                onTick={onTick}
+              />
+            )}
+          </Each>
         </If>
       </View>
     );
@@ -145,6 +146,7 @@ export function GenuiTool(props: GenuiSlotProps): JSX.Element {
           title={widget().title}
           html={widget().html}
           kind={widget().kind}
+          status={props.status}
           sessionId={env.timeline.sessionID}
           hostId={env.host.id}
           partId={ids().partId}
