@@ -5,6 +5,16 @@ What each version changed, newest first.
 ## Unreleased
 
 - **Side panel tabs scroll into view:** a tab you open or pick now shows whole, its close button included, instead of starting partly under "+", and stays whole when its name arrives, as a new side chat's does. If you scroll the strip yourself, it stays where you left it until you pick another tab.
+- **Messages in sheets:** on a phone, the short messages that confirm or refuse something ("Committed", "Couldn't watch…") show in the Git, Files and Work sheets, on a Board item and over an open image. They used to appear behind them.
+- **Android Back goes one step back** inside Add project, the model settings and a side chat's fullscreen message box, instead of closing the whole panel. On a tablet it also closes the panels it used to ignore.
+- **Sheets and the keyboard:** a sheet's buttons no longer end partly behind the keyboard, a form takes the first tap on a control while the keyboard is up, and the side chat's message box sits as low as a chat's.
+- **Taps outside a floating panel** on a tablet only close it; they no longer also press what is underneath.
+- **Pickers stay put:** a list that updates while it's open (models loading, hosts connecting) keeps the highlighted row and your place, and shows the new text.
+- **Git tab:** picking another file never shows the previous file's changes under its name, and starts at the top. In a commit, changed lines that start with `--` or `++` have their red or green, and a long branch name ends in "…".
+- **Chat:** an open tool call stays as it is while others open or update, a long answer to an Attention item wraps instead of running off the screen, a reply with an image streams with less work, and line numbers in a file an agent read line up at large text sizes.
+- **Keyboard:** Tab goes straight from field to field and from chat to chat, and the Board's table shows the row the arrow keys are on.
+- **Small fixes:** a project icon that can't load shows its letter, a size field in Appearance drops a character it doesn't take, and on Android showing the password in Add host keeps the keyboard up.
+- **Trustme:** a widget an agent writes live says it is being drawn and then shows its content, instead of staying blank. Sliders in its cards are visible, a card keeps its open tab and typed text while the agent goes on, Return in a card's input sends it, number inputs take decimals and minus signs, and a picture shown live has its caption.
 
 ## 0.1.7 (2026-12-23)
 

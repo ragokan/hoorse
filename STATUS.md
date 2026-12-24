@@ -4,9 +4,20 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## On `beta/0.1.8`: Beta 60
+## On `beta/0.1.8`: Beta 61
 
-Beta 60 (`101070060`, commit `0d7829c7`) is on all three Macs, the iPad and the S25 since 2026-12-23.
+Beta 61 (`101070061`) is Beta 60 plus the fixes from a check of how the app uses NSH's elements (76 findings, some of them doubles:
+`~/.local/state/hoorse/nsh-elements-audit/findings.md`). The [changelog](CHANGELOG.md) lists what changed; before and after images:
+`~/coding/hoorse-reports/beta-61`.
+
+- **Left out:** what only a screen reader user meets (VoiceOver, TalkBack), on the maintainer's word, and the keyboard focus rings some
+  controls lack.
+- **Left alone:** `Tree.onItemPress` (as in 0.1.7 below); an explicit `focusable` on sidebar rows and menu triggers, which on Android moves
+  the focus on a tap (a chat being renamed there may count on that blur); a double press on a Board table column's edge, which shrinks drawn columns to
+  their title; `DiffView` for commits, `DatePicker`, `Progress` and `Avatar` in place of our own.
+- **Trustme's fixes are in the branch, not on its host:** Hoorse Beta has no Trustme code. They go out with Trustme's next deploy.
+
+Beta 60 (`101070060`, commit `0d7829c7`), on every device since 2026-12-23, brought two changes:
 
 - **A selected side panel tab scrolls into view,** its close control included, and stays in view as its title
   grows ([side panel](docs/side-panel.md#tabs)). Images before and after: `~/coding/hoorse-reports/side-panel-tab-scroll`. Run on
