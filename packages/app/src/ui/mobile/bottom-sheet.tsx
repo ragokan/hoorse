@@ -7,6 +7,7 @@ import { computed, context, effect, Keyboard, keyboardFrame, PanResponder, type 
 import { Sheet as BaseSheet, type SheetDetent } from "nsh/base";
 import { isNative } from "../../app/platform/form-factor";
 import { KeyboardContainerInsetScope } from "../../app/platform/keyboard-shift";
+import { createModalBack, ModalBackProvider } from "../../app/input/modal-back";
 import { useOverlayKeys, type OverlayKeyClaim } from "../../app/input/overlay-keys";
 import { cx } from "../controls/shared";
 
@@ -79,7 +80,7 @@ export interface BottomSheetProps {
   header?: JSX.Element;
   /**
    * The user can close it (default true). `false` keeps it open against the backdrop, a drag, Escape and Back:
-   * `nsh/base` closes a sheet the user dismissed whatever `open` says, so refusing in `onClose` is not enough.
+   * their gestures are off. A sheet whose `onClose` only keeps `open` true follows the drag and then returns to place.
    */
   dismissible?: boolean;
   /** The drag handle (`handleComponent`, default true): a 40 × 5 pt `bg-foreground/22` bar. */
@@ -88,7 +89,8 @@ export interface BottomSheetProps {
   surface?: boolean;
   /**
    * While true, Escape and Android Back call `onBack` and the sheet stays (a sheet showing a pushed page: the
-   * source's `onBack` returning true). A press on the backdrop or a drag still closes it.
+   * source's `onBack` returning true). A press on the backdrop or a drag still closes it. Content with a step back of
+   * its own takes Back through `useBack` instead.
    */
   backEnabled?: boolean;
   /** Escape or Back while `backEnabled`: step back a page. */
@@ -160,7 +162,9 @@ export function BottomSheet(props: BottomSheetProps) {
     return Math.max(0, Math.max(0, ...list) - (list[resting()] ?? 0));
   });
   const footer = computed(() => props.footer);
-  // A close the sheet reported (backdrop, swipe, Escape without `backEnabled`): Escape's `onCancel`, which
+  const contentBack = createModalBack();
+  const back = () => contentBack.step() ?? (props.backEnabled ? props.onBack : undefined);
+  // A close the sheet reported (backdrop, swipe, Escape without a step `back`): Escape's `onCancel`, which
   // follows a backdrop press too, steps back only when no close came with it.
   let closing = false;
 
@@ -203,7 +207,7 @@ export function BottomSheet(props: BottomSheetProps) {
         if (index >= 0) snapIndex.set(index);
       }}
       closeOnSwipe={props.dismissible !== false && props.closeOnSwipe !== false}
-      closeOnEscape={props.dismissible !== false && !props.backEnabled}
+      closeOnEscape={props.dismissible !== false && !back()}
       closeOnBackdropPress={props.dismissible !== false && props.backdropOpacity !== undefined}
       grabber={props.handle !== false}
       grabberClass={SHEET_GRABBER_CLASS}
@@ -218,11 +222,11 @@ export function BottomSheet(props: BottomSheetProps) {
         props.onClose();
       }}
       onCancel={() => {
-        if (!props.backEnabled) return;
+        if (!back()) return;
         // Escape and Back reach only `onCancel` while `closeOnEscape` is off; a backdrop press reports its
         // close too, in the same turn.
         setTimeout(() => {
-          if (!closing && props.open) props.onBack?.();
+          if (!closing && props.open) back()?.();
         }, 0);
       }}
       onOpen={() => props.onOpen?.()}
@@ -233,7 +237,7 @@ export function BottomSheet(props: BottomSheetProps) {
             {(content) => (
               <View
                 class={props.surface !== false ? "bg-surface0" : undefined}
-                style={{ paddingBottom: props.padBottom !== false ? Math.max(0, safeArea().bottom - keyboardFrame().height) : 0 }}
+                style={{ paddingBottom: props.padBottom !== false ? safeArea().bottom : 0 }}
               >
                 {content()}
               </View>
@@ -242,8 +246,10 @@ export function BottomSheet(props: BottomSheetProps) {
         )
       }
     >
-      {/* NSH stands the sheet on the keyboard (nsh-base sheet.rs). */}
+      {/* NSH lifts the sheet by the keyboard's height past the safe area (nsh-base popup.rs `keyboard_lift`), so its last
+          inset stays behind the keyboard: the bottom padding is the whole inset, keyboard up or not. */}
       <KeyboardContainerInsetScope>
+      <ModalBackProvider value={contentBack}>
         <If
           when={!fitsContent()}
           else={
@@ -260,13 +266,14 @@ export function BottomSheet(props: BottomSheetProps) {
             <View
               testID={props.testID}
               class="min-h-0 flex-1 overflow-hidden"
-              style={{ paddingBottom: props.padBottom !== false && !footer() ? Math.max(0, safeArea().bottom - keyboardFrame().height) : 0 }}
+              style={{ paddingBottom: props.padBottom !== false && !footer() ? safeArea().bottom : 0 }}
             >
               {props.header}
               <View class="min-h-0 flex-1" {...contentClaim?.panHandlers}>{props.children}</View>
             </View>
           </SheetHiddenBottom.Provider>
         </If>
+      </ModalBackProvider>
       </KeyboardContainerInsetScope>
     </BaseSheet>
   );
@@ -290,14 +297,10 @@ export function BottomSheetScroll(props: {
   testID?: string;
   children?: JSX.Element;
 }) {
-  // NSH lifts a bottom sheet by the keyboard's height past the safe area (nsh-base popup.rs `keyboard_lift`), so a
-  // content-sized sheet's own bottom inset stays under the keyboard, up or not: the inset pads its content always. A
-  // snap-point sheet stands on the keyboard, so there it pads only what the keyboard leaves of the inset.
   const hiddenBottom = useSheetHiddenBottom();
-  const inset = () => (props.fill ? Math.max(0, safeArea().bottom - keyboardFrame().height) : safeArea().bottom);
   // The panel is as tall as the largest detent even at rest at a smaller one: its part of the frame below the
   // visible bottom is padded after the content, so the last content still reaches the visible bottom.
-  const paddingBottom = () => (props.padBottom === false ? 0 : inset()) + (props.extraBottom ?? 0) + hiddenBottom();
+  const paddingBottom = () => (props.padBottom === false ? 0 : safeArea().bottom) + (props.extraBottom ?? 0) + hiddenBottom();
   return (
     <Scroll
       testID={props.testID}

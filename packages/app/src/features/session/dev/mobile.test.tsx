@@ -587,7 +587,28 @@ for (const size of [ANDROID, IPHONE]) {
     await app.press("id:side-chat-availability");
     await app.waitFor("id:side-chat-session >> id:message-input-surface");
     await app.wait(1000);
+    // At rest the composer clears the safe area once, as the session's does: only the composer pads by it, not the sheet too.
+    const [sheet, composer] = [box(app, "id:side-panel-sheet"), box(app, "id:side-chat-session >> id:message-input-surface")];
+    const hidden = Math.round(size.height * 0.92) - Math.round(size.height * 0.65);
+    expect(sheet.y + sheet.height - hidden - (composer.y + composer.height)).toBe(size.safeArea.bottom + 4);
     // The sheet ends a bottom inset below the keyboard's top, and the composer keeps its phone gap of 4 over that inset.
     expect(await over("id:side-chat-session >> ")).toEqual({ gap: 4, height: session.height });
   });
 }
+
+test("android: Back leaves a side chat's fullscreen composer, then closes its sheet", async () => {
+  using app = await openSession(ANDROID);
+  await app.waitUntil(() => app.enabled("id:side-chat-availability"));
+  await app.press("id:side-chat-availability");
+  const chat = "id:side-chat-session >> ";
+  await app.waitFor(`${chat}id:message-input-surface`);
+  await app.paste(`${chat}id:message-input`, { text: "First line\nSecond line\nThird line\n".repeat(4) });
+  await app.press(`${chat}id:composer-fullscreen-enter`);
+  await app.waitFor(`${chat}id:composer-fullscreen-exit`);
+  await app.back();
+  await app.waitFor(`${chat}id:composer-fullscreen-exit`, { state: "gone" });
+  await app.wait(500);
+  expect(app.shows("id:side-panel-sheet-header")).toBe(true);
+  await app.back();
+  await app.waitFor("id:side-panel-sheet-header", { state: "gone" });
+});

@@ -7,8 +7,7 @@
 // Up / Down move the selection (wrapping, past disabled rows), Return picks, Escape goes
 // back a page (closes on the first), a press on the backdrop closes.
 import { computed, effect, keymap, List, type ListRef, signal, untracked, View } from "nsh";
-import { BackHandler } from "nsh/mobile";
-import { isAndroid, isCompact, isDesktop, isNative, useOverlayKeys, usePageShown } from "../../app";
+import { isAndroid, isCompact, isDesktop, isNative, useBack, useOverlayKeys, usePageShown } from "../../app";
 import {
   buildAddProjectMethods,
   buildProjectPickerOptions,
@@ -534,6 +533,7 @@ export function AddProjectFlow(props: AddProjectFlowProps) {
   // onRequestClose={isWeb ? undefined : handleBack}: Android hardware Back steps back a page or closes. Both stand
   // down while another page covers this one (Settings), as they did while it was unmade.
   const shown = usePageShown();
+  const takeBack = useBack();
   effect(() => {
     if (!shown()) return;
     const always = { when: "always", overFocused: true } as const;
@@ -543,12 +543,7 @@ export function AddProjectFlow(props: AddProjectFlowProps) {
       keymap.bind("down", () => moveSelection("next"), { ...always, repeat: true }),
       keymap.bind("up", () => moveSelection("previous"), { ...always, repeat: true }),
     ];
-    const back = isAndroid
-      ? BackHandler.on("press", () => {
-          handleBack();
-          return true;
-        })
-      : undefined;
+    const back = isAndroid ? takeBack(handleBack) : undefined;
     return () => {
       for (const off of offs) off();
       back?.();

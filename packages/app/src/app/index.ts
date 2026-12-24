@@ -118,6 +118,7 @@ export { shortcutBadgesVisible } from "./input/modifiers";
 
 // Overlay key ownership and focus regions
 export { overlayOwnsKey, useOverlayKeys } from "./input/overlay-keys";
+export { useBack } from "./input/modal-back";
 export { createFocusRegion, FocusRegionView, type FocusRegion } from "./input/focus-region";
 
 // Desktop file bridge

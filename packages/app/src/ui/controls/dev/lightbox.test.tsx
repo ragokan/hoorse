@@ -89,3 +89,9 @@ test("the Mac's 1280 lightbox toolbar controls are 40 pt with 22 pt glyphs, 12 p
   expect(app.accessibility("id:attachment-lightbox-next")?.disabled).toBe(false);
   expect(app.count("id:attachment-lightbox-previous")).toBe(0);
 });
+
+test("a toast raised while the lightbox is open shows in it, over the backdrop", async () => {
+  using app = await launch();
+  await app.host.send("lightbox.toast", "Couldn't save image");
+  await app.waitFor(`${overlay} >> id:toast`);
+});

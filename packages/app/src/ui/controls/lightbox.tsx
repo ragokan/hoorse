@@ -13,6 +13,7 @@ import { controlSizing } from "../mobile/sizing";
 import { textSize, UiText } from "../text";
 import { cx } from "./shared";
 import { Spinner } from "./spinner";
+import { ToastHost } from "./toast";
 import { type ViewportSize, ZoomableImage, type ZoomableImageAction } from "./zoomable-image";
 
 /** What the lightbox shows: an image, or why there is none yet (`pending`) or at all. */
@@ -169,6 +170,8 @@ function LightboxLayer(p: { lightbox: LightboxProps }) {
           </ZoomableImage>
         </If>
       </View>
+      {/* The backdrop covers the shell's toasts; at the bottom they clear the toolbar and "i / n". */}
+      <ToastHost bottomOffset={safeInsets().bottom + 48} />
     </Overlay>
   );
 }

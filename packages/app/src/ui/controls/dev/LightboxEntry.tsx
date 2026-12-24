@@ -1,7 +1,8 @@
 // The lightbox over a gallery of three pages (lightbox.touch.test.tsx): an image, then two notices.
-import { mount, signal, Text, View } from "nsh";
+import { host, mount, signal, Text, View } from "nsh";
 import { type LightboxSource, Lightbox } from "../lightbox";
 import { Pressable } from "../pressable";
+import { toast } from "../toast";
 
 // A checkerboard with a ring, so the zoom shows detail (a plain colour looks the same zoomed).
 const CELLS = Array.from({ length: 12 * 16 }, (_, i) => {
@@ -15,6 +16,8 @@ const PAGES: LightboxSource[] = [
   { type: "failed" },
   { type: "too-large" },
 ];
+
+host.on<string>("lightbox.toast", (message) => void toast.error(message));
 
 function Demo() {
   const page = signal<number | null>(null);

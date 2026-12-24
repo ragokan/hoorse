@@ -21,3 +21,19 @@ test("the safe area pads the frame's bottom, not with a footer or padBottom fals
   await app.host.send("sheet.pad", false);
   await app.waitUntil(() => padding(app) === 0);
 });
+
+// NSH lifts the panel by the keyboard's height less the inset, so the panel's last inset stays behind the keyboard.
+test("with the keyboard up, the frame and the footer end at its top, not behind it", async () => {
+  using app = await open(ENTRY, PHONE);
+  await app.waitFor("id:pad-body");
+  const KEYBOARD_TOP = PHONE.height - 320;
+  const bottom = (id: string) => {
+    const at = app.layout(id)!;
+    return at.y + at.height;
+  };
+  await app.setKeyboardHeight(320);
+  await app.waitUntil(() => bottom("id:pad-body") === KEYBOARD_TOP);
+  await app.host.send("sheet.footer", true);
+  await app.waitFor("id:pad-footer");
+  await app.waitUntil(() => bottom("id:pad-footer") === KEYBOARD_TOP);
+});

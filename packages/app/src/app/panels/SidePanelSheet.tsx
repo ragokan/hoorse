@@ -5,9 +5,9 @@
 // panel, so the sheet has no title row of its own), then the tab's body.
 import { View } from "nsh";
 import { SidePanelHeaderActionSlot, SidePanelTabRowSlot } from "../layout/slots";
-import { BottomSheet, IconButton, type SnapPoint, SHEET_BACKDROP_OPACITY, useSheetHiddenBottom, verticalHitSlop } from "../../ui";
+import { BottomSheet, IconButton, type SnapPoint, SHEET_BACKDROP_OPACITY, useSheetHiddenBottom, ToastHost, verticalHitSlop } from "../../ui";
 import { activeSidePanelScope, sidePanelSheetVisible } from "./active";
-import { TabBody } from "./SidePanelColumn";
+import { TabBody, targetOf } from "./SidePanelColumn";
 import { hideSidePanel, sidePanel, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";
 
 /** The sheet's detents: it opens at the first (65 % of the window) and a drag takes it to the second (92 %). */
@@ -50,6 +50,8 @@ function SheetBody(props: { scope: SidePanelScope }) {
   return (
     <View class="min-h-0 flex-1" style={{ paddingBottom: hiddenBottom() }}>
       <TabBody scope={props.scope} coversChat />
+      {/* The sheet covers the shell's toasts. */}
+      <ToastHost />
     </View>
   );
 }
@@ -58,6 +60,12 @@ export function SidePanelSheet() {
   const workTabActive = () => {
     const scope = activeSidePanelScope();
     return scope !== null && sidePanel(scope).activeTabId === WORK_TAB_ID;
+  };
+  /** A session's or a side chat's composer clears the safe area itself. */
+  const chatTabActive = () => {
+    const scope = activeSidePanelScope();
+    const kind = scope && targetOf(scope, sidePanel(scope).activeTabId)?.kind;
+    return kind === "session" || kind === "side-chat";
   };
   const close = () => {
     const scope = activeSidePanelScope();
@@ -73,6 +81,7 @@ export function SidePanelSheet() {
       // The Work tab's body is one scroller: a claim over it would take the finger from the card on the web, where
       // responders arbitrate, so it pans like any scroller in a sheet (scrolls first, hands a drag down over at its top).
       contentPan={workTabActive()}
+      padBottom={!chatTabActive()}
       header={
         <If when={activeSidePanelScope()}>
           {(scope) => <SheetHeader scope={scope()} onClose={close} />}

@@ -3,6 +3,8 @@
 // backdrop, whose presses close it.
 import { type JSX, View, windowSize } from "nsh";
 import { Dialog as BaseDialog } from "nsh/base";
+import { createModalBack, ModalBackProvider } from "../../app/input/modal-back";
+import { isAndroid } from "../../app/platform/form-factor";
 import { dismissal } from "./dismiss";
 import { SHEET_BACKDROP_CLASS } from "../mobile/bottom-sheet";
 import { SHADOW_CLASS, SHADOW_ELEVATION } from "../tokens";
@@ -15,9 +17,11 @@ export interface PanelDialogProps {
   /** What screen readers call it (its title). */
   accessibilityLabel: string;
   /**
-   * It closed itself: a press on the backdrop. Set `open` to false here.
+   * It closed itself: a press on the backdrop, or Android's Back. Set `open` to false here.
    */
   onClose: () => void;
+  /** Android's Back, for a panel showing a pushed page (default `onClose`); content can take it through `useBack` too. */
+  onBack?: () => void;
   /** It has gone (each closing, whoever closed it). */
   onDismiss?: () => void;
   /** The popup holding the panel (it is the dialog's own view). */
@@ -46,6 +50,7 @@ export function PanelDialog(props: PanelDialogProps) {
     () => props.open,
     () => props.onDismiss?.(),
   );
+  const contentBack = createModalBack();
   const centered = () => props.placement === "center";
   const maxHeight = () => Math.max(0, windowSize().height - TOP_OFFSET) * (centered() ? 0.85 : 0.8);
   return (
@@ -61,6 +66,10 @@ export function PanelDialog(props: PanelDialogProps) {
       onOpenChange={(event) => {
         if (!event.open) props.onClose();
       }}
+      onCancel={() => {
+        // The content's keys take Escape, so on Android this is Back, or a backdrop press, which closes in the same turn.
+        if (isAndroid) setTimeout(() => props.open && (contentBack.step() ?? props.onBack ?? props.onClose)(), 0);
+      }}
       onClose={dismiss.closed}
       class={centered() ? "m-auto" : "mt-12 self-center"}
       style={{
@@ -70,7 +79,7 @@ export function PanelDialog(props: PanelDialogProps) {
         maxHeight: maxHeight(),
       }}
     >
-      {props.children}
+      <ModalBackProvider value={contentBack}>{props.children}</ModalBackProvider>
     </BaseDialog>
   );
 }

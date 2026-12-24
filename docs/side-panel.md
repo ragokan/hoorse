@@ -186,7 +186,8 @@ Keyboard ownership and focus arbitration are in
 The sheet opens at 65 % of the window, whichever tab shows, and a drag on its top (the handle and the tab row)
 takes it to 92 % for a long tree or a diff. The Git tab's commit box and a few changed files fit at 65 %; the
 list scrolls above the commit box. The panel is as tall as the 92 % detent even when it rests lower, so the body pads its bottom by
-the part that hangs below the visible sheet (`useSheetHiddenBottom`), as every scroller in such a sheet does.
+the part that hangs below the visible sheet (`useSheetHiddenBottom`), as every scroller in such a sheet does. It pads the
+safe area too, except under a session or a side chat, whose composer clears it itself.
 
 The tab row is the sheet's header: it names the open panel, so the sheet has no title row. The active tab's
 actions (an open file's "…") and the close X sit at its end, as 28 pt boxes whose press areas reach 44 pt

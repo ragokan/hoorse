@@ -74,7 +74,7 @@ file tabs this way.
 
 Only the root's failure takes the pane (error, Retry). Another folder the host can't read closes and says so in
 a toast; one that fails while the host is away stays open and is read by the Refresh on reconnect. The phone's
-side sheet covers the shell's toasts, so the pane mounts its own `ToastHost` there.
+side sheet covers the shell's toasts, so the sheet mounts a `ToastHost` of its own (`app/panels/SidePanelSheet.tsx`).
 
 ## Delete (`fs.entry.delete`)
 

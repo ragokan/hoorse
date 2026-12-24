@@ -8,7 +8,7 @@
 import { cleanup, computed, effect, untracked, View, signal } from "nsh";
 import { Tree, type TreeItem, type TreeRef } from "nsh/base";
 import { hostReadState, useCore } from "../../../core";
-import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SearchField, type SearchFieldHandle, Spinner, toast, ToastHost, UiText, cx, type ColorToken, type IconName } from "../../../ui";
+import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type ColorToken, type IconName } from "../../../ui";
 import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelPresentation, sidePanelShowing, type SidePanelScope } from "../../../app";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { releaseFilterKeyboard } from "../logic/filter-keyboard";
@@ -530,10 +530,6 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
         }
       >
         {offlineView()}
-      </If>
-      {/* The phone's sheet covers the shell's toasts, so the pane shows them itself. */}
-      <If when={sheet()}>
-        <ToastHost />
       </If>
     </View>
     </BookTextProvider>

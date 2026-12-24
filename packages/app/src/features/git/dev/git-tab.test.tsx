@@ -202,3 +202,16 @@ test("an unselected Git tab triggers no git reads, and a hidden one stops readin
   const hidden = await reads(app);
   expect(hidden.counts).toEqual({ repos: 0, status: 0, commits: 0, diff: 0 });
 });
+
+test("phone: a commit's toast shows in the sheet, which covers the shell's", async () => {
+  using app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:git-commit-box");
+  await app.type("id:git-commit-message", "Tune the backoff cap");
+  await app.waitUntil(() => app.enabled("id:git-commit-stage-all"));
+  await app.press("id:git-commit-stage-all");
+  await app.waitFor("id:side-panel-sheet >> id:git-commit-toast");
+});

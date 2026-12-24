@@ -213,3 +213,12 @@ test("a pull request's page has no From the PR", async () => {
   await app.waitFor("id:board-item-content", { timeout: 20_000 });
   expect(app.shows("id:board-pull-from")).toBe(false);
 });
+
+test("on the phone a refused Watch says why in the sheet, not under it", async () => {
+  using app = await start({ ref: `${AURORA}#387`, presentation: "sheet", denyWrites: true }, 390, 844);
+  await app.waitFor("id:board-item-more", { timeout: 20_000 });
+  await app.press("id:board-item-more");
+  await app.waitFor("id:board-watch");
+  await app.press("id:board-watch");
+  await app.waitFor("id:board-item-sheet >> text:/^Couldn't watch #387/");
+});

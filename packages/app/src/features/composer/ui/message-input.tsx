@@ -3,8 +3,8 @@
 // NSH's Input reports keys without modifiers, so Mod+Enter, the completion keys
 // and the recall arrows are keymap bindings made while the editor has the focus.
 import { computed, effect, inputModality, type InputRef, type JSX, keymap, type PasteEvent, type PointerType, signal, Text, untracked, View, windowSize } from "nsh";
-import { BackHandler, Haptics } from "nsh/mobile";
-import { appActive, appActivelyVisible, blockMobilePanelOpen, focusScopeHold, focusedAppWindow, isAndroid, isCompact, isDesktop, isMacOS, isNative, usePaneFocus } from "../../../app";
+import { Haptics } from "nsh/mobile";
+import { appActive, appActivelyVisible, blockMobilePanelOpen, focusScopeHold, focusedAppWindow, isAndroid, isCompact, isDesktop, isMacOS, isNative, useBack, usePaneFocus } from "../../../app";
 import { householdChrome } from "../../../app/layout/household-chrome";
 import { PROMPT_FILES_MAX_BYTES } from "../../../core";
 import { BareInput, cx, composerTextWeightClass, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
@@ -193,13 +193,11 @@ export function MessageInput(props: MessageInputProps) {
     canPressLoadingButton: sendState().canPressLoadingButton,
     isAgentRunning: props.isRunning(),
   });
+  const takeBack = useBack();
   effect(() => {
     if (!fullscreen() || !pane.focused()) return;
     const unblockDrawer = blockMobilePanelOpen();
-    const off = isAndroid ? BackHandler.on("press", () => {
-        closeFullscreen();
-        return true;
-      }) : undefined;
+    const off = isAndroid ? takeBack(closeFullscreen) : undefined;
     return () => { unblockDrawer(); off?.(); };
   });
   effect(() => {

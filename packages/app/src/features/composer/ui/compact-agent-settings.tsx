@@ -152,7 +152,7 @@ function AgentSettingsPages(props: Parameters<typeof CompactAgentSettings>[0] & 
   );
   return (
     <If when={isCompact()} else={
-      <PanelDialog open={m.modelPickerOpen()} onClose={props.close} accessibilityLabel="Select model" placement="center" width={520} height={640}>
+      <PanelDialog open={m.modelPickerOpen()} onClose={props.close} onBack={cancel} accessibilityLabel="Select model" placement="center" width={520} height={640}>
         <View class="min-h-0 shrink grow overflow-hidden rounded-(--radius-container) border border-border-accent-over-page bg-surface1" testID={id()}>
           {pages()}
           <If when={modelPage()}>{search()}</If>

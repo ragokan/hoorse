@@ -2,7 +2,7 @@
 // checks that need a look with the review, the sessions with their needs, Open session and GitHub, then the text and comments, which
 // scroll at 92 %. Closing it (backdrop, drag, Android Back) tells the owner, who replaces the route with the same route without `item`.
 import { signal, View, type JSX } from "nsh";
-import { BottomSheet, BottomSheetScroll, Button, IconButton, SHEET_BACKDROP_OPACITY, type SnapPoint } from "../../../ui";
+import { BottomSheet, BottomSheetScroll, Button, IconButton, SHEET_BACKDROP_OPACITY, type SnapPoint, ToastHost } from "../../../ui";
 import { openRepositoryUrl } from "../../work/actions";
 import { ItemActionsMenu } from "../actions/menu";
 import { Comments, Description, Headline } from "./body";
@@ -85,6 +85,8 @@ export function ItemSheet(props: { hostId: string; itemRef: string; model: ItemM
           )}
         </ItemGate>
       </BottomSheetScroll>
+      {/* The sheet covers the shell's toasts. */}
+      <ToastHost />
     </BottomSheet>
   );
 }

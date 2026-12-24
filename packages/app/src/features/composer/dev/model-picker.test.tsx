@@ -223,6 +223,25 @@ test("a narrow pane opens one settings dialog with Thinking, Speed, Mode and a M
   app.dispose();
 });
 
+test("Android tablet: Back returns from the settings dialog's Model page, then closes the dialog", async () => {
+  using app = await open(ENTRY, {
+    ...EXTENDED,
+    platform: "android",
+    width: 900,
+    height: 1200,
+    storage: { ...EXTENDED.storage, "@hoorse:dev/composer-pane-width": "250" },
+  });
+  await app.waitFor("id:combined-model-selector");
+  await app.press("id:combined-model-selector");
+  await app.waitFor("id:agent-controls-model-sheet");
+  await app.press("id:agent-controls-model");
+  await app.waitFor("id:agent-controls-model-browser-sheet");
+  await app.back();
+  await app.waitFor("id:agent-controls-model-sheet");
+  await app.back();
+  await app.waitFor("id:agent-controls-model-sheet", { state: "gone" });
+});
+
 test("the Speed control lists a model's tiers with their price; the choice is remembered", async () => {
   const app = await open(ENTRY, EXTENDED);
   await app.waitFor("text:Claude Sonnet 5.5");

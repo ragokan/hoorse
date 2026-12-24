@@ -212,7 +212,7 @@ function DialogContent(p: { dialog: DialogProps }) {
         when={props.scroll !== false}
         else={<View class={cx("min-h-0 shrink", props.height !== undefined && "flex-1", !props.flush && "p-6 gap-4")}>{props.children}</View>}
       >
-        <Scroll class="shrink" contentClass={props.flush ? "" : "p-6 gap-4"}>
+        <Scroll class="shrink" contentClass={props.flush ? "" : "p-6 gap-4"} keyboardShouldPersistTaps="handled">
           {props.children}
         </Scroll>
       </If>

@@ -489,3 +489,23 @@ test("weights: regular text in Open project and the flow is 450", async () => {
   await app.waitFor("id:add-project-flow-page-method");
   expect(app.spanStyle("id:add-project-flow-title >> text:Add project").fontWeight).toBe(400);
 });
+
+// NSH gives a sheet's or a dialog's window the press before any BackHandler listener.
+for (const [layout, size] of [["phone", ANDROID], ["tablet", { ...ANDROID, width: 900, height: 1200 }]] as const) {
+  test(`Android ${layout}: Back and a keyboard's Escape go back a page, then close`, async () => {
+    using app = await open(ENTRY, { clock: {}, ...size, storage: {} });
+    await ready(app);
+    for (const leave of [() => app.back(), () => app.keyboard.press("escape")]) {
+      await app.press("id:open-project-submit");
+      await app.waitFor("id:add-project-flow-page-method");
+      await app.press("id:add-project-flow-method-new-directory");
+      await app.waitFor("id:add-project-flow-page-new-directory-parent");
+      await leave();
+      await app.waitFor("id:add-project-flow-page-method");
+      await app.wait(500);
+      expect(app.shows("id:add-project-flow-page-method")).toBe(true);
+      await leave();
+      await app.waitUntil(() => !flowOpen(app));
+    }
+  });
+}

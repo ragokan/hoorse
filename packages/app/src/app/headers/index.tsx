@@ -493,7 +493,7 @@ export function PageLayout(props: PageLayoutProps) {
   const page = () => (
     <View class="flex-1 bg-surface0">
       {header()}
-      <Scroll class="flex-1" style={{ paddingBottom: safeInset("bottom") }} testID={props.testID}>
+      <Scroll class="flex-1" style={{ paddingBottom: safeInset("bottom") }} keyboardShouldPersistTaps="handled" testID={props.testID}>
         <View class="w-full max-w-[720px] self-center p-4 pt-6">
           {titleRow()}
           {props.children}
