@@ -36,10 +36,13 @@ export interface PatchLineStyle {
   textColor: ColorToken;
 }
 
-/** The ink for one patch line: add/remove fills, hunk header on surface2, file headers muted. */
-export function patchLineStyle(line: string): PatchLineStyle {
+/**
+ * The ink for one patch line: add/remove fills, hunk header on surface2, file headers muted. `+++` and `---` name the
+ * file only before its first hunk; in one they are a changed line that starts with `++` or `--`.
+ */
+export function patchLineStyle(line: string, inHunk: boolean): PatchLineStyle {
   if (line.startsWith("@@")) return { rowClass: "bg-surface2", textColor: "foreground-secondary" };
-  if (line.startsWith("+++") || line.startsWith("---")) return { rowClass: "", textColor: "foreground-muted" };
+  if (!inHunk && (line.startsWith("+++") || line.startsWith("---"))) return { rowClass: "", textColor: "foreground-muted" };
   if (line.startsWith("+")) return { rowClass: "bg-diff-add-line", textColor: "diff-addition" };
   if (line.startsWith("-")) return { rowClass: "bg-diff-remove-line", textColor: "diff-deletion" };
   if (line.startsWith("\\")) return { rowClass: "", textColor: "foreground-muted" };
@@ -79,10 +82,12 @@ export function commitDiffRows(files: readonly GitFileDiff[]): CommitDiffRow[] {
     const lines = file.patch.split("\n");
     const bounded = lines.length > MAX_PATCH_LINES ? lines.slice(0, MAX_PATCH_LINES) : lines;
     const last = bounded.length - 1;
+    let inHunk = false;
     for (let index = 0; index < bounded.length; index++) {
       const line = bounded[index]!;
       if (index === last && line === "") continue;
-      const style = patchLineStyle(line);
+      inHunk ||= line.startsWith("@@");
+      const style = patchLineStyle(line, inHunk);
       rows.push({
         key: `line:${fileIndex}:${index}`,
         kind: "line",

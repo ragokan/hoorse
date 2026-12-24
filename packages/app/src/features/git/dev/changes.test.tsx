@@ -116,6 +116,62 @@ test("diff controls: unified/split, wrap, hide whitespace, collapse and expand",
   app.dispose();
 });
 
+/** Two long files, the first one open and scrolled down; answers the diff lines on screen. */
+async function openScrolledDiff(app: App): Promise<() => string[]> {
+  const long = (name: string) => `@@ -0,0 +1,300 @@\n${Array.from({ length: 300 }, (_, i) => `+${name} line ${i}`).join("\n")}`;
+  await openChanges(app);
+  await app.host.send("git.edit", {
+    directory: FOLDERS.aurora,
+    files: [
+      { file: "a.txt", status: "modified", patch: long("alpha") },
+      { file: "b.txt", status: "modified", patch: long("beta") },
+    ],
+  });
+  await app.waitFor("id:git-file-unstaged-a.txt");
+  await app.press("id:git-file-unstaged-a.txt");
+  const diff = () => app.texts().filter((text) => /^(alpha|beta) line \d+$/.test(text));
+  await app.waitUntil(() => diff().includes("alpha line 0"));
+  await app.wheel("id:git-diff-list", { y: 2000 });
+  await app.waitUntil(() => diff().length > 0 && !diff().includes("alpha line 0"));
+  return diff;
+}
+
+test("picking another file never shows the previous file's diff under its name, and starts at the top", async () => {
+  using app = await openMac();
+  const diff = await openScrolledDiff(app);
+  await app.host.send("git.hold-file-diffs");
+  await app.press("id:git-file-unstaged-b.txt");
+  await app.waitUntil(() => app.texts("id:git-diff-path")[0] === "b.txt");
+  expect(diff()).toEqual([]);
+  expect(app.shows("id:git-diff-loading")).toBe(true);
+  await app.host.send("git.release-file-diffs");
+  await app.waitUntil(() => diff().some((line) => line.startsWith("beta")));
+  expect(diff()).toContain("beta line 0");
+});
+
+test("another file's diff that arrives at once starts at the top too", async () => {
+  using app = await openMac();
+  const diff = await openScrolledDiff(app);
+  await app.press("id:git-file-unstaged-b.txt");
+  await app.waitUntil(() => diff().some((line) => line.startsWith("beta")));
+  expect(diff()).toContain("beta line 0");
+});
+
+test("a refresh of the open file keeps its diff on screen and its scroll position", async () => {
+  using app = await openMac();
+  const diff = await openScrolledDiff(app);
+  const before = diff();
+  await app.host.send("git.hold-file-diffs");
+  await app.press("id:git-refresh");
+  await app.wait(300);
+  expect(app.shows("id:git-diff-loading")).toBe(false);
+  expect(diff()).toEqual(before);
+  await app.host.send("git.release-file-diffs");
+  await app.wait(300);
+  expect(app.shows("id:git-diff-loading")).toBe(false);
+  expect(diff()).toEqual(before);
+});
+
 test("diff controls: the unified choice survives a resize that keeps the layout wide", async () => {
   const app = await openMac();
   await openChanges(app);

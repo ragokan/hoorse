@@ -323,6 +323,8 @@ function ComboboxList(props: ComboboxPopoverProps & { choose: (value: string) =>
       disabled: option.disabled,
     })),
   );
+  // What each row draws, read inside the row: Command makes a row once and keeps it while its option changes.
+  const byValue = computed(() => new Map(props.options.map((option) => [option.value, option])));
   // Command makes only the rows in view, so the popup cannot size to its widest row: the longest one is drawn
   // here, unseen and without height, for the popup's width.
   const widest = computed(() =>
@@ -358,31 +360,37 @@ function ComboboxList(props: ComboboxPopoverProps & { choose: (value: string) =>
         itemClass={cx(COMBOBOX_ITEM_CLASS, props.touchRows && "mx-1 mb-1")}
         empty={<EmptyLine {...props} />}
         footer={footer() ? <View class="border-t border-border">{footer()}</View> : undefined}
-        renderItem={(entry) => {
-          const option = props.options.find((candidate) => candidate.value === entry.id)!;
-          return (
-            <View
-              class={cx("relative justify-center", props.touchRows ? layoutClass("min-h", density.rowHeight) : "min-h-9")}
-              testID={option.testID ?? props.optionTestID?.(option.value)}
-            >
-              <View class="px-3 py-2">
-                <OptionRow option={option} />
+        renderItem={(entry) => (
+          <If when={byValue().get(entry.id)}>
+            {(option) => (
+              <View
+                class={cx("relative justify-center", props.touchRows ? layoutClass("min-h", density.rowHeight) : "min-h-9")}
+                testID={option().testID ?? props.optionTestID?.(option().value)}
+              >
+                <View class="px-3 py-2">
+                  <OptionRow option={option()} />
+                </View>
+                <If when={option().trailingAction}>
+                  <View class="absolute top-0 right-0 bottom-0 w-[34px]">{option().trailingAction}</View>
+                </If>
               </View>
-              <If when={option.trailingAction}>
-                <View class="absolute top-0 right-0 bottom-0 w-[34px]">{option.trailingAction}</View>
-              </If>
-            </View>
-          );
-        }}
+            )}
+          </If>
+        )}
       />
     </View>
   );
   // A new query highlights the first row and an empty one the chosen row (which is also where it opens); Command
   // keeps its scroll offset, so the row is brought into view. Both wait for Command to take its new items. With no
-  // search field the keys need the command itself focused.
+  // search field the keys need the command itself focused. Options that update leave the highlight to Command, which
+  // keeps it on its row; only the first ones to arrive place it.
+  const filled = computed(() => items().length > 0);
+  const value = computed(() => props.value);
   effect(() => {
-    const list = items();
-    const target = query().trim() === "" && list.some((item) => item.checked) ? props.value : list[0]?.id;
+    const searching = query().trim() !== "";
+    const chosen = value();
+    const list = filled() ? untracked(items) : [];
+    const target = !searching && list.some((item) => item.checked) ? chosen : list[0]?.id;
     setTimeout(() => {
       if (props.searchable === false) command?.focus();
       if (target != null) command?.highlight(target);

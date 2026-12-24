@@ -40,6 +40,16 @@ transport.call = async (input, options) => {
 };
 host.on("git.release-diff", () => releaseDiff());
 
+// From `git.hold-file-diffs` until `git.release-file-diffs`, the diff of a file (the Git tab's) waits.
+let releaseFileDiffs = () => {};
+host.on("git.hold-file-diffs", () => {
+  const git = transport.git;
+  const diff = git.diff.bind(git);
+  const held = new Promise<void>((resolve) => (releaseFileDiffs = resolve));
+  git.diff = ((input: Parameters<typeof diff>[0]) => held.then(() => diff(input))) as unknown as typeof diff;
+});
+host.on("git.release-file-diffs", () => releaseFileDiffs());
+
 host.on<{ status: "online" | "offline" | "connecting" }>("git.link", (data) => {
   fixtureLink(core).setStatus(data.status);
 });

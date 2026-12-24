@@ -133,6 +133,30 @@ test("the commit diff draws the file header and the patch lines with the diff co
   expect(app.viewStyle("id:git-commit-patch-line-row >> nth=0")?.backgroundColor).toBe("#282828ff");
 });
 
+test("a changed line that starts with -- or ++ is colored as a change; only the lines before a file's first hunk are its header", async () => {
+  using app = await openHistory();
+  const patch = [
+    "diff --git a/seed.sql b/seed.sql",
+    "--- a/seed.sql",
+    "+++ b/seed.sql",
+    "@@ -1,2 +1,2 @@",
+    "--- drop the old rows",
+    "+++i;",
+    " select 1;",
+  ].join("\n");
+  const file = (path: string) => ({ path, status: "modified", additions: 1, deletions: 1, patch, tooLarge: false });
+  await app.host.send("git.commitDiffMock", { root: AU, sha: COMMIT, answer: { files: [file("seed.sql"), file("again.sql")], truncated: false } });
+  await openDiff(app, COMMIT);
+  const fill = (index: number) => app.viewStyle(`id:git-commit-patch-line-row >> nth=${index}`)?.backgroundColor ?? null;
+  // The second file's header is a header again.
+  for (const start of [0, 7]) {
+    expect([1, 2, 4, 5].map((line) => fill(start + line))).toEqual([null, null, "#fc618d1c", "#7bd88f1c"]);
+  }
+  expect(app.spanStyle("text:--- a/seed.sql >> nth=0").color).toBe("#8e8e8eff");
+  expect(app.spanStyle("text:--- drop the old rows >> nth=0").color).toBe("#fc618dff");
+  expect(app.spanStyle("text:+++i; >> nth=0").color).toBe("#7bd88fff");
+});
+
 test("a commit diff can carry a release-notes patch: both commits of the fixture render their own patches", async () => {
   using app = await openHistory();
   // The second commit adds a test file.

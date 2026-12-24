@@ -151,6 +151,40 @@ test("pressing a row opens the item", async () => {
   expect(app.texts()).toContain("northwind/aurora#691");
 });
 
+test("the arrow keys show the row they are on, a group's and your own tinted ones too; a press leaves no mark", async () => {
+  using app = await start();
+  await app.waitFor(row(691), { timeout: 20_000 });
+  const marked = () =>
+    Array.from({ length: app.count("role:row") }, (_, i) => `role:row >> nth=${i}`)
+      .filter((line) => app.viewStyle(line)?.backgroundColor === "#282828ff")
+      .map((line) => app.texts(line)[0]);
+  const down = async (label: string) => {
+    await app.keyboard.press("down");
+    const lines = marked();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(label);
+  };
+  // The table selects #641's row on a press, as it did, without a mark; the keys go on from there.
+  await app.press(row(641));
+  await app.waitFor("id:project-opened");
+  await app.hover("id:project-filter");
+  expect(marked()).toEqual([]);
+  await down("Code Review");
+  await down("#691");
+  await down("#702");
+  await down("#640");
+  // Return opens the marked row; a press on it, or on another, takes the mark away.
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => app.texts().includes("northwind/aurora#640"));
+  await app.press(row(640));
+  await app.hover("id:project-filter");
+  expect(marked()).toEqual([]);
+  await down("#584");
+  await app.press(row(433));
+  await app.hover("id:project-filter");
+  expect(marked()).toEqual([]);
+});
+
 test("a right click on an issue's row opens the item menu at the pointer and its action runs; a group's row has none", async () => {
   using app = await start();
   await app.waitFor(row(387), { timeout: 20_000 });

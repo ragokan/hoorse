@@ -120,11 +120,18 @@ export function DiffView(props: DiffViewProps) {
   const wide = computed(() => props.wide());
   const split = linkedSignal(() => wide());
 
-  const file = (): GitFileDiff | null => load()?.reply.file ?? null;
+  // The resource keeps its last answer while it reads: another file's is not shown (its scroll goes with it), and the
+  // same file's stays through a refresh.
+  const answer = computed(() => {
+    const last = load();
+    const now = source();
+    return last && now && last.target.host === now.host && last.target.repo === now.repo && last.target.p === now.p ? last.reply : null;
+  });
+  const file = (): GitFileDiff | null => answer()?.file ?? null;
   const loadError = () => {
     const error = load.error();
     if (error) return error instanceof Error ? error.message : String(error);
-    return load()?.reply.error ?? null;
+    return answer()?.error ?? null;
   };
   // The server reads the patch (`--ignore-all-space` while whitespace is hidden), so a patch without a hunk has no lines to show.
   const hasHunks = computed(() => /^@@ /m.test(file()?.patch ?? ""));
@@ -134,9 +141,9 @@ export function DiffView(props: DiffViewProps) {
   const view = computed<DiffViewState>(() => {
     if (collapsed()) return "collapsed";
     if (!online()) return "offline";
-    if (load.loading() && !load()) return "loading";
+    if (load.loading() && !answer()) return "loading";
     if (loadError()) return "error";
-    if (!load()) return "loading";
+    if (!answer()) return "loading";
     const current = file();
     if (!current) return "empty";
     if (current.binary === true) return "binary";

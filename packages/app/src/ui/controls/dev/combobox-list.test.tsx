@@ -95,6 +95,66 @@ test("the pointer and the keys share one highlight: hovering a row moves it, Dow
   await app.waitUntil(() => app.texts().includes("chosen m6"));
 });
 
+/** A row's background is its highlight (Command's `role:option` row). */
+const highlighted = (app: App, n: number) => (app.viewStyle(`role:option[Model ${n}]`)?.backgroundColor ?? null) !== null;
+
+test("options that update while the list is open leave the highlight where the arrows put it", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await openPicker(app);
+  await app.waitUntil(() => highlighted(app, 1));
+  for (let i = 0; i < 20; i++) await app.keyboard.press("down");
+  await app.waitUntil(() => highlighted(app, 21));
+  await app.host.send("combo.live", { status: "Online" });
+  await app.wait(300);
+  expect(app.shows(optId(21))).toBe(true);
+  expect(highlighted(app, 21)).toBe(true);
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => !app.texts().includes("chosen m1"));
+  expect(app.texts()).toContain("chosen m21");
+});
+
+test("options that update while the list is open redraw the rows on screen", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await openPicker(app);
+  await app.host.send("combo.live", { status: "Connecting" });
+  await app.wait(300);
+  expect(app.texts(optId(2))).toEqual(["CModel 2Connecting 2"]);
+  await app.host.send("combo.live", { status: "Online" });
+  await app.wait(300);
+  expect(app.texts(optId(2))).toEqual(["OModel 2Online 2"]);
+  // A row that scrolled away comes back with its slots.
+  await app.keyboard.press("up");
+  await app.waitFor("id:combo-mark-m300");
+  expect(app.shows(optId(2))).toBe(false);
+  await app.keyboard.press("down");
+  await app.waitFor(optId(2));
+  expect(app.texts(optId(2))).toEqual(["OModel 2Online 2"]);
+});
+
+test("a highlighted option that leaves the list hands the highlight to the first row", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await openPicker(app);
+  await app.waitUntil(() => highlighted(app, 1));
+  for (let i = 0; i < 4; i++) await app.keyboard.press("down");
+  await app.waitUntil(() => highlighted(app, 5));
+  await app.host.send("combo.live", { status: "Online", without: "m5" });
+  await app.waitUntil(() => highlighted(app, 1));
+  expect(app.shows(optId(5))).toBe(false);
+});
+
+test("the list opens on the chosen row; a query highlights its first match and clearing it the chosen row again", async () => {
+  using app = await open(ENTRY, WINDOW);
+  await openPicker(app);
+  await app.press(optId(7));
+  await app.waitUntil(() => app.texts().includes("chosen m7"));
+  await openPicker(app);
+  await app.waitUntil(() => highlighted(app, 7));
+  await app.type(POPUP_SEARCH, "Model 30");
+  await app.waitUntil(() => highlighted(app, 30));
+  await app.clear(POPUP_SEARCH);
+  await app.waitUntil(() => highlighted(app, 7));
+});
+
 test("a row's trailing action: its press reaches the button and does not choose the row", async () => {
   using app = await open(ENTRY, { ...WINDOW, storage: { [MODE_KEY]: "action3" } });
   await app.press("id:combo-trigger");

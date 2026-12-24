@@ -86,6 +86,9 @@ const CELL = "h-full min-w-0 flex-row items-center gap-1.5 overflow-hidden pl-3"
 /** A row's fill under the pointer, and while its menu is open: the Work card's link rows' (`hover:bg-interaction-highlight`, `open`). */
 const ROW_HOVER = "bg-interaction-highlight";
 
+/** The row the keys are on: the next step, over a group's own fill and your rows' tint too (a row's own classes come last). */
+const ROW_SELECTED = "!bg-surface2";
+
 /** An issue's pull request's row is indented this far: its glyph lines up with the issue's title. */
 const PULL_INDENT = 24;
 
@@ -266,6 +269,9 @@ export function ProjectTable(props: {
     menu.set(null);
     grid?.clearMenuTarget();
   };
+  // The table selects the row a press lands on as well; only a row the keys moved to is marked. A press reports its
+  // selection first, then itself.
+  const byKeys = signal(false);
   const press = (index: number) => {
     const row = rows()[index];
     if (!row) return;
@@ -357,10 +363,14 @@ export function ProjectTable(props: {
         rowSelectable
         cellSelectable={false}
         columnSelectable={false}
-        onRowPress={({ row }) => press(row)}
+        onSelectionChange={() => byKeys.set(true)}
+        onRowPress={({ row }) => {
+          byKeys.set(false);
+          press(row);
+        }}
         onRowActivate={({ row }) => press(row)}
         accessibilityLabel="Project table"
-        classes={{ header: "text-foreground-muted", headerCell: "px-3", rowHover: ROW_HOVER, rowActive: ROW_HOVER }}
+        classes={{ header: "text-foreground-muted", headerCell: "px-3", rowHover: ROW_HOVER, rowSelected: byKeys() ? ROW_SELECTED : "", rowActive: ROW_HOVER }}
         ref={(node) => (grid = node)}
         onContextMenu={openMenu}
         class="min-h-0 flex-1"
