@@ -211,13 +211,14 @@ export function CommitBox(props: CommitBoxProps) {
           size="sm"
           color="foreground-muted"
           numberOfLines={1}
+          class="max-w-1/2"
           testID="git-commit-repo"
           accessibilityLabel={`Repository ${repo()}`}
         >
           {repo()}
         </UiText>
         <If when={loaded()}>
-          <UiText size="sm" color="foreground-muted" numberOfLines={1} testID="git-commit-target">
+          <UiText size="sm" color="foreground-muted" numberOfLines={1} class="min-w-0 shrink" testID="git-commit-target">
             {`· ${branch() ?? "detached HEAD"}`}
           </UiText>
         </If>

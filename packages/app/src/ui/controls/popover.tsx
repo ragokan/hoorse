@@ -293,6 +293,8 @@ export function HoverCard(props: HoverCardProps) {
         closeOnPressOutside={false}
         trigger={
           <View
+            // The popover makes its trigger pressable, so focusable: the trigger inside has the row's Tab stop.
+            focusable={false}
             onMouseEnter={() => {
               over.trigger = true;
               openNow();

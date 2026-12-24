@@ -151,6 +151,8 @@ export function TextField(props: TextFieldProps) {
   return (
     <View
       testID={props.boxTestID}
+      // The press is the pointer's: Tab goes to the input itself.
+      focusable={false}
       onPress={() => input?.focus()}
       hitSlop={plain() || props.multiline ? undefined : verticalHitSlop(FIELD_HEIGHT[size()])}
       class={cx(
@@ -300,6 +302,7 @@ export function SearchField(props: SearchFieldProps) {
   return (
     <View
       testID={props.boxTestID}
+      focusable={false}
       onPress={() => input?.focus()}
       hitSlop={verticalHitSlop(SEARCH_FIELD_HEIGHT)}
       class="min-w-0 max-w-[420px] flex-1 flex-row items-center gap-2 rounded-(--radius-small) border border-border-over-page bg-surface1 px-3 py-1.5 focus-within:bg-surface2"

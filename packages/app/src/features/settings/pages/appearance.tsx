@@ -162,6 +162,14 @@ function NumberRow(props: {
     const sign = /^[-−]/.test(value) ? "-" : "";
     return sign + value.replace(/[.,].*/, "").replace(/\D/g, "");
   };
+  const type = (typed: string) => {
+    const kept = filter(typed);
+    // A draft that stays the same sends the field nothing, which would leave a refused character in it.
+    if (kept !== typed && kept === props.draft()) {
+      props.setDraft(typed);
+      queueMicrotask(() => props.setDraft(kept));
+    } else props.setDraft(kept);
+  };
   return (
     <SettingsRow label={props.title} hint={props.hint} testID={`${props.testID}-row`}>
       <View class="flex-row items-center gap-2">
@@ -175,7 +183,7 @@ function NumberRow(props: {
           accessibilityLabel={props.accessibilityLabel}
           testID={props.testID}
           style={{ width: 64 }}
-          onChange={(value) => props.setDraft(filter(value))}
+          onChange={type}
           onBlur={() => props.onCommit()}
           onSubmit={() => props.onCommit()}
         />

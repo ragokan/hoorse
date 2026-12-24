@@ -23,3 +23,11 @@ test("an SVG icon follows a light/dark colour-scheme switch", async () => {
     app.dispose();
   }
 });
+
+test("an icon that does not load gives way to the project's initial", async () => {
+  using app = await open("./dev/icon-entry.tsx", { platform: "macos", width: 200, height: 200 });
+  await app.waitFor("id:project-icon-source");
+  await app.failImages("data:image/svg+xml*");
+  await app.waitFor("id:project-icon-fallback");
+  expect(app.texts()).toContain("S");
+});

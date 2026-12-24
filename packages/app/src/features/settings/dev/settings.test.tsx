@@ -448,6 +448,11 @@ test("Appearance: sizes commit on Return, clamped; junk goes back", async () => 
   expect(app.value("id:appearance-code-size")).toBe("14");
   await app.submit("id:appearance-code-size");
   await app.waitUntil(() => settings(app).codeFontSize === 14);
+  // A refused character leaves the field too when the number stays the same.
+  await app.clear("id:appearance-code-size");
+  await app.type("id:appearance-code-size", "14");
+  await app.type("id:appearance-code-size", "a");
+  await app.waitUntil(() => app.value("id:appearance-code-size") === "14");
   await app.clear("id:appearance-content-size");
   await app.submit("id:appearance-content-size");
   expect(app.value("id:appearance-content-size")).toBe("15.5");

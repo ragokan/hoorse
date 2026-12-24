@@ -418,3 +418,13 @@ test("a host that refuses the stash read (an older daemon) leaves the commit box
   expect(app.shows("id:git-stash-row")).toBe(false);
   expect(app.shows("id:git-commit-error")).toBe(false);
 });
+
+test("a long branch name ends in an ellipsis inside the commit box", async () => {
+  using app = await openBox({ ...MAC, width: 520 });
+  const branch = "feature/" + "retry-with-jittered-exponential-backoff-".repeat(3);
+  await app.host.send("git.patch", { root: AU, patch: { branch: { current: branch, default: "main" } } });
+  await app.waitUntil(() => text(app, "git-commit-target").includes(branch));
+  const row = app.layout("id:git-commit-repo-row")!;
+  const target = app.layout("id:git-commit-target")!;
+  expect(target.x + target.width).toBeLessThanOrEqual(row.x + row.width);
+});

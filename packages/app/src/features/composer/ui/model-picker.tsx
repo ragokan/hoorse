@@ -388,7 +388,7 @@ function BrowserRowBody(props: { label: string; description?: string; labelMuted
     <View class={BODY_CLASS} testID={props.testID}>
       <View class="w-4 items-center justify-center">{props.leading}</View>
       <View class="min-w-0 flex-1 shrink flex-row flex-wrap items-baseline gap-x-2">
-        <UiText size="base" color={props.labelMuted ? "foreground-muted" : undefined} numberOfLines={1}>
+        <UiText size="base" color={props.labelMuted ? "foreground-muted" : undefined} numberOfLines={1} class="min-w-0 shrink">
           {props.label}
         </UiText>
         <If when={props.description}>
@@ -418,7 +418,7 @@ function ModelRowBody(props: { row: ComposerPickerModel; selected: boolean; prov
         />
       </View>
       <View class="min-w-0 flex-1 shrink flex-row flex-wrap items-baseline gap-x-2">
-        <UiText size="base" numberOfLines={1}>
+        <UiText size="base" numberOfLines={1} class="min-w-0 shrink">
           {props.row.label}
         </UiText>
         <If when={props.tag}>

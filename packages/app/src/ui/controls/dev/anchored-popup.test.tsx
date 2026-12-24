@@ -128,3 +128,22 @@ test("the anchored picker's search takes the focus on each opening (autoFocus al
     await app.waitUntil(() => !app.shows("id:kept-popup"));
   }
 });
+
+test("a touch outside closes the popup and does nothing else; a click on a Mac goes through", async () => {
+  for (const [platform, through] of [["ios", false], ["android", false], ["macos", true]] as const) {
+    using app = await open("./AnchorEntry.tsx", { ...WINDOW, platform });
+    await app.waitFor("id:open-box");
+    await app.press("id:open-box");
+    await app.waitFor("id:box-popup");
+    const outside = app.layout("id:open-flipping")!;
+    const position = { x: outside.x + outside.width / 2, y: outside.y + outside.height / 2 };
+    if (through) await app.press("id:open-flipping");
+    else await app.press("id:box-popup-backdrop", { position });
+    await app.waitUntil(() => !app.shows("id:box-popup"));
+    await app.wait(300);
+    expect(app.shows("id:flipping-popup")).toBe(through);
+    // Nothing is left over the page: its buttons work again.
+    await app.press("id:open-box");
+    await app.waitFor("id:box-popup");
+  }
+});

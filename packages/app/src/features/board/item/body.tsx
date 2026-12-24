@@ -168,7 +168,7 @@ export function Headline(props: { item: BoardItemDetail; login: string | null; c
           </View>
           <If when={props.compact}>
             <View class="flex-row items-center gap-[6px]" testID="board-item-subtitle">
-              <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1}>
+              <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1} class="min-w-0 shrink">
                 {[`#${item().number}`, repoName()].join(" · ") + (diff() ? " ·" : "")}
               </WorkText>
               <If when={diff()}>
@@ -201,7 +201,7 @@ export function Headline(props: { item: BoardItemDetail; login: string | null; c
           </Each>
           <If when={item().projects[0]?.title}>
             {(title) => (
-              <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1}>
+              <WorkText size={boardLine("secondary")} color="foreground-muted" numberOfLines={1} class="min-w-0 shrink">
                 {title()}
               </WorkText>
             )}

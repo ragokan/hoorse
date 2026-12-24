@@ -27,13 +27,13 @@ export function ScheduleChip(props: { hostId: string; directory: string | undefi
     <If when={next()}>
       {(schedule) => (
         <Pressable
-          class="min-h-7 flex-row items-center gap-1 self-start rounded-(--radius-control) border border-border bg-surface1 pl-2 pr-3"
+          class="min-h-7 max-w-full flex-row items-center gap-1 self-start rounded-(--radius-control) border border-border bg-surface1 pl-2 pr-3"
           testID="trustme-schedule-chip"
           accessibilityLabel={schedule().name + ", " + scheduleWhen(schedule(), Date.now())}
           onPress={() => openSchedules()}
         >
           <Icon name="calendar-clock" size={14} color="foreground-muted" />
-          <UiText size="sm" color="foreground-secondary" numberOfLines={1}>
+          <UiText size="sm" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink">
             {schedule().name + " · " + scheduleWhen(schedule(), Date.now())}
           </UiText>
         </Pressable>

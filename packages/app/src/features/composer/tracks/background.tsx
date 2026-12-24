@@ -436,7 +436,7 @@ function RowText(props: {
         )}
       </If>
       <View class="flex-row items-center gap-1">
-        <UiText size="sm" color="foreground-muted" numberOfLines={1}>
+        <UiText size="sm" color="foreground-muted" numberOfLines={1} class="min-w-0 shrink">
           {props.kind} · {detail()}
           {suffix()}
         </UiText>

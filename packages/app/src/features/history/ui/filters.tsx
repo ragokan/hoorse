@@ -34,8 +34,6 @@ function ValueFilter<Value extends string>(props: {
   options: readonly FilterOption<Value>[];
   onChange: (value: Value) => void;
   displayLabel?: string;
-  /** Makes the menu scrollable with a `maxHeight` (the folder filter uses 360). */
-  maxHeight?: number;
 }) {
   const label = () => props.displayLabel ?? props.options.find((option) => option.value === props.value)?.label ?? props.value;
   return (
@@ -120,7 +118,6 @@ export function HistoryFolderFilter(props: { folders: readonly HistoryFolderOpti
       value={known() ? historyFilters().folder : "all"}
       // A folder that has no sessions left no longer narrows anything the menu can name.
       displayLabel={known() ? undefined : "Folder: none left"}
-      maxHeight={360}
       options={options()}
       onChange={(folder: string) => setHistoryFilters({ folder })}
     />

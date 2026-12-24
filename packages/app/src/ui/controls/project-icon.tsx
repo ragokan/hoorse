@@ -1,4 +1,4 @@
-import { colorScheme, computed, effect, Image, View } from "nsh";
+import { colorScheme, computed, effect, Image, signal, View } from "nsh";
 import { RADIUS } from "../design/radius";
 import { svgDataUriForScheme } from "../svg-color-scheme";
 import { DEFAULT_IDENTITY_COLOR_NAMES, type IdentityColorName } from "../tokens";
@@ -92,9 +92,11 @@ export function ProjectIcon(props: ProjectIconProps) {
     const uri = source();
     if (uri) void prefetchProjectIcon(uri);
   });
+  // The source that did not load (a web address offline or gone): the initial shows in its place.
+  const failed = signal<string | null>(null);
   return (
     <If
-      when={source()}
+      when={source() === failed() ? null : source()}
       else={
         <View
           testID="project-icon-fallback"
@@ -109,7 +111,7 @@ export function ProjectIcon(props: ProjectIconProps) {
     >
       {(src) => (
         <View class="overflow-hidden" style={{ width: props.size, height: props.size, borderRadius: projectIconRadius(props.size) }} testID="project-icon-image">
-          <Image src={src()} testID="project-icon-source" style={{ width: props.size, height: props.size, objectFit: "cover" }} />
+          <Image src={src()} onError={() => failed.set(source())} testID="project-icon-source" style={{ width: props.size, height: props.size, objectFit: "cover" }} />
         </View>
       )}
     </If>

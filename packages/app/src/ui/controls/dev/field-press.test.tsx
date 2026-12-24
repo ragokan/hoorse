@@ -23,3 +23,15 @@ test("a press on any field's box focuses its input, on every chrome and on the s
   }
   expect(failing).toEqual([]);
 }, 300_000);
+
+test("Tab goes straight from one field's input to the next: no box is a stop of its own", async () => {
+  using app = await open(ENTRY, WIDE);
+  await app.waitFor("id:neutral");
+  await app.press("id:box-field");
+  for (const [index, field] of FIELDS.entries()) {
+    if (index > 0) await app.keyboard.press("tab");
+    const letter = String.fromCharCode(97 + index);
+    await app.keyboard.press(letter);
+    expect(app.texts()).toContain(field + ":" + letter);
+  }
+});

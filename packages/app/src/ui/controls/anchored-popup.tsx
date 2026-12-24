@@ -20,6 +20,7 @@ import {
   View,
   windowSize,
 } from "nsh";
+import { isNative } from "../../app/platform/form-factor";
 import { MOTION, type PopupAnimation } from "../motion";
 
 /** What an anchored popup is placed against: a view (its ref), a point or a box in the root view. */
@@ -188,8 +189,30 @@ function AnchoredSurface(props: AnchoredPopupProps & { closing: boolean; gone: (
   // A view anchor is measured first, so it never shows on the other side for a frame.
   const ready = () => !keepSide() || rect() !== undefined;
 
+  const pressOutside = () => {
+    props.onCancel?.();
+    if (props.closeOnPressOutside !== false) props.onOpenChange?.(false);
+  };
+  // On a touch screen the press outside is the popup's alone, as nsh/base Popover's is. A popup at a point (the code
+  // view's copy menu) leaves it to what is below: a selection handle there takes a drag at once.
+  const takesPressOutside = untracked(() => {
+    const anchor = props.anchor;
+    return isNative && (isViewRef(anchor) || isBounds(anchor));
+  });
+
   return (
     <If when={ready()}>
+      {/* Before the popup: overlays stack in the order they are made. */}
+      {takesPressOutside ? (
+        <Overlay
+          class="inset-0"
+          focusable={false}
+          accessibilityElementsHidden
+          style={{ pointerEvents: !props.closing && props.closeOnPressOutside !== false ? "auto" : "none" }}
+          onPress={pressOutside}
+          testID={props.testID ? `${props.testID}-backdrop` : undefined}
+        />
+      ) : null}
       <Overlay
         anchor={props.anchor}
         closing={props.closing}
@@ -205,8 +228,9 @@ function AnchoredSurface(props: AnchoredPopupProps & { closing: boolean; gone: (
         // Unseen until placed (and capped).
         style={{ opacity: placed() ? 1 : 0 }}
         onPressOutside={() => {
-          props.onCancel?.();
-          if (props.closeOnPressOutside !== false) props.onOpenChange?.(false);
+          // The backdrop took it.
+          if (takesPressOutside && props.closeOnPressOutside !== false) return;
+          pressOutside();
         }}
         onCancel={() => {
           props.onCancel?.();

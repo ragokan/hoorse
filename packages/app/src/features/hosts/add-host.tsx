@@ -176,7 +176,7 @@ function DirectConnectionForm(props: { core: Core | null }) {
             value={host()}
             placeholder="localhost"
             keyboardType="url"
-            returnKeyType="next"
+            returnKeyType="go"
             readonly={saving()}
             autoFocus
             onChange={(value) => {
@@ -253,7 +253,6 @@ function DirectConnectionForm(props: { core: Core | null }) {
           />
           <View
             role="button"
-            focusable
             accessibilityLabel={passwordVisible() ? "Hide password" : "Show password"}
             testID="direct-password-visibility-toggle"
             class="items-center justify-center rounded-(--radius-control) border border-transparent bg-surface2"
@@ -288,7 +287,6 @@ function DirectConnectionForm(props: { core: Core | null }) {
         >
           <View
             role="button"
-            focusable
             accessibilityLabel={advancedOpen() ? "Hide advanced" : "Show advanced"}
             testID="direct-host-advanced-toggle"
             class="flex-row items-center gap-2 self-start py-1"

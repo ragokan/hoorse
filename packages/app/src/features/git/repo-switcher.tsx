@@ -62,7 +62,7 @@ export function RepoSwitcher(props: RepoSwitcherProps) {
             <Icon name="folder-git-2" size={14} color="foreground-muted" />
             <UiText size="sm" weight="medium" numberOfLines={1} class="max-w-[160px]">{label()}</UiText>
             <If when={branch() !== ""}>
-              <UiText size="xs" color="foreground-muted" numberOfLines={1}>{`· ${branch()}`}</UiText>
+              <UiText size="xs" color="foreground-muted" numberOfLines={1} class="min-w-0 shrink">{`· ${branch()}`}</UiText>
             </If>
             <If when={changed() > 0}>
               <UiText size="xs" color="status-warning">{`${changed()} changed`}</UiText>
