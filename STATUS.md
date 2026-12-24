@@ -15,6 +15,9 @@ Beta 61 (`101070061`) is Beta 60 plus the fixes from a check of how the app uses
 - **Left alone:** `Tree.onItemPress` (as in 0.1.7 below); an explicit `focusable` on sidebar rows and menu triggers, which on Android moves
   the focus on a tap (a chat being renamed there may count on that blur); a double press on a Board table column's edge, which shrinks drawn columns to
   their title; `DiffView` for commits, `DatePicker`, `Progress` and `Avatar` in place of our own.
+- **Run on:** headless tests, each fix's failing on Beta 60's code first, and the Android emulator for Back (a side chat's fullscreen
+  message box, Add project) and the side chat's resting place. Not on a real device: toasts in the sheets, a sheet's footer over the
+  keyboard, a tap outside a panel on the iPad, and the password eye with Android's keyboard up.
 - **Trustme's fixes are in the branch, not on its host:** Hoorse Beta has no Trustme code. They go out with Trustme's next deploy.
 
 Beta 60 (`101070060`, commit `0d7829c7`), on every device since 2026-12-23, brought two changes:

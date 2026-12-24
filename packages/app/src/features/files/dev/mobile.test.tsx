@@ -163,7 +163,7 @@ test("android phone: a folder that cannot be read says so inside the sheet, whic
   using app = await openFiles(PHONE);
   await app.host.send("files.fail-list", { path: "src" });
   await app.press("label:src");
-  await app.waitFor("id:file-explorer-pane >> text:Could not open the folder src");
+  await app.waitFor("id:side-panel-sheet >> text:Could not open the folder src");
 });
 
 test("android phone: a result of the filter opens its file in the sheet", async () => {
