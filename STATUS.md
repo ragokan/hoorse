@@ -6,7 +6,8 @@ history keeps earlier states.
 
 ## On `beta/0.1.8`: Beta 61
 
-Beta 61 (`101070061`) is Beta 60 plus the fixes from a check of how the app uses NSH's elements (76 findings, some of them doubles:
+Beta 61 (`101070061`, commit `25f1fafd`) is on two Macs and the iPad since 2026-12-24; the third Mac and the S25 were away. It is Beta 60
+plus the fixes from a check of how the app uses NSH's elements (76 findings, some of them doubles:
 `~/.local/state/hoorse/nsh-elements-audit/findings.md`). The [changelog](CHANGELOG.md) lists what changed; before and after images:
 `~/coding/hoorse-reports/beta-61`.
 
