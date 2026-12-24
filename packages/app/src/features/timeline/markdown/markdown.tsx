@@ -225,6 +225,19 @@ export function standaloneImagesOf(
     : NO_STANDALONE_IMAGES;
 }
 
+/**
+ * The text up to the end of its last image's paragraph. Nothing after it changes which images stand alone, so a reply
+ * that streams on past its images is not parsed for them again.
+ */
+export function throughLastImage(source: string): string {
+  const last = Math.max(source.lastIndexOf("!["), source.search(/<img\b(?![\s\S]*<img\b)/i));
+  if (last < 0) return "";
+  const end = source.slice(last).search(/\n[ \t]*\n/);
+  // A `[name]: address` below may be the image's own.
+  if (end < 0 || /^ {0,3}\[[^\]\n]+\]:/m.test(source.slice(last + end))) return source;
+  return source.slice(0, last + end);
+}
+
 /** How often Find in chat's query occurs in the text as it renders. */
 export function countMarkdownMatches(text: string, query: string): number {
   return countDocumentMatches(parseMarkdownDocument(text), query);
@@ -731,8 +744,9 @@ export function Markdown(props: MarkdownProps) {
   // The images that stand alone in their block (the layout renderImage gives them). Only a text with image syntax
   // is parsed for them: a text without `![` or `<img` has no image to classify.
   // The equality keeps an image's layout from re-running on a change that leaves the set as it was.
+  const imageSource = computed(() => throughLastImage(source()));
   const standalone = computed(
-    () => standaloneImagesOf(source(), linked()),
+    () => standaloneImagesOf(imageSource(), linked()),
     { equals: sameMembers },
   );
   // Install the renderer before giving TextView any source. HTML conversion and newly streamed

@@ -48,6 +48,14 @@ describe("file-views.editor.test", () => {
     await app.waitUntil(() => (app.clipboard() ?? "").includes("read-offset-128"));
   });
 
+  test("at a larger system text size the read gutter still has one number per line", async () => {
+    using app = await open("./FileViewsEntry.tsx", { clock: {}, platform: "android", width: 1100, height: 1700, fontScale: 2 });
+    await app.waitFor("id:tool-code-gutter >> nth=0");
+    const gutter = app.layout("id:tool-code-gutter >> nth=0")!;
+    const editor = app.layout("id:tool-code-editor >> nth=0")!;
+    expect(gutter.height).toBe(editor.height);
+  });
+
   test("tool code boxes grow with their text to 1,000 rows, then show a 400-row window", async () => {
     using app = await open("./ToolCodeSizingEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
     await app.waitFor("id:tool-code-sizing-page");

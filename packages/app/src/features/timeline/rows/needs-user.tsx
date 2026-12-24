@@ -148,7 +148,7 @@ export function NeedsUserRow(props: NeedsUserRowProps) {
         {(status) => (
           <View class="mt-2 flex-row items-center gap-1.5" testID="needs-user-resolved">
             <Icon name="check" size={14} color="foreground-muted" />
-            <UiText size="xs" weight="medium" control color="foreground-muted" numberOfLines={2}>
+            <UiText size="xs" weight="medium" control color="foreground-muted" class="min-w-0 shrink" numberOfLines={2}>
               {resolvedLine(status())}
             </UiText>
           </View>

@@ -52,3 +52,16 @@ test("a tool row with the hover open-file control mounts without a duplicate row
   expect(longButton.x).toBeGreaterThan(longSecondary.x + longSecondary.width);
   app.dispose();
 }, 60_000);
+
+test("an open row keeps its details, and its images are made once, while other rows open", async () => {
+  using app = await open(ENTRY, { clock: {}, platform: "macos", width: 800, height: 600 });
+  await app.waitFor("id:badge-mount-toggle");
+  await app.host.send("badge.open", "first");
+  await app.waitFor("id:badge-details");
+  for (const id of ["second", "third"]) {
+    await app.host.send("badge.open", id);
+    await app.wait(50);
+  }
+  expect(app.texts("id:badge-details")).toEqual(["details 1"]);
+  expect(app.texts("id:badge-images")).toEqual(["images 1"]);
+});

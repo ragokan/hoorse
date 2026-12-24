@@ -75,3 +75,15 @@ test("Copy takes the title and the message, before and after it is resolved; the
   await app.waitFor("id:needs-user-resolved");
   expect(app.shows("id:needs-user-copy")).toBe(true);
 });
+
+test("a long answer wraps inside the block on a phone's width", async () => {
+  using app = await start(390, 844);
+  await app.press("id:needs-user-answer");
+  await app.waitFor("id:needs-user-answer-form-input");
+  await app.type("id:needs-user-answer-form-input", "Keep the old branch name, rebase on main first, and only then push it to the remote so the review stays readable");
+  await app.press("id:needs-user-answer-form-submit");
+  await app.waitFor("id:needs-user-resolved");
+  const block = app.layout(ROW)!;
+  const line = app.layout("text:/^Answered: Keep the old/")!;
+  expect(line.x + line.width).toBeLessThanOrEqual(block.x + block.width);
+});

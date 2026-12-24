@@ -1,7 +1,7 @@
 // Each former test file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/markdown/markdown.test.ts
 import { expect, test, describe } from "nsh/test";
-import { markdownWork, parseMarkdownDocument, parseSettledMarkdown, standaloneImagesOf } from "./markdown";
+import { markdownWork, parseMarkdownDocument, parseSettledMarkdown, standaloneImagesOf, throughLastImage } from "./markdown";
 import { TextView, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { skillMentionPattern } from "../../composer/logic/skill-mention";
 import { matchCommandLink } from "./command-links";
@@ -875,6 +875,18 @@ describe("standalone image parse reuse", () => {
     expect(markdownWork.parses).toBe(before);
     expect([...standaloneImagesOf("![chart](chart.png)", null)]).toEqual(["chart.png"]);
     expect(markdownWork.parses).toBe(before + 1);
+  });
+
+  test("a text is read for its images up to the end of the last one's paragraph, which finds the same ones", () => {
+    const rest = "\n\nA paragraph after it.\n\n- a list\n";
+    for (const head of ["![chart](chart.png)", "Text.\n\n> ![quoted](quote.png)", "![one](a.png) in a line\n\n<IMG src=\"b.png\">", "- ![item](item.png)"]) {
+      expect(throughLastImage(head + rest)).toBe(head);
+      expect([...standaloneImagesOf(throughLastImage(head + rest), null)]).toEqual([...standaloneImagesOf(head + rest, null)]);
+    }
+    expect(throughLastImage("![chart](chart.png) still arriv")).toBe("![chart](chart.png) still arriv");
+    expect(throughLastImage("No image here.")).toBe("");
+    const named = "![chart][one]\n\nText.\n\n[one]: chart.png\n";
+    expect([...standaloneImagesOf(throughLastImage(named), null)]).toEqual(["chart.png"]);
   });
 });
 

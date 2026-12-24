@@ -1,7 +1,7 @@
 // Hover is the nearest `group` (the row and its details): the label brightens, the icon slot shows the
 // chevron, the open-file button appears.
 // In the timeline the stream's gaps space the rows, so the badge has no margins of its own here.
-import { cleanup, computed, createAnimatedValue, createMotion, type Edges, effect, lifecycle, type JSX, signal, Text, type TextStyle, type ViewRef, View } from "nsh";
+import { cleanup, computed, createAnimatedValue, createMotion, type Edges, effect, lifecycle, type JSX, signal, Text, type TextStyle, untracked, type ViewRef, View } from "nsh";
 import { isNative } from "../../../app";
 import { fontSizes, lineHeightOf } from "../../../ui/appearance";
 import { Icon, type IconName } from "../../../ui/icons/Icon";
@@ -218,6 +218,9 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
     else apply();
   };
   const expanded = () => props.isExpanded;
+  // As computeds too: every row's toggle hands `isExpanded` over again, and each read of an element prop builds it.
+  const showsDetails = computed(() => expanded() && !!props.renderDetails);
+  const afterHeader = computed(() => props.afterHeader);
   // A summary's label sets on its own line height (`lineHeightOf`), so the glyphs can sit level with its first line: they take a
   // frame of one row's height (or of the line, if that is taller), and the label's padding centres the first line in the same frame.
   const line = () => lineHeightOf(fontSizes().compact, "ui");
@@ -407,8 +410,8 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
         </View>
       ) : null}
       {/* `afterHeader`: the bleed is for the header's hover fill; content below it starts where the chat text does. */}
-      {props.afterHeader ? <View style={{ marginHorizontal: TOOL_ROW_BLEED }}>{props.afterHeader}</View> : null}
-      {expanded() && props.renderDetails ? (
+      {afterHeader() ? <View style={{ marginHorizontal: TOOL_ROW_BLEED }}>{afterHeader()}</View> : null}
+      {showsDetails() ? (
         // A call's details sit 4 under its header at the chat text's edge (as `afterHeader` does); a group's rows keep the row's
         // bleed for their own hover pills.
         <View
@@ -416,7 +419,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
           style={props.summary ? undefined : { marginHorizontal: TOOL_ROW_BLEED }}
           testID="tool-call-badge-details"
         >
-          {props.renderDetails()}
+          {untracked(() => props.renderDetails)?.()}
         </View>
       ) : null}
     </View>

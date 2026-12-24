@@ -1,5 +1,5 @@
 // The body of an expanded tool call (inline in the timeline, at most `maxHeight` tall, scrolling inside).
-import { computed, effect, Image, keymap, Scroll, type ScrollEvent, type ScrollRef, signal, Text, untracked, View } from "nsh";
+import { computed, effect, fontScale, Image, keymap, Scroll, type ScrollEvent, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { isCompact, pollWhileAppDataActive } from "../../../app";
 import { appearanceSettings, codeFontStyle, ReadOnlyCodeView, textSize, UiText, pressCursor, cx } from "../../../ui";
 import { lineHeightOf, stepLineHeight } from "../../../ui/appearance";
@@ -91,10 +91,10 @@ function editDiffOf(detail: Extract<ToolCallDetail, { type: "edit" }>): {
   };
 }
 
-/** `lineNumberGutterWidth`: two digits at least, 0.62 em per digit, plus 12. */
+/** `lineNumberGutterWidth`: two digits at least, 0.62 em per digit at the system's text size, plus 12. */
 function gutterWidth(maxLineNumber: number, fontSize: number): number {
   const digits = Math.max(2, String(maxLineNumber).length);
-  return digits * Math.ceil(fontSize * 0.62) + 12;
+  return digits * Math.ceil(fontSize * 0.62 * fontScale()) + 12;
 }
 
 /**
@@ -561,6 +561,11 @@ function DetailSections(props: {
   const shell = () => d() as Extract<ToolCallDetail, { type: "shell" }>;
   const isShell = computed(() => d().type === "shell");
   const isEdit = computed(() => d().type === "edit");
+  const thought = computed(() => {
+    const detail = d();
+    return props.toolName === "thinking" && detail.type === "unknown" && typeof detail.input === "string" && detail.output === null ? detail.input : null;
+  });
+  const isThought = computed(() => thought() !== null);
   const hoorseSections = () =>
     d().type === "unknown" && props.toolName
       ? buildHoorseToolDetailSections(props.toolName, (d() as { input: unknown }).input, (d() as { output: unknown }).output)
@@ -570,6 +575,7 @@ function DetailSections(props: {
       {/* One section for a command's lifetime: its live output updates the text in place. */}
       {isShell() ? <ShellDetailSection command={shell().command} output={shell().output} wrap={props.wrap} boxed={props.boxedBleeds} /> : null}
       {isEdit() ? <EditDiffSection detail={() => d() as Extract<ToolCallDetail, { type: "edit" }>} boxed={props.boxedBleeds} wrap={props.wrap && isCompact()} /> : null}
+      {isThought() ? <ReasoningSection text={thought() ?? ""} streaming={props.streaming} /> : null}
       {(() => {
         const detail = d();
         switch (detail.type) {
@@ -614,9 +620,8 @@ function DetailSections(props: {
           case "plain_text":
             return detail.text ? <ScrollablePlainTextSection text={detail.text} /> : null;
           case "unknown":
-            if (props.toolName === "thinking" && typeof detail.input === "string" && detail.output === null) {
-              return <ReasoningSection text={detail.input} streaming={props.streaming} />;
-            }
+            // ReasoningSection above, so a streaming thought grows in its mounted Markdown.
+            if (isThought()) return null;
             return hoorseSections() ? (
               hoorseSections()!.map((section) => <HoorseDetailSection section={section} />)
             ) : (
