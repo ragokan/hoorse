@@ -208,7 +208,7 @@ See [src/delegation/tools.ts](../packages/oc-plugin/src/delegation/tools.ts) and
 ## Archive and automatic archive
 
 Every delegated child follows the same archive lifecycle. After a succeeded, failed or
-interrupted child is idle for ten minutes, the plugin may archive it. Every unarchived descendant
+interrupted child is idle for ten minutes, the plugin may archive it at its next pass, every two minutes. Every unarchived descendant
 gets its own idle window. Running children, active native automations and pending forms,
 permissions or inbox work remain protected. A child with no outcome or an unknown outcome is
 unfinished and remains protected.

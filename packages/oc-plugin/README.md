@@ -73,7 +73,7 @@ create checkouts. Archive and unarchive never change a checkout; unarchive requi
 folder to exist.
 
 Finished children, including failed or interrupted ones, are eligible for automatic archive
-after ten minutes idle; archive a child sooner with `subagent_archive`. A follow-up to an
+after ten minutes idle, at the next pass (every two minutes); archive a child sooner with `subagent_archive`. A follow-up to an
 automatically archived child revives it and runs; an explicitly archived child refuses one.
 Every unarchived descendant gets its own idle window. Active native automations owned by a member
 hold the tree, including delayed automatic resumes; disabled automations in one Location do not
