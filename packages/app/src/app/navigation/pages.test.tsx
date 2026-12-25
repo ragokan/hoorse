@@ -41,7 +41,7 @@ test("closing Settings shows the session it opened over as it was: not mounted a
   expect(app.count("id:chat-find")).toBe(1);
 });
 
-// Mac and iPad keep the last three session screens (navigation/screens.tsx SessionPages): one shown again is the same
+// Mac and iPad keep the last two session screens (navigation/screens.tsx SessionPages): one shown again is the same
 // screen, as it was left.
 const SIDEBAR = { "@hoorse:dev/session-sidebar": "1" };
 const STREAMED = "@hoorse:dev/session-streamed";
@@ -87,6 +87,25 @@ test("a session shown again comes back as it was left: its Find bar still open o
   await app.press(row(fixtureIds.longTimeline));
   await app.waitFor("id:chat-find");
   expect(app.texts().find((text) => FIND_COUNT.test(text))).toBe(count);
+});
+
+test("the chat before the last one is kept, the one before that leaves: shown again, it is built anew", async () => {
+  using app = await showOver(fixtureIds.idle);
+  await app.keyboard.press("mod+f");
+  await app.waitFor("id:chat-find");
+  await app.press(row(fixtureIds.longTimeline));
+  await app.waitFor(LONG_TAIL);
+  await app.press(row(fixtureIds.idle));
+  await app.waitFor("id:chat-find");
+  await app.press(row(fixtureIds.longTimeline));
+  await app.waitFor(LONG_TAIL);
+  await app.press(row(fixtureIds.readyToReview));
+  await app.waitFor(LONG_TAIL, { state: "gone" });
+  await app.press(row(fixtureIds.idle));
+  await app.wait(300);
+  expect(app.count("id:chat-find")).toBe(0);
+  await app.keyboard.press("mod+f");
+  await app.waitFor("id:chat-find");
 });
 
 // Going back to a kept chat focuses its composer on the Mac, where the keyboard is the user's to raise. On the iPad (a

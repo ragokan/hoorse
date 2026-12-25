@@ -293,7 +293,7 @@ does not read as running), and, when it was left scrolled up, everything from a 
 reading place down, so it returns there at once. A trim changes no history, so the history epoch
 holds, but it drops the native cursor: the next older read rebuilds the paging position (see
 [Persisted cache](#persisted-cache)), and an older page read across a trim is discarded. On the Mac
-and iPad the last three session screens stay mounted (`SessionPages` in `navigation/screens.tsx`): a hidden one
+and iPad the last two session screens stay mounted (`SessionPages` in `navigation/screens.tsx`): a hidden one
 still holds its timeline, so it neither trims nor drops its events, and it shows again without a read. It leaves
 once its chat grows 20 messages while hidden, and the timeline then trims as any left chat's does. A resident
 chat's events stop with its demand, so a return reads its info and one `limit: 1` message. If its

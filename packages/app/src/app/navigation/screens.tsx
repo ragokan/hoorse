@@ -97,10 +97,11 @@ function mountedRoutes(list: readonly Route[]): Route[] {
 }
 
 /**
- * How many session screens stay mounted outside a phone: the one showing and the ones shown just before it, hidden.
- * Going back to one of them only shows it again, as it was left; the oldest goes as another opens.
+ * How many session screens stay mounted outside a phone: the one showing and the one shown just before it, hidden.
+ * Going back to it only shows it again, as it was left; it goes as another opens. A third takes 14 to 29 MB after a
+ * round of long chats, and spares its chat 50 ms.
  */
-const KEPT_SESSION_SCREENS = 3;
+const KEPT_SESSION_SCREENS = 2;
 
 /** The one page all session routes share outside a phone, so a switch between sessions keeps it (SessionPages). */
 const SESSIONS_PAGE: RouteOf<"session"> = { kind: "session", hostId: "", sessionId: "" };
