@@ -610,7 +610,8 @@ test("at most four worktrees are read at once", async () => {
   let running = 0;
   let most = 0;
   for (const line of (await readFile(log, "utf8")).split("\n")) {
-    running += line === "start" ? 1 : line === "end" ? -1 : 0;
+    if (line === "start") running += 1;
+    if (line === "end") running -= 1;
     most = Math.max(most, running);
   }
   expect(most).toBeGreaterThan(1);
