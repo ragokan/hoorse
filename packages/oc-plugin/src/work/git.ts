@@ -4,6 +4,10 @@ const TIMEOUT_MS = 10_000;
 
 export type GitResult = { ok: true; stdout: string } | { ok: false; message: string };
 
+// On APFS the threads git starts to stat its index wait on each other in the kernel: with a warm
+// cache, as on every poll, they take up to ten times the CPU and no less time.
+const PRELOAD = process.platform === "darwin" ? ["-c", "core.preloadIndex=false"] : [];
+
 /** Run git in `cwd` without prompts or optional locks. Never throws when git is missing. */
 export async function runGit(
   args: string[],
@@ -11,7 +15,7 @@ export async function runGit(
 ): Promise<GitResult> {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
   // `core.fsmonitor` is a command from the repository's own config, run on every index read.
-  const result = await spawnCapture(["git", "-c", "core.fsmonitor=false", ...args], {
+  const result = await spawnCapture(["git", "-c", "core.fsmonitor=false", ...PRELOAD, ...args], {
     cwd: opts.cwd,
     env: { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" },
     stdin: "ignore",

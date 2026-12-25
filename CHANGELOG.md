@@ -4,6 +4,7 @@ What each version changed, newest first.
 
 ## Unreleased
 
+- **Less CPU for git:** on a Mac, the reads behind the Work card, the Git tab and the composer's line counts take about half the CPU in a repository with several worktrees and far less in a very large one.
 - **Side panel tabs scroll into view:** a tab you open or pick now shows whole, its close button included, instead of starting partly under "+", and stays whole when its name arrives, as a new side chat's does. If you scroll the strip yourself, it stays where you left it until you pick another tab.
 - **Messages in sheets:** on a phone, the short messages that confirm or refuse something ("Committed", "Couldn't watch…") show in the Git, Files and Work sheets, on a Board item and over an open image. They used to appear behind them.
 - **Android Back goes one step back** inside Add project, the model settings and a side chat's fullscreen message box, instead of closing the whole panel. On a tablet it also closes the panels it used to ignore.

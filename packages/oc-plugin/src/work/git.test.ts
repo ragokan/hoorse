@@ -41,6 +41,13 @@ test("runGit runs in a folder and reports failures without throwing", async () =
   expect(missing.ok).toBe(false);
 });
 
+test("runGit starts no index preload threads on macOS", async () => {
+  const cwd = await repo("preload");
+  const result = await runGit(["config", "--get", "core.preloadIndex"], { cwd });
+  if (process.platform !== "darwin") return;
+  expect(result.ok && result.stdout.trim()).toBe("false");
+});
+
 test("runGit returns a failure when git is not on PATH", async () => {
   const cwd = await repo("nogit");
   const empty = join(dir, "empty");
