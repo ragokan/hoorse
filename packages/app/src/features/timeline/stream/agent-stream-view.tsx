@@ -1082,12 +1082,13 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     scheduleCapture();
   };
   model.onRowLayout = onRowLayout;
+  const promptIDs = computed(() => new Set(prompts().map((prompt) => prompt.messageID)));
   const activePromptID = computed(() => {
     const allPrompts = prompts();
     if (!allPrompts.length) return null;
     return nearBottom()
       ? allPrompts[allPrompts.length - 1]!.messageID
-      : resolveActivePromptID(allPrompts, readingLineMessageID(), timeline.messageIDs());
+      : resolveActivePromptID(allPrompts, readingLineMessageID(), timeline.messageIDs(), promptIDs());
   });
   effect(() => {
     if (railShown()) untracked(measureReading);

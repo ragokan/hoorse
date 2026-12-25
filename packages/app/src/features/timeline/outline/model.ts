@@ -84,11 +84,12 @@ export function resolveActivePromptID(
   prompts: readonly ChatPrompt[],
   anchorMessageID: string | null,
   transcriptIDs: readonly string[] = [],
+  /** The ids of `prompts`: a caller that asks as the reader scrolls keeps the set. */
+  promptIDs: ReadonlySet<string> = new Set(prompts.map((prompt) => prompt.messageID)),
 ): string | null {
   if (anchorMessageID === null) return null;
   const position = transcriptIDs.indexOf(anchorMessageID);
   if (position >= 0) {
-    const promptIDs = new Set(prompts.map((prompt) => prompt.messageID));
     for (let at = position; at >= 0; at--) if (promptIDs.has(transcriptIDs[at]!)) return transcriptIDs[at]!;
     const loaded = new Set(transcriptIDs);
     let unloaded: string | null = null;
