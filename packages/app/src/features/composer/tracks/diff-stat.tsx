@@ -1,20 +1,27 @@
 // The pill's visible reads; Core owns Git activation and totals.
 import { computed, effect, resource, signal, untracked, View } from "nsh";
-import { appDataActive, pollWhileAppDataActive, usePageShown } from "../../../app";
+import { appDataActive, pollWhileAppDataActive, usePageShown, whileAppDataActive } from "../../../app";
 import type { FolderDiffStat, HostStore } from "../../../core";
 import { controlSizing, cx, UiText } from "../../../ui";
+import { type CoalesceTiming, createCoalescer } from "../../git/logic/coalesce";
+import { agentWorkedIn } from "../../git/shared";
 import { PILL_RESCAN_MS, startPillReader, type PillRead, type PillReader } from "../../git/logic/pill";
 import { PILL_CLASS, PILL_HIT_SLOP, PILL_HOVER_CLASS } from "./bar";
 
-// OpenCode 2.4 sends no event when a file in the working tree changes, so a visible pill looks
-// every two seconds, and at once on `filesystem.changed`. It looks with `vcs.status`: each
+// OpenCode 2.6 sends no event when a file in the working tree changes, so a visible pill looks when an
+// agent's tool or run in the folder ends, when the user comes back to the window, on
+// `filesystem.changed` (a branch switch), and every ten seconds for an edit made elsewhere. A look
+// starts several git processes on the host, over 100 ms of CPU in a repository of 3,000 files: every
+// two seconds, a chat on screen cost the host far more than the app itself. It looks with `vcs.status`: each
 // uncommitted file's counts without patches, about 90 bytes a file. The totals come from
 // `vcs.diff`, whose answer carries every changed line: a few hundred KB for a large change, which a
 // phone downloaded every two seconds (10 MB a minute). The diff is read again only when the status
 // changes, an event or a reconnect says the branch may have moved, or the backstop below runs.
 // Summing the status instead would drop the branch's commits: a worktree whose work is committed
 // has an empty status.
-const STATUS_PROBE_MS = 2_000;
+const STATUS_PROBE_MS = 10_000;
+/** Tools that end one after another are looked at together, at most every five seconds. */
+const WORKED: CoalesceTiming = { delayMs: 2_000, maxWaitMs: 5_000 };
 // A pull, reset or rebase of a tree whose status stays the same moves the branch totals without
 // an event, and no OpenCode 2.4 route shows a commit SHA to watch. Opening the chat again reads
 // them too.
@@ -117,6 +124,7 @@ export function useVisibleFolderDiffStat(input: {
     const release = host.lease({ folders: [directory] });
     const current = startPillReader(host, directory, (read) => repoRead.set({ host, directory, read }));
     reader = current;
+    const worked = createCoalescer(() => untracked(invalidateStatus), WORKED);
     const unsubscribe = host.events.subscribe((frame) => {
       // KEEP_IN_FLIGHT: a gap in the stream never restarts a read in flight.
       if (frame.type !== "event") {
@@ -125,6 +133,7 @@ export function useVisibleFolderDiffStat(input: {
         current.rescan();
         return;
       }
+      if (untracked(() => agentWorkedIn(host, frame.event, directory, undefined))) return worked.poke();
       const eventDirectory = frame.event.location?.directory;
       if (eventDirectory && eventDirectory !== directory) return;
       const type = frame.event.type;
@@ -141,13 +150,17 @@ export function useVisibleFolderDiffStat(input: {
     return () => {
       unsubscribe();
       release();
+      worked.cancel();
       current.stop();
       if (reader === current) reader = undefined;
     };
   });
-  pollWhileAppDataActive(() => {
+  const probe = () => {
     if (!status.loading()) status.refetch();
-  }, STATUS_PROBE_MS, { when: () => active() && !!git(), immediate: false });
+  };
+  pollWhileAppDataActive(probe, STATUS_PROBE_MS, { when: () => active() && !!git(), immediate: false });
+  // Back in the window from an editor or a terminal.
+  whileAppDataActive(probe, { when: () => active() && !!git(), actively: true });
   pollWhileAppDataActive(() => {
     if (!diff.loading()) diff.refetch();
   }, DIFF_BACKSTOP_MS, { when: () => active() && !!git(), immediate: false });

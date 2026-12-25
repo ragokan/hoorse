@@ -251,6 +251,7 @@ test("an edit during the pill's first read of the totals reads them again", asyn
   await app.clock!.runFor(1_000);
   // Written after the first look at the status, while the totals are still being read.
   await app.host.send("git.agent-wrote", { file: "late.ts" });
+  await app.host.send("git.event", { type: "session.tool.success", directory: FOLDERS.aurora, sessionID: "ses_fx_idle" });
   await app.clock!.runFor(4_000);
   await app.host.send("git.release-diff");
   await app.clock!.runFor(1_000);

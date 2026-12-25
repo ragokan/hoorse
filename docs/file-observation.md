@@ -42,9 +42,12 @@ branch under another name, a push goes to the branch's own name and tracks that;
 upstream is left to `push.default`. A pull fetches outside the repository's queue and only
 fast-forwards inside it, so a slow remote doesn't block status.
 
-OpenCode 2.4 has no general working-tree change event, so a visible pill probes `vcs.status`
-every two seconds and on `filesystem.changed`. Don't use `vcs.diff` for that poll: it returns
-patches, hundreds of KB for a large change. Don't sum status counts in place of diff totals:
+OpenCode 2.6 has no general working-tree change event (`filesystem.changed` comes with a branch
+switch, not with an edit), so a visible pill probes `vcs.status` when a tool or a run in the folder
+ends, when the window gets the focus back, on `filesystem.changed`, and every ten seconds for an edit
+made elsewhere. A probe runs several git processes on the host, over 100 ms of CPU in a repository of
+3,000 files: don't shorten the interval without measuring it. Don't use `vcs.diff` for that poll: it
+returns patches, hundreds of KB for a large change. Don't sum status counts in place of diff totals:
 status covers only uncommitted changes, including untracked files. The pill shows branch totals
 since the merge base, including commits, even when status is empty.
 

@@ -532,15 +532,16 @@ test("diff stat: Git branch totals are read-only and refresh on events and a pro
   expect(app.spanStyle("text:-1")).toMatchObject({ color: "#fc618dff", fontSize: 13, fontWeight: 400 });
   expect(app.accessibility("id:composer-diff-stat-pill")?.role).toBe("button");
   expect(find(app, "GET", "/api/vcs/diff")[0]?.query).toMatchObject({ mode: "branch", context: "0", untracked: "files" });
-  // Idle, the pill looks at the working tree every two seconds through the status, not by
-  // downloading the branch's patches again.
+  // Idle, the pill looks at the working tree every ten seconds (a look runs git on the host) through the
+  // status, not by downloading the branch's patches again.
   const diffs = () => find(app, "GET", "/api/vcs/diff").length;
   const probes = () => find(app, "GET", "/api/vcs/status").length;
   const opened = diffs();
   const probed = probes();
-  await app.clock!.runFor(10_000);
+  await app.clock!.runFor(30_000);
   expect(diffs()).toBe(opened);
-  expect(probes() >= probed + 4).toBe(true);
+  expect(probes()).toBeGreaterThanOrEqual(probed + 2);
+  expect(probes()).toBeLessThanOrEqual(probed + 4);
   // A file event the status doesn't reflect, such as an ignored file's, only probes.
   const beforeTouch = probes();
   await app.press("id:dev-touch-folder");
@@ -554,9 +555,17 @@ test("diff stat: Git branch totals are read-only and refresh on events and a pro
   await app.waitFor("text:-21", { timeout: 500 });
   await app.press("id:dev-change-diff");
   await app.waitFor("text:-31", { timeout: 500 });
-  await app.press("id:dev-change-diff"); // No event this time: the next probe sees the edit.
+  await app.press("id:dev-change-diff"); // No event this time: an agent's run that ends here has the pill look again.
   expect(has(app, "text:-31")).toBe(true);
-  await app.waitFor("text:-41", { timeout: 2200 });
+  await app.host.send("dev.composer-turn-ended", { sessionID: "ses_fx_idle" });
+  await app.waitFor("text:-41", { timeout: 3000 });
+  // An edit made elsewhere shows with the next look.
+  await app.press("id:dev-change-diff");
+  await app.press("id:dev-change-diff");
+  await app.press("id:dev-change-diff");
+  await app.press("id:dev-change-diff");
+  await app.clock!.runFor(10_000);
+  await app.waitFor("text:-81", { timeout: 500 });
   const diffReads = () => find(app, "GET", "/api/vcs/diff").length;
   const before = diffReads();
   await app.setLifecycle("background");

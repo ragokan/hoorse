@@ -64,11 +64,11 @@ function isGroupable(item: StreamItem): item is GroupableItem {
     return false;
   }
   if (isQuestionCard(item)) return false;
+  const { name } = item.payload.data;
   // Trustme's GenUI cards always show on their own, never folded into a tool-call group.
-  if (genuiBuild()?.isTool(describeToolCall(item).name)) return false;
+  if (genuiBuild()?.isTool(name)) return false;
   // A needs_user call is its own block, never folded into a tool call group.
-  if (item.kind === "tool_call" && describeToolCall(item).name.trim().toLowerCase() === "needs_user") return false;
-  return true;
+  return name.trim().toLowerCase() !== "needs_user";
 }
 
 function createRun(calls: readonly GroupableItem[], isSealed: boolean): ToolCallRun {
