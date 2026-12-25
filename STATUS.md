@@ -30,11 +30,20 @@ Beta 60 (`101070060`, commit `0d7829c7`), on every device since 2026-12-23, brou
   changed component kept its old pass. Fixed, with every older result dropped; all 445 app test files then ran on Beta 60's code and
   passed. 0.1.7 is not affected: its version bump had made every file run.
 
-## On `perf/0.1.8-daemon`: daemon and plugin cost
+## On `perf/0.1.8`: less CPU in the app, the daemon and the host's git
 
-Two changes, not merged or installed: compressed frames prime zlib with 16 KiB (streaming −19% to −26% daemon
-instructions), and background git reads stop starting index preload threads on macOS (`work.state` and `git.status`
-CPU down by about half or more). Numbers and the open proposals: `~/coding/hoorse-reports/daemon-cost-2026-12-25/`.
+Off `beta/0.1.8`, not merged, pushed or installed. No screenshots compared, nothing run on a phone or tablet.
+
+- **App:** a streamed word no longer works out the reply's styles, the tool groups, the Work card's needs and the permission card again
+  (a third fewer instructions); a closed command palette lists nothing; tool groups, the outline rail and the Mac menu bar redo only what
+  changed. Evidence: `~/coding/hoorse-reports/streaming-cost-2026-12-25`.
+- **The Git totals under the composer** look when a tool or run ends, on focus and every 10 s, not every 2 s
+  ([file observation](docs/file-observation.md)). An edit made elsewhere can show up to 10 s late: the maintainer decides; it is a commit of its own.
+- **Daemon and plugin:** compressed frames prime zlib with 16 KiB (streaming −19% to −26% daemon instructions), and background git reads
+  start no index preload threads on macOS (`work.state` and `git.status` CPU down by about half or more). Evidence:
+  `~/coding/hoorse-reports/daemon-cost-2026-12-25`.
+- **Open, the maintainer's to decide:** keep 2 session screens instead of 3 (14 to 29 MB; the third-latest chat opens in 120 ms, not 70)
+  and how often the automatic archive looks. No leak was found: `~/coding/hoorse-reports/app-memory-2026-12-25`.
 
 ## 0.1.7 (2026-12-23)
 
