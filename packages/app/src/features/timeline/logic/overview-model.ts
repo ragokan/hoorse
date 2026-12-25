@@ -2,7 +2,7 @@ import { getHoorseToolActionLabel } from "./display/index";
 import { isTurnTrigger } from "./turn-membership";
 
 import type { ToolCallDetail } from "../../../core/index";
-import { isAgentMessageRow } from "./stream-types";
+import { isAgentMessageRow, type ToolCallItem } from "./stream-types";
 
 import { describeToolCall, isRunning, type GroupableItem, type ToolCallRun } from "./grouping";
 
@@ -43,14 +43,43 @@ function isSearchCall(name: string): boolean {
   return DIRECT_SEARCH_TOOL_SUFFIX_PATTERN.test(name);
 }
 
+/** What a call counts as: an action by its label, files by their paths, else the summary's own count. */
+type CountedAs =
+  | { action: string }
+  | { edited: readonly string[] }
+  | { read: string }
+  | { count: "commandCount" | "searchCount" | "otherToolCount" };
+
+/** A group is summarized again by each change of a run, and its calls keep their item until they change themselves. */
+const countedAs = new WeakMap<ToolCallItem, CountedAs>();
+
+/** Test hook: calls read for what they count as. */
+export const overviewWork = { calls: 0 };
+
+function countOf(call: ToolCallItem): CountedAs {
+  const known = countedAs.get(call);
+  if (known) return known;
+  overviewWork.calls += 1;
+  const { name, detail, status } = describeToolCall(call);
+  // Cancellation can happen before the operation commits.
+  const action = getHoorseToolActionLabel(name, detail, status);
+  const counted: CountedAs = action
+    ? { action }
+    : detail.type === "edit" || detail.type === "write"
+      ? { edited: editedPaths(detail) }
+      : detail.type === "read"
+        ? { read: detail.filePath }
+        : { count: detail.type === "shell" ? "commandCount" : detail.type === "search" || isSearchCall(name.trim().toLowerCase()) ? "searchCount" : "otherToolCount" };
+  countedAs.set(call, counted);
+  return counted;
+}
+
 /** Counts calls by what they did and messages by what they say, for any summary of a stretch of agent work. */
 function summarizeToolCalls(calls: readonly GroupableItem[]): OverviewSummary {
   const editedFiles = new Set<string>();
   const readFiles = new Set<string>();
+  const counts = { commandCount: 0, searchCount: 0, otherToolCount: 0 };
   let thoughtCount = 0;
-  let commandCount = 0;
-  let searchCount = 0;
-  let otherToolCount = 0;
   let agentMessageCount = 0;
   let agentErrorCount = 0;
   let agentRequestCount = 0;
@@ -70,32 +99,18 @@ function summarizeToolCalls(calls: readonly GroupableItem[]): OverviewSummary {
       continue;
     }
     if (isTurnTrigger(call)) continue;
-    const descriptor = describeToolCall(call);
-    const normalizedName = descriptor.name.trim().toLowerCase();
-    // Cancellation can happen before the operation commits.
-    const action = getHoorseToolActionLabel(descriptor.name, descriptor.detail, descriptor.status);
-    if (action) {
-      hoorseActions[action] = (hoorseActions[action] ?? 0) + 1;
-    } else if (descriptor.detail.type === "edit" || descriptor.detail.type === "write") {
-      for (const path of editedPaths(descriptor.detail)) editedFiles.add(path);
-    } else if (descriptor.detail.type === "shell") {
-      commandCount += 1;
-    } else if (descriptor.detail.type === "read") {
-      readFiles.add(descriptor.detail.filePath);
-    } else if (descriptor.detail.type === "search" || isSearchCall(normalizedName)) {
-      searchCount += 1;
-    } else {
-      otherToolCount += 1;
-    }
+    const counted = countOf(call);
+    if ("action" in counted) hoorseActions[counted.action] = (hoorseActions[counted.action] ?? 0) + 1;
+    else if ("edited" in counted) for (const path of counted.edited) editedFiles.add(path);
+    else if ("read" in counted) readFiles.add(counted.read);
+    else counts[counted.count] += 1;
   }
 
   return {
     thoughtCount,
     editedFileCount: editedFiles.size,
-    commandCount,
     readFileCount: readFiles.size,
-    searchCount,
-    otherToolCount,
+    ...counts,
     agentMessageCount,
     agentErrorCount,
     agentRequestCount,
@@ -109,7 +124,7 @@ export function buildOverviewGroup(run: ToolCallRun): OverviewToolCallGroup {
     run,
     isLoading: run.calls.some(isRunning),
     isError: run.calls.some(
-      (call) => call.kind === "tool_call" && describeToolCall(call).status === "failed",
+      (call) => call.kind === "tool_call" && call.payload.data.status === "failed",
     ),
     isThinking: run.latest.kind === "thought" && run.latest.status !== "ready",
     summary: summarizeToolCalls(run.calls),

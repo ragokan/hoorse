@@ -2,7 +2,7 @@ import { describe, expect, test } from "nsh/test";
 import type { ToolCallDetail } from "../../../core/index";
 import type { AgentMessageEvent, StreamItem, ToolCallItem } from "./stream-types";
 import { overviewSummaryLabel } from "./overview-label";
-import { buildOverviewGroup } from "./overview-model";
+import { buildOverviewGroup, overviewWork } from "./overview-model";
 import type { GroupableItem, ToolCallRun } from "./grouping";
 
 const at = new Date(0);
@@ -33,6 +33,16 @@ describe("overview of a run", () => {
       call("skill", { type: "generic" } as unknown as ToolCallDetail),
     ]);
     expect(summary).toMatchObject({ thoughtCount: 1, commandCount: 1, readFileCount: 1, editedFileCount: 2, searchCount: 2, otherToolCount: 1 });
+  });
+
+  test("a run summarized again reads only the calls that changed", () => {
+    const calls = Array.from({ length: 50 }, (_, index) => call("read", { type: "read", filePath: `${index}.ts` }));
+    const running = call("bash", { type: "shell", command: "ls" }, "running");
+    expect(summarize([...calls, running])).toMatchObject({ readFileCount: 50, commandCount: 1 });
+    const before = overviewWork.calls;
+    const done = { ...running, payload: { source: "agent" as const, data: { ...running.payload.data, status: "completed" as const } } };
+    expect(summarize([...calls, done])).toMatchObject({ readFileCount: 50, commandCount: 1 });
+    expect(overviewWork.calls - before).toBe(1);
   });
 
   test("a message from an agent is counted by what it says (an error, a request, anything else), not as a tool", () => {
