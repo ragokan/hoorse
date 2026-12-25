@@ -3,7 +3,7 @@
 // View › Zoom In / Zoom Out / Actual Size / Force Reload / Toggle Developer Tools. Services needs
 // no item here: NSH's macOS host puts a Services submenu into the app menu itself (its chrome adds
 // one above Hide and makes it AppKit's services menu), as every AppKit app has it.
-import { effect } from "nsh";
+import { computed, effect } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { desktopWindows } from "./windowless";
 import { APP_NAME } from "../constants";
@@ -63,10 +63,19 @@ export function applicationMenuTemplate(): MenuItem[] {
   ];
 }
 
+/**
+ * The menu as it changes. Every chat switch and overlay registers actions of its own, which leaves these items as they
+ * are, and AppKit builds the whole bar again for each menu it is given. A press runs its action by id, so an equal menu
+ * stays right.
+ */
+export const applicationMenu = () =>
+  computed(applicationMenuTemplate, { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+
 /** Sets the application menu and keeps it current (call inside a component). */
 export function ApplicationMenu() {
   // A browser, iOS and Android have no application menu (nsh/desktop's `isAvailable` is false there).
   if (!desktopWindows) return <></>;
-  effect(() => Menu.setApplicationMenu(applicationMenuTemplate()));
+  const menu = applicationMenu();
+  effect(() => Menu.setApplicationMenu(menu()));
   return <></>;
 }

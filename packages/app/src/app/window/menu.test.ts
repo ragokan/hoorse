@@ -3,13 +3,14 @@
 // bringing a closed window back.
 // Zoom In/Out/Actual Size stay out: NSH has no content-zoom API to drive them (see README gaps).
 //   nsh test -j 1 src/app/window/menu.test.ts
+import { effect } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import { expect, test } from "nsh/test";
-import { action, runAction } from "../actions/registry";
+import { action, registerAction, runAction } from "../actions/registry";
 import { registerShellActions } from "../actions/shell-actions";
 import { APP_NAME } from "../constants";
 import { mainWindowOpen, setMainWindowOpen } from "./AppWindow";
-import { applicationMenuTemplate } from "./menu";
+import { applicationMenu, applicationMenuTemplate } from "./menu";
 
 const present = (items: readonly (MenuItem | null | undefined | false)[]): MenuItem[] =>
   items.filter((item): item is MenuItem => !!item);
@@ -61,6 +62,20 @@ test("the Bring All to Front item is enabled by its shell action", () => {
   } finally {
     restore();
   }
+});
+
+test("the menu bar is set again when one of its items changes, not when a screen registers its actions", () => {
+  const menu = applicationMenu();
+  let sets = 0;
+  effect(() => {
+    menu();
+    sets += 1;
+  });
+  for (let i = 0; i < 5; i++) registerAction({ id: `menu-test.${i}`, run: () => {} })();
+  expect(sets).toBe(1);
+  const restore = registerShellActions();
+  expect(sets).toBeGreaterThan(1);
+  restore();
 });
 
 test("View keeps Reload and Toggle Full Screen, with no zoom items", () => {
