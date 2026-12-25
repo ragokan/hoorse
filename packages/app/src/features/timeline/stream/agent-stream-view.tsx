@@ -279,7 +279,7 @@ function ToolCallSlot(props: {
   model: StreamModel;
 }) {
   const id = untracked(() => props.item().id);
-  const group = () => props.model.presentation().groupsByHostId.get(id);
+  const group = computed(() => props.model.presentation().groupsByHostId.get(id));
   const env = props.model.env;
   const groupExpanded = () => env.view.expandedGroups().has(id);
   const groupCalls = () => (group()?.run.calls ?? []).filter((call) => call.kind !== "thought" || call.text.trim());
@@ -344,7 +344,7 @@ function ToolCallSlot(props: {
 
 /** `renderStreamItemContent`: one stream item's row, by kind. */
 function StreamRowContent(props: { layout: () => StreamLayoutItem; model: StreamModel }) {
-  const item = () => props.layout().item;
+  const item = computed(() => props.layout().item);
   const kind = untracked(() => item().kind);
   const id = untracked(() => item().id);
   switch (kind) {

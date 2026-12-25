@@ -1,4 +1,4 @@
-import { cleanup, signal, type StyleProp, Text, View, type ViewStyle, windowSize } from "nsh";
+import { cleanup, computed, signal, type StyleProp, Text, View, type ViewStyle, windowSize } from "nsh";
 import { isCompact } from "../../../app";
 import { Button } from "../../../ui/controls/button";
 import { Icon } from "../../../ui/icons/Icon";
@@ -156,7 +156,8 @@ export function PermissionRequestCard(props: PermissionRequestCardProps) {
       ? "Allow always remembers this action for every resource in this OpenCode project, across sessions."
       : `Allow always remembers this action for these patterns in this OpenCode project, across sessions: ${save.map(showHiddenCharacters).join(", ")}`;
   };
-  const detail = () => openCodePermissionToolDetail(props.request, requestTool(props.request, props.messages()));
+  const tool = computed(() => requestTool(props.request, props.messages()));
+  const detail = computed(() => openCodePermissionToolDetail(props.request, tool()));
   const description = () => showHiddenCharacters(props.request.message ?? "");
   const question = () => (
     <UiText size="compact" color="foreground-secondary" class={isCompact() ? `${SECTION_INSET} my-1` : "mr-auto"} testID="permission-request-question">

@@ -225,6 +225,22 @@ export function standaloneImagesOf(
     : NO_STANDALONE_IMAGES;
 }
 
+/** Whether a text may name an image or a session. A streaming text only grows, so each call reads what came since the last. */
+export function createTextScan(): (text: string) => { image: boolean; session: boolean } {
+  let read = "";
+  let holds = { image: false, session: false };
+  return (text) => {
+    if (!text.startsWith(read)) [read, holds] = ["", { image: false, session: false }];
+    // The last characters again: a marker may have arrived in two parts.
+    const added = text.slice(Math.max(0, read.length - 4));
+    read = text;
+    const image = holds.image || mayHaveImages(added);
+    const session = holds.session || added.includes("ses_");
+    if (image !== holds.image || session !== holds.session) holds = { image, session };
+    return holds;
+  };
+}
+
 /**
  * The text up to the end of its last image's paragraph. Nothing after it changes which images stand alone, so a reply
  * that streams on past its images is not parsed for them again.
@@ -535,8 +551,10 @@ export function Markdown(props: MarkdownProps) {
     const session = env.host.session(id);
     return !!session && !session.time.archived;
   };
+  const scan = createTextScan();
+  const holds = computed(() => scan(source()));
   const sessionIDs = computed(() => {
-    const matches = source().match(/ses_[A-Za-z0-9]{26}/g);
+    const matches = holds().session ? source().match(/ses_[A-Za-z0-9]{26}/g) : null;
     return matches ? new Set(matches.filter(isKnownSession)) : EMPTY_SESSION_IDS;
   }, {
     equals: sameMembers,
@@ -744,7 +762,7 @@ export function Markdown(props: MarkdownProps) {
   // The images that stand alone in their block (the layout renderImage gives them). Only a text with image syntax
   // is parsed for them: a text without `![` or `<img` has no image to classify.
   // The equality keeps an image's layout from re-running on a change that leaves the set as it was.
-  const imageSource = computed(() => throughLastImage(source()));
+  const imageSource = computed(() => (holds().image ? throughLastImage(source()) : ""));
   const standalone = computed(
     () => standaloneImagesOf(imageSource(), linked()),
     { equals: sameMembers },
@@ -785,6 +803,10 @@ export function Markdown(props: MarkdownProps) {
       />
     );
   };
+  // TextView reads every bound prop again when one changes, and the text changes on every reveal frame.
+  const textClasses = computed(() => partClasses(t(), !props.muted));
+  const textStyles = computed(() => partStyles(t()));
+  const textOptions = computed(options, { equals: (a, b) => a.streaming === b.streaming });
   const document = (): DocumentProps => ({
     compact: props.compact ?? false,
     muted: props.muted ?? false,
@@ -799,9 +821,9 @@ export function Markdown(props: MarkdownProps) {
       ) : (
         <TextView
           markdown={source()}
-          options={options()}
-          classes={partClasses(t(), !props.muted)}
-          styles={partStyles(t())}
+          options={textOptions()}
+          classes={textClasses()}
+          styles={textStyles()}
           selectable={props.selectable ?? true}
           codeBlockLanguageLabel={false}
           codeBlockActions={CODE_BLOCK_ACTIONS}

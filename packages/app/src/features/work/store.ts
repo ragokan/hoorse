@@ -136,31 +136,16 @@ export function orderLinks(links: readonly WorkLink[]): WorkLink[] {
   return out;
 }
 
-/** The last run's failed idle message in a loaded transcript, or undefined while it cannot be told. */
-export function failedFromMessages(messages: readonly MessageInfo[]): FailedRun | null | undefined {
-  if (messages.length === 0) return undefined;
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index]!;
-    if (message.type === "idle") {
-      if (message.outcome !== "failed") return null;
-      const text = message.error?.message?.trim();
-      return { message: text || "Execution failed", messageID: message.id, since: message.time.created };
-    }
-    if (message.type === "user" || message.type === "assistant") return null;
-  }
-  return null;
+/** The failure a run ended with, null when it did not fail, undefined while it cannot be told. */
+function failedRun(end: MessageInfo | null | undefined): FailedRun | null | undefined {
+  if (end === undefined) return undefined;
+  if (end?.type !== "idle" || end.outcome !== "failed") return null;
+  return { message: end.error?.message?.trim() || "Execution failed", messageID: end.id, since: end.time.created };
 }
 
 /** Pending forms a person answers: a native child's routed question goes to its parent agent, not to the user. */
 function humanForms(session: SessionInfo, forms: readonly FormInfo[]): readonly FormInfo[] {
   return forms.filter((form) => !(session.parentID && isParentQuestion(form)));
-}
-
-function idleFailure(page: { data: readonly MessageInfo[] } | undefined): FailedRun | null {
-  const idle = page?.data?.[0];
-  if (!idle || idle.type !== "idle" || idle.outcome !== "failed") return null;
-  const text = idle.error?.message?.trim();
-  return { message: text || "Execution failed", messageID: idle.id, since: idle.time.created };
 }
 
 export interface WorkModelOptions {
@@ -244,8 +229,7 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     const own = session();
     if (!own) return [];
     const timeline = host.timeline(own.id);
-    const messages = timeline && timeline.state() !== "loading" ? timeline.messages() : [];
-    const loaded = failedFromMessages(messages);
+    const loaded = failedRun(timeline && timeline.state() !== "loading" ? timeline.lastEnd() : undefined);
     const read = runRead();
     const error = loaded !== undefined ? loaded : read && read.boundary === executionBoundary(own) ? read.run : null;
     const skip = resolved();
@@ -342,7 +326,7 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     }
     host.api
       .listMessages(own.id, { limit: 1, order: "desc", type: "idle" })
-      .then((page) => remember(idleFailure(page)))
+      .then((page) => remember(failedRun(page?.data?.[0] ?? null) ?? null))
       .catch(() => {
         // A failed read leaves the row out until the next observation.
       });
@@ -354,7 +338,7 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     if (!own || !isFailedIdle(host, own)) return;
     const timeline = host.timeline(own.id);
     if (timeline?.state() === "loading") return;
-    const loaded = timeline ? untracked(() => failedFromMessages(timeline.messages())) : undefined;
+    const loaded = timeline ? untracked(() => failedRun(timeline.lastEnd())) : undefined;
     untracked(() => readFailure(own, loaded));
   };
 

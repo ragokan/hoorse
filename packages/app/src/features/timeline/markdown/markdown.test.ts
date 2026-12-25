@@ -1,7 +1,7 @@
 // Each former test file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/markdown/markdown.test.ts
 import { expect, test, describe } from "nsh/test";
-import { markdownWork, parseMarkdownDocument, parseSettledMarkdown, standaloneImagesOf, throughLastImage } from "./markdown";
+import { createTextScan, markdownWork, parseMarkdownDocument, parseSettledMarkdown, standaloneImagesOf, throughLastImage } from "./markdown";
 import { TextView, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { skillMentionPattern } from "../../composer/logic/skill-mention";
 import { matchCommandLink } from "./command-links";
@@ -875,6 +875,22 @@ describe("standalone image parse reuse", () => {
     expect(markdownWork.parses).toBe(before);
     expect([...standaloneImagesOf("![chart](chart.png)", null)]).toEqual(["chart.png"]);
     expect(markdownWork.parses).toBe(before + 1);
+  });
+
+  test("a streaming text's images and session mentions are found in whatever pieces it arrives", () => {
+    const texts = ["No image, no session: a < b and b > c.", "Text ![chart](chart.png) more", "An <img src='a.png'> tag", "See ses_01ABCDEFGHJKMNPQRSTVWXYZ12 for it"];
+    for (const text of texts) {
+      const whole = { image: text.includes("![") || text.includes("<img"), session: text.includes("ses_") };
+      for (let size = 1; size <= 7; size++) {
+        const scan = createTextScan();
+        for (let end = size; end < text.length; end += size) scan(text.slice(0, end));
+        expect(scan(text)).toEqual(whole);
+      }
+    }
+    // A text that is replaced, not grown, is read from its start.
+    const scan = createTextScan();
+    expect(scan("![chart](chart.png)")).toEqual({ image: true, session: false });
+    expect(scan("Another text")).toEqual({ image: false, session: false });
   });
 
   test("a text is read for its images up to the end of the last one's paragraph, which finds the same ones", () => {

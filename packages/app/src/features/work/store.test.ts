@@ -374,6 +374,39 @@ test("a failed run of the session shows an error need (one line) until the next 
   core.dispose();
 });
 
+test("a loaded chat's streamed text does not derive the needs again; its failed end does", async () => {
+  const { core, host, fake } = await ready();
+  const id = fixtureIds.idle;
+  const opened = host.openSession(id);
+  await until(() => opened.state() === "ready", "the chat");
+  const model = workModel(host, id);
+  let runs = 0;
+  const observed = mount(() => {
+    effect(() => {
+      model.needs();
+      runs += 1;
+    });
+    return null;
+  });
+  const at = { sessionID: id, assistantMessageID: "msg_needs_cost" };
+  fake.emit("session.execution.started", { sessionID: id });
+  fake.emit("session.step.started", { ...at, agent: "build", model: { providerID: "claude-agent", id: "claude-opus-5-5" }, started: Date.now() });
+  fake.emit("session.text.started", at);
+  fake.emit("session.text.delta", { ...at, delta: "First" });
+  await until(() => JSON.stringify(opened.messages().at(-1)).includes("First"), "the first words");
+  expect(opened.lastEnd()).toBe(null);
+  const before = runs;
+  for (let i = 0; i < 20; i++) fake.emit("session.text.delta", { ...at, delta: ` word${i}` });
+  await until(() => JSON.stringify(opened.messages().at(-1)).includes("word19"), "the last words");
+  expect(runs).toBe(before);
+  fake.emit("session.execution.failed", { sessionID: id, error: { type: "provider.unknown", message: "The model stopped." } });
+  await until(() => model.needs().some((need) => need.kind === "error" && need.title === "The model stopped."), "the error need");
+  expect(opened.lastEnd()?.outcome).toBe("failed");
+  observed();
+  opened.release();
+  core.dispose();
+});
+
 test("a missing host has no content; work.state unknown session answers not found", async () => {
   const { core, host, fake } = await ready();
   const fakeModel = workModel(host, "ses_does_not_exist");

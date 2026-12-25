@@ -6,7 +6,7 @@ import { errorMessage, isConnectionEnded, isNotFound, sameJSON, type Page } from
 import { isOpenCodeUnavailableOrStarting } from "../model/host-availability";
 import { keepMediaBytes } from "../media";
 import type { EventFrame } from "../transport";
-import type { AssistantContent, AssistantMessage, InboxItem, MessageInfo, OpenCodeEvent, SessionInfo, SessionStatus } from "../types";
+import type { AssistantContent, AssistantMessage, IdleMessage, InboxItem, MessageInfo, OpenCodeEvent, SessionInfo, SessionStatus } from "../types";
 import {
   EMPTY_TIMELINE,
   admitInboxItem,
@@ -508,6 +508,7 @@ export class SessionTimeline {
     this.loadController = null;
     this.olderCursor = undefined;
     this.stateSignal.set(EMPTY_TIMELINE);
+    this.lastEndSignal.set(undefined);
     this.retrySignal.set(undefined);
     this.messageIDsSignal.set([]);
     this.inboxSignal.set(EMPTY_TIMELINE.pending);
@@ -674,6 +675,10 @@ export class SessionTimeline {
    */
   readonly historyEpoch: Accessor<string> = () => `${this.sessionID}:${this.epochSignal()}`;
 
+  /** How the newest run ended, null while one runs, undefined with no message loaded: a streamed delta leaves it as it is. */
+  readonly lastEnd: Accessor<IdleMessage | null | undefined> = () => this.lastEndSignal();
+  private readonly lastEndSignal = signal<IdleMessage | null | undefined>(undefined);
+
   /** Sets the timeline state and bumps the history epoch when a listed message left. */
   private setState(next: TimelineState, sameMessageIDs = false) {
     const current = this.stateSignal();
@@ -704,6 +709,8 @@ export class SessionTimeline {
       if (unsentChanged) this.unsentSignal.set(unsent);
       if (idsChanged) this.messageIDsSignal.set(ids);
       this.stateSignal.set(next);
+      const end = next.messages.findLast((m) => m.type === "idle" || m.type === "user" || m.type === "assistant");
+      this.lastEndSignal.set(next.messages.length === 0 ? undefined : end?.type === "idle" ? end : null);
       this.retrySignal.set(next.messages.findLast((message): message is AssistantMessage => message.type === "assistant")?.retry);
       if (removed) this.epochSignal.set(untracked(() => this.epochSignal()) + 1);
     });
