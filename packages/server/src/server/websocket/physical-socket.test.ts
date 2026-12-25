@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
 import {
   BunPhysicalSocket,
   APPLICATION_SOCKET_LEASE_MS,
@@ -231,6 +232,22 @@ test("once admitted, compressed text goes out as binary frames the app reads in 
   // Each delta compresses against the ones before it.
   expect(frames[20].byteLength).toBeLessThan(Buffer.byteLength(texts[20]) / 4);
   expect([...binaryFrame(sent.at(-1)!.data)]).toEqual([0x11, 1, 2]);
+});
+
+test("a compressed frame refers back no further than 16 KiB", () => {
+  const { raw, sent } = rawSocket(() => 1);
+  const socket = new BunPhysicalSocket(raw);
+  socket.compressText();
+  // Random text shrinks far only when a frame can refer back to an earlier copy of it.
+  const noise = (bytes: number) => randomBytes(bytes).toString("base64");
+  const repeated = noise(3_000);
+  socket.send(repeated);
+  socket.send(repeated);
+  socket.send(noise(15_000));
+  socket.send(repeated);
+  const sizes = sent.map((frame) => binaryFrame(frame.data).byteLength);
+  expect(sizes[1]).toBeLessThan(100);
+  expect(sizes[3]).toBeGreaterThan(2_500);
 });
 
 test("a compressed frame Bun drops terminates the socket", () => {

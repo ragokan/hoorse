@@ -8,6 +8,13 @@ import {
 import { TextFrameWindow } from "@hoorse/protocol/binary-frames/compressed-text-codec";
 
 /**
+ * How much of the window a frame may refer back into. zlib indexes all of it on every call, which
+ * is most of what a small frame costs; half the window takes a quarter off the daemon's streaming
+ * work for a few percent more bytes. A reader holding the whole window reads either.
+ */
+const DICTIONARY_BYTES = 16 * 1024;
+
+/**
  * One socket's compressed text frames (`compressed-text.ts`). Each frame is compressed on its own
  * over the window as a preset dictionary, which reads exactly like one continuous stream but keeps
  * a send synchronous and holds only the window (a 64 KiB buffer) per socket; zlib's state lives for
@@ -18,7 +25,7 @@ export class TextFrameCompressor {
 
   encode(text: string): Buffer {
     const bytes = Buffer.from(text, "utf8");
-    const dictionary = this.window.dictionary();
+    const dictionary = this.window.dictionary().subarray(-DICTIONARY_BYTES);
     const packed = deflateRawSync(bytes, {
       finishFlush: constants.Z_SYNC_FLUSH,
       ...(dictionary.length > 0 ? { dictionary } : {}),
