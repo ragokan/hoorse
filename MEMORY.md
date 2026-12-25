@@ -501,6 +501,11 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 
 ## Tooling gotchas
 
+- On macOS, `git status` spends most of its CPU in its own index preload threads, so the daemon's quiet reads and
+  the plugin's git reads pass `core.preloadIndex=false`. Count CPU with the children's (`/usr/bin/time`), not the
+  wall time, which barely moves.
+- The test OpenCode runs `serve --stdio`, so the plugin is not the service owner there and its owner-only timers
+  (the archive and peer sweeps) never run. Measure them with the role forced for the run.
 - `bun run knip` skips `packages/app` unless `nsh check` has written `.nsh/tsconfig.json`, so an unused app export
   passes. Run `nsh check` first, in the same `rb.sh` command.
 - `Bun.JSONL.parse` skips a malformed or partial line where `JSON.parse` throws. Keep `JSON.parse` where a corrupt
