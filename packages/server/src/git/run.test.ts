@@ -155,6 +155,16 @@ test("output held open by a process git left behind does not hold the result", a
   expect(result.code).toBe(0);
 });
 
+test("a quiet read starts no index preload threads on macOS; other commands keep their config", async () => {
+  const root = await repoWithHook("pre-commit", "exit 0");
+  const preload = async (args: string[]) =>
+    (
+      await runGit(root, [...args, "config", "--get", "core.preloadIndex"], { env: ISOLATED })
+    ).stdout.trim();
+  expect(await preload(["--no-optional-locks"])).toBe(process.platform === "darwin" ? "false" : "");
+  expect(await preload([])).toBe("");
+});
+
 test("a repository's core.fsmonitor command never runs", async () => {
   const root = await repoWithHook("fsmonitor", "touch fsmonitor-ran");
   await writeFile(join(root, "a.txt"), "a\n");

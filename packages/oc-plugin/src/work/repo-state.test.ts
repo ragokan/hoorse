@@ -592,6 +592,32 @@ test("another worktree's status is served for 60 s, and a commit there ends that
   }
 }, 60_000);
 
+test("at most four worktrees are read at once", async () => {
+  const dir = await createFixtureRepo(root, "many");
+  for (let n = 0; n < 8; n += 1)
+    await fixtureGit(dir, "worktree", "add", "-q", "-b", `w${n}`, join(root, `many-${n}`));
+  const bin = join(root, "bin");
+  const log = join(root, "status.log");
+  await mkdir(bin, { recursive: true });
+  // Each status stays "running" for a moment, so the reads that overlap show in the log.
+  await writeFile(
+    join(bin, "git"),
+    `#!/bin/sh\ncase " $* " in *" status "*) echo start >> '${log}'; sleep 0.2; echo end >> '${log}';; esac\nexec '${Bun.which("git")!}' "$@"\n`,
+  );
+  await chmod(join(bin, "git"), 0o755);
+  process.env.PATH = `${bin}:${savedPath}`;
+  await readRepoGit({ folder: dir, linkedRepos: [] });
+  let running = 0;
+  let most = 0;
+  for (const line of (await readFile(log, "utf8")).split("\n")) {
+    running += line === "start" ? 1 : line === "end" ? -1 : 0;
+    most = Math.max(most, running);
+  }
+  expect(most).toBeGreaterThan(1);
+  // Four worktrees and the folder's own checkout.
+  expect(most).toBeLessThanOrEqual(5);
+});
+
 test("a worktree whose folder is gone (git would prune it) is not listed or counted", async () => {
   const fixture = await createWorktreesFixture(root);
   await rm(fixture.clean, { recursive: true, force: true });

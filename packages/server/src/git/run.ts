@@ -32,6 +32,13 @@ function gitEnv(): Record<string, string> {
   return env;
 }
 
+/**
+ * For the reads nobody asked for by hand (`--no-optional-locks`): on APFS the threads git starts to
+ * stat its index wait on each other in the kernel, so with a warm cache they take up to ten times
+ * the CPU and no less time. A cold first read is some tens of milliseconds slower.
+ */
+const QUIET_READ_CONFIG = process.platform === "darwin" ? ["-c", "core.preloadIndex=false"] : [];
+
 /** Runs git in `cwd` with `args`, capturing stdout and stderr up to the output cap. */
 export async function runGit(
   cwd: string,
@@ -41,10 +48,11 @@ export async function runGit(
   // A path is that one file, never a pattern ("app/[id].tsx" also matches app/d.tsx). Only commands
   // that take paths get the flag: hooks inherit it, and `stash push -u` misbehaves under it.
   const literal = args.includes("--") ? ["--literal-pathspecs"] : [];
+  const quiet = args.includes("--no-optional-locks") ? QUIET_READ_CONFIG : [];
   let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
   try {
     // `core.fsmonitor` is a command from the repository's own config, run on every index read.
-    proc = Bun.spawn(["git", "-c", "core.fsmonitor=false", ...literal, ...args], {
+    proc = Bun.spawn(["git", "-c", "core.fsmonitor=false", ...quiet, ...literal, ...args], {
       cwd,
       env: { ...gitEnv(), ...options.env },
       stdin: "ignore",

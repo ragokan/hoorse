@@ -209,7 +209,8 @@ function compareText(a: string, b: string): number {
   return 0;
 }
 
-const POOL = 8;
+// git status calls running at once: past this they mostly wait on each other for the same wall time.
+const POOL = 4;
 
 /**
  * The git snapshots of `roots`, through the shared 15 s cache. A root that cannot be read keeps
