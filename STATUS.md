@@ -32,10 +32,12 @@ Beta 60 (`101070060`, commit `0d7829c7`), on every device since 2026-12-23, brou
 
 ## On `perf/0.1.8`: less CPU in the app, the daemon and the host's git
 
-Off `beta/0.1.8`, not merged, pushed or installed. No screenshots compared, nothing run on a phone or tablet.
+Off `beta/0.1.8`, not merged, pushed or installed. Before/after frames at Mac and phone width (chat, permission card, reply, tool
+group, palette) differ only in clock times and animation phase; nothing ran on a phone or tablet.
 
 - **App:** a streamed word no longer works out the reply's styles, the tool groups, the Work card's needs and the permission card again
-  (a third fewer instructions); a closed command palette lists nothing; tool groups, the outline rail and the Mac menu bar redo only what
+  (31% fewer instructions, 37% with a permission card open; 18% fewer switching chats and in a run of tool calls); a closed command
+  palette lists nothing; tool groups, the outline rail and the Mac menu bar redo only what
   changed. Evidence: `~/coding/hoorse-reports/streaming-cost-2026-12-25`.
 - **The Git totals under the composer** look when a tool or run ends, on focus and every 10 s, not every 2 s
   ([file observation](docs/file-observation.md)). An edit made elsewhere can show up to 10 s late: the maintainer decides; it is a commit of its own.
