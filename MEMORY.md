@@ -146,6 +146,12 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   182 MB, 0.05 MB a minute); the JS heap grows 0.08 MB a minute. A switch to a 2,000-message chat is two frames (worst
   JS commit 33 ms). Six streams through the daemon cost it 5 ms of CPU a second. The plugin adds about 17 MB of JS heap
   (240 modules of code) and 40 MB of RSS to OpenCode; `effect` is the host's there (imports in 1 ms).
+- What a chat costs besides the app's own CPU, measured 2026-12-25 on 2.6.7: a `vcs.status` starts several git processes, 115 to 160 ms of
+  CPU in a repository of 3,300 files. The composer pill asked every two seconds, so an idle chat on screen cost the host 6 to 8% of a core
+  against the app's 0.03%. No measurement of the app or the daemon shows it: count the requests a screen makes (the fixture's `fake.call`)
+  as well as its CPU. A streamed reply's JS halved the same day (instructions a second 388 to 259 million); what is left is the 60 Hz reveal
+  and AppKit's commit. Compare instructions, not CPU %: they repeat within 3% on a busy Mac. Evidence and the function profiler:
+  `~/coding/hoorse-reports/streaming-cost-2026-12-25`.
 - Archive and Mark as done latency in the isolated harness was mostly the event arriving after the
   RPC reply (archive ~48 ms of ~58 ms; done ~37 ms of ~45 ms), not the RPCs themselves (~10 ms and
   ~8 ms). Optimistic app state removes the wait; keep the server round-trip counts unchanged unless
