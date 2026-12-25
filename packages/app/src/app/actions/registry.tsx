@@ -200,9 +200,6 @@ function standingEntry(list: readonly Entry[]): Entry {
   return bestEntry(list) ?? list[list.length - 1]!;
 }
 
-/** Every registered action (the registration that stands for each id, see `action`), reactive. */
-export const actions = computed<readonly Action[]>(() => [...stacks().values()].map((list) => standingEntry(list).action));
-
 /**
  * The action with `id`, reactive: the registration that runs now when one applies (the same one `runAction`
  * runs, so a menu shows what Enter would do), else the newest, whose `enabled()` and `reason()` say why not.
@@ -230,7 +227,7 @@ function bestEntry(list: readonly Entry[]): Entry | undefined {
   return best;
 }
 
-/** The action that runs for each id now (bestEntry over every stack), reactive. */
+/** The action that runs for each id now (bestEntry over every stack), reactive: every one listed is enabled. */
 const resolvedActions = computed<readonly Action[]>(() => {
   const out: Action[] = [];
   for (const list of stacks().values()) {
@@ -238,7 +235,7 @@ const resolvedActions = computed<readonly Action[]>(() => {
     if (best) out.push(best.action);
   }
   return out;
-});
+}, { equals: (a, b) => a.length === b.length && a.every((entry, index) => entry === b[index]) });
 
 /** Runs `id` when a registration of it applies now. Returns whether it ran. */
 export function runAction(id: string, context: ActionContext = { source: "api" }): boolean {
@@ -315,11 +312,7 @@ interface GroupPlan {
   bind(): (() => void) | null;
 }
 
-function planGroup(stroke: string, g: StrokeGroup): GroupPlan | null {
-  const singles = g.singles.filter((a) => a.enabled());
-  const firsts = g.firsts.filter((a) => a.enabled());
-  const seconds = g.seconds.filter((s) => s.action.enabled());
-  if (!singles.length && !firsts.length && !seconds.length) return null;
+function planGroup(stroke: string, { singles, firsts, seconds }: StrokeGroup): GroupPlan {
   const signature = [
     singles.map((a) => `${actionKey(a)}:${a.keyWhen ?? ""}:${a.repeat}`).join(","),
     firsts.map((a) => `${actionKey(a)}:${a.keyWhen ?? ""}`).join(","),
@@ -392,14 +385,7 @@ function StrokeBinding(props: { plan: () => GroupPlan }): JSX.Element {
  * whenever an action registered.
  */
 export function ActionKeymap(): JSX.Element {
-  const plans = computed<readonly GroupPlan[]>(() => {
-    const out: GroupPlan[] = [];
-    for (const [stroke, g] of collectGroups(resolvedActions())) {
-      const plan = planGroup(stroke, g);
-      if (plan) out.push(plan);
-    }
-    return out;
-  });
+  const plans = computed<readonly GroupPlan[]>(() => [...collectGroups(resolvedActions())].map(([stroke, group]) => planGroup(stroke, group)));
   return (
     <Each of={plans() as GroupPlan[]} key={(plan) => `${plan.stroke}\u0000${plan.signature}`}>
       {(plan) => <StrokeBinding plan={plan} />}

@@ -9,6 +9,8 @@ import { createCommandCenterRegistry } from "./logic/registry";
 export type CommandCenterScope = "files" | null;
 
 const openSignal = signal(false);
+/** Open, set just before `openSignal`: the sources below list their rows first, so the palette opens with them. */
+const listingSignal = signal(false);
 const scopeSignal = signal<CommandCenterScope>(null);
 
 /** Whether the palette is open (reactive). */
@@ -22,12 +24,15 @@ export function setCommandCenterScope(scope: CommandCenterScope): void {
 
 export function openCommandCenter(mode: "all" | "files" = "all"): void {
   scopeSignal.set(mode === "files" ? "files" : null);
+  listingSignal.set(true);
+  snapshotSignal.set(commandCenterRegistry.getSnapshot());
   openSignal.set(true);
   setCommandCenterOpen(true);
 }
 
 export function closeCommandCenter(): void {
   openSignal.set(false);
+  listingSignal.set(false);
   setCommandCenterOpen(false);
 }
 
@@ -72,8 +77,10 @@ export function useCommandCenterActions(input: {
 }): void {
   const owner = { sourceId: input.sourceId, token: Symbol(input.sourceId) };
   // Replace in place: removing first would publish the list without this source in between, and drop
-  // the listed objects that equal actions keep.
+  // the listed objects that equal actions keep. A closed palette follows nothing: its rows read the whole session tree,
+  // and every chat switch and session change would list them again.
   effect(() => {
+    if (!listingSignal()) return;
     const loading = input.loading?.() === true;
     if (input.enabled()) commandCenterRegistry.replace({ owner, contributions: input.actions(), loading });
     else if (loading) commandCenterRegistry.replace({ owner, contributions: noContributions, loading });

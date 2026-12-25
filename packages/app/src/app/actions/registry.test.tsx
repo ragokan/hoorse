@@ -3,7 +3,7 @@
 //   nsh test src/app/actions/registry.test.tsx
 import { signal } from "nsh";
 import { expect, test } from "nsh/test";
-import { action, actions, registerAction, runAction } from "./registry";
+import { action, registerAction, runAction } from "./registry";
 
 const ID = "test.registry.multi";
 
@@ -22,7 +22,7 @@ test("the newest registration of equal priority runs, and action() reads it", ()
   expect(action(ID)).toBeUndefined();
 });
 
-test("a disabled newest registration falls through to an older enabled one, in run, action() and actions", () => {
+test("a disabled newest registration falls through to an older enabled one, in run and action()", () => {
   const { log, run } = ran();
   const blocked = signal<string | null>("Not now");
   const offs = [
@@ -33,11 +33,9 @@ test("a disabled newest registration falls through to an older enabled one, in r
   expect(runAction(ID)).toBe(true);
   expect(log).toEqual(["old"]);
   expect(action(ID)?.title).toBe("Old");
-  expect(actions().find((entry) => entry.id === ID)?.title).toBe("Old");
   // Once the newest applies it stands for the id again.
   blocked.set(null);
   expect(action(ID)?.title).toBe("New");
-  expect(actions().find((entry) => entry.id === ID)?.title).toBe("New");
   offs.forEach((off) => off());
 });
 
