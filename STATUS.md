@@ -4,7 +4,26 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## On `beta/0.1.8`: Beta 61
+## On `beta/0.1.8`: Beta 62
+
+Beta 62 (`101070062`, commit `454abf90`) is on two Macs since 2026-12-25; the iPad was locked, and the third Mac and the S25 are left out
+until the maintainer asks. It is Beta 61 with less CPU and memory in the app, the daemon and the host's git. The gate passed. Before/after
+frames at Mac and phone width (chat, permission card, reply, tool group, palette) differ only in clock times and animation phase; nobody
+has used it on a phone or tablet.
+
+- **App:** a streamed word no longer works out the reply's styles, the tool groups, the Work card's needs and the permission card again
+  (31% fewer instructions, 37% with a permission card open; 18% fewer switching chats and in a run of tool calls); a closed command
+  palette lists nothing; tool groups, the outline rail and the Mac menu bar redo only what
+  changed. Evidence: `~/coding/hoorse-reports/streaming-cost-2026-12-25`.
+- **The Git totals under the composer** look when a tool or run ends, on focus and every 10 s, not every 2 s
+  ([file observation](docs/file-observation.md)). The maintainer accepted that an edit made elsewhere can show up to 10 s late.
+- **One hidden chat ready, not two,** on the Mac and iPad (14 to 29 MB), also the maintainer's word. No leak was found:
+  `~/coding/hoorse-reports/app-memory-2026-12-25`.
+- **Daemon:** compressed frames prime zlib with 16 KiB (streaming −19% to −26% instructions), and its background git reads start no index
+  preload threads on macOS. Evidence: `~/coding/hoorse-reports/daemon-cost-2026-12-25`.
+- **In the branch, not in any app:** the plugin's part, which each `hoorse-live` checkout brings with the release. `work.state` takes about
+  half the CPU or less, and automatic archive looks every two minutes, not every 30 seconds (the maintainer's word).
+- **Seen, not changed:** eight child sessions that ended a day ago have no delegation record, so automatic archive never takes them.
 
 Beta 61 (`101070061`, commit `25f1fafd`) is on two Macs and the iPad since 2026-12-24; the third Mac and the S25 were away. It is Beta 60
 plus the fixes from a check of how the app uses NSH's elements (76 findings, some of them doubles:
@@ -29,23 +48,6 @@ Beta 60 (`101070060`, commit `0d7829c7`), on every device since 2026-12-23, brou
 - **The gate reused app test results it shouldn't have:** it no longer read NSH's newer output, so it recorded no opened files and a
   changed component kept its old pass. Fixed, with every older result dropped; all 445 app test files then ran on Beta 60's code and
   passed. 0.1.7 is not affected: its version bump had made every file run.
-
-## On `perf/0.1.8`: less CPU in the app, the daemon and the host's git
-
-Off `beta/0.1.8`, not merged, pushed or installed. Before/after frames at Mac and phone width (chat, permission card, reply, tool
-group, palette) differ only in clock times and animation phase; nothing ran on a phone or tablet.
-
-- **App:** a streamed word no longer works out the reply's styles, the tool groups, the Work card's needs and the permission card again
-  (31% fewer instructions, 37% with a permission card open; 18% fewer switching chats and in a run of tool calls); a closed command
-  palette lists nothing; tool groups, the outline rail and the Mac menu bar redo only what
-  changed. Evidence: `~/coding/hoorse-reports/streaming-cost-2026-12-25`.
-- **The Git totals under the composer** look when a tool or run ends, on focus and every 10 s, not every 2 s
-  ([file observation](docs/file-observation.md)). An edit made elsewhere can show up to 10 s late: the maintainer decides; it is a commit of its own.
-- **Daemon and plugin:** compressed frames prime zlib with 16 KiB (streaming −19% to −26% daemon instructions), and background git reads
-  start no index preload threads on macOS (`work.state` and `git.status` CPU down by about half or more). Evidence:
-  `~/coding/hoorse-reports/daemon-cost-2026-12-25`.
-- **Open, the maintainer's to decide:** keep 2 session screens instead of 3 (14 to 29 MB; the third-latest chat opens in 120 ms, not 70)
-  and how often the automatic archive looks. No leak was found: `~/coding/hoorse-reports/app-memory-2026-12-25`.
 
 ## 0.1.7 (2026-12-23)
 
