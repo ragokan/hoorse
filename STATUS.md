@@ -12,10 +12,10 @@ power and memory on a Mac are within about 1% of 0.11.0, frames at Mac and phone
 the Android keyboard test passes on the emulator. Nobody has used it on a real phone or tablet. "Mark as unread" sends 16 more small updates
 than on 0.11.0 (the limit in `rows-keys.test.tsx` is now 115); no row is rebuilt, and the cause is not traced.
 
-- **Waiting for the maintainer's look:** `wp/work-status-colour`, not in any beta. An issue's or pull request's own icon takes its state's
-  colour, and an issue's board status shows in the Work card: `work.state` read it, but its output schema did not name it, so OpenCode
-  dropped it. The icons come with the app; the board status needs the new plugin on each host. Images:
-  `~/coding/hoorse-reports/work-status-colour`.
+- **Waiting for the maintainer's word:** `wp/work-status-colour`, not in any beta. An issue's or pull request's own icon takes its state's
+  colour, and an issue's row has no status in words (the maintainer's word). Its board status is in the unfolded details: `work.state`
+  read it, but its output schema did not name it, so OpenCode dropped it. The icons come with the app; the details need the new plugin on
+  each host. Images: `~/coding/hoorse-reports/work-status-colour`.
 
 Beta 62 (`101070062`, commit `454abf90`) was on two Macs from 2026-12-25. It is Beta 61 with less CPU and memory in the app, the daemon and the host's git. The gate passed. Before/after
 frames at Mac and phone width (chat, permission card, reply, tool group, palette) differ only in clock times and animation phase; nobody
