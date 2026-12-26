@@ -6,8 +6,7 @@ history keeps earlier states.
 
 ## On `beta/0.1.8`: Beta 64
 
-Beta 64 (`101070064`, commit `2a0e8ec4`) is on two Macs since 2026-12-26. The third went offline while the kit was copied and still has
-Beta 63; the iPad (Beta 61) and the S25 (probably Beta 60) are left out until the maintainer asks. It is Beta 63 plus the Work card's icon
+Beta 64 (`101070064`, commit `2a0e8ec4`) is on the three Macs since 2026-12-26. The iPad (Beta 61) and the S25 (probably Beta 60) are left out until the maintainer asks. It is Beta 63 plus the Work card's icon
 colours. The gate passed.
 
 - **Work card:** an issue's or pull request's own icon takes its state's colour, and an issue's row has no status in words (the maintainer's
