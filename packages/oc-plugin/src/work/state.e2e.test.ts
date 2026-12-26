@@ -139,7 +139,8 @@ test("work.state answers links with live state, the work tree and its branch PR 
       review: "required",
       merge: "review",
       base: "main",
-      checks: { passed: 1, total: 2, state: "fail", failed: ["unit"] },
+      head: "feature/card",
+      checks: { passed: 1, total: 2, state: "fail", failed: ["unit"], failing: 1 },
       fetched: expect.any(Number),
       stale: false,
     },
@@ -172,7 +173,7 @@ test("work.state answers links with live state, the work tree and its branch PR 
         state: "open",
         url: "https://github.com/acme/widget/pull/680",
         title: "Add the card",
-        checks: { passed: 1, total: 2, state: "fail", failed: ["unit"] },
+        checks: { passed: 1, total: 2, state: "fail", failed: ["unit"], failing: 1 },
       },
     },
   });
