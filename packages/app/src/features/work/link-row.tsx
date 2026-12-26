@@ -15,7 +15,7 @@ import {
 import { ContextMenu, Icon, MenuItem, Pressable, cx, workFontSizes } from "../../ui";
 import { TABULAR, WorkText, WorkTooltip } from "./text";
 import { indicatorPhase, indicatorSteps, MOTION, playOnSharedClock } from "../../ui/motion";
-import { failingCount, linkStatus, linkedLabel, statusText, watchLabel, type LinkRowStatus, type StatusFigures } from "./format";
+import { failingCount, linkStatus, linkedLabel, stateColor, statusText, watchLabel, type LinkRowStatus, type StatusFigures } from "./format";
 import { actionHitSlop } from "./press";
 
 
@@ -67,7 +67,7 @@ export function ChecksRing() {
 }
 
 /**
- * The status of a link row: words (state and review, a project Status), an issue's merged/total children and the checks ring or dot
+ * The status of a link row: words (a pull request's state and review), an issue's merged/total children and the checks ring or dot
  * with its count; or one of the composer list's state words. `stacked` is the line under the title: it takes the row's width (`room`, in
  * pt), and the failing count leaves the words where they would not fit.
  */
@@ -86,9 +86,6 @@ export function LinkRowStatusValue(props: { status: LinkRowStatus; stale?: boole
       <If when={figures()}>
         {(value) => (
           <>
-            <If when={value().merged}>
-              <Icon name="git-branch" size={12} color="status-merged" />
-            </If>
             <If when={words(value())}>
               {(text) => (
                 <WorkText size="xs" color={value().tone ?? "foreground-secondary"} numberOfLines={1} class="min-w-0 shrink" testID="work-link-words">
@@ -128,7 +125,6 @@ export function LinkRowStatusValue(props: { status: LinkRowStatus; stale?: boole
         )}
       </If>
       <If when={status().kind === "merged"}>
-        <Icon name="git-branch" size={12} color="status-merged" />
         <WorkText size="xs" color="foreground-muted" numberOfLines={1}>
           Merged
         </WorkText>
@@ -233,7 +229,7 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
           onPress={() => props.onToggle()}
         >
           <View class="w-[14px] shrink-0 items-center justify-center">
-            <Icon name={kindGlyph(link().kind)} size={14} color="foreground-muted" />
+            <Icon name={kindGlyph(link().kind)} size={14} color={stateColor(link().kind, live()?.state)} />
           </View>
           <LinkRowBody status={status()} stale={live()?.stale === true}>
             <WorkText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1} testID={`work-link-number-${link().ref}`}>

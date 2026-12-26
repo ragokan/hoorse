@@ -4,6 +4,9 @@ What each version changed, newest first.
 
 ## Unreleased
 
+- **One coloured icon per issue and pull request:** in the Work card and the composer's `#` list, an item's own icon now shows its state in GitHub's colours: green while open, purple once a pull request is merged or an issue is closed, red for a closed pull request and grey for a draft. The second icon before "Merged" is gone.
+- **Issues in the Work card say their state by colour alone:** the row no longer writes "Closed" or a board status after an issue's title, only how many of its pull requests are merged. Unfold the issue for its board status and project.
+- **More in a link's details:** an issue's board status and project, a pull request's branch and the number of failing checks were read from GitHub but never reached the card. They now show.
 - **NSH 0.11.1,** a release of fixes: unusual images and deeply nested Markdown no longer crash an app, and lists keep their place better when the phone's keyboard closes or the phone turns.
 - **Less CPU for git:** on a Mac, the reads behind the Work card, the Git tab and the composer's line counts take about half the CPU in a repository with several worktrees and far less in a very large one.
 - **Side panel tabs scroll into view:** a tab you open or pick now shows whole, its close button included, instead of starting partly under "+", and stays whole when its name arrives, as a new side chat's does. If you scroll the strip yourself, it stays where you left it until you pick another tab.

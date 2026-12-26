@@ -445,7 +445,7 @@ export function projectOf(node: Record<string, unknown>): LinkState["project"] {
     const status = boardText(text(item.fieldValueByName.name));
     if (!status) continue;
     const title = isRecord(item.project) ? boardText(text(item.project.title)) : null;
-    // The option's colour (GRAY … PURPLE) draws the Board's Status dot; the Work card ignores it.
+    // The option's colour (GRAY … PURPLE) draws the Board's Status dot and the Work card's words.
     const color = text(item.fieldValueByName.color);
     return { status, ...(title ? { title } : {}), ...(color ? { color } : {}) };
   }
