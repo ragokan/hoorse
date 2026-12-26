@@ -32,19 +32,19 @@ export function clockTime(ts: number): string {
 }
 
 /**
- * What a link row shows besides its title: words (a pull request's state and review with its failing checks, an issue's project
- * Status), an issue's merged/total children and the checks. The three one-word kinds are the composer's `#` list, which knows only a state.
+ * What a link row shows besides its title: words (a pull request's state and review with its failing checks), an issue's
+ * merged/total children and the checks. The three one-word kinds are the composer's `#` list, which knows only a state.
  */
 export interface StatusFigures {
   kind: "status";
-  /** "Changes requested · 1 failing", "Ready for review"; null when there are none (an issue with children only). */
+  /** "Changes requested · 1 failing"; null for an issue. */
   words: string | null;
   /** The words without the failing count ("Changes requested"), drawn where the full words would not fit; absent when they are the same. */
   brief?: string;
   /** An issue parent's merged and total children. */
   count: { merged: number; total: number } | null;
   checks: { state: ChecksSummary["state"]; label: string } | null;
-  /** The words' colour: a pull request's state, an issue's project Status colour; absent for the secondary text colour. */
+  /** The words' colour, a pull request's state; absent for the secondary text colour. */
   tone?: ColorToken;
 }
 
@@ -93,21 +93,6 @@ export function stateColor(kind: WorkLink["kind"], state: LinkState["state"] | u
   return kind === "pr" && state === "closed" ? "status-dot-danger" : "status-merged";
 }
 
-const PROJECT_TONES: Record<string, ColorToken> = {
-  GREEN: "status-pill-success",
-  RED: "status-pill-danger",
-  ORANGE: "status-pill-warning",
-  YELLOW: "status-pill-idle",
-  BLUE: "status-pill-running",
-  PURPLE: "status-merged",
-  PINK: "identity-fg-pink",
-};
-
-/** A project Status option's colour (GRAY … PURPLE) as the words' colour; grey or an unknown colour keeps the secondary text colour. */
-export function projectTone(color: string | undefined): ColorToken | undefined {
-  return color ? PROJECT_TONES[color.toUpperCase()] : undefined;
-}
-
 function pullStatus(pull: { state: LinkState["state"]; review?: LinkState["review"]; checks?: ChecksSummary }): StatusPart {
   const open = pull.state !== "merged" && pull.state !== "closed";
   const label = open ? checksLabel(pull.checks) : null;
@@ -137,28 +122,19 @@ export function branchPrStatus(pr: BranchPr, state?: LinkState): StatusPart {
 export type LinkRowStatus = StatusPart;
 
 /**
- * The Links row status of a link: a pull request's state words and checks; an issue its project Status and, with children, their
- * merged/total count; a closed issue "Closed". Nothing when there is nothing to say.
+ * The Links row status of a link: a pull request's state words and checks; an issue its children's merged/total count, if any. An
+ * issue's state is its glyph's colour (`stateColor`), and its board Status is in the unfolded details.
  */
 export function linkStatus(
   link: WorkLink,
   links: readonly WorkLink[],
   states: Readonly<Record<string, LinkState>>,
 ): LinkRowStatus {
-  const state = states[link.ref];
-  if (link.kind !== "issue") return prStatus(state);
+  if (link.kind !== "issue") return prStatus(states[link.ref]);
   const children = links.filter((candidate) => candidate.parent === link.ref);
-  const words = state?.project?.status ?? null;
-  const tone = projectTone(state?.project?.color);
-  const toned = tone ? { tone } : {};
-  if (children.length > 0) {
-    const merged = children.filter((child) => states[child.ref]?.state === "merged").length;
-    return { kind: "status", words, count: { merged, total: children.length }, checks: null, ...toned };
-  }
-  if (!state) return { kind: "none" };
-  if (state.state === "closed") return { kind: "closed" };
-  if (state.state === "merged") return { kind: "merged" };
-  return words ? { kind: "status", words, count: null, checks: null, ...toned } : { kind: "none" };
+  if (children.length === 0) return { kind: "none" };
+  const merged = children.filter((child) => states[child.ref]?.state === "merged").length;
+  return { kind: "status", words: null, count: { merged, total: children.length }, checks: null };
 }
 
 /** A status read aloud and in the row's label: "Changes requested · 1 failing, 14 of 15 checks". */

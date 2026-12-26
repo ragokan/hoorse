@@ -67,7 +67,7 @@ export function ChecksRing() {
 }
 
 /**
- * The status of a link row: words (state and review, a project Status), an issue's merged/total children and the checks ring or dot
+ * The status of a link row: words (a pull request's state and review), an issue's merged/total children and the checks ring or dot
  * with its count; or one of the composer list's state words. `stacked` is the line under the title: it takes the row's width (`room`, in
  * pt), and the failing count leaves the words where they would not fit.
  */

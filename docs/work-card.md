@@ -303,18 +303,16 @@ have no glyph of their own:
   then the checks' dot (or ring while they run) and `passed/total`. The Repository section's PR row says the same. The
   words take GitHub's colours (`pullTone`): green for Ready and Approved, red for Changes requested, failing checks and
   Closed, orange for Review required, purple for Merged and muted for Draft.
-- **An issue** says its project Status when it is on a GitHub Projects (v2) board and the board has one ("Ready for review"),
-  in the option's GitHub colour (`projectTone`: a grey or unknown option keeps the secondary text colour), then the
-  merged/total count of its nested pull requests. An issue on no board, or whose board has no Status, shows what it
-  always did: the count with nested links, "Closed" when closed, else nothing. The first board item that has a Status wins; a
-  closed issue says "Closed" (alone, without children). The Status text is one line of at most 60 characters.
+- **An issue** has no status in words: its glyph's colour says open or closed, and the row adds only the merged/total count of its nested
+  pull requests. Its project Status, when it is on a GitHub Projects (v2) board that has one ("Ready for review"), is in the unfolded
+  details, with the board's title. The first board item that has a Status wins, and the text is one line of at most 60 characters.
 - **OpenCode drops a field an RPC's output schema does not name,** with no error: the project Status, the head branch and the failing
   count were read and never reached a card until 0.1.8. `work/rpc.ts` ties each schema to its type (`Declares`), so a field added to the
   type alone fails the type check.
 - **The project Status needs the token's `read:project` scope** (`gh auth refresh -s read:project`, which the user runs). A token
   without it makes GitHub refuse the field: the plugin reads that refusal from the answer, reads the repository again without
   the board in that same call (the only read that is ever repeated) and leaves the board out for 10 minutes before it asks
-  again. The card then shows today's display with no hint and no error. A `project` scope includes it.
+  again. The details then leave the Status out, with no hint and no error. A `project` scope includes it.
 
 The row's width decides where the status goes: a row body of 440 pt or more keeps it beside the title; a narrower one (the 240 pt
 column and popover, the 380 pt tab, the phone sheet) puts a status that has words on a second line under the title. The failing

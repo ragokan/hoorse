@@ -2,7 +2,7 @@
 //   nsh test src/features/work/format.test.ts
 import { expect, test } from "nsh/test";
 import type { LinkState, WorkLink } from "@hoorse/protocol/work";
-import { branchPrStatus, branchRepeatsName, linkStatus, prStatus, projectTone, pullTone, pullWords, stateColor, statusText, watchLabel } from "./format";
+import { branchPrStatus, branchRepeatsName, linkStatus, prStatus, pullTone, pullWords, stateColor, statusText, watchLabel } from "./format";
 
 test("a worktree's branch repeats its folder name when it is the name, alone or under a prefix, or ends the name", () => {
   expect(branchRepeatsName("token-xyz", "token-xyz")).toBe(true);
@@ -28,7 +28,7 @@ test("the watch set reads in WATCH_EVENTS order, lower case, with comment as com
   expect(watchLabel(["close", "merge", "comment", "review", "checks"])).toBe("checks, review, comments, merge, close");
 });
 
-// The Links row's status: an issue's project Status, a pull request's state, review and failing checks (rendair-shaped data).
+// The Links row's status: an issue's count, a pull request's state, review and failing checks (rendair-shaped data).
 const base = { title: "t", url: "u", fetched: 0, stale: false } as const;
 const pull = (over: Partial<LinkState>): LinkState => ({ ...base, state: "open", ...over });
 const issue: WorkLink = { ref: "rendair/rendair#691", kind: "issue", title: "Billing", added: 0 };
@@ -70,15 +70,14 @@ test("a pull request row keeps the checks dot and count next to its words", () =
   expect(branchPrStatus({ ref: "a/b#1", number: 1, state: "open", url: "u" }, pull({ review: "required" }))).toMatchObject({ words: "Review required" });
 });
 
-test("an issue with a project Status shows it in the option's colour, with its children's count after", () => {
-  const board = pull({ project: { status: "Ready for review", title: "Rendair v2", color: "GREEN" } });
-  const all = states({ [issue.ref]: board, [child.ref]: pull({}) });
-  expect(linkStatus(issue, [issue, child], all)).toEqual({ kind: "status", words: "Ready for review", count: { merged: 0, total: 1 }, checks: null, tone: "status-pill-success" });
-  expect(statusText(linkStatus(issue, [issue, child], all))).toBe("Ready for review · 0 of 1 merged");
-  expect(linkStatus(issue, [issue], states({ [issue.ref]: board }))).toEqual({ kind: "status", words: "Ready for review", count: null, checks: null, tone: "status-pill-success" });
-  // A grey, unknown or absent colour keeps the secondary text colour.
-  const grey = pull({ project: { status: "Backlog", color: "GRAY" } });
-  expect(linkStatus(issue, [issue], states({ [issue.ref]: grey }))).toEqual({ kind: "status", words: "Backlog", count: null, checks: null });
+test("an issue says nothing in words, whatever its state or board Status: only its children's merged count", () => {
+  for (const state of [pull({}), pull({ state: "closed" }), pull({ project: { status: "Code Review", title: "Rendair v2", color: "PURPLE" } })]) {
+    expect(linkStatus(issue, [issue], states({ [issue.ref]: state }))).toEqual({ kind: "none" });
+    const counted = linkStatus(issue, [issue, child], states({ [issue.ref]: state, [child.ref]: pull({ state: "merged" }) }));
+    expect(counted).toEqual({ kind: "status", words: null, count: { merged: 1, total: 1 }, checks: null });
+    expect(statusText(counted)).toBe("1 of 1 merged");
+  }
+  expect(linkStatus(issue, [issue], states({}))).toEqual({ kind: "none" });
 });
 
 test("a pull request's words take GitHub's colours: green ready or approved, red changes or failing, orange review, muted draft", () => {
@@ -91,9 +90,6 @@ test("a pull request's words take GitHub's colours: green ready or approved, red
   expect(pullTone({ state: "draft", checks: failing })).toBe("foreground-muted");
   expect(pullTone({ state: "merged", checks: failing })).toBe("status-merged");
   expect(pullTone({ state: "closed" })).toBe("status-pill-danger");
-  expect(projectTone("red")).toBe("status-pill-danger");
-  expect(projectTone("GRAY")).toBeUndefined();
-  expect(projectTone(undefined)).toBeUndefined();
 });
 
 test("an item's own glyph takes GitHub's colour for its state: green open, purple merged or a closed issue, red a closed pull request", () => {
@@ -106,15 +102,3 @@ test("an item's own glyph takes GitHub's colour for its state: green open, purpl
   expect(stateColor("pr", undefined)).toBe("foreground-muted");
 });
 
-test("an issue on no board keeps today's display: the count with children, nothing alone, Closed when closed", () => {
-  const plain = pull({});
-  expect(linkStatus(issue, [issue, child], states({ [issue.ref]: plain, [child.ref]: pull({ state: "merged" }) }))).toEqual({
-    kind: "status",
-    words: null,
-    count: { merged: 1, total: 1 },
-    checks: null,
-  });
-  expect(linkStatus(issue, [issue], states({ [issue.ref]: plain }))).toEqual({ kind: "none" });
-  expect(linkStatus(issue, [issue], states({}))).toEqual({ kind: "none" });
-  expect(linkStatus(issue, [issue], states({ [issue.ref]: pull({ state: "closed", project: { status: "Done" } }) }))).toEqual({ kind: "closed" });
-});
