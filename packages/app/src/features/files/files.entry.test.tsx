@@ -134,7 +134,7 @@ describe("files-download.test", () => {
 
   test("a file with no preview offers Download, which saves its bytes", async () => {
     const app = await openFiles();
-    app.host.send("files.openLine", { path: "assets/archive.bin" });
+    await app.host.send("files.openLine", { path: "assets/archive.bin" });
     await app.waitFor("id:file-binary");
     expect(app.texts()).toContain("Binary preview unavailable");
     await app.press("id:file-download");

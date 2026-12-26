@@ -446,7 +446,7 @@ describe("session.turn-actions.test", () => {
     await app.keyboard.press("mod+enter");
     await app.keyboard.press("alt+enter");
     expect(app.value("id:message-input")).toBe("Do this next");
-    app.host.send("dev.release");
+    await app.host.send("dev.release");
     await app.waitUntil(() => app.count("id:rewind-menu-trigger") === prompts - 1);
     // Sendable again, and still the reader's to send.
     await app.waitUntil(() => app.enabled("id:message-input-send-button"));

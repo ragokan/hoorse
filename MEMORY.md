@@ -591,6 +591,8 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   return `void` for all of them, so its lint (type-aware, with `@types/bun` 1.4.4) switches `await-thenable` off for
   the whole package: Bun lint's `overrides` do not reach type-aware rules, so a tests-only override has no effect. Keep
   every such `await` in the plugin's tests, and read a source `await` of a non-promise by eye.
+- `await` every `app.host.send(...)` in an app test. Without it the next step can take the app first, and the event arrives only when that
+  step gives up: a `waitFor` then fails after its full timeout, in about 1 of 60 reconnects on a busy Mac.
 - The oc-plugin keeps `@types/bun` 1.4.4 (the embedded Bun's surface), so its type-aware lint types a source file
   against that surface. A fake of the wide `Plugin.Context` is `standIn<Plugin.Context>({...})` from
   `test-utils/stand-in.ts` (names checked, values not), the one place a cast is disabled for it.

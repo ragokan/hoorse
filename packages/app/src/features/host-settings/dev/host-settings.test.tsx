@@ -219,7 +219,7 @@ test("Projects: an immediate colour pick clears stale drafts, and a failed pick 
   await app.waitUntil(() => app.shows("id:project-edit-sheet >> id:project-icon-image"));
   expect(app.accessibility("id:project-edit-colour-default")?.selected).toBe(false);
   expect(app.accessibility("id:project-edit-colour-image")?.selected).toBe(true);
-  app.host.send("dev.projects-update-refuse", { refuse: true });
+  await app.host.send("dev.projects-update-refuse", { refuse: true });
   await app.wait(10);
   await app.press("id:project-edit-colour-emerald");
   await app.waitUntil(() => app.texts().some((text) => text.includes("didn't accept")));
@@ -273,7 +273,7 @@ test("Projects: Save waits for an in-flight colour pick and does not overwrite i
   app.onPick(() => [{ name: "harbor.png", type: "image/png", data: PNG }]);
   await app.press("id:project-edit-choose-image");
   await app.wait(20);
-  app.host.send("dev.projects-update-delay", { ms: 200 });
+  await app.host.send("dev.projects-update-delay", { ms: 200 });
   await app.wait(10);
   await app.press("id:project-edit-colour-violet");
   await app.press("id:project-edit-save");
