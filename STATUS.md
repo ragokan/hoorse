@@ -4,18 +4,22 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## On `beta/0.1.8`: Beta 63
+## On `beta/0.1.8`: Beta 64
 
-Beta 63 (`101070063`, commit `4dcc1d69`) is on the three Macs since 2026-12-26. The iPad (Beta 61) and the S25 (probably Beta 60) are left out until
-the maintainer asks. It is Beta 62 on NSH `v0.11.1` (`9b9260c`), a release of fixes; no app code had to change. The gate passed; speed,
-power and memory on a Mac are within about 1% of 0.11.0, frames at Mac and phone width differ only in clock times and animation phase, and
-the Android keyboard test passes on the emulator. Nobody has used it on a real phone or tablet. "Mark as unread" sends 16 more small updates
-than on 0.11.0 (the limit in `rows-keys.test.tsx` is now 115); no row is rebuilt, and the cause is not traced.
+Beta 64 (`101070064`, commit `2a0e8ec4`) is on two Macs since 2026-12-26. The third went offline while the kit was copied and still has
+Beta 63; the iPad (Beta 61) and the S25 (probably Beta 60) are left out until the maintainer asks. It is Beta 63 plus the Work card's icon
+colours. The gate passed.
 
-- **Waiting for the maintainer's word:** `wp/work-status-colour`, not in any beta. An issue's or pull request's own icon takes its state's
-  colour, and an issue's row has no status in words (the maintainer's word). Its board status is in the unfolded details: `work.state`
-  read it, but its output schema did not name it, so OpenCode dropped it. The icons come with the app; the details need the new plugin on
-  each host. Images: `~/coding/hoorse-reports/work-status-colour`.
+- **Work card:** an issue's or pull request's own icon takes its state's colour, and an issue's row has no status in words (the maintainer's
+  word). Images: `~/coding/hoorse-reports/work-status-colour`.
+- **In the branch, not on any host:** an issue's board status, a pull request's branch and the failing count in an unfolded link.
+  `work.state` read them, but its output schema did not name them, so OpenCode dropped them. They need the new plugin on each host.
+
+Beta 63 (`101070063`, commit `4dcc1d69`) was on the three Macs from 2026-12-26. It is Beta 62 on NSH `v0.11.1` (`9b9260c`), a release of
+fixes; no app code had to change. Speed, power and memory on a Mac are within about 1% of 0.11.0, frames at Mac and phone width differ only
+in clock times and animation phase, and the Android keyboard test passes on the emulator. Nobody has used it on a real phone or tablet.
+"Mark as unread" sends 16 more small updates than on 0.11.0 (the limit in `rows-keys.test.tsx` is now 115); no row is rebuilt, and the
+cause is not traced.
 
 Beta 62 (`101070062`, commit `454abf90`) was on two Macs from 2026-12-25. It is Beta 61 with less CPU and memory in the app, the daemon and the host's git. The gate passed. Before/after
 frames at Mac and phone width (chat, permission card, reply, tool group, palette) differ only in clock times and animation phase; nobody
