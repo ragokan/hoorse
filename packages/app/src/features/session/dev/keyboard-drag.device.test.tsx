@@ -173,7 +173,7 @@ test("android: a side chat's sheet does the same in its own window", async () =>
   await app.press("id:side-chat-availability");
   await app.waitFor("id:side-chat-session >> id:message-input", PATIENCE);
   await app.wait(5000);
-  const on = chat(app, "id:side-chat-session >> ", 874);
+  const on = chat(app, "id:side-chat-session >> ", 885);
   console.log(`CHECK sheet composer rests at ${on.rest}, list ${JSON.stringify(app.layout("id:side-chat-session >> id:agent-stream-list"))}`);
   await on.settle();
   // NSH 0.11.0 takes the field's focus by focusing its host view, which is in the activity's window: a field in a
