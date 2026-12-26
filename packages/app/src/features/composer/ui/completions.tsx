@@ -8,7 +8,7 @@
 import { effect, Scroll, View, windowSize, type ViewRef } from "nsh";
 import { isNative } from "../../../app";
 import { anchorRoom, cx, FileIcon, Icon, sizingClass, Spinner, UiText } from "../../../ui";
-import { LinkRowStatusValue } from "../../work";
+import { LinkRowStatusValue, stateColor } from "../../work";
 import type { CompletionsState } from "../completions";
 import { removeBoltGlyphs, resolveAutocompleteEmptyText, resolveAutocompleteLoadingText } from "../logic/autocomplete";
 
@@ -75,7 +75,7 @@ export function CompletionsPopover(props: { completions: CompletionsState }) {
                   <If when={option().item}>
                     {(item) => (
                       <View class="mr-1 items-center justify-center" style={{ width: 18 }}>
-                        <Icon name={item().kind === "pr" ? "git-pull-request" : "circle-dot"} size={14} color="foreground-muted" />
+                        <Icon name={item().kind === "pr" ? "git-pull-request" : "circle-dot"} size={14} color={stateColor(item().kind, item().state)} />
                       </View>
                     )}
                   </If>

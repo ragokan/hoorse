@@ -1,8 +1,27 @@
 // The `work.state` method, shared by the part that answers it and the TUI that asks. The JSON
 // schemas mirror the types in ./shared.ts; the TS types stay the contract.
-import type { WorkStateRequest, WorkStateResponse } from "./shared";
+import type {
+  BranchPr,
+  CheckoutState,
+  ChecksSummary,
+  LinkedWorktree,
+  LinkState,
+  OtherCheckout,
+  ProjectStatus,
+  WorkStateRequest,
+  WorkStateResponse,
+} from "./shared";
 
 export type { WorkStateRequest, WorkStateResponse };
+
+/**
+ * A schema that names every field of `T`. OpenCode drops a field the output schema does not declare, without an error:
+ * a project Status was read from GitHub and never reached a card. With this, a field added to the type alone fails the type check.
+ */
+interface Declares<T> {
+  properties: Record<keyof T, object>;
+  [keyword: string]: unknown;
+}
 
 const text = { type: "string", minLength: 1 } as const;
 const count = { type: "integer", minimum: 0 } as const;
@@ -18,8 +37,16 @@ const checksSummary = {
     total: count,
     state: { enum: ["pass", "fail", "pending"] },
     failed: { type: "array", maxItems: 3, items: { type: "string" } },
+    failing: count,
   },
-} as const;
+} as const satisfies Declares<ChecksSummary>;
+
+const projectStatus = {
+  type: "object",
+  additionalProperties: false,
+  required: ["status"],
+  properties: { status: text, title: text, color: text },
+} as const satisfies Declares<ProjectStatus>;
 
 const linkState = {
   type: "object",
@@ -35,10 +62,12 @@ const linkState = {
       enum: ["ready", "checks", "review", "conflicts", "behind", "draft", "unknown"],
     },
     base: { type: "string" },
+    head: { type: "string" },
+    project: projectStatus,
     fetched: { type: "number", minimum: 0 },
     stale: { type: "boolean" },
   },
-} as const;
+} as const satisfies Declares<LinkState>;
 
 const branchPr = {
   type: "object",
@@ -52,7 +81,7 @@ const branchPr = {
     title: text,
     checks: checksSummary,
   },
-} as const;
+} as const satisfies Declares<BranchPr>;
 
 const lineTotal = {
   type: "object",
@@ -77,7 +106,7 @@ const linkedWorktree = {
     total: lineTotal,
     pr: { anyOf: [branchPr, { type: "null" }] },
   },
-} as const;
+} as const satisfies Declares<LinkedWorktree>;
 
 const checkoutState = {
   type: "object",
@@ -111,14 +140,14 @@ const checkoutState = {
     worktrees: count,
     worktreeList: { type: "array", maxItems: 16, items: linkedWorktree },
   },
-} as const;
+} as const satisfies Declares<CheckoutState>;
 
 const otherCheckout = {
   type: "object",
   additionalProperties: false,
   required: ["path", "name", "rel", "branch"],
   properties: { path: text, name: text, rel: text, branch: nullableText, worktrees: count },
-} as const;
+} as const satisfies Declares<OtherCheckout>;
 
 const repoState = {
   oneOf: [

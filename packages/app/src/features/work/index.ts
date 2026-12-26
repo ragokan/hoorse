@@ -8,6 +8,7 @@ import { hostAutomations } from "../../core/ext";
 import { emptyWorkModel, workModel, type WorkModel } from "./store";
 
 export { WorkCard } from "./card";
+export { stateColor } from "./format";
 export { LinkRowStatusValue } from "./link-row";
 export { workModel, type WorkModel } from "./store";
 export { cardHidden, setCardHidden, workCardStateReady } from "./card-state";

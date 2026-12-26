@@ -293,7 +293,10 @@ own, still draws.
 ## Links
 
 A link's row is its number and title, with its status after the title where it fits and under it where it does not. The
-status is what `work.state` read from GitHub, in the one query per repository:
+status is what `work.state` read from GitHub, in the one query per repository. The row's one glyph takes GitHub's colour for the
+item's state (`stateColor`, which the Repository section's PR row, the composer's `#` list and the Board use too): green while open,
+purple for a merged pull request or a closed issue, red for a closed pull request, muted for a draft or a state not read yet. The words
+have no glyph of their own:
 
 - **A pull request** says its state in words: Draft, Ready (open, no review decision), Review required, Changes requested,
   Approved, Merged or Closed, and for an open or draft one the number of failing checks ("Changes requested · 1 failing"),
@@ -305,6 +308,9 @@ status is what `work.state` read from GitHub, in the one query per repository:
   merged/total count of its nested pull requests. An issue on no board, or whose board has no Status, shows what it
   always did: the count with nested links, "Closed" when closed, else nothing. The first board item that has a Status wins; a
   closed issue says "Closed" (alone, without children). The Status text is one line of at most 60 characters.
+- **OpenCode drops a field an RPC's output schema does not name,** with no error: the project Status, the head branch and the failing
+  count were read and never reached a card until 0.1.8. `work/rpc.ts` ties each schema to its type (`Declares`), so a field added to the
+  type alone fails the type check.
 - **The project Status needs the token's `read:project` scope** (`gh auth refresh -s read:project`, which the user runs). A token
   without it makes GitHub refuse the field: the plugin reads that refusal from the answer, reads the repository again without
   the board in that same call (the only read that is ever repeated) and leaves the board out for 10 minutes before it asks

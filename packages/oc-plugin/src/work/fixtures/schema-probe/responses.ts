@@ -8,7 +8,9 @@ const failingChecks = {
   total: 9,
   state: "fail" as const,
   failed: ["e2e (chromium)", "lint", "unit"],
+  failing: 4,
 };
+const project = { status: "Code Review", title: "Widget v2", color: "PURPLE" };
 
 const minimalTree = {
   path: "/tmp/plain-tree",
@@ -68,6 +70,8 @@ export const schemaProbeResponses: Record<string, WorkStateResponse> = {
         review: "changes",
         merge: "review",
         base: "acme/widget#679",
+        head: "auth/sign-in",
+        project,
         fetched,
         stale: true,
       },
@@ -75,6 +79,7 @@ export const schemaProbeResponses: Record<string, WorkStateResponse> = {
         title: "Better Auth reads",
         state: "closed",
         url: "https://github.com/acme/widget/issues/675",
+        project,
         fetched,
         stale: false,
       },

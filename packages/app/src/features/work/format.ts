@@ -44,8 +44,6 @@ export interface StatusFigures {
   /** An issue parent's merged and total children. */
   count: { merged: number; total: number } | null;
   checks: { state: ChecksSummary["state"]; label: string } | null;
-  /** Draws the merged glyph before the words. */
-  merged: boolean;
   /** The words' colour: a pull request's state, an issue's project Status colour; absent for the secondary text colour. */
   tone?: ColorToken;
 }
@@ -85,6 +83,16 @@ export function pullTone(pull: { state: LinkState["state"]; review?: LinkState["
   return pull.review === "required" ? "status-pill-warning" : "status-pill-success";
 }
 
+/**
+ * The colour of an item's own glyph, GitHub's for its state: green while open, purple for a merged pull request or a closed issue, red for
+ * a closed pull request, muted for a draft or a state not read yet.
+ */
+export function stateColor(kind: WorkLink["kind"], state: LinkState["state"] | undefined): ColorToken {
+  if (state === undefined || state === "draft") return "foreground-muted";
+  if (state === "open") return "status-dot-success";
+  return kind === "pr" && state === "closed" ? "status-dot-danger" : "status-merged";
+}
+
 const PROJECT_TONES: Record<string, ColorToken> = {
   GREEN: "status-pill-success",
   RED: "status-pill-danger",
@@ -111,7 +119,6 @@ function pullStatus(pull: { state: LinkState["state"]; review?: LinkState["revie
     ...(head === words ? {} : { brief: head }),
     count: null,
     checks: pull.checks && label ? { state: pull.checks.state, label } : null,
-    merged: pull.state === "merged",
     tone: pullTone(pull),
   };
 }
@@ -146,12 +153,12 @@ export function linkStatus(
   const toned = tone ? { tone } : {};
   if (children.length > 0) {
     const merged = children.filter((child) => states[child.ref]?.state === "merged").length;
-    return { kind: "status", words, count: { merged, total: children.length }, checks: null, merged: false, ...toned };
+    return { kind: "status", words, count: { merged, total: children.length }, checks: null, ...toned };
   }
   if (!state) return { kind: "none" };
   if (state.state === "closed") return { kind: "closed" };
   if (state.state === "merged") return { kind: "merged" };
-  return words ? { kind: "status", words, count: null, checks: null, merged: false, ...toned } : { kind: "none" };
+  return words ? { kind: "status", words, count: null, checks: null, ...toned } : { kind: "none" };
 }
 
 /** A status read aloud and in the row's label: "Changes requested · 1 failing, 14 of 15 checks". */

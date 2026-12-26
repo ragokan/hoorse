@@ -4,9 +4,9 @@
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.4
 import { signal, View, type JSX } from "nsh";
 import { worktreeMarks, worktreesLabel, type BranchPr, type CheckoutState, type LineTotal, type LinkedWorktree, type RepoState, type WorkStateResponse } from "@hoorse/protocol/work";
-import { Icon, Pressable, cx } from "../../ui";
+import { Icon, Pressable, cx, type ColorToken } from "../../ui";
 import { TABULAR, WorkText, WorkTooltip } from "./text";
-import { branchPrStatus, branchRepeatsName, diffParts, middleTruncate, moreCheckoutsLabel, totalLabel, totalParts, trackingSuffix, uncommittedLabel } from "./format";
+import { branchPrStatus, branchRepeatsName, diffParts, middleTruncate, moreCheckoutsLabel, stateColor, totalLabel, totalParts, trackingSuffix, uncommittedLabel } from "./format";
 import { LinkRowBody } from "./link-row";
 
 
@@ -266,10 +266,10 @@ function MoreRow(props: { label: string; open: boolean; touch: boolean; testID: 
   );
 }
 
-function Glyph(props: { name: "git-branch" | "git-pull-request" | "diff" }): JSX.Element {
+function Glyph(props: { name: "git-branch" | "git-pull-request" | "diff"; color?: ColorToken }): JSX.Element {
   return (
     <View class="w-[14px] shrink-0 items-center justify-center">
-      <Icon name={props.name} size={14} color="foreground-muted" />
+      <Icon name={props.name} size={14} color={props.color ?? "foreground-muted"} />
     </View>
   );
 }
@@ -290,7 +290,7 @@ function TreePrRow(props: { pr: BranchPr; state: WorkStateResponse | null; touch
       tooltip={props.touch ? undefined : <WorkTooltip label={pr().title ?? link()?.title ?? "Pull request"} size="sm" testID={`work-tree-tip-pr${suffix()}`} />}
       onPress={() => props.onPress()}
     >
-      <Glyph name="git-pull-request" />
+      <Glyph name="git-pull-request" color={stateColor("pr", pr().state)} />
       <LinkRowBody status={branchPrStatus(pr(), link())} stale={link()?.stale === true}>
         <WorkText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1}>
           {`#${pr().number}`}
