@@ -640,6 +640,7 @@ test("automatically finishes a background summary without applying foreground co
   await using cleanup = new AsyncDisposableStack();
   const model = startFakeModel({
     contextWindow: 100_000,
+    titleDelayMs: 50,
     turns: [{ text: "First" }, { text: "Near ceiling", inputTokens: 75_000 }],
   });
   cleanup.defer(() => model.stop());

@@ -9,8 +9,8 @@ history keeps earlier states.
 Hoorse 0.1.8 (build `101080999`, commit `838c8f35`) is on the three Macs and the iPad, its daemon on the two Macs that run one. Trustme's
 daemon, web shell, plugin and Mac apps are on it too, 10/10 checks. Hoorse Beta is Beta 65 (`101080065`, commit `786dd415`): `packages/` has
 not changed since but for a test helper, so it was not built again, and `hoorse-live` stays at `dc81771b` on each Mac for the same reason. The full
-gate passed on the release commit. **The S25 waits:** it was off the network; its three builds are made. The release is on `beta/0.1.8`,
-not on `main` and not tagged.
+gate passed on the release commit. **The S25 waits:** it was off the network; its three builds are made. On GitHub it is `main` with the
+`v0.1.8` tag, whose commit adds only tests and documents to the one the apps were built from.
 
 - **OpenCode 2.7.0** (`a31a1dd3`): the app, daemon and plugin are on its API. The plugin and the binary move together: 2.7.0 with the
   old plugin starts Claude without its cc-proxy session. Trustme runs 2.7.0 too.

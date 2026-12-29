@@ -45,6 +45,11 @@ export interface FakeModelOptions {
    */
   repeatLast?: boolean;
   onRequest?: (request: ModelRequest) => void;
+  /**
+   * How long a title's answer waits. OpenCode 2.7.0 drops a title when another event of the session is stored in the same
+   * moment, and asks again only with the next message, so a case that reads the title needs it after the turn's events.
+   */
+  titleDelayMs?: number;
 }
 
 interface ModelRequest {
@@ -135,9 +140,7 @@ export function startFakeModel(options: FakeModelOptions) {
         compaction:
           "## Objective\n- Scripted compaction summary\n\n## Next Move\n- Continue the scripted test.",
       };
-      // OpenCode 2.7.0 drops a title when another event of the session is stored in the same moment, and asks again only
-      // with the next message. A real model's title comes well after the turn's first events, so this one waits too.
-      if (kind === "title") await Bun.sleep(50);
+      if (kind === "title" && options.titleDelayMs) await setTimeout(options.titleDelayMs);
       const cursor = cursors.get(body.model) ?? 0;
       cursors.set(body.model, cursor + 1);
       const script = scripts[body.model];
