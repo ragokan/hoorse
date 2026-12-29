@@ -1,7 +1,15 @@
 // An agent's files and tools in a real OpenCode (docs/trustme.md#files): which tools the model is offered, and what it is
 // told about a file a person attached. Unit tests call a tool by its name whether or not the model has it.
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -43,7 +51,10 @@ const DIRECT = [
 test("an agent has Trustme's tools directly, and every attached file in its folder with the path in the message", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "tm-files-")));
   const alpha = join(root, "agents", "alpha");
-  mkdirSync(join(alpha, "Results"), { recursive: true });
+  for (const name of ["one", "two"]) {
+    mkdirSync(join(alpha, "Results", name), { recursive: true });
+    writeFileSync(join(alpha, "Results", name, "report.txt"), name);
+  }
   const upload = join(root, "daemon", "uploads", "upload_1", "large.txt");
   mkdirSync(join(upload, ".."), { recursive: true });
   writeFileSync(upload, "a large file");
@@ -62,6 +73,13 @@ test("an agent has Trustme's tools directly, and every attached file in its fold
             args: { items: [{ from: `files/uploads/${day}/small.txt`, to: "Results/" }] },
           },
         ],
+      },
+      // OpenCode runs these two at the same time.
+      {
+        toolCalls: ["one", "two"].map((name) => ({
+          name: "files_delete",
+          args: { paths: [`Results/${name}/report.txt`] },
+        })),
       },
       { text: "Filed." },
       { text: "Yes." },
@@ -118,7 +136,7 @@ test("an agent has Trustme's tools directly, and every attached file in its fold
     await client.experimental.session.wait({ sessionID });
 
     const requests = model.requests.filter((request) => request.kind === "primary");
-    expect(requests).toHaveLength(4);
+    expect(requests).toHaveLength(5);
     const offered = new Set(
       [...JSON.stringify(requests[0]?.body).matchAll(/"name":"([^"]+)"/g)].map((match) => match[1]),
     );
@@ -131,6 +149,9 @@ test("an agent has Trustme's tools directly, and every attached file in its fold
     expect(readFileSync(join(alpha, "files", "uploads", day, "large.txt"), "utf8")).toBe(
       "a large file",
     );
+    const trash = join(alpha, ".trash", day);
+    const deleted = readdirSync(trash).map((name) => readFileSync(join(trash, name), "utf8"));
+    expect(deleted.toSorted()).toEqual(["one", "two"]);
     expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).toContain(
       "Results go in Results",
     );

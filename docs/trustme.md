@@ -272,7 +272,9 @@ twice in a day is kept once, another file with that name becomes `name (2)`, and
 **Tools.** `files_list` (sizes and days, newest first when asked), `files_move` (move, rename or copy, up to 100 at once)
 and `files_delete` work in the agent's whole folder, where its commands write only a few. They overwrite nothing and
 refuse the files only Trustme changes. A deleted file goes to `.trash/<day>/`, and the first delete after 30 days removes
-it for good. They run on the host, so no step of a path may be a link.
+it for good. They run on the host while the agent's computer runs, and a turn's tool calls run at the same time, so
+nothing may rest on a check made before the change: macOS itself refuses the move, copy or save when a step of the path is a
+link (`O_NOFOLLOW_ANY`, `RENAME_NOFOLLOW_ANY`) or the name is taken (`O_EXCL`, `RENAME_EXCL`).
 
 The check for a file only Trustme changes ignores case, since the Mac's file system does, and follows links, since a
 computer can make one in `files/` that leads to `memory/`.

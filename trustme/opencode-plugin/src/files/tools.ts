@@ -45,11 +45,12 @@ function size(bytes: number): string {
 function reason(error: unknown): string {
   if (error instanceof LinkInPath) return OUTSIDE_FOLDER;
   const code = error instanceof Error && "code" in error ? error.code : undefined;
+  if (code === "ELOOP") return OUTSIDE_FOLDER;
   if (code === "ENOENT") return "there is no such file.";
   if (code === "EEXIST")
     return "something with that name is already there, and nothing is overwritten.";
   if (code === "EINVAL") return "a folder can't move into itself.";
-  if (code === "EISDIR" || code === "ENOTSUP") return "only files can be copied, not folders.";
+  if (code === "EISDIR") return "only files can be copied, not folders.";
   return error instanceof Error ? error.message : String(error);
 }
 

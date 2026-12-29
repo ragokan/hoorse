@@ -622,6 +622,7 @@ if (args[1] === "update") {
     "../beta",
     "a/b",
     "a:b",
+    "x".repeat(300),
     "",
     ".",
   ];

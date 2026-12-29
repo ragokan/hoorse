@@ -1,12 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -18,7 +20,7 @@ import type { Plugin } from "@opencode/plugin";
 import { standIn } from "../stand-in";
 import { MANAGED, OUTSIDE_FOLDER } from "../sandbox/tools";
 import { attachmentsText, registerAttachments } from "./attachments";
-import { dayOf, saveUpload, uploadName } from "./store";
+import { copyNew, dayOf, renameNew, saveUpload, uploadName } from "./store";
 import { createFileTools } from "./tools";
 
 const roots: string[] = [];
@@ -258,6 +260,67 @@ test("files_move files, renames and copies, overwrites nothing, and keeps out of
   });
   expect(mixed).toContain("Not done, files/gone.pdf: there is no such file.");
   expect(mixed).toContain("Moved files/c.pdf to Results/c2.pdf");
+});
+
+// OpenCode runs the tool calls of one turn at the same time, and two chats can share an agent.
+test("changes at the same time lose no file: each delete gets a name of its own, and one move wins", async () => {
+  const { alpha, options } = layout();
+  const call = toolsFor(alpha, options);
+  const day = join(alpha, ".trash", dayOf(Date.now()));
+  const names = ["a", "b", "c", "d", "e", "f"];
+  for (const name of names) {
+    mkdirSync(join(alpha, "files", name));
+    writeFileSync(join(alpha, "files", name, "report.pdf"), name);
+  }
+  await Promise.all(
+    names.map((name) => call("files_delete", { paths: [`files/${name}/report.pdf`] })),
+  );
+  const kept = readdirSync(day).map((name) => readFileSync(join(day, name), "utf8"));
+  expect(kept.toSorted()).toEqual(names);
+
+  for (const name of names) writeFileSync(join(alpha, "files", name, "x.pdf"), name);
+  const moved = await Promise.all(
+    names.map((name) =>
+      call("files_move", { items: [{ from: `files/${name}/x.pdf`, to: "Results/x.pdf" }] }),
+    ),
+  );
+  expect(moved.filter((text) => text.includes("Moved"))).toHaveLength(1);
+  expect(moved.filter((text) => text.includes("nothing is overwritten"))).toHaveLength(5);
+  const left = names.filter((name) => existsSync(join(alpha, "files", name, "x.pdf")));
+  expect([...left, readFileSync(join(alpha, "Results", "x.pdf"), "utf8")].toSorted()).toEqual(
+    names,
+  );
+});
+
+// The checks before a change can be out of date by the time of the change, so these skip them.
+test("a link put in a path after the checks moves and copies nothing, and a second name of a file is taken", async () => {
+  const { root, alpha } = layout();
+  const files = join(alpha, "files");
+  writeFileSync(join(files, "mine.txt"), "mine");
+  linkSync(join(files, "mine.txt"), join(files, "same.txt"));
+  symlinkSync(root, join(files, "out"));
+  symlinkSync(join(root, "host.txt"), join(files, "leak.txt"));
+  symlinkSync(join(alpha, "memory"), join(files, "notes"));
+  const loop = expect.objectContaining({ code: "ELOOP" });
+  const change = (how: typeof copyNew | typeof renameNew, from: string, to: string) =>
+    (async () => how(join(files, from), join(files, to)))().catch((error: unknown) => error);
+  for (const how of [copyNew, renameNew]) {
+    expect(await change(how, "out/host.txt", "taken.txt")).toEqual(loop);
+    expect(await change(how, "mine.txt", "notes/x.md")).toEqual(loop);
+    expect(await change(how, "mine.txt", "same.txt")).toEqual(
+      expect.objectContaining({ code: "EEXIST" }),
+    );
+  }
+  expect(await change(copyNew, "leak.txt", "taken.txt")).toEqual(loop);
+  expect(existsSync(join(files, "taken.txt"))).toBe(false);
+  expect(readdirSync(join(alpha, "memory"))).toEqual(["MEMORY.md"]);
+  expect(readFileSync(join(root, "host.txt"), "utf8")).toBe("host\n");
+  // More than one read of a stream, and the mode comes along.
+  const large = Buffer.alloc(3_000_000, "0123456789");
+  writeFileSync(join(files, "large.bin"), large, { mode: 0o700 });
+  await copyNew(join(files, "large.bin"), join(files, "copy.bin"));
+  expect(readFileSync(join(files, "copy.bin")).equals(large)).toBe(true);
+  expect(statSync(join(files, "copy.bin")).mode & 0o777).toBe(0o700);
 });
 
 test("files_delete keeps what it removes for 30 days, and files_move brings it back", async () => {

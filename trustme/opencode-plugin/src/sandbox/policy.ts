@@ -97,7 +97,10 @@ export const WRITABLE_FOLDERS = ["files", "images"] as const;
 
 /**
  * Whether an agent's `writableFolders` setting may name `name`: one folder directly in the agent's, not hidden and none
- * that Trustme or the host reads as instructions, settings or memory. smolvm splits a share at ":".
+ * that Trustme or the host reads as instructions, settings or memory. smolvm splits a share at ":", and the file system
+ * takes no name over 255 bytes.
  */
 export const mayBeWritable = (name: string): boolean =>
-  /^[^./\\:\p{Cc}][^/\\:\p{Cc}]*$/u.test(name) && !protectedPath([name]);
+  /^[^./\\:\p{Cc}][^/\\:\p{Cc}]*$/u.test(name) &&
+  Buffer.byteLength(name) <= 255 &&
+  !protectedPath([name]);

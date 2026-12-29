@@ -1,19 +1,23 @@
 // The agent folder's files as Trustme's own code changes them on the host: the files people attach (attachments.ts) and
-// the files tools (tools.ts). An agent's computer can plant a link in the folders it writes, so every step on the way to
-// a file must be a plain folder, checked right before the change (docs/trustme.md#files).
-import {
-  copyFile,
-  constants,
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  rename,
-  rm,
-} from "node:fs/promises";
+// the files tools (tools.ts). An agent's computer can plant a link in the folders it writes, at any moment, and a turn's
+// tool calls run at the same time. So the system call that opens or moves a file is the one that refuses a link on the
+// way and a name that is taken: a check before it could be out of date (docs/trustme.md#files).
+import { dlopen, read } from "bun:ffi";
+import { constants, lstat, mkdir, open, readdir, readFile, rm } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { getSystemErrorName } from "node:util";
 import { protectedPath } from "../ardia/files";
+
+/** open(2)'s O_NOFOLLOW_ANY on macOS, where Trustme's host runs: no step of the path may be a link. */
+const NO_LINKS = 0x20000000;
+/** renameatx_np(2)'s RENAME_EXCL and RENAME_NOFOLLOW_ANY. */
+const NEW_NAME_NO_LINKS = 0x4 | 0x10;
+const AT_FDCWD = -2;
+const system = dlopen("/usr/lib/libSystem.B.dylib", {
+  renameatx_np: { args: ["i32", "cstring", "i32", "cstring", "u32"], returns: "i32" },
+  __error: { args: [], returns: "ptr" },
+}).symbols;
 
 /** Where files_delete puts what it removes: out of the computer's reach, until `TRASH_DAYS` passed. */
 export const TRASH = ".trash";
@@ -65,6 +69,52 @@ export async function plainFolder(
   return path;
 }
 
+const failure = (name: string, path: string) =>
+  Object.assign(new Error(`${name}: ${path}`), { code: name });
+
+/** Moves a file or folder to a name that is free. EEXIST when it is taken, ELOOP when a step of either path is a link. */
+export function renameNew(source: string, target: string): void {
+  const path = (value: string) => Buffer.from(`${value}\0`);
+  if (system.renameatx_np(AT_FDCWD, path(source), AT_FDCWD, path(target), NEW_NAME_NO_LINKS) === 0)
+    return;
+  const errno = system.__error();
+  throw failure(errno ? getSystemErrorName(-read.i32(errno, 0)) : "EIO", target);
+}
+
+/** Makes a new file and fills it. EEXIST when the name is taken, ELOOP when a step of the path is a link. */
+async function writeNew(path: string, mode: number, fill: (file: FileHandle) => Promise<void>) {
+  const { O_WRONLY, O_CREAT, O_EXCL } = constants;
+  const file = await open(path, O_WRONLY | O_CREAT | O_EXCL | NO_LINKS, mode);
+  try {
+    await fill(file);
+  } catch (error) {
+    await rm(path, { force: true });
+    throw error;
+  } finally {
+    await file.close();
+  }
+}
+
+/** Copies one file to a name that is free, with renameNew's errors. */
+export async function copyNew(source: string, target: string): Promise<void> {
+  // O_NONBLOCK: a pipe in the file's place doesn't hold the open.
+  const from = await open(source, constants.O_RDONLY | constants.O_NONBLOCK | NO_LINKS);
+  try {
+    const info = await from.stat();
+    if (!info.isFile()) throw failure("EISDIR", source);
+    const part = Buffer.allocUnsafe(1024 * 1024);
+    await writeNew(target, info.mode & 0o777, async (to) => {
+      for (;;) {
+        const { bytesRead } = await from.read(part, 0, part.length, null);
+        if (bytesRead === 0) return;
+        await to.appendFile(part.subarray(0, bytesRead));
+      }
+    });
+  } finally {
+    await from.close();
+  }
+}
+
 /** `name`, then "name (2)", "name (3)"…, each with the extension kept. */
 function* sameNames(name: string): Generator<string> {
   yield name;
@@ -104,16 +154,7 @@ export async function saveUpload(
   for (const candidate of sameNames(uploadName(name))) {
     const path = join(folder, candidate);
     try {
-      // Exclusive: it never writes through a link or over a file.
-      const file = await open(path, "wx", 0o600);
-      try {
-        await file.writeFile(bytes);
-      } catch (error) {
-        await rm(path, { force: true });
-        throw error;
-      } finally {
-        await file.close();
-      }
+      await writeNew(path, 0o600, (file) => file.writeFile(bytes));
       return [...parts, candidate].join("/");
     } catch (error) {
       if (code(error) !== "EEXIST") throw error;
@@ -134,12 +175,8 @@ export async function moveEntry(
 ): Promise<void> {
   const source = join(await plainFolder(root, from.slice(0, -1), false), from.at(-1)!);
   const target = join(await plainFolder(root, to.slice(0, -1), true), to.at(-1)!);
-  if (copy) return copyFile(source, target, constants.COPYFILE_EXCL);
-  const [old, taken] = [await statOf(source), await statOf(target)];
-  // The same file under another case ("tahliller" to "Tahliller") is a rename, not a file in the way.
-  if (taken && !(old && taken.ino === old.ino && taken.dev === old.dev))
-    throw Object.assign(new Error("exists"), { code: "EEXIST" });
-  await rename(source, target);
+  if (copy) await copyNew(source, target);
+  else renameNew(source, target);
 }
 
 /** Moves one entry to .trash/<day>/ and returns where it is now. */
