@@ -6,17 +6,17 @@ history keeps earlier states.
 
 ## 0.1.8 (2026-12-29)
 
-Hoorse 0.1.8 (build `101080999`, commit `838c8f35`) is on the three Macs and the iPad, its daemon on the two Macs that run one. Trustme's
-daemon, web shell, plugin and Mac apps are on it too, 10/10 checks. Hoorse Beta is Beta 65 (`101080065`, commit `786dd415`): `packages/` has
+Hoorse 0.1.8 (build `101080999`, commit `838c8f35`) is on the three Macs, the iPad and the S25, its daemon on the two Macs that run one. Trustme's
+daemon, web shell, plugin, Mac apps and Android app are on it too, 10/10 checks. Hoorse Beta is Beta 65 (`101080065`, commit `786dd415`): `packages/` has
 not changed since but for a test helper, so it was not built again, and `hoorse-live` stays at `dc81771b` on each Mac for the same reason. The full
-gate passed on the release commit. **The S25 waits:** it was off the network; its three builds are made. On GitHub it is `main` with the
+gate passed on the release commit. On GitHub it is `main` with the
 `v0.1.8` tag, whose commit adds only tests and documents to the one the apps were built from.
 
 - **OpenCode 2.7.0** (`a31a1dd3`): the app, daemon and plugin are on its API. The plugin and the binary move together: 2.7.0 with the
   old plugin starts Claude without its cc-proxy session. Trustme runs 2.7.0 too.
 - **Dependencies** (`22dd4e47`): all on their latest, except `effect` 4.1.0 (OpenCode pins it), the plugin's `@types/bun` 1.4.4 and
-  `@types/node` 24, and `typescript-6`. Lucide keeps its old `send` glyph. Not run yet:
-  Firebase Messaging 26.0.3 on a real phone.
+  `@types/node` 24, and `typescript-6`. Lucide keeps its old `send` glyph. Not checked
+  yet: a notification through Firebase Messaging 26.0.3 on the S25, which has it since this release.
 - **Trustme's agents** (`dc81771b`, on its host): attachments are saved in the agent's folder, every Trustme tool is offered directly again,
   `files_list`, `files_move` and `files_delete`, writable folders per agent ([Files](docs/trustme.md#files)). Checked in a live chat with one
   agent. The 11 attachments sent since 18 December that had no file were restored from the messages.
