@@ -464,7 +464,7 @@ function pinnedExecute(ctx: Pick<Plugin.Context, "permission">, net: Net): Info[
     });
     const output = await convertPage(page, format);
     return {
-      output: { contentType: page.contentType, output },
+      // No `output`: OpenCode refuses one from a tool that declares no output schema.
       content: output,
       metadata: { contentType: page.contentType },
     };

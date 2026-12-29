@@ -92,6 +92,10 @@ test("a path stays inside only when it does with every link followed", () => {
 test("tools outside the list are refused, file tools only reach the folder, and only Trustme writes its files", async () => {
   const { alpha, beta } = layout();
   symlinkSync(join(beta, "secret.txt"), join(alpha, "link.txt"));
+  for (const folder of ["files", "memory"]) mkdirSync(join(alpha, folder));
+  writeFileSync(join(alpha, "AGENTS.md"), "Be kind.\n");
+  symlinkSync("../memory", join(alpha, "files", "notes"));
+  symlinkSync("../AGENTS.md", join(alpha, "files", "rules.md"));
   const check = (tool: string, input: unknown) => refusal(tool, input, alpha, fakeDns);
   expect(await check("execute", { code: "1" })).toContain("isn't available");
   expect(await check("cd", { path: "/" })).toContain("isn't available");
@@ -108,8 +112,18 @@ test("tools outside the list are refused, file tools only reach the folder, and 
     ".git/config",
     "opencode.json",
     "files/CLAUDE.md",
+    // The Mac's file system takes these for the same files.
+    "agents.md",
+    "Memory/MEMORY.md",
+    "OpenCode.json",
+    // And a link the computer made in files/ leads to them.
+    "files/notes/MEMORY.md",
+    "files/rules.md",
   ])
-    expect(await check("write", { path, content: "@/etc/passwd" })).toBe(MANAGED);
+    expect([path, await check("write", { path, content: "@/etc/passwd" })]).toEqual([
+      path,
+      MANAGED,
+    ]);
   expect(await check("edit", { filePath: join(alpha, "AGENTS.md") })).toBe(MANAGED);
   expect(await check("generate_image", { prompt: "a cat", path: "/tmp/cat" })).toBe(OUTSIDE_FOLDER);
   expect(await check("generate_image", { prompt: "a cat" })).toBeUndefined();
@@ -288,6 +302,7 @@ async function hooksFor(
   root: string,
   watchMs = 0,
   register: typeof registerSandbox = registerSandbox,
+  settingsFile?: string,
 ) {
   const hooks: Record<string, Hook> = {};
   const logged: string[] = [];
@@ -314,7 +329,7 @@ async function hooksFor(
   });
   const dispose = await register(
     ctx,
-    { root, agentsDir: join(root, "agents") },
+    { root, agentsDir: join(root, "agents"), settingsFile },
     { log: (message) => logged.push(message), resolveHost: fakeDns, watchMs },
   );
   disposers.push(dispose);
@@ -540,6 +555,93 @@ test("every copy of the plugin in one process shares one fleet: one watch, one s
   expect(first.logged.filter((line) => line.startsWith("computers on"))).toHaveLength(1);
   expect(second.logged).toEqual([]);
 });
+test("an agent's writable folders are shared beside files/ and images/, and follow its settings", async () => {
+  const { root, alpha, beta } = layout();
+  // The machine list as smolvm prints it, with the shares each call left.
+  const smolvm = join(root, "sharing-smolvm");
+  writeFileSync(
+    smolvm,
+    `#!${process.execPath}
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+const dir = process.env.SMOLVM_DATA_DIR, file = dir + "/machine.json", args = process.argv.slice(2);
+appendFileSync(dir + "/calls", args.join(" ") + "\\n");
+const machine = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+const save = (next) => writeFileSync(file, JSON.stringify(next));
+const shares = args.flatMap((arg, at) => {
+  if (args[at - 1] !== "-v") return [];
+  const [host, guest, mode = "rw"] = arg.split(":");
+  return [{ host, guest, mode }];
+});
+const gone = args.filter((_, at) => args[at - 1] === "--remove-volume").map((arg) => arg.split(":")[0]);
+if (args[1] === "ls") console.log(JSON.stringify(machine ? [machine] : []));
+if (args[1] === "create") save({ name: args[3], state: "stopped", cpus: 2, memory_mib: 768, shared_folders: shares });
+if (args[1] === "start") save({ ...machine, state: "running" });
+if (args[1] === "stop") save({ ...machine, state: "stopped" });
+if (args[1] === "update") {
+  if (machine.state !== "stopped") throw new Error("the machine runs");
+  save({ ...machine, shared_folders: [...machine.shared_folders.filter((one) => !gone.includes(one.host)), ...shares] });
+}
+`,
+  );
+  chmodSync(smolvm, 0o755);
+  setComputers(root, { enabled: true, smolvm });
+  const settingsFile = join(root, "trustme-agents.json");
+  const set = (writableFolders: string[]) =>
+    writeFileSync(settingsFile, JSON.stringify({ agents: { [alpha]: { writableFolders } } }));
+  const shared = () => {
+    const machine: { state: string; shared_folders: { host: string; mode: string }[] } = JSON.parse(
+      readFileSync(join(root, "computers", "machine.json"), "utf8"),
+    );
+    expect(machine.state).toBe("running");
+    expect(machine.shared_folders[0]).toMatchObject({ host: alpha, mode: "ro" });
+    return machine.shared_folders
+      .slice(1)
+      .map((one) => [one.host.slice(alpha.length + 1), one.mode]);
+  };
+  const base = [
+    ["files", "rw"],
+    ["images", "rw"],
+  ];
+  mkdirSync(join(alpha, "Results"));
+  symlinkSync(beta, join(alpha, "linked"));
+  const { shell, logged } = await hooksFor(alpha, root, 0, registerSandbox, settingsFile);
+  await shell(alpha);
+  expect(shared()).toEqual(base);
+  // Added while it runs: the idle computer restarts with it. Its name is the one on the disk.
+  set(["results"]);
+  await shell(alpha);
+  expect(shared()).toEqual([...base, ["Results", "rw"]]);
+  // Nothing that Trustme or the host reads, nothing outside, no link: those stay as they are.
+  const refused = [
+    "memory",
+    "Memory",
+    ".claude",
+    "AGENTS.md",
+    "opencode.json",
+    "linked",
+    "../beta",
+    "a/b",
+    "a:b",
+    "",
+    ".",
+  ];
+  set(["Results", ...refused]);
+  await shell(alpha);
+  expect(shared()).toEqual([...base, ["Results", "rw"]]);
+  for (const name of refused)
+    expect(logged).toContain(`tm-alpha: ${JSON.stringify(name)} can't be a writable folder`);
+  expect(existsSync(join(alpha, "memory"))).toBe(false);
+  // A computer with a command in flight keeps its shares until it stops.
+  set([]);
+  const running = join(root, "computers", "busy", "tm-alpha", String(process.pid));
+  writeFileSync(running, "");
+  await shell(alpha);
+  expect(shared()).toEqual([...base, ["Results", "rw"]]);
+  rmSync(running);
+  await shell(alpha);
+  expect(shared()).toEqual(base);
+});
+
 test("a raised budget resizes a stopped computer before it starts", async () => {
   const { root, alpha } = layout();
   const smolvm = fakeSmolvm(root, "works");

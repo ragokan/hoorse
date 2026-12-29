@@ -18,7 +18,7 @@ import { parseOptions } from "./settings/options";
 const plugin: Plugin.Plugin = {
   id: "trustme",
   async setup(ctx) {
-    const { imageProvider, root, agentsDir } = parseOptions(ctx.options);
+    const { imageProvider, root, agentsDir, settingsFile } = parseOptions(ctx.options);
     // Every Trustme instance names its root, so agents' commands run in their computers (src/sandbox); only a test or a
     // bare checkout loads the plugin without one.
     const sandboxed = root !== undefined && agentsDir !== undefined;
@@ -41,7 +41,9 @@ const plugin: Plugin.Plugin = {
       await ctx.provider.transform((editor) => keepImageModelsOf(editor, imageProvider));
     await saveImagesInAgentFolder(ctx);
     // After the picture folder hook, so the computer rules see the path it chose.
-    const sandbox = sandboxed ? await registerSandbox(ctx, { root, agentsDir }) : undefined;
+    const sandbox = sandboxed
+      ? await registerSandbox(ctx, { root, agentsDir, settingsFile })
+      : undefined;
     await registerGenui(ctx);
     const cleanup = await register(ctx);
     // An owner's edit rewrites trustme-agents.json (the daemon's trustme.agent.update): the agents are read again, so the

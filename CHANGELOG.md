@@ -25,6 +25,10 @@ What each version changed, newest first.
 - **Less memory:** on the Mac and iPad, Hoorse keeps the last chat you left ready instead of the last two, which saves 14 to 29 MB after a round of long chats. The chat before that opens a moment slower, with its opened tool groups closed.
 - **Finished subagents archive up to two minutes later:** the check for them runs every two minutes instead of every 30 seconds.
 - **Small fixes:** a project icon that can't load shows its letter, a size field in Appearance drops a character it doesn't take, and on Android showing the password in Add host keeps the keyboard up.
+- **Trustme: agents keep the files you attach.** Every file attached to a chat is saved in the agent's folder under `files/uploads`, in a folder for the day and with its own name, and the agent is told where. Since Trustme moved to OpenCode, attachments reached the agent as content only, and no file was kept.
+- **Trustme: agents manage their files.** New tools let an agent list, move, rename, copy and delete files in all of its own folder. Nothing is overwritten, and a deleted file can be brought back for 30 days.
+- **Trustme: agents have all their tools again.** Memories, Gmail, Calendar, the browser, Dashboard cards and messages to other agents were out of an agent's reach on recent OpenCode versions.
+- **Trustme: more folders an agent's commands can write.** An agent's settings on the host can name folders of its own beside `files` and `images`. Its instructions, settings and memories stay protected, now also against another spelling of their names or a link that leads to them.
 - **Trustme:** a widget an agent writes live says it is being drawn and then shows its content, instead of staying blank. Sliders in its cards are visible, a card keeps its open tab and typed text while the agent goes on, Return in a card's input sends it, number inputs take decimals and minus signs, and a picture shown live has its caption.
 
 ## 0.1.7 (2026-12-23)

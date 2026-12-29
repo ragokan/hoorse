@@ -1,11 +1,11 @@
 // Which tools an agent with a computer may call, and where their paths and addresses may point
 // (docs/trustme.md#agent-computers). Everything not listed is refused: a tool added later stays off until someone
 // checks where it reaches.
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { protectedPath } from "../ardia/files";
 import { isRecord } from "../record";
 import { type Resolve, urlRefusal } from "./network";
-import { patchPaths, staysInside } from "./policy";
+import { patchPaths, realTarget, staysInside, within } from "./policy";
 
 /** Tools that act inside the agent's folder, in its computer, or through one of Trustme's own services. */
 const ALLOWED = new Set([
@@ -43,6 +43,10 @@ const ALLOWED = new Set([
   "edit_widget",
   "read_me",
   "show_image",
+  // These hold every path to the folder themselves (src/files/tools.ts).
+  "files_list",
+  "files_move",
+  "files_delete",
   "memory_add",
   "memory_read",
   "memory_remove",
@@ -107,11 +111,15 @@ export const MANAGED =
 export const PICTURE_URL =
   "Download web pictures in the agent's computer first (for example curl -o files/picture.jpg URL), then pass that file.";
 
-/** Whether `path` (in `folder`, a real path) names one of the files only Trustme writes. */
+/** Whether `path` (in `folder`, a real path) names one of the files only Trustme writes, or leads to one by a link. */
 function managed(path: string, folder: string): boolean {
-  const rest = relative(folder, resolve(folder, path));
-  if (rest === "" || rest.startsWith("..") || isAbsolute(rest)) return false;
-  return protectedPath(rest.split(sep));
+  return [resolve(folder, path), realTarget(path, folder)].some(
+    (target) =>
+      target !== undefined &&
+      target !== folder &&
+      within(folder, target) &&
+      protectedPath(relative(folder, target).split(sep)),
+  );
 }
 
 /** Why a call is refused, or undefined when it may run. `folder` is the agent's real folder. */

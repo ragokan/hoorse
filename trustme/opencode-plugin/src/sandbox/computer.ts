@@ -17,8 +17,9 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { type AgentFolder, machineName, within, WRITABLE_FOLDERS } from "./policy";
+import { basename, dirname, join, resolve } from "node:path";
+import { isRecord } from "../record";
+import { type AgentFolder, machineName, mayBeWritable, within, WRITABLE_FOLDERS } from "./policy";
 
 export interface ComputerOptions {
   /** The smolvm command (the release's `smolvm` wrapper script). */
@@ -66,6 +67,8 @@ export interface Machine {
   pid?: number;
   memoryMiB?: number;
   cpus?: number;
+  /** The host folders it may write; absent when smolvm doesn't say. */
+  writable?: string[];
 }
 
 export class ComputerError extends Error {
@@ -147,6 +150,12 @@ export async function pullImage(
   await runSmolvm(options, ["machine", "run", ...machineArgs(options), "--", "true"], timeoutMs);
 }
 
+/** The host folders among a machine's `shared_folders` that it may write. */
+const writableShares = (shares: readonly unknown[]): string[] =>
+  shares.flatMap((share) =>
+    isRecord(share) && share.mode !== "ro" && typeof share.host === "string" ? [share.host] : [],
+  );
+
 /** Every machine smolvm knows in this state folder. */
 export async function listMachines(
   options: Pick<ComputerOptions, "smolvm" | "stateDir">,
@@ -162,10 +171,25 @@ export async function listMachines(
             ...(typeof entry.pid === "number" ? { pid: entry.pid } : {}),
             ...(typeof entry.memory_mib === "number" ? { memoryMiB: entry.memory_mib } : {}),
             ...(typeof entry.cpus === "number" ? { cpus: entry.cpus } : {}),
+            ...(Array.isArray(entry.shared_folders)
+              ? { writable: writableShares(entry.shared_folders) }
+              : {}),
           },
         ]
       : [],
   );
+}
+
+/** The `machine update` arguments that make `writable` the folders a computer may write; none when they are already. */
+function changedShares(machine: Machine, writable: readonly string[]): string[] {
+  const now = machine.writable;
+  if (!now) return [];
+  return [
+    ...writable.flatMap((path) => (now.includes(path) ? [] : ["-v", `${path}:${path}`])),
+    ...now.flatMap((path) =>
+      writable.includes(path) ? [] : ["--remove-volume", `${path}:${path}`],
+    ),
+  ];
 }
 
 const LOG_LIMIT = 1024 * 1024;
@@ -260,7 +284,46 @@ export class Computers {
     return false;
   }
 
-  private createArgs(agent: AgentFolder): string[] {
+  /**
+   * The folders of `agent`'s its computer may write, each a plain folder made when missing. `added` are its settings'
+   * writableFolders: one that may not be writable, or is a link, is left out and logged.
+   */
+  private writableFolders(agent: AgentFolder, added: readonly string[]): string[] {
+    const plain = (name: string) => {
+      const path = join(agent.folder, name);
+      try {
+        mkdirSync(path, { mode: 0o700 });
+      } catch {
+        // There already.
+      }
+      return lstatSync(path).isDirectory() ? path : undefined;
+    };
+    // A share follows its path when the computer starts, so a link would lead it out of the folder.
+    const own = WRITABLE_FOLDERS.map((name) => {
+      const path = plain(name);
+      if (!path)
+        throw new ComputerError(NOT_STARTED, `${join(agent.folder, name)} is not a plain folder`);
+      return path;
+    });
+    const more = added.flatMap((name) => {
+      const path = mayBeWritable(name) ? plain(name) : undefined;
+      // The name as the disk has it: "tahliller" and "Tahliller" are one folder here and two in Linux.
+      if (path) return [realpathSync.native(path)];
+      this.logOnce(`${machineName(agent.id)}: ${JSON.stringify(name)} can't be a writable folder`);
+      return [];
+    });
+    return [...new Set([...own, ...more])];
+  }
+
+  private readonly logged = new Set<string>();
+  /** For what would repeat with every command. */
+  private logOnce(message: string) {
+    if (this.logged.has(message)) return;
+    this.logged.add(message);
+    this.log(message);
+  }
+
+  private createArgs(agent: AgentFolder, writable: readonly string[]): string[] {
     const o = this.options;
     return [
       "machine",
@@ -272,20 +335,20 @@ export class Computers {
       // there but for the writable folders, shared over it (policy.ts).
       "-v",
       `${agent.folder}:${agent.folder}:ro`,
-      ...WRITABLE_FOLDERS.flatMap((name) => [
-        "-v",
-        `${join(agent.folder, name)}:${join(agent.folder, name)}`,
-      ]),
+      ...writable.flatMap((path) => ["-v", `${path}:${path}`]),
       ...(o.network === "internet" ? ["--block-private"] : []),
     ];
   }
 
-  /** Starts the agent's computer when it isn't running, creating it on first use. Throws a ComputerError. */
-  ensureRunning(agent: AgentFolder): Promise<void> {
+  /**
+   * Starts the agent's computer when it isn't running, creating it on first use. `added`: the folders its settings make
+   * writable beside files/ and images/. Throws a ComputerError.
+   */
+  ensureRunning(agent: AgentFolder, added: readonly string[] = []): Promise<void> {
     const name = machineName(agent.id);
     const pending = this.starting.get(name);
     if (pending) return pending;
-    const start = this.queue.then(() => this.start(agent));
+    const start = this.queue.then(() => this.start(agent, added));
     // The caller gets the failure; the queue only keeps starts in order.
     this.queue = start.catch(() => undefined);
     const tracked = start.finally(() => this.starting.delete(name));
@@ -293,19 +356,9 @@ export class Computers {
     return tracked;
   }
 
-  private async start(agent: AgentFolder) {
+  private async start(agent: AgentFolder, added: readonly string[]) {
     const name = machineName(agent.id);
-    // A share follows its path when the computer starts: each writable folder must be a plain folder, never a link.
-    for (const folder of WRITABLE_FOLDERS) {
-      const path = join(agent.folder, folder);
-      try {
-        mkdirSync(path, { mode: 0o700 });
-      } catch {
-        // There already.
-      }
-      if (!lstatSync(path).isDirectory())
-        throw new ComputerError(NOT_STARTED, `${path} is not a plain folder`);
-    }
+    const writable = this.writableFolders(agent, added);
     let machines: Machine[];
     try {
       machines = await this.machines();
@@ -313,7 +366,13 @@ export class Computers {
       throw new ComputerError(NOT_STARTED, String(error));
     }
     const own = machines.find((machine) => machine.name === name);
-    if (own?.state === "running") return;
+    const shares = own ? changedShares(own, writable) : [];
+    if (own?.state === "running") {
+      // Shares change only on a stopped computer; one with a command in flight gets them at its next start.
+      if (shares.length === 0 || this.busy(name)) return;
+      await this.stop(name);
+      own.state = "stopped";
+    }
     const running = machines.filter(
       (machine) => machine.state === "running" && machine.name.startsWith("tm-"),
     );
@@ -332,21 +391,17 @@ export class Computers {
     const started = Date.now();
     try {
       if (!own) {
-        await this.smolvm(this.createArgs(agent));
+        await this.smolvm(this.createArgs(agent, writable));
         this.log(`${name}: created (${o.cpus} CPUs, ${o.memoryMiB} MiB, ${o.network})`);
-      } else if (own.cpus !== o.cpus || own.memoryMiB !== o.memoryMiB) {
-        // The budget changed since it was made.
-        await this.smolvm([
-          "machine",
-          "update",
-          "--name",
-          name,
-          "--cpus",
-          String(o.cpus),
-          "--mem",
-          String(o.memoryMiB),
-        ]);
-        this.log(`${name}: resized to ${o.cpus} CPUs, ${o.memoryMiB} MiB`);
+      } else {
+        // The budget or the agent's writable folders changed since it was made.
+        const resized = own.cpus !== o.cpus || own.memoryMiB !== o.memoryMiB;
+        const size = resized ? ["--cpus", String(o.cpus), "--mem", String(o.memoryMiB)] : [];
+        if (size.length + shares.length > 0)
+          await this.smolvm(["machine", "update", "--name", name, ...size, ...shares]);
+        if (resized) this.log(`${name}: resized to ${o.cpus} CPUs, ${o.memoryMiB} MiB`);
+        if (shares.length > 0)
+          this.log(`${name}: writable now: ${writable.map((path) => basename(path)).join(", ")}`);
       }
       await this.smolvm(["machine", "start", "--name", name], o.startTimeoutMs);
     } catch (error) {

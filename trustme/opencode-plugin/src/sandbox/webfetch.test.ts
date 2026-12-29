@@ -174,10 +174,9 @@ test("the tool asks the permission for the page and every redirect, and returns 
     }),
   );
   expect(result.content).toBe(`# Tea\n\nGreen & [black](${steady()}/more).\n\n- one\n- two`);
-  expect(result.output).toEqual({
-    contentType: "text/html; charset=utf-8",
-    output: result.content,
-  });
+  // OpenCode fails a result with an output when the tool declares no output schema.
+  expect(result).not.toHaveProperty("output");
+  expect(result.metadata).toEqual({ contentType: "text/html; charset=utf-8" });
   expect(asked).toEqual([
     {
       sessionID: "ses_1",

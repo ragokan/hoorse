@@ -11,6 +11,8 @@ export interface AgentSettings {
   google?: { gmail?: boolean; calendar?: boolean; person?: string };
   /** Other agents' folders this agent may message. */
   messageAgents?: string[];
+  /** Folders of the agent's own its computer may write, beside files/ and images/ (src/sandbox/policy.ts). */
+  writableFolders?: string[];
 }
 
 async function canonical(path: string): Promise<string> {
@@ -54,9 +56,12 @@ export async function readAgentSettings(
   const value = await agentEntry(options, directory);
   if (!isRecord(value)) return {};
   const google = isRecord(value.google) ? value.google : undefined;
-  const messageAgents = Array.isArray(value.messageAgents)
-    ? value.messageAgents.filter((entry): entry is string => typeof entry === "string")
-    : undefined;
+  const strings = (list: unknown) =>
+    Array.isArray(list)
+      ? list.filter((entry): entry is string => typeof entry === "string")
+      : undefined;
+  const messageAgents = strings(value.messageAgents);
+  const writableFolders = strings(value.writableFolders);
   return {
     ...(typeof value.browser === "boolean" ? { browser: value.browser } : {}),
     ...(google === undefined
@@ -71,5 +76,6 @@ export async function readAgentSettings(
           },
         }),
     ...(messageAgents === undefined ? {} : { messageAgents }),
+    ...(writableFolders === undefined ? {} : { writableFolders }),
   };
 }

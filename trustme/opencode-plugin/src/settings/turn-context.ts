@@ -4,7 +4,8 @@
 // from <root>/daemon/people.json and instructions from <root>/daemon/people-instructions.json, both host config, read
 // per request so an edit applies at once. A turn no person started (an automation) gets only the agent's memories.
 // Memories are text a model wrote (memory_add, automatic memory), so both kinds go as notes, never as instructions.
-// Every message someone or something sent also starts with when it was sent and by whom (docs/trustme.md#message-times).
+// Every message someone or something sent also starts with when it was sent, by whom, and where its attachments were
+// saved (docs/trustme.md#message-times).
 import type { Plugin } from "@opencode/plugin";
 import type { Registration } from "@opencode/plugin/promise/registration";
 import type { SessionContext } from "@opencode/plugin/promise/session";
@@ -17,6 +18,7 @@ import {
   personPlace,
   readMemoryFile,
 } from "../memory/store";
+import { attachmentsText } from "../files/attachments";
 import { isAgentFolder } from "./agents";
 import { authorFromMetadata } from "./author";
 import { isRecord } from "../record";
@@ -190,7 +192,7 @@ function messageTimes(ctx: Plugin.Context) {
       if (sent === undefined || sent === null) return;
       const author = authorFromMetadata(message.metadata);
       const by = author === undefined ? "" : ` by ${nameOf(author)}`;
-      const text = `<message-info>Sent ${sentText(sent)}${by}.</message-info>`;
+      const text = `<message-info>Sent ${sentText(sent)}${by}.${attachmentsText(message.metadata)}</message-info>`;
       input.messages[index] = { ...message, content: [{ type: "text", text }, ...message.content] };
     });
   };

@@ -156,6 +156,15 @@ test.skipIf(!smolvm)(
         // beta, with room for one computer: alpha's, idle, stops for it. beta sees its own folder only.
         shell(`cat secret.txt; ls ${alpha} 2>&1 | head -1`),
         { text: "Done." },
+        // alpha again, its settings now with a writable folder: that one only, and its computer is the same one.
+        shell(
+          [
+            "echo filed > Results/filed.txt && cat Results/filed.txt files/out.txt",
+            "echo x >> AGENTS.md 2>&1; echo x > memory/MEMORY.md 2>&1; echo x > opencode.json 2>&1",
+            "echo x > planted.txt 2>&1",
+          ].join("; "),
+        ),
+        { text: "Done." },
         // alpha again, with the kill switch on: no command runs.
         shell("echo should-not-run"),
         { text: "Done." },
@@ -179,32 +188,35 @@ test.skipIf(!smolvm)(
       join(configDir, "opencode.json"),
       JSON.stringify({ ...model.config, update: "disable", plugins: [pluginEntry] }),
     );
-    writeFileSync(
-      join(configDir, "trustme-agents.json"),
-      JSON.stringify({
-        agents: Object.fromEntries(
-          [alpha, beta].map((folder) => {
-            const id = folder === alpha ? "alpha" : "beta";
-            return [
-              folder,
-              {
-                id,
-                name: id,
-                model: "hoorse-test/scripted",
-                instructions: "You help with the fixtures.",
-                permissions: [
-                  { action: "*", resource: "*", effect: "allow" },
-                  { action: "shell", resource: "*", effect: "deny" },
-                ],
-                browser: false,
-                google: { gmail: false, calendar: false },
-                messageAgents: [],
-              },
-            ];
-          }),
-        ),
-      }),
-    );
+    const setAgents = (writableFolders: string[]) =>
+      writeFileSync(
+        join(configDir, "trustme-agents.json"),
+        JSON.stringify({
+          agents: Object.fromEntries(
+            [alpha, beta].map((folder) => {
+              const id = folder === alpha ? "alpha" : "beta";
+              return [
+                folder,
+                {
+                  id,
+                  writableFolders,
+                  name: id,
+                  model: "hoorse-test/scripted",
+                  instructions: "You help with the fixtures.",
+                  permissions: [
+                    { action: "*", resource: "*", effect: "allow" },
+                    { action: "shell", resource: "*", effect: "deny" },
+                  ],
+                  browser: false,
+                  google: { gmail: false, calendar: false },
+                  messageAgents: [],
+                },
+              ];
+            }),
+          ),
+        }),
+      );
+    setAgents([]);
     for (const folder of [alpha, beta])
       writeFileSync(
         join(folder, "opencode.json"),
@@ -339,6 +351,20 @@ test.skipIf(!smolvm)(
         expect(JSON.stringify(betaParts[0]?.state)).toContain("No such file or directory");
         expect([await state("tm-alpha"), await state("tm-beta")]).toEqual(["stopped", "running"]);
 
+        // A folder added to an agent's settings: its computer writes it from the next command, and nothing else new.
+        const configured = readFileSync(join(alpha, "opencode.json"), "utf8");
+        setAgents(["Results"]);
+        const filed = JSON.stringify((await chat(alpha))[0]?.state);
+        expect(filed).toContain("filed\\nmade by the computer");
+        expect(filed).toContain("Read-only file system");
+        expect(readFileSync(join(alpha, "Results", "filed.txt"), "utf8")).toBe("filed\n");
+        expect(readFileSync(join(alpha, "AGENTS.md"), "utf8")).toBe(
+          "Be kind.\n\n@memory/MEMORY.md\n",
+        );
+        expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).toContain("likes tea");
+        expect(readFileSync(join(alpha, "opencode.json"), "utf8")).toBe(configured);
+        expect(existsSync(join(alpha, "planted.txt"))).toBe(false);
+
         // The kill switch: the shell is denied at once, and nothing starts.
         writeFileSync(join(root, "computers.json"), JSON.stringify({ enabled: false, ...budget }));
         const offParts = await chat(alpha);
@@ -347,6 +373,9 @@ test.skipIf(!smolvm)(
           error: { type: "permission.rejected", message: COMPUTERS_OFF },
         });
         expect(offParts[0]?.state.content).toBeUndefined();
+        // The instance looks once a minute, and stops the computers that still run.
+        for (let wait = 0; wait < 75 && (await state("tm-alpha")) !== "stopped"; wait++)
+          await Bun.sleep(1000);
         expect(await state("tm-alpha")).toBe("stopped");
 
         // Deleting beta deletes its computer and its disks.

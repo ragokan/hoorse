@@ -2,6 +2,7 @@
 // call, so the shell hook, the tool hook and the tests share them.
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { protectedPath } from "../ardia/files";
 
 const AGENT_ID = /^[a-z0-9-]{1,48}$/;
 
@@ -40,28 +41,35 @@ export function agentFolderOf(directory: string, agentsDir: string): AgentFolder
 }
 
 /**
- * Whether `path` (absolute, or relative to `base`) stays inside `folder` (a real path) once every link on the way is
- * followed. A path that doesn't exist yet is judged by its nearest existing parent, and may not climb out with "..".
+ * Where `path` (absolute, or relative to `base`) leads once every link on the way is followed. A path that doesn't exist
+ * yet is judged by its nearest existing parent; undefined when it climbs out of that with ".." or ends in a dead link.
  */
-export function staysInside(path: string, folder: string, base: string = folder): boolean {
+export function realTarget(path: string, base: string): string | undefined {
   const target = resolve(base, path);
   const missing: string[] = [];
   let existing = target;
   while (real(existing) === undefined) {
     const parent = dirname(existing);
-    if (parent === existing) return false;
+    if (parent === existing) return undefined;
     missing.unshift(basename(existing));
     existing = parent;
   }
-  if (missing.includes("..")) return false;
+  if (missing.includes("..")) return undefined;
   const resolved = real(existing)!;
   // A dangling link on the way would be created through: refuse a missing name whose parent is a link.
   try {
-    if (missing.length > 0 && lstatSync(join(existing, missing[0])).isSymbolicLink()) return false;
+    if (missing.length > 0 && lstatSync(join(existing, missing[0])).isSymbolicLink())
+      return undefined;
   } catch {
     // Absent, as expected.
   }
-  return within(folder, join(resolved, ...missing));
+  return join(resolved, ...missing);
+}
+
+/** Whether `path` stays inside `folder` (a real path) with every link on the way followed (realTarget). */
+export function staysInside(path: string, folder: string, base: string = folder): boolean {
+  const target = realTarget(path, base);
+  return target !== undefined && within(folder, target);
 }
 
 /** The files an apply_patch text adds, changes, deletes or moves to. */
@@ -86,3 +94,10 @@ export const machineName = (agentId: string) => `tm-${agentId}`;
  * read-only virtiofs share, which a remount in the computer can't lift.
  */
 export const WRITABLE_FOLDERS = ["files", "images"] as const;
+
+/**
+ * Whether an agent's `writableFolders` setting may name `name`: one folder directly in the agent's, not hidden and none
+ * that Trustme or the host reads as instructions, settings or memory. smolvm splits a share at ":".
+ */
+export const mayBeWritable = (name: string): boolean =>
+  /^[^./\\:\p{Cc}][^/\\:\p{Cc}]*$/u.test(name) && !protectedPath([name]);

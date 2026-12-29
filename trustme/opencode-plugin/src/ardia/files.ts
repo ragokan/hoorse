@@ -18,10 +18,11 @@ const MAX_BROWSER_FILE_BYTES = 200 * 1024 * 1024;
 // Controls are single UTF-16 units, so scanning units finds them all.
 const unsafeName = (part: string) =>
   part.split("").some((unit) => unit.charCodeAt(0) < 32 || unit === "\\");
+// In lower case: the Mac's file system takes "Memory" and "agents.md" for the same files.
 const PROTECTED_NAMES = new Set([
-  "CLAUDE.md",
-  "CLAUDE.local.md",
-  "AGENTS.md",
+  "claude.md",
+  "claude.local.md",
+  "agents.md",
   ".mcp.json",
   "opencode.json",
   "opencode.jsonc",
@@ -43,11 +44,14 @@ export class BrowserFileError extends Error {
   }
 }
 
+/** A name as a case-insensitive file system compares it: up first, since "ſ" and "K" (Kelvin) only fold that way. */
+const folded = (name: string) => name.toUpperCase().toLowerCase();
+
 /** Whether a path in the agent folder (its parts) is one only Trustme writes: instructions, settings, memory. */
 export function protectedPath(parts: readonly string[]): boolean {
   if (parts.length === 0) return true;
-  if (PROTECTED_FOLDERS.has(parts[0])) return true;
-  return PROTECTED_NAMES.has(parts[parts.length - 1]);
+  if (PROTECTED_FOLDERS.has(folded(parts[0]))) return true;
+  return PROTECTED_NAMES.has(folded(parts[parts.length - 1]));
 }
 
 export function folderParts(folder: string, input: string): string[] {

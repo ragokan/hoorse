@@ -1,11 +1,13 @@
 // Agents run in their own computer (docs/trustme.md#agent-computers): every shell an agent's folder starts runs in that
-// agent's smolvm microVM, which sees only the folder (writable only in files/ and images/) and the public internet;
+// agent's smolvm microVM, which sees only the folder (writable only in files/, images/ and the folders its settings
+// add) and the public internet;
 // the file tools stay on the host but are held to the folder, links followed; host fetches are held to the public
 // internet, each address pinned; tools that would reach past the folder are refused. Computers are on only while
 // <root>/computers.json says so (config.ts); off, the shell is denied for every agent, and never runs on the host.
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "@opencode/plugin";
 import { isRecord } from "../record";
+import { readAgentSettings } from "../settings/agents";
 import {
   ComputerError,
   Computers,
@@ -102,6 +104,8 @@ export interface SandboxOptions {
   readonly root: string;
   /** Where agent folders live (default <root>/agents). */
   readonly agentsDir: string;
+  /** trustme-agents.json, for each agent's writableFolders; without it a computer writes only files/ and images/. */
+  readonly settingsFile?: string | undefined;
 }
 
 export interface SandboxDeps {
@@ -135,7 +139,11 @@ export async function registerSandbox(
     const computers = fleet.computers!;
     try {
       computers.touch(agent);
-      await computers.ensureRunning(agent);
+      // Read per command, so a folder added to the agent's settings needs no restart.
+      const { writableFolders = [] } = options.settingsFile
+        ? await readAgentSettings({ settingsFile: options.settingsFile }, agent.folder)
+        : {};
+      await computers.ensureRunning(agent, writableFolders);
       computers.touch(agent);
     } catch (error) {
       if (!(error instanceof ComputerError))

@@ -180,7 +180,8 @@ it made that matters is in its folder.
 
 What a computer sees:
 
-- **The agent's folder, at the same path, read-only but for `files/` and `images/`.** Everything the host reads as
+- **The agent's folder, at the same path, read-only but for `files/`, `images/` and the folders its settings
+  [make writable](#writable-folders).** Everything the host reads as
   instructions or configuration (`AGENTS.md`, `memory/`, `.claude/`, `opencode.json`, a `.git` it would run) stays out
   of reach: smolvm gives libkrun a read-only share, which a remount inside can't lift. A link made inside is still a
   link on the host, so every host reader follows links before trusting a path.
@@ -196,7 +197,9 @@ internet, and connects to exactly that address, for every redirect too, so a nam
 the home network. Its HTML-to-Markdown is Bun's `HTMLRewriter`. `generate_image` takes no web
 addresses, since OpenCode downloads those on the host and follows their redirects unchecked; the agent downloads the
 picture in its computer and passes the file. A tool the plugin doesn't list is refused, so a new tool stays off until
-someone checks where it reaches. `automation` and code mode (`execute`) aren't listed, so an agent can't schedule
+someone checks where it reaches. OpenCode puts a plugin's tool in code mode unless it sets `codemode: false`, so
+`src/settings/index.ts` sets it for every tool it registers; `files.harness.test.ts` checks what the model is offered,
+since the fake model can call a tool it was never given. `automation` and code mode (`execute`) aren't listed, so an agent can't schedule
 anything or run a script on the host; people make schedules in the app. `sandbox.harness.test.ts` holds this against a
 real OpenCode.
 
@@ -239,7 +242,8 @@ carry, after their personal instructions, the newest within 8,000 characters. Th
 
 Every message an agent reads starts with a line saying when it was sent, and by whom when a person sent it:
 `<message-info>Sent Saturday 2026-12-19 17:40 UTC+03:00 by Alex.</message-info>`. People's messages, other agents'
-messages, schedule prompts and background notes all get one; replies and a compaction's summary don't. The time is the
+messages, schedule prompts and background notes all get one; replies and a compaction's summary don't. A message with
+attachments also says [where they were saved](#files). The time is the
 host's time zone, which is the household's. `src/settings/turn-context.ts` adds the line in the same `context` hook as
 the turn's author and memories.
 
@@ -252,6 +256,40 @@ the turn's author and memories.
   time stands in for "now" when a turn starts.
 - `turn-context.harness.test.ts` runs a real OpenCode through two turns and a compaction. It fails if an upgrade
   stops giving the hook message ids or stops recording send times.
+
+## Files
+
+`trustme/opencode-plugin/src/files/` keeps what people attach and gives agents the tools to manage their folder.
+
+**Attachments** are saved as `files/uploads/<day>/<name>` in the agent's folder, and the message says where. OpenCode
+gives the model an attachment's content but no file: the app sends up to 256 KiB inside the message and uploads anything
+larger to `<root>/daemon/uploads`, and an agent's tools and computer reach neither. The `prompt` hook saves each file
+before OpenCode stores the message and notes its path in the message's metadata (`trustme.attachments`), so the message
+reads the same in every request, wherever the file goes later. The name is the one it was sent with. The same file sent
+twice in a day is kept once, another file with that name becomes `name (2)`, and a name the host reads as instructions
+(`AGENTS.md`) gets `.txt` after it. A file that can't be saved doesn't hold up the message, and the model is told.
+
+**Tools.** `files_list` (sizes and days, newest first when asked), `files_move` (move, rename or copy, up to 100 at once)
+and `files_delete` work in the agent's whole folder, where its commands write only a few. They overwrite nothing and
+refuse the files only Trustme changes. A deleted file goes to `.trash/<day>/`, and the first delete after 30 days removes
+it for good. They run on the host, so no step of a path may be a link.
+
+The check for a file only Trustme changes ignores case, since the Mac's file system does, and follows links, since a
+computer can make one in `files/` that leads to `memory/`.
+
+### Writable folders
+
+An agent's entry in `<root>/opencode/config/opencode/trustme-agents.json` may name folders of its own that its computer
+writes beside `files/` and `images/`:
+
+```json
+"writableFolders": ["Results"]
+```
+
+Edit it on the host; the app doesn't show it yet, and keeps it when it saves the agent. Each name is one folder directly in
+the agent's. A hidden folder, `memory`, an instructions or settings file, a path and a link are left out, with a line in
+`computers.log`. The setting is read with every command: an idle computer restarts with the new folder and keeps its disk,
+and one with a command running gets it at its next start.
 
 ## Deleting an agent
 
