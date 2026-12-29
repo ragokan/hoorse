@@ -4,10 +4,24 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## On `beta/0.1.8`: Beta 64
+## On `beta/0.1.8`: Beta 65, the first build of 0.1.8
 
-Beta 64 (`101070064`, commit `2a0e8ec4`) is on the three Macs since 2026-12-26. The iPad (Beta 61) and the S25 (probably Beta 60) are left out until the maintainer asks. It is Beta 63 plus the Work card's icon
-colours. The gate passed.
+Beta 65 (`101080065`, version 0.1.8, commit `786dd415`) is on two Macs since 2026-12-29 with OpenCode 2.7.0; the third Mac switches
+as soon as no session runs there. The iPad (Beta 61) and the S25 (probably Beta 60) wait until the maintainer asks; their builds are made. The full gate passed.
+The stable 0.1.8 app isn't built: it follows from this branch on the maintainer's word.
+
+- **OpenCode 2.7.0** (`a31a1dd3`): the app, daemon and plugin are on its API. The plugin and the binary move together: 2.7.0 with the
+  old plugin starts Claude without its cc-proxy session. Trustme runs 2.7.0 too, 10/10 checks.
+- **Dependencies** (`22dd4e47`): all on their latest, except `effect` 4.1.0 (OpenCode pins it), the plugin's `@types/bun` 1.4.4 and
+  `@types/node` 24, and `typescript-6`. Lucide keeps its old `send` glyph. Not run yet: the new GitHub Actions versions (nothing is pushed) and
+  Firebase Messaging 26.0.3 on a real phone.
+- **Trustme's agents** (`dc81771b`, on its host): attachments are saved in the agent's folder, every Trustme tool is offered directly again,
+  `files_list`, `files_move` and `files_delete`, writable folders per agent ([Files](docs/trustme.md#files)). Checked in a live chat with one
+  agent. The 11 attachments sent since 18 December that had no file were restored from the messages.
+- **Left out:** OpenCode's experimental `session.side.*` (Hoorse keeps its own side chats), and a setting in the app for an agent's writable
+  folders, which is set on the host. Trustme's daemon, web shell and apps stay on 0.1.7.
+
+Beta 64 (`101070064`, commit `2a0e8ec4`) was on the three Macs from 2026-12-26. It is Beta 63 plus the Work card's icon colours. The gate passed.
 
 - **Work card:** an issue's or pull request's own icon takes its state's colour, and an issue's row has no status in words (the maintainer's
   word). Images: `~/coding/hoorse-reports/work-status-colour`.

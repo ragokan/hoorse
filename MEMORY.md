@@ -623,6 +623,11 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - Trustme's `bootstrap.ts` writes `opencode.json` from the checkout's generator (`trustme/instance/config.ts`), so an
   entry added to the live config by hand is gone after the next bootstrap: the 2.6.6 upgrade dropped Helium that way
   (2026-12-20). Put a model or setting in the generator of the line the checkout runs.
+- OpenCode puts a plugin's tool in Code Mode (`execute`) unless it sets `codemode: false`, and Trustme's agents have no `execute`. Two dozen of
+  its tools were unreachable that way while every test passed: the fake model can call a tool it was never offered. Check the tools in the
+  model's request (`model.requests[].body`), as `files.harness.test.ts` does.
+- The gate skips `sandbox.harness.test.ts`'s first test, which needs a real smolvm. Run it on a Mac that has one (`TRUSTME_SMOLVM=<path>`)
+  before a Trustme deploy: in 0.1.8 it alone found that `webfetch` failed on every public page.
 - OpenCode's built-in tool input repair (`opencode.tool.input.repair`, 2.6.x) parses a stringified object or array
   argument before the tool runs, but the stored tool part keeps the model's raw input. The tool sees the parsed value;
   code that replays stored tool input (GenUI's `applySpecCall` and `widgetBefore`) has to parse it the same way.
