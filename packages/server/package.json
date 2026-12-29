@@ -28,11 +28,11 @@
   "dependencies": {
     "@hoorse/client": "0.1.7",
     "@hoorse/protocol": "0.1.7",
-    "arktype": "3.0.10",
+    "arktype": "3.0.11",
     "hoorse-oc-plugin": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
-    "@types/node": "^22.20.8"
+    "@types/node": "^26.6.12"
   }
 }

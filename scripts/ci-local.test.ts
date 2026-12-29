@@ -354,10 +354,10 @@ function bunFixture({ installed = false } = {}) {
   roots.push(root);
   const cache = join(root, "cache");
   const home = join(root, "home");
-  const node = join(cache, "tools", "node-v22.23.4-darwin-arm64", "bin");
+  const node = join(cache, "tools", "node-v26.15.1-darwin-arm64", "bin");
   mkdirSync(node, { recursive: true });
   mkdirSync(home, { recursive: true });
-  writeFileSync(join(node, "node"), "#!/bin/sh\necho v22.23.4\n", { mode: 0o755 });
+  writeFileSync(join(node, "node"), "#!/bin/sh\necho v26.15.1\n", { mode: 0o755 });
   // A stand-in for the release zip: its hash is not the pinned one, so it is only ever rejected.
   const zipRoot = join(root, "zip");
   const bunDir = join(zipRoot, "bun-darwin-aarch64");

@@ -51,15 +51,15 @@ dependencies and `overrides` where they are. Never run `bun update --latest` wit
 below. To take a newer release of a pinned package, check the reason here first, then name it
 (`bun update <package> --latest`) and edit the pin in the manifest.
 
-| Package                        | Pin                    | Reason                                                                                                                          |
-| ------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `@opencode/client` (root, app) | exact                  | Matches the tested OpenCode runtime.                                                                                            |
-| `cc-proxy`                     | commit and patch       | The plugin pins the reviewed cc-proxy commit.                                                                                   |
-| `effect`                       | exact                  | `@opencode/plugin` and `@opencode/client` pin it, and the plugin shares the host's copy.                                        |
-| `lucide`                       | exact                  | 1.94 redraws `send`; the app's icons are generated from this version (`src/ui/icons/generate-icons.mjs`).                       |
-| `typescript-6`                 | `~6.0`                 | An alias of TypeScript 6 for `ark emit`, which reads the JS compiler API ([precompiling](protocol-validation.md#precompiling)). |
-| `@types/bun`                   | exact                  | The plugin: the Bun OpenCode embeds. The server: the pinned Bun's release (both above).                                         |
-| `@types/node`                  | `^22`, plugin exact 24 | Node 22 for tooling, Node 24 for Electron.                                                                                      |
+| Package                        | Pin                    | Reason                                                                                                                                                                                                   |
+| ------------------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@opencode/client` (root, app) | exact                  | Matches the tested OpenCode runtime.                                                                                                                                                                     |
+| `cc-proxy`                     | commit and patch       | The plugin pins the reviewed cc-proxy commit.                                                                                                                                                            |
+| `effect`                       | exact                  | `@opencode/plugin` and `@opencode/client` pin it, and the plugin shares the host's copy.                                                                                                                 |
+| `lucide`                       | exact                  | The app's icons are generated from this version (`src/ui/icons/generate-icons.mjs`). A glyph a new version redraws stays as it was through that script's `KEPT`, until the maintainer picks the new one. |
+| `typescript-6`                 | `~6.0`                 | An alias of TypeScript 6 for `ark emit`, which reads the JS compiler API ([precompiling](protocol-validation.md#precompiling)).                                                                          |
+| `@types/bun`                   | exact                  | The plugin: the Bun OpenCode embeds. The server: the pinned Bun's release (both above).                                                                                                                  |
+| `@types/node`                  | `^26`, plugin exact 24 | The Node that Bun 1.5 reports and CI runs, and the Node 24 types OpenCode builds with.                                                                                                                   |
 
 Export build overrides in your shell. The root build and test aggregates ignore checkout dotenv
 files; the server keeps loading its own server dotenv files.

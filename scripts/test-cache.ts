@@ -9,7 +9,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { cacheRoot } from "./cache-root.ts";
 
 export const CACHE_VERSION = "test-cache-4";
-export const DEFAULT_NODE = "22.23.4";
+export const DEFAULT_NODE = "26.15.1";
 const EXTERNAL = [
   "nsh",
   "nsh/*",

@@ -45,8 +45,18 @@ const STROKE_EXCEPTIONS = {
 // ComposerCancelButton's Square (`fill="white"`). Drawn filled with `<Icon filled />`.
 const FILLED = ["pin", "square"];
 
+// Glyphs kept as an older Lucide drew them, so an update doesn't change the app's look by itself.
+const KEPT = {
+  // 1.93's paper plane; 1.94 redraws it.
+  send: [
+    ["path", { d: "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" }],
+    ["path", { d: "m21.854 2.147-10.94 10.939" }],
+  ],
+};
+
 // Lucide keys its icons (and aliases) by PascalCase name: `arrow-left` is `ArrowLeft`.
 function iconNode(name) {
+  if (KEPT[name]) return KEPT[name];
   const node = icons[name.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase())];
   if (!node) throw new Error(`lucide ${lucideVersion} has no icon ${name}`);
   return node;

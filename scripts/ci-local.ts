@@ -91,7 +91,7 @@ export function recordRunInputs(out: string, sha: string) {
 // The shared cache (docs/caching.md): CI's tools (Bun, Node and the NSH symlink).
 
 /** CI's tools: the job PATH, and `bun run t`'s (scripts/cached.ts). */
-const NODE_SHA256 = "c9e1dbc748b33ed2d14f42445191ecaf14c56259c7a9a26d0042c49ec2b66428";
+const NODE_SHA256 = "61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515";
 // The Bun is the stable release named in scripts/bun-version.txt. Releases are immutable, so the zip hash is
 // the release's own SHASUMS256.txt line; a bump changes the file and this hash together (docs/development.md#bumping-bun).
 const BUN = fs.readFileSync(new URL("./bun-version.txt", import.meta.url), "utf8").trim();

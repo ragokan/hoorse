@@ -35,10 +35,10 @@
     "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput"
   },
   "dependencies": {
-    "arktype": "3.0.10",
+    "arktype": "3.0.11",
     "hoorse-oc-plugin": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.20.8"
+    "@types/node": "^26.6.12"
   }
 }

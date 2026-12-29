@@ -307,18 +307,18 @@ test("bridge CLI timeout rejects after joining the guardian instead of resolving
   const nativeTimeout = globalThis.setTimeout;
   let expired = false;
   // Exercise the actual run()/native guardian path without waiting twenty seconds.
-  const accelerated = Object.assign(
-    (handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+  const accelerated = new Proxy(nativeTimeout, {
+    apply(target, self, args: unknown[]) {
+      const [handler, delay, ...rest] = args;
       if (delay !== 20_000 || typeof handler !== "function")
-        return Reflect.apply(nativeTimeout, globalThis, [handler, delay, ...args]);
+        return Reflect.apply(target, self, args);
       const expire = () => {
         expired = true;
-        handler(...args);
+        handler(...rest);
       };
-      return Reflect.apply(nativeTimeout, globalThis, [expire, 0]);
+      return Reflect.apply(target, self, [expire, 0]);
     },
-    { __promisify__: nativeTimeout.__promisify__ },
-  );
+  });
   const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation(accelerated);
   try {
     await expect(fixture.run(["serve", "--hostname", "127.0.0.1", "--port", "0"])).rejects.toThrow(

@@ -41,7 +41,7 @@ An nshm crate, FCM as `nsh-extra`'s push provider (`nsh_extra::push::PushProvide
 - `android/build-res.sh` → `android/libs/hoorse-push-res.aar` and `trustme-push-res.aar`: each channel's resources (icons
   `assets/images/notification-icon.png` and `assets/images/trustme/notification-icon.png`, colors `#20744A` and
   `#1A73E8`).
-- `android/build-glue.sh` → `android/libs/hoorse-push-glue.jar`; `android/maven/` is firebase-messaging 26.0.2 and
+- `android/build-glue.sh` → `android/libs/hoorse-push-glue.jar`; `android/maven/` is firebase-messaging 26.0.3 and
   its closure, from `nsh-native-deps android --crate add` (successor of nsh-maven).
 - `android/google-services.mjs`: writes the google-services resource values (the Gradle plugin's) from the
   resolved `google-services.json` (see "The app's setup"), the client of the package being built only (Hoorse's

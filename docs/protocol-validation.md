@@ -87,7 +87,7 @@ ArkType's own summaries are for logs, the CLI and developer diagnostics; list a 
 the CHANGELOG.
 
 `.allows()` checks without morphs and returns no data, so use it only where any morph's result
-doesn't matter. In ArkType 3.0.10, while undeclared keys are deleted, as Hoorse's config does, a
+doesn't matter. In ArkType 3.0.11, while undeclared keys are deleted, as Hoorse's config does, a
 narrow on an object, array or tuple becomes a morph, so `.allows()` skips it even on a containing
 record, array, union or parent object, whatever that parent declares. Calling the Type still runs
 the narrow. In a Type read through `.allows()`, give each narrowed object
@@ -111,7 +111,7 @@ schema compiler at build time and assert precompilation at startup:
 - Call `assertPrecompiled()` (`@hoorse/protocol/precompiled`) at startup in the NSH app, CLI and
   daemon, before validation. Only `arktype/runtime` exports the flag it reads, so a program loaded without the
   precompiler fails as it starts. The flag's name carries the ArkType version
-  (`precompiledForArktype_3_0_10`); on each upgrade, rename it in `precompiled.ts` and its test.
+  (`precompiledForArktype_3_0_11`); on each upgrade, rename it in `precompiled.ts` and its test.
 
 ## Regression tests
 

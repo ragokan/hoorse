@@ -51,14 +51,14 @@
     "build:shared:once": "if [ \"$HOORSE_SHARED_BUILT\" = 1 ]; then echo 'build:shared skipped: HOORSE_SHARED_BUILT=1'; else bun run build:shared; fi"
   },
   "devDependencies": {
-    "@ark/aot": "3.0.10",
+    "@ark/aot": "3.0.11",
     "@opencode/client": "2.7.0",
     "@types/ws": "^8.18.2",
-    "knip": "^6.56.2",
+    "knip": "^6.59.0",
     "typescript": "~7.1.2"
   },
   "overrides": {
-    "arktype": "3.0.10",
+    "arktype": "3.0.11",
     "lightningcss": "1.33.0"
   },
   "patchedDependencies": {

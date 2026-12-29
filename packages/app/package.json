@@ -23,7 +23,7 @@
     "@opencode/client": "2.7.0",
     "@opencode/util": "2.7.0",
     "fast-png": "8.0.0",
-    "lucide": "1.83.0"
+    "lucide": "1.96.0"
   },
   "scripts": {
     "prepare:protocol": "bun --no-env-file scripts/precompile-protocol.mjs",

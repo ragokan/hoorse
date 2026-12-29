@@ -27,7 +27,7 @@ describe("the shared configuration", () => {
   });
 
   test("precompiles definitions that compose the helpers", () => {
-    // A precompiled definition is a standalone validator over a plain prototype (ArkType 3.0.10); arktype's own
+    // A precompiled definition is a standalone validator over a plain prototype (ArkType 3.0.11); arktype's own
     // Type, which the build would have to ship to parse this definition, is a BaseRoot.
     expect((Settings as object).constructor.name).toBe("Object");
   });
