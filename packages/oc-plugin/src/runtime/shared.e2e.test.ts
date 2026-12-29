@@ -470,6 +470,9 @@ async function pendingFixture(
       .filter((index) => folders[index % folderCount] === directory)
       .map((index) => `s${index}`);
   const proxy = createServer(async (request, response) => {
+    // Bun sends a GET again by itself when a pooled connection drops, sometimes twice. With a connection per request the
+    // counts below are the plugin's own requests.
+    response.setHeader("connection", "close");
     const url = new URL(request.url!, service.url);
     state.native++;
     const location = /^\/api\/(permission\/request|form)$/.exec(url.pathname);
@@ -668,18 +671,17 @@ test("pending reads retry a connection reset once and preserve native failures",
   const permission = () => fixture.state.reads.get(`${fixture.folders[0]}/permission`);
   const asked = [fixture.sessions[0]];
   try {
-    // Bun retries a disconnected GET itself once; exhaust that attempt too.
-    fixture.state.resets = 2;
+    fixture.state.resets = 1;
     const snapshot = await fixture.read(0, asked);
     expect(snapshot.permissions).toEqual([{ id: "s0/permission", sessionID: "s0" }]);
-    expect(permission()).toBe(3);
+    expect(permission()).toBe(2);
     fixture.state.unavailable = true;
     await expect(fixture.read(0, asked)).rejects.toBeDefined();
-    expect(permission()).toBe(4);
+    expect(permission()).toBe(3);
     fixture.state.unavailable = false;
     fixture.state.resets = Infinity;
     await expect(fixture.read(0, asked)).rejects.toBeDefined();
-    expect(permission()).toBeLessThanOrEqual(8);
+    expect(permission()).toBe(5);
     fixture.state.resets = 0;
     expect((await fixture.read(0, asked)).permissions).toEqual(snapshot.permissions);
   } finally {
