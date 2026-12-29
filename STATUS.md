@@ -10,7 +10,8 @@ Hoorse 0.1.8 (build `101080999`, commit `838c8f35`) is on the three Macs, the iP
 daemon, web shell, plugin, Mac apps and Android app are on it too, 10/10 checks. Hoorse Beta is Beta 65 (`101080065`, commit `786dd415`): `packages/` has
 not changed since but for a test helper, so it was not built again, and `hoorse-live` stays at `dc81771b` on each Mac for the same reason. The full
 gate passed on the release commit. On GitHub it is `main` with the
-`v0.1.8` tag, whose commit adds only tests and documents to the one the apps were built from.
+`v0.1.8` tag. That commit adds tests, documents, GitHub's checks on Linux (4 minutes, no Mac) and the plugin's Linux support to the one the apps were
+built from; nothing a Mac, iPad or phone runs differently.
 
 - **OpenCode 2.7.0** (`a31a1dd3`): the app, daemon and plugin are on its API. The plugin and the binary move together: 2.7.0 with the
   old plugin starts Claude without its cc-proxy session. Trustme runs 2.7.0 too.

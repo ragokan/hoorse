@@ -380,7 +380,7 @@ NSH release tarball is keyed by `nsh-install`, which pins its SHA-256. The other
 share are local actions beside `setup-bun`: `app-setup` (all an app job needs), `rust-toolchain`, `cargo-state` (the Cargo
 entries below) and `install-dependencies`, which takes the deploy key as an input because a composite action cannot read secrets.
 A repository has 10 GB of cache and GitHub evicts the oldest entry, so cache only what takes longer to make than to
-restore: the Android SDK and emulator images (4.5 GB) install in 30 seconds and are not cached.
+restore: the Android SDK and emulator images (4.5 GB) install in under two minutes and are not cached.
 
 The **Cargo state** is one entry per kind of build (`app`, `check`, `harness`, `android`): the Cargo registry and git checkouts, NSH's
 home, the workspaces NSH generates and the target dir, all from one job. An entry that mixes parts saved by different jobs
