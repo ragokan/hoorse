@@ -4,22 +4,29 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## On `beta/0.1.8`: Beta 65, the first build of 0.1.8
+## 0.1.8 (2026-12-29)
 
-Beta 65 (`101080065`, version 0.1.8, commit `786dd415`) is on the three Macs since 2026-12-29 with OpenCode 2.7.0, and
-`hoorse-live` is at `dc81771b` on each. The iPad (Beta 61) and the S25 (probably Beta 60) wait until the maintainer asks; their builds are made. The full gate passed.
-The stable 0.1.8 app isn't built: it follows from this branch on the maintainer's word.
+Hoorse 0.1.8 (build `101080999`, commit `838c8f35`) is on the three Macs and the iPad, its daemon on the two Macs that run one. Trustme's
+daemon, web shell, plugin and Mac apps are on it too, 10/10 checks. Hoorse Beta is Beta 65 (`101080065`, commit `786dd415`): `packages/` has
+not changed since but for a test helper, so it was not built again, and `hoorse-live` stays at `dc81771b` on each Mac for the same reason. The full
+gate passed on the release commit. **The S25 waits:** it was off the network; its three builds are made. The release is on `beta/0.1.8`,
+not on `main` and not tagged.
 
 - **OpenCode 2.7.0** (`a31a1dd3`): the app, daemon and plugin are on its API. The plugin and the binary move together: 2.7.0 with the
-  old plugin starts Claude without its cc-proxy session. Trustme runs 2.7.0 too, 10/10 checks.
+  old plugin starts Claude without its cc-proxy session. Trustme runs 2.7.0 too.
 - **Dependencies** (`22dd4e47`): all on their latest, except `effect` 4.1.0 (OpenCode pins it), the plugin's `@types/bun` 1.4.4 and
-  `@types/node` 24, and `typescript-6`. Lucide keeps its old `send` glyph. Not run yet: the new GitHub Actions versions (nothing is pushed) and
+  `@types/node` 24, and `typescript-6`. Lucide keeps its old `send` glyph. Not run yet:
   Firebase Messaging 26.0.3 on a real phone.
 - **Trustme's agents** (`dc81771b`, on its host): attachments are saved in the agent's folder, every Trustme tool is offered directly again,
   `files_list`, `files_move` and `files_delete`, writable folders per agent ([Files](docs/trustme.md#files)). Checked in a live chat with one
   agent. The 11 attachments sent since 18 December that had no file were restored from the messages.
+- **Found by the release review and fixed before the release:** two deletes or moves to one name in the same turn lost a file (OpenCode runs a
+  turn's tool calls at the same time), and a link swapped in between a check and the change led out of the agent's folder. macOS now
+  refuses both in the call that makes the change ([Files](docs/trustme.md#files)). No agent had used either tool before the fix.
+- **Known limits:** a `/btw` side thread is known only from its fork's event, so one that goes on after the daemon restarted can show and notify.
+  OpenCode 2.7.0 drops a session's title when another of its events is stored in the same moment, and asks again with the next message.
 - **Left out:** OpenCode's experimental `session.side.*` (Hoorse keeps its own side chats), and a setting in the app for an agent's writable
-  folders, which is set on the host. Trustme's daemon, web shell and apps stay on 0.1.7.
+  folders, which is set on the host.
 
 Beta 64 (`101070064`, commit `2a0e8ec4`) was on the three Macs from 2026-12-26. It is Beta 63 plus the Work card's icon colours. The gate passed.
 
@@ -52,7 +59,7 @@ has used it on a phone or tablet.
   half the CPU or less, and automatic archive looks every two minutes, not every 30 seconds (the maintainer's word).
 - **Seen, not changed:** eight child sessions that ended a day ago have no delegation record, so automatic archive never takes them.
 
-Beta 61 (`101070061`, commit `25f1fafd`) is on two Macs and the iPad since 2026-12-24; the third Mac and the S25 were away. It is Beta 60
+Beta 61 (`101070061`, commit `25f1fafd`) was on two Macs and the iPad from 2026-12-24; the third Mac and the S25 were away. It is Beta 60
 plus the fixes from a check of how the app uses NSH's elements (76 findings, some of them doubles:
 `~/.local/state/hoorse/nsh-elements-audit/findings.md`). The [changelog](CHANGELOG.md) lists what changed; before and after images:
 `~/coding/hoorse-reports/beta-61`.
@@ -65,7 +72,7 @@ plus the fixes from a check of how the app uses NSH's elements (76 findings, som
 - **Run on:** headless tests, each fix's failing on Beta 60's code first, and the Android emulator for Back (a side chat's fullscreen
   message box, Add project) and the side chat's resting place. Not on a real device: toasts in the sheets, a sheet's footer over the
   keyboard, a tap outside a panel on the iPad, and the password eye with Android's keyboard up.
-- **Trustme's fixes are in the branch, not on its host:** Hoorse Beta has no Trustme code. They go out with Trustme's next deploy.
+- **Trustme's fixes** reached its host and Mac apps with 0.1.8.
 
 Beta 60 (`101070060`, commit `0d7829c7`), on every device since 2026-12-23, brought two changes:
 
