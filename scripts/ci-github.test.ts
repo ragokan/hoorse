@@ -14,6 +14,7 @@ const run = (
 const plugin = [run("oc-plugin tests (1/2)"), run("oc-plugin tests (2/2)")];
 const app = [
   run("App check + build"),
+  run("App native harness"),
   ...[1, 2, 3, 4, 5].map((i) => run(`App headless sweep (${i}/5)`)),
 ];
 
@@ -34,10 +35,9 @@ test("a missing shard, a red or skipped or unfinished run covers nothing", () =>
   expect(covered([]).size).toBe(0);
 });
 
-test("the app is covered only when its check and every sweep shard are green", () => {
-  expect(covered(app.slice(0, 5)).size).toBe(0);
+test("the app is covered only when its check, its harness and every sweep shard are green", () => {
+  expect(covered(app.slice(0, -1)).size).toBe(0);
   expect(covered(app.slice(1)).size).toBe(0);
-  expect(
-    covered([app[0], ...app.slice(1, 5), run("App headless sweep (5/5)", "cancelled")]).size,
-  ).toBe(0);
+  expect(covered(app.filter((each) => each.name !== "App native harness")).size).toBe(0);
+  expect(covered([...app.slice(0, -1), run("App headless sweep (5/5)", "cancelled")]).size).toBe(0);
 });

@@ -1,0 +1,44 @@
+name: Set up an app job
+description: >-
+  Everything an NSH app job needs, on macOS or Linux: Bun, NSH, Rust, the Cargo state and the dependencies. Run after
+  actions/checkout. The job that builds something new saves the state (actions/cache/save with `state-key` and
+  `state-path`, when `state-hit` is not true).
+
+inputs:
+  state:
+    description: The Cargo entry (`name` of ./.github/actions/cargo-state).
+    default: app
+  deploy-key:
+    description: The secret CC_PROXY_DEPLOY_KEY, for ./.github/actions/install-dependencies.
+    default: ""
+
+outputs:
+  state-hit:
+    description: "true when the Cargo entry matched exactly."
+    value: ${{ steps.state.outputs.cache-hit }}
+  state-key:
+    value: ${{ steps.state.outputs.key }}
+    description: The key to save the Cargo entry under.
+  state-path:
+    value: ${{ steps.state.outputs.path }}
+    description: The paths the Cargo entry holds.
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-bun
+      with:
+        install-cache: "true"
+    - uses: ./.github/actions/nsh-install
+      with:
+        target: ${{ runner.os == 'Linux' && 'linux-x86_64' || 'macos-arm64' }}
+    - id: rustc
+      uses: ./.github/actions/rust-toolchain
+    - id: state
+      uses: ./.github/actions/cargo-state
+      with:
+        rustc-version: ${{ steps.rustc.outputs.version }}
+        name: ${{ inputs.state }}
+    - uses: ./.github/actions/install-dependencies
+      with:
+        deploy-key: ${{ inputs.deploy-key }}

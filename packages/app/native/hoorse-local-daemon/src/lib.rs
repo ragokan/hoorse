@@ -202,9 +202,10 @@ impl HoorseLocalDaemon {
         !fake::installed()
     }
 
-    /// The system this module was built for (`"macos"`, …).
+    /// The system this module was built for (`"macos"`, …). A headless build on Linux (GitHub's) has the fake
+    /// Mac and nothing else, so it answers as the Mac.
     pub fn built_for() -> String {
-        std::env::consts::OS.into()
+        if cfg!(all(hoorse_fakes, target_os = "linux")) { "macos" } else { std::env::consts::OS }.into()
     }
 }
 

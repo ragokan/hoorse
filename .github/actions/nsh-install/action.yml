@@ -14,8 +14,8 @@ inputs:
     default: ""
   key:
     description: >-
-      The cache key. The default is the macOS app jobs'; the device jobs pass their own, because they also keep NSH's
-      home (`home`).
+      The cache key. The default is the app jobs'; the device jobs pass their own, because they also keep NSH's home
+      (`home`).
     default: ""
   home:
     description: '"true" also caches NSH''s home (.cache/nsh-home) with the tarball.'
@@ -30,7 +30,7 @@ runs:
         path: |
           .cache/nsh-nightly
           ${{ inputs.home == 'true' && '.cache/nsh-home' || '' }}
-        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-9b9260c-d9256eac09a4', runner.os, runner.arch) }}
+        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-9b9260c-{2}', runner.os, runner.arch, hashFiles('.github/actions/nsh-install/action.yml')) }}
     - name: Install NSH v0.11.1 (9b9260c)
       shell: bash
       env:

@@ -66,6 +66,9 @@ env:
   # Kept inside the workspace so actions/cache can save and restore them.
   CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/cargo-target
   NSH_HOME: ${{ github.workspace }}/.cache/nsh-home
+  # Every runner builds once and keeps what it built in a cache: no incremental state, no debug info.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
   scrub-guard:
@@ -152,19 +155,19 @@ jobs:
         id: plan
         run: bun scripts/ci-plan.ts | tee -a "$GITHUB_OUTPUT"
 
+  # Linux runners start within seconds and up to 20 run at once; macOS ones are few, and GitHub cancels a job that waits
+  # 15 minutes for one (docs/testing.md#ci). So every job a push runs is on Linux, and all shards run at the same time.
   plugin:
-    name: oc-plugin tests (${{ matrix.shard }}/2)
+    name: oc-plugin tests (${{ matrix.shard }}/6)
     needs: [deps-access, plan]
-    if: needs.deps-access.outputs.available == 'true' && needs.plan.outputs.plugin == 'true' && !startsWith(github.ref, 'refs/heads/wp/gate-')
+    if: needs.deps-access.outputs.available == 'true' && needs.plan.outputs.plugin == 'true'
     strategy:
       fail-fast: false
-      # Two shards balanced by ci-timings/plugin.json (Bun's --shard weighs files by it); the checks
-      # run in shard 1. Together with app-checks and the two sweep shards that is five macOS jobs.
-      max-parallel: 2
+      # Balanced by ci-timings/plugin.json (Bun's --shard weighs files by it); the checks run in shard 1.
       matrix:
-        shard: [1, 2]
-    runs-on: macos-15
-    timeout-minutes: 45
+        shard: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       HOORSE_TEST_OPENCODE_CACHE: ${{ github.workspace }}/.cache/opencode
     steps:
@@ -197,204 +200,167 @@ jobs:
           set -euo pipefail
           bun run typecheck
           bun run lint
-      - name: Tests, shard ${{ matrix.shard }}/2 (scripts/test.ts gives them a private home)
+      - name: Tests, shard ${{ matrix.shard }}/6 (scripts/test.ts gives them a private home)
         working-directory: packages/oc-plugin
         env:
           CI: "true"
-        run: bun run test --parallel=2 --shard=${{ matrix.shard }}/2 --timings=ci-timings/plugin.json
+        run: bun run test --parallel=4 --shard=${{ matrix.shard }}/6 --timings=ci-timings/plugin.json
 
   app-checks:
     name: App check + build
     needs: [deps-access, plan]
     if: needs.deps-access.outputs.available == 'true' && needs.plan.outputs.app == 'true'
-    runs-on: macos-15
-    # A cold run took 43 minutes (run 50177511908): 5 min of checks, the app's crates (4.5 min) and runner (14 min), the
-    # harness's crates (5 min) and runner (14 min). 40 minutes were not enough (50111083047), and a job cancelled by its
-    # timeout saves no state, so every later run would be cold too: the limit leaves room for a slower runner.
-    timeout-minutes: 90
-    outputs:
-      ios_sdk: ${{ steps.ios_sdk.outputs.available }}
-    steps:
-      # The iOS job needs an iOS 27 SDK, which macos-15 images do not ship yet
-      # (SDK 18.5 on 2026-12-15). Check the SDK here, on a runner this job
-      # already needs, so the iOS job can skip without queueing for a macOS
-      # runner of its own (run 49537466112 waited 10m for a 6s skip).
-      - name: Check iOS simulator runtime
-        id: ios_sdk
-        run: |
-          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo 0)
-          major=${sdk%%.*}
-          echo "iOS Simulator SDK: $sdk"
-          if [ "${major:-0}" -ge 27 ]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::iOS simulator test skipped: nsh.json requires iOS 27.0, runner SDK is $sdk"
-          fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bun
-        with:
-          install-cache: "true"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26.15.1"
-      - uses: ./.github/actions/nsh-install
-      - id: rustc
-        uses: ./.github/actions/rust-toolchain
-      # Only the app check saves the entry (docs/testing.md#ci; .github/actions/cargo-state says why).
-      - id: cargo-state
-        uses: ./.github/actions/cargo-state
-        with:
-          rustc-version: ${{ steps.rustc.outputs.version }}
-      - uses: ./.github/actions/install-dependencies
-        with:
-          deploy-key: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
-      - name: App check
-        working-directory: packages/app
-        run: nsh check
-      - name: App protocol AOT
-        working-directory: packages/app
-        run: bun run prepare:protocol
-      - name: App build and release bundle check
-        working-directory: packages/app
-        run: bun scripts/check-release-bundle.mjs
-      - name: App script tests
-        working-directory: packages/app
-        run: sh scripts/test-scripts.sh
-      - name: Warm the headless test runners and run native/harness's tests
-        working-directory: packages/app
-        # native/harness is an NSH app of its own that builds in <target>/harness (cargoTargetFor in
-        # test-headless-schedule.mjs). Its runner builds after the app's, not beside it: two cold runner builds at once on
-        # this 3-vCPU runner took 29 minutes (run 50136310885), and the sweep shards that did the same stalled past the
-        # 30-minute limit of their first files. The sweep shards leave native/harness out (HOORSE_SWEEP_EXCLUDE), so its
-        # four files run here, and the saved Cargo state holds both runners.
-        run: |
-          set -euo pipefail
-          nsh test -j 1 src/app/actions/registry.test.tsx
-          for file in native/harness/*.test.ts; do
-            CARGO_TARGET_DIR="$CARGO_TARGET_DIR/harness" nsh test -j 1 "$file"
-          done
-      - name: Prune cargo incremental artifacts before caching
-        if: github.event_name == 'push' && steps.cargo-state.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          if [ -d .cache/cargo-target ]; then
-            find .cache/cargo-target -type d -name incremental -prune -exec rm -rf {} + 2>/dev/null || true
-          fi
-      - name: Save the Cargo state (push only, to protect the cache quota)
-        if: github.event_name == 'push' && steps.cargo-state.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            .cache/nsh-home
-            .cache/cargo-target
-          key: ${{ steps.cargo-state.outputs.cache-primary-key }}
-
-  app-sweep:
-    name: App headless sweep (${{ matrix.shard }}/5)
-    # Starts beside app-checks instead of after it: the shards need nothing from it, and waiting
-    # put its 3-9 minutes in front of the sweep's three waves. A red app-checks no longer hides the sweep.
-    # Gate refs (wp/gate-<sha7>) use gate-sweep below: four shards started at once,
-    # alongside app-checks, to fill the five concurrent macOS runner slots.
-    needs: [deps-access, plan]
-    if: ${{ needs.deps-access.outputs.available == 'true' && needs.plan.outputs.app == 'true' && !startsWith(github.ref, 'refs/heads/wp/gate-') }}
-    strategy:
-      fail-fast: false
-      # Cap concurrent macOS runners. On run 49527504622 both macOS jobs
-      # queued 15 minutes and were cancelled unacquired ("not acquired by
-      # Runner of type hosted even after multiple attempts"; GitHub cited
-      # macOS arm64 capacity). Three at once still lost the lottery on run
-      # 49537466112 (shard 2 was never acquired); two requests at a time leave
-      # headroom. Five shards in three waves stay well inside the 45m timeout.
-      max-parallel: 2
-      matrix:
-        shard: [1, 2, 3, 4, 5]
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bun
-        with:
-          install-cache: "true"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26.15.1"
-      - uses: ./.github/actions/nsh-install
-      - id: rustc
-        uses: ./.github/actions/rust-toolchain
-      # Only the app check saves the entry (docs/testing.md#ci; .github/actions/cargo-state says why).
-      - id: cargo-state
-        uses: ./.github/actions/cargo-state
-        with:
-          rustc-version: ${{ steps.rustc.outputs.version }}
-      - uses: ./.github/actions/install-dependencies
-        with:
-          deploy-key: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
-      - name: Headless sweep shard ${{ matrix.shard }}/5
-        working-directory: packages/app
-        env:
-          HOORSE_SWEEP_SHARD: ${{ matrix.shard }}/5
-          # Up to three files in flight on the 3-4 vCPU runner; the sweep starts a third only while
-          # the CPU is under 80% busy, and the SERIAL files stay one at a time.
-          HOORSE_SWEEP_JOBS: "3"
-          # The per-file result cache is local to each host; CI runners start with none.
-          HOORSE_SWEEP_NO_CACHE: "1"
-          # native/harness's four files run in the app check job, which builds that runner once; a shard that built it
-          # beside the app's on a cold target stalled for more than 30 minutes.
-          HOORSE_SWEEP_EXCLUDE: native/harness/
-        run: sh scripts/test-headless.sh
-
-  gate-sweep:
-    name: Gate headless sweep (${{ matrix.shard }}/4)
-    needs: deps-access
-    if: startsWith(github.ref, 'refs/heads/wp/gate-') && needs.deps-access.outputs.available == 'true'
-    strategy:
-      fail-fast: false
-      # Four shards fill macOS slots together with app-checks (five concurrent macOS jobs).
-      max-parallel: 4
-      matrix:
-        shard: [1, 2, 3, 4]
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: ./.github/actions/setup-bun
+      - id: setup
+        uses: ./.github/actions/app-setup
         with:
-          install-cache: "true"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          state: check
+          deploy-key: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+      - name: App check
+        working-directory: packages/app
+        run: nsh check
+      # `nsh check` compiles the crates for this machine. Their macOS and iOS code is Rust alone, so it checks here too.
+      - name: The crates' Apple code
+        working-directory: packages/app
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-apple-darwin aarch64-apple-ios
+          check() { cargo check --locked --manifest-path "native/$1/Cargo.toml" --target "$2"; }
+          for crate in hoorse-crypto hoorse-secure-store; do
+            check "$crate" aarch64-apple-darwin
+            check "$crate" aarch64-apple-ios
+          done
+          check hoorse-local-daemon aarch64-apple-darwin
+      - name: App protocol AOT
+        working-directory: packages/app
+        run: bun run prepare:protocol
+      - name: App build and release bundle check
+        working-directory: packages/app
+        run: bun scripts/check-release-bundle.mjs
+      # The icon tests that need Apple's tools (sips, actool) skip themselves here and run in the local gate.
+      - name: App script tests
+        working-directory: packages/app
+        run: sh scripts/test-scripts.sh
+      - name: Save the Cargo state
+        if: steps.setup.outputs.state-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          node-version: "26.15.1"
-      - uses: ./.github/actions/nsh-install
+          path: ${{ steps.setup.outputs.state-path }}
+          key: ${{ steps.setup.outputs.state-key }}
+
+  # Builds the headless runner the sweep's shards share, when no cache holds it: 42 CPU-minutes that each shard would
+  # otherwise spend for itself. With the cache there, this takes seconds.
+  app-runner:
+    name: App test runner
+    needs: [deps-access, plan]
+    if: needs.deps-access.outputs.available == 'true' && needs.plan.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
       - id: rustc
         uses: ./.github/actions/rust-toolchain
-      # Only the app check saves the entry (docs/testing.md#ci; .github/actions/cargo-state says why).
-      - id: cargo-state
+      - id: state
         uses: ./.github/actions/cargo-state
         with:
           rustc-version: ${{ steps.rustc.outputs.version }}
-      - uses: ./.github/actions/install-dependencies
+          lookup-only: "true"
+      - id: setup
+        if: steps.state.outputs.cache-hit != 'true'
+        uses: ./.github/actions/app-setup
         with:
           deploy-key: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
-      - name: Headless sweep shard ${{ matrix.shard }}/4
+      - name: Build the runner
+        if: steps.state.outputs.cache-hit != 'true'
+        working-directory: packages/app
+        # The file's app must import the native crates: NSH runs any other on its own runner and builds nothing.
+        run: |
+          set -euo pipefail
+          bun run prepare:protocol
+          nsh test -j 1 src/features/session/dev/session.question-draft.test.tsx
+          test -d .nsh/rust
+      - name: Save the Cargo state
+        if: steps.state.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.setup.outputs.state-path }}
+          key: ${{ steps.setup.outputs.state-key }}
+
+  app-sweep:
+    name: App headless sweep (${{ matrix.shard }}/8)
+    needs: app-runner
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/app-setup
+        with:
+          deploy-key: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+      # The key hashes the crates' sources, so an exact hit was built from these very files. A checkout is newer than
+      # what was built from it, and cargo would build the crates again in every shard.
+      - name: Keep the built crates
+        if: steps.setup.outputs.state-hit == 'true'
+        run: find packages/app/native packages/app/ext -type f -exec touch -d 2001-01-01 {} +
+      - name: Headless sweep shard ${{ matrix.shard }}/8
         working-directory: packages/app
         env:
-          HOORSE_SWEEP_SHARD: ${{ matrix.shard }}/4
-          # Two files in flight on the 3-4 vCPU runner; SERIAL files stay one at a time.
-          HOORSE_SWEEP_JOBS: "2"
+          HOORSE_SWEEP_SHARD: ${{ matrix.shard }}/8
+          # Up to four files in flight on the 4-vCPU runner; above two, the sweep starts another only while the CPU is
+          # under 80% busy, and the SERIAL files stay one at a time.
+          HOORSE_SWEEP_JOBS: "4"
           # The per-file result cache is local to each host; CI runners start with none.
           HOORSE_SWEEP_NO_CACHE: "1"
+          # native/harness is an NSH app of its own, with a runner of its own: app-harness.
+          HOORSE_SWEEP_EXCLUDE: native/harness/
         run: sh scripts/test-headless.sh
+
+  app-harness:
+    name: App native harness
+    needs: [deps-access, plan]
+    if: needs.deps-access.outputs.available == 'true' && needs.plan.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/app-setup
+        with:
+          state: harness
+          deploy-key: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+      - name: The harness's tests
+        working-directory: packages/app
+        run: |
+          set -euo pipefail
+          bun run prepare:protocol
+          for file in native/harness/*.test.ts; do
+            nsh test -j 1 "$file"
+          done
+      - name: Save the Cargo state
+        if: steps.setup.outputs.state-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.setup.outputs.state-path }}
+          key: ${{ steps.setup.outputs.state-key }}
 
   android-device:
     name: Android device tests (experimental)
@@ -402,7 +368,7 @@ jobs:
     # platforms;android-37.0, build-tools 37.0.0 and the android-37.0 emulator image.
     continue-on-error: true
     needs: [deps-access, plan]
-    if: needs.deps-access.outputs.available == 'true' && needs.plan.outputs.app == 'true' && !startsWith(github.ref, 'refs/heads/wp/gate-')
+    if: needs.deps-access.outputs.available == 'true' && needs.plan.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -421,45 +387,14 @@ jobs:
         with:
           target: linux-x86_64
           component: android
-          home: "true"
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-9b9260c-linux-2458511b-android-551749d7
+          key: nsh-android-${{ runner.os }}-${{ runner.arch }}-9b9260c-${{ hashFiles('.github/actions/nsh-install/action.yml') }}
       - id: rustc
         uses: ./.github/actions/rust-toolchain
-      - name: Cache Cargo registry and git checkouts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: state
+        uses: ./.github/actions/cargo-state
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
-          restore-keys: |
-            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
-            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
-      - name: Restore cargo target cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-9b9260c-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-9b9260c-android-
-      - name: Restore Android SDK cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ env.ANDROID_SDK_ROOT }}/platforms/android-37.0
-            ${{ env.ANDROID_SDK_ROOT }}/build-tools/37.0.0
-            ${{ env.ANDROID_SDK_ROOT }}/ndk/27.1.12297006
-            ${{ env.ANDROID_SDK_ROOT }}/platform-tools
-            ${{ env.ANDROID_SDK_ROOT }}/emulator
-            ${{ env.ANDROID_SDK_ROOT }}/system-images/android-37.0/google_apis/x86_64
-            ${{ env.ANDROID_SDK_ROOT }}/licenses
-          key: android-sdk-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-bt37.0.0-ndk27.1.12297006-${{ hashFiles('packages/app/nsh.json', 'packages/app/nsh.lock') }}
-          restore-keys: android-sdk-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-bt37.0.0-ndk27.1.12297006-
-      - name: Restore Android AVD cache (best effort; the emulator runner recreates the AVD when the snapshot does not fit)
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.android/avd
-          key: android-avd-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-pixel_7-${{ hashFiles('packages/app/nsh.json', 'packages/app/nsh.lock') }}
-          restore-keys: android-avd-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-pixel_7-
+          rustc-version: ${{ steps.rustc.outputs.version }}
+          name: android
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -496,53 +431,26 @@ jobs:
           # connection refused without them).
           script: |
             sh packages/app/scripts/ci-android-device.sh
-
-      - name: Prune cargo incremental artifacts before caching
-        if: github.event_name == 'push'
-        run: |
-          set -euo pipefail
-          if [ -d .cache/cargo-target ]; then
-            find .cache/cargo-target -type d -name incremental -prune -exec rm -rf {} + 2>/dev/null || true
-          fi
-      - name: Save cargo target cache (push only, to protect the cache quota)
-        if: github.event_name == 'push'
+      - name: Save the Cargo state
+        if: github.event_name == 'push' && steps.state.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-9b9260c-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-      - name: Save Android SDK cache (push only, to protect the cache quota)
-        if: github.event_name == 'push'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ env.ANDROID_SDK_ROOT }}/platforms/android-37.0
-            ${{ env.ANDROID_SDK_ROOT }}/build-tools/37.0.0
-            ${{ env.ANDROID_SDK_ROOT }}/ndk/27.1.12297006
-            ${{ env.ANDROID_SDK_ROOT }}/platform-tools
-            ${{ env.ANDROID_SDK_ROOT }}/emulator
-            ${{ env.ANDROID_SDK_ROOT }}/system-images/android-37.0/google_apis/x86_64
-            ${{ env.ANDROID_SDK_ROOT }}/licenses
-          key: android-sdk-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-bt37.0.0-ndk27.1.12297006-${{ hashFiles('packages/app/nsh.json', 'packages/app/nsh.lock') }}
-      - name: Save Android AVD cache (push only, to protect the cache quota)
-        if: github.event_name == 'push'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.android/avd
-          key: android-avd-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-pixel_7-${{ hashFiles('packages/app/nsh.json', 'packages/app/nsh.lock') }}
+          path: ${{ steps.state.outputs.path }}
+          key: ${{ steps.state.outputs.key }}
 
   ios-simulator:
     name: iOS simulator device test (experimental)
-    # Experimental until verified on GitHub-hosted runners. nsh.json requires iOS 27.0;
-    # when a macos-15 image ships an iOS 27 SDK and simulator runtime the job runs, otherwise
-    # it skips with a notice instead of failing. Remove continue-on-error once green.
+    # Experimental until verified on GitHub-hosted runners, and only by hand (Run workflow): nsh.json requires
+    # iOS 27.0, macos-15 images ship no iOS 27 SDK yet (18.5 on 2026-12-15), and a push would wait for a macOS
+    # runner to find that out. Without the SDK it skips with a notice. Remove continue-on-error once green.
     # Runs the maintained iOS set (scripts/device-set-ios.txt) plus every
     # *.screens.test.* file on a simulator named "Hoorse NSH iPad" - the same
     # name and shape scripts/device-test.sh uses locally. The .screens files
     # are the Mac/iPad layout screenshots; the headless sweep excludes them
     # because device runs are their fidelity check, here and locally.
     continue-on-error: true
-    needs: [deps-access, app-checks]
-    if: ${{ !cancelled() && needs.deps-access.outputs.available == 'true' && needs.app-checks.outputs.ios_sdk == 'true' && !startsWith(github.ref, 'refs/heads/wp/gate-') }}
+    needs: deps-access
+    if: github.event_name == 'workflow_dispatch' && needs.deps-access.outputs.available == 'true'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -623,13 +531,6 @@ jobs:
           find src -name '*.screens.test.*' | sort | while IFS= read -r test; do
             nsh test --target ios --device "$udid" "$test"
           done
-      - name: Prune cargo incremental artifacts before caching
-        if: steps.ios.outputs.available == 'true' && github.event_name == 'push'
-        run: |
-          set -euo pipefail
-          if [ -d .cache/cargo-target ]; then
-            find .cache/cargo-target -type d -name incremental -prune -exec rm -rf {} + 2>/dev/null || true
-          fi
       - name: Save cargo target cache (push only, to protect the cache quota)
         if: steps.ios.outputs.available == 'true' && github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -642,7 +543,7 @@ jobs:
   # forever. The experimental device jobs are not part of the result.
   result:
     name: CI result
-    needs: [scrub-guard, deps-access, plan, plugin, app-checks, app-sweep, gate-sweep]
+    needs: [scrub-guard, deps-access, plan, plugin, app-checks, app-runner, app-sweep, app-harness]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

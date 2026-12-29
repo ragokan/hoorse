@@ -107,13 +107,13 @@
       "targets": ["android", "ios"]
     },
     "hoorse-push": { "path": "ext/hoorse-push", "targets": ["android"] },
-    "hoorse-crypto": { "path": "native/hoorse-crypto", "targets": ["macos", "ios", "android"] },
+    "hoorse-crypto": { "path": "native/hoorse-crypto", "targets": ["macos", "ios", "android", "linux"] },
     "hoorse-secure-store": {
       "path": "native/hoorse-secure-store",
-      "targets": ["macos", "ios", "android"]
+      "targets": ["macos", "ios", "android", "linux"]
     },
     "hoorse-android-task": { "path": "native/hoorse-android-task", "targets": ["android"] },
-    "hoorse-local-daemon": { "path": "native/hoorse-local-daemon", "targets": ["macos"] }
+    "hoorse-local-daemon": { "path": "native/hoorse-local-daemon", "targets": ["macos", "linux"] }
   },
   "ios": {
     "infoPlist": {

@@ -36,7 +36,8 @@ use android as backend;
 
 #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
 mod backend {
-    pub const NAME: &str = "none";
+    /// A headless build here (GitHub's Linux) has the fake in the Keychain's place.
+    pub const NAME: &str = if cfg!(hoorse_fakes) { "keychain" } else { "none" };
     const NONE: &str = "no secure storage on this platform";
     pub fn get(_: &str, _: &str) -> Result<Option<String>, String> {
         Err(NONE.into())
@@ -96,9 +97,10 @@ impl HoorseSecureStore {
     }
 
     /// The system this module was built for (`"ios"`, `"macos"`, `"android"`, …). `platform.os` can
-    /// differ: `nsh test`'s headless runner plays iOS with the Mac's build, whose Keychain is the user's.
+    /// differ: `nsh test`'s headless runner plays iOS with the Mac's build, whose Keychain is the user's. A
+    /// headless build on Linux (GitHub's) has only the fake, and answers as the Mac.
     pub fn built_for() -> String {
-        std::env::consts::OS.into()
+        if cfg!(all(hoorse_fakes, target_os = "linux")) { "macos" } else { std::env::consts::OS }.into()
     }
 }
 

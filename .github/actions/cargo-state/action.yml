@@ -1,34 +1,59 @@
 name: Restore the Cargo state
 description: >-
-  Restores the one Cargo entry the macOS app jobs share: the registry and git checkouts, NSH's home and the cargo target
-  dir. Only the app check saves it (actions/cache/save with the `cache-primary-key` output), after it has built every
-  runner: cargo reruns the C build scripts of the NSH runtime and recompiles about 35 crates when a source is newer than
-  the artifacts built from it, and three entries saved by whichever job finished first came back from different jobs and
-  times (docs/testing.md#ci).
+  Restores the one Cargo entry an app job builds on: the registry and git checkouts, NSH's home, the workspaces NSH
+  generates and the cargo target dir. One entry, saved by the one job that built all of it: cargo rebuilds whatever is
+  older than its sources, so parts saved by different jobs at different times come back cold (docs/testing.md#ci).
 
 inputs:
   rustc-version:
     description: The `version` output of ./.github/actions/rust-toolchain.
     required: true
+  name:
+    description: >-
+      Whose entry: `app` (the headless runner), `check` (what the checks compile), `harness`
+      (packages/app/native/harness is an NSH app with a runner of its own) or `android` (the device tests' app).
+    default: app
+  lookup-only:
+    description: '"true" only tells whether the entry is there.'
+    default: "false"
 
 outputs:
   cache-hit:
     description: "true when the key matched exactly."
     value: ${{ steps.restore.outputs.cache-hit }}
-  cache-primary-key:
+  key:
     description: The key the entry would be saved under.
     value: ${{ steps.restore.outputs.cache-primary-key }}
+  path:
+    description: The paths it holds, for actions/cache/save.
+    value: ${{ steps.config.outputs.path }}
 
 runs:
   using: composite
   steps:
+    - id: config
+      shell: bash
+      # Every release and Beta changes the app's version and build number, which no crate reads.
+      run: |
+        set -euo pipefail
+        echo "nsh-json=$(jq -cS 'del(.version, .build)' packages/app/nsh.json | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+        {
+          echo "path<<END"
+          printf '%s\n' '~/.cargo/registry' '~/.cargo/git' .cache/nsh-home .cache/cargo-target \
+            packages/app/.nsh/rust packages/app/native/harness/.nsh/rust
+          echo END
+        } >> "$GITHUB_OUTPUT"
+    # NSH builds every dependency at opt-level 3. The headless tests mostly wait, and the build is what a new NSH costs
+    # every branch once. Part of the key below ("o1").
+    - if: runner.os == 'Linux' && inputs.lookup-only != 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/.cargo
+        printf '[profile.dev.package."*"]\nopt-level = 1\ndebug = false\n' >> ~/.cargo/config.toml
     - id: restore
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ~/.cargo/registry
-          ~/.cargo/git
-          .cache/nsh-home
-          .cache/cargo-target
-        key: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ inputs.rustc-version }}-nsh-9b9260c-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-        restore-keys: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ inputs.rustc-version }}-nsh-9b9260c-
+        path: ${{ steps.config.outputs.path }}
+        key: cargo-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-o1-rustc${{ inputs.rustc-version }}-nsh-9b9260c-${{ hashFiles('packages/app/nsh.lock', 'packages/app/native/**', 'packages/app/ext/**') }}-${{ steps.config.outputs.nsh-json }}
+        restore-keys: cargo-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-o1-rustc${{ inputs.rustc-version }}-nsh-9b9260c-
+        lookup-only: ${{ inputs.lookup-only }}

@@ -344,16 +344,30 @@ server-only or docs-only pull request runs only the scrub guard. Any other event
 `beta/**`, `release/**` or `wp/**`, a manual run) and any failure to plan runs everything, which is what
 catches what the graph misses. A skipped matrix job reports under its unexpanded name, so branch protection
 requires `CI result` (it fails on a failed or cancelled job and passes the skipped ones) and `Scrub guard`, not
-the shards. The
-`plugin` job runs oc-plugin's typecheck (shard 1 only), lint and tests (`bun run test`, its private
-home) as two shards: Bun's `--shard` weighs the files by `packages/oc-plugin/ci-timings/plugin.json`
-(per-file milliseconds from the gate's `--timings` tables; refresh it from
-`~/.local/state/hoorse-ci/timings/plugin-*.json` when files move). The app jobs are the app check, a
-release-bundle build, the headless sweep (five shards, balanced by measured file time; they start
-beside the app check, which they do not read, and leave out `native/harness/`, whose four files the app check runs)
-and experimental Android-emulator and iOS-simulator device tests (the iOS job also runs the
-`*.screens.test.*` set, on a simulator named "Hoorse NSH iPad" like `scripts/device-test.sh`).
-Packaging and signing never run there.
+the shards.
+
+**Every job a push or pull request runs is on Linux, and all of them run at the same time.** GitHub gives a repository up
+to 20 Linux runners within seconds. It gives macOS runners when it has some: run 52540574446 asked for eight, waited up to
+15 minutes for each, and five were cancelled without ever getting one. The local gate runs the same tests on macOS, and a
+release is gated there. The jobs:
+
+| Job                | What it runs                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| oc-plugin tests    | Six shards of `bun run test` (its private home), balanced by `packages/oc-plugin/ci-timings/plugin.json`; typecheck and lint in shard 1                      |
+| App check + build  | `nsh check`, `cargo check` of the crates' macOS and iOS code (Rust alone, so Linux compiles it), a release bundle, the script tests                          |
+| App test runner    | Builds the headless runner the sweep shares, when no cache holds it                                                                                          |
+| App headless sweep | Eight shards, balanced by `test-headless-times.json`, after the runner; they leave out `native/harness/`                                                     |
+| App native harness | The four `native/harness` files: an NSH app of its own, with a runner of its own                                                                             |
+| Android device     | The emulator tests; experimental, so `CI result` does not wait for them                                                                                      |
+| iOS simulator      | Only by hand (Run workflow): it needs an iOS 27 SDK, which GitHub's macOS images do not have yet. Also runs the `*.screens.test.*` set, on "Hoorse NSH iPad" |
+
+Refresh `plugin.json` from `~/.local/state/hoorse-ci/timings/plugin-*.json` (per-file milliseconds from the gate's
+`--timings` tables) and `test-headless-times.json` with `test-headless.mjs --record-times <log>`, from the eight shards'
+logs in one file, when files move. Packaging and signing never run on GitHub.
+
+The headless runs on Linux link the same crates as the Mac's (`linux` in their `targets`, `nsh.json`), with the same fakes.
+Without that NSH puts placeholders in their place, and the tests pass without the app's encryption, secure store and local
+daemon. The fakes answer as the Mac's build there (`builtFor`).
 
 GitHub caches, all keyed by OS and architecture and never holding secrets (deploy keys live in
 `~/.ssh`, outside every cached path): `.github/actions/setup-bun` passes `scripts/bun-version.txt` to
@@ -362,37 +376,24 @@ GitHub caches, all keyed by OS and architecture and never holding secrets (deplo
 not the pin once a newer release exists) and fails when the installed Bun is not the one named. The Bun install cache
 (`~/.cache/hoorse/bun-install-cache`, where `bunfig.toml` puts it) is keyed by that version (`setup-bun`'s
 `install-cache` input; the plugin job keeps its own cache step, which also holds the tested OpenCode); the
-NSH release tarball is keyed by the pinned SHA-256 and holds only the extracted tarball. The other blocks the jobs
-share are local actions beside `setup-bun`: `nsh-install`, `rust-toolchain`, `cargo-state` (the Cargo entry below) and
-`install-dependencies`, which takes the deploy key as an input because a composite action cannot read secrets.
-The macOS app jobs keep the Cargo state in **one entry**: the Cargo registry and git checkouts, NSH's home and the
-cargo target dir (incremental artifacts pruned before saving), keyed by the Rust version, the NSH release and the hashes
-of the lock and manifest files, with a fallback to the newest entry of the same OS, Rust version and NSH release.
-It saves only on push, never from PRs - that protects the 10 GB per-repo quota, which the target dirs (roughly 1-3 GB each
-for macOS, Android and iOS) and the SDK (roughly 2 GB) would otherwise eat from both sides - and only from the app check,
-after it has built every runner; the sweep shards restore it and never save. PRs restore the newest push cache. The Android
-SDK/AVD cache saves the same way.
+NSH release tarball is keyed by `nsh-install`, which pins its SHA-256. The other blocks the jobs
+share are local actions beside `setup-bun`: `app-setup` (all an app job needs), `rust-toolchain`, `cargo-state` (the Cargo
+entries below) and `install-dependencies`, which takes the deploy key as an input because a composite action cannot read secrets.
+A repository has 10 GB of cache and GitHub evicts the oldest entry, so cache only what takes longer to make than to
+restore: the Android SDK and emulator images (4.5 GB) install in 30 seconds and are not cached.
 
-The state is one entry because a restore that mixes entries saved by different jobs, at different times, is cold:
-cargo recompiles whatever is older than its sources. The workflow used to save the registry, NSH's home and the target
-dir as three entries, each by the first job to finish. In run 50107043213 two of the three had been evicted, and sweep
-3/5 saved new ones 22 minutes after the target. Every later beta run restored that pair, and every shard rebuilt the
-runner for 6-9 minutes; restored whole, the same state builds it in 12 seconds (runs 50131036818 and 50111083047, shard 5).
-A shard with a `native/harness` file also built that runner, a separate NSH app in its own target subdirectory, beside the
-app's: two cold runner builds on the 3-vCPU runner took 29 minutes in the app check (run 50136310885), and past the 30-minute
-limit of a shard's first files, after which every file in it timed out (50136310885 shard 4, 50111083047 shard 2).
+The **Cargo state** is one entry per kind of build (`app`, `check`, `harness`, `android`): the Cargo registry and git checkouts, NSH's
+home, the workspaces NSH generates and the target dir, all from one job. An entry that mixes parts saved by different jobs
+at different times is cold: cargo recompiles whatever is older than its sources. The key hashes the crates' sources and
+`nsh.json` without its version and build number, and falls back to the newest entry of the same Rust and NSH.
+Only the job that built something saves it. A sweep shard with an exact hit sets the crates' files to an old date, because a
+checkout is newer than what was built from it and cargo would build them again in every shard.
 
-An entry is immutable once saved, so a saver must hold the whole state. The app check builds the app's runner, then the
-harness's, and runs the four `native/harness` files itself (the sweep shards set `HOORSE_SWEEP_EXCLUDE=native/harness/`).
-A cold run took 43 minutes (50177511908: 5 minutes of checks, the app's crates 4.5 minutes and runner 14, the harness's
-crates 5 minutes and runner 14), and a job cancelled by its limit saves nothing, so the limit is 90 minutes. A branch with no Cargo state of its own
-restores `main`'s; one that has neither runs cold, and a cold sweep shard builds its runner for 12-15 minutes (50196434452,
-shards 1-4) while the app check is still saving the state.
-
-**A job that GitHub never gives a runner** ends `cancelled` after 15-70 minutes, with no runner and no steps ("The job was
-not acquired by Runner of type hosted even after multiple attempts", macOS arm64 capacity; `runner_id` is 0 on the job).
-The workflow does not cause it. Every run of the repository shares the macOS slots, so a beta push and a manual run starve
-each other. Re-run the failed jobs (`gh run rerun <id> --failed`); the passed ones and the caches stay.
+A new NSH, Rust or crate makes the first run of a branch build the runner: 8 minutes, once, instead of 12-20 in every
+shard. GitHub's builds compile the dependencies at `opt-level = 1` (`cargo-state`), where NSH asks for 3: that build is a
+third shorter and the tests are as fast. NSH builds the runner only for a file whose app imports the crates, so the job that
+prepares it must name such a file; one that does not builds nothing, and every shard builds its own. A branch reads its
+own entries and `main`'s, no other branch's.
 
 **The local gate** ([scripts/ci-local.ts](../scripts/ci-local.ts)) runs every job, including the
 root workspace jobs (format, typecheck, lint, knip, scripts, the protocol/client/server/CLI units,
@@ -427,7 +428,8 @@ outlives every step of the run, also when the launcher or the run's orchestrator
 `--github` asks GitHub for the commit's check runs (`gh api`, the `origin` repository) and leaves a gate job to GitHub
 when every run of the GitHub job that runs its tests is on the commit, finished and green
 ([scripts/ci-github.ts](../scripts/ci-github.ts)): the plugin job's shards for `plugin-units` and `plugin-e2e`, the app
-check and all five sweep shards for `app`. The summary lists them as reused, with the run's URL, and they count toward
+check, the native harness and every sweep shard for `app`. GitHub's passes are Linux ones: leave `--github` out for a
+release, so that its tests also run on macOS. The summary lists them as reused, with the run's URL, and they count toward
 the verdict whatever `--force` and `--no-cache` say. A missing shard, a skipped job (the plan left it out of a pull
 request), a run still going, a red run, a commit GitHub has not seen and a failed `gh` call cover nothing: the gate runs
 those jobs itself. The plugin jobs are 44% of a cold gate's CPU-seconds (992 of 2,271) and the app 32% (731), so push the

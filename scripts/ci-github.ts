@@ -16,7 +16,7 @@ export interface CheckRun {
 // prettier-ignore
 export const COVERS: readonly { gate: readonly string[]; runs: readonly RegExp[] }[] = [
   { gate: ["plugin-units", "plugin-e2e"], runs: [/^oc-plugin (checks and )?tests/] },
-  { gate: ["app"], runs: [/^App check \+ build$/, /^App headless sweep/] },
+  { gate: ["app"], runs: [/^App check \+ build$/, /^App native harness$/, /^App headless sweep/] },
 ];
 
 /** The first run's URL when every run of the group is there and green, and every shard it names. */
