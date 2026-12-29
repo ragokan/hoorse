@@ -14,10 +14,14 @@ const NO_LINKS = 0x20000000;
 /** renameatx_np(2)'s RENAME_EXCL and RENAME_NOFOLLOW_ANY. */
 const NEW_NAME_NO_LINKS = 0x4 | 0x10;
 const AT_FDCWD = -2;
+/** unlinkat(2)'s AT_SYMLINK_NOFOLLOW_ANY. */
+const UNLINK_NO_LINKS = 0x800;
 const system = dlopen("/usr/lib/libSystem.B.dylib", {
   renameatx_np: { args: ["i32", "cstring", "i32", "cstring", "u32"], returns: "i32" },
+  unlinkat: { args: ["i32", "cstring", "i32"], returns: "i32" },
   __error: { args: [], returns: "ptr" },
 }).symbols;
+const cPath = (path: string) => Buffer.from(`${path}\0`);
 
 /** Where files_delete puts what it removes: out of the computer's reach, until `TRASH_DAYS` passed. */
 export const TRASH = ".trash";
@@ -74,21 +78,27 @@ const failure = (name: string, path: string) =>
 
 /** Moves a file or folder to a name that is free. EEXIST when it is taken, ELOOP when a step of either path is a link. */
 export function renameNew(source: string, target: string): void {
-  const path = (value: string) => Buffer.from(`${value}\0`);
-  if (system.renameatx_np(AT_FDCWD, path(source), AT_FDCWD, path(target), NEW_NAME_NO_LINKS) === 0)
+  if (
+    system.renameatx_np(AT_FDCWD, cPath(source), AT_FDCWD, cPath(target), NEW_NAME_NO_LINKS) === 0
+  )
     return;
   const errno = system.__error();
   throw failure(errno ? getSystemErrorName(-read.i32(errno, 0)) : "EIO", target);
 }
 
 /** Makes a new file and fills it. EEXIST when the name is taken, ELOOP when a step of the path is a link. */
-async function writeNew(path: string, mode: number, fill: (file: FileHandle) => Promise<void>) {
+export async function writeNew(
+  path: string,
+  mode: number,
+  fill: (file: FileHandle) => Promise<void>,
+): Promise<void> {
   const { O_WRONLY, O_CREAT, O_EXCL } = constants;
   const file = await open(path, O_WRONLY | O_CREAT | O_EXCL | NO_LINKS, mode);
   try {
     await fill(file);
   } catch (error) {
-    await rm(path, { force: true });
+    // The half-written file, unless a link now leads its path to another one.
+    system.unlinkat(AT_FDCWD, cPath(path), UNLINK_NO_LINKS);
     throw error;
   } finally {
     await file.close();

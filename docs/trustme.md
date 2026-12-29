@@ -274,7 +274,8 @@ and `files_delete` work in the agent's whole folder, where its commands write on
 refuse the files only Trustme changes. A deleted file goes to `.trash/<day>/`, and the first delete after 30 days removes
 it for good. They run on the host while the agent's computer runs, and a turn's tool calls run at the same time, so
 nothing may rest on a check made before the change: macOS itself refuses the move, copy or save when a step of the path is a
-link (`O_NOFOLLOW_ANY`, `RENAME_NOFOLLOW_ANY`) or the name is taken (`O_EXCL`, `RENAME_EXCL`).
+link (`O_NOFOLLOW_ANY`, `RENAME_NOFOLLOW_ANY`) or the name is taken (`O_EXCL`, `RENAME_EXCL`). Making a missing folder and
+`files_list` still check first: a link swapped in at that moment can leave an empty folder elsewhere or show a folder's names.
 
 The check for a file only Trustme changes ignores case, since the Mac's file system does, and follows links, since a
 computer can make one in `files/` that leads to `memory/`.

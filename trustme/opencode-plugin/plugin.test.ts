@@ -20,7 +20,7 @@ async function sourceFiles(dir: string): Promise<string[]> {
   return files;
 }
 
-test("the plugin imports only types, relative files and node builtins at run time, so OpenCode loads it with no install of its own", async () => {
+test("the plugin imports only types, relative files and the runtime's builtins, so OpenCode loads it with no install of its own", async () => {
   const dir = join(import.meta.dir, "src");
   const transpiler = new Bun.Transpiler({ loader: "ts" });
   for (const path of await sourceFiles(dir)) {
@@ -28,7 +28,7 @@ test("the plugin imports only types, relative files and node builtins at run tim
     for (const { path: imported } of transpiler.scanImports(await readFile(path, "utf8")))
       expect([
         relative(dir, path),
-        imported.startsWith("./") || imported.startsWith("../") || imported.startsWith("node:"),
+        ["./", "../", "node:", "bun:"].some((start) => imported.startsWith(start)),
       ]).toEqual([relative(dir, path), true]);
   }
 });

@@ -20,7 +20,7 @@ import type { Plugin } from "@opencode/plugin";
 import { standIn } from "../stand-in";
 import { MANAGED, OUTSIDE_FOLDER } from "../sandbox/tools";
 import { attachmentsText, registerAttachments } from "./attachments";
-import { copyNew, dayOf, renameNew, saveUpload, uploadName } from "./store";
+import { copyNew, dayOf, renameNew, saveUpload, uploadName, writeNew } from "./store";
 import { createFileTools } from "./tools";
 
 const roots: string[] = [];
@@ -315,7 +315,22 @@ test("a link put in a path after the checks moves and copies nothing, and a seco
   expect(existsSync(join(files, "taken.txt"))).toBe(false);
   expect(readdirSync(join(alpha, "memory"))).toEqual(["MEMORY.md"]);
   expect(readFileSync(join(root, "host.txt"), "utf8")).toBe("host\n");
-  // More than one read of a stream, and the mode comes along.
+  // A write that fails removes its own half-written file, never the one a link has put in its place.
+  const fails = async (path: string, before: () => void) =>
+    writeNew(path, 0o600, async () => {
+      before();
+      throw new Error("disk full");
+    }).catch((error: unknown) => String(error));
+  expect(await fails(join(files, "half.txt"), () => {})).toContain("disk full");
+  expect(existsSync(join(files, "half.txt"))).toBe(false);
+  mkdirSync(join(files, "day"));
+  const swapped = await fails(join(files, "day", "MEMORY.md"), () => {
+    rmSync(join(files, "day"), { recursive: true });
+    symlinkSync(join(alpha, "memory"), join(files, "day"));
+  });
+  expect(swapped).toContain("disk full");
+  expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).toBe("- likes tea\n");
+  // More than one read, and the mode comes along.
   const large = Buffer.alloc(3_000_000, "0123456789");
   writeFileSync(join(files, "large.bin"), large, { mode: 0o700 });
   await copyNew(join(files, "large.bin"), join(files, "copy.bin"));
