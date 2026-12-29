@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## Unreleased
+## 0.1.8 (2026-12-29)
 
 - **One coloured icon per issue and pull request:** in the Work card and the composer's `#` list, an item's own icon now shows its state in GitHub's colours: green while open, purple once a pull request is merged or an issue is closed, red for a closed pull request and grey for a draft. The second icon before "Merged" is gone.
 - **Issues in the Work card say their state by colour alone:** the row no longer writes "Closed" or a board status after an issue's title, only how many of its pull requests are merged. Unfold the issue for its board status and project.
