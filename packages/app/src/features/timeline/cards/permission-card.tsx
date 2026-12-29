@@ -49,6 +49,7 @@ const PERMISSION_TITLE_BY_NAME: Record<string, string> = {
   write: "Write files",
   edit: "Edit files",
   patch: "Edit files",
+  opencode_api: "Use the OpenCode API",
 };
 
 export function toHumanReadablePermissionTitle(permission: string): string {

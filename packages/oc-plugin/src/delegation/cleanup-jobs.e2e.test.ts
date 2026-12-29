@@ -108,7 +108,8 @@ test("a manual archive cancels the tree's background jobs, so none wakes an arch
     const child = await childTitled(service, parent.id, "Archived job holder");
     await settled(service, child.id);
     await settled(service, parent.id);
-    expect(await runningJobs(service, parent.id)).toHaveLength(1);
+    // The parent's own shell, and the child's report, which OpenCode holds until the child's shell ends.
+    expect(await runningJobs(service, parent.id)).toHaveLength(2);
     expect(await runningJobs(service, child.id)).toHaveLength(1);
 
     const requests = service.model.requests.length;

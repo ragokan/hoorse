@@ -15,7 +15,6 @@ import { registerWorkGuidance, WORK_GUIDANCE } from "../../work/guidance";
 const realFollowRemotePlacement = remoteModule.followRemotePlacement;
 
 const key = Symbol.for("opencode-improved.cc-proxy.v2");
-const catalogKey = Symbol.for("opencode-improved.claude-catalog.v1");
 const names = [
   "OPENCODE_TEST_HOME",
   "OPENCODE_IMPROVED_CC_PROXY_PATH",
@@ -32,7 +31,7 @@ let saved: {
 };
 beforeEach(() => {
   saved = {
-    globals: [key, catalogKey].map((name) => [name, Reflect.get(globalThis, name)] as const),
+    globals: [key].map((name) => [name, Reflect.get(globalThis, name)] as const),
     env: names.map((name) => [name, process.env[name]] as const),
   };
 });
@@ -89,7 +88,6 @@ test("reloading Claude setup reuses an existing launcher without losing independ
     },
   };
   seedLauncher(launcher);
-  Reflect.set(globalThis, catalogKey, { done: true });
   const ctx = standIn<Plugin.Context>({
     options,
     session: {
@@ -163,7 +161,6 @@ test("a non-owner subscribes to the configured root port without a ccProxyUrl ov
   try {
     process.env.OPENCODE_TEST_HOME = root;
     Reflect.set(globalThis, key, new Map());
-    Reflect.set(globalThis, catalogKey, { done: true });
     mkdirSync(join(root, "secrets"));
     writeFileSync(join(root, "secrets/api-token"), "private-fixture-token");
     writeFileSync(
@@ -209,7 +206,6 @@ test("a remote pool host follows no event stream but still launches through cc-p
   try {
     process.env.OPENCODE_TEST_HOME = root;
     Reflect.set(globalThis, key, new Map());
-    Reflect.set(globalThis, catalogKey, { done: true });
     mkdirSync(join(root, "secrets"));
     writeFileSync(join(root, "secrets/api-token"), "private-fixture-token");
     writeFileSync(
@@ -275,7 +271,6 @@ test("a remote pool client keeps one generation across user turns until its plac
   try {
     process.env.OPENCODE_TEST_HOME = root;
     Reflect.set(globalThis, key, new Map());
-    Reflect.set(globalThis, catalogKey, { done: true });
     mkdirSync(join(root, "secrets"));
     writeFileSync(join(root, "secrets/api-token"), "private-fixture-token");
     writeFileSync(
@@ -309,13 +304,14 @@ test("a remote pool client keeps one generation across user turns until its plac
       // A step as OpenCode hands it to the hook: the messages it assembled, the prompt carrying its stamp.
       const event = {
         sessionID: "ses_remote",
-        options: {} as Record<string, unknown>,
+        options: {},
+        system: [] as { text: string }[],
         messages: [
           { id: messageID, role: "user", content: "Reply OK.", metadata: { turnID: messageID } },
         ],
       };
       await handlers.get("context")!(event);
-      return stripMarkers([], String(event.options.claudeCodeInstructions)).routing?.generation;
+      return stripMarkers([], event.system[0].text).routing?.generation;
     }
     const first = await generationAt("m1");
     expect(first).toBe(0);
@@ -343,45 +339,23 @@ test("a remote pool client keeps one generation across user turns until its plac
   }
 });
 
-test("closing Claude setup joins its catalog verification and nothing mutates after it returns", async () => {
+test("closing Claude setup joins its connection check and nothing mutates after it returns", async () => {
   process.env.CC_PROXY_HOME = "/fixture/unselected-root";
   seedLauncher();
-  Reflect.deleteProperty(globalThis, catalogKey);
   const entered = Promise.withResolvers<void>();
   const gate = Promise.withResolvers<void>();
   const mutations: string[] = [];
-  let calls = 0;
   const ctx = standIn<Plugin.Context>({
     options,
     session: { hook: async () => {} },
-    storage: { get: async () => undefined, set: async () => {} },
-    model: {
-      list: async () => ({
-        data: [{ providerID: "claude-agent", id: "fixture", limit: { context: 200_000 } }],
-      }),
-    },
     integration: {
-      connection: {
-        active: async () => {
-          // The first read is setup's own connection check; the second is the catalog switch.
-          if (++calls === 2) {
-            entered.resolve();
-            await gate.promise;
-          }
-          return { type: "credential", id: "fixture" };
-        },
+      connection: { active: async () => null },
+      list: async () => {
+        entered.resolve();
+        await gate.promise;
+        return { data: [{ id: "claude-agent" }] };
       },
-      get: async () => ({ data: { connections: [{ type: "credential", id: "fixture" }] } }),
-      connect: {
-        external: async () => {
-          mutations.push("connect");
-        },
-      },
-    },
-    credential: {
-      activate: async () => {
-        mutations.push("activate");
-      },
+      connect: { external: async () => mutations.push("connect") },
     },
   });
   let close: (() => Promise<void>) | undefined;
@@ -392,8 +366,6 @@ test("closing Claude setup joins its catalog verification and nothing mutates af
     const closing = close();
     gate.resolve();
     await closing;
-    // Closing returned, so the verification has finished and holds no state or pending write.
-    expect(Reflect.get(Reflect.get(globalThis, catalogKey), "running")).toBeUndefined();
     await Bun.sleep(20);
     expect(mutations).toEqual([]);
   } finally {
@@ -404,7 +376,6 @@ test("closing Claude setup joins its catalog verification and nothing mutates af
 
 test("Claude setup waits for its integration to appear without blocking plugin activation", async () => {
   seedLauncher();
-  Reflect.set(globalThis, catalogKey, { done: true });
   const connected = Promise.withResolvers<void>();
   let active = false;
   let reads = 0;
@@ -437,80 +408,11 @@ test("Claude setup waits for its integration to appear without blocking plugin a
   }
 });
 
-test("when the Location that owns the catalog check closes first, the other Location's setup runs it", async () => {
-  process.env.CC_PROXY_HOME = "/fixture/unselected-root";
-  seedLauncher();
-  Reflect.deleteProperty(globalThis, catalogKey);
-  const entered = Promise.withResolvers<void>();
-  const gate = Promise.withResolvers<void>();
-  function location(held: boolean) {
-    const mutations: string[] = [];
-    let reads = 0;
-    let switched = false;
-    const ctx = standIn<Plugin.Context>({
-      options,
-      session: { hook: async () => {} },
-      storage: { get: async () => undefined, set: async () => {} },
-      model: {
-        list: async () => {
-          // Held before the check takes any lock, so the other Location's setup is not blocked.
-          if (held && ++reads === 1) {
-            entered.resolve();
-            await gate.promise;
-          }
-          return {
-            data: [
-              {
-                providerID: "claude-agent",
-                id: "fixture",
-                limit: { context: switched ? 1_000_000 : 200_000 },
-              },
-            ],
-          };
-        },
-      },
-      integration: {
-        connection: { active: async () => ({ type: "credential", id: "fixture" }) },
-        get: async () => ({ data: { connections: [{ type: "credential", id: "fixture" }] } }),
-        connect: {
-          external: async () => {
-            mutations.push("connect");
-            switched = true;
-          },
-        },
-      },
-      credential: { activate: async () => mutations.push("activate") },
-    });
-    return { ctx, mutations };
-  }
-  const owner = location(true);
-  const other = location(false);
-  let closeOwner: (() => Promise<void>) | undefined;
-  let closeOther: (() => Promise<void>) | undefined;
-  try {
-    const { setupClaude } = await import("./setup");
-    closeOwner = await setupClaude(owner.ctx);
-    await entered.promise;
-    closeOther = await setupClaude(other.ctx);
-    const closing = closeOwner();
-    gate.resolve();
-    await closing;
-    for (let wait = 0; other.mutations.length === 0 && wait < 200; wait++) await Bun.sleep(10);
-    expect(owner.mutations).toEqual([]);
-    expect(other.mutations).toEqual(["connect"]);
-  } finally {
-    gate.resolve();
-    await closeOwner?.();
-    await closeOther?.();
-  }
-});
-
 for (const order of ["guidance first", "guidance last"] as const)
-  test(`the routing marker stays last with the Work guidance hook registered ${order}`, async () => {
+  test(`the routing marker and the Work guidance both reach Claude with ${order}`, async () => {
     const root = mkdtempSync(join(tmpdir(), "oi-proxy-setup-"));
     type Handler = (event: {
       sessionID: string;
-      options: Record<string, unknown>;
       system: { type: string; text: string }[];
       messages: unknown[];
       tools: Record<string, unknown>;
@@ -521,7 +423,6 @@ for (const order of ["guidance first", "guidance last"] as const)
     try {
       process.env.OPENCODE_TEST_HOME = root;
       Reflect.set(globalThis, key, new Map());
-      Reflect.set(globalThis, catalogKey, { done: true });
       mkdirSync(join(root, "secrets"));
       writeFileSync(join(root, "secrets/api-token"), "private-fixture-token");
       writeFileSync(
@@ -550,38 +451,37 @@ for (const order of ["guidance first", "guidance last"] as const)
       async function run(kind: string, tools: Record<string, unknown>) {
         const event = {
           sessionID: "ses_order",
-          options: {} as Record<string, unknown>,
-          system: [] as { type: string; text: string }[],
+          system: [{ type: "text", text: "base" }],
           messages: [] as unknown[],
           tools,
         };
         for (const hook of hooks) if (hook.kind === kind) await hook.handler(event);
         return event;
       }
+      const text = (event: Awaited<ReturnType<typeof run>>) =>
+        event.system.map((part) => part.text).join("\n\n");
       const first = await run("context", { needs_user: {} });
-      const instructions = String(first.options.claudeCodeInstructions);
-      expect(instructions.startsWith(WORK_GUIDANCE + "\n\n")).toBe(true);
-      expect(instructions).toMatch(/<cc-proxy:v1:[^>]*>$/);
-      expect(stripMarkers([], instructions).routing?.sessionID).toBe("ses_order");
+      // Each hook adds a part of its own: Claude drops a part's own text when it has metadata, and
+      // always the first part, so neither may be written into another one.
+      expect(first.system).toHaveLength(3);
+      expect(first.system[0].text).toBe("base");
+      expect(first.system.map((part) => part.text)).toContain(WORK_GUIDANCE);
+      expect(stripMarkers([], text(first)).routing?.sessionID).toBe("ses_order");
       // The same bytes on the next step of the turn.
       const second = await run("context", { needs_user: {} });
-      expect(second.options.claudeCodeInstructions).toBe(instructions);
+      expect(second.system).toEqual(first.system);
       const without = await run("context", { read: {} });
-      expect(String(without.options.claudeCodeInstructions)).not.toContain("<work-card>");
-      expect(String(without.options.claudeCodeInstructions)).toMatch(/<cc-proxy:v1:[^>]*>$/);
-      // Compaction carries the context request's bytes up to the marker, so OpenCode's background
+      expect(text(without)).not.toContain("<work-card>");
+      expect(stripMarkers([], text(without)).routing?.sessionID).toBe("ses_order");
+      // Compaction carries the context request's bytes without the marker, so OpenCode's background
       // summary reads the main turn's prompt cache; title and generate requests carry none.
-      const marked = /<cc-proxy:v1:[^>]*>$/;
       const compaction = await run("compaction", { needs_user: {} });
-      const summary = String(compaction.options.claudeCodeInstructions);
-      expect(summary).toMatch(marked);
-      expect(summary.replace(marked, "")).toBe(instructions.replace(marked, ""));
-      expect(compaction.system).toEqual(first.system);
-      const quiet = await run("compaction", { read: {} });
-      expect(String(quiet.options.claudeCodeInstructions)).not.toContain("<work-card>");
-      expect(JSON.stringify(quiet.system)).not.toContain("<work-card>");
-      const title = await run("title", { needs_user: {} });
-      expect(JSON.stringify(title.system)).not.toContain("<work-card>");
+      expect(stripMarkers([], text(compaction)).routing?.sessionID).toBe("ses_order");
+      expect(stripMarkers([], text(compaction)).initialize).toBe(
+        stripMarkers([], text(first)).initialize,
+      );
+      expect(text(await run("compaction", { read: {} }))).not.toContain("<work-card>");
+      expect(text(await run("title", { needs_user: {} }))).not.toContain("<work-card>");
     } finally {
       release?.();
       await close?.();

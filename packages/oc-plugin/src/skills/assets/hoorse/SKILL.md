@@ -46,8 +46,8 @@ not from a script.
 If the session's Agent denies `execute`, OpenCode lists the same tools directly instead, named by the
 namespace and the tool joined with `_`: every `tools.delegation.<name>` in this skill is then
 `delegation_<name>` (`delegation_subagent_wait`). Call them as ordinary tools; the arguments are the
-same. Web tools follow the native catalog: use direct `webfetch` or `websearch` when offered; full
-Code Mode offers `tools.websearch` and its own `fetch` instead of `webfetch`.
+same. Web tools follow the native catalog: read a page with `fetch` inside `execute`; search with
+direct `websearch` when offered, else `tools.websearch` inside `execute`.
 
 A child needing a parent decision uses the native question tool with a concise question and options;
 the parent answers an eligible form or escalates to the human. A final child report starts with

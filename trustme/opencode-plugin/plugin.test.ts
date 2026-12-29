@@ -107,8 +107,7 @@ test("the google provider shows as Gemini AI and lists only Gemini 4 Neon, Gemin
     expect(models.data.find((model) => model.id === "gemini-4-hydrogen")?.name).toBe(
       "Gemini 4 Hydrogen",
     );
-    // The tested OpenCode's catalog predates Helium, so this is the instance config's: Neon's package, thinking levels
-    // and limits, at Helium's price, on the provider's key.
+    // OpenCode's own entry: Neon's package, at Helium's price, on the provider's key.
     expect(helium).toMatchObject({
       name: "Gemini Helium",
       package: neon?.package,
@@ -116,6 +115,7 @@ test("the google provider shows as Gemini AI and lists only Gemini 4 Neon, Gemin
       cost: [{ input: 1.5, output: 7.5, cache: { read: 0.075, write: 0 } }],
     });
     expect(helium?.variants.map((variant) => variant.id)).toEqual([
+      "minimal",
       "low",
       "medium",
       "high",

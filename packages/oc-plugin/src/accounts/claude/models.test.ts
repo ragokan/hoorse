@@ -1,7 +1,5 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../../shared/record";
 import { Database } from "bun:sqlite";
-import { join } from "node:path";
 import { startIsolated, until, type IsolatedOptions } from "./isolated";
 
 // cc-proxy's models.json as deployed: the picker list `cc-proxy run` injects into SDK launches.
@@ -25,7 +23,6 @@ const listing = (list: ModelList) =>
 const pluginStorageKey = (id: string, key: string) =>
   `plugin:${Array.from(id, (char) => char.charCodeAt(0).toString(16).padStart(4, "0")).join("")}:${key}`;
 const catalogKey = pluginStorageKey("opencode.provider.claude-agent", "models");
-const verifiedKey = pluginStorageKey("opencode-improved", "claude.catalog.v1");
 // What a probe of plain `claude` saved on the hosts: Claude Code's built-in aliases, each with a
 // learned window (CM1, on the main host), so only the list itself tells it apart.
 const aliases = {
@@ -96,55 +93,24 @@ async function expectCatalog(service: Service, list = models) {
   expect(await defaultModel(service)).toBe("claude-agent/claude-opus-5-5");
 }
 
-// Native can publish the picker before the plugin records the probe it saw. Tests
-// of a subsequent start need that background verification to have finished.
-async function expectVerified(service: Service, list = models) {
-  const expected = JSON.stringify(
-    listing(list)
-      .map(({ id, context }) => [id, context] as const)
-      .sort(([a], [b]) => a.localeCompare(b)),
-  );
-  using database = new Database(join(service.root, "opencode.db"), { readonly: true });
-  const read = database.query<{ value: string }, [string]>("SELECT value FROM kv WHERE key = ?");
-  await until(async () => {
-    const row = read.get(verifiedKey);
-    return row !== null && JSON.parse(row.value) === expected;
-  });
-}
-
 // Model probes are the launches without a routing marker, so cc-proxy sees them without --session.
 async function probes(service: Service) {
   return (await service.records(".proxy")).filter((record) => !record.argv.includes("--session"))
     .length;
 }
 
-// The plugin checks the saved model list once, at startup: it verifies the list, or records why it
-// could not. A test that says a start must not probe again waits for that check to stop; a fixed
-// pause only guesses how long a probe takes.
-async function checkStopped(service: Service) {
-  const end = Date.now() + 20_000;
-  for (;;) {
-    const { output } = await service.client.rpc.call({
-      rpcID: "opencode-improved",
-      method: "fixture.catalog_check",
-      input: {},
-      location: { directory: service.root },
-    });
-    if (!isRecord(output)) throw new Error("Invalid catalog check");
-    const state = output;
-    if (state.done || (state.observation !== null && !state.running)) return state;
-    if (Date.now() > end)
-      throw new Error(`The model list check never stopped: ${JSON.stringify(state)}`);
-    await Bun.sleep(50);
-  }
-}
-
-async function connections(service: Service) {
+async function integration(service: Service) {
   const query = `?location[directory]=${encodeURIComponent(service.root)}`;
   const response: {
-    data: { connections: { type: string; id?: string }[] };
+    data: { connections: { type: string; id?: string; status?: unknown }[] };
   } = await service.call(`/api/integration/claude-agent${query}`);
-  return response.data.connections.map((connection) => connection.id);
+  return response.data.connections;
+}
+async function connections(service: Service) {
+  return (await integration(service)).map((connection) => connection.id);
+}
+async function connectionProblems(service: Service) {
+  return (await integration(service)).filter((connection) => connection.status !== undefined);
 }
 
 function setSavedCatalog(database: Database, value: unknown) {
@@ -197,39 +163,7 @@ test("a cold start with an empty saved catalog lists cc-proxy's models with thei
     await service.restart((database) => setSavedCatalog(database, undefined));
     await expectCatalog(service);
     expect(await launchesWithoutProxy(service)).toBe(0);
-    // A start whose saved list a probe produced neither probes again nor touches the connection.
-    await expectVerified(service);
-    const before = { probes: await probes(service), connections: await connections(service) };
-    await service.restart();
-    await expectCatalog(service);
-    expect(await checkStopped(service)).toMatchObject({ done: true });
-    expect({ probes: await probes(service), connections: await connections(service) }).toEqual(
-      before,
-    );
-  } finally {
-    await service.cleanup();
-  }
-}, 180_000);
-
-test("a model whose real window is under OpenCode's fallback is verified like the others", async () => {
-  // Native 2.6 shows 1M for a window it has not learned, so no window value says "not learned":
-  // Haiku's real 200k is a learned window, and the saved list is as verified as any other.
-  const small = {
-    list: models.list.map((model) =>
-      model.model === "claude-haiku-5-5" ? { ...model, contextWindow: 200_000 } : model,
-    ),
-  };
-  const service = await start(undefined, small);
-  try {
-    await expectCatalog(service, small);
-    await expectVerified(service, small);
-    const before = { probes: await probes(service), connections: await connections(service) };
-    await service.restart();
-    await expectCatalog(service, small);
-    expect(await checkStopped(service)).toMatchObject({ done: true });
-    expect({ probes: await probes(service), connections: await connections(service) }).toEqual(
-      before,
-    );
+    expect(await connections(service)).toHaveLength(1);
   } finally {
     await service.cleanup();
   }
@@ -244,8 +178,9 @@ test("a warm start with a stale alias catalog lists cc-proxy's models with their
       await expectCatalog(service);
     }
     expect(await launchesWithoutProxy(service)).toBe(0);
-    // Each check reuses a spare connection rather than adding one.
-    expect((await connections(service)).length).toBe(2);
+    // OpenCode's own startup probe finds the list. A connection switch would find it too, but OpenCode
+    // hides every Claude model until the probe behind a switch ends.
+    expect(await connections(service)).toHaveLength(1);
   } finally {
     await service.cleanup();
   }
@@ -302,8 +237,8 @@ test("a startup probe that cc-proxy fails is left to the next start, without a c
       await catalog(service);
       return (await Bun.file(service.env.S1_FAIL_PROBES).text()) === "0";
     });
-    // A retry would fail the same way: the check records the failure and stops, without a retry.
-    expect(await checkStopped(service)).toMatchObject({ observation: "native_probe_failed" });
+    // A retry would fail the same way: OpenCode reports the failure on the connection and nothing probes again.
+    await until(async () => (await connectionProblems(service)).length > 0);
     expect(await catalog(service)).toEqual([]);
     expect({ probes: await probes(service), connections: await connections(service) }).toEqual({
       probes: before.probes + 1,
@@ -317,7 +252,7 @@ test("a startup probe that cc-proxy fails is left to the next start, without a c
   }
 }, 180_000);
 
-test("a startup probe that outran setup's ccProxyPath is checked again through cc-proxy", async () => {
+test("a startup probe that outran setup's ccProxyPath with no saved list probes again through cc-proxy", async () => {
   // The launcher gives up before the slowed setup publishes ccProxyPath.
   const service = await start({
     OPENCODE_IMPROVED_CC_PROXY_WAIT_MS: "300",
@@ -329,6 +264,13 @@ test("a startup probe that outran setup's ccProxyPath is checked again through c
     await expectCatalog(service);
     // The one launch that missed the path fell back to `cc-proxy` by name: the PATH shadow.
     expect(await launchesWithoutProxy(service)).toBe(1);
+    // With a saved list the same miss is left to the next start, so no switch hides the models.
+    const before = await connections(service);
+    await service.restart();
+    await expectCatalog(service);
+    await until(async () => (await launchesWithoutProxy(service)) === 2);
+    await expectCatalog(service);
+    expect(await connections(service)).toEqual(before);
   } finally {
     await service.cleanup();
   }

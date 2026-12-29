@@ -5,7 +5,7 @@ import type { Plugin } from "@opencode/plugin";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { standIn } from "../stand-in";
 import { NOT_PUBLIC, type Net, privateAddress } from "./network";
-import { FetchRefused, htmlToMarkdown, pinnedExecute, pinnedFetch } from "./webfetch";
+import { FetchRefused, htmlToMarkdown, pinnedFetch, webfetchTool } from "./webfetch";
 
 let server: Server;
 let port = 0;
@@ -151,9 +151,9 @@ test("HTML becomes Markdown or text without scripts, links made absolute", async
 
 const steady = () => `http://steady.example:${port}`;
 
-test("the tool asks the permission for the page, and returns what OpenCode's webfetch returns", async () => {
+test("the tool asks the permission for the page and every redirect, and returns the page", async () => {
   const asked: unknown[] = [];
-  const execute = pinnedExecute(
+  const { execute } = webfetchTool(
     standIn<Pick<Plugin.Context, "permission">>({
       permission: {
         assert: async (input: unknown) => {

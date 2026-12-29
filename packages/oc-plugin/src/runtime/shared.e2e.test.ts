@@ -325,15 +325,8 @@ test("runtime locks serialize folders, and the process keeps the latest hundred 
       throw new Error("Invalid problems");
     const { problems } = recent;
     expect(problems).toHaveLength(100);
-    // A failed launch through the harness's Claude stand-in can take one slot in the buffer.
-    const explicit = problems.filter(
-      ({ code, message }) =>
-        code !== "claude.catalog" || !message.includes("reason=native_probe_failed"),
-    );
-    expect(explicit.length).toBeGreaterThanOrEqual(99);
-    const storedCodes = new Set(explicit.map((problem) => problem.code));
-    expect(storedCodes.size).toBe(explicit.length);
-    for (const problem of explicit) {
+    expect(new Set(problems.map((problem) => problem.code)).size).toBe(100);
+    for (const problem of problems) {
       expect(codes).toContain(problem.code);
       expect(problem.message).toBe(`Problem ${problem.code}`);
       if (problem.directory === undefined) throw new Error("Missing problem directory");

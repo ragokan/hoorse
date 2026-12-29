@@ -7,7 +7,7 @@ dependencies run Hoorse → oc-plugin → cc-proxy, and `scripts/standalone.test
 subscription pool as a pinned private dependency and builds its own account and launch CLI. Do not
 build it in a checkout OpenCode loads.
 
-Requires OpenCode 2.6.7 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
+Requires OpenCode 2.7.0 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
 load its source entry without bundling a second runtime.
 
 **Install.** In a Hoorse checkout, run `bun install --frozen-lockfile` at the root: it installs
@@ -524,7 +524,7 @@ watch. A plugin older than this one rewrites the record without `watch`.
 
 The guidance on when to call `needs_user` (only for something the user must read or do, never a question or progress) and `edit_work_items`, when to watch, and not to repeat the
 items' URLs in a reply, lives in the system prompt
-(`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool
+(`work/guidance.ts`), because an agent reads a tool
 description only when it already means to call the tool. Context and compaction requests carry the
 same bytes in the same place, so OpenCode's background summary keeps reading the main turn's prompt
 cache; generate and title requests get none. The same hooks add the task line ("Tasks (todowrite): Keep
@@ -717,10 +717,11 @@ pool activation [inside OpenCode](#cc-proxy-ownership). Hoorse reads that pool t
 `/accounts/:id/check` replies, and invalidates on `ccproxy.event`, which carries each pool event once
 per process, plus a `quota` event when the pool starts. A process that does not own the proxy answers `ccproxy.unavailable`.
 
-Web tools use OpenCode's native catalog, including through Claude's MCP bridge. The default
-catalog offers direct `webfetch` and `websearch` when available. With `experimental.full_codemode`,
-`execute` offers `tools.websearch({ query })` (a flat array of results), and its `fetch` replaces the
-direct `webfetch` tool. The plugin does not supply a search provider or override permissions.
+Web tools use OpenCode's native catalog, including through Claude's MCP bridge. Pages are read with
+`fetch` inside `execute`, under the `webfetch` permission: OpenCode 2.7.0 has no `webfetch` tool. The
+default catalog offers a direct `websearch` when available. With `experimental.full_codemode`,
+`execute` offers `tools.websearch({ query })` (a flat array of results) instead. The plugin does not
+supply a search provider or override permissions.
 Configure `websearch.provider` and allow the `websearch` permission in OpenCode to search without
 prompting. Agent-specific permissions
 can override the global rule, and an Agent that denies the `websearch` permission is not offered the
@@ -733,11 +734,11 @@ models. Keep native Claude Agent `configDir` unset when using cc-proxy: OpenCode
 folders for its own transcript lookup and rotation, while cc-proxy chooses the actual account
 home. The plugin points OpenCode at its launcher when OpenCode imports it, so OpenCode's
 startup model probe also runs through cc-proxy and learns each model's context window. A
-launch that starts before setup waits up to 20 seconds for `ccProxyPath`. If the saved list
-is not one a probe through cc-proxy produced, the plugin asks OpenCode to check Claude again,
-which in OpenCode 2.2.6 means switching the Claude Agent connection. Examples are an alias
-list saved before this launcher or a model added since. Two external connections alternate,
-so a second "Claude Agent" connection appears after the first check.
+launch that starts before setup waits up to 20 seconds for `ccProxyPath`. OpenCode 2.7.0 probes
+again at every start, since the launcher's path is new in each process, so a model cc-proxy
+added since is listed after a restart. The plugin never switches the Claude Agent connection
+while models are listed: OpenCode hides them until the probe behind a switch ends, and turns
+that start meanwhile fail.
 
 ### Claude launcher binary
 

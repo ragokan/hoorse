@@ -1497,6 +1497,33 @@ test("native session.remove recursively deletes archived descendants, not indepe
   expect((await native(`/api/session/${root.id}`, { method: "DELETE" })).status).toBe(404);
 });
 
+test("a /btw side thread of OpenCode's own clients reaches no app and no push; an ordinary fork does", async () => {
+  const root = await service.client.session.create({ location: { directory: service.directory } });
+  await service.client.session.prompt({ sessionID: root.id, text: "Fork boundary" });
+  await service.client.experimental.session.wait({ sessionID: root.id });
+  const discovery = await subscribe("side-thread", { discovery: true });
+  const observed: OpenCodeNativeEvent[] = [];
+  const stop = bridge.observeEvents((event) => observed.push(event));
+  try {
+    const side = await service.client.experimental.session.side.create({
+      sessionID: root.id,
+      question: "What is this about?",
+    });
+    await service.client.experimental.session.wait({ sessionID: side.id });
+    const fork = await service.client.session.fork({ sessionID: root.id });
+    const forked = (event: OpenCodeNativeEvent) =>
+      event.type === "session.forked" && sessionOf(event) === fork.id;
+    await waitFor(() => expect(eventsOf(discovery).some(forked)).toBe(true));
+    for (const events of [eventsOf(discovery), observed]) {
+      expect(events.some(forked)).toBe(true);
+      expect(events.filter((event) => sessionOf(event) === side.id)).toEqual([]);
+    }
+  } finally {
+    stop();
+    bridge.detach("side-thread");
+  }
+});
+
 test("an authorized daemon session delete does not need a plugin", async () => {
   await using scoped = closing(await isolatedOpenCode({ plugins: [] }));
   await using pluginlessBridge = closing(new OpenCodeBridge({ serviceFile: scoped.serviceFile }));

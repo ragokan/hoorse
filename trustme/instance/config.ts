@@ -39,30 +39,8 @@ export const IMAGE_MODEL = IMAGE_PROVIDER_ID + "/" + IMAGE_MODEL_ID;
 export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/openai-compatible/images";
 /** Gemini AI: OpenCode's own Google provider, which the plugin narrows to gemini-4-neon, gemini-helium and gemini-4-hydrogen (opencode-plugin/src/gemini.ts), with the old Trustme's key. */
 export const NEON_PROVIDER_ID = "google";
-/**
- * Gemini AI's entry without its key. OpenCode 2.6.x's catalog predates Gemini Helium (released 2026-12-18), so the entry
- * declares it with models.dev's price and limits; OpenCode gives it Neon's package, thinking levels and the provider's key.
- * Drop the model once the instance's OpenCode lists it.
- */
-export const GEMINI_AI_PROVIDER = {
-  name: "Gemini AI",
-  models: {
-    "gemini-helium": {
-      name: "Gemini Helium",
-      family: "gemini",
-      releaseDate: "2026-12-18",
-      capabilities: {
-        tools: true,
-        input: ["text", "image", "video", "audio", "pdf"],
-        output: ["text"],
-        temperature: true,
-        reasoning: { supported: true, effort: ["low", "medium", "high", "xhigh"] },
-      },
-      cost: { input: 1.5, output: 7.5, cache: { read: 0.075 } },
-      limit: { context: 1_048_576, output: 65_536 },
-    },
-  },
-};
+/** Gemini AI's entry without its key. Its models are OpenCode's own catalog entries. */
+export const GEMINI_AI_PROVIDER = { name: "Gemini AI" };
 /** The only chat providers (the user, 2026-12-15): Claude through the host's pool, and Gemini AI. */
 export const CHAT_PROVIDER_IDS = ["claude-agent", NEON_PROVIDER_ID] as const;
 /** Google tools that act through OpenCode's permission prompt (ask, never silently allowed by the instance). */

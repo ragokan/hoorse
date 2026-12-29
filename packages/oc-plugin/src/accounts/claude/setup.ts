@@ -13,7 +13,7 @@ import {
   userTurn,
 } from "./events";
 import { publishProxyPath } from "./wrapper";
-import { connectClaudeWhenReady, verifyClaudeCatalog } from "./catalog";
+import { connectClaudeWhenReady, probeAfterMissedLaunch } from "./catalog";
 import { registerClaudeAutoResume } from "./auto-resume";
 import { registerClaudeAuthFeedback } from "./auth-feedback";
 import { activeProxyRoot, activeProxyUrl } from "./lifecycle";
@@ -152,15 +152,9 @@ export async function setupClaude(ctx: Plugin.Context) {
             utility: kind === "title",
             generation: launcher.generations.get(event.sessionID, turn),
           });
-          if (kind === "title")
-            event.system = event.system.length
-              ? event.system.map((part) => ({ ...part, text: part.text + routing }))
-              : [{ type: "text", text: routing }];
-          else {
-            const instructions = event.options.claudeCodeInstructions;
-            event.options.claudeCodeInstructions =
-              (typeof instructions === "string" ? instructions : "") + routing;
-          }
+          // OpenCode builds Claude's instructions from `system` after every hook has run, dropping only
+          // the first part (its own prompt). The launcher strips the marker before Claude reads it.
+          event.system.push({ type: "text", text: routing });
         },
         { providerID: "claude-agent" },
       );
@@ -169,15 +163,14 @@ export async function setupClaude(ctx: Plugin.Context) {
       scopedPromise(async (signal) => {
         try {
           await connectClaudeWhenReady(ctx, signal);
+          await probeAfterMissedLaunch(ctx, signal);
         } catch {
           if (!signal.aborted)
             reportProblem({
               code: "cc-proxy.connection",
               message: "Claude connection could not be initialized through cc-proxy",
             });
-          return;
         }
-        if (!signal.aborted) await verifyClaudeCatalog(ctx, signal);
       }),
     );
     return close;

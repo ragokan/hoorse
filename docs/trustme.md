@@ -65,8 +65,7 @@ that root's `secrets/` at install; the generator never copies secrets.
 
 `trustme/opencode-plugin` is the one Trustme plugin. It adds the `trustme` Agent and makes it the default, keeps
 Gemini 4 Neon, Gemini Helium and Gemini 4 Hydrogen as the only models of OpenCode's `google` provider (named "Gemini AI"
-in the instance config; 2.5.1 has no provider whitelist, so the plugin removes the others; while OpenCode's catalog lacks
-Helium the instance config declares it, `trustme/instance/config.ts`) and hides other providers' image models. A picture an agent asks
+in the instance config; 2.5.1 has no provider whitelist, so the plugin removes the others) and hides other providers' image models. A picture an agent asks
 for without a path goes to the agent's `images/` folder: OpenCode would put it in its temp folder, which the agent can
 only read after asking the household for outside access, and which temp cleanup empties. The plugin
 imports only types, so OpenCode loads it from Trustme's checkout with no install. A test keeps it out of
@@ -190,10 +189,11 @@ What a computer sees:
 - No home folder, no other agent, no host process, no Keychain.
 
 The rest of the agent's tools stay on the host and are held to the same lines: the file tools to the folder with links
-followed, and writes never to the files only Trustme changes. `webfetch` keeps OpenCode's name and schema, but its
-fetch is the plugin's (`src/sandbox/webfetch.ts`): it resolves each name once, refuses an address off the public
+followed, and writes never to the files only Trustme changes. `webfetch` is the plugin's own tool
+(`src/sandbox/webfetch.ts`), since OpenCode 2.7.0 fetches only from code mode, which agents don't have. It keeps the
+name, the schema and the `webfetch` permission OpenCode's had. It resolves each name once, refuses an address off the public
 internet, and connects to exactly that address, for every redirect too, so a name that changes its answer can't reach
-the home network. Its HTML-to-Markdown is Bun's `HTMLRewriter`, plainer than OpenCode's. `generate_image` takes no web
+the home network. Its HTML-to-Markdown is Bun's `HTMLRewriter`. `generate_image` takes no web
 addresses, since OpenCode downloads those on the host and follows their redirects unchecked; the agent downloads the
 picture in its computer and passes the file. A tool the plugin doesn't list is refused, so a new tool stays off until
 someone checks where it reaches. `automation` and code mode (`execute`) aren't listed, so an agent can't schedule

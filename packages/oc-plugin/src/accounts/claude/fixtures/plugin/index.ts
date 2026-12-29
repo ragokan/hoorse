@@ -196,23 +196,8 @@ export default Plugin.define({
             "fixture.recovery_sweep": { input: { type: "object" }, output: {} },
             "fixture.recovery_archive_ready": { input: { type: "object" }, output: {} },
             "fixture.release_create": { input: { type: "object" }, output: {} },
-            "fixture.catalog_check": { input: { type: "object" }, output: {} },
           },
           handlers: {
-            // Where the startup check of the saved model list stands, so a test waits for its end
-            // rather than for a guess at how long it runs.
-            async "fixture.catalog_check"() {
-              const key = Symbol.for("opencode-improved.claude-catalog.v1");
-              const globals: typeof globalThis & {
-                [key]?: { done?: boolean; running?: unknown; observation?: string };
-              } = globalThis;
-              const state = globals[key];
-              return {
-                done: state?.done === true,
-                running: state?.running !== undefined,
-                observation: state?.observation ?? null,
-              };
-            },
             async "fixture.recovery_pointer"(input: unknown) {
               const sessionID = string(recordOrEmpty(input).sessionID, "sessionID");
               return {
@@ -337,7 +322,6 @@ export default Plugin.define({
             JSON.stringify({
               kind,
               sessionID: event.sessionID,
-              instructions: event.options.claudeCodeInstructions,
               tools: safeKeys(() => ("tools" in event ? event.tools : {})),
               system: event.system,
               messages: event.messages,

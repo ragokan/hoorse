@@ -530,13 +530,7 @@ test("a stored legacy child link is ignored: the quiet helper reads as a root se
     });
     await settled(service, b.id);
     const { problems } = await reported(service.client, service.directory);
-    // The harness intentionally fails native Claude launches; the catalog can report that here.
-    expect(
-      problems.filter(
-        ({ code, message }) =>
-          code !== "claude.catalog" || !message.includes("reason=native_probe_failed"),
-      ),
-    ).toEqual([]);
+    expect(problems).toEqual([]);
   } finally {
     await shared.release(service);
   }

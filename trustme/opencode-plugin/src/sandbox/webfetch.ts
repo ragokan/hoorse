@@ -1,7 +1,7 @@
-// webfetch for agents (docs/trustme.md#agent-computers): OpenCode's own webfetch resolves a name when the permission
-// check runs and again when it connects, so a name that changes its answer in between could reach the home network.
-// This one resolves each address once, checks it, and connects to exactly that address, for every redirect too. It
-// replaces OpenCode's tool of the same name and input; the result is the page as Markdown, text or HTML, as there.
+// webfetch for agents (docs/trustme.md#agent-computers). OpenCode 2.7.0 has no such tool: it fetches from Code Mode, which
+// the sandbox refuses, and which resolves a name again when it connects, so a name that changes its answer in between
+// could reach the home network. This one resolves each address once, checks it, and connects to exactly that address, for
+// every redirect too. Its name, input and result are those of OpenCode 2.6's tool: the page as Markdown, text or HTML.
 import type { Plugin } from "@opencode/plugin";
 import type { Info } from "@opencode/plugin/promise/tool";
 import { request as httpRequest, type IncomingMessage } from "node:http";
@@ -401,16 +401,38 @@ function site(url: string): string[] {
   return origin ? [origin, `${origin}/*`] : [];
 }
 
-/**
- * The execute for OpenCode's webfetch tool (ctx.tool.transform's update keeps its name, description and schemas): same
- * permission asks and result, but every address pinned. A redirect asks the permission again, as OpenCode's does.
- */
-export function pinnedExecute(
-  ctx: Pick<Plugin.Context, "permission">,
-  net: Net = {},
-): Info["execute"] {
+/** The webfetch tool. It asks OpenCode's `webfetch` permission, for a redirect's address again, and pins every address. */
+export function webfetchTool(ctx: Pick<Plugin.Context, "permission">, net: Net = {}): Info {
+  return {
+    name: "webfetch",
+    description:
+      "Fetch content from an HTTP or HTTPS URL and return it as text, markdown, or HTML. Markdown is the default.\n\nUse a more targeted tool when one is available. This tool is read-only. Large text results may be replaced with a preview while the complete output is retained in managed storage.",
+    options: { codemode: false },
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["url"],
+      properties: {
+        url: { type: "string", description: "The HTTP or HTTPS URL to fetch content from" },
+        format: {
+          enum: ["text", "markdown", "html"],
+          description: "The format to return the content in. Defaults to markdown.",
+        },
+        timeout: {
+          type: "number",
+          exclusiveMinimum: 0,
+          maximum: MAX_TIMEOUT_SECONDS,
+          description: `Optional timeout in seconds (maximum: ${MAX_TIMEOUT_SECONDS})`,
+        },
+      },
+    },
+    execute: pinnedExecute(ctx, net),
+  };
+}
+
+function pinnedExecute(ctx: Pick<Plugin.Context, "permission">, net: Net): Info["execute"] {
   return async (input, context) => {
-    // OpenCode's own webfetch schema, which the update keeps, has already checked the input.
+    // The schema above has already checked the input.
     const fields: { url: string; format?: Format; timeout?: number } = input;
     const url = fields.url.split("#")[0];
     const format: Format = fields.format ?? "markdown";

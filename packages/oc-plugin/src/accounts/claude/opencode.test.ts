@@ -67,12 +67,7 @@ test("OpenCode launches parents, subagents, forks and utility calls through self
     for (const kind of ["context", "generate", "compaction"])
       expect(hooks.some((hook) => hook.kind === kind && hook.sessionID === child)).toBe(true);
     for (const hook of hooks) {
-      const route = stripMarkers(
-        [],
-        typeof hook.instructions === "string" && hook.kind !== "title"
-          ? hook.instructions
-          : JSON.stringify(hook.system),
-      ).routing;
+      const route = stripMarkers([], JSON.stringify(hook.system)).routing;
       expect(route?.sessionID).toBe(hook.sessionID);
       if (hook.sessionID === child) expect(route?.parentID).toBe(parent);
       if (hook.sessionID === fork) expect(route?.forkOf).toBe(parent);
@@ -96,7 +91,7 @@ test("OpenCode launches parents, subagents, forks and utility calls through self
     const context = (await service.records(".hooks")).findLast(
       (hook) => hook.kind === "context" && hook.sessionID === parent,
     );
-    expect(stripMarkers([], context.instructions).routing?.generation).toBe(1);
+    expect(stripMarkers([], JSON.stringify(context.system)).routing?.generation).toBe(1);
     expect(JSON.stringify(await service.records(".prompts"))).not.toContain("Continue.");
     service.disconnectEvents();
     // A lost proxy connection restarts the retained Claude once, so `cc-proxy run` can choose

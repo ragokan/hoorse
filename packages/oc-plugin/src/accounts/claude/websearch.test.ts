@@ -64,7 +64,6 @@ test("Claude reaches native full Code Mode websearch through the MCP execute too
     const [rootTools] = await catalogs();
     expect(rootTools).toContain("execute");
     expect(rootTools).not.toContain("websearch");
-    expect(rootTools).not.toContain("webfetch");
 
     // (4) `--allowedTools=mcp__opencode__*` is what lets `execute` run: the fake Claude enforces it.
     expect(

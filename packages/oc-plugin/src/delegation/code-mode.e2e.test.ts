@@ -69,7 +69,7 @@ function json(state: Awaited<ReturnType<typeof callTool>>) {
   return record(JSON.parse(state.content[0].text));
 }
 
-test("delegation reads are Code Mode only; webfetch keeps its native direct placement", async () => {
+test("delegation reads are Code Mode only, beside OpenCode's own fetch and web search", async () => {
   const service = await shared();
   const web = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("hello web") });
   try {
@@ -87,7 +87,8 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
     // The model is sent the action tools and `execute`, and a catalog that lists the two tools it
     // needs to wait for a child and names the namespace of the rest.
     const sent = await ask(service, parent.id, [{ text: "Nothing to run" }]);
-    for (const name of [...directTools, "execute", "webfetch"]) expect(sent.direct).toContain(name);
+    for (const name of [...directTools, "execute", "websearch"])
+      expect(sent.direct).toContain(name);
     for (const name of [...delegationTools, "models"]) {
       expect(sent.direct).not.toContain(name);
       expect(sent.direct).not.toContain(`delegation_${name}`);
@@ -118,9 +119,8 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
     const result = json(read);
     expect(firstLocal(result.list).id).toBe(child.id);
     expect(record(record(result.status).session).id).toBe(child.id);
-    const page = await callTool(service.client, parent.id, "webfetch", {
-      url: web.url.toString(),
-      format: "text",
+    const page = await callTool(service.client, parent.id, "execute", {
+      code: `return await (await fetch(${JSON.stringify(web.url.toString())})).text();`,
     });
     expect(page.status === "completed" && page.content).toContainEqual({
       type: "text",
@@ -285,7 +285,7 @@ test("denying execute lists the same tools directly, and denying a tool removes 
     agents: {
       noexec: deny("execute"),
       nowait: deny("subagent_wait"),
-      noweb: deny("webfetch"),
+      noweb: deny("websearch"),
     },
   });
   try {
@@ -304,7 +304,7 @@ test("denying execute lists the same tools directly, and denying a tool removes 
     // `models` keeps the native namespace it was never moved out of.
     expect(direct.direct).toContain("opencode_models");
     expect(direct.direct).not.toContain("delegation_models");
-    expect(direct.direct).toContain("webfetch");
+    expect(direct.direct).toContain("websearch");
     expect(direct.instructions).not.toContain("tools.delegation.");
     // Listed directly, the launch tool still says what to call: the name each has now, and the
     // Code Mode spelling other text and the skill use. It says so once; wait and status don't repeat it.
@@ -342,7 +342,7 @@ test("denying execute lists the same tools directly, and denying a tool removes 
 
     const webless = await session("noweb");
     const noweb = await ask(service, webless.id, [{ text: "Nothing to run" }]);
-    expect(noweb.direct).not.toContain("webfetch");
+    expect(noweb.direct).not.toContain("websearch");
     expect(noweb.direct).toContain("execute");
   } finally {
     await shared.release(service);

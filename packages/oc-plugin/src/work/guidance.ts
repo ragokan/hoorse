@@ -60,23 +60,6 @@ export async function registerWorkGuidance(ctx: Plugin.Context) {
           failed(error);
         }
       }),
-      // claude-agent sends `claudeCodeInstructions`, built from `system` before plugin hooks run,
-      // so `system` never reaches it. Prepend: the cc-proxy routing marker must stay last.
-      await ctx.session.hook(
-        kind,
-        (event) => {
-          try {
-            const blocks = guidanceFor(event.tools);
-            if (blocks.length === 0) return;
-            const instructions = event.options.claudeCodeInstructions;
-            event.options.claudeCodeInstructions =
-              blocks.join("\n\n") + "\n\n" + (typeof instructions === "string" ? instructions : "");
-          } catch (error) {
-            failed(error);
-          }
-        },
-        { providerID: "claude-agent" },
-      ),
     );
   }
   return async () => {

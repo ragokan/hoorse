@@ -19,8 +19,6 @@ export type FixedReason =
   | "stream_ended"
   | "invalid_event"
   | "event_too_large"
-  | "native_probe_failed"
-  | "catalog_unverified"
   | "snapshot_unknown"
   | "settlement_deadline"
   | "settlement_cancelled"

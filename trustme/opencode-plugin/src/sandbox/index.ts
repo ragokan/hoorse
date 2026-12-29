@@ -19,7 +19,7 @@ import { computersLogPath, type ComputersSetting, readComputers } from "./config
 import type { Resolve } from "./network";
 import { agentFolderOf, machineName, staysInside } from "./policy";
 import { OUTSIDE_FOLDER, refusal } from "./tools";
-import { pinnedExecute } from "./webfetch";
+import { webfetchTool } from "./webfetch";
 
 /** The shell OpenCode runs instead of zsh for an agent's commands. */
 export const COMPUTER_SHELL = fileURLToPath(new URL("../../bin/computer-shell", import.meta.url));
@@ -173,13 +173,8 @@ export async function registerSandbox(
     }
   });
 
-  // OpenCode's webfetch resolves a name again when it connects; this fetch connects to the address it checked
-  // (webfetch.ts). Its name, description and schemas stay OpenCode's.
   const webfetch = await ctx.tool.transform((editor) => {
-    if (!editor.get("webfetch")) return;
-    editor.update("webfetch", (info) => {
-      info.execute = pinnedExecute(ctx, resolveHost ? { resolveHost } : {});
-    });
+    editor.add(webfetchTool(ctx, resolveHost ? { resolveHost } : {}));
   });
 
   return async () => {

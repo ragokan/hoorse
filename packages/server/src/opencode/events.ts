@@ -359,6 +359,7 @@ export class OpenCodeEvents {
   private connected = false;
   // Jobs this stream has seen running, and when the stream began on the daemon's clock.
   private readonly runningJobs = new Set<string>();
+  private readonly sideThreads = new Set<string>();
   private jobsSeenSince: number | null = null;
   constructor(
     private readonly connection: OpenCodeConnection,
@@ -710,6 +711,7 @@ export class OpenCodeEvents {
       for (const subscription of this.subscriptions.values())
         this.gap(subscription, "upstream_reconnect");
     }
+    if (this.ofSideThread(event)) return;
     for (const listener of this.listeners) {
       try {
         listener(event);
@@ -728,6 +730,18 @@ export class OpenCodeEvents {
       const invalidation = { type: "hoorse.background-shells.changed", data: {} };
       this.forward(invalidation, JSON.stringify(invalidation));
     }
+  }
+
+  /**
+   * Whether the event is of a `/btw` side thread, which OpenCode's own clients open. OpenCode leaves these out of its
+   * session list, and only the fork's event says what the session is, so no app lists one and no push reports it.
+   */
+  private ofSideThread(event: OpenCodeNativeEvent) {
+    const session = sessionOf(event);
+    if (session === undefined) return false;
+    if (event.type === "session.forked" && field(event.metadata, "sideThread") === true)
+      this.sideThreads.add(session);
+    return this.sideThreads.has(session);
   }
 
   /**

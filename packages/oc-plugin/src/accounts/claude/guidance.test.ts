@@ -19,6 +19,11 @@ async function hooks(service: Service, kind: string, sessionID: string) {
 
 const routing = /<cc-proxy:v1:[^>]*>$/;
 
+/** A recorded request's system text, as OpenCode joins it for Claude. */
+function sent(hook: { system: { text: string }[] }) {
+  return hook.system.map((part) => part.text).join("\n\n");
+}
+
 test("two steps of one Claude turn carry identical guidance bytes", async () => {
   const service = await startIsolated();
   try {
@@ -28,11 +33,16 @@ test("two steps of one Claude turn carry identical guidance bytes", async () => 
     const session = await service.claudeSession();
     await turn(service, session, "PARKED");
     await until(async () => (await hooks(service, "context", session)).length >= 2);
-    const guidance = (await hooks(service, "context", session)).map((hook) =>
-      hook.instructions.slice(0, hook.instructions.indexOf("</work-card>") + 12),
+    const steps = (await hooks(service, "context", session)).map(sent);
+    expect(steps.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(steps).size).toBe(1);
+    expect(steps[0].split(WORK_GUIDANCE)).toHaveLength(2);
+    // What the launched Claude was given: the block once, and no routing marker.
+    const prompts = (await service.records(".init")).flatMap(
+      (record) => record.request.appendSystemPrompt ?? [],
     );
-    expect(guidance.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(guidance)).toEqual(new Set([WORK_GUIDANCE]));
+    expect(prompts.map((prompt) => prompt.split(WORK_GUIDANCE).length)).toContain(2);
+    expect(prompts.join("")).not.toContain("<cc-proxy:");
   } finally {
     await service.cleanup();
   }
@@ -43,11 +53,11 @@ async function compact(service: Service, sessionID: string) {
   await service.call(`/api/experimental/session/${sessionID}/wait`, {});
 }
 
-// Claude's prompt cache reads a request's prefix: tools, then these instructions, then the
+// Claude's prompt cache reads a request's prefix: tools, then the system text, then the
 // messages. OpenCode's background summary is the main turn's request plus one more message, so it
-// only reads the main turn's cache while its instructions are the same bytes up to the routing
+// only reads the main turn's cache while its system text is the same bytes up to the routing
 // marker (cc-proxy strips that marker before the request goes upstream).
-test("a Claude compaction request carries the context request's instructions up to the routing marker", async () => {
+test("a Claude compaction request carries the context request's system text up to the routing marker", async () => {
   const service = await startIsolated();
   try {
     await service.claudeReady();
@@ -57,15 +67,12 @@ test("a Claude compaction request carries the context request's instructions up 
     const context = (await hooks(service, "context", session)).at(-1);
     const [compaction] = await hooks(service, "compaction", session);
     expect(context.tools).toContain("needs_user");
-    expect(context.instructions).toMatch(routing);
+    expect(sent(context)).toMatch(routing);
     expect(compaction.tools).toEqual(context.tools);
-    expect(compaction.instructions).toMatch(routing);
-    expect(stripMarkers([], compaction.instructions).routing?.sessionID).toBe(session);
-    expect(compaction.instructions.replace(routing, "")).toBe(
-      context.instructions.replace(routing, ""),
-    );
-    expect(compaction.instructions.startsWith(WORK_GUIDANCE + "\n\n")).toBe(true);
-    expect(compaction.system).toEqual(context.system);
+    expect(sent(compaction)).toMatch(routing);
+    expect(stripMarkers([], sent(compaction)).routing?.sessionID).toBe(session);
+    expect(sent(compaction).replace(routing, "")).toBe(sent(context).replace(routing, ""));
+    expect(sent(compaction)).toContain(WORK_GUIDANCE);
   } finally {
     await service.cleanup();
   }
@@ -89,20 +96,17 @@ test("a Claude agent without needs_user gets none, in context and compaction req
     await compact(service, session);
     const [quiet] = await hooks(service, "context", session);
     expect(quiet.tools).not.toContain("needs_user");
-    expect(quiet.instructions).not.toContain("<work-card>");
-    expect(quiet.instructions).toMatch(routing);
+    expect(sent(quiet)).not.toContain("<work-card>");
+    expect(sent(quiet)).toMatch(routing);
     const [compaction] = await hooks(service, "compaction", session);
     expect(compaction.tools).not.toContain("needs_user");
-    expect(compaction.instructions).not.toContain("<work-card>");
-    expect(JSON.stringify(compaction.system)).not.toContain("<work-card>");
-    expect(compaction.instructions.replace(routing, "")).toBe(
-      quiet.instructions.replace(routing, ""),
-    );
+    expect(sent(compaction)).not.toContain("<work-card>");
+    expect(sent(compaction).replace(routing, "")).toBe(sent(quiet).replace(routing, ""));
     const untitled = await service.claudeSession();
     await turn(service, untitled);
     await until(async () => (await hooks(service, "title", untitled)).length > 0);
     for (const hook of await hooks(service, "title", untitled))
-      expect(JSON.stringify(hook.system)).not.toContain("<work-card>");
+      expect(sent(hook)).not.toContain("<work-card>");
   } finally {
     await service.cleanup();
   }
@@ -115,8 +119,8 @@ test("a guidance hook that throws still lets the Claude request go out", async (
     const session = await service.claudeSession();
     await turn(service, session);
     const [context] = await hooks(service, "context", session);
-    expect(context.instructions).not.toContain("<work-card>");
-    expect(context.instructions).toMatch(routing);
+    expect(sent(context)).not.toContain("<work-card>");
+    expect(sent(context)).toMatch(routing);
     expect(await service.call(`/api/session/${session}`)).toMatchObject({
       data: { outcome: "succeeded" },
     });

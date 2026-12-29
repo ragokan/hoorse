@@ -415,9 +415,11 @@ test("an agent can't schedule anything or script its way out of its folder, comp
     ),
     script(`return await tools.read({ path: ${JSON.stringify(join(home, "host-secret.txt"))} })`),
     script(`return await (await fetch("http://127.0.0.1:${host.port}/")).text()`),
+    script(`return await (await fetch("opencode:///api/session")).json()`),
   ];
   const turns = [
     ...refused.map((call) => ({ toolCalls: [call] })),
+    { toolCalls: [{ name: "webfetch", args: { url: `http://127.0.0.1:${host.port}/` } }] },
     { toolCalls: [{ name: "shell", args: { command: run } }] },
     { text: "Done." },
   ];
@@ -484,9 +486,11 @@ test("an agent can't schedule anything or script its way out of its folder, comp
             part.type === "tool" ? [JSON.stringify(part.state)] : [],
           ),
         );
-      expect(states).toHaveLength(refused.length + 1);
-      for (const state of states.slice(0, -1))
+      expect(states).toHaveLength(refused.length + 2);
+      for (const state of states.slice(0, refused.length))
         expect(state).toContain("tool isn't available to agents");
+      // Reading a page is the sandbox's own tool, held to the public internet.
+      expect(states.at(-2)).toContain("public internet");
       // The one command it may run goes to its computer, or nowhere.
       expect(states.at(-1)).toContain(computers ? `exec --stream --name tm-alpha` : COMPUTERS_OFF);
     }

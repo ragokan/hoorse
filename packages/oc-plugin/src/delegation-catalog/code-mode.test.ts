@@ -22,10 +22,9 @@ const delegationTools = [
 ];
 // The only two the catalog lists with a signature; the rest are left to `search`.
 const pinned = new Set(["subagent_status", "subagent_wait"]);
-const webTools = ["webfetch", "websearch"];
-const directTools = ["subagent", "subagent_send"];
+const directTools = ["subagent", "subagent_send", "websearch"];
 
-test("the read, wait, cancel and archive tools register in Code Mode; launch and send stay direct", async () => {
+test("the read, wait, cancel and archive tools register in Code Mode; launch, send and web search stay direct", async () => {
   const server = await startOpenCode({
     config: {
       plugins: [
@@ -73,14 +72,13 @@ test("the read, wait, cancel and archive tools register in Code Mode; launch and
         namespace: "opencode",
       });
       expect(byID.has("delegation_models")).toBe(false);
-      for (const name of [...directTools, ...webTools]) {
+      for (const name of directTools) {
         expect(byID.get(name)?.options?.codemode).toBe(false);
         expect(byID.get(name)?.options?.namespace).toBeUndefined();
       }
       // Moved, not duplicated: no direct copy of a Code Mode tool remains.
-      for (const id of [...delegationTools, ...webTools.map((name) => `web_${name}`)])
-        expect(byID.has(id)).toBe(false);
-      for (const name of [...delegationTools, "models", ...webTools])
+      for (const id of [...delegationTools, "web_websearch"]) expect(byID.has(id)).toBe(false);
+      for (const name of [...delegationTools, "models", "websearch"])
         expect(listed.filter((tool) => tool.name === name)).toHaveLength(1);
     }
   } finally {

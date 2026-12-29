@@ -397,8 +397,6 @@ requests alike, and never to title or generate requests. The text is one constan
 carries it where context does: OpenCode's background summary is the main turn's request plus one
 message, and it reads the main turn's prompt cache only while the prefix is the same bytes. Without
 it on compaction, each summary re-read the whole conversation and the session waited on it.
-`claude-agent` builds its instructions from `system` before plugin hooks run, so for it the plugin
-prepends the text to `claudeCodeInstructions`.
 
 The card holds the issues and pull requests a session works on because the agent puts them there: the
 plugin never links one it only saw in a tool's output (several sessions push to one branch and open

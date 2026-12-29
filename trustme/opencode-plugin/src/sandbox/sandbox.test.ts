@@ -295,7 +295,7 @@ async function hooksFor(
     hooks[`${name} ${event}`] = callback;
     return { dispose: async () => undefined };
   };
-  const tools: Record<string, { execute: unknown }> = { webfetch: { execute: "opencode's" } };
+  const tools: Record<string, { execute: unknown }> = {};
   const ctx = standIn<Plugin.Context>({
     location: { directory },
     shell: { hook: registration("shell") },
@@ -303,8 +303,9 @@ async function hooksFor(
       hook: registration("tool"),
       transform: async (change: (editor: unknown) => void) => {
         change({
-          get: (id: string) => tools[id],
-          update: (id: string, update: (tool: { execute: unknown }) => void) => update(tools[id]),
+          add: (tool: { name: string; execute: unknown }) => {
+            tools[tool.name] = tool;
+          },
         });
         return { dispose: async () => undefined };
       },
@@ -386,7 +387,7 @@ test("an agent's shell runs through the computer shell, started first, with none
     OUTSIDE_FOLDER,
   );
   await tool("read", { path: "notes.txt" });
-  // The shell is allowed while computers are on; webfetch's execute is the pinned one.
+  // The shell is allowed while computers are on; webfetch is the sandbox's own.
   expect((await permission("shell", "ls")).effect).toBe("allow");
   expect(typeof tools.webfetch.execute).toBe("function");
 });
