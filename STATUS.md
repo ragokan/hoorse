@@ -6,8 +6,8 @@ history keeps earlier states.
 
 ## On `beta/0.1.8`: Beta 65, the first build of 0.1.8
 
-Beta 65 (`101080065`, version 0.1.8, commit `786dd415`) is on two Macs since 2026-12-29 with OpenCode 2.7.0; the third Mac switches
-as soon as no session runs there. The iPad (Beta 61) and the S25 (probably Beta 60) wait until the maintainer asks; their builds are made. The full gate passed.
+Beta 65 (`101080065`, version 0.1.8, commit `786dd415`) is on the three Macs since 2026-12-29 with OpenCode 2.7.0, and
+`hoorse-live` is at `dc81771b` on each. The iPad (Beta 61) and the S25 (probably Beta 60) wait until the maintainer asks; their builds are made. The full gate passed.
 The stable 0.1.8 app isn't built: it follows from this branch on the maintainer's word.
 
 - **OpenCode 2.7.0** (`a31a1dd3`): the app, daemon and plugin are on its API. The plugin and the binary move together: 2.7.0 with the
@@ -25,8 +25,8 @@ Beta 64 (`101070064`, commit `2a0e8ec4`) was on the three Macs from 2026-12-26. 
 
 - **Work card:** an issue's or pull request's own icon takes its state's colour, and an issue's row has no status in words (the maintainer's
   word). Images: `~/coding/hoorse-reports/work-status-colour`.
-- **In the branch, not on any host:** an issue's board status, a pull request's branch and the failing count in an unfolded link.
-  `work.state` read them, but its output schema did not name them, so OpenCode dropped them. They need the new plugin on each host.
+- **An unfolded link** shows an issue's board status, a pull request's branch and the failing count since the plugin of 2026-12-29:
+  `work.state` read them, but its output schema did not name them, so OpenCode dropped them.
 
 Beta 63 (`101070063`, commit `4dcc1d69`) was on the three Macs from 2026-12-26. It is Beta 62 on NSH `v0.11.1` (`9b9260c`), a release of
 fixes; no app code had to change. Speed, power and memory on a Mac are within about 1% of 0.11.0, frames at Mac and phone width differ only
@@ -48,7 +48,7 @@ has used it on a phone or tablet.
   `~/coding/hoorse-reports/app-memory-2026-12-25`.
 - **Daemon:** compressed frames prime zlib with 16 KiB (streaming −19% to −26% instructions), and its background git reads start no index
   preload threads on macOS. Evidence: `~/coding/hoorse-reports/daemon-cost-2026-12-25`.
-- **In the branch, not in any app:** the plugin's part, which each `hoorse-live` checkout brings with the release. `work.state` takes about
+- **The plugin's part** is on each host since 2026-12-29: `work.state` takes about
   half the CPU or less, and automatic archive looks every two minutes, not every 30 seconds (the maintainer's word).
 - **Seen, not changed:** eight child sessions that ended a day ago have no delegation record, so automatic archive never takes them.
 
