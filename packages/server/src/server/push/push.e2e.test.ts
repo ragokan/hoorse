@@ -85,7 +85,7 @@ afterAll(async () => {
   await service?.stop();
   await model.stop();
   const board = await boardHost?.catch(() => undefined);
-  board?.gh.stop();
+  await board?.gh.stop();
   await board?.service.stop();
   if (board) await rm(board.root, { recursive: true, force: true });
 });

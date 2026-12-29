@@ -34,7 +34,7 @@ const models: ReturnType<typeof startFakeModel>[] = [];
 const ghs: BoardGh[] = [];
 
 afterEach(async () => {
-  for (const gh of ghs.splice(0)) gh.stop();
+  for (const gh of ghs.splice(0)) await gh.stop();
   for (const service of services.splice(0)) await service.stop();
   for (const model of models.splice(0)) await model.stop();
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });

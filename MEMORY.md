@@ -362,6 +362,9 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
   callbacks, not with machine load; see [determinism](docs/testing.md#determinism-and-evidence). A
   fixed date in a test on the real clock expires (a retention fixture; the Board refresh e2e's `since`, which the
   refresh rolls to today, broke the next day); inject a clock or derive the date from now.
+- Tests that count requests to a fake server: stop it with `await server.stop()`, not `stop(true)`, before the next
+  test installs its own, or a read left running falls back and is counted there. Bun also resends a GET by itself when
+  a pooled connection drops; answer with `connection: close` so each count is one request.
 - Full app e2e under heavy load produces "OpenCode version probe timed out" flakes. Judge the load
   before suspecting a commit, and rerun solo on a quieter machine.
 - Agent shells may run Homebrew's bash 5.3; CI and the release script's tests run `/bin/bash` 3.2.

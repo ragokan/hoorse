@@ -456,8 +456,8 @@ export interface BoardGh {
   avatarUrl(login: string, options?: { bytes?: number; status?: number }): string;
   /** How many requests the fake GitHub refused (401): a token it doesn't accept. */
   refusals(): number;
-  /** Stop the fake GitHub. */
-  stop(): void;
+  /** Stop the fake GitHub, once the requests it is answering are done. */
+  stop(): Promise<void>;
 }
 
 const SCRIPT = String.raw`
@@ -689,7 +689,7 @@ export function installBoardGh(
       return url.href;
     },
     refusals: () => refused,
-    stop: () => void server.stop(true),
+    stop: () => server.stop(),
   };
 }
 /** A fake gh on PATH and a fake GitHub for one test, and the environment back afterwards. */
@@ -711,10 +711,12 @@ export function fakeGhHarness() {
       return gh;
     },
     async cleanup() {
+      // First: a read a test left running falls back to `gh` when its server goes, and would be counted by the
+      // next test's fake.
+      await Promise.all(installed.splice(0).map((gh) => gh.stop()));
       for (const [name, value] of Object.entries(saved))
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
-      for (const gh of installed.splice(0)) gh.stop();
       resetGhToken();
       if (dir) await rm(dir, { recursive: true, force: true });
       dir = undefined;
