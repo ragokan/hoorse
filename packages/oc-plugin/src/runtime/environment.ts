@@ -19,7 +19,7 @@ export function unsetEnvironment(names: readonly string[]): void {
     const ffi: unknown = createRequire(import.meta.url)("bun:ffi");
     if (!isFfi(ffi)) return;
     const { dlopen, ptr } = ffi;
-    const { symbols } = dlopen("libSystem.B.dylib", {
+    const { symbols } = dlopen(process.platform === "darwin" ? "libSystem.B.dylib" : "libc.so.6", {
       unsetenv: { args: ["ptr"], returns: "i32" },
     });
     for (const name of names) {

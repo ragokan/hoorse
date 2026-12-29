@@ -44,7 +44,7 @@ export class OpenCodeInstallError extends Error {
 }
 
 function target(): string {
-  if (process.platform !== "darwin") {
+  if (process.platform !== "darwin" && process.platform !== "linux") {
     throw new OpenCodeInstallError(`Unsupported OpenCode test OS: ${process.platform}`);
   }
   if (process.arch !== "arm64" && process.arch !== "x64") {

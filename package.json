@@ -62,7 +62,7 @@
     "lightningcss": "1.33.0"
   },
   "patchedDependencies": {
-    "cc-proxy@git+https://ragokan@github.com/ragokan/cc-proxy.git#041e3e3404c5b967929aa229a3dd08310f45b6dc": "patches/cc-proxy@git+https%3A%2F%2Fgithub.com%2Fragokan%2Fcc-proxy.git#041e3e3404c5b967929aa229a3dd08310f45b6dc.patch"
+    "cc-proxy@git+https://ragokan@github.com/ragokan/cc-proxy.git#a8168f282efb41fd724290d05f3615ae9d54dc18": "patches/cc-proxy@git+https%3A%2F%2Fgithub.com%2Fragokan%2Fcc-proxy.git#a8168f282efb41fd724290d05f3615ae9d54dc18.patch"
   },
   "trustedDependencies": [
     "cc-proxy"
