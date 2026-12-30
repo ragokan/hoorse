@@ -92,6 +92,8 @@ test("a session archived while compact Settings is open moves the selection to i
       [SELECTION_KEY]: selection(REMOTE_A, REMOTE_B),
     },
   });
+  // Compact: the callout is in the drawer.
+  await app.press("id:header-menu-button");
   await app.waitFor("id:daemon-outdated-callout");
   await app.press("id:root-open-settings");
   await app.waitUntil(() => !app.shows("id:session-sidebar"));
