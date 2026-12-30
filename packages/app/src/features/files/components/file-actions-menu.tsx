@@ -159,7 +159,7 @@ export function folderFileActions(
 
 /**
  * Downloads the file: it is read from the host by its preview read target and saved by the app's download
- * service (~/Downloads on the Mac, the share sheet on phones).
+ * service (the save dialog on the Mac, the share sheet on phones).
  */
 export function fileDownloader(host: HostStore, path: string, root: string): (() => void) | undefined {
   const target = resolveFilePreviewReadTarget({ path, folderRoot: root });

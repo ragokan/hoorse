@@ -1090,20 +1090,21 @@ How the page differs from the AppKit window:
 
 `downloadFile({ fileName, read, anchor? })` saves a host's file on this device (stores/download-store.ts, the
 session read): `read(maxBytes)` is the caller's (Files passes Core's `host.files.read(cwd, path, maxBytes)`), and
-the size it reports must match the bytes that arrived. Nothing asks where to save:
+the size it reports must match the bytes that arrived.
 
-- the Mac writes into ~/Downloads (nsh.json `fs.write` `${homeDir}/Downloads`), a taken name getting " (1)",
-  and toasts "Downloaded to ~/Downloads/<name>";
+- the Mac asks where with the system's save dialog (NSH's `FileDialog.saveFile`), starting in ~/Downloads, before it
+  reads anything, and toasts "Downloaded to ~/Downloads/<name>". The dialog asks before it replaces a file, and the
+  app may write the path it answers without an `fs.write` entry in nsh.json;
 - iOS and Android write under the data folder, then open the share sheet (nsh-extra `Share`, nsh.json
   `"share": true`; nsh-extra links on iOS and Android);
 - the web has no download (`canDownloadFiles()` is false).
 
-It resolves `{ kind: "saved" | "shared", path }`, or null after a failure, which it shows as an error toast. The
+It resolves `{ kind: "saved" | "shared", path }`, `{ kind: "canceled" }`, or null after a failure, which it shows as an error toast. The
 largest file is `MAX_DOWNLOAD_BYTES` (64 MiB, NSH `writeFile`'s single-write limit; no append exists, so larger
 files are refused before writing); the read reports chunk progress to a progress toast (percent, speed, ETA).
 Tests and dev
-entries call `configureDownloads({ directory, fs, share, mode })`: a headless run has no data folder, and its
-only other write root is the real ~/Downloads, so a test must pass its own `fs`.
+entries call `configureDownloads({ directory, saveFile, fs, share, mode })`: a headless run has no data folder and
+`nsh test` can't answer a `FileDialog`, so a test passes its own `fs` and `saveFile`.
 
 ## Gaps
 

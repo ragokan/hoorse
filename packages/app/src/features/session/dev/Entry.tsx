@@ -295,8 +295,8 @@ function recordDownloads(mode: "save" | "share") {
   configureDownloads({
     directory: mode === "save" ? "/Users/demo/Downloads" : "/data/downloads",
     mode,
+    saveFile: async ({ directory, fileName }) => `${directory}/${fileName}`,
     fs: {
-      exists: async (path) => written.some((file) => file.path === path),
       mkdir: async () => {},
       writeFile: async (path, data) => {
         written.push({ path, size: data.byteLength });

@@ -108,7 +108,7 @@ describe("files-download.test", () => {
     return app;
   }
 
-  test("a file row's Download saves the file into Downloads with a toast; a taken name gets (1)", async () => {
+  test("a file row's Download saves the file where the dialog says, with a toast; a folder has none", async () => {
     const app = await openFiles();
     await app.rightClick(rowOf(app, "package.json"));
     await app.waitFor("role:menu");
@@ -122,13 +122,6 @@ describe("files-download.test", () => {
     await app.rightClick(rowOf(app, "docs"));
     await app.waitFor("role:menu");
     expect(app.shows("role:menuitem[Download]")).toBe(false);
-    await app.keyboard.press("escape");
-    await app.waitUntil(() => !app.shows("role:menu"));
-    await app.rightClick(rowOf(app, "package.json"));
-    await app.waitFor("role:menu");
-    await app.press("role:menuitem[Download]");
-    await app.waitUntil(() => downloads(app).length === 2);
-    expect(downloads(app)[1]?.path).toBe("/Users/demo/Downloads/package (1).json");
     app.dispose();
   });
 

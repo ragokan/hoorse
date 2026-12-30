@@ -118,8 +118,8 @@ const downloaded = new Map<string, number>();
 configureDownloads({
   directory: "/Users/demo/Downloads",
   mode: "save",
+  saveFile: async ({ directory, fileName }) => `${directory}/${fileName}`,
   fs: {
-    exists: async (path) => downloaded.has(path),
     mkdir: async () => {},
     writeFile: async (path, data) => {
       downloaded.set(path, data.byteLength);

@@ -1,9 +1,9 @@
-// The download service (over the session read): saving into a folder with a free
-// name (the Mac's ~/Downloads), refusing a file past NSH's write limit or one that arrived short, and the
+// The download service (over the session read): saving where the Mac's dialog says, refusing a file past NSH's write limit or one that arrived short, and the
 // phone's write-then-share. The files go to a map: a headless run has no data folder, and its only other
 // write root is the real ~/Downloads.
 //   nsh test src/app/downloads.test.ts
 import { expect, test } from "nsh/test";
+import type { SaveFileOptions } from "nsh/desktop";
 import { toast } from "../ui";
 import {
   configureDownloads,
@@ -18,7 +18,6 @@ import {
 const DIR = "/Users/test/Downloads";
 const written = new Map<string, string>();
 const memory: DownloadFileSystem = {
-  exists: async (path) => written.has(path),
   mkdir: async () => {},
   // The real fs caps one writeFile at 64 MiB; the fake enforces it so a too-large write cannot pass here.
   writeFile: async (path, data) => {
@@ -27,25 +26,36 @@ const memory: DownloadFileSystem = {
   },
 };
 const fs = { readFile: async (path: string, _encoding: "utf8") => written.get(path), exists: async (path: string) => written.has(path) };
+/** The dialog's Save button, pressed with nothing changed. */
+const suggested = async (options: SaveFileOptions) => `${options.directory}/${options.fileName}`;
 const bytes = (text: string) => new TextEncoder().encode(text);
 const reader = (data: Uint8Array, size = data.byteLength) => async (maxBytes: number) => {
   expect(maxBytes).toBe(MAX_DOWNLOAD_BYTES + 1);
   return { bytes: data, size };
 };
 
-test("saves into the folder; a taken name gets (1), as a download manager does", async () => {
-  const restore = configureDownloads({ directory: DIR, fs: memory, mode: "save" });
-  const first = await downloadFile({ fileName: "logo.png", read: reader(bytes("one")) });
-  expect(first).toEqual({ kind: "saved", path: `${DIR}/logo.png` });
-  const second = await downloadFile({ fileName: "logo.png", read: reader(bytes("two")) });
-  expect(second).toEqual({ kind: "saved", path: `${DIR}/logo (1).png` });
-  expect(await fs.readFile(`${DIR}/logo.png`, "utf8")).toBe("one");
-  expect(await fs.readFile(`${DIR}/logo (1).png`, "utf8")).toBe("two");
+test("the Mac asks where to save, starting in the folder with the file's name, and writes there", async () => {
+  const asked: SaveFileOptions[] = [];
+  const saveFile = async (options: SaveFileOptions) => (asked.push(options), "/Users/test/Desktop/mark.png");
+  const restore = configureDownloads({ directory: DIR, saveFile, fs: memory, mode: "save" });
+  expect(await downloadFile({ fileName: "logo.png", read: reader(bytes("one")) })).toEqual({ kind: "saved", path: "/Users/test/Desktop/mark.png" });
+  expect(asked).toEqual([{ fileName: "logo.png", directory: DIR }]);
+  expect(await fs.readFile("/Users/test/Desktop/mark.png", "utf8")).toBe("one");
+  restore();
+});
+
+test("canceling the dialog reads and writes nothing", async () => {
+  const restore = configureDownloads({ directory: DIR, saveFile: async () => null, fs: memory, mode: "save" });
+  let reads = 0;
+  const read = async () => ((reads += 1), { bytes: bytes("x"), size: 1 });
+  expect(await downloadFile({ fileName: "never.txt", read })).toEqual({ kind: "canceled" });
+  expect(reads).toBe(0);
+  expect(await fs.exists(`${DIR}/never.txt`)).toBe(false);
   restore();
 });
 
 test("refuses a file past the 64 MB cap and one that arrived short (encoding none)", async () => {
-  const restore = configureDownloads({ directory: DIR, fs: memory, mode: "save" });
+  const restore = configureDownloads({ directory: DIR, saveFile: suggested, fs: memory, mode: "save" });
   expect(await downloadFile({ fileName: "big.bin", read: reader(bytes("x"), MAX_DOWNLOAD_BYTES + 1) })).toBe(null);
   expect(await fs.exists(`${DIR}/big.bin`)).toBe(false);
   expect(await downloadFile({ fileName: "short.bin", read: reader(new Uint8Array(0), 12) })).toBe(null);
@@ -54,7 +64,7 @@ test("refuses a file past the 64 MB cap and one that arrived short (encoding non
 });
 
 test("a file of 9 MiB saves: one write takes up to 64 MiB", async () => {
-  const restore = configureDownloads({ directory: DIR, fs: memory, mode: "save" });
+  const restore = configureDownloads({ directory: DIR, saveFile: suggested, fs: memory, mode: "save" });
   const big = new Uint8Array(9 * 1024 * 1024);
   expect(await downloadFile({ fileName: "nine.bin", read: reader(big) })).toEqual({ kind: "saved", path: `${DIR}/nine.bin` });
   restore();
@@ -84,7 +94,7 @@ test("the name is the path's last segment, without a leading dot", () => {
 });
 
 test("read progress feeds the progress toast, throttled, and the last chunk always shows", async () => {
-  const restore = configureDownloads({ directory: DIR, fs: memory, mode: "save" });
+  const restore = configureDownloads({ directory: DIR, saveFile: suggested, fs: memory, mode: "save" });
   // The toasts the download shows, as they are shown: what its read reports is the only thing that can add one.
   const shown: { message: unknown; testID?: string }[] = [];
   const show = toast.show;

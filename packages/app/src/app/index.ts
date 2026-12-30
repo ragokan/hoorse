@@ -15,7 +15,7 @@ export {
   whileAppDataActive,
 } from "./window/data-demand";
 export { appVersion, MIN_DAEMON_VERSION } from "./app-info";
-// Saving a host's file on this device: ~/Downloads on the Mac, the share sheet on phones.
+// Saving a host's file on this device: the save dialog on the Mac, the share sheet on phones.
 export {
   canDownloadFiles,
   configureDownloads,

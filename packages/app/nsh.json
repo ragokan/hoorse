@@ -69,7 +69,7 @@
     },
     "fs": {
       "read": ["${dataDir}", "${homeDir}", "/Applications", "/System/Applications"],
-      "write": ["${dataDir}", "${homeDir}/Downloads"]
+      "write": ["${dataDir}"]
     },
     "homeDir": true,
     "clipboard": true,

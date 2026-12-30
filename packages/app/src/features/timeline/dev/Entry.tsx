@@ -251,8 +251,8 @@ function ImagesPage() {
   const view = createTimelineViewState();
   cleanup(configureDownloads({
     directory: "/fixture/downloads",
+    saveFile: async ({ directory, fileName }) => `${directory}/${fileName}`,
     fs: {
-      exists: async () => false,
       mkdir: async () => {},
       writeFile: async (path, bytes) => Storage.setItem("dev-image-save", JSON.stringify({ path, size: bytes.byteLength })),
     },
