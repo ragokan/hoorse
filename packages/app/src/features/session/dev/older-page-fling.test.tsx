@@ -12,7 +12,7 @@ test("desktop 1280x900: a fling from the newest end runs through the pages that 
 test("desktop 1280x900: a fling that reaches the loaded start while its page loads goes on into the page when it lands", async () => {
   // Checked up to 6 frames after the landing: nine frames after it, this fling mounts a tall row a few points above the
   // viewport and the headless wheel (an instant scroll, queued in the commit that measures that row) loses the measure's
-  // anchoring (588 pt, NSH 0.9 and 0.10, gone when a frame passes between wheels): not the landing's; see the commit.
+  // anchoring (588 pt, gone when a frame passes between wheels): not the landing's; see the commit.
   await inFlight("desktop-fling-edge", DESKTOP, fling(200, 0.95), "older", 6);
 }, 240_000);
 

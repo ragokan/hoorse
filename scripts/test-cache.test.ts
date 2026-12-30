@@ -410,7 +410,7 @@ describe("content-addressed test cache", () => {
     });
   });
 
-  test("9b. NSH 0.11: 'Bundled' lines name the entries, the test's own bundle is no entry, and a ?url import is an input", async () => {
+  test("9b. 'Bundled' lines name the entries, the test's own bundle is no entry, and a ?url import is an input", async () => {
     const root = fixture();
     const build = join(app(root), ".nsh/test/build/4243-0");
     mkdirSync(build, { recursive: true });

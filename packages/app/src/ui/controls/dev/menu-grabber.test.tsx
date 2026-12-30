@@ -1,5 +1,5 @@
 // A phone's menu sheet: the grabber is NSH's pinned sheet grabber, a screen-reader stop that stays at the
-// top of the sheet while a long menu's items scroll under it (menu.tsx Menu / ContextMenu, NSH 0.9), and the
+// top of the sheet while a long menu's items scroll under it (menu.tsx Menu / ContextMenu), and the
 // presentation itself: a popover in any regular-width window, a sheet only below 600 pt (the presentation
 // tests at the end, including a popover's having no grabber).
 //   nsh test src/ui/controls/dev/menu-grabber.test.tsx

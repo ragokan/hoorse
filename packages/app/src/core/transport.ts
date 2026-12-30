@@ -275,7 +275,8 @@ export function daemonTransport(client: DaemonClient): HostTransport {
     listDirectory: (cwd, path) => client.listDirectory(cwd, path) as Promise<DirectoryListing>,
     statPath: (cwd, path) => client.statPath(cwd, path),
     readFile: (cwd, path, maxBytes, onProgress) =>
-      client.readFile(cwd, path, undefined, maxBytes, undefined, onProgress) as Promise<FileContent>,
+      // A download shows its progress and may be 64 MiB over a slow link; a lost connection still ends it at once.
+      client.readFile(cwd, path, undefined, maxBytes, onProgress ? 15 * 60_000 : undefined, onProgress) as Promise<FileContent>,
     uploadFile: async (input) => {
       const result = (await client.uploadFile(input)) as unknown as { file?: { path?: string } | null; path?: string; error?: string | null };
       const path = result.file?.path ?? result.path;

@@ -20,9 +20,9 @@ const written = new Map<string, string>();
 const memory: DownloadFileSystem = {
   exists: async (path) => written.has(path),
   mkdir: async () => {},
-  // The real fs caps one writeFile at 8 MiB; the fake enforces it so a too-large write cannot pass here.
+  // The real fs caps one writeFile at 64 MiB; the fake enforces it so a too-large write cannot pass here.
   writeFile: async (path, data) => {
-    if (data.byteLength > MAX_DOWNLOAD_BYTES) throw new Error("writeFile over the 8388608-byte limit");
+    if (data.byteLength > MAX_DOWNLOAD_BYTES) throw new Error("writeFile over the 67108864-byte limit");
     written.set(path, new TextDecoder().decode(data));
   },
 };
@@ -44,12 +44,19 @@ test("saves into the folder; a taken name gets (1), as a download manager does",
   restore();
 });
 
-test("refuses a file past the 8 MB cap and one that arrived short (encoding none)", async () => {
+test("refuses a file past the 64 MB cap and one that arrived short (encoding none)", async () => {
   const restore = configureDownloads({ directory: DIR, fs: memory, mode: "save" });
   expect(await downloadFile({ fileName: "big.bin", read: reader(bytes("x"), MAX_DOWNLOAD_BYTES + 1) })).toBe(null);
   expect(await fs.exists(`${DIR}/big.bin`)).toBe(false);
   expect(await downloadFile({ fileName: "short.bin", read: reader(new Uint8Array(0), 12) })).toBe(null);
   expect(await fs.exists(`${DIR}/short.bin`)).toBe(false);
+  restore();
+});
+
+test("a file of 9 MiB saves: one write takes up to 64 MiB", async () => {
+  const restore = configureDownloads({ directory: DIR, fs: memory, mode: "save" });
+  const big = new Uint8Array(9 * 1024 * 1024);
+  expect(await downloadFile({ fileName: "nine.bin", read: reader(big) })).toEqual({ kind: "saved", path: `${DIR}/nine.bin` });
   restore();
 });
 

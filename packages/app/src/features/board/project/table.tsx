@@ -284,7 +284,7 @@ export function ProjectTable(props: {
     }
   };
   // A cell past Title draws its content where `pick` finds something, and is one bare view elsewhere (every group's and
-  // Show more's). The view has a height because NSH 0.11 lays a cell with no sized child out once more.
+  // Show more's). The view has a height because NSH lays a cell with no sized child out once more.
   const cell =
     <T,>(pick: (row: TableRow | undefined) => T | null | undefined, content: (value: () => T) => JSX.Element, end = false) =>
     (at: DataTableCell) => (

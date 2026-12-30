@@ -262,13 +262,13 @@ export function heldImageDownload(url: string): { fileName: string; bytes: Uint8
   const body = url.slice(comma + 1);
   // Percent escapes use at most three characters per encoded character; base64 adds 4:3.
   if (body.length > Math.ceil(MAX_DOWNLOAD_BYTES / 3) * 12)
-    throw new Error("Image is too large (max 8 MB).");
+    throw new Error("Image is too large (max 64 MB).");
   let bytes: Uint8Array;
   if (/;base64$/i.test(url.slice(0, comma))) {
     const encoded = decodeURIComponent(body).replace(/[\t\n\f\r ]/g, "");
     const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
     if (Math.floor(encoded.length * 3 / 4) - padding > MAX_DOWNLOAD_BYTES)
-      throw new Error("Image is too large (max 8 MB).");
+      throw new Error("Image is too large (max 64 MB).");
     const binary = atob(encoded);
     bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
@@ -277,7 +277,7 @@ export function heldImageDownload(url: string): { fileName: string; bytes: Uint8
     const encoded = new TextEncoder().encode(body);
     let length = 0;
     for (let index = 0; index < encoded.length; index++) {
-      if (length >= MAX_DOWNLOAD_BYTES) throw new Error("Image is too large (max 8 MB).");
+      if (length >= MAX_DOWNLOAD_BYTES) throw new Error("Image is too large (max 64 MB).");
       const byte = encoded[index]!;
       if (byte !== 37) {
         encoded[length++] = byte;
@@ -305,7 +305,7 @@ function imageDownload(bytes: Uint8Array): { fileName: string; bytes: Uint8Array
 export async function savedImage(url: string): Promise<{ fileName: string; bytes: Uint8Array }> {
   if (!/^blob:/i.test(url)) return heldImageDownload(url);
   const blob = await (await fetch(url)).blob();
-  if (blob.size > MAX_DOWNLOAD_BYTES) throw new Error("Image is too large (max 8 MB).");
+  if (blob.size > MAX_DOWNLOAD_BYTES) throw new Error("Image is too large (max 64 MB).");
   return imageDownload(new Uint8Array(await blob.arrayBuffer()));
 }
 

@@ -11,8 +11,8 @@ export async function convertImageToPng(bytes: Uint8Array, mimeType: string, max
   const { dataDir } = process;
   // The web has no data folder, and its canvas draws a `data:` URI.
   if (!dataDir) return drawAsPng(`data:${mimeType};base64,${Buffer.from(bytes).toString("base64")}`, maxEdge);
-  // The canvas of macOS draws nothing from a `blob:` or `data:` URI, only from a file. The name is new each time:
-  // NSH keeps decoded images by path.
+  // Drawn from a file: the canvas of macOS draws nothing from a `blob:` URI, and takes seconds for a large `data:` URI
+  // where a file takes under 100 ms. The name is new each time: NSH keeps decoded images by path.
   const file = `${dataDir}/converting-${crypto.randomUUID()}`;
   try {
     await fs.writeFile(file, bytes);
