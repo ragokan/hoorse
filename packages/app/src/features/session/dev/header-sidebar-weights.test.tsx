@@ -16,6 +16,8 @@ async function openSession(platform: "android" | "macos", width: number): Promis
     storage: { [ROUTE]: SESSION },
   });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 10000 });
+  // The phone's sidebar is a drawer: what a transform keeps off screen can't be read.
+  if (platform === "android") await app.press("id:header-menu-button");
   await app.waitFor("id:sidebar-session-row-ses_fx_idle", { timeout: 10000 });
   return app;
 }
