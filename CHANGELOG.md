@@ -2,6 +2,18 @@
 
 What each version changed, newest first.
 
+## 0.1.9 (2026-12-30)
+
+- **NSH 0.12.0,** the new release of the toolkit the apps are built with, on the Mac, iPad and Android.
+- **Bigger downloads:** a file or an image up to 64 MB can be saved. The limit was 8 MB. A download over a slow connection has 15 minutes instead of one.
+- **JSON is easier to read:** keys have their own colour, apart from the values, in Files, in code blocks and in changes.
+- **A full disk no longer cuts you off:** a host still connects and a phone still registers for notifications when the device can't save. Adding, renaming or removing a host now says so when it couldn't be saved, instead of looking done and being lost at the next start.
+- **On the Mac,** an open menu closes when you switch to another app, and a diagonal swipe over a code block or a table scrolls the chat too.
+- **On Android,** the system's "Bold text" setting applies, and large text grows less at a raised system font size, as in other apps.
+- **Android and private certificates:** a host whose certificate comes from an authority you installed on the phone yourself is now refused. Public certificates, Tailscale's included, and `ws://` routes work as before.
+- **New Claude models:** one that is newer than the installed Claude Code is treated like Opus 5.6, Sonnet 5.6 or Fable 5.2, limits included, instead of like the releases before them.
+- **Every library is current,** GitHub's checks included.
+
 ## 0.1.8 (2026-12-29)
 
 - **One coloured icon per issue and pull request:** in the Work card and the composer's `#` list, an item's own icon now shows its state in GitHub's colours: green while open, purple once a pull request is merged or an issue is closed, red for a closed pull request and grey for a draft. The second icon before "Merged" is gone.
