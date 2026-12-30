@@ -497,20 +497,23 @@ function CommandCenterSurface(props: { core: Core; sheet: boolean }) {
         itemClass="group px-4 justify-center focus:bg-surface1"
         separatorClass="my-2 h-px bg-border"
         empty={
-          <If
-            when={sessionIdMode()}
-            else={
-              <UiText size="base" color="foreground-muted" class="px-4 py-6 text-center" testID="command-center-empty">
-                No matches
-              </UiText>
-            }
-          >
-            <View accessibilityLiveRegion="polite" class="px-4 py-6">
-              <UiText size="base" color="foreground-muted" class="text-center" testID="command-center-session-id-notice">
-                {sessionIdStatus() ?? ""}
-              </UiText>
-            </View>
-          </If>
+          // It stands below the list's empty box, so a resting sheet would hide it without the room for its hidden part.
+          <View style={{ paddingBottom: hiddenBottom() }}>
+            <If
+              when={sessionIdMode()}
+              else={
+                <UiText size="base" color="foreground-muted" class="px-4 py-6 text-center" testID="command-center-empty">
+                  No matches
+                </UiText>
+              }
+            >
+              <View accessibilityLiveRegion="polite" class="px-4 py-6">
+                <UiText size="base" color="foreground-muted" class="text-center" testID="command-center-session-id-notice">
+                  {sessionIdStatus() ?? ""}
+                </UiText>
+              </View>
+            </If>
+          </View>
         }
         renderGroup={(group) => <SectionHeader title={sectionTitles().get(group.heading)} />}
         renderItem={(entry) =>

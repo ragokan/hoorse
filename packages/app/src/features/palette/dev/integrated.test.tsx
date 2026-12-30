@@ -350,10 +350,13 @@ test("Android phone: the compact Command Center keeps its No matches line when t
   await app.setKeyboardHeight(300);
   await app.waitUntil(() => app.shows("id:command-center-empty"));
   expect(app.texts()).toContain("No matches");
-  // Without it the sheet rests at 60 % with its bottom pad: an empty list takes no pad row in the line's place.
+  // Without it the sheet rests at 60 %: the line stands above the part of the sheet below the screen's edge.
   await app.setKeyboardHeight(0);
   await app.wait(300);
   expect(app.count("id:command-center-bottom-pad")).toBe(0);
+  const line = app.layout("id:command-center-empty")!;
+  expect(line.y + line.height).toBeLessThan(915 - 24 + 1);
+  expect(app.shows("id:command-center-empty")).toBe(true);
 });
 
 test("Command Center tabs: All is at least 44 wide on a phone and reaches 28 via slop on the Mac", async () => {
