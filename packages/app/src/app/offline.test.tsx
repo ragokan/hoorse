@@ -27,6 +27,17 @@ async function warm(window: typeof DESKTOP | typeof PHONE, storage: Record<strin
   return saved;
 }
 
+/** The session list: docked on the desktop, a drawer a person opens on the phone (`inside` names a view in it). */
+async function openList(app: App, window: typeof DESKTOP | typeof PHONE, inside = "id:sidebar-history") {
+  if (window !== PHONE) return;
+  await app.waitFor("id:launch-cover", { state: "gone" });
+  // A swipe: the fixture's hidden network buttons lie over the menu button.
+  await app.drag("id:mobile-panel-agent", { x: 260, y: 0 });
+  await app.waitFor(inside);
+  // The drawer's slide: rows still left of the window are not on screen yet.
+  await app.wait(300);
+}
+
 for (const [name, window] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
   test(`${name}: a cold launch with the host unreachable shows the cached session list and the cached chat`, async () => {
     const saved = await warm(window);
@@ -36,6 +47,7 @@ for (const [name, window] of [["desktop", DESKTOP], ["phone", PHONE]] as const) 
     expect(app.texts()).toContain("How do events flow from the API to the workers?");
     expect(app.texts().some((text) => text.startsWith("Done. The short answer"))).toBe(true);
     // The cached list, with every status Unknown (a status the host can't confirm is not shown).
+    await openList(app, window);
     expect(app.texts()).toContain("Explain the event bus");
     expect(app.texts()).toContain("Add jittered retries to the webhook dispatcher");
     expect(app.texts()).toContain("Unknown");
@@ -48,6 +60,7 @@ for (const [name, window] of [["desktop", DESKTOP], ["phone", PHONE]] as const) 
     await app.waitFor("id:user-message", { timeout: 20_000 });
     await app.wait(1000);
     await app.press("id:offline-go-offline");
+    await openList(app, window);
     await app.waitUntil(() => app.texts().includes("Unknown"));
     expect(app.texts().some((text) => text.startsWith("Done. The short answer"))).toBe(true);
     expect(app.texts()).toContain("Explain the event bus");
@@ -121,9 +134,12 @@ for (const [name, window] of [["desktop", DESKTOP], ["phone", PHONE]] as const) 
     const before = rowsOnScreen(app);
     expect(before.length).toBeGreaterThan(1);
     await app.press("id:offline-daemon-stop");
+    await openList(app, window);
     await app.waitUntil(() => app.texts().includes("Unknown"));
     await app.press("id:offline-daemon-start");
     await app.waitUntil(() => !app.texts().includes("Unknown"), { timeout: 20_000 });
+    // Android Back closes the drawer again.
+    if (window === PHONE) await app.back();
     await app.wait(1500);
     expect(app.storage()[ROUTE_KEY]).toContain("ses_fx_timeline");
     expect(rowsOnScreen(app)).toEqual(before);
@@ -190,6 +206,7 @@ test("trustme: another person on the same device never sees the last person's ag
   const app = await open(ENTRY, { ...PHONE, storage: { ...alex, ...HOUSEHOLD, [PERSON_KEY]: "robin" } });
   await app.waitFor("id:trustme-dashboard-agent-grid", { timeout: 20_000 });
   await app.waitUntil(() => app.texts().includes("Hello, Robin"));
+  await openList(app, PHONE, "id:trustme-agent-list");
   expect(app.texts()).not.toContain("Harbor Assistant");
   await app.waitUntil(() => (app.storage()[KEPT[1]!] ?? "").includes("robin") && !(app.storage()[KEPT[0]!] ?? "").includes("Harbor Assistant"));
   expect(JSON.stringify(app.storage())).not.toContain("Harbor Assistant");
@@ -201,6 +218,7 @@ test("trustme: another person on the same device never sees the last person's ag
   await cold.waitFor("id:trustme-dashboard-agent-grid", { timeout: 20_000 });
   expect(cold.texts()).toContain("Hello, Robin");
   expect(cold.texts()).toContain("Aurora Helper");
+  await openList(cold, PHONE, "id:trustme-agent-list");
   expect(cold.texts()).not.toContain("Harbor Assistant");
   // Robin's agents have no request the device knows of; offline that is not "nothing is waiting".
   expect(cold.texts()).toContain("Unknown while the host is offline.");
