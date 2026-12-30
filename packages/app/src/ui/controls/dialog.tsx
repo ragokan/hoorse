@@ -149,10 +149,11 @@ function SheetDialog(p: { dialog: DialogProps }) {
 
 /**
  * The card's cap: 85 % of the window on the Mac; on an iPad 85 % of the window less the backdrop's 24 pt of room
- * above and below.
+ * above and below. In points: NSH's dialog popup ignores a percentage `maxHeight`, which would push the footer
+ * of a long dialog off screen.
  */
-function cardMaxHeight(): number | `${number}%` {
-  return isNative ? Math.max(0, windowSize().height - 48) * 0.85 : "85%";
+function cardMaxHeight(): number {
+  return Math.max(0, windowSize().height - (isNative ? 48 : 0)) * 0.85;
 }
 
 /**

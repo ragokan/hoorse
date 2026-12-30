@@ -129,6 +129,23 @@ describe("probe and upsert by serverId", () => {
     await Storage.clear();
   });
 
+  test("a new host gets its client id when the disk refuses to save it", async () => {
+    await Storage.clear();
+    const registry = new HostRegistry();
+    await registry.ready;
+    const originalSetItem = Storage.setItem;
+    const mutable = Storage as unknown as { setItem: typeof Storage.setItem };
+    mutable.setItem = async () => {
+      throw new Error("disk full (probe)");
+    };
+    try {
+      expect(await registry.clientId(LOCAL_HOST_ID)).toMatch(/^cid_/);
+    } finally {
+      mutable.setItem = originalSetItem;
+      await Storage.clear();
+    }
+  });
+
   test("reverting an interrupted removal preserves a concurrent rename on another host", async () => {
     await Storage.clear();
     const registry = new HostRegistry({ includeLocal: false });
