@@ -40,6 +40,7 @@ expect_nonzero() { # expect_nonzero <label> <rc> <output>
 }
 
 sandbox=$(mktemp -d "${TMPDIR:-/tmp}/hoorse-package-local-test.XXXXXX") || exit 1
+sandbox=$(cd "$sandbox" && pwd) || exit 1 # as the scripts see $PWD: TMPDIR ends with a slash
 trap 'rm -rf "$sandbox"' EXIT INT TERM
 tree="$sandbox/repo/packages/app"
 bin="$sandbox/bin"
@@ -168,22 +169,22 @@ expect_not_contains "macos keeps the bundled fonts: no no-fonts condition" "$out
 expect_contains "macos package is checked for its fonts" "$out" "bundled fonts and licences present"
 expect_contains "macos --local exports CODEGEN_UNITS=16" "$out" "CGU=16"
 expect_contains "macos --local exports CARGO_INCREMENTAL=1" "$out" "INC=1"
-expect_contains "macos --local defaults to macos-local" "$out" "--out artifacts/packages/macos-local"
+expect_contains "macos --local defaults to macos-local" "$out" "--out $tree/artifacts/packages/macos-local"
 
 run_case scripts/package-macos.sh some-out --local
 expect_rc "macos OUT --local succeeds" zero "$rc" "$out"
 expect_contains "macos OUT --local exports LTO=off" "$out" "LTO=off"
-expect_contains "macos OUT --local keeps the given OUT" "$out" "--out some-out"
+expect_contains "macos OUT --local keeps the given OUT" "$out" "--out $tree/some-out"
 
 run_case scripts/package-macos.sh
 expect_rc "macos default succeeds" zero "$rc" "$out"
 expect_contains "macos default exports no overrides" "$out" "LTO= CGU= INC="
-expect_contains "macos default goes to macos-next" "$out" "--out artifacts/packages/macos-next"
+expect_contains "macos default goes to macos-next" "$out" "--out $tree/artifacts/packages/macos-next"
 expect_contains "macos default signs with the identity" "$out" "--sign TESTIDENTITY123"
 
 run_case scripts/package-macos.sh --no-sign
 expect_rc "macos --no-sign succeeds" zero "$rc" "$out"
-expect_contains "macos --no-sign lets nsh leave the app unsigned" "$out" "NSH_ARGS: package --target macos --id com.ragokan.hoorse --out artifacts/packages/macos-next"
+expect_contains "macos --no-sign lets nsh leave the app unsigned" "$out" "NSH_ARGS: package --target macos --id com.ragokan.hoorse --out $tree/artifacts/packages/macos-next"
 expect_contains "macos --no-sign points at --sign-only" "$out" "sign it with --sign-only"
 
 run_case scripts/package-macos.sh --bogus
@@ -275,7 +276,7 @@ run_case scripts/package-mobile.sh android --no-install --device phone
 # --- package-macos.sh: --beta and --trustme channels ---------------------------------------------------------
 run_case scripts/package-macos.sh --beta --no-sign
 expect_rc "macos --beta --no-sign succeeds" zero "$rc" "$out"
-expect_contains "macos --beta defaults to macos-beta" "$out" "--out artifacts/packages/macos-beta"
+expect_contains "macos --beta defaults to macos-beta" "$out" "--out $tree/artifacts/packages/macos-beta"
 expect_contains "macos --beta uses the beta manifest" "$out" "NSH_MANIFEST: Hoorse Beta com.ragokan.hoorse.beta $beta_build_default"
 expect_contains "macos --beta passes its bundle id" "$out" "--id com.ragokan.hoorse.beta"
 expect_contains "macos --beta gives nsh the beta's icon documents" "$out" "NSH_ICON: assets/images/beta/macos/AppIcon.icon assets/images/beta/ios/AppIcon.icon"
@@ -283,7 +284,7 @@ expect_contains "macos --beta restores nsh.json" "$(cat "$tree/nsh.json")" '"nam
 
 run_case scripts/package-macos.sh --trustme --no-sign
 expect_rc "macos --trustme --no-sign succeeds" zero "$rc" "$out"
-expect_contains "macos --trustme defaults to macos-trustme" "$out" "--out artifacts/packages/macos-trustme"
+expect_contains "macos --trustme defaults to macos-trustme" "$out" "--out $tree/artifacts/packages/macos-trustme"
 expect_contains "macos --trustme uses Hoorse's build" "$out" "NSH_MANIFEST: Trustme com.ragokan.trustme.nsh $base_build"
 expect_contains "macos --trustme passes its bundle id" "$out" "--id com.ragokan.trustme.nsh"
 expect_contains "macos --trustme gives nsh Trustme's icon documents" "$out" "NSH_ICON: assets/images/trustme/macos/AppIcon.icon assets/images/trustme/ios/AppIcon.icon"

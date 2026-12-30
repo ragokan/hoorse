@@ -9,8 +9,8 @@ history keeps earlier states.
 Hoorse 0.1.9 (build `101090999`) and Hoorse Beta 66 (`101090066`) come from one commit, `73f4ef3a`. It is 0.1.8 on NSH `v0.12.0` (`7b4d3a7`), with
 every dependency on its latest but the ones held below. The full gate passed on that commit. It is on two Macs (the
 daemon on the one that runs it), the iPad and all of Trustme's host (daemon, web shell, plugin, Claude launcher) and Mac app; the third Mac and the S25
-were away and still have 0.1.8. `hoorse-live` is still at `dc81771b` on each Mac: moving it brings cc-proxy's limits for newer Claude models and restarts
-OpenCode.
+were away and still have 0.1.8. `hoorse-live` is at `73f4ef3a` on Trustme's host and still
+at `dc81771b` on the other two: moving it brings cc-proxy's limits for newer Claude models and restarts OpenCode.
 
 - **What NSH 0.12 broke, fixed before the release:** a long dialog on the Mac grew past the window and its buttons left the screen (a
   percentage `maxHeight` is ignored now), and a `Storage` write the disk refuses stopped a host from connecting and a phone from registering
