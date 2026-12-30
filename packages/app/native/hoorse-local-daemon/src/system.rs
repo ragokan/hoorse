@@ -105,8 +105,8 @@ mod ffi {
         ) -> c_int;
     }
 
-    /// `CGEventSourceSecondsSinceLastEventType` (CoreGraphics): seconds since the last input
-    /// event of the given type on the given event source state.
+    // `CGEventSourceSecondsSinceLastEventType` (CoreGraphics): seconds since the last input
+    // event of the given type on the given event source state.
     #[cfg(target_os = "macos")]
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {

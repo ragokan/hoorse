@@ -49,7 +49,7 @@
         "@types/bun": "1.4.4",
         "@types/node": "24.19.5",
         "arktype": "3.0.11",
-        "cc-proxy": "git+https://ragokan@github.com/ragokan/cc-proxy.git#a8168f282efb41fd724290d05f3615ae9d54dc18",
+        "cc-proxy": "git+https://ragokan@github.com/ragokan/cc-proxy.git#e5f561ad651e8dda96a1bc4c7052c9d806f67c35",
         "effect": "4.1.0",
         "eventsource-parser": "4.1.4",
         "jsonc-parser": "3.3.1",
@@ -87,7 +87,7 @@
     "cc-proxy",
   ],
   "patchedDependencies": {
-    "cc-proxy@git+https://ragokan@github.com/ragokan/cc-proxy.git#a8168f282efb41fd724290d05f3615ae9d54dc18": "patches/cc-proxy@git+https%3A%2F%2Fgithub.com%2Fragokan%2Fcc-proxy.git#a8168f282efb41fd724290d05f3615ae9d54dc18.patch",
+    "cc-proxy@git+https://ragokan@github.com/ragokan/cc-proxy.git#e5f561ad651e8dda96a1bc4c7052c9d806f67c35": "patches/cc-proxy@git+https%3A%2F%2Fgithub.com%2Fragokan%2Fcc-proxy.git#e5f561ad651e8dda96a1bc4c7052c9d806f67c35.patch",
   },
   "overrides": {
     "arktype": "3.0.11",
@@ -438,7 +438,7 @@
 
     "cacache": ["cacache@20.0.4", "", { "dependencies": { "@npmcli/fs": "^5.0.0", "fs-minipass": "^3.0.0", "glob": "^13.0.0", "lru-cache": "^11.1.0", "minipass": "^7.0.3", "minipass-collect": "^2.0.1", "minipass-flush": "^1.0.5", "minipass-pipeline": "^1.2.4", "p-map": "^7.0.2", "ssri": "^13.0.0" } }, "sha512-M3Lab8NPYlZU2exsL3bMVvMrMqgwCnMWfdZbK28bn3pK6APT/Te/I8hjRPNu1uwORY9a1eEQoifXbKPQMfMTOA=="],
 
-    "cc-proxy": ["cc-proxy@git+https://ragokan@github.com/ragokan/cc-proxy.git#a8168f282efb41fd724290d05f3615ae9d54dc18", { "peerDependencies": { "arktype": "3.0.5", "effect": "^4.1.0" }, "hasInstallScript": true }, "a8168f282efb41fd724290d05f3615ae9d54dc18"],
+    "cc-proxy": ["cc-proxy@git+https://ragokan@github.com/ragokan/cc-proxy.git#e5f561ad651e8dda96a1bc4c7052c9d806f67c35", { "peerDependencies": { "arktype": "3.0.5", "effect": "^4.1.0" }, "hasInstallScript": true }, "e5f561ad651e8dda96a1bc4c7052c9d806f67c35"],
 
     "chownr": ["chownr@3.0.0", "", {}, "sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g=="],
 

@@ -50,7 +50,7 @@
     "@types/bun": "1.4.4",
     "@types/node": "24.19.5",
     "arktype": "3.0.11",
-    "cc-proxy": "git+https://ragokan@github.com/ragokan/cc-proxy.git#a8168f282efb41fd724290d05f3615ae9d54dc18",
+    "cc-proxy": "git+https://ragokan@github.com/ragokan/cc-proxy.git#e5f561ad651e8dda96a1bc4c7052c9d806f67c35",
     "effect": "4.1.0",
     "eventsource-parser": "4.1.4",
     "jsonc-parser": "3.3.1",
