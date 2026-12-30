@@ -76,7 +76,8 @@ test("phone: the compact header sits below the status bar, and the drawer opens 
 });
 
 test("phone: Android back on a session opens the drawer, not the session before it", async () => {
-  using app = await launch(PHONE, { [ROUTE_KEY]: SESSION_ROUTE });
+  // A manual clock: the held drawer's 100 ms cap would close it before the press that releases it.
+  using app = await launch({ ...PHONE, clock: {} }, { [ROUTE_KEY]: SESSION_ROUTE });
   await app.waitFor("id:placeholder-session");
   // A second session after the first: history holds both.
   await app.press("id:header-menu-button");
