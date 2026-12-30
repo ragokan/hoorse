@@ -8,6 +8,7 @@ history keeps earlier states.
 
 - **In:** spelling underlines on the Mac, a save dialog for downloads on the Mac, "Paste image" on Android, and "No matches" on a phone with the
   keyboard closed. Before and after: `~/coding/hoorse-reports/add-0.1.10`.
+- **Hoorse Beta 67** (`101100067`) is this branch at `77a8823e`, after a full gate: on the three Macs and the iPad. The S25 still has Beta 66.
 - **Tried for real:** the first two on AppKit (the dialog in a real window, its file on disk), the other two on the Android emulator. Not on the S25.
 - **Filed on NSH:** #9274 (a dialog's percentage height) and #9275 (private certificates on Android) ([issues](docs/nsh-upstream-issues.md)).
 
