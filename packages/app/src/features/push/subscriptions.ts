@@ -154,7 +154,8 @@ export async function resolveToken(deps: PushDeps, tokens: PushTokens, serverId:
   }
   const token = await tokens.expoToken();
   if (!token) return cached;
-  await deps.storage.setItem(key, token);
+  // A token the disk refuses to keep still registers.
+  await deps.storage.setItem(key, token).catch(() => {});
   return token;
 }
 

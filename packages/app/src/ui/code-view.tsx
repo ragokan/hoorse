@@ -88,10 +88,9 @@ export function ReadOnlyCodeView(props: ReadOnlyCodeViewProps) {
   };
   // The copy menu, anchored to the pointer: the Editor's rows take the secondary click, so the
   // menu opens from the Editor's own onContextMenu, placed against the point it reports (in the
-  // root view). Popover, not Menu/ContextMenu: only the popover takes a point anchor in nsh 0.10
-  // (neither menu takes an anchor), and a long-press opens during the touch, where the dropdown's
-  // sheet would take the touch-up as an outside press and close. Its surface is the context menu's
-  // own (`MENU_POPUP_CLASS`, the same `MenuItem` rows), so the two look identical, and it opens at
+  // root view). Popover, not Menu/ContextMenu: only the popover takes a point anchor (neither menu
+  // takes one), and a long-press opens during the touch, where the dropdown's sheet would take
+  // the touch-up as an outside press and close. Its surface is the context menu's own (`MENU_POPUP_CLASS`, the same `MenuItem` rows), so the two look identical, and it opens at
   // the pointer with no gap (`offset={0}`, the context menu's own). Pointer-only: outside a `Menu`
   // its items take no arrow keys or Return (nsh `MenuItem` registers keys only in a menu).
   const menuOpen = signal(false);

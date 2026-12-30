@@ -4,13 +4,11 @@
 // at once: longest first, as many as the CPU has room for (test-headless-schedule.mjs), at most
 // HOORSE_SWEEP_JOBS (default: the cores less two, at least four). Each invocation's bundle build dir
 // is its own, but the Rust builds in target/ are shared: see the cold builds below.
-// Left out, as before: *.device.test.* and *.screens.test.* (scripts/device-test.sh runs
-// those on the simulator and emulator), the live tests (network: "live", which talk to the
-// real daemon), and one dev file that already failed on NSH main 4e51a98 (verified
-// 2026-12-11, so it is not a regression):
-// - src/features/files/dev/file-views.reread.test.tsx — both cases hit the runner's 30 s limit
-//   waiting for the paged reader's scroll reveal under the headless macOS runner.
-// Run it by hand with `nsh test -j 1 <file>`; lift the exclusion when it passes again.
+// Left out: *.device.test.* and *.screens.test.* (scripts/device-test.sh runs those on the
+// simulator and emulator), the live tests (network: "live", which talk to the real daemon), and
+// src/features/files/dev/file-views.reread.test.tsx: it passes, but each case takes about 20 s of
+// the runner's 30 s limit on an idle Mac, so a loaded one or CI's Linux would fail it. Run it by
+// hand with `nsh test -j 1 <file>`.
 //
 // A file that runs past HOORSE_SWEEP_TIMEOUT seconds (default 240) has its whole process
 // group killed and counts as failed, so one stuck test cannot stall the sweep. A run the
@@ -80,7 +78,7 @@ if (process.argv[2] === "--record-times") {
     console.error("usage: test-headless.mjs --record-times <sweep log>");
     process.exit(2);
   }
-  const sorted = parseSweepTimes(readFileSync(logPath, "utf8"), listTestFiles());
+  const sorted = parseSweepTimes(readFileSync(logPath, "utf8"));
   writeFileSync(TIMES_FILE, JSON.stringify({ seconds: sorted }, null, 1) + "\n");
   console.log(`recorded ${Object.keys(sorted).length} files from ${basename(logPath)}`);
   process.exit(0);

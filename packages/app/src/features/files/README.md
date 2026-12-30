@@ -133,10 +133,10 @@ Not in Files:
 - Download (`hooks/use-file-download.ts`, `stores/download-store.ts`): the menu item and the binary state's button go
   through the app's download service (`downloadFile`): the bytes over the open connection (Core's `files.read`), then
   ~/Downloads with a toast on the Mac, or the share sheet on iOS and Android. The read reports chunk progress
-  to the progress toast (percent, speed, ETA: `download-toast.tsx`). The cap is NSH `writeFile`'s 8 MiB
+  to the progress toast (percent, speed, ETA: `download-toast.tsx`). The cap is NSH `writeFile`'s 64 MiB
   single-write limit (no append in NSH): larger files are refused before writing. There is no
   HTTP download route (`/api/files/download` with a token), so the toast fills only as socket chunks
-  arrive, and no download over 8 MiB (it needs a native append).
+  arrive, and no download over 64 MiB (it needs a native append).
 
 ## Reveal in Files (`files.reveal`)
 

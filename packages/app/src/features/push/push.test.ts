@@ -21,9 +21,8 @@ import {
   type PushDeps,
 } from "./subscriptions";
 
-const flush = async () => {
-  for (let i = 0; i < 20; i++) await Promise.resolve();
-};
+/** Runs every queued microtask. */
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function fakePush(token = "fcm-1") {
   const listeners = { token: new Set<(e: { token: string }) => void>(), press: new Set<(e: { payload: unknown }) => void>() };
@@ -135,6 +134,17 @@ describe("subscriptions", () => {
     stop();
     c.emit("connected");
     expect(c.registered).toHaveLength(2);
+  });
+
+  test("a token the disk refuses to save still registers", async () => {
+    const s = setup();
+    s.deps.storage.setItem = async () => {
+      throw new Error("disk full (probe)");
+    };
+    const c = fakeClient();
+    startSubscription(s.deps, s.tokens, { client: c.client, serverId: "srv" });
+    await flush();
+    expect(c.registered).toEqual(["ExponentPushToken[fcm-1]"]);
   });
 
   test("one FCM registration and one Expo request serve every server", async () => {
