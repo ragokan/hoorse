@@ -351,6 +351,10 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
 - Save NSH `app.screenshot` captures under git-ignored `packages/app/artifacts/`, outside runner
   output cleanup. Copy retained evidence out before pruning the worktree. For compact sheets, assert
   they are in the viewport before capturing.
+- `nsh test` selectors match a view where its transforms draw it, and only on screen. For a closed drawer or a sheet that
+  still slides in, `viewStyle` and `layout` are `null` and `count` is 0, so a "not shown" check passes without having looked:
+  open the drawer or let the sheet rest first. Keep a fixture's readouts outside the drawer. A view under a native animation can
+  leave between two queries.
 - For sidebar reading-position regressions, measure the same row relative to the scroll viewport.
   The absolute scroll offset can change when a remount brings in different history or row sizes.
   Drag the desktop scrollbar itself; transcript viewport input is not a substitute. Use a diagonal

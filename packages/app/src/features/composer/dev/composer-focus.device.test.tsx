@@ -25,7 +25,7 @@ for (const where of ["new-session", "session", "side-chat"] as const) {
         // A compact cold launch opens the drawer over the composer.
         await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1);
         await app.press("id:sidebar-close");
-        await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
+        await app.waitUntil(() => (app.viewStyle(drawer)?.effectiveOpacity ?? 0) === 0);
       }
     } else {
       await app.waitFor("id:session-screen");
