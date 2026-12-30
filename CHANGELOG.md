@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## 0.1.10 (unreleased)
+## 0.1.10 (2026-12-30)
 
 - **Spelling on the Mac:** misspelled words are underlined while you write a message, a session's title, an answer or a commit message. Nothing is corrected for you.
 - **Downloads on the Mac ask where to save,** starting in Downloads. Cancel, and nothing is downloaded.

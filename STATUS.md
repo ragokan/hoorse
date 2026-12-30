@@ -4,11 +4,14 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## 0.1.10 (in work, `beta/0.1.10`)
+## 0.1.10 (2026-12-30)
+
+Hoorse 0.1.10 (build `101100999`) and Hoorse Beta 67 (`101100067`) come from one commit, `77a8823e`, after a full gate with every job run
+fresh. Both are on the three Macs, the iPad and the S25. Trustme stays on 0.1.9. The plugin did not change, so `hoorse-live` stays at
+`73f4ef3a`. It is on the local branch `beta/0.1.10`: `main` and GitHub are still at `v0.1.9`.
 
 - **In:** spelling underlines on the Mac, a save dialog for downloads on the Mac, "Paste image" on Android, and "No matches" on a phone with the
   keyboard closed. Before and after: `~/coding/hoorse-reports/add-0.1.10`.
-- **Hoorse Beta 67** (`101100067`) is this branch at `77a8823e`, after a full gate: on the three Macs and the iPad. The S25 still has Beta 66.
 - **Tried for real:** the first two on AppKit (the dialog in a real window, its file on disk), the other two on the Android emulator. Not on the S25.
 - **Filed on NSH:** #9274 (a dialog's percentage height) and #9275 (private certificates on Android) ([issues](docs/nsh-upstream-issues.md)).
 
