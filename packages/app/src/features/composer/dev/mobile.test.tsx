@@ -459,15 +459,9 @@ test("iPad Split View accepts a pasted image and Android requests a compatible p
   }
 });
 
-test("Paste image is offered on iOS but hidden on Android where the clipboard reader is unavailable", async () => {
-  {
-    using app = await newSession(PHONE);
-    await app.press("id:message-input-attach-button");
-    await app.waitFor("id:message-input-attach-image");
-    expect(app.shows("id:message-input-attach-paste-image")).toBe(false);
-  }
-  {
-    using app = await newSession(IPAD);
+test("Paste image is offered on Android and iOS", async () => {
+  for (const device of [PHONE, IPAD]) {
+    using app = await newSession(device);
     await app.press("id:message-input-attach-button");
     await app.waitFor("id:message-input-attach-paste-image");
   }

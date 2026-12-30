@@ -5,7 +5,7 @@
 // path the host cannot read.
 import fs, { type Stats } from "fs/promises";
 import { Clipboard, Picker, type PasteEvent, signal, untracked } from "nsh";
-import { isIOS, isNative } from "../../app";
+import { isNative } from "../../app";
 import { attachmentId, type HostStore, mimeTypeForPath, PROMPT_FILES_MAX_BYTES, type PromptFileSource } from "../../core";
 import { PromptSelectionError } from "../../core/model/prompt-files";
 import { toast } from "../../ui";
@@ -25,7 +25,7 @@ function tooLarge(name: string) {
 
 /**
  * The clipboard's image as a selection, null when it holds none. It asks `hasImage` first, so an empty clipboard
- * shows no paste notice (iOS). NSH gives the image in its own type, which names the file.
+ * shows no paste notice. NSH gives the image in its own type, which names the file.
  */
 export async function readClipboardImage(clipboard: Pick<typeof Clipboard, "hasImage" | "readImage">): Promise<PromptFileSource | null> {
   if (!(await clipboard.hasImage())) return null;
@@ -225,8 +225,7 @@ export function attachmentController(input: {
         return images.map((image) => fileSource(image.file));
       }),
     },
-    // NSH can read clipboard images on iOS. Android still accepts keyboard image paste.
-    ...(isIOS ? [{
+    ...(isNative ? [{
       id: "paste-image",
       label: "Paste image",
       icon: "clipboard-paste" as const,
