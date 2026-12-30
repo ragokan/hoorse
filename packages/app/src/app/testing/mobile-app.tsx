@@ -1,8 +1,8 @@
-// The fixture app with a probe sidebar for src/app/mobile.test.tsx and src/app/back.test.tsx: the panel the compact
-// drawer rests on as text (headless layouts don't include transforms), rows that open routes (a session holding the
-// drawer until a probe says its chat shows, another session, Settings), `leaves:N` (the moves leaveApp made: a stand-in
-// for the native task, configureLeaveApp), a Back listener a test adds and removes (`presses:N` counts its presses), and
-// a row that shows a toast.
+// The fixture app with a probe sidebar for src/app/mobile.test.tsx and src/app/back.test.tsx: rows that open routes (a
+// session holding the drawer until a probe says its chat shows, another session, Settings), a Back listener a test adds
+// and removes, and a row that shows a toast. Over the shell, as text, what a test reads: the panel the compact drawer
+// rests on, the insets, `leaves:N` (the moves leaveApp made: a stand-in for the native task, configureLeaveApp) and
+// `presses:N` (the Back listener's presses). Outside the drawer, because selectors skip what a transform moves off screen.
 import { mount, safeArea, safeAreaInsets, signal, Text, View } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { createFixtureCore } from "../../core/fixtures";
@@ -45,14 +45,21 @@ function removeProbeListener(): void {
   offProbeListener = null;
 }
 
-function Probe() {
+function Readouts() {
   const insets = safeAreaInsets();
   return (
+    <View class="absolute left-0 top-0" style={{ pointerEvents: "none" }}>
+      <Text>{`drawer:${settledMobilePanel()}`}</Text>
+      <Text>{`insets:${safeArea().top}/${insets().top}/${safeArea().bottom}`}</Text>
+      <Text>{`leaves:${leaves()}`}</Text>
+      <Text>{`presses:${presses()}`}</Text>
+    </View>
+  );
+}
+
+function Probe() {
+  return (
   <View class="flex-1 gap-2 p-3" testID="probe-sidebar">
-    <Text>{`drawer:${settledMobilePanel()}`}</Text>
-    <Text>{`insets:${safeArea().top}/${insets().top}/${safeArea().bottom}`}</Text>
-    <Text>{`leaves:${leaves()}`}</Text>
-    <Text>{`presses:${presses()}`}</Text>
     <Pressable
       accessibilityLabel="Open settings"
       testID="probe-open-settings"
@@ -99,4 +106,8 @@ function Probe() {
 }
 SidebarSlot.register(() => <Probe />);
 
-mount(() => <HoorseApp core={createFixtureCore()} />);
+mount(() => (
+  <HoorseApp core={createFixtureCore()}>
+    <Readouts />
+  </HoorseApp>
+));

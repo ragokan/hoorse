@@ -6,8 +6,8 @@
 // (default: the long timeline on the local fixture host), History's read-only open "archived:<sessionId>"
 // (or "archived:<hostId>/<sessionId>"), or a folder: "folder:<path>" or "folder:<hostId>:<path>". Storage "@hoorse:dev/session-fixture" holds the
 // fixture's options as JSON (`TimelineFixtureOptions`: pool resume, missing folders, revert, service). Storage
-// "@hoorse:dev/session-drawer-probe" set puts the compact drawer's resting panel in the sidebar as text
-// ("drawer:agent" or "drawer:agent-list"; headless layouts don't include transforms). Storage
+// "@hoorse:dev/session-drawer-probe" set shows the compact drawer's resting panel as text over the shell ("drawer:agent"
+// or "drawer:agent-list"), outside the drawer because selectors skip what a transform moves off screen. Storage
 // "@hoorse:dev/session-downloads" "save" or "share" writes downloads into memory and records them under
 // "@hoorse:dev/session-downloads-record" (`{ written: { path, size }[], shared: { title, files }[] }`): "save" into
 // /Users/demo/Downloads as the Mac does, "share" into /data/downloads and then a share sheet that records its request.
@@ -492,7 +492,6 @@ void Promise.all([
   if (editors) recordEditorLaunches();
   if (sync !== null) installSyncControls(core, Number(sync) || 0);
   if (downloads === "save" || downloads === "share") recordDownloads(downloads);
-  if (drawerProbe) SidebarSlot.register(() => <Text testID="dev-drawer-state">{`drawer:${settledMobilePanel()}`}</Text>);
   registerNewSessionFeature(core);
   registerSessionFeature(core);
   // Storage "@hoorse:dev/session-sidebar" set registers the sidebar (the question-draft journey leaves
@@ -508,6 +507,11 @@ void Promise.all([
       <If when={!ready()}>
         <View />
       </If>
+      {drawerProbe ? (
+        <View class="absolute left-0 top-0" style={{ pointerEvents: "none" }}>
+          <Text testID="dev-drawer-state">{`drawer:${settledMobilePanel()}`}</Text>
+        </View>
+      ) : null}
     </HoorseApp>
   ));
   ready.set(true);

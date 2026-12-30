@@ -150,7 +150,7 @@ test("Android phone: a group past its preview keeps its running row while the dr
   } finally {
     await app.drop();
   }
-  await app.press("id:sidebar-close");
+  // Past a third of the width: the swipe went through.
   await app.waitUntil(() => !drawerOpen(app));
   await app.wait(300);
   // Swiped halfway open again: no row comes or goes as the drawer turns active.

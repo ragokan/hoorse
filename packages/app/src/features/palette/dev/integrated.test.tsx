@@ -311,7 +311,7 @@ test("Android phone: the Command Center can jump to an earlier prompt in the ope
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("id:session-composer");
-  await app.waitUntil(() => app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity === 0);
+  await app.waitUntil(() => !app.shows("id:mobile-panel-agent-list"));
   await app.waitFor("id:header-menu-button");
   await app.press("id:header-menu-button");
   await openPalette(app);
@@ -346,8 +346,14 @@ test("Android phone: the compact Command Center keeps its No matches line when t
   using app = await open(ENTRY, ANDROID);
   await openPalette(app);
   await app.type("id:command-center-input", "zzzznotfound");
+  // A phone's keyboard is up while typing: the sheet stands on it, and the line shows above it.
+  await app.setKeyboardHeight(300);
   await app.waitUntil(() => app.shows("id:command-center-empty"));
   expect(app.texts()).toContain("No matches");
+  // Without it the sheet rests at 60 % with its bottom pad: an empty list takes no pad row in the line's place.
+  await app.setKeyboardHeight(0);
+  await app.wait(300);
+  expect(app.count("id:command-center-bottom-pad")).toBe(0);
 });
 
 test("Command Center tabs: All is at least 44 wide on a phone and reaches 28 via slop on the Mac", async () => {

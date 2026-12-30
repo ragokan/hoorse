@@ -62,19 +62,19 @@ async function overlayBars(app: App): Promise<number> {
 }
 
 // nsh's bar is a sticky cell of the list; Android forgets a removed list's sticky cells and effects (nsh #6028,
-// fixed in #6031). One app per test: the walk reads about 3,200 views, 2 s per app on a quiet host, so a case holding
-// both passed the runner's 30 s limit on a loaded one.
+// fixed in #6031). One app per test, with 90 s: the walk reads about 3,200 views and every read places the whole tree
+// where its transforms draw it, 10 s per app on a quiet host and over 30 s on a loaded one.
 test("android draws the overlay bar in the transcript", async () => {
   using phone = await openSession(ANDROID);
   await phone.waitFor(LAST_PROMPT);
   expect(await overlayBars(phone)).toBe(1);
-});
+}, 90_000);
 
 test("the Mac draws the overlay bar in the transcript", async () => {
   using mac = await open(ENTRY, { clock: {}, platform: "macos", width: 1100, height: 800, storage: { [ROUTE_KEY]: fixtureIds.longTimeline } });
   await mac.waitFor(LAST_PROMPT);
   expect(await overlayBars(mac)).toBe(1);
-});
+}, 90_000);
 
 for (const size of [ANDROID, IPAD_SPLIT]) {
   test(`${size.platform} ${size.width}×${size.height}: the compact header floats over the transcript behind its fade`, async () => {
