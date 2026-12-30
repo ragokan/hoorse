@@ -270,7 +270,6 @@ export {
   isCompact,
   isDesktop,
   isMacOS,
-  isIOS,
   isNative,
 } from "./platform/form-factor";
 export { safeInset, safeInsets } from "./platform/safe-area";
