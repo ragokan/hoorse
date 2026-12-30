@@ -5,7 +5,7 @@
 // - iOS and Android: written under the app's data folder, then the system's share sheet (nsh-extra `Share`),
 //   where the user saves it to Files or sends it on.
 // - The web: not offered (`canDownloadFiles()`).
-// The cap is NSH `writeFile`'s 8 MiB single-write limit (no append exists): a larger file is refused
+// The cap is NSH `writeFile`'s 64 MiB single-write limit (no append exists): a larger file is refused
 // before it is written, with the limit named. A progress toast (percent, speed, ETA, bar) tracks the
 // read. Lifting the cap needs a native append.
 import fs from "fs/promises";
@@ -16,7 +16,7 @@ import { formatFileSize } from "../core/ext/format";
 import { toast, UiText } from "../ui";
 
 /** The largest download: NSH `writeFile`'s single-write limit (no append). */
-export const MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024;
+export const MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
 
 export interface DownloadRequest {
   /** The name to save under (the path's last segment). */
@@ -201,7 +201,7 @@ export async function downloadFile(request: DownloadRequest): Promise<DownloadRe
     // One byte past the limit tells a file that is too large from one that just fits; the read itself
     // stops at the cap, so a refused file is never fully downloaded or written.
     const { bytes, size } = await request.read(MAX_DOWNLOAD_BYTES + 1, onProgress);
-    if (size > MAX_DOWNLOAD_BYTES) throw new Error(`${fileName} is too large (max 8 MB)`);
+    if (size > MAX_DOWNLOAD_BYTES) throw new Error(`${fileName} is too large (max 64 MB)`);
     // A daemon without a binary channel answers no content and the real size: never save that.
     if (bytes.byteLength !== size) throw new Error(`File transfer incomplete: expected ${size} bytes, received ${bytes.byteLength}.`);
     const files = options.fs ?? fs;

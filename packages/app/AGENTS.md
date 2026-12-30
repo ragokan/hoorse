@@ -96,9 +96,7 @@ or patched copy.
 A headless sweep runs each test file on its own (`nsh test -j 1 <file>`; a directory must hold an
 `App.tsx`) and leaves out `*.device.test.tsx`, `*.screens.test.tsx` and the live tests
 (`network: "live"`). It covers every `*.test.ts(x)` in the app — `src/`, `ext/`, `dev/`,
-`native/harness/` and `App.test.tsx` at the root — and CI's sweep is `scripts/test-headless.sh`, which
-also leaves out one file that already failed on the NSH main this app was imported from
-(`file-views.reread.test.tsx`; reason there).
+`native/harness/` and `App.test.tsx` at the root — and CI's sweep is `scripts/test-headless.sh`.
 Save screenshots under `artifacts/` (git-ignored).
 
 The installed Google Chrome can exit in the middle of a `--target web` run ("no host that takes test

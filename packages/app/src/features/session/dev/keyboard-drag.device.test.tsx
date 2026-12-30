@@ -176,7 +176,7 @@ test("android: a side chat's sheet does the same in its own window", async () =>
   const on = chat(app, "id:side-chat-session >> ", 885);
   console.log(`CHECK sheet composer rests at ${on.rest}, list ${JSON.stringify(app.layout("id:side-chat-session >> id:agent-stream-list"))}`);
   await on.settle();
-  // NSH 0.11.0 takes the field's focus by focusing its host view, which is in the activity's window: a field in a
+  // NSH takes the field's focus by focusing its host view, which is in the activity's window: a field in a
   // dialog window, as the sheet is, keeps it, as after Back. That check fails when NSH changes it.
   // A new side chat is empty and its list short.
   await dragIntoKeyboard(app, on, 40, "sheet", true);
