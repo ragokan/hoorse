@@ -29,7 +29,7 @@ test("native New session: placeholder, fields, draft and model picker", async ()
     await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1);
     await app.waitFor("id:sidebar-close");
     await app.press("id:sidebar-close");
-    await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
+    await app.waitUntil(() => (app.viewStyle(drawer)?.effectiveOpacity ?? 0) === 0);
   }
   expect(app.shows(PLACEHOLDER)).toBe(true);
   await shot(app, "01-new-session");

@@ -17,7 +17,7 @@ test("project picker search: one tap on a result picks it (keyboard up)", async 
     await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1);
     await app.waitFor("id:sidebar-close");
     await app.press("id:sidebar-close");
-    await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
+    await app.waitUntil(() => (app.viewStyle(drawer)?.effectiveOpacity ?? 0) === 0);
   }
   await app.press("id:new-workspace-project-picker-trigger");
   await app.waitFor("id:new-workspace-project-picker-search", { timeout: 10000 });

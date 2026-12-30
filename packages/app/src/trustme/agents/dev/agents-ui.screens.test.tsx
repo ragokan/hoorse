@@ -45,7 +45,8 @@ async function start(
   }
   await app.waitFor("id:trustme-dashboard", { timeout: 20_000 });
   if (app.count("id:launch-cover") > 0) await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
-  await app.waitFor("id:trustme-agent-row-aurora", { timeout: 20_000 });
+  // A phone starts with the drawer closed, and what is in it does not show.
+  if (options.platform !== "android") await app.waitFor("id:trustme-agent-row-aurora", { timeout: 20_000 });
   return app;
 }
 
