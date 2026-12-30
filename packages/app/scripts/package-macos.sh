@@ -77,6 +77,8 @@ if [ -z "$out" ]; then
   elif [ -n "$local_profile" ]; then out=artifacts/packages/macos-local
   else out=artifacts/packages/macos-next; fi
 fi
+# Absolute: Xcode's actool runs in a background process shared by every build, which takes a relative path from its own folder.
+case "$out" in /*) ;; *) out=$PWD/$out ;; esac
 if [ -n "$local_profile" ]; then
   # The opt-in local profile (see the header): the generated .nsh/rust workspace keeps its
   # [profile.runner] (fat LTO, one codegen unit); cargo's CARGO_PROFILE_RUNNER_* overrides are the

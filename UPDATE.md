@@ -113,7 +113,8 @@ Mac's, and one document places its layer the same on both. Each holds its own co
 `com.ragokan.hoorse.claude-launcher.beta` with the daemon's entitlements.
 The oc-plugin runs `claude-launcher` as the launcher of every Claude launch. It falls back to its source when the
 binary is missing or was built from other launcher source than the checkout the plugin loads
-([plugin README](packages/oc-plugin/README.md#claude-launcher-binary)).
+([plugin README](packages/oc-plugin/README.md#claude-launcher-binary)). The cc-proxy pin is part of that source: a release that
+moves it needs the new launcher wherever a plugin checkout moves, Trustme's own included ([Claude launcher](docs/trustme.md#claude-launcher)).
 
 A host with no signing keys builds with `package-macos.sh --beta --no-sign` (the APK is debug-signed; the
 iPad's `.app` is unsigned with `ios-device --beta --no-sign`) and a host that holds the keys finishes:
