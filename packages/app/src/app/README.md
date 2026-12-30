@@ -1099,7 +1099,7 @@ the size it reports must match the bytes that arrived. NSH has no save dialog:
 - the web has no download (`canDownloadFiles()` is false).
 
 It resolves `{ kind: "saved" | "shared", path }`, or null after a failure, which it shows as an error toast. The
-largest file is `MAX_DOWNLOAD_BYTES` (8 MiB, NSH `writeFile`'s single-write limit; no append exists, so larger
+largest file is `MAX_DOWNLOAD_BYTES` (64 MiB, NSH `writeFile`'s single-write limit; no append exists, so larger
 files are refused before writing); the read reports chunk progress to a progress toast (percent, speed, ETA).
 Tests and dev
 entries call `configureDownloads({ directory, fs, share, mode })`: a headless run has no data folder, and its

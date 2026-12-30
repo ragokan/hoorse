@@ -71,9 +71,14 @@ describe("reply-images.test", () => {
     expect(() => heldImageDownload("data:image/png;base64,dGV4dA==")).toThrow("Unsupported image data.");
   });
 
-  test("an oversized base64 data image is rejected before decoding", () => {
-    const oversized = "A".repeat(4 * Math.ceil((8 * 1024 * 1024 + 1) / 3));
-    expect(() => heldImageDownload(`data:image/png;base64,${oversized}`)).toThrow("Image is too large");
+  // Through a blob:, refused by its size: a data: URI past the limit does not fit the test runner's 256 MB heap.
+  test("an image past the download limit is refused", async () => {
+    const url = URL.createObjectURL(new Blob([new Uint8Array(64 * 1024 * 1024 + 1)], { type: "image/png" }));
+    try {
+      await expect(savedImage(url)).rejects.toThrow("Image is too large");
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   });
 
   test("Save reads a blob: image's bytes back, as it does a data: image's", async () => {
