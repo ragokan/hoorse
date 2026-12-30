@@ -101,7 +101,16 @@ for (const [platform, width] of [["macos", 1280], ["android", 384]] as const) {
     // summary's face, weight and size, so the band stays on the words.
     const running = headerIndex(app, "Edit src/dispatch/backoff.ts");
     expect(running).toBeGreaterThan(finished);
-    const runningTexts = headerStyles(app, running, ["Edit", "src/dispatch/backoff.ts"]);
+    // A shimmer copy is on screen only while the moving band is over it, so wait for the band to cover both words.
+    let runningTexts: ReturnType<typeof headerStyles> = [];
+    await app.waitUntil(() => {
+      try {
+        runningTexts = headerStyles(app, running, ["Edit", "src/dispatch/backoff.ts"]);
+      } catch {
+        return false; // The band left a copy between counting it and reading it.
+      }
+      return runningTexts.length >= 4;
+    });
     expect(runningTexts.length).toBeGreaterThanOrEqual(4);
     for (const { text, style } of runningTexts) {
       expect([text, style.fontFamily, style.fontWeight, style.fontSize]).toEqual([text, summary.fontFamily, summary.fontWeight, summary.fontSize]);

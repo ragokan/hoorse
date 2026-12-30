@@ -34,7 +34,8 @@ async function newSession(size: typeof PHONE | typeof IPAD, extra: Record<string
     await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1);
     await app.wait(300);
     await app.drag(drawer, { x: -size.width * 0.45 });
-    await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
+    // Closed, it is off the screen, where no selector finds it.
+    await app.waitUntil(() => (app.viewStyle(drawer)?.effectiveOpacity ?? 0) === 0);
   }
   expect(app.shows(SHORT_PLACEHOLDER)).toBe(true);
   // The editor's least height is the content type scale's line height: one and a half lines on phones (the compact

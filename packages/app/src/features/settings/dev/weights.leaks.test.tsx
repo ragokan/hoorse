@@ -25,7 +25,8 @@ async function launch(screen: SweepScreen, platform: "macos" | "android", width:
   const drawer = "id:mobile-panel-agent-list";
   if (screen.name !== "drawer" && app.count(drawer) > 0 && app.viewStyle(drawer)?.effectiveOpacity === 1) {
     await app.press("id:sidebar-close");
-    await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
+    // Closed, it is off the screen, where no selector finds it.
+    await app.waitUntil(() => (app.viewStyle(drawer)?.effectiveOpacity ?? 0) === 0);
   }
   if (screen.ready) await app.waitFor(screen.ready, { timeout: 15_000 });
   await app.wait(400);

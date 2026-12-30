@@ -27,7 +27,8 @@ async function openPhone(width = 411, height = 915, timeout?: number) {
     await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1).catch(() => undefined);
     if ((app.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
       await app.drag(drawer, { x: -width * 0.45 });
-      await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
+      // Closed, it is off the screen, where no selector finds it.
+      await app.waitUntil(() => (app.viewStyle(drawer)?.effectiveOpacity ?? 0) === 0);
     }
   }
   return app;

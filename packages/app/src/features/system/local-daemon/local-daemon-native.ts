@@ -28,7 +28,7 @@ import { resolveUserBinary } from "./user-binary";
 /** What the controller needs of the Mac: the `hoorse-local-daemon` nshm, or its fake. */
 export type LocalDaemonSystem = HoorseLocalDaemonModule;
 
-/** Where the fake Mac of headless runs keeps the app's data: NSH's headless runner has no data folder. */
+/** Where the fake Mac of headless runs keeps the app's data: a headless run's own data folder is new at each launch. */
 const FAKE_DATA_DIR = "/Users/fake/Library/Application Support/Hoorse";
 
 let system: LocalDaemonSystem | null = null;
@@ -93,7 +93,7 @@ export function configureLocalDaemonSystem(next: LocalDaemonSystem | null): void
   desktopSettingsStore = null;
   commandHandlers = null;
   resetLoginShellEnv();
-  userDataPath = next ? (process.dataDir ?? (next.real() ? null : FAKE_DATA_DIR)) : null;
+  userDataPath = next ? (next.real() ? process.dataDir : FAKE_DATA_DIR) : null;
   processEnv = next ? { ...next.hostEnv() } : {};
   configureDesktopEditorLauncher(next ? editorLauncher() : null);
   // Prewarm the login-shell environment at boot, so the first editor click does not wait
