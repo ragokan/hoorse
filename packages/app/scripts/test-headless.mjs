@@ -80,7 +80,7 @@ if (process.argv[2] === "--record-times") {
     console.error("usage: test-headless.mjs --record-times <sweep log>");
     process.exit(2);
   }
-  const sorted = parseSweepTimes(readFileSync(logPath, "utf8"), listTestFiles());
+  const sorted = parseSweepTimes(readFileSync(logPath, "utf8"));
   writeFileSync(TIMES_FILE, JSON.stringify({ seconds: sorted }, null, 1) + "\n");
   console.log(`recorded ${Object.keys(sorted).length} files from ${basename(logPath)}`);
   process.exit(0);
