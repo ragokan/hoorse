@@ -4,13 +4,19 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
+## 0.1.10 (in work, `beta/0.1.10`)
+
+- **In:** spelling underlines on the Mac, a save dialog for downloads on the Mac, "Paste image" on Android, and "No matches" on a phone with the
+  keyboard closed. Before and after: `~/coding/hoorse-reports/add-0.1.10`.
+- **Tried for real:** the first two on AppKit (the dialog in a real window, its file on disk), the other two on the Android emulator. Not on the S25.
+- **Filed on NSH:** #9274 (a dialog's percentage height) and #9275 (private certificates on Android) ([issues](docs/nsh-upstream-issues.md)).
+
 ## 0.1.9 (2026-12-30)
 
 Hoorse 0.1.9 (build `101090999`) and Hoorse Beta 66 (`101090066`) come from one commit, `73f4ef3a`. It is 0.1.8 on NSH `v0.12.0` (`7b4d3a7`), with
-every dependency on its latest but the ones held below. The full gate passed on that commit. It is on two Macs (the
-daemon on the one that runs it), the iPad and all of Trustme's host (daemon, web shell, plugin, Claude launcher) and Mac app; the third Mac and the S25
-were away and still have 0.1.8. `hoorse-live` is at `73f4ef3a` on Trustme's host and still
-at `dc81771b` on the other two: moving it brings cc-proxy's limits for newer Claude models and restarts OpenCode.
+every dependency on its latest but the ones held below. The full gate passed on that commit. It is on the three Macs,
+the iPad, the S25 and all of Trustme, and `hoorse-live` is at `73f4ef3a` on each Mac. GitHub has it as `v0.1.9` (`1e473808`), with every check
+that ran there green.
 
 - **What NSH 0.12 broke, fixed before the release:** a long dialog on the Mac grew past the window and its buttons left the screen (a
   percentage `maxHeight` is ignored now), and a `Storage` write the disk refuses stopped a host from connecting and a phone from registering
@@ -26,9 +32,6 @@ at `dc81771b` on the other two: moving it brings cc-proxy's limits for newer Cla
 - **Held dependencies:** `effect` 4.1.0 (OpenCode pins it), the plugin's `@types/bun` 1.4.4, `@types/node` 24 and `typescript-6`.
 - **Not checked:** 0.12 on a real phone or iPad beyond the install, a 64 MiB download through a real daemon, and a notification through Firebase
   Messaging 26.0.3 on the S25.
-- **For the maintainer:** report the dialog's percentage height to NSH ([issues](docs/nsh-upstream-issues.md)); spelling underlines in text fields
-  (`spellCheck`, new in 0.12) and "Paste image" on Android, both one line each and visible; "No matches" in the phone's Command Center, which has
-  always been hidden while the keyboard is down.
 
 ## 0.1.8 (2026-12-29)
 

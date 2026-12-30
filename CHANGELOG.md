@@ -2,6 +2,13 @@
 
 What each version changed, newest first.
 
+## 0.1.10 (unreleased)
+
+- **Spelling on the Mac:** misspelled words are underlined while you write a message, a session's title, an answer or a commit message. Nothing is corrected for you.
+- **Downloads on the Mac ask where to save,** starting in Downloads. Cancel, and nothing is downloaded.
+- **Paste image on Android:** the composer's "+" menu attaches the image you copied, as on iPhone and iPad.
+- **"No matches" on a phone** shows in the Command Center when the keyboard is closed too. It used to sit below the edge of the screen.
+
 ## 0.1.9 (2026-12-30)
 
 - **NSH 0.12.0,** the new release of the toolkit the apps are built with, on the Mac, iPad and Android.
