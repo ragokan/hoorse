@@ -54,6 +54,6 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.config.outputs.path }}
-        key: cargo-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-o1-rustc${{ inputs.rustc-version }}-nsh-9b9260c-${{ hashFiles('packages/app/nsh.lock', 'packages/app/native/**', 'packages/app/ext/**') }}-${{ steps.config.outputs.nsh-json }}
-        restore-keys: cargo-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-o1-rustc${{ inputs.rustc-version }}-nsh-9b9260c-
+        key: cargo-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-o1-rustc${{ inputs.rustc-version }}-nsh-7b4d3a7-${{ hashFiles('packages/app/nsh.lock', 'packages/app/native/**', 'packages/app/ext/**') }}-${{ steps.config.outputs.nsh-json }}
+        restore-keys: cargo-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-o1-rustc${{ inputs.rustc-version }}-nsh-7b4d3a7-
         lookup-only: ${{ inputs.lookup-only }}

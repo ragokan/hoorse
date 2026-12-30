@@ -81,9 +81,9 @@ Run `nsh check` and `nsh build` after every change, and the tests you touched.
 
 ### NSH version
 
-Hoorse builds on NSH `v0.11.1` (`9b9260c`, released 2026-12-26). `nsh --version` prints `nsh 0.11.1 (9b9260c)`,
-`nsh.lock` pins nsh-extra 0.11.1 from crates.io, and `nsh-extra` in `nsh.json` and the `nsh-*` versions in `ext/*/Cargo.toml`
-and `native/*/Cargo.toml` say 0.11.1: NSH's crates require each other at the exact same version, so they move together. Use a
+Hoorse builds on NSH `v0.12.0` (`7b4d3a7`, released 2026-12-30). `nsh --version` prints `nsh 0.12.0 (7b4d3a7)`,
+`nsh.lock` pins nsh-extra 0.12.0 from crates.io, and `nsh-extra` in `nsh.json` and the `nsh-*` versions in `ext/*/Cargo.toml`
+and `native/*/Cargo.toml` say 0.12.0: NSH's crates require each other at the exact same version, so they move together. Use a
 side-by-side install of the release tarball with its components (CI pins each asset's SHA-256).
 
 To move the pin, install the new build beside the old one and set the new version in those files by hand (`nsh update` relocks

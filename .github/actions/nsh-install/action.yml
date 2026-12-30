@@ -1,6 +1,6 @@
 name: Install NSH
 description: >-
-  The pinned NSH v0.11.1 (9b9260c): cached, checked against its SHA-256, extracted and put on PATH.
+  The pinned NSH v0.12.0 (7b4d3a7): cached, checked against its SHA-256, extracted and put on PATH.
   Run after actions/checkout.
 
 inputs:
@@ -24,14 +24,14 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Cache NSH v0.11.1 (9b9260c)
+    - name: Cache NSH v0.12.0 (7b4d3a7)
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           .cache/nsh-nightly
           ${{ inputs.home == 'true' && '.cache/nsh-home' || '' }}
-        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-9b9260c-{2}', runner.os, runner.arch, hashFiles('.github/actions/nsh-install/action.yml')) }}
-    - name: Install NSH v0.11.1 (9b9260c)
+        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-7b4d3a7-{2}', runner.os, runner.arch, hashFiles('.github/actions/nsh-install/action.yml')) }}
+    - name: Install NSH v0.12.0 (7b4d3a7)
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
@@ -39,21 +39,21 @@ runs:
       run: |
         set -euo pipefail
         case "$TARGET" in
-          macos-arm64) sha=d9256eac09a4ace10a65efadf1b0251a7bd8da655676c7fa828d42bcad7ecbbd; check=(shasum -a 256 -c -) ;;
-          linux-x86_64) sha=2458511b198e31e2c561a5ca4ac34bc84d0f4bcf3359eff6980d3c23385087b5; check=(sha256sum -c -) ;;
+          macos-arm64) sha=630bf19f5a5c056029a3d6d87053ba3432773b0d5abc936663c8932dd75ed5b2; check=(shasum -a 256 -c -) ;;
+          linux-x86_64) sha=51bfac1ad4a0cda659142aa786fb90de2f141ef26c8c93571348c13a9a693cb0; check=(sha256sum -c -) ;;
           *) echo "::error::no NSH release asset for $TARGET"; exit 1 ;;
         esac
         case "$COMPONENT" in
           "") component_sha= ;;
-          android) component_sha=551749d79b656a8e786e6e30d475a055b6c01798676589b17dfd4e08494f8f89 ;;
-          ios-macos-arm64) component_sha=f831c0ef7d4abc1e9619432a9b701cb08bd5f7d8763855e6d8228b1c2fc07784 ;;
+          android) component_sha=85c901d5de71bb87174be1cb613e275cbae41036c19d3d84cb9bb280d581a3dc ;;
+          ios-macos-arm64) component_sha=353ace55a3ecac8124e745e85a37fd772cd1d5842601f114758b91341836d4ac ;;
           *) echo "::error::no NSH component asset for $COMPONENT"; exit 1 ;;
         esac
-        # The sha256s pin the v0.11.1 release's assets.
-        base=https://github.com/longbridge/nsh/releases/download/v0.11.1
-        dir=.cache/nsh-nightly/9b9260c
+        # The sha256s pin the v0.12.0 release's assets.
+        base=https://github.com/longbridge/nsh/releases/download/v0.12.0
+        dir=.cache/nsh-nightly/7b4d3a7
         fetch() {
-          tgz=.cache/nsh-nightly/nsh-$1-9b9260c.tar.gz
+          tgz=.cache/nsh-nightly/nsh-$1-7b4d3a7.tar.gz
           curl -fsSL --retry 3 -o "$tgz" "$base/nsh-$1.tar.gz"
           echo "$2  $tgz" | "${check[@]}"
           tar -xzf "$tgz" -C "$dir"
@@ -65,5 +65,5 @@ runs:
         fi
         version=$("$dir/nsh/bin/nsh" --version)
         echo "$version"
-        case "$version" in *9b9260c*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+        case "$version" in *7b4d3a7*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
         echo "$GITHUB_WORKSPACE/$dir/nsh/bin" >> "$GITHUB_PATH"
