@@ -39,21 +39,22 @@ test("watchTrustmeAgents reloads once per burst of changes to the file, not for 
   let reloads = 0;
   const stop = watchTrustmeAgents(async () => void reloads++, {
     file,
-    delayMs: 30,
+    // Wider than the gaps a busy machine leaves between one burst's events.
+    delayMs: 250,
     log: () => undefined,
   });
   try {
     writeFileSync(join(dir, "other.json"), "{}");
-    await Bun.sleep(150);
+    await Bun.sleep(500);
     expect(reloads).toBe(0);
     writeFileSync(file, "{ }");
     writeFileSync(file, "{  }");
     replaceEntries(file, "/srv/a/helper-alex", entry("low", "x"));
-    await Bun.sleep(250);
+    await Bun.sleep(750);
     expect(reloads).toBe(1);
     stop();
     writeFileSync(file, "{}");
-    await Bun.sleep(150);
+    await Bun.sleep(500);
     expect(reloads).toBe(1);
   } finally {
     stop();

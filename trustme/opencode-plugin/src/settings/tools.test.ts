@@ -470,15 +470,17 @@ test("in the isolated OpenCode, a quiet chat's new facts are saved automatically
     await service.client.experimental.session.wait({ sessionID: session.id });
 
     const personFile = join(autoRoot, "memory", "people", "alex.md");
+    const agentFile = join(agentDir, "memory", "MEMORY.md");
     let person = "";
-    for (let attempt = 0; attempt < 400 && !person.includes("Alex is vegetarian"); attempt++) {
+    let agent = "";
+    // Two files, saved one after the other.
+    for (let attempt = 0; attempt < 400 && !(person && agent); attempt++) {
       await Bun.sleep(25);
       person = await readFile(personFile, "utf8").catch(() => "");
+      agent = await readFile(agentFile, "utf8").catch(() => "");
     }
     expect(person).toMatch(/^- \d{4}-\d{2}-\d{2} · automatic: Alex is vegetarian\n$/);
-    expect(await readFile(join(agentDir, "memory", "MEMORY.md"), "utf8")).toMatch(
-      /· automatic: Family dinner is at seven\n$/,
-    );
+    expect(agent).toMatch(/· automatic: Family dinner is at seven\n$/);
     const check = model.requests.find((request) =>
       JSON.stringify(request.body).includes("Memory check, not a message to answer"),
     );
