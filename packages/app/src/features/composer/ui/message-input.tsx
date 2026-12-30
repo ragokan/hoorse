@@ -7,7 +7,7 @@ import { Haptics } from "nsh/mobile";
 import { appActive, appActivelyVisible, blockMobilePanelOpen, focusScopeHold, focusedAppWindow, isAndroid, isCompact, isDesktop, isMacOS, isNative, useBack, usePaneFocus } from "../../../app";
 import { householdChrome } from "../../../app/layout/household-chrome";
 import { PROMPT_FILES_MAX_BYTES } from "../../../core";
-import { BareInput, cx, composerTextWeightClass, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
+import { BareInput, cx, composerTextWeightClass, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, proseSpellCheck, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
 import { namesPastedFiles } from "../attachments";
 import type { CompletionsState } from "../completions";
 import type { ComposerDraft } from "../draft";
@@ -443,6 +443,7 @@ export function MessageInput(props: MessageInputProps) {
           </If>
           <BareInput
             {...editingTextEntry(isNative)}
+            spellCheck={proseSpellCheck(isNative)}
             ref={(node) => (inputRef = node)}
             value={text()}
             onChange={(e) => {

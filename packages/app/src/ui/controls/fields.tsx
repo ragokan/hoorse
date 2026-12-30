@@ -1,12 +1,13 @@
 import { type AutoCapitalize, type Edges, type InputRef, type JSX, type KeyboardType, signal, type StyleProp, token, View, type ViewStyle } from "nsh";
 import { focusScopeHold } from "../../app/actions/registry";
+import { isNative } from "../../app/platform/form-factor";
 import { codeFontStyle, codeFontWeight } from "../appearance/store";
 import { Input, type InputProps } from "nsh/base";
 import { Icon } from "../icons/Icon";
 import { lineHeight, scopedInputWeightClass, textSize, UiText } from "../text";
 import { CONTROL_HEIGHTS, cx } from "./shared";
 import { clearButtonHitSlop, floorSlop, verticalHitSlop } from "./hit-slop";
-import { bindFieldEscape } from "./inline-input";
+import { bindFieldEscape, proseSpellCheck } from "./inline-input";
 import { controlSizing, type ControlSizing } from "../mobile/sizing";
 
 export type FieldSize = "xs" | "sm" | "md";
@@ -123,9 +124,13 @@ export interface TextFieldProps {
   onEscape?: () => void;
 }
 
-/** The `Input`'s text-entry props: the caller's, else autocorrect off and capitals none. */
-export function textEntryInputProps(props: Pick<TextFieldProps, "autoCorrect" | "autoCapitalize">): { autoCorrect: boolean; autoCapitalize: AutoCapitalize } {
-  return { autoCorrect: props.autoCorrect ?? false, autoCapitalize: props.autoCapitalize ?? "none" };
+/** The `Input`'s text-entry props: the caller's, else autocorrect off and capitals none. Several lines of prose the user can edit are spell checked. */
+export function textEntryInputProps(
+  props: Pick<TextFieldProps, "autoCorrect" | "autoCapitalize" | "multiline" | "mono" | "readonly" | "disabled">,
+  native = isNative,
+): { autoCorrect: boolean; autoCapitalize: AutoCapitalize; spellCheck?: boolean } {
+  const prose = props.multiline && !props.mono && !props.readonly && !props.disabled;
+  return { autoCorrect: props.autoCorrect ?? false, autoCapitalize: props.autoCapitalize ?? "none", spellCheck: prose ? proseSpellCheck(native) : undefined };
 }
 
 /**

@@ -49,6 +49,11 @@ export function editingTextEntry(native: boolean): { autoCapitalize: AutoCapital
   return native ? { autoCapitalize: "sentences", autoCorrect: true } : { autoCapitalize: "none", autoCorrect: false };
 }
 
+/** `spellCheck` of a field that takes prose: misspelled words underlined on the Mac and the web. A phone's system decides. */
+export function proseSpellCheck(native: boolean): true | undefined {
+  return native ? undefined : true;
+}
+
 /**
  * A text input with no chrome, for a caller's own style: no border, padding, margin or fill, `foreground` text at
  * a ramp size, `foreground-muted` placeholder. Its autocorrect and autocapitalization default to off and none, the

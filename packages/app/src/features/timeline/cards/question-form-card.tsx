@@ -33,7 +33,7 @@ import {
   type HostStore,
 } from "../../../core/index";
 import { Markdown } from "../markdown/markdown";
-import { BareInput, editingTextEntry } from "../../../ui/controls/inline-input";
+import { BareInput, editingTextEntry, proseSpellCheck } from "../../../ui/controls/inline-input";
 import { RADIO_OPTION_CLASS, RadioGroup, RadioIndicator, RadioOption } from "../../../ui/controls/radio";
 import type { FormDraftSlot } from "./form-drafts";
 
@@ -309,6 +309,7 @@ function FieldInput(props: {
   return (
     <BareInput
       {...editingTextEntry(isNative)}
+      spellCheck={proseSpellCheck(isNative)}
       value={props.text}
       placeholder={placeholder()}
       readonly={props.disabled}

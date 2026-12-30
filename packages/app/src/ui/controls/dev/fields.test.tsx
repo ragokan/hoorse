@@ -9,3 +9,12 @@ test("TextField passes autoCorrect and autoCapitalize through; off and none by d
   expect(textEntryInputProps({ autoCorrect: true, autoCapitalize: "sentences" })).toEqual({ autoCorrect: true, autoCapitalize: "sentences" });
   expect(textEntryInputProps({ autoCorrect: false, autoCapitalize: "characters" })).toEqual({ autoCorrect: false, autoCapitalize: "characters" });
 });
+
+test("several lines of prose are spell checked on the Mac; code, one line and a field that can't be edited are not", () => {
+  expect(textEntryInputProps({ multiline: true }, false).spellCheck).toBe(true);
+  // A phone's system decides.
+  expect(textEntryInputProps({ multiline: true }, true).spellCheck).toBe(undefined);
+  for (const props of [{}, { multiline: true, mono: true }, { multiline: true, readonly: true }, { multiline: true, disabled: true }]) {
+    expect(textEntryInputProps(props, false).spellCheck).toBe(undefined);
+  }
+});

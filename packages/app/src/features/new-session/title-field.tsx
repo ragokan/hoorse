@@ -1,7 +1,7 @@
 // Badge wide, filled 44 pt title field on compact.
 import { View } from "nsh";
 import { isNative } from "../../app";
-import { BareInput, cx, editingTextEntry, lineHeight } from "../../ui";
+import { BareInput, cx, editingTextEntry, lineHeight, proseSpellCheck } from "../../ui";
 
 export function NewSessionTitleField(props: {
   title: string;
@@ -13,6 +13,7 @@ export function NewSessionTitleField(props: {
     <View class="mb-2" testID="new-session-title-row">
       <BareInput
         {...editingTextEntry(isNative)}
+        spellCheck={proseSpellCheck(isNative)}
         value={props.title}
         placeholder="Title (optional)"
         accessibilityLabel="Session title"
