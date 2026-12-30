@@ -788,7 +788,8 @@ export class HostRegistry {
     if (!id) {
       id = createClientId();
       this.clientIds[hostId] = id;
-      await this.save();
+      // A disk that refuses the write must not stop the host from connecting.
+      await this.save().catch((error: unknown) => console.warn("[core] could not save hosts", error));
     }
     return id;
   }
