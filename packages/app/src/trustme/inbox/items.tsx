@@ -43,7 +43,7 @@ export function WaitingItem(props: { host: HostStore; item: InboxItem }) {
       <If when={of("approval")}>
         {(item) => <RequestCard host={props.host} agentName={agent().name} request={item().request} writable={props.host.connected()} />}
       </If>
-      <If when={of("question")}>{(item) => <QuestionCard host={props.host} form={item().form} writable={props.host.connected()} />}</If>
+      <If when={of("question")}>{(item) => <QuestionCard host={props.host} agentName={agent().name} form={item().form} writable={props.host.connected()} />}</If>
       <If when={of("notice")}>
         {(item) => (
           <View class="items-start gap-3 rounded-(--radius-container) border border-border bg-surface1 p-4">

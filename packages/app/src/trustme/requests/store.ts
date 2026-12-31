@@ -37,13 +37,19 @@ export class TrustmeRequests {
   content(request: PermissionRequest): RequestContent {
     let held = this.contents.get(request.id);
     if (!held) {
-      const pending = new Set(untracked(() => this.host.allPermissions()).map((entry) => entry.id));
-      for (const id of this.contents.keys()) if (!pending.has(id)) this.contents.delete(id);
       held = signal<RequestContent>(LOADING);
       this.contents.set(request.id, held);
       void this.read(request, held);
     }
     return held();
+  }
+
+  /** The host's waiting requests (tracked). One that has left is forgotten: its id could come back for another call. */
+  pending(): PermissionRequest[] {
+    const requests = this.host.allPermissions();
+    const ids = new Set(requests.map((request) => request.id));
+    for (const id of this.contents.keys()) if (!ids.has(id)) this.contents.delete(id);
+    return requests;
   }
 
   retry(request: PermissionRequest): void {

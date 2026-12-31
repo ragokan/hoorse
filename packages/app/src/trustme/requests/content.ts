@@ -25,7 +25,7 @@ export interface Formatted {
   /** It is `body` with plain formatting and nothing else; otherwise the exact text has to be read. */
   same: boolean;
   words: string;
-  /** Every address in it: where a link, form or frame leads, and what is loaded as a picture. */
+  /** The addresses found in it: where a link, form or frame leads, and what is loaded as a picture. A browser may find more. */
   links: string[];
   pictures: string[];
 }
@@ -57,14 +57,23 @@ const KNOWN = {
   gmail_send_message: ["to", "cc", "bcc", "subject", "body", "htmlBody", "replyToMessageId"],
   calendar_create_event: ["calendarId", "summary", "startTime", "endTime", "timeZone", "description", "location", "attendees"],
 };
-const shown = (value: string) => showHiddenCharacters(value).trim();
+/** Drawn as nothing, or as a blank, and left alone elsewhere in the app: soft hyphen, fillers, invisible operators, tags. */
+const UNSEEN = /[\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2061-\u2064\u206A-\u206F\u2800\u3164\uFFA0\u{E0000}-\u{E0FFF}]/gu;
+/** What emoji and some scripts are made of, and no address needs. */
+const JOINERS = /[\u200C\u200D\uFE00-\uFE0F]/g;
+const named = (text: string, characters: RegExp) => text.replace(characters, (character) => "<U+" + character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0") + ">");
+/** A request's own text with everything in it that would not be seen written out. */
+export const reveal = (text: string) => named(showHiddenCharacters(text), UNSEEN);
+const shown = (value: string) => reveal(value).trim();
+const shownAddress = (value: string) => named(shown(value), JOINERS);
 const isText = (value: unknown): value is string | undefined => value === undefined || typeof value === "string";
 const isTexts = (value: unknown): value is string[] | undefined => value === undefined || (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
 
 export function parseAddress(value: string): Address {
-  const text = shown(value);
-  const named = /^"?([^"<>]*?)"?\s*<([^<>]+)>$/.exec(text);
-  if (named) return named[1] ? { name: named[1], address: named[2]! } : { address: named[2]! };
+  const text = shownAddress(value);
+  const [, before, address] = /^([^<>]*)<([^<>]+)>$/.exec(text) ?? [];
+  const name = before?.trim().replace(/^"|"$/g, "").trim();
+  if (address) return name ? { name, address } : { address };
   const local = /^([a-z]+(?:[._-][a-z]+)*)@[^@\s]+$/i.exec(text)?.[1];
   return local ? { name: local.split(/[._-]/).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" "), address: text } : { address: text };
 }
@@ -85,29 +94,60 @@ const decoded = (text: string) =>
 const folded = (text: string) => text.replace(/\s+/g, " ").trim();
 /** The only tags a formatted version may have, bare, to count as the same email. */
 const PLAIN_TAG = /<\/?(?:p|br|div|b|strong|i|em|u|ul|ol|li)\s*\/?>/gi;
-const LINE_TAG = /<\/?(?:p|br|div|li|ul|ol|tr|table|h\d|title|head|body|form|button|option)\b[^>]*>/gi;
-const ADDRESS = /\b(href|src|action|formaction|data|cite|background|poster|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+const LINE_TAG = /^(?:p|br|div|li|ul|ol|tr|table|h\d|title|head|body|form|button|option)$/i;
+// These run over text of any length, in the sidebar too: none may look again at what it has read.
+const TAG = /<(\/?)([a-z!?][^\s>/]*)([^>]*)(?:>|$)/gi;
+const ATTRIBUTE = /([^\s/=]+)(?:\s*=\s*(?:"([^"]*)"?|'([^']*)'?|(\S+)))?/g;
+const ADDRESS = /<([a-z!?][^\s>/]*)|\b(href|src|action|formaction|data|cite|ping|background|poster|srcset|imagesrcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+const CSS_ADDRESS = /url\(([^()]*)\)/gi;
+const MARKUP = /<style\b[\s\S]*?(?:<\/style\s*>|$)|<[^>]*(?:>|$)/gi;
+/** What is left in the markup: a style's @import and image-set(), a meta refresh. The names of formats are no addresses. */
+const LOOSE_ADDRESS = /https?:\/\/(?!www\.w3\.org\/)[^\s"'<>()]+/gi;
+
+/** The words of an HTML email line by line, with each link's address right after the link's own words. */
+function formattedWords(html: string): string {
+  let link = "";
+  const leave = () => (link ? " (" + link + ")" : "");
+  const text = html
+    .replace(/<!--(?:-?>|[\s\S]*?(?:--!?>|$))/g, "")
+    .replace(/<(style|script)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
+    .replace(/[ \t\r\n]+/g, " ")
+    .replace(TAG, (_all, end: string, name: string, rest: string) => {
+      if (!/^a$/i.test(name)) return LINE_TAG.test(name) ? "\n" : "";
+      const address = leave();
+      const href = end ? undefined : [...rest.matchAll(ATTRIBUTE)].find((attribute) => /^(?:xlink:)?href$/i.test(attribute[1]!));
+      link = (href?.[2] ?? href?.[3] ?? href?.[4] ?? "").trim();
+      return address;
+    });
+  return decoded(text + leave())
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+}
 
 /** Reads an HTML email without a browser: it can show less than one would, so only bare formatting counts as `same`. */
 function readFormatted(html: string, body: string): Formatted {
-  const words = decoded(
-    html
-      .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
-      .replace(/<(style|script)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
-      .replace(/[ \t\r\n]+/g, " ")
-      .replace(LINE_TAG, "\n")
-      .replace(/<\/?[a-z!?][^>]*(?:>|$)/gi, ""),
-  ).replace(/\s*\n\s*/g, "\n").trim();
-  const bare = html.replace(PLAIN_TAG, "");
-  const same = !/[<>]/.test(bare) && folded(words) === folded(body);
+  const words = formattedWords(html);
+  const same = !/[<>]/.test(html.replace(PLAIN_TAG, "")) && folded(words) === folded(body);
   const links = new Set<string>();
   const pictures = new Set<string>();
-  for (const { 1: name, 2: double, 3: single, 4: plain, index } of html.matchAll(ADDRESS)) {
-    const value = shown(decoded(double ?? single ?? plain ?? ""));
-    const drawn = /^(?:background|poster|srcset)$/i.test(name!) || /^<(?:img|source|picture|image)\b/i.test(html.slice(html.lastIndexOf("<", index), index));
-    if (value) (drawn ? pictures : links).add(value);
-  }
-  for (const [, , address] of decoded(html).matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi)) pictures.add(shown(address!));
+  const found = (list: Set<string>, value: string) => {
+    const address = shownAddress(value);
+    if (address) list.add(address);
+    return " ";
+  };
+  let tag = "";
+  const rest = html.replace(ADDRESS, (all, open: string | undefined, name: string | undefined, double: string | undefined, single: string | undefined, plain: string | undefined) => {
+    if (open) {
+      tag = open;
+      return all;
+    }
+    const drawn = /^(?:background|poster|srcset|imagesrcset)$/i.test(name!) || /^(?:img|source|picture|image)$/i.test(tag);
+    return found(drawn ? pictures : links, decoded(double ?? single ?? plain ?? ""));
+  });
+  const css = decoded(rest).replace(CSS_ADDRESS, (_all, address: string) => found(pictures, address.trim().replace(/^["']|["']$/g, "")));
+  for (const [address] of (css.match(MARKUP) ?? []).join(" ").matchAll(LOOSE_ADDRESS)) found(links, address);
   return { same, words: shown(words), links: [...links], pictures: [...pictures] };
 }
 
@@ -222,7 +262,7 @@ export function rawText(request: Pick<PermissionRequest, "action" | "resources">
     ? Object.entries(input).map(([key, value]) => key + ": " + (typeof value === "string" ? value : JSON.stringify(value, null, 2)))
     : input === undefined ? [] : [typeof input === "string" ? input : JSON.stringify(input, null, 2)];
   const lines = [...said, ...unsaid(request.resources, input).map((entry) => (said.length ? "about: " + entry : entry))];
-  return showHiddenCharacters([request.action, ...lines].join("\n"));
+  return reveal([request.action, ...lines].join("\n"));
 }
 
 /** What a request asks for. `input` is the tool call's, undefined when the call could not be found. */

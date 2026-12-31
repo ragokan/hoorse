@@ -112,6 +112,8 @@ test("a subagent's and an extra chat's request open from their helper, and a sub
   using app = await open(ENTRY, at(HOME, "inner"));
   await app.waitFor(card(EMAIL_REQUEST) + " >> id:trustme-request-then");
   expect(textOf(app, card(EMAIL_REQUEST) + " >> id:trustme-request-then")).toBe("If you say yes, Post sends it from Sam’s address to Jo and Priya.");
+  // The subagent's card says who asks; the extra chat's has nobody else to name.
+  expect(app.texts("id:trustme-request-by")).toEqual(["Asked by a helper working for Post."]);
   await app.press("id:trustme-agent-row-house");
   await app.waitFor("id:session-screen >> " + card(EVENT_REQUEST));
   expect((JSON.parse(app.storage()["@hoorse:app/last-route"]!) as { sessionId?: string }).sessionId).toBe(INNER.house);
@@ -124,11 +126,21 @@ test("a subagent's and an extra chat's request open from their helper, and a sub
   expect((JSON.parse(app.storage()["@hoorse:app/last-route"]!) as { sessionId?: string }).sessionId).toBe(SESSIONS.post);
 });
 
+test("a request that comes back under an id that was used shows its own content", async () => {
+  using app = await open(ENTRY, at(HOME));
+  await app.waitFor(card(EMAIL_REQUEST) + " >> id:trustme-request-email");
+  for (const [sessionID, requestID] of [[SESSIONS.post, EMAIL_REQUEST], [SESSIONS.house, EVENT_REQUEST]]) await app.host.send("emit", { type: "permission.replied", data: { sessionID, requestID, reply: "once" } });
+  await app.waitFor(card(EMAIL_REQUEST), { state: "gone" });
+  await app.host.send("emit", { type: "permission.asked", data: { id: EMAIL_REQUEST, sessionID: SESSIONS.house, action: "calendar_create_event", resources: ["Boiler service"], source: { type: "tool", messageID: "msg_house_3", id: "call_house" } } });
+  await app.waitFor(card(EMAIL_REQUEST) + " >> id:trustme-request-event");
+  expect(app.shows("id:trustme-request-by")).toBe(false);
+});
+
 test("a turn longer than the app reads: the account is said not to be known", async () => {
   using app = await open(ENTRY, at(chat("post"), "deep"));
   await app.waitFor("id:trustme-request-then");
-  expect(textOf(app, "id:trustme-request-then")).toBe("If you say yes, Post sends it from the address of a Google account that isn’t known here to Jo and Priya.");
-  expect(app.texts()).toContain("A Google account that isn’t known here");
+  expect(textOf(app, "id:trustme-request-then")).toBe("If you say yes, Post sends it to Jo and Priya. This app can’t tell whose Google account it uses.");
+  expect(app.texts()).toContain("This app can’t tell");
 });
 
 test("on a phone a long request has one scroll, and its buttons come into view at its end", async () => {
