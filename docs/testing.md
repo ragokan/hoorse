@@ -334,7 +334,7 @@ SHA. The scrub guard (gitleaks plus `.githooks/scrub-patterns.txt`) runs first a
 The oc-plugin and app jobs build against the private cc-proxy git dependency: oc-plugin pins it,
 `packages/protocol` is in the app's graph and imports oc-plugin subpaths, and root `bun install`
 hard-fails without it. They clone it through a read-only deploy-key secret
-(`CC_PROXY_DEPLOY_KEY`, created by `scripts/ci-keys.sh`) over an SSH host alias
+(`CC_PROXY_DEPLOY_KEY`) over an SSH host alias
 (`scripts/ci-private-deps.sh`); `deps-access` probes with the key when it exists and anonymously
 otherwise, so forks and outside PRs skip those jobs with a notice and the run succeeds. On a pull
 request, `plan` (`scripts/ci-plan.ts`) leaves out the jobs the diff cannot reach: the gate's own

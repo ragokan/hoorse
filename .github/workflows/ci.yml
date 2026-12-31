@@ -3,8 +3,7 @@ name: CI
 # GitHub-hosted CI for Hoorse. Rules:
 # - GitHub-hosted runners only (ubuntu-latest / macos-15, arm64); never self-hosted.
 # - No pull_request_target. The only secret is CC_PROXY_DEPLOY_KEY: a read-only deploy key
-#   for the private cc-proxy git dependency that packages/oc-plugin pins (created by
-#   scripts/ci-keys.sh on the maintainer's machine; never printed).
+#   for the private cc-proxy git dependency that packages/oc-plugin pins (never printed).
 #   Everything else runs with `contents: read`.
 # - Every action is pinned by its full commit SHA, the local ones under .github/actions too:
 #   setup-bun (oven-sh/setup-bun at the Bun in scripts/bun-version.txt, and the Bun install cache),
