@@ -4,7 +4,7 @@
 import { signal, type JSX } from "nsh";
 import type { ActivityState } from "../../core";
 import type { IconName } from "../../ui";
-import type { JsonValue, PanelTarget, SidePanelScope } from "./side-panel-store";
+import type { PanelTarget, SidePanelScope } from "./side-panel-store";
 
 export interface PanelTabProps<T extends PanelTarget = PanelTarget> {
   scope: SidePanelScope;
@@ -13,10 +13,6 @@ export interface PanelTabProps<T extends PanelTarget = PanelTarget> {
   target: () => T;
   /** Reactive: the tab is the one showing. */
   active: () => boolean;
-  /** Reactive: the tab's own state, unvalidated (`sidePanelTabState`; `defineTabState` parses it). */
-  state: () => JsonValue | undefined;
-  /** Stores the tab's own state (`setSidePanelTabState`). */
-  setState: (next: JsonValue | undefined) => void;
 }
 
 export interface PanelTabKind<T extends PanelTarget = PanelTarget> {

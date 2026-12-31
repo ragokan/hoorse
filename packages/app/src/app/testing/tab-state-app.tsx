@@ -1,34 +1,32 @@
-// The fixture app with side panel tabs that count their mounts and write their own state
-// (`defineTabState`) on each press: the fixed Files tab and closable probe tabs (probe, B, C). "Select Files"
-// selects it without opening the panel. For src/app/tab-state.test.tsx.
+// The fixture app with side panel tabs that count their mounts and write the panel's record on each press: the fixed
+// Files tab and closable probe tabs (probe, B, C). "Select Files" selects it without opening the panel. For
+// src/app/tab-state.test.tsx.
 import { mount, signal, Text, untracked, View } from "nsh";
 import { createFixtureCore } from "../../core/fixtures";
 import { Button } from "../../ui";
 import { activeSidePanelScope } from "../panels/active";
-import { closeSidePanelTabs, defineTabState, FILES_TAB_ID, openInSidePanel, selectSidePanelTab, setSidePanelOpen, sidePanel } from "../panels/side-panel-store";
+import { closeSidePanelTabs, FILES_TAB_ID, openInSidePanel, selectSidePanelTab, setSidePanelOpen, sidePanel } from "../panels/side-panel-store";
 import { type PanelTabProps, registerPanelTabKind } from "../panels/tab-kinds";
 import { HoorseApp } from "../root";
 
 const mounts = signal<Record<string, number>>({});
-const writes = defineTabState<{ writes: number }>({
-  parse: (raw) =>
-    raw && typeof raw === "object" && typeof (raw as { writes?: unknown }).writes === "number"
-      ? { writes: (raw as { writes: number }).writes }
-      : null,
-  fallback: { writes: 0 },
-});
+const writes = signal<Record<string, number>>({});
 
-/** A tab body: counts its mounts; each press of its button writes its state once. */
+/** A tab body: counts its mounts; each press of its button writes the panel's record once (its target again). */
 function StateTab(props: PanelTabProps & { name: string }) {
   const name = props.name;
   const counts = untracked(mounts);
   mounts.set({ ...counts, [name]: (counts[name] ?? 0) + 1 });
   return (
     <View class="flex-1 items-center justify-center gap-2" testID={`${name}-surface`}>
-      <Text testID={`${name}-value`}>{`${name} writes:${writes.get(props.scope, props.tabId).writes}`}</Text>
+      <Text testID={`${name}-value`}>{`${name} writes:${writes()[name] ?? 0}`}</Text>
       <Button
         testID={`${name}-write`}
-        onPress={() => writes.update(props.scope, props.tabId, (s) => ({ writes: s.writes + 1 }))}
+        onPress={() => {
+          const count = (untracked(writes)[name] ?? 0) + 1;
+          writes.set({ ...untracked(writes), [name]: count });
+          openInSidePanel({ scope: props.scope, target: { kind: props.target().kind, count } });
+        }}
       >
         Write
       </Button>
@@ -37,10 +35,10 @@ function StateTab(props: PanelTabProps & { name: string }) {
 }
 
 registerPanelTabKind({ kind: "files", title: () => "Files", render: (props) => <StateTab {...props} name="files" /> });
-registerPanelTabKind({ kind: "probe-state", title: () => "State", render: (props) => <StateTab {...props} name="probe" /> });
+registerPanelTabKind({ kind: "probe-state", title: () => "State", resourceKey: () => "probe-state", render: (props) => <StateTab {...props} name="probe" /> });
 // Two more closable kinds, so a panel can hold more tabs than it keeps mounted (the last three).
-registerPanelTabKind({ kind: "probe-b", title: () => "B", render: (props) => <StateTab {...props} name="b" /> });
-registerPanelTabKind({ kind: "probe-c", title: () => "C", render: (props) => <StateTab {...props} name="c" /> });
+registerPanelTabKind({ kind: "probe-b", title: () => "B", resourceKey: () => "probe-b", render: (props) => <StateTab {...props} name="b" /> });
+registerPanelTabKind({ kind: "probe-c", title: () => "C", resourceKey: () => "probe-c", render: (props) => <StateTab {...props} name="c" /> });
 
 function Probes() {
   const scope = () => activeSidePanelScope();

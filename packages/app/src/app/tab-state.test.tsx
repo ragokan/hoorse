@@ -1,7 +1,7 @@
-// Per-tab state (`defineTabState`, testing/tab-state-app.tsx): writing a tab's state keeps its body
+// Which tab bodies stay mounted (testing/tab-state-app.tsx): writing the panel's record keeps a tab's body
 // mounted (a fixed tab's Collapse all was undone by a remount per write). The active tab and the two
 // before it stay mounted, hidden (retention.ts), so showing another tab and coming back mounts nothing;
-// a tab that falls out of the last three mounts again when it shows, and its state survived. A folder's
+// a tab that falls out of the last three mounts again when it shows. A folder's
 // panel mounts no tab until it first shows, then keeps it mounted while collapsed.
 // The tab and column shortcuts (shell-actions.ts) are tested on the same tabs.
 import { expect, open, test } from "nsh/test";
@@ -12,7 +12,7 @@ const SESSION = JSON.stringify({ kind: "session", hostId: "local", sessionId: "s
 const mounts = (app: { texts(): string[] }) => app.texts().find((t) => t.startsWith("mounts ")) ?? "";
 const more = (app: { texts(): string[] }) => app.texts().find((t) => t.startsWith("more ")) ?? "";
 
-test("a tab that writes its state five times mounts once: the fixed Files tab and a closable tab", async () => {
+test("a tab that writes the panel's record five times mounts once: the fixed Files tab and a closable tab", async () => {
   using app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:tab-state-probes");
   await app.press("id:show-files");
@@ -33,7 +33,7 @@ test("a tab that writes its state five times mounts once: the fixed Files tab an
   }
   expect(mounts(app)).toBe("mounts files:1 probe:1");
 });
-test("only the last three tabs stay mounted: a tab dropped from them mounts again when it shows, with its state", async () => {
+test("only the last three tabs stay mounted: a tab dropped from them mounts again when it shows", async () => {
   using app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:tab-state-probes");
   await app.press("id:show-files");
@@ -56,7 +56,7 @@ test("only the last three tabs stay mounted: a tab dropped from them mounts agai
   await app.waitFor("id:c-surface");
   expect(mounts(app)).toBe("mounts files:1 probe:1");
   expect(more(app)).toBe("more b:1 c:1");
-  // Probe shows again: its body mounts anew over the state it wrote. B, now the oldest, is dropped.
+  // Probe shows again: its body mounts anew. B, now the oldest, is dropped.
   await app.press("id:open-probe");
   await app.waitFor("text:probe writes:1");
   expect(mounts(app)).toBe("mounts files:1 probe:2");

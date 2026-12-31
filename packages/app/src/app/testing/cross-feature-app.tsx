@@ -1,44 +1,17 @@
-// The fixture app plus probes for per-tab state and the cross-feature commands (Reveal in Files,
-// Add to chat). For src/app/cross-feature.test.tsx.
+// The fixture app plus probes for the cross-feature commands (Reveal in Files, Add to chat). For src/app/cross-feature.test.tsx.
 import { mount, signal, Text, View } from "nsh";
 import { createFixtureCore } from "../../core/fixtures";
 import { activeSidePanelScope } from "../panels/active";
-import {
-  defineTabState,
-  openInSidePanel,
-  setSidePanelTabState,
-  sidePanel,
-  sidePanelTabState,
-} from "../panels/side-panel-store";
+import { openInSidePanel, sidePanel } from "../panels/side-panel-store";
 import { registerPanelTabKind } from "../panels/tab-kinds";
 import { addFileToChat, addToChatCommand, canAddToChat, revealInFilesCommand, revealInFilesTab } from "../feature-commands";
 import { HoorseApp } from "../root";
-
-interface Counter {
-  count: number;
-}
-
-const counter = defineTabState<Counter>({
-  parse: (raw) =>
-    raw !== null && typeof raw === "object" && !Array.isArray(raw) && typeof (raw as { count?: unknown }).count === "number"
-      ? { count: (raw as { count: number }).count }
-      : null,
-  fallback: { count: 0 },
-});
 
 registerPanelTabKind<{ kind: "probe"; name: string }>({
   kind: "probe",
   title: (target) => target.name,
   icon: () => "file",
-  render: (props) => (
-    <View class="gap-1 p-2">
-      <Text testID="probe-count">{`count:${counter.get(props.scope, props.tabId).count}`}</Text>
-      <Text>{`raw:${JSON.stringify(props.state() ?? null)}`}</Text>
-      <View testID="probe-inc" role="button" onPress={() => counter.update(props.scope, props.tabId, (c) => ({ count: c.count + 1 }))}>
-        <Text>inc</Text>
-      </View>
-    </View>
-  ),
+  render: () => <Text testID="probe-count">probe</Text>,
 });
 
 const reveals = signal<string[]>([]);
@@ -61,7 +34,6 @@ function Probes() {
   return (
     <View class="absolute bottom-2 left-2 gap-1">
       <Text>{`active:${scope() ? sidePanel(scope()!).activeTabId : "-"}`}</Text>
-      <Text>{`fixed:${scope() ? JSON.stringify(sidePanelTabState(scope()!, "files") ?? null) : "-"}`}</Text>
       <Text>{`reveals:${reveals().join("|")}`}</Text>
       <Text>{`chats:${chats().join("|")}`}</Text>
       <Text>{`can-add:${scope() ? canAddToChat(scope()!) : "-"}`}</Text>
@@ -69,10 +41,6 @@ function Probes() {
       {button("open-probe", "open probe", () => {
         const s = scope();
         if (s) openInSidePanel({ scope: s, target: { kind: "probe", name: "Probe" } });
-      })}
-      {button("set-fixed", "set fixed", () => {
-        const s = scope();
-        if (s) setSidePanelTabState(s, "files", { collapsedFilePaths: ["a.ts"], treeVisible: true });
       })}
       {button("reveal", "reveal", () => {
         const s = scope();

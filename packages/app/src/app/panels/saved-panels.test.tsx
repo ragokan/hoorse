@@ -36,7 +36,8 @@ test("reads every folder's saved panel and the width", async () => {
   const { app, read } = await restore({
     version: 1,
     width: 412,
-    panels: { [A]: panel([fileTab("t1")], { activeTabId: "t1" }), [B]: panel([], { open: false }) },
+    // An older build kept a state per tab and for Files: it is passed over.
+    panels: { [A]: panel([{ ...fileTab("t1"), state: { sort: "name" } }], { activeTabId: "t1", fixedTabStates: { files: {} } }), [B]: panel([], { open: false }) },
   });
   expect(read).toBe(`a:t1/t1/true b:${EMPTY} width:412`);
   expect(app.storage()[KEY]).toBeDefined();
@@ -72,7 +73,6 @@ const malformed: [string, unknown, boolean?][] = [
   ["a preview tab that is a number", { version: 1, width: 412, panels: { [A]: readable, [B]: panel([], { previewTabId: 3 }) } }],
   ["a tab that is text", { version: 1, width: 412, panels: { [A]: readable, [B]: panel(["x"]) } }],
   ["a tab that is an array", { version: 1, width: 412, panels: { [A]: readable, [B]: panel([[1]]) } }],
-  ["Files' state that is an array", { version: 1, width: 412, panels: { [A]: readable, [B]: panel([], { fixedTabStates: [] }) } }],
   ["a record that is an array", [{ version: 1, width: 412, panels: { [A]: readable } }]],
   ["text that is not JSON", "{\"version\":1,", true],
 ];

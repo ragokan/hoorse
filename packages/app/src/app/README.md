@@ -497,27 +497,6 @@ The sidebar toggle's tooltip shows ⌃B, the real binding.
   `session` kind registered (`SESSION_TAB_KIND`; the session feature registers it, see Requests).
 - Store functions: `sidePanel(scope)`, `selectSidePanelTab`, `closeSidePanelTabs`,
   `selectRelativeSidePanelTab`, `setSidePanelOpen`, `setSidePanelWidth`, `purgeSidePanel`.
-- Per-tab state (`FolderTab.state`, `fixedTabStates` and `setTabState`):
-  - Each tab has its own JSON state for its kind: collapsed files, a tree rail's visibility, a sort.
-    Closable tabs keep it on the tab. Files keeps its own on the panel (`fixedTabStates.files`).
-  - It is saved with the panel. A closable tab's state lasts while the tab is open, and across
-    launches when its kind persists. A retargeted tab keeps it; a preview tab given a new resource
-    starts without.
-  - Typed: define a bag once per kind and read it in the tab (reactive):
-
-    ```ts
-    const filesState = defineTabState<FilesState>({ parse: parseFilesState, fallback: DEFAULT_FILES_STATE });
-    const state = () => filesState.get(props.scope, props.tabId);
-    filesState.update(props.scope, props.tabId, (s) => ({ ...s, showHidden: !s.showHidden }));
-    ```
-
-    - `parse` gets the saved, unvalidated JSON. It returns the state, or null for an older shape
-      or a corrupt save, which then reads as `fallback`.
-    - The bag also has `set` and `reset`.
-    - Values must survive JSON. Store a new object to change the state: values compare by
-      reference.
-  - Raw API: `sidePanelTabState(scope, tabId)` and `setSidePanelTabState(scope, tabId, json |
-    undefined)`. A tab's render props carry the same pair, as `state()` and `setState(next)`.
 - `addSidePanelTabs(scope, targets)` adds a tab for each target no
   tab shows yet, after the others.
   - It leaves the selected tab, the preview tab and the column's open state as they are.
@@ -555,9 +534,8 @@ The sidebar toggle's tooltip shows ⌃B, the real binding.
     it.
 - `activeSidePanelFile(scope)` returns the active file tab's path and lines (reactive).
 - Mounting a tab's body (`panels/SidePanelColumn.tsx`):
-  - The column keys the active tab's body by folder, tab id and kind only. Writing the tab's state
-    (`defineTabState`, `setState`) or retargeting it re-renders through the
-    body's own reads (`target()`, `state()`) and never remounts it. Selecting another tab, or
+  - The column keys the active tab's body by folder, tab id and kind only. Retargeting it re-renders through the
+    body's own read (`target()`) and never remounts it. Selecting another tab, or
     registering its kind again, mounts a fresh body.
  - Latch, `useLatchedBoolean(open)` (side-panel/column.tsx): a folder's tab body mounts
     only once its column first shows. Afterwards it stays mounted while the column is hidden
@@ -926,7 +904,7 @@ One icon button, Open in Zed, at the right of the session and folder headers, an
 |---|---|
 | `@hoorse:app/panel-state` | `{ agentListOpen, focusModeEnabled, sidebarWidth }` |
 | `@hoorse:app/last-route` | the last restorable `Route` |
-| `@hoorse:app/side-panel` | `{ version: 1, width, panels: { "<hostId>\u0000<folder>": FolderSidePanel } }`; tabs carry their `state`, and panels their `fixedTabStates`. A malformed record (one folder's panel included) or text that isn't JSON is discarded whole and the key removed (`src/app/panels/saved-panels.test.tsx`) |
+| `@hoorse:app/side-panel` | `{ version: 1, width, panels: { "<hostId>\u0000<folder>": FolderSidePanel } }`; a malformed record (one folder's panel included) or text that isn't JSON is discarded whole and the key removed (`src/app/panels/saved-panels.test.tsx`) |
 | `@hoorse:app/device-settings` | `DeviceSettings` |
 | `@hoorse:sidebar-callout-dismissals` | the dismissed callouts' `dismissalKey`s (`string[]`) |
 
@@ -1016,8 +994,8 @@ One icon button, Open in Zed, at the right of the session and folder headers, an
 - `nsh test src/app/desktop/folder-picker.test.ts` covers the folder picker over a stubbed `FileDialog`: its
   options, the trailing slash, a missing start folder, cancel, errors, platform, and a second call while the panel
   is open.
-- `nsh test src/app/tab-state.test.tsx` (`testing/tab-state-app.tsx`) counts tab body mounts: writing a
-  tab's state N times mounts it once, for the fixed Files tab and for a closable tab, and a panel never shown
+- `nsh test src/app/tab-state.test.tsx` (`testing/tab-state-app.tsx`) counts tab body mounts: writing the
+  panel's record N times mounts a tab once, for the fixed Files tab and for a closable tab, and a panel never shown
   mounts none. Headless and `--target web`.
 - `nsh test src/app/desktop/editors.test.ts` covers the desktop targets over a fake runtime (ED1's
   registry and desktop-open-targets tests): Zed's argv, local and over SSH, segment

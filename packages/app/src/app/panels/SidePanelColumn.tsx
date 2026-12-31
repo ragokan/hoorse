@@ -16,8 +16,6 @@ import {
   orderedTabIds,
   selectSidePanelTab,
   sidePanel,
-  sidePanelTabState,
-  setSidePanelTabState,
   WORK_TAB_ID,
   type PanelTarget,
   type SidePanelScope,
@@ -91,8 +89,6 @@ function RetainedTabBody(props: { scope: SidePanelScope; tabId: string; coversCh
         tabId,
         target: () => targetOf(scope, tabId) ?? target,
         active: () => sidePanel(scope).activeTabId === tabId,
-        state: () => sidePanelTabState(scope, tabId),
-        setState: (next) => setSidePanelTabState(scope, tabId, next),
       });
     });
   // The body is the panel's focus area; the tab rail is not.
@@ -117,9 +113,8 @@ function RetainedTabBody(props: { scope: SidePanelScope; tabId: string; coversCh
  * The panel's tab bodies: the active tab and the most
  * recent tabs before it stay mounted (hidden), up to three open tabs (retention.ts visitPanelTab; a close frees its
  * place, an evicted tab mounts again only when visited), in stable tab order. A body mounts again only when its scope, tab or kind changes: `sidePanel(scope)`
- * is a new record on every write (a tab's state, a width, a retarget), so each body is keyed by a
- * string computed from its scope, tab and kind (computeds skip equal values) and made untracked. The tab
- * reads its state through its own props (`state()`, `defineTabState`'s `get`).
+ * is a new record on every write (a selection, a retarget), so each body is keyed by a
+ * string computed from its scope, tab and kind (computeds skip equal values) and made untracked.
  */
 export function TabBody(props: { scope: SidePanelScope; /** The sheet's bodies cover the chat (PaneFocusArea `coversChat`). */ coversChat?: boolean }) {
   const recent = signal<{ key: string; tabs: readonly string[] }>({ key: "", tabs: [] });
