@@ -41,6 +41,10 @@ interface World {
   /** The main PID the OS service manager reports for the installed Hoorse service, or null. */
   servicePid: number | null;
   serviceReads: number;
+  /** The intervals running now, by their period. */
+  timers: { ms: number; run: () => Promise<void> }[];
+  /** One tick of every running interval: nothing happens without one. */
+  tick(): Promise<void>;
 }
 
 function createWorld(
@@ -63,6 +67,10 @@ function createWorld(
     deps: null as unknown as LocalDaemonDeps,
     servicePid: input.servicePid ?? null,
     serviceReads: 0,
+    timers: [],
+    tick: async () => {
+      for (const timer of [...world.timers]) await timer.run();
+    },
   };
   const onCli =
     input.onCli ??
@@ -102,6 +110,13 @@ function createWorld(
       },
     },
     now: () => world.clock,
+    every: (ms, run) => {
+      const timer = { ms, run };
+      world.timers.push(timer);
+      return () => {
+        world.timers = world.timers.filter((other) => other !== timer);
+      };
+    },
     onStatus: (status) => world.statuses.push(status),
   };
   return world;
@@ -395,6 +410,7 @@ describe("local daemon", () => {
 
     await daemon.release();
 
+    expect(world.timers).toEqual([]);
     expect(world.owner).toBeNull();
     expect(daemon.mayOwnDaemon()).toBe(false);
     expect(await daemon.stopOwned()).toBe("not_owned");
@@ -416,6 +432,23 @@ describe("local daemon", () => {
     expect(world.cli.at(-1)?.args).toContain("4343");
   });
 
+  test("checks for a crash only while it owns a daemon, every 5 s", async () => {
+    // Nothing runs, then the installed service's daemon: neither is the app's to watch.
+    const world = createWorld({ lock: lockAt(100, new Date(NOW).toISOString()), servicePid: 100 });
+    const daemon = createLocalDaemon(world.deps);
+    await daemon.status();
+    await daemon.ensureRunning();
+    expect(world.timers).toEqual([]);
+
+    world.lock = null;
+    await daemon.ensureRunning();
+    await daemon.status();
+    expect(world.timers.map((timer) => timer.ms)).toEqual([5_000]);
+
+    await daemon.stopOwned();
+    expect(world.timers).toEqual([]);
+  });
+
   describe("after the daemon it started exits", () => {
     /** The daemon dies and leaves its lock, as a crash does; `restarting` empties it first. */
     function exit(world: World, restarting = false) {
@@ -431,7 +464,7 @@ describe("local daemon", () => {
       exit(world);
       world.clock = NOW + 60_000;
 
-      await daemon.checkOwned();
+      await world.tick();
 
       expect(commands(world)).toEqual(["daemon start", "daemon start"]);
       expect(world.owner?.daemon?.startedAt).toBe(new Date(NOW + 60_300).toISOString());
@@ -445,12 +478,12 @@ describe("local daemon", () => {
       await daemon.ensureRunning();
       const startedAt = world.lock!.startedAt;
       exit(world, true);
-      await daemon.checkOwned();
+      await world.tick();
       world.clock = NOW + 14_000;
-      await daemon.checkOwned();
+      await world.tick();
       world.lock = lockAt(4343, startedAt);
 
-      await daemon.checkOwned();
+      await world.tick();
 
       expect(commands(world)).toEqual(["daemon start"]);
       expect(world.owner?.daemon).toEqual({ pid: 4343, startedAt });
@@ -462,10 +495,10 @@ describe("local daemon", () => {
       const daemon = createLocalDaemon(world.deps);
       await daemon.ensureRunning();
       exit(world, true);
-      await daemon.checkOwned();
+      await world.tick();
       world.clock = NOW + 15_000;
 
-      await daemon.checkOwned();
+      await world.tick();
 
       expect(commands(world)).toEqual(["daemon start", "daemon start"]);
     });
@@ -475,14 +508,14 @@ describe("local daemon", () => {
       const daemon = createLocalDaemon(world.deps);
       await daemon.ensureRunning();
       world.lock = null;
-      await daemon.checkOwned();
+      await world.tick();
       world.left = lockAt(4343, "2026-10-30T13:00:00.000Z");
-      await daemon.checkOwned();
+      await world.tick();
       world.lock = lockAt(4242, new Date(NOW + 300).toISOString());
       await daemon.release();
       exit(world);
 
-      await daemon.checkOwned();
+      await world.tick();
 
       expect(commands(world)).toEqual(["daemon start"]);
     });
@@ -493,7 +526,7 @@ describe("local daemon", () => {
       await daemon.ensureRunning();
       const startsAt = async (at: number) => {
         world.clock = at;
-        await daemon.checkOwned();
+        await world.tick();
         return commands(world).length - 1;
       };
       exit(world);
