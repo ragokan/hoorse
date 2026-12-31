@@ -1,7 +1,7 @@
 // The composer's draft: text, files, the chosen agent/model of a new session, and the send attempt.
 // One live draft per session for the app's life; the `@hoorse:draft:<key>` checkpoint is written at most every 200 ms.
 // Reads are signals, so a binding re-renders only what it reads. Picker preparation lives in attachments.ts.
-import { batch, effect, signal, Storage, type Accessor } from "nsh";
+import { batch, effect, signal, type Signal, Storage, untracked, type Accessor } from "nsh";
 import type { RouteOf } from "../../app";
 import { assertPromptFileSize, assertPromptSize, type Core, createMessageID, type ModelRef, type PermissionRule, type PromptFile } from "../../core";
 import { eventSessionID } from "../../core/model/reducer";
@@ -38,6 +38,8 @@ export interface DraftState {
   submission: SubmissionState;
   canSend: boolean;
   canRetry: boolean;
+  /** A file that was asked for is still being read (`hold`): the draft does not send without it. */
+  holding: boolean;
   writable: boolean;
 }
 
@@ -459,21 +461,15 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
     submission: { kind: "idle" },
     canSend: false,
     canRetry: false,
+    holding: false,
     writable: false,
   };
-  const state = signal<DraftState>(initial);
-  // One signal per field: typing changes text only, so bindings of files/submission/replacement stay still.
-  const textSignal = signal(initial.text);
-  const filesSignal = signal(initial.files);
-  const submissionSignal = signal<SubmissionState>(initial.submission);
-  const canSendSignal = signal(initial.canSend);
-  const canRetrySignal = signal(initial.canRetry);
-  const hydratedSignal = signal(initial.hydrated);
-  const holdingSignal = signal(false);
-  const replacementSignal = signal(initial.replacement);
-  const draftSelectionSignal = signal(initial.draftSelection);
-  const attachmentErrorSignal = signal(initial.attachmentError);
-  let snapshot = state();
+  // A signal per field: typing changes text only, so bindings of files/submission/replacement stay still. Not computed
+  // values of the state: the composer that opens a draft would own them, and the draft outlives it.
+  const fields = Object.fromEntries(Object.entries(initial).map(([key, value]) => [key, signal<unknown>(value)])) as unknown as {
+    readonly [Key in keyof DraftState]: Signal<DraftState[Key]>;
+  };
+  let snapshot = initial;
   const checkpointOf = (key: string) => draftCheckpoint(key, { onPreview: adoptPreview, onError: unsaved, onSaved: savedAgain });
   let unsavedError: Error | undefined;
   let checkpoint = options.draftKey ? checkpointOf(options.draftKey) : null;
@@ -519,20 +515,12 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
         (next.submission.kind === "idle" || (next.submission.kind === "failed" && failed?.revision !== revision)) &&
         (/\S/.test(next.text) || next.files.length > 0),
       canRetry: !holds && next.writable && next.submission.kind === "failed" && failed?.revision === revision,
+      holding: holds > 0,
     };
     if (!hydrating) save(snapshot);
     batch(() => {
-      state.set(snapshot);
-      textSignal.set(snapshot.text);
-      filesSignal.set(snapshot.files);
-      submissionSignal.set(snapshot.submission);
-      canSendSignal.set(snapshot.canSend);
-      canRetrySignal.set(snapshot.canRetry);
-      hydratedSignal.set(snapshot.hydrated);
-      holdingSignal.set(holds > 0);
-      replacementSignal.set(snapshot.replacement);
-      draftSelectionSignal.set(snapshot.draftSelection);
-      attachmentErrorSignal.set(snapshot.attachmentError);
+      for (const [key, value] of Object.entries(snapshot) as [keyof DraftState, never][])
+        if (untracked(fields[key]) !== value) fields[key].set(value);
     });
   }
 
@@ -607,20 +595,8 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
 
   return {
     ready,
-    /** The whole state (tracked). Prefer the field accessors below in bindings. */
-    state: state as Accessor<DraftState>,
     getSnapshot: () => snapshot,
-    text: textSignal,
-    files: filesSignal,
-    submission: submissionSignal,
-    canSend: canSendSignal,
-    canRetry: canRetrySignal,
-    hydrated: hydratedSignal,
-    /** A file that was asked for is still being read (`hold`): the draft does not send without it. */
-    holding: holdingSignal,
-    replacement: replacementSignal,
-    draftSelection: draftSelectionSignal,
-    attachmentError: attachmentErrorSignal,
+    ...(fields as { readonly [Key in keyof DraftState]: Accessor<DraftState[Key]> }),
     setPrompt(next: Admit) {
       prompt = next;
     },
