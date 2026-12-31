@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { type } from "arktype";
 import {
   GENUI_CATALOG,
   GENUI_COMPONENT_TYPES,
-  GenuiTickRequest,
   WIDGET_FRAME_HTML,
   WIDGET_FRAME_HELLO,
   WIDGET_FRAME_POLICY,
@@ -404,28 +402,6 @@ describe("checklist ticks", () => {
     expect(withGenuiTick(undefined, "p1", "k1", true)).toEqual({
       trustme: { ticks: { p1: { k1: true } } },
     });
-  });
-
-  test("the tick wire schema accepts the contract request and rejects bad payloads", () => {
-    const valid = GenuiTickRequest({
-      type: "trustme.genui.tick.request",
-      requestId: "r1",
-      sessionId: "ses_1",
-      partId: "prt_1",
-      key: "/items/~id=milk/done",
-      checked: true,
-    });
-    expect(valid instanceof type.errors).toBe(false);
-    expect(
-      GenuiTickRequest({
-        type: "trustme.genui.tick.request",
-        requestId: "r1",
-        sessionId: "ses_1",
-        partId: "prt_1",
-        key: "",
-        checked: "yes",
-      }),
-    ).toBeInstanceOf(type.errors);
   });
 });
 

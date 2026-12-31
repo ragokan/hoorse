@@ -6,6 +6,8 @@ import type {
   DaemonExtension,
   DaemonExtensionContext,
 } from "../../packages/server/src/server/extension";
+import { OpenCodeFault } from "../../packages/server/src/opencode/connection";
+import { OPENCODE_ERROR_CODES } from "../../packages/protocol/src/opencode/index";
 import type { OpenCodeScope } from "../../packages/server/src/opencode/scope";
 import { OWNER_PERMISSIONS } from "../../packages/server/src/server/authorization/index";
 import { AccessCerts, verifyAccess } from "./access";
@@ -20,6 +22,7 @@ import { Cards } from "./cards";
 import { ACCESS_SIGN_IN_PATH, serveAccessSignIn } from "./device-access";
 import { DEVICE_WS_PATH } from "./device-http";
 import { DEVICE_PRINCIPAL, DeviceError, Devices } from "./devices";
+import { GENUI_TICKED_EVENT, parseTick, Ticks } from "./genui/ticks";
 import { GoogleConnections } from "./google";
 import { serveTunnelHttp, webBootstrap } from "./http";
 import { memberRules } from "./member-requests";
@@ -191,6 +194,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
   const providers = new Providers({ root: options.root });
   const google = new GoogleConnections({ root: options.root });
   const busy = new BusyCalls(options.root);
+  const ticks = new Ticks(options.root);
   const certs = options.certs ?? new AccessCerts();
   const cards = new Cards(() => context?.bridge.publish({ type: CARDS_CHANGED_EVENT, data: {} }));
   let context: DaemonExtensionContext | undefined;
@@ -285,6 +289,18 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
     }
   };
 
+  const tick = async (person: Person, input: unknown) => {
+    const saved = parseTick(input);
+    if (!saved) throw new AgentError("Invalid checklist tick.");
+    const directory = await backend!.sessionFolder(saved.sessionId);
+    if (!directory || !agents!.visibleFor(person).has(directory))
+      throw new AgentError("That checklist is no longer in the conversation.");
+    ticks.save(saved);
+    // Its folder holds the event to the people who see that agent.
+    context!.bridge.publish({ type: GENUI_TICKED_EVENT, location: { directory }, data: saved });
+    return { ok: true };
+  };
+
   const rpc = async (
     person: Person,
     principalId: string,
@@ -327,6 +343,8 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
         return await cards.list([...store.visibleFor(person)]);
       case "trustme.cards.edit":
         return await cards.edit(store.visibleFor(person), input);
+      case "trustme.genui.tick":
+        return await tick(person, input);
       default:
         throw new AgentError(`method not found: ${method}`);
     }
@@ -340,7 +358,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
         return undefined;
       }
     };
-    return {
+    const scope: OpenCodeScope = {
       hiddenFolders: () => agents!.hiddenFor(person()),
       // A member's connection reaches their agents' folders and nothing else on the host.
       visibleFolders: () => agents!.visibleFor(person()),
@@ -353,7 +371,26 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
               join(context!.hoorseHome, "uploads"),
             ),
           }),
-      async answer(call) {
+      async answer(call, signal) {
+        const chat = ticks.chatRead(call);
+        if (chat) {
+          // OpenCode's own answer under this connection's scope, as if it had not been stopped here.
+          const { payload } = await context!.bridge.forward(
+            OWNER_PERMISSIONS,
+            call,
+            signal,
+            undefined,
+            scope,
+          );
+          const { error } = payload;
+          if (error)
+            throw new OpenCodeFault(
+              OPENCODE_ERROR_CODES.find((code) => code === error.code) ?? "opencode_unavailable",
+              error.message,
+            );
+          const body = payload.body.encoding === "json" ? payload.body.data : null;
+          return { status: payload.status, body: ticks.addTo(chat, body) };
+        }
         if (call.method !== "POST" || !call.path.startsWith(RPC_PREFIX)) return undefined;
         const who = person();
         if (!who) return { status: 403, body: { error: "Not a household member" } };
@@ -384,6 +421,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
         };
       },
     };
+    return scope;
   };
 
   return {
@@ -399,7 +437,12 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       });
       agents = new Agents(options.root, people, backend, activity);
       const seen = activity;
-      stopEvents = started.bridge.observeEvents((event) => seen.observe(event));
+      stopEvents = started.bridge.observeEvents((event) => {
+        seen.observe(event);
+        const sessionID = record(event.data)?.sessionID;
+        if (event.type === "session.deleted" && typeof sessionID === "string")
+          ticks.forget(sessionID);
+      });
       settings = new AgentSettings({
         root: options.root,
         people,

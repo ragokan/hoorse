@@ -20,7 +20,7 @@ import {
   type JsonPatchOp,
   type StoredGenuiCall,
   type WidgetEdit,
-} from "../../../../packages/protocol/src/trustme/genui-core";
+} from "../../../../packages/protocol/src/trustme/genui";
 import { genuiGuide, UI_SHOWN } from "./guide";
 import { chartKinds } from "./instructions";
 

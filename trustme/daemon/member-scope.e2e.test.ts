@@ -285,6 +285,12 @@ async function session(client: DaemonClient, directory: string) {
   return id;
 }
 
+/** Waits for something the daemon does on its own time. */
+async function eventually(done: () => boolean) {
+  for (const deadline = Date.now() + 15_000; !done(); await Bun.sleep(20))
+    if (Date.now() > deadline) throw new Error("It never happened");
+}
+
 const messageId = () => "msg_" + crypto.randomUUID().replaceAll("-", "");
 const prompt = (client: DaemonClient, id: string, uri: string) =>
   tunnel(client, "POST", `/api/session/${id}/prompt`, {
@@ -778,5 +784,133 @@ describe("the maintainer's own connection", () => {
     expect(await outcome(tunnel(owner, "GET", "/api/location", undefined, at(own)))).toBe(
       "permission_denied",
     );
+  }, 60_000);
+});
+
+// The app's own path (packages/app/src/trustme/genui/ticks.ts): the RPC, the broadcast, and the message read that a
+// restarted app draws the checklist from.
+describe("a tick on a checklist an agent drew", () => {
+  const PART = "call_shopping";
+  const KEY = "/items/~id=milk/done";
+
+  /** Robin's chat with a drawn checklist in it. */
+  async function checklist() {
+    const { member, own, service } = home;
+    const id = await session(member, own);
+    await tunnel(member, "POST", `/api/session/${id}/prompt`, { id: messageId(), text: "list" });
+    await service.client.experimental.session.wait({ sessionID: id });
+    const chat = await service.client.experimental.session.export({ sessionID: id });
+    const answer = chat.messages.find((message) => message.type === "assistant");
+    if (!answer) throw new Error("No answer to draw in");
+    const content: [{ type: "text"; text: string }] = [{ type: "text", text: "drawn" }];
+    const drawing = {
+      type: "tool" as const,
+      id: PART,
+      name: "render_spec",
+      state: {
+        status: "completed" as const,
+        input: { title: "Shopping" },
+        content,
+      },
+      time: { created: 1, ran: 1, completed: 1 },
+    };
+    await service.client.session.remove({ sessionID: id });
+    await service.client.experimental.session.import({
+      ...chat,
+      messages: [
+        ...chat.messages.filter((message) => message !== answer),
+        { ...answer, content: [...answer.content, drawing] },
+      ],
+      location: { directory: own },
+    });
+    return id;
+  }
+  const tick = (client: DaemonClient, input: unknown) =>
+    client.opencode.call({
+      method: "POST",
+      path: "/api/rpc/opencode-improved/trustme.genui.tick",
+      body: { input },
+    });
+  const live = (client: DaemonClient) => {
+    const ready = Promise.withResolvers<void>();
+    const events: { type: string; data: unknown }[] = [];
+    const handle = client.opencode.events(
+      { discovery: true, folders: [], sessions: [] },
+      (frame) => {
+        if (frame.type === "reset") ready.resolve();
+        if (frame.type === "event" && frame.event.type.startsWith("trustme."))
+          events.push(frame.event);
+      },
+    );
+    return { events, ready: ready.promise, stop: () => handle.release() };
+  };
+  const drawn = async (client: DaemonClient, id: string) => {
+    const reply = await tunnel(client, "GET", `/api/session/${id}/message`);
+    const messages: unknown = field(field(reply.body, "data"), "data");
+    return (Array.isArray(messages) ? messages : []).map((message) => [
+      field(message, "type"),
+      field(message, "metadata"),
+    ]);
+  };
+
+  test("is saved, reaches the person's other device and comes back with the messages", async () => {
+    const { member, phone, owner, root, service } = home;
+    const id = await checklist();
+    const feeds = [live(phone), live(owner)];
+    await Promise.all(feeds.map((feed) => feed.ready));
+    const before = await drawn(phone, id);
+    const data = { sessionId: id, partId: PART, key: KEY, checked: true };
+    const saved = await tick(member, data);
+    expect([saved.status, saved.body]).toMatchObject([200, { data: { output: { ok: true } } }]);
+    await eventually(() => feeds[0].events.length > 0);
+    expect(feeds[0].events[0]).toMatchObject({ type: "trustme.genui.ticked", data });
+    // Alex can't see Robin's agent, so hears nothing: a later event of Alex's own arrives first.
+    const other = await session(owner, home.other);
+    await tick(owner, { ...data, sessionId: other });
+    await eventually(() => feeds[1].events.length > 0);
+    expect(feeds[1].events.map((event) => field(event.data, "sessionId"))).toEqual([other]);
+
+    const ticked = { trustme: { ticks: { [PART]: { [KEY]: true } } } };
+    const [user, assistant] = [before.find(([type]) => type === "user")!, ["assistant", ticked]];
+    expect(await drawn(phone, id)).toEqual(
+      before.map((row) => (row[0] === "assistant" ? assistant : row)),
+    );
+    expect(field(field(user[1], "trustme"), "author")).toBe("robin");
+    const messages = await service.client.session.context({ sessionID: id });
+    const message = messages.find((row) => row.type === "assistant")!;
+    const one = await tunnel(phone, "GET", `/api/session/${id}/message/${message.id}`);
+    expect(field(field(field(one.body, "data"), "data"), "metadata")).toEqual(ticked);
+
+    // Unticked again, and gone with its chat.
+    expect((await tick(phone, { ...data, checked: false })).status).toBe(200);
+    expect(await drawn(member, id)).toContainEqual([
+      "assistant",
+      { trustme: { ticks: { [PART]: { [KEY]: false } } } },
+    ]);
+    const file = join(root, "daemon", "ticks", `${id}.json`);
+    expect(existsSync(file)).toBe(true);
+    await service.client.session.remove({ sessionID: id });
+    await eventually(() => !existsSync(file));
+    for (const feed of feeds) feed.stop();
+  }, 60_000);
+
+  test("is refused to a person who can't see the agent, and when it isn't one", async () => {
+    const { member, owner, root } = home;
+    const id = await checklist();
+    const data = { sessionId: id, partId: PART, key: KEY, checked: true };
+    const gone = { status: 400, body: { data: { error: expect.stringContaining("checklist") } } };
+    expect(await tick(owner, data)).toMatchObject(gone);
+    // The same answer as for a chat that doesn't exist.
+    const missing = { ...data, sessionId: "ses_000000000000missing" };
+    expect(await tick(owner, missing)).toEqual({ ...(await tick(owner, data)) });
+    for (const wrong of [
+      { ...data, checked: "yes" },
+      { ...data, key: "" },
+      { ...data, partId: "x".repeat(257) },
+      { ...data, sessionId: "../people" },
+      null,
+    ])
+      expect((await tick(member, wrong)).status).toBe(400);
+    expect(existsSync(join(root, "daemon", "ticks", `${id}.json`))).toBe(false);
   }, 60_000);
 });

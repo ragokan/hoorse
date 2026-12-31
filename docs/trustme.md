@@ -368,6 +368,18 @@ can show whatever a spec can.
   own writes announce nothing). A card an agent sets in another chat or an automation shows at the next of those.
 - With no cards the Dashboard shows no Cards section.
 
+## Checklist ticks
+
+An agent can draw a checklist, and a tick on it is everyone's who sees the agent. The app sends `trustme.genui.tick`
+(`sessionId`, `partId`, `key`, `checked`), and the daemon (`trustme/daemon/genui/ticks.ts`) keeps the chat's ticks in
+`daemon/ticks/<session>.json`, because OpenCode can't change a stored message's metadata.
+
+- The app reads ticks from `metadata.trustme.ticks` of the message that drew the list. The daemon adds them to message
+  reads of a chat that has ticks; every other read passes through untouched.
+- `trustme.genui.ticked` carries the agent's folder as its location, which holds it to the people who see that agent.
+- A person who can't see the agent gets the same answer as for a chat that doesn't exist.
+- The file goes with its chat. Restoring a deleted agent by hand brings its lists back unticked.
+
 ## Showing pictures
 
 An agent shows a picture with the plugin's `show_image` tool (`trustme/opencode-plugin/src/show-image.ts`): up to six
