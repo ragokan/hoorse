@@ -25,7 +25,7 @@ export {
 
 /**
  * On a phone (the compact layout) the Work sheet lists the session's tasks, as the column does on a wide window, and the
- * composer has no Tasks pill. A household chat has no side panel to list them in, so it keeps the pill.
+ * composer has no Tasks pill. A household chat shows no task list: its steps say what is being done.
  */
 export const workSheetListsTasks = (): boolean => isCompact() && householdChrome().codingTools;
 

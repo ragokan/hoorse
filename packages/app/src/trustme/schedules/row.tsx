@@ -43,15 +43,15 @@ export function ScheduleRow(props: {
       <View class="flex-row items-center gap-3">
         <If when={props.agent}>{(agent) => <AgentIcon agent={agent()} state={agentState(props.host, agent())} size={32} />}</If>
         <View class="min-w-0 flex-1 gap-0.5">
-          <UiText size="base" weight="book" numberOfLines={1} testID={"trustme-schedule-name-" + automation().id}>
+          <UiText size="lg" weight="medium" numberOfLines={1} testID={"trustme-schedule-name-" + automation().id}>
             {automation().name}
           </UiText>
-          <UiText size="sm" color="foreground-muted" numberOfLines={1}>
-            {(props.agent?.name ?? "Unknown agent") + " · " + scheduleWhen(automation(), Date.now())}
+          <UiText size="base" color="foreground-muted" numberOfLines={2}>
+            {(props.agent?.name ?? "A helper you can’t see") + " · " + scheduleWhen(automation(), Date.now())}
           </UiText>
         </View>
         <If when={paused()}>
-          <UiText size="xs" color="foreground-muted" testID={"trustme-schedule-paused-" + automation().id}>
+          <UiText size="base" color="foreground-muted" testID={"trustme-schedule-paused-" + automation().id}>
             Paused
           </UiText>
         </If>

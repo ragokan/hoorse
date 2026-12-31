@@ -14,7 +14,7 @@ import { cardKey, neighbour, nextSize, orderCards, type CardSize, type CardView 
 import { trustmeCards, type TrustmeCardsStore } from "./store";
 
 /** How wide each size asks to be (the row wraps and grows them): a phone shows one a row, a wide window two or four. */
-const BASIS: Record<CardSize, number> = { small: 200, wide: 420, large: 860 };
+const BASIS: Record<CardSize, number> = { small: 160, wide: 420, large: 860 };
 
 export function CardsSection(props: { host: HostStore; agents: () => AgentView[] }) {
   const store = trustmeCards(props.host);
@@ -31,21 +31,7 @@ export function CardsSection(props: { host: HostStore; agents: () => AgentView[]
   return (
     <If when={cards().length > 0}>
       <View class="gap-3" testID="trustme-cards">
-        <View class="flex-row items-center justify-between gap-3">
-          <UiText size="lg" weight="medium" role="header">
-            Cards
-          </UiText>
-          <Button
-            hitSlop={PRESS_SLOP}
-            size="sm"
-            variant="outline"
-            testID="trustme-cards-edit"
-            onPress={() => editing.set(!editing())}
-          >
-            {editing() ? "Done" : "Edit"}
-          </Button>
-        </View>
-        <View class="flex-row flex-wrap items-stretch gap-4" testID="trustme-cards-grid">
+        <View class="flex-row flex-wrap items-stretch gap-3" testID="trustme-cards-grid">
           <Each of={cards()} key={(card) => cardKey(card) + "|" + card.updatedAt + "|" + card.size}>
             {(card) => (
               <CardTile
@@ -59,6 +45,9 @@ export function CardsSection(props: { host: HostStore; agents: () => AgentView[]
             )}
           </Each>
         </View>
+        <Button hitSlop={PRESS_SLOP} size="sm" variant="ghost" class="self-end" testID="trustme-cards-edit" onPress={() => editing.set(!editing())}>
+          {editing() ? "Done" : "Edit cards"}
+        </Button>
         <If when={failure()}>
           {(message) => (
             <UiText size="sm" color="destructive-text" testID="trustme-cards-error">
@@ -84,7 +73,7 @@ function CardTile(props: {
   const edge = (direction: "earlier" | "later") => neighbour(props.store.data() ?? [], card, direction) === undefined;
   return (
     <View
-      class="min-w-0 gap-2 rounded-(--radius-container) border border-border bg-surface1 p-3"
+      class="min-w-0 gap-1.5 rounded-(--radius-container) border border-border bg-surface1 px-4 py-3.5"
       style={{ flexGrow: 1, flexShrink: 1, flexBasis: BASIS[card.size] }}
       testID={"trustme-card-" + id()}
     >
@@ -96,12 +85,12 @@ function CardTile(props: {
           <Pressable
             class="min-h-7 flex-row items-center self-start"
             hitSlop={touchFloorSlop(28)}
-            accessibilityLabel={agent().name + " · " + age(card.updatedAt)}
+            accessibilityLabel={"Open " + agent().name + ", " + age(card.updatedAt)}
             testID={"trustme-card-agent-" + id()}
             onPress={() => props.run(openAgentSession(props.host, agent()).then(() => undefined))}
           >
-            <UiText size="sm" color="foreground-muted" numberOfLines={1}>
-              {agent().name + " · " + age(card.updatedAt)}
+            <UiText size="compact" color="foreground-muted" numberOfLines={1}>
+              {agent().name + ", " + age(card.updatedAt)}
             </UiText>
           </Pressable>
         )}
@@ -163,7 +152,7 @@ function CardBody(props: { card: CardView }): JSX.Element {
   const { card } = props;
   if (card.kind === "number") return <StatTile model={statModel(card.props)} framed testID={"trustme-card-number-" + card.id} />;
   const heading = (
-    <UiText size="base" weight="medium" numberOfLines={2}>
+    <UiText size="base" color="foreground-muted" numberOfLines={2}>
       {card.title}
     </UiText>
   );

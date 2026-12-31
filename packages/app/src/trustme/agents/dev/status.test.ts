@@ -1,10 +1,9 @@
-// The agents' state, order and preview on the Dashboard.
+// The one state an agent shows, its words and its sidebar group.
 import { expect, test } from "nsh/test";
 import type { HostStore } from "../../../core";
 import type { StatusBucket } from "../../../ui";
-import type { AgentView } from "../../agents/types";
-import { agentState } from "../../agents/status";
-import { needsYouTotal, previewText, sortAgents } from "../model";
+import type { AgentView } from "../types";
+import { AGENT_GROUPS, agentGroup, agentState, agentStateLabel } from "../status";
 
 const agent = (name: string, activity: Partial<AgentView["activity"]> = {}): AgentView => ({
   directory: "/a/" + name.toLowerCase().replace(/\s+/g, "-"),
@@ -37,36 +36,10 @@ test("an agent's state is its conversation's when that says more: failed, waitin
   expect(stateOn("unknown", false)(agent("A"))).toBe("unknown");
 });
 
-test("the grid lists Needs you first, then Ready to review, In progress and Available, each by name", () => {
-  const sorted = sortAgents([
-    agent("Zeta"),
-    agent("Lab", { running: true }),
-    agent("Harbor", { needsYou: 1 }),
-    agent("Notes", { unread: 2 }),
-    agent("Alpha"),
-  ], state).map((entry) => entry.name);
-  expect(sorted).toEqual(["Harbor", "Notes", "Lab", "Alpha", "Zeta"]);
-});
-
-test("the Dashboard badge is what the cards count: only an agent whose card says Needs you adds to it", () => {
-  const agents = [
-    agent("Harbor", { needsYou: 2 }),
-    agent("Notes", { unread: 3 }),
-    agent("Lab", { running: true }),
-    agent("Mail", { needsYou: 1, unread: 1 }),
-    agent("Alpha"),
-  ];
-  expect(needsYouTotal(agents)).toBe(3);
-  const fromCards = agents
-    .filter((entry) => state(entry) === "needs_input")
-    .reduce((sum, entry) => sum + entry.activity.needsYou, 0);
-  expect(needsYouTotal(agents)).toBe(fromCards);
-  expect(needsYouTotal([agent("Notes", { unread: 3 }), agent("Lab", { running: true })])).toBe(0);
-});
-
-test("the preview is the last message on one line", () => {
-  expect(previewText(agent("A", { lastMessage: { text: "Two\n  lines   here", time: 1, role: "assistant" } }))).toBe(
-    "Two lines here",
-  );
-  expect(previewText(agent("B"))).toBeUndefined();
+test("the words and the groups: Needs you, Ready, Working, Resting", () => {
+  expect(AGENT_GROUPS.map((group) => group.label)).toEqual(["Needs you", "Ready", "Working", "Resting"]);
+  expect((["needs_input", "attention", "running", "idle"] as const).map(agentStateLabel)).toEqual(["Needs you", "Ready", "Working", "Resting"]);
+  const host = { connected: () => true, sessionStatusModel: () => ({ bucket: "idle" }) } as unknown as HostStore;
+  const groups = [agent("A", { needsYou: 1, running: true }), agent("B", { unread: 1 }), agent("C", { running: true, unread: 1 }), agent("D")].map((entry) => agentGroup(host, entry));
+  expect(groups).toEqual(["needs", "review", "progress", "available"]);
 });

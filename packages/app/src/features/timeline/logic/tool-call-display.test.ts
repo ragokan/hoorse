@@ -104,7 +104,7 @@ describe("a generated picture's row", () => {
   });
 
   test("a household build names what was drawn, never the file", () => {
-    householdChrome.set({ codingTools: false, composerPlaceholder: "Message…" });
+    householdChrome.set({ codingTools: false, composerPlaceholder: () => "Message…" });
     try {
       expect(buildToolCallDisplayModel(saved("A daisy"))).toEqual({ displayName: "Saved image", summary: "A daisy" });
       // A finished background job's row has no prompt: the name alone.

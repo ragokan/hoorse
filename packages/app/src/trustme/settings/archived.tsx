@@ -21,7 +21,7 @@ function ArchivedRow(props: { agent: ArchivedAgentView; store: TrustmeSettingsSt
       await props.store.restore(props.agent.directory);
       toast.show(`${name()} is back`);
     } catch (err) {
-      error.set(err instanceof Error ? err.message : "Could not restore the agent.");
+      error.set(err instanceof Error ? err.message : "Could not restore the helper.");
       pending.set(false);
     }
   }
@@ -49,16 +49,16 @@ function ArchivedList(props: { host: HostStore }) {
   const rows = () => store.archived.data();
   return (
     <View class="gap-6" testID="archived-page">
-      <SettingsSection title="Archived agents" testID="archived-section">
+      <SettingsSection title="Archived helpers" testID="archived-section">
         <SettingsCard>
           <If when={rows() !== undefined} else={<UiText size="base" color="foreground-muted" testID="archived-loading">Loading…</UiText>}>
             <If
               when={(rows() ?? []).length > 0}
               else={
                 <View class="gap-1 p-3" testID="archived-empty">
-                  <UiText weight="semibold">No archived agents</UiText>
+                  <UiText weight="semibold">No archived helpers</UiText>
                   <UiText size="base" color="foreground-muted">
-                    An agent you archive from its settings shows here. Its chats and files stay.
+                    A helper you archive from its settings shows here. Its chats and files stay.
                   </UiText>
                 </View>
               }
@@ -71,7 +71,7 @@ function ArchivedList(props: { host: HostStore }) {
         </SettingsCard>
       </SettingsSection>
       <If when={store.archived.error()}>
-        <Alert variant="error" size="sm" description="Could not load the archived agents." />
+        <Alert variant="error" size="sm" description="Could not load the archived helpers." />
       </If>
     </View>
   );

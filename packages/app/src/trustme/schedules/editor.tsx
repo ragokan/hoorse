@@ -45,8 +45,8 @@ export function ScheduleEditor(props: {
     const agent = props.agents.find((entry) => entry.directory === folder());
     const trigger = triggerFromForm(form(), Date.now());
     if (!title) return error.set("Give the schedule a name.");
-    if (!agent) return error.set("Choose the agent that runs it.");
-    if (!body) return error.set("Write the prompt the agent receives.");
+    if (!agent) return error.set("Choose the helper that does it.");
+    if (!body) return error.set("Write what the helper should do.");
     if (!trigger.ok) return error.set(trigger.error);
     saving.set(true);
     try {
@@ -82,12 +82,12 @@ export function ScheduleEditor(props: {
         />
       </FormField>
       <If when={!editing}>
-        <FormField label="Agent">
+        <FormField label="Helper">
           <Select
             options={agentOptions()}
             value={folder() || null}
             onChange={(value) => folder.set(value)}
-            accessibilityLabel="Agent"
+            accessibilityLabel="Helper"
           />
         </FormField>
       </If>
@@ -137,11 +137,11 @@ export function ScheduleEditor(props: {
           />
         </FormField>
       </If>
-      <FormField label="Prompt" hint="Sent to the agent's main conversation when it runs.">
+      <FormField label="What to do" hint="Written in the helper's main chat each time it runs.">
         <TextField
           value={prompt()}
           multiline
-          placeholder="What should the agent do?"
+          placeholder="What should the helper do?"
           onChange={(value) => prompt.set(value)}
           testID="trustme-schedule-prompt"
         />

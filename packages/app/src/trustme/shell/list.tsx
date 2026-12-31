@@ -8,10 +8,10 @@ import { AGENT_GROUPS, agentGroup, type AgentGroup } from "../agents/status";
 import { trustmeAgents } from "../agents/store";
 import type { AgentView } from "../agents/types";
 import type { PersonView } from "../people/types";
+import type { InboxItem } from "../inbox/model";
 import { isCollapsed, toggleCollapsed } from "./groups";
 import { ROW_INSET_CLASS, TrustmeAgentRow } from "./rows";
 
-const GROUP_ICON = { needs: "circle-alert", review: "circle-check", progress: "refresh-cw", available: "circle-dot" } as const;
 
 function GroupHeader(props: { group: AgentGroup; label: string; count: number }) {
   const collapsed = () => isCollapsed(props.group);
@@ -22,14 +22,13 @@ function GroupHeader(props: { group: AgentGroup; label: string; count: number })
         accessibilityLabel={props.label + ", " + props.count}
         accessibilityState={{ expanded: !collapsed() }}
         testID={"trustme-group-" + props.group}
-        class={cx("flex-row items-center gap-2 rounded-(--radius-control) px-3 active:bg-surface2", sizingClass("min-h", { touch: 44, pointer: 30 }), PRESSABLE_FOCUS_RING.inside)}
+        class={cx("flex-row items-center gap-2 rounded-(--radius-control) px-3 pt-1.5 active:bg-surface2", sizingClass("min-h", { touch: 46, pointer: 38 }), PRESSABLE_FOCUS_RING.inside)}
         onPress={() => toggleCollapsed(props.group)}
       >
-        <Icon name={GROUP_ICON[props.group]} size={14} color="foreground-muted" />
-        <UiText size="sm" weight="medium" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
+        <UiText size="base" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
           {props.label}
         </UiText>
-        <UiText size="sm" color="foreground-muted" testID={"trustme-group-count-" + props.group}>
+        <UiText size="base" color="foreground-muted" testID={"trustme-group-count-" + props.group}>
           {String(props.count)}
         </UiText>
         <Icon name={collapsed() ? "chevron-right" : "chevron-down"} size={14} color="foreground-muted" />
@@ -38,7 +37,7 @@ function GroupHeader(props: { group: AgentGroup; label: string; count: number })
   );
 }
 
-export function AgentList(props: { host: HostStore; now: () => number; peopleList: () => readonly PersonView[] }) {
+export function AgentList(props: { host: HostStore; now: () => number; peopleList: () => readonly PersonView[]; me: () => string | undefined; items: () => InboxItem[] }) {
   const store = trustmeAgents(props.host);
   const errorText = signal<string | null>(null);
   const opening = signal<string | null>(null);
@@ -50,6 +49,11 @@ export function AgentList(props: { host: HostStore; now: () => number; peopleLis
     for (const list of Object.values(byGroup)) list.sort(newestFirst);
     return AGENT_GROUPS.map((group) => ({ ...group, agents: byGroup[group.id] })).filter((group) => group.agents.length > 0);
   });
+  const waiting = computed(() => {
+    const first = new Map<string, InboxItem>();
+    for (const item of props.items()) if (item.kind !== "notice" && !first.has(item.agent.directory)) first.set(item.agent.directory, item);
+    return first;
+  });
   const open = (agent: AgentView) => {
     if (opening()) return;
     errorText.set(null);
@@ -59,7 +63,7 @@ export function AgentList(props: { host: HostStore; now: () => number; peopleLis
         if (isCompact()) showMobileAgent();
       })
       .catch((error: unknown) => {
-        errorText.set(error instanceof Error && error.message ? error.message : "Could not open this agent.");
+        errorText.set(error instanceof Error && error.message ? error.message : "Could not open this helper.");
       })
       .finally(() => opening.set(null));
   };
@@ -67,7 +71,7 @@ export function AgentList(props: { host: HostStore; now: () => number; peopleLis
     <View class="min-h-0 flex-1">
       <If when={errorText()}>
         {(message) => (
-          <UiText size="xs" color="destructive-text" class="px-4 py-1" testID="trustme-sidebar-error">
+          <UiText size="base" color="destructive-text" class="px-4 py-1" testID="trustme-sidebar-error">
             {message()}
           </UiText>
         )}
@@ -77,8 +81,8 @@ export function AgentList(props: { host: HostStore; now: () => number; peopleLis
           <If
             when={groups().length > 0}
             else={
-              <UiText size="sm" color="foreground-muted" class="px-4 py-2" testID="trustme-agents-empty">
-                No agents yet.
+              <UiText size="base" color="foreground-muted" class="px-4 py-2" testID="trustme-agents-empty">
+                No helpers yet. Make one with New helper.
               </UiText>
             }
           >
@@ -92,7 +96,9 @@ export function AgentList(props: { host: HostStore; now: () => number; peopleLis
                         <TrustmeAgentRow
                           host={props.host}
                           agent={agent()}
+                          waiting={waiting().get(agent().directory)}
                           people={props.peopleList()}
+                          me={props.me()}
                           now={props.now()}
                           opening={opening() === agent().directory}
                           onOpen={() => open(agent())}
@@ -108,7 +114,7 @@ export function AgentList(props: { host: HostStore; now: () => number; peopleLis
       </If>
       <If when={state().phase === "loading" && data() !== undefined}>
         <View class="absolute right-3 top-2">
-          <Spinner size={14} accessibilityLabel="Loading agents" />
+          <Spinner size={14} accessibilityLabel="Loading helpers" />
         </View>
       </If>
     </View>
@@ -122,13 +128,13 @@ function ListPlaceholder(props: { host: HostStore }) {
       when={store.state().phase === "error"}
       else={
         <View class="items-center px-4 py-4" testID="trustme-agents-loading">
-          <Spinner size={16} accessibilityLabel="Loading agents" />
+          <Spinner size={16} accessibilityLabel="Loading helpers" />
         </View>
       }
     >
       <View class="items-center gap-2 px-4 py-3" testID="trustme-agents-error">
-        <UiText size="sm" color="foreground-muted" class="text-center">
-          Could not load agents.
+        <UiText size="base" color="foreground-muted" class="text-center">
+          Could not load your helpers.
         </UiText>
         <Button size="sm" variant="ghost" hitSlop={touchFloorSlop(32)} testID="trustme-agents-retry" onPress={() => void store.refresh()}>
           Retry

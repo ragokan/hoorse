@@ -7,11 +7,11 @@ import { sameDirectory, type AgentView } from "../agents/types";
 type Notice = Extract<InboxItem, { kind: "notice" }>;
 
 export type InboxItem =
-  /** An OpenCode permission request: answered inline with the Hoorse permission card. */
+  /** An OpenCode permission request: answered inline with the request card. */
   | { kind: "approval"; key: string; agent: AgentView; request: PermissionRequest }
-  /** A question the agent asked: answered inline with the Hoorse question form. */
+  /** A question the agent asked: answered inline with the request card. */
   | { kind: "question"; key: string; agent: AgentView; form: FormInfo }
-  /** A finished turn nobody has read yet ("Ready to review"); Mark read clears it on the daemon. */
+  /** A finished turn nobody has read yet ("Ready"); Mark read clears it on the daemon. */
   | { kind: "notice"; key: string; agent: AgentView; time: number; text: string };
 
 export interface InboxSource {
@@ -56,9 +56,4 @@ export function inboxItems(source: InboxSource): InboxItem[] {
   }
   notices.sort((a, b) => b.time - a.time);
   return [...approvals, ...questions, ...notices];
-}
-
-/** The Dashboard badge and the Inbox card's count: every open item. */
-export function inboxCount(items: readonly InboxItem[]): number {
-  return items.length;
 }

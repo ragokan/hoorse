@@ -41,3 +41,11 @@ export function personById(payload: PeopleListPayload | undefined, id: string | 
   if (!payload || !id) return undefined;
   return payload.people.find((person) => person.id === id);
 }
+
+/** The person id a user message's annotation names, or null (an automation turn has none). */
+export function messageAuthor(metadata: Record<string, unknown> | undefined): string | null {
+  const annotation = metadata?.trustme;
+  if (!annotation || typeof annotation !== "object") return null;
+  const author = (annotation as { author?: unknown }).author;
+  return typeof author === "string" && author.length > 0 ? author : null;
+}

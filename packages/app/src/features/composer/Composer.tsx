@@ -2,7 +2,7 @@
 // the agent controls, attachments, completions and the dock the timeline's permission and question
 // cards go in.
 import { cleanup, computed, effect, type JSX, signal, untracked, View } from "nsh";
-import { actionErrorMessage, appDataActive, chatColumnSidePadding, clearSessionActionError, failSessionAction, isCompact, isDesktop, isNative, registerAction, runSessionAction, sessionActionState, setBackgroundCommandAvailable, sidePanelSheetVisible, usePaneFocus, useSessionActionErrors } from "../../app";
+import { actionErrorMessage, appDataActive, chatColumnSidePadding, clearSessionActionError, failSessionAction, householdChrome, isCompact, isDesktop, isNative, registerAction, runSessionAction, sessionActionState, setBackgroundCommandAvailable, sidePanelSheetVisible, usePaneFocus, useSessionActionErrors } from "../../app";
 import { type HostStore, sessionIsRunning, useCore } from "../../core";
 import { Button, cx, Icon, sizedValue, toast, TooltipContent, TOUCH_TARGET, UiText } from "../../ui";
 import { registerComposerActions } from "./actions";
@@ -428,7 +428,8 @@ function SessionComposer(props: ComposerProps) {
       style={fullscreen() ? undefined : { minHeight: 75, maxHeight: props.inlineCapacity, paddingHorizontal: chatColumnSidePadding(isCompact()) }}
       testID="session-composer"
     >
-      <If when={!fullscreen()}>
+      {/* A household chat has no pills but a subagent's way back to its parent. */}
+      <If when={!fullscreen() && (householdChrome().codingTools || !!info()?.parentID)}>
         <AgentTracks
           host={host}
           hostId={hostId}
@@ -486,7 +487,7 @@ function SessionComposer(props: ComposerProps) {
           <MessageInput
             draft={draft}
             completions={completions}
-            placeholder={messagePlaceholder()}
+            placeholder={messagePlaceholder(hostId, directory() ?? undefined)}
             connected={connected}
             isRunning={canStop}
             onSend={onSend}
@@ -507,8 +508,8 @@ function SessionComposer(props: ComposerProps) {
             pendingAttachments={attachments.pending()}
             attachmentBusy={attachments.busy()}
             onPaste={attachments.paste}
-            controls={<AgentControls model={controls.model} />}
-            rightContent={<ContextWindowMeter usage={contextUsage()} cost={info()?.cost} />}
+            controls={householdChrome().codingTools ? <AgentControls model={controls.model} /> : undefined}
+            rightContent={householdChrome().codingTools ? <ContextWindowMeter usage={contextUsage()} cost={info()?.cost} /> : undefined}
             fullscreen={fullscreen}
             setFullscreen={props.setFullscreen}
             fullscreenError={<SendError message={sendError()} />}

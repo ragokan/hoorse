@@ -105,7 +105,7 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
         await refreshAgents(props.host);
         props.onClose();
       } catch (failure) {
-        fail(failure, "Could not archive the agent.");
+        fail(failure, "Could not archive the helper.");
       }
     })();
   };
@@ -127,13 +127,13 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
         // The sheet opens from the agent's own screen, whose chats are gone now.
         navigate({ kind: "dashboard" }, { replace: true });
       } catch (failure) {
-        fail(failure, "Could not delete the agent.");
+        fail(failure, "Could not delete the helper.");
       } finally {
         saving.set(false);
       }
     })();
   };
-  const title = () => (loaded.settings()?.name ?? agents.find(props.directory)?.name ?? "Agent") + " · Settings";
+  const title = () => (loaded.settings()?.name ?? agents.find(props.directory)?.name ?? "Helper") + " · Settings";
   const dirty = () => draft()?.dirty() === true && draft()?.valid() === true;
   return (
     <FormDialog
@@ -239,10 +239,10 @@ function EditBody(props: {
               Archive
             </UiText>
             <UiText size="sm" color="foreground-muted">
-              Hides this agent from everyone. Nothing is deleted.
+              Hides this helper from everyone. Nothing is deleted.
             </UiText>
             <Button variant="destructive" size={isCompact() ? "md" : "sm"} onPress={props.onArchive} testID="trustme-settings-archive-button">
-              Archive agent
+              Archive helper
             </Button>
           </View>
         </If>
@@ -252,10 +252,10 @@ function EditBody(props: {
               Delete
             </UiText>
             <UiText size="sm" color="foreground-muted">
-              Deletes this agent for everyone, with its chats and memories.
+              Deletes this helper for everyone, with its chats and memories.
             </UiText>
             <Button variant="destructive" size={isCompact() ? "md" : "sm"} disabled={props.disabled} onPress={props.onDelete} testID="trustme-settings-delete-button">
-              Delete agent
+              Delete helper
             </Button>
           </View>
         </If>

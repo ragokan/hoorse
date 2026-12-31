@@ -1,3 +1,4 @@
+import { householdChrome } from "../../../app/layout/household-chrome";
 import type { OverviewSummary } from "./overview-model";
 
 function joinSummaryParts(parts: string[], conjunction: string): string {
@@ -25,6 +26,8 @@ export function overviewSummaryLabel(
   summary: OverviewSummary,
   leadingParts: readonly string[] = [],
 ): string {
+  const words = householdChrome().stepsLabel?.(summary);
+  if (words) return [...leadingParts, words].join(" · ");
   const attention: string[] = [];
   if (summary.agentRequestCount > 0) {
     attention.push(

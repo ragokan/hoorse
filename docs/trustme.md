@@ -46,28 +46,54 @@ follows the page colour (`isLight` in `genui/widget-page.ts`).
 ### Faces
 
 An agent shows as a face, one character in seven postures (`src/trustme/agents/face.tsx`), wherever Hoorse would draw a
-project tile and a status mark: the sidebar, the Dashboard, the Inbox, schedules, the chat header and its chats, and the
+project tile and a status mark: the sidebar, the Dashboard, schedules, the chat header and its chats, and the
 Command Center (`ResultMarkSlot`, which draws its children in Hoorse).
 
-| State                         | Face                                 |
-| ----------------------------- | ------------------------------------ |
-| Needs you, Usage limited      | ears up, eyes wide open              |
-| Ready to review               | ears up, smiling eyes                |
-| Failed                        | ears down, crossed eyes, tipped over |
-| Working                       | behind a laptop, eyes moving         |
-| Waiting                       | one ear turned, looking aside        |
-| Idle, and Unknown (host away) | lying down, eyes closed              |
-| Done                          | outline only                         |
+| State                       | Face                                 |
+| --------------------------- | ------------------------------------ |
+| Needs you, Usage limited    | ears up, eyes wide open              |
+| Ready                       | ears up, smiling eyes                |
+| Failed                      | ears down, crossed eyes, tipped over |
+| Working                     | behind a laptop, eyes moving         |
+| Waiting                     | one ear turned, looking aside        |
+| Resting, and Unknown (away) | lying down, eyes closed              |
+| Done                        | outline only                         |
 
 - `agentState` (`agents/status.ts`) is the one state of an agent, so the sidebar and the Dashboard can't show two faces for
   one agent. The shape carries it, and the label names it with `agentStateLabel`.
-- A place with no state (the picture picker, Archived agents) shows Idle. Done would show too little of the colour being picked.
+- A place with no state (the picture picker, Archived helpers) shows Resting. Done would show too little of the colour being picked.
 - The body is the colour picked in the agent's settings. The daemon still draws the old glyph tile from it as the
   OpenCode project icon; the app knows that PNG by its header (`DRAWN_TILE`) and shows the face. A picture someone
   uploaded stays, with the status dot and spinner beside it: the app's picker wraps an upload in an SVG, so it never
   has that header. Change the size or format the daemon draws and `DRAWN_TILE` must follow.
 - Working's eyes are a layer of their own on the [shared indicator clock](running-indicators.md): three steps in 1.8 s.
   They replace the row's spinner.
+
+### Helpers
+
+The household reads "helper" wherever Hoorse says agent. Names in the code, routes, RPC methods and stored values keep
+`agent`; so do the daemon's own error sentences. The sidebar's groups are Needs you, Ready, Working and Resting
+(`agents/status.ts`), and a row's one line is what the agent asks, else what it is doing, else its last message.
+
+### Requests
+
+`src/trustme/requests/` turns a permission request into something a person can judge: the email or the event itself, what
+happens after a yes, and two equal answers. One card serves the chat, above its message field, and the Dashboard.
+
+- The card is built from the tool call's input (`trustme/opencode-plugin/src/google/tools.ts`), which the request does not
+  carry: the app reads the message it names. Until that is read, Yes is off and No works.
+- An email or event is drawn as one only when every field is known, of its kind, and names the people the request names.
+  Anything else shows its whole input. **Add a field to one of those tools and `requests/content.ts` must learn it**; until
+  then its requests fall back to the plain view, so nothing goes unsaid.
+- `gmail_send_draft` names a draft and nothing more, so its card says to read the draft in Gmail first.
+- An answer goes out once for each request, whichever place it was pressed in. A card takes a press only after standing
+  still for 0.4 s: a request answered elsewhere leaves, and the press meant for it must not reach the one below.
+- Steps in a chat are sentences from `requests/words.ts`. A tool with none reads "Working on it"; give a new tool its words
+  there.
+
+A chat has no tabs, Work card or pills: `householdChrome` (`app/layout/household-chrome.ts`) is the one switch the shared
+screens read. The model and thinking level are in the agent's Settings; its other and past chats and its files are behind
+"Chats and files" in the header.
 
 ## OpenCode instance
 
@@ -387,14 +413,14 @@ makes and never to write file paths in a reply, so the household sees pictures, 
   GenUI rows the timeline leaves out its thumbnail strip, so the picture shows once. Hoorse registers no GenUI build and
   keeps its rows.
 - OpenCode runs `generate_image` as a background job and adds a "Saved image" row when it finishes. With the coding tools
-  off (`householdChrome`), that row names what was drawn instead of the file (`buildMediaDisplay` in
+  off (`householdChrome`), that row keeps its own wording and names what was drawn instead of the file (`buildMediaDisplay` in
   `features/timeline/logic/tool-call-display.ts`).
 
 ## Offline
 
 The Dashboard keeps its three reads on the device, the agents, the people (and so who "me" is) and the host-wide
 automations, and shows them while the host is away or a read runs ([connected hosts](connected-hosts.md#offline-the-last-data)).
-Needs You says it cannot tell offline, agent statuses read Unknown, and an agent opens the conversation the device
+With nothing kept that waits, the Dashboard says it cannot tell who needs you; agent statuses read Unknown, and an agent opens the conversation the device
 already knows (`openAgentSession`), read-only. The cache belongs to a person: `HostStore.setPerson` is called with
 the web bootstrap's `me` before the first frame and with each `trustme.people.list` answer, and what was saved for
 another person is deleted before it shows ([security](security.md#cached-data)).

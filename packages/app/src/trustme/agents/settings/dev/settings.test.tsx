@@ -33,12 +33,12 @@ test("the owner's sheet shows General, Instructions, Tools and Sharing; saving s
   await app.press("id:trustme-settings-tab-instructions");
   await app.waitFor("id:trustme-settings-instructions-text");
   expect(app.value("id:trustme-settings-instructions-text")).toContain("Keep the harbour schedule.");
-  expect(app.texts().some((text) => text.includes("These are the agent's AGENTS.md."))).toBe(true);
+  expect(app.texts().some((text) => text.includes("What it always keeps in mind."))).toBe(true);
   await app.press("id:trustme-settings-tab-tools");
   await app.waitFor("id:trustme-settings-gmail");
   expect(String(app.accessibility("id:trustme-settings-gmail-switch")?.checked)).toBe("true");
   expect(String(app.accessibility("id:trustme-settings-browser-switch")?.checked)).toBe("false");
-  expect(app.texts().some((text) => text.includes("only works in turns started by the person whose browser it is"))).toBe(true);
+  expect(app.texts().some((text) => text.includes("only works when the person whose browser it is asks"))).toBe(true);
   // Web search and pictures are on for this agent; turning pictures off sends just that.
   expect(String(app.accessibility("id:trustme-settings-web-switch")?.checked)).toBe("true");
   expect(String(app.accessibility("id:trustme-settings-images-switch")?.checked)).toBe("true");
@@ -90,7 +90,7 @@ test("the owner deletes after a confirmation that names the agent and says its c
   expect(app.texts()).toContain("Harbor Assistant");
   await app.press("id:trustme-settings-tab-sharing");
   await app.waitFor("id:trustme-settings-delete-button");
-  expect(app.texts()).toContain("Deletes this agent for everyone, with its chats and memories.");
+  expect(app.texts()).toContain("Deletes this helper for everyone, with its chats and memories.");
   cancelAlerts(app);
   await app.press("id:trustme-settings-delete-button");
   const alert = await alertShown(app);
