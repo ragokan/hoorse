@@ -629,6 +629,7 @@ export class OpenCodeEvents {
         // Upstream errors can name the service URL; only the gap crosses this boundary.
         reason = streamFailureReason(error, reason);
       }
+      this.connection.forget();
       if (this.connected) {
         this.connected = false;
         this.replay.end();
@@ -702,7 +703,7 @@ export class OpenCodeEvents {
     if (event instanceof type.errors) throw new StreamFault("invalid_event");
     if (event.type === "server.connected") {
       // A new stream may come from a replaced or updated service.
-      this.connection.forgetVersion();
+      this.connection.forget();
       onConnected();
       this.connected = true;
       this.runningJobs.clear();

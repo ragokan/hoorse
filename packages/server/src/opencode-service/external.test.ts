@@ -1,12 +1,14 @@
 import { expect, test, spyOn } from "bun:test";
 import { Service } from "@opencode/client/service";
-import { mkdir, mkdtemp, readFile, writeFile, chmod } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile, chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { openCodeConnection } from "./index.js";
 import { createIsolatedService } from "./test-instance.js";
 import { getAvailablePort } from "../../../../test-utils/ports";
 import { OpenCodeConnection } from "../opencode/connection.js";
+import { OpenCodeBridge } from "../opencode/index.js";
+import { waitFor } from "../../../../test-utils/bun.js";
 import { openCodeEnvironment } from "../../../../test-utils/opencode.js";
 import { TESTED_OPENCODE_VERSION } from "@hoorse/protocol/opencode-version";
 import { closing, stopping } from "../../../../test-utils/closing.js";
@@ -231,6 +233,7 @@ test.each([
     const connection = new OpenCodeConnection(options);
     expect((await connection.endpoint()).url).toBe(server.url.origin);
     discover.mockClear();
+    connection.forget(); // The event stream dropped.
     requests = 0;
     invalid = true;
     const probes = ["wrong-pid", "wrong-version", "unhealthy", "replaced"].includes(failure);
@@ -247,7 +250,7 @@ test.each([
       fragment: `${server.url.origin}/#REGISTRATION_PRIVATE_SENTINEL`,
     };
     if (badURLs[failure]) record.url = badURLs[failure];
-    if (failure === "wrong-pid") record.pid++;
+    if (failure === "wrong-pid") record.pid = process.ppid;
     if (failure === "wrong-version") record.version = "0.0.0";
     let text = JSON.stringify(record);
     if (failure === "malformed") text = '{"password":"REGISTRATION_PRIVATE_SENTINEL" broken';
@@ -293,8 +296,9 @@ test.each(["0.0.0", "unrecognized", "99.0.0"])(
     );
     await connection.requireTestedVersion(await connection.endpoint());
     expect(reads).toBe(1);
-    pid++;
+    pid = process.ppid;
     current = version;
+    connection.forget(); // The event stream dropped.
     await writeFile(file, JSON.stringify({ ...record, pid, version }));
     const replacement = await connection.endpoint();
     if (version === "99.0.0") await connection.requireTestedVersion(replacement);
@@ -311,7 +315,7 @@ test.each(["0.0.0", "unrecognized", "99.0.0"])(
   },
 );
 
-test("native registration credentials are resolved afresh and require private modes", async () => {
+test("rotated native credentials are used after the 401, and a proof requires private modes", async () => {
   const root = await mkdtemp(join(tmpdir(), "hoorse-native-source-"));
   using _removal = removeAfter(root);
   let password = "first-fixture";
@@ -348,14 +352,19 @@ test("native registration credentials are resolved afresh and require private mo
   ).toBe(200);
   password = "rotated-fixture";
   await writeFile(file, JSON.stringify({ ...registration, password }));
+  expect(
+    (await connection.fetch(first, "/api/info", { signal: AbortSignal.timeout(2000) })).status,
+  ).toBe(401);
+  // The old password is never sent again, though a caller still holds it.
+  await expect(
+    connection.fetch(first, "/api/info", { signal: AbortSignal.timeout(2000) }),
+  ).rejects.toMatchObject({ code: "opencode_unavailable" });
   const rotated = await connection.endpoint();
   expect(
     (await connection.fetch(rotated, "/api/info", { signal: AbortSignal.timeout(2000) })).status,
   ).toBe(200);
-  expect(
-    (await connection.fetch(first, "/api/info", { signal: AbortSignal.timeout(2000) })).status,
-  ).toBe(401);
   await chmod(file, 0o644);
+  connection.forget(); // The event stream dropped.
   await expect(connection.endpoint()).rejects.toMatchObject({ code: "opencode_unavailable" });
 });
 
@@ -464,6 +473,7 @@ test("a changed native credential invalidates the cached instance version", asyn
   password = "rotated-fixture";
   version = "0.0.0";
   await writeFile(file, JSON.stringify({ ...registration, version, password }));
+  connection.forget(); // The event stream dropped.
   await expect(connection.requireTestedVersion(await connection.endpoint())).rejects.toMatchObject({
     code: "version_mismatch",
   });
@@ -505,3 +515,167 @@ test("a native server that stalls past the proof's 2 s window is proven on the n
   expect((await connection.endpoint()).url).toBe(server.url.origin);
   expect(requests).toBe(2);
 }, 15_000);
+
+/** A stand-in OpenCode process: it answers only its own password and notes every one it is sent. */
+function standIn(pid: number, password: string, port = 0) {
+  const sent: (string | null)[] = [];
+  const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
+  let cutBodies = false;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port,
+    idleTimeout: 0,
+    fetch(request) {
+      sent.push(request.headers.get("authorization"));
+      if (request.headers.get("authorization") !== authorization)
+        return new Response(null, { status: 401 });
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/info") return Response.json({ pid, version: TESTED_OPENCODE_VERSION });
+      if (pathname !== "/api/event" && !cutBodies) return Response.json({ data: { by: password } });
+      // An open reply: the event stream, or a call whose process dies before its body is complete.
+      const first =
+        pathname === "/api/event" ? 'data: {"type":"server.connected","data":{}}\n\n' : "{";
+      return new Response(
+        new ReadableStream({ start: (stream) => stream.enqueue(Buffer.from(first)) }),
+        {
+          headers: {
+            "content-type": pathname === "/api/event" ? "text/event-stream" : "application/json",
+          },
+        },
+      );
+    },
+  });
+  return {
+    port: server.port!,
+    sent,
+    authorization,
+    registration: {
+      id: password,
+      pid,
+      version: TESTED_OPENCODE_VERSION,
+      url: server.url.origin,
+      password,
+    },
+    leaveBodiesOpen: () => (cutBodies = true),
+    stop: () => server.stop(true),
+  };
+}
+
+/** A daemon's bridge over a native registration, with the event stream that notices OpenCode going away. */
+async function nativeBridge(mode: "external" | "shared") {
+  const root = await mkdtemp(join(tmpdir(), "hoorse-native-replaced-"));
+  await mkdir(join(root, "state/opencode"), { recursive: true });
+  const running = Bun.spawn(["/bin/sleep", "60"]);
+  const first = standIn(running.pid, "first-password");
+  const register = (record: object) =>
+    writeFile(join(root, "state/opencode/service.json"), JSON.stringify(record), { mode: 0o600 });
+  await register(first.registration);
+  const bridge = new OpenCodeBridge(
+    openCodeConnection(
+      mode === "external" ? { mode, passwordSource: "native" } : {},
+      openCodeEnvironment(root),
+    ),
+  );
+  let connections = 0;
+  bridge.observeEvents((event) => {
+    if (event.type === "server.connected") connections++;
+  });
+  const gaps: string[] = [];
+  await bridge.handle({
+    connectionID: "app",
+    permissions: ["daemon.read", "session.read"],
+    message: {
+      type: "opencode.events.subscribe.request",
+      requestId: "app",
+      discovery: true,
+      folders: [],
+      sessions: [],
+    },
+    send: (message) => {
+      if (message.type === "opencode.events.gap") gaps.push(message.payload.reason);
+    },
+  });
+  const read = async () => {
+    const { payload } = await bridge.call(["session.read"], {
+      type: "opencode.call.request",
+      requestId: "read",
+      method: "GET",
+      path: "/api/session/active",
+    });
+    return payload.error?.code ?? payload.body;
+  };
+  await waitFor(() => expect(connections).toBe(1));
+  expect(await read()).toEqual({ encoding: "json", data: { data: { by: "first-password" } } });
+  return {
+    first,
+    register,
+    read,
+    connected: (count: number) =>
+      waitFor(() => expect(connections).toBe(count), { timeout: 10_000 }),
+    dropped: () => waitFor(() => expect(gaps).toContain("upstream_down")),
+    exit: async () => {
+      running.kill("SIGKILL");
+      await running.exited;
+      await first.stop();
+    },
+    close: async () => {
+      running.kill("SIGKILL");
+      await bridge.close();
+      await first.stop();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+test.each(["external", "shared"] as const)(
+  "%s: another process on OpenCode's port is never sent its password",
+  async (mode) => {
+    await using daemon = closing(await nativeBridge(mode));
+    await daemon.exit();
+    await daemon.dropped();
+    await using other = stopping(standIn(process.pid, "someone-else", daemon.first.port));
+    for (let call = 0; call < 3; call++) expect(await daemon.read()).toBe("opencode_unavailable");
+    await Bun.sleep(1_200); // The event stream tries again on its own.
+    expect(other.sent).toEqual([]);
+  },
+);
+
+test.each(["external", "shared"] as const)(
+  "%s: a registration rewritten with a new port and password is used once the old service is gone",
+  async (mode) => {
+    await using daemon = closing(await nativeBridge(mode));
+    await using next = stopping(standIn(process.pid, "second-password"));
+    await daemon.register(next.registration);
+    await daemon.exit();
+    await daemon.dropped();
+    expect(await daemon.read()).toEqual({
+      encoding: "json",
+      data: { data: { by: "second-password" } },
+    });
+    await daemon.connected(2);
+    expect(new Set(next.sent)).toEqual(new Set([next.authorization]));
+    expect(new Set(daemon.first.sent)).toEqual(new Set([daemon.first.authorization]));
+  },
+);
+
+test.each(["external", "shared"] as const)(
+  "%s: OpenCode restarting in the middle of a call fails that call and serves the next",
+  async (mode) => {
+    await using daemon = closing(await nativeBridge(mode));
+    daemon.first.leaveBodiesOpen();
+    const before = daemon.first.sent.length;
+    const cut = daemon.read();
+    await waitFor(() => expect(daemon.first.sent.length).toBeGreaterThan(before));
+    await daemon.exit();
+    await using next = stopping(standIn(process.pid, "second-password", daemon.first.port));
+    await daemon.register(next.registration);
+    expect(await cut).toBeString();
+    expect(await daemon.read()).toEqual({
+      encoding: "json",
+      data: { data: { by: "second-password" } },
+    });
+    await daemon.connected(2);
+    expect(new Set(next.sent)).toEqual(new Set([next.authorization]));
+  },
+  15_000,
+);

@@ -40,6 +40,8 @@ export function headers(endpoint: { password: string } | Endpoint): Headers {
 
 export async function discover(file: string): Promise<Registration> {
   const registration = Registration.assert(JSON.parse(await Bun.file(file).text()));
+  // The probe carries the password: a registration whose process is gone names whatever listens there now.
+  process.kill(registration.pid, 0);
   const response = await fetch(new URL("/api/info", registration.url), {
     headers: headers(registration),
     signal: AbortSignal.timeout(2000),

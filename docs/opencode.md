@@ -162,10 +162,13 @@ says that OpenCode at that URL needs its password. Manual external configs use t
 and password.
 
 Native discovery accepts only a private, user-owned registration naming loopback HTTP. Missing,
-unhealthy, changed or incompatible registrations mean unavailable. Every call proves the registration again (two file
-reads and an authenticated `/api/info`), so a changed registration is refused call by call. Calls
-that arrive while a proof runs share it: an app opening fires dozens
-of reads at once. The SDK gives that `/api/info` a fixed 2 s and answers `undefined` for a timeout
+unhealthy, changed or incompatible registrations mean unavailable. A proof is two file reads and an
+authenticated `/api/info`, and it serves every call until the service may have gone: a failed request,
+a 401 or the event stream dropping forgets it. No request carries the password before the registration
+is proven again, a call that was already prepared included, and a proof sends it only while the
+registered process runs, so a process that takes over the port is not sent it. A registration rewritten under
+a running service is picked up at the next of those, which can cost one call. The default discovery
+below follows the same rule. The SDK gives that `/api/info` a fixed 2 s and answers `undefined` for a timeout
 and a refusal alike, so a native server blocked for longer (a host running CI) would fail new calls
 at exactly 2 s while calls already in flight succeed. `discoverNative` repeats an attempt that ran
 its whole window, within 8 s; a refusal answers at once and is never repeated.

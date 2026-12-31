@@ -37,7 +37,7 @@ export interface OpenCodeFaultCause {
     | "registration"
     | "other";
 }
-const REGISTRATION_ERRORS = new Set(["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM"]);
+const REGISTRATION_ERRORS = new Set(["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM", "ESRCH"]);
 export function faultCause(stage: OpenCodeFaultCause["stage"], error: unknown): OpenCodeFaultCause {
   const code = errorCode(error);
   const name = error instanceof Error || error instanceof DOMException ? error.name : undefined;
@@ -118,15 +118,13 @@ function checkedEndpoint(endpoint: OpenCodeEndpoint): OpenCodeEndpoint {
 export class OpenCodeConnection {
   readonly serviceFile: string | undefined;
   readonly logger: OpenCodeLogger | undefined;
-  // The registration discovery last proved, until it stops answering or the stream reconnects.
-  private discovered: { endpoint: OpenCodeEndpoint; instance: Instance } | undefined;
-  private discovering: Promise<Registration> | undefined;
-  // The provider's answer being proven right now; callers that arrive meanwhile share it.
-  private resolving: Promise<OpenCodeEndpoint> | undefined;
+  // The registration proven since the last `forget`; `fetch` sends the password to no other.
+  private proven: OpenCodeEndpoint | undefined;
+  // The proof running right now; callers that arrive meanwhile share it.
+  private proving: Promise<OpenCodeEndpoint> | undefined;
   // A fixed endpoint's instance, read from `/api/info` once per URL.
   private info: { url: string; value: Promise<Instance> } | undefined;
   private readonly reported = new Set<string>();
-  private providerEndpoint: OpenCodeEndpoint | undefined;
   constructor(private readonly options: OpenCodeConnectionOptions) {
     this.logger = options.logger;
     this.serviceFile = options.serviceFile;
@@ -136,65 +134,56 @@ export class OpenCodeConnection {
       this.options.unavailableContext?.().catch(() => ({ reason: "diagnosis_unavailable" })) ?? {}
     );
   }
-  // Managed records use discovery.ts; native external endpoints use the SDK's passive discovery.
+  /**
+   * The service's endpoint. A registration is proven with file reads and an authenticated request, so
+   * one proof serves every call until `forget`. A proof that `forget` overtook may describe the service
+   * that just went away, so its callers wait for the next one.
+   */
   async endpoint(): Promise<OpenCodeEndpoint> {
-    const provider = this.options.endpointProvider;
-    if (provider) {
-      // Every call proves the registration again: two file reads and an authenticated health
-      // request. An app opening fires dozens of calls at once, so those that arrive while a proof
-      // runs share it. The answer is at most one proof old; the next caller after it settles asks
-      // again, so a changed or unhealthy service is still refused call by call.
-      const pending = (this.resolving ??= this.resolveProvider(provider).finally(() => {
-        if (this.resolving === pending) this.resolving = undefined;
-      }));
-      return pending;
-    }
     if (this.options.endpoint) return checkedEndpoint(this.options.endpoint);
-    if (this.discovered) return this.discovered.endpoint;
-    const serviceFile = this.serviceFile;
-    if (serviceFile === undefined)
-      throw new OpenCodeFault("opencode_unavailable", "OpenCode service is not configured");
-    const pending = (this.discovering ??= discover(serviceFile).finally(() => {
-      if (this.discovering === pending) this.discovering = undefined;
-    }));
-    let registration: Registration;
-    try {
-      registration = await pending;
-    } catch (error) {
-      throw new OpenCodeFault(
-        "opencode_unavailable",
-        error instanceof Error && error.name === "TimeoutError"
-          ? "OpenCode took too long to respond. Try again."
-          : OPENCODE_UNAVAILABLE,
-        { cause: faultCause("discovery", error) },
-      );
+    while (!this.proven) {
+      const proof = (this.proving ??= this.prove());
+      try {
+        const endpoint = await proof;
+        if (this.proving === proof) this.proven = endpoint;
+      } catch (error) {
+        if (error instanceof OpenCodeFault) throw error;
+        throw new OpenCodeFault(
+          "opencode_unavailable",
+          error instanceof Error && error.name === "TimeoutError"
+            ? "OpenCode took too long to respond. Try again."
+            : OPENCODE_UNAVAILABLE,
+          { cause: faultCause("discovery", error) },
+        );
+      } finally {
+        if (this.proving === proof) this.proving = undefined;
+      }
     }
-    const endpoint = checkedEndpoint(registration);
-    this.discovered = {
-      endpoint,
-      instance: { pid: registration.pid, version: registration.version },
-    };
-    return endpoint;
+    return this.proven;
   }
-  private async resolveProvider(
-    provider: () => Promise<OpenCodeEndpoint>,
-  ): Promise<OpenCodeEndpoint> {
-    try {
-      const endpoint = checkedEndpoint(await provider());
-      if (
-        endpoint.url !== this.providerEndpoint?.url ||
-        serviceHeaders(endpoint).get("authorization") !==
-          (this.providerEndpoint && serviceHeaders(this.providerEndpoint).get("authorization"))
-      )
-        this.forgetVersion();
-      this.providerEndpoint = endpoint;
-      return endpoint;
-    } catch (error) {
-      this.forgetVersion();
+  // Managed records use discovery.ts; native external endpoints use the SDK's passive discovery.
+  private async prove(): Promise<OpenCodeEndpoint> {
+    if (this.options.endpointProvider)
+      return checkedEndpoint(await this.options.endpointProvider());
+    if (this.serviceFile === undefined)
+      throw new OpenCodeFault("opencode_unavailable", "OpenCode service is not configured");
+    const { url, password, pid, version } = await discover(this.serviceFile);
+    return checkedEndpoint({ url, password, instance: { pid, version } });
+  }
+  /**
+   * Proves again an endpoint its caller took before the last `forget`. A service that now has another
+   * address or password is not the one the caller prepared its request for, so the call is refused.
+   */
+  private async requireProven(endpoint: OpenCodeEndpoint): Promise<void> {
+    if (this.options.endpoint || endpoint === this.proven) return;
+    const current = await this.endpoint();
+    if (
+      current.url !== endpoint.url ||
+      serviceHeaders(current).get("authorization") !== serviceHeaders(endpoint).get("authorization")
+    )
       throw new OpenCodeFault("opencode_unavailable", OPENCODE_UNAVAILABLE, {
-        cause: faultCause("discovery", error),
+        cause: { stage: "discovery", kind: "registration" },
       });
-    }
   }
   // Every caller passes the signal that bounds its request: Bun's idle timer is off below.
   async fetch(
@@ -202,14 +191,12 @@ export class OpenCodeConnection {
     target: string,
     init: RequestInit & { signal: AbortSignal },
   ) {
+    await this.requireProven(endpoint);
     const headers = new Headers(init.headers);
     serviceHeaders(endpoint).forEach((value, name) => headers.set(name, value));
     // Bun asks for gzip by default, and OpenCode then compresses every reply only for this process to
     // unpack it: most of what a history page costs OpenCode.
     headers.set("accept-encoding", "identity");
-    const stale = () => {
-      if (this.discovered?.endpoint.url === endpoint.url) this.discovered = undefined;
-    };
     // Errors are rethrown by callers without their message: it may name the URL.
     let response: Response;
     try {
@@ -230,10 +217,10 @@ export class OpenCodeConnection {
         ...(method === "GET" || method === "HEAD" ? {} : { keepalive: false }),
       });
     } catch (error) {
-      stale();
+      this.forget();
       throw error;
     }
-    if (response.status === 401) stale();
+    if (response.status === 401) this.forget();
     return response;
   }
   // A newer service works with a warning; an older or unrecognized one keeps reads and events
@@ -257,15 +244,15 @@ export class OpenCodeConnection {
     // A probe: a version mismatch is reported by this.report before this throws, and an unreachable service fails the request that follows.
     await this.requireTestedVersion(endpoint).catch(() => {});
   }
-  // A new event stream may come from a replaced or updated service.
-  forgetVersion() {
+  /** The service may be gone or replaced: the next request proves the registration before it is sent. */
+  forget() {
+    this.proven = undefined;
+    this.proving = undefined;
     this.info = undefined;
-    this.discovered = undefined;
   }
 
   private async instance(endpoint: OpenCodeEndpoint): Promise<Instance> {
     if ("instance" in endpoint) return endpoint.instance;
-    if (this.discovered?.endpoint.url === endpoint.url) return this.discovered.instance;
     let cached = this.info;
     if (cached?.url !== endpoint.url) {
       const value = this.fetch(endpoint, "/api/info", { signal: AbortSignal.timeout(10_000) })

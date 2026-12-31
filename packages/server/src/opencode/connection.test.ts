@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { createServer, type Socket } from "node:net";
 import { OpenCodeConnection, type OpenCodeEndpoint } from "./connection.js";
+import { waitFor } from "../../../../test-utils/bun.js";
+import { TESTED_OPENCODE_VERSION } from "@hoorse/protocol/opencode-version";
+import { OpenCodeBridge } from "./index.js";
 import { closing } from "../../../../test-utils/closing.js";
 
 const ENDPOINT: OpenCodeEndpoint = { url: "http://127.0.0.1:49999", password: "fixture" };
@@ -29,13 +32,15 @@ test("calls that arrive while the registration is being proven share that proof"
   expect(source.gates).toHaveLength(1);
 });
 
-test("the next call after a proof settles proves the registration again", async () => {
+test("a proof serves every call until the service may have gone", async () => {
   const source = provider();
   const connection = new OpenCodeConnection({ endpointProvider: source.read });
   const first = connection.endpoint();
   source.gates[0].resolve(ENDPOINT);
   await first;
-  // A registration that changed or went unhealthy between calls is refused by the very next one.
+  await connection.endpoint();
+  expect(source.gates).toHaveLength(1);
+  connection.forget();
   const second = connection.endpoint();
   expect(source.gates).toHaveLength(2);
   source.gates[1].reject(new Error("registration changed"));
@@ -47,6 +52,78 @@ test("the next call after a proof settles proves the registration again", async 
   expect(source.gates).toHaveLength(3);
   source.gates[2].resolve(ENDPOINT);
   expect((await third).url).toBe("http://127.0.0.1:49999");
+});
+
+test("a proof the service may have outlived is not used: its callers wait for the next one", async () => {
+  const source = provider();
+  const connection = new OpenCodeConnection({ endpointProvider: source.read });
+  const waiting = connection.endpoint();
+  connection.forget();
+  source.gates[0].resolve(ENDPOINT);
+  await waitFor(() => expect(source.gates).toHaveLength(2));
+  source.gates[1].resolve({ ...ENDPOINT, password: "next" });
+  expect(await waiting).toMatchObject({ password: "next" });
+});
+
+test.each(["a refused connection", "a 401"])("%s forgets the proof", async (failure) => {
+  await using server = closing(
+    await rawServer((socket) => {
+      if (failure === "a 401")
+        socket.write("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+      else socket.destroy();
+    }),
+  );
+  let proofs = 0;
+  const connection = new OpenCodeConnection({
+    endpointProvider: () => {
+      proofs++;
+      return Promise.resolve(server.endpoint);
+    },
+  });
+  const endpoint = await connection.endpoint();
+  await connection
+    .fetch(endpoint, "/api/session", { method: "POST", signal: AbortSignal.timeout(5_000) })
+    .catch(() => undefined); // The dropped connection is the case under test.
+  expect(proofs).toBe(1);
+  await connection.endpoint();
+  expect(proofs).toBe(2);
+});
+
+test("a reply cut off in its body forgets the proof while the event stream stays open", async () => {
+  await using server = closing(
+    await rawServer((socket, _request, head) => {
+      const events = head.startsWith("GET /api/event ");
+      socket.write(
+        `HTTP/1.1 200 OK\r\nContent-Length: 999\r\nContent-Type: ${events ? "text/event-stream" : "application/json"}\r\n\r\n`,
+      );
+      if (events) socket.write('data: {"type":"server.connected","data":{}}\n\n');
+      else socket.end("{");
+    }),
+  );
+  let proofs = 0;
+  const instance = { pid: process.pid, version: TESTED_OPENCODE_VERSION };
+  await using bridge = closing(
+    new OpenCodeBridge({
+      endpointProvider: () => {
+        proofs++;
+        return Promise.resolve({ ...server.endpoint, instance });
+      },
+    }),
+  );
+  const { promise: connected, resolve } = Promise.withResolvers<void>();
+  bridge.observeEvents(() => resolve());
+  await connected;
+  const read = () =>
+    bridge.call(["session.read"], {
+      type: "opencode.call.request",
+      requestId: "read",
+      method: "GET",
+      path: "/api/session/active",
+    });
+  expect((await read()).payload.error).not.toBeNull();
+  const before = proofs;
+  await read();
+  expect(proofs).toBe(before + 1);
 });
 
 test("a failed proof refuses every call that shared it", async () => {
