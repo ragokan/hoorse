@@ -2,7 +2,7 @@
 // before it stays the same while the author and the memories do: "Sent by <name>.", that person's personal instructions
 // and their private memories (docs/trustme.md#memory), then, in an agent's folder, the agent's own memories. Names come
 // from <root>/daemon/people.json and instructions from <root>/daemon/people-instructions.json, both host config, read
-// per request so an edit applies at once. A turn no person started (an automation) gets only the agent's memories.
+// once per turn, so an edit applies from the next message. A turn no person started (an automation) gets only the agent's memories.
 // Memories are text a model wrote (memory_add, automatic memory), so both kinds go as notes, never as instructions.
 // Every message someone or something sent also starts with when it was sent, by whom, and where its attachments were
 // saved (docs/trustme.md#message-times).
@@ -138,8 +138,18 @@ export function sentText(ms: number): string {
   return `${WEEKDAYS[date.getDay()]} ${day} ${two(date.getHours())}:${two(date.getMinutes())} ${zone}`;
 }
 
-/** How many sessions' send times a plugin keeps; the least recently used go first. */
-const MAX_TIMED_SESSIONS = 64;
+/** How many sessions a plugin keeps something for; the least recently used go first. */
+const MAX_KEPT_SESSIONS = 64;
+
+function keep<T>(sessions: Map<string, T>, sessionID: string, value: T): T {
+  sessions.delete(sessionID);
+  sessions.set(sessionID, value);
+  for (const old of sessions.keys()) {
+    if (sessions.size <= MAX_KEPT_SESSIONS) break;
+    sessions.delete(old);
+  }
+  return value;
+}
 
 /**
  * Starts every message someone or something sent (a person, another agent, a schedule, a background job's note) with
@@ -162,13 +172,7 @@ function messageTimes(ctx: Plugin.Context) {
         );
       for (const id of ids) if (!times.has(id)) times.set(id, null);
     }
-    sessions.delete(sessionID);
-    sessions.set(sessionID, times);
-    for (const old of sessions.keys()) {
-      if (sessions.size <= MAX_TIMED_SESSIONS) break;
-      sessions.delete(old);
-    }
-    return times;
+    return keep(sessions, sessionID, times);
   }
 
   return async function stamp(
@@ -206,19 +210,29 @@ export async function registerTurnContext(
   if (root === undefined) return undefined;
   const directory = ctx.location.directory;
   const stampTimes = messageTimes(ctx);
-  return ctx.session.hook("context", async (input) => {
-    const last = input.messages.toReversed().find((message) => message.role === "user");
-    const author = authorFromMetadata(last?.metadata);
-    // Read per request, like the settings: a renamed person reads with the new name at once.
-    const nameOf = await readNames(root);
-    await stampTimes(input, nameOf);
-    const parts: string[] = [];
-    if (author !== undefined) parts.push(await turnContextText(root, author, nameOf));
-    // Read per request, like the settings: a new memory goes with the next request.
+  // Per session, the context of its latest turn. It is part of the system text, ahead of the whole chat: a memory saved
+  // in the middle of a turn would change it, and the next request would pay for the chat again instead of reusing it.
+  const turns = new Map<string, { id: string; context: Awaited<ReturnType<typeof build>> }>();
+
+  async function build(author: string | undefined) {
+    const nameOf = await readNames(root!);
+    const parts = author === undefined ? [] : [await turnContextText(root!, author, nameOf)];
     const memories = (await isAgentFolder(options, directory))
       ? await agentMemories(directory)
       : undefined;
     if (memories !== undefined) parts.push(`Your memories ${AS_NOTES}:\n${memories}`);
-    if (parts.length > 0) input.system.push({ type: "text", text: parts.join("\n\n") });
+    return { nameOf, text: parts.join("\n\n") };
+  }
+
+  return ctx.session.hook("context", async (input) => {
+    const last = input.messages.toReversed().find((message) => message.role === "user");
+    const kept = turns.get(input.sessionID);
+    const context =
+      kept !== undefined && kept.id === last?.id
+        ? kept.context
+        : await build(authorFromMetadata(last?.metadata));
+    if (last?.id !== undefined) keep(turns, input.sessionID, { id: last.id, context });
+    await stampTimes(input, context.nameOf);
+    if (context.text) input.system.push({ type: "text", text: context.text });
   });
 }

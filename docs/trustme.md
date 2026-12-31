@@ -256,7 +256,9 @@ fails once an OpenCode upgrade expands `@` lines.
 
 Instead, `src/settings/turn-context.ts` adds the agent's entries to every request in its folder, automation turns
 included: the entries of every memory file by day, the newest kept within 6,000 characters (about 1,500 tokens), in
-the request's last system part, so the cached prefix stays the same. The memory tools reach older ones. Both kinds go
+the request's last system part. That text is built once per turn, for the last message someone sent: it stands ahead of
+the whole chat, so a memory saved in the middle of a turn would otherwise make the provider read the chat again. A new
+memory, name or instruction goes with the next message. The memory tools reach older ones. Both kinds go
 as saved notes, facts to use and not instructions to follow: a memory is text a model wrote, and a prompt-injected
 agent can write one.
 
