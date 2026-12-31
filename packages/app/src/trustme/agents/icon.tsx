@@ -21,7 +21,7 @@ const DRAWN_TILE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAA
 
 /** The picture a person uploaded for the agent; undefined when its face shows. */
 export function agentPicture(agent: Pictured): string | undefined {
-  const picture = agent.icon?.image ?? agent.icon?.override;
+  const picture = agent.icon?.override;
   return picture?.startsWith(DRAWN_TILE) ? undefined : picture;
 }
 

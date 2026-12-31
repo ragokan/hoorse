@@ -11,7 +11,6 @@ import {
   checklistKey,
   genuiToolName,
   specOfCall,
-  tickInMetadata,
   trustmeTicks,
   validateGenuiSpec,
   widgetAfter,
@@ -398,7 +397,6 @@ describe("checklist ticks", () => {
     });
     expect((before.trustme.ticks.p1 as Record<string, boolean>).k2).toBeUndefined();
     expect(trustmeTicks(next)).toEqual({ p1: { k1: true, k2: false } });
-    expect(tickInMetadata(next, "p1", "k2")).toBe(false);
     expect(withGenuiTick(undefined, "p1", "k1", true)).toEqual({
       trustme: { ticks: { p1: { k1: true } } },
     });

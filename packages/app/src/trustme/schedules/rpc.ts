@@ -1,8 +1,7 @@
-// The schedule writes through OpenCode's automation API: create and run now here; pause, resume and delete are
-// HostAutomations'. OpenCode has no update route, so an edited schedule is created anew (paused again if it was) and the
-// old one removed; a failure on the way removes the new one again, so an edit never leaves two.
+// The schedule writes through OpenCode's automation API: create, run now and an edit's fields here; pause and resume are
+// HostAutomations'.
 import { ApiError } from "../../core/api";
-import { errorMessage, type HostStore } from "../../core";
+import type { HostStore } from "../../core";
 import { AUTOMATION_PATH, canManageAutomation, hostAutomations, type AutomationInfo } from "../../core/ext";
 import type { TriggerInput } from "./draft";
 
@@ -16,6 +15,12 @@ export interface ScheduleInput {
   prompt: string;
 }
 
+const promptAction = (input: Pick<ScheduleInput, "mainSessionId" | "prompt">) => ({
+  type: "prompt" as const,
+  prompt: input.prompt,
+  to: { session: input.mainSessionId },
+});
+
 function requireManage(host: HostStore): void {
   if (!canManageAutomation(host)) throw new Error("Cannot manage automations on this host");
 }
@@ -28,7 +33,7 @@ export async function createSchedule(host: HostStore, input: ScheduleInput): Pro
       directory: input.directory,
       name: input.name,
       trigger: input.trigger,
-      action: { type: "prompt", prompt: input.prompt, to: { session: input.mainSessionId } },
+      action: promptAction(input),
     },
   });
   void hostAutomations(host).refresh();
@@ -45,48 +50,35 @@ export async function runSchedule(host: HostStore, automationID: string): Promis
   }
 }
 
-/** Whether a schedule is still on the host: "unknown" when the host can't say (anything but a 404). */
-async function presence(host: HostStore, automationID: string): Promise<"present" | "gone" | "unknown"> {
-  try {
-    await hostAutomations(host).get(automationID);
-    return "present";
-  } catch (error) {
-    return error instanceof ApiError && error.status === 404 ? "gone" : "unknown";
-  }
-}
-
-/** Removes the new copy after a failed edit and rethrows; when that fails too, says that two copies are left. */
-async function undoReplacement(host: HostStore, created: AutomationInfo, error: unknown): Promise<never> {
-  try {
-    await hostAutomations(host).remove(created.id);
-  } catch (undo) {
-    throw new Error(`${errorMessage(error)} "${created.name}" is now listed twice; delete one.`, { cause: undo });
-  }
-  throw error;
-}
+/** What the editor saves; without a `trigger` the times stay as they are. */
+export type ScheduleEdit = Pick<ScheduleInput, "name" | "mainSessionId" | "prompt"> & { trigger?: TriggerInput };
 
 /**
- * Saves an edited schedule: the new one is created first, then the old one is removed. If the old one stays (its delete
- * failed and the host still lists it), the new one is removed again and the error shown. A delete whose reply was lost
- * but which went through keeps the new one; when the host can't say either way, both stay and the error says so.
+ * Saves an edited schedule in place. Only what changed is sent, so OpenCode keeps the rest: its runs, a pause, a time zone
+ * and what someone else changed meanwhile.
  */
-export async function replaceSchedule(
-  host: HostStore,
-  old: AutomationInfo,
-  input: ScheduleInput,
-): Promise<AutomationInfo> {
-  const created = await createSchedule(host, input);
+export async function updateSchedule(host: HostStore, old: AutomationInfo, input: ScheduleEdit): Promise<void> {
   const automations = hostAutomations(host);
-  if (old.status === "paused") {
-    await automations.pause(created.id).catch((error: unknown) => undoReplacement(host, created, error));
-  }
+  const { action } = old;
+  const kept = action.type === "prompt" && action.prompt === input.prompt && action.to.session === input.mainSessionId;
+  const change = {
+    ...(input.name === old.name ? {} : { name: input.name }),
+    ...(input.trigger ? { trigger: input.trigger } : {}),
+    ...(kept ? {} : { action: promptAction(input) }),
+  };
   try {
-    await automations.remove(old.id);
+    await automations.update(old.id, change).catch((error: unknown) => {
+      // OpenCode refuses a new time after the schedule's end date, which the form doesn't show: then the date goes. Only
+      // the host can tell, because the time is on its clock; a change refused for another reason is refused again.
+      if (!input.trigger || old.expires === undefined || !(error instanceof ApiError && error.status === 400)) throw error;
+      return automations.update(old.id, { ...change, expires: false });
+    });
   } catch (error) {
-    const state = await presence(host, old.id);
-    if (state === "present") await undoReplacement(host, created, error);
-    if (state === "unknown")
-      throw new Error(`${errorMessage(error)} "${old.name}" may now be listed twice; check Schedules.`, { cause: error });
+    // For a schedule that is gone the daemon tells a household member only that they may not.
+    const gone = await automations.get(old.id).then(
+      () => false,
+      (reason: unknown) => reason instanceof ApiError && reason.status === 404,
+    );
+    throw gone ? new Error("This schedule was deleted.", { cause: error }) : error;
   }
-  return created;
 }

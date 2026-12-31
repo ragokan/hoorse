@@ -1,11 +1,8 @@
-// Trustme's people as `trustme.people.list` returns them (the daemon contract).
+// Trustme's people as `trustme.people.list` returns them.
+import { isRecord } from "@hoorse/protocol/guards";
+import type { PersonView } from "@hoorse/protocol/trustme/views";
 
-export interface PersonView {
-  id: string;
-  name: string;
-  /** A data:image/... URI, at most 96 KB. */
-  avatar?: string;
-}
+export type { PersonView };
 
 export interface PeopleListPayload {
   me: string;
@@ -13,10 +10,8 @@ export interface PeopleListPayload {
 }
 
 /** One person from a list reply, or undefined when the row is malformed. */
-export function parsePersonView(value: unknown): PersonView | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const row = value as Record<string, unknown>;
-  if (typeof row.id !== "string" || !row.id || typeof row.name !== "string") return undefined;
+export function parsePersonView(row: unknown): PersonView | undefined {
+  if (!isRecord(row) || typeof row.id !== "string" || !row.id || typeof row.name !== "string") return undefined;
   const avatar = typeof row.avatar === "string" && row.avatar.startsWith("data:image/") ? row.avatar : undefined;
   return {
     id: row.id,

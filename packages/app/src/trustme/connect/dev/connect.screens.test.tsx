@@ -8,6 +8,7 @@
 //   Android emulator (phone):
 //     mkdir -p artifacts/mobile/android && scripts/device-test.sh android src/trustme/connect/dev/connect.screens.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const SCENARIO_KEY = "@hoorse:dev/trustme-connect-scenario";
 type Target = "web" | "web-phone" | "macos" | "android";
@@ -48,10 +49,9 @@ async function start(target: Target, scenario: string, selector: string, storage
   return app;
 }
 
-async function shot(app: App, target: Target, name: string) {
-  await app.wait(600);
-  await app.screenshot(target === "android" ? `artifacts/mobile/android/connect-${name}.png` : `artifacts/connect/${target}/${name}.png`);
-}
+const shot = createShot(600, (_app, target: Target, name: string) =>
+  target === "android" ? `artifacts/mobile/android/connect-${name}.png` : `artifacts/connect/${target}/${name}.png`,
+);
 
 for (const target of ["web", "web-phone", "macos", "android"] as const) {
   test(`${target}: signed out, Cloudflare's sign-in page; then the page signs the person in and a relaunch stays in`, async () => {

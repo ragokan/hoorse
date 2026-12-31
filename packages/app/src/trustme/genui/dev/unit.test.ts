@@ -3,7 +3,7 @@
 // the renderer's catalog wiring.
 //   nsh test src/trustme/genui/dev/unit.test.ts
 import { describe, expect, test } from "nsh/test";
-import { boxRadius, GENUI_COMPONENT_NAMES, inputKeyboard } from "../components";
+import { boxRadius, inputKeyboard } from "../components";
 import { specIcon } from "../icons";
 import { edgesSvg, FLOW_MAX_NODES, layoutFlowchart, parseFlowchart, wrapLabel, type Flowchart, type FlowLayout } from "../flowchart";
 import { FLOW_LOOP, FLOW_ORDER } from "./scenarios";
@@ -26,8 +26,6 @@ import {
   releaseAction,
   requestTick,
   resetGenuiState,
-  setGenuiTransport,
-  tickValue,
   watchGenuiTicks,
 } from "../ticks";
 import {
@@ -46,7 +44,6 @@ import { buildSealedWidgetHtml, isLight, sansStack, widgetTheme, type WidgetColo
 import { genuiBuild } from "../slot";
 import {
   GENUI_CATALOG,
-  GENUI_COMPONENT_TYPES,
   genuiToolName,
   WIDGET_DRAFT_MAX_LENGTH,
   WIDGET_PROMPT_INTERVAL_MS,
@@ -466,13 +463,16 @@ describe("spec state and form collection", () => {
 });
 
 describe("ticks and decisions", () => {
+  type Metadata = Parameters<typeof partTicks>[2];
+  const tickOf = (session: string, part: string, key: string, metadata: Metadata) => partTicks(session, part, metadata)[key];
+  const hostOf = (rpc: (method: string, input: unknown) => Promise<unknown>) => ({ api: { rpc }, events: { subscribe: () => () => {} } }) as never;
+
   test("metadata ticks and local/broadcast overrides precedence", async () => {
     resetGenuiState();
     const metadata = withGenuiTick({ trustme: { author: "sam" } }, "p1", "/__checks/c", false);
-    expect(tickValue("s1", "p1", "/__checks/c", metadata)).toBe(false);
-    expect(tickValue("s1", "p1", "/__checks/none", metadata)).toBeUndefined();
+    expect(tickOf("s1", "p1", "/__checks/c", metadata)).toBe(false);
+    expect(tickOf("s1", "p1", "/__checks/none", metadata)).toBeUndefined();
 
-    const host = { events: { subscribe: () => () => {} } } as never;
     // broadcast wins over metadata
     const seen: Array<(frame: unknown) => void> = [];
     const fakeHost = { events: { subscribe: (fn: (frame: unknown) => void) => { seen.push(fn); return () => {}; } } } as never;
@@ -480,38 +480,36 @@ describe("ticks and decisions", () => {
     watchGenuiTicks(fakeHost); // idempotent
     expect(seen).toHaveLength(1);
     seen[0]!({ type: "event", event: { type: "trustme.genui.ticked", data: { sessionId: "s1", partId: "p1", key: "/__checks/c", checked: true } } });
-    expect(tickValue("s1", "p1", "/__checks/c", metadata)).toBe(true);
+    expect(tickOf("s1", "p1", "/__checks/c", metadata)).toBe(true);
     expect(partTicks("s1", "p1", metadata)).toEqual({ "/__checks/c": true });
     // overrides beat broadcast
     let sent: unknown = null;
-    setGenuiTransport({ tick: async (_h, input) => { sent = input; } });
+    const host = hostOf(async (method, input) => { sent = { method, input }; });
     const ok = await requestTick(host, { sessionId: "s1", partId: "p1", key: "/__checks/c", checked: false });
     expect(ok).toBe(true);
-    expect(sent).toEqual({ sessionId: "s1", partId: "p1", key: "/__checks/c", checked: false });
-    expect(tickValue("s1", "p1", "/__checks/c", metadata)).toBe(false);
+    expect(sent).toEqual({ method: "trustme.genui.tick", input: { sessionId: "s1", partId: "p1", key: "/__checks/c", checked: false } });
+    expect(tickOf("s1", "p1", "/__checks/c", metadata)).toBe(false);
     // ignored malformed broadcasts
     seen[0]!({ type: "event", event: { type: "other", data: {} } });
     seen[0]!({ type: "event", event: { type: "trustme.genui.ticked", data: { sessionId: "s1", partId: "p1", key: "/__checks/c", checked: "yes" } } });
-    expect(tickValue("s1", "p1", "/__checks/c", metadata)).toBe(false);
+    expect(tickOf("s1", "p1", "/__checks/c", metadata)).toBe(false);
     resetGenuiState();
-    expect(tickValue("s1", "p1", "/__checks/c", metadata)).toBe(false);
+    expect(tickOf("s1", "p1", "/__checks/c", metadata)).toBe(false);
   });
 
   test("a failed tick rolls back the optimistic value and returns false", async () => {
     resetGenuiState();
-    const host = { events: { subscribe: () => () => {} } } as never;
-    setGenuiTransport({ tick: async () => { throw new Error("refused"); } });
+    let fail = true;
+    const host = hostOf(async () => { if (fail) throw new Error("refused"); });
     const result = await requestTick(host, { sessionId: "s2", partId: "p2", key: "k", checked: true });
     expect(result).toBe(false);
-    expect(tickValue("s2", "p2", "k", undefined)).toBeUndefined();
+    expect(tickOf("s2", "p2", "k", undefined)).toBeUndefined();
     // A failed second press restores the earlier optimistic value.
-    let fail = false;
-    setGenuiTransport({ tick: async () => { if (fail) throw new Error("nope"); } });
+    fail = false;
     expect(await requestTick(host, { sessionId: "s2", partId: "p2", key: "k", checked: true })).toBe(true);
     fail = true;
     expect(await requestTick(host, { sessionId: "s2", partId: "p2", key: "k", checked: false })).toBe(false);
-    expect(tickValue("s2", "p2", "k", undefined)).toBe(true);
-    setGenuiTransport(null);
+    expect(tickOf("s2", "p2", "k", undefined)).toBe(true);
     resetGenuiState();
   });
 
@@ -586,11 +584,6 @@ describe("meters", () => {
 });
 
 describe("catalog wiring", () => {
-  test("all 36 catalog components are listed by the renderer and by the protocol", () => {
-    expect(GENUI_COMPONENT_NAMES).toHaveLength(36);
-    expect([...GENUI_COMPONENT_NAMES].sort()).toEqual([...GENUI_COMPONENT_TYPES].sort());
-  });
-
   test("GenUI tools are the three UI tools plus read_me, and only the UI tools get the lazy slot", () => {
     for (const name of ["render_spec", "show_widget", "edit_widget"]) {
       expect(genuiBuild.isTool(name)).toBe(true);

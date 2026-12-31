@@ -1,5 +1,5 @@
-// Reads <instance config dir>/trustme-agents.json at setup and turns each valid entry into an OpenCode Agent
-// (INTERFACES.md §9). Invalid entries are skipped with a logged reason; the base trustme Agent stays.
+// Reads <instance config dir>/trustme-agents.json at setup and turns each valid entry into an OpenCode Agent.
+// Invalid entries are skipped with a logged reason; the base trustme Agent stays.
 import { existsSync, readFileSync, watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isRecord } from "../record";

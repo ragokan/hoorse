@@ -690,6 +690,106 @@ describe("a household member's tunnel", () => {
     for (const reply of await Promise.all(calls)) expect(reply.status).toBeLessThan(300);
   }, 60_000);
 
+  // The app saves an edited schedule in place; an 0.1.10 phone on the same server still makes a copy and deletes the old one.
+  test("edits a schedule in place, beside a phone that replaces it", async () => {
+    const { member, phone, own, other, service } = home;
+    const base = "/api/experimental/automation";
+    const id = await session(member, own);
+    const says = (text: string) => ({ ...prompts, prompt: text, to: { session: id } });
+    const make = async (client: DaemonClient, name: string, trigger: unknown) => {
+      const body = { sessionID: id, directory: own, name, trigger, action: says("hello") };
+      const created = await tunnel(client, "POST", base, body);
+      return String(field(field(field(created.body, "data"), "data"), "id"));
+    };
+    const native = service.client.experimental.automation;
+    const get = (automationID: string) => native.get({ automationID });
+    const edit = (automationID: string, body: Record<string, unknown>) =>
+      tunnel(member, "PATCH", `${base}/${automationID}`, body);
+    const zone = { type: "cron", cron: "0 9 * * *", tz: "Pacific/Auckland" };
+
+    // Paused stays paused, with a new time too, and nothing else moves.
+    const paused = await make(member, "paused", zone);
+    await tunnel(member, "POST", `${base}/${paused}/pause`);
+    const before = await get(paused);
+    expect((await edit(paused, { name: "renamed", action: says("changed") })).status).toBe(200);
+    expect(await get(paused)).toEqual({
+      ...before,
+      name: "renamed",
+      action: { ...before.action, ...says("changed") },
+      time: { ...before.time, updated: expect.any(Number) },
+    });
+    expect((await get(paused)).tz).toBe("Pacific/Auckland");
+    await edit(paused, { trigger: { type: "cron", cron: "0 10 * * *" } });
+    const moved = await get(paused);
+    expect(moved.status).toBe("paused");
+    // A new time without a zone is on the host's clock, as in a new schedule.
+    const fresh = await get(await make(member, "fresh", { type: "cron", cron: "0 10 * * *" }));
+    expect(moved.tz).toBe(fresh.tz);
+
+    // One that runs meanwhile keeps its run.
+    const running = await make(member, "running", daily);
+    const results = await Promise.all([
+      tunnel(member, "POST", `${base}/${running}/run`),
+      edit(running, { name: "edited while running" }),
+    ]);
+    expect(results.map((result) => result.status < 300)).toEqual([true, true]);
+    expect(await get(running)).toMatchObject({
+      name: "edited while running",
+      runCount: 1,
+      status: "active",
+    });
+
+    // A one-off that has run stays done under a new name, and runs again at a new time.
+    const once = await make(member, "once", { type: "at", at: "in 1 second" });
+    for (let i = 0; i < 100 && (await get(once)).status !== "done"; i++) await Bun.sleep(100);
+    expect((await get(once)).status).toBe("done");
+    await edit(once, { name: "once more" });
+    expect((await get(once)).status).toBe("done");
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    await edit(once, { trigger: { type: "at", at: tomorrow } });
+    expect(await get(once)).toMatchObject({ status: "active", runCount: 1 });
+
+    // A new time after the end date is refused whole, with the status the app waits for before it drops the date.
+    const ending = await make(member, "ending", daily);
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    await edit(ending, { expires: soon });
+    const kept = await get(ending);
+    const after = { type: "at", at: new Date(Date.now() + 4 * 86_400_000).toISOString() };
+    expect((await edit(ending, { name: "moved", trigger: after })).status).toBe(400);
+    expect(await get(ending)).toEqual(kept);
+    expect((await edit(ending, { trigger: { type: "at", at: tomorrow } })).status).toBe(200);
+    expect((await get(ending)).expires).toEqual(kept.expires);
+    expect((await edit(ending, { trigger: after, expires: false })).status).toBe(200);
+    expect(await get(ending)).toMatchObject({ status: "active", trigger: after });
+    expect((await get(ending)).expires).toBeUndefined();
+
+    // A person can't change another's schedule, or point their own at another's chat.
+    const theirs = await service.client.session.create({ location: { directory: other } });
+    const hidden = await native.create({
+      sessionID: theirs.id,
+      directory: other,
+      name: "theirs",
+      trigger: daily,
+      action: prompts,
+    });
+    expect(await outcome(edit(hidden.id, { name: "mine" }))).toBe("permission_denied");
+    const redirected = { ...prompts, to: { session: theirs.id } };
+    expect(await outcome(edit(running, { action: redirected }))).toBe("permission_denied");
+
+    // The 0.1.10 phone's edit: a paused copy, then the old one goes. The web app's edit of the old one then fails.
+    const copy = await make(phone, "copied by the phone", zone);
+    await tunnel(phone, "POST", `${base}/${copy}/pause`);
+    expect((await tunnel(phone, "DELETE", `${base}/${paused}`)).status).toBe(204);
+    expect(await outcome(edit(paused, { name: "too late" }))).not.toBe("allowed");
+    expect((await tunnel(member, "GET", `${base}/${paused}`)).status).toBe(404);
+    expect(await get(copy)).toMatchObject({ name: "copied by the phone", status: "paused" });
+    // And the phone replaces one the web app edited.
+    expect((await tunnel(phone, "DELETE", `${base}/${running}`)).status).toBe(204);
+    const left = (await native.list({ directory: own })).map((item) => item.name);
+    expect(left).toContain("copied by the phone");
+    expect(left).not.toContain("edited while running");
+  }, 60_000);
+
   test("learns nothing about the host from a link in its folder, there or not", async () => {
     const { member, own, other, base, outside } = home;
     const links = join(own, "links");

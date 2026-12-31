@@ -1,24 +1,13 @@
-// Checklist ticks and spec decisions (sendMessage) on the app side. Ticks go to the Trustme
-// plugin's `trustme.genui.tick` RPC over the app's plugin tunnel (the same opencode-improved RPC
-// route other Trustme calls use); the tick is shown at once (optimistic), and rolled back if the
-// RPC fails. Shared ticks live in the message metadata (metadata.trustme.ticks) and are announced
-// by the daemon's `trustme.genui.ticked` event: local overrides keep a press immediate while the
-// timeline catches up, and the broadcast keeps every viewer in step.
+// Checklist ticks and spec decisions (sendMessage) on the app side. A tick is shown at once, sent with
+// `trustme.genui.tick`, and rolled back if that fails. The daemon keeps the ticks, adds them to the message metadata it
+// answers with (metadata.trustme.ticks) and announces each with `trustme.genui.ticked`: local overrides keep a press
+// immediate while the timeline catches up, and the broadcast keeps every viewer in step.
 // sendMessage: the first press on a call wins locally; later presses are refused.
 import { signal } from "nsh";
 import type { HostStore } from "../../core";
 import type { GenuiTickInput } from "@hoorse/protocol/trustme/genui";
-import { tickInMetadata, trustmeTicks } from "@hoorse/protocol/trustme/genui";
-
-export interface GenuiTransport {
-  tick(host: HostStore, input: GenuiTickInput): Promise<void>;
-}
-
-let transport: GenuiTransport | null = null;
-/** Tests or a host shell can supply the tick transport; null restores the plugin RPC. */
-export function setGenuiTransport(next: GenuiTransport | null): void {
-  transport = next;
-}
+import { trustmeTicks } from "@hoorse/protocol/trustme/genui";
+import { trustmeRpc } from "../rpc";
 
 const overrides = signal<Readonly<Record<string, boolean>>>({});
 const live = signal<Readonly<Record<string, boolean>>>({});
@@ -63,21 +52,6 @@ export function watchGenuiTicks(host: HostStore): void {
   });
 }
 
-/** The displayed tick: a local override wins over a broadcast, which wins over the message annotation. */
-export function tickValue(
-  sessionId: string,
-  partId: string,
-  key: string,
-  metadata: Readonly<Record<string, unknown>> | undefined,
-): boolean | undefined {
-  const id = keyOf(sessionId, partId, key);
-  const override = overrides()[id];
-  if (override !== undefined) return override;
-  const broadcast = live()[id];
-  if (broadcast !== undefined) return broadcast;
-  return tickInMetadata(metadata, partId, key);
-}
-
 /** Ticks stored on a message for one part, with broadcasts and local overrides applied. */
 export function partTicks(
   sessionId: string,
@@ -93,12 +67,8 @@ export function partTicks(
   return out;
 }
 
-async function defaultTick(host: HostStore, input: GenuiTickInput): Promise<void> {
-  await host.api.rpc<unknown>("trustme.genui.tick", input);
-}
-
 /**
- * Saves a tick: optimistic locally, then through the Trustme plugin RPC. Resolves false when the
+ * Saves a tick: optimistic locally, then on the daemon. Resolves false when the
  * tick was refused or could not be saved (the optimistic value is rolled back first).
  */
 export async function requestTick(host: HostStore, input: GenuiTickInput): Promise<boolean> {
@@ -110,7 +80,7 @@ export async function requestTick(host: HostStore, input: GenuiTickInput): Promi
   pending.set(id, sequence);
   overrides.set({ ...overrides(), [id]: input.checked });
   try {
-    await (transport ?? { tick: defaultTick }).tick(host, input);
+    await trustmeRpc(host.api, "trustme.genui.tick", input);
     return true;
   } catch {
     // Roll back unless a broadcast superseded this press meanwhile; the live value is the truth then.

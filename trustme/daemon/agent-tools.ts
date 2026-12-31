@@ -2,6 +2,7 @@
 // migrated agents; the last matching rule wins). The settings sheet turns Gmail, Calendar, the browser, web search,
 // image generation and messaging on or off; this file rewrites just those rules and leaves every other rule of the
 // entry alone.
+import type { AgentReach } from "@hoorse/protocol/trustme/views";
 import { ACTING_TOOLS, CALENDAR_TOOLS, GMAIL_TOOLS } from "../opencode-plugin/src/google/names";
 
 export type Effect = "allow" | "deny" | "ask";
@@ -10,21 +11,6 @@ export interface Rule {
   resource: string;
   effect: Effect;
 }
-export interface Google {
-  gmail: boolean;
-  calendar: boolean;
-  person?: string;
-}
-export interface Reach {
-  browser: boolean;
-  google: Google;
-  messageAgents: string[];
-  /** Searching the web and reading a page (`websearch`, `webfetch`). */
-  web: boolean;
-  /** Making pictures (`generate_image`). */
-  images: boolean;
-}
-
 const WEB_TOOLS = ["websearch", "webfetch"];
 const IMAGE_TOOLS = ["generate_image"];
 const REACH_ACTIONS = new Set([
@@ -42,7 +28,7 @@ function googleEffect(action: string, on: boolean): Effect {
   return ACTING_TOOLS.has(action) ? "ask" : "allow";
 }
 
-function reachRules(reach: Reach): Rule[] {
+function reachRules(reach: AgentReach): Rule[] {
   const rules: Rule[] = [
     { action: "browser_act", resource: "*", effect: reach.browser ? "allow" : "deny" },
   ];
@@ -81,7 +67,7 @@ export function webAndImages(rules: readonly Rule[]): { web: boolean; images: bo
  * The shell rule stays stored so a build without agent computers never runs an agent's command on the host; the
  * plugin's sandbox lifts it and gates the shell itself (opencode-plugin/src/sandbox).
  */
-export function defaultPermissions(reach: Reach): Rule[] {
+export function defaultPermissions(reach: AgentReach): Rule[] {
   const rules: Rule[] = [
     { action: "*", resource: "*", effect: "allow" },
     { action: "external_directory", resource: "*", effect: "ask" },
@@ -93,6 +79,6 @@ export function defaultPermissions(reach: Reach): Rule[] {
 }
 
 /** The entry's rules with the reach rules replaced (appended last, so they win). */
-export function withReach(rules: readonly Rule[], reach: Reach): Rule[] {
+export function withReach(rules: readonly Rule[], reach: AgentReach): Rule[] {
   return [...rules.filter((rule) => !REACH_ACTIONS.has(rule.action)), ...reachRules(reach)];
 }

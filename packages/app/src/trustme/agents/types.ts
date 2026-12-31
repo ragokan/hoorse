@@ -1,49 +1,10 @@
-// Trustme's agents as `trustme.agents.list` / `trustme.agent.*` return them (INTERFACES.md §3).
-
+// Trustme's agents as the app reads them from `trustme.agents.list` and `trustme.agent.*`.
+import { isRecord } from "@hoorse/protocol/guards";
+import type { AgentActivity, AgentIcon, AgentView, LastMessage } from "@hoorse/protocol/trustme/views";
 import type { PeopleListPayload } from "../people/types";
 import { listed } from "../requests/words";
 
-export interface AgentIcon {
-  override?: string;
-  color?: string;
-  /** A data:image/... URL when the agent has a picture. */
-  image?: string;
-}
-
-/** What the agent's main conversation has been doing, as the daemon counts it for the caller. */
-export interface AgentLastMessage {
-  /** At most 140 characters, plain. */
-  text: string;
-  /** Milliseconds since the epoch. */
-  time: number;
-  role: "user" | "assistant";
-  /** The person id who sent a user message. */
-  author?: string;
-}
-
-export interface AgentActivity {
-  lastMessage?: AgentLastMessage;
-  /** A turn is in progress in the main session. */
-  running: boolean;
-  /** Pending permission requests and questions in the agent's sessions. */
-  needsYou: number;
-  /** Assistant messages in the main session newer than the caller's last read. */
-  unread: number;
-}
-
-export interface AgentView {
-  /** The agent's folder on the daemon host. */
-  directory: string;
-  name: string;
-  icon?: AgentIcon;
-  /** The one person who owns the agent (a person id). */
-  owner: string;
-  /** Person ids besides the owner; the owner chooses them. */
-  sharedWith: string[];
-  /** The agent's main conversation; absent until `trustme.agent.main` creates it. */
-  mainSessionId?: string;
-  activity: AgentActivity;
-}
+export type { AgentView };
 
 export interface ShareAgentInput {
   directory: string;
@@ -71,14 +32,13 @@ export function readersLine(agent: Pick<AgentView, "owner" | "sharedWith">, peop
   return (names.length === 1 ? "Only " + (names[0] === "You" ? "you" : names[0]) : listed(names)) + " can read this";
 }
 
-function parseIcon(value: unknown): AgentIcon | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const row = value as Record<string, unknown>;
+function parseIcon(row: unknown): AgentIcon | undefined {
+  if (!isRecord(row)) return undefined;
   const icon: AgentIcon = {};
   if (typeof row.override === "string" && row.override) icon.override = row.override;
   if (typeof row.color === "string" && row.color) icon.color = row.color;
-  if (typeof row.image === "string" && row.image.startsWith("data:image/")) icon.image = row.image;
-  return icon.override || icon.color || icon.image ? icon : undefined;
+  if (typeof row.picture === "string" && row.picture) icon.picture = row.picture;
+  return icon.override || icon.color || icon.picture ? icon : undefined;
 }
 
 const NO_ACTIVITY: AgentActivity = { running: false, needsYou: 0, unread: 0 };
@@ -87,17 +47,14 @@ function count(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
-function parseLastMessage(value: unknown): AgentLastMessage | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const row = value as Record<string, unknown>;
-  if (typeof row.text !== "string" || typeof row.time !== "number" || !Number.isFinite(row.time)) return undefined;
+function parseLastMessage(row: unknown): LastMessage | undefined {
+  if (!isRecord(row) || typeof row.text !== "string" || typeof row.time !== "number" || !Number.isFinite(row.time)) return undefined;
   const author = typeof row.author === "string" && row.author ? row.author : undefined;
   return { text: row.text, time: row.time, role: row.role === "user" ? "user" : "assistant", ...(author ? { author } : {}) };
 }
 
-function parseActivity(value: unknown): AgentActivity {
-  if (!value || typeof value !== "object") return NO_ACTIVITY;
-  const row = value as Record<string, unknown>;
+function parseActivity(row: unknown): AgentActivity {
+  if (!isRecord(row)) return NO_ACTIVITY;
   const lastMessage = parseLastMessage(row.lastMessage);
   return {
     ...(lastMessage ? { lastMessage } : {}),
@@ -108,10 +65,8 @@ function parseActivity(value: unknown): AgentActivity {
 }
 
 /** One agent from a list reply, or undefined when the row is malformed. */
-export function parseAgentView(value: unknown): AgentView | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const row = value as Record<string, unknown>;
-  if (typeof row.directory !== "string" || !row.directory || typeof row.name !== "string" || !row.name) return undefined;
+export function parseAgentView(row: unknown): AgentView | undefined {
+  if (!isRecord(row) || typeof row.directory !== "string" || !row.directory || typeof row.name !== "string" || !row.name) return undefined;
   const icon = parseIcon(row.icon);
   const mainSessionId = typeof row.mainSessionId === "string" && row.mainSessionId ? row.mainSessionId : undefined;
   return {

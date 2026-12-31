@@ -1,5 +1,5 @@
 // Headless browser test of Trustme's web shell against a fake Trustme daemon. The daemon serves the
-// built site same-origin, the contract's /trustme/bootstrap.json (INTERFACES.md §2) and an encrypted
+// built site same-origin, the contract's /trustme/bootstrap.json and an encrypted
 // /ws/e2ee route that speaks the real Noise handshake and server_info exchange. A headless browser
 // loads the page in a phone viewport; the test checks that the shell saves the host, completes the
 // encrypted route with the noble primitives (no plaintext /ws fallback), lists the agent the daemon
@@ -28,6 +28,8 @@ const SERVER_ID = "test-trustme-host";
 const ACCESS_COOKIE = "CF_Authorization=household-member";
 const ACCESS_SIGN_IN = "https://access.example.test/cdn-cgi/access/login";
 const HOSTNAME = "trustme-test-host";
+/** On the Dashboard with the host there or away. */
+const DASHBOARD = "Coming up";
 const DAEMON_VERSION = "0.1.0";
 const PERSON = { id: "alex", name: "Alex", seesAll: true };
 const AGENT = {
@@ -771,9 +773,9 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     expect(state.requests.some((path) => /^\/trustme-theme\.[0-9a-f]{10}\.js$/.test(path))).toBe(
       true,
     );
-    expect(page.body).toContain("Here's what's happening across your agents today.");
+    expect(page.body).toContain("Nobody is waiting for you.");
     expect(page.body).not.toMatch(/could not read its bootstrap/i);
-    expect(page.body).not.toContain("Could not load agents");
+    expect(page.body).not.toContain("Could not load your helpers");
     expect(state.agentLists).toBeGreaterThanOrEqual(1);
     // Phone browser first: no horizontal overflow at 390 px.
     expect(page.width).toBeLessThanOrEqual(page.innerWidth);
@@ -799,7 +801,6 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
 
     // 7. Once the worker controls the page, it keeps the page: a load takes the kept page at once while the network's
     //    replaces it, so a deploy shows on the load after. With the host down the kept page still opens the app.
-    const DASHBOARD = "Here's what's happening across your agents today.";
     const bodyText = () =>
       evaluate<string>(pageCdp, `document.body?.innerText ?? ""`).catch(() => "");
     const keptPage = () =>
@@ -883,7 +884,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     await evaluate(pageCdp, "history.back()").catch(() => undefined);
     await waitFor("Back to close the drawer", drawerOpen, (open) => !open);
     expect(await evaluate<string>(pageCdp, "location.pathname")).toBe("/");
-    expect(await bodyTextNow()).toContain("Here's what's happening across your agents today.");
+    expect(await bodyTextNow()).toContain(DASHBOARD);
     // Nothing left to close: the next Back leaves the page, back to the blank tab it was opened from.
     await evaluate(pageCdp, "history.back()").catch(() => undefined);
     await waitFor(

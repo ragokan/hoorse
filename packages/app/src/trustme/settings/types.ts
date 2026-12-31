@@ -1,62 +1,9 @@
-// Trustme's Settings as the daemon's RPCs return them (the Settings brief; the daemon's replies are proposed in the
-// track report). Each parser copies only the fields the screens show, so a reply that carries more (a provider's key,
-// a Google token) never reaches the UI model: the keys are write-only.
+// Trustme's Settings as the daemon's RPCs return them. Each parser copies only the fields the screens show, so a reply that
+// carries more (a provider's key, a Google token) never reaches the UI model: the keys are write-only.
+import { isRecord } from "@hoorse/protocol/guards";
+import type { AgentGoogleUse, ArchivedAgentView, GoogleConnectionView, GoogleView, ProviderView } from "@hoorse/protocol/trustme/views";
 
-/** A provider the instance can call with a key, as Settings lists it. Its key is never sent back. */
-export interface ProviderView {
-  /** The provider's id in the instance (`google`, `aigateway`). */
-  id: string;
-  /** Ready to use: its key is saved on the host (the key itself is not sent), or, needing none, the host has its address. */
-  configured: boolean;
-  /** The household sets a key for it; the AI Gateway (image generation) holds its own provider keys and needs none. */
-  needsKey: boolean;
-  /** Its test makes a real, billed call (an image): the UI asks first. */
-  costsMoney: boolean;
-  lastTest?: { ok: boolean; at: number; error?: string };
-}
-
-export type GoogleService = "gmail" | "calendar";
-
-/** The signed-in person's own Google account. */
-export interface GoogleConnectionView {
-  email: string;
-  services: GoogleService[];
-  connectedAt: number;
-  /** Google stopped trusting the sign-in (expired or revoked): the person signs in again. */
-  status: "connected" | "needs_reconnect";
-}
-
-/** An agent that may use the Google account, and which services it may use. */
-export interface AgentGoogleUse {
-  directory: string;
-  name: string;
-  gmail: boolean;
-  calendar: boolean;
-}
-
-export interface GoogleView {
-  connection: GoogleConnectionView | null;
-  /** The agents the caller can see that have Gmail or Calendar switched on. */
-  usedBy: AgentGoogleUse[];
-}
-
-/** An archived agent the caller owns (nobody else's archived agents are listed). */
-export interface ArchivedAgentView {
-  directory: string;
-  name: string;
-  icon?: { override?: string; color?: string };
-  archivedAt: number;
-}
-
-/** What Profile saves: the name, and a picture as a data URI (null removes it). */
-export interface ProfileUpdate {
-  name?: string;
-  avatar?: string | null;
-}
-
-type Row = Record<string, unknown>;
-
-const asRow = (value: unknown): Row | undefined => (value && typeof value === "object" && !Array.isArray(value) ? (value as Row) : undefined);
+const asRow = (value: unknown) => (isRecord(value) ? value : undefined);
 const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 const finite = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 
@@ -78,13 +25,11 @@ export function parseProviderView(value: unknown): ProviderView | undefined {
   };
 }
 
-const SERVICES: readonly GoogleService[] = ["gmail", "calendar"];
-
 function parseConnection(value: unknown): GoogleConnectionView | null {
   const row = asRow(value);
   const email = text(row?.email);
   if (!row || !email) return null;
-  const services = Array.isArray(row.services) ? row.services.filter((s): s is GoogleService => SERVICES.includes(s as GoogleService)) : [];
+  const services = Array.isArray(row.services) ? row.services.filter((service) => service === "gmail" || service === "calendar") : [];
   return {
     email,
     services,

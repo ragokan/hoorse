@@ -14,7 +14,7 @@ import { archiveAgent, deleteAgent, refreshAgents, writeAgentSettings } from "./
 import { Segments } from "./segments";
 import { SharingSection } from "./sharing";
 import { InstructionsTab, ReadOnlySettings, ToolsTab } from "./tabs";
-import type { AgentSettings } from "./types";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
 import { chatsOnAnother, moveChats } from "./chat-model";
 import { joinModel } from "./model-options";
 
@@ -200,7 +200,7 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
 function EditBody(props: {
   host: HostStore;
   directory: string;
-  settings: AgentSettings;
+  settings: AgentSettingsView;
   draft: SettingsDraft;
   tab: Tab;
   onTab: (tab: Tab) => void;

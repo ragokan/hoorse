@@ -2,8 +2,9 @@
 // Invented people only.
 import { expect, test } from "nsh/test";
 import type { OpenCodeApi } from "../../../core";
+import { archiveAgent } from "../../agents/settings/rpc";
 import { formatAgo, lastTestLine, PROVIDER_COPY, providerCopy } from "../format";
-import { connectGoogle, readArchivedAgents, readProviders, restoreAgent, saveProviderKey, testProvider } from "../rpc";
+import { connectGoogle, readArchivedAgents, readProviders, saveProviderKey, testProvider } from "../rpc";
 import { parseArchivedAgent, parseGoogleView, parseProviderView } from "../types";
 
 const SECRET = "test-only-provider-key";
@@ -96,7 +97,7 @@ test("the archived list is the daemon's answer for the caller, and restore sends
   const dir = "/fixtures/agents/tax";
   const { api, calls } = fakeApi({ "trustme.agents.archived": { agents: [{ directory: dir, name: "Tax Prep 2025", archivedAt: 9 }] } });
   expect((await readArchivedAgents(api)).map((agent) => agent.directory)).toEqual([dir]);
-  await restoreAgent(api, dir);
+  await archiveAgent(api, dir, false);
   expect(calls.at(-1)).toEqual({ method: "trustme.agent.archive", input: { directory: dir, archived: false } });
 });
 

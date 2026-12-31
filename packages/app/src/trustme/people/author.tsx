@@ -1,4 +1,4 @@
-// "Sent by <name>" above another person's message (the reader's own stands on their side already), from its `metadata.trustme.author` annotation (INTERFACES.md §4).
+// "Sent by <name>" above another person's message (the reader's own stands on their side already), from its `metadata.trustme.author` annotation.
 import { cleanup, computed, View } from "nsh";
 import { UserMessageAuthorSlot } from "../../app";
 import { useOptionalTimeline } from "../../features/timeline/view-state";
