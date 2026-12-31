@@ -204,6 +204,9 @@ export class OpenCodeConnection {
   ) {
     const headers = new Headers(init.headers);
     serviceHeaders(endpoint).forEach((value, name) => headers.set(name, value));
+    // Bun asks for gzip by default, and OpenCode then compresses every reply only for this process to
+    // unpack it: most of what a history page costs OpenCode.
+    headers.set("accept-encoding", "identity");
     const stale = () => {
       if (this.discovered?.endpoint.url === endpoint.url) this.discovered = undefined;
     };

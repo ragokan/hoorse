@@ -61,12 +61,12 @@ test("a failed proof refuses every call that shared it", async () => {
 });
 
 /** A raw HTTP server; `answer` replies to the nth request on a connection or closes it. */
-async function rawServer(answer: (socket: Socket, request: number) => void) {
+async function rawServer(answer: (socket: Socket, request: number, head: string) => void) {
   let connections = 0;
   const server = createServer((socket) => {
     connections++;
     let requests = 0;
-    socket.on("data", () => answer(socket, requests++));
+    socket.on("data", (head) => answer(socket, requests++, head.toString()));
     socket.on("error", () => {});
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -116,4 +116,23 @@ test("reads keep their pooled connection", async () => {
     expect(response.status).toBe(204);
   }
   expect(server.connections()).toBe(1);
+});
+
+test("every request asks OpenCode for an uncompressed reply, whatever its caller sends", async () => {
+  const encodings: unknown[] = [];
+  await using server = closing(
+    await rawServer((socket, _request, head) => {
+      encodings.push(/^accept-encoding: (.*)\r$/im.exec(head)?.[1]);
+      socket.write("HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n");
+    }),
+  );
+  const connection = new OpenCodeConnection({ endpoint: server.endpoint });
+  const signal = AbortSignal.timeout(5_000);
+  await connection.fetch(server.endpoint, "/api/session", { signal });
+  await connection.fetch(server.endpoint, "/api/fs/read/a", {
+    signal,
+    headers: { range: "bytes=0-9", "accept-encoding": "gzip" },
+  });
+  await connection.fetch(server.endpoint, "/api/rpc/x/y", { signal, method: "POST", body: "{}" });
+  expect(encodings).toEqual(["identity", "identity", "identity"]);
 });
