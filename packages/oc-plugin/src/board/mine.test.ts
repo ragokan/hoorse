@@ -1,10 +1,8 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { clearWorkCache } from "../work/cache";
-import { resetProjectScope } from "../work/graphql";
-import { boardDeps, boardItem, fakeGhHarness, issueNode, memoryStorage, prNode } from "./fixtures";
+import { expect, test } from "bun:test";
+import { boardDeps, boardItem, boardHarness, issueNode, memoryStorage, prNode } from "./fixtures";
 import { groupMine, repoCount, type MineLists } from "./mine";
 import { mineKey, readMine } from "./mine-read";
-import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
+import { boardSettings } from "./settings-fixture";
 import { DEFAULT_BOARD_SOURCES, type BoardItem, type MineGroup, type MineReason } from "./shared";
 
 const pr = (over: Partial<BoardItem> = {}) =>
@@ -280,15 +278,7 @@ test("repoCount counts distinct repositories, ignoring case", () => {
 
 // ---- only the listed owners' items ----
 
-const harness = fakeGhHarness();
-beforeEach(() => {
-  clearWorkCache();
-  resetProjectScope();
-});
-afterEach(async () => {
-  await cleanupBoardSettings();
-  await harness.cleanup();
-});
+const harness = boardHarness();
 
 const MIDNIGHT = Date.UTC(2026, 11, 16, 21, 0, 0);
 const closedAt = "2026-12-17T08:00:00Z";

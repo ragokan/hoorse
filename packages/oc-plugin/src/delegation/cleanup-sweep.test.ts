@@ -5,6 +5,8 @@ import type { SessionInfo } from "@opencode/client";
 import type { Edge } from "./state";
 import { captureDiagnostics, captureProblems } from "../runtime/fixtures/problems";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { fakeClient } from "./fixture-client.js";
+import { testSession } from "./fixture-state.js";
 // Shared scratch root under /tmp; mkdtemp does not create parents (GitHub runners lack it).
 await mkdir("/tmp/opencode", { recursive: true });
 
@@ -33,47 +35,27 @@ function count(method: string, sessionID?: string, parentID?: string) {
   onRequest?.(method, sessionID);
 }
 
-const client = {
+const native = fakeClient(sessions);
+const client = fakeClient(sessions, {
   session: {
-    list: async ({
-      parentID,
-      archived,
-      cursor,
-      limit = 100,
-    }: {
-      parentID?: string;
-      archived?: boolean;
-      cursor?: string;
-      limit?: number;
-    }) => {
-      count("session.list", undefined, parentID);
-      if (failArchivedPage && archived === true && cursor !== undefined)
+    list: async (input) => {
+      count("session.list", undefined, input?.parentID ?? undefined);
+      if (failArchivedPage && input?.archived === true && input.cursor !== undefined)
         throw Object.assign(new Error("private catalog failure"), {
           _tag: "ServiceUnavailableError",
         });
-      const rows = [...sessions.values()].filter(
-        (session) =>
-          (parentID === undefined || session.parentID === parentID) &&
-          (archived === undefined || (session.time.archived !== undefined) === archived),
-      );
-      const offset = Number(cursor ?? 0);
-      return {
-        data: structuredClone(rows.slice(offset, offset + limit)),
-        cursor: { next: offset + limit < rows.length ? String(offset + limit) : null },
-      };
+      return native.session.list(input);
     },
-    get: async ({ sessionID }: { sessionID: string }) => {
-      count("session.get", sessionID);
-      const session = sessions.get(sessionID);
-      if (!session) throw Object.assign(new Error("removed"), { _tag: "SessionNotFoundError" });
-      return structuredClone(session);
+    get: async (input) => {
+      count("session.get", input.sessionID);
+      return native.session.get(input);
     },
     active: async () => {
       count("session.active");
       return {};
     },
     form: {
-      list: async ({ sessionID }: { sessionID: string }) => {
+      list: async ({ sessionID }) => {
         count("session.form.list", sessionID);
         if (lateForms.has(sessionID) && preliminaryForms.has(sessionID)) return [{}];
         preliminaryForms.add(sessionID);
@@ -81,37 +63,37 @@ const client = {
       },
     },
     inbox: {
-      list: async ({ sessionID }: { sessionID: string }) => {
+      list: async ({ sessionID }) => {
         count("session.inbox.list", sessionID);
         return held.has(sessionID) ? [{ kind: "request" }] : [];
       },
     },
-    interrupt: async ({ sessionID }: { sessionID: string }) => {
+    interrupt: async ({ sessionID }) => {
       count("session.interrupt", sessionID);
       return { interrupted: false };
     },
-    update: async ({ sessionID }: { sessionID: string }) => {
+    update: async ({ sessionID }) => {
       count("session.update", sessionID);
       writes.push(sessionID);
       sessions.get(sessionID)!.time.archived = now;
     },
   },
   permission: {
-    list: async ({ sessionID }: { sessionID: string }) => {
+    list: async ({ sessionID }) => {
       count("permission.list", sessionID);
       return [];
     },
   },
   experimental: {
-    job: { list: async () => [] },
     automation: {
-      list: async ({ sessionID }: { sessionID: string }) => {
+      list: async (input) => {
+        const sessionID = String(input?.sessionID);
         count("schedule.list", sessionID);
         return schedules.has(sessionID) ? [{ status: "active" }] : [];
       },
     },
   },
-};
+});
 
 await mock.module("./service.js", () => ({ ownService: async () => client }));
 await mock.module("./state.js", () => ({
@@ -128,16 +110,13 @@ const ctx: Context = {
 };
 
 function seed(id: string, parentID = "parent") {
-  const session: SessionInfo = {
-    cost: 0,
-    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  const session = testSession({
     id,
     parentID,
-    projectID: "project",
     location: { directory: scratch },
     outcome: "failed",
-    time: { created: 1, updated: 1, idle: now - window },
-  };
+    time: { idle: now - window },
+  });
   sessions.set(id, session);
   recorded.push({
     sessionID: id,

@@ -36,6 +36,27 @@ test("a failing reporter cannot change how the fiber's failure is retained", asy
   }
 });
 
+test("when the newest folder closes, the ones still open keep reporting", async () => {
+  const reports: string[] = [];
+  const older = setFiberFailureReporter(() => reports.push("older"));
+  const newer = setFiberFailureReporter(() => reports.push("newer"));
+  const cleanup = createCleanup();
+  const fail = () =>
+    Effect.runPromiseExit(Fiber.await(cleanup.fork(Effect.fail(new Error("background")))));
+  try {
+    await fail();
+    newer();
+    await fail();
+    older();
+    await fail();
+    expect(reports).toEqual(["newer", "older"]);
+  } finally {
+    newer();
+    older();
+    await cleanup.close().catch(() => {});
+  }
+});
+
 test("a background failure becomes one reported problem per kind per interval, without its message", async () => {
   const problems = captureProblems();
   let now = 1_000_000;

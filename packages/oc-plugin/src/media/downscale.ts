@@ -16,7 +16,7 @@ export interface InlineImage {
   readonly base64: string;
 }
 
-// Every Location evaluates its own copy of this module; one cache serves the process.
+// One cache serves the process, also when a development entry evaluates this module per Location.
 const key = Symbol.for("opencode-improved.media.downscale.v1");
 interface Entry {
   readonly image: InlineImage | null;

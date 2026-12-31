@@ -3,6 +3,8 @@ import { memoryContext } from "../runtime/fixtures/storage.js";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import type { SessionInfo } from "@opencode/client";
 import type { Edge } from "./state";
+import { fakeClient } from "./fixture-client.js";
+import { testSession } from "./fixture-state.js";
 
 const now = 1_000_000;
 const window = 600_000;
@@ -16,36 +18,26 @@ let storageFailure = false;
 const archives: { expectedTreeRevision?: string }[] = [];
 let resumeOnPendingRead = false;
 
-const client = {
-  experimental: {
-    job: { list: async () => [] },
-    automation: {
-      list: async ({ sessionID }: { sessionID: string }) =>
-        scheduled.has(sessionID) ? [{ status: "active" }] : [],
-    },
-  },
+const client = fakeClient(sessions, {
   session: {
-    list: async () => ({ data: [...sessions.values()], cursor: { next: null } }),
     active: async () => active,
-    get: async ({ sessionID }: { sessionID: string }) => structuredClone(sessions.get(sessionID)),
     form: {
-      list: async ({ sessionID }: { sessionID: string }) => {
-        if (resumeOnPendingRead) {
-          const child = sessions.get(sessionID)!;
-          // Native keeps the old outcome/idle while a later execution is running.
-          child.time.busy = now;
-        }
+      list: async ({ sessionID }) => {
+        // Native keeps the old outcome/idle while a later execution is running.
+        if (resumeOnPendingRead) sessions.get(sessionID)!.time.busy = now;
         return pending.get(sessionID)?.forms ?? [];
       },
     },
-    inbox: {
-      list: async ({ sessionID }: { sessionID: string }) => pending.get(sessionID)?.inbox ?? [],
+    inbox: { list: async ({ sessionID }) => pending.get(sessionID)?.inbox ?? [] },
+  },
+  permission: { list: async ({ sessionID }) => pending.get(sessionID)?.permissions ?? [] },
+  experimental: {
+    automation: {
+      list: async (input) =>
+        scheduled.has(String(input?.sessionID)) ? [{ status: "active" }] : [],
     },
   },
-  permission: {
-    list: async ({ sessionID }: { sessionID: string }) => pending.get(sessionID)?.permissions ?? [],
-  },
-};
+});
 
 await mock.module("./service.js", () => ({ ownService: async () => client }));
 await mock.module("./state.js", () => ({
@@ -91,16 +83,13 @@ const ctx: Context = {
 };
 
 function seed(id = "child", outcome: SessionInfo["outcome"] = "failed", parentID = "parent") {
-  const session: SessionInfo = {
-    cost: 0,
-    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  const session = testSession({
     id,
     parentID,
-    projectID: "project",
     location: { directory: "/cleanup" },
     outcome,
-    time: { created: 1, updated: 1, idle: now - window },
-  };
+    time: { idle: now - window },
+  });
   sessions.set(id, session);
   recorded.push({ sessionID: id, kind: "native" });
   return session;

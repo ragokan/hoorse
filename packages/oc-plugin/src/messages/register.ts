@@ -1,6 +1,7 @@
-import type { MessageListInput, SessionMessageInfo } from "@opencode/client";
+import type { MessageListInput, MessageListOutput, SessionMessageInfo } from "@opencode/client";
+import type { RpcContribution } from "../index";
 import { ownService } from "../runtime/own-service";
-import { isRecord } from "../shared/record";
+import { answer, area, input } from "../runtime/rpc";
 
 const CONTENT_LIMIT = 32 * 1024 * 1024;
 const CHUNK_LIMIT = 2 * 1024 * 1024;
@@ -46,174 +47,112 @@ function indexMessage(message: SessionMessageInfo) {
   };
 }
 
+type Entry = ReturnType<typeof indexMessage>["entry"];
+type Scope = Omit<MessageListInput, "limit"> & {
+  content?: { id: string; sha256: string; offset: number };
+};
+interface Answer {
+  data: Entry[];
+  cursor: MessageListOutput["cursor"];
+  content?:
+    | { state: "changed" | "too_large" }
+    | {
+        state: "ready";
+        id: string;
+        sha256: string;
+        byteSize: number;
+        offset: number;
+        /** Base64 of the message's JSON from `offset`, at most CHUNK_LIMIT bytes of it. */
+        data: string;
+        nextOffset: number | null;
+      };
+}
+
+const methods = {
+  "sessions.message_index": {
+    input: input<Scope>({
+      type: "object",
+      additionalProperties: false,
+      required: ["sessionID"],
+      properties: {
+        sessionID: { type: "string", minLength: 1, maxLength: 256 },
+        cursor: { type: "string", maxLength: 8192 },
+        order: { enum: ["asc", "desc"] },
+        type: {
+          enum: [
+            "agent-switched",
+            "model-switched",
+            "location-switched",
+            "user",
+            "synthetic",
+            "system",
+            "skill",
+            "shell",
+            "assistant",
+            "compaction",
+            "idle",
+          ],
+        },
+        content: {
+          type: "object",
+          additionalProperties: false,
+          required: ["id", "sha256", "offset"],
+          properties: {
+            id: { type: "string", minLength: 1, maxLength: 256 },
+            sha256: { type: "string", minLength: 64, maxLength: 64 },
+            offset: { type: "integer", minimum: 0, maximum: CONTENT_LIMIT - 1 },
+          },
+        },
+      },
+    }),
+    output: answer<Answer>(),
+  },
+} as const;
+
 // Recovery keeps the exact one-message native window and never writes native history.
-export function createMessageIndexRpc() {
-  const types = [
-    "agent-switched",
-    "model-switched",
-    "location-switched",
-    "user",
-    "synthetic",
-    "system",
-    "skill",
-    "shell",
-    "assistant",
-    "compaction",
-    "idle",
-  ] as const;
-  type Scope = Omit<MessageListInput, "limit"> & {
-    content?: { id: string; sha256: string; offset: number };
-  };
-  function isScope(input: unknown): input is Scope {
-    if (!isRecord(input) || typeof input.sessionID !== "string") return false;
-    const { cursor, order, type, content } = input;
-    return (
-      (cursor === undefined || typeof cursor === "string") &&
-      (order === undefined || order === "asc" || order === "desc") &&
-      (type === undefined || types.some((name) => name === type)) &&
-      (content === undefined ||
-        (isRecord(content) &&
-          typeof content.id === "string" &&
-          typeof content.sha256 === "string" &&
-          typeof content.offset === "number"))
-    );
-  }
-  return {
-    methods: {
-      "sessions.message_index": {
-        input: {
-          type: "object",
-          additionalProperties: false,
-          required: ["sessionID"],
-          properties: {
-            sessionID: { type: "string", minLength: 1, maxLength: 256 },
-            cursor: { type: "string", maxLength: 8192 },
-            order: { enum: ["asc", "desc"] },
-            type: { enum: types },
-            content: {
-              type: "object",
-              additionalProperties: false,
-              required: ["id", "sha256", "offset"],
-              properties: {
-                id: { type: "string", minLength: 1, maxLength: 256 },
-                sha256: { type: "string", minLength: 64, maxLength: 64 },
-                offset: { type: "integer", minimum: 0, maximum: CONTENT_LIMIT - 1 },
-              },
-            },
-          },
+export function createMessageIndexRpc(): RpcContribution {
+  return area(methods, {
+    async "sessions.message_index"(scope, context): Promise<Answer> {
+      const { sessionID, cursor, order = "desc", type } = scope;
+      const page = await (
+        await ownService()
+      ).session.message.list(
+        { sessionID, limit: 1, ...(cursor ? { cursor } : { order }), ...(type ? { type } : {}) },
+        {
+          signal: context.signal,
+          ...(scope.content ? { maxResponseBytes: CONTENT_LIMIT + 128 * 1024 } : {}),
         },
-        output: {
-          type: "object",
-          additionalProperties: false,
-          required: ["data", "cursor"],
-          properties: {
-            data: {
-              type: "array",
-              maxItems: 1,
-              items: {
-                type: "object",
-                additionalProperties: false,
-                required: ["id", "type", "time", "byteSize"],
-                properties: {
-                  id: { type: "string", maxLength: 256 },
-                  type: { enum: types },
-                  byteSize: { type: "integer", minimum: 0 },
-                  sha256: { type: "string", minLength: 64, maxLength: 64 },
-                  outcome: { enum: ["succeeded", "failed", "interrupted"] },
-                  time: {
-                    type: "object",
-                    additionalProperties: false,
-                    required: ["created"],
-                    properties: { created: { type: "number" } },
-                  },
-                },
-              },
-            },
-            content: {
-              anyOf: [
-                {
-                  type: "object",
-                  additionalProperties: false,
-                  required: ["state"],
-                  properties: { state: { enum: ["changed", "too_large"] } },
-                },
-                {
-                  type: "object",
-                  additionalProperties: false,
-                  required: ["state", "id", "sha256", "byteSize", "offset", "data", "nextOffset"],
-                  properties: {
-                    state: { const: "ready" },
-                    id: { type: "string", maxLength: 256 },
-                    sha256: { type: "string", minLength: 64, maxLength: 64 },
-                    byteSize: { type: "integer", minimum: 1, maximum: CONTENT_LIMIT },
-                    offset: { type: "integer", minimum: 0, maximum: CONTENT_LIMIT - 1 },
-                    data: { type: "string", maxLength: Math.ceil(CHUNK_LIMIT / 3) * 4 },
-                    nextOffset: {
-                      anyOf: [
-                        { type: "integer", minimum: 1, maximum: CONTENT_LIMIT },
-                        { type: "null" },
-                      ],
-                    },
-                  },
-                },
-              ],
-            },
-            cursor: {
-              type: "object",
-              additionalProperties: false,
-              properties: {
-                next: { anyOf: [{ type: "string", maxLength: 8192 }, { type: "null" }] },
-                previous: { anyOf: [{ type: "string", maxLength: 8192 }, { type: "null" }] },
-              },
-            },
-          },
+      );
+      const indexed = page.data[0] ? indexMessage(page.data[0]) : undefined;
+      const data = indexed ? [indexed.entry] : [];
+      if (!scope.content) return { data, cursor: page.cursor };
+      const requested = scope.content;
+      const entry = indexed?.entry;
+      if (
+        !entry ||
+        entry.id !== requested.id ||
+        (entry.sha256 && entry.sha256 !== requested.sha256)
+      )
+        return { data, cursor: page.cursor, content: { state: "changed" } };
+      if (!entry.sha256 || !indexed)
+        return { data, cursor: page.cursor, content: { state: "too_large" } };
+      const bytes = Buffer.from(indexed.serialized, "utf8");
+      if (requested.offset >= bytes.length)
+        throw new Error("Native message content offset is out of range");
+      const end = Math.min(requested.offset + CHUNK_LIMIT, bytes.length);
+      return {
+        data,
+        cursor: page.cursor,
+        content: {
+          state: "ready",
+          id: entry.id,
+          sha256: entry.sha256,
+          byteSize: bytes.length,
+          offset: requested.offset,
+          data: bytes.subarray(requested.offset, end).toString("base64"),
+          nextOffset: end === bytes.length ? null : end,
         },
-      },
+      };
     },
-    handlers: {
-      async "sessions.message_index"(scope: unknown, context: { signal: AbortSignal }) {
-        if (!isScope(scope)) throw new TypeError("Invalid sessions.message_index input");
-        const { sessionID, cursor, order = "desc", type } = scope;
-        const page = await (
-          await ownService()
-        ).session.message.list(
-          { sessionID, limit: 1, ...(cursor ? { cursor } : { order }), ...(type ? { type } : {}) },
-          {
-            signal: context.signal,
-            ...(scope.content ? { maxResponseBytes: CONTENT_LIMIT + 128 * 1024 } : {}),
-          },
-        );
-        const indexed = page.data[0] ? indexMessage(page.data[0]) : undefined;
-        const data = indexed ? [indexed.entry] : [];
-        if (!scope.content) return { data, cursor: page.cursor };
-        const requested = scope.content;
-        const entry = indexed?.entry;
-        if (
-          !entry ||
-          entry.id !== requested.id ||
-          (entry.sha256 && entry.sha256 !== requested.sha256)
-        )
-          return { data, cursor: page.cursor, content: { state: "changed" } };
-        if (!entry.sha256 || !indexed)
-          return { data, cursor: page.cursor, content: { state: "too_large" } };
-        const bytes = Buffer.from(indexed.serialized, "utf8");
-        if (requested.offset >= bytes.length)
-          throw new Error("Native message content offset is out of range");
-        const end = Math.min(requested.offset + CHUNK_LIMIT, bytes.length);
-        return {
-          data,
-          cursor: page.cursor,
-          content: {
-            state: "ready",
-            id: entry.id,
-            sha256: entry.sha256,
-            byteSize: bytes.length,
-            offset: requested.offset,
-            data: bytes.subarray(requested.offset, end).toString("base64"),
-            nextOffset: end === bytes.length ? null : end,
-          },
-        };
-      },
-    },
-  } as const;
+  });
 }

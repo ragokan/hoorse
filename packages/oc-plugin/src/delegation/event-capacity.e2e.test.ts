@@ -66,7 +66,6 @@ test("watched local children share one own-service event stream and leave fetch 
 }, 90_000);
 
 test("watched children in different folders share the one own-service event stream", async () => {
-  // OpenCode evaluates a fresh plugin copy per Location, each with its own own-service client.
   const service = await startService({ recordEventStreams: true });
   // Children stay running on a held model reply: no permission notice wakes a parent, which would
   // take the scripted turn meant for the next launch.

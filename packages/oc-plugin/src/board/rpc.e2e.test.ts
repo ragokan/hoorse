@@ -1,11 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import type { JsonValue } from "@opencode/client";
-import { mkdir, rm, symlink } from "node:fs/promises";
+import { mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { improvedPlugin, requests } from "../../test-utils/fixtures";
-import { startOpenCode, type OpenCodeService } from "../../test-utils/opencode";
-import { startFakeModel } from "../../test-utils/opencode-model";
-import { createFixtureRepo, fixtureRoot } from "../work/repo-fixtures";
+import { requests } from "../../test-utils/fixtures";
+import { createFixtureRepo } from "../work/repo-fixtures";
 import { readWork } from "../work/shared";
 import {
   closingRef,
@@ -27,39 +25,9 @@ import type {
   BoardProjectResponse,
   BoardSourcesResponse,
 } from "./shared";
+import { stopAfterEach } from "../work/service-fixtures";
 
-const roots: string[] = [];
-const services: OpenCodeService[] = [];
-const models: ReturnType<typeof startFakeModel>[] = [];
-const ghs: BoardGh[] = [];
-
-afterEach(async () => {
-  for (const gh of ghs.splice(0)) await gh.stop();
-  for (const service of services.splice(0)) await service.stop();
-  for (const model of models.splice(0)) await model.stop();
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
-
-async function scratch(prefix: string) {
-  const root = await fixtureRoot(prefix);
-  roots.push(root);
-  return root;
-}
-
-async function serviceWith(
-  env: Record<string, string>,
-  options?: Record<string, string>,
-): Promise<OpenCodeService> {
-  const model = startFakeModel({ turns: [{ text: "ok" }] });
-  models.push(model);
-  const service = await startOpenCode({
-    config: model.config,
-    plugins: [options ? { package: improvedPlugin, options } : improvedPlugin],
-    plain: { env },
-  });
-  services.push(service);
-  return service;
-}
+const { cleanups, scratch, serviceWith } = stopAfterEach();
 
 /** What a refused `board.*` call rejects with. */
 async function refused(promise: Promise<unknown>) {
@@ -239,7 +207,7 @@ async function rig(
 ) {
   const root = await scratch(prefix);
   const gh = installBoardGh(join(root, "bin"), board, { auth });
-  ghs.push(gh);
+  cleanups.push(() => gh.stop());
   const service = await serviceWith(gh.env, options);
   const folder = join(service.root, "acme");
   await createFixtureRepo(folder, "next", { origin: `https://github.com/${REPO}.git` });

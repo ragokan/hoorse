@@ -10,15 +10,13 @@ interface FiberFailure {
 
 type Reporter = (failure: FiberFailure) => void;
 
-// One service owns every Location's fibers, so the reporter is process-wide too. The newest
-// registration reports; unregistering restores nothing, because a closed Location has no problems
-// left to store.
-let reporter: Reporter | undefined;
+// One service owns every Location's fibers, so one report is enough: the newest open Location makes it.
+const reporters = new Set<Reporter>();
 
 export function setFiberFailureReporter(next: Reporter): () => void {
-  reporter = next;
+  reporters.add(next);
   return () => {
-    if (reporter === next) reporter = undefined;
+    reporters.delete(next);
   };
 }
 
@@ -27,6 +25,7 @@ export function setFiberFailureReporter(next: Reporter): () => void {
  * Reporting must never change how the failure is retained, so a reporter that throws is ignored.
  */
 export function reportFiberFailure(exit: Exit.Exit<unknown, unknown>): void {
+  const reporter = [...reporters].at(-1);
   if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause) || !reporter) return;
   try {
     reporter({

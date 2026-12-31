@@ -13,7 +13,7 @@
     "#aot/*": "./aot/*"
   },
   "exports": {
-    ".": "./src/index.ts",
+    ".": "./src/entry.ts",
     "./tui": "./src/tui/index.ts",
     "./package.json": "./package.json",
     "./activation": "./src/runtime/activation.ts",

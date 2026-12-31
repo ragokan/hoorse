@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { Location } from "@opencode/plugin";
+import { Location, type Rpc } from "@opencode/plugin";
+import type { RpcCallContext } from "@opencode/plugin/promise/rpc";
 import { Schema } from "effect";
 import { memoryContext } from "../runtime/fixtures/storage.js";
 import path from "node:path";
 import { startOpenCode } from "../delegation-catalog/test-server";
 import { createFolderMcp } from "./register";
 import { locked } from "../runtime/locks";
+import { isRecord } from "../shared/record";
 
 async function policyFixture() {
   const directory = await realpath(await mkdtemp(path.join(tmpdir(), "mcp-policy-")));
@@ -56,7 +58,7 @@ async function policyFixture() {
       },
     },
   });
-  const context: Parameters<(typeof folder.handlers)["mcp.folder.set"]>[1] = {
+  const context: RpcCallContext<Rpc.PortableMethod> = {
     signal: new AbortController().signal,
     error: (...[, message]) => {
       throw new Error(message);
@@ -65,7 +67,12 @@ async function policyFixture() {
   return {
     directory,
     events,
-    get: folder.handlers["mcp.folder.get"],
+    get: async () => {
+      const answer = await folder.handlers["mcp.folder.get"](null, context);
+      if (!isRecord(answer) || typeof answer.revision !== "string")
+        throw new Error("Expected the folder's selection");
+      return { overrides: answer.overrides, revision: answer.revision };
+    },
     mutate: (method: "set" | "reset", revision: string) =>
       folder.handlers[`mcp.folder.${method}`](
         { server: "fixture", enabled: true, expectedRevision: revision },

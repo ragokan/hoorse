@@ -1,19 +1,9 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { clearWorkCache } from "../work/cache";
-import { resetProjectScope } from "../work/graphql";
-import { boardDeps, fakeGhHarness, issueNode, prNode } from "./fixtures";
-import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
+import { expect, test } from "bun:test";
+import { boardDeps, boardHarness, issueNode, prNode } from "./fixtures";
+import { boardSettings } from "./settings-fixture";
 import { pickProject, suggestProject, SUGGEST_CACHE_MS } from "./suggest";
 
-const harness = fakeGhHarness();
-beforeEach(() => {
-  clearWorkCache();
-  resetProjectScope();
-});
-afterEach(async () => {
-  await cleanupBoardSettings();
-  await harness.cleanup();
-});
+const harness = boardHarness();
 
 const usage = (projects: string[], updated = 0) => ({ projects, updated });
 

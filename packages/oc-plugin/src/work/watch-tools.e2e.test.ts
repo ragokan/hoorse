@@ -10,6 +10,7 @@ import { startFakeModel, type ModelTurn } from "../../test-utils/opencode-model"
 import { installFakeGh, type FakeGhReply } from "./fake-gh.js";
 import { readWork, type WorkRecord } from "./shared.js";
 import { workMetadata } from "./writer.js";
+import { graphql, LOGGED_IN, output, refusal } from "./tool-fixtures.js";
 
 type HistoryItem = Awaited<ReturnType<OpenCodeService["client"]["session"]["context"]>>[number];
 type AssistantTool = Extract<
@@ -26,30 +27,6 @@ afterEach(async () => {
   for (const model of models.splice(0)) await model.stop();
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
-
-const LOGGED_IN = { "auth status": { stdout: "Logged in to github.com\n" } } as const;
-
-function graphql(reply: { title?: string; typename?: string } = {}): Record<string, FakeGhReply> {
-  return {
-    "api graphql": {
-      stdout: JSON.stringify({
-        data: {
-          repository: {
-            nameWithOwner: "Acme/Widget",
-            issueOrPullRequest: {
-              __typename: reply.typename ?? "PullRequest",
-              title: reply.title ?? "Add the card",
-              url: "https://github.com/Acme/Widget/pull/12",
-              state: "OPEN",
-              isDraft: false,
-              merged: false,
-            },
-          },
-        },
-      }),
-    },
-  };
-}
 
 const PLUGIN_SOURCE = `import nativePlugin, { setup } from ${JSON.stringify(
   resolve(import.meta.dir, "../index.ts"),
@@ -153,18 +130,6 @@ async function runTool(
   }
   if (!part) throw new Error(`Missing recorded tool call ${name}: ${JSON.stringify(history)}`);
   return part.state;
-}
-
-function output(state: Awaited<ReturnType<typeof runTool>>): Record<string, unknown> {
-  expect(state.status).toBe("completed");
-  if (state.status !== "completed" || state.content[0]?.type !== "text")
-    throw new Error("Missing result");
-  return JSON.parse(state.content[0].text ?? "{}");
-}
-
-function refusal(state: Awaited<ReturnType<typeof runTool>>, text: string) {
-  expect(state.status).toBe("error");
-  expect(JSON.stringify(state)).toContain(text);
 }
 
 function metadata(record: WorkRecord): Record<string, JsonValue> {

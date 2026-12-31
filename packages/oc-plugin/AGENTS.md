@@ -4,8 +4,10 @@ This is hoorse-oc-plugin (oc-plugin), `packages/oc-plugin` in the Hoorse reposit
 [CLAUDE.md](../../CLAUDE.md) applies too. Read README.md first. Keep the plugin ID, RPC namespace,
 options and the other [runtime identities](README.md) compatible.
 Use the host-provided Effect runtime; never bundle another copy.
-OpenCode can load this module once per Location: state that must exist once per process lives on
-`globalThis` under a versioned `Symbol.for` key (`src/runtime/service.ts`).
+OpenCode evaluates the plugin once per process and runs its `setup` once per Location (`src/entry.ts`), so Locations
+share module values: what one registers in them must go when it closes, without switching off another's. A development
+entry or a test can load a second copy: state that must exist once per process lives on `globalThis` under a versioned
+`Symbol.for` key (`src/runtime/service.ts`).
 
 Claude pooling, its CLI and credential fixtures come from the pinned private cc-proxy dependency. Keep ownership, activation retries, native
 session markers and Claude auth feedback under src/accounts/claude. See README.md for the
@@ -16,8 +18,8 @@ cc-proxy and never on Hoorse: no import, no package dependency, no copied Hoorse
 built on this package and reuses its logic, so logic both need lives here; logic this package and
 cc-proxy both need lives in cc-proxy and is imported from it.
 
-OpenCode loads this package from hosts' live Hoorse checkouts (`~/coding/hoorse-live`) and watches
-its source. Never edit, pull, check out, install or build inside a loaded checkout; use a worktree
+OpenCode loads this package from hosts' live Hoorse checkouts (`~/coding/hoorse-live`) at its next start, and starts
+the Claude launcher from there at any time. Never edit, pull, check out, install or build inside a loaded checkout; use a worktree
 or a separate clone.
 
 Never run bare `opencode`, point tests at installed services, or use real account

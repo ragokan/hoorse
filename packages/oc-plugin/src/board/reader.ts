@@ -77,7 +77,7 @@ interface Shared {
   lastAsked: Map<string, number>;
   askedWritten: Map<string, { at: number; key: string }>;
 }
-// One table for the process, like the cache it is keyed by: a Location that loads again evaluates this module again.
+// One table for the process, like the cache it is keyed by: a development entry evaluates this module per Location.
 const sharedKey = Symbol.for("opencode-improved.board.reader-shared.v1");
 const globals = globalThis as typeof globalThis & { [sharedKey]?: WeakMap<WorkCache, Shared> };
 function sharedOf(cache: WorkCache): Shared {

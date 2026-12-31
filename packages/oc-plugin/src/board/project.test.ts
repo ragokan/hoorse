@@ -1,13 +1,11 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import type { Schema } from "effect";
-import { clearWorkCache } from "../work/cache";
-import { resetProjectScope } from "../work/graphql";
 import {
   boardDeps,
   closingRef,
   memoryStorage,
   draftNode,
-  fakeGhHarness,
+  boardHarness,
   issueNode,
   prNode,
   projectEntry,
@@ -16,18 +14,10 @@ import {
 } from "./fixtures";
 import { knownGhStatus } from "./gql";
 import { parseProject, projectKey, readProject } from "./project";
-import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
+import { boardSettings } from "./settings-fixture";
 import { BOARD } from "./shared";
 
-const harness = fakeGhHarness();
-beforeEach(() => {
-  clearWorkCache();
-  resetProjectScope();
-});
-afterEach(async () => {
-  await cleanupBoardSettings();
-  await harness.cleanup();
-});
+const harness = boardHarness();
 
 const PROJECT = "acme-co/projects/1";
 

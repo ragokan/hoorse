@@ -1,8 +1,8 @@
 import type { SessionInfo } from "@opencode/client";
-import { makeClient, type OwnServiceClient } from "../runtime/own-service";
 import { beforeEach, expect, mock, test } from "bun:test";
 import { memoryContext } from "../runtime/fixtures/storage.js";
-import { withoutJobs } from "./fixture-state";
+import { withoutJobs, queuedInput } from "./fixture-state";
+import { fakeClient } from "./fixture-client.js";
 
 const sessions = new Map<string, SessionInfo>();
 const queued = new Set<string>();
@@ -23,53 +23,19 @@ function row(id: string, parentID: string | undefined, state: "done" | "live" | 
 }
 
 const active = () => Object.fromEntries([...busy].map((id) => [id, { type: "running" as const }]));
-const base = makeClient({ url: "http://127.0.0.1:1" });
-const client: OwnServiceClient = {
-  ...base,
+const native = fakeClient(sessions);
+const client = fakeClient(sessions, {
   session: {
-    ...base.session,
-    get: async ({ sessionID }: { sessionID: string }) => {
-      const found = sessions.get(sessionID);
-      if (!found) throw Object.assign(new Error("missing"), { _tag: "SessionNotFoundError" });
-      return found;
-    },
     active: async () => active(),
     list: async (input = {}) => {
       reads.push(`${input.parentID ?? "*"}:${input.archived}`);
-      const matching = [...sessions.values()].filter(
-        (session) =>
-          (input.parentID === undefined || session.parentID === input.parentID) &&
-          (input.archived === undefined ||
-            (session.time.archived !== undefined) === input.archived),
-      );
-      const start = Number(input.cursor ?? 0);
-      const data = matching.slice(start, start + 100);
-      return {
-        data,
-        cursor: { next: start + 100 < matching.length ? String(start + 100) : null },
-      };
+      return native.session.list(input);
     },
     inbox: {
-      ...base.session.inbox,
-      list: async ({ sessionID }: { sessionID: string }) =>
-        queued.has(sessionID)
-          ? [
-              {
-                id: "input",
-                sessionID,
-                time: { created: 1 },
-                type: "user",
-                delivery: "queue",
-                payload: { text: "queued" },
-              },
-            ]
-          : [],
+      list: async ({ sessionID }) => (queued.has(sessionID) ? [queuedInput(sessionID)] : []),
     },
-    form: { ...base.session.form, list: async () => [] },
   },
-  permission: { ...base.permission, list: async () => [] },
-  experimental: { ...base.experimental, job: { ...base.experimental.job, list: async () => [] } },
-};
+});
 await mock.module("./service.js", () => ({
   ownService: async () => client,
   meetsMinimum: () => true,

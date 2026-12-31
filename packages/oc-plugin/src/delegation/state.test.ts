@@ -6,6 +6,7 @@ import type { ToolContext } from "@opencode/plugin/promise/tool";
 import {
   currentEdgeFor,
   currentEdges,
+  currentEdgesOf,
   digest,
   edges,
   observationKey,
@@ -195,4 +196,94 @@ test("a call replayed over an edge stored without the retired flag returns it", 
   expect(recorded).not.toHaveProperty("permanent");
   expect(await edges(ctx)).toEqual([recorded]);
   expect(problems()).toEqual([]);
+});
+
+test("a parent's current edges are the full read's, without reading other parents' history", async () => {
+  const { ctx: plain, data } = fixture();
+  const prefixes: string[] = [];
+  const scan: typeof plain.storage.scan = async (input) => {
+    prefixes.push(input.prefix);
+    return plain.storage.scan(input);
+  };
+  const ctx = { ...plain, storage: { ...plain.storage, scan } };
+  const add = (
+    parentSessionID: string,
+    sessionID: string,
+    operationID: string,
+    createdAt: number,
+  ) =>
+    data.set(
+      `delegation/edge/${operationID}`,
+      legacyEdge({ parentSessionID, sessionID, operationID, createdAt }),
+    );
+  const point = (parentSessionID: string, sessionID: string, operationID: string) =>
+    data.set(observationKey({ parentSessionID, sessionID }, "source"), operationID);
+  const parents = ["parent", "older", "stale", "crowd", "nobody"];
+  // Two operations on one child: the pointer names the later one.
+  add("parent", "child-a", "a1", 1);
+  add("parent", "child-a", "a2", 3);
+  add("parent", "child-b", "b1", 2);
+  point("parent", "child-a", "a2");
+  point("parent", "child-b", "b1");
+  // Recorded before pointers existed, and a pointer whose edge can't be read.
+  add("older", "child-c", "c1", 4);
+  add("older", "child-c", "c2", 5);
+  add("stale", "child-d", "d1", 6);
+  point("stale", "child-d", "gone");
+  for (let index = 0; index < 300; index++) {
+    add("crowd", `child-${index}`, `crowd-${index}`, 10 + index);
+    point("crowd", `child-${index}`, `crowd-${index}`);
+  }
+  const full = await currentEdges(ctx);
+  for (const parent of parents)
+    expect(await currentEdgesOf(ctx, parent)).toEqual(
+      full
+        .filter((edge) => edge.parentSessionID === parent)
+        .toSorted((a, b) => a.createdAt - b.createdAt),
+    );
+  prefixes.length = 0;
+  expect((await currentEdgesOf(ctx, "parent")).map((edge) => edge.operationID)).toEqual([
+    "b1",
+    "a2",
+  ]);
+  expect(prefixes).toEqual(["delegation/current/parent/"]);
+  await recordEdge(ctx, fixture().context, "child-new", {});
+  expect((await currentEdgesOf(ctx, "parent")).map((edge) => edge.sessionID)).toContain(
+    "child-new",
+  );
+});
+
+test("a delegation whose write fails half way leaves the parent's children as the full read has them", async () => {
+  const { ctx: plain, context } = fixture();
+  let failing = "";
+  const set: typeof plain.storage.set = async (key, value) => {
+    if (failing && key.startsWith(failing)) throw new Error("Storage is full");
+    return plain.storage.set(key, value);
+  };
+  const ctx = { ...plain, storage: { ...plain.storage, set } };
+  const call = (id: string) => ({ ...context, id: Brand.nominal<ToolContext["id"]>()(id) });
+  const operations = async () => {
+    // Sorted: two recorded in one millisecond have no order.
+    const ids = (list: { operationID: string }[]) => list.map((edge) => edge.operationID).sort();
+    const own = ids(await currentEdgesOf(ctx, "parent"));
+    expect(own).toEqual(ids(await currentEdges(ctx)));
+    return own;
+  };
+  const first = await recordEdge(ctx, call("first"), "child", {});
+  expect(await operations()).toEqual([first.operationID]);
+  for (const prefix of ["delegation/current/", "delegation/edge/"]) {
+    failing = prefix;
+    // A follow-up to the same child, and a new child.
+    await expect(recordEdge(ctx, call("next"), "child", {})).rejects.toThrow("Storage is full");
+    expect(await operations()).toEqual([first.operationID]);
+    await expect(recordEdge(ctx, call("other"), "other-child", {})).rejects.toThrow(
+      "Storage is full",
+    );
+    expect(await operations()).toEqual([first.operationID]);
+  }
+  // The same calls again, once storage takes writes.
+  failing = "";
+  const next = await recordEdge(ctx, call("next"), "child", {});
+  const other = await recordEdge(ctx, call("other"), "other-child", {});
+  expect(await operations()).toEqual([next.operationID, other.operationID].sort());
 });

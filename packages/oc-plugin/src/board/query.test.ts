@@ -1,13 +1,12 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clearWorkCache } from "../work/cache";
 import { ghStatus } from "../work/gh";
-import { REF_FIELDS, resetProjectScope } from "../work/graphql";
+import { REF_FIELDS } from "../work/graphql";
 import {
   boardDeps,
-  fakeGhHarness,
+  boardHarness,
   issueNode,
   memoryStorage,
   prNode,
@@ -17,7 +16,7 @@ import { resetBoardEnv } from "./env";
 import { fileTokenStatus, GRAPHQL_URL_ENV } from "./gql";
 import { readMine } from "./mine-read";
 import { readProject } from "./project";
-import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
+import { boardSettings } from "./settings-fixture";
 import {
   itemFields,
   itemQuery,
@@ -31,15 +30,7 @@ import {
 } from "./query";
 import { BOARD, DEFAULT_BOARD_SOURCES, type BoardSources } from "./shared";
 
-const harness = fakeGhHarness();
-beforeEach(() => {
-  clearWorkCache();
-  resetProjectScope();
-});
-afterEach(async () => {
-  await cleanupBoardSettings();
-  await harness.cleanup();
-});
+const harness = boardHarness();
 
 const ALL = { assigned: true, authored: true, reviews: true };
 // 2026-12-17 00:00 at UTC+3.

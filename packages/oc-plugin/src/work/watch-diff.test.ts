@@ -10,34 +10,12 @@ import {
   type WatchChanges,
   type WatchSnapshot,
 } from "./watch-diff";
+import { snap as baseSnap } from "./watch-fixtures";
 
 const ALL: WatchEvent[] = ["checks", "review", "comment", "merge", "close"];
 
-function snap(over: Partial<WatchSnapshot> = {}): WatchSnapshot {
-  return {
-    state: "open",
-    checks: "pending",
-    failed: [],
-    review: "required",
-    status: null,
-    comments: 2,
-    lastCommentBy: "alice",
-    passed: 3,
-    total: 9,
-    ...over,
-    thread: over.thread ?? thread(over.comments ?? 2, over.lastCommentBy),
-  };
-}
-
-/** `count` comments as a reading lists them, the newest by `last`. */
-function thread(count: number, last: string | null | undefined): WatchSnapshot["thread"] {
-  return Array.from({ length: count }, (_, index) => ({
-    id: `c${index}`,
-    by: index + 1 === count && last !== undefined ? last : "alice",
-    made: index + 1,
-    at: index + 1,
-  }));
-}
+const snap = (over: Partial<WatchSnapshot> = {}) =>
+  baseSnap({ comments: 2, lastCommentBy: "alice", ...over });
 
 function diff(
   prev: Partial<WatchSnapshot> | null,

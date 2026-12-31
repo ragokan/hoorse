@@ -1,9 +1,17 @@
-import { existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shellQuote } from "../../shared/shell-quote";
 import { writeFileAtomicSync } from "cc-proxy/control";
-import { chooseLauncher } from "./launcher-binary";
+import { chooseLauncher, type LauncherChoice } from "./launcher-binary";
 import { vanished } from "./replay";
 import { closeTransport } from "./transport";
 
@@ -13,26 +21,32 @@ import { closeTransport } from "./transport";
 // A launch that starts before setup waits in the launcher for setup's ccProxyPath.
 const key = Symbol.for("opencode-improved.cc-proxy.wrapper.v1");
 const globals = globalThis as typeof globalThis & {
-  [key]?: { path: string; options: string; launcher: string; binary?: string | undefined };
+  [key]?: { path: string; options: string; launcher: string; text?: string };
 };
 const launcher = join(import.meta.dir, "launcher.ts");
 
-/** The wrapper script. The launcher is the compiled one when launcher-binary.ts finds a current build, else its source under bun. */
-function script(options: string, choice = chooseLauncher()) {
+/**
+ * The wrapper script. The launcher is the compiled one when launcher-binary.ts finds a current build, else its source
+ * under bun. An app update can take the compiled one away or replace it between two launches: the source runs when it is
+ * gone, and when it is newer than the script, as nothing has asked that file for its stamp yet.
+ */
+function script(options: string, choice: LauncherChoice) {
   const bun = Bun.which("bun");
-  const command = choice.binary
-    ? `exec ${shellQuote(choice.binary)}`
-    : `${bun ? "" : "BUN_BE_BUN=1 "}exec ${shellQuote(bun ?? process.execPath)} ${shellQuote(launcher)}`;
-  return {
-    binary: choice.binary,
-    text: [
-      "#!/usr/bin/env bash",
-      `# launcher: ${choice.reason.replace(/[\r\n]+/g, " ")}`,
-      `export OPENCODE_IMPROVED_CC_PROXY_OPTIONS=${shellQuote(options)}`,
-      `${command} "$@"`,
-      "",
-    ].join("\n"),
-  };
+  const binary = choice.binary && shellQuote(choice.binary);
+  return [
+    "#!/usr/bin/env bash",
+    `# launcher: ${choice.reason.replace(/[\r\n]+/g, " ")}`,
+    `export OPENCODE_IMPROVED_CC_PROXY_OPTIONS=${shellQuote(options)}`,
+    ...(binary
+      ? [
+          // A failed exec goes on to the next line instead of ending the script.
+          "shopt -s execfail",
+          `[ -x ${binary} ] && [ ! ${binary} -nt "$0" ] && exec ${binary} "$@"`,
+        ]
+      : []),
+    `${bun ? "" : "BUN_BE_BUN=1 "}exec ${shellQuote(bun ?? process.execPath)} ${shellQuote(launcher)} "$@"`,
+    "",
+  ].join("\n");
 }
 
 // The folder's name carries the PID of the process that made it, as replay.ts's files do.
@@ -70,12 +84,12 @@ function create() {
   process.once("exit", () => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, "claude");
   const options = join(directory, "cc-proxy-path");
-  const { binary, text } = script(options);
+  const text = script(options, chooseLauncher());
   writeFileSync(path, text, { mode: 0o700 });
-  return { path, options, launcher, binary };
+  return { path, options, launcher, text };
 }
 
-// Hot reloads keep the process's wrapper; a removed temporary directory or a moved plugin gets a new one.
+// The process keeps one wrapper; a removed temporary directory or a moved plugin gets a new one.
 function wrapper() {
   const current = globals[key];
   if (current && current.launcher === launcher && existsSync(current.path)) return current;
@@ -84,25 +98,31 @@ function wrapper() {
   process.env.OPENCODE_CLAUDE_PATH = created.path;
   return created;
 }
-const existing = globals[key];
-if (!existing) sweepStaleWrappers(tmpdir());
+if (!globals[key]) sweepStaleWrappers(tmpdir());
 process.env.OPENCODE_CLAUDE_PATH = wrapper().path;
-// A reload may follow an edit of the launcher's source: the kept wrapper then stops using a binary
-// built from the old one (and starts using a rebuilt one), as a launcher run from source follows the edit.
-if (existing && globals[key] === existing) {
-  const { binary, text } = script(existing.options);
-  if (binary !== existing.binary) {
-    writeFileAtomicSync(existing.path, text, { mode: 0o700 });
-    existing.binary = binary;
-  }
+
+/** Follow the compiled launcher as it is now: installed, gone, or another file. */
+function followLauncher(current: ReturnType<typeof wrapper>) {
+  const choice = chooseLauncher();
+  const text = script(current.options, choice);
+  // A replaced binary with the right stamp leaves the text as it was, but the script runs none newer than itself.
+  if (text === current.text && !(choice.binary && newer(choice.binary, current.path))) return;
+  writeFileAtomicSync(current.path, text, { mode: 0o700 });
+  current.text = text;
+}
+
+function newer(file: string, than: string) {
+  const at = (path: string) => statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  return at(file) > at(than);
 }
 
 /**
- * Hands setup's cc-proxy executable to launches waiting for it; returns the wrapper path. `relay`
+ * Hands setup's cc-proxy executable to launches waiting for it; returns the wrapper path. Runs for each folder. `relay`
  * is this process's loopback relay to a remote pool host, which launches hand to cc-proxy.
  */
 export function publishProxyPath(path: string, root?: string, relay?: string) {
   const current = wrapper();
+  followLauncher(current);
   const published =
     root === undefined && relay === undefined ? path : JSON.stringify({ path, root, relay });
   writeFileAtomicSync(current.options, published, { mode: 0o600 });

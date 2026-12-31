@@ -1,40 +1,14 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { object, string } from "../delegation/values.js";
-import { mkdir, rm, symlink } from "node:fs/promises";
+import { mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { requests, improvedPlugin } from "../../test-utils/fixtures";
-import { startOpenCode, type OpenCodeService } from "../../test-utils/opencode";
-import { startFakeModel } from "../../test-utils/opencode-model";
-import { createFixtureRepo, createPlainFolder, fixtureRoot } from "./repo-fixtures";
+import { requests } from "../../test-utils/fixtures";
+import { type OpenCodeService } from "../../test-utils/opencode";
+import { createFixtureRepo, createPlainFolder } from "./repo-fixtures";
 import { installSearchGh, type FakeRepo } from "./search-fixtures";
+import { stopAfterEach } from "./service-fixtures";
 
-const roots: string[] = [];
-const services: OpenCodeService[] = [];
-const models: ReturnType<typeof startFakeModel>[] = [];
-
-afterEach(async () => {
-  for (const service of services.splice(0)) await service.stop();
-  for (const model of models.splice(0)) await model.stop();
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
-
-async function scratch(prefix: string) {
-  const root = await fixtureRoot(prefix);
-  roots.push(root);
-  return root;
-}
-
-async function serviceWith(path: string): Promise<OpenCodeService> {
-  const model = startFakeModel({ turns: [{ text: "ok" }] });
-  models.push(model);
-  const service = await startOpenCode({
-    config: model.config,
-    plugins: [improvedPlugin],
-    plain: { env: { PATH: path } },
-  });
-  services.push(service);
-  return service;
-}
+const { scratch, serviceWith } = stopAfterEach();
 
 const item = (
   number: number,
@@ -78,7 +52,7 @@ async function checkoutsFolder(service: OpenCodeService) {
 test("work.search and work.resolve answer over the real RPC path: repositories found in the folder, one list read each, cached", async () => {
   const root = await scratch("work-search-e2e-");
   const gh = installSearchGh(join(root, "bin"), REPOS);
-  const service = await serviceWith(gh.env.PATH);
+  const service = await serviceWith(gh.env);
   const folder = await checkoutsFolder(service);
   const session = await service.client.session.create({ location: { directory: folder } });
   const api = requests(service);
@@ -134,7 +108,7 @@ test("work.search and work.resolve answer over the real RPC path: repositories f
 test("work.search inside one work tree reads that repository alone; a plain folder has none", async () => {
   const root = await scratch("work-search-tree-");
   const gh = installSearchGh(join(root, "bin"), REPOS);
-  const service = await serviceWith(gh.env.PATH);
+  const service = await serviceWith(gh.env);
   const tree = await createFixtureRepo(service.root, "tree", {
     origin: "https://github.com/rendair-ai/rendair-api.git",
   });
@@ -158,7 +132,7 @@ test("work.search inside one work tree reads that repository alone; a plain fold
 test("gh signed out, gh missing and an unknown session answer plainly", async () => {
   const root = await scratch("work-search-nogh-");
   const out = installSearchGh(join(root, "out"), REPOS, { auth: "signed-out" });
-  const signedOut = await serviceWith(out.env.PATH);
+  const signedOut = await serviceWith(out.env);
   const folderOut = await checkoutsFolder(signedOut);
   const sessionOut = await signedOut.client.session.create({ location: { directory: folderOut } });
   const apiOut = requests(signedOut);
@@ -190,7 +164,7 @@ test("gh signed out, gh missing and an unknown session answer plainly", async ()
   const git = Bun.which("git");
   if (git) await symlink(git, join(bin, "git"));
   await symlink(process.execPath, join(bin, "bun"));
-  const missing = await serviceWith(bin);
+  const missing = await serviceWith({ PATH: bin });
   const folder = await checkoutsFolder(missing);
   const session = await missing.client.session.create({ location: { directory: folder } });
   expect(

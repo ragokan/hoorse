@@ -58,6 +58,11 @@ export interface WorkSearchResponse {
   items: HashItem[];
 }
 
+export interface WorkResolveRequest {
+  sessionID: string;
+  numbers: number[];
+}
+
 export interface WorkResolveResponse {
   gh: GhStatus;
   /** GitHub repositories found in the session's folder. */

@@ -4,8 +4,9 @@ import { memoryContext } from "../runtime/fixtures/storage";
 import type { SessionInfo } from "@opencode/client";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import type { Edge } from "./state";
-import { testEdge } from "./fixture-state";
+import { testEdge, testSession } from "./fixture-state";
 import { makeClient } from "../runtime/own-service";
+import { fakeClient } from "./fixture-client.js";
 // Shared scratch root under /tmp; mkdtemp does not create parents (GitHub runners lack it).
 await mkdir("/tmp/opencode", { recursive: true });
 
@@ -49,46 +50,32 @@ const listPending = (kind: string, sessionID: string) =>
     if (kind === "permission") await stage("permission", sessionID);
     return structuredClone(pending.get(`${kind}/${sessionID}`) ?? []);
   });
-const client = {
+const client = fakeClient(sessions, {
   session: {
-    list: async ({ parentID, archived }: { parentID?: string; archived: boolean }) => ({
-      data: [...sessions.values()]
-        .filter(
-          (s) =>
-            (parentID === undefined || s.parentID === parentID) &&
-            (s.time.archived !== undefined) === archived,
-        )
-        .map((s) => structuredClone(s)),
-      cursor: { next: null },
-    }),
-    get: ({ sessionID }: { sessionID: string }) =>
+    get: ({ sessionID }) =>
       nativeRead(async () => {
         await stage("session-get", sessionID);
         return structuredClone(sessions.get(sessionID));
       }),
     active: async () => structuredClone(active),
-    form: { list: async ({ sessionID }: { sessionID: string }) => listPending("form", sessionID) },
-    inbox: {
-      list: async ({ sessionID }: { sessionID: string }) => listPending("inbox", sessionID),
-    },
-    interrupt: async ({ sessionID }: { sessionID: string }) => {
+    form: { list: async ({ sessionID }) => listPending("form", sessionID) },
+    inbox: { list: async ({ sessionID }) => listPending("inbox", sessionID) },
+    interrupt: async ({ sessionID }) => {
       mutations.push(`interrupt/${sessionID}`);
       return { interrupted: false };
     },
-    update: async ({ sessionID }: { sessionID: string }) => {
+    update: async ({ sessionID }) => {
       sessions.get(sessionID)!.time.archived = now;
       mutations.push(`archive/${sessionID}`);
       await stage("update", sessionID);
     },
   },
-  permission: {
-    list: async ({ sessionID }: { sessionID: string }) => listPending("permission", sessionID),
-  },
+  permission: { list: async ({ sessionID }) => listPending("permission", sessionID) },
   experimental: {
-    job: { list: async () => [] },
     automation: {
-      list: ({ sessionID }: { sessionID: string }) =>
+      list: (input) =>
         nativeRead(async () => {
+          const sessionID = String(input?.sessionID);
           scheduleReads++;
           const result = scheduled.has(sessionID) ? [{ status: "active" }] : [];
           await stage("schedule-result", sessionID);
@@ -96,7 +83,7 @@ const client = {
         }),
     },
   },
-};
+});
 await mock.module("./service.js", () => ({ ownService: async () => client }));
 await mock.module("./attention.js", () => ({
   isAttentionNotice: (item: { notice?: boolean }) => item.notice === true,
@@ -142,16 +129,13 @@ const ctx = {
   },
 };
 function seed(id = "root", parentID = "parent") {
-  const session: SessionInfo = {
-    cost: 0,
-    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  const session = testSession({
     id,
     parentID,
-    projectID: "project",
     location: { directory: scratch },
     outcome: "failed",
-    time: { created: 1, updated: 1, idle: now - idleWindow },
-  };
+    time: { idle: now - idleWindow },
+  });
   sessions.set(id, session);
   recorded.push(
     testEdge({

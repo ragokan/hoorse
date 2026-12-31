@@ -10,6 +10,7 @@ import {
   queryByGh,
   quote,
   refFields,
+  repoPart,
   withProjectFallback,
 } from "./graphql";
 import type { LinkKind } from "./shared";
@@ -275,15 +276,6 @@ export function refKey(ref: string): string {
   return ref.toLowerCase();
 }
 
-function split(ref: string): { repo: string; number: number } | null {
-  const at = ref.lastIndexOf("#");
-  if (at <= 0) return null;
-  const number = Number(ref.slice(at + 1));
-  const repo = ref.slice(0, at);
-  if (!Number.isInteger(number) || number <= 0 || !/^[^/\s]+\/[^/\s]+$/.test(repo)) return null;
-  return { repo, number };
-}
-
 export interface WatchedRead {
   /** By `refKey(ref)`; a ref GitHub did not answer for is absent. */
   readings: Map<string, WatchReading>;
@@ -317,7 +309,7 @@ export async function readWatched(
   const query = opts.query ?? ((target, signal) => queryWatchRepository(target, { signal }));
   const byRepo = new Map<string, WatchTarget>();
   for (const ref of refs) {
-    const parsed = split(ref);
+    const parsed = repoPart(ref);
     if (!parsed) continue;
     const key = parsed.repo.toLowerCase();
     const target = byRepo.get(key) ?? { repo: parsed.repo, numbers: [] };
