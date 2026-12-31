@@ -29,11 +29,11 @@ const assistant = (time: number, text: string) => ({
   content: [{ type: "text", text }],
 });
 
-function fake(sessions: Record<string, FakeSession>, replies: string[]) {
+function fake(sessions: Record<string, FakeSession>, replies: string[], directory = agentDir) {
   const prompts: { sessionID: string; prompt: string }[] = [];
   const hooks: ((input: { sessionID: string }) => Promise<void>)[] = [];
   const ctx = standIn<Plugin.Context>({
-    location: { directory: agentDir },
+    location: { directory },
     options: {},
     session: {
       get: async ({ sessionID }: { sessionID: string }) => {
@@ -210,6 +210,26 @@ test("going idle checks after the quiet time, or at once after a burst of messag
   for (let wait = 0; wait < 100 && prompts.length < 2; wait++) await Bun.sleep(5);
   expect(prompts.map((entry) => entry.sessionID)).toEqual(["quiet", "burst"]);
   await auto.dispose();
+});
+
+test("agents keep each other's checked chats, so a reload doesn't ask about them again", async () => {
+  const chats = (directory: string, ids: string[]) =>
+    Object.fromEntries(
+      ids.map((id) => [id, { directory, messages: [user(5, "I like tea", "alex")] }]),
+    );
+  const options = { root: join(root, "shared"), settingsFile };
+  const home = fake(chats(agentDir, ["a0", "a1"]), []);
+  const garden = fake(chats(otherDir, ["b0", "b1"]), [], otherDir);
+  const first = (await registerAutoMemory(home.ctx, options))!;
+  const second = (await registerAutoMemory(garden.ctx, options))!;
+  for (const id of [0, 1]) {
+    await first.check(`a${id}`);
+    await second.check(`b${id}`);
+  }
+  expect(home.prompts).toHaveLength(2);
+  const again = (await registerAutoMemory(home.ctx, options))!;
+  await again.check("a1");
+  expect(home.prompts).toHaveLength(2);
 });
 
 test("no root, no automatic memories", async () => {

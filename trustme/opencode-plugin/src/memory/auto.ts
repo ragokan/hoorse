@@ -2,7 +2,8 @@
 // messages, one side request in the chat's own context (session.generate, not shown in the chat) picks out lasting
 // facts from the messages since the last check, and they are saved with source "automatic". A chat with many new
 // messages is checked at once, so a long conversation is covered before compaction summarizes it.
-import { mkdir, readFile, realpath } from "node:fs/promises";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import { isRecord } from "../record";
@@ -16,7 +17,6 @@ import {
   listEntries,
   type MemoryPlace,
   personPlace,
-  replaceFile,
 } from "./store";
 
 /** Quiet time after a turn before a chat is checked. */
@@ -118,38 +118,35 @@ export function parseCandidates(reply: string, people: ReadonlySet<string>): Can
   return found;
 }
 
-/** Per chat, the creation time of the newest message already checked. */
+/**
+ * Per chat, the creation time of the newest message already checked. Every agent's plugin keeps the one file, all in one
+ * process, so a write reads it again and nothing runs in between.
+ */
 class Checkpoints {
-  private cache: Record<string, number> | undefined;
   constructor(private readonly path: string) {}
 
-  async get(sessionID: string): Promise<number> {
-    return (await this.all())[sessionID] ?? 0;
+  get(sessionID: string): number {
+    return this.all()[sessionID] ?? 0;
   }
 
-  async set(sessionID: string, time: number): Promise<void> {
-    const all = await this.all();
-    delete all[sessionID];
-    all[sessionID] = time;
-    const keys = Object.keys(all);
-    for (const key of keys.slice(0, Math.max(0, keys.length - MAX_SESSIONS))) delete all[key];
-    await mkdir(dirname(this.path), { recursive: true, mode: 0o700 });
-    await replaceFile(this.path, JSON.stringify(all));
+  set(sessionID: string, time: number) {
+    const { [sessionID]: _, ...others } = this.all();
+    const kept = Object.entries(others).slice(1 - MAX_SESSIONS);
+    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
+    const next = this.path + ".next";
+    writeFileSync(next, JSON.stringify(Object.fromEntries([...kept, [sessionID, time]])), {
+      mode: 0o600,
+    });
+    renameSync(next, this.path);
   }
 
-  private async all(): Promise<Record<string, number>> {
-    if (this.cache) return this.cache;
+  private all(): Record<string, number> {
     try {
-      const parsed: unknown = JSON.parse(await readFile(this.path, "utf8"));
-      const times: Record<string, number> = {};
-      for (const [id, time] of Object.entries(isRecord(parsed) ? parsed : {}))
-        if (typeof time === "number") times[id] = time;
-      this.cache = times;
+      return JSON.parse(readFileSync(this.path, "utf8"));
     } catch {
       // No file yet, or an unreadable one: every chat starts unchecked.
-      this.cache = {};
+      return {};
     }
-    return this.cache;
   }
 }
 
@@ -194,7 +191,7 @@ export async function registerAutoMemory(
   async function run(sessionID: string): Promise<number> {
     if (!(await ownChat(sessionID))) return 0;
     const messages: readonly ChatMessage[] = await ctx.session.context({ sessionID });
-    const since = await checkpoints.get(sessionID);
+    const since = checkpoints.get(sessionID);
     const fresh = messages.filter(
       (message) =>
         created(message) > since && (startsTurn(message) || message.type === "assistant"),
@@ -202,7 +199,7 @@ export async function registerAutoMemory(
     const newest = Math.max(since, ...fresh.map(created));
     const prompt = memoryPrompt(fresh);
     if (prompt === undefined) {
-      if (newest > since) await checkpoints.set(sessionID, newest);
+      if (newest > since) checkpoints.set(sessionID, newest);
       return 0;
     }
     const people = new Set(
@@ -213,7 +210,7 @@ export async function registerAutoMemory(
     const reply = await ctx.session.generate({ sessionID, prompt });
     let saved = 0;
     for (const candidate of parseCandidates(reply.text, people)) if (await save(candidate)) saved++;
-    await checkpoints.set(sessionID, newest);
+    checkpoints.set(sessionID, newest);
     return saved;
   }
 
@@ -236,7 +233,7 @@ export async function registerAutoMemory(
     clearTimeout(timers.get(sessionID));
     timers.delete(sessionID);
     if (!(await ownChat(sessionID))) return;
-    const since = await checkpoints.get(sessionID);
+    const since = checkpoints.get(sessionID);
     const messages: readonly ChatMessage[] = await ctx.session.context({ sessionID });
     const waiting = messages.filter((message) => created(message) > since).length;
     if (waiting >= BURST_MESSAGES) return checkLater(sessionID);
