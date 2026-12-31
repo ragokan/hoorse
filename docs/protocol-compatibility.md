@@ -81,8 +81,7 @@ Bridge error codes stay strings. An app that does not know a code accepts it as 
 keeps its transient read retries, so a new code needs no new frame or handshake.
 `location_not_ready` is transient folder activation, not a host outage; preserve read backoff and
 temporarily-unavailable labels without grouping it into an `opencode_unavailable` incident.
-`invalid_diff`, `session_folder_unknown` and `delete_unconfirmed` keep their scoped failure
-messages. The composer is read-only for an archived session ([History](history.md#archived-sessions)).
+`invalid_diff` and `delete_unconfirmed` keep their scoped failure messages. The composer is read-only for an archived session ([History](history.md#archived-sessions)).
 If a send is refused with `session_archived`, do not retry automatically; keep the draft for the user
 to send after unarchiving.
 

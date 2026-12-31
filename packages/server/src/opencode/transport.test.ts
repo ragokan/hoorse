@@ -3537,22 +3537,6 @@ test.each([
   },
 );
 
-test("an unknown session folder is a scoped fault and does not claim OpenCode is down", async () => {
-  await withBridge(
-    async ({ bridge }) => {
-      const response = await bridge.call(
-        OWNER,
-        call({ method: "GET", path: "/api/session/ses_1/diff" }),
-      );
-      expect(response.payload.error).toEqual({
-        code: "session_folder_unknown",
-        message: "The session's folder is unknown",
-      });
-    },
-    { replies: () => ({ "/api/session/ses_1/diff": { data: [] } }) },
-  );
-});
-
 test("diffs withhold patches of OpenCode's and Hoorse's private files and their descendants", async () => {
   const rows = [
     diffRow("src/app.ts", "+const ok = 1;"),
@@ -3562,35 +3546,26 @@ test("diffs withhold patches of OpenCode's and Hoorse's private files and their 
     diffRow("private/", ""),
   ];
   await withBridge(
-    async ({ native, bridge, folder }) => {
+    async ({ bridge, folder }) => {
       const location = { "location[directory]": folder };
-      const vcs = await bridge.call(
+      const reply = await bridge.call(
         OWNER,
         call({ method: "GET", path: "/api/vcs/diff", query: { ...location, mode: "working" } }),
       );
-      const session = await bridge.call(
-        OWNER,
-        call({ method: "GET", path: "/api/session/ses_1/diff" }),
-      );
-      for (const reply of [vcs, session]) {
-        expect(reply.payload.error).toBeNull();
-        expect(field(field(reply.payload.body, "data"), "data")).toEqual([
-          diffRow("src/app.ts", "+const ok = 1;"),
-          diffRow("opencode.jsonc", ""),
-          diffRow("nested/auth.json", ""),
-          diffRow("private/keys/a.txt", ""),
-          diffRow("private/", ""),
-        ]);
-        expect(JSON.stringify(reply)).not.toContain("sk-diff-secret");
-      }
-      expect(native.seen.map((seen) => seen.path)).toContain("/api/session/ses_1/diff");
+      expect(reply.payload.error).toBeNull();
+      expect(field(field(reply.payload.body, "data"), "data")).toEqual([
+        diffRow("src/app.ts", "+const ok = 1;"),
+        diffRow("opencode.jsonc", ""),
+        diffRow("nested/auth.json", ""),
+        diffRow("private/keys/a.txt", ""),
+        diffRow("private/", ""),
+      ]);
+      expect(JSON.stringify(reply)).not.toContain("sk-diff-secret");
     },
     {
       protectedPaths: (folder) => [join(folder, "private")],
       replies: (folder) => ({
         "/api/vcs/diff": { location: { directory: folder }, data: rows },
-        "/api/session/ses_1": { data: { id: "ses_1", location: { directory: folder } } },
-        "/api/session/ses_1/diff": { data: rows },
       }),
     },
   );
@@ -3601,10 +3576,10 @@ test("encoded parameters are decoded once, checked, and re-encoded; static segme
     const location = { "location[directory]": folder };
     const wellKnown = await bridge.call(
       OWNER,
-      call({ method: "GET", path: "/api/integration/https%3A%2F%2Fexample.com", query: location }),
+      call({ method: "GET", path: "/api/shell/https%3A%2F%2Fexample.com", query: location }),
     );
     expect(wellKnown.payload.error).toBeNull();
-    expect(native.seen.at(-1)?.path).toBe("/api/integration/https%3A%2F%2Fexample.com");
+    expect(native.seen.at(-1)?.path).toBe("/api/shell/https%3A%2F%2Fexample.com");
     const refused = [
       // Managed IDs are checked after decoding.
       { path: "/api/integration/claude%2Dagent/connect/external", body: {}, code: "not_allowed" },
@@ -3614,12 +3589,12 @@ test("encoded parameters are decoded once, checked, and re-encoded; static segme
         code: "not_allowed",
       },
       // A decoded parameter can't be a dot segment.
-      { path: "/api/integration/%2E%2E", code: "not_allowed" },
+      { path: "/api/shell/%2E%2E", code: "not_allowed" },
       { path: "/api/session/%2e/message", code: "not_allowed" },
       // Static segments never decode.
       { path: "/api/%63redential", code: "not_allowed" },
       { path: "/api/session%2Factive", code: "not_allowed" },
-      { path: "/api/integration/%ZZ", code: "not_allowed" },
+      { path: "/api/shell/%ZZ", code: "not_allowed" },
     ];
     const before = native.seen.length;
     for (const attempt of refused) {

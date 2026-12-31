@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { OpenCodeCallRequest } from "@hoorse/protocol/opencode";
 import { OpenCodeBridge } from "./index.js";
 import { isolatedOpenCode } from "./test-utils/isolated.js";
-import { OWNER, json, slowActivation } from "./test-utils/bridge-calls.js";
+import { OWNER, slowActivation } from "./test-utils/bridge-calls.js";
 
 // Split from bridge.e2e.test.ts: each case starts its own OpenCode, and this one waits out a 5.5 s
 // plugin, so it runs beside the rest of that file instead of after it.
@@ -17,7 +17,7 @@ test("plugin calls to a cold folder and the cold control folder wait for their p
   const slow = await slowActivation(`() => new Promise((resolve) => setTimeout(resolve, 5_500))`);
   const cold = await isolatedOpenCode({ plugins: [PLUGIN, slow.href] });
   const control = join(cold.root, "data/opencode-improved/control");
-  const listed = join(cold.root, "integrations");
+  const listed = join(cold.root, "limits");
   await mkdir(listed);
   const { openCodeRpcMethods } = await import("@hoorse/protocol/opencode-rpc-methods");
   const coldBridge = new OpenCodeBridge({
@@ -50,12 +50,12 @@ test("plugin calls to a cold folder and the cold control folder wait for their p
       error: null,
       body: { encoding: "json", data: { output: { projectIDs: [], rev: 0 } } },
     });
-    const integrations = await send({
+    const limits = await send({
       method: "GET",
-      path: "/api/integration",
+      path: "/api/experimental/usage/limits",
       query: { "location[directory]": listed },
     });
-    expect(json<{ data: unknown[] }>(integrations).data.length).toBeGreaterThan(0);
+    expect(limits.payload).toMatchObject({ status: 200, error: null });
   } finally {
     await coldBridge.close();
     await cold.close();

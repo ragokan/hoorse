@@ -305,10 +305,8 @@ export class OpenCodeBridge {
           nativeCallMs = performance.now() - nativeStarted;
         });
         if (prepared.route.diffs && native.body.encoding === "json" && response.ok) {
-          const folder =
-            prepared.folder ?? (await this.sessionFolder(endpoint, prepared.params[0]));
           const rows = field(native.body.data, "data");
-          await withholdPrivatePatches(policy, folder, rows);
+          await withholdPrivatePatches(policy, prepared.folder, rows);
         }
         await projectResponse(operation, response, native);
         await this.scopeResponse(scope, prepared, response.ok ? native : undefined, signal);
@@ -465,19 +463,6 @@ export class OpenCodeBridge {
         "session_archived",
         "This session is archived. Unarchive it to send.",
       );
-  }
-
-  // A session's diff paths are relative to its folder's worktree.
-  private async sessionFolder(endpoint: OpenCodeEndpoint, sessionID: string): Promise<string> {
-    const client = nativeClient(this.connection, endpoint, AbortSignal.timeout(DEFAULT_TIMEOUT_MS));
-    const session = await client.session.get({ sessionID }).catch((error: unknown) => {
-      if (error instanceof ClientError && error.reason === "MalformedResponse") throw error;
-      return undefined;
-    });
-    const folder = session?.location?.directory;
-    if (typeof folder !== "string")
-      throw new OpenCodeFault("session_folder_unknown", "The session's folder is unknown");
-    return folder;
   }
 
   async handle({
