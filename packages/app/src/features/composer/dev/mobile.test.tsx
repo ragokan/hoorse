@@ -320,6 +320,21 @@ test("Split View preserves the editor across fullscreen and a wider viewport", a
   expect(app.value(INPUT)).toBe(draft);
 });
 
+test("a phone's Expand button shows from the draft's third line, wrapped or broken", async () => {
+  using app = await open(SESSION, { ...PHONE, storage: { "@hoorse:dev/session-route": "ses_fx_idle" } });
+  await app.waitFor(INPUT);
+  const drafts: [string, number][] = [
+    ["", 0], ["One line", 0], ["One line that wraps once and then ends on the second", 0], ["First\nSecond", 0],
+    ["One line that wraps once and then a second time. ".repeat(2), 1], ["First\nSecond\n", 1], ["First\n\nThird", 1], ["", 0],
+  ];
+  for (const [text, shown] of drafts) {
+    await app.clear(INPUT);
+    if (text) await app.paste(INPUT, { text });
+    await app.wait(50);
+    expect({ text, shown: app.count("id:composer-fullscreen-enter") }).toEqual({ text, shown });
+  }
+});
+
 test("Android New session keeps a failed Create in the fullscreen editor", async () => {
   using app = await newSession(PHONE, { "@hoorse:dev/composer-fail-create": "session" });
   const draft = "First line\nSecond line\nThird line";

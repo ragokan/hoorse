@@ -339,7 +339,6 @@ export function MessageInput(props: MessageInputProps) {
 
   const contentHeight = signal(0);
   const placeholderHeight = signal(0);
-  const renderedLines = signal(0);
   const lineHeightInPoints = signal(0);
   // One and a half content lines on phones (the compact layout), two on the Mac and iPad, in the content type
   // scale's line height so it follows Settings › Appearance. The placeholder stays on the first line; the toolbar is unchanged.
@@ -368,10 +367,9 @@ export function MessageInput(props: MessageInputProps) {
   );
   const canExpand = () => {
     if (!isCompact() || fullscreen() || !props.setFullscreen || sending() || !text()) return false;
-    // Some NSH renderers report the hidden paragraph as one Text line. Input reports its own
-    // wrapped content height without the visible cap. The midpoint allows for rounding and
-    // typeface padding between two and three lines.
-    return renderedLines() > 2 || (lineHeightInPoints() > 0 && contentHeight() >= 2.5 * lineHeightInPoints());
+    // From three lines. The input reports its whole wrapped height without the visible cap; the midpoint allows for
+    // rounding and typeface padding between two and three lines.
+    return lineHeightInPoints() > 0 && contentHeight() >= 2.5 * lineHeightInPoints();
   };
   // The browser blurs the focused textarea while its window isn't key and focuses it again on return:
   // the border and the hint show the input at rest meanwhile.
@@ -463,21 +461,19 @@ export function MessageInput(props: MessageInputProps) {
               </Text>
             </View>
           </If>
+          {/* The placeholder laid out as the editor lays its text: its height, and one line's. Never the draft, whose copy
+              would be laid out again with every key. */}
           <If when={!fullscreen() && ((isCompact() && !!props.setFullscreen) || (isNative && !text()))}>
             <View class="pointer-events-none absolute inset-x-0 top-0 max-md:pr-9" accessibilityElementsHidden>
               <Text
                 class={cx("invisible", composerTextWeightClass(), textSize.content, !isNative && lineHeight.content)}
                 onTextLayout={(e) => {
-                  if (untracked(text)) renderedLines.set(e.lines.length);
-                  else renderedLines.set(0);
                   const first = e.lines[0];
                   if (first) lineHeightInPoints.set(first.bounds.size.height);
                 }}
-                onLayout={(e) => {
-                  if (!untracked(text)) placeholderHeight.set(e.bounds.size.height);
-                }}
+                onLayout={(e) => placeholderHeight.set(e.bounds.size.height)}
               >
-                {(text() || props.placeholder) + "\u200b"}
+                {props.placeholder + "\u200b"}
               </Text>
             </View>
           </If>
