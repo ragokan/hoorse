@@ -1,8 +1,8 @@
 // Per-agent settings (INTERFACES.md §6, §9): <instance config dir>/trustme-agents.json's `agents`, keyed by agent
 // folder (the entries the agents reader turns into OpenCode Agents). Read per call, so an edit applies without a reload.
+import { readFile } from "node:fs/promises";
+import { realPath } from "../disk";
 import { isRecord } from "../record";
-import { readFile, realpath } from "node:fs/promises";
-import { resolve } from "node:path";
 import type { TrustmeToolsOptions } from "./options";
 
 export interface AgentSettings {
@@ -13,14 +13,6 @@ export interface AgentSettings {
   messageAgents?: string[];
   /** Folders of the agent's own its computer may write, beside files/ and images/ (src/sandbox/policy.ts). */
   writableFolders?: string[];
-}
-
-async function canonical(path: string): Promise<string> {
-  try {
-    return await realpath(path);
-  } catch {
-    return resolve(path);
-  }
 }
 
 /** The settings file's entry for an agent folder; undefined when the folder is no agent or the file is unreadable. */
@@ -34,9 +26,9 @@ async function agentEntry(options: TrustmeToolsOptions, directory: string): Prom
     return undefined;
   }
   if (!isRecord(parsed) || !isRecord(parsed.agents)) return undefined;
-  const wanted = await canonical(directory);
+  const wanted = await realPath(directory);
   for (const [folder, value] of Object.entries(parsed.agents))
-    if ((await canonical(folder)) === wanted) return value;
+    if ((await realPath(folder)) === wanted) return value;
   return undefined;
 }
 

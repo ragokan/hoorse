@@ -120,6 +120,39 @@ test("visibility: an agent is its owner's and the people it is shared with; nobo
   }
 });
 
+test("the agents list leaves out the pictures an app says it has, and only for an app that asks", async () => {
+  const h = await household();
+  try {
+    const sam = h.people.byId("sam")!;
+    const full = await h.agents.list(sam);
+    const picture = { override: "data:image/png;base64,AA", color: "#9575db" };
+    expect(full[0].icon).toEqual(picture);
+    // 0.1.10 and older send no `pictures`: they get no new field either.
+    for (const input of [undefined, null, {}, { pictures: "all" }])
+      expect(await h.agents.list(sam, input)).toEqual(full);
+
+    const first = await h.agents.list(sam, { pictures: [] });
+    const known = first[0].icon?.picture;
+    expect(known).toBeString();
+    expect(first[0].icon).toEqual({ ...picture, picture: known! });
+    const second = await h.agents.list(sam, { pictures: ["another", 7, known] });
+    expect(second[0].icon).toEqual({ color: "#9575db", picture: known! });
+    expect(full[0]).toEqual({ ...second[0], icon: picture });
+
+    // A changed picture comes in full, under another name.
+    const worktree = h.agent("health-sam");
+    h.backend.projects = async () => [{ worktree, icon: { override: "data:image/png;base64,BB" } }];
+    const changed = (await h.agents.list(sam, { pictures: [known] }))[0].icon;
+    expect(changed?.override).toBe("data:image/png;base64,BB");
+    expect(changed?.picture).not.toBe(known);
+    // An agent with only a colour has no picture to name.
+    h.backend.projects = async () => [{ worktree, icon: { color: "#4caf50" } }];
+    expect((await h.agents.list(sam, { pictures: [known] }))[0].icon).toEqual({ color: "#4caf50" });
+  } finally {
+    await rm(h.root, { recursive: true, force: true });
+  }
+});
+
 test("an archived agent is seen by nobody, its owner included, and its folder is out of every connection's reach", async () => {
   const h = await household();
   try {

@@ -62,7 +62,7 @@ function ProfileForm(props: { host: HostStore }) {
     <View class="gap-6" testID="profile-page">
       <SettingsSection title="Profile" testID="profile-section">
         <SettingsCard>
-          <SettingsRow label="Picture" hint="Shows beside your messages and in the agents' conversations." testID="profile-picture-row">
+          <SettingsRow label="Picture" hint="Shows beside your messages and in the helpers' chats." testID="profile-picture-row">
             <View class="flex-row flex-wrap items-center justify-end gap-2">
               <PersonAvatar name={name()} avatar={me()?.avatar} size={40} />
               <Button

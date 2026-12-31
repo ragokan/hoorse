@@ -1,132 +1,68 @@
-// One Inbox item. An approval and a question are answered in place with Hoorse's own cards; a finished turn shows its
-// reply with Mark read. Each row names its agent, and the name opens the agent's conversation.
-import { PRESS_SLOP } from "../dashboard/card";
+// What waits on the person, on the Dashboard: whose it is, and the request itself with its answers (requests/card.tsx), or a
+// finished reply with Mark read. The agent's face and name open its chat.
 import { signal, View } from "nsh";
-import { describeCompactTimeAgo, errorMessage, type HostStore } from "../../core";
-import { formDraftSlot } from "../../features/timeline/cards/form-drafts";
-import { PermissionRequestCard } from "../../features/timeline/cards/permission-card";
-import { QuestionFormCard } from "../../features/timeline/cards/question-form-card";
-import { Button, Pressable, UiText } from "../../ui";
-import { agentKey } from "../agents/types";
+import { errorMessage, type HostStore } from "../../core";
+import { Alert, Button, Pressable, UiText } from "../../ui";
 import { AgentIcon } from "../agents/icon";
-import { openAgentSession } from "../agents/open";
+import { openWaiting } from "../agents/open";
+import { agentState, agentStateLabel } from "../agents/status";
 import { trustmeAgents } from "../agents/store";
+import { agentKey, readersLine } from "../agents/types";
+import { trustmePeople } from "../people/store";
+import { QuestionCard, RequestCard } from "../requests/card";
 import type { InboxItem } from "./model";
 
-type Approval = Extract<InboxItem, { kind: "approval" }>;
-type Question = Extract<InboxItem, { kind: "question" }>;
-type Notice = Extract<InboxItem, { kind: "notice" }>;
-
-const KIND_LABEL = { approval: "Approval", question: "Question", notice: "Ready to review" } as const;
-
-export function InboxRow(props: { host: HostStore; item: InboxItem }) {
+export function WaitingItem(props: { host: HostStore; item: InboxItem }) {
   const failure = signal<string | null>(null);
-  const item = () => props.item;
-  const agent = () => item().agent;
-  const open = () => {
+  const agent = () => props.item.agent;
+  const attempt = (work: Promise<unknown>) => {
     failure.set(null);
-    openAgentSession(props.host, agent()).catch((error: unknown) => failure.set(errorMessage(error)));
+    work.catch((error: unknown) => failure.set(errorMessage(error)));
   };
-  const writable = () => props.host.connected();
+  const of = <K extends InboxItem["kind"]>(kind: K) => (props.item.kind === kind ? (props.item as Extract<InboxItem, { kind: K }>) : undefined);
+  const says = () => [agentStateLabel(agentState(props.host, agent())), readersLine(agent(), trustmePeople(props.host).data())].filter(Boolean).map((part) => part + ".").join(" ");
   return (
-    <View class="gap-2 border-b border-border px-4 py-3" testID={"trustme-inbox-" + itemTestID(item())}>
+    <View class="gap-2.5" testID={"trustme-waiting-" + agentKey(agent())}>
       <Pressable
         role="button"
-        accessibilityLabel={agent().name + ", " + KIND_LABEL[item().kind]}
-        class="flex-row items-center gap-2 active:opacity-80"
-        onPress={() => open()}
+        accessibilityLabel={"Open " + agent().name + ". " + says()}
+        class="flex-row items-center gap-3 self-start active:opacity-80"
+        testID={"trustme-waiting-open-" + agentKey(agent())}
+        onPress={() => attempt(openWaiting(props.host, agent(), props.item))}
       >
-        <AgentIcon agent={agent()} state={item().kind === "notice" ? "attention" : "needs_input"} size={24} />
-        <UiText size="sm" weight="medium" numberOfLines={1} class="min-w-0 flex-1">
-          {agent().name}
-        </UiText>
-        <UiText size="xs" color="foreground-muted">
-          {KIND_LABEL[item().kind]}
-        </UiText>
+        <AgentIcon agent={agent()} state={agentState(props.host, agent())} size={44} />
+        <View class="min-w-0 shrink">
+          <UiText size="lg" leading="lg" weight="semibold">
+            {agent().name}
+          </UiText>
+          <UiText size="base" leading="base" color="foreground-muted">
+            {says()}
+          </UiText>
+        </View>
       </Pressable>
-      <If when={approvalOf(item())}>
-        {(value) => (
-          <PermissionRequestCard
-            request={value().request}
-            host={props.host}
-            messages={() => []}
-            writable={writable()}
-          />
+      <If when={of("approval")}>
+        {(item) => <RequestCard host={props.host} agentName={agent().name} request={item().request} writable={props.host.connected()} />}
+      </If>
+      <If when={of("question")}>{(item) => <QuestionCard host={props.host} agentName={agent().name} form={item().form} writable={props.host.connected()} />}</If>
+      <If when={of("notice")}>
+        {(item) => (
+          <View class="items-start gap-3 rounded-(--radius-container) border border-border bg-surface1 p-4">
+            <UiText size="lg" leading="lg" weight="medium" selectable>
+              {item().text}
+            </UiText>
+            <Button
+              variant="outline"
+              leftIcon="check"
+              disabled={!props.host.connected()}
+              testID={"trustme-inbox-read-" + agentKey(agent())}
+              onPress={() => attempt(trustmeAgents(props.host).read(agent().directory))}
+            >
+              Mark read
+            </Button>
+          </View>
         )}
       </If>
-      <If when={questionOf(item())}>
-        {(value) => (
-          <QuestionFormCard
-            form={value().form}
-            host={props.host}
-            draft={formDraftSlot(props.host.id, value().form)}
-            writable={writable()}
-          />
-        )}
-      </If>
-      <If when={noticeOf(item())}>{(value) => <NoticeBody notice={value()} host={props.host} />}</If>
-      <If when={failure()}>
-        {(message) => (
-          <UiText size="sm" color="destructive-text">
-            {message()}
-          </UiText>
-        )}
-      </If>
+      <If when={failure()}>{(message) => <Alert variant="error" description={message()} />}</If>
     </View>
   );
-}
-
-function NoticeBody(props: { host: HostStore; notice: Notice }) {
-  const failure = signal<string | null>(null);
-  const markRead = () => {
-    failure.set(null);
-    trustmeAgents(props.host)
-      .read(props.notice.agent.directory)
-      .catch((error: unknown) => failure.set(errorMessage(error)));
-  };
-  return (
-    <View class="flex-row items-end gap-3">
-      <View class="min-w-0 flex-1 gap-1">
-        <UiText size="sm" color="foreground-muted" numberOfLines={3}>
-          {props.notice.text}
-        </UiText>
-        <UiText size="xs" color="foreground-muted">
-          {describeCompactTimeAgo(props.notice.time).label}
-        </UiText>
-      </View>
-      <Button
-        hitSlop={PRESS_SLOP}
-        size="sm"
-        variant="ghost"
-        testID={"trustme-inbox-read-" + props.notice.agent.directory.split("/").pop()}
-        onPress={() => markRead()}
-      >
-        Mark read
-      </Button>
-      <If when={failure()}>
-        {(message) => (
-          <UiText size="sm" color="destructive-text">
-            {message()}
-          </UiText>
-        )}
-      </If>
-    </View>
-  );
-}
-
-/** The row's test id tail: the request, form or agent id. */
-function itemTestID(item: InboxItem): string {
-  if (item.kind === "approval") return "approval-" + item.request.id;
-  if (item.kind === "question") return "question-" + item.form.id;
-  return "notice-" + agentKey(item.agent);
-}
-
-function approvalOf(item: InboxItem): Approval | undefined {
-  return item.kind === "approval" ? item : undefined;
-}
-function questionOf(item: InboxItem): Question | undefined {
-  return item.kind === "question" ? item : undefined;
-}
-function noticeOf(item: InboxItem): Notice | undefined {
-  return item.kind === "notice" ? item : undefined;
 }

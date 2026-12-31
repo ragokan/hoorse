@@ -93,8 +93,8 @@ down: `nsh check` took 0.8 s through the shim and 0.7 s without it.
 `HOORSE_MBX` names the binary and turns it on; `HOORSE_MBX_CACHE` moves the store
 ([host settings](development.md#host-and-device-settings)). Jobs rb.sh starts on a build host run through the shim in `~/.local/share/mbx-trial/shim`
 (`RB_MBX=0` turns it off), with the store on the host (a fast volume where it has one, else
-`~/.local/share/hoorse-build/mbx-cache`), so a sweep or plugin shard on any of them restores its crates from that store: seed a new host by running one
-sweep shard on each slot at once (one `rb.sh --host <h>` run per slot, from as many worktrees), which fills the store and every slot's
+`~/.local/share/hoorse-build/mbx-cache`), so a run on any of them restores its crates from that store: seed a new host by running one
+sweep on each slot at once (one `rb.sh --host <h>` run per slot, from as many worktrees), which fills the store and every slot's
 target. A host's own `RUSTC_WRAPPER` (sccache) is dropped inside the shim, as `rb.sh` does: with one set,
 mbx is bypassed (a warm store built in 73 s, not 4). Without a binary, jobs compile as before. A
 target that cargo built without mbx rebuilds in full on its first build with it (the fingerprint

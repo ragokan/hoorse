@@ -2,19 +2,13 @@
 //   scripts/device-test.sh android src/features/git/dev/changes-phone.screens.test.tsx   (frames in artifacts/mobile/android/)
 // Headless runs draw nothing: there the test only walks the screens.
 import { type App, expect, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
 const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
 
-async function shot(app: App, name: string): Promise<void> {
-  await app.wait(500);
-  try {
-    await app.screenshot(`artifacts/mobile/${app.storage()["harness.platform"] ?? "headless"}/${name}.png`);
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-  }
-}
+const shot = createShot(500, (app, name: string) => `artifacts/mobile/${app.storage()["harness.platform"] ?? "headless"}/${name}.png`);
 
 test("the Changes tab, phone: the sheet list and the drill-in diff", async () => {
   using app = await open(ENTRY, { colorScheme: "dark", storage: { [ROUTE_KEY]: SESSION_ROUTE } });

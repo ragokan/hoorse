@@ -136,7 +136,7 @@ function machineArgs(
  * Pulls the image new computers start from into the state folder, so no agent's first command waits for it: the first
  * computer in a state folder otherwise spends 8-13 s on the download, and each one after it starts in about 2 s. The
  * pull is a throwaway machine of the computers' own size, since smolvm prepares the image once per disk size: one at
- * its default size would leave the first computer preparing its own. The installer and each refresh run it
+ * its default size would leave the first computer preparing its own. bootstrap.ts runs it
  * (trustme/install/computers.ts). Rejects with smolvm's error.
  */
 export async function pullImage(
@@ -218,6 +218,8 @@ export class Computers {
   private readonly starting = new Map<string, Promise<void>>();
   /** Start decisions run one at a time, so two agents never both take the last free place. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** Whether one may be running: an earlier process may have left some, so the first look for idle ones always runs. */
+  private mayRun = true;
 
   constructor(
     public options: ComputerOptions,
@@ -348,7 +350,9 @@ export class Computers {
     const name = machineName(agent.id);
     const pending = this.starting.get(name);
     if (pending) return pending;
-    const start = this.queue.then(() => this.start(agent, added));
+    const start = this.queue
+      .then(() => this.start(agent, added))
+      .finally(() => (this.mayRun = true));
     // The caller gets the failure; the queue only keeps starts in order.
     this.queue = start.catch(() => undefined);
     const tracked = start.finally(() => this.starting.delete(name));
@@ -419,17 +423,22 @@ export class Computers {
     }
   }
 
-  /** Stops every computer with no command running whose last command started over idleMs ago. */
+  /** Stops every computer with no command running whose last command started over idleMs ago. smolvm is asked only while one may run. */
   async stopIdle(now = Date.now()) {
+    if (!this.mayRun) return;
+    // Before the look, so a computer that starts during it counts.
+    this.mayRun = false;
     let machines: Machine[];
     try {
       machines = await this.machines();
     } catch (error) {
+      this.mayRun = true;
       this.log(`listing computers failed: ${String(error)}`);
       return;
     }
     for (const machine of machines) {
       if (machine.state !== "running" || !machine.name.startsWith("tm-")) continue;
+      this.mayRun = true;
       if (this.starting.has(machine.name) || this.busy(machine.name)) continue;
       if (now - this.lastUse(machine.name) >= this.options.idleMs) {
         this.log(

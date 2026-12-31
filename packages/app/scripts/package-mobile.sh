@@ -166,10 +166,12 @@ find_apksigner() {
   [ -n "$last" ] && { echo "$last"; return 0; }
   return 1
 }
+# Every certificate that signs the APK: "Signer #1 certificate …", or from build-tools 37 "V3.0 Signer: certificate …", once
+# per scheme. The source stamp's is the store's.
 apk_cert_digests() {
   "$1" verify --print-certs "$2" 2> /dev/null \
-    | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' \
-    | tr 'A-F' 'a-f' | sort | tr '\n' ' '
+    | sed -n -e '/^Source Stamp/d' -e 's/^.*Signer.* certificate SHA-256 digest: //p' \
+    | tr 'A-F' 'a-f' | sort -u | tr '\n' ' '
 }
 verify_android_signing_cert() {
   serial=$1; apk=$2; pkg=$3

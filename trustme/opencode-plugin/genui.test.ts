@@ -9,7 +9,7 @@ import {
   GENUI_CATALOG,
   validateGenuiSpec,
   type GenuiSpec,
-} from "../../packages/protocol/src/trustme/genui-core";
+} from "../../packages/protocol/src/trustme/genui";
 
 const TRIP: GenuiSpec = {
   root: "card",

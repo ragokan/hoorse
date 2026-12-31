@@ -8,9 +8,9 @@ export type AgentGroup = "needs" | "review" | "progress" | "available";
 /** The sidebar's groups, in order: what waits on a person first. */
 export const AGENT_GROUPS: readonly { id: AgentGroup; label: string }[] = [
   { id: "needs", label: "Needs you" },
-  { id: "review", label: "Ready to review" },
-  { id: "progress", label: "In progress" },
-  { id: "available", label: "Available" },
+  { id: "review", label: "Ready" },
+  { id: "progress", label: "Working" },
+  { id: "available", label: "Resting" },
 ];
 
 export function agentBucket(host: HostStore, agent: AgentView): StatusBucket {
@@ -44,9 +44,11 @@ export function agentState(host: HostStore, agent: AgentView): StatusBucket {
   return live === "unknown" && host.connected() ? "idle" : live;
 }
 
+const WORDS: Partial<Record<StatusBucket, string>> = { needs_input: "Needs you", attention: "Ready", failed: "Something went wrong", idle: "Resting" };
+
 /** A state in Trustme's words. */
 export function agentStateLabel(state: StatusBucket): string {
-  return state === "needs_input" ? "Needs you" : STATUS_PRESENTATION[state].label;
+  return WORDS[state] ?? STATUS_PRESENTATION[state].label;
 }
 
 /** The group an agent sits in. */

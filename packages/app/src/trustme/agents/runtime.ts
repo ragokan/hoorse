@@ -6,7 +6,7 @@ import type { Core } from "../../core";
 import { TRUSTME_CHROME } from "../chrome";
 import { registerDashboardScreen } from "../dashboard/register";
 import { registerUserMessageAuthor } from "../people/author";
-import { ScheduleChip } from "../schedules/chip";
+import { ChatRequests } from "../requests/dock";
 import { registerAgentRead } from "../shell/read";
 import { AgentChatHeader, registerHeaderLeading } from "./header";
 import { registerResultMarks } from "./icon";
@@ -15,6 +15,7 @@ import { trustmeSettingsNav } from "../settings/nav";
 import { registerTrustmeSettings } from "../settings/register";
 import { registerDrawerBack } from "../web/drawer-back";
 import { registerPageColor } from "../web/page-color";
+import { takeAgentModel } from "./settings/chat-model";
 import { registerShareOverlay } from "./share";
 import { TrustmeSidebar } from "./sidebar";
 import { trustmeAgents } from "./store";
@@ -29,7 +30,14 @@ let currentCore: Core | null = null;
 
 export function registerTrustme(core: Core): () => void {
   currentCore = core;
-  householdChrome.set(TRUSTME_CHROME);
+  householdChrome.set({
+    ...TRUSTME_CHROME,
+    chatRestored: takeAgentModel,
+    composerPlaceholder: (hostId, directory) => {
+      const name = agentTitle(hostId, directory);
+      return name ? "Message " + name : TRUSTME_CHROME.composerPlaceholder(hostId, directory);
+    },
+  });
   const disposers = [
     registerDashboardScreen(),
     registerUserMessageAuthor(),
@@ -40,7 +48,7 @@ export function registerTrustme(core: Core): () => void {
     registerTrustmeSettings(),
     registerSettingsNavigation(trustmeSettingsNav),
     SessionChatHeaderSlot.register(AgentChatHeader),
-    ComposerDockSlot.register(ScheduleChip),
+    ComposerDockSlot.register(ChatRequests),
     // In a browser the page's bars follow the app's theme (web/page-color.tsx) and Back closes the drawer (web/drawer-back.tsx).
     ...(windowless ? [registerPageColor(), registerDrawerBack()] : []),
   ];

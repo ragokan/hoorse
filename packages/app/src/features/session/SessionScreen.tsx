@@ -1,7 +1,7 @@
 // The session screen: `SessionScreen` and the layout of `ConnectedSessionContent` (the stream with the pending
 // cards at its end, the notices and the question bar above the composer, the archived callout in the composer's
 // place), plus `SessionInitialState`, `SessionReadFeedback` and `sessionAllowsWrites`.
-import { cleanup, computed, effect, linkedSignal, Scroll, signal, untracked, View, type ViewRef } from "nsh";
+import { cleanup, computed, effect, linkedSignal, Scroll, signal, untracked, View, type ViewRef, windowSize } from "nsh";
 import {
   appDataActive,
   CHAT_COLUMN_SIDE_PADDING,
@@ -26,6 +26,7 @@ import {
   safeInsets,
   sessionActionState,
   ComposerDockSlot,
+  householdChrome,
   shellHosts,
   sidebarDocked,
   sidebarWidth,
@@ -491,7 +492,8 @@ export function SessionView(props: SessionViewProps) {
     );
   });
   const pendingRequests = {
-    shown: () => hasPendingInputs(requests),
+    // A household chat answers them above its composer (ComposerDockSlot).
+    shown: () => householdChrome().codingTools && hasPendingInputs(requests),
     render: () => (
       <PendingInputs
         host={host}
@@ -531,7 +533,8 @@ export function SessionView(props: SessionViewProps) {
   const tracksShown = () => tracksVisible() && !archived();
   const editorFullscreen = signal(false);
   const fullscreen = () => editorFullscreen() && !archived();
-  const dock = useComposerDock();
+  // A household chat's requests dock over its composer: they get more of a phone's page than a draft does.
+  const dock = useComposerDock(undefined, untracked(householdChrome).codingTools ? undefined : 0.75);
   // The lane pads the dock's bottom on every platform (paddingBottom 16 on the web; the safe area, never less
   // than 16, on native), so the capacity leaves that room too.
   const inlineCapacity = () => {
@@ -552,7 +555,8 @@ export function SessionView(props: SessionViewProps) {
   // useWorkSummary observes the model (work.state's first read); the fixed Work tab follows its content.
   // A subagent has no Work card: the model leaves it out when the catalog lists it, and `info()` when only a read does
   // (an archived session opened read-only).
-  const workContent = () => info()?.parentID === undefined && work.hasContent();
+  // A household chat has no Work card, column or tasks list.
+  const workContent = () => householdChrome().codingTools && info()?.parentID === undefined && work.hasContent();
   let workAnchor: ViewRef | null = null;
   const workLayout = () => {
     const current = scope();
@@ -573,7 +577,7 @@ export function SessionView(props: SessionViewProps) {
     host: () => host,
     sessionId: () => props.sessionId,
     timeline: () => timeline,
-    enabled: () => !props.panel && !archived() && (tasksInSheet() || workColumnFits(workLayout())),
+    enabled: () => !props.panel && householdChrome().codingTools && !archived() && (tasksInSheet() || workColumnFits(workLayout())),
   });
   /** The Work tab, the phone's Work pill and its menu item: there is a card to open, on a phone for tasks alone too. */
   const workShown = () => workContent() || (tasksInSheet() && sessionTasks.visible());
@@ -585,7 +589,7 @@ export function SessionView(props: SessionViewProps) {
   const workInput = (): WorkPlacementInput => ({ ...workLayout(), hasContent: workContent(), hasTasks: info()?.parentID === undefined && sessionTasks.visible() });
   // A computed: the popover answers to a change of the place, not to every change of what it is worked out from.
   // No card, column or button until the saved per-session card state has landed: the first one drawn is in its saved state.
-  const workPlace = computed(() => (props.panel || !workCardStateReady() ? "none" : workPlacement(workInput())));
+  const workPlace = computed(() => (props.panel || !workCardStateReady() || !householdChrome().codingTools ? "none" : workPlacement(workInput())));
   // Closed whenever the place changes (a popover that is not the place has nothing to show).
   const popoverOpen = linkedSignal(() => {
     workPlace();
@@ -723,6 +727,7 @@ export function SessionView(props: SessionViewProps) {
             topOverlayInset={topOverlayInset()}
             keyboardLift={streamKeyboardLift()}
             pendingRequests={pendingRequests}
+            waiting={!householdChrome().codingTools && hasPendingInputs(requests)}
             footer={managedFooter}
           />
           </HeavierTextProvider>
@@ -772,7 +777,7 @@ export function SessionView(props: SessionViewProps) {
                 // screen.tsx `renderSessionComposerFeedback`: the notices scroll (`requestsScroll`) right above the composer.
                 // They give up their height before the input does: Yoga shares an overflow by flexShrink × size, so a weight
                 // this far above the input's 1 leaves the input its height until they are down to nothing.
-                <Scroll class="min-h-0" style={{ flexShrink: DOCK_SHRINK_WEIGHT }} contentClass="gap-2" keyboardShouldPersistTaps="handled" testID="session-requests">
+                <Scroll class="min-h-0" style={{ flexShrink: DOCK_SHRINK_WEIGHT, maxHeight: householdChrome().codingTools ? undefined : Math.round(windowSize().height * 0.62) }} contentClass="gap-2" keyboardShouldPersistTaps="handled" testID="session-requests">
                   <SessionServiceNotice host={host} />
                   <PoolResumeNotice host={host} hostId={props.hostId} sessionID={props.sessionId} status={() => timeline.status()} writable={writable} />
                   <If when={readFailure()}>

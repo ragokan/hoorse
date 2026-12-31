@@ -4,7 +4,8 @@ import { expect, test } from "bun:test";
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { startOpenCode } from "../../test-utils/opencode";
-import { type OpenCodeCall, openCodeTrash } from "./agent-trash";
+import { openCodeTrash } from "./agent-trash";
+import { type OpenCodeCall, openCodeRequest } from "./opencode";
 
 test("in the isolated OpenCode, an agent's chats with their subagents and its schedules are found, saved, removed and restorable", async () => {
   const service = await startOpenCode();
@@ -25,7 +26,7 @@ test("in the isolated OpenCode, an agent's chats with their subagents and its sc
       const text = await response.text();
       return { status: response.status, data: text ? JSON.parse(text) : undefined };
     };
-    const trash = openCodeTrash(call);
+    const trash = openCodeTrash(openCodeRequest(call));
     const { client } = service;
     const main = await client.session.create({ title: "Main", location: { directory: folder } });
     const child = await client.session.create({

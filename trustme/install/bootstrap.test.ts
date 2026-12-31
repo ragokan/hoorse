@@ -14,10 +14,12 @@ import { join } from "node:path";
 import {
   bootstrapInstance,
   instanceOptionsFrom,
+  loadGenerator,
   parseBootstrapArgs,
   type BootstrapOptions,
   type InstanceGenerator,
 } from "./bootstrap";
+import { instancePaths } from "../instance/config";
 import { fakeSmolvm } from "./test/fakes/smolvm";
 
 const GENERATOR = `// Minimal stand-in for trustme/instance/config.ts with the same exported surface.
@@ -171,9 +173,7 @@ describe("trustme instance bootstrap", () => {
       const opts = optionsFor(f);
       const generator: InstanceGenerator = {
         TRUSTME_OPENCODE_LABEL: "",
-        instancePaths() {
-          throw new Error("not used by this test");
-        },
+        instancePaths,
         instanceFiles() {
           throw new Error("not used by this test");
         },
@@ -318,6 +318,45 @@ describe("trustme instance bootstrap", () => {
       expect(second.code).toBe(0);
       expect(second.lines.join("\n")).toContain("started com.ragokan.trustme-opencode");
       expect(f.fake.commands().slice(before).join("\n")).toContain("bootstrap");
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test('the installed browser settings stay when a run doesn\'t name them, and "" removes the person', async () => {
+    const f = fixture();
+    try {
+      const { instanceFiles } = await import(join(import.meta.dir, "../instance/config.ts"));
+      const generator: InstanceGenerator = {
+        ...(await loadGenerator(f.checkout)),
+        instanceFiles,
+      };
+      const configFile = join(f.prefix, "opencode/config/opencode/opencode.json");
+      const generated = (extra: Partial<BootstrapOptions> = {}): string =>
+        generator.instanceFiles(instanceOptionsFrom(optionsFor(f, extra), generator, "secret"))[
+          configFile
+        ];
+      const browser = { ardiaHome: "/Users/fixture", ardiaBinary: "/Users/fixture/bin/ardia" };
+      const plugins = (text: string): { options?: unknown }[] => JSON.parse(text).plugins;
+      mkdirSync(join(configFile, ".."), { recursive: true });
+      writeFileSync(
+        configFile,
+        JSON.stringify({
+          plugins: [
+            "-one",
+            { package: "two", options: { root: f.prefix, browserPerson: "alex", ...browser } },
+          ],
+        }),
+      );
+      expect(plugins(generated())).toContainEqual(
+        expect.objectContaining({ options: { root: f.prefix, browserPerson: "alex", ...browser } }),
+      );
+      expect(plugins(generated({ browserPerson: "sam" }))).toContainEqual(
+        expect.objectContaining({ options: { root: f.prefix, browserPerson: "sam", ...browser } }),
+      );
+      expect(plugins(generated({ browserPerson: "" }))).toContainEqual(
+        expect.objectContaining({ options: { root: f.prefix, ...browser } }),
+      );
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }

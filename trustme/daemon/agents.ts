@@ -1,17 +1,11 @@
 // Agents, ownership and visibility (INTERFACES.md §3). An agent is a folder under <root>/agents with one main session;
 // its name and picture are its OpenCode project's. Its owner, who it is shared with and its main session live in
 // <root>/daemon/agents.json, which only this daemon writes after migration.
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { type Activity, type ActivityAgent, type AgentActivity, NO_ACTIVITY } from "./activity";
-import { record } from "./agent-settings-files";
+import { changeAgents, readAgents, record } from "./agent-settings-files";
 import type { People, Person } from "./people";
 
 export interface AgentRule {
@@ -27,7 +21,8 @@ export interface AgentRule {
 export interface AgentView {
   directory: string;
   name: string;
-  icon?: { override?: string; color?: string };
+  /** `picture` names the `override` picture, for an app that asks (see `list`). */
+  icon?: { override?: string; color?: string; picture?: string };
   owner: string;
   sharedWith: string[];
   mainSessionId?: string;
@@ -100,7 +95,6 @@ export class Agents {
     | {
         key: string;
         rules: Map<string, AgentRule>;
-        raw: Record<string, unknown>;
         mainSessions: ReadonlySet<string>;
       }
     | undefined;
@@ -135,15 +129,11 @@ export class Agents {
     }
     key += `|${this.people.revision()}`;
     if (this.cached?.key === key) return this.cached;
-    const raw = existsSync(this.file)
-      ? (record(JSON.parse(readFileSync(this.file, "utf8"))) ?? {})
-      : {};
     // A folder agents.json gives no owner (a new folder, or a file from before owners) is the local person's, and
     // nobody else's until they share it.
     const local = this.people.current().local;
     const rules = new Map<string, AgentRule>();
-    const entries = record(raw.agents) ?? {};
-    for (const [directory, value] of Object.entries(entries))
+    for (const [directory, value] of Object.entries(readAgents(this.file)))
       rules.set(directory, ruleOf(record(value) ?? {}, local));
     if (existsSync(this.agentsDir))
       for (const name of readdirSync(this.agentsDir)) {
@@ -154,7 +144,7 @@ export class Agents {
       }
     const mainSessions = new Set<string>();
     for (const rule of rules.values()) if (rule.mainSessionId) mainSessions.add(rule.mainSessionId);
-    this.cached = { key, rules, raw, mainSessions };
+    this.cached = { key, rules, mainSessions };
     this.hiddenCache.clear();
     this.visibleCache.clear();
     return this.cached;
@@ -217,9 +207,7 @@ export class Agents {
   private entryNames(): Map<string, string> {
     const names = new Map<string, string>();
     try {
-      const entries =
-        record(record(JSON.parse(readFileSync(this.entriesFile, "utf8")))?.agents) ?? {};
-      for (const [directory, value] of Object.entries(entries)) {
+      for (const [directory, value] of Object.entries(readAgents(this.entriesFile))) {
         const name = record(value)?.name;
         if (typeof name === "string" && name) names.set(directory, name);
       }
@@ -264,12 +252,24 @@ export class Agents {
     });
   }
 
-  async list(person: Person): Promise<AgentView[]> {
+  /**
+   * Apps read this again on every change, and the pictures are nearly all of it. An app that sends `pictures`, the names
+   * of those it has, gets each picture's name and only the pictures it lacks; one that doesn't (0.1.10) gets them all.
+   */
+  async list(person: Person, input?: unknown): Promise<AgentView[]> {
     const { rules } = this.state();
     const visible = [...rules]
       .filter(([, rule]) => canSee(person, rule))
       .map(([directory]) => directory);
     const views = await this.views(person, visible);
+    const known = record(input)?.pictures;
+    if (Array.isArray(known))
+      for (const view of views) {
+        if (!view.icon?.override) continue;
+        const { override, ...icon } = view.icon;
+        const picture = createHash("sha256").update(override).digest("base64url");
+        view.icon = { ...icon, picture, ...(known.includes(picture) ? {} : { override }) };
+      }
     return views.sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -281,16 +281,13 @@ export class Agents {
   }
 
   private write(directory: string, next: AgentRule) {
-    const { raw } = this.state();
-    const agents: Record<string, unknown> = { ...record(raw.agents) };
-    const row: Record<string, unknown> = { ...record(agents[directory]), ...next };
-    // Before owners, a row said whether everyone saw the agent; nothing reads that now.
-    delete row.private;
-    if (!next.mainSessionId) delete row.mainSessionId;
-    agents[directory] = row;
-    const temporary = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temporary, JSON.stringify({ ...raw, agents }, null, 2) + "\n", { mode: 0o600 });
-    renameSync(temporary, this.file);
+    changeAgents(this.file, (agents) => {
+      const row: Record<string, unknown> = { ...record(agents[directory]), ...next };
+      // Before owners, a row said whether everyone saw the agent; nothing reads that now.
+      delete row.private;
+      if (!next.mainSessionId) delete row.mainSessionId;
+      agents[directory] = row;
+    });
     this.cached = undefined;
   }
 

@@ -7,16 +7,9 @@
 //   - a person without access gets "No such agent" (never a hint it exists).
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { type ProjectBackend, type ProjectIcon } from "./agent-project";
+import { writeAtomic } from "../opencode-plugin/src/disk";
 import { type AgentTrashBackend, trashAgent } from "./agent-trash";
-import {
-  claimFolder,
-  readJson,
-  record,
-  type Json,
-  writeAtomic,
-  writeJson,
-} from "./agent-settings-files";
+import { changeAgents, claimFolder, type Json, readAgents, record } from "./agent-settings-files";
 import {
   type Appearance,
   DEFAULT_MODEL,
@@ -31,6 +24,7 @@ import { defaultPermissions, type Reach, type Rule, webAndImages, withReach } fr
 import { AgentError } from "./agents";
 import type { People, Person } from "./people";
 import { renderLucideIconPng } from "./icons";
+import type { ProjectBackend, ProjectIcon } from "./opencode";
 
 export interface AgentSettingsOptions {
   root: string;
@@ -84,7 +78,6 @@ interface Row {
   archived: boolean;
   /** When it was archived (ms); rows archived before this was kept have none. */
   archivedAt?: number;
-  mainSessionId?: string;
 }
 
 interface Entry {
@@ -124,16 +117,13 @@ export class AgentSettings {
 
   private rows(): Map<string, Row> {
     const rows = new Map<string, Row>();
-    for (const [directory, value] of Object.entries(
-      record(readJson(this.rulesFile).agents) ?? {},
-    )) {
+    for (const [directory, value] of Object.entries(readAgents(this.rulesFile))) {
       const row = record(value) ?? {};
       rows.set(directory, {
         ...(typeof row.owner === "string" ? { owner: row.owner } : {}),
         sharedWith: asStrings(row.sharedWith),
         archived: row.archived === true,
         ...(typeof row.archivedAt === "number" ? { archivedAt: row.archivedAt } : {}),
-        ...(typeof row.mainSessionId === "string" ? { mainSessionId: row.mainSessionId } : {}),
       });
     }
     return rows;
@@ -141,12 +131,11 @@ export class AgentSettings {
 
   /** Writes one row's fields into agents.json, keeping every other key (private, mainSessionId, other agents). */
   private writeRow(directory: string, fields: Json) {
-    const raw = readJson(this.rulesFile);
-    const agents = { ...record(raw.agents) };
-    const next = { ...record(agents[directory]), ...fields };
-    for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
-    agents[directory] = next;
-    writeJson(this.rulesFile, { ...raw, agents });
+    changeAgents(this.rulesFile, (agents) => {
+      const next = { ...record(agents[directory]), ...fields };
+      for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+      agents[directory] = next;
+    });
   }
 
   private canEdit(person: Person, row: Row | undefined): row is Row {
@@ -163,12 +152,8 @@ export class AgentSettings {
 
   // ---- entries (trustme-agents.json) ----------------------------------------------------------
 
-  private entryDoc(): Json {
-    return readJson(this.entriesFile);
-  }
-
-  private entryOf(directory: string, doc: Json = this.entryDoc()): Entry {
-    const raw = record(record(doc.agents)?.[directory]) ?? {};
+  private entryOf(directory: string, agents: Json = readAgents(this.entriesFile)): Entry {
+    const raw = record(agents[directory]) ?? {};
     const google = record(raw.google) ?? {};
     const appearance = record(raw.appearance);
     const id = directory.replace(/\/+$/, "").split("/").pop() ?? "";
@@ -209,27 +194,27 @@ export class AgentSettings {
   }
 
   private writeEntry(directory: string, entry: Entry) {
-    const doc = this.entryDoc();
-    const agents = { ...record(doc.agents) };
-    agents[directory] = {
-      ...entry.raw,
-      id: entry.id,
-      name: entry.name,
-      model: entry.model,
-      instructions: entry.instructions,
-      permissions: entry.permissions,
-      browser: entry.browser,
-      google: entry.google,
-      messageAgents: entry.messageAgents,
-      ...(entry.appearance ? { appearance: entry.appearance } : {}),
-    };
-    writeJson(this.entriesFile, { ...doc, agents });
+    changeAgents(this.entriesFile, (agents) => {
+      agents[directory] = {
+        ...entry.raw,
+        id: entry.id,
+        name: entry.name,
+        model: entry.model,
+        instructions: entry.instructions,
+        permissions: entry.permissions,
+        browser: entry.browser,
+        google: entry.google,
+        messageAgents: entry.messageAgents,
+        ...(entry.appearance ? { appearance: entry.appearance } : {}),
+      };
+    });
   }
 
   private fileInstructions(directory: string): string {
     const file = join(directory, "AGENTS.md");
     return existsSync(file) ? readFileSync(file, "utf8") : "";
   }
+
   // ---- views ----------------------------------------------------------------------------------
 
   private knownPeople(): Set<string> {
@@ -289,9 +274,9 @@ export class AgentSettings {
   googleUses(
     directories: readonly string[],
   ): { directory: string; name: string; gmail: boolean; calendar: boolean }[] {
-    const doc = this.entryDoc();
+    const agents = readAgents(this.entriesFile);
     return directories.flatMap((directory) => {
-      const entry = this.entryOf(directory, doc);
+      const entry = this.entryOf(directory, agents);
       const { gmail, calendar } = entry.google;
       return gmail || calendar ? [{ directory, name: entry.name, gmail, calendar }] : [];
     });
@@ -337,9 +322,8 @@ export class AgentSettings {
     const instructions =
       value.instructions === undefined ? "" : parseInstructions(value.instructions);
     const picture = this.picture(value, undefined);
-    const doc = this.entryDoc();
-    const known = record(doc.agents) ?? {};
-    const ids = new Set(Object.values(known).map((entry) => record(entry)?.id));
+    const known = Object.values(readAgents(this.entriesFile));
+    const ids = new Set(known.map((entry) => record(entry)?.id));
     const { id, path } = claimFolder(this.agentsDir, name, (slug) => ids.has(slug));
     const reach: Reach = {
       browser: false,
@@ -492,12 +476,12 @@ export class AgentSettings {
     if (!trash || !this.deletable(directory)) throw new AgentError("This agent can't be deleted");
     if (this.deleting.has(directory)) throw new AgentError("This agent is already being deleted");
     this.deleting.add(directory);
-    const entries = this.entryDoc();
+    const entries = readAgents(this.entriesFile);
     const entry = this.entryOf(directory, entries);
     const kept = {
-      row: record(record(readJson(this.rulesFile).agents)?.[directory]) ?? {},
+      row: record(readAgents(this.rulesFile)[directory]) ?? {},
       entry: entry.raw,
-      messagedBy: Object.entries(record(entries.agents) ?? {})
+      messagedBy: Object.entries(entries)
         .filter(
           ([other, raw]) =>
             other !== directory && asStrings(record(raw)?.messageAgents).includes(directory),
@@ -534,29 +518,27 @@ export class AgentSettings {
 
   /** Takes a deleted agent out of both files and out of the agents that could message it. */
   private forget(directory: string) {
-    const doc = this.entryDoc();
-    const agents = { ...record(doc.agents) };
-    delete agents[directory];
-    for (const other of Object.keys(agents)) {
-      const entry = this.entryOf(other, doc);
-      if (!entry.messageAgents.includes(directory)) continue;
-      const reach: Reach = {
-        browser: entry.browser,
-        google: entry.google,
-        web: entry.web,
-        images: entry.images,
-        messageAgents: entry.messageAgents.filter((target) => target !== directory),
-      };
-      agents[other] = {
-        ...entry.raw,
-        messageAgents: reach.messageAgents,
-        permissions: withReach(entry.permissions, reach),
-      };
-    }
-    writeJson(this.entriesFile, { ...doc, agents });
-    const raw = readJson(this.rulesFile);
-    const rules = { ...record(raw.agents) };
-    delete rules[directory];
-    writeJson(this.rulesFile, { ...raw, agents: rules });
+    changeAgents(this.entriesFile, (agents) => {
+      delete agents[directory];
+      for (const other of Object.keys(agents)) {
+        const entry = this.entryOf(other, agents);
+        if (!entry.messageAgents.includes(directory)) continue;
+        const reach: Reach = {
+          browser: entry.browser,
+          google: entry.google,
+          web: entry.web,
+          images: entry.images,
+          messageAgents: entry.messageAgents.filter((target) => target !== directory),
+        };
+        agents[other] = {
+          ...entry.raw,
+          messageAgents: reach.messageAgents,
+          permissions: withReach(entry.permissions, reach),
+        };
+      }
+    });
+    changeAgents(this.rulesFile, (agents) => {
+      delete agents[directory];
+    });
   }
 }

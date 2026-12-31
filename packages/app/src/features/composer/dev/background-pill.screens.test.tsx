@@ -6,6 +6,7 @@
 // A long Code Mode script, which is what an agent runs under full Code Mode, has its own frames, headless in Chrome:
 //   nsh test --target web src/features/composer/dev/background-pill.screens.test.tsx   (artifacts/bg-offer/script-*.png)
 import { type App, expect, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const COMPOSER_ENTRY = "./Entry.tsx";
 const SESSION_ENTRY = "../../session/dev/Entry.tsx";
@@ -20,11 +21,7 @@ const storage = (blocking: object | null) => ({
   ...(blocking ? { [BLOCKING_SHELL_KEY]: JSON.stringify(blocking) } : {}),
 });
 
-async function shot(app: App, platform: "macos" | "android", name: string) {
-  await app.wait(500);
-  const directory = platform === "macos" ? "artifacts" : "artifacts/mobile/android";
-  await app.screenshot(`${directory}/background-pill-${name}.png`);
-}
+const shot = createShot(500, (_app, platform: "macos" | "android", name: string) => `${platform === "macos" ? "artifacts" : "artifacts/mobile/android"}/background-pill-${name}.png`);
 
 async function closeDrawer(app: App) {
   const drawer = "id:mobile-panel-agent-list";

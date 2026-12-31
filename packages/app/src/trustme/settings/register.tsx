@@ -27,7 +27,7 @@ export function registerTrustmeSettings(): () => void {
     }),
     registerSettingsPage({
       id: "archived",
-      label: "Archived agents",
+      label: "Archived helpers",
       icon: "archive",
       scope: "device",
       keywords: ["restore", "archive"],

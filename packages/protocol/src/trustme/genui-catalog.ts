@@ -4,7 +4,6 @@ export const GENUI_CATALOG = {
     Header: {
       description: "A section heading. Renders as a bold title.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           text: {
@@ -24,7 +23,6 @@ export const GENUI_CATALOG = {
     Text: {
       description: "A run of text. Use for paragraphs, labels, or inline copy.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           value: {
@@ -54,7 +52,6 @@ export const GENUI_CATALOG = {
     Caption: {
       description: "Secondary, de-emphasized text under a primary element.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           value: {
@@ -69,7 +66,6 @@ export const GENUI_CATALOG = {
     Divider: {
       description: "A horizontal rule between sections.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           flush: {
@@ -83,7 +79,6 @@ export const GENUI_CATALOG = {
       description:
         "A flowchart drawn from Mermaid source (`flowchart` or `graph`, with `TD`, `LR`, `BT` or `RL`), such as the steps of a process or a decision with its outcomes. Other Mermaid diagram types are shown as source text, so use a flowchart. Keep it small and label the steps in plain words.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           code: {
@@ -103,7 +98,6 @@ export const GENUI_CATALOG = {
       description:
         "A label/value pair, rendered as a key followed by its value. Use for compact metadata, and put an answer's key figures side by side in a `Row`.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           label: {
@@ -136,7 +130,6 @@ export const GENUI_CATALOG = {
       description:
         "A clickable button. Emits `press` on click. Set `submit` to submit an ancestor Form or Card instead.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           label: {
@@ -171,7 +164,6 @@ export const GENUI_CATALOG = {
     Select: {
       description: "A dropdown selector. Emits `change` with the selected value.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           options: {
@@ -220,7 +212,6 @@ export const GENUI_CATALOG = {
       description:
         "A text input. Outside a Form it emits `submit` with its text on Enter (Ctrl or Cmd+Enter when `multiline`); inside a Form its value arrives with the Form's `submit`.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           inputType: {
@@ -281,7 +272,6 @@ export const GENUI_CATALOG = {
       description:
         "A date, datetime, or time input. Emits `change` once per committed value: a pick from the picker, or a typed value on blur or Enter.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           inputType: {
@@ -323,7 +313,6 @@ export const GENUI_CATALOG = {
     Checkbox: {
       description: "A checkbox with a label. Emits `change` with whether it is checked.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           label: {
@@ -356,7 +345,6 @@ export const GENUI_CATALOG = {
       description:
         "A numeric range control. Emits `change` with the value once an adjustment finishes.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           name: {
@@ -396,7 +384,6 @@ export const GENUI_CATALOG = {
       description:
         "A group of mutually exclusive radio options. Emits `change` with the selected value.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           options: {
@@ -444,7 +431,6 @@ export const GENUI_CATALOG = {
       description:
         "A group of checkbox options where any number can be checked. Set `progress` for a checklist the user works through. Emits `change` with the checked values.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           options: {
@@ -499,7 +485,6 @@ export const GENUI_CATALOG = {
       description:
         "Wraps named child controls (Select, Input, Checkbox, RadioGroup, CheckboxGroup, or DatePicker with a `name`). Emits `submit` with every named control's value, keyed by `name`.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           gap: {
@@ -517,7 +502,6 @@ export const GENUI_CATALOG = {
       description:
         "A module the reader scans or acts on, such as a summary, a checklist, a form, or one option in a comparison. It renders as a panel, so keep plain sections (a `Header` with `Text` or `Markdown`) outside cards, and do not wrap the whole answer in one card or nest cards. It takes on a framed surface when `background` is set, when `confirm`/`cancel` add a footer, or when it is a slot in a `Carousel`. Set `asForm` to collect named child control values on submit.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           title: {
@@ -570,7 +554,6 @@ export const GENUI_CATALOG = {
     Col: {
       description: "A vertical stack; children laid out top to bottom.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           gap: {
@@ -591,7 +574,6 @@ export const GENUI_CATALOG = {
     Row: {
       description: "A horizontal row; children laid out left to right.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           gap: {
@@ -617,7 +599,6 @@ export const GENUI_CATALOG = {
     Spacer: {
       description: "Empty space that pushes neighbors apart.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {},
       },
@@ -625,7 +606,6 @@ export const GENUI_CATALOG = {
     Badge: {
       description: "A small labeled tag, e.g. for status or category.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           value: {
@@ -645,7 +625,6 @@ export const GENUI_CATALOG = {
       description:
         "A generic container for composition, e.g. a progress bar built from an outer track Box containing a partial-width fill Box. Size accepts numbers (pixels) and CSS lengths; background accepts colors and gradients. These render as inline styles rather than data-attribute hooks.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           width: {
@@ -683,7 +662,6 @@ export const GENUI_CATALOG = {
       description:
         "Panels the user switches between with tabs, one visible at a time. Use it for parallel content the user looks at one part at a time, such as options, plans, or days. Each child is one panel, usually a Col, labeled by the matching entry in `tabs`.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           tabs: {
@@ -705,7 +683,6 @@ export const GENUI_CATALOG = {
     ListView: {
       description: "A vertical list container. Wrap `ListViewItem` children as rows.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {},
       },
@@ -715,7 +692,6 @@ export const GENUI_CATALOG = {
       description:
         "A row inside a ListView. Emits `press` when the row is clicked or activated with Enter or Space.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {},
       },
@@ -726,7 +702,6 @@ export const GENUI_CATALOG = {
       description:
         "Numbered steps to follow in order, such as instructions or a how-to guide. Each step has a short `title` saying what to do and an optional `detail` on how.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           steps: {
@@ -755,7 +730,6 @@ export const GENUI_CATALOG = {
       description:
         "Events in time order, each with a time or date label, such as a schedule, an itinerary, or a history.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           items: {
@@ -789,7 +763,6 @@ export const GENUI_CATALOG = {
       description:
         "Tabular data. Provide `columns` and `rows`; each row is an array of cells matching the columns.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           columns: {
@@ -854,7 +827,6 @@ export const GENUI_CATALOG = {
     Markdown: {
       description: "A markdown string, rendered with GitHub-flavored markdown.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           value: {
@@ -870,7 +842,6 @@ export const GENUI_CATALOG = {
       description:
         "A chart. `variant` selects bar, hbar (bars across, one per label: a ranking, or a budget by category), line, pie, sparkline, area, scatter (each point at its `x` and `value`; without `x`, at its position) or radar (one axis per labelled point, three or more; series are polygons) rendering. Provide `data` for a single series, or `series` for multiple named series (`series` takes precedence over `data` when both are present). Set `stacked` to accumulate series values instead of overlaying them, and `showAxis`/`showLegend` to add y-axis ticks, x-axis point labels, and a legend. hbar and scatter always show their axes.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           variant: {
@@ -969,7 +940,6 @@ export const GENUI_CATALOG = {
       description:
         'A horizontal progress bar: how far along a goal, a budget used or a task is. `value` counts against `max` (100 by default). It writes the percentage at the end unless `valueLabel` says something else, such as "$420 of $600".',
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           value: {
@@ -1001,7 +971,6 @@ export const GENUI_CATALOG = {
       description:
         "A half-circle dial: one value within a range, such as a score, a charge or a limit. It writes the value in the middle unless `valueLabel` says something else.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           value: {
@@ -1037,7 +1006,6 @@ export const GENUI_CATALOG = {
       description:
         "A big-number tile for one key figure: label, value and change, with an optional trend line and progress bar under them. Put several side by side in a `Row` for a dashboard strip. Use `Fact` for small label/value pairs.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           label: {
@@ -1086,7 +1054,6 @@ export const GENUI_CATALOG = {
       description:
         "A source the answer draws on, shown as a card with its title and site that links to it. Use one per source.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           title: {
@@ -1113,7 +1080,6 @@ export const GENUI_CATALOG = {
     Alert: {
       description: "A highlighted message conveying urgency. `tone` drives the severity.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           title: {
@@ -1137,7 +1103,6 @@ export const GENUI_CATALOG = {
       description:
         "A horizontally scrollable group of `Card` children (max 10). Set `label` for an accessible name.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           label: {
@@ -1152,7 +1117,6 @@ export const GENUI_CATALOG = {
       description:
         "A small line icon from the built-in set. `size` controls the rendered pixel size.",
       props: {
-        $schema: "https://json-schema.org/draft/2020-12/schema",
         type: "object",
         properties: {
           name: {

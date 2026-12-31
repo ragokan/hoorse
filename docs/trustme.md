@@ -18,7 +18,9 @@ Trustme's app code lives in `packages/app/src/trustme/` and is reached only thro
 Shared code reads `trustme?.…` once, where a module loads (theme presets, the desktop profile, deep link schemes,
 local daemon discovery); never in a render or an event path. Keep Trustme's values in `index.ts`, so Hoorse's bundle
 holds none of them. A test of Trustme's own code imports `src/trustme/index.ts` directly, since test runs resolve the
-stub.
+stub. `src/ui/tokens.ts` imports `index.ts`, so nothing `index.ts` imports statically may import `src/ui`: load such a
+module with `import()`, or the app crashes at start with "Cannot access … before initialization". Only a built Trustme
+shows it, so run `trustme/web/web.test.ts` after a change there.
 
 `packages/app/scripts/check-release-bundle.mjs` (CI's release bundle job) builds both: Hoorse's bundle fails with any
 `src/trustme/` module but the stub, or with the marker string `index.ts` holds, and Trustme's bundle fails without
@@ -46,28 +48,69 @@ follows the page colour (`isLight` in `genui/widget-page.ts`).
 ### Faces
 
 An agent shows as a face, one character in seven postures (`src/trustme/agents/face.tsx`), wherever Hoorse would draw a
-project tile and a status mark: the sidebar, the Dashboard, the Inbox, schedules, the chat header and its chats, and the
+project tile and a status mark: the sidebar, the Dashboard, schedules, the chat header and its chats, and the
 Command Center (`ResultMarkSlot`, which draws its children in Hoorse).
 
-| State                         | Face                                 |
-| ----------------------------- | ------------------------------------ |
-| Needs you, Usage limited      | ears up, eyes wide open              |
-| Ready to review               | ears up, smiling eyes                |
-| Failed                        | ears down, crossed eyes, tipped over |
-| Working                       | behind a laptop, eyes moving         |
-| Waiting                       | one ear turned, looking aside        |
-| Idle, and Unknown (host away) | lying down, eyes closed              |
-| Done                          | outline only                         |
+| State                       | Face                                 |
+| --------------------------- | ------------------------------------ |
+| Needs you, Usage limited    | ears up, eyes wide open              |
+| Ready                       | ears up, smiling eyes                |
+| Failed                      | ears down, crossed eyes, tipped over |
+| Working                     | behind a laptop, eyes moving         |
+| Waiting                     | one ear turned, looking aside        |
+| Resting, and Unknown (away) | lying down, eyes closed              |
+| Done                        | outline only                         |
 
-- `agentState` (`agents/status.ts`) is the one state of an agent, so the sidebar and the Dashboard can't show two faces for
-  one agent. The shape carries it, and the label names it with `agentStateLabel`.
-- A place with no state (the picture picker, Archived agents) shows Idle. Done would show too little of the colour being picked.
+- Every screen reads agents from one store, `trustmeAgents(host)` (`agents/store.ts`), the only reader of
+  `trustme.agents.list`. `agentState` (`agents/status.ts`) is the one state of an agent, so the sidebar and the Dashboard
+  can't show two faces for one agent. The shape carries it, and the label names it with `agentStateLabel`.
+- "Needs you" is the daemon's count per agent, `activity.needsYou`: the Dashboard's badge adds them up and an agent's row
+  shows its own, at least one while the live chat asks, failed or hit a usage limit. Counting the Dashboard's requests instead would make them differ.
+- A place with no state (the picture picker, Archived helpers) shows Resting. Done would show too little of the colour being picked.
 - The body is the colour picked in the agent's settings. The daemon still draws the old glyph tile from it as the
   OpenCode project icon; the app knows that PNG by its header (`DRAWN_TILE`) and shows the face. A picture someone
   uploaded stays, with the status dot and spinner beside it: the app's picker wraps an upload in an SVG, so it never
   has that header. Change the size or format the daemon draws and `DRAWN_TILE` must follow.
 - Working's eyes are a layer of their own on the [shared indicator clock](running-indicators.md): three steps in 1.8 s.
   They replace the row's spinner.
+
+### Helpers
+
+The household reads "helper" wherever Hoorse says agent. Names in the code, routes, RPC methods and stored values keep
+`agent`; so do the daemon's own error sentences. The sidebar's groups are Needs you, Ready, Working and Resting
+(`agents/status.ts`), and a row's one line is what the agent asks, else what it is doing, else its last message.
+
+### Requests
+
+`src/trustme/requests/` turns a permission request into something a person can judge: the email or the event itself, what
+happens after a yes, and two equal answers. One card serves the chat, above its message field, and the Dashboard.
+
+- The card is built from the tool call's input (`trustme/opencode-plugin/src/google/tools.ts`), which the request does not
+  carry: the app reads the message it names. Until that is read, Yes is off and No works.
+- An email or event is drawn as one only when every field is known, of its kind, and names the people the request names.
+  Anything else shows its whole input. **Add a field to one of those tools and `requests/content.ts` must learn it**; until
+  then its requests fall back to the plain view, so nothing goes unsaid. Every email and event also offers its exact input.
+- The card reads an email's HTML without a browser, so it can miss what one would show. It says "the same words" only for
+  bare formatting tags; for any other HTML it puts each link's address after the link's words, lists the addresses it
+  finds, and opens the exact input. An app turn stops after two seconds and the sidebar reads the email too, so no
+  pattern in `content.ts` may read the same text twice: its tests feed each 200,000 characters.
+- Whose Google account it names follows the plugin's rule (`trustme/opencode-plugin/src/settings/author.ts`), a subagent's
+  turn being its parent's. **Change both together.** The app reads 50 messages; when the turn began before them, or before
+  a compaction, the card says it can't tell.
+- A subagent's request shows in the chat it works for, with a line that says who asks, and "Needs you" opens that
+  chat, or the extra chat that asks.
+- `gmail_send_draft` names a draft and nothing more, so its card says to read the draft in Gmail first.
+- An answer goes out once for each request, whichever place it was pressed in. A card takes a press only after standing
+  still in the window for 0.4 s: a request answered elsewhere leaves, and the press meant for it must not reach the one
+  below. `onLayout` misses a move of what is around the card, so the card reads its own place while it shows.
+- Steps in a chat are sentences from `requests/words.ts`. A tool with none reads "Working on it"; give a new tool its words
+  there.
+
+A chat has no tabs, Work card or pills: `householdChrome` (`app/layout/household-chrome.ts`) is the one switch the shared
+screens read. The model and thinking level are in the agent's Settings. A chat keeps a model it once got, so Save
+there also moves the agent's open chats to the model shown, and is on while one differs. A chat restored from the archive
+takes the model too (`agents/settings/chat-model.ts`). Its other and past chats and its files are behind
+"Chats and files" in the header.
 
 ## OpenCode instance
 
@@ -79,10 +122,10 @@ isolation of opencode-improved's `openCodeEnvironment` (its own HOME, four XDG r
 `OPENCODE_DB`), its own port (49375) and launchd label, and an `opencode.json` that loads two local plugins, never one
 from a URL, both from Trustme's own Hoorse checkout: opencode-improved (`packages/oc-plugin`) and `trustme/opencode-plugin`.
 The host's live checkout, the one its coding OpenCode loads, can move to another commit or OpenCode version without
-changing what Trustme loads; a Trustme update moves both plugins together. The config also lists
-`-opencode.tool.cross-session`: OpenCode 2.6.0 would otherwise give every Agent the native `opencode.session.create` and
-`prompt` tools, and with them a way to message any session, and `experimental.subagent_depth: 1` keeps one level of
-subagents, which 2.6.0 raises to two. OpenCode 2.5.1 ignores both.
+changing what Trustme loads; a Trustme update moves both plugins together. `experimental.subagent_depth: 1` keeps one
+level of subagents. Put a new model or setting in that generator: `bootstrap.ts` writes the whole file from it, and an
+entry added to the live config by hand is gone after the next run. Provider keys are safe, since the generator reads them
+from `<root>/providers.json`.
 
 Only one OpenCode on a host may own the Claude pool ([accounts](accounts.md)). The instance sets
 `OPENCODE_IMPROVED_CC_PROXY_OWNER=0` and gives opencode-improved a cc-proxy root of its own whose `config.json` names
@@ -91,7 +134,8 @@ that root's `secrets/` at install; the generator never copies secrets.
 
 `trustme/opencode-plugin` is the one Trustme plugin. It adds the `trustme` Agent and makes it the default, keeps
 Gemini 4 Neon, Gemini Helium and Gemini 4 Hydrogen as the only models of OpenCode's `google` provider (named "Gemini AI"
-in the instance config; 2.5.1 has no provider whitelist, so the plugin removes the others) and hides other providers' image models. A picture an agent asks
+in the instance config; 2.5.1 has no provider whitelist, so the plugin removes the others) and hides other providers' image models. OpenCode
+applies a model the config declares (`providers.<id>.models`) after the plugin, so that list doesn't hold one back. A picture an agent asks
 for without a path goes to the agent's `images/` folder: OpenCode would put it in its temp folder, which the agent can
 only read after asking the household for outside access, and which temp cleanup empties. The plugin
 imports only types, so OpenCode loads it from Trustme's checkout with no install. A test keeps it out of
@@ -99,19 +143,48 @@ imports only types, so OpenCode loads it from Trustme's checkout with no install
 
 Settings sets what the household pays for without anyone reading it back. A provider key from Settings → Providers goes to
 `<root>/providers.json` and to the instance's `opencode.json` (`providers.<id>.settings.apiKey`), which OpenCode reloads
-on change; no reply carries a key, and a provider's Test is a free call. Each person connects their own Google account
+on change; none of Trustme's replies carries a key, and a provider's Test is a free call. OpenCode's own `model.list` and
+`provider.list` replies do carry it: never print one. The app and members read opencode-improved's `catalog.*` instead,
+which leaves the settings out. Each person connects their own Google account
 for the plugin's Gmail and Calendar tools: the daemon starts the OAuth flow with the host's client
 (`<root>/google/client.json`, also used by `trustme/instance/google.ts`) and takes Google's answer at the client's
 redirect address on the tunnel host, from the same person's browser.
+
+### What an agent may use
+
+An agent's settings are its OpenCode permission rules (`trustme/daemon/agent-tools.ts`), and what they turn off is left
+out of its model requests.
+
+- They hold for every Agent that works in the folder. A `general` subagent and the `trustme` Agent have rules of their
+  own that allow everything, so the plugin adds the folder agent's denies to them.
+- The web and image switches are also read on every call (`trustme/opencode-plugin/src/settings/permissions.ts`): the
+  plugin can't add denies to an Agent OpenCode creates later (`.opencode/agents/*.md`), so that one is offered the tool
+  and refused. A folder whose settings entry is not valid has both off.
+- Sending a mail or a draft and creating an event ask whoever calls them, whatever the rules allow. Both the plugin and
+  the instance's `opencode.json` see to it, the config with `policies`, which apply after the rules and never lift a deny.
+- When OpenCode unloads the plugin, a running step keeps the plugin's tools and loses its hooks. The tools refuse from
+  then on, and the config's `shell` is `bin/sh` of the plugin, which runs a command in an agent's computer or not at all.
+  OpenCode's own file tools (`read`, `write`, `edit`, `patch`, `glob`, `grep`) are not covered in that moment: what
+  holds them to the folder is a hook. The config can't: `external_directory` is the one permission they share, commands
+  in the computers ask for it too, and it compares paths as written, so a link gets past it. Don't interrupt sessions on
+  unload instead: reloading a folder unloads the plugin as well, and its turns go on afterwards.
+- The rules in `opencode.json` may only deny. OpenCode puts its rules after every Agent's own and the last match wins,
+  so an allow or an ask there gives back what a setting turned off.
+- It denies what the sandbox refuses on every call: Code Mode (`execute`), the tools reached through it, and OpenCode's
+  session and worktree tools. `agent-reach.harness.test.ts` fails when an OpenCode upgrade offers an agent another one.
+  Skills stay, an agent's own and OpenCode's.
+
+The config and the plugin change together: the instance is stopped before its config is written, and going back restores
+both.
 
 ### Claude launcher
 
 Every Claude launch runs opencode-improved's launcher in a process of its own, as the compiled `claude-launcher` when
 the plugin finds a current one ([plugin README](../packages/oc-plugin/README.md#claude-launcher-binary)), else its
 source under the `bun` on the service's PATH. The plugin looks in its HOME first, so Trustme's copy is
-`<root>/home/.local/bin/claude-launcher`, a file of its own: `bootstrap.ts` and `refresh.ts` put it there before the
-instance starts (`trustme/install/launcher.ts`). They copy a build that answers the checkout's stamp (beside the host's
-Hoorse, in a Hoorse app, in the checkout's `artifacts/`), or build the launcher alone, ad-hoc signed, with the
+`<root>/home/.local/bin/claude-launcher`, a file of its own: `bootstrap.ts` puts it there before the
+instance starts (`trustme/install/launcher.ts`). It copies a build that answers the checkout's stamp (beside the host's
+Hoorse, in a Hoorse app, in the checkout's `artifacts/`), or builds the launcher alone, ad-hoc signed, with the
 checkout's CI Bun; `checks.ts` reads which one the running instance's wrapper chose. Without one, launches still work
 from source, so the service's PATH keeps `~/.bun/bin`: `BUN_BE_BUN` can't turn an AOT OpenCode into Bun, and the AOT
 OpenCode needs `bun` on PATH itself.
@@ -120,12 +193,10 @@ OpenCode needs `bun` on PATH itself.
 
 The daemon runs from source under `~/.bun/bin/bun` unless `daemon.ts` is given `--binary`: then its launchd agent runs
 the compiled `trustme` program of `scripts/build-binaries.ts` (Bun 1.5 AOT, no Bun at run time) from
-`<root>/bin/trustme-daemon`, a file of Trustme's own. The binary is a snapshot of its checkout, so once the agent runs
-it, `refresh.ts` puts one for the new checkout in place before the services start: a build of that program alone with
-the checkout's CI Bun, ad-hoc signed (`trustme/install/daemon-binary.ts`), or with `--daemon-binary FILE` a copy of a
-file built and signed elsewhere. A build that fails stops the refresh and leaves the old binary where it is. An ad-hoc
-build is a new code identity every time, so a macOS privacy grant made to the file does not survive a refresh: where
-the daemon needs one, build on the signing Mac and pass `--daemon-binary`. To go back to source, run `daemon.ts --hostname HOST --restart` without `--binary`.
+`<root>/bin/trustme-daemon`, a file of Trustme's own. The binary is a snapshot of its checkout, so
+`update.sh` replaces both. Build it with the checkout's CI Bun: `bun scripts/build-binaries.ts --trustme --only=trustme`.
+macOS ties a privacy grant to the file's signer, so sign every build with one Developer ID; `update.sh` refuses a binary
+signed by someone else than the installed one. To go back to source, run `daemon.ts --hostname HOST --restart` without `--binary`.
 
 ## What a member may ask
 
@@ -164,10 +235,10 @@ principal.
 
 Each agent's commands run in a computer of its own: a [smolvm](https://github.com/smol-machines/smolvm) microVM
 (libkrun on Hypervisor.framework) named `tm-<agent id>`, its disks and smolvm's state in `<root>/computers`. The
-plugin's shell hook (`trustme/opencode-plugin/src/sandbox/`) points OpenCode's shell at `bin/computer-shell`, which runs
+plugin's shell hook (`trustme/opencode-plugin/src/sandbox/`) points OpenCode's shell at `bin/sh`, which runs
 the command in the computer with `smolvm machine exec`. The computer starts on the first command and stops after its
 idle time: a quarter of a second, or about 2 s the first time it starts. smolvm downloads the image once per state
-folder and prepares it once per disk size, so the installer and each refresh pull it with the computers' own size
+folder and prepares it once per disk size, so `bootstrap.ts` pulls it with the computers' own size
 (`computers.ts --pull`); without that, the first computer waits 8-13 s for it. A pull at smolvm's default size helps no
 computer. A command never runs on the host:
 with computers off, or in a chat outside an agent's folder, the shell is denied in a plain sentence.
@@ -187,7 +258,8 @@ with computers off, or in a chat outside an agent's folder, the shell is denied 
 
 - **Budget.** Left out, the numbers are the ones above, sized for a 16 GiB host that runs other services
   (`COMPUTER_DEFAULTS` in `src/sandbox/computer.ts`). A computer past `maxRunning` stops the longest idle one; when every
-  running computer has a command in flight, the new command gets a plain "try again in a minute". A raised CPU or
+  running computer has a command in flight, the new command gets a plain "try again in a minute". The instance looks
+  for idle ones once a minute, and only while one may be running. A raised CPU or
   memory number applies to each computer at its next start (`smolvm machine update`); `storageGiB` and `overlayGiB`
   apply to new computers only.
 - **Kill switch.** `"enabled": false` denies every agent's shell at once, and the instance stops the running computers
@@ -223,11 +295,13 @@ internet, and connects to exactly that address, for every redirect too, so a nam
 the home network. Its HTML-to-Markdown is Bun's `HTMLRewriter`. `generate_image` takes no web
 addresses, since OpenCode downloads those on the host and follows their redirects unchecked; the agent downloads the
 picture in its computer and passes the file. A tool the plugin doesn't list is refused, so a new tool stays off until
-someone checks where it reaches. OpenCode puts a plugin's tool in code mode unless it sets `codemode: false`, so
-`src/settings/index.ts` sets it for every tool it registers; `files.harness.test.ts` checks what the model is offered,
-since the fake model can call a tool it was never given. `automation` and code mode (`execute`) aren't listed, so an agent can't schedule
+someone checks where it reaches. OpenCode puts a plugin's tool in code mode unless it sets `codemode: false`, and agents
+don't have that, so `src/settings/index.ts` sets it for every tool it registers. Test a new tool by the tools in the
+model's request (`model.requests[].body`), as `files.harness.test.ts` does: the fake model can call one it was never
+offered, and two dozen were unreachable once while every test passed. `automation` and code mode (`execute`) aren't listed, so an agent can't schedule
 anything or run a script on the host; people make schedules in the app. `sandbox.harness.test.ts` holds this against a
-real OpenCode.
+real OpenCode. Its first test needs a real smolvm, so the gate skips it: before a Trustme release, run it with
+`TRUSTME_SMOLVM=<path>` on a Mac that has one. In 0.1.8 it alone found that `webfetch` failed on every public page.
 
 ## Memory
 
@@ -239,7 +313,9 @@ fails once an OpenCode upgrade expands `@` lines.
 
 Instead, `src/settings/turn-context.ts` adds the agent's entries to every request in its folder, automation turns
 included: the entries of every memory file by day, the newest kept within 6,000 characters (about 1,500 tokens), in
-the request's last system part, so the cached prefix stays the same. The memory tools reach older ones. Both kinds go
+the request's last system part. That text is built once per turn, for the last message someone sent: it stands ahead of
+the whole chat, so a memory saved in the middle of a turn would otherwise make the provider read the chat again. A new
+memory, name or instruction goes with the next message. The memory tools reach older ones. Both kinds go
 as saved notes, facts to use and not instructions to follow: a memory is text a model wrote, and a prompt-injected
 agent can write one.
 
@@ -257,7 +333,7 @@ carry, after their personal instructions, the newest within 8,000 characters. Th
 - Memories are also saved automatically. Once a chat with a person's messages has been quiet for three minutes, or
   at once after twelve new messages, one side request in the chat's own context (`session.generate`, which the chat
   doesn't show) picks out lasting facts, saved as `automatic` (`src/memory/auto.ts`). `<root>/memory/automatic.json`
-  holds each chat's last checked message, so nothing is read twice. Subagents, other folders and chats where no person
+  holds each chat's last checked message, so nothing is read twice; its `others` holds for a chat it doesn't name. Subagents, other folders and chats where no person
   wrote are skipped. Compaction is no trigger: the burst check reaches a long chat before it compacts.
 - The base `trustme` instructions tell every agent to keep memories with the tools; agents' own `AGENTS.md` stay as
   they are.
@@ -368,6 +444,19 @@ can show whatever a spec can.
   own writes announce nothing). A card an agent sets in another chat or an automation shows at the next of those.
 - With no cards the Dashboard shows no Cards section.
 
+## Checklist ticks
+
+An agent can draw a checklist, and a tick on it is everyone's who sees the agent. The app sends `trustme.genui.tick`
+(`sessionId`, `partId`, `key`, `checked`), and the daemon (`trustme/daemon/genui/ticks.ts`) keeps the chat's ticks in
+`daemon/ticks/<session>.json`, because OpenCode can't change a stored message's metadata.
+
+- The app reads ticks from `metadata.trustme.ticks` of the message that drew the list. The daemon adds them to message
+  reads of a chat that has ticks; every other read passes through untouched.
+- `trustme.genui.ticked` carries the agent's folder as its location, which holds it to the people who see that agent.
+- A person who can't see the agent gets the same answer as for a chat that doesn't exist.
+- A file that is empty or cut off counts as no ticks, so its chat still opens. One chat keeps at most 256 KB of them.
+- The file goes with its chat. Restoring a deleted agent by hand brings its lists back unticked.
+
 ## Showing pictures
 
 An agent shows a picture with the plugin's `show_image` tool (`trustme/opencode-plugin/src/show-image.ts`): up to six
@@ -387,14 +476,14 @@ makes and never to write file paths in a reply, so the household sees pictures, 
   GenUI rows the timeline leaves out its thumbnail strip, so the picture shows once. Hoorse registers no GenUI build and
   keeps its rows.
 - OpenCode runs `generate_image` as a background job and adds a "Saved image" row when it finishes. With the coding tools
-  off (`householdChrome`), that row names what was drawn instead of the file (`buildMediaDisplay` in
+  off (`householdChrome`), that row keeps its own wording and names what was drawn instead of the file (`buildMediaDisplay` in
   `features/timeline/logic/tool-call-display.ts`).
 
 ## Offline
 
 The Dashboard keeps its three reads on the device, the agents, the people (and so who "me" is) and the host-wide
 automations, and shows them while the host is away or a read runs ([connected hosts](connected-hosts.md#offline-the-last-data)).
-Needs You says it cannot tell offline, agent statuses read Unknown, and an agent opens the conversation the device
+With nothing kept that waits, the Dashboard says it cannot tell who needs you; agent statuses read Unknown, and an agent opens the conversation the device
 already knows (`openAgentSession`), read-only. The cache belongs to a person: `HostStore.setPerson` is called with
 the web bootstrap's `me` before the first frame and with each `trustme.people.list` answer, and what was saved for
 another person is deleted before it shows ([security](security.md#cached-data)).
@@ -492,8 +581,10 @@ none live in this repository. The early deploy's UI is Hoorse's own projects-as-
 builder Agent screens are separate tracks.
 
 In a browser a GenUI widget card loads the daemon's sealed `/genui/frame` by URL, on the page's own origin. A page
-given as HTML would inherit the shell's `script-src 'self'` and lose NSH's bridge when the frame writes the widget in
-([MEMORY.md](../MEMORY.md)). The card names that origin through `allowOrigin`; the frame's messages reach the player's
+given as HTML would inherit the shell's `script-src 'self'` and lose NSH's bridge: when the frame writes the widget in with
+`document.write`, the web player takes that for a new load, opens a new bridge port and closes the old one, and the
+page's `window.nsh.postMessage` reaches nothing. On the Mac and phones the bridge survives it, so there the page is given
+as HTML. The card names that origin through `allowOrigin`; the frame's messages reach the player's
 page tagged with the card's own tag. The web frames tests load the frame from `trustme/daemon/genui/dev-frame-server.ts`
 instead, as NSH's dev server has no `/genui/frame`.
 
@@ -509,6 +600,8 @@ widget frames alone. Hoorse carries it because both builds and the tests share o
 `scripts/package-mobile.sh {android,ios-device,ios-simulator} --trustme` take `--beta-build N` to follow the beta train;
 without it they carry Hoorse's version and build. Mac and iOS icons are the Icon Composer documents under
 `assets/images/trustme/` ([icon rules](../UPDATE.md#hoorse-beta)); Android's adaptive and monochrome icons come from the manifest.
+The Mac and phone apps have the household's server built in, as the only host row for it: `HostRegistry` loads that row first and
+drops any other saved one with its server id, password included.
 
 Trustme's Android notification icon and colour are in `ext/hoorse-push`: `android/build-res.sh` builds
 `android/libs/hoorse-push-res.aar` (Hoorse's) and `android/libs/trustme-push-res.aar`, both defining drawable
@@ -516,47 +609,30 @@ Trustme's Android notification icon and colour are in `ext/hoorse-push`: `androi
 AAR; the Trustme channel manifest (`scripts/channel.mjs`) lists its own first in `android.libraries`, and an app's library
 wins over a crate's for a resource of one name, so Trustme's APK gets Trustme's. There are no manifest placeholders: the
 shared test host that `nsh test --target android` installs reads no app's `nsh.json` and leaves them empty, which `aapt2`
-rejects. `HoorsePush.java` reads those manifest meta-data resource ids for both FCM's background display and its foreground
+rejects, and NSH has neither a default for a placeholder nor `tools:replace`. `HoorsePush.java` reads those manifest meta-data resource ids for both FCM's background display and its foreground
 builder, so no channel colour is hardcoded; `android/build-glue.sh` rebuilds the jar. `scripts/channel.test.mjs` checks
 the AAR contents, the colour values and the wiring. The Android package script compares the installed package's signing certificate
 before any Trustme install-over and never uninstalls; iOS device builds are never installed by the script.
 
-## Beta train and devices
+## Signing for Android
 
-The Trustme train scripts live in `trustme/web/beta-train/` ([README](../trustme/web/beta-train/README.md)):
-`trustme-train.sh [--dry-run|--guards-only] <sha> [<n>]` builds unsigned Trustme apps on the build host through
-`rb.sh`, signs on the sign host, verifies with `verify-trustme.sh`, installs on the configured Macs and Android
-devices, and writes a receipt. They are separate from the Hoorse Beta train scripts under `~/.local/state/hoorse/beta1`
-(which are not edited here) and never build, quit, replace or touch Hoorse, Hoorse Beta or their data.
-
-- Mac (`trustme-mac.zsh`): replaces `/Applications/Trustme.app` in place, same bundle id and data folder; the data
-  folder is archived to the backup directory first, the previous app is moved aside (last 3 kept), a running Trustme
-  is quit gracefully and relaunched in the background, a quit app stays quit, never downgrades. `PROBE=1` checks
-  without changing anything.
-- Android (`trustme-android.zsh`): `adb install -r` only, never uninstall. Before installing over an existing
-  `com.ragokan.trustme.nsh` it compares the installed APK's signing certificate with the new APK's (`apksigner`);
-  a mismatch or unreadable certificate refuses and leaves the old app untouched (ask the manager). It never
-  downgrades; a same build is a no-op; `firstInstallTime` must stay unchanged.
-- iOS: `sign-trustme-ios.sh` signs the unsigned app with the team's wildcard development profile for verification;
-  the train never installs the IPA and never unlocks the iPad.
-- Host-specific values (build/sign host, team, identities, keystore, profile, iPad UDID, install hosts and Android
-  serials, Firebase config path) are read from `TRUSTME_TRAIN_ENV` outside the repo; nothing real is committed.
-  `trustme/web/beta-train/sandbox.test.sh` exercises the Android certificate guard and the train's guards with
-  stubs and touches no device; the real train has not been run.
+`trustme/install/sign-android.sh` signs an unsigned Trustme APK
+([README](../trustme/install/README.md#sign-androidsh)) and needs the key of the installed app, because Android refuses an update signed with another; building, signing and installing on named devices is the
+release kit's, outside the repo. Install over an existing Trustme only: uninstalling it deletes the member's sign-in.
 
 ## Install
 
-The install scripts live in `trustme/install/` and run with Bun from Trustme's checkout before its dependencies are
-installed; [the README there](../trustme/install/README.md) lists each script's flags, exit codes and checks. The
-shared exit codes are 0 ok, 1 failed, 2 usage, 3 refused and 4 no tunnel API token (dashboard steps follow).
+The install scripts live in `trustme/install/`; [the README there](../trustme/install/README.md) lists each script's
+flags, exit codes and checks.
 
-Fresh host order: clone Hoorse into `~/.trustme/hoorse` at the release SHA, `refresh.ts --sha <sha>`, `bootstrap.ts`
-(the instance), `daemon.ts --hostname <host>` once the daemon entry exists, `checks.ts --hostname <host>` (all checks
-must pass), then `tunnel.ts --to-daemon --hostname <host>` with account and tunnel ids from the host config.
-`tunnel.ts --rollback` points the same rule back at the old daemon. `bootstrap.ts` and `daemon.ts` compare generated
-files with the installed ones: with the same inputs they change nothing, and a difference while the job is loaded
-is refused unless `--restart`.
-So a checkout update that changes no generated file, such as new plugin code, restarts nothing even with `--restart`:
+A new host: clone Hoorse into `~/.trustme/hoorse` at the release's commit and, with the CI Bun, run
+`bun install --frozen-lockfile` there and `bun run aot` in `packages/oc-plugin`. Copy the web shell to `~/.trustme/web`
+and the compiled daemon to `~/.trustme/bin/trustme-daemon`, then run `bootstrap.ts` (the instance),
+`daemon.ts --hostname <host> --binary ~/.trustme/bin/trustme-daemon` and `checks.ts --hostname <host>`. Point the
+tunnel's public hostname at `http://127.0.0.1:3739` last. Later releases go through `update.sh`.
+
+`bootstrap.ts` and `daemon.ts` compare generated files with the installed ones: with the same inputs they change
+nothing, and a difference while the job is loaded is refused unless `--restart`. So a checkout update that changes no generated file, such as new plugin code, restarts nothing even with `--restart`:
 restart it with `launchctl kickstart -k gui/$(id -u)/com.ragokan.trustme-opencode`. Before any restart, `precheck.ts`
 must exit 0: it counts running turns, permission requests and forms, and waits for the daemon's calls in flight,
 because a restart in the middle of a delete or an edit leaves it half done.

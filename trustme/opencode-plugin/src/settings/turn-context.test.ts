@@ -211,6 +211,34 @@ test("every message someone sent starts with its send time and its author, and n
   expect(reads).toEqual(["ses_chat", "ses_chat"]);
 });
 
+test("the context stays as it was for the whole turn, so a memory saved in it doesn't cost the cached chat", async () => {
+  const { ctx, hooks } = fakeContext();
+  await registerTurnContext(ctx, { root });
+  const request = async (sessionID: string, id: string) => {
+    const input = {
+      sessionID,
+      system: [],
+      messages: [
+        { role: "user", id, content: [], metadata: { trustme: { author: "jo" } } },
+        { role: "assistant", content: [] },
+      ],
+    };
+    await hooks[0](input);
+    return JSON.stringify(input.system);
+  };
+  const first = await request("ses_1", "msg_1");
+  await mkdir(join(root, "memory", "people"), { recursive: true });
+  await writeFile(
+    join(root, "memory", "people", "jo.md"),
+    "- 2026-12-31 · manual: Jo likes figs\n",
+  );
+  expect(await request("ses_1", "msg_1")).toBe(first);
+  // The next message has it, as does another chat.
+  expect(await request("ses_1", "msg_2")).toContain("Jo likes figs");
+  expect(await request("ses_2", "msg_1")).toContain("Jo likes figs");
+  await rm(join(root, "memory", "people", "jo.md"));
+});
+
 test("without the instance root the hook is not registered", async () => {
   const { ctx, hooks } = fakeContext();
   expect(await registerTurnContext(ctx, {})).toBeUndefined();

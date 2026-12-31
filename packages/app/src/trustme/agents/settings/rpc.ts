@@ -18,7 +18,7 @@ async function call<T>(api: OpenCodeApi, method: string, input: unknown): Promis
 
 function settingsFrom(reply: unknown): AgentSettings {
   const settings = parseAgentSettings(reply && typeof reply === "object" ? (reply as { settings?: unknown }).settings : undefined);
-  if (!settings) throw new Error("The Trustme daemon returned unexpected agent settings.");
+  if (!settings) throw new Error("The Trustme daemon returned unexpected helper settings.");
   return settings;
 }
 
@@ -33,7 +33,7 @@ export async function writeAgentSettings(api: OpenCodeApi, input: UpdateAgentInp
 export async function createAgent(api: OpenCodeApi, input: CreateAgentInput): Promise<AgentView> {
   const reply = await call<{ agent?: unknown }>(api, "trustme.agent.create", input);
   const agent = parseAgentView(reply && typeof reply === "object" ? reply.agent : undefined);
-  if (!agent) throw new Error("The Trustme daemon returned an unexpected agent.");
+  if (!agent) throw new Error("The Trustme daemon returned an unexpected helper.");
   return agent;
 }
 

@@ -8,19 +8,9 @@ import { DEFAULT_APPEARANCE_SETTINGS, lineHeightOf } from "../../../ui";
 import { THEME_OPTIONS } from "../../../ui/tokens";
 import { APP_SETTINGS_KEY } from "../../../ui/appearance/settings";
 import { pngSize, readPng } from "./png";
+import { createShot } from "../../../testing/screenshot";
 
-let drawn = true;
-
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  await app.wait(300);
-  try {
-    await app.screenshot(`artifacts/diff-themes/${name}.png`);
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(300, (_app, name: string) => `artifacts/diff-themes/${name}.png`);
 
 /** One frame of the fixture page. */
 async function frame(app: App, name: string) {
@@ -48,7 +38,6 @@ async function expectThemeDiff(app: App, colors: Record<string, string>) {
   const sign = (text: string) => app.spanStyle(`id:diff-viewer >> text:${text} >> nth=0`).color;
   expect(sign("+")).toBe(`${colors.diffAddition}ff`);
   expect(sign("\u2212")).toBe(`${colors.diffDeletion}ff`);
-  if (!drawn) return;
   let shot: Uint8Array;
   try {
     shot = await app.screenshot();

@@ -128,8 +128,13 @@ export function MessageInput(props: MessageInputProps) {
       if (untracked(fullscreen)) closeFullscreen();
     }
   };
+  // A household chat's composer is one row: attach, the text, Send or Stop. The build's own: it never changes on screen.
+  const household = !untracked(householdChrome).codingTools;
+  const oneRow = () => household && !fullscreen();
   let inputRef: InputRef | undefined;
-  const geometry = () => composerToolbarGeometry(touchComposerControls(), isCompact(), props.labelSize);
+  /** A household chat's few controls are touch-sized with a pointer too. */
+  const touchSized = () => household || touchComposerControls();
+  const geometry = () => composerToolbarGeometry(touchSized(), isCompact(), props.labelSize);
 
   const text = () => draft.text();
   const sending = () => (props.isSubmitLoading ? props.isSubmitLoading() : draft.submission().kind === "sending");
@@ -139,7 +144,8 @@ export function MessageInput(props: MessageInputProps) {
   const primary = () =>
     fullscreen() || heldSend() ? "send" : resolvePrimaryActionKind({
       hasSendableContent: hasContent(),
-      allowEmptySubmit: !!props.allowEmptySubmit,
+      // A household chat always has its button: Send waits, off, for something to send.
+      allowEmptySubmit: !!props.allowEmptySubmit || (household && !props.isRunning()),
       isAgentRunning: props.isRunning(),
       isSubmitLoading: sending(),
     });
@@ -338,8 +344,10 @@ export function MessageInput(props: MessageInputProps) {
   // One and a half content lines on phones (the compact layout), two on the Mac and iPad, in the content type
   // scale's line height so it follows Settings › Appearance. The placeholder stays on the first line; the toolbar is unchanged.
   const linesHeight = (lines: number) => lines * lineHeightOf(fontSizes().content, "content");
-  const crampedHeight = () => linesHeight(isCompact() ? 1.5 : 2);
+  const crampedHeight = () => linesHeight(household ? 1 : isCompact() ? 1.5 : 2);
   const minHeight = () => (props.minLines ? linesHeight(props.minLines) : crampedHeight());
+  /** Under the text: the toolbar's row. */
+  const belowEditor = () => (household ? 0 : geometry().row + geometry().inputGap);
   const headerHeight = () => (props.header?.length ?? 0) * COMPOSER_HEADER_ROW[touchComposerControls() ? "touch" : "pointer"];
   const attachmentHeight = signal(0);
   // The placeholder's height the editor must hold. Its box is laid out exact (NSH rounds a text's edges to device
@@ -355,7 +363,7 @@ export function MessageInput(props: MessageInputProps) {
     Math.max(minHeight(), Math.ceil(contentHeight()), isNative && !text() ? Math.ceil(placeholderContentHeight()) : 0),
     resolveMaxInputHeight(windowSize().height, isCompact()),
     // What the surface leaves the editor: the header, the toolbar's row, the padding, the 1 pt border above and below, the tray and its 12.
-    Math.max(crampedHeight(), (props.inlineCapacity ?? Infinity) - headerHeight() - geometry().row - geometry().inputGap - geometry().top - geometry().bottom - 2
+    Math.max(crampedHeight(), (props.inlineCapacity ?? Infinity) - headerHeight() - belowEditor() - (household ? geometry().bottom : geometry().top) - geometry().bottom - 2
       - (hasAttachments() ? attachmentHeight() + 12 : 0)),
   );
   const canExpand = () => {
@@ -402,10 +410,11 @@ export function MessageInput(props: MessageInputProps) {
             // flat, with its hairline alone.
             "shrink rounded-(--radius-control) border border-border-accent-over-page ios:overflow-hidden",
             !isCompact() && SHADOW_CLASS.lg,
+            oneRow() && "flex-row flex-wrap items-end gap-x-1",
           ),
         )}
         style={fullscreen() ? undefined : {
-          paddingTop: geometry().top,
+          paddingTop: household ? geometry().bottom : geometry().top,
           paddingBottom: geometry().bottom,
           paddingHorizontal: geometry().horizontal,
         }}
@@ -428,14 +437,20 @@ export function MessageInput(props: MessageInputProps) {
           </View>
         </If>
         <If when={!fullscreen() && hasAttachments()}>
-          <View class="mb-3 min-h-0 shrink gap-2" onLayout={(e) => attachmentHeight.set(e.bounds.size.height)}>
+          <View class={cx("mb-3 min-h-0 shrink gap-2", oneRow() && "w-full")} onLayout={(e) => attachmentHeight.set(e.bounds.size.height)}>
             <SendError message={props.error?.()} />
             <AttachmentTray files={draft.files()} pending={props.pendingAttachments} disabled={sending() || !!props.attachmentBusy} onRemove={(id) => draft.removeFile(id)} />
           </View>
         </If>
+        <If when={oneRow()}>
+          <View class="justify-center" style={{ height: geometry().row }}>
+            <AttachButton items={props.attachmentMenu} disabled={disabled() || sending()} />
+          </View>
+        </If>
         <View
-          class={fullscreen() ? "relative min-h-0 flex-1" : "relative shrink"}
-          style={fullscreen() ? undefined : { marginBottom: geometry().inputGap }}
+          class={fullscreen() ? "relative min-h-0 flex-1" : cx("relative shrink", household && "min-w-0 flex-1")}
+          // One row: a single line stands in the middle of the buttons' height.
+          style={fullscreen() ? undefined : household ? { marginVertical: Math.max(0, (geometry().row - linesHeight(1)) / 2) } : { marginBottom: geometry().inputGap }}
           onLayout={(e) => editorWidth.set(e.bounds.size.width)}
         >
           <If when={showFocusHint()}>
@@ -534,12 +549,12 @@ export function MessageInput(props: MessageInputProps) {
           class={cx("shrink-0 flex-row items-center", fullscreen() ? "justify-end" : "justify-between")}
           style={{
             minHeight: fullscreen() ? geometry().disc : geometry().row,
-            marginLeft: fullscreen() ? 0 : -toolbarOverhang(props.attachmentMenu.length ? "attach" : props.controls ? "label" : "none", touchComposerControls(), isCompact()),
+            marginLeft: fullscreen() || household ? 0 : -toolbarOverhang(props.attachmentMenu.length ? "attach" : props.controls ? "label" : "none", touchComposerControls(), isCompact()),
             marginRight: fullscreen() ? 0 : -toolbarOverhang(primary() === "none" ? (props.rightContent ? "ring" : "none") : "disc", touchComposerControls(), isCompact()),
           }}
           testID="message-input-toolbar"
         >
-          <If when={!fullscreen()}>
+          <If when={!fullscreen() && !household}>
             <View class="min-w-0 shrink grow flex-row items-center">
               <AttachButton items={props.attachmentMenu} disabled={disabled() || sending()} labelSize={props.labelSize} />
               {props.controls}
@@ -554,8 +569,8 @@ export function MessageInput(props: MessageInputProps) {
             <If when={!fullscreen()}>{props.rightContent}</If>
             <If when={primary() === "send"}>
               <DiscButton
-                sizing={touchComposerControls() ? "touch" : "pointer"}
-                class={touchComposerControls() ? "ml-3" : "ml-1"}
+                sizing={touchSized() ? "touch" : "pointer"}
+                class={touchSized() ? "ml-3" : "ml-1"}
                 icon={props.submitIcon ?? "arrow-up"}
                 loading={sending()}
                 disabled={sendDisabled()}
@@ -575,6 +590,7 @@ export function MessageInput(props: MessageInputProps) {
             </If>
             <If when={primary() === "active"}>
               <StopButton
+                touchSized={touchSized()}
                 disabled={(props.interruptDisabled?.() ?? !props.connected()) || !props.onInterrupt}
                 pending={props.interruptPending?.() ?? false}
                 onPress={() => props.onInterrupt?.()}
@@ -588,15 +604,15 @@ export function MessageInput(props: MessageInputProps) {
 }
 
 /** ComposerCancelButton: the theme's red, a 30 pt rounded square (a 32 pt disc touch-sized) with a dark square; "Interrupt" ⎋ ⎋. */
-function StopButton(props: { disabled: boolean; pending: boolean; onPress: () => void }) {
+function StopButton(props: { touchSized: boolean; disabled: boolean; pending: boolean; onPress: () => void }) {
   return (
     <DiscButton
-      sizing={touchComposerControls() ? "touch" : "pointer"}
+      sizing={props.touchSized ? "touch" : "pointer"}
       tone="stop"
-      class={touchComposerControls() ? "ml-3" : "ml-1"}
+      class={props.touchSized ? "ml-3" : "ml-1"}
       loading={props.pending}
       disabled={props.disabled || props.pending}
-      accessibilityLabel={props.pending ? "Canceling agent" : "Stop agent"}
+      accessibilityLabel={(props.pending ? "Canceling " : "Stop ") + (householdChrome().codingTools ? "agent" : "helper")}
       testID="message-input-stop-button"
       tooltip="Interrupt"
       chord={[["escape"], ["escape"]]}

@@ -29,11 +29,11 @@ const assistant = (time: number, text: string) => ({
   content: [{ type: "text", text }],
 });
 
-function fake(sessions: Record<string, FakeSession>, replies: string[]) {
+function fake(sessions: Record<string, FakeSession>, replies: string[], directory = agentDir) {
   const prompts: { sessionID: string; prompt: string }[] = [];
   const hooks: ((input: { sessionID: string }) => Promise<void>)[] = [];
   const ctx = standIn<Plugin.Context>({
-    location: { directory: agentDir },
+    location: { directory },
     options: {},
     session: {
       get: async ({ sessionID }: { sessionID: string }) => {
@@ -210,6 +210,47 @@ test("going idle checks after the quiet time, or at once after a burst of messag
   for (let wait = 0; wait < 100 && prompts.length < 2; wait++) await Bun.sleep(5);
   expect(prompts.map((entry) => entry.sessionID)).toEqual(["quiet", "burst"]);
   await auto.dispose();
+});
+
+test("agents keep each other's checked chats, so a reload doesn't ask about them again", async () => {
+  const chats = (directory: string, ids: string[]) =>
+    Object.fromEntries(
+      ids.map((id) => [id, { directory, messages: [user(5, "I like tea", "alex")] }]),
+    );
+  const options = { root: join(root, "shared"), settingsFile };
+  const home = fake(chats(agentDir, ["a0", "a1"]), []);
+  const garden = fake(chats(otherDir, ["b0", "b1"]), [], otherDir);
+  const first = (await registerAutoMemory(home.ctx, options))!;
+  const second = (await registerAutoMemory(garden.ctx, options))!;
+  for (const id of [0, 1]) {
+    await first.check(`a${id}`);
+    await second.check(`b${id}`);
+  }
+  expect(home.prompts).toHaveLength(2);
+  const again = (await registerAutoMemory(home.ctx, options))!;
+  await again.check("a1");
+  expect(home.prompts).toHaveLength(2);
+});
+
+test("a chat an older file lost counts as checked until the update, so a deleted memory stays deleted", async () => {
+  const options = { root: join(root, "older"), settingsFile };
+  await mkdir(join(options.root, "memory"), { recursive: true });
+  await writeFile(join(options.root, "memory", "automatic.json"), JSON.stringify({ kept: 3 }));
+  const lost: FakeSession = { directory: agentDir, messages: [user(5, "I like tea", "alex")] };
+  const kept: FakeSession = { directory: agentDir, messages: [user(5, "I like jam", "alex")] };
+  const { ctx, prompts } = fake({ lost, kept }, []);
+  // Again after a restart: the update's moment stays the first one.
+  for (let start = 0; start < 2; start++) {
+    const auto = (await registerAutoMemory(ctx, options))!;
+    await auto.check("lost");
+    await auto.dispose();
+  }
+  expect(prompts).toHaveLength(0);
+  lost.messages.push(user(Date.now() + 1_000, "I like honey", "alex"));
+  const auto = (await registerAutoMemory(ctx, options))!;
+  await auto.check("lost");
+  await auto.check("kept");
+  expect(prompts.map(({ prompt }) => /I like (.*)/.exec(prompt)?.[1])).toEqual(["honey", "jam"]);
 });
 
 test("no root, no automatic memories", async () => {

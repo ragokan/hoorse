@@ -1,62 +1,54 @@
-// One agent row of the sidebar: its face, name, the last message (or the folder), its age, and the agent's state.
+// One agent row of the sidebar: its face, name and age, and one line: what it asks, what it is doing, or what it said last.
 import { signal, View } from "nsh";
 import { isCompact, route } from "../../app";
 import type { HostStore } from "../../core";
-import {
-  PRESSABLE_FOCUS_RING,
-  Pressable,
-  sizingClass,
-  sizingRadius,
-  Spinner,
-  StatusBadge,
-  UiText,
-  cx,
-} from "../../ui";
+import { PRESSABLE_FOCUS_RING, Pressable, sizingClass, sizingRadius, Spinner, UiText, cx } from "../../ui";
 import { AgentIcon, agentPicture } from "../agents/icon";
-import { agentNeedsCount, agentRunning, agentState, agentStateLabel } from "../agents/status";
+import { agentRunning, agentState, agentStateLabel } from "../agents/status";
 import { agentKey, type AgentView } from "../agents/types";
 import type { PersonView } from "../people/types";
-import { previewLine, relativeTime } from "./format";
+import type { InboxItem } from "../inbox/model";
+import { readWish, wishLine } from "../requests/content";
+import { questionWords, trustmeRequests } from "../requests/store";
+import { stepWords } from "../requests/words";
+import { previewLine, relativeTime, workingLine } from "./format";
 
 export const ROW_INSET_CLASS = sizingClass("px", { touch: 10, pointer: 8 });
-// Row to row: the row's 52 pt (64 touch) plus 3 pt below it, 55 pt (67 touch): about 5% more than the first design's 52 (64).
 const ROW_GAP_CLASS = sizingClass("pb", { touch: 3, pointer: 3 });
 const ROW_CLASS = cx(
   "flex-row items-center active:bg-surface2",
-  sizingClass("min-h", { touch: 64, pointer: 52 }),
+  sizingClass("min-h", { touch: 68, pointer: 56 }),
   sizingRadius({ touch: "container", pointer: "stop" }),
   PRESSABLE_FOCUS_RING.inside,
 );
 
-/** What the second line's end shows: "Needs you", the unread count, and a spinner while a turn runs when no face shows it. */
-function RowMarks(props: { host: HostStore; agent: AgentView }) {
-  const needs = () => agentNeedsCount(props.host, props.agent);
-  const unread = () => props.agent.activity.unread;
-  return (
-    <View class="shrink-0 flex-row items-center gap-1.5" testID={"trustme-agent-marks-" + agentKey(props.agent)}>
-      <If when={agentPicture(props.agent) && agentRunning(props.host, props.agent)}>
-        <Spinner size={14} accessibilityLabel="Working" />
-      </If>
-      <If when={needs() > 0}>
-        <StatusBadge label={needs() > 1 ? "Needs you · " + needs() : "Needs you"} variant="warning" />
-      </If>
-      <If when={needs() === 0 && unread() > 0}>
-        <StatusBadge label={unread() > 99 ? "99+ new" : unread() + " new"} variant="success" />
-      </If>
-    </View>
-  );
+/** The step a running turn is on, while the chat's messages are in memory. */
+function runningStep(host: HostStore, agent: AgentView): string | undefined {
+  const messages = (agent.mainSessionId && host.timeline(agent.mainSessionId)?.messages()) || [];
+  for (let at = messages.length - 1; at >= 0; at--) {
+    const message = messages[at]!;
+    if (message.type !== "assistant") continue;
+    const tool = message.content.findLast((part) => part.type === "tool");
+    return tool?.type === "tool" && tool.state.status !== "completed" && tool.state.status !== "error" ? stepWords(tool.name, "running") : undefined;
+  }
+  return undefined;
 }
 
-function rowLabel(host: HostStore, agent: AgentView): string {
-  const parts = [agent.name, agentStateLabel(agentState(host, agent)).toLowerCase()];
-  if (agent.activity.unread > 0) parts.push(agent.activity.unread + " unread");
-  return parts.join(", ");
+/** The row's line. A request says what it asks, in the words its card has. */
+function rowLine(host: HostStore, agent: AgentView, waiting: InboxItem | undefined, people: readonly PersonView[], me: string | undefined): string {
+  if (waiting?.kind === "question") return questionWords(waiting.form).words;
+  if (waiting?.kind === "approval") return wishLine(readWish(waiting.request, trustmeRequests(host).content(waiting.request).input), waiting.request.resources);
+  if (agentRunning(host, agent)) return workingLine(agent, people, me, runningStep(host, agent));
+  return previewLine(agent, people);
 }
 
 export function TrustmeAgentRow(props: {
   host: HostStore;
   agent: AgentView;
+  /** The first request or question this agent waits on. */
+  waiting: InboxItem | undefined;
   people: readonly PersonView[];
+  me: string | undefined;
   now: number;
   opening: boolean;
   onOpen: () => void;
@@ -68,11 +60,12 @@ export function TrustmeAgentRow(props: {
     return r.kind === "session" && r.hostId === props.host.id && !!props.agent.mainSessionId && r.sessionId === props.agent.mainSessionId;
   };
   const strong = () => hovered() || selected();
+  const line = () => rowLine(props.host, props.agent, props.waiting, props.people, props.me);
   return (
     <View class={cx(ROW_INSET_CLASS, ROW_GAP_CLASS)} testID={"trustme-agent-item-" + key()}>
       <Pressable
         role="button"
-        accessibilityLabel={rowLabel(props.host, props.agent)}
+        accessibilityLabel={props.agent.name + ", " + agentStateLabel(agentState(props.host, props.agent)) + ". " + line()}
         accessibilityState={{ selected: selected(), busy: props.opening }}
         testID={"trustme-agent-row-" + key()}
         class={cx(ROW_CLASS, strong() && "bg-surface-sidebar-hover")}
@@ -84,21 +77,23 @@ export function TrustmeAgentRow(props: {
           <View class="absolute bottom-3 left-0 top-3 w-[3px] rounded-(--radius-round) bg-accent" testID={"trustme-agent-selected-" + key()} />
         </If>
         <View class={cx("min-w-0 flex-1 flex-row items-center", sizingClass("gap", { touch: 12, pointer: 10 }), sizingClass("px", { touch: 12, pointer: 10 }))}>
-          <AgentIcon agent={props.agent} state={agentState(props.host, props.agent)} size={isCompact() ? 40 : 34} />
+          <AgentIcon agent={props.agent} state={agentState(props.host, props.agent)} size={isCompact() ? 46 : 38} />
           <View class="min-w-0 flex-1 gap-0.5">
             <View class="flex-row items-center gap-2">
-              <UiText size="base" weight={selected() || props.agent.activity.unread > 0 ? "semibold" : "medium"} color={strong() ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 flex-1" testID={"trustme-agent-name-" + key()}>
+              <UiText size={isCompact() ? "lg" : "base"} weight="semibold" numberOfLines={1} class="min-w-0 flex-1" testID={"trustme-agent-name-" + key()}>
                 {props.agent.name}
               </UiText>
-              <UiText size="sm" color="foreground-muted" numberOfLines={1} class="shrink-0" testID={"trustme-agent-time-" + key()}>
+              <UiText size={isCompact() ? "base" : "compact"} color="foreground-muted" numberOfLines={1} class="shrink-0" testID={"trustme-agent-time-" + key()}>
                 {relativeTime(props.agent.activity.lastMessage?.time, props.now)}
               </UiText>
             </View>
             <View class="flex-row items-center gap-2">
-              <UiText size="sm" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1" testID={"trustme-agent-preview-" + key()}>
-                {previewLine(props.agent, props.people)}
+              <UiText size={isCompact() ? "lg" : "compact"} color="foreground-muted" numberOfLines={isCompact() ? 2 : 1} class="min-w-0 flex-1" testID={"trustme-agent-preview-" + key()}>
+                {line()}
               </UiText>
-              <RowMarks host={props.host} agent={props.agent} />
+              <If when={agentPicture(props.agent) && agentRunning(props.host, props.agent)}>
+                <Spinner size={14} accessibilityLabel="Working" />
+              </If>
             </View>
           </View>
         </View>
