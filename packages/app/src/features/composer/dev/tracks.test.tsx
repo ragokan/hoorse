@@ -503,6 +503,23 @@ test("background work: details, output, stop, dismiss", async () => {
   app.dispose();
 });
 
+test("background work: the pill counts what still runs, not the finished rows its panel keeps", async () => {
+  const app = await session("ses_fx_idle", ["ses_fx_idle", "ses_fx_idle"]);
+  await app.waitFor("text:2 background tasks");
+  await app.press("id:background-work-pill");
+  await app.waitUntil(() => app.count("label:Stop bun run dev") === 2);
+  await app.press("label:Stop bun run dev >> nth=0");
+  await app.waitFor("text:Dismiss");
+  await app.waitFor("text:1 background task");
+  expect(app.accessibility("id:background-work-pill")?.label).toBe("1 background task");
+  // Nothing runs: no number, and the panel still holds both rows.
+  await app.press("label:Stop bun run dev");
+  await app.waitUntil(() => app.count("text:Dismiss") === 2);
+  await app.waitUntil(() => app.accessibility("id:background-work-pill")?.label === "Background work");
+  expect(app.texts().some((text) => /background tasks?$/.test(text))).toBe(false);
+  app.dispose();
+});
+
 test("background work: a stop the host refuses says why, keeps the work running and can be tried again", async () => {
   const app = await open(ENTRY, {
     ...WINDOW,

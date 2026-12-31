@@ -1,6 +1,6 @@
-// The background work pill: "N background task(s)" with the running mark; a row per job with its title,
-// command, kind and elapsed time, a disclosure for a shell's output (six lines, polled each second
-// while it runs), its log path with Copy, Stop and Dismiss. Finished work is kept up to ten.
+// The background work pill: "N background task(s)" with the running mark, N being what still runs, or "Background work"
+// once nothing does; a row per job with its title, command, kind and elapsed time, a disclosure for a shell's output (six
+// lines, polled each second while it runs), its log path with Copy, Stop and Dismiss. Finished work is kept up to ten.
 import { cleanup, Clipboard, computed, effect, type JSX, Scroll, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { appDataActive, pollWhileAppDataActive, whileAppDataActive } from "../../../app";
@@ -263,10 +263,12 @@ export function createBackgroundWork(host: () => HostStore | undefined, sessionI
 
 export type BackgroundWork = ReturnType<typeof createBackgroundWork>;
 
-const pillLabel = (count: number) => (count === 1 ? "1 background task" : `${count} background tasks`);
+const pillLabel = (running: number) => (running === 0 ? "Background work" : running === 1 ? "1 background task" : `${running} background tasks`);
 
 export function BackgroundWorkPill(props: { work: BackgroundWork }) {
   const rows = () => props.work.rows();
+  // Finished rows stay in the panel until dismissed and are not counted.
+  const running = () => rows().filter(props.work.live).length;
   return (
     <>
       <ScriptJobDialog work={props.work} />
@@ -274,8 +276,8 @@ export function BackgroundWorkPill(props: { work: BackgroundWork }) {
         <ComposerTrackPill
           testID="background-work-pill"
           panelTitle="Background work"
-          accessibilityLabel={pillLabel(rows().length)}
-          segments={[{ bucket: rows().some((item) => item.active !== false) ? "running" : null, text: pillLabel(rows().length) }]}
+          accessibilityLabel={pillLabel(running())}
+          segments={[{ bucket: running() ? "running" : null, text: pillLabel(running()) }]}
         >
           <View testID="background-work-panel">
             <If when={(props.work.phase() === "loading" || props.work.phase() === "disconnected") && !props.work.loadFailed()}>

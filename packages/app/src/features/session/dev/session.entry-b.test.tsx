@@ -695,9 +695,9 @@ describe("session.tracks.test", () => {
   });
 
   test("while the outline rail shows, the composer's lane takes the chat column's gutters", async () => {
-    // A 946 pane (past the 304 sidebar): the rail's gutters are 60 on the left and 16 on the right (the 16 pt
+    // A 946 pane (past the 304 sidebar and the panes' gaps): the rail's gutters are 60 on the left and 16 on the right (the 16 pt
     // floor; the 900 column is wider than the room left), and the column fills the 870 that is left.
-    const app = await session(MEDIA, 1250);
+    const app = await session(MEDIA, 1258);
     await app.waitFor("id:chat-outline-rail");
     await app.waitFor("id:composer-mcp-pill");
     const list = app.layout("id:agent-stream-list")!;
@@ -715,14 +715,14 @@ describe("session.tracks.test", () => {
     expect(button.x + button.width / 2).toBe(message.x + message.width / 2);
   });
 
-  test("the composer column is the transcript's column, edge to edge, at 1280 and 1600", async () => {
-    for (const [width, columnWidth] of [[1280, 900], [1600, 900]] as const) {
+  test("the composer column is the transcript's column, edge to edge, at 1288 and 1600", async () => {
+    for (const [width, columnWidth] of [[1288, 900], [1600, 900]] as const) {
       const app = await session(MEDIA, width);
       await app.waitFor("id:message-input-surface");
       await app.waitFor("id:assistant-message");
       const content = last(app, "id:assistant-message");
       const surface = app.layout("id:message-input-surface")!;
-      // The transcript is one 900 pt column; the 1280 pane's outline rail leaves it 900 too, and the composer is that same column.
+      // The transcript is one 900 pt column; the 1288 window's outline rail leaves it 900 too, and the composer is that same column.
       expect(content.width).toBe(columnWidth);
       expect(surface.width).toBe(content.width);
       expect(surface.x).toBe(content.x);
@@ -869,7 +869,7 @@ describe("session.chat-width.test", () => {
     expect(column.x).toBe(want.x);
     expect(column.width).toBe(want.width);
     // Centred in the pane when the column has its chosen width and the rail's 60 on the left leaves 60 on the right
-    // too; past that the right gutter gives way first (1280 with the 304 sidebar: 36), so the column sits that far off.
+    // too; past that the right gutter gives way first (1288 with the 304 sidebar: 36), so the column sits that far off.
     if (choice.width !== null && want.width === choice.width && (!rail || list.width - choice.width >= 120)) {
       expect(Math.abs(column.x + column.width / 2 - (list.x + list.width / 2))).toBeLessThanOrEqual(1);
     }
@@ -1082,12 +1082,13 @@ describe("session.chat-width.test", () => {
     expect(after.mountItems - before.mountItems).toBeLessThan(800);
 
     await app.host.send("dev.session-appearance", { chatWidth: "full" });
-    await app.waitUntil(() => app.layout("id:message-input-surface")!.width === width - 76);
+    // The window less the pane's 4 pt gap on each side and the chat's gutters (60 and 16).
+    await app.waitUntil(() => app.layout("id:message-input-surface")!.width === width - 8 - 76);
     expect(inView()).toBe(true);
     const fullColumn = app.layout("id:assistant-message >> nth=0")!;
     const fullComposer = app.layout("id:message-input-surface")!;
     expect([fullComposer.x, fullComposer.width]).toEqual([fullColumn.x, fullColumn.width]);
-    expect(width - (fullColumn.x + fullColumn.width)).toBe(16);
+    expect(width - (fullColumn.x + fullColumn.width)).toBe(4 + 16);
     app.dispose();
   });
 

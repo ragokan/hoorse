@@ -7,6 +7,7 @@ What each version changed, newest first.
 - **Separate panes:** on the Mac and the iPad, the sidebar, the chat and the side panel are rounded panes with a small gap between them, in place of the lines that divided them. Settings has the same two panes. Phones look as before.
 - **Tasks on a phone are in Work,** after Attention, as on a wide window. The tasks pill above the message box is gone there, and a session with nothing but tasks now has the Work pill. A subagent's tasks stay in its pill.
 - **New session is one box:** the title, then the host, the project and its MCP servers sit on rows at the top of the message box instead of in separate boxes above it. The empty message box is a line taller.
+- **The background tasks count** above the message box counts only what is still running. Finished tasks stay in its list until you dismiss them, and once nothing runs it says "Background work" with no number.
 - **Fainter lines:** the outlines of cards, menus and the message box, and the lines between areas, are about half as strong in every theme. Corners are the same.
 - **Usage in the sidebar** has no box any more: each plan shows its icon and percentage over a thin bar, lined up with the icons below. A plan you haven't used is grey.
 - **"Hoorse ran into a problem"** no longer appears when an agent starts thinking while one of its tools is still running, or as you scroll a chat that is being written.
