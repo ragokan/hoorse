@@ -109,16 +109,20 @@ out of its model requests.
 
 - They hold for every Agent that works in the folder. A `general` subagent and the `trustme` Agent have rules of their
   own that allow everything, so the plugin adds the folder agent's denies to them.
-- Sending a mail or a draft and creating an event ask whoever calls them (`askBeforeActing` in
-  `trustme/opencode-plugin/src/google/tools.ts`), whatever the rules allow.
-- The instance's `opencode.json` may only deny. OpenCode puts its rules after every Agent's own and the last match wins,
+- The web and image switches are also read on every call (`trustme/opencode-plugin/src/settings/permissions.ts`): the
+  plugin can't add denies to an Agent OpenCode creates later (`.opencode/agents/*.md`), so that one is offered the tool
+  and refused. A folder whose settings entry is not valid has both off.
+- Sending a mail or a draft and creating an event ask whoever calls them, whatever the rules allow. Both the plugin and
+  the instance's `opencode.json` see to it, the config with `policies`, which apply after the rules and never lift a deny.
+- When OpenCode unloads the plugin, a running step keeps the plugin's tools and loses its hooks. The tools refuse from
+  then on, and the config's `shell` is `bin/sh` of the plugin, which runs a command in an agent's computer or not at all.
+- The rules in `opencode.json` may only deny. OpenCode puts its rules after every Agent's own and the last match wins,
   so an allow or an ask there gives back what a setting turned off.
 - It denies what the sandbox refuses on every call: Code Mode (`execute`), the tools reached through it, and OpenCode's
   session and worktree tools. `agent-reach.harness.test.ts` fails when an OpenCode upgrade offers an agent another one.
   Skills stay, an agent's own and OpenCode's.
 
-The config and the plugin change together. Under the config alone, with a plugin from before 0.1.11, `trustme` and
-`general` would send without asking, so the instance is stopped before its config is written, and going back restores
+The config and the plugin change together: the instance is stopped before its config is written, and going back restores
 both.
 
 ### Claude launcher
@@ -179,7 +183,7 @@ principal.
 
 Each agent's commands run in a computer of its own: a [smolvm](https://github.com/smol-machines/smolvm) microVM
 (libkrun on Hypervisor.framework) named `tm-<agent id>`, its disks and smolvm's state in `<root>/computers`. The
-plugin's shell hook (`trustme/opencode-plugin/src/sandbox/`) points OpenCode's shell at `bin/computer-shell`, which runs
+plugin's shell hook (`trustme/opencode-plugin/src/sandbox/`) points OpenCode's shell at `bin/sh`, which runs
 the command in the computer with `smolvm machine exec`. The computer starts on the first command and stops after its
 idle time: a quarter of a second, or about 2 s the first time it starts. smolvm downloads the image once per state
 folder and prepares it once per disk size, so `bootstrap.ts` pulls it with the computers' own size

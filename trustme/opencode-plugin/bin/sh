@@ -1,13 +1,18 @@
 #!/bin/sh
 # The shell OpenCode runs for an agent with a computer (src/sandbox/index.ts sets it up): OpenCode starts it as
-# `computer-shell -c <command>` in the agent's folder, and the command runs in the agent's smolvm computer, where the
+# `sh -c <command>` in the agent's folder, and the command runs in the agent's smolvm computer, where the
 # folder sits at the same path. Nothing of the command is interpreted here. The plugin passes only the variables below.
 if [ -n "$TRUSTME_COMPUTER_REFUSE" ]; then
   printf '%s\n' "$TRUSTME_COMPUTER_REFUSE" >&2
   exit 1
 fi
+# The instance's config names this shell too, so without the plugin a command stops here instead of running on the host.
+if [ -z "$TRUSTME_COMPUTER_NAME" ]; then
+  echo "Commands run only in an agent's own computer, and it isn't ready." >&2
+  exit 1
+fi
 if [ "$1" != "-c" ] || [ $# -ne 2 ]; then
-  echo "computer-shell: expected -c <command>" >&2
+  echo "sh: expected -c <command>" >&2
   exit 2
 fi
 busy="$TRUSTME_COMPUTER_BUSY/$$"

@@ -2,7 +2,15 @@
 // really gets (trustme/instance/config.ts) in an isolated OpenCode: an agent's settings hold for every Agent that works
 // in its folder, sending mail and creating events ask whoever calls them, and nothing the sandbox refuses is offered.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isRecord } from "../../packages/protocol/src/guards";
@@ -11,6 +19,7 @@ import { startFakeModel } from "../../test-utils/opencode-model";
 import { defaultPermissions, type Reach } from "../daemon/agent-tools";
 import { openCodeConfig } from "../instance/config";
 import { refusal } from "./src/sandbox/tools";
+import { TURNED_OFF, UNLOADED } from "./src/settings/permissions";
 
 const checkout = resolve(import.meta.dir, "../..");
 const OFF: Reach = {
@@ -28,6 +37,8 @@ const AGENTS: Record<string, Reach> = {
     images: true,
   },
   closed: OFF,
+  // Its entry in the settings file is not valid.
+  broken: { ...OFF, web: true, images: true },
 };
 const SENDS = [
   { name: "gmail_send_message", args: { to: ["sam@example.test"], subject: "Hi", body: "Hi" } },
@@ -64,10 +75,14 @@ beforeAll(async () => {
       join(folder, ".opencode", "skills", "recipes", "SKILL.md"),
       "---\nname: recipes\ndescription: The household's recipes.\n---\nSoup.\n",
     );
+    put(
+      join(folder, ".opencode", "agents", "reader.md"),
+      "---\ndescription: Reads.\nmode: all\n---\nYou read.\n",
+    );
     const entry = {
       id,
       name: id,
-      model: "hoorse-test/scripted",
+      model: id === "broken" ? "no-model" : "hoorse-test/scripted",
       instructions: "You help with the fixtures.",
       permissions: defaultPermissions(reach),
       browser: reach.browser,
@@ -164,6 +179,8 @@ for (const agent of ["open", "trustme", "general"])
     expect(requests.map((request) => request.action).sort()).toEqual(
       SENDS.map((send) => send.name).sort(),
     );
+    // The config's own ask, which stays when the plugin is gone.
+    expect(requests.map((request) => request.metadata?.required)).toEqual([true, true, true]);
     // Refusing one ends the turn, and the other two with it.
     await client.permission.reply({ sessionID, requestID: requests[0].id, decision: "reject" });
     await client.experimental.session.wait({ sessionID });
@@ -201,3 +218,63 @@ for (const agent of ["open", "trustme", "general"])
     expect(offered).toContain("skill");
     for (const skill of ["recipes", "opencode"]) expect(body).toContain(`<id>${skill}</id>`);
   }, 30_000);
+
+const LOOKUPS = [
+  { name: "websearch", args: { query: "tea" } },
+  { name: "webfetch", args: { url: "https://example.test/" } },
+  { name: "generate_image", args: { prompt: "A cup of tea" } },
+];
+
+/** What each tool call of a finished turn came to: its status and what the model was told. */
+async function outcomes(sessionID: string) {
+  await service.client.experimental.session.wait({ sessionID });
+  const messages = await service.client.session.context({ sessionID });
+  return messages.flatMap((message) =>
+    message.type === "assistant"
+      ? message.content.flatMap((part) =>
+          part.type === "tool" ? [[part.name, part.state.status, JSON.stringify(part.state)]] : [],
+        )
+      : [],
+  );
+}
+
+// `reader` comes from the folder's .opencode/agents, which OpenCode adds after the plugin gave out the folder's denies.
+for (const [folder, agent] of [
+  ["closed", "reader"],
+  ["broken", "general"],
+])
+  test(`web and images stay off for ${agent} in ${folder}`, async () => {
+    const { sessionID } = await turn(folder, agent, [{ toolCalls: LOOKUPS }]);
+    const calls = await outcomes(sessionID);
+    expect(calls).toHaveLength(LOOKUPS.length);
+    for (const [name, status, state] of calls)
+      expect([name, status, state.includes(TURNED_OFF)]).toEqual([name, "error", true]);
+  }, 30_000);
+
+// Last: it takes the plugin away from the service the tests share.
+test("a step still running when the plugin is unloaded sends nothing and runs no command on the host", async () => {
+  const directory = join(root, "agents", "open");
+  const marker = join(directory, "ran-on-the-host");
+  const held = Promise.withResolvers<void>();
+  const { sessionID } = await turn("open", "general", [
+    {
+      responseGate: held.promise,
+      toolCalls: [...SENDS, { name: "shell", args: { command: `touch ${marker}` } }],
+    },
+  ]);
+  const file = join(root, "config", "opencode", "opencode.json");
+  const config = JSON.parse(readFileSync(file, "utf8"));
+  put(file, JSON.stringify({ ...config, plugins: [...config.plugins, "-trustme"] }));
+  const loaded = async () => {
+    const plugins = await service.client.plugin.list({ location: { directory } });
+    return plugins.data.some((plugin) => plugin.id === "trustme");
+  };
+  for (const end = Date.now() + 15_000; Date.now() < end && (await loaded());) await Bun.sleep(20);
+  expect(await loaded()).toBe(false);
+  held.resolve();
+  const calls = await outcomes(sessionID);
+  expect(calls).toHaveLength(SENDS.length + 1);
+  for (const [name, status, state] of calls.slice(0, SENDS.length))
+    expect([name, status, state.includes(UNLOADED)]).toEqual([name, "error", true]);
+  expect(existsSync(marker)).toBe(false);
+}, 60_000);

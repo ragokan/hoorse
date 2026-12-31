@@ -8,17 +8,18 @@ import { createArdiaTools } from "../ardia/tools";
 import { createCardTools } from "../cards/tools";
 import { registerAttachments } from "../files/attachments";
 import { createFileTools } from "../files/tools";
-import { askBeforeActing, createGoogleTools } from "../google/tools";
+import { createGoogleTools } from "../google/tools";
 import { registerAutoMemory } from "../memory/auto";
 import { createMemoryTools } from "../memory/tools";
 import { createMessagingTools } from "../messaging/tools";
 import { createShowImageTool } from "../show-image";
 import { parseOptions } from "./options";
+import { holdToSettings } from "./permissions";
 import { registerTurnContext } from "./turn-context";
 
 export async function register(ctx: Plugin.Context): Promise<Plugin.Cleanup> {
   const options = parseOptions(ctx.options);
-  const asks = await askBeforeActing(ctx);
+  const held = await holdToSettings(ctx, options);
   const ardia = await createArdiaTools(ctx, options);
   const tools: Info[] = [
     ...createGoogleTools(ctx, options),
@@ -40,7 +41,7 @@ export async function register(ctx: Plugin.Context): Promise<Plugin.Cleanup> {
   const autoMemory = await registerAutoMemory(ctx, options);
   return async () => {
     await registration.dispose().catch(() => null);
-    await asks.dispose().catch(() => null);
+    await held.dispose().catch(() => null);
     await attachments?.dispose().catch(() => null);
     await turnContext?.dispose().catch(() => null);
     await autoMemory?.dispose().catch(() => null);

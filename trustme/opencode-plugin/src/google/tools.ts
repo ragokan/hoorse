@@ -244,16 +244,6 @@ const specs: readonly GoogleToolSpec[] = [
   },
 ];
 
-/**
- * Makes the tools that act for a person ask whoever calls them: an Agent whose rules allow everything (`trustme`, `general`) would
- * otherwise send without a question. A rule that denies still wins.
- */
-export function askBeforeActing(ctx: Pick<Plugin.Context, "permission">) {
-  return ctx.permission.hook("evaluate", (event) => {
-    if (event.effect === "allow" && ACTING_TOOLS.has(event.action)) event.effect = "ask";
-  });
-}
-
 function confirmResources(spec: GoogleToolSpec, input: Record<string, unknown>): string[] {
   if (spec.name === "gmail_send_message") {
     const recipients = ["to", "cc", "bcc"]

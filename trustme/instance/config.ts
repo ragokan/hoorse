@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { ACTING_TOOLS } from "../opencode-plugin/src/google/names";
 
 export const TRUSTME_OPENCODE_PORT = 49375;
 export const TRUSTME_OPENCODE_LABEL = "com.ragokan.trustme-opencode";
@@ -170,6 +171,14 @@ export function openCodeConfig(options: InstanceOptions) {
       resource: "*",
       effect: "deny" as const,
     })),
+    // A policy applies after the rules and never lifts a deny, so these ask whatever a rule allows, with the plugin or
+    // without it. The shell is the one that runs in an agent's computer and nowhere else (docs/trustme.md#agent-computers).
+    policies: [...ACTING_TOOLS].map((tool) => ({
+      action: "experimental.tool.auto",
+      resource: `${tool}:*`,
+      effect: "deny" as const,
+    })),
+    shell: join(options.checkout, "trustme", "opencode-plugin", "bin", "sh"),
     plugins: [
       {
         package: options.ocPlugin,

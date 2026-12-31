@@ -60,7 +60,7 @@ function row(machine: Machine, stateDir: string, now: number): ComputerRow {
   } catch {
     // Never ran a command.
   }
-  // A command runs while its runner's process id file names a live process (bin/computer-shell).
+  // A command runs while its runner's process id file names a live process (opencode-plugin/bin/sh).
   const busy = (existsSync(busyDir) ? readdirSync(busyDir) : []).some((entry) => {
     if (!/^\d+$/.test(entry)) return false;
     try {

@@ -490,6 +490,9 @@ test("the computer shell passes the command to the computer unread, and keeps a 
     encoding: "utf8",
   });
   expect([refused.status, refused.stderr]).toEqual([1, "No.\n"]);
+  // The config names this shell too: without the plugin's variables nothing runs.
+  const bare = spawnSync(COMPUTER_SHELL, ["-c", "ls"], { cwd: alpha, env: {}, encoding: "utf8" });
+  expect([bare.status, bare.stdout]).toEqual([1, ""]);
   expect(readFileSync(join(root, "computers", "calls"), "utf8")).toBe(
     `machine exec --stream --name tm-alpha -w ${alpha} -e HOME=/root -e LANG=C.UTF-8 -e TERM=dumb -e AGENT=1 -- /bin/sh -c ${command}\n`,
   );
