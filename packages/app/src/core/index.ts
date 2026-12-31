@@ -1,4 +1,4 @@
-// src/core: the data layer (no UI). See README.md for the API.
+// src/core: the data layer (no UI). See README.md.
 // First: the Intl fallbacks NSH needs before any shared module that uses them loads.
 import "./intl";
 export * from "./intl";

@@ -1,7 +1,7 @@
 // The application menu template (src/app/window/menu.tsx): no File menu (one window), Window › Bring All to
 // Front after Minimize/Zoom, enabled by the shell's bring-all action and
 // bringing a closed window back.
-// Zoom In/Out/Actual Size stay out: NSH has no content-zoom API to drive them (see README gaps).
+// Zoom In/Out/Actual Size stay out: NSH has no content-zoom API to drive them (README, NSH gaps).
 //   nsh test -j 1 src/app/window/menu.test.ts
 import { effect } from "nsh";
 import type { MenuItem } from "nsh/desktop";

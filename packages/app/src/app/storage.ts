@@ -1,6 +1,6 @@
 import { Storage } from "nsh";
 
-/** Every NSH Storage key the shell owns. Documented in README › Persistence. */
+/** Every NSH Storage key the shell owns. A saved side panel record that can't be read is dropped whole (panels/side-panel-store.ts). */
 export const STORAGE_KEYS = {
   panelState: "@hoorse:app/panel-state",
   lastRoute: "@hoorse:app/last-route",

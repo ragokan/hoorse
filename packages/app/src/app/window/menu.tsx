@@ -1,5 +1,5 @@
 // The application menu, with NSH roles.
-// Items whose role or webContents call has no NSH counterpart are left out (README › Gaps):
+// Items whose role or webContents call has no NSH counterpart are left out (README, NSH gaps):
 // View › Zoom In / Zoom Out / Actual Size / Force Reload / Toggle Developer Tools. Services needs
 // no item here: NSH's macOS host puts a Services submenu into the app menu itself (its chrome adds
 // one above Hide and makes it AppKit's services menu), as every AppKit app has it.

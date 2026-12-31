@@ -1,4 +1,4 @@
-// The composer's side of Add to chat (src/app README "Add to chat: composer.add-file"):
+// The composer's side of Add to chat (src/app README "Commands between features"):
 // the folder file (whole or a line range) is read through the host's folder service and added to the
 // session's draft, whether or not its composer is mounted; a mounted composer then takes the focus.
 import { untracked } from "nsh";

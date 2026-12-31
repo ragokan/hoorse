@@ -613,7 +613,7 @@ export class HostConnection implements HostLink {
     const client = new DaemonClient({
       ...(routed ?? { url, ...(sockets ? { webSocketFactory: sockets } : {}) }),
       clientId,
-      // What the Hoorse app sends; see README.
+      // Every platform sends it; the daemon does not branch on it.
       clientType: "mobile",
       appVersion: APP_VERSION,
       clientInfo,
