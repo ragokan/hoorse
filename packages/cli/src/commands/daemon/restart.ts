@@ -10,15 +10,15 @@ import { connectToDaemon } from "../../utils/client.js";
 import { withOutput, type CommandOptions } from "../../output/index.js";
 import { addJsonAndDaemonHomeOptions } from "../../utils/command-options.js";
 import { describeDaemonTarget } from "../../utils/daemon-target.js";
-import { parseTimeoutMs } from "./local-daemon.js";
+import { parseTimeoutMs, rejectRemovedLaunchFlags } from "./local-daemon.js";
 
 // A restarting daemon exits and launchd, the dev runner or the daemon itself starts the next one.
 // launchd waits out its throttle first, so this allows longer than that before it gives up.
 const RELAUNCH_GRACE_MS = 15_000;
 
 export function daemonRestartCommand(): Command {
-  return addJsonAndDaemonHomeOptions(
-    new Command("restart").description("Restart the selected daemon"),
+  return rejectRemovedLaunchFlags(
+    addJsonAndDaemonHomeOptions(new Command("restart").description("Restart the selected daemon")),
   )
     .option("--timeout <seconds>", "Replacement readiness deadline (default: 600)")
     .action(withOutput(runRestartCommand));
