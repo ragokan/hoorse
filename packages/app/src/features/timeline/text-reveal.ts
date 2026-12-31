@@ -1,10 +1,10 @@
 // Paced reveal for streaming assistant and reasoning text.
 //
-// - QuickJS may have no `Intl.Segmenter`; pacing is kept and cuts are clamped with a code-point fallback
-//   (no surrogate, joiner, variation selector or combining mark is split).
+// - A cut never splits a character (`Intl.Segmenter`, which core/intl.ts installs: NSH's engine has none).
 // - No JS-side fence withholding: NSH's TextView streaming repair already holds back a fence's
 //   opening line and the start of its closer, so a partial closing fence never flashes as code.
 import { cleanup, effect, signal, untracked } from "nsh";
+import "../../core/intl";
 
 export const TEXT_REVEAL_HORIZON_MS = 150;
 export const TEXT_REVEAL_FRAME_INTERVAL_MS = 1000 / 60;
@@ -27,219 +27,29 @@ export function computeRevealStep(input: {
 }
 
 const ZERO_WIDTH_JOINER = 0x200d;
-const MARKS = /^\p{M}$/u;
-const EXTEND = /^[\p{M}\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}]$/u;
-const EXTENDED_PICTOGRAPHIC = /^\p{Extended_Pictographic}$/u;
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** What may continue the character before it: marks, emoji and their joiners, flags, Hangul jamo, a line feed after a return. */
+const MAY_CONTINUE = /^[\n\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\u{e0020}-\u{e007f}\u1100-\u11ff]/u;
 
-interface CodePoint {
-  readonly start: number;
-  readonly codePoint: number;
-}
-
-function codePointAtStart(text: string, start: number): CodePoint | undefined {
-  if (start < 0 || start >= text.length) return undefined;
-  return { start, codePoint: text.codePointAt(start)! };
+function startsCharacter(text: string, at: number): boolean {
+  const unit = text.charCodeAt(at);
+  if (unit < 0xa9) return unit !== 0x0a;
+  return (unit < 0xdc00 || unit > 0xdfff) && !MAY_CONTINUE.test(text.slice(at, at + 2));
 }
 
-function codePointBefore(text: string, cut: number): CodePoint | undefined {
-  if (cut <= 0) return undefined;
-  let start = cut - 1;
-  const unit = text.charCodeAt(start);
-  if (unit >= 0xdc00 && unit <= 0xdfff && start > 0) {
-    const high = text.charCodeAt(start - 1);
-    if (high >= 0xd800 && high <= 0xdbff) start -= 1;
-  }
-  return { start, codePoint: text.codePointAt(start)! };
-}
-
-function codePointAfterStart(text: string, start: number): CodePoint | undefined {
-  const item = codePointAtStart(text, start);
-  if (!item) return undefined;
-  return codePointAtStart(text, item.start + (item.codePoint > 0xffff ? 2 : 1));
-}
-
-/** Marks, variation selectors, emoji modifiers and tags that attach to the code point before them. */
-function isExtendCodePoint(codePoint: number): boolean {
-  if (codePoint < 0x0300) return false;
-  return EXTEND.test(String.fromCodePoint(codePoint));
-}
-
-/** Marks that a Hangul jamo run also keeps in its trailing attachable run. */
-function isMarkCodePoint(codePoint: number): boolean {
-  if (codePoint < 0x0300) return false;
-  return MARKS.test(String.fromCodePoint(codePoint));
-}
-
-function isControl(codePoint: number): boolean {
-  return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
-}
-
-function isRegionalIndicator(codePoint: number): boolean {
-  return codePoint >= 0x1f1e6 && codePoint <= 0x1f1ff;
-}
-
-function isExtendedPictographic(codePoint: number): boolean {
-  if (codePoint < 0xa9) return false;
-  return EXTENDED_PICTOGRAPHIC.test(String.fromCodePoint(codePoint));
-}
-
-function isHangulL(codePoint: number): boolean {
-  return codePoint >= 0x1100 && codePoint <= 0x115f;
-}
-function isHangulV(codePoint: number): boolean {
-  return codePoint >= 0x1160 && codePoint <= 0x11a7;
-}
-function isHangulT(codePoint: number): boolean {
-  return codePoint >= 0x11a8 && codePoint <= 0x11ff;
-}
-
-function countRegionalIndicatorsBefore(text: string, from: number): number {
-  let count = 0;
-  let cursor = from;
-  while (cursor > 0) {
-    const previous = codePointBefore(text, cursor)!;
-    if (!isRegionalIndicator(previous.codePoint)) break;
-    count += 1;
-    cursor = previous.start;
-  }
-  return count;
-}
-
-function extendsBackToPictographic(text: string, zwjStart: number): boolean {
-  let cursor = zwjStart;
-  for (;;) {
-    const previous = codePointBefore(text, cursor);
-    if (!previous) return false;
-    if (isExtendCodePoint(previous.codePoint)) {
-      cursor = previous.start;
-      continue;
-    }
-    return isExtendedPictographic(previous.codePoint);
-  }
-}
-
-/** Whether the code point at `endStart` belongs to a Hangul jamo run that starts with a leading consonant. */
-function endsHangulCluster(text: string, endStart: number): boolean {
-  let cursor = endStart;
-  for (;;) {
-    const item = codePointAtStart(text, cursor);
-    if (!item) return false;
-    if (isHangulL(item.codePoint)) return true;
-    if (isHangulV(item.codePoint)) {
-      let scan = cursor;
-      for (;;) {
-        const before = codePointBefore(text, scan);
-        if (!before) return false;
-        if (isHangulL(before.codePoint)) return true;
-        if (!isHangulV(before.codePoint)) return false;
-        scan = before.start;
-      }
-    }
-    if (isHangulT(item.codePoint)) {
-      let scan = cursor;
-      for (;;) {
-        const before = codePointBefore(text, scan);
-        if (!before) return false;
-        if (isHangulL(before.codePoint)) return true;
-        if (!isHangulT(before.codePoint) && !isHangulV(before.codePoint)) return false;
-        scan = before.start;
-      }
-    }
-    if (isMarkCodePoint(item.codePoint) || item.codePoint === ZERO_WIDTH_JOINER) {
-      const before = codePointBefore(text, cursor);
-      if (!before) return false;
-      cursor = before.start;
-      continue;
-    }
-    return false;
-  }
-}
-
-/** Whether the cluster ending at the code point at `endStart` is an Extended_Pictographic cluster. */
-function endsExtendedPictographicCluster(text: string, endStart: number): boolean {
-  let cursor = endStart;
-  for (;;) {
-    const item = codePointAtStart(text, cursor);
-    if (!item) return false;
-    if (isExtendedPictographic(item.codePoint)) return true;
-    if (!isExtendCodePoint(item.codePoint)) return false;
-    const before = codePointBefore(text, cursor);
-    if (!before || before.codePoint === ZERO_WIDTH_JOINER) return false;
-    cursor = before.start;
-  }
-}
-
-function hasBreakBetween(
-  text: string,
-  previousStart: number,
-  previous: number,
-  currentStart: number,
-  current: number,
-): boolean {
-  // CR LF is one line break.
-  if (previous === 0x0d && current === 0x0a) return false;
-  // Controls stand alone.
-  if (isControl(previous) || isControl(current)) return true;
-  // Regional indicators pair from the start of their run; a complete pair ends there.
-  if (isRegionalIndicator(previous)) {
-    const preceding = countRegionalIndicatorsBefore(text, currentStart);
-    if (isRegionalIndicator(current)) return preceding % 2 === 0;
-    if (preceding % 2 === 0) return true;
-  }
-  if (current === ZERO_WIDTH_JOINER) {
-    const following = codePointAfterStart(text, currentStart);
-    if (
-      following &&
-      isExtendedPictographic(following.codePoint) &&
-      endsExtendedPictographicCluster(text, previousStart)
-    )
-      return false;
-    if (endsExtendedPictographicCluster(text, previousStart)) return true;
-    return false;
-  }
-  // Marks attach to whatever precedes them; emoji modifiers and tags do too except after a Hangul run.
-  if (isMarkCodePoint(current)) return false;
-  if (isExtendCodePoint(current)) return endsHangulCluster(text, previousStart);
-  // A joiner between two pictographs continues the chain.
-  if (isExtendedPictographic(current) && previous === ZERO_WIDTH_JOINER) {
-    return !extendsBackToPictographic(text, previousStart);
-  }
-  // Hangul jamo runs start with a leading consonant, then vowels and trailing consonants.
-  if (isHangulL(previous) && (isHangulL(current) || isHangulV(current) || isHangulT(current)))
-    return false;
-  if (isHangulV(previous) || isHangulT(previous)) {
-    if (isHangulL(current) || isHangulV(current) || isHangulT(current)) {
-      let scan = previousStart;
-      while (scan > 0) {
-        const item = codePointBefore(text, scan)!;
-        if (!isHangulL(item.codePoint) && !isHangulV(item.codePoint) && !isHangulT(item.codePoint))
-          break;
-        scan = item.start;
-      }
-      if (isHangulL(text.codePointAt(scan)!)) {
-        if (isHangulV(previous) && (isHangulV(current) || isHangulT(current))) return false;
-        if (isHangulT(previous) && isHangulT(current)) return false;
-      }
-    }
-  }
-  return true;
-}
-
+/**
+ * The last cut at or before `index` that splits no character a reader sees as one (an emoji sequence, a flag, a letter
+ * with its marks). Runs each frame: a plain letter there is answered at once, and only the text from the last one is
+ * segmented otherwise.
+ */
 export function clampToSafeRevealBoundary(text: string, index: number): number {
   if (index <= 0) return 0;
   if (index >= text.length) return text.length;
-  let cut = index;
-  // Never split a surrogate pair.
-  const unit = text.charCodeAt(cut);
-  if (unit >= 0xdc00 && unit <= 0xdfff) cut -= 1;
-  // Step back over the grapheme cluster that contains `cut`, one code point at a time.
-  while (cut > 0) {
-    const current = text.codePointAt(cut)!;
-    const previous = codePointBefore(text, cut)!;
-    if (hasBreakBetween(text, previous.start, previous.codePoint, cut, current)) break;
-    cut = previous.start;
-  }
-  return cut;
+  let from = index;
+  while (from > 0 && !startsCharacter(text, from)) from--;
+  if (from === index) return index;
+  // Two code points past the cut: a joiner continues an emoji only when another follows it.
+  return from + GRAPHEMES.segment(text.slice(from, index + 4)).containing(index - from)!.index;
 }
 
 export function nextTextRevealFrame(previousFrameAtMs: number | null, timestampMs: number) {
