@@ -26,7 +26,12 @@ the web shell. Copy it to the host and run it from there, because `go` moves the
 `trustme` program signed by the same identity as the installed one
 ([Compiled daemon](../../docs/trustme.md#compiled-daemon)), `--web` is the built web shell, and `--bundle` is a git
 bundle with the commit for a host that can't fetch it. They sit in one folder with a `commit` file, which names the
-commit they were built from, and a `SHA256SUMS` of every file there; `check` refuses anything else.
+commit they were built from, and a `SHA256SUMS` of every file there; `check` refuses anything else. Write it last, in that folder, with exactly this
+command, because the names must start with `./`:
+
+```
+find . -type f ! -name SHA256SUMS -print0 | xargs -0 shasum -a 256 >SHA256SUMS
+```
 
 - `check` reads only. `rehearse` also moves a throwaway copy of the checkout, installs its dependencies and loads both
   plugins. Run both before `go`.
@@ -37,7 +42,9 @@ commit they were built from, and a `SHA256SUMS` of every file there; `check` ref
 - When OpenCode or the daemon doesn't come up, or on Ctrl-C, `go` goes back by itself. `rollback` does the same later. A
   step that fails on the way back stops none of the others, so OpenCode and the old daemon start again; it then exits 1
   and names the backup.
-- A dropped SSH connection stops neither. Both write to `<root>/backups/<commit>.log`; read the result there.
+- Ctrl-C takes effect when the step under way ends, and never during a way back.
+- A dropped SSH connection stops neither: both work in a session of their own. Both write to
+  `<root>/backups/<commit>.log`; read the result there.
 
 **The config and the plugin move together, in both directions.** Never write one release's config beside another's
 plugin: before 0.1.11 the config's rules ask before an agent sends mail, and from 0.1.11 its policies and the plugin do.

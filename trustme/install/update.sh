@@ -18,7 +18,7 @@ set -u -o pipefail; umask 077
 export PATH=$PATH:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 
 usage() { sed -n '5,8s/^#   //p' $0 >&2; exit 2; }
-MODE=${1:-}; [[ $MODE == (check|rehearse|go|rollback) ]] || usage; shift
+ARGS=("$@"); MODE=${1:-}; [[ $MODE == (check|rehearse|go|rollback) ]] || usage; shift
 typeset -A opt=(root $HOME/.trustme)
 while (( $# )); do
   [[ $1 == --(commit|web|daemon|bundle|hostname|root) && $# -ge 2 ]] || usage
@@ -26,6 +26,18 @@ while (( $# )); do
 done
 NEW=${opt[commit]:-}; [[ $NEW =~ '^[0-9a-f]{40}$' ]] || usage
 [[ $MODE == rollback || ( -n ${opt[web]:-} && -n ${opt[daemon]:-} ) ]] || usage
+
+# `go` and `rollback` work in a session of their own, out of the terminal's reach. Ignoring its signals isn't enough: zsh's
+# subshells take a hangup and Ctrl-C all the same, and a step that dies halfway counts as failed. This process waits and
+# passes Ctrl-C on, which the worker acts on between two steps.
+if [[ $MODE == (go|rollback) && -z ${TRUSTME_UPDATE_WORKER:-} ]]; then
+  trap '' HUP
+  TRUSTME_UPDATE_WORKER=1 perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' zsh -f ${0:A} $ARGS &
+  worker=$!; code=1
+  trap 'print "Ctrl-C: the step under way ends first"; kill $worker' INT TERM
+  while kill -0 $worker 2>/dev/null; do wait $worker; code=$?; done
+  exit $code
+fi
 
 ROOT=${opt[root]:A}; CO=$ROOT/hoorse; BIN=$ROOT/bin/trustme-daemon; BK=$ROOT/backups/${NEW[1,9]}
 BUNDLE=${opt[bundle]:+${opt[bundle]:A}}; FILES=${opt[daemon]:+${opt[daemon]:A:h}}
@@ -48,9 +60,8 @@ clean() { [[ -z $(git --no-optional-locks -C $1 status --porcelain) ]]; }
 # Prints to the log and the terminal through a tee that outlives the terminal.
 log() {
   local pipe=$(mktemp -u $ROOT/backups/pipe.XXXXXX) file=$ROOT/backups/${NEW[1,9]}.log
-  trap '' HUP
   mkfifo $pipe || exit 1
-  (trap '' INT TERM PIPE; exec tee -a $file <$pipe) &
+  (trap '' PIPE; exec tee -a $file <$pipe) &
   tee=$!
   exec >$pipe 2>&1
   rm -f $pipe
@@ -206,7 +217,8 @@ go)
   stage=checkout
   move $NEW $CO || give_up "the new checkout doesn't work"
   # While OpenCode runs, this only puts the new Claude launcher in place, which can take a build.
-  configure >/dev/null
+  # In a subshell: Ctrl-C runs `interrupted` here, whose output must not go to /dev/null too.
+  (configure) >/dev/null
   # A turn may have started since.
   for i in {1..10}; do idle && break; (( i < 10 )) || give_up "Trustme stayed busy"; done
   started=$SECONDS; stage=live

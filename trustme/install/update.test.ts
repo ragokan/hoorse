@@ -89,6 +89,7 @@ function host(broken: { plugin?: true; config?: true } = {}) {
     `import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 const up = Bun.spawnSync(["launchctl", "print", "gui/0/${OPENCODE}"]).exitCode === 0;
 appendFileSync(${JSON.stringify(log)}, up ? "launcher, with OpenCode running\\n" : "config\\n");
+while (up && existsSync(${JSON.stringify(join(home, "hold-launcher"))})) await Bun.sleep(20);
 if (up) process.exit(3);
 while (existsSync(${JSON.stringify(join(home, "hold-bootstrap"))})) await Bun.sleep(20);
 writeFileSync(${JSON.stringify(configFile)}, JSON.stringify({ from: "next", apiKey: "secret" }, null, 1));
@@ -147,6 +148,10 @@ case "$1" in
     while [ -e ${home}/hold-install ]; do /bin/sleep 0.05; done
     [ ! -e ${home}/no-install ]; exit ;;
   run) exit 0 ;;
+  -e)
+    n=1; while [ -e ${home}/loading-$n ]; do n=$((n + 1)); done
+    : >${home}/loading-$n
+    while [ -e ${home}/hold-load ] && [ ! -e ${home}/loaded-$n ]; do /bin/sleep 0.05; done ;;
 esac
 exec ${process.execPath} "$@"\n`,
     0o755,
@@ -178,6 +183,26 @@ exec ${process.execPath} "$@"\n`,
       closeOutput: () => void child.stdout.cancel(),
     };
   };
+  /** As a person runs it: from a shell in a terminal of its own. */
+  const startInTerminal = (mode: string) => {
+    let printed = "";
+    const text = new TextDecoder();
+    const terminal = new Bun.Terminal({
+      cols: 200,
+      rows: 50,
+      data: (_terminal, data) => void (printed += text.decode(data, { stream: true })),
+    });
+    const line = 'trap : INT; "$@"; code=$?; exit $code';
+    // `script` makes the terminal the one Ctrl-C and a hangup come from; Bun's own is not that.
+    const inside = ["script", "-q", "/dev/null", "zsh", "-fc", line, "-", ...command(mode, [])];
+    const child = Bun.spawn(inside, { env, terminal });
+    return {
+      exited: child.exited,
+      type: (keys: string) => void terminal.write(keys),
+      close: () => child.kill("SIGKILL"),
+      printed: () => printed,
+    };
+  };
   return {
     home,
     root,
@@ -187,6 +212,7 @@ exec ${process.execPath} "$@"\n`,
     pack,
     update,
     start,
+    startInTerminal,
     log: () => readFileSync(join(root, "backups", `${next.slice(0, 9)}.log`), "utf8"),
     head: () => git("rev-parse", "HEAD"),
     events: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []),
@@ -373,5 +399,50 @@ describe.skipIf(process.platform !== "darwin")("update.sh", () => {
     bundled.git("bundle", "create", "-q", bundle, "main");
     bundled.pack();
     expect(bundled.update("check", "--bundle", bundle).out).toContain("doesn't hold");
+  });
+
+  test("Ctrl-C in a real terminal can't break a rollback", async () => {
+    const back = host();
+    expect(back.update("go").code).toBe(0);
+    put(join(back.home, "hold-load"), "");
+    const undoing = back.startInTerminal("rollback");
+    // Both plugins' checks on the way back, and the last one before OpenCode starts.
+    for (let load = 1; load <= 3; load++) {
+      await until(() => existsSync(join(back.home, `loading-${load + 2}`)));
+      undoing.type("\x03");
+      await Bun.sleep(200);
+      put(join(back.home, `loaded-${load + 2}`), "");
+    }
+    expect([await undoing.exited, undoing.printed()]).toEqual([
+      0,
+      expect.stringContaining("ROLLED BACK"),
+    ]);
+    expect(back.now()).toEqual(OLD);
+  });
+
+  test("Ctrl-C while the launcher is built goes back and ends", async () => {
+    const launcher = host();
+    put(join(launcher.home, "hold-launcher"), "");
+    const going = launcher.startInTerminal("go");
+    await until(() => launcher.events().includes("launcher, with OpenCode running"));
+    going.type("\x03");
+    await Bun.sleep(200);
+    rmSync(join(launcher.home, "hold-launcher"));
+    expect(await going.exited).toBe(3);
+    expect(going.printed()).toContain("interrupted; nothing was restarted");
+    expect([launcher.head(), launcher.now()]).toEqual([launcher.old, OLD]);
+  });
+
+  test("closing the terminal stops nothing", async () => {
+    const closed = host();
+    put(join(closed.home, "hold-install"), "");
+    const alone = closed.startInTerminal("go");
+    await until(() => existsSync(join(closed.home, "installing")));
+    alone.close();
+    await Bun.sleep(200);
+    rmSync(join(closed.home, "hold-install"));
+    await until(() => closed.log().includes("RESULT:"));
+    expect(closed.log()).toContain("RESULT: OK");
+    expect(closed.now()).toEqual(NEXT);
   });
 });
