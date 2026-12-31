@@ -42,6 +42,7 @@ export async function createTestHoorseDaemon(
     autoListen,
     httpIdleTimeoutSeconds,
     problemLog,
+    extension,
     opencodeBridge,
     opencodeDiscovery,
     hoorseHomeRoot: _root,
@@ -69,6 +70,7 @@ export async function createTestHoorseDaemon(
       autoListen,
       httpIdleTimeoutSeconds,
       problemLog,
+      extension,
       opencodeBridge,
       fileDelete,
       opencodeDiscovery: opencodeDiscovery ?? {

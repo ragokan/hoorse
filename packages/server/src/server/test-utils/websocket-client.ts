@@ -11,6 +11,7 @@ export async function openSessionSocket(
   port: number,
   clientId: string = crypto.randomUUID(),
   sessionPermissions?: readonly DaemonPermission[],
+  password?: string,
 ) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
   const messages: SessionOutboundMessage[] = [];
@@ -31,6 +32,7 @@ export async function openSessionSocket(
         clientId,
         clientType: "cli",
         ...(sessionPermissions ? { sessionPermissions } : {}),
+        ...(password ? { auth: { kind: "password", password } } : {}),
       }),
     );
     await waitFor(() => expectInfo(messages));
@@ -40,6 +42,9 @@ export async function openSessionSocket(
   }
   return {
     messages,
+    closed: new Promise<void>((resolve) =>
+      socket.addEventListener("close", () => resolve(), { once: true }),
+    ),
     send(message: SessionInboundMessage) {
       socket.send(JSON.stringify({ type: "session", message }));
     },

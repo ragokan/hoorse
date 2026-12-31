@@ -12,6 +12,7 @@ import { OpenCodeBridge, type OpenCodeBridgeOptions, type OpenCodePermission } f
 import { OpenCodeConnection, OpenCodeFault, type OpenCodeLogger } from "./connection.js";
 import { awaitLocationReady } from "./activation.js";
 import { createTestHoorseDaemon } from "../server/test-utils/hoorse-daemon.js";
+import type { DaemonExtensionContext } from "../server/extension.js";
 import { openSessionSocket } from "../server/test-utils/websocket-client.js";
 import { SessionDelivery } from "../server/session/owned-subscriptions/index.js";
 import type {
@@ -3859,6 +3860,103 @@ test("native cancellation, close and permission changes follow the physical sour
     await daemon.close();
     await native.close();
   }
+}, 30_000);
+
+test("a call in flight on a dropped socket ends there; the app's next socket never sees its reply", async () => {
+  const held = "/api/session/ses_held";
+  const reply = Promise.withResolvers<Response>();
+  await using native = closing(
+    nativeService({ script: (path) => (path === held ? reply.promise : undefined) }),
+  );
+  await using daemon = await createTestHoorseDaemon({
+    opencodeBridge: { endpoint: native.endpoint },
+  });
+  const get = (path: string) => call({ requestId: "same", method: "GET", path });
+  const dropped = await openSessionSocket(daemon.port, "dropping");
+  dropped.send(get(held));
+  await waitFor(() => expect(paths(native)).toContain(held));
+  await dropped.close();
+  await using next = closing(await openSessionSocket(daemon.port, "dropping"));
+  reply.resolve(Response.json({ data: "late" }));
+  next.send(get("/api/session/ses_next"));
+  const { payload } = await next.reply("opencode.call.response", "same");
+  expect(payload.body).toEqual({
+    encoding: "json",
+    data: { data: { echo: "/api/session/ses_next" } },
+  });
+  next.send({ type: "ping", requestId: "after" });
+  await next.reply("pong", "after");
+  expect(next.messages.filter((message) => message.type === "opencode.call.response")).toHaveLength(
+    1,
+  );
+}, 30_000);
+
+test("each person sees through their own scope, on every socket and after a reconnect, whatever their client ID", async () => {
+  const rows = ["sam", "robin"].map((name) => ({
+    id: `ses_${name}`,
+    location: { directory: `/home/${name}` },
+  }));
+  await using native = closing(nativeService({ replies: { "/api/session": { data: rows } } }));
+  let context: DaemonExtensionContext | undefined;
+  await using daemon = await createTestHoorseDaemon({
+    opencodeBridge: { endpoint: native.endpoint },
+    extension: {
+      start: (started) => {
+        context = started;
+      },
+      admitPassword: (password) => ({ principalId: password }),
+      openCodeScope: (principalId) => ({
+        hiddenFolders: () => new Set([principalId === "sam" ? "/home/robin" : "/home/sam"]),
+      }),
+    },
+  });
+  const open = (person: string) => openSessionSocket(daemon.port, "same-client", undefined, person);
+  type Socket = Awaited<ReturnType<typeof open>>;
+  const listed = async (socket: Socket) => {
+    const requestId = crypto.randomUUID();
+    socket.send(call({ requestId, method: "GET", path: "/api/session" }));
+    const { payload } = await socket.reply("opencode.call.response", requestId);
+    return payload.body;
+  };
+  const only = (name: string) => ({
+    encoding: "json" as const,
+    data: { data: rows.filter((row) => row.id === `ses_${name}`) },
+  });
+  const sam = await open("sam");
+  const samToo = await open("sam");
+  await using robin = closing(await open("robin"));
+  expect(await listed(sam)).toEqual(only("sam"));
+  expect(await listed(robin)).toEqual(only("robin"));
+  expect(await listed(samToo)).toEqual(only("sam"));
+  for (const socket of [sam, samToo, robin]) {
+    socket.send({
+      type: "opencode.events.subscribe.request",
+      requestId: "watch",
+      discovery: true,
+      folders: [],
+      sessions: [],
+    });
+    await socket.reply("opencode.events.subscribe.response", "watch");
+  }
+  for (const row of rows)
+    native.emit({ type: "session.created", data: { sessionID: row.id }, location: row.location });
+  const created = (socket: Socket) =>
+    socket.messages.flatMap((message) =>
+      message.type === "opencode.event"
+        ? message.payload.events.map((event) => SessionEventDataSchema.assert(event.data).sessionID)
+        : [],
+    );
+  await waitFor(() => {
+    for (const socket of [sam, samToo]) expect(created(socket)).toEqual(["ses_sam"]);
+    expect(created(robin)).toEqual(["ses_robin"]);
+  });
+
+  // Signing one person out closes all their sockets and nobody else's.
+  context?.disconnect("sam");
+  await Promise.all([sam.closed, samToo.closed]);
+  expect(await listed(robin)).toEqual(only("robin"));
+  await using back = closing(await open("sam"));
+  expect(await listed(back)).toEqual(only("sam"));
 }, 30_000);
 
 test("bootstrap protects the configured daemon home even when it differs from the process environment", async () => {
