@@ -64,7 +64,7 @@ function DevSidebar() {
   return (
     <View class="flex-1" testID="dev-usage-sidebar">
       <View class="flex-1" />
-      <View class="items-center gap-[2px] px-2 py-1.5" testID="sidebar-footer-rows">
+      <View testID="sidebar-footer-rows">
         <UsageSidebarItem />
       </View>
       <View class="border-b border-border" />

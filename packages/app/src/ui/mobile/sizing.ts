@@ -242,18 +242,17 @@ export const TOOLBAR_STOP_SIZES: SizingValue = { touch: 32, pointer: 30 };
 export const TOOLBAR_STOP_GLYPH_SIZES: SizingValue = { touch: 15, pointer: ICON_SIZE.sm };
 
 /**
- * The sidebar's Usage pin (the quota indicator): 32 pt tall (from 36), with a 12 pt mark (from 14), a 3.5 pt meter
- * bar (from 4) resting on the line's bottom instead of centred, an 8 pt inline gap and 10 x 6 padding (its radius is `legacy-9`).
- * The same in both sizings; the touch hit slop (`verticalHitSlop`) and the footer rows' 6 pt margins keep the 44 pt
- * press area while the pin takes 4 pt less height.
+ * The sidebar's Usage pin (the quota indicator): 36 pt tall, columns of a 12 pt mark and a figure over a 3 pt meter bar,
+ * 14 pt apart. A column under 44 pt (a narrow sidebar) takes the 8 pt gap. The same in both sizings; the touch hit slop
+ * (`verticalHitSlop`) and the pin's own 4 pt margins make the 44 pt press area.
  */
 export const USAGE_PIN = {
-  height: 32,
-  paddingX: 10,
-  paddingY: 6,
-  gap: 8,
+  height: 36,
+  gap: 14,
+  narrowGap: 8,
+  minColumn: 44,
   mark: ICON_SIZE.xs,
-  barHeight: 3.5,
+  barHeight: 3,
 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------

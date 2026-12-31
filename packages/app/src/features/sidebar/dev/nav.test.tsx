@@ -143,7 +143,7 @@ test("the Mac and iPad sidebars keep their nav rows: 30 pt on a 31 pt pitch on t
   expect(Math.abs(ipadRows[2]!.y - ipadRows[1]!.y - 45)).toBeLessThan(0.5);
 });
 
-test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above the footer icons", async () => {
+test("on a phone the Usage pin is 36 pt tall with a 44 pt press area, 4 pt above the footer icons", async () => {
   using app = await openDrawer({ storage: { "@hoorse:dev/sidebar-opendesign": "quota" } });
   await app.waitFor("id:sidebar-usage");
   await app.waitUntil(() => drawerOpen(app) && app.count("id:sidebar-usage-source") === 2);
@@ -151,10 +151,10 @@ test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above
   const rows = app.layout("id:sidebar-footer-rows")!;
   const icons = app.layout("id:sidebar-footer-bottom-line")!;
   const drawer = app.layout("id:sidebar-drawer-frame")!;
-  // The touch card is the Mac's 32 pt line, with 6 pt above (the top of its press area) and 6 pt to the icons.
-  expect(pin.height).toBe(32);
-  expect(pin.y - rows.y).toBe(6);
-  expect(icons.y - (pin.y + pin.height)).toBe(6);
+  // The Mac's 36 pt line, with 4 pt above (the top of its press area) and 4 pt to the icons.
+  expect(pin.height).toBe(36);
+  expect(pin.y - rows.y).toBe(4);
+  expect(icons.y - (pin.y + pin.height)).toBe(4);
   // The figure takes the xs step on touch: 12 pt at the floor, never below it.
   expect(app.spanStyle("id:sidebar-usage >> text:48%")?.fontSize).toBe(12);
   // Two sources stay inside the one line at 384 pt.
@@ -163,11 +163,11 @@ test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above
     expect(source.x).toBeGreaterThanOrEqual(pin.x);
     expect(source.x + source.width).toBeLessThanOrEqual(pin.x + pin.width);
   }
-  // Pin bottom to the drawer's bottom: 6 to the icons + the 56 pt icon row + the 24 pt gesture inset.
-  expect(drawer.y + drawer.height - (pin.y + pin.height)).toBe(6 + 56 + 24);
-  // The 32 pt card's press area reaches 44: a press 4 pt above or below the card (inside its 6 pt vertical slop, in
+  // Pin bottom to the drawer's bottom: 4 to the icons + the 56 pt icon row + the 24 pt gesture inset.
+  expect(drawer.y + drawer.height - (pin.y + pin.height)).toBe(4 + 56 + 24);
+  // The 36 pt line's press area reaches 44: a press 3 pt above or below it (inside its 4 pt vertical slop, in
   // the footer rows' own margins) opens Usage.
-  for (const y of [-4, pin.height + 4]) {
+  for (const y of [-3, pin.height + 3]) {
     await app.press("id:sidebar-usage", { position: { x: pin.width / 2, y } });
     await app.waitFor("id:usage-modal-body");
     await app.keyboard.press("escape");
@@ -205,16 +205,16 @@ test("a short window shows the nav as a strip of icon buttons", async () => {
 test("the footer's Usage line shows the host's usage and opens the Usage modal, as the Usage icon does", async () => {
   using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-footer-rows >> id:sidebar-usage");
-  expect(app.layout("id:sidebar-usage")?.height).toBe(32);
-  // The meter bar is 3.5 pt tall (from 4) and rests on the bottom of the line (the text baseline block), not
-  // vertically centred: its bottom edge shares the window label's and the figure's.
+  expect(app.layout("id:sidebar-usage")?.height).toBe(36);
+  // The bar runs under the window's name and the figure, from the first footer icon's glyph to the last one's.
   const bar = app.layout("id:sidebar-usage-bar")!;
   const label = app.layout("id:sidebar-usage >> text:Weekly")!;
   const figure = app.layout("id:sidebar-usage >> text:48%")!;
-  expect(Math.abs(bar.height - 3.5)).toBeLessThanOrEqual(0.5);
-  expect(bar.height).toBeLessThan(4);
-  expect(bar.y + bar.height).toBe(label.y + label.height);
-  expect(bar.y + bar.height).toBe(figure.y + figure.height);
+  const [first, last] = ["sidebar-add-project", "sidebar-settings"].map((id) => app.layout(`id:${id}`)!);
+  expect(bar.height).toBe(3);
+  expect(bar.y).toBeGreaterThanOrEqual(Math.max(label.y + label.height, figure.y + figure.height));
+  expect(bar.x).toBe(first!.x + 6);
+  expect(bar.x + bar.width).toBe(last!.x + last!.width - 6);
   await app.press("id:sidebar-usage");
   await app.waitFor("id:usage-modal");
   await app.keyboard.press("escape");

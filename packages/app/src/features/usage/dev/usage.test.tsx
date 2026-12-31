@@ -77,15 +77,12 @@ test("the sidebar line shows the Claude pool figure; pressing it opens Usage", a
   await app.waitFor("id:sidebar-usage");
   // Claude: the Weekly window (pinned by default, no stored pin) averaged over both accounts.
   await app.waitUntil(() => figures(app, ["48%"]));
-  // The quota indicator is about 10% smaller: a 32 pt pin (from 36), a 12 pt mark and 3.5 pt bar; its window
-  // and figure stay readable at xs (12.5 or 12, never below 12). The bar's bottom alignment is checked on the
-  // sidebar's full-width pin (nav.test.tsx), where the bar takes its slack.
-  expect([USAGE_PIN.height, USAGE_PIN.mark, USAGE_PIN.barHeight, USAGE_PIN.paddingX, USAGE_PIN.paddingY, USAGE_PIN.gap]).toEqual([32, 12, 3.5, 10, 6, 8]);
-  expect(app.layout("id:sidebar-usage")?.height).toBe(32);
+  // A 36 pt line; its window and figure stay readable at xs (12.5 or 12, never below 12).
+  expect(app.layout("id:sidebar-usage")?.height).toBe(USAGE_PIN.height);
   expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontSize).toBe(12.5);
   expect(app.spanStyle("id:sidebar-usage >> text:48%")?.fontSize).toBe(12.5);
-  // The pin is one button whose label lists the source; the single source's bar is hidden from accessibility,
-  // so no nested progressbar announces the same figure again.
+  // The pin is one button whose label lists the source; its bar is hidden from accessibility, so no nested
+  // progressbar announces the same figure again.
   expect(app.accessibility("id:sidebar-usage")?.label).toContain("Claude Weekly: 48% used");
   expect(app.count("id:sidebar-usage >> role:progressbar")).toBe(0);
   await app.press("id:sidebar-usage");
@@ -110,30 +107,53 @@ test("the sidebar line shows the Claude pool figure; pressing it opens Usage", a
   expect(second.y - (first.y + first.height)).toBe(12);
 });
 
-test("the strip runs Claude, OpenDesign, each mark and figure, at the default windows", async () => {
+test("the strip runs Claude, OpenDesign, each a mark and figure over its bar, at the default windows", async () => {
   using app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "quota" }));
   // Defaults (no stored pins): Claude Weekly (52% and 44%, averaged), OpenDesign Weekly
-  // (3,379/150,000 = 2%). Each source sits 12 right of the previous, on one line.
+  // (3,379/150,000 = 2%), in equal columns.
   await app.waitUntil(() => figures(app, ["48%", "2%"]));
   const sources = [0, 1].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
-  // One shared line: every source at the same y, in the 32 pt pin.
-  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
-  for (let n = 1; n < sources.length; n++) {
-    expect(sources[n]!.y).toBe(sources[0]!.y);
-    expect(sources[n]!.x - (sources[n - 1]!.x + sources[n - 1]!.width)).toBe(12);
+  expect(app.layout("id:sidebar-usage")!.height).toBe(USAGE_PIN.height);
+  expect(sources[1]!.y).toBe(sources[0]!.y);
+  expect(sources[1]!.x - (sources[0]!.x + sources[0]!.width)).toBe(USAGE_PIN.gap);
+  expect(Math.abs(sources[1]!.width - sources[0]!.width)).toBeLessThanOrEqual(1);
+  // Every source has a bar, as wide as its column and under its figure.
+  for (const [n, figure] of [[0, "48%"], [1, "2%"]] as const) {
+    const bar = app.layout(`id:sidebar-usage-bar >> nth=${n}`)!;
+    const text = app.layout(`id:sidebar-usage >> text:${figure}`)!;
+    expect([bar.x, bar.width, bar.height]).toEqual([sources[n]!.x, sources[n]!.width, USAGE_PIN.barHeight]);
+    expect(bar.y).toBeGreaterThanOrEqual(text.y + text.height);
   }
   expect(app.accessibility("id:sidebar-usage")?.label).toBe(
     "Usage: Claude Weekly: 48% used (average of 2 accounts), OpenDesign Weekly: 2% used",
   );
 });
 
-test("the sidebar pin rests on the sidebar with only its ring; hover keeps its fill", async () => {
+test("four sources in the narrowest sidebar close up and drop the percent sign, so no figure is cut", async () => {
+  const FOUR = { "@hoorse:dev/usage-opendesign": "quota", "@hoorse:dev/usage-opencode": "go", "@hoorse:dev/usage-openkodo": "quota" };
+  const sidebar = (sidebarWidth: number) => ({ "@hoorse:app/panel-state": JSON.stringify({ sidebarWidth }) });
+  using wide = await open(ENTRY, at({ ...FOUR, ...sidebar(304) }));
+  await wide.waitUntil(() => figures(wide, ["48%", "41%", "2%", "28%"]));
+  using narrow = await open(ENTRY, at({ ...FOUR, ...sidebar(200) }));
+  await narrow.waitUntil(() => figures(narrow, ["48", "41", "2", "28"]));
+  for (let n = 0; n < 4; n++) {
+    const source = narrow.layout(`id:sidebar-usage-source >> nth=${n}`)!;
+    const figure = narrow.layout(`id:sidebar-usage-average >> nth=${n}`)!;
+    // The 12 pt mark and the figure fit side by side.
+    expect(figure.x).toBeGreaterThanOrEqual(source.x + USAGE_PIN.mark);
+    expect(figure.x + figure.width).toBeLessThanOrEqual(source.x + source.width + 0.5);
+  }
+  expect(narrow.accessibility("id:sidebar-usage")?.label).toContain("OpenKodo Weekly: 28% used");
+});
+
+test("the sidebar pin rests on the sidebar with no box; hover fills it", async () => {
   using app = await open(ENTRY, at());
   await app.waitFor("id:sidebar-usage");
   await app.waitUntil(() => figures(app, ["48%"]));
   const background = () => app.viewStyle("id:sidebar-usage")?.backgroundColor ?? null;
   // At rest the pin has no fill of its own: it sits on the sidebar's surface.
   expect(background()).toBe(null);
+  expect(app.viewStyle("id:sidebar-usage")?.borderWidths ?? null).toBe(null);
   // On hover it takes Monokai Pro Darker's sidebar selection fill (#262626), as before.
   await app.hover("id:sidebar-usage");
   await app.waitUntil(() => background() === "#262626ff");
@@ -181,8 +201,8 @@ test("a saved Azure pin is dropped: the strip keeps the other sources, with no g
   );
   const sources = [0, 1].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
   expect(app.count("id:sidebar-usage-source")).toBe(2);
-  expect(sources[1]!.x - (sources[0]!.x + sources[0]!.width)).toBe(12);
-  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
+  expect(sources[1]!.x - (sources[0]!.x + sources[0]!.width)).toBe(USAGE_PIN.gap);
+  expect(app.layout("id:sidebar-usage")!.height).toBe(USAGE_PIN.height);
   await app.waitFor("id:usage-modal-body");
   expect(app.shows("id:usage-error")).toBe(false);
   expect(app.texts().some((text) => /azure/i.test(text))).toBe(false);
@@ -194,7 +214,7 @@ test("a saved Azure pin alone leaves the one-source strip as it was, with no emp
   await app.waitUntil(() => figures(app, ["48%"]));
   expect(app.count("id:sidebar-usage-source")).toBe(1);
   expect(app.accessibility("id:sidebar-usage")?.label).toBe("Usage: Claude Weekly: 48% used (average of 2 accounts)");
-  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
+  expect(app.layout("id:sidebar-usage")!.height).toBe(USAGE_PIN.height);
 });
 
 test("usage.open (the footer's Usage button) opens the modal; Close dismisses it", async () => {
@@ -423,7 +443,7 @@ const MODAL_TEXTS = {
   "OpenDesign name": "id:usage-opendesign >> text:OpenDesign",
   "OpenDesign credits": "text:3,379 used · 146,621 left · 150,000 limit",
 };
-// The pin on its own: its window name and figure (one source), then its figures (three sources: marks and figures only).
+// The pin on its own: its window name and figure (one source), then its figures (three sources: no window names).
 const PIN_TEXTS = { "pin window name": "id:sidebar-usage >> text:Weekly", "pin figure": "id:sidebar-usage >> text:48%" };
 const PIN_FIGURES = { "Claude figure": "id:sidebar-usage >> text:48%", "OpenCode figure": "id:sidebar-usage >> text:41%", "OpenDesign figure": "id:sidebar-usage >> text:2%" };
 
