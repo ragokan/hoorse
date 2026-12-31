@@ -923,44 +923,61 @@ export class HostStore {
       this.dropOtherPersonsCache();
       return;
     }
+    const held = <Value,>(state: { (): Value; set(value: Value): void }) => {
+      const value = untracked(state);
+      return () => state.set(value);
+    };
+    const undo = [
+      held(this.updatedAtSignal),
+      held(this.sessionsSignal),
+      held(this.permissionsSignal),
+      held(this.formsSignal),
+      held(this.projectsSignal),
+      held(this.controlFolderSignal),
+      held(this.hiddenSignal),
+      held(this.foldersSignal),
+      held(this.foldersAnsweredSignal),
+    ];
+    const hiddenKnown = this.hiddenKnown;
+    try {
+      batch(() => this.seedReplica(replica));
+      // A chat a screen opened before the replica was read had no catalog entry to check its kept page against.
+      for (const { timeline } of this.timelines.values()) timeline.seedKept();
+    } catch (error) {
+      // Saved in a shape this build cannot read: the file goes, and the host is read as on a first start.
+      console.warn("OpenCode stored replica could not be used", error);
+      this.replicaSeed = null;
+      this.hiddenKnown = hiddenKnown;
+      batch(() => undo.forEach((restore) => restore()));
+      await this.replica?.clear().catch(() => {});
+    }
+  }
+
+  private seedReplica(replica: CachedReplica) {
+    // What a broken file trips over comes first: nothing of it shows then.
+    const sessions = new Map(replica.catalog.map((session) => [session.id, session]));
+    const folders = new Map(Object.entries(replica.folders ?? {}).map(([directory, identity]) => [directory, { identity }]));
+    const permissions = new Map<string, readonly PermissionRequest[]>();
+    const forms = new Map<string, readonly FormInfo[]>();
+    for (const [sessionID, entry] of Object.entries(replica.pending)) {
+      if (entry.permissions.length) permissions.set(sessionID, entry.permissions);
+      if (entry.forms.length) forms.set(sessionID, entry.forms);
+    }
     this.replicaSeed = replica;
-    const answers = { ...this.foldersAnsweredSignal() };
-    let answersChanged = false;
-    batch(() => {
-      if (replica.at !== undefined && this.updatedAtSignal() === null) this.updatedAtSignal.set(replica.at);
-      if (this.sessionsSignal().size === 0 && replica.catalog.length)
-        this.sessionsSignal.set(new Map(replica.catalog.map((session) => [session.id, session])));
-      const permissions = new Map<string, readonly PermissionRequest[]>();
-      const forms = new Map<string, readonly FormInfo[]>();
-      for (const [sessionID, entry] of Object.entries(replica.pending)) {
-        if (entry.permissions.length) permissions.set(sessionID, entry.permissions);
-        if (entry.forms.length) forms.set(sessionID, entry.forms);
-      }
-      if (permissions.size && this.permissionsSignal().size === 0) this.permissionsSignal.set(permissions);
-      if (forms.size && this.formsSignal().size === 0) this.formsSignal.set(forms);
-      if (replica.projects !== undefined && this.projectsSignal().length === 0)
-        this.projectsSignal.set(replica.projects);
-      if (replica.controlFolder !== undefined && this.controlFolderSignal() === null)
-        this.controlFolderSignal.set(replica.controlFolder);
-      if (replica.hiddenProjectIDs !== undefined && this.hiddenSignal().length === 0)
-        this.setHidden(replica.hiddenProjectIDs);
-      if (replica.projects !== undefined) {
-        answers.projects = true;
-        answersChanged = true;
-      }
-      if (replica.controlFolder !== undefined) {
-        answers.control = true;
-        answersChanged = true;
-      }
-      if (replica.folders !== undefined && this.foldersSignal().size === 0) {
-        const folders = new Map<string, FolderEntry>();
-        for (const [directory, identity] of Object.entries(replica.folders)) folders.set(directory, { identity });
-        if (folders.size) this.foldersSignal.set(folders);
-      }
-      if (answersChanged) this.foldersAnsweredSignal.set(answers);
-    });
-    // A chat a screen opened before the replica was read had no catalog entry to check its kept page against.
-    for (const { timeline } of this.timelines.values()) timeline.seedKept();
+    if (replica.at !== undefined && this.updatedAtSignal() === null) this.updatedAtSignal.set(replica.at);
+    if (sessions.size && this.sessionsSignal().size === 0) this.sessionsSignal.set(sessions);
+    if (permissions.size && this.permissionsSignal().size === 0) this.permissionsSignal.set(permissions);
+    if (forms.size && this.formsSignal().size === 0) this.formsSignal.set(forms);
+    if (replica.projects !== undefined) {
+      if (this.projectsSignal().length === 0) this.projectsSignal.set(replica.projects);
+      this.markFoldersAnswered("projects");
+    }
+    if (replica.controlFolder !== undefined) {
+      if (this.controlFolderSignal() === null) this.controlFolderSignal.set(replica.controlFolder);
+      this.markFoldersAnswered("control");
+    }
+    if (replica.hiddenProjectIDs !== undefined && this.hiddenSignal().length === 0) this.setHidden(replica.hiddenProjectIDs);
+    if (folders.size && this.foldersSignal().size === 0) this.foldersSignal.set(folders);
   }
 
   /** Removes unconfirmed offline cards when the connection identity changes. */

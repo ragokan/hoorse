@@ -472,8 +472,11 @@ it before admission or network reads finish.
   saved (`at`, the offline note's "last updated") and the person it was saved for (`person`: Trustme's
   signed-in person, set by `HostStore.setPerson`; a replica of another person is dropped before it shows).
   History's archive needs a connection. A cold start parses
-  the value whole, so `REPLICA_CHARS` caps it at 1,572,864 characters. Reject incompatible formats,
-  including old envelopes that may contain permission metadata or form defaults. A saved replay
+  the value whole, so `REPLICA_CHARS` caps it at 1,572,864 characters. The app trusts
+  what it saved: only the version is checked, because checking every field of 300 sessions cost as much as
+  two thirds of parsing them. Raise `REPLICA_VERSION` whenever a saved shape changes, which leaves the
+  older file unread. A file that throws while it is read or shown is removed, and the host is read as on a
+  first start. A saved replay
   point needs the newest page of every chat its demand names, open or lingering. If trimming drops
   an oldest page the point needs, drop the point too. Keep Android cache data out of backups
   ([security](security.md#network-and-admission)).
