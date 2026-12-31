@@ -28,7 +28,7 @@ import { copyToClipboard } from "./copy";
 import { classifyLinkTarget, hasQuoteBlocks, shouldConfirmExternalLink, withQuoteNodes, withReplyImageGalleries, type ReplyImageGalleryItem } from "./source";
 import { matchCommandLink, type LinkSourceType } from "./command-links";
 import { mayRestyleInlineCode, restyleInlineCode } from "./code-weight";
-import { engineSource } from "./engine-source";
+import { engineSource, TextCache } from "./engine-source";
 import { linkFileActions, linkMenuItems } from "./link-menu";
 import { skillMentionPattern } from "../../composer/logic/skill-mention";
 import {
@@ -175,34 +175,13 @@ export interface SettledMarkdown {
 // Settled texts whose parsed document is reused when a recycled cell mounts the same text again (and by
 // repeated texts), bounded by entries and by the texts' characters like the engine-source cache. Documents
 // are immutable snapshots: the post-passes copy the blocks they change and memoise by block identity.
-const SETTLED_DOCUMENT_CACHE_LIMIT = 64;
-const SETTLED_DOCUMENT_CACHE_CHARS = 512_000;
-const SETTLED_DOCUMENT_ENTRY_CHARS = SETTLED_DOCUMENT_CACHE_CHARS / 4;
-const settledDocuments = new Map<string, SettledMarkdown>();
-let settledDocumentChars = 0;
-
-function rememberSettledDocument(text: string, parsed: SettledMarkdown): void {
-  const size = text.length;
-  if (size > SETTLED_DOCUMENT_ENTRY_CHARS) return;
-  settledDocuments.set(text, parsed);
-  settledDocumentChars += size;
-  while (settledDocuments.size > SETTLED_DOCUMENT_CACHE_LIMIT || settledDocumentChars > SETTLED_DOCUMENT_CACHE_CHARS) {
-    const oldest = settledDocuments.keys().next().value;
-    if (oldest === undefined) break;
-    settledDocumentChars -= oldest.length;
-    settledDocuments.delete(oldest);
-  }
-}
+const settledDocuments = new TextCache<SettledMarkdown>(64, 512_000, (text) => text.length);
 
 /** Parses a settled Markdown text once: its reply post-pass and standalone images share the document. */
 export function parseSettledMarkdown(text: string, find = false): SettledMarkdown {
   if (!find) {
     const cached = settledDocuments.get(text);
-    if (cached) {
-      settledDocuments.delete(text);
-      settledDocuments.set(text, cached);
-      return cached;
-    }
+    if (cached) return cached;
   }
   const source = engineSource(text);
   const document = find ? parseMarkdownDocument(text) : parseTextView(source, PARSE_OPTIONS);
@@ -210,7 +189,7 @@ export function parseSettledMarkdown(text: string, find = false): SettledMarkdow
     document,
     standaloneImages: mayHaveImages(source) ? standaloneImages(document.blocks) : NO_STANDALONE_IMAGES,
   };
-  if (!find) rememberSettledDocument(text, parsed);
+  if (!find) settledDocuments.add(text, parsed);
   return parsed;
 }
 
