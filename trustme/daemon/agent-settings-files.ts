@@ -46,6 +46,19 @@ export function writeJson(path: string, value: unknown) {
   writeAtomic(path, JSON.stringify(value, null, 2) + "\n");
 }
 
+/** The `agents` of daemon/agents.json or trustme-agents.json: one row per agent folder. */
+export function readAgents(path: string): Json {
+  return record(readJson(path).agents) ?? {};
+}
+
+/** Writes the `agents` with one change, keeping the file's other keys. */
+export function changeAgents(path: string, change: (agents: Json) => void) {
+  const file = readJson(path);
+  const agents = { ...record(file.agents) };
+  change(agents);
+  writeJson(path, { ...file, agents });
+}
+
 /** A folder name for a new agent: lower-case ASCII words joined by dashes (at most 40 characters). */
 export function slugify(name: string): string {
   const slug = name

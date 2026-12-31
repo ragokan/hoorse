@@ -12,10 +12,9 @@ import type { OpenCodeScope } from "../../packages/server/src/opencode/scope";
 import { OWNER_PERMISSIONS } from "../../packages/server/src/server/authorization/index";
 import { AccessCerts, verifyAccess } from "./access";
 import { Activity, type ActivityBackend } from "./activity";
-import { instanceProjects } from "./agent-project";
 import { AgentSettings } from "./agent-settings";
 import { record } from "./agent-settings-files";
-import { type OpenCodeCall, openCodeTrash } from "./agent-trash";
+import { openCodeTrash } from "./agent-trash";
 import { AgentError, Agents, type AgentsBackend } from "./agents";
 import { BusyCalls } from "./busy";
 import { Cards } from "./cards";
@@ -26,11 +25,11 @@ import { GENUI_TICKED_EVENT, parseTick, Ticks } from "./genui/ticks";
 import { GoogleConnections } from "./google";
 import { serveTunnelHttp, webBootstrap } from "./http";
 import { memberRules } from "./member-requests";
+import { openCodeBackend, openCodeCall, openCodeProjects, openCodeRequest } from "./opencode";
 import { People, type Person } from "./people";
 import { updateProfile } from "./profile";
 import { Providers } from "./providers";
 
-export const AGENTS_CHANGED_EVENT = "trustme.agents.changed";
 /** The Dashboard's cards changed (a person's edit; an agent's own writes show with its next activity). */
 export const CARDS_CHANGED_EVENT = "trustme.cards.changed";
 const RPC_PREFIX = "/api/rpc/opencode-improved/trustme.";
@@ -50,142 +49,6 @@ interface ArchivedRow {
   name: string;
   archivedAt: number;
   icon?: { override?: string; color?: string };
-}
-
-/** The daemon's own OpenCode calls, made with its own authority (no scope). */
-function backendFor(context: DaemonExtensionContext): AgentsBackend & ActivityBackend {
-  const call = async (
-    method: "GET" | "POST",
-    path: string,
-    body?: unknown,
-    query?: Record<string, string>,
-  ) => {
-    const { payload } = await context.bridge.forward(OWNER_PERMISSIONS, {
-      type: "opencode.call.request",
-      requestId: crypto.randomUUID(),
-      method,
-      path,
-      ...(query ? { query } : {}),
-      ...(body === undefined ? {} : { body }),
-    });
-    return payload;
-  };
-  const failed = (payload: Awaited<ReturnType<typeof call>>) =>
-    new Error(payload.error?.message ?? `OpenCode answered ${payload.status}`);
-  const json = (payload: Awaited<ReturnType<typeof call>>) =>
-    payload.body.encoding === "json" ? payload.body.data : undefined;
-  // OpenCode answers a session as { data: session }.
-  const sessionRow = (payload: Awaited<ReturnType<typeof call>>) => {
-    const body = record(json(payload));
-    return record(body?.data) ?? body;
-  };
-  const session = async (sessionID: string) => {
-    const payload = await call("GET", `/api/session/${encodeURIComponent(sessionID)}`);
-    if (payload.status === 404) return null;
-    if (payload.error || payload.status !== 200) throw failed(payload);
-    const row = sessionRow(payload);
-    const directory = record(row?.location)?.directory;
-    if (typeof directory !== "string") return null;
-    const viewed = record(row?.time)?.viewed;
-    return { directory, ...(typeof viewed === "number" ? { viewed } : {}) };
-  };
-  return {
-    async projects() {
-      const payload = await call("POST", "/api/rpc/opencode-improved/projects.list", {
-        input: null,
-      });
-      const output = record(json(payload))?.output;
-      if (!Array.isArray(output)) return [];
-      return output.flatMap((row) => {
-        const value = record(row);
-        // opencode-improved names a project's folder `canonical`, as OpenCode does.
-        const folder = value?.canonical;
-        if (!value || typeof folder !== "string") return [];
-        const icon = record(value.icon);
-        return [
-          {
-            worktree: folder,
-            ...(typeof value.name === "string" ? { name: value.name } : {}),
-            ...(icon
-              ? {
-                  icon: {
-                    ...(typeof icon.override === "string" ? { override: icon.override } : {}),
-                    ...(typeof icon.color === "string" ? { color: icon.color } : {}),
-                  },
-                }
-              : {}),
-          },
-        ];
-      });
-    },
-    async sessionFolder(sessionID) {
-      return (await session(sessionID))?.directory ?? null;
-    },
-    session,
-    async messages(sessionID, limit) {
-      const payload = await call(
-        "GET",
-        `/api/session/${encodeURIComponent(sessionID)}/message`,
-        undefined,
-        { order: "desc", limit: String(limit) },
-      );
-      if (payload.status === 404) return [];
-      if (payload.error || payload.status !== 200) throw failed(payload);
-      const rows = record(json(payload))?.data;
-      return Array.isArray(rows) ? rows : [];
-    },
-    async running() {
-      const payload = await call("GET", "/api/session/active");
-      if (payload.error || payload.status !== 200) throw failed(payload);
-      return new Set(Object.keys(record(record(json(payload))?.data) ?? {}));
-    },
-    async pending(sessions) {
-      const payload = await call("POST", "/api/rpc/opencode-improved/sessions.pending.list", {
-        input: {
-          sessions: sessions.map((entry) => ({
-            id: entry.id,
-            location: { directory: entry.directory },
-          })),
-        },
-      });
-      if (payload.error || payload.status !== 200) throw failed(payload);
-      const output = record(record(json(payload))?.output);
-      const sessionOf = (row: unknown) => record(row)?.sessionID;
-      return [
-        ...(Array.isArray(output?.permissions) ? output.permissions : []),
-        ...(Array.isArray(output?.forms) ? output.forms : []),
-      ]
-        .map(sessionOf)
-        .filter((id): id is string => typeof id === "string");
-    },
-    async createSession(directory, title) {
-      const payload = await call("POST", "/api/session", { title, location: { directory } });
-      const id = sessionRow(payload)?.id;
-      if (payload.error || typeof id !== "string") throw failed(payload);
-      return id;
-    },
-    changed() {
-      context.bridge.publish({ type: AGENTS_CHANGED_EVENT, data: {} });
-    },
-  };
-}
-
-/** One OpenCode call with the daemon's own authority, for deleting an agent (agent-trash.ts). */
-function openCodeCall(context: DaemonExtensionContext): OpenCodeCall {
-  return async (method, path, query) => {
-    const { payload } = await context.bridge.forward(OWNER_PERMISSIONS, {
-      type: "opencode.call.request",
-      requestId: crypto.randomUUID(),
-      method,
-      path,
-      ...(query ? { query } : {}),
-    });
-    return {
-      status: payload.status,
-      data: payload.body.encoding === "json" ? payload.body.data : undefined,
-      ...(payload.error?.message ? { error: payload.error.message } : {}),
-    };
-  };
 }
 
 export function createTrustmeExtension(options: TrustmeExtensionOptions): DaemonExtension {
@@ -427,7 +290,8 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
   return {
     start(started) {
       context = started;
-      backend = backendFor(started);
+      const request = openCodeRequest(openCodeCall(started.bridge));
+      backend = openCodeBackend(request, started.bridge);
       activity = new Activity({
         root: options.root,
         backend,
@@ -446,8 +310,8 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       settings = new AgentSettings({
         root: options.root,
         people,
-        projects: instanceProjects(options.root),
-        trash: openCodeTrash(openCodeCall(started)),
+        projects: openCodeProjects(request),
+        trash: openCodeTrash(request),
         changed: () => backend!.changed(),
         log: (message) => started.logger.warn(message),
       });

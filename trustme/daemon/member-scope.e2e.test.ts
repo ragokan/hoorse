@@ -150,7 +150,7 @@ async function household() {
       extension: createTrustmeExtension({ root, certs }),
       opencodeBridge: {
         serviceFile: service.serviceFile,
-        controlFolder: join(service.root, "control"),
+        controlFolder: join(service.root, "data", "opencode-improved", "control"),
       },
       opencodeDiscovery: { environment: service.env },
       fileDelete: { platform: "win32" },
@@ -530,6 +530,32 @@ describe("a household member", () => {
   }, 60_000);
 });
 
+describe("an agent a member makes", () => {
+  test("is listed with the name and picture its OpenCode project has", async () => {
+    const { member, service } = home;
+    const rpc = async (method: string, input: unknown) => {
+      const path = `/api/rpc/opencode-improved/trustme.${method}`;
+      const answer = await member.opencode.call({ method: "POST", path, body: { input } });
+      return field(field(answer.body, "data"), "output");
+    };
+    const made = field(
+      await rpc("agent.create", { name: "Trip Planner", icon: "bot", color: "#336699" }),
+      "agent",
+    );
+    const listed = field(await rpc("agents.list", {}), "agents");
+    expect(listed).toContainEqual(
+      expect.objectContaining({
+        directory: field(made, "directory"),
+        name: "Trip Planner",
+        icon: field(made, "icon"),
+      }),
+    );
+    // From the project itself, not from Trustme's own files.
+    const projects = await service.client.project.list();
+    const project = projects.find((row) => row.canonical === field(made, "directory"));
+    expect(project?.name).toBe("Trip Planner");
+  }, 60_000);
+});
 describe("a household member's tunnel", () => {
   const rpc = (method: string, input: unknown, directory?: string) =>
     tunnel(

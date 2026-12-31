@@ -6,13 +6,7 @@ import { mkdirSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { removeAgentComputer } from "../opencode-plugin/src/sandbox/config";
 import { ensureDir, type Json, record, writeJson } from "./agent-settings-files";
-
-/** One OpenCode call with the daemon's own authority: its status and its JSON body. */
-export type OpenCodeCall = (
-  method: "GET" | "POST" | "DELETE",
-  path: string,
-  query?: Record<string, string>,
-) => Promise<{ status: number; data: unknown; error?: string }>;
+import { type OpenCodeRequest, runningSessions } from "./opencode";
 
 /** What deleting an agent needs from its OpenCode instance. */
 export interface AgentTrashBackend {
@@ -43,30 +37,14 @@ const records = (value: unknown): Json[] =>
     : [];
 
 /** The trash backend over OpenCode's HTTP API. */
-export function openCodeTrash(call: OpenCodeCall): AgentTrashBackend {
-  const ok = async (
-    method: "GET" | "POST" | "DELETE",
-    path: string,
-    query?: Record<string, string>,
-    gone = false,
-  ) => {
-    const answer = await call(method, path, query);
-    if (gone && answer.status === 404) return undefined;
-    if (answer.status < 200 || answer.status > 299)
-      throw new Error(answer.error ?? `OpenCode answered ${answer.status} to ${method} ${path}`);
-    return answer.data;
-  };
+export function openCodeTrash(request: OpenCodeRequest): AgentTrashBackend {
   const listed = async (query: Record<string, string>) => {
     const rows: Json[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < MAX_PAGES; page++) {
-      const data = record(
-        await ok("GET", "/api/session", {
-          ...query,
-          limit: String(PAGE),
-          ...(cursor ? { cursor } : {}),
-        }),
-      );
+      const data = await request("GET", "/api/session", {
+        query: { ...query, limit: String(PAGE), ...(cursor ? { cursor } : {}) },
+      });
       const found = records(data?.data);
       rows.push(...found);
       const next = record(data?.cursor)?.next;
@@ -90,39 +68,35 @@ export function openCodeTrash(call: OpenCodeCall): AgentTrashBackend {
       }
       return [...found];
     },
-    async running() {
-      return new Set(
-        Object.keys(record(record(await ok("GET", "/api/session/active"))?.data) ?? {}),
-      );
-    },
+    running: () => runningSessions(request),
     async interrupt(id) {
-      await ok("POST", `${session(id)}/interrupt`, undefined, true);
+      await request("POST", `${session(id)}/interrupt`, { missing: true });
     },
     async exportSession(id) {
       const data = record(
-        record(await ok("GET", `/api/experimental/session/${encodeURIComponent(id)}/export`))?.data,
+        (await request("GET", `/api/experimental/session/${encodeURIComponent(id)}/export`))?.data,
       );
       if (!data || !record(data.info) || !Array.isArray(data.messages))
         throw new Error(`OpenCode exported no chat for ${id}`);
       return data;
     },
     async removeSession(id) {
-      await ok("DELETE", session(id), undefined, true);
+      await request("DELETE", session(id), { missing: true });
     },
     async automations(directory) {
-      const data = record(await ok("GET", "/api/experimental/automation", { directory }))?.data;
-      return records(data).filter(
+      const answer = await request("GET", "/api/experimental/automation", { query: { directory } });
+      return records(answer?.data).filter(
         (row) => row.directory === directory && typeof row.id === "string",
       );
     },
     async pauseAutomation(id) {
-      await ok("POST", `${automation(id)}/pause`);
+      await request("POST", `${automation(id)}/pause`);
     },
     async resumeAutomation(id) {
-      await ok("POST", `${automation(id)}/resume`);
+      await request("POST", `${automation(id)}/resume`);
     },
     async removeAutomation(id) {
-      await ok("DELETE", automation(id), undefined, true);
+      await request("DELETE", automation(id), { missing: true });
     },
   };
 }

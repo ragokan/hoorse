@@ -3,14 +3,13 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ProjectBackend, ProjectIcon } from "./agent-project";
-import { instanceProjects } from "./agent-project";
 import { AgentSettings } from "./agent-settings";
 import type { AgentTrashBackend } from "./agent-trash";
 import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
 import { createLogger } from "../../packages/server/src/server/logger";
 import { AgentError } from "./agents";
 import { createTrustmeExtension } from "./extension";
+import { openCodeProjects, type ProjectBackend, type ProjectIcon } from "./opencode";
 import { People } from "./people";
 
 const roots: string[] = [];
@@ -594,55 +593,23 @@ test("a delete that can't save every chat leaves the agent as it was and resumes
   expect(settings.settings(who("sam"), { directory }).settings.archived).toBe(false);
   expect(settings.archived(who("alex")).agents).toEqual([]);
 });
-test("the instance project backend finds the folder's project and sets its name and picture", async () => {
-  const { root } = await household();
-  await mkdir(join(root, "opencode", "config", "opencode"), { recursive: true });
-  await writeFile(
-    join(root, "opencode", "config", "opencode", "service.json"),
-    JSON.stringify({ port: 4999, password: "fixture-password" }),
-  );
-  const calls: Array<{ url: string; method: string; directory: string; body?: unknown }> = [];
-  const fake = Object.assign(
-    async (input: RequestInfo | URL, init: RequestInit = {}) => {
-      const url = (input instanceof Request ? input.url : input).toString();
-      const headers = Object.fromEntries(new Headers(init.headers));
-      expect(headers.authorization).toBe(
-        `Basic ${Buffer.from("opencode:fixture-password").toString("base64")}`,
-      );
-      calls.push({
-        url,
-        method: init.method ?? "GET",
-        directory: decodeURIComponent(headers["x-opencode-directory"]),
-        ...(typeof init.body === "string" && init.body ? { body: JSON.parse(init.body) } : {}),
-      });
-      return new Response(
-        JSON.stringify(
-          url.endsWith("/api/location") ? { data: { project: { id: "prj_1" } } } : { output: null },
-        ),
-      );
-    },
-    { preconnect: () => {} },
-  );
-  const backend = instanceProjects(root, { fetch: fake, controlDir: join(root, "control") });
-  await backend.register("/srv/agents/fixture", {
-    name: "Fixture",
-    icon: { override: "data:image/png;base64,AA", color: "#112233" },
+
+test("an agent's project is found by its folder and gets its name and picture", async () => {
+  const calls: unknown[][] = [];
+  const projects = openCodeProjects(async (...call) => {
+    calls.push(call);
+    return call[1] === "/api/location" ? { data: { project: { id: "prj_1" } } } : { output: null };
   });
-  expect(calls.map((call) => [call.method, call.url, call.directory])).toEqual([
-    ["GET", "http://127.0.0.1:4999/api/location", "/srv/agents/fixture"],
+  const icon = { override: "data:image/png;base64,AA", color: "#112233" };
+  await projects.register("/srv/agents/fixture", { name: "Fixture", icon });
+  expect(calls).toEqual([
+    ["GET", "/api/location", { query: { "location[directory]": "/srv/agents/fixture" } }],
     [
       "POST",
-      "http://127.0.0.1:4999/api/rpc/opencode-improved/projects.update",
-      join(root, "control"),
+      "/api/rpc/opencode-improved/projects.update",
+      { body: { input: { projectID: "prj_1", name: "Fixture", icon } } },
     ],
   ]);
-  expect(calls[1].body).toEqual({
-    input: {
-      projectID: "prj_1",
-      name: "Fixture",
-      icon: { override: "data:image/png;base64,AA", color: "#112233" },
-    },
-  });
 });
 test("the extension answers the settings RPCs as the connection's person", async () => {
   const { root } = await household();
