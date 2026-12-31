@@ -46,8 +46,6 @@ import {
 export interface ChangesTabProps {
   scope: SidePanelScope;
   active: () => boolean;
-  state?: () => unknown;
-  setState?: (next: unknown) => void;
 }
 
 /** The width at which the tab shows the list rail and the diff side by side (split available). */

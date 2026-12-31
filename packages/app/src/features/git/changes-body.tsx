@@ -85,7 +85,7 @@ const TOP_BAR = "shrink-0 flex-row items-center gap-1 border-b border-border bg-
 const CENTER = "flex-1 items-center justify-center gap-2 p-4";
 const SHEET_EMPTY = "shrink-0 items-center justify-center gap-2 px-4 py-3";
 
-function ToolButton(props: { label: string; icon: IconName; disabled?: boolean; active?: boolean; testID?: string; onPress: () => void }) {
+function ToolButton(props: { label: string; icon: IconName; active?: boolean; testID?: string; onPress: () => void }) {
   return (
     <IconButton
       size="small"
@@ -95,7 +95,6 @@ function ToolButton(props: { label: string; icon: IconName; disabled?: boolean; 
       tooltip={props.label}
       tooltipDelay={TOOLTIP_DELAY.toolbar}
       active={props.active}
-      disabled={props.disabled}
       {...sheetToolProps()}
       testID={props.testID}
       onPress={props.onPress}

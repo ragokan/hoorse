@@ -78,11 +78,11 @@ export type StatusBackdrop =
   | "surface-sidebar-selected";
 
 /** A filled status circle, 6 pt by default (`STATUS_INDICATOR_FILLED_DOT_SIZE`). */
-export function StatusDot(props: { color: ColorToken; size?: number; class?: string }) {
+export function StatusDot(props: { color: ColorToken; size?: number }) {
   const size = () => props.size ?? STATUS_GEOMETRY.filledDot;
   return (
     <View
-      class={cx(`rounded-(--radius-round) bg-${props.color}`, props.class)}
+      class={`rounded-(--radius-round) bg-${props.color}`}
       style={{ width: size(), height: size() }}
       accessibilityElementsHidden
     />
@@ -98,8 +98,7 @@ const STATUS_RING_STEPS = indicatorSteps(MOTION.statusRingPeriod);
  * (14 pt) fills with `backdrop` to knock out art below. Each ring starts on the step the shared clock is on
  * and turns with every other indicator (`playOnSharedClock`), so rings mounted apart turn together.
  */
-export function StatusRing(props: { backdrop?: StatusBackdrop; color?: ColorToken }) {
-  const color = () => props.color ?? "status-dot-running";
+export function StatusRing(props: { backdrop?: StatusBackdrop }) {
   const g = STATUS_GEOMETRY;
   const turn = createMotion();
   const angle = (at: number) => (at / STATUS_RING_STEPS) * 360;
@@ -119,7 +118,7 @@ export function StatusRing(props: { backdrop?: StatusBackdrop; color?: ColorToke
       accessibilityElementsHidden
     >
       <View
-        class={`absolute rounded-(--radius-round) border-${color()}`}
+        class="absolute rounded-(--radius-round) border-status-dot-running"
         style={{ width: g.ring, height: g.ring, borderWidth: g.ringStroke, opacity: g.trackOpacity }}
       />
       <View
@@ -131,11 +130,11 @@ export function StatusRing(props: { backdrop?: StatusBackdrop; color?: ColorToke
         }}
       >
         <View
-          class={`rounded-(--radius-round) border-transparent border-t-${color()}`}
+          class="rounded-(--radius-round) border-transparent border-t-status-dot-running"
           style={{ width: g.ring, height: g.ring, borderWidth: g.ringStroke, opacity: g.headOpacity }}
         />
       </View>
-      <View class={`rounded-(--radius-round) bg-${color()}`} style={{ width: g.filledDot, height: g.filledDot }} />
+      <View class="rounded-(--radius-round) bg-status-dot-running" style={{ width: g.filledDot, height: g.filledDot }} />
     </View>
   );
 }

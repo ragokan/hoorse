@@ -3,7 +3,7 @@
 import { List, View, type JSX } from "nsh";
 import type { BoardComment, BoardItem, BoardItemDetail } from "@hoorse/protocol/board";
 import { describeTimeAgo, nowMinute } from "../../../core";
-import { Icon, Pressable, UiText, cx } from "../../../ui";
+import { Icon, Pressable, UiText } from "../../../ui";
 import { TABULAR, WorkText } from "../../work/text";
 import { boardLine } from "../line";
 import { openRepositoryUrl } from "../../work/actions";
@@ -13,9 +13,9 @@ import { DiffFigure, kindGlyph } from "../figures";
 import { diffWords, kindWord, shortDate, stateWord, whoLine } from "./format";
 
 /** A section's title row: a muted glyph, the label (medium) and a count. */
-export function SectionTitle(props: { label: string; count?: number; icon?: "message-square"; testID?: string }): JSX.Element {
+export function SectionTitle(props: { label: string; count?: number; icon?: "message-square" }): JSX.Element {
   return (
-    <View class="flex-row items-center gap-[8px]" testID={props.testID}>
+    <View class="flex-row items-center gap-[8px]">
       <If when={props.icon}>{(name) => <Icon name={name()} size={13} color="foreground-muted" />}</If>
       <UiText size="xs" weight="medium" color="foreground-secondary">
         {props.label}
@@ -83,11 +83,11 @@ function CommentRow(props: { comment: BoardComment }): JSX.Element {
  * The comments GitHub gave (the newest 30, oldest first) in a virtualized list under the page's scroller, with the count and a
  * link to the ones before them.
  */
-export function Comments(props: { item: BoardItemDetail; class?: string }): JSX.Element {
+export function Comments(props: { item: BoardItemDetail }): JSX.Element {
   const earlier = () => Math.max(0, props.item.comments - props.item.thread.length);
   return (
     <If when={props.item.thread.length > 0 || props.item.comments > 0}>
-      <View class={cx("flex-col", props.class)} testID="board-item-comments">
+      <View class="flex-col" testID="board-item-comments">
         <List
           viewport="parent"
           each={props.item.thread}

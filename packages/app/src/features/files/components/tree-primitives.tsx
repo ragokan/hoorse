@@ -103,8 +103,8 @@ export function PaneContentToolbar(props: { children: JSX.Element; class?: strin
 }
 
 /** A consistently spaced group of controls within a toolbar (gap 1). */
-export function ToolbarControls(props: { children: JSX.Element; class?: string }) {
-  return <View class={cx("flex-row items-center gap-px", props.class)}>{props.children}</View>;
+export function ToolbarControls(props: { children: JSX.Element }) {
+  return <View class="flex-row items-center gap-px">{props.children}</View>;
 }
 
 /**

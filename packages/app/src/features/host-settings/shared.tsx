@@ -3,7 +3,7 @@
 import { context, View, type JSX } from "nsh";
 import { useCore, type HostStore } from "../../core";
 import { hostOverview, retainWhileMounted, settingsWritesAllowed } from "../../core/ext";
-import { cx, SettingsRow, UiText } from "../../ui";
+import { SettingsRow, UiText } from "../../ui";
 
 /** The host a page renders for (null: the frame shows "Host not found" before this). */
 export function useHost(hostId: string | undefined): () => HostStore | null {
@@ -22,12 +22,12 @@ export function useSettingsWritesAllowed(): () => boolean {
  * SettingsWriteScope: writes need a connected OpenCode at a supported version and no transport version
  * mismatch; the banner row says why not.
  */
-export function SettingsWriteScope(props: { host: HostStore; showBanner?: boolean; children?: JSX.Element }) {
+export function SettingsWriteScope(props: { host: HostStore; children?: JSX.Element }) {
   const overview = retainWhileMounted(hostOverview(props.host));
   const verdict = () => settingsWritesAllowed(overview.opencode.state(), props.host.versionMismatch());
   return (
     <WritesAllowed.Provider value={() => verdict().allowed}>
-      <If when={props.showBanner !== false && verdict().banner}>
+      <If when={verdict().banner}>
         <SettingsRow label="OpenCode version" error={verdict().banner} />
       </If>
       {props.children}
@@ -42,12 +42,10 @@ export function SettingsWriteScope(props: { host: HostStore; showBanner?: boolea
 export function PlainRow(props: {
   title?: string;
   hint?: string;
-  border?: boolean;
-  testID?: string;
   children?: JSX.Element;
 }) {
   return (
-    <View class={cx("flex-row items-center justify-between p-4", props.border && "border-t border-border")} testID={props.testID}>
+    <View class="flex-row items-center justify-between p-4">
       <View class="mr-3 flex-1">
         <If when={props.title}>
           <UiText size="base">{props.title ?? ""}</UiText>

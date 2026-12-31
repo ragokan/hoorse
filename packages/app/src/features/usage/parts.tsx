@@ -221,21 +221,20 @@ export function UsageAveragesCard(props: { averages: readonly SourceUsageAverage
 }
 
 /** A centered muted message in a card (padding 16). */
-export function UsageMessage(props: { text: string; testID?: string; children?: JSX.Element }) {
+export function UsageMessage(props: { text: string }) {
   return (
-    <View class="items-center overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 p-4" testID={props.testID ?? "usage-message"}>
+    <View class="items-center overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 p-4" testID="usage-message">
       <UiText size="base" color="foreground-muted" style={usageTextStyle()}>
         {props.text}
       </UiText>
-      {props.children}
     </View>
   );
 }
 
 /** Muted `sm` text (the cards' notes). */
-export function Muted(props: { children?: JSX.Element; color?: ColorToken; testID?: string; selectable?: boolean }) {
+export function Muted(props: { children?: JSX.Element; testID?: string; selectable?: boolean }) {
   return (
-    <UiText size="sm" color={props.color ?? "foreground-muted"} style={usageTextStyle()} selectable={props.selectable} testID={props.testID}>
+    <UiText size="sm" color="foreground-muted" style={usageTextStyle()} selectable={props.selectable} testID={props.testID}>
       {props.children}
     </UiText>
   );

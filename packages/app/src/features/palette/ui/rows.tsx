@@ -127,11 +127,10 @@ export function StatusIcon(props: { bucket: ActivityState | null; size: number; 
 }
 
 /** A contribution's icon: 16 pt, `foreground-muted` (getCommandCenterIcon). */
-export function ContributionIcon(props: { icon: CommandCenterIcon; size?: number }) {
-  const size = () => props.size ?? 16;
+export function ContributionIcon(props: { icon: CommandCenterIcon }) {
   const icon = props.icon;
-  if (typeof icon === "function") return icon({ size: size() });
-  return <Icon name={icon.name} size={size()} strokeWidth={icon.strokeWidth} color="foreground-muted" />;
+  if (typeof icon === "function") return icon({ size: 16 });
+  return <Icon name={icon.name} size={16} strokeWidth={icon.strokeWidth} color="foreground-muted" />;
 }
 
 /**
@@ -168,7 +167,7 @@ function SubtitleWithTimestamp(props: { query: string; subtitle: string; activit
   );
 }
 
-function TwoLineText(props: { query: string; title: string; subtitle: string; activityAt: Date | null; subtitleTestID: string; titleTestID?: string }) {
+function TwoLineText(props: { query: string; title: string; subtitle: string; activityAt: Date | null; subtitleTestID: string }) {
   return (
     <View class="min-w-0 flex-1">
       <HighlightedText
@@ -177,7 +176,6 @@ function TwoLineText(props: { query: string; title: string; subtitle: string; ac
         lineHeight={LINE.title}
         numberOfLines={1}
         class="shrink"
-        testID={props.titleTestID}
       />
       <SubtitleWithTimestamp query={props.query} subtitle={props.subtitle} activityAt={props.activityAt} testID={props.subtitleTestID} />
     </View>

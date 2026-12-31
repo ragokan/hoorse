@@ -21,7 +21,7 @@ import {
 } from "../../ui";
 
 /** The diff toolbar's icon button (44 pt touch, 28 pt pointer, like the Files toolbar). */
-function DiffIconButton(props: { label: string; icon: "list-tree" | "eye-off" | "chevron-down" | "chevron-up"; active?: boolean; disabled?: boolean; testID?: string; onPress: () => void }) {
+function DiffIconButton(props: { label: string; icon: "list-tree" | "eye-off" | "chevron-down" | "chevron-up"; active?: boolean; testID?: string; onPress: () => void }) {
   return (
     <IconButton
       size="small"
@@ -31,7 +31,6 @@ function DiffIconButton(props: { label: string; icon: "list-tree" | "eye-off" | 
       tooltip={props.label}
       tooltipDelay={TOOLTIP_DELAY.toolbar}
       active={props.active}
-      disabled={props.disabled}
       testID={props.testID}
       onPress={props.onPress}
     />
