@@ -1,7 +1,7 @@
-// A session's task list for the two places that draw it: the composer's Tasks pill and, on a wide window, the
-// Tasks section of the Work column. The full-history read (`sessionTodos`) once it lands, the loaded transcript until
+// A session's task list for the places that draw it: the composer's Tasks pill and the Tasks section of the Work card, in
+// a wide window's column and in the phone's sheet. The full-history read (`sessionTodos`) once it lands, the loaded transcript until
 // then, and the read's error. The list is read where it is drawn: `enabled` turns a source off (no read held, no scan
-// of the transcript) while the other place has the tasks, so only one of the two works at a time.
+// of the transcript) while the other place has the tasks, so the pill and the card never both work.
 import { computed, effect } from "nsh";
 import { actionErrorMessage, appDataActive } from "../../../app";
 import { composerTracks, type HostStore, type SessionTimeline, type TodoEntry } from "../../../core";

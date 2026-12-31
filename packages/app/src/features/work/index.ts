@@ -2,7 +2,8 @@
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
 import { computed, effect } from "nsh";
 import { trustme } from "#trustme";
-import { whileAppDataActive } from "../../app";
+import { isCompact, whileAppDataActive } from "../../app";
+import { householdChrome } from "../../app/layout/household-chrome";
 import { useCore } from "../../core";
 import { hostAutomations } from "../../core/ext";
 import { emptyWorkModel, workModel, type WorkModel } from "./store";
@@ -23,6 +24,12 @@ export {
   type WorkPlacement,
   type WorkPlacementInput,
 } from "./layout";
+
+/**
+ * On a phone (the compact layout) the Work sheet lists the session's tasks, as the column does on a wide window, and the
+ * composer has no Tasks pill. A household chat has no side panel to list them in, so it keeps the pill.
+ */
+export const workSheetListsTasks = (): boolean => isCompact() && householdChrome().codingTools;
 
 /**
  * The session's Work summary for the shell's Work tab and header button: the count of open needs that block the agent (not `needs_user` items),

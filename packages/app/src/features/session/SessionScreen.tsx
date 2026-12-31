@@ -76,6 +76,7 @@ import {
   workButtonAction,
   workPlacement,
   WorkCard,
+  workSheetListsTasks,
   workCardStateReady,
   WORK_CARD_GAP,
   WORK_CARD_RIGHT,
@@ -553,11 +554,6 @@ export function SessionView(props: SessionViewProps) {
   // A subagent has no Work card: the model leaves it out when the catalog lists it, and `info()` when only a read does
   // (an archived session opened read-only).
   const workContent = () => info()?.parentID === undefined && work.hasContent();
-  effect(() => {
-    const current = scope();
-    if (!current || current.sessionId !== props.sessionId) return;
-    setFixedTabShown(current, WORK_TAB_ID, workContent());
-  });
   let workAnchor: ViewRef | null = null;
   const workBodyHeight = signal(0);
   const workLayout = () => {
@@ -570,15 +566,23 @@ export function SessionView(props: SessionViewProps) {
       workWidth: workWidth(),
     };
   };
-  // The session's tasks. A wide window draws them as the Work column's Tasks section, and its Composer leaves its pill out
-  // (`tasksInWork`); everywhere else the composer's pill reads them. Each place reads only while it has them, so this one
-  // reads only where the column fits (a side chat or a session tab has no column), and never for an archived session, which has
-  // no composer and so never showed its tasks.
+  // The session's tasks. A wide window draws them as the Work column's Tasks section and a phone as the Work sheet's, and their
+  // Composer leaves its pill out (`tasksInWork`); everywhere else the composer's pill reads them. Each place reads only while
+  // it has them, so this one reads only on a phone and where the column fits (a side chat or a session tab has neither), and
+  // never for an archived session, which has no composer and so never showed its tasks.
+  const tasksInSheet = () => !props.panel && info()?.parentID === undefined && workSheetListsTasks();
   const sessionTasks = createSessionTasks({
     host: () => host,
     sessionId: () => props.sessionId,
     timeline: () => timeline,
-    enabled: () => !props.panel && !archived() && workColumnFits(workLayout()),
+    enabled: () => !props.panel && !archived() && (tasksInSheet() || workColumnFits(workLayout())),
+  });
+  /** The Work tab, the phone's Work pill and its menu item: there is a card to open, on a phone for tasks alone too. */
+  const workShown = () => workContent() || (tasksInSheet() && sessionTasks.visible());
+  effect(() => {
+    const current = scope();
+    if (!current || current.sessionId !== props.sessionId) return;
+    setFixedTabShown(current, WORK_TAB_ID, workShown());
   });
   const workInput = (): WorkPlacementInput => ({ ...workLayout(), hasContent: workContent(), hasTasks: info()?.parentID === undefined && sessionTasks.visible() });
   // A computed: the popover answers to a change of the place, not to every change of what it is worked out from.
@@ -614,7 +618,7 @@ export function SessionView(props: SessionViewProps) {
     ? undefined
     : {
         count: () => work.count(),
-        hasContent: workContent,
+        hasContent: workShown,
         placement: workPlace,
         visible: workCardVisible,
         press: () => {
@@ -763,8 +767,8 @@ export function SessionView(props: SessionViewProps) {
               onSent={() => stream?.scrollToEnd(true)}
               registerDropSink={(sink) => dropSink.set(sink)}
               onTracksChange={(visible) => tracksVisible.set(visible)}
-              tasksInWork={() => workPlace() === "column"}
-              workPill={() => !props.panel && isCompact() && workContent()}
+              tasksInWork={() => workPlace() === "column" || tasksInSheet()}
+              workPill={() => !props.panel && isCompact() && workShown()}
               onOpenWork={openWorkTab}
               fullscreen={fullscreen}
               setFullscreen={editorFullscreen.set}

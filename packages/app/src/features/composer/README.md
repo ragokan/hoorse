@@ -73,7 +73,7 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
   the totals again only when that status changes, on VCS and worktree events and stream resets, and
   every 5 minutes.
 - Tasks use the full-history todo read, seeded from the loaded transcript (`createSessionTasks`, which the Work column's
-  Tasks section shares: on a wide window the column has the tasks and `tasksInWork` leaves the pill out, see
+  and the phone's Work sheet share: where the card has the tasks `tasksInWork` leaves the pill out, see
   [the Work card](../../../../../docs/work-card.md#tasks)). Background jobs come
   from the session's job inventory and include work launched for subagents. Any running job keeps
   its subagent working. Expanded shell output reads only new bytes after the initial tail and

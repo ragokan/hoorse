@@ -47,8 +47,8 @@ export interface WorkPlacementInput {
   /** Needs, links or a repository to show. */
   hasContent: boolean;
   /**
-   * The session has tasks (or a failed read of them) to list. They draw in the column and nowhere else in the card,
-   * so on their own they make a column and never a popover, a tab or a phone sheet.
+   * The session has tasks (or a failed read of them) to list. They draw in the column and in the phone's sheet, so on their
+   * own they make either of those and never a popover or a wide window's tab.
    */
   hasTasks: boolean;
   /** The shell is a phone / below 720: the side panel is a sheet. */
@@ -71,12 +71,12 @@ export function workColumnFits(input: Pick<WorkPlacementInput, "compact" | "pane
 /**
  * Evaluated in the contract's order: none (nothing to show), phone (compact), panel-tab (panelShowing),
  * column (the column fits and the user has not hidden the card), else popover (too narrow, or hidden).
- * Tasks alone (no `hasContent`) have no phone sheet, tab or popover: only the column, else none. A column the
+ * Tasks alone (no `hasContent`) have no tab or popover: only the phone's sheet and the column, else none. A column the
  * user hid is still "popover" (the place the header's Work button keeps), so the button can show it again.
  */
 export function workPlacement(input: WorkPlacementInput): WorkPlacement {
   if (!input.hasContent && !input.hasTasks) return "none";
-  if (input.compact) return input.hasContent ? "phone" : "none";
+  if (input.compact) return "phone";
   if (input.panelShowing) return input.hasContent ? "panel-tab" : "none";
   const fits = input.contentWidth >= workColumnThreshold(input.workWidth);
   if (!input.cardHidden && fits) return "column";

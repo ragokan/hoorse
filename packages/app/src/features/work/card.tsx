@@ -1,4 +1,4 @@
-// The Work card: Attention, Tasks (the column only), Automations, Links and Repositories sections for a session, drawn in the column,
+// The Work card: Attention, Tasks (the column and the phone sheet), Automations, Links and Repositories sections for a session, drawn in the column,
 // in the popover, in the side panel's Work tab and in the phone sheet. Every variant draws its own
 // surface (the column has only a hairline on the page; the popover adds the lowest surface fill).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9
@@ -34,8 +34,8 @@ export interface WorkCardProps {
   /** Called before a jump (the phone sheet closes; the popover closes). */
   onNavigate?: () => void;
   /**
-   * The session's task list, drawn as the Tasks section after Attention. Only the column passes it, on a wide window,
-   * where the composer leaves its Tasks pill out; the popover, the tab and the sheet never list tasks.
+   * The session's task list, drawn as the Tasks section after Attention. The column and the phone sheet pass it, where the
+   * composer leaves its Tasks pill out; the popover and a wide window's tab never list tasks.
    */
   tasks?: SessionTasks;
 }
@@ -334,7 +334,7 @@ function emptyWork(): WorkModel {
   };
 }
 
-/** The Work card for a session in the given placement. Renders nothing when there is no content (and, in the column, no tasks). */
+/** The Work card for a session in the given placement. Renders nothing when there is no content (and no tasks, where it lists them). */
 export function WorkCard(props: WorkCardProps): JSX.Element {
   const core = useCore();
   const model = (): WorkModel => {

@@ -3,7 +3,7 @@
 The Work card tells you what a session is waiting on, what it is working on and what is scheduled for it,
 without scrolling the transcript. It lists what needs your attention, the GitHub issues and pull requests the
 session works on, the automations that concern it (timers, wake-ups, crons) and the state of its folder's
-repositories; as a column it also lists the session's tasks. The app draws it as a column, a popover, a
+repositories; as a column and on a phone it also lists the session's tasks. The app draws it as a column, a popover, a
 side-panel tab or a phone sheet, with the sections in this order: Attention, Tasks, Automations, Links,
 Repository. A section's title collapses and expands it, as a sidebar status group's header does: a chevron after the
 title shows while hovered and while it is collapsed, and a collapsed section keeps its count or note. The TUI draws
@@ -86,17 +86,18 @@ the matcher takes both.
 ## Tasks
 
 A window wide enough for the column has the session's task list there, as a Tasks section after Attention
-and before Automations, and the composer leaves its Tasks pill out. Every other place keeps the pill and
-has no Tasks section: the popover, the side-panel tab and the phone sheet never list tasks, and a
-column the user hid hands them back to the pill. The section's note is done over all ("3/7"), as the
+and before Automations, and so does the phone's Work sheet; the composer then leaves its Tasks pill out. Every other
+place keeps the pill and has no Tasks section: the popover and a wide window's side-panel tab never list tasks, and a
+column the user hid hands them back to the pill. So do a subagent, which has no card, and a Trustme chat on a phone,
+which has no side panel (`workSheetListsTasks`). The section's note is done over all ("3/7"), as the
 pill's label is. Its rows (`TaskRow`) use the card's own scale and the status marks and lines of the
 pill's rows (`taskLine`), so they follow the Work card size. A list with every task done stays, as the
 pill does; a failed read shows the pill's alert with Retry inside the section.
 
-Both places read one source, `createSessionTasks` (`features/composer/tracks/session-tasks.ts`): the
+The card and the pill read one source, `createSessionTasks` (`features/composer/tracks/session-tasks.ts`): the
 full-history todo read once it lands, the loaded transcript before. A source reads only while its place
-has the tasks, so one holds the read at a time: the session screen's for the column (only where the column
-fits), the composer's for the pill. The composer's `tasksInWork` follows the Work placement, a computed
+has the tasks: the session screen's on a phone and where the column fits (the Work tab, pill and menu item show for tasks
+alone, so it reads before the sheet opens; the sheet's own joins that read), the composer's for the pill. The composer's `tasksInWork` follows the Work placement, a computed
 of the layout and the tasks, so a resize across the column threshold hands the tasks from one place to
 the other together: never a second copy, never a gap.
 
@@ -176,10 +177,10 @@ chat does not move the threshold. Any other width is fixed and does not take it.
 | Wide enough, not hidden        | The column beside the transcript                                                                     |
 | Otherwise                      | The popover under the header's Work button                                                           |
 
-Tasks are the one thing that makes a column and nothing else: a session with tasks and no needs, links
-or repository gets the column where it fits (`workPlacement`'s `hasTasks`), and no popover, tab or
-sheet. Its header Work button shows only where it toggles that column, and a column the user hid keeps
-the button so it can come back. The button's count and the fixed Work tab follow `hasContent` (needs, links, a repository or something scheduled), which
+Tasks alone make a column or a phone's sheet and nothing else: a session with tasks and no needs, links
+or repository gets the column where it fits (`workPlacement`'s `hasTasks`), on a phone the Work tab with its pill and menu
+item, and no popover or tab anywhere else. Its header Work button shows only where it toggles that column, and a column the
+user hid keeps the button so it can come back. The button's count and a wide window's fixed Work tab follow `hasContent` (needs, links, a repository or something scheduled), which
 tasks don't touch. A subagent has no card, so its tasks never make a column (SessionScreen passes `hasTasks` for root sessions only) and stay in the composer's pill. See [Tasks](#tasks).
 
 Every text of the card is a step of its own ladder (`workFontSizes()`, `features/work/text.tsx`), set in Settings › Appearance › Work card

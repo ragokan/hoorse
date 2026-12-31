@@ -34,9 +34,9 @@ export function AgentTracks(props: {
   onMoveToBackground: () => void;
   /** The row shows or hides: the transcript's bottom clearance follows it. */
   onVisibleChange?: (visible: boolean) => void;
-  /** The tasks show in the Work column instead (a wide window): no pill, and no read of them here. */
+  /** The tasks show in the Work card instead (a wide window's column, the phone's sheet): no pill, and no read of them here. */
   tasksInWork?: () => boolean;
-  /** The compact layout's Work pill: shown while the root session's Work card has at least one need. */
+  /** The compact layout's Work pill: shown while the root session has a Work card or tasks. */
   workPill?: () => boolean;
   /** A press of the Work pill: opens the side-panel sheet on the Work tab. */
   onOpenWork?: () => void;
@@ -47,7 +47,7 @@ export function AgentTracks(props: {
   // Trustme's household chats show no coding chips: no MCP folder, and no git reads for the diff stat.
   const codingFolder = () => (householdChrome().codingTools ? directory() : "");
 
-  // The Work column has them on a wide window (`tasksInWork`): this source then reads nothing and the pill is not drawn.
+  // The Work card has them on a wide window and on a phone (`tasksInWork`): this source then reads nothing and the pill is not drawn.
   const tasks = createSessionTasks({
     host: () => props.host(),
     sessionId: () => props.sessionId,

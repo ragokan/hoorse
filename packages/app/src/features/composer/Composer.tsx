@@ -54,7 +54,7 @@ export interface ComposerProps {
   writable?: () => boolean;
   /** Registers this composer's file-drop sink with the session's drop zone (null on unmount). */
   registerDropSink?: (sink: FileDropSink | null) => void;
-  /** The session's tasks show in the Work column (a wide window): the pill row leaves them out. */
+  /** The session's tasks show in the Work card (a wide window's column, the phone's sheet): the pill row leaves them out. */
   tasksInWork?: () => boolean;
   /** The compact layout's Work pill shows while the root session's Work card has at least one need. */
   workPill?: () => boolean;

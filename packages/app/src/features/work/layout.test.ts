@@ -76,19 +76,19 @@ test("panel showing: placement is the tab; the button selects the tab at any wid
   expect(workButtonAction({ ...base, contentWidth: 1240, panelShowing: true })).toBe("select-tab");
 });
 
-// Tasks draw in the column only: on their own they make a column (the composer keeps its Tasks pill everywhere else).
+// Tasks draw in the column and the phone's sheet: on their own they make those (the composer keeps its Tasks pill everywhere else).
 const tasksOnly: Partial<WorkPlacementInput> = { hasContent: false, hasTasks: true };
 
-test("tasks alone: the column where it fits, no card anywhere else", () => {
+test("tasks alone: the column where it fits and the phone's sheet, no card anywhere else", () => {
   expect(at(991, tasksOnly)).toBe("none");
   expect(at(992, tasksOnly)).toBe("column");
   expect(at(1240, tasksOnly)).toBe("column");
-  expect(at(1240, { ...tasksOnly, compact: true })).toBe("none");
+  expect(at(390, { ...tasksOnly, compact: true })).toBe("phone");
   expect(at(1240, { ...tasksOnly, panelShowing: true })).toBe("none");
   expect(at(900, { ...tasksOnly, panelShowing: true })).toBe("none");
 });
 
-test("tasks add no phone sheet, tab or popover to a session that has content", () => {
+test("tasks change no placement of a session that has content", () => {
   expect(at(1240, { hasTasks: true })).toBe("column");
   expect(at(900, { hasTasks: true })).toBe("popover");
   expect(at(1240, { hasTasks: true, compact: true })).toBe("phone");

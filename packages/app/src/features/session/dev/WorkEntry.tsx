@@ -8,6 +8,7 @@
 // card session a task list and seeds WORK_IDS.tasks (a task list and nothing else).
 import { host as appHost, mount, Storage } from "nsh";
 import { HoorseApp, navigate, type Route } from "../../../app";
+import { CODING_CHROME, householdChrome } from "../../../app/layout/household-chrome";
 import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS } from "../../../core/fixtures";
 import { until } from "../../../core/fixtures/test-helpers";
 import { withExtFixtures } from "../../../core/ext/fixtures";
@@ -19,6 +20,8 @@ export const WORK_ROUTE_KEY = "@hoorse:dev/work-route";
 export const WORK_BLOCKING_KEY = "@hoorse:dev/work-blocking";
 /** "open" or "done": the card session gets a task list, and WORK_IDS.tasks (tasks and nothing else) is seeded (seedWorkFixture's 'tasks'). */
 export const WORK_TASKS_KEY = "@hoorse:dev/work-tasks";
+/** Set: the window has a household chat's chrome (no coding tools), as a Trustme build does. */
+export const WORK_HOUSEHOLD_KEY = "@hoorse:dev/work-household";
 export const WORK_SUBAGENT_ROUTE = "subagent";
 export const WORK_SUBAGENT_INPUT_ROUTE = "card-subagent-input";
 
@@ -62,6 +65,7 @@ void (async () => {
   const cardState = fake.workStates.get(WORK_IDS.card);
   if (cardState) fake.workStates.set(WORK_IDS.card, { ...cardState, gh: "ok" });
   registerFeatures(core);
+  if (await Storage.getItem(WORK_HOUSEHOLD_KEY).catch(() => null)) householdChrome.set({ ...CODING_CHROME, codingTools: false });
   mount(() => <HoorseApp core={core} />);
   const route: Route = raw.startsWith("folder:")
     ? { kind: "folder", hostId: "local", folder: raw.slice("folder:".length) }

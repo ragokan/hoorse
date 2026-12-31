@@ -1,21 +1,22 @@
 // The Work shell over the Work fixture: placement decisions through SessionScreen and the header —
 // the 1200 pt popover with the Work button and count, the column at 1280 pt beside a 220 pt sidebar,
 // the side panel's fixed Work tab, the phone's toggle count and Agent actions Work item, and no Work
-// UI without content or on a folder screen. The session's tasks: the Tasks section in the column and no composer pill on a
-// wide window, the pill and no section everywhere else, a column for tasks alone, and a resize between the two.
+// UI without content or on a folder screen. The session's tasks: the Tasks section and no composer pill in the column on a
+// wide window and in the phone's Work sheet, the pill and no section everywhere else, a column or a sheet for tasks alone, and
+// a resize between the places.
 //   nsh test src/features/session/dev/work-shell.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { WORK_IDS } from "../../../core/fixtures";
 import { warmUp } from "../../../testing/warm-up";
 import { PILL_HIT_SLOP } from "../../composer/tracks/bar";
-import { WORK_ROUTE_KEY, WORK_SUBAGENT_INPUT_ROUTE, WORK_SUBAGENT_ROUTE, WORK_TASKS_KEY } from "./WorkEntry";
+import { WORK_HOUSEHOLD_KEY, WORK_ROUTE_KEY, WORK_SUBAGENT_INPUT_ROUTE, WORK_SUBAGENT_ROUTE, WORK_TASKS_KEY } from "./WorkEntry";
 
 const ENTRY = "./WorkEntry.tsx";
 const MAC_1200 = { platform: "macos" as const, width: 1200, height: 800 };
 const MAC_1280 = { platform: "macos" as const, width: 1280, height: 720 };
 const MAC_940 = { platform: "macos" as const, width: 940, height: 640 };
 const PHONE = { platform: "ios" as const, width: 390, height: 844, safeArea: { top: 47, bottom: 34 } };
-/** The mockup's 220 pt sidebar: content width 1060 pt at 1280 leaves room for the 240 pt card column. */
+/** The mockup's 220 pt sidebar: content width 1055 pt at 1280 leaves room for the 240 pt card column. */
 const SIDEBAR_220 = { "@hoorse:app/panel-state": JSON.stringify({ agentListOpen: true, focusModeEnabled: false, sidebarWidth: 220 }) };
 const SURFACE0 = "#171717ff";
 const SURFACE1 = "#202020ff";
@@ -148,20 +149,20 @@ test("a wide window: the column is 264 pt, and follows a resize back to 240 pt",
   using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
   await app.waitFor("id:work-column >> id:work-card");
   expect(app.layout("id:work-card")!.width).toBe(240);
-  // 1500 pt beside a 220 pt sidebar is 1280 pt of content: the 900 pt transcript fits beside a 264 pt column.
+  // 1500 pt beside a 220 pt sidebar is 1275 pt of content (the panes' gaps take 5): the 900 pt transcript fits beside a 264 pt column.
   await app.setViewport(1500, 800);
   await app.waitUntil(() => app.layout("id:work-card")?.width === 264);
   expect(app.layout("id:work-column")!.width).toBe(296);
-  // One point under the wide threshold (1196 + 220 = 1416 pt window): 240 again.
-  await app.setViewport(1415, 800);
+  // One point under the wide threshold (1196 + 220 + 5 = 1421 pt window): 240 again.
+  await app.setViewport(1420, 800);
   await app.waitUntil(() => app.layout("id:work-card")?.width === 240);
   expect(app.layout("id:work-column")!.width).toBe(272);
-  await app.setViewport(1416, 800);
+  await app.setViewport(1421, 800);
   await app.waitUntil(() => app.layout("id:work-card")?.width === 264);
 }, 60_000);
 
-// The Work column width setting reaches the column through SessionScreen. A 1280 pt window beside the 220 pt sidebar has 1060 pt of
-// content: Narrow (952), Standard (992), +10% (1016) and +25% (1052) fit as a column, +40% (1088) does not and is the popover.
+// The Work column width setting reaches the column through SessionScreen. A 1280 pt window beside the 220 pt sidebar has 1055 pt of
+// content (the panes' gaps take 5): Narrow (952), Standard (992), +10% (1016) and +25% (1052) fit as a column, +40% (1088) does not and is the popover.
 const appSettings = (workWidth: unknown) => ({ "@hoorse:app-settings": JSON.stringify({ workWidth }) });
 
 test("the Work column width: -17 is 199 pt, 0 Standard's 240, 10 264, 25 300, 40 336, 60 384, and a column that does not fit is the popover", async () => {
@@ -172,21 +173,21 @@ test("the Work column width: -17 is 199 pt, 0 Standard's 240, 10 264, 25 300, 40
     await app.waitFor("id:work-column >> id:work-card");
     return { column: app.layout("id:work-column")!.width, card: app.layout("id:work-card")!.width, popover: false };
   };
-  // 1280 pt window, 220 pt sidebar: 1060 pt of content.
+  // 1280 pt window, 220 pt sidebar: 1055 pt of content.
   expect(await widthOf(-17)).toEqual({ column: 231, card: 199, popover: false });
   expect(await widthOf(0)).toEqual({ column: 272, card: 240, popover: false });
   expect(await widthOf(10)).toEqual({ column: 296, card: 264, popover: false });
   expect(await widthOf(25)).toEqual({ column: 332, card: 300, popover: false });
   expect(await widthOf(40)).toEqual({ column: null, popover: true });
-  // 1272 pt window: 1052 pt of content, +25%'s threshold; 1308 pt: 1088, +40%'s. At each, the column leaves the transcript 720 pt.
-  expect(await widthOf(25, { ...MAC_1280, width: 1272 })).toEqual({ column: 332, card: 300, popover: false });
-  expect(await widthOf(25, { ...MAC_1280, width: 1271 })).toEqual({ column: null, popover: true });
-  expect(await widthOf(40, { ...MAC_1280, width: 1308 })).toEqual({ column: 368, card: 336, popover: false });
-  expect(await widthOf(40, { ...MAC_1280, width: 1307 })).toEqual({ column: null, popover: true });
-  // +60% is 384 pt and needs 384 + 32 + 720 = 1136 pt of content, a 1356 pt window beside the 220 pt sidebar.
+  // 1277 pt window: 1052 pt of content, +25%'s threshold; 1313 pt: 1088, +40%'s. At each, the column leaves the transcript 720 pt.
+  expect(await widthOf(25, { ...MAC_1280, width: 1277 })).toEqual({ column: 332, card: 300, popover: false });
+  expect(await widthOf(25, { ...MAC_1280, width: 1276 })).toEqual({ column: null, popover: true });
+  expect(await widthOf(40, { ...MAC_1280, width: 1313 })).toEqual({ column: 368, card: 336, popover: false });
+  expect(await widthOf(40, { ...MAC_1280, width: 1312 })).toEqual({ column: null, popover: true });
+  // +60% is 384 pt and needs 384 + 32 + 720 = 1136 pt of content, a 1361 pt window beside the 220 pt sidebar.
   expect(await widthOf(60)).toEqual({ column: null, popover: true });
-  expect(await widthOf(60, { ...MAC_1280, width: 1356 })).toEqual({ column: 416, card: 384, popover: false });
-  expect(await widthOf(60, { ...MAC_1280, width: 1355 })).toEqual({ column: null, popover: true });
+  expect(await widthOf(60, { ...MAC_1280, width: 1361 })).toEqual({ column: 416, card: 384, popover: false });
+  expect(await widthOf(60, { ...MAC_1280, width: 1360 })).toEqual({ column: null, popover: true });
   // A stored width out of range reads as 0, Standard.
   expect(await widthOf(101)).toEqual({ column: 272, card: 240, popover: false });
   // A name an earlier build saved reads as 0, Standard.
@@ -216,13 +217,13 @@ test("changing the Work column width re-lays out the open column at once, with t
   // A resize across the +40% fit line swaps the column for the popover and back; +25% keeps its column 36 pt longer.
   await app.host.send("dev.session-appearance", { workWidth: 40 });
   await app.waitUntil(() => app.layout("id:work-card")?.width === 336);
-  await app.setViewport(1307, 800);
+  await app.setViewport(1312, 800);
   await app.waitUntil(() => app.count("id:work-column") === 0);
   await app.waitFor("id:header-work-button");
-  await app.setViewport(1308, 800);
+  await app.setViewport(1313, 800);
   await app.waitFor("id:work-column");
   await app.host.send("dev.session-appearance", { workWidth: 25 });
-  await app.setViewport(1307, 800);
+  await app.setViewport(1312, 800);
   await app.waitUntil(() => app.layout("id:work-card")?.width === 300);
   expect(app.count("id:work-column")).toBe(1);
 }, 180_000);
@@ -569,16 +570,42 @@ test("the side panel showing: the Tasks pill stays, and the Work tab has no Task
   expect(places(app)).toEqual({ section: 0, pill: 1 });
 });
 
-test("phone: unchanged, the composer keeps its Tasks pill and the Work sheet has no Tasks section", async () => {
+test("phone: the Work sheet lists the tasks after Attention, on touch-sized rows, and the composer has no Tasks pill", async () => {
   using app = await openWork({ ...PHONE, storage: withTasks(WORK_IDS.card) });
   await app.waitFor("id:session-header >> id:compact-header");
-  await app.waitFor(PILL);
-  expect(app.count("id:work-column")).toBe(0);
+  await app.waitFor("id:composer-work-pill");
+  expect(places(app)).toEqual({ section: 0, pill: 0 });
+  await app.press("id:composer-work-pill");
+  await app.waitFor("id:side-panel-sheet >> id:work-card >> id:work-tasks");
+  expect(app.shows("id:work-tasks >> text:3/7")).toBe(true);
+  expect(app.count("id:work-task-row")).toBe(7);
+  const needs = app.layout("id:work-needs-list")!;
+  const tasks = app.layout("id:work-tasks")!;
+  expect(needs.y + needs.height).toBeLessThanOrEqual(tasks.y + 1);
+  expect(app.layout("id:work-section-tasks")!.height).toBeGreaterThanOrEqual(44);
+  expect(app.count(PILL)).toBe(0);
+});
+
+test("phone: tasks alone have the Work pill, the menu item and the sheet, which holds the tasks and nothing else", async () => {
+  using app = await openWork({ ...PHONE, storage: withTasks(WORK_IDS.tasks) });
+  await app.waitFor("id:session-header >> id:compact-header");
+  await app.waitFor("id:composer-work-pill");
+  expect(app.count(PILL)).toBe(0);
+  expect(app.count("id:side-panel-toggle-badge")).toBe(0);
   await app.press("id:workspace-header-menu-trigger");
   await app.waitFor("id:workspace-header-work");
   await app.press("id:workspace-header-work");
-  await app.waitFor("id:side-panel-sheet >> id:work-card");
-  expect(app.count("id:work-tasks")).toBe(0);
+  await app.waitFor("id:side-panel-sheet >> id:work-card >> id:work-tasks");
+  expect(app.count("id:work-task-row")).toBe(7);
+  expect(app.count("id:work-needs-list")).toBe(0);
+  expect(app.count("id:work-links-list")).toBe(0);
+});
+
+test("a household chat on a phone has no side panel, so its tasks stay in the composer's pill", async () => {
+  using app = await openWork({ ...PHONE, storage: { ...withTasks(WORK_IDS.tasks), [WORK_HOUSEHOLD_KEY]: "1" } });
+  await app.waitFor("id:session-header >> id:compact-header");
+  await app.waitFor(PILL);
+  expect(app.count("id:composer-work-pill")).toBe(0);
 });
 
 test("tasks alone make a column on a wide window, and the Work button hides it and brings the pill back", async () => {
@@ -609,13 +636,6 @@ test("tasks alone, narrower than the column: the pill, and no Work button, popov
   expect(app.count("id:header-work-button")).toBe(0);
   expect(app.count("id:work-column")).toBe(0);
   expect(places(app)).toEqual({ section: 0, pill: 1 });
-  using phone = await openWork({ ...PHONE, storage: withTasks(WORK_IDS.tasks) });
-  await phone.waitFor("id:session-header >> id:compact-header");
-  await phone.waitFor(PILL);
-  expect(phone.count("id:side-panel-toggle-badge")).toBe(0);
-  await phone.press("id:workspace-header-menu-trigger");
-  await phone.waitFor("id:workspace-header-menu");
-  expect(phone.count("id:workspace-header-work")).toBe(0);
 });
 
 test("a list with every task done stays, as the pill does: the section reads 7/7, and so does the pill", async () => {
@@ -640,7 +660,7 @@ test("a resize across the column threshold moves the tasks between the column an
       seen.push(`${now.section}+${now.pill}`);
       return now;
     };
-    // 1200 pt beside the 220 pt sidebar is 980 pt of content: under the column's 992.
+    // 1200 pt beside the 220 pt sidebar is 975 pt of content: under the column's 992.
     await app.setViewport(MAC_1200.width, MAC_1200.height);
     await app.waitUntil(() => look().pill === 1 && look().section === 0);
     expect(places(app)).toEqual({ section: 0, pill: 1 });
@@ -679,7 +699,7 @@ test("the Tasks section fills the column at every Work column width, and the com
 }, 120_000);
 
 test("tasks alone: each Work column width keeps its column to its own fit line, and the pill is back where it does not fit", async () => {
-  // 1280 pt window, 220 pt sidebar: 1060 pt of content, so +40% (1088) does not fit and has no popover to fall back to.
+  // 1280 pt window, 220 pt sidebar: 1055 pt of content, so +40% (1088) does not fit and has no popover to fall back to.
   for (const [choice, column] of [[-17, true], [0, true], [10, true], [25, true], [40, false], [20, true], [60, false]] as const) {
     using app = await openWork({ ...MAC_1280, storage: { ...withTasks(WORK_IDS.tasks, SIDEBAR_220), ...appSettings(choice) } });
     if (column) {
