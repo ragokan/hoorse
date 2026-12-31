@@ -100,7 +100,7 @@ component body is `createSidebarModel`.
 | `fixtures/` | `createFixtureCore()`, `FakeTransport`, `FakeLink`, synthetic data, `fixtureIds` |
 | `fixtures/fake-git.ts` | `FakeGit` (the fixture host's repositories and native VCS routes), `FakeRepo`, `FakeVcsFile`, `defaultFakeRepo`, `fakeVcsFile`, `FakeGitError` |
 | `native/` | The app's nshms in core (`native/README.md`): `loadNativeModules()` (App.tsx), the encrypted routes' crypto (`e2ee-primitives.ts`, re-exported by `hosts/e2ee.ts`), the secure store (`secure-token-store.ts`: `secureStoreFor`, `secureTokenStore`, `storageTokenStore`, `HOST_PASSWORDS_ITEM`, `ROUTE_HEADERS_ITEM`) |
-| `smoke/` | Throwaway entries for the smoke tests (`CoreSmoke.tsx` live, `AppStateProbe.tsx` headless) |
+| `smoke/` | `AppStateProbe.tsx`, the entry of the headless lifecycle test |
 
 ## Wire validation and usage-limit rows
 
@@ -1317,9 +1317,7 @@ costs about a second of runner build, so related cases live in one file:
   `host-data.test.ts` (archive, git, files, devices) and the small stores in `small-stores.test.ts`.
 - `cache/`: kept pages and replicas (`cache-stores.test.ts`), the phone preload (`preload.test.ts`).
 - `ext/`: Settings, Usage, Machine, Logs, MCP, Automations and Projects (one file per area).
-- `smoke/app-state-smoke.test.tsx` runs on NSH's lifecycle; `smoke/core-smoke.test.tsx` and
-  `ext/smoke/ext-smoke.test.tsx` need a live daemon and are not in the sweep
-  (`nsh test --target macos src/core/smoke/core-smoke.test.tsx`; read-only, skips if the daemon is down).
+- `smoke/app-state-smoke.test.tsx` runs on NSH's lifecycle.
 
 ## Notes
 
@@ -1327,7 +1325,6 @@ costs about a second of runner build, so related cases live in one file:
   (`"a".localeCompare("B") === 1`), and there is no `Intl.Collator`. Sorts that must match the app
   therefore use `compareText` (`collate.ts`).
 - **The tests do not hang on the clock.** `nowMinute()` starts its one-minute timer on first read.
-- **Never mutate in the smoke test.** It lists and counts only.
 - **Missing Intl pieces** (`intl.ts`). NSH's QuickJS has `Intl` with `DateTimeFormat`,
   `NumberFormat`, `RelativeTimeFormat` and `ListFormat`, but no `Segmenter`, `Collator` or
   `PluralRules`.
@@ -1454,7 +1451,7 @@ costs about a second of runner build, so related cases live in one file:
 - **Plugin RPCs** go through `pluginRpc`, which copies a refusal's `data.code` into `ApiError.code` (`stale_revision`, `stale_rev`, `revision_conflict`). `OpenCodeApi.rpc` turns an older plugin's unknown-method refusal into `UnsupportedPluginMethodError` and remembers the method per host connection until reconnect.
 - **Daemon calls** go through `extDaemon(host)`: the live `daemonClient()` or a fake set with `setExtDaemon`.
 - **Fixtures.** `withExtFixtures(core)` (`ext/fixtures`) adds the ext routes to each fixture host's `FakeTransport` through `addRpcHandler` / `addRoute` (no patched `call`) and registers a `FakeExtDaemon`.
-- **Tests.** Headless: `nsh test src/core/ext/<file>.test.ts`. Live, read-only: `nsh test --target macos src/core/ext/smoke/ext-smoke.test.tsx` (skips when the daemon is down).
+- **Tests.** Headless: `nsh test src/core/ext/<file>.test.ts`.
 - **Gaps:**
  - There is no project icon upload or URL import (`submitEdit` takes `acquireIcon`).
   - A run time in a zone NSH's Intl doesn't carry (`nsh.json` has no `timeZones`) shows the ISO instant.
