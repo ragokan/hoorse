@@ -10,7 +10,8 @@ import { preloadEnvironment } from "../cache/preload";
 import { memoryTailStorage } from "../cache/tail-storage";
 import { createFixtureCore, fixtureIds, fixtureTransport, type FakeTransport, disposeFixtureCores } from "../fixtures";
 import type { EventFrame } from "../transport";
-import { RESIDENT_SESSIONS, type HostStore } from "./host-store";
+import { RESIDENT_SESSIONS } from "./chat-holds";
+import type { HostStore } from "./host-store";
 import type { SessionTimeline } from "./session-timeline";
 
 afterEach(disposeFixtureCores);
@@ -86,13 +87,13 @@ test("reopening a long chat reads its newest page twice, the superseded read abo
 
   // The phone holds its running chats live; end every run and let a screen change drop the
   // held chats, so each release below closes the chat instead of leaving it held.
-  await until(() => host.heldSessions().length === RUNNING_ROOTS.length, "the running chats held");
+  await until(() => host.chats.heldSessions().length === RUNNING_ROOTS.length, "the running chats held");
   await until(() => RUNNING_ROOTS.every((chat) => host.timeline(chat)?.state() === "ready"), "the held chats read");
   for (const chat of RUNNING_ROOTS) fake.emit("session.execution.succeeded", { sessionID: chat });
   const idle = host.openSession(fixtureIds.idle);
   await until(() => idle.state() === "ready", "the idle chat");
   idle.release();
-  await until(() => host.heldSessions().length === 0, "the held chats let go");
+  await until(() => host.chats.heldSessions().length === 0, "the held chats let go");
   expect(host.timeline(id)).toBeUndefined();
   await sleep(50);
 
@@ -101,7 +102,7 @@ test("reopening a long chat reads its newest page twice, the superseded read abo
   const lastAbortedPerCycle: boolean[] = [];
   for (let cycle = 1; cycle <= 5; cycle++) {
     // Cold: a page kept for the chat would answer with a one-message check (chat-cache.test.ts).
-    await host.tails!.drop([id]);
+    await host.saved.tails!.drop([id]);
     const before = pageReads(fake, id);
     const beforeSignals = pageSignals(fake, id).length;
     // The open read stays in flight until the echo has superseded it.
@@ -135,7 +136,7 @@ test("reopening a long chat reads its newest page twice, the superseded read abo
     timeline.release();
     // Opening enough other chats evicts any resident copy, so the next reopen is cold.
     await evictLongChat(host, fake);
-    expect(host.heldSessions()).toEqual([]);
+    expect(host.chats.heldSessions()).toEqual([]);
   }
   // Two reads per reopen remain (the echo read is not skippable), flat across cycles, and
   // the superseded first read is canceled every time while the landed one never is.
@@ -301,8 +302,8 @@ test("[dispose] the saved page survives the release and a late flush", async () 
   const kept = storage.values.get(key);
   expect(String(kept).length).toBeGreaterThan(200);
   // A late save for the disposed timeline (a lingering closure's `noteTailChange`) writes nothing.
-  host.noteTailChange(timeline);
-  await host.flushTails();
+  host.saved.noteTailChange(timeline);
+  await host.saved.flushTails();
   await sleep(50);
   expect(storage.values.get(key)).toBe(kept);
 });

@@ -413,12 +413,12 @@ export class SessionTimeline {
    * Shows the page this device kept for the chat while its first read is in flight,
    * only when the host's catalog has the chat at the `time.updated` it was
    * kept with, the chat isn't running and the page ends at a finished reply. A page the host read
-   * ahead into memory (`HostStore.warmStored`) shows at once, so a screen opening the chat
+   * ahead into memory (`ChatHolds.warmStored`) shows at once, so a screen opening the chat
    * draws it in its first frame; otherwise the stored page is read. The host store calls it again once
    * its catalog arrives.
    */
   seedKept(): void {
-    if (this.seeded || this.disposed || !this.host.tails) return;
+    if (this.seeded || this.disposed || !this.host.saved.tails) return;
     const info = untracked(() => this.host.session(this.sessionID));
     if (!info || untracked(() => this.phaseSignal()) !== "loading" || untracked(() => this.stateSignal()).messages.length) return;
     this.seeded = true;
@@ -442,9 +442,9 @@ export class SessionTimeline {
         });
       });
     };
-    const warm = this.host.takeWarmed(this.sessionID, updated);
+    const warm = this.host.chats.takeWarmed(this.sessionID, updated);
     if (warm) show(warm);
-    else this.seedRead = this.host.keptTail(this.sessionID, updated).then(show);
+    else this.seedRead = this.host.saved.keptTail(this.sessionID, updated).then(show);
   }
 
   /**
@@ -714,7 +714,7 @@ export class SessionTimeline {
       this.retrySignal.set(next.messages.findLast((message): message is AssistantMessage => message.type === "assistant")?.retry);
       if (removed) this.epochSignal.set(untracked(() => this.epochSignal()) + 1);
     });
-    if (untracked(() => this.phaseSignal()) === "ready") this.host.noteTailChange(this);
+    if (untracked(() => this.phaseSignal()) === "ready") this.host.saved.noteTailChange(this);
     if (next.messages.length > this.trimAt) untracked(() => this.trim(next));
   }
 
@@ -811,7 +811,7 @@ export class SessionTimeline {
     const capturedSeq = this.commitSeq;
     this.buffered = [];
     this.readAgain = null;
-    this.host.noteScreenRead();
+    this.host.chats.noteScreenRead();
     batch(() => {
       this.causeSignal.set(cause);
       this.syncingSignal.set(true);
@@ -898,7 +898,7 @@ export class SessionTimeline {
         this.displayedSignal.set(true);
       });
       if (this.loadController === controller) this.loadController = null;
-      this.host.noteTailChange(this);
+      this.host.saved.noteTailChange(this);
     } catch (error) {
       if (seq !== this.loadSeq || this.disposed) return;
       // An aborted read was superseded (or this timeline disposed): never a failure - no error
@@ -941,7 +941,7 @@ export class SessionTimeline {
         this.syncingSignal.set(false);
       });
       // A chat the host keeps live without a screen fails only itself: it is let go.
-      this.host.noteReadFailure(this.sessionID, error);
+      this.host.chats.noteReadFailure(this.sessionID, error);
     }
   }
 
@@ -976,7 +976,7 @@ export class SessionTimeline {
     if (this.loadingOlderSignal() || (!this.olderCursor && !this.trimmed)) return;
     const cursor = this.olderCursor;
     const trims = this.trims;
-    this.host.noteScreenRead();
+    this.host.chats.noteScreenRead();
     batch(() => {
       this.olderErrorSignal.set(null);
       this.loadingOlderSignal.set(true);
@@ -1050,7 +1050,7 @@ export class SessionTimeline {
     else if (event.type === "session.execution.interrupted" && (event.data as { reason?: unknown } | undefined)?.reason === "shutdown") this.stalled.set(true);
     const ended =
       event.type === "session.execution.succeeded" || event.type === "session.execution.failed" || event.type === "session.execution.interrupted";
-    if (ended) this.host.noteTailChange(this, true);
+    if (ended) this.host.saved.noteTailChange(this, true);
     if (ended && hasOpenTools(next.messages)) this.scheduleResync();
     // A revert committed elsewhere: never applied here (needs a snapshot) — re-read the
     // head page and inbox; the stage clears only when that re-read lands, in the same update

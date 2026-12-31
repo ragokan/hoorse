@@ -498,14 +498,14 @@ async function withOpened(opened: number) {
   const host = core.host("local")!;
   await until(() => host.phase() === "ready", "the host");
   // The preload starts with the store's index read, as in the app, where the host is not ready yet.
-  await host.tails!.open();
+  await host.saved.tails!.open();
   const clock = environment();
   host.startPreload(clock.env);
   // The pages the preload read: not those of chats the host holds live, which it reads for their own sake.
   const reads = () =>
     fake.calls
       .flatMap((call) => (call.method === "GET" ? [/\/session\/([^/]+)\/message$/.exec(call.path)?.[1]] : []))
-      .filter((id): id is string => !!id && !ids.includes(id) && !host.heldSessions().includes(id));
+      .filter((id): id is string => !!id && !ids.includes(id) && !host.chats.heldSessions().includes(id));
   return { core, host, clock, ids, reads, tails };
 }
 
@@ -515,7 +515,7 @@ test("the fixture host's preload stores its pages as preloaded ones, and an open
   const preloaded = () => Object.keys(index()).filter((id) => index()[id]!.preloaded);
   for (let round = 0; round < 10 && !preloaded().length; round++) {
     await clock.settle(PRELOAD_QUIET_MS + PRELOAD_CHANGE_MS);
-    await host.tails!.drop([]);
+    await host.saved.tails!.drop([]);
   }
   expect(preloaded().length).toBeGreaterThan(0);
   expect(preloaded().some((id) => ids.includes(id))).toBe(false);
@@ -526,9 +526,9 @@ test("the fixture host's preload reads no chat while opened chats hold every slo
   const { core, host, clock, ids, reads } = await withOpened(TAIL_ENTRIES);
   await clock.frame();
   await clock.settle(PRELOAD_QUIET_MS + PRELOAD_CHANGE_MS);
-  await host.tails!.drop([]);
+  await host.saved.tails!.drop([]);
   expect(reads()).toEqual([]);
-  expect(ids.map((id) => host.tails!.stored(id) !== undefined)).toEqual(ids.map(() => true));
+  expect(ids.map((id) => host.saved.tails!.stored(id) !== undefined)).toEqual(ids.map(() => true));
 });
 
 test("the fixture host's preload keeps a 1.4 MB chat, and opening it shows rows before the host's read answers", async () => {

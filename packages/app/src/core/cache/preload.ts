@@ -27,7 +27,7 @@ export const PULL_ROOTS = 6;
 export const PULL_MS = 5_000;
 /** The same open reads the stored pages of about a phone sidebar's screenful into memory (`HostStore.pullRoots`). */
 export const WARM_ROOTS = 12;
-/** The stored pages held in memory together (`HostStore.warmStored`), in characters: with pages of up to 2 MB, twelve could take 24 MiB. */
+/** The stored pages held in memory together (`ChatHolds.warmStored`), in characters: with pages of up to 2 MB, twelve could take 24 MiB. */
 export const WARM_CHARS = 8 * 1024 * 1024;
 const DESKTOP_OS: ReadonlySet<string> = new Set(["macos", "windows", "linux"]);
 

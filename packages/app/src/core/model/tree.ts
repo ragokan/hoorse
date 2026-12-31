@@ -157,6 +157,11 @@ export interface SidebarFolderIdentity {
   projectID: string;
 }
 
+export function sameFolderIdentity(a: SidebarFolderIdentity | null | undefined, b: SidebarFolderIdentity | null | undefined): boolean {
+  if (a === b) return true;
+  return !!a && !!b && a.directory === b.directory && a.projectID === b.projectID;
+}
+
 export function folderIdentityKey(serverId: string, directory: string) {
   return JSON.stringify([serverId, directory]);
 }

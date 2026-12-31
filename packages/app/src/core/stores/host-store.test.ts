@@ -227,7 +227,7 @@ describe("fixture host", () => {
     expect(host.sessionBucket(fixtureIds.waitingRetry)).toBe("waiting");
     timeline.release();
     // Left while it runs, it stays live (opencode/index.ts `lingerLeft`; instant-switch.test.ts).
-    expect(host.heldSessions()).toEqual([fixtureIds.waitingRetry]);
+    expect(host.chats.heldSessions()).toEqual([fixtureIds.waitingRetry]);
     expect(bucket(fixtureIds.waitingRetry)).toBe("waiting");
   });
 });
