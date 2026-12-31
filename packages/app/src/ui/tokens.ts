@@ -109,6 +109,8 @@ export interface InkPalette {
   text: string;
   /** `foregroundMuted` (lifted to AA on surface2): meta lines, ages, placeholders' neighbours. */
   dimmed: string;
+  /** The weight of every line and ring (`LINES`); unset is faint. */
+  lines?: "strong";
   red: string;
   orange: string;
   yellow: string;
@@ -180,8 +182,18 @@ const TREE_GUIDE_CONTRAST = 1.35;
 const WELL_DEPTH = 0.2;
 
 /**
+ * How much text is in a line: `line` (`border`) and `accent` (`borderAccent`) over any surface, `ring` and
+ * `accentRing` where a filled box's ring is flattened over the page. The faint rings are a step over the lines: at
+ * 4 % a ring is surface1, the box's own fill, and is gone. Trustme keeps the strong lines: its light theme needs them.
+ */
+const LINES = {
+  faint: { line: 0.04, ring: 0.055, accent: 0.07, accentRing: 0.075 },
+  strong: { line: 0.075, ring: 0.075, accent: 0.13, accentRing: 0.13 },
+} as const;
+
+/**
  * A theme's tokens from its palette (mockup 01's `--s1`…`--t3`, `--line`, `--well`): surfaces are the text mixed
- * into the page (4, 7.5, 11 and 20 %), lines the text at 7.5 % (`border`) and 13 % (`borderAccent`), text levels
+ * into the page (4, 7.5, 11 and 20 %), lines the text at the scheme's `LINES`, text levels
  * 94 % (`foreground`), 86 % (`foregroundUnselected`) and 70 % (`foregroundSecondary`), and every status and diff
  * colour one of the six signals.
  */
@@ -211,8 +223,10 @@ export function buildInkColors(ink: InkPalette) {
     light ? ink.text : "#ffb800",
     contrastRatio(surface2, ink.orange),
   );
-  const border = alpha(ink.text, 0.075);
-  const borderAccent = alpha(ink.text, 0.13);
+  const lines = LINES[ink.lines ?? "faint"];
+  const border = alpha(ink.text, lines.line);
+  const borderAccent = alpha(ink.text, lines.accent);
+  const ring = flattenColorOver(ink.background, alpha(ink.text, lines.ring));
   const foregroundMuted = opaqueStep(surface2, ink.dimmed, ink.text, 4.5);
   // Pills: each signal on its own tint; the label a little dimmer, kept at AA on that fill.
   const successTint = alpha(ink.green, 0.12);
@@ -257,10 +271,10 @@ export function buildInkColors(ink: InkPalette) {
     borderAccent,
     // A filled box's ring (a card, the composer, a chip, a settings group): the line flattened over what the box sits
     // on. Mockup 01 draws these rings as a box-shadow outside the box, over the page; a border sits inside, over the
-    // box's own lighter fill, where the same 7.5 or 13 % reads up to twice as strong.
-    borderOverPage: flattenColorOver(ink.background, border),
-    borderAccentOverPage: flattenColorOver(ink.background, borderAccent),
-    borderOverSidebar: flattenColorOver(ink.background, border),
+    // box's own lighter fill, where the same share of text reads up to twice as strong.
+    borderOverPage: ring,
+    borderAccentOverPage: flattenColorOver(ink.background, alpha(ink.text, lines.accentRing)),
+    borderOverSidebar: ring,
     // Markdown tables: opaque, because iOS strokes each cell's outline and a translucent line's coats brighten
     // where grid lines cross; the line over the header's surface2, the lightest surface it crosses.
     tableGrid: flattenColorOver(surface2, border),

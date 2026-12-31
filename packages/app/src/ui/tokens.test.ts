@@ -187,12 +187,12 @@ test("Monokai Pro Dark's neutral chrome: neutral text, lines and selected-option
   expect(c.surface4).toBe("#474747");
   expect(c.treeGuide).toBe("rgba(252, 252, 252, 0.104)");
   expect(c.interactionHighlight).toBe("rgba(252, 252, 252, 0.04)");
-  expect(c.border).toBe("rgba(252, 252, 252, 0.075)");
-  expect(c.borderAccent).toBe("rgba(252, 252, 252, 0.13)");
-  expect(c.borderOverPage).toBe("#2b2b2b");
-  expect(c.borderAccentOverPage).toBe("#373737");
-  expect(c.borderOverSidebar).toBe("#2b2b2b");
-  expect(c.tableGrid).toBe("#3b3b3b");
+  expect(c.border).toBe("rgba(252, 252, 252, 0.04)");
+  expect(c.borderAccent).toBe("rgba(252, 252, 252, 0.07)");
+  expect(c.borderOverPage).toBe("#262626");
+  expect(c.borderAccentOverPage).toBe("#2b2b2b");
+  expect(c.borderOverSidebar).toBe("#262626");
+  expect(c.tableGrid).toBe("#333333");
   // Idle is a soft yellow (the accent's yellow settled toward grey) on its own 11 % tint; Done keeps the grey muted tint.
   expect(c.statusIdle).toBe("#eed17b");
   expect(c.statusPillIdle).toBe("#cfb66e");
@@ -246,12 +246,12 @@ test("Monokai Pro Darker's neutral chrome: neutral text, surfaces, lines and sel
   expect(c.foregroundMuted).toBe("#8e8e8e");
   expect(c.treeGuide).toBe("rgba(244, 244, 244, 0.111)");
   expect(c.interactionHighlight).toBe("rgba(244, 244, 244, 0.04)");
-  expect(c.border).toBe("rgba(244, 244, 244, 0.075)");
-  expect(c.borderAccent).toBe("rgba(244, 244, 244, 0.13)");
-  expect(c.borderOverPage).toBe("#282828");
-  expect(c.borderAccentOverPage).toBe("#343434");
-  expect(c.borderOverSidebar).toBe("#282828");
-  expect(c.tableGrid).toBe("#373737");
+  expect(c.border).toBe("rgba(244, 244, 244, 0.04)");
+  expect(c.borderAccent).toBe("rgba(244, 244, 244, 0.07)");
+  expect(c.borderOverPage).toBe("#232323");
+  expect(c.borderAccentOverPage).toBe("#282828");
+  expect(c.borderOverSidebar).toBe("#232323");
+  expect(c.tableGrid).toBe("#303030");
   // Idle is a soft yellow (the accent's yellow settled toward grey) on its own 11 % tint; Done keeps the grey muted tint.
   expect(c.statusIdle).toBe("#ead97a");
   expect(c.statusPillIdle).toBe("#cbbd6d");
@@ -332,7 +332,7 @@ test("Monokai Pro, Even Darker and Darkest take a soft-yellow idle and selection
       foregroundSecondary: "#bbbaba",
       foregroundMuted: "#999899",
       treeGuide: "rgba(252, 252, 250, 0.101)",
-      border: "rgba(252, 252, 250, 0.075)",
+      border: "rgba(252, 252, 250, 0.04)",
       accent: "#ffd866",
       statusSuccess: "#a9dc76",
       statusWarning: "#fc9867",
@@ -353,7 +353,7 @@ test("Monokai Pro, Even Darker and Darkest take a soft-yellow idle and selection
       foregroundSecondary: "#b3afb9",
       foregroundMuted: "#8d8a91",
       treeGuide: "rgba(247, 241, 255, 0.116)",
-      border: "rgba(247, 241, 255, 0.075)",
+      border: "rgba(247, 241, 255, 0.04)",
       accent: "#fce566",
       statusSuccess: "#7bd88f",
       statusWarning: "#fd9353",
@@ -374,7 +374,7 @@ test("Monokai Pro, Even Darker and Darkest take a soft-yellow idle and selection
       foregroundSecondary: "#b3aeb8",
       foregroundMuted: "#8c8990",
       treeGuide: "rgba(247, 241, 255, 0.115)",
-      border: "rgba(247, 241, 255, 0.075)",
+      border: "rgba(247, 241, 255, 0.04)",
       accent: "#fce566",
       statusSuccess: "#7bd88f",
       statusWarning: "#fd9353",
@@ -486,23 +486,25 @@ test("text levels meet WCAG AA (4.5 : 1) on every surface text sits on, in every
   }
 });
 
-test("every theme's lines are its text at 7.5 % (border) and 13 % (borderAccent)", () => {
+test("every theme's lines are its text at 4 % (border) and 7 % (borderAccent)", () => {
   for (const [option, colors] of THEMES) {
-    expect(colors.border).toMatch(/^rgba\(\d+, \d+, \d+, 0\.075\)$/);
-    expect(colors.borderAccent).toMatch(/^rgba\(\d+, \d+, \d+, 0\.13\)$/);
+    expect(colors.border).toMatch(/^rgba\(\d+, \d+, \d+, 0\.04\)$/);
+    expect(colors.borderAccent).toMatch(/^rgba\(\d+, \d+, \d+, 0\.07\)$/);
   }
-  expect(byName("monokaiDarker").border).toBe("rgba(244, 244, 244, 0.075)");
+  expect(byName("monokaiDarker").border).toBe("rgba(244, 244, 244, 0.04)");
 });
 
-test("a filled box's ring is the line flattened over what the box sits on, where mockup 01's outside ring lands", () => {
+test("a filled box's ring is the text at 5.5 % (7.5 % strong) flattened over what the box sits on, and shows on the box's own fill", () => {
   for (const [option, colors] of THEMES) {
-    expect(colors.borderOverPage).toBe(flattenColorOver(colors.surface0!, colors.border!));
-    expect(colors.borderAccentOverPage).toBe(flattenColorOver(colors.surface0!, colors.borderAccent!));
-    expect(colors.borderOverSidebar).toBe(flattenColorOver(colors.surfaceSidebar!, colors.border!));
+    const ring = (surface: string, share: number) => flattenColorOver(surface, colors.border!.replace("0.04)", `${share})`));
+    expect(colors.borderOverPage).toBe(ring(colors.surface0!, 0.055));
+    expect(colors.borderAccentOverPage).toBe(ring(colors.surface0!, 0.075));
+    expect(colors.borderOverSidebar).toBe(ring(colors.surfaceSidebar!, 0.055));
+    expect(oklabLightness(colors.borderOverPage!)).toBeGreaterThan(oklabLightness(colors.surface1!));
     // Over a surface1 fill the translucent ring would read a step brighter than the mockup's.
     expect(oklabLightness(flattenColorOver(colors.surface1!, colors.borderAccent!))).toBeGreaterThan(oklabLightness(colors.borderAccentOverPage!));
   }
-  expect(byName("monokaiDarker").borderAccentOverPage).toBe("#343434");
+  expect(byName("monokaiDarker").borderAccentOverPage).toBe("#282828");
 });
 
 test("status, pill and diff colours come from the theme's own signals", () => {
