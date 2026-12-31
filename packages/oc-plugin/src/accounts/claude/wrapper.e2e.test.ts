@@ -7,6 +7,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ import path from "node:path";
 import { startOpenCode } from "../../delegation-catalog/test-server";
 import { eventually, improvedPlugin, requests } from "../../../test-utils/fixtures";
 import { startOpenCode as startIsolatedOpenCode } from "../../../test-utils/opencode";
-import { launcherStamp } from "./launcher-binary";
+import { launcherStamp, STAMP_ARGUMENT } from "./launcher-binary";
 
 const folders = (root: string) =>
   readdirSync(path.join(root, "tmp")).filter((name) => name.startsWith("oc-cc-proxy-"));
@@ -56,11 +57,11 @@ test("folders opened later follow a compiled launcher that an app update removes
   });
   try {
     const { rpc } = requests(server);
-    // Each start of the file for its stamp leaves a line, so a look that starts no process shows too.
+    // Each question for the stamp leaves a line. OpenCode's model probe launches the file too, and leaves none.
     const place = async (stamp: string) => {
       await Bun.write(
         `${binary}.new`,
-        `#!/bin/sh\necho asked >> '${binary}.asked'\necho ${stamp}\n`,
+        `#!/bin/sh\n[ "$1" = ${STAMP_ARGUMENT} ] && echo asked >> '${binary}.asked'\necho ${stamp}\n`,
       );
       chmodSync(`${binary}.new`, 0o755);
       renameSync(`${binary}.new`, binary);
@@ -69,12 +70,19 @@ test("folders opened later follow a compiled launcher that an app update removes
       existsSync(`${binary}.asked`)
         ? readFileSync(`${binary}.asked`, "utf8").split("\n").length - 1
         : 0;
+    const published = () => {
+      const [wrapper] = folders(server.root);
+      const file = wrapper && path.join(server.root, "tmp", wrapper, "cc-proxy-path");
+      return file ? statSync(file, { throwIfNoEntry: false })?.ino : undefined;
+    };
     const open = async (name: string) => {
       const folder = path.join(server.root, name);
       mkdirSync(folder);
+      const before = published();
       await rpc(folder, "mcp.folder.get", null);
-      const [wrapper] = folders(server.root);
-      const script = path.join(server.root, "tmp", wrapper, "claude");
+      // The folder answers RPCs before its Claude setup ends: that writes the cc-proxy path anew, after the script.
+      await eventually(async () => expect(published()).not.toBe(before));
+      const script = path.join(server.root, "tmp", folders(server.root)[0], "claude");
       return /^# launcher: (\w+)/m.exec(readFileSync(script, "utf8"))?.[1];
     };
     await place(launcherStamp());

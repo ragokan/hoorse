@@ -263,8 +263,10 @@ test("a delegation whose write fails half way leaves the parent's children as th
   const ctx = { ...plain, storage: { ...plain.storage, set } };
   const call = (id: string) => ({ ...context, id: Brand.nominal<ToolContext["id"]>()(id) });
   const operations = async () => {
-    const own = (await currentEdgesOf(ctx, "parent")).map((edge) => edge.operationID);
-    expect(own).toEqual((await currentEdges(ctx)).map((edge) => edge.operationID));
+    // Sorted: two recorded in one millisecond have no order.
+    const ids = (list: { operationID: string }[]) => list.map((edge) => edge.operationID).sort();
+    const own = ids(await currentEdgesOf(ctx, "parent"));
+    expect(own).toEqual(ids(await currentEdges(ctx)));
     return own;
   };
   const first = await recordEdge(ctx, call("first"), "child", {});
@@ -283,5 +285,5 @@ test("a delegation whose write fails half way leaves the parent's children as th
   failing = "";
   const next = await recordEdge(ctx, call("next"), "child", {});
   const other = await recordEdge(ctx, call("other"), "other-child", {});
-  expect(await operations()).toEqual([next.operationID, other.operationID]);
+  expect(await operations()).toEqual([next.operationID, other.operationID].sort());
 });
