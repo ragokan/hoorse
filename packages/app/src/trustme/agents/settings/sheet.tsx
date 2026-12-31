@@ -15,6 +15,8 @@ import { Segments } from "./segments";
 import { SharingSection } from "./sharing";
 import { InstructionsTab, ReadOnlySettings, ToolsTab } from "./tabs";
 import type { AgentSettings } from "./types";
+import { sameDirectory } from "../types";
+import { splitModel } from "./model-options";
 
 type Tab = "general" | "instructions" | "tools" | "sharing";
 
@@ -81,8 +83,10 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
     error.set(null);
     void (async () => {
       try {
-        await writeAgentSettings(props.host.api, { directory: props.directory, ...current.changes() });
+        const changes = current.changes();
+        await writeAgentSettings(props.host.api, { directory: props.directory, ...changes });
         await refreshAgents(props.host);
+        if (changes.model !== undefined) await moveChats(props.host, props.directory, changes.model);
         props.onClose();
       } catch (failure) {
         fail(failure, "Could not save the settings.");
@@ -182,6 +186,16 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
       </If>
     </FormDialog>
   );
+}
+
+/** A chat keeps a model it once got: every chat of the agent gets the saved one, as nothing in a chat can change it. */
+async function moveChats(host: HostStore, directory: string, saved: string): Promise<void> {
+  const { id, variant } = splitModel(saved);
+  const slash = id.indexOf("/");
+  const model = { providerID: id.slice(0, slash), id: id.slice(slash + 1), ...(variant ? { variant } : {}) };
+  const chats = untracked(host.sessions).filter((chat) => chat.model && !chat.parentID && sameDirectory(chat.location.directory, directory));
+  const results = await Promise.allSettled(chats.map((chat) => host.setModel(chat.id, model)));
+  if (results.some((result) => result.status === "rejected")) throw new Error("The settings are saved, but not every chat got the new model. Save again to finish.");
 }
 
 function EditBody(props: {

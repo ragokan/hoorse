@@ -1,7 +1,7 @@
 // Headless tests of the agent settings sheet, the new agent dialog and sharing over the fixture daemon.
 import { expect, open, test } from "nsh/test";
 import { alertShown, cancelAlerts, confirmAlerts } from "../../../../testing/alerts";
-import { FOLDERS } from "../../../../core/fixtures";
+import { FOLDERS, fixtureIds } from "../../../../core/fixtures";
 import { warmUp } from "../../../../testing/warm-up";
 
 const ENTRY = "./Entry.tsx";
@@ -59,6 +59,29 @@ test("the owner's sheet shows General, Instructions, Tools and Sharing; saving s
     messageAgents: [FOLDERS.aurora],
   });
   app.dispose();
+});
+
+test("saving another thinking level moves the helper's chats to it, and only those; one that failed is said and tried again", async () => {
+  const model = { providerID: "claude-agent", id: "claude-sonnet-5-6", variant: "xhigh" };
+  const moved = (app: App) => JSON.parse(app.storage()[CALLS_KEY + "-models"] ?? "{}") as Record<string, unknown>;
+  const save = async (app: App) => {
+    await app.waitFor("id:trustme-settings-general");
+    await app.press("id:trustme-settings-thinking-xhigh");
+    await app.press("id:trustme-settings-save");
+  };
+  using app = await open(ENTRY, at("owner"));
+  await save(app);
+  await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
+  const chats = moved(app);
+  expect(chats[fixtureIds.needsPermission]).toEqual(model);
+  expect(chats[fixtureIds.idle]).toBeUndefined();
+  for (const value of Object.values(chats)) expect(value).toEqual(model);
+  using half = await open(ENTRY, at("half"));
+  await save(half);
+  await half.waitFor("text:The settings are saved, but not every chat got the new model. Save again to finish.");
+  await half.press("id:trustme-settings-save");
+  await half.waitFor("id:trustme-settings-dialog", { state: "gone" });
+  expect(Object.keys(moved(half)).sort()).toEqual(Object.keys(chats).sort());
 });
 
 test("the owner shares per person at once and archives after confirming", async () => {
