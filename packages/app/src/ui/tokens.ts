@@ -180,6 +180,8 @@ const TREE_GUIDE_CONTRAST = 1.35;
 // How far a code well is mixed from the page toward black. The page is the sidebar's colour, so the well steps
 // down from it (Darker: #171717 to #121212, about the step the well kept under the old #1e1e1e page).
 const WELL_DEPTH = 0.2;
+/** How far the shell behind the window's panes sinks under the page (toward black). */
+const SHELL_DEPTH = 0.5;
 
 /**
  * How much text is in a line: `line` (`border`) and `accent` (`borderAccent`) over any surface, `ring` and
@@ -253,6 +255,8 @@ export function buildInkColors(ink: InkPalette) {
     surfaceSidebarHover: side(0.04),
     surfaceSidebarSelected: side(0.07),
     surfaceFolder: surface1,
+    /** Behind the window's panes: the gaps between them and round them (app/layout/panes.ts). */
+    surfaceShell: mixColor(ink.background, "#000000", SHELL_DEPTH),
     /** Code blocks, diffs and command output: the page mixed `WELL_DEPTH` toward black, a recess under the page. */
     surfaceWell: mixColor(ink.background, "#000000", WELL_DEPTH),
     treeGuide: translucentStep(ink.background, ink.text, TREE_GUIDE_CONTRAST),

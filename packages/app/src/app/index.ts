@@ -74,6 +74,7 @@ export {
   toggleSidebar,
   viewportWidth,
 } from "./layout/panel-state";
+export { panesShown } from "./layout/panes";
 export { useRetainedPanelActive, useRetainedRead } from "./layout/retained-panel";
 export {
   composerLaneToken,

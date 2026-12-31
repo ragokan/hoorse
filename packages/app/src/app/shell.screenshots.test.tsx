@@ -12,8 +12,8 @@ const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", session
 const shot = createShot(200, (name: string) => `artifacts/app/${name}.png`);
 
 /**
- * The sidebar toggle, 28 pt: docked, at the right end of the sidebar's chrome row (303 − 12 − 28, centred in the
- * 43 pt above its border); closed, the window's beside the lights (78 + 12 − 8, 1 + (43 − 28) / 2). Headless
+ * The sidebar toggle, 28 pt: docked, at the right end of the sidebar's chrome row (304 − 12 − 28, centred in the
+ * 43 pt above its border, 4 down with the pane); closed, the window's beside the lights (4 + 78 + 12 − 8, 4 + 1 + (43 − 28) / 2). Headless
   * rounds the half point.
   */
 function expectSidebarToggle(app: App, at: { x: number; y: number }) {
@@ -30,21 +30,23 @@ function expectSidebarToggle(app: App, at: { x: number; y: number }) {
 test("shell geometry: docked, handle hover, resize, collapsed", async () => {
   using app = await open(FIXTURE_APP, WINDOW);
   await app.waitFor("id:placeholder-new");
-  // Sidebar 304 (DEFAULT_SIDEBAR_WIDTH) with its right border: the panel is 303 and the border is the 1 pt
-  // NSH's split handle takes at 303..304, so the header starts at 304. Its chrome row
-  // is inside the border with the toggle at its right end; the header 44 tall.
-  expect(box(app, "sidebar")).toEqual({ x: 0, y: 0, width: 303, height: 800 });
-  expect(box(app, "sidebar-chrome-row")).toEqual({ x: 0, y: 0, width: 303, height: 44 });
-  expectSidebarToggle(app, { x: 263, y: 7.5 });
+  // The panes stand 4 pt off the window's edge and each other (layout/panes.ts): the sidebar's 304
+  // (DEFAULT_SIDEBAR_WIDTH) holds its pane and the gaps beside it. Its chrome row has the toggle at its right end;
+  // the header is 44 tall.
+  expect(box(app, "sidebar-frame")).toEqual({ x: 4, y: 4, width: 300, height: 792 });
+  expect(box(app, "sidebar-chrome-row")).toEqual({ x: 4, y: 4, width: 300, height: 44 });
+  expect(box(app, "main-pane")).toEqual({ x: 308, y: 4, width: 888, height: 792 });
+  expect(app.viewStyle("id:app-shell")?.backgroundColor).toBe("#0c0c0cff");
+  expectSidebarToggle(app, { x: 264, y: 11.5 });
   expect(app.shows("id:window-sidebar-toggle")).toBe(false);
-  expect(box(app, "screen-header")).toEqual({ x: 304, y: 0, width: 896, height: 44 });
+  expect(box(app, "screen-header")).toEqual({ x: 308, y: 4, width: 888, height: 44 });
   await shot(app, "01-docked");
 
   await app.hover("label:Resize sidebar");
   await shot(app, "02-sidebar-handle-hover");
   await app.drag("label:Resize sidebar", { x: 80, y: 0 });
   await app.waitUntil(() => app.layout("id:sidebar")?.width === 383);
-  expect(box(app, "screen-header")).toEqual({ x: 384, y: 0, width: 816, height: 44 });
+  expect(box(app, "screen-header")).toEqual({ x: 388, y: 4, width: 808, height: 44 });
 
   await app.press("label:Close menu");
   await app.waitUntil(() => !app.shows("id:sidebar-frame"));
@@ -52,8 +54,8 @@ test("shell geometry: docked, handle hover, resize, collapsed", async () => {
   // no-highlight check, which is about the sidebar's open state only.
   await app.hover("id:placeholder-new");
   // The main column owns the corner: the header pads past the traffic lights, the window's toggle beside them.
-  expectSidebarToggle(app, { x: 82, y: 8.5 });
-  expect(box(app, "screen-header")).toEqual({ x: 0, y: 0, width: 1200, height: 44 });
+  expectSidebarToggle(app, { x: 86, y: 12.5 });
+  expect(box(app, "screen-header")).toEqual({ x: 4, y: 4, width: 1192, height: 44 });
   await shot(app, "03-collapsed");
 });
 
@@ -62,11 +64,10 @@ test("shell geometry: session with the side panel, settings", async () => {
   await app.waitFor("id:placeholder-session");
   await app.keyboard.press("mod+l");
   await app.waitFor("id:side-panel");
-  // DEFAULT_SIDE_PANEL_WIDTH 400 against the right edge with its left border: the border is the 1 pt NSH's
-  // split handle takes at 800..801, the panel and its tab bar inside it.
-  expect(box(app, "side-panel-column")).toEqual({ x: 801, y: 0, width: 399, height: 800 });
-  expect(box(app, "side-panel-tab-bar")).toEqual({ x: 801, y: 0, width: 399, height: 44 });
-  expect(box(app, "main-column")).toEqual({ x: 304, y: 0, width: 496, height: 800 });
+  // DEFAULT_SIDE_PANEL_WIDTH 400 at the right: its pane 396, 4 pt off the main one and the window's edge.
+  expect(box(app, "side-panel")).toEqual({ x: 800, y: 4, width: 396, height: 792 });
+  expect(box(app, "side-panel-tab-bar")).toEqual({ x: 800, y: 4, width: 396, height: 44 });
+  expect(box(app, "main-pane")).toEqual({ x: 308, y: 4, width: 488, height: 792 });
   await shot(app, "04-side-panel");
   await app.hover("label:Resize side panel");
   await shot(app, "05-side-panel-handle-hover");

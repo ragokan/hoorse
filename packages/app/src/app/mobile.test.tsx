@@ -167,7 +167,8 @@ for (const size of [IPAD, IPAD_LANDSCAPE]) {
     expect(app.shows("id:compact-header")).toBe(false);
     expect(app.shows("id:mobile-panel-overlay")).toBe(false);
     expect(app.shows("id:sidebar-frame")).toBe(true);
-    expect(box(app, "probe-sidebar")?.y).toBe(24);
+    // The sidebar's pane is 4 pt down (layout/panes.ts PANE_GAP).
+    expect(box(app, "probe-sidebar")?.y).toBe(4 + 24);
     const header = box(app, "screen-header");
     expect(header?.height).toBe(24 + 44);
     // No traffic lights on iOS: no window toggle beside them.

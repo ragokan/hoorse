@@ -50,11 +50,11 @@ test("welcome's action: 420 × 52 (py 16, an 18 pt glyph), accent; Remote SSH is
 test("BackHeader's back button: 36 × 36 (p 8 around a 20 pt arrow), no fill, labelled Back", async () => {
   using app = await open("./testing/back-header-app.tsx", { ...WINDOW, storage: { "@hoorse:app/last-route": HISTORY_ROUTE } });
   await app.waitFor("id:back-header-screen");
-  // In the 44 pt header (43 above its border), after its 20 pt padding; the title 8 pt after it.
-  expect(box(app, "id:screen-header")).toEqual({ x: 304, y: 0, width: 896, height: 44 });
-  expect(box(app, "id:back-button")).toMatchObject({ x: 324, width: 36, height: 36 });
-  expect(Math.abs((box(app, "id:back-button")?.y ?? 0) - 3.5) <= 0.5).toBe(true);
-  expect(box(app, "text:History")).toMatchObject({ x: 368, height: 18 });
+  // In the main pane's 44 pt header (43 above its border), after its 20 pt padding; the title 8 pt after it.
+  expect(box(app, "id:screen-header")).toEqual({ x: 308, y: 4, width: 888, height: 44 });
+  expect(box(app, "id:back-button")).toMatchObject({ x: 328, width: 36, height: 36 });
+  expect(Math.abs((box(app, "id:back-button")?.y ?? 0) - 7.5) <= 0.5).toBe(true);
+  expect(box(app, "text:History")).toMatchObject({ x: 372, height: 18 });
   expect(app.viewStyle("id:back-button")?.backgroundColor ?? null).toBe(null);
   expect(app.viewStyle("id:back-button")).toMatchObject({ opacity: 1 });
   expect(app.accessibility("id:back-button")).toMatchObject({ role: "button", label: "Back", name: "Back", disabled: false });

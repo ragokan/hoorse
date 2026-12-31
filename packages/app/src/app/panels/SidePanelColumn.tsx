@@ -1,5 +1,5 @@
-// The side panel column: its frame (`surface-sidebar`; its `border` left edge is the gap
-// the shell's resize handle takes before the column, layout/Shell.tsx HANDLE_POINT),
+// The side panel column: its frame (`surface-sidebar`, a pane of its own (layout/panes.ts); without panes its
+// `border` left edge is the gap the shell's resize handle takes before the column, layout/Shell.tsx HANDLE_POINT),
 // its 36 pt tab rail with a bottom divider, and the active tab's body from the tab-kind registry.
 import { computed, effect, signal, Text, untracked, View } from "nsh";
 import { HEADER_INNER_HEIGHT } from "../constants";
@@ -23,6 +23,7 @@ import {
   type SidePanelScope,
   scopeKey,
 } from "./side-panel-store";
+import { paneClass } from "../layout/panes";
 import { RetainedPanelActivity } from "../layout/retained-panel";
 import { followSidePanelColumn, PaneFocusArea } from "./pane-focus";
 import { visitPanelTab } from "./retention";
@@ -190,7 +191,7 @@ export function SidePanelColumn() {
     <If when={activeSidePanelScope()}>
       {(scope) => (
         <View
-          class="min-h-0 min-w-0 flex-1 overflow-hidden bg-surface-sidebar"
+          class={cx("min-h-0 min-w-0 flex-1 overflow-hidden bg-surface-sidebar", paneClass())}
           style={{ paddingTop: safeInsets().top }}
           testID="side-panel"
         >

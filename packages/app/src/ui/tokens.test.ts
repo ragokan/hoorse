@@ -49,6 +49,7 @@ const NEUTRAL_TOKENS = [
   "surfaceSidebarHover",
   "surfaceSidebarSelected",
   "surfaceFolder",
+  "surfaceShell",
   "surfaceWell",
   "treeGuide",
   "interactionHighlight",

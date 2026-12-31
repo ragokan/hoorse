@@ -104,11 +104,11 @@ function rowGeometry(app: App) {
 test("rows keep their desktop geometry at 1200 and 1440 (title cell, columns)", async () => {
   using app = await open(ENTRY, WINDOW);
   await openHistory(app);
-  // The shell's 1200 window with the 304 pt sidebar ("wide": 752 pt of main width, no host column), then
+  // The shell's 1200 window with the 304 pt sidebar ("wide": 744 pt of main width, no host column), then
   // 1440 (240 pt more: "wide with host", the host column back and the rest to the title cell). The row's
   // delete and menu buttons sit 8 pt apart on a pointer, so the title cell gives up 4 pt more than it
   // would with a 4 pt gap.
-  for (const [width, height, cell, host] of [[1200, 800, 388, false], [1440, 900, 480, true]] as const) {
+  for (const [width, height, cell, host] of [[1200, 800, 380, false], [1440, 900, 472, true]] as const) {
     if (width !== 1200) {
       const before = app.layout(`id:session-${ROW}`)!.width;
       await app.setViewport(width, height);

@@ -18,6 +18,8 @@ export const RADIUS = {
   control: 8,
   /** Cards, dialogs, sheets (their top corners), toasts, tooltips, callouts and the settings group box. */
   container: 12,
+  /** The window's panes (app/layout/panes.ts): the sidebar, the main column, the side panel. */
+  pane: 10,
   /** Menu rows, tabs, attachment pills, tool tiles and small buttons and chips. */
   small: 6,
   /** The desktop Stop button: a 30 pt square a little rounder than a control. Fold it into `control` to drop the 2 pt. */

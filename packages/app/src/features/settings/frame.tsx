@@ -16,6 +16,7 @@ import {
   isDesktop,
   navigate,
   PageLayout,
+  panesShown,
   route,
   safeInset,
   settingsPage,
@@ -372,7 +373,7 @@ function SettingsSidebar(props: { view: SettingsView; hosts: readonly HostStore[
         accessibilityLabel="Settings"
         role="navigation"
         testID="settings-sidebar"
-        class="shrink border-r border-border bg-surface-sidebar"
+        class={cx("shrink bg-surface-sidebar", panesShown() ? "mr-1 overflow-hidden rounded-(--radius-pane)" : "border-r border-border")}
         style={{ width: SETTINGS_DESKTOP_SIDEBAR_WIDTH }}
       >
         {/* innerContainerStyle: the top safe area on an iPad; on the Mac, below the traffic lights. */}
@@ -442,9 +443,10 @@ export function SettingsScreen(props: ScreenProps<"settings">) {
     props.route.page ? settingsRouteView(props.route.page, props.route.hostId) : { page: "", hostId: props.route.hostId };
   const hosts = () => sortedHosts(core);
   const wide = () => (
-    <View class="flex-1 flex-row">
+    // Its page list and its page are two panes in place of the main column's one, the window's gap (PANE_GAP) apart.
+    <View class={cx("flex-1 flex-row", panesShown() && "bg-surface-shell")}>
       <SettingsSidebar view={view()} hosts={hosts()} layout="desktop" />
-      <View class="flex-1" style={{ minWidth: SETTINGS_DESKTOP_DETAIL_MIN_WIDTH }} testID="settings-detail-pane">
+      <View class={cx("flex-1", panesShown() && "overflow-hidden rounded-(--radius-pane) bg-surface0")} style={{ minWidth: SETTINGS_DESKTOP_DETAIL_MIN_WIDTH }} testID="settings-detail-pane">
         {/* The detail holds only the top-right corner: the settings sidebar holds the traffic lights. */}
         <PageLayout
           corners="top-right"

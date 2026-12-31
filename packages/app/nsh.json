@@ -17,8 +17,8 @@
     "titleBar": {
       "style": "hidden",
       "controlsOffset": {
-        "x": 16,
-        "y": 16
+        "x": 20,
+        "y": 20
       }
     },
     "restoreBounds": true

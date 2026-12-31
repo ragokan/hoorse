@@ -21,6 +21,7 @@ function restore(manifest) {
     else delete restored[key];
   }
   restored.window.title = base.window.title;
+  restored.window.titleBar = base.window.titleBar;
   restored.ios.launchScreen = base.ios.launchScreen;
   restored.android.launchScreen = base.android.launchScreen;
   restored.ios.infoPlist = base.ios.infoPlist;
@@ -75,6 +76,9 @@ test("Trustme's manifest: its identity, icons, theme and the hoorse-trustme cond
   assert.equal(manifest.id, "com.ragokan.trustme.nsh");
   assert.equal(manifest.dataDir, "${homeDir}/Library/Application Support/Trustme");
   assert.equal(manifest.window.title, "Trustme");
+  // Its areas are no panes, so its traffic lights stay 16 in and down (src/app/layout/panes.ts).
+  assert.deepEqual(manifest.window.titleBar.controlsOffset, { x: 16, y: 16 });
+  assert.deepEqual(base.window.titleBar.controlsOffset, { x: 20, y: 20 });
   assert.deepEqual(manifest.schemes, ["trustme"]);
   assert.deepEqual(manifest.icon, {
     ios: "assets/images/trustme/ios/AppIcon.icon",

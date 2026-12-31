@@ -4,6 +4,15 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
+## 0.1.11 (in progress, `beta/0.1.11`)
+
+Hoorse Beta 68 (`101100068`, commit `e35f3bb5`, full gate passed) is on two Macs and the iPad. The third Mac was off and the S25 was not
+advertising; both still have Beta 67. It has the "ran into a problem" fix, the usage bars, the fainter lines and New session's rows on the message
+box. Before and after: `~/coding/hoorse-reports/beta-0.1.11`.
+
+Beta 69 is next: New session as one box, the separate panes ([design](docs/design.md#surfaces-and-alignment)) and the phone's tasks in Work
+([Tasks](docs/work-card.md#tasks)). To check on a real Mac window: the panes against the window's corners and its buttons, and full screen.
+
 ## 0.1.10 (2026-12-30)
 
 Hoorse 0.1.10 (build `101100999`) and Hoorse Beta 67 (`101100067`) come from one commit, `77a8823e`, after a full gate with every job run

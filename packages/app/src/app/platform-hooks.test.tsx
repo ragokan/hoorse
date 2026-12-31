@@ -103,8 +103,8 @@ test("PageLayout corners: a page without the top-left corner has no traffic ligh
   });
   await app.waitFor("id:left-header-text");
   const right = app.layout("id:right-pane");
-  // Each header sits in its page's 16 pt content padding: the left page's 12 pt past the traffic lights' 78 pt, the
-  // right page's 20 pt in.
-  expect(app.layout("id:left-header-text")?.x).toBe(16 + 12 + 78);
+  // Each header sits in its page's 16 pt content padding, 4 pt in with the main pane: the left page's 12 pt past the
+  // traffic lights' 78 pt, the right page's 20 pt in.
+  expect(app.layout("id:left-header-text")?.x).toBe(4 + 16 + 12 + 78);
   expect(app.layout("id:right-header-text")?.x).toBe((right?.x ?? 0) + 16 + 20);
 });

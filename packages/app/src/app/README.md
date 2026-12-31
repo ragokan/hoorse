@@ -39,7 +39,7 @@ Test entries over fixtures: `src/app/testing/fixture-app.tsx` (`createFixtureCor
 
 | | |
 |---|---|
-| `AppWindow` | `<Window id="main">` ("Hoorse nsh"), 1200×800, min 600×400, hidden title bar with the traffic lights at (16, 16), centred on the 44 pt header row, `restoreBounds` (placement kept across launches). nsh.json `window` says the same. |
+| `AppWindow` | `<Window id="main">` ("Hoorse nsh"), 1200×800, min 600×400, hidden title bar with the traffic lights at (20, 20): 16 in and down in the first pane, centred on its 44 pt header row (Trustme has no panes: (16, 16), `scripts/channel.mjs`), `restoreBounds` (placement kept across launches). nsh.json `window` says the same. |
 | Closing | Closing the window leaves the app in the Dock (`application.quitMode: "platform"`). The Dock icon (`Application.on("reopen")`) and Window › Bring All to Front reopen it, and so do a session link, a notification click and a folder opened with the app. `showMainWindow()`, `mainWindowOpen()`. See [One window](#one-window). |
 | Quitting | `onQuitRequest(participant)` below. |
 | Without windows | In a browser (`--target web`) the content renders in the page instead: see [Screenshots without windows](#screenshots-without-windows). |
@@ -219,7 +219,7 @@ enters or leaves Split View.
 
 | Layout | Where | What the shell does |
 |---|---|---|
-| Wide, pointer | the Mac | as before: traffic lights (16, 16), 44 pt header rows, docked sidebar, side panel column |
+| Wide, pointer | the Mac | traffic lights (20, 20), 44 pt header rows, panes (`layout/panes.ts`), docked sidebar, side panel column |
 | Wide, touch | iPad, Android tablets (≥ 600 pt) | `HEADER_INNER_HEIGHT` 44, no traffic lights (`topLeftObstruction` is null), the shell pads the left and right safe areas, headers and the sidebar pad the top and bottom ones |
 | Compact | phones, iPad Split View < 600 pt | `CompactHeader` (56 pt row, the top inset above: none on a phone, 8 pt in a narrow Mac column), the sidebar as a full-width drawer over the session, the side panel as a bottom sheet, Settings as a stack with a root list |
 

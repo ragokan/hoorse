@@ -8,8 +8,9 @@ export const WINDOW_DEFAULT_SIZE = { width: 1200, height: 800 } as const;
  */
 export const WINDOW_MIN_SIZE = { width: 600, height: 400 } as const;
 /**
- * Where the traffic lights sit (nsh.json `titleBar.controlsOffset`, which `AppWindow` repeats): 16 in and 16 down,
- * so their 12 pt discs centre on the 44 pt header row (`HEADER_INNER_HEIGHT`), as in the mockup's `.sb-top`.
+ * Where the traffic lights sit in the window's first pane: 16 in and 16 down, so their 12 pt discs centre on the 44 pt
+ * header row (`HEADER_INNER_HEIGHT`), as in the mockup's `.sb-top`. The pane is itself `PANE_GAP` in and down
+ * (layout/panes.ts): `AppWindow` adds it, and nsh.json `titleBar.controlsOffset` repeats the sum.
  */
 export const WINDOW_CONTROLS_OFFSET = { x: 16, y: 16 } as const;
 export { APP_NAME } from "../core/native/app-channel";

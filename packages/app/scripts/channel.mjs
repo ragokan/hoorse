@@ -70,6 +70,8 @@ export const CHANNELS = {
     /** Written by `bun --conditions hoorse-trustme src/ui/appearance/generate-theme-json.ts`. */
     theme: "trustme-theme.json",
     conditions: ["hoorse-trustme"],
+    /** Trustme's areas are no panes (src/app/layout/panes.ts PANE_GAP), so its traffic lights sit where Hoorse's did. */
+    controlsOffset: { x: 16, y: 16 },
     /** Trustme's notification icon and colour (white looped t, blue): an AAR of the same resource names as Hoorse's, which the app's library list puts first. */
     libraries: ["ext/hoorse-push/android/libs/trustme-push-res.aar"],
     localNetworkUsage: "Trustme connects to your Mac on your local network.",
@@ -145,6 +147,7 @@ export function channelManifest(base, name, n) {
   manifest.build = build;
   manifest.dataDir = "${homeDir}/Library/Application Support/" + channel.dataDirName;
   manifest.window.title = channel.name;
+  if (channel.controlsOffset) manifest.window.titleBar.controlsOffset = { ...channel.controlsOffset };
   manifest.schemes = [channel.scheme];
   manifest.icon.macos = channel.icons.macos;
   manifest.icon.ios = channel.icons.ios;

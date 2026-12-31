@@ -1,5 +1,5 @@
-// The app's window: 1200×800, hidden title bar with the traffic lights at (16, 16) (centred on the 44 pt header
-// row), placement kept across launches. There is one window. Closing it leaves
+// The app's window: 1200×800, hidden title bar with the traffic lights 16 in and down in its first pane (centred on the
+// 44 pt header row), placement kept across launches. There is one window. Closing it leaves
 // the app running in the Dock (`window-all-closed` does not quit on macOS); the Dock icon or Finder
 // (`Application.on("reopen")`), Window › Bring All to Front, a session link and a notification
 // click bring it back (`showMainWindow`).
@@ -7,6 +7,7 @@
 import { cleanup, effect, lifecycle, signal, Storage, View, windowSize, type JSX } from "nsh";
 import { Application, Window } from "nsh/desktop";
 import { loadPanelState } from "../layout/panel-state";
+import { PANE_GAP } from "../layout/panes";
 import { resetModifierKeys } from "../input/modifiers";
 import { retryHostsOnRouteFocus } from "../navigation/host-retry";
 import { persistLastRoute } from "../navigation/router";
@@ -78,7 +79,7 @@ export function AppWindow(props: { children?: JSX.Element }) {
       title={APP_NAME}
       defaultSize={WINDOW_DEFAULT_SIZE}
       minSize={WINDOW_MIN_SIZE}
-      titleBar={{ style: "hidden", controlsOffset: WINDOW_CONTROLS_OFFSET }}
+      titleBar={{ style: "hidden", controlsOffset: { x: WINDOW_CONTROLS_OFFSET.x + PANE_GAP, y: WINDOW_CONTROLS_OFFSET.y + PANE_GAP } }}
       restoreBounds
       open={mainOpen()}
       onOpenChange={(e) => setMainWindowOpen(e.open)}
