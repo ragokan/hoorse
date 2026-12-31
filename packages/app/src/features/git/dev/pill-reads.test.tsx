@@ -5,6 +5,7 @@
 //   nsh test src/features/git/dev/pill-reads.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { FOLDERS } from "../../../core/fixtures";
+import { reads } from "./screens";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -17,15 +18,7 @@ const DIRTY = 3;
 /** One sweep reads the dirty repositories and at most six clean ones (PILL_READS_PER_SWEEP, PILL_CLEAN_PER_SWEEP). */
 const SWEEP_READS = DIRTY + 6;
 
-interface Reads {
-  seq: number;
-  counts: { repos: number; status: number; commits: number; diff: number };
-  bytes: { repos: number; status: number; commits: number };
-}
-
-let lastSeq = 0;
 async function openMany(): Promise<App> {
-  lastSeq = 0; // each app starts its own read counter
   const app = await open(ENTRY, {
     platform: "macos",
     width: 1440,
@@ -42,17 +35,6 @@ async function openMany(): Promise<App> {
   await app.clock!.runFor(15_000);
   await app.host.send("git.reads-reset");
   return app;
-}
-
-async function reads(app: App): Promise<Reads> {
-  await app.host.send("git.reads");
-  await app.waitUntil(() => {
-    const raw = app.storage()["@hoorse:git-dev/reads"];
-    return raw !== undefined && (JSON.parse(raw) as Reads).seq > lastSeq;
-  });
-  const value = JSON.parse(app.storage()["@hoorse:git-dev/reads"]!) as Reads;
-  lastSeq = value.seq;
-  return value;
 }
 
 test("a folder of 30 repositories: 40 file writes in one burst cost one sweep, no commits, no discovery", async () => {
@@ -162,7 +144,6 @@ test("a session folder that is itself a repository: 20 file writes cost a few co
     clock: { time: START },
     storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
   });
-  lastSeq = 0;
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");
   await app.press("id:composer-diff-stat-pill");
@@ -193,7 +174,6 @@ test("the open Changes tab re-reads after a tool succeeds or a run ends in its f
     clock: { time: START },
     storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
   });
-  lastSeq = 0;
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");
   await app.press("id:composer-diff-stat-pill");
@@ -308,7 +288,6 @@ test("a daemon without the cheap history read gets no history read per tool, onl
     clock: { time: START },
     storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
   });
-  lastSeq = 0;
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.host.send("git.old-daemon");
   await app.waitFor("id:composer-diff-stat-pill");

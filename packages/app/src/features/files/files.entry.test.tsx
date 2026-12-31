@@ -1,7 +1,7 @@
 // Merged test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/files/files.entry.test.tsx
 import { describe, type App, expect, open, test } from "nsh/test";
-import { pressFile, rowOf } from "./dev/rows";
+import { pressFile, rowOf, showFiles } from "./dev/rows";
 
 describe("files-chat.test", () => {
   const ENTRY = "./dev/Entry.tsx";
@@ -142,14 +142,7 @@ describe("files-links.test", () => {
   const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
   const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800, storage: { "@hoorse:app/last-route": SESSION_ROUTE } };
 
-  async function openFiles(): Promise<App> {
-    const app = await open(ENTRY, WINDOW);
-    await app.waitFor("id:placeholder-session");
-    await app.keyboard.press("mod+l");
-    await app.waitFor("id:file-explorer-pane");
-    await app.waitFor("id:file-explorer-row-0");
-    return app;
-  }
+  const openFiles = async () => showFiles(await open(ENTRY, WINDOW));
 
   test("files.reveal: expands the ancestors, selects the entry and scrolls it into view, from another tab", async () => {
     const app = await openFiles();

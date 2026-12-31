@@ -4,30 +4,13 @@
 // window and as a sheet on a phone, and the selected repository every call carries.
 //   nsh test src/features/git/dev/sync.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { CALLS_KEY, REPO_CHANGED_KEY } from "./TrackCEntry";
+import { REPO_CHANGED_KEY, callsOf, recordedCalls } from "./TrackCEntry";
 import { AU, HARBOR } from "./fixture";
 
 const ENTRY = "./TrackCEntry.tsx";
 const MAC = { platform: "macos" as const, width: 900, height: 800 };
 const PHONE = { platform: "ios" as const, width: 390, height: 844 };
 
-interface RecordedCall {
-  method: string;
-  directory: string;
-  args: unknown[];
-  state: {
-    branch: string | null;
-    upstream: string | null;
-    ahead: number;
-    behind: number;
-    syncs: string[];
-  };
-  refused?: string;
-  threw?: string;
-}
-
-const calls = (app: App) => JSON.parse(app.storage()[CALLS_KEY] ?? "[]") as RecordedCall[];
-const callsOf = (app: App, method: string) => calls(app).filter((call) => call.method === method);
 const changed = (app: App) => Number(app.storage()[REPO_CHANGED_KEY] ?? 0);
 const text = (app: App, id: string) => app.accessibility(`id:${id}`)?.name ?? "";
 
@@ -141,10 +124,10 @@ test("a repository with no upstream explains why Pull is disabled and offers Pus
   await app.waitUntil(() => text(app, "git-sync-counts") === "Up to date in harbor-api");
   expect(app.enabled("id:git-sync-pull")).toBe(true);
   // Every call used the selected root (aurora calls happened only before the switch).
-  const lastAurora = calls(app).findLastIndex((call) => call.directory === AU);
-  const firstHarbor = calls(app).findIndex((call) => call.directory === HARBOR);
+  const lastAurora = recordedCalls(app).findLastIndex((call) => call.directory === AU);
+  const firstHarbor = recordedCalls(app).findIndex((call) => call.directory === HARBOR);
   expect(firstHarbor).toBeGreaterThan(lastAurora);
-  expect(calls(app).slice(firstHarbor).every((call) => call.directory === HARBOR)).toBe(true);
+  expect(recordedCalls(app).slice(firstHarbor).every((call) => call.directory === HARBOR)).toBe(true);
 });
 
 test("a push that fails after switching repository is a toast naming the one it ran in", async () => {
@@ -251,7 +234,7 @@ test("offline: the controls show a notice and are disabled, nothing is sent; bac
   // Nothing was sent while offline: only reads ran (status, the branch button's branches and the
   // commit box's look for a stash).
   expect(callsOf(app, "sync")).toHaveLength(0);
-  expect(calls(app).every((call) => ["status", "branches", "stash"].includes(call.method))).toBe(true);
+  expect(recordedCalls(app).every((call) => ["status", "branches", "stash"].includes(call.method))).toBe(true);
   expect(callsOf(app, "stash").every((call) => (call.args[0] as { action: string }).action === "find")).toBe(true);
 });
 

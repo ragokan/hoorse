@@ -6,7 +6,7 @@
 //   nsh test src/features/files/files.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../../testing/alerts";
-import { pressFile, rowNames, rowOf } from "./dev/rows";
+import { pressFile, rowNames, rowOf, showFiles } from "./dev/rows";
 
 const ENTRY = "./dev/Entry.tsx";
 const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
@@ -14,12 +14,7 @@ const WINDOW = { platform: "macos" as const, width: 1200, height: 800, storage: 
 const ROOT = "/Users/demo/code/aurora";
 
 async function openFiles(extraStorage: Record<string, string> = {}, window: { width?: number } = {}): Promise<App> {
-  const app = await open(ENTRY, { ...WINDOW, ...window, storage: { ...WINDOW.storage, ...extraStorage } });
-  await app.waitFor("id:placeholder-session");
-  await app.keyboard.press("mod+l");
-  await app.waitFor("id:file-explorer-pane");
-  await app.waitFor("id:file-explorer-row-0");
-  return app;
+  return showFiles(await open(ENTRY, { ...WINDOW, ...window, storage: { ...WINDOW.storage, ...extraStorage } }));
 }
 
 /** Opens a file of the folder by its path in the tree: ["docs", "plan.md"] expands docs first. */
