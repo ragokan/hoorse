@@ -10,7 +10,6 @@ checkout and take `--dry-run`. All share exit codes:
 | 1    | failed                                                           |
 | 2    | usage error                                                      |
 | 3    | refused: services running, dirty checkout, unexpected live state |
-| 4    | tunnel only: no tunnel-edit API token; dashboard steps follow    |
 
 Every Bun script accepts `--json` and prints `{ ok, code, lines }` instead of lines. `--dry-run` prints the
 plan and changes nothing (read-only probes such as `launchctl print` still run).
@@ -168,33 +167,10 @@ computers' size from `computers.json`, since smolvm prepares the image per disk 
 it last; there a failed pull is a `warning:` line and the script still exits 0, while `--pull` alone exits 1. With
 computers off it pulls nothing and says why.
 
-## tunnel.ts
-
-```
-bun trustme/install/tunnel.ts (--to-daemon | --rollback) --hostname HOST [--old-url URL] [--new-url URL]
-     [--account-id ID] [--tunnel-id ID] [--token-file FILE] [--api-base URL]
-     [--skip-reachability] [--dry-run] [--json]
-```
-
-Repoints the one ingress rule whose hostname matches `--hostname` from `--old-url`
-(default `http://127.0.0.1:8787`) to `--new-url` (default `http://127.0.0.1:3739`) or back
-(`--rollback`). It reads the remote-managed tunnel configuration with
-`GET /accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations`, changes only that rule's
-`service` and PUTs the whole config back unchanged otherwise (other rules, Access `originRequest`,
-other top-level keys), then reads back and verifies the target and that other rules are intact.
-It refuses when the rule is missing/duplicated or currently points at neither URL; it refuses when
-either local URL is not reachable unless `--skip-reachability`. The old daemon is never stopped.
-
-The API token comes from `CLOUDFLARE_API_TOKEN` or a private (0600) file `--token-file` (default
-`~/.trustme/cloudflare-api-token`); it is never printed. Without a token, or on a 401/403, it prints
-the exact dashboard steps (Networks → Tunnels → tunnel → Public Hostnames → host → Edit → set the
-Service URL) and exits 4 (no token) or 3 (token rejected). Account and tunnel ids come from
-`--account-id` / `--tunnel-id` (or `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_TUNNEL_ID`).
-
 ## Tests
 
 Fakes live in `trustme/install/test/fakes/`: a `launchctl` and CI `bun` executable (state under
-`FAKE_LAUNCHCTL_DIR`), a fake Cloudflare configurations API, a fake Trustme daemon, a fake OpenCode
+`FAKE_LAUNCHCTL_DIR`), a fake Trustme daemon, a fake OpenCode
 instance, a fake coding service and a fake `smolvm` (`smolvm.ts`). Each script's `*.test.ts` runs against those fakes; run only
 these files (not the full suite):
 
