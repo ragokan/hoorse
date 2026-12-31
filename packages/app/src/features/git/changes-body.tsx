@@ -25,7 +25,7 @@ import {
   SyncActionsSlot,
   type GitChangesContext,
 } from "./contracts";
-import { DiffView } from "./diff-view";
+import { CENTER, DiffView, EmptyState } from "./diff-view";
 import { FileList } from "./file-list";
 import { RepoSwitcher } from "./repo-switcher";
 import { GitToolbarWidth, inSheet, sheetToolProps } from "./shared";
@@ -82,8 +82,6 @@ export interface ChangesBodyProps {
 }
 
 const TOP_BAR = "shrink-0 flex-row items-center gap-1 border-b border-border bg-surface0 px-2 py-1";
-const CENTER = "flex-1 items-center justify-center gap-2 p-4";
-const SHEET_EMPTY = "shrink-0 items-center justify-center gap-2 px-4 py-3";
 
 function ToolButton(props: { label: string; icon: IconName; active?: boolean; testID?: string; onPress: () => void }) {
   return (
@@ -167,23 +165,6 @@ function CommitsFallback(props: { commits: () => { baseRef: string | null; commi
           )}
         </List>
       </If>
-    </View>
-  );
-}
-
-/**
- * A state's message. `oneLine` (the clean tree) is one line in the phone sheet, not a centred block that fills the
- * rest of the tab: "No uncommitted changes" and nothing else. Other states keep their reason.
- */
-function EmptyState(props: { title: string; detail?: string; testID?: string; action?: JSX.Element; oneLine?: boolean }) {
-  const compact = () => props.oneLine === true && inSheet();
-  return (
-    <View class={compact() ? SHEET_EMPTY : CENTER} testID={props.testID}>
-      <UiText size="sm" color="foreground-muted" class="text-center">{props.title}</UiText>
-      <If when={props.detail && !compact()}>
-        <UiText size="xs" color="foreground-muted" class="text-center">{props.detail ?? ""}</UiText>
-      </If>
-      {props.action}
     </View>
   );
 }

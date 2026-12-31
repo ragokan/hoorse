@@ -1,7 +1,7 @@
 // The per-file diff body: one bounded patch (`host.git.fileDiff`) on NSH's native DiffView (split side by side on wide
 // columns, unified on the phone/compact layout) with wrap, hide-whitespace and collapse controls, plus the states the
 // daemon and the host can answer with: loading, error + retry, binary, tooLarge and the empty diff.
-import { computed, effect, linkedSignal, resource, signal, untracked, View } from "nsh";
+import { computed, effect, linkedSignal, resource, signal, untracked, View, type JSX } from "nsh";
 import { DiffView as NativeDiffView } from "nsh/base";
 import type { GitFileDiff } from "@hoorse/protocol/git";
 import { hostReadState, type HostStore } from "../../core";
@@ -19,6 +19,7 @@ import {
   TOOLTIP_DELAY,
   UiText,
 } from "../../ui";
+import { inSheet } from "./shared";
 
 /** The diff toolbar's icon button (44 pt touch, 28 pt pointer, like the Files toolbar). */
 function DiffIconButton(props: { label: string; icon: "list-tree" | "eye-off" | "chevron-down" | "chevron-up"; active?: boolean; testID?: string; onPress: () => void }) {
@@ -56,22 +57,24 @@ export interface DiffViewProps {
   testID?: string;
 }
 
-const CENTER = "flex-1 items-center justify-center gap-2 p-4";
+export const CENTER = "flex-1 items-center justify-center gap-2 p-4";
+const SHEET_EMPTY = "shrink-0 items-center justify-center gap-2 px-4 py-3";
 /** One stable object: a fresh inset per render would rebuild the view's parts. */
 const CONTENT_INSET = { bottom: 16 };
 
-function DiffState(props: { title: string; detail?: string; testID?: string; onRetry?: () => void; retrying?: boolean }) {
+/**
+ * A state's message. `oneLine` (the clean tree) is one line in the phone sheet, not a centred block that fills the
+ * rest of the tab: "No uncommitted changes" and nothing else. Other states keep their reason.
+ */
+export function EmptyState(props: { title: string; detail?: string; testID?: string; action?: JSX.Element; oneLine?: boolean }) {
+  const compact = () => props.oneLine === true && inSheet();
   return (
-    <View class={CENTER} testID={props.testID}>
+    <View class={compact() ? SHEET_EMPTY : CENTER} testID={props.testID}>
       <UiText size="sm" color="foreground-muted" class="text-center">{props.title}</UiText>
-      <If when={props.detail}>
+      <If when={props.detail && !compact()}>
         <UiText size="xs" color="foreground-muted" class="text-center">{props.detail ?? ""}</UiText>
       </If>
-      <If when={props.onRetry}>
-        <Button size="sm" variant="outline" onPress={() => props.onRetry?.()} disabled={props.retrying} testID={props.testID ? props.testID + "-retry" : undefined}>
-          {props.retrying ? "Retrying…" : "Retry"}
-        </Button>
-      </If>
+      {props.action}
     </View>
   );
 }
@@ -203,31 +206,34 @@ export function DiffView(props: DiffViewProps) {
         </View>
       </If>
       <If when={view() === "offline"}>
-        <DiffState title="Host is not connected" detail="The diff loads again when the host is back." testID="git-diff-offline" />
+        <EmptyState title="Host is not connected" detail="The diff loads again when the host is back." testID="git-diff-offline" />
       </If>
       <If when={view() === "loading"}>
         <View class={CENTER} testID="git-diff-loading"><Spinner size={20} color="foreground-muted" /></View>
       </If>
       <If when={view() === "error"}>
-        <DiffState
+        <EmptyState
           title="Could not load the diff"
           detail={loadError() ?? ""}
           testID="git-diff-error"
-          onRetry={() => load.refetch()}
-          retrying={load.loading()}
+          action={
+            <Button size="sm" variant="outline" onPress={() => load.refetch()} disabled={load.loading()} testID="git-diff-error-retry">
+              {load.loading() ? "Retrying…" : "Retry"}
+            </Button>
+          }
         />
       </If>
       <If when={view() === "empty"}>
-        <DiffState title="Select a changed file" detail="Pick a file on the left to see its diff." testID="git-diff-empty" />
+        <EmptyState title="Select a changed file" detail="Pick a file on the left to see its diff." testID="git-diff-empty" />
       </If>
       <If when={view() === "binary"}>
-        <DiffState title="Binary file" detail="Binary files have no text diff." testID="git-diff-binary" />
+        <EmptyState title="Binary file" detail="Binary files have no text diff." testID="git-diff-binary" />
       </If>
       <If when={view() === "tooLarge"}>
-        <DiffState title="Diff too large" detail="This file's changes are over the size limit (512 KiB or 4000 lines)." testID="git-diff-too-large" />
+        <EmptyState title="Diff too large" detail="This file's changes are over the size limit (512 KiB or 4000 lines)." testID="git-diff-too-large" />
       </If>
       <If when={view() === "noLines"}>
-        <DiffState title="No text changes" detail="This file has no diff lines in this view." testID="git-diff-no-lines" />
+        <EmptyState title="No text changes" detail="This file has no diff lines in this view." testID="git-diff-no-lines" />
       </If>
     </View>
   );
