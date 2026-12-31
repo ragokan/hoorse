@@ -2,6 +2,8 @@
 # The shell OpenCode runs for an agent with a computer (src/sandbox/index.ts sets it up): OpenCode starts it as
 # `sh -c <command>` in the agent's folder, and the command runs in the agent's smolvm computer, where the
 # folder sits at the same path. Nothing of the command is interpreted here. The plugin passes only the variables below.
+# The link `computer-shell` is for an instance on 0.1.10, which still runs while update.sh moves its checkout; it can go
+# when no host runs that.
 if [ -n "$TRUSTME_COMPUTER_REFUSE" ]; then
   printf '%s\n' "$TRUSTME_COMPUTER_REFUSE" >&2
   exit 1
