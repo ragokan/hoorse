@@ -113,6 +113,8 @@ test("an agent has Trustme's tools directly, and every attached file in its fold
     plain: {
       env: {
         XDG_CONFIG_HOME: join(root, "config"),
+        // The zone `bun test` runs in, so both name the same day around midnight.
+        TZ: "Etc/UTC",
         OPENCODE_CONFIG_DIR: settingsDir,
         OPENCODE_DISABLE_PROJECT_CONFIG: undefined,
       },
