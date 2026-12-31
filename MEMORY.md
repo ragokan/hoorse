@@ -62,6 +62,10 @@ tooling and measured costs in [development](docs/development.md), code traps in
 - A daemon directory search on macOS resolves an excluded folder's parent, never the folder: opening
   `~/Desktop`, `~/Documents` or `~/Downloads` raises a prompt nobody answers
   ([why](docs/coding-standards.md#traps)).
+- Keep network-failure work in isolated fixtures; [ad-hoc testing](docs/ad-hoc-daemon-testing.md)
+  owns service isolation.
+- A desktop-owned daemon stops when Hoorse.app quits. A host that must keep its daemon through app
+  quits runs a CLI-started daemon or the launchd service ([UPDATE.md](UPDATE.md#deploy-a-daemon)).
 
 ## Lessons
 
@@ -180,6 +184,17 @@ files. Trial-merge, verify the combined tree, then land.
 
 ## Devices
 
+- Read [driving devices](docs/qa.md#driving-devices) before touching a device.
+- Agents share a physical phone through a lock file. A launcher or NSH in front means the phone
+  is free; a call, Hoorse or any other app in front means its owner is using it, so wait. Press Home
+  at the end of each run, unless told to stop; then send no more input.
+- On a physical iPad, drive it only for QA you were asked to do.
+- App storage copies contain saved host passwords. Keep them private and delete them after
+  inspection. Don't reset all storage to clear a session-cache problem.
+- Typing into a form over adb: hide the keyboard before tapping the next field. A tap under the
+  keyboard lands on a key, and the next `input text` goes into the previous field; that once put a
+  secret into a visible field.
+- Don't kill a shared adb server while another agent holds a device.
 - Never put a device into Do Not Disturb.
 - Launch apps with `am start -n <package>/<activity>`, never `adb shell monkey`: `monkey` turns the
   phone's auto-rotate back on. On Android 12+, the system backs a launcher-started root task into
@@ -200,6 +215,12 @@ files. Trial-merge, verify the combined tree, then land.
 [STATUS.md](STATUS.md) owns the remaining release gates. Nothing in this repo
 uploads or publishes. Every release runs as Hoorse Beta first, from the final tree, before production
 ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
+
+- Install only after that exact head passes CI and independent review.
+- Dry-run every window, refresh and rollback until it passes on an idle host before applying it.
+- When a window stops the agent's own host, start it from another machine.
+- After a machine's window, don't stop OpenCode a second time: if the plugin, cc-proxy and OpenCode
+  are unchanged, do a Hoorse-only refresh on the same OpenCode PID.
 
 ## Trustme
 

@@ -131,8 +131,10 @@ A simulator install does not prove an unlocked physical device's interaction. Us
 - Save NSH `app.screenshot` captures under git-ignored `packages/app/artifacts/`, outside runner
   output cleanup. Copy retained evidence out before pruning the worktree. For compact sheets, assert
   they are in the viewport before capturing.
-- A `*.screens.test.*` file needs a real platform: headless `nsh test` fails with "a screenshot needs a real
-  platform". Through `rb.sh`, use `nsh test --target web --browser` with Playwright's
+- A `*.screens.test.*` file needs a real platform to save pictures. Headless, a `shot` from `createShot`
+  (`packages/app/src/testing/screenshot.ts`) skips the capture and the test passes with nothing saved, so look for the
+  files; a direct `app.screenshot` fails with "a screenshot needs a real platform". Through `rb.sh`, use
+  `nsh test --target web --browser` with Playwright's
   `~/Library/Caches/ms-playwright/chromium_headless_shell-<n>/chrome-headless-shell-mac-arm64/chrome-headless-shell`, or
   `--target macos` (a GUI slot). The web target refuses `platform: "android"` and `"ios"`: draw a phone frame with
   the default platform at 390×844. Create the `artifacts/<dir>` the test saves to first (git-ignored, so not mirrored, and

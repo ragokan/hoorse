@@ -768,8 +768,7 @@ run, a later `reused` row says `passed after a failure`, and it still needs a ro
 - `plugin-units` and `plugin-e2e` run oc-plugin's tests (`packages/oc-plugin`), split by whether a
   file starts OpenCode services (`*.e2e.test.ts` and `PLUGIN_SERVICE`), each under the plugin's
   private home and PATH (`packages/oc-plugin/test-utils/private-home.ts`); `checks` also runs its
-  typecheck and lint; `plugin-e2e` shares its files with the other hosts ([plugin e2e on several
-  hosts](#plugin-e2e-on-several-hosts)). Every plugin test file runs in exactly one step (ci-local.test.ts). A change
+  typecheck and lint. Every plugin test file runs in exactly one step (ci-local.test.ts). A change
   to oc-plugin reruns every package job but the app, which reruns only for the files the protocol imports.
 - `app` runs the NSH app: its own install, `nsh check`, the release-bundle check
   (`packages/app/scripts/check-release-bundle.mjs`) and the headless sweep
