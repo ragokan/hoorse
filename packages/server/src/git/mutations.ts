@@ -5,7 +5,6 @@ import {
   type GitResult,
   gitErrorText,
   NETWORK_TIMEOUT_MS,
-  resolveRepository,
   runGit,
   safeRepoPath,
 } from "./run.js";
@@ -34,12 +33,9 @@ function summary(result: { stdout: string; stderr: string }): string | undefined
 }
 
 export async function stagePaths(
-  directory: string,
+  root: string,
   input: { paths?: string[]; all?: boolean },
 ): Promise<{ error: string | null }> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { error: found.error };
-  const root = found.root;
   if (input.all) {
     // `add -A` would take the files a merge left conflicted, markers and all.
     const unmerged = await runGit(root, ["--no-optional-locks", "ls-files", "--unmerged", "-z"]);
@@ -64,12 +60,9 @@ async function resetIndex(root: string, paths: string[] | null): Promise<string 
 }
 
 export async function unstagePaths(
-  directory: string,
+  root: string,
   input: { paths?: string[]; all?: boolean },
 ): Promise<{ error: string | null }> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { error: found.error };
-  const root = found.root;
   if (input.all) return { error: await resetIndex(root, null) };
   const checked = normalizePaths(root, input.paths);
   if ("error" in checked) return checked;
@@ -183,12 +176,9 @@ async function runDiscard(root: string, plan: DiscardPlan): Promise<string | nul
  * when the request says `untracked`. Everything is checked before anything changes.
  */
 export async function discardPaths(
-  directory: string,
+  root: string,
   input: DiscardInput,
 ): Promise<{ error: string | null }> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { error: found.error };
-  const root = found.root;
   const checked = normalizePaths(root, input.paths);
   if ("error" in checked) return checked;
   const { paths } = checked;
@@ -233,14 +223,11 @@ export async function discardPaths(
 }
 
 export async function commitChanges(
-  directory: string,
+  root: string,
   input: { message: string; amend?: boolean },
 ): Promise<{ error: string | null; sha?: string }> {
   const message = input.message.trim();
   if (!message) return { error: "A commit message is required." };
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { error: found.error };
-  const root = found.root;
   const args = ["commit", "-q", "-m", message, ...(input.amend ? ["--amend"] : [])];
   const result = await runGit(root, args, { timeoutMs: NETWORK_TIMEOUT_MS });
   if (result.code !== 0) return { error: gitErrorText(result, "git commit failed") };
@@ -249,16 +236,13 @@ export async function commitChanges(
 }
 
 export async function checkoutBranch(
-  directory: string,
+  root: string,
   input: { branch: string; create?: boolean; startPoint?: string },
 ): Promise<{
   error: string | null;
   branch?: string;
   reason?: "dirty" | "invalid" | "not_found" | null;
 }> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { error: found.error, reason: "invalid" };
-  const root = found.root;
   const name = input.branch.trim();
   if (!name || name.startsWith("-"))
     return { error: "Enter a valid branch name.", reason: "invalid" };
@@ -302,13 +286,9 @@ export async function checkoutBranch(
         reason: "dirty",
       };
     }
-    return { error, reason: dirty && pushedReason(switched.stderr) ? "dirty" : null };
+    return { error, reason: null };
   }
   return { error: null, branch: name, reason: null };
-}
-
-function pushedReason(stderr: string): boolean {
-  return /would be overwritten|local changes/i.test(stderr);
 }
 
 /** The newest stash "Stash & switch" made on the current branch: its commit id. */
@@ -345,12 +325,9 @@ async function popStash(root: string, entry: string | undefined): Promise<string
 }
 
 export async function stashAction(
-  directory: string,
+  root: string,
   input: { action: "push" | "pop" | "find"; message?: string; entry?: string },
 ): Promise<{ error: string | null; entry?: string | null }> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { error: found.error };
-  const root = found.root;
   if (input.action === "push") {
     const message = (input.message ?? "").trim();
     if (message.length > 200) return { error: "Stash message is too long." };
@@ -424,14 +401,11 @@ function pushError(pushed: GitResult): string {
 }
 
 export async function syncAction(
-  directory: string,
+  root: string,
   input: { action: "fetch" | "pull" | "push" },
   /** Runs a change to the working tree in the repository's queue. */
-  queued: <T>(run: () => Promise<T>) => Promise<T> = (run) => run(),
+  queued: <T>(run: () => Promise<T>) => Promise<T>,
 ): Promise<{ ok: boolean; error: string | null; summary?: string }> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { ok: false, error: found.error };
-  const root = found.root;
   const options = { timeoutMs: NETWORK_TIMEOUT_MS };
   if (input.action === "fetch") {
     const fetched = await runGit(root, ["fetch", "--prune"], options);
