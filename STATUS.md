@@ -280,9 +280,9 @@ integration branch), not yet merged into main or released:
   recents card, and insets in Settings and sheets. Still to confirm on a physical phone: the
   vendor IME with the same inputs, gesture Back, and real cutout insets.
 - **Plugin bundle for an AOT OpenCode:** the plugin's in-process code loads from disk interpreted, about 110 ms of
-  CPU once per load; one minified bundle would take 45 ms, but the live checkout could no longer be edited in place.
-  Not pursued ([why](docs/opencode.md#plugin-code-in-an-aot-opencode)). The plugin's own process
-  (`claude-launcher`) is an AOT binary.
+  CPU once per process: every folder shares that copy. One minified bundle would take 45 ms, but the live checkout could
+  no longer be edited in place. Not pursued ([why](docs/opencode.md#plugin-code-in-an-aot-opencode)). The plugin's own
+  process (`claude-launcher`) is an AOT binary.
 - **OpenTunnel** stays on hold; Cloudflare tunnels stay the documented backup route. Revisit when
   opentunnel.xyz publishes terms, `@opentunnel/client` reaches 1.0 and its connection resets are
   fixed.

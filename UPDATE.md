@@ -618,13 +618,13 @@ checkout is a clone of ragokan/hoorse with a clean tree, cc-proxy installed at t
 pin and oc-plugin's generated validators (`packages/oc-plugin/aot/`), and, when a commit is given,
 HEAD at that commit. Commits from before oc-plugin moved into this repository have no
 `packages/oc-plugin`: never move the live checkout back past it. [Config and plugin](docs/opencode.md#config-and-plugin) owns what OpenCode
-does with that directory, including that it reloads the plugin when its files change.
+does with that directory, including that a running server keeps the plugin it loaded until it restarts.
 
-**Bump, per host.** The checkout is live code for every OpenCode server that loads it, and a loaded
-plugin reloads when its files change, idle or not. Moving the checkout or installing under a running
-server activates new or half-written source against the old `node_modules`. Keep every such server
-stopped from the first change until the checkout is installed and validated. Begin with no subagent,
-automation or turn running.
+**Bump, per host.** Every OpenCode server that starts loads the checkout as it is then, and a running one
+still starts the Claude launcher from it; a server on 0.1.10's plugin or older also reloads it when its files
+change. Moving the checkout or installing under a running server mixes new or half-written source with the
+old. Keep every such server stopped from the first change until the checkout is installed and validated.
+Begin with no subagent, automation or turn running.
 
 1. **Preflight, servers still running.** `git -C ~/coding/hoorse-live fetch` changes only `.git`.
    ragokan/hoorse is public, so the fetch needs no credential and runs from any shell. Installs need
