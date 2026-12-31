@@ -7,8 +7,9 @@ history keeps earlier states.
 ## 0.1.10 (2026-12-30)
 
 Hoorse 0.1.10 (build `101100999`) and Hoorse Beta 67 (`101100067`) come from one commit, `77a8823e`, after a full gate with every job run
-fresh. Both are on the three Macs, the iPad and the S25. Trustme's server and its Mac apps are on 0.1.10 from the same commit; its app on the S25
-is still 0.1.9. The plugin did not change, so `hoorse-live` stays at `73f4ef3a` and no OpenCode was restarted. GitHub has it as `v0.1.10`.
+fresh. Both are on the three Macs, the iPad and the S25. Trustme's server and its apps on two Macs and the S25 are on 0.1.10 from the same
+commit. The plugin did not change, so `hoorse-live` stays at `73f4ef3a` and no OpenCode was restarted. GitHub has it as `v0.1.10` (`95db145e`), with
+every check that ran there green.
 
 - **In:** spelling underlines on the Mac, a save dialog for downloads on the Mac, "Paste image" on Android, and "No matches" on a phone with the
   keyboard closed. Before and after: `~/coding/hoorse-reports/add-0.1.10`.
