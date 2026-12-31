@@ -178,7 +178,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
     if (setting !== undefined) return setting;
     switch (method) {
       case "trustme.agents.list":
-        return { agents: await store.list(person) };
+        return { agents: await store.list(person, input) };
       case "trustme.people.list":
         return {
           me: person.id,

@@ -1,6 +1,7 @@
 // Agents, ownership and visibility (INTERFACES.md §3). An agent is a folder under <root>/agents with one main session;
 // its name and picture are its OpenCode project's. Its owner, who it is shared with and its main session live in
 // <root>/daemon/agents.json, which only this daemon writes after migration.
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { type Activity, type ActivityAgent, type AgentActivity, NO_ACTIVITY } from "./activity";
@@ -20,7 +21,8 @@ export interface AgentRule {
 export interface AgentView {
   directory: string;
   name: string;
-  icon?: { override?: string; color?: string };
+  /** `picture` names the `override` picture, for an app that asks (see `list`). */
+  icon?: { override?: string; color?: string; picture?: string };
   owner: string;
   sharedWith: string[];
   mainSessionId?: string;
@@ -250,12 +252,24 @@ export class Agents {
     });
   }
 
-  async list(person: Person): Promise<AgentView[]> {
+  /**
+   * Apps read this again on every change, and the pictures are nearly all of it. An app that sends `pictures`, the names
+   * of those it has, gets each picture's name and only the pictures it lacks; one that doesn't (0.1.10) gets them all.
+   */
+  async list(person: Person, input?: unknown): Promise<AgentView[]> {
     const { rules } = this.state();
     const visible = [...rules]
       .filter(([, rule]) => canSee(person, rule))
       .map(([directory]) => directory);
     const views = await this.views(person, visible);
+    const known = record(input)?.pictures;
+    if (Array.isArray(known))
+      for (const view of views) {
+        if (!view.icon?.override) continue;
+        const { override, ...icon } = view.icon;
+        const picture = createHash("sha256").update(override).digest("base64url");
+        view.icon = { ...icon, picture, ...(known.includes(picture) ? {} : { override }) };
+      }
     return views.sort((a, b) => a.name.localeCompare(b.name));
   }
 
