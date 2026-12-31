@@ -25,7 +25,7 @@ async function start(scenario: string, width: number, height: number): Promise<A
   return app;
 }
 
-const shot = createShot(450, (name: string) => "artifacts/trustme-dashboard/" + name + ".png");
+const shot = createShot(450, (_app, name: string) => "artifacts/trustme-dashboard/" + name + ".png");
 
 test("web: home page with an approval, a question, three finished replies and today's run", async () => {
   const app = await start("default", 1200, 800);

@@ -45,7 +45,7 @@ async function start(target: Target, scenario: string, selector: string): Promis
   return app;
 }
 
-const shot = createShot(600, (target: Target, name: string) =>
+const shot = createShot(600, (_app, target: Target, name: string) =>
   target === "android" ? `artifacts/mobile/android/genui-${name}.png` : `artifacts/genui/${target}/${name}.png`,
 );
 

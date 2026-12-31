@@ -51,7 +51,7 @@ async function start(
   return app;
 }
 
-const shot = createShot(450, (dir: "agents-ui-web" | "android", name: string) =>
+const shot = createShot(450, (_app, dir: "agents-ui-web" | "android", name: string) =>
   dir === "android" ? `artifacts/mobile/android/agents-ui-${name}.png` : `artifacts/agents-ui/web/${name}.png`,
 );
 

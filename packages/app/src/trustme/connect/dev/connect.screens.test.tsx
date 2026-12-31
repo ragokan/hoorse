@@ -49,7 +49,7 @@ async function start(target: Target, scenario: string, selector: string, storage
   return app;
 }
 
-const shot = createShot(600, (target: Target, name: string) =>
+const shot = createShot(600, (_app, target: Target, name: string) =>
   target === "android" ? `artifacts/mobile/android/connect-${name}.png` : `artifacts/connect/${target}/${name}.png`,
 );
 

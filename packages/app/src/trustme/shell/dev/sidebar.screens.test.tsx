@@ -32,7 +32,7 @@ async function start(scenario: string, theme: string, width: number, height: num
   return app;
 }
 
-const shot = createShot(450, (name: string) => "artifacts/trustme-sidebar/web/" + name + ".png");
+const shot = createShot(450, (_app, name: string) => "artifacts/trustme-sidebar/web/" + name + ".png");
 
 const DASHBOARD = { kind: "dashboard" };
 // The app has no light theme: the frames use its default (Monokai Pro Darker here; a Trustme build's own Ink) and its lightest dark preset.

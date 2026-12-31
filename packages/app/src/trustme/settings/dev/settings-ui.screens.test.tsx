@@ -27,7 +27,7 @@ async function start(page: string, window: { width: number; height: number }, sc
   return app;
 }
 
-const shot = createShot(450, (folder: "desktop" | "phone", name: string) => `artifacts/settings-ui/${folder}/${name}.png`);
+const shot = createShot(450, (_app, folder: "desktop" | "phone", name: string) => `artifacts/settings-ui/${folder}/${name}.png`);
 
 test("desktop: the Trustme Settings list, Profile, Providers & Google, Archived agents", async () => {
   const app = await start("profile", DESKTOP);
