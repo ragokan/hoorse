@@ -465,8 +465,8 @@ describe("timeline.outline.test", () => {
       const state = railActive(app);
       return state.active.length === 1 && state.active[0] === index && (ticks === undefined || state.ticks === ticks);
     });
-  const withRailFixture = async (run: (app: Awaited<ReturnType<typeof open>>) => Promise<void>) => {
-    const app = await open("./MessagesRailEntry.tsx", { platform: "macos", width: 1100, height: 900 });
+  const withRailFixture = async (run: (app: Awaited<ReturnType<typeof open>>) => Promise<void>, turns = 40) => {
+    const app = await open("./MessagesRailEntry.tsx", { platform: "macos", width: 1100, height: 900, storage: { "@hoorse:dev/rail-turns": String(turns) } });
     try {
       await app.waitFor("id:chat-outline-rail");
       await run(app);
@@ -542,6 +542,53 @@ describe("timeline.outline.test", () => {
       await app.press("id:chat-outline-pill >> nth=9");
       await waitRailActive(app, 9);
     });
+  }, 60_000);
+
+  const STRIP = "id:chat-outline-strip";
+  test("past 100 prompts the ticks are one control: the pointer magnifies and previews the tick it is on, a press jumps", async () => {
+    await withRailFixture(async (app) => {
+      await app.waitUntil(() => app.accessibility(STRIP)?.value?.startsWith("180 of 180: ") === true);
+      expect(app.accessibility(STRIP)).toMatchObject({ role: "adjustable", label: "Prompts" });
+      expect(app.count("id:chat-outline-pill")).toBe(0);
+      // The strip's middle is where tick 90 ends and 91 begins, of 4 pt each.
+      await app.hover(STRIP);
+      await app.waitFor("id:chat-outline-preview");
+      expect(app.texts("id:chat-outline-preview")[0]).toMatch(/^\[#91\]/);
+      await app.wait(300);
+      const strip = app.layout(STRIP)!;
+      const pills = app.count("id:chat-outline-pill");
+      expect(pills).toBeLessThan(20);
+      const drawn = Array.from({ length: pills }, (_, index) => app.layout(`id:chat-outline-pill >> nth=${index}`)!);
+      expect(Math.max(...drawn.map((pill) => pill.width))).toBe(26);
+      const grown = drawn.find((pill) => pill.width === 26)!;
+      expect(Math.abs(grown.y + grown.height / 2 - (strip.y + (90.5 * strip.height) / 180))).toBeLessThanOrEqual(1);
+      await app.press(STRIP);
+      await app.waitUntil(() => app.accessibility(STRIP)?.value?.startsWith("91 of 180: ") === true);
+      // Off the rail, every tick is back in the one drawing.
+      await app.hover("id:agent-stream-list");
+      await app.waitUntil(() => app.count("id:chat-outline-pill") === 0);
+    }, 180);
+  }, 60_000);
+
+  test("past 100 prompts the arrow keys, Home and End move over the prompts and Return jumps", async () => {
+    await withRailFixture(async (app) => {
+      const value = () => app.accessibility(STRIP)?.value?.split(":")[0];
+      await app.waitUntil(() => value() === "180 of 180");
+      for (let tab = 0; tab < 40 && !app.shows("id:chat-outline-preview"); tab++) await app.keyboard.press("Tab");
+      expect(app.texts("id:chat-outline-preview")[0]).toMatch(/^\[#180\]/);
+      const steps: [string, number][] = [["ArrowUp", 179], ["ArrowUp", 178], ["ArrowDown", 179], ["Home", 1], ["ArrowUp", 1], ["ArrowDown", 2], ["End", 180], ["ArrowDown", 180], ["Home", 1]];
+      for (const [key, prompt] of steps) {
+        await app.keyboard.press(key);
+        expect([key, value()]).toEqual([key, `${prompt} of 180`]);
+      }
+      await app.waitFor("id:chat-outline-preview >> text:/#01/");
+      await app.keyboard.press("Enter");
+      await app.waitUntil(() => !app.shows("id:chat-outline-preview"));
+      // The chat is there: the control's value is the prompt being read, and the keys go on from it.
+      await app.waitUntil(() => value() === "1 of 180");
+      await app.keyboard.press("ArrowDown");
+      expect(value()).toBe("2 of 180");
+    }, 180);
   }, 60_000);
 
   test("streaming prompts at the pinned end keeps the newest tick current and adds one tick each", async () => {

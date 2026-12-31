@@ -187,7 +187,7 @@ test("sending a prompt builds no footer's stats button again", async () => {
   app.dispose();
 }, 60_000);
 
-// The outline rail has a tick for every prompt. Moving the pointer to the next tick changes the dock's band (the ticks
+// The outline rail has a tick for every prompt, drawn together past 100 of them. Moving the pointer to the next tick changes the dock's band (the ticks
 // within three of it): the other ticks must not run again, so the work does not grow with the prompts. Every tick
 // used to rewrite its own style and class on each move (one write per tick: 79 with 61 prompts, 411 with 393).
 test("moving the pointer along the outline rail touches the ticks near it only, however many prompts the chat has", async () => {
@@ -196,20 +196,20 @@ test("moving the pointer along the outline rail touches the ticks near it only, 
     const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1280, height: 900, storage });
     await app.waitFor("id:session-composer", { timeout: 20_000 });
     await app.clock!.runFor(1500);
-    const ticks = app.count("id:chat-outline-pill");
-    const middle = Math.floor(ticks / 2);
-    await app.hover("id:chat-outline-pill >> nth=" + middle);
+    // The middle of the ticks that are views: every tick, or in the long chat the ones around the pointer.
+    const middle = () => Math.floor(app.count("id:chat-outline-pill") / 2);
+    await app.hover(middle() ? "id:chat-outline-pill >> nth=" + middle() : "id:chat-outline-strip");
     await app.clock!.runFor(600);
     const before = app.workCounts();
-    await app.hover("id:chat-outline-pill >> nth=" + (middle + 1));
+    await app.hover("id:chat-outline-pill >> nth=" + (middle() + 1));
     await app.clock!.runFor(600);
     const ops = app.workCounts().ops - before.ops;
     app.dispose();
-    return { ticks, ops };
+    return ops;
   };
   const few = await hoverCost(200);
   const many = await hoverCost(2000);
   console.log("RAIL " + JSON.stringify({ few, many }));
-  expect(many.ticks).toBeGreaterThan(few.ticks * 4);
-  expect(many.ops).toBeLessThan(few.ops + 30);
+  expect(few).toBeGreaterThan(0);
+  expect(many).toBeLessThan(few + 30);
 }, 120_000);

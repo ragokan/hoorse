@@ -1,7 +1,7 @@
-// Test entry: one transcript of 40 prompts with mixed row heights (short one-line turns and long
+// Test entry: one transcript of 40 prompts (`@hoorse:dev/rail-turns` for more) with mixed row heights (short one-line turns and long
 // Markdown replies; the tenth prompt an automation wake, whose id sorts after the others'), mounted in a
 // wide desktop window so the messages rail shows. The host command `stream-turn` streams a new turn into it.
-import { cleanup, host, mount, View } from "nsh";
+import { cleanup, host, mount, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
 import type { MessageInfo, SessionInfo } from "../../../core/types";
@@ -15,7 +15,8 @@ const now = Date.now();
 const core = createFixtureCore({ now, offlineHost: false });
 const fake = fixtureTransport(core);
 const template = fake.sessions.get([...fake.sessions.keys()][0]!)!;
-const start = now - 180 * MIN;
+const TURNS = Number((await Storage.getItem("@hoorse:dev/rail-turns")) ?? 40);
+const start = now - (TURNS * 4 + 20) * MIN;
 let sequence = 0;
 const messageID = (at: number) =>
   `msg_${(BigInt(Math.floor(at)) * 0x1000n + BigInt(++sequence)).toString(16).padStart(12, "0").slice(-12)}rl${String(sequence).padStart(12, "0")}`;
@@ -80,7 +81,7 @@ const automationPrompt = (at: number, text: string): MessageInfo =>
   }) as unknown as MessageInfo;
 
 const messages: MessageInfo[] = [];
-for (let turn = 0; turn < 40; turn++) {
+for (let turn = 0; turn < TURNS; turn++) {
   const at = start + turn * 4 * MIN;
   const prompt =
     turn % 5 === 0 || turn % 5 === 4
