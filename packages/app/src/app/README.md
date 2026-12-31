@@ -496,7 +496,7 @@ The sidebar toggle's tooltip shows ⌃B, the real binding.
   session's route instead where the panel can't take it: no scope, another host, the route's own session, or no
   `session` kind registered (`SESSION_TAB_KIND`; the session feature registers it, see Requests).
 - Store functions: `sidePanel(scope)`, `selectSidePanelTab`, `closeSidePanelTabs`,
-  `selectRelativeSidePanelTab`, `setSidePanelOpen`, `setSidePanelWidth`, `purgeSidePanel`.
+  `selectRelativeSidePanelTab`, `setSidePanelOpen`, `setSidePanelWidth`.
 - `addSidePanelTabs(scope, targets)` adds a tab for each target no
   tab shows yet, after the others.
   - It leaves the selected tab, the preview tab and the column's open state as they are.
@@ -672,17 +672,12 @@ A route coming into focus retries its host (`navigation/host-retry.ts`, `useFocu
   connecting or unstarted host is left alone, as `HostRuntime.retry` does.
 - `retryRouteHost(route)` does it once and returns whether it retried.
 
-- `<HostUnreachable hostId />` fills the view from the shell's hosts. Retry calls
-  `retryHost(hostId)`, and Manage host calls `manageHost(hostId)`, which opens
-  `{ kind: "settings", page: "host", hostId }`.
 - `<WorkspaceUnreachable hostName connectionStatus lastError? onRetry onManageHost />` is the view
   alone.
   - A spinner and "Connecting" while connecting.
   - Otherwise "<host> is offline" or "Cannot reach <host>", then "Host status: …".
   - The last error is in red, three lines, with the whole text in a tooltip.
   - Retry and Manage host show once the host is offline or failed.
-- `hostUnreachable(hostId)` (reactive) is true while the host is offline or failed: show the view
-  then (agent-panel.tsx), and the session's own states otherwise.
 - `hostConnection(hostId)` returns `{ status, lastError }`; also `hostLabel(hostId)` and
   `formatConnectionStatus(status)`.
 - They read the optional `ShellHosts` members, which `coreHosts` implements over Core:
@@ -974,7 +969,7 @@ One icon button, Open in Zed, at the right of the session and folder headers, an
 - `nsh test src/app/workspace.test.tsx` uses `testing/workspace-app.tsx`. It checks:
   - the side panel toggle's owner (header or column), with focus mode;
   - the header's editor slot;
-  - `HostUnreachable`'s Retry and Manage host;
+  - `WorkspaceUnreachable`'s Retry and Manage host;
   - path links to a file at its lines, a folder in Files, and a folder outside;
   - a session, new or folder route's focus retrying its failed host (other routes don't);
   - `useSidePanelSuppressed` hiding the column and its toggles while the panel stays open;

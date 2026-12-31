@@ -69,7 +69,7 @@ component body is `createSidebarModel`.
 | `model/host-availability.ts` | `hostAvailability`, `HOST_AVAILABILITY_MESSAGES`, `hostRetryAction`, `isOpenCodeUnavailable(OrStarting)`, `resolveDaemonOutdatedCallout` (the app's `sidebar/availability.ts` and `resolve-daemon-outdated-callout.ts`) |
 | `model/status.ts` | `sessionStatusModel`, `statusIconModel`, `sessionActivity`, settled activity (`settleActivities`, `subtreesWorking`, `withDescendants`, `dockBadgeCount`, `SettlingActivity`), `sessionIsUnread`, `nodeOwnBucket`, `nodeOwnQuietness`, `canMarkSessionDone`, `questionInput`, `isParentQuestion`, `rollupSessionStatus`, `mostUrgentSessionStatus`, `sessionIsDone`, `QuestionAudience`, `SessionUsageLimit`, `STATUS_GROUP_ORDER`, `STATUS_LABELS` |
 | `model/tree.ts` | `projectSessionTree(hosts, {archived?, keepSideChats?})`, `createSessionTreeProjection` (shares unchanged nodes), `archivedSessions`, `listedSessions`, `filterSessionTreeByHost`, `projectSidebarRows` (root sessions only), `createRowNodes`, `sameElements`, `sidebarRowSource`, `nodeNested`, `folderIdentityKey`, `folderIdentityRequests`, `resolvedFolderNodes`, `filterMissingFolderNodes`, `SessionNode` |
-| `model/projects.ts` | `groupProjectSessions`, `projectOptions`, `projectName`, `folderName`, `sessionTitle`, `chooseProject`, `projectIconDataUri`, `projectIconDataUriFor`, project colour (`projectColorName`, `projectColorKey`, `projectIdentityKey`, `stampProjectColor`, `resolveProjectPresentations`, `resolveHostProjectPresentations`, `projectPresentationFor`, `resolveProjectColors`, `resolveHostProjectColors`, `ProjectPresentation`), sidebar keys/order helpers, `compareSessions`, `compareProjects` |
+| `model/projects.ts` | `groupProjectSessions`, `projectOptions`, `projectName`, `folderName`, `sessionTitle`, `chooseProject`, `projectIconDataUri`, `projectIconDataUriFor`, project colour (`projectColorName`, `projectColorKey`, `projectIdentityKey`, `stampProjectColor`, `resolveProjectPresentations`, `resolveHostProjectPresentations`, `projectPresentationFor`, `resolveProjectColors`, `ProjectPresentation`), sidebar keys/order helpers, `compareSessions`, `compareProjects` |
 | `model/forms.ts` | Question/form drafts: `formFields`, `initialFormDraft`, `evaluateForm`, `setFormValue`, `toggleFormOption`, `setFormText` |
 | `model/catalog.ts` | `selectableModels`, `groupModels`, `visibleAgents`, `resolveAvailableModel`, `modelKey` |
 | `model/prompt-files.ts` | Attachments: `preparePromptFile(s)`, `directoryPromptFile`, `fileUri`, `assertPromptFileSize`, `assertPromptSize`, `folderFileLabel`, `selectFolderFileBytes`, `mimeTypeForPath`, `FileReadLimitError`, the limits (`PROMPT_FILES_MAX_BYTES`…), `PromptFileSource`, `PreparedPromptFile`, `FolderFileSelection` (the app's `attachments/prompt-file.ts`) |
@@ -269,7 +269,6 @@ interface HostEntry {
 class HostRegistry {
   ready: Promise<void>;                          // saved hosts loaded
   entries(): HostEntry[];                        // tracked; local first (unless removed)
-  entriesByAge(): HostEntry[];                   // tracked; oldest first (useHostsByAge): the first is the default
   entry(id): HostEntry | undefined;
   addRemote({ label?, url, password? }): Promise<HostEntry>;   // url: host:port, ws(s)://…, http(s)://…
   updateRemote(id, patch): Promise<void>; removeRemote(id): Promise<void>;   // remove forgets its appearance too
@@ -282,7 +281,7 @@ class HostRegistry {
   upsertHost({ serverId, url, password?, label?, hostname? }, { moveSavedHost?, localServerId? }?)
     : Promise<{ entry, isNewHost }>;
   removeHost(id): Promise<void>;                 // any host, the local one too
-  localRemoved(): boolean; restoreLocal(): Promise<void>;
+  localRemoved(): boolean;
   recordServerId(id, serverId);                  // connections call it on hello
   clientId(hostId): Promise<string>;
   onChange(listener): () => void;
@@ -349,7 +348,7 @@ interface HostLink {                             // HostConnection (live) and Fa
 - **Remove host** (`removeHost`): any host can be removed, the local one too
   (`device-hosts-page.tsx` always offers it). The local host's name, color and clientId go with it.
   The flag `localRemoved` is saved in `core.hosts.v1`, so it stays removed after a restart. Adding this
-  machine's daemon again (`probeAndUpsert` with its address) or `restoreLocal()` brings it back with
+  machine's daemon again (`probeAndUpsert` with its address) brings it back with
   default name and appearance.
 ## HostStore (one per host)
 

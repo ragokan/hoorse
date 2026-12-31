@@ -229,17 +229,6 @@ export function resolveHostProjectPresentations(
   );
 }
 
-/** `resolveProjectColors` over each host's own project list, its control folder left out. */
-export function resolveHostProjectColors(
-  hosts: readonly { projects(): readonly CatalogProject[]; controlFolder(): string | null }[],
-): ReadonlyMap<string, HostIdentityColorName> {
-  const colors = new Map<string, HostIdentityColorName>();
-  for (const [key, presentation] of resolveHostProjectPresentations(hosts)) {
-    if (presentation.color) colors.set(key, presentation.color);
-  }
-  return colors;
-}
-
 /** A project's resolved presentation from `resolveProjectPresentations` / `resolveHostProjectPresentations`. */
 export function projectPresentationFor(
   project: Pick<Project, "canonical" | "name">,

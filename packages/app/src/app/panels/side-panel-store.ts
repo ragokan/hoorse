@@ -377,24 +377,6 @@ export function shownSidePanelWidth(folderWidth: number): number {
   return clampSidePanelWidth({ requestedWidth: state().width, folderWidth });
 }
 
-/** Forgets a folder (archived). */
-export function purgeSidePanel(scope: SidePanelScope): void {
-  const s = state();
-  const key = scopeKey(scope);
-  setSidePanelSheetOpen(scope, false);
-  const shown = untracked(shownFixedTabs);
-  if (shown.has(key)) {
-    const nextShown = new Map(shown);
-    nextShown.delete(key);
-    shownFixedTabs.set(nextShown);
-  }
-  if (!(key in s.panels)) return;
-  const panels = { ...s.panels };
-  delete panels[key];
-  state.set({ ...s, panels });
-  save();
-}
-
 /**
  * Reads the saved panels and width. Idempotent. A malformed record, or text that isn't JSON, is
  * discarded whole and its key removed.

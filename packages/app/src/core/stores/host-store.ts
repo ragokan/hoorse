@@ -2723,17 +2723,6 @@ export class HostStore {
       case "hoorse.background-shells.changed":
         this.scheduleRunningJobs();
         return;
-      case "rpc.opencode-improved.info.changed":
-        void this.api
-          .info()
-          .then((info) => {
-            if (this.disposed) return;
-            this.controlFolderSignal.set(info?.controlFolder ?? null);
-            this.markFoldersAnswered("control");
-            this.saveReplica();
-          })
-          .catch(() => {});
-        return;
       case "agent.updated":
       case "model.updated":
       case "provider.updated":

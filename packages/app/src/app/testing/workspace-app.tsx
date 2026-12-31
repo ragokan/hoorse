@@ -1,5 +1,5 @@
 // The fixture app plus probes for the session header's shell parts: the side panel toggle (header and
-// column), HostUnreachable, path links, the header's editor slot, a host retry on route focus,
+// column), WorkspaceUnreachable, path links, the header's editor slot, a host retry on route focus,
 // a screen suppressing the side panel, and the focus mode header.
 // For src/app/workspace.test.tsx.
 import { effect, mount, signal, Text, View } from "nsh";
@@ -7,7 +7,7 @@ import { createFixtureCore } from "../../core/fixtures";
 import { useCore } from "../../core";
 import { Button } from "../../ui";
 import { revealInFilesCommand } from "../feature-commands";
-import { hostUnreachable, HostUnreachable } from "../screens/workspace-unreachable";
+import { hostConnection, hostLabel, manageHost, retryHost, WorkspaceUnreachable } from "../screens/workspace-unreachable";
 import { WorkspaceHeaderEditorSlot } from "../layout/slots";
 import { openPathLink } from "../navigation/path-links";
 import { FocusModeHeader } from "../headers";
@@ -54,7 +54,7 @@ function Probes() {
   return (
     <View class="absolute bottom-2 left-2 gap-1 bg-surface1 p-2">
       <Text testID="workspace-state">
-        {`route:${route().kind}${route().kind === "folder" ? `:${(route() as { folder: string }).folder}` : ""}${route().kind === "settings" ? `:${(route() as { page: string }).page}` : ""} open:${scope() ? sidePanel(scope()!).open : "-"} active:${scope() ? sidePanel(scope()!).activeTabId : "-"} file:${fileText()} opened:${opened()} reveals:${reveals().join("|")} unreachable:${hostUnreachable("local")} column:${sidePanelColumnVisible()} sheet:${sidePanelSheetVisible()}`}
+        {`route:${route().kind}${route().kind === "folder" ? `:${(route() as { folder: string }).folder}` : ""}${route().kind === "settings" ? `:${(route() as { page: string }).page}` : ""} open:${scope() ? sidePanel(scope()!).open : "-"} active:${scope() ? sidePanel(scope()!).activeTabId : "-"} file:${fileText()} opened:${opened()} reveals:${reveals().join("|")} unreachable:${hostConnection("local")?.status === "error"} column:${sidePanelColumnVisible()} sheet:${sidePanelSheetVisible()}`}
       </Text>
       <Suppressor />
       <FocusModeHeader>
@@ -94,7 +94,13 @@ function Probes() {
       </Button>
       <If when={showUnreachable()}>
         <View class="h-64 w-96">
-          <HostUnreachable hostId="local" />
+          <WorkspaceUnreachable
+            hostName={hostLabel("local")}
+            connectionStatus={hostConnection("local")?.status ?? "offline"}
+            lastError={hostConnection("local")?.lastError}
+            onRetry={() => retryHost("local")}
+            onManageHost={() => manageHost("local")}
+          />
         </View>
       </If>
     </View>

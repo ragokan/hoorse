@@ -8,7 +8,7 @@ import {
   projectIconDataUri,
   projectIconDataUriFor,
   projectIdentityKey,
-  resolveHostProjectColors,
+  resolveHostProjectPresentations,
   resolveProjectColors,
   resolveProjectPresentations,
 } from "./projects";
@@ -127,8 +127,8 @@ describe("project colour", () => {
     expect(projectIconDataUriFor(drawn, forCleared)).toBeNull();
   });
 
-  test("resolveHostProjectColors reads each host's projects and leaves its control folder out", () => {
-    const colors = resolveHostProjectColors([
+  test("resolveHostProjectPresentations reads each host's projects and leaves its control folder out", () => {
+    const presentations = resolveHostProjectPresentations([
       {
         controlFolder: () => "/state/control",
         projects: () => [
@@ -141,7 +141,7 @@ describe("project colour", () => {
         projects: () => [{ ...testProject("b", "/b/aurora", "Aurora", 50), icon: { color: "sky@50" } }],
       },
     ]);
-    expect(colors.get("aurora")).toBe("violet");
-    expect(colors.has("rendair")).toBe(false);
+    expect(presentations.get("aurora")?.color).toBe("violet");
+    expect(presentations.has("rendair")).toBe(false);
   });
 });

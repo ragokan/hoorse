@@ -1,5 +1,5 @@
 // The session header's shell parts (testing/workspace-app.tsx): the side panel toggle's owner, the
-// header's editor slot, HostUnreachable and path links from the timeline.
+// header's editor slot, WorkspaceUnreachable and path links from the timeline.
 import { type App, expect, open, test } from "nsh/test";
 
 const ENTRY = "./testing/workspace-app.tsx";

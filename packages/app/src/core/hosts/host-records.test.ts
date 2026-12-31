@@ -9,7 +9,7 @@ import { defaultHostAppearance, parseHostAppearance, resolveHostBadgeDisplay, se
 describe("host order", () => {
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  test("saved hosts get a creation time; the local host is the oldest; entriesByAge sorts by it", async () => {
+  test("saved hosts get a creation time; the local host is the oldest", async () => {
     const registry = new HostRegistry({ persist: false });
     const first = await registry.addRemote({ url: "10.0.0.2:3737" });
     await sleep(3);
@@ -17,8 +17,7 @@ describe("host order", () => {
     expect(typeof first.createdAt).toBe("string");
     expect(second.createdAt! > first.createdAt!).toBe(true);
     expect(registry.entry(LOCAL_HOST_ID)?.createdAt).toBe(LOCAL_HOST_CREATED_AT);
-    expect(registry.entriesByAge().map((entry) => entry.id)).toEqual([LOCAL_HOST_ID, first.id, second.id]);
-    // Storage order and age order can differ: entries() keeps local first, then saved order.
+    // entries() keeps local first, then saved order.
     expect(registry.entries().map((entry) => entry.id)).toEqual([LOCAL_HOST_ID, first.id, second.id]);
   });
 

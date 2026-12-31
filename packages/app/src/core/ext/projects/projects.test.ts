@@ -3,7 +3,7 @@ import { describe, expect, test as it, test } from "nsh/test";
 import { openProjectEditForm, type ProjectEditFormSnapshot } from "./editor-model";
 import { each, extReady, until } from "../test-support";
 import { createFixtureCore, FIXTURE_CONTROL, FOLDERS, fixtureLink, fixtureTransport } from "../../fixtures";
-import { projectColorName, resolveHostProjectColors, resolveHostProjectPresentations } from "../../model/projects";
+import { projectColorName, resolveHostProjectPresentations } from "../../model/projects";
 import { testProject } from "../../fixtures/test-helpers";
 import { withExtFixtures } from "../fixtures";
 import { hostProjects, ProjectClearError, setProjectColor, setProjectImage } from "./store";
@@ -247,7 +247,7 @@ describe("project colour sync", () => {
     expect(fixtures.get("buildbox")!.projectEdits.get("prj_rendair_remote")?.icon?.color).toBe(pickedColor);
     await until(() => projectColorName(local.projects().find((row) => row.id === "prj_rendair")?.icon?.color) === "violet", "the local project to re-read");
     await until(() => projectColorName(remote.projects().find((row) => row.id === "prj_rendair_remote")?.icon?.color) === "violet", "the remote project to re-read");
-    expect(resolveHostProjectColors(core.hosts()).get("rendair")).toBe("violet");
+    expect(resolveHostProjectPresentations(core.hosts()).get("rendair")?.color).toBe("violet");
 
     // A picked image goes into icon.override on both hosts; it wins over the colour in the icon.
     const image = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E";
@@ -284,7 +284,7 @@ describe("project colour sync", () => {
     expect(fixtures.get("buildbox")!.projectEdits.get("prj_rendair_remote")?.icon?.override).toBe("");
     await until(() => !projectColorName(local.projects().find((row) => row.id === "prj_rendair")?.icon?.color), "the local colour to clear");
     await until(() => !projectColorName(remote.projects().find((row) => row.id === "prj_rendair_remote")?.icon?.color), "the remote colour to clear");
-    expect(resolveHostProjectColors(core.hosts()).has("rendair")).toBe(false);
+    expect(resolveHostProjectPresentations(core.hosts()).get("rendair")?.color).toBeUndefined();
 
     // An offline host is skipped without error; the connected host still gets its write.
     fixtureLink(core, "buildbox").setStatus("offline");
@@ -339,7 +339,7 @@ describe("project colour sync", () => {
       () => local.projects().find((row) => row.id === "prj_rendair")?.icon?.color?.startsWith("default@") === true,
       "the local project to re-read the clear",
     );
-    expect(resolveHostProjectColors(core.hosts()).has("rendair")).toBe(false);
+    expect(resolveHostProjectPresentations(core.hosts()).get("rendair")?.color).toBeUndefined();
     const presentation = resolveHostProjectPresentations(core.hosts()).get("rendair")!;
     expect(presentation.color).toBeUndefined();
     expect(presentation.image).toBeNull();
