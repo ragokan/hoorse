@@ -1,16 +1,14 @@
 // Real mobile rendering (the script supplies the device's viewport):
 // scripts/device-test.sh ios|android src/features/add-project/dev/add-project.screens.test.tsx
 import { type App, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "../../../../dev/MobileFixtureApp.tsx";
 const ROUTE = "@hoorse:app/last-route";
 const HOME = "/Users/demo";
 const pathRow = (path: string) => `id:add-project-flow-path-${encodeURIComponent(path)}`;
 
-async function shot(app: App, name: string) {
-  await app.wait(450);
-  await app.screenshot(`artifacts/mobile/${app.storage()["harness.platform"]}/add-project-${name}.png`);
-}
+const shot = createShot(450, (app, name: string) => `artifacts/mobile/${app.storage()["harness.platform"]}/add-project-${name}.png`);
 
 test("directory search: one tap on Open this path opens it (keyboard up)", async () => {
   using app = await open(ENTRY, { storage: { [ROUTE]: JSON.stringify({ kind: "new", hostId: "local" }) }, colorScheme: "dark" });
