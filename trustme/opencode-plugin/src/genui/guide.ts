@@ -26,7 +26,10 @@ export const WIDGET_RULES = [
 let cached: string | undefined;
 export function genuiGuide(): string {
   if (cached) return cached;
-  const catalog = JSON.stringify(GENUI_CATALOG.components, null, 1);
+  // One component to a line, without indentation: a chat carries this text from the first card it draws.
+  const catalog = Object.entries(GENUI_CATALOG.components).map(
+    ([name, component]) => `${name}: ${JSON.stringify(component)}`,
+  );
   cached = [
     "# Trustme Generative UI",
     "",
@@ -68,7 +71,7 @@ export function genuiGuide(): string {
     }),
     "",
     `## Component catalog (${Object.keys(GENUI_CATALOG.components).length} components)`,
-    catalog,
+    ...catalog,
   ].join("\n");
   return cached;
 }
