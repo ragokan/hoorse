@@ -16,7 +16,7 @@ processes.
   both have IDs never merge by name.
 - A read goes to the first route that answers, and the next read starts with that route. The Mac
   shows as offline only when every connected route reports a reason; the alert names each host's.
-- Machine reads only on the focused route while the app is active and its window visible
+- Machine reads only while its page shows (not under Settings) and the app is active and its window visible
   ([mobile panels](mobile-panels.md)). Its machine choice is local to the screen
   (the app's routes).
 
