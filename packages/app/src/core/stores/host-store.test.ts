@@ -5,7 +5,7 @@ import { readyFixtureCore, until } from "../fixtures/test-helpers";
 import { afterEach, describe, expect, test } from "nsh/test";
 import { computed, effect } from "nsh";
 import { createFixtureCore, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL, disposeFixtureCores } from "../fixtures";
-import { buildSidebarProjects, buildStatusGroups, rollupBuckets, sessionTree } from "./sidebar";
+import { buildSidebarProjects, buildStatusGroups, nodeBucket, sessionTree } from "./sidebar";
 import { sidebarRowSource, type SessionNode } from "../model/tree";
 import type { Core } from "../core";
 import type { OpenCodeCallResult } from "../transport";
@@ -264,8 +264,7 @@ describe("sidebar model", () => {
     await until(() => core.host("buildbox")!.link.status() === "offline", "the remote host to drop");
     const { projects } = buildSidebarProjects(core.hosts());
     const roots = projects.flatMap((project) => project.nodes);
-    const buckets = rollupBuckets(core.hosts(), roots);
-    const bucket = (node: SessionNode) => buckets.get(sidebarRowSource(node)) ?? "unknown";
+    const bucket = (node: SessionNode) => nodeBucket(core.hosts(), node);
     const parent = roots.find((node) => node.session.id === fixtureIds.parent)!;
     expect(host.sessionBucket(fixtureIds.parent)).toBe("idle");
     expect(bucket(parent)).toBe("waiting");

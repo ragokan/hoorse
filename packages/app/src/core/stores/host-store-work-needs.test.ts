@@ -5,8 +5,8 @@ import { describe, expect, test } from "nsh/test";
 import { WORK_KEY, type WorkNeed } from "@hoorse/protocol/work";
 import { fixtureIds, fixtureTransport } from "../fixtures";
 import { findNode, readyFixtureCore, until } from "../fixtures/test-helpers";
-import { createSidebarModel, rollupBuckets, sessionTree } from "./sidebar";
-import { sidebarRowSource, type SessionNode } from "../model/tree";
+import { createSidebarModel, nodeBucket, sessionTree } from "./sidebar";
+import type { SessionNode } from "../model/tree";
 import type { Core } from "../core";
 import type { HostStore } from "./host-store";
 import { dockBadgeCount } from "../model/status";
@@ -86,10 +86,7 @@ describe("needs_user items and the sidebar", () => {
     const childBucket = host.sessionBucket(child);
     const dock = () => dockBadgeCount(host.settledActivities()) ?? 0;
     const dockBefore = dock();
-    const treeBucket = (id: string) => {
-      const node = findNode(sessionTree(core.hosts()), id)!;
-      return rollupBuckets(core.hosts(), [sidebarRowSource(node)]).get(sidebarRowSource(node));
-    };
+    const treeBucket = (id: string) => nodeBucket(core.hosts(), findNode(sessionTree(core.hosts()), id)!);
 
     fake.emit("session.metadata.updated", { sessionID: child, metadata: metadata(child, [need("need_child")]) });
     await until(() => (host.session(child)?.metadata as { [WORK_KEY]?: unknown } | undefined)?.[WORK_KEY] !== undefined, "the child's record");

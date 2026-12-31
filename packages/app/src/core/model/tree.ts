@@ -18,76 +18,99 @@ export interface SessionNode {
   statusSource?: SessionNode;
 }
 
+const EMPTY: readonly SessionInfo[] = [];
+
+interface TreeOptions {
+  archived?: boolean;
+  keepSideChats?: boolean;
+}
+
 export function archivedSessions(hosts: readonly SessionTreeHost[]): SessionNode[] {
   return projectSessionTree(hosts, { archived: true });
 }
 
-const nodeKey = (serverId: string, sessionID: string | undefined) => `${serverId}\u0000${sessionID ?? ""}`;
+/** Makes the newest member of each parent cycle a root. */
+function cutCycles(newestFirst: readonly SessionInfo[], parents: Map<SessionInfo, SessionInfo>) {
+  const settled = new Set<SessionInfo>();
+  for (const start of newestFirst) {
+    // Every member of a cycle has a grandparent, so a tree of roots and children walks nothing.
+    if (!parents.has(parents.get(start)!)) continue;
+    const path = new Set<SessionInfo>();
+    let current: SessionInfo | undefined = start;
+    while (current && !settled.has(current) && !path.has(current)) {
+      path.add(current);
+      current = parents.get(current);
+    }
+    if (current && path.has(current)) {
+      const members = [...path];
+      const cycle = new Set(members.slice(members.indexOf(current)));
+      parents.delete(newestFirst.find((session) => cycle.has(session))!);
+    }
+    for (const session of path) settled.add(session);
+  }
+}
 
-/** Every session's native parent, and whether a session is hidden (a cycle's newest member roots it). */
-function relate(hosts: readonly SessionTreeHost[], options: { archived?: boolean; keepSideChats?: boolean }) {
-  const nodes = new Map<string, SessionNode>();
-  const directHidden = new Set<SessionNode>();
-  for (const host of hosts) {
-    const sideChats = new Set(options.keepSideChats ? [] : host.catalog.flatMap(ownedSideChats));
-    for (const session of host.catalog) {
-      const id = nodeKey(host.serverId, session.id);
-      const node: SessionNode = { serverId: host.serverId, session, children: [] };
-      if ((!options.archived && Boolean(session.time.archived)) || sideChats.has(session.id)) directHidden.add(node);
-      nodes.set(id, node);
-    }
+/** One host's roots, reusing the nodes of `held` whose session and subtree did not change; `next` receives every node. */
+function projectHost(
+  { serverId, catalog }: SessionTreeHost,
+  options: TreeOptions,
+  held: ReadonlyMap<string, SessionNode>,
+  next: Map<string, SessionNode>,
+): SessionNode[] {
+  const byId = new Map<string, SessionInfo>();
+  const hidden = new Set<string>();
+  for (const session of catalog) {
+    byId.set(session.id, session);
+    if (!options.keepSideChats) for (const id of ownedSideChats(session)) hidden.add(id);
   }
-  const parents = new Map<SessionNode, SessionNode>();
-  for (const node of nodes.values()) {
-    const parent = node.session.parentID ? nodes.get(nodeKey(node.serverId, node.session.parentID)) : undefined;
-    if (parent && parent !== node) parents.set(node, parent);
+  const newestFirst = [...byId.values()].sort((a, b) => b.time.updated - a.time.updated);
+  const parents = new Map<SessionInfo, SessionInfo>();
+  for (const session of newestFirst) {
+    const parent = session.parentID ? byId.get(session.parentID) : undefined;
+    if (parent && parent !== session) parents.set(session, parent);
   }
-  const recent = [...nodes.values()].sort((a, b) => b.session.time.updated - a.session.time.updated);
-  const rank = new Map(recent.map((node, index) => [node, index]));
-  const settled = new Set<SessionNode>();
-  for (const start of recent) {
-    const path: SessionNode[] = [];
-    const onPath = new Set<SessionNode>();
-    let current: SessionNode | undefined = start;
-    while (current && !settled.has(current) && !onPath.has(current)) {
-      path.push(current);
-      onPath.add(current);
-      current = parents.get(current);
-    }
-    if (current && onPath.has(current)) {
-      const cycle = path.slice(path.indexOf(current));
-      const root = cycle.reduce((best, node) => (rank.get(node)! < rank.get(best)! ? node : best));
-      parents.delete(root);
-    }
-    path.forEach((node) => settled.add(node));
+  cutCycles(newestFirst, parents);
+
+  const listed = newestFirst.filter((session) => Boolean(session.time.archived) === Boolean(options.archived) && !hidden.has(session.id));
+  const children = new Map<SessionInfo, SessionInfo[]>();
+  for (const session of listed) {
+    const parent = parents.get(session);
+    const siblings = parent && children.get(parent);
+    if (siblings) siblings.push(session);
+    else if (parent) children.set(parent, [session]);
   }
-  // Bottom-up with path compression: a parent's answer is reused by every descendant, and the
-  // cycle pass above left parents a forest.
-  const hiddenByNode = new Map<SessionNode, boolean>();
-  function isHidden(node: SessionNode): boolean {
-    const known = hiddenByNode.get(node);
-    if (known !== undefined) return known;
-    const path: SessionNode[] = [];
-    let current: SessionNode | undefined = node;
-    let result = false;
-    while (current) {
-      const cached = hiddenByNode.get(current);
-      if (cached !== undefined) {
-        result = cached;
-        break;
-      }
-      if (directHidden.has(current)) {
-        result = true;
-        hiddenByNode.set(current, true);
-        break;
-      }
-      path.push(current);
-      current = parents.get(current);
-    }
-    for (const visited of path) hiddenByNode.set(visited, result);
-    return result;
-  }
-  return { nodes, parents, isHidden };
+  const claim = (session: SessionInfo): SessionNode => {
+    const { id } = session;
+    const nodes: SessionNode[] = [];
+    for (const child of children.get(session) ?? EMPTY) if (!next.has(child.id)) nodes.push(claim(child));
+    const old = held.get(id);
+    const same = old && sameElements(old.children, nodes);
+    const nested = parents.has(session);
+    const node: SessionNode =
+      same && old.session === session && nodeNested(old) === nested
+        ? old
+        : { serverId, session, children: same ? old.children : nodes, ...(nested ? { parentServerId: serverId } : {}) };
+    next.set(id, node);
+    return node;
+  };
+  // What a hidden or archived parent holds is reached from no root, so it is left out with it.
+  const roots = listed.filter((session) => !parents.has(session)).map(claim);
+  if (!options.archived) return roots;
+  // An archived session of an open parent is a root of the archived list, unless a Side chat holds it.
+  const inSideChat = (session: SessionInfo): boolean => {
+    const parent = parents.get(session);
+    return parent !== undefined && (hidden.has(parent.id) || inSideChat(parent));
+  };
+  for (const session of listed) if (!next.has(session.id) && !inSideChat(session)) roots.push(claim(session));
+  return roots;
+}
+
+/** Several hosts' roots as one list, newest-updated first; a root that kept its parent (an archived child) comes after the others. */
+export function mergeRoots(trees: readonly SessionNode[][]): SessionNode[] {
+  if (trees.length === 1) return trees[0]!;
+  return trees
+    .flat()
+    .sort((a, b) => Number(nodeNested(a)) - Number(nodeNested(b)) || b.session.time.updated - a.session.time.updated);
 }
 
 /**
@@ -95,79 +118,34 @@ function relate(hosts: readonly SessionTreeHost[], options: { archived?: boolean
  * parent on the same host. Archived sessions (and their descendants) and Side chats are hidden;
  * `{ archived: true }` lists only archived ones instead.
  */
-export function projectSessionTree(
-  hosts: readonly SessionTreeHost[],
-  options: { archived?: boolean; keepSideChats?: boolean } = {},
-): SessionNode[] {
-  const { nodes, parents, isHidden } = relate(hosts, options);
-  for (const [node, parent] of parents) node.parentServerId = parent.serverId;
-  const visible = [...nodes.values()].filter(
-    (node) => !isHidden(node) && (!options.archived || Boolean(node.session.time.archived)),
-  );
-  visible.sort((a, b) => b.session.time.updated - a.session.time.updated);
-  const children = new Map<SessionNode, SessionNode[]>();
-  for (const node of visible) {
-    const parent = parents.get(node);
-    if (!parent) continue;
-    const siblings = children.get(parent) ?? [];
-    siblings.push(node);
-    children.set(parent, siblings);
-  }
-  const claimed = new Set<SessionNode>();
-  function claim(node: SessionNode): SessionNode {
-    claimed.add(node);
-    for (const child of children.get(node) ?? []) if (!claimed.has(child)) node.children.push(claim(child));
-    return node;
-  }
-  const roots = visible.filter((node) => !parents.has(node)).map(claim);
-  for (const node of visible) if (!claimed.has(node)) roots.push(claim(node));
-  return roots;
+export function projectSessionTree(hosts: readonly SessionTreeHost[], options: TreeOptions = {}): SessionNode[] {
+  return mergeRoots(hosts.map((host) => projectHost(host, options, new Map(), new Map())));
 }
-
-type TreeOptions = Parameters<typeof projectSessionTree>[1];
 
 /** Whether two lists hold the same objects in the same order. */
 export function sameElements<Value>(left: readonly Value[] | undefined, right: readonly Value[] | undefined): boolean {
   if (left === right) return true;
   if (!left || !right || left.length !== right.length) return false;
-  return left.every((value, index) => Object.is(value, right[index]));
-}
-
-function sameNode(held: SessionNode, next: SessionNode) {
-  return (
-    held.serverId === next.serverId &&
-    held.session === next.session &&
-    held.parentServerId === next.parentServerId &&
-    held.statusSource === next.statusSource
-  );
-}
-
-function shareNodes(nodes: readonly SessionNode[], previous: ReadonlyMap<string, SessionNode>, next: Map<string, SessionNode>): SessionNode[] {
-  return nodes.map((node) => {
-    const children = shareNodes(node.children, previous, next);
-    const key = nodeKey(node.serverId, node.session.id);
-    const held = previous.get(key);
-    const sameChildren = held !== undefined && sameElements(held.children, children);
-    const shared = held && sameChildren && sameNode(held, node) ? held : { ...node, children: held && sameChildren ? held.children : children };
-    next.set(key, shared);
-    return shared;
-  });
+  for (let at = 0; at < left.length; at++) if (!Object.is(left[at], right[at])) return false;
+  return true;
 }
 
 /**
- * `projectSessionTree` for one reader that projects again on every catalog change (tree.ts
- * `createSessionTreeProjection`). A node, and its children array, stays the same object while its
- * session and everything under it are unchanged, so a row rendered from it keeps its props; the
- * roots array stays the same while every root does.
+ * One host's `projectSessionTree` for a reader that projects again on every catalog change. A node, and
+ * its children array, stays the same object while its session and everything under it are unchanged, so a
+ * row rendered from it keeps its props; the roots array stays the same while every root does.
  */
-export function createSessionTreeProjection(): (hosts: readonly SessionTreeHost[], options?: TreeOptions) => SessionNode[] {
-  let previous = new Map<string, SessionNode>();
+export function createSessionTreeProjection(serverId: string): (catalog: readonly SessionInfo[]) => SessionNode[] {
+  let projected: readonly SessionInfo[] | undefined;
+  let nodes = new Map<string, SessionNode>();
   let roots: SessionNode[] = [];
-  return (hosts, options) => {
+  return (catalog) => {
+    if (catalog === projected) return roots;
     const next = new Map<string, SessionNode>();
-    const shared = shareNodes(projectSessionTree(hosts, options), previous, next);
-    previous = next;
-    if (!sameElements(roots, shared)) roots = shared;
+    const built = projectHost({ serverId, catalog }, {}, nodes, next);
+    projected = catalog;
+    nodes = next;
+    if (!sameElements(roots, built)) roots = built;
     return roots;
   };
 }

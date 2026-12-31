@@ -115,8 +115,9 @@ const PRIORITY: readonly StatusBucket[] = [
 ];
 
 export function mostUrgentSessionStatus(buckets: Iterable<StatusBucket>): StatusBucket | null {
-  const set = new Set(buckets);
-  return PRIORITY.find((bucket) => set.has(bucket)) ?? null;
+  let best = PRIORITY.length;
+  for (const bucket of buckets) best = Math.min(best, PRIORITY.indexOf(bucket));
+  return PRIORITY[best] ?? null;
 }
 
 /** 0.7: an idle/read parent waits on its own descendants instead of claiming their turn. */
@@ -166,11 +167,9 @@ export function sessionAnnotation(session: Pick<SessionInfo, "id" | "metadata">)
 export function ownedSideChats(session: Pick<SessionInfo, "id" | "metadata">): readonly string[] {
   const marker = session.metadata?.["opencode-improved"] as Record<string, unknown> | null | undefined;
   if (marker == null || typeof marker !== "object" || Array.isArray(marker)) return [];
-  if (marker.v !== 1 || marker.sessionID !== session.id) return [];
-  const rev = marker.rev;
+  const { sideChats, rev } = marker;
+  if (sideChats === undefined || marker.v !== 1 || marker.sessionID !== session.id) return [];
   if (typeof rev !== "number" || !Number.isInteger(rev) || rev < 0) return [];
-  const sideChats = marker.sideChats;
-  if (sideChats === undefined) return [];
   if (!Array.isArray(sideChats) || !sideChats.every((id) => typeof id === "string" && id.length > 0)) return [];
   return sideChats as string[];
 }
@@ -247,27 +246,16 @@ export interface SettlingActivity {
  * Whether each entry or a descendant still works (`readSubtreesWorking`). A turn can end while a
  * subagent or a background job runs, and OpenCode wakes the session when that work reports. This is
  * the plugin's settlement rule, which holds the daemon's Done notification, and the sidebar shows
- * such a session as Waiting. Descendants are the entries whose parent is among them; a malformed
- * parent cycle stops at the session already being visited.
+ * such a session as Waiting. Descendants are the entries whose parent is among them.
  */
 export function subtreesWorking(entries: readonly Pick<SettlingActivity, "id" | "parentID" | "working">[]): boolean[] {
-  const positions = new Map(entries.map((entry, at) => [entry.id, at]));
-  const children = entries.map((): number[] => []);
-  entries.forEach((entry, at) => {
-    const parent = entry.parentID ? positions.get(entry.parentID) : undefined;
-    if (parent !== undefined && parent !== at) children[parent]!.push(at);
-  });
-  const known = new Map<number, boolean>();
-  const works = (at: number, visiting: Set<number>): boolean => {
-    const cached = known.get(at);
-    if (cached !== undefined) return cached;
-    visiting.add(at);
-    const result = entries[at]!.working || children[at]!.some((child) => !visiting.has(child) && works(child, visiting));
-    visiting.delete(at);
-    known.set(at, result);
-    return result;
-  };
-  return entries.map((_, at) => works(at, new Set()));
+  const parents = new Map(entries.map((entry) => [entry.id, entry.parentID]));
+  const working = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.working) continue;
+    for (let id: string | undefined = entry.id; id && parents.has(id) && !working.has(id); id = parents.get(id)) working.add(id);
+  }
+  return entries.map((entry) => working.has(entry.id));
 }
 
 /**

@@ -8,17 +8,15 @@ import {
   projectPresentationFor,
   resolveHostProjectPresentations,
   type ProjectPresentation,
-  rollupBuckets,
+  nodeBucket,
   sessionDoneStay,
   sessionTree,
   shortenPath,
-  sidebarRowSource,
   type ActivityState,
   type CatalogProject,
   type Core,
   type HostStore,
   type SessionNode,
-  type StatusBucket,
 } from "../../core";
 import { archivedSessionTree } from "../history/archived";
 import { addSessionFolders, indexFolderActivity, type FolderActivityIndex } from "./logic/folder-index";
@@ -142,8 +140,7 @@ export function folderActivity(host: HostStore | undefined, directory: string): 
 
 /** What a palette row can draw of a session's rolled-up bucket. */
 export function sessionRowActivity(core: Core, node: SessionNode): ActivityState | null {
-  const bucket: StatusBucket | undefined = rollupBuckets(core.hosts(), [node]).get(sidebarRowSource(node));
-  if (!bucket) return null;
+  const bucket = nodeBucket(core.hosts(), node);
   if (bucket === "waiting") return "running";
   if (bucket === "idle" || bucket === "done" || bucket === "unknown") return null;
   return bucket;

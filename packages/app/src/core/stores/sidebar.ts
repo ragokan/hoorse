@@ -3,9 +3,9 @@
 // quiet subtree). The view is fixed: Status grouping, newest first, every host and project.
 import { computed, signal, type Accessor } from "nsh";
 import { compareText } from "../collate";
+import type { StatusSnapshot } from "./host-status";
 import type { HostStore } from "./host-store";
 import { selectHostBadges, type HostBadgeModel } from "../hosts/appearance";
-import type { SessionInfo } from "../types";
 import {
   compareProjects,
   compareSessions,
@@ -20,10 +20,9 @@ import {
 import {
   filterMissingFolderNodes,
   folderIdentityRequests,
-  createSessionTreeProjection,
+  mergeRoots,
   nodeFolderKey,
   nodeNested,
-  projectSessionTree,
   projectSidebarRows,
   resolvedFolderNodes,
   sameElements,
@@ -35,9 +34,6 @@ import {
   STATUS_GROUP_ORDER,
   STATUS_LABELS,
   mostUrgentSessionStatus,
-  nodeOwnBucket,
-  nodeOwnQuietness,
-  rollupSessionStatus,
   statusIconModel,
   type StatusBucket,
   type StatusModel,
@@ -189,55 +185,14 @@ export function buildSidebarProjects(
   return { allProjects, projects, pinned };
 }
 
-function treeHosts(hosts: readonly HostStore[]) {
-  return hosts.map((host) => ({
-    serverId: host.id,
-    catalog: host.sessions() as SessionInfo[],
-  }));
-}
-
-/** The session tree over every host. */
+/** The session tree over every host (tracked; each host keeps its own, `HostStatuses.tree`). */
 export function sessionTree(hosts: readonly HostStore[]): SessionNode[] {
-  return projectSessionTree(treeHosts(hosts));
+  return mergeRoots(hosts.map((host) => host.statuses.tree()));
 }
 
-/**
- * Rolled-up buckets of every node under `roots` (keyed by the row's status source). `quietness`
- * rolls up the buckets that decide Mark as done (no usage-limit or nested-failure warnings).
- */
-export function rollupBuckets(
-  hosts: readonly HostStore[],
-  roots: readonly SessionNode[],
-  purpose: "display" | "quietness" = "display",
-) {
-  const byId = new Map(hosts.map((host) => [host.id, host]));
-  const buckets = new Map<SessionNode, StatusBucket>();
-  const visit = (row: SessionNode, parent?: SessionNode): StatusBucket => {
-    const node = sidebarRowSource(row);
-    const known = buckets.get(node);
-    if (known) return known;
-    const host = byId.get(node.serverId);
-    const connected = !!host?.connected();
-    const nested =
-      nodeNested(node) ||
-      Boolean(
-        node.session.parentID && parent?.serverId === node.serverId && parent.session.id === node.session.parentID,
-      );
-    const sources = host?.statusSources(node.session.id);
-    const own = !host || !sources
-      ? "unknown"
-      : purpose === "quietness"
-        ? nodeOwnQuietness(node.session, nested, sources)
-        : nodeOwnBucket(node.session, nested, sources);
-    const children = node.children.map((child) => visit(child, node));
-    let bucket = connected ? rollupSessionStatus(own, children) : "unknown";
-    // Only shell commands past their hold run below a finished turn: it reads Ready to review, as its push says.
-    if (bucket === "waiting" && own === "attention" && host?.subtreeWorking(node.session.id) === false) bucket = "attention";
-    buckets.set(node, bucket);
-    return bucket;
-  };
-  for (const root of roots) visit(root);
-  return buckets;
+/** One node's rolled-up bucket outside a sidebar model, for History rows, menus and the palette (tracked). */
+export function nodeBucket(hosts: readonly HostStore[], node: SessionNode, purpose?: "display" | "quietness"): StatusBucket {
+  return hosts.find((host) => host.id === node.serverId)?.statuses.current().bucket(node, purpose) ?? "unknown";
 }
 
 /**
@@ -260,24 +215,11 @@ export function hostBadges(hosts: readonly HostStore[], enabled: boolean): Reado
   });
 }
 
-/**
- * One row's rolled-up quietness without a sidebar model (session-actions.ts
- * `useProjectStatus([node], true, "quietness")`): "idle" when it and its whole subtree are quiet.
- * History rows and menus use it; `SidebarModel.quietness` is the same for sidebar rows.
- */
-export function nodeQuietness(hosts: readonly HostStore[], node: SessionNode): StatusBucket {
-  const source = sidebarRowSource(node);
-  return rollupBuckets(hosts, [source], "quietness").get(source) ?? "unknown";
-}
-
-/**
- * Whether "Mark as done" applies to a row without a sidebar model (session-actions.ts
- * `canMarkDone`): the session allows it (`HostStore.canMarkDone`) and its subtree is quiet.
- */
+/** Whether "Mark as done" applies to a row: the session allows it (`HostStore.canMarkDone`) and its subtree is quiet. */
 export function canMarkNodeDone(hosts: readonly HostStore[], node: SessionNode): boolean {
   const source = sidebarRowSource(node);
   const host = hosts.find((entry) => entry.id === source.serverId);
-  return !!host && host.canMarkDone(source.session.id, nodeNested(source)) && nodeQuietness(hosts, node) === "idle";
+  return !!host && host.canMarkDone(source.session.id, nodeNested(source)) && nodeBucket(hosts, node, "quietness") === "idle";
 }
 
 /**
@@ -308,14 +250,14 @@ export function buildSidebarFolders(
     memory.clear();
     return { identities, pending, needsAttention: () => false, hasMissing };
   }
-  const buckets = rollupBuckets(hosts, tree);
+  const statuses = hostStatuses(hosts);
   const current = new Map<string, boolean>();
   const attention = new Map<string, boolean>();
   const visit = (entries: readonly SessionNode[]) => {
     for (const node of entries) {
       if (identities.get(nodeFolderKey(node)) === null) {
         const id = nodeRowKey(node);
-        const bucket = buckets.get(sidebarRowSource(node)) ?? "unknown";
+        const bucket = statuses.get(node.serverId)?.bucket(node) ?? "unknown";
         const input = byId.get(node.serverId)?.sessionNeedsInput(node.session.id) ?? false;
         const previous = memory.get(id);
         if (bucket === "unknown" && !input) {
@@ -377,6 +319,11 @@ export function buildStatusGroups(
   return pinned.length ? [{ key: "pinned", label: "Pinned", nodes: [...pinned] }, ...groups] : groups;
 }
 
+/** Every host's statuses now, to read many rows with. */
+function hostStatuses(hosts: readonly HostStore[]): ReadonlyMap<string, StatusSnapshot> {
+  return new Map(hosts.map((host) => [host.id, host.statuses.current()]));
+}
+
 export interface SidebarModel {
   /** Every visible session as a tree (all hosts); unchanged nodes stay the same objects. */
   tree: Accessor<SessionNode[]>;
@@ -399,28 +346,20 @@ export interface SidebarModel {
   model(node: SessionNode): StatusModel;
   /** The most urgent bucket among rows (a project's or group's badge). */
   rollup(nodes: readonly SessionNode[]): StatusBucket | null;
-  /** A row's rolled-up quietness: "idle" when it and its subtree are quiet. */
-  quietness(node: SessionNode): StatusBucket;
   /** Whether "Mark as done" applies to a row: the session allows it and its subtree is quiet. */
   canMarkDone(node: SessionNode): boolean;
   /** Folder identities and held rows (rows wait for their folder's identity; missing folders hide rows). */
   folders: Accessor<SidebarFolders>;
 }
 
-function nodeKey(node: SessionNode) {
-  return `${node.serverId}\u0000${node.session.id}`;
-}
-
-/** Looks a node up by object, then by host and session (a tree node or a row copy both work). */
-function bucketLookup(buckets: Map<SessionNode, StatusBucket>) {
-  let byKey: Map<string, StatusBucket> | undefined;
-  return (node: SessionNode): StatusBucket => {
-    const source = sidebarRowSource(node);
-    const direct = buckets.get(source);
-    if (direct !== undefined) return direct;
-    byKey ??= new Map([...buckets].map(([entry, bucket]) => [nodeKey(entry), bucket]));
-    return byKey.get(nodeKey(source)) ?? "unknown";
-  };
+/** The node of `target`'s session in a tree. */
+function findSession(nodes: readonly SessionNode[], target: SessionNode): SessionNode | undefined {
+  for (const node of nodes) {
+    if (node.serverId === target.serverId && node.session.id === target.session.id) return node;
+    const found = findSession(node.children, target);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /**
@@ -429,8 +368,7 @@ function bucketLookup(buckets: Map<SessionNode, StatusBucket>) {
 export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar: SidebarPrefs }): SidebarModel {
   // Unchanged nodes stay the same objects across catalog changes (`createSessionTreeProjection`), and
   // so do their rows: an unchanged catalog re-renders no row.
-  const project = createSessionTreeProjection();
-  const tree = computed(() => project(treeHosts(core.hosts())));
+  const tree = computed(() => sessionTree(core.hosts()), { equals: sameElements });
   const folderMemory = new Map<string, boolean>();
   const folders = computed(() => buildSidebarFolders(core.hosts(), tree(), folderMemory));
   // Read each host's marks so an updated pin re-projects its row.
@@ -476,12 +414,8 @@ export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar
     }
   }
 
-  // Pinned rows keep their own status badge, so they are bucketed with the rest.
-  const rows = computed(() => [...pinned(), ...projects().flatMap((project) => project.nodes)]);
-  const buckets = computed(() => bucketLookup(rollupBuckets(core.hosts(), rows())));
-  const bucket = (node: SessionNode): StatusBucket => buckets()(node);
-  const quietBuckets = computed(() => bucketLookup(rollupBuckets(core.hosts(), rows(), "quietness")));
-  const quietness = (node: SessionNode): StatusBucket => quietBuckets()(node);
+  const statuses = computed(() => hostStatuses(core.hosts()));
+  const bucket = (node: SessionNode): StatusBucket => statuses().get(node.serverId)?.bucket(node) ?? "unknown";
   const statusGroups = computed(() =>
     buildStatusGroups(projects().flatMap((project) => project.nodes), bucket, pinned()),
   );
@@ -501,11 +435,11 @@ export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar
     // subtree status always exists.
     model: (node) => statusIconModel(bucket(node)),
     rollup: (nodes) => mostUrgentSessionStatus(nodes.map(bucket)),
-    quietness,
     canMarkDone(node) {
-      const source = sidebarRowSource(node);
-      const host = core.hosts().find((entry) => entry.id === source.serverId);
-      return !!host && host.canMarkDone(source.session.id, nodeNested(source)) && quietness(node) === "idle";
+      // A session the list leaves out (its project is hidden) is not marked done from it.
+      const rows = [...pinned(), ...projects().flatMap((project) => project.nodes)];
+      const listed = findSession(rows.map(sidebarRowSource), node);
+      return !!listed && canMarkNodeDone(core.hosts(), listed);
     },
     folders: () => folders(),
   };

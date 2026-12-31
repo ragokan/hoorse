@@ -11,6 +11,7 @@ import type { WorkResolveResponse, WorkSearchResponse, WorkSearchScope } from "@
 import { poolUsageLimitFromError } from "../model/usage-limit";
 import { ApiError, OpenCodeApi, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type KeptAnswer, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
 import { EventHub, type DemandLease, type LeaseDemand } from "../events";
+import { HostStatuses } from "./host-status";
 import { PoolResumeReads, type PoolResumeRead } from "./pool-resume";
 import { createdSessions, readWhileJustCreated, type CreatedSessions } from "./created-session";
 import { createDevicesApi, type DevicesApi } from "./devices";
@@ -73,13 +74,9 @@ import {
   sessionStatusModel,
   sessionActivity,
   jobsSource,
-  settleActivities,
-  subtreesWorking,
-  withDescendants,
   type ActivityState,
   type QuestionAudience,
   type SessionUsageLimit,
-  type SettlingActivity,
   type StatusBucket,
   type StatusModel,
   type StatusSources,
@@ -414,6 +411,7 @@ export class HostStore {
     if (this.keptStore) this.api.keepAnswers({ load: (name) => this.kept<KeptAnswer>(name), save: (name, answer) => this.keep(name, answer) });
     this.events = new EventHub(() => link.transport);
     this.poolResumes = new PoolResumeReads(this);
+    this.statuses = new HostStatuses(this);
     this.files = createFilesApi(link.transport);
     this.git = createGitApi(this.api, this.events, link.transport);
     this.devices = createDevicesApi(link);
@@ -1213,10 +1211,15 @@ export class HostStore {
     const active = this.activeSignal().has(id);
     if (!active && !this.sessionsSignal().has(id)) return undefined;
     if (!active) return { type: "idle" };
-    this.timelineRevision(id);
-    const retry = this.timelines.get(id)?.timeline.retry();
+    const retry = this.sessionRetry(id);
     if (retry) return { type: "retry", attempt: retry.attempt, next: retry.at, message: retry.error.message };
     return { type: "busy" };
+  }
+
+  /** The retry an open chat's running step waits for (tracked). */
+  private sessionRetry(id: string) {
+    this.timelineRevision(id);
+    return this.timelines.get(id)?.timeline.retry();
   }
 
   /**
@@ -1379,84 +1382,54 @@ export class HostStore {
     return source;
   }
 
+  readonly statuses: HostStatuses;
+
   /**
-   * One session's activity with what the settled rule reads: working is OpenCode running it or a
-   * job it owns. `ids` holds the host's catalog IDs (a child of one of them is nested). Tracked.
+   * What a session's status reads besides the catalog (tracked), for `HostStatuses` to tell what a change touched:
+   * `shared` by every session, `live` by the running ones and the jobs' owners. A signal that `statusSources`
+   * starts to read belongs here too.
    */
-  settlingActivity(session: SessionInfo, ids: ReadonlySet<string>): SettlingActivity {
-    const status = this.sessionStatus(session.id);
-    // The parent check the push uses (quietChild, the daemon's live parent): a nested child's unread
-    // stays on its own row and out of the Dock and folder counts (notifications.md).
-    const nested = Boolean(session.parentID && ids.has(session.parentID));
+  statusInputs() {
+    const active = this.activeSignal();
     return {
-      id: session.id,
-      ...(session.parentID ? { parentID: session.parentID } : {}),
-      working: status?.type === "busy" || status?.type === "retry" || this.sessionJobsSource(session.id) === true,
-      activity: sessionActivity({
-        session,
-        nested,
-        status,
-        permissions: this.sessionPermissions(session.id),
-        forms: this.sessionForms(session.id),
-        questionAudience: this.questionAudience(session.id),
-        usageLimit: this.sessionUsageLimit(session.id),
-      }),
+      active,
+      shared: [
+        this.connected(),
+        this.phaseSignal(),
+        this.permissionsSignal(),
+        this.formsSignal(),
+        this.marks(),
+        this.pendingDone(),
+        this.runningJobsSignal(),
+        this.usageSignal(),
+        this.marksReady() && nowMinute(),
+      ] as readonly unknown[],
+      live: [
+        ...[...active].flatMap((id) => [id, this.sessionRetry(id)]),
+        ...this.runningJobs().map((job) => this.sessionJobsSource(job.sessionID)),
+      ] as readonly unknown[],
     };
+  }
+
+  /** `withDescendants` over this host's catalog (tracked). */
+  descendants(roots: readonly SessionInfo[]): SessionInfo[] {
+    return this.statuses.descendants(roots);
   }
 
   /**
    * "Fully done or needs you" for `sessions` (default: every unarchived session), in order
    * (`readSettledActivities`): a parent's attention reads `running` while it or a descendant still
-   * works. Descendants outside `sessions` count only when listed: pass `withDescendants(…)` for a
+   * works. Descendants outside `sessions` count only when listed: pass `descendants(…)` for a
    * folder, and read the first entries back. Tracked. The dock badge is `dockBadgeCount` of every
    * host's.
    */
-  private catalogIndexSource: readonly SessionInfo[] | null = null;
-  private catalogIndexIds: ReadonlySet<string> = EMPTY_SET;
-  private catalogIndexChildren: ReadonlyMap<string, readonly SessionInfo[]> = new Map();
-
-  private syncCatalogIndex(catalog: readonly SessionInfo[]): void {
-    if (catalog === this.catalogIndexSource) return;
-    const ids = new Set<string>();
-    const children = new Map<string, SessionInfo[]>();
-    for (const session of catalog) {
-      ids.add(session.id);
-      if (!session.parentID || session.time.archived) continue;
-      const list = children.get(session.parentID);
-      if (list) list.push(session);
-      else children.set(session.parentID, [session]);
-    }
-    this.catalogIndexSource = catalog;
-    this.catalogIndexIds = ids;
-    this.catalogIndexChildren = children;
-  }
-
-  /** `withDescendants` over this host's catalog snapshot (tracked), reusing its children index. */
-  descendants(roots: readonly SessionInfo[]): SessionInfo[] {
-    const catalog = this.sessions();
-    this.syncCatalogIndex(catalog);
-    return withDescendants(catalog, roots, this.catalogIndexChildren);
-  }
-
   settledActivities(sessions?: readonly SessionInfo[]): (ActivityState | null)[] {
-    const catalog = this.sessions();
-    this.syncCatalogIndex(catalog);
-    const entries = (sessions ?? catalog.filter((session) => !session.time.archived)).map((session) =>
-      this.settlingActivity(session, this.catalogIndexIds),
-    );
-    return settleActivities(entries);
+    return this.statuses.current().settled(sessions);
   }
 
   /** Whether a session or a catalog descendant of its still works (`subtreeWorkingSource`; tracked). */
   subtreeWorking(sessionID: string): boolean {
-    const catalog = this.sessions();
-    const session = this.session(sessionID);
-    if (!session) return false;
-    this.syncCatalogIndex(catalog);
-    const members = withDescendants(catalog, [session], this.catalogIndexChildren).map((member) =>
-      this.settlingActivity(member, this.catalogIndexIds),
-    );
-    return subtreesWorking(members)[0] ?? false;
+    return this.statuses.current().subtreeWorking(sessionID);
   }
 
   /**

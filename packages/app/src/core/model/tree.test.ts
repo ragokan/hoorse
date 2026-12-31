@@ -106,6 +106,23 @@ describe("session tree", () => {
     expect(ids(tree[0]!.children)).toEqual(["child"]);
   });
 
+  test("an archived session of an open parent is a root of the archived list, after the others; one inside a Side chat is not listed", () => {
+    const at = (updated: number, archived?: number) => ({ created: 1, updated, archived });
+    const tree = archivedSessions([
+      { serverId: "a", catalog: [
+        annotated("open", ["chat"], { time: at(1) }),
+        session("held", { parentID: "open", time: at(9, 2) }),
+        session("held-child", { parentID: "held", time: at(8, 2) }),
+        session("chat", { time: at(1) }),
+        session("chat-child", { parentID: "chat", time: at(9, 2) }),
+        session("root", { time: at(3, 2) }),
+      ] },
+      { serverId: "b", catalog: [session("newest", { time: at(5, 2) })] },
+    ]);
+    expect(ids(tree)).toEqual(["newest", "root", "held"]);
+    expect(ids(tree[2]!.children)).toEqual(["held-child"]);
+  });
+
   test("nests CLI-created native children and omits archived roots", () => {
     const catalog = [
       session("child", { parentID: "parent" }),
@@ -207,11 +224,11 @@ describe("sidebar rows", () => {
   });
 
   test("keeps a row while its tree node is unchanged", () => {
-    const project = createSessionTreeProjection();
+    const project = createSessionTreeProjection("local");
     const parent = { ...node("parent").session, time: { created: 1, updated: 3 } };
     const child = { ...node("child", "/wt").session, parentID: "parent" };
     const other = { ...node("other").session, time: { created: 1, updated: 1 } };
-    const rows = (...catalog: SessionInfo[]) => projectSidebarRows(project([{ serverId: "local", catalog }]));
+    const rows = (...catalog: SessionInfo[]) => projectSidebarRows(project(catalog));
     const first = rows(parent, child, other);
     const second = rows(parent, child, { ...other, title: "Renamed" });
     expect(second[0]).toBe(first[0]);
@@ -244,38 +261,37 @@ describe("sidebar rows", () => {
 });
 
 describe("the shared tree projection (tree.ts createSessionTreeProjection)", () => {
-  const host = (...catalog: SessionInfo[]) => [{ serverId: "local", catalog }];
   const parent = { ...node("parent").session, time: { created: 1, updated: 3 } };
   const child = { ...node("child").session, parentID: "parent", time: { created: 1, updated: 2 } };
   const other = { ...node("other").session, time: { created: 1, updated: 1 } };
 
   test("shares every node whose session and subtree are unchanged", () => {
-    const project = createSessionTreeProjection();
-    const first = project(host(parent, child, other));
-    expect(project(host(parent, child, other))).toBe(first);
+    const project = createSessionTreeProjection("local");
+    const first = project([parent, child, other]);
+    expect(project([parent, child, other])).toBe(first);
 
     const renamed = { ...other, title: "Renamed" };
-    const second = project(host(parent, child, renamed));
+    const second = project([parent, child, renamed]);
     expect(second[0]).toBe(first[0]);
     expect(second[1]).not.toBe(first[1]);
     expect(second[1]!.session).toBe(renamed);
 
     const childRenamed = { ...child, title: "Renamed child" };
-    const third = project(host(parent, childRenamed, renamed));
+    const third = project([parent, childRenamed, renamed]);
     expect(third[0]).not.toBe(second[0]);
     expect(third[0]!.children[0]!.session).toBe(childRenamed);
     expect(third[1]).toBe(second[1]);
 
-    const fourth = project(host({ ...parent, title: "Renamed parent" }, childRenamed, renamed));
+    const fourth = project([{ ...parent, title: "Renamed parent" }, childRenamed, renamed]);
     expect(fourth[0]).not.toBe(third[0]);
     expect(fourth[0]!.children).toBe(third[0]!.children);
   });
 
   test("projects the same tree a fresh projection does", () => {
-    const project = createSessionTreeProjection();
-    project(host(parent, child, other));
+    const project = createSessionTreeProjection("local");
+    project([parent, child, other]);
     const moved = { ...child, parentID: undefined };
-    expect(project(host(parent, moved, other))).toEqual(projectSessionTree(host(parent, moved, other)));
+    expect(project([parent, moved, other])).toEqual(projectSessionTree([{ serverId: "local", catalog: [parent, moved, other] }]));
   });
 });
 

@@ -2,10 +2,10 @@
 // delegated child's question reads Working, a root's Needs You), pool usage limits, background
 // shells, Mark as done, and folder identities (missing folders hide quiet rows; another spelling
 // stays its own folder).
-import { findNode, readyFixtureCore, until } from "../fixtures/test-helpers";
+import { findNode, readyFixtureCore, testSession, until } from "../fixtures/test-helpers";
 import { afterEach, describe, expect, test } from "nsh/test";
 import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS, disposeFixtureCores } from "../fixtures";
-import { buildSidebarFolders, buildSidebarProjects, createSidebarModel, rollupBuckets, sessionTree } from "./sidebar";
+import { buildSidebarFolders, buildSidebarProjects, createSidebarModel, nodeBucket, sessionTree } from "./sidebar";
 import { folderIdentityKey, sidebarRowSource, type SessionNode } from "../model/tree";
 import type { Core } from "../core";
 import type { HostStore } from "./host-store";
@@ -56,7 +56,7 @@ describe("question audience (native ancestry)", () => {
     expect(host.sessionStatusModel(fixtureIds.childDone).bucket).toBe("running");
     // A parent's row doesn't show its child's routed question as Needs You.
     const parent = findNode(sessionTree(core.hosts()), fixtureIds.parent)!;
-    expect(rollupBuckets(core.hosts(), [parent]).get(parent)).not.toBe("needs_input");
+    expect(nodeBucket(core.hosts(), parent)).not.toBe("needs_input");
     expect(fake.calls.some((call) => JSON.stringify(call).includes("question_audience"))).toBe(false);
 
     // A session the catalog doesn't hold keeps its questions as human input.
@@ -115,7 +115,7 @@ describe("background shells", () => {
     // The session itself still allows Mark as done; its row is not quiet.
     expect(host.canMarkDone(fixtureIds.idle)).toBe(true);
     const row = findNode(sessionTree(core.hosts()), fixtureIds.idle)!;
-    expect(rollupBuckets(core.hosts(), [row], "quietness").get(row)).toBe("waiting");
+    expect(nodeBucket(core.hosts(), row, "quietness")).toBe("waiting");
     fake.stopBackgroundShell(job);
     await until(() => host.runningJobs().length === 0, "the shell to stop");
     expect(host.sessionBucket(fixtureIds.idle)).toBe("idle");
@@ -177,10 +177,7 @@ describe("shell commands past five idle minutes", () => {
     await until(() => host.sessionRunningJobs(childDone).length === 1, "the shell");
     await until(() => !host.subtreeWorking(parent), "the subtree to finish");
     // Read again after each change: a tree node keeps the session it was built from.
-    const bucket = () => {
-      const row = findNode(sessionTree(core.hosts()), parent)!;
-      return rollupBuckets(core.hosts(), [row]).get(row);
-    };
+    const bucket = () => nodeBucket(core.hosts(), findNode(sessionTree(core.hosts()), parent)!);
     expect(bucket()).toBe("attention");
     await host.markRead(parent);
     await until(() => bucket() === "waiting", "the read parent to wait");
@@ -296,14 +293,51 @@ describe("Mark as done", () => {
     const tree = sessionTree(core.hosts());
     const parent = findNode(tree, fixtureIds.parent)!;
     expect(host.canMarkDone(fixtureIds.parent)).toBe(true);
-    expect(rollupBuckets(core.hosts(), [parent], "quietness").get(parent)).toBe("waiting");
+    expect(nodeBucket(core.hosts(), parent, "quietness")).toBe("waiting");
     // The finished child is quiet: the parent's subtree minus the working child would be.
     const childDone = findNode(tree, fixtureIds.childDone)!;
-    expect(rollupBuckets(core.hosts(), [childDone], "quietness").get(childDone)).toBe("idle");
+    expect(nodeBucket(core.hosts(), childDone, "quietness")).toBe("idle");
+  });
+});
+
+describe("one host's statuses", () => {
+  test("stay the same object while nothing changed, and a change keeps every other session's row", async () => {
+    const { host } = await ready({ offlineHost: false });
+    await until(() => host.doneSupported() && host.sessionUsageLimit(fixtureIds.failed) !== undefined, "the statuses' reads");
+    const before = host.statuses.current();
+    expect(host.statuses.current()).toBe(before);
+    host.upsertSession({ ...host.session(fixtureIds.idle)!, title: "Renamed" });
+    const after = host.statuses.current();
+    expect(after).not.toBe(before);
+    const changed = [...after.rows].filter(([id, row]) => before.rows.get(id) !== row).map(([id]) => id);
+    // The running sessions are read again each time: their retry has no host-wide signal.
+    expect(changed.filter((id) => host.sessionStatus(id)?.type === "idle")).toEqual([fixtureIds.idle]);
+  });
+
+  test("a child whose parent leaves the catalog counts its own unread, though its record did not change", async () => {
+    const { host } = await ready({ offlineHost: false });
+    const { parent } = fixtureIds;
+    const child = testSession("ses_left", { parentID: parent, time: { created: 1, updated: NOW, idle: NOW } });
+    host.upsertSession(child);
+    const activity = () => host.settledActivities([host.session(child.id)!])[0];
+    expect(activity()).toBe(null);
+    await host.deleteSession(parent);
+    expect(activity()).toBe("attention");
   });
 });
 
 describe("sidebar model", () => {
+  test("Mark as done leaves out a session the list does not show: its project is hidden", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    await until(() => host.doneSupported(), "the done marks");
+    const model = createSidebarModel(core);
+    const node = () => findNode(model.tree(), fixtureIds.idle)!;
+    await until(() => model.canMarkDone(node()), "the row");
+    const project = model.allProjects().find((entry) => entry.nodes.some((row) => row.session.id === fixtureIds.idle))!;
+    await host.hideProject(project.id);
+    expect(model.canMarkDone(node())).toBe(false);
+  });
+
   test("Mark as done needs a quiet row and subtree; missing folders drop quiet rows", async () => {
     const { core, host } = await ready({ offlineHost: false });
     await until(() => host.doneSupported(), "the done marks");
@@ -313,7 +347,6 @@ describe("sidebar model", () => {
     }).find((node) => node.session.id === id);
     await until(() => row(fixtureIds.idle) !== undefined, "the rows");
     expect(model.canMarkDone(row(fixtureIds.idle)!)).toBe(true);
-    expect(model.quietness(row(fixtureIds.parent)!)).toBe("waiting");
     expect(model.canMarkDone(row(fixtureIds.parent)!)).toBe(false);
     expect(model.canMarkDone(row(fixtureIds.working)!)).toBe(false);
     fixtureTransport(core).setFolderMissing(FOLDERS.notes);
