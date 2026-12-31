@@ -443,15 +443,6 @@ export function routeTransport(
   return factory({ url: route.url, headers: route.headers ?? {} });
 }
 
-export interface DialRoutesOptions extends Omit<RouteDialOptions, "createTransport"> {
-  transportFactoryForRoute: (route: DaemonRoute) => DaemonTransportFactory;
-  signal?: AbortSignal;
-}
-
-export interface DialRoutesResult extends RouteWin {
-  routes: RouteAttemptEvidence[];
-}
-
 /**
  * Every route failed. `code` is the failure that speaks for the attempt: one the user must act on,
  * such as `e2ee_handshake_failed`, over network failures and timeouts. `routes` has each route's
@@ -465,49 +456,4 @@ export class RouteDialError extends Error {
     super("Every route failed");
     this.name = "RouteDialError";
   }
-}
-
-/**
- * The staggered race as a promise, for a caller that sends nothing until a route opens.
- * Aborting closes every route still connecting; a route that already won is the caller's.
- */
-export function dialRoutes(
-  routes: readonly DaemonRoute[],
-  options: DialRoutesOptions,
-): Promise<DialRoutesResult> {
-  const { transportFactoryForRoute, signal, ...dialOptions } = options;
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(signal.reason ?? new Error("Route dial aborted"));
-      return;
-    }
-    const abort = () => {
-      dial.cancel(1000, "Route dial aborted");
-      reject(signal?.reason ?? new Error("Route dial aborted"));
-    };
-    const dial = new RouteDial(
-      routes,
-      {
-        ...dialOptions,
-        createTransport: (route) => routeTransport(route, transportFactoryForRoute(route)),
-      },
-      {
-        open: (win) => {
-          signal?.removeEventListener("abort", abort);
-          resolve({ ...win, routes: dial.evidence() });
-        },
-        failed: (failures) => {
-          signal?.removeEventListener("abort", abort);
-          reject(
-            new RouteDialError(
-              pickRouteFailure(failures)?.code ?? "transport_error",
-              dial.evidence(),
-            ),
-          );
-        },
-      },
-    );
-    signal?.addEventListener("abort", abort, { once: true });
-    dial.start();
-  });
 }

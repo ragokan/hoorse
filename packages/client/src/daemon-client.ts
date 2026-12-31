@@ -83,14 +83,11 @@ import {
 } from "./route-dialer.js";
 export {
   describeRouteFailure,
-  dialRoutes,
   pickRouteFailure,
   RouteDial,
   RouteDialError,
   ROUTE_STAGGER_MS,
   type DaemonRoute,
-  type DialRoutesOptions,
-  type DialRoutesResult,
   type RouteAttemptEvidence,
   type RouteDialClock,
   type RouteFailure,
