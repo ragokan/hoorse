@@ -67,18 +67,15 @@ import {
   canMarkSessionDone,
   nodeNeedsInput,
   nodeOwnBucket,
-  nodeOwnStatusModel,
   sessionAnnotation,
   sessionDoneStay,
   sessionIsDone as isDone,
-  sessionStatusModel,
   sessionActivity,
   jobsSource,
   type ActivityState,
   type QuestionAudience,
   type SessionUsageLimit,
   type StatusBucket,
-  type StatusModel,
   type StatusSources,
 } from "../model/status";
 import { chooseProject, projectOptions, retainProjectIcons } from "../model/projects";
@@ -1554,12 +1551,9 @@ export class HostStore {
     return nodeOwnBucket(session, nested ?? Boolean(session.parentID), this.statusSources(id));
   }
 
-  /** The badge model of a session on its own (label, icon, tone). */
-  sessionStatusModel(id: string, nested?: boolean): StatusModel {
-    const session = this.session(id);
-    const sources = this.statusSources(id);
-    if (!session || !sources.connected) return sessionStatusModel(undefined, null);
-    return nodeOwnStatusModel(session, nested ?? Boolean(session.parentID), sources);
+  /** `sessionBucket` in the shape src/trustme reads. */
+  sessionStatusModel(id: string): { bucket: StatusBucket } {
+    return { bucket: this.sessionBucket(id) };
   }
 
   sessionNeedsInput(id: string): boolean {

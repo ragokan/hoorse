@@ -1,5 +1,5 @@
 import { describe, expect, test } from "nsh/test";
-import { IDLE_DONE_AFTER_MS, mostUrgentSessionStatus, nodeOwnBucket, rollupSessionStatus, sessionActivity, sessionIsDone, sessionIsUnread, sessionStatusModel, statusIconModel, type StatusBucket as Bucket, canMarkSessionDone, nodeNeedsInput, nodeOwnQuietness, nodeOwnStatusModel, questionInput, settleActivities, subtreesWorking, withDescendants, dockBadgeCount, ownedSideChats, type StatusSources } from "./status";
+import { IDLE_DONE_AFTER_MS, mostUrgentSessionStatus, nodeOwnBucket, rollupSessionStatus, sessionActivity, sessionIsDone, sessionIsUnread, statusBucket, type StatusBucket as Bucket, canMarkSessionDone, nodeNeedsInput, questionInput, settleActivities, subtreesWorking, withDescendants, dockBadgeCount, ownedSideChats, type StatusSources } from "./status";
 import { WORK_KEY } from "@hoorse/protocol/work";
 import { testSession, testNode } from "../fixtures/test-helpers";
 import { filterMissingFolderNodes, folderIdentityKey, folderIdentityRequests, resolvedFolderNodes } from "./tree";
@@ -81,44 +81,28 @@ describe("status", () => {
 
   describe("status model", () => {
     test("reports a pending permission ahead of running state and read attention", () => {
-      expect(sessionStatusModel({ type: "busy" }, "needs_input")).toMatchObject({
-        label: "Needs You",
-        variant: "warning",
-        icon: "alert",
-      });
+      expect(statusBucket({ type: "busy" }, "needs_input")).toBe("needs_input");
     });
 
     test("preserves unknown status and uses native activity without inventing completion", () => {
-      expect(sessionStatusModel(undefined, null).label).toBe("Unknown");
-      expect(sessionStatusModel({ type: "busy" }, "running").label).toBe("Working");
-      expect(sessionStatusModel({ type: "idle" }, null).label).toBe("Idle");
-      expect(sessionStatusModel({ type: "idle" }, "attention").label).toBe("Ready to review");
-      expect(sessionStatusModel({ type: "retry", attempt: 1, next: 1, message: "Retry" }, "running").label).toBe(
-        "Waiting",
-      );
+      expect(statusBucket(undefined, null)).toBe("unknown");
+      expect(statusBucket({ type: "busy" }, "running")).toBe("running");
+      expect(statusBucket({ type: "idle" }, null)).toBe("idle");
+      expect(statusBucket({ type: "idle" }, "attention")).toBe("attention");
+      expect(statusBucket({ type: "retry", attempt: 1, next: 1, message: "Retry" }, "running")).toBe("waiting");
     });
 
     test("Done never masks unread, failed, working, input or unknown state", () => {
-      expect(sessionStatusModel({ type: "idle" }, null, true)).toMatchObject({ label: "Done", variant: "muted", icon: "check" });
-      expect(sessionStatusModel({ type: "busy" }, "running", true).label).toBe("Working");
-      expect(sessionStatusModel({ type: "idle" }, "needs_input", true).label).toBe("Needs You");
-      expect(sessionStatusModel({ type: "idle" }, "attention", true).label).toBe("Ready to review");
-      expect(sessionStatusModel({ type: "idle" }, "failed", true).label).toBe("Failed");
-      expect(sessionStatusModel(undefined, null, true).label).toBe("Unknown");
+      expect(statusBucket({ type: "idle" }, null, true)).toBe("done");
+      expect(statusBucket({ type: "busy" }, "running", true)).toBe("running");
+      expect(statusBucket({ type: "idle" }, "needs_input", true)).toBe("needs_input");
+      expect(statusBucket({ type: "idle" }, "attention", true)).toBe("attention");
+      expect(statusBucket({ type: "idle" }, "failed", true)).toBe("failed");
+      expect(statusBucket(undefined, null, true)).toBe("unknown");
     });
 
     test("uses an amber Usage limited warning instead of Failed, Waiting or Done", () => {
-      expect(sessionStatusModel({ type: "idle" }, "usage_limited", true, true)).toEqual({
-        bucket: "usage_limited",
-        label: "Usage limited",
-        variant: "warning",
-        icon: "alert",
-        tone: "warning",
-      });
-    });
-
-    test("statusIconModel reads back every bucket", () => {
-      for (const bucket of states) expect(statusIconModel(bucket).bucket).toBe(bucket);
+      expect(statusBucket({ type: "idle" }, "usage_limited", true, true)).toBe("usage_limited");
     });
   });
 
@@ -254,7 +238,7 @@ describe("status sources", () => {
     const limited = testSession("limited", { outcome: "failed", time: { created: 1, updated: 1, idle: 3, viewed: 3 } });
 
     test("reads Usage limited instead of Failed, Waiting or Done, even when read", () => {
-      expect(sessionStatusModel(idle, "usage_limited", true, true).bucket).toBe("usage_limited");
+      expect(statusBucket(idle, "usage_limited", true, true)).toBe("usage_limited");
       const bucket = (changes: Partial<StatusSources>) => nodeOwnBucket(limited, false, sources({ usageLimit: { retryAt: null }, ...changes }));
       expect(bucket({ jobs: true, done: true })).toBe("usage_limited");
       expect(bucket({ permissions: [permission] })).toBe("needs_input");
@@ -290,8 +274,7 @@ describe("status sources", () => {
       for (const status of [idle, busy, undefined]) expect(sessionActivity({ session, status })).toBe(sessionActivity({ session: plain, status }));
       expect(sessionActivity({ session, status: idle })).toBeNull();
       expect(nodeOwnBucket(session, false, sources())).toBe("idle");
-      expect(nodeOwnStatusModel(session, false, sources())).toEqual(nodeOwnStatusModel(plain, false, sources()));
-      expect(nodeOwnQuietness(session, false, sources())).toBe("idle");
+      expect(nodeOwnBucket(session, false, sources(), true)).toBe("idle");
       const failed = testSession("failed", { outcome: "failed", time: { created: 1, updated: 1, idle: 3, viewed: 2 }, metadata: { [WORK_KEY]: work("failed", [need]) } });
       expect(sessionActivity({ session: failed, status: idle })).toBe("failed");
       // The same session with a pending permission or a human question is waiting on a person.
@@ -342,12 +325,12 @@ describe("status sources", () => {
     test("quietness ignores the usage-limit warning and the nested failure mark", () => {
       const limited = testSession("limited", { outcome: "failed", time: { created: 1, updated: 1, idle: 3, viewed: 3 } });
       expect(nodeOwnBucket(limited, false, sources({ usageLimit: { retryAt: null } }))).toBe("usage_limited");
-      expect(nodeOwnQuietness(limited, false, sources({ usageLimit: { retryAt: null } }))).toBe("idle");
+      expect(nodeOwnBucket(limited, false, sources({ usageLimit: { retryAt: null } }), true)).toBe("idle");
       const child = testSession("child", { parentID: "p", outcome: "failed" });
       expect(nodeOwnBucket(child, true, sources())).toBe("failed");
-      expect(nodeOwnQuietness(child, true, sources())).toBe("idle");
-      expect(nodeOwnQuietness(child, true, sources({ jobs: true }))).toBe("waiting");
-      expect(nodeOwnQuietness(child, true, sources({ connected: false }))).toBe("unknown");
+      expect(nodeOwnBucket(child, true, sources(), true)).toBe("idle");
+      expect(nodeOwnBucket(child, true, sources({ jobs: true }), true)).toBe("waiting");
+      expect(nodeOwnBucket(child, true, sources({ connected: false }), true)).toBe("unknown");
     });
 
     test("applies only to a supported, connected, idle, quiet, unarchived session not already done", () => {
@@ -420,11 +403,4 @@ describe("status sources", () => {
       expect(sessionIsUnread(record({ sideChats: [""], unread: { at: 9 } }))).toBe(true);
     });
   });
-});
-
-
-test("status models are shared per bucket", () => {
-  expect(statusIconModel("running")).toBe(statusIconModel("running"));
-  expect(sessionStatusModel({ type: "busy" }, "running")).toBe(statusIconModel("running"));
-  expect(sessionStatusModel({ type: "idle" }, null, true)).toBe(statusIconModel("done"));
 });

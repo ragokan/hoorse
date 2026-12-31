@@ -54,7 +54,7 @@ describe("question audience (native ancestry)", () => {
     expect(host.questionAudience(fixtureIds.childDone)).toBe(true);
     expect(host.sessionBucket(fixtureIds.childDone)).toBe("running");
     expect(host.sessionNeedsInput(fixtureIds.childDone)).toBe(false);
-    expect(host.sessionStatusModel(fixtureIds.childDone).bucket).toBe("running");
+    expect(host.sessionBucket(fixtureIds.childDone)).toBe("running");
     // A parent's row doesn't show its child's routed question as Needs You.
     const parent = findNode(sessionTree(core.hosts()), fixtureIds.parent)!;
     expect(nodeBucket(core.hosts(), parent)).not.toBe("needs_input");
@@ -92,7 +92,7 @@ describe("usage limits", () => {
     expect(limit?.retryAt).toBeGreaterThanOrEqual(before + 60_000);
     expect(limit?.retryAt).toBeLessThanOrEqual(Date.now() + 60_000);
     expect(host.sessionBucket(fixtureIds.idle)).toBe("usage_limited");
-    expect(host.sessionStatusModel(fixtureIds.idle).bucket).toBe("usage_limited");
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("usage_limited");
 
     // The next execution clears it.
     await fake.streamTurn(fixtureIds.idle);
@@ -112,7 +112,7 @@ describe("background shells", () => {
     expect(host.runningJobs().map((job) => job.title)).toEqual(["bun run dev"]);
     expect(host.sessionBucket(fixtureIds.idle)).toBe("waiting");
     // The badge model reads the same running job.
-    expect(host.sessionStatusModel(fixtureIds.idle).label).toBe("Waiting");
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("waiting");
     // The session itself still allows Mark as done; its row is not quiet.
     expect(host.canMarkDone(fixtureIds.idle)).toBe(true);
     const row = findNode(sessionTree(core.hosts()), fixtureIds.idle)!;
@@ -134,7 +134,7 @@ describe("shell commands past five idle minutes", () => {
     const review = fixtureIds.readyToReview; // finished 25 minutes ago, unread
     fake.startBackgroundShell(review, "bun run dev");
     await until(() => host.sessionRunningJobs(review).length === 1, "the shell");
-    expect(host.sessionStatusModel(review).label).toBe("Ready to review");
+    expect(host.sessionBucket(review)).toBe("attention");
     expect(activityOf(host, review)).toBe("attention");
     expect(host.subtreeWorking(review)).toBe(false);
 

@@ -40,15 +40,14 @@ describe("needs_user items and the sidebar", () => {
     const dock = () => dockBadgeCount(host.settledActivities()) ?? 0;
     const inNeedsGroup = () =>
       (model.statusGroups().find((group) => group.key === "needs_input")?.nodes ?? []).some((node) => node.session.id === target);
-    const before = { dock: dock(), status: host.sessionStatusModel(target), bucket: model.bucket(row(model, target)!) };
-    expect(before.status.bucket).toBe("idle");
+    const before = { dock: dock(), bucket: model.bucket(row(model, target)!) };
+    expect(host.sessionBucket(target)).toBe("idle");
     expect(inNeedsGroup()).toBe(false);
 
     fake.emit("session.metadata.updated", { sessionID: target, metadata: metadata(target, [need("need_1")]) });
     await until(() => (host.session(target)?.metadata as { [WORK_KEY]?: unknown } | undefined)?.[WORK_KEY] !== undefined, "the record");
     expect(host.sessionBucket(target)).toBe("idle");
     expect(host.sessionNeedsInput(target)).toBe(false);
-    expect(host.sessionStatusModel(target)).toEqual(before.status);
     expect(model.bucket(row(model, target)!)).toBe(before.bucket);
     expect(inNeedsGroup()).toBe(false);
     expect(dock()).toBe(before.dock);
@@ -61,7 +60,6 @@ describe("needs_user items and the sidebar", () => {
     fake.emit("permission.asked", { id: "per_notes", sessionID: target, action: "edit", resources: [] });
     await until(() => host.sessionBucket(target) === "needs_input", "the permission");
     expect(host.sessionNeedsInput(target)).toBe(true);
-    expect(host.sessionStatusModel(target).label).toBe("Needs You");
     await until(() => model.bucket(row(model, target)!) === "needs_input", "the row's rolled-up bucket");
     await until(() => inNeedsGroup(), "the notes row in the needs_input group");
     expect(dock()).toBe(before.dock + 1);

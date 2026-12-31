@@ -1,23 +1,15 @@
 import { createMotion, Easing, type JSX, View } from "nsh";
 import { isNative } from "../../app/platform/form-factor";
+import type { StatusBucket } from "../../core/model/status";
 import { Icon, type IconName } from "../icons/Icon";
 import { fontSizes } from "../appearance/store";
 import { indicatorPhase, indicatorSteps, MOTION, playOnSharedClock, whileIndicatorShown } from "../motion";
 import { type ColorToken, UiText } from "../text";
 import { cx } from "./shared";
 
-/** Session buckets, in roll-up order (design.md §11). */
-export type StatusBucket =
-  | "needs_input"
-  | "failed"
-  | "usage_limited"
-  | "running"
-  | "waiting"
-  | "attention"
-  | "idle"
-  | "done"
-  | "unknown";
+export type { StatusBucket };
 
+/** Session buckets, in roll-up order (design.md §11). */
 export const STATUS_BUCKET_ORDER: readonly StatusBucket[] = [
   "needs_input",
   "failed",

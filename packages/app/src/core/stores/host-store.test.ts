@@ -224,7 +224,7 @@ describe("fixture host", () => {
     await until(() => timeline.state() === "ready", "the retry timeline");
     expect(host.sessionStatus(fixtureIds.waitingRetry)?.type).toBe("retry");
     expect(bucket(fixtureIds.waitingRetry)).toBe("waiting");
-    expect(host.sessionStatusModel(fixtureIds.waitingRetry).label).toBe("Waiting");
+    expect(host.sessionBucket(fixtureIds.waitingRetry)).toBe("waiting");
     timeline.release();
     // Left while it runs, it stays live (opencode/index.ts `lingerLeft`; instant-switch.test.ts).
     expect(host.heldSessions()).toEqual([fixtureIds.waitingRetry]);

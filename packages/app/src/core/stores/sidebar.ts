@@ -34,9 +34,7 @@ import {
   STATUS_GROUP_ORDER,
   STATUS_LABELS,
   mostUrgentSessionStatus,
-  statusIconModel,
   type StatusBucket,
-  type StatusModel,
 } from "../model/status";
 
 /** Groups that start collapsed on every launch: only Done. A tap flips the state for the rest of the run. */
@@ -342,8 +340,6 @@ export interface SidebarModel {
   statusGroups: Accessor<SidebarStatusGroup[]>;
   /** A row's rolled-up bucket (a parent waits on running children, and so on). */
   bucket(node: SessionNode): StatusBucket;
-  /** A row's badge model (label/icon/tone) for its rolled-up bucket. */
-  model(node: SessionNode): StatusModel;
   /** The most urgent bucket among rows (a project's or group's badge). */
   rollup(nodes: readonly SessionNode[]): StatusBucket | null;
   /** Whether "Mark as done" applies to a row: the session allows it and its subtree is quiet. */
@@ -431,9 +427,6 @@ export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar
     },
     statusGroups,
     bucket,
-    // A row's model is `subtreeStatus ? statusIconModel(subtreeStatus) : ownModel`, and a row's
-    // subtree status always exists.
-    model: (node) => statusIconModel(bucket(node)),
     rollup: (nodes) => mostUrgentSessionStatus(nodes.map(bucket)),
     canMarkDone(node) {
       // A session the list leaves out (its project is hidden) is not marked done from it.

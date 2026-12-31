@@ -2,7 +2,7 @@
 // badge, the palette and the chat tabs. Both are kept while their inputs are, not in a `computed`: that
 // belongs to the component that creates it, and runs on every write even while nobody reads it.
 import {
-  nodeOwnStatusModel,
+  nodeOwnBucket,
   rollupSessionStatus,
   sessionActivity,
   settleActivities,
@@ -70,7 +70,7 @@ export class StatusSnapshot {
     const nested = nodeNested(node);
     // The root of a parent cycle has a parent in the catalog, but none in the tree.
     const kept = row?.nested === nested ? row.own : {};
-    kept[purpose] ??= nodeOwnStatusModel(node.session, nested, row?.sources ?? this.host.statusSources(node.session.id), purpose === "quietness").bucket;
+    kept[purpose] ??= nodeOwnBucket(node.session, nested, row?.sources ?? this.host.statusSources(node.session.id), purpose === "quietness");
     return kept[purpose];
   }
 
