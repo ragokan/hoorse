@@ -116,6 +116,10 @@ out of its model requests.
   the instance's `opencode.json` see to it, the config with `policies`, which apply after the rules and never lift a deny.
 - When OpenCode unloads the plugin, a running step keeps the plugin's tools and loses its hooks. The tools refuse from
   then on, and the config's `shell` is `bin/sh` of the plugin, which runs a command in an agent's computer or not at all.
+  OpenCode's own file tools (`read`, `write`, `edit`, `patch`, `glob`, `grep`) are not covered in that moment: what
+  holds them to the folder is a hook. The config can't: `external_directory` is the one permission they share, commands
+  in the computers ask for it too, and it compares paths as written, so a link gets past it. Don't interrupt sessions on
+  unload instead: reloading a folder unloads the plugin as well, and its turns go on afterwards.
 - The rules in `opencode.json` may only deny. OpenCode puts its rules after every Agent's own and the last match wins,
   so an allow or an ask there gives back what a setting turned off.
 - It denies what the sandbox refuses on every call: Code Mode (`execute`), the tools reached through it, and OpenCode's
