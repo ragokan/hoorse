@@ -411,10 +411,15 @@ completion read cut off by disconnect also runs again. Replayed events still cos
 live: a completed execution rereads its messages, and a rename reloads the list.
 
 A host that comes online while its stream is idle, subscribing or disconnected holds its snapshot
-reads (the catalog, the marks, the watched folders' commands) until the stream's first `reset` or
-`resumed`, and then reads them once. That frame re-reads all of them and abandons any read already
-started, so reading at once on coming online asked everything twice and used only the second answers.
-A live, failed or `upstream_down` stream sends no such frame, and the host reads at once.
+reads (the catalog, the marks, the watched folders' commands) until the stream's first frame. A
+`reset` reads all of them once and abandons any read already started, so reading at once on coming
+online asked everything twice and used only the second answers. A `resumed` leaves them to the
+replayed events and reads only what has no event: the hidden projects and the control folder. That
+needs a whole catalog, one whose last sync finished and with no catalog read since then still out or
+failed; a read the drop cut off counts as failed, and then `resumed` reads everything like a `reset`.
+A folder deleted on the host sends no event either, so it stays listed until the next full read, as it
+does while connected. A live, failed or `upstream_down` stream sends no such frame, and the host reads
+at once.
 
 ### What a reconnect reads besides the chat
 

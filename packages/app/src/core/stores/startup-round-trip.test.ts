@@ -2,7 +2,7 @@
 // nothing else (pending inputs and one location.get per distinct directory) is issued, without
 // waiting for the active list, worktrees, projects, hidden projects or info to answer.
 import { describe, expect, test } from "nsh/test";
-import { buildFixture, FakeLink, FakeTransport } from "../fixtures";
+import { buildFixture, FakeLink, FakeTransport, fixtureIds } from "../fixtures";
 import { deferred, sleep, until } from "../fixtures/test-helpers";
 import type { HostEntry } from "../hosts/registry";
 import { HostStore } from "./host-store";
@@ -129,21 +129,100 @@ describe("first reads and the event stream", () => {
     }
   });
 
-  test("after a drop the new stream's resumed frame releases the reads, once", async () => {
+  /** A host that synced, then lost its connection; `away` happens on the host, and comes back as the daemon's replay. */
+  async function dropAndResume(away: (fake: FakeTransport, host: HostStore) => void, before?: (fake: FakeTransport, host: HostStore) => unknown) {
+    const { fake, link, host } = connect({ status: "live" });
+    link.setStatus("online");
+    await until(() => host.phase() === "ready", "the first sync", 2000);
+    await sleep(50);
+    await before?.(fake, host);
+    fake.frame({ type: "disconnected" });
+    fake.setEventsState({ status: "disconnected" });
+    link.setStatus("offline");
+    const missed = fake.emitted.length;
+    away(fake, host);
+    const from = fake.calls.length;
+    link.setStatus("online");
+    await sleep(50);
+    expect(infoReads(fake)).toBe(1);
+    fake.setEventsState({ status: "live" });
+    fake.frame({ type: "resumed" });
+    for (const event of fake.emitted.slice(missed)) fake.frame({ type: "event", event });
+    await until(() => infoReads(fake) === 2, "the read after the stream resumed", 2000);
+    await sleep(100);
+    return { fake, host, reads: fake.calls.slice(from).map((call) => call.path) };
+  }
+
+  test("a replay over a whole catalog reads only what has no event, and keeps the rows", async () => {
+    let rows: readonly unknown[] = [];
+    const { host, reads } = await dropAndResume((_, host) => (rows = host.sessions()));
+    try {
+      expect(reads.sort()).toEqual([RPC + "info.get", RPC + "projects.hidden.list"]);
+      expect(host.phase()).toBe("ready");
+      expect(host.sessions()).toBe(rows);
+      expect(host.notRunning(fixtureIds.idle)).toBe(true);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("what changed on the host while away is right after the replay", async () => {
+    const { host, reads } = await dropAndResume((fake) => {
+      fake.emit("session.renamed", { sessionID: fixtureIds.idle, title: "Renamed while away" });
+      fake.emit("session.execution.started", { sessionID: fixtureIds.idle });
+      fake.emit("session.execution.succeeded", { sessionID: fixtureIds.working });
+      fake.emit("session.deleted", { sessionID: fixtureIds.failed });
+    });
+    try {
+      expect(host.session(fixtureIds.idle)?.title).toBe("Renamed while away");
+      expect(host.sessionStatus(fixtureIds.idle)?.type).toBe("busy");
+      expect(host.sessionStatus(fixtureIds.working)?.type).toBe("idle");
+      expect(host.session(fixtureIds.working)?.outcome).toBe("succeeded");
+      expect(host.session(fixtureIds.failed)).toBeUndefined();
+      expect(reads).not.toContain("/api/session");
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a read the drop cut off runs again with the whole catalog", async () => {
+    const { host, reads } = await dropAndResume(
+      () => {},
+      async (fake, host) => {
+        fake.failures.set(`GET /api/session/${fixtureIds.idle}`, new Error("connection lost"));
+        fake.sessions.set(fixtureIds.idle, { ...fake.sessions.get(fixtureIds.idle)!, title: "Its read was cut off" });
+        host.queueRefresh(fixtureIds.idle);
+        await sleep(60);
+        expect(host.session(fixtureIds.idle)?.title).not.toBe("Its read was cut off");
+        fake.failures.clear();
+      },
+    );
+    try {
+      expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
+      expect(host.session(fixtureIds.idle)?.title).toBe("Its read was cut off");
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a stream that lost events, or a first sync that never finished, still reads everything", async () => {
     const { fake, link, host } = connect({ status: "live" });
     try {
+      const sessionReads = () => fake.calls.filter((call) => call.path === "/api/session" && call.query?.archived !== "true").length;
+      const comeBack = async (frame: Parameters<FakeTransport["frame"]>[0]) => {
+        link.setStatus("offline");
+        fake.setEventsState({ status: "disconnected" });
+        link.setStatus("online");
+        fake.setEventsState({ status: "live" });
+        fake.frame(frame);
+        await sleep(100);
+      };
       link.setStatus("online");
-      await until(() => host.phase() === "ready", "the first sync", 2000);
-      link.setStatus("offline");
-      fake.setEventsState({ status: "disconnected" });
-      link.setStatus("online");
-      await sleep(50);
-      expect(infoReads(fake)).toBe(1);
-      fake.setEventsState({ status: "live" });
-      fake.frame({ type: "resumed" });
-      await until(() => infoReads(fake) === 2, "the read after the stream resumed", 2000);
-      await sleep(50);
-      expect(infoReads(fake)).toBe(2);
+      await comeBack({ type: "resumed" });
+      expect(host.phase()).toBe("ready");
+      expect(sessionReads()).toBe(2);
+      await comeBack({ type: "reset", reason: "overflow" });
+      expect(sessionReads()).toBe(3);
     } finally {
       host.dispose();
     }
