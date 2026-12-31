@@ -126,26 +126,23 @@ function streamingEngineSource(text: string): string {
 /** `streaming`: the text is still arriving, so it is not kept (only the last read is remembered). */
 export function engineSource(text: string, streaming = false): string {
   if (streaming) return streamingEngineSource(text);
-  if (!streaming) {
-    const cached = cache.get(text);
-    if (cached !== undefined) {
-      hits += 1;
-      // Refresh recency: a text being re-rendered is one being scrolled between.
-      cache.delete(text);
-      cache.set(text, cached);
-      return cached;
-    }
+  const cached = cache.get(text);
+  if (cached !== undefined) {
+    hits += 1;
+    // Refresh recency: a text being re-rendered is one being scrolled between.
+    cache.delete(text);
+    cache.set(text, cached);
+    return cached;
   }
   if (latest?.text === text) {
     hits += 1;
-    // The text was last read while streaming and has settled as it is: keep it now.
-    if (!streaming) remember(text, latest.source);
+    remember(text, latest.source);
     return latest.source;
   }
   misses += 1;
   const source = preprocess(text);
   latest = { text, source };
-  if (!streaming) remember(text, source);
+  remember(text, source);
   return source;
 }
 

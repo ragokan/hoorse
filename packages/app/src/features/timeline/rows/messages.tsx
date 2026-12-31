@@ -398,9 +398,9 @@ export function AssistantMessage(props: { itemId: string; message: string; phase
     return mark && mark.itemId === props.itemId ? { query: mark.query, occurrence: mark.occurrence } : null;
   };
   const full = () => find() !== null;
-  const rendered = () => (full() ? { text: props.message, capped: false } : capAssistantMessageForRender(props.message));
+  const rendered = computed(() => (full() ? { text: props.message, capped: false } : capAssistantMessageForRender(props.message)));
   const revealed = createRevealedText({ key: () => props.itemId, text: () => rendered().text, phase: () => props.phase });
-  const text = () => (full() ? rendered().text : revealed());
+  const text = computed(() => (full() ? rendered().text : revealed()));
   const cappedBytes = () => (rendered().capped && props.phase === "complete" ? getUtf8ByteLength(props.message) : null);
   return (
     <View testID="assistant-message" class="select-text">

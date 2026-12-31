@@ -181,13 +181,13 @@ function actionStatus(input: { state: FormState; field: Field | undefined; index
   if (state.phase === "done") return state.outcome === "cancelled" ? "Question dismissed." : "Answer sent.";
   if (!writable) return "Reconnect to the host to answer.";
   if (!field) return undefined;
-  const needsAnswer = (candidate: Field) => (candidate.type === "external" || ("required" in candidate && candidate.required)) && !answered(candidate, state);
-  if (needsAnswer(field)) return missing(field, state);
+  const unanswered = (candidate: Field) => needsAnswer(candidate) && !answered(candidate, state);
+  if (unanswered(field)) return missing(field, state);
   const over = (candidate: Field) => formLimit(candidate, state.answer[candidate.key]);
   if (over(field)) return over(field);
   if (!last || state.canSubmit) return undefined;
-  const blocker = state.fields.findIndex((candidate, at) => at !== index && (needsAnswer(candidate) || over(candidate)));
-  if (blocker >= 0) return needsAnswer(state.fields[blocker]!) ? `Question ${blocker + 1} still needs an answer.` : `Question ${blocker + 1}: ${over(state.fields[blocker]!)}`;
+  const blocker = state.fields.findIndex((candidate, at) => at !== index && (unanswered(candidate) || over(candidate)));
+  if (blocker >= 0) return unanswered(state.fields[blocker]!) ? `Question ${blocker + 1} still needs an answer.` : `Question ${blocker + 1}: ${over(state.fields[blocker]!)}`;
   return field.type === "number" || field.type === "integer" ? missing(field, state) : "Check your answers before submitting.";
 }
 

@@ -683,12 +683,8 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     return -1;
   };
   const findRow = (match: (row: StreamLayoutItem) => boolean): StreamLayoutItem | undefined => {
-    const source = rows();
-    for (let index = 0; index < source.length; index++) {
-      const row = source.at(index)!;
-      if (match(row)) return row;
-    }
-    return undefined;
+    const index = rowIndex(match);
+    return index < 0 ? undefined : rows().at(index);
   };
   // A jump landing: the row id tinted surface2 for JUMP_TINT_MS (cleared early by the next jump or unmount).
   const jumpTint = signal<string | null>(null);
