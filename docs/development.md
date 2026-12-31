@@ -312,7 +312,7 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
 Real machines, devices and accounts stay out of the repo: the scripts take them from the environment,
 and from `~/.config/hoorse/devices.env` when that exists (`KEY=value` lines, mode 600). The shell scripts
 (`device-test.sh`, `package-mobile.sh`) source the file, and `scripts/devices-env.ts` loads it for
-`scripts/ci-local.ts` and `scripts/ci-sweep-shards.ts`. A variable already in the environment wins.
+`scripts/ci-local.ts`. A variable already in the environment wins.
 
 | Variable                     | Read by                                                    | Meaning                                                                                                                                              |
 | ---------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -320,9 +320,7 @@ and from `~/.config/hoorse/devices.env` when that exists (`KEY=value` lines, mod
 | `HOORSE_PHONE_WINDOW_END`    | the same                                                   | The epoch second the window granted for the phone ends; both scripts refuse without it and after it                                                  |
 | `HOORSE_IPAD_UDID`           | `package-mobile.sh ios-device`, `ios-profile`              | The paired iPad's UDID                                                                                                                               |
 | `HOORSE_APPLE_TEAM`          | the same                                                   | The paid Apple team ID that signs device builds                                                                                                      |
-| `RB_SH`                      | `ci-local.ts`, `ci-sweep-shards.ts`                        | Path of the build-runner script `rb.sh`. No default: without it the headless sweep runs locally                                                      |
-| `HOORSE_SWEEP_HOSTS`         | the same                                                   | Comma-separated host names that share the headless sweep. No default: unset, one local sweep                                                         |
-| `HOORSE_SWEEP_CAPS`          | the same                                                   | `host=n,host=n`: the most sweep shards a host takes while another host can. No default: no cap                                                       |
+| `RB_SH`                      | your shell                                                 | Path of the build-runner script `rb.sh` ([quick start](../CLAUDE.md#quick-start)). No default                                                        |
 | `HOORSE_DEVCACHE`            | `ci-local.ts`, `test-cache.ts`                             | A mounted shared volume: cargo targets go to `hoorse-nsh/cargo-target` when `hoorse-nsh-mirrors` exists there, test results to `hoorse-test-results` |
 | `HOORSE_MBX`                 | `ci-local.ts`, `cached.ts`                                 | The mbx binary that caches Rust builds ([the Rust cache](caching.md#the-rust-cache)). No default: without it, jobs compile as before                 |
 | `HOORSE_MBX_CACHE`           | the same                                                   | The mbx store. Default `~/.local/share/hoorse-build/mbx-cache`                                                                                       |

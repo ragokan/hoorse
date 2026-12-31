@@ -370,7 +370,7 @@ separate from the installed user runtime.
 A build of that version that the host made itself, an AOT build, sits beside the download as
 `opencode-aot` with `opencode-aot.sha256` (the hex digest). `installTestOpenCode` returns it instead of the
 download when the digest matches, fails like the download does when it does not, and ignores a file with no
-receipt. The file is a copy, not a link. The gate's steps (`ci-local.ts`, `ci-test-shards.ts` on the other Macs) and
+receipt. The file is a copy, not a link. The gate's steps and
 every test that asks for the tested binary pick it up with no setting; a runner without the file, GitHub's
 included, downloads and tests the official binary. One harness boot (private home, the plugin loaded, the fake
 model, the first Location, stop) costs 1.75 CPU-seconds and 1.69 s on the official 2.6.0 binary and 1.09 CPU-seconds
@@ -378,9 +378,7 @@ and 1.44 s on the AOT 2.6.0 build: −38% CPU and −15% wall per boot (median o
 host). A plugin e2e file that boots several times saves about half its CPU. The cache is keyed by version, so stage a
 build once the host's tested version is the build's. The gate's job keys carry the staged build's SHA-256
 (`stagedOpenCode`; every job but `format`, `scrub`, `checks` and `app`), so staging or removing it reruns those jobs
-once, and a pass on one build never stands for the other. The key is the Mac running the gate's: stage the build on
-every Mac that runs its shards, or the shards on one without it boot the official binary under the AOT key. Stage a
-build after the machine's OpenCode tooling installs it:
+once, and a pass on one build never stands for the other. Stage a build after the machine's OpenCode tooling installs it:
 
 ```bash
 d=~/.cache/hoorse/opencode/<version>/darwin-arm64
@@ -682,41 +680,13 @@ sits in a temporary `packages/` of links to the real siblings, because the app i
 builds the same `bundle.js`, bytecode and `app.json` as the swap did. `package-macos.sh --beta` and `--trustme`
 still swap in place (restored on exit): do not run a hand-run `nsh test` beside one in a checkout.
 
-The headless sweep is sharded across hosts when the gate runs on one of them and the build-runner
-script `rb.sh` is installed (`RB_SH` is its path, with no default): `scripts/ci-sweep-shards.ts` runs one
-shard per host — its own directly in the gate tree, the others through `rb.sh` from a twin worktree
-(`trees/<sha>/gate-sweep`, a checkout of the same commit; see below) — with
-`HOORSE_SWEEP_SHARD=i/n`, balanced by the measured per-file seconds in
+`HOORSE_SWEEP_FILES=<path>` restricts a sweep to the newline-separated files in `<path>`. GitHub cuts the sweep into
+shards with `HOORSE_SWEEP_SHARD=i/n`, balanced by the measured per-file seconds in
 `packages/app/scripts/test-headless-times.json` (regenerate it from a sweep log with
-`bun packages/app/scripts/test-headless.mjs --record-times <log>`). `HOORSE_SWEEP_FILES=<path>`
-restricts a sweep to the newline-separated files in `<path>`. `HOORSE_SWEEP_HOSTS` sets the
-comma-separated host names (short names; unset, there are none and one local sweep runs). A host gets
-shards only if rb.sh would give it a slot when the sweep starts (`RB_PLAN=2`, as for plugin e2e below: asleep or away
-after five seconds, under 6 GiB of free memory with another run on it, load over rb.sh's limit and full slots all say no), and
-the others take its files. A shard whose rb.sh fails before the sweep runs, as with an rsync race against the local shard (exit 23),
-starts once more and then runs here; if the host no longer has a slot by then (it went to sleep mid-gate), there is no
-second start (rb.sh would wait for the Mac), the shard runs here and the host is dealt no more. Remote shards run under
-`rb.sh --timeout 600`, so a stuck Mac costs ten minutes, not rb.sh's hour. The sweep splits into three shards per host and deals them as hosts free up:
-the Macs are not equally busy (this one also runs the gate's other jobs; the other automatic hosts take other
-agents' builds), and with two equal shards the same weight took 92 s on one and 228 s on the other, or the
-reverse when the other host was the busy one. `HOORSE_SWEEP_SHARDS` sets the count, `HOORSE_SWEEP_CAPS=host=n` caps the shards a host takes while another host can (the Mac that hosts the Claude pool: its CPU is not the gate's to use up; a capped host takes more only when no other host is left), and `HOORSE_CI_LOCAL_SWEEP=1` forces one local sweep and one local plugin e2e (also the
-fallback on a host without `rb.sh`, or one not in `HOORSE_SWEEP_HOSTS`). `RB_SH`, `HOORSE_SWEEP_HOSTS`,
-`HOORSE_DEVCACHE` and `HOORSE_TEST_RESULTS_REMOTE` belong to the machine, not the repo: set them in
-`~/.config/hoorse/devices.env` ([host and device settings](development.md#host-and-device-settings)). A Mac that must
-run no tests, builds or benchmarks is left out of both lists that send work: it is not in `HOORSE_SWEEP_HOSTS`
-and rb.sh has no slots there and refuses it by name (`--host`, `RB_HOST`), so the sweep, the plugin e2e
-shards and a helper's builds stay off it. Nothing in the repo names a host: the gate itself runs wherever you start
-it, so don't start it on such a Mac. rb.sh also skips a host with under `RB_MEMMIN` GiB (6) of free
-memory, counted as `scripts/heavy-slots.ts` counts it, while another run is on that host, so runs queue up on a
-memory-tight host instead of piling onto it (a full gate once ran beside two emulators and other runs on a 16 GB
-host, and jetsam killed about 25 system daemons); `RB_MEMMIN=0` turns the floor off. Each shard log is kept as
-`sweep-shard-<i>-<host>.log` beside the job log; the summary merges their `N run, M cached`
-counts and cached files.
-
-Remote shards mirror a twin worktree, not the gate tree: the gate tree is written to while the jobs run (the app's
-`.nsh/types`, build outputs), and an rsync of it races them (exit 23); every shard mirrors again, so the more shards, the
-likelier the race. The shard that runs here reads the gate tree.
-
+`bun packages/app/scripts/test-headless.mjs --record-times <log>`). `HOORSE_DEVCACHE` and `HOORSE_TEST_RESULTS_REMOTE`
+belong to the machine, not the repo: set them in `~/.config/hoorse/devices.env`
+([host and device settings](development.md#host-and-device-settings)). A Mac that must run no tests, builds or
+benchmarks has no rb.sh slots and is refused by name (`--host`, `RB_HOST`); don't start the gate on it.
 The app job's `nsh check` is cached by a
 stage key like the test key — global inputs, every file of the app and protocol trees, the exact
 NSH build and toolchain — under `~/.cache/hoorse/stage-results/`. A cached green is skipped with
@@ -738,42 +708,14 @@ that list does not read; the reach graph follows relative imports, never package
 reading another package by name, or a file by a computed path: a job that reads a file outside its
 paths and its reach can be reused after that file breaks it.
 
-### Plugin e2e on several hosts
-
-`plugin-e2e` is CPU-bound: 355 tests in 72 files, six workers keeping about five cores busy for
-2 m 20 s on one host, while the sweep's other host sat at 20 % CPU. Its first pass is shared with the
-Macs in `HOORSE_SWEEP_HOSTS`: `scripts/ci-test-shards.ts` runs shard 1 here and the others through
-`rb.sh`, one per host that rb.sh would give a slot to at that moment (`RB_PLAN=2`: a train, full slots, a
-load over rb.sh's limit, a laptop on battery or a Mac that does not answer ssh leaves its files here; the sweep uses the same
-check, `freeHosts` in `scripts/ci-sweep-shards.ts`).
-The files are split into one list per host, balanced by `packages/oc-plugin/ci-timings/plugin.json` (a file
-the table lacks counts as the median): the heaviest file first, into the lightest list. A sharded run reads
-the table for the order of its files and does not write it. The lists are fixed, not dealt as hosts free up like
-the sweep's: a start on another Mac costs about ten seconds, which a job of two minutes cannot spend twice.
-
-- The other host runs the shard from a twin worktree, `trees/<sha>/gate-plugin`. rb.sh mirrors a
-  worktree under its own name and counts a host busy by it: from `gate` the shard would wait for the
-  sweep's own shard on the same host.
-- The step runs under oc-plugin's private home, where ssh finds no keys and `devices.env` is not
-  read. The script takes the real home (`userInfo().homedir`) for ssh and rb.sh; the shard that runs here
-  keeps the private one. The other host builds its own private home and tested OpenCode (`--here`), and
-  declines (exit 255, so the files run here) when its Bun is not the gate's.
-- One JUnit report and one "Ran N tests across M files." line come back, so `bunSuite` retries failed
-  files as for a local run. The retry runs here, whole and alone. A narrowed run (`--changed`: the
-  mirror has no git history) and a retry list are not sharded.
-- A shard that never started (rsync 23/24, ssh 255, rb.sh's 124) starts once more, then runs here
-  (`runShard`, as the sweep's); a shard that ran and failed is reported as it is.
-- A host's first shard sets up its `gate-plugin` mirror (install and shared build); it stays warm.
-
 ### Reading a result
 
 A run writes to `~/.local/state/hoorse-ci/<full-sha>/`:
 
 - `result`: the default gate's `pass` or `fail`; a `--full` pass writes it too. `result-full` is
   `--full`'s `pass` or `fail`.
-- `summary.txt`: the latest run's job results, wall time, CPU-seconds and notes. The CPU column is this
-  Mac's; the shards other Macs ran report theirs (`/usr/bin/time -p`) into the job log (`on other Macs:`) and
-  the summary's last line, `cpu-seconds: this Mac N · <host> N · total N`. CPU-seconds grow with load: the same
+- `summary.txt`: the latest run's job results, wall time, CPU-seconds and notes. The summary's
+  last line, `cpu-seconds: N`, adds up the jobs'. CPU-seconds grow with load: the same
   work took 1,168 on a quiet run and 1,810 beside other work, so compare gates run under the same load.
 - `<run-id>/summary.txt` (this run's summary, including its run ID), `<run-id>/inputs.json` (the run
   ID, target SHA and companion plugin path and commit, or null for the pinned plugin),

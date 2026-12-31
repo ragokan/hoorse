@@ -19,7 +19,7 @@
 // ~/.cache/hoorse/test-results/flakes.log.
 
 import * as fs from "node:fs";
-import { homedir, hostname, userInfo } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { DAEMON_E2E_FILES } from "../test-utils/opencode-ci";
 import { CI_CACHE, cacheRoot } from "./cache-root";
@@ -327,10 +327,6 @@ const PLUGIN_UNITS = [
 // Six workers keep about five cores busy (72 files, 354 tests: 239 s at three on an idle 12-core host,
 // 141 s at six).
 const PLUGIN_E2E = `${UNIT} --parallel=6 ${PLUGIN_E2E_FILES.map((file) => `./${file}`).join(" ")}`;
-// The per-file durations Bun's --shard balances plugin e2e by, when other Macs take shards (ci-test-shards.ts).
-const PLUGIN_TIMINGS = "ci-timings/plugin.json";
-// The cores the local shard keeps busy: half the files (627 CPU-seconds in all, about 3 cores at 107 s).
-const PLUGIN_SHARED_SLOTS = 3;
 export const JOBS: Job[] = [
   { name: "format", inputs: "every file", steps: [["format", "", 0, "bun fmt --check"]] },
   // The pre-push scrub guard, so a leak fails the gate and not the push: it reads the commit's history and the owner's
@@ -834,8 +830,6 @@ class JobRun {
       [REGISTRY]: this.registry,
       HOORSE_CI_SHA: run.sha,
       HOORSE_CI_GIT_DIR: run.common,
-      // Remote shards add their CPU-seconds here, one "host seconds" line each (ci-sweep-shards.ts recordRemoteCpu).
-      HOORSE_CI_CPU_LOG: join(tmp, "remote-cpu.log"),
       CARGO_TARGET_DIR: cargoTargetDir(run.tree, run.nsh),
     };
   }
@@ -1012,26 +1006,6 @@ export async function install(j: JobRun) {
     j.run.opencode[name] = value!;
 }
 
-/** Hosts the headless sweep shards run on: HOORSE_SWEEP_HOSTS, comma-separated. Unset: none, one local sweep. */
-export function sweepHosts(env: NodeJS.ProcessEnv = process.env) {
-  return (env.HOORSE_SWEEP_HOSTS ?? "")
-    .split(",")
-    .map((host) => host.trim())
-    .filter(Boolean);
-}
-
-/** Whether this CI host can shard the headless sweep across hosts through rb.sh. */
-export function shardHeadlessSweep(tree: string, env: NodeJS.ProcessEnv = process.env) {
-  if (env.HOORSE_CI_LOCAL_SWEEP === "1" || env.HOORSE_SWEEP_SHARDS === "1") return false;
-  const rb = env.RB_SH;
-  return (
-    !!rb &&
-    fs.existsSync(rb) &&
-    sweepHosts(env).includes(hostname().split(".")[0] ?? "") &&
-    fs.existsSync(join(tree, "scripts/ci-sweep-shards.ts"))
-  );
-}
-
 export async function gateJob(j: JobRun) {
   const { job } = j;
   const byLabel = new Map(job.steps.map((step) => [step[0], step]));
@@ -1067,11 +1041,7 @@ async function gateStep(j: JobRun, step: Step) {
             ...(j.run.out ? { HOORSE_CI_SWEEP_LOGS: j.run.out } : {}),
           }
         : {};
-      const runStep: Step =
-        sweep && j.run.sha && j.run.tree && shardHeadlessSweep(j.run.tree)
-          ? [label, step[1], step[2], "bun ../../scripts/ci-sweep-shards.ts"]
-          : step;
-      await plainStep(j, runStep, env);
+      await plainStep(j, step, env);
     }
   }
 }
@@ -1103,10 +1073,10 @@ async function bunSuite(j: JobRun, [label, cwd, slots, command]: Step) {
   const log = join(j.run.out, `${j.job.name}.log`);
   // Lanes share the job's log, where one suite's "Ran N tests across M files" cannot be told from
   // another's. A suite writes to a file of its own, which joins the job's log once it ends.
-  const run = async (name: string, reported: string, file: string, held = slots) => {
+  const run = async (name: string, reported: string, file: string) => {
     const own = join(j.tmp, `${slug}-${file}.out`);
     const fd = fs.openSync(own, "a");
-    const ok = await j.step(name, reported, cwd, held, {}, fd);
+    const ok = await j.step(name, reported, cwd, slots, {}, fd);
     fs.closeSync(fd);
     const text = read(own) ?? "";
     fs.appendFileSync(log, text);
@@ -1119,14 +1089,8 @@ async function bunSuite(j: JobRun, [label, cwd, slots, command]: Step) {
     return path;
   };
   const junit = join(j.tmp, `${slug}.xml`);
-  // The first pass of plugin e2e is shared with the other Macs that have a slot (ci-test-shards.ts); a rerun, a
-  // narrowed run (the other Macs have no git history for --changed) and the failed files again run here.
-  const shared = command === PLUGIN_E2E && !prior && !j.since && shardHeadlessSweep(j.run.tree);
-  const sharded = shared
-    ? `bun ../../scripts/ci-test-shards.ts --timings=${PLUGIN_TIMINGS} -- `
-    : "";
-  const reported = `${sharded}${prior ? retry(full, listFile("prior", prior)) : full} --reporter=junit --reporter-outfile=${junit}`;
-  const first = await run(label, reported, "first", shared ? PLUGIN_SHARED_SLOTS : slots);
+  const reported = `${prior ? retry(full, listFile("prior", prior)) : full} --reporter=junit --reporter-outfile=${junit}`;
+  const first = await run(label, reported, "first");
   if (first.ok) j.outcome[label] = [];
   const xml = read(junit) ?? "";
   // Only a failure, not a stop, names its files.
@@ -1165,8 +1129,6 @@ interface Result {
   notes: string;
   wall?: number;
   cpu?: number;
-  /** CPU-seconds the job's shards used on the other Macs, by host. */
-  remote?: Record<string, number>;
   steps?: Steps;
   sweep?: { ran: number; cached: number };
   cached?: { file: string; sha: string; at: string }[];
@@ -1206,8 +1168,6 @@ export async function runJob(
   await body(j).catch((error) => j.failed.push(String(error)));
   clearTimeout(timer);
   running.delete(j);
-  // Before the temp directory goes: the CPU the job's shards used on the other Macs.
-  const remote = remoteCpu(read(join(tmp, "remote-cpu.log")) ?? "");
   let sweep:
     | {
         ran: number;
@@ -1230,7 +1190,6 @@ export async function runJob(
   else remove(tmp);
   const [wall, cpu] = [Math.round((Date.now() - started) / 1000), Math.round(j.cpu)];
   j.write(`${job.name}: ${cpu} CPU-seconds in ${wall} s (${(cpu / (wall || 1)).toFixed(1)} cores)`);
-  if (Object.keys(remote).length) j.write(`${job.name}: on other Macs: ${JSON.stringify(remote)}`);
   fs.closeSync(j.log);
   for (const { file, reason } of sweep?.flaky ?? [])
     j.flaky.push({ step: "app tests", file, reason });
@@ -1249,7 +1208,6 @@ export async function runJob(
     notes,
     wall,
     cpu,
-    remote,
     steps: j.outcome,
     ...(j.flaky.length ? { flaky: j.flaky } : {}),
     ...(sweep
@@ -1278,30 +1236,10 @@ function notRun(name: string, pass: Pass | undefined): Result {
   };
 }
 
-/** The `host seconds` lines remote shards left (HOORSE_CI_CPU_LOG), summed by host. */
-export function remoteCpu(text: string) {
-  const byHost: Record<string, number> = {};
-  for (const [, host, seconds] of text.matchAll(/^(\S+) ([\d.]+)$/gm))
-    byHost[host] = (byHost[host] ?? 0) + Number(seconds);
-  return byHost;
-}
-
 const line = ({ name, status, wall, cpu, notes }: Result) => {
   const [took, used] = [wall === undefined ? "-" : duration(wall), String(cpu ?? "-")];
   return `${name.padEnd(17)} ${status.padEnd(8)} ${took.padStart(7)} ${used.padStart(5)} ${notes}`.trimEnd();
 };
-
-/** CPU-seconds the gate used, here and on the other Macs. */
-export function cpuTotals(rows: readonly Result[]) {
-  const here = rows.reduce((total, row) => total + (row.cpu ?? 0), 0);
-  const away: Record<string, number> = {};
-  for (const row of rows)
-    for (const [host, seconds] of Object.entries(row.remote ?? {}))
-      away[host] = (away[host] ?? 0) + seconds;
-  const hosts = Object.entries(away).map(([host, seconds]) => `${host} ${Math.round(seconds)}`);
-  const total = here + Object.values(away).reduce((sum, seconds) => sum + seconds, 0);
-  return `cpu-seconds: this Mac ${here}${hosts.length ? ` · ${hosts.join(" · ")}` : ""} · total ${Math.round(total)}`;
-}
 
 /** Writes the summary and the verdict: `result` for the default gate, `result-full` for --full. */
 function summarize(run: ActiveRun, rows: Result[], base: string, ms: number, stopped: boolean) {
@@ -1337,7 +1275,7 @@ function summarize(run: ActiveRun, rows: Result[], base: string, ms: number, sto
         ]
       : []),
     "",
-    cpuTotals(rows),
+    `cpu-seconds: ${rows.reduce((total, row) => total + (row.cpu ?? 0), 0)}`,
     `result: ${stopped ? "interrupted" : (result ?? "incomplete")}`,
   ].join("\n");
   console.log(`\n${summary}\n\nci-local: ${join(run.out, "summary.txt")}`);
