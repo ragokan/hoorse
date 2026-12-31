@@ -1,6 +1,7 @@
 // The daemon's git RPC handler: reads run concurrently, mutations for the same repository root
 // are queued one after another (git index lock) so two taps cannot race each other.
 import type { GitInboundRequest, GitOutboundMessage } from "@hoorse/protocol/git-messages";
+import type { GitCommitsPayload, GitStatusPayload } from "@hoorse/protocol/git";
 import { readFileDiff, readCommitDiff } from "./diff.js";
 import { listBranches, listCommits } from "./history.js";
 import {
@@ -12,33 +13,43 @@ import {
   syncAction,
   unstagePaths,
 } from "./mutations.js";
-import { findRepositoryRoot } from "./run.js";
+import { resolveRepository } from "./run.js";
 import { readStatus } from "./status.js";
 import { discoverRepos } from "./repos.js";
 import { unreachableCommits } from "./worktree.js";
 
 const queues = new Map<string, Promise<unknown>>();
 
-async function serialized<T>(directory: string, run: () => Promise<T>): Promise<T> {
-  let key = directory;
-  try {
-    key = (await findRepositoryRoot(directory)) ?? directory;
-  } catch {
-    // keep the raw folder as the queue key
-  }
-  const previous = queues.get(key) ?? Promise.resolve();
-  const next = previous.then(run, run);
+async function serialized<T>(root: string, run: () => Promise<T>): Promise<T> {
+  const next = (queues.get(root) ?? Promise.resolve()).then(run, run);
   const settled = next.then(
     () => undefined,
     () => undefined,
   );
-  queues.set(key, settled);
+  queues.set(root, settled);
   try {
     return await next;
   } finally {
-    if (queues.get(key) === settled) queues.delete(key);
+    if (queues.get(root) === settled) queues.delete(root);
   }
 }
+
+/** Runs `run` on the folder's repository, or answers with `refused` and why there is none. */
+async function inRepository<T, F extends object>(
+  directory: string,
+  refused: F,
+  run: (root: string) => Promise<T>,
+): Promise<T | (F & { error: string })> {
+  const found = await resolveRepository(directory);
+  return "error" in found ? { ...refused, error: found.error } : run(found.root);
+}
+
+/** `inRepository` for a change: one at a time in each repository. */
+const change = <T, F extends object>(
+  directory: string,
+  refused: F,
+  run: (root: string) => Promise<T>,
+) => inRepository(directory, refused, (root) => serialized(root, () => run(root)));
 
 /**
  * The reads running now, by what they ask. The Git tab's surfaces ask for the same status and history
@@ -63,8 +74,8 @@ function sharedReads<T>() {
   };
 }
 
-const statusReads = sharedReads<Awaited<ReturnType<typeof readStatus>>>();
-const commitReads = sharedReads<Awaited<ReturnType<typeof listCommits>>>();
+const statusReads = sharedReads<GitStatusPayload>();
+const commitReads = sharedReads<GitCommitsPayload>();
 
 const READS = new Set<GitInboundRequest["type"]>([
   "git.repos.request",
@@ -92,115 +103,81 @@ export async function handleGitRequest(message: GitInboundRequest): Promise<GitO
 }
 
 async function answer(message: GitInboundRequest): Promise<GitOutboundMessage> {
-  const requestId = message.requestId;
+  const { requestId, directory } = message;
   switch (message.type) {
     case "git.repos.request": {
-      const result = await discoverRepos(message.directory, message.refresh === true);
+      const result = await discoverRepos(directory, message.refresh === true);
       return { type: "git.repos.response", payload: { requestId, ...result } };
     }
     case "git.worktree.unreachable.request": {
-      const result = await unreachableCommits(message.directory);
+      const result = await inRepository(directory, {}, unreachableCommits);
       return { type: "git.worktree.unreachable.response", payload: { requestId, ...result } };
     }
     case "git.status.request": {
-      const status = await statusReads.read(message.directory, () =>
-        serialized(message.directory, () => readStatus(message.directory)),
-      );
+      const status = await statusReads.read(directory, async () => {
+        const read = await change(directory, {}, readStatus);
+        return { isRepo: read.error !== "Not a Git repository.", ...read };
+      });
       return { type: "git.status.response", payload: { requestId, ...status } };
     }
     case "git.diff.request": {
-      const result = await readFileDiff({
-        directory: message.directory,
-        path: message.path,
-        originalPath: message.originalPath,
-        staged: message.staged,
-        context: message.context,
-        ignoreWhitespace: message.ignoreWhitespace,
-      });
-      return {
-        type: "git.diff.response",
-        payload: { requestId, file: result.file, error: result.error },
-      };
+      const result = await inRepository(directory, { file: null }, (root) =>
+        readFileDiff(root, message),
+      );
+      return { type: "git.diff.response", payload: { requestId, ...result } };
     }
     case "git.branches.request": {
-      const result = await listBranches(message.directory, message.search, message.limit);
+      const result = await inRepository(directory, { current: null, branches: [] }, (root) =>
+        listBranches(root, message.search, message.limit),
+      );
       return { type: "git.branches.response", payload: { requestId, ...result } };
     }
     case "git.commits.request": {
-      const { directory, base, limit } = message;
+      const { base, limit } = message;
       const result = await commitReads.read(JSON.stringify([directory, base, limit]), () =>
-        listCommits(directory, base, limit),
+        inRepository(directory, { baseRef: null, commits: [] }, (root) =>
+          listCommits(root, base, limit),
+        ),
       );
       return { type: "git.commits.response", payload: { requestId, ...result } };
     }
     case "git.commitDiff.request": {
-      const result = await readCommitDiff(message.directory, message.sha);
+      const result = await inRepository(directory, { files: [], truncated: false }, (root) =>
+        readCommitDiff(root, message.sha),
+      );
       return { type: "git.commitDiff.response", payload: { requestId, ...result } };
     }
     case "git.stage.request": {
-      const result = await serialized(message.directory, () =>
-        stagePaths(message.directory, { paths: message.paths, all: message.all }),
-      );
-      return { type: "git.stage.response", payload: { requestId, error: result.error } };
+      const result = await change(directory, {}, (root) => stagePaths(root, message));
+      return { type: "git.stage.response", payload: { requestId, ...result } };
     }
     case "git.unstage.request": {
-      const result = await serialized(message.directory, () =>
-        unstagePaths(message.directory, { paths: message.paths, all: message.all }),
-      );
-      return { type: "git.unstage.response", payload: { requestId, error: result.error } };
+      const result = await change(directory, {}, (root) => unstagePaths(root, message));
+      return { type: "git.unstage.response", payload: { requestId, ...result } };
     }
     case "git.discard.request": {
-      const result = await serialized(message.directory, () =>
-        discardPaths(message.directory, message),
-      );
-      return { type: "git.discard.response", payload: { requestId, error: result.error } };
+      const result = await change(directory, {}, (root) => discardPaths(root, message));
+      return { type: "git.discard.response", payload: { requestId, ...result } };
     }
     case "git.commit.request": {
-      const result = await serialized(message.directory, () =>
-        commitChanges(message.directory, { message: message.message, amend: message.amend }),
-      );
-      return {
-        type: "git.commit.response",
-        payload: { requestId, error: result.error, ...(result.sha ? { sha: result.sha } : {}) },
-      };
+      const result = await change(directory, {}, (root) => commitChanges(root, message));
+      return { type: "git.commit.response", payload: { requestId, ...result } };
     }
     case "git.branch.checkout.request": {
-      const result = await serialized(message.directory, () =>
-        checkoutBranch(message.directory, {
-          branch: message.branch,
-          create: message.create,
-          startPoint: message.startPoint,
-        }),
+      const result = await change(directory, { reason: "invalid" as const }, (root) =>
+        checkoutBranch(root, message),
       );
-      return {
-        type: "git.branch.checkout.response",
-        payload: {
-          requestId,
-          error: result.error,
-          ...(result.branch ? { branch: result.branch } : {}),
-          ...(result.reason !== undefined ? { reason: result.reason } : {}),
-        },
-      };
+      return { type: "git.branch.checkout.response", payload: { requestId, ...result } };
     }
     case "git.stash.request": {
-      const result = await serialized(message.directory, () =>
-        stashAction(message.directory, message),
-      );
+      const result = await change(directory, {}, (root) => stashAction(root, message));
       return { type: "git.stash.response", payload: { requestId, ...result } };
     }
     case "git.sync.request": {
-      const result = await syncAction(message.directory, message, (run) =>
-        serialized(message.directory, run),
+      const result = await inRepository(directory, { ok: false }, (root) =>
+        syncAction(root, message, (run) => serialized(root, run)),
       );
-      return {
-        type: "git.sync.response",
-        payload: {
-          requestId,
-          ok: result.ok,
-          error: result.error,
-          ...(result.summary ? { summary: result.summary } : {}),
-        },
-      };
+      return { type: "git.sync.response", payload: { requestId, ...result } };
     }
     default:
       return message satisfies never;

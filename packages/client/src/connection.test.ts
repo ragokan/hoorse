@@ -1,15 +1,7 @@
 import { FileTransferOpcode, encodeFileTransferFrame } from "@hoorse/protocol/binary-frames/index";
-import {
-  adler32,
-  COMPRESSED_TEXT_OPCODE,
-  compressedTextBlocks,
-  InflateError,
-  readCompressedTextHeader,
-} from "@hoorse/protocol/binary-frames/compressed-text";
+import { adler32, COMPRESSED_TEXT_OPCODE } from "@hoorse/protocol/binary-frames/compressed-text";
 import { TextFrameWindow } from "@hoorse/protocol/binary-frames/compressed-text-codec";
-import { TextFrameStreamReader } from "@hoorse/protocol/binary-frames/compressed-text-stream";
-import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@hoorse/protocol/websocket-message-limit";
-import { constants, deflateRawSync, inflateRawSync } from "node:zlib";
+import { constants, deflateRawSync } from "node:zlib";
 import { waitFor } from "../../../test-utils/bun.js";
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
@@ -22,6 +14,7 @@ import {
 } from "./daemon-client";
 import { createWebSocketTransportFactory } from "./daemon-client-websocket-transport.js";
 import { closing } from "../../../test-utils/closing.js";
+import { zlibTextFrameReader } from "../../../test-utils/text-frame-reader.js";
 
 function recordTransitions(transitions: object[]): Logger {
   return {
@@ -40,32 +33,6 @@ function retryDelay(client: DaemonClient, now: number): number {
   if (state.status !== "disconnected" || !state.nextRetryAt) throw new Error("No retry scheduled");
   return Date.parse(state.nextRetryAt) - now;
 }
-
-// A synchronous reader over zlib, like the app's native one, and the web stream reader.
-function zlibTextFrameReader() {
-  const window = new TextFrameWindow();
-  const decoder = new TextDecoder();
-  return {
-    read(frame: Uint8Array): string {
-      const { length, checksum } = readCompressedTextHeader(frame, MAX_WEBSOCKET_MESSAGE_BYTES);
-      const dictionary = window.dictionary();
-      const text = new Uint8Array(
-        inflateRawSync(compressedTextBlocks(frame), {
-          finishFlush: constants.Z_SYNC_FLUSH,
-          ...(dictionary.length > 0 ? { dictionary } : {}),
-        }),
-      );
-      if (text.length !== length || adler32(text) !== checksum)
-        throw new InflateError("Compressed text does not match its header");
-      window.append(text);
-      return decoder.decode(text);
-    },
-  };
-}
-const textFrameReaders = {
-  native: () => zlibTextFrameReader(),
-  stream: () => new TextFrameStreamReader(),
-};
 
 // The daemon's TextFrameCompressor, as the wire defines it (binary-frames/compressed-text.ts).
 function compressedTextEncoder(): (text: string) => Uint8Array {
@@ -99,7 +66,7 @@ function connection(
     helloTimeoutMs?: number;
     acknowledgeHello?: boolean;
     /** The client asks for compressed text frames and reads them with this reader. */
-    compression?: keyof typeof textFrameReaders;
+    compression?: boolean;
     /** The daemon sends its text as compressed frames, one window per transport. */
     compressFrames?: boolean;
     onSend?: (
@@ -201,9 +168,7 @@ function connection(
       asked = false;
       return { ...transport };
     },
-    ...(options.compression
-      ? { createTextFrameReader: textFrameReaders[options.compression] }
-      : {}),
+    ...(options.compression ? { createTextFrameReader: zlibTextFrameReader } : {}),
     reconnect: {
       enabled: options.reconnect ?? false,
       quickForegroundRetry: options.quickForegroundRetry,
@@ -1811,60 +1776,56 @@ test("a correlated restart acknowledgement settles before disconnect", async () 
   expect(await request).toMatchObject({ status, requestId });
 });
 
-for (const reader of ["native", "stream"] as const) {
-  test(`compressed text frames read in order, and again after a reconnect (${reader})`, async () => {
-    await using h = connection({ compression: reader, compressFrames: true, reconnect: true });
-    await h.establish();
-    expect(h.sent[0]).toMatchObject({ type: "hello", compression: ["deflate"] });
-    expect(h.client.getConnectionState().status).toBe("connected");
-    expect(h.client.getLastServerInfoMessage()?.serverId).toBe("test");
-    const numbers: unknown[] = [];
-    h.client.subscribeRawMessages((message) => {
-      if (message.type === "status") numbers.push(message.payload.n);
-    });
-    // Repeated deltas refer back into the frames before them.
-    const status = (n: number) => ({
-      type: "status",
-      payload: { status: "probe", n, text: "x".repeat(400) },
-    });
-    for (let n = 0; n < 5; n += 1) h.receive(status(n));
-    await waitFor(() => expect(numbers).toEqual([0, 1, 2, 3, 4]));
-    expect(
-      h.compress(JSON.stringify({ type: "session", message: status(5) })).byteLength,
-    ).toBeLessThan(40);
-
-    // The new socket's daemon compresses from an empty window.
-    h.disconnect({ code: 1006 });
-    await h.establish();
-    expect(h.transports()).toBe(2);
-    expect(h.client.getConnectionState().status).toBe("connected");
-    h.receive(status(6));
-    await waitFor(() => expect(numbers.at(-1)).toBe(6));
+test("compressed text frames read in order, and again after a reconnect", async () => {
+  await using h = connection({ compression: true, compressFrames: true, reconnect: true });
+  await h.establish();
+  expect(h.sent[0]).toMatchObject({ type: "hello", compression: ["deflate"] });
+  expect(h.client.getConnectionState().status).toBe("connected");
+  expect(h.client.getLastServerInfoMessage()?.serverId).toBe("test");
+  const numbers: unknown[] = [];
+  h.client.subscribeRawMessages((message) => {
+    if (message.type === "status") numbers.push(message.payload.n);
   });
-
-  test(`a compressed frame the client cannot read drops the socket and reconnects (${reader})`, async () => {
-    await using h = connection({ compression: reader, compressFrames: true, reconnect: true });
-    await h.establish();
-    const messages: SessionOutboundMessage[] = [];
-    h.client.subscribeRawMessages((message) => messages.push(message));
-    const frame = h.compress(
-      JSON.stringify({
-        type: "session",
-        message: { type: "status", payload: { status: "probe" } },
-      }),
-    );
-    frame[5] = frame[5] ^ 0xff;
-    h.raw(frame);
-    await waitFor(() =>
-      expect(h.closes.at(-1)).toEqual({ code: 1007, reason: "Unreadable frame" }),
-    );
-    expect(messages).toEqual([]);
-    expect(h.client.getConnectionState().status).not.toBe("connected");
+  // Repeated deltas refer back into the frames before them.
+  const status = (n: number) => ({
+    type: "status",
+    payload: { status: "probe", n, text: "x".repeat(400) },
   });
-}
+  for (let n = 0; n < 5; n += 1) h.receive(status(n));
+  await waitFor(() => expect(numbers).toEqual([0, 1, 2, 3, 4]));
+  expect(
+    h.compress(JSON.stringify({ type: "session", message: status(5) })).byteLength,
+  ).toBeLessThan(40);
+
+  // The new socket's daemon compresses from an empty window.
+  h.disconnect({ code: 1006 });
+  await h.establish();
+  expect(h.transports()).toBe(2);
+  expect(h.client.getConnectionState().status).toBe("connected");
+  h.receive(status(6));
+  await waitFor(() => expect(numbers.at(-1)).toBe(6));
+});
+
+test("a compressed frame the client cannot read drops the socket and reconnects", async () => {
+  await using h = connection({ compression: true, compressFrames: true, reconnect: true });
+  await h.establish();
+  const messages: SessionOutboundMessage[] = [];
+  h.client.subscribeRawMessages((message) => messages.push(message));
+  const frame = h.compress(
+    JSON.stringify({
+      type: "session",
+      message: { type: "status", payload: { status: "probe" } },
+    }),
+  );
+  frame[5] = frame[5] ^ 0xff;
+  h.raw(frame);
+  await waitFor(() => expect(h.closes.at(-1)).toEqual({ code: 1007, reason: "Unreadable frame" }));
+  expect(messages).toEqual([]);
+  expect(h.client.getConnectionState().status).not.toBe("connected");
+});
 
 test("after a frame it cannot read, the client asks its next sockets for plain text", async () => {
-  await using h = connection({ compression: "native", compressFrames: true, reconnect: true });
+  await using h = connection({ compression: true, compressFrames: true, reconnect: true });
   await h.establish();
   const frame = h.compress(
     JSON.stringify({
@@ -1885,23 +1846,4 @@ test("after a frame it cannot read, the client asks its next sockets for plain t
   h.client.subscribeRawMessages((message) => messages.push(message));
   h.receive({ type: "status", payload: { status: "probe" } });
   expect(messages).toHaveLength(1);
-});
-
-test("frames and the close behind a compressed frame wait for its text", async () => {
-  await using h = connection({ compression: "stream", compressFrames: true, reconnect: true });
-  await h.establish();
-  const order: unknown[] = [];
-  h.client.subscribeRawMessages((message) => {
-    if (message.type === "status") order.push(message.payload.status);
-  });
-  const message = (status: string) =>
-    JSON.stringify({ type: "session", message: { type: "status", payload: { status } } });
-  h.raw(h.compress(message("first")));
-  h.raw(message("plain"));
-  h.raw(h.compress(message("third")));
-  h.disconnect({ code: 1006 });
-  expect(order).toEqual([]);
-  expect(h.client.getConnectionState().status).toBe("connected");
-  await waitFor(() => expect(order).toEqual(["first", "plain", "third"]));
-  await waitFor(() => expect(h.client.getConnectionState().status).not.toBe("connected"));
 });

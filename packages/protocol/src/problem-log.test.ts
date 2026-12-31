@@ -8,12 +8,10 @@ import {
   expireProblems,
   formatProblemAsText,
   listProblems,
-  mergeProblem,
   ProblemLogFileSchema,
   PROBLEM_CONTEXTS_KEPT,
   redactText,
   toProblemLogFile,
-  type ProblemEntry,
   type ProblemInput,
 } from "./problem-log.js";
 
@@ -124,26 +122,6 @@ describe("grouping", () => {
       "agent-10",
       "agent-11",
     ]);
-  });
-
-  test("merging a reported group adds its count and recomputes its id", () => {
-    const log = createProblemLog({ file: null, maxBytes: MB });
-    addProblem(log, occurrence({ at: new Date("2026-10-30T10:00:00Z") }));
-    const [entry] = listProblems(log);
-    const result = mergeProblem(log, {
-      ...entry,
-      id: "chosen-by-the-client",
-      count: 7,
-      lastSeenAt: "2026-10-30T11:00:00.000Z",
-      contexts: [{ at: "2026-10-30T11:00:00.000Z", fields: { route: "/sessions" } }],
-    });
-
-    expect(result).toBe("merged");
-    const [merged] = listProblems(log);
-    expect(merged?.id).toBe(entry?.id);
-    expect(merged?.count).toBe(8);
-    expect(merged?.lastSeenAt).toBe("2026-10-30T11:00:00.000Z");
-    expect(merged?.contexts.at(-1)?.fields.route).toBe("/sessions");
   });
 });
 
@@ -296,21 +274,6 @@ describe("redaction", () => {
     expect(redactText(input)).toBe(expected);
   });
 });
-
-function reported(overrides: Partial<ProblemEntry> = {}): ProblemEntry {
-  return {
-    id: "chosen-by-sender",
-    level: "error",
-    source: "app",
-    message: "Relay channel failed",
-    stack: "Error: Relay channel failed\n    at open (relay.js:1:1)",
-    count: 3,
-    firstSeenAt: "2026-10-30T10:00:00.000Z",
-    lastSeenAt: "2026-10-30T10:05:00.000Z",
-    contexts: [{ at: "2026-10-30T10:05:00.000Z", fields: { serverId: "srv_one" } }],
-    ...overrides,
-  };
-}
 
 // What the daemon records for each input, and what a second pass over it must leave as it is.
 const REDACTED_VALUES: Array<[string, string]> = [
@@ -933,19 +896,6 @@ describe("ceiling", () => {
     clearProblems(log);
     expect(listProblems(log)).toHaveLength(0);
     expect(log.refused).toBe(0);
-  });
-});
-
-describe("merging", () => {
-  test("a lower merge ceiling refuses new entries but still counts known ones", () => {
-    const log = createProblemLog({ file: null, maxBytes: MB });
-    expect(mergeProblem(log, reported())).toBe("added");
-    expect(mergeProblem(log, reported({ message: "another" }), { maxBytes: log.bytes })).toBe(
-      "refused",
-    );
-    expect(mergeProblem(log, reported(), { maxBytes: log.bytes })).toBe("merged");
-    expect(log.refused).toBe(3);
-    expect(listProblems(log)[0]?.count).toBe(6);
   });
 });
 

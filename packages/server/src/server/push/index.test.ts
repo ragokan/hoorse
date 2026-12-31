@@ -678,27 +678,19 @@ describe("push notifications", () => {
           first.notifications.detach(source);
         },
       },
-      onMessage(message) {
-        outbound.push(message);
-      },
-      async onMessageToSource(_source, message) {
+      send(message) {
         outbound.push(message);
       },
     });
-    const source = {};
-    session.attachClientSource(source);
     let next: ReturnType<typeof slowPush> | undefined;
     try {
-      await session.handleMessage(
-        {
-          type: "client_heartbeat",
-          deviceType: "web",
-          appVisible: true,
-          lastActivityAt: new Date().toISOString(),
-          completionNotifications: true,
-        },
-        source,
-      );
+      await session.handleMessage({
+        type: "client_heartbeat",
+        deviceType: "web",
+        appVisible: true,
+        lastActivityAt: new Date().toISOString(),
+        completionNotifications: true,
+      });
       const message = {
         type: "notifications.completion",
         payload: {
@@ -710,11 +702,15 @@ describe("push notifications", () => {
           },
         },
       } as const;
+      // Nothing reaches a socket before its hello is answered.
+      await expect(sendDesktop?.(message)).rejects.toThrow("not been greeted");
+      expect(outbound).toEqual([]);
+      session.greet({ status: "server_info", serverId: "queue-host", permissions: [] });
       await sendDesktop?.(message);
       expect(outbound).toContainEqual(message);
       outbound.length = 0;
       session.setPermissions(["daemon.read"]);
-      expect(detached).toEqual([source]);
+      expect(detached).toEqual([session]);
       expect(await sendDesktop?.(message)).toBe(false);
       first.emit("session.execution.succeeded", "root");
       await first.notifications.close();
@@ -727,7 +723,7 @@ describe("push notifications", () => {
       const recovered = next;
       await waitFor(() => expect(recovered.deliveries).toHaveLength(1));
     } finally {
-      await session.cleanup();
+      await session.close();
       await first.notifications.close();
       await next?.notifications.close();
     }
@@ -2326,54 +2322,50 @@ describe("a device's Board alerts choice", () => {
       daemonConfigStore: new DaemonConfigStore(home, {}),
       pushNotifications,
       ...(principalId ? { principalId } : {}),
-      onMessage() {},
-      async onMessageToSource() {},
+      send() {},
     });
-    const source = {};
-    instance.attachClientSource(source);
-    return { instance, source, renewals, heartbeats };
+    return { instance, renewals, heartbeats };
   }
 
   test("register_push_token stores what the device asked for; a missing answer is a no", async () => {
-    const { instance, source, renewals } = session();
+    const { instance, renewals } = session();
     try {
       for (const boardAlerts of [true, false, undefined])
-        await instance.handleMessage(
-          { type: "register_push_token", token: "ExponentPushToken[phone]", boardAlerts },
-          source,
-        );
+        await instance.handleMessage({
+          type: "register_push_token",
+          token: "ExponentPushToken[phone]",
+          boardAlerts,
+        });
       expect(renewals).toEqual([
         ["ExponentPushToken[phone]", undefined, true],
         ["ExponentPushToken[phone]", undefined, false],
         ["ExponentPushToken[phone]", undefined, false],
       ]);
     } finally {
-      await instance.cleanup();
+      await instance.close();
     }
   });
 
   test("a heartbeat renews the token without answering for the device, and carries boardNotifications to the presence", async () => {
-    const { instance, source, renewals, heartbeats } = session();
+    const { instance, renewals, heartbeats } = session();
     try {
-      await instance.handleMessage(
-        { type: "register_push_token", token: "ExponentPushToken[phone]", boardAlerts: true },
-        source,
-      );
-      await instance.handleMessage(
-        {
-          type: "client_heartbeat",
-          deviceType: "web",
-          appVisible: true,
-          lastActivityAt: new Date().toISOString(),
-          completionNotifications: true,
-          boardNotifications: true,
-        },
-        source,
-      );
+      await instance.handleMessage({
+        type: "register_push_token",
+        token: "ExponentPushToken[phone]",
+        boardAlerts: true,
+      });
+      await instance.handleMessage({
+        type: "client_heartbeat",
+        deviceType: "web",
+        appVisible: true,
+        lastActivityAt: new Date().toISOString(),
+        completionNotifications: true,
+        boardNotifications: true,
+      });
       expect(renewals.at(-1)).toEqual(["ExponentPushToken[phone]", undefined, undefined]);
       expect(heartbeats).toEqual([expect.objectContaining({ boardNotifications: true })]);
     } finally {
-      await instance.cleanup();
+      await instance.close();
     }
   });
 });

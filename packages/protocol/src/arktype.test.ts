@@ -1,28 +1,22 @@
 import "@hoorse/protocol/arktype.config";
 import { describe, expect, test } from "bun:test";
 import { type } from "arktype";
-import { codePointLength, JsonValue, orElse } from "./arktype.js";
+import { codePointLength, JsonValue } from "./arktype.js";
 
-const Theme = type("'light' | 'dark'");
-const Tags = type("string[]");
 const Settings = type({
   name: "string",
   "nick?": "string",
   count: "number = 3",
-  theme: type("unknown").pipe(orElse(Theme, "light")).default("light"),
-  tags: type("unknown")
-    .pipe(orElse(Tags, []))
-    .default(() => []),
+  extra: JsonValue,
 });
 
 describe("the shared configuration", () => {
   test("removes undeclared keys and accepts undefined at optional keys, as zod did", () => {
-    expect(Settings({ name: "a", nick: undefined, extra: 1, theme: "dark" })).toEqual({
+    expect(Settings({ name: "a", nick: undefined, extra: 1, undeclared: 1 })).toEqual({
       name: "a",
       nick: undefined,
       count: 3,
-      theme: "dark",
-      tags: [],
+      extra: 1,
     });
   });
 
@@ -30,22 +24,6 @@ describe("the shared configuration", () => {
     // A precompiled definition is a standalone validator over a plain prototype (ArkType 3.0.11); arktype's own
     // Type, which the build would have to ship to parse this definition, is a BaseRoot.
     expect((Settings as object).constructor.name).toBe("Object");
-  });
-});
-
-describe("orElse", () => {
-  test("replaces invalid and missing values with the fallback, as zod's .catch()", () => {
-    expect(Settings({ name: "a", theme: 7, tags: "x" })).toEqual({
-      name: "a",
-      count: 3,
-      theme: "light",
-      tags: [],
-    });
-    expect(Settings({ name: "a", theme: undefined })).toMatchObject({ theme: "light" });
-  });
-
-  test("leaves the rest of the object to its own checks", () => {
-    expect(Settings({ name: 1 }) instanceof type.errors).toBe(true);
   });
 });
 

@@ -5,18 +5,9 @@ import { scorePathMatch, type MatchScore } from "@hoorse/protocol/search/text-ma
 import { createLimit } from "./limit.js";
 import { isPathInsideRoot } from "./path.js";
 
-export type DirectorySuggestionKind = "file" | "directory";
-
-export interface DirectorySuggestionEntry {
-  path: string;
-  kind: DirectorySuggestionKind;
-}
-
-export interface SearchDirectoryEntriesOptions {
+export interface SearchDirectoriesOptions {
   root: string;
   query: string;
-  includeFiles?: boolean;
-  includeDirectories?: boolean;
   rootAliases?: string[];
   limit?: number;
   maxDepth?: number;
@@ -43,13 +34,7 @@ interface QueryPlan {
 interface ChildEntry {
   name: string;
   resolvedPath: string;
-  kind: DirectorySuggestionKind;
   viaSymlink: boolean;
-}
-
-interface RawChildEntry {
-  name: string;
-  kind: DirectorySuggestionKind | "symlink";
 }
 
 interface WalkStart {
@@ -69,7 +54,8 @@ interface TraversedEntry extends ChildEntry {
   depth: number;
 }
 
-interface RankedEntry extends DirectorySuggestionEntry, RankFields {
+interface RankedEntry extends RankFields {
+  path: string;
   depth: number;
 }
 
@@ -196,15 +182,13 @@ const IGNORED_DIRECTORY_NAMES = new Set([
 // path stays inside the root. Folder-scoped search is OpenCode's `fs.find` (server-control-session).
 // Deadlines stop one consumer; shared filesystem calls stay pooled until they settle so other
 // searches can continue using the same read.
-export async function searchDirectoryEntries(
-  options: SearchDirectoryEntriesOptions,
-): Promise<DirectorySuggestionEntry[]> {
+export async function searchDirectories(options: SearchDirectoriesOptions): Promise<string[]> {
   const timeoutMs = options.timeoutMs;
   if (timeoutMs === undefined) return searchEntries(options);
   const controller = new AbortController();
   const partial: RankedEntry[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<DirectorySuggestionEntry[]>((resolve) => {
+  const deadline = new Promise<string[]>((resolve) => {
     timer = setTimeout(
       () => {
         controller.abort();
@@ -223,10 +207,10 @@ export async function searchDirectoryEntries(
 }
 
 async function searchEntries(
-  options: SearchDirectoryEntriesOptions,
+  options: SearchDirectoriesOptions,
   signal?: AbortSignal,
   partial?: RankedEntry[],
-): Promise<DirectorySuggestionEntry[]> {
+): Promise<string[]> {
   const root = await resolveDirectory(options.root, signal);
   if (!root) return [];
 
@@ -247,7 +231,7 @@ async function searchEntries(
   const ranked = await searchCandidates(input);
   const results = sortAndFormat(ranked).slice(0, input.limit);
   return exact
-    ? [exact, ...results.filter((entry) => !sameEntry(entry, exact))].slice(0, input.limit)
+    ? [exact, ...results.filter((entry) => entry !== exact)].slice(0, input.limit)
     : results;
 }
 
@@ -320,14 +304,10 @@ async function resolveExistingPaths(
 }
 
 function buildSearchInput(
-  options: SearchDirectoryEntriesOptions,
+  options: SearchDirectoriesOptions,
   root: string,
   excludedDiscoveryPaths: Set<string>,
 ): SearchInput | null {
-  const includeDirectories = options.includeDirectories ?? true;
-  const includeFiles = options.includeFiles ?? false;
-  if (!includeDirectories && !includeFiles) return null;
-
   const plan = parseQuery({
     query: options.query,
     root,
@@ -339,8 +319,6 @@ function buildSearchInput(
   return {
     root,
     plan,
-    includeDirectories,
-    includeFiles,
     limit: normalizeLimit(options.limit),
     maxDepth: options.maxDepth ?? DEFAULT_MAX_DEPTH,
     maxEntriesScanned: options.maxEntriesScanned ?? DEFAULT_MAX_ENTRIES_SCANNED,
@@ -350,20 +328,14 @@ function buildSearchInput(
   };
 }
 
-async function findExactEntry(input: SearchInput): Promise<DirectorySuggestionEntry | null> {
+async function findExactEntry(input: SearchInput): Promise<string | null> {
   if (!input.plan.normalizedQuery) return null;
   const visiblePath = path.resolve(input.root, input.plan.normalizedQuery);
   const resolvedPath = await realpath(visiblePath, input.signal).catch(() => null);
   if (!resolvedPath || !isPathInsideRoot(input.root, resolvedPath)) return null;
   const info = await stat(resolvedPath, input.signal).catch(() => null);
-  const kind = getEntryKind(info);
-  if (
-    !kind ||
-    (kind === "directory" && !input.includeDirectories) ||
-    (kind === "file" && !input.includeFiles)
-  )
-    return null;
-  return { path: await withResolvedSpelling(visiblePath, resolvedPath, input.signal), kind };
+  if (!info?.isDirectory()) return null;
+  return withResolvedSpelling(visiblePath, resolvedPath, input.signal);
 }
 
 interface SearchInput {
@@ -372,8 +344,6 @@ interface SearchInput {
   listRootChildren?: boolean;
   root: string;
   plan: QueryPlan;
-  includeDirectories: boolean;
-  includeFiles: boolean;
   limit: number;
   maxDepth: number;
   maxEntriesScanned: number;
@@ -436,12 +406,7 @@ async function* walkBranch(
   visited: Set<string>,
 ): AsyncGenerator<TraversedEntry> {
   yield entry;
-  if (
-    entry.kind !== "directory" ||
-    visited.has(entry.resolvedPath) ||
-    entry.depth >= input.maxDepth
-  )
-    return;
+  if (visited.has(entry.resolvedPath) || entry.depth >= input.maxDepth) return;
   visited.add(entry.resolvedPath);
   yield* roundRobin(walkChildren({ parent: entry, depth: entry.depth + 1, input, visited }));
 }
@@ -506,7 +471,6 @@ function staysInsideRoot(entry: ChildEntry, root: string): boolean {
 function shouldDiscover(entry: ChildEntry, input: SearchInput): boolean {
   if (isNewlyExcluded(entry, input)) return false;
   if (entry.name.startsWith(".")) return false;
-  if (entry.kind === "file") return input.includeFiles;
   return !IGNORED_DIRECTORY_NAMES.has(entry.name);
 }
 
@@ -528,8 +492,6 @@ function isInsideExcludedPath(absolutePath: string, input: SearchInput): boolean
 
 function rankSuggestion(entry: TraversedEntry, input: SearchInput): RankedEntry | null {
   if (entry.name.startsWith(".")) return null;
-  if (entry.kind === "directory" && !input.includeDirectories) return null;
-  if (entry.kind === "file" && !input.includeFiles) return null;
   const ranked = rank(entry, input);
   if (input.plan.normalizedQuery && ranked.matchTier === NO_MATCH_TIER) return null;
   return ranked;
@@ -544,7 +506,6 @@ function rank(entry: TraversedEntry, input: SearchInput): RankedEntry {
   if (query && !canMatchCompactSubsequence(query, relativePath)) {
     return {
       path: entry.visiblePath,
-      kind: entry.kind,
       matchTier: NO_MATCH_TIER,
       segmentIndex: NO_SEGMENT_INDEX,
       matchOffset: NO_MATCH_OFFSET,
@@ -560,7 +521,6 @@ function rank(entry: TraversedEntry, input: SearchInput): RankedEntry {
     : rankTextMatch({ query, lowerPath, relativePath, segments });
   return {
     path: entry.visiblePath,
-    kind: entry.kind,
     ...rankFields,
     depth: relativePath === "." ? 0 : segments.length,
   };
@@ -683,16 +643,13 @@ function rankSegmentMatch(input: {
   return null;
 }
 
-function sortAndFormat(entries: RankedEntry[]): DirectorySuggestionEntry[] {
+function sortAndFormat(entries: RankedEntry[]): string[] {
   const unique = new Map<string, RankedEntry>();
   for (const entry of entries) {
-    const key = `${entry.kind}:${entry.path}`;
-    const existing = unique.get(key);
-    if (!existing || compareRank(entry, existing) < 0) unique.set(key, entry);
+    const existing = unique.get(entry.path);
+    if (!existing || compareRank(entry, existing) < 0) unique.set(entry.path, entry);
   }
-  return [...unique.values()]
-    .sort(compareRank)
-    .map((entry) => ({ path: entry.path, kind: entry.kind }));
+  return [...unique.values()].sort(compareRank).map((entry) => entry.path);
 }
 
 function compareRank(left: RankedEntry, right: RankedEntry): number {
@@ -702,14 +659,8 @@ function compareRank(left: RankedEntry, right: RankedEntry): number {
     left.matchOffset - right.matchOffset ||
     left.fuzzyScore - right.fuzzyScore ||
     left.depth - right.depth ||
-    compareKinds(left.kind, right.kind) ||
     left.path.localeCompare(right.path)
   );
-}
-
-function compareKinds(left: DirectorySuggestionKind, right: DirectorySuggestionKind): number {
-  if (left === right) return 0;
-  return left === "directory" ? -1 : 1;
 }
 
 function hasConfidentResult(entries: RankedEntry[], query: string): boolean {
@@ -814,46 +765,30 @@ async function* readChildren(directory: string, signal?: AbortSignal): AsyncGene
   // Filesystem timestamps can remain identical across mutations in one clock tick.
   // Only share in-flight reads; completed listings must be read again by later searches.
   const dirents = await readdir(directory, signal).catch(() => [] as Dirent[]);
-  const rawEntries = dirents
-    .map(toRawChildEntry)
-    .filter((entry): entry is RawChildEntry => entry !== null)
+  const candidates = dirents
+    .filter((dirent) => dirent.isDirectory() || dirent.isSymbolicLink())
     .sort((left, right) => left.name.localeCompare(right.name));
 
-  for (const rawEntry of rawEntries) {
+  for (const candidate of candidates) {
     signal?.throwIfAborted();
-    const entry = await resolveChild(directory, rawEntry, signal);
+    const entry = await resolveChild(directory, candidate, signal);
     if (entry) yield entry;
   }
 }
 
-function toRawChildEntry(dirent: Dirent): RawChildEntry | null {
-  if (dirent.isDirectory()) return { name: dirent.name, kind: "directory" };
-  if (dirent.isFile()) return { name: dirent.name, kind: "file" };
-  if (dirent.isSymbolicLink()) return { name: dirent.name, kind: "symlink" };
-  return null;
-}
-
 async function resolveChild(
   directory: string,
-  entry: RawChildEntry,
+  entry: Dirent,
   signal?: AbortSignal,
 ): Promise<ChildEntry | null> {
   const visiblePath = path.join(directory, entry.name);
-  if (entry.kind !== "symlink") {
-    return { name: entry.name, resolvedPath: visiblePath, kind: entry.kind, viaSymlink: false };
-  }
+  if (!entry.isSymbolicLink())
+    return { name: entry.name, resolvedPath: visiblePath, viaSymlink: false };
 
   const resolvedPath = await realpath(visiblePath, signal).catch(() => null);
   if (!resolvedPath) return null;
   const info = await stat(resolvedPath, signal).catch(() => null);
-  const kind = getEntryKind(info);
-  return kind ? { name: entry.name, resolvedPath, kind, viaSymlink: true } : null;
-}
-
-function getEntryKind(info: Stats | null): DirectorySuggestionKind | null {
-  if (info?.isDirectory()) return "directory";
-  if (info?.isFile()) return "file";
-  return null;
+  return info?.isDirectory() ? { name: entry.name, resolvedPath, viaSymlink: true } : null;
 }
 
 function normalizeLimit(limit: number | undefined): number {
@@ -880,8 +815,4 @@ function scoreFuzzySubsequence(query: string, candidate: string): number | null 
     queryIndex += 1;
   }
   return queryIndex === query.length && first >= 0 ? first + gaps : null;
-}
-
-function sameEntry(left: DirectorySuggestionEntry, right: DirectorySuggestionEntry): boolean {
-  return left.path === right.path && left.kind === right.kind;
 }

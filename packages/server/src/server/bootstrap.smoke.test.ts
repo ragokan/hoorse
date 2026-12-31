@@ -185,13 +185,6 @@ describe("hoorse daemon bootstrap", () => {
     const payload = await response.json();
     expect(payload.status).toBe("ok");
     expect(typeof payload.timestamp).toBe("string");
-    const malformedJson = await fetch(`http://127.0.0.1:${daemonHandle.port}/api/health`, {
-      method: "POST",
-      headers: { "Content-Type": "Application/JSON" },
-      body: "{",
-    });
-    expect(malformedJson.status).toBe(400);
-    expect(await malformedJson.json()).toEqual({ error: "Invalid JSON" });
   });
 
   test("escaping HTTP errors never return a development stack page", async () => {

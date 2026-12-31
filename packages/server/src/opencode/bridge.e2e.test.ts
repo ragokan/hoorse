@@ -219,10 +219,8 @@ test("the daemon's SDK client reads through the bridge with OpenCode's own answe
     (await opencode.message.list({ sessionID: id, type: "idle", order: "desc", limit: 1 })).data,
   ).toEqual([]);
   // A folder-scoped read sends `location[directory]`, the key the bridge's folder check reads.
-  const permissions = await opencode.permission.request.list({
-    location: { directory: service.directory },
-  });
-  expect(permissions.data).toEqual([]);
+  const skills = await opencode.skill.list({ location: { directory: service.directory } });
+  expect(skills.location.directory).toBe(service.directory);
   // A POST carries its JSON body through the adapter. The plugin RPCs push sends this way are
   // answered by a real plugin in push.e2e; this file's shared OpenCode runs without it.
   const created = await bridgeClient(bridge, OWNER).session.create({
@@ -295,6 +293,9 @@ test("no stored credential or config secret reaches a client through calls or ev
     { path: "/api/model/default", query: location },
     { path: "/api/agent", query: location },
     { path: "/api/plugin", query: location },
+    { path: "/api/integration", query: location },
+    { path: "/api/integration/s3-isolated", query: location },
+    { path: "/api/mcp", query: location },
     { path: "/api/plugin/gui", query: { ...location, id: "x" } },
     { path: "/auth/connect/x" },
   ];
@@ -311,15 +312,8 @@ test("no stored credential or config secret reaches a client through calls or ev
     { path: "/api/session" },
     { path: "/api/session/active" },
     { path: "/api/project" },
-    { path: "/api/permission/saved" },
-    { path: "/api/form", query: location },
-    { path: "/api/permission/request", query: location },
-    { path: "/api/integration", query: location },
-    { path: "/api/integration/s3-isolated", query: location },
-    { path: "/api/mcp", query: location },
     { path: "/api/command", query: location },
     { path: "/api/skill", query: location },
-    { path: "/api/config/shell" },
     { path: "/api/fs/list", query: location },
   ];
   const replies: unknown[] = [];
@@ -948,9 +942,9 @@ test("a branch diff against a default branch with no merge base passes OpenCode'
   ).toEqual([["info", "opencode.call.vcs.diff.503", "OpenCode transport transition"]]);
 });
 
-test("an encoded well-known integration ID reaches OpenCode's integration lookup", async () => {
-  const id = "https://example.invalid";
-  const path = `/api/integration/${encodeURIComponent(id)}`;
+test("an encoded ID reaches OpenCode's lookup decoded", async () => {
+  const id = "sh_a/b c";
+  const path = `/api/shell/${encodeURIComponent(id)}`;
   const query = { "location[directory]": service.directory };
   const direct = await native(
     `${path}?location%5Bdirectory%5D=${encodeURIComponent(service.directory)}`,
@@ -959,10 +953,8 @@ test("an encoded well-known integration ID reaches OpenCode's integration lookup
   expect(reply.payload.error).toBeNull();
   expect(reply.payload.status).toBe(direct.status);
   expect(reply.payload.body).toEqual({ encoding: "json", data: await direct.json() });
-  // OpenCode's integration handler, not a route miss, answered for the decoded ID.
-  expect(reply.payload.body).toMatchObject({
-    data: { _tag: "IntegrationNotFoundError", integrationID: id },
-  });
+  // OpenCode's shell handler, not a route miss, answered for the decoded ID.
+  expect(reply.payload.body).toMatchObject({ data: { _tag: "ShellNotFoundError", id } });
 });
 
 test("referenced media keeps bytes and validators", async () => {

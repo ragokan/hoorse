@@ -974,6 +974,118 @@ test("daemon bootstrap routes pushes and wire heartbeats suppress an active focu
   }
 }, 30_000);
 
+test("an app's sockets keep their own presence and share a removed token, and a phone that left still gets its push", async () => {
+  const deliveries: { to: string; title: string }[][] = [];
+  const expo = Bun.serve({
+    development: true,
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      deliveries.push(await request.json());
+      return Response.json({ data: [{ status: "ok", id: "ticket" }] });
+    },
+  });
+  const daemon = await createTestHoorseDaemon({
+    opencodeBridge: { serviceFile, controlFolder: service.directory },
+    expoPushBaseUrl: `http://127.0.0.1:${expo.port}`,
+  });
+  type Socket = Awaited<ReturnType<typeof openSessionSocket>>;
+  const sockets: Socket[] = [];
+  const open = async (clientId: string) => {
+    const socket = await openSessionSocket(daemon.port, clientId);
+    sockets.push(socket);
+    return socket;
+  };
+  /** Waits until the daemon has read everything the socket sent. */
+  const settle = async (socket: Socket) => {
+    const requestId = crypto.randomUUID();
+    socket.send({ type: "ping", requestId });
+    await socket.reply("pong", requestId);
+  };
+  const create = (title: string) =>
+    service.client.session.create({ title, location: { directory: service.directory } });
+  const completions = (socket: Socket) =>
+    socket.messages.flatMap((message) =>
+      message.type === "notifications.completion" ? [message.payload.notification.title] : [],
+    );
+  try {
+    const open1 = await create("Open chat");
+    const other = await create("Other chat");
+    const phone = await open("phone");
+    phone.send({ type: "register_push_token", token: "ExponentPushToken[phone]" });
+    await settle(phone);
+    await phone.close();
+
+    const looking = await open("desktop");
+    const hidden = await open("desktop");
+    const lastActivityAt = new Date().toISOString();
+    looking.send({
+      type: "client_heartbeat",
+      deviceType: "web",
+      focusedSessionID: open1.id,
+      lastActivityAt,
+      appVisible: true,
+      completionNotifications: true,
+    });
+    hidden.send({
+      type: "client_heartbeat",
+      deviceType: "web",
+      lastActivityAt,
+      appVisible: false,
+      completionNotifications: false,
+    });
+    await settle(looking);
+    await settle(hidden);
+    // The chat on screen stays quiet; another one is announced on the socket that asked, and nowhere else.
+    await finish(open1.id);
+    await finish(other.id);
+    await waitFor(() => expect(completions(looking)).toHaveLength(1), { timeout: 10_000 });
+    expect(completions(looking)).toEqual(["Session completed: Other chat"]);
+    expect(completions(hidden)).toEqual([]);
+    expect(deliveries).toEqual([]);
+
+    // The socket that looked at the chat is gone, its app's other one is not: now the phone hears of it.
+    await looking.close();
+    await finish(open1.id);
+    await waitFor(() => expect(deliveries).toHaveLength(1), { timeout: 10_000 });
+    expect(deliveries[0]).toMatchObject([
+      { to: "ExponentPushToken[phone]", title: "Session completed: Open chat" },
+    ]);
+    expect(completions(hidden)).toEqual([]);
+
+    // Back in the grace on two sockets: a token one removes, the other's heartbeat doesn't bring back.
+    const back = await open("phone");
+    const second = await open("phone");
+    for (const socket of [back, second]) {
+      socket.send({ type: "register_push_token", token: "ExponentPushToken[phone]" });
+      await settle(socket);
+    }
+    const tablet = await open("tablet");
+    tablet.send({ type: "register_push_token", token: "ExponentPushToken[tablet]" });
+    await settle(tablet);
+    back.send({
+      type: "push.unregister.request",
+      requestId: "remove",
+      token: "ExponentPushToken[phone]",
+    });
+    await back.reply("push.unregister.response", "remove");
+    second.send({
+      type: "client_heartbeat",
+      deviceType: "mobile",
+      lastActivityAt,
+      appVisible: false,
+    });
+    await settle(second);
+    await finish((await create("Third chat")).id);
+    await waitFor(() => expect(deliveries).toHaveLength(2), { timeout: 10_000 });
+    expect(deliveries[1]?.map((message) => message.to)).toEqual(["ExponentPushToken[tablet]"]);
+  } finally {
+    for (const socket of sockets) await socket.close();
+    await daemon.close();
+    await expo.stop(true);
+  }
+}, 60_000);
+
 test("closing push aborts a stalled Expo request and skips queued deliveries", async () => {
   const blocked = Promise.withResolvers<Response>();
   let requests = 0;

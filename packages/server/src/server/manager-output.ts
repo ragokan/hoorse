@@ -52,7 +52,6 @@ export async function runManagerOutputCapture(home: string) {
     }
   };
   const capture = captureDiagnosticRecords({
-    code: "daemon.manager.output",
     secrets: [],
     budget: 64 * 1024,
     describe: describeManagerOutput,

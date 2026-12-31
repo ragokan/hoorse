@@ -192,6 +192,19 @@ describe("timeline stream", () => {
     expect([retryNotices(timeline), retryNoticeRows(timeline)]).toEqual([0, 0]);
   });
 
+  // The daemon sends a retry only for the sessions a client's demand names, so a chat kept in memory must stay in it.
+  test("a closed chat kept in memory stays in the demand and still gets its retry", async () => {
+    const { core, host } = await ready();
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the settled chat");
+    timeline.release();
+    expect(host.timeline(fixtureIds.idle)).toBe(timeline);
+    expect(host.events.demand().sessions).toContain(fixtureIds.idle);
+    startRetrying(fixtureTransport(core), "msg_zz_retry_closed", 60_000);
+    host.openSession(fixtureIds.idle);
+    expect(retryNotices(timeline)).toBe(1);
+  });
+
   test("a retry notice leaves the stream and rows when the user interrupts the waiting retry", async () => {
     const { core, timeline, fake } = await open();
     startRetrying(fake, "msg_zz_retry_interrupt", 60_000);

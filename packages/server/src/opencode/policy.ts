@@ -516,10 +516,11 @@ async function worktreeRoot(folder: string): Promise<string | undefined> {
 // the same empty patch OpenCode sends for folder entries.
 export async function withholdPrivatePatches(
   policy: CallPolicy,
-  folder: string,
+  folder: string | undefined,
   rows: unknown,
 ): Promise<void> {
-  if (!Array.isArray(rows))
+  // The folder decides which files are private, so no patch passes without one.
+  if (folder === undefined || !Array.isArray(rows))
     throw new OpenCodePolicyFault("invalid_diff", "invalid_diff_shape", "Unexpected diff shape");
   const roots = await privateRoots(policy);
   const real = await realpath(folder).catch(() => folder);

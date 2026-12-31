@@ -1,10 +1,8 @@
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import type { GitFileStatus, GitPorcelainLetter, GitStatusResponse } from "@hoorse/protocol/git";
+import type { GitFileStatus, GitPorcelainLetter, GitStatusPayload } from "@hoorse/protocol/git";
 import { parseNumstat, type Numstat } from "./numstat.js";
-import { resolveRepository, runGit, type GitResult } from "./run.js";
-
-export type GitStatusPayload = Omit<GitStatusResponse["payload"], "requestId">;
+import { runGit, type GitResult } from "./run.js";
 
 const MAX_STATUS_FILES = 5000;
 
@@ -51,12 +49,7 @@ async function currentOperation(
   return null;
 }
 
-export async function readStatus(directory: string): Promise<GitStatusPayload> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) {
-    return { isRepo: found.error !== "Not a Git repository.", error: found.error };
-  }
-  const root = found.root;
+export async function readStatus(root: string): Promise<GitStatusPayload> {
   const [status, worktreeNumstat, stagedNumstat, operation] = await Promise.all([
     runGit(root, [
       "--no-optional-locks",

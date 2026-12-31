@@ -20,9 +20,8 @@ import { createLogger } from "../server/logger.js";
 import { ServerControlSession } from "../server/session/server-control/server-control-session.js";
 
 import {
-  searchDirectoryEntries as searchAbsolute,
-  type DirectorySuggestionEntry,
-  type SearchDirectoryEntriesOptions,
+  searchDirectories as searchAbsolute,
+  type SearchDirectoriesOptions,
 } from "./directory-suggestions.js";
 import { removeAfter } from "../../../../test-utils/remove-after.js";
 
@@ -93,16 +92,13 @@ function homePicker(home: string) {
 }
 
 // The search returns absolute paths; most cases read shorter relative to their root.
-async function searchDirectoryEntries(
-  options: SearchDirectoryEntriesOptions & { relative?: boolean },
-): Promise<DirectorySuggestionEntry[]> {
-  const entries = await searchAbsolute(options);
-  if (!options.relative) return entries;
+async function searchDirectories(
+  options: SearchDirectoriesOptions & { relative?: boolean },
+): Promise<string[]> {
+  const found = await searchAbsolute(options);
+  if (!options.relative) return found;
   const root = realpathSync.native(path.resolve(options.root));
-  return entries.map(({ kind, path: entryPath }) => ({
-    kind,
-    path: path.relative(root, entryPath).split(path.sep).join("/") || ".",
-  }));
+  return found.map((entry) => path.relative(root, entry).split(path.sep).join("/") || ".");
 }
 
 const filesystemRootDirectoryName = "usr";
@@ -113,21 +109,18 @@ async function searchAbsoluteDirectoryPaths(options: {
   maxDepth?: number;
   maxDirectoriesScanned?: number;
 }): Promise<string[]> {
-  const entries = await searchDirectoryEntries({
+  return searchDirectories({
     root: options.homeDir,
     query: options.query,
-    includeDirectories: true,
-    includeFiles: false,
     rootAliases: ["~"],
     limit: options.limit,
     maxDepth: options.maxDepth,
     maxEntriesScanned: options.maxDirectoriesScanned,
     confidentResultScanThreshold: 5_000,
   });
-  return entries.map((entry) => entry.path);
 }
 
-describe("searchDirectoryEntries", () => {
+describe("searchDirectories", () => {
   let configuredSearchRoot: string;
   let searchRoot: string;
 
@@ -144,49 +137,16 @@ describe("searchDirectoryEntries", () => {
     rmSync(searchRoot, { recursive: true, force: true });
   });
 
-  it("applies result paths and entry kinds as parameters of one search", async () => {
-    const directories = await searchDirectoryEntries({
-      root: configuredSearchRoot,
-      query: "pso",
-      includeFiles: false,
-      includeDirectories: true,
-    });
-    const files = await searchDirectoryEntries({
-      root: searchRoot,
-      query: "msgrndr",
-      relative: true,
-      includeFiles: true,
-      includeDirectories: false,
-    });
-
-    expect({ directories, files }).toEqual({
-      directories: [
-        {
-          path: path.join(searchRoot, "projects", "hoorse-desktop"),
-          kind: "directory",
-        },
-      ],
-      files: [
-        {
-          path: "src/components/message-renderer.tsx",
-          kind: "file",
-        },
-      ],
-    });
-  });
-
   it("browses the root only through an explicit alias, never for a blank query", async () => {
     const common = {
       root: searchRoot,
       relative: true,
-      includeFiles: false,
-      includeDirectories: true,
       rootAliases: ["~"],
     };
-    await expect(searchDirectoryEntries({ ...common, query: "" })).resolves.toEqual([]);
-    await expect(searchDirectoryEntries({ ...common, query: "~" })).resolves.toEqual([
-      { path: "projects", kind: "directory" },
-      { path: "src", kind: "directory" },
+    await expect(searchDirectories({ ...common, query: "" })).resolves.toEqual([]);
+    await expect(searchDirectories({ ...common, query: "~" })).resolves.toEqual([
+      "projects",
+      "src",
     ]);
   });
 
@@ -198,45 +158,29 @@ describe("searchDirectoryEntries", () => {
     const common = {
       root: configuredSearchRoot,
       relative: true,
-      includeFiles: false,
-      includeDirectories: true,
       rootAliases: ["~"],
     };
-    const expected: DirectorySuggestionEntry[] = [
-      { path: "pso-root", kind: "directory" },
-      { path: "nested/pso-global", kind: "directory" },
-      { path: "projects/hoorse-desktop", kind: "directory" },
-    ];
+    const expected = ["pso-root", "nested/pso-global", "projects/hoorse-desktop"];
 
-    await expect(searchDirectoryEntries({ ...common, query: "~/pso" })).resolves.toEqual(expected);
-    await expect(searchDirectoryEntries({ ...common, query: "./pso" })).resolves.toEqual(expected);
-    await expect(searchDirectoryEntries({ ...common, query: absoluteQuery })).resolves.toEqual(
-      expected,
-    );
+    await expect(searchDirectories({ ...common, query: "~/pso" })).resolves.toEqual(expected);
+    await expect(searchDirectories({ ...common, query: "./pso" })).resolves.toEqual(expected);
+    await expect(searchDirectories({ ...common, query: absoluteQuery })).resolves.toEqual(expected);
   });
 
   it("browses an absolute root and an absolute directory ending in a separator", async () => {
     const common = {
       root: configuredSearchRoot,
       relative: true,
-      includeFiles: false,
-      includeDirectories: true,
     };
-    const rootEntries = await searchDirectoryEntries({ ...common, query: configuredSearchRoot });
-    const projectEntries = await searchDirectoryEntries({
+    const rootEntries = await searchDirectories({ ...common, query: configuredSearchRoot });
+    const projectEntries = await searchDirectories({
       ...common,
       query: `${path.join(configuredSearchRoot, "projects")}${path.sep}`,
     });
 
     expect({ rootEntries, projectEntries }).toEqual({
-      rootEntries: [
-        { path: "projects", kind: "directory" },
-        { path: "src", kind: "directory" },
-      ],
-      projectEntries: [
-        { path: "projects", kind: "directory" },
-        { path: "projects/hoorse-desktop", kind: "directory" },
-      ],
+      rootEntries: ["projects", "src"],
+      projectEntries: ["projects", "projects/hoorse-desktop"],
     });
   });
 
@@ -246,37 +190,33 @@ describe("searchDirectoryEntries", () => {
     const incompletePath = exactPath.slice(0, -1);
     const common = {
       root: filesystemRoot,
-      includeFiles: false,
-      includeDirectories: true,
       limit: 5,
     };
 
-    await expect(searchDirectoryEntries({ ...common, query: incompletePath })).resolves.toEqual([]);
+    await expect(searchDirectories({ ...common, query: incompletePath })).resolves.toEqual([]);
 
-    const exactEntries = await searchDirectoryEntries({ ...common, query: exactPath });
-    expect(exactEntries[0]).toEqual({ path: exactPath, kind: "directory" });
+    const exactEntries = await searchDirectories({ ...common, query: exactPath });
+    expect(exactEntries[0]).toEqual(exactPath);
     expect(
       exactEntries.every(
-        (entry) => entry.path === exactPath || entry.path.startsWith(`${exactPath}${path.sep}`),
+        (entry) => entry === exactPath || entry.startsWith(`${exactPath}${path.sep}`),
       ),
     ).toBe(true);
   });
 
-  it("does not return entries below the configured traversal depth", async () => {
+  it("does not return folders below the configured traversal depth", async () => {
     await expect(
-      searchDirectoryEntries({
+      searchDirectories({
         root: searchRoot,
-        query: "message-renderer",
+        query: "components",
         relative: true,
-        includeFiles: true,
-        includeDirectories: false,
-        maxDepth: 2,
+        maxDepth: 1,
       }),
     ).resolves.toEqual([]);
   });
 
-  it("does not spend the scan budget on excluded entry kinds", async () => {
-    const budgetRoot = path.join(searchRoot, "kind-budget");
+  it("does not spend the scan budget on files", async () => {
+    const budgetRoot = path.join(searchRoot, "file-budget");
     const target = path.join(budgetRoot, "z-projects", "hoorse-target");
     mkdirSync(target, { recursive: true });
     for (let index = 0; index < 10; index += 1) {
@@ -284,27 +224,23 @@ describe("searchDirectoryEntries", () => {
     }
 
     await expect(
-      searchDirectoryEntries({
+      searchDirectories({
         root: budgetRoot,
         query: "hoorse-target",
         relative: true,
-        includeFiles: false,
-        includeDirectories: true,
         maxEntriesScanned: 2,
       }),
-    ).resolves.toEqual([{ path: "z-projects/hoorse-target", kind: "directory" }]);
+    ).resolves.toEqual(["z-projects/hoorse-target"]);
   });
 
   it("applies ignored-directory policy to parent-scoped queries", async () => {
     mkdirSync(path.join(searchRoot, "node_modules"));
 
     await expect(
-      searchDirectoryEntries({
+      searchDirectories({
         root: searchRoot,
         query: "./node",
         relative: true,
-        includeFiles: false,
-        includeDirectories: true,
       }),
     ).resolves.toEqual([]);
   });
@@ -325,22 +261,17 @@ describe("searchDirectoryEntries", () => {
       ".git",
     ];
     for (const name of ignoredNames) {
-      const ignoredTarget = path.join(searchRoot, name, "search-target.ts");
-      mkdirSync(path.dirname(ignoredTarget), { recursive: true });
-      writeFileSync(ignoredTarget, "");
+      mkdirSync(path.join(searchRoot, name, "search-target"), { recursive: true });
     }
-    const visibleTarget = path.join(searchRoot, "src", "search-target.ts");
-    writeFileSync(visibleTarget, "");
+    mkdirSync(path.join(searchRoot, "src", "search-target"));
 
     await expect(
-      searchDirectoryEntries({
+      searchDirectories({
         root: searchRoot,
-        query: "search-target.ts",
+        query: "search-target",
         relative: true,
-        includeFiles: true,
-        includeDirectories: false,
       }),
-    ).resolves.toEqual([{ path: "src/search-target.ts", kind: "file" }]);
+    ).resolves.toEqual(["src/search-target"]);
   });
 
   it("checks symlink children against each search root", async () => {
@@ -350,20 +281,16 @@ describe("searchDirectoryEntries", () => {
     mkdirSync(path.join(outsideNarrowRoot, "leaked-child"), { recursive: true });
     symlinkSync(outsideNarrowRoot, path.join(narrowRoot, "outside-link"));
 
-    await searchDirectoryEntries({
+    await searchDirectories({
       root: searchRoot,
       query: "leaked-child",
-      includeFiles: false,
-      includeDirectories: true,
     });
 
     await expect(
-      searchDirectoryEntries({
+      searchDirectories({
         root: narrowRoot,
         query: "outside",
         relative: true,
-        includeFiles: false,
-        includeDirectories: true,
       }),
     ).resolves.toEqual([]);
   });
@@ -378,25 +305,21 @@ describe("searchDirectoryEntries", () => {
     symlinkSync(insideTarget, link);
 
     await expect(
-      searchDirectoryEntries({
+      searchDirectories({
         root: narrowRoot,
         query: "project-link",
         relative: true,
-        includeFiles: false,
-        includeDirectories: true,
       }),
-    ).resolves.toEqual([{ path: "project-link", kind: "directory" }]);
+    ).resolves.toEqual(["project-link"]);
 
     unlinkSync(link);
     symlinkSync(outsideTarget, link);
 
     await expect(
-      searchDirectoryEntries({
+      searchDirectories({
         root: narrowRoot,
         query: "project-link",
         relative: true,
-        includeFiles: false,
-        includeDirectories: true,
       }),
     ).resolves.toEqual([]);
   });
@@ -406,26 +329,22 @@ describe("searchDirectoryEntries", () => {
     mkdirSync(dynamicRoot);
 
     await expect(
-      searchDirectoryEntries({
+      searchDirectories({
         root: dynamicRoot,
         query: "fresh-project",
         relative: true,
-        includeFiles: false,
-        includeDirectories: true,
       }),
     ).resolves.toEqual([]);
 
     mkdirSync(path.join(dynamicRoot, "fresh-project"));
 
     await expect(
-      searchDirectoryEntries({
+      searchDirectories({
         root: dynamicRoot,
         query: "fresh-project",
         relative: true,
-        includeFiles: false,
-        includeDirectories: true,
       }),
-    ).resolves.toEqual([{ path: "fresh-project", kind: "directory" }]);
+    ).resolves.toEqual(["fresh-project"]);
   });
 });
 
@@ -556,17 +475,15 @@ describe("absolute directory-path configuration", () => {
     }
     mkdirSync(exactMatchPath);
 
-    const results = await searchDirectoryEntries({
+    const results = await searchDirectories({
       root: largeHome,
       query: "pso",
-      includeFiles: false,
-      includeDirectories: true,
       limit: 1,
       maxEntriesScanned: 20,
       confidentResultScanThreshold: 5,
     });
 
-    expect(results).toEqual([{ path: exactMatchPath, kind: "directory" }]);
+    expect(results).toEqual([exactMatchPath]);
   });
 
   it("prioritizes partial matches that appear earlier in the path", async () => {
@@ -606,15 +523,13 @@ describe("home search with excluded discovery paths", () => {
   });
 
   function searchHome(query: string) {
-    return searchDirectoryEntries({
+    return searchDirectories({
       root: homeDir,
       query,
-      includeDirectories: true,
-      includeFiles: false,
       rootAliases: ["~"],
       confidentResultScanThreshold: 5_000,
       excludedDiscoveryPaths: [libraryDir],
-    }).then((entries) => entries.map((entry) => entry.path));
+    });
   }
 
   it("does not discover entries inside an excluded path", async () => {
@@ -766,8 +681,7 @@ describe("rooted queries with a typed parent", () => {
     async function searchEach() {
       const found: string[][] = [];
       for (const query of ["~/developer/PASTA", "~/developer/pas", "~/developer/"]) {
-        const entries = await searchAbsolute({ root, query, rootAliases: ["~"] });
-        found.push(entries.map(({ path: entryPath }) => entryPath));
+        found.push(await searchAbsolute({ root, query, rootAliases: ["~"] }));
       }
       return found;
     }
@@ -954,13 +868,11 @@ describe("home-tree scan cost", () => {
     // child's peak resident memory over that of a child that only loads the module.
     const moduleUrl = new URL("./directory-suggestions.ts", import.meta.url).href;
     const source = (searches: number) => `
-      const { searchDirectoryEntries } = await import(${JSON.stringify(moduleUrl)});
+      const { searchDirectories } = await import(${JSON.stringify(moduleUrl)});
       const results = await Promise.all(Array.from({ length: ${searches} }, (_, index) =>
-        searchDirectoryEntries({
+        searchDirectories({
           root: ${JSON.stringify(broadRoot)},
           query: "z".repeat(index + 1),
-          includeFiles: false,
-          includeDirectories: true,
           rootAliases: ["~"],
           confidentResultScanThreshold: 5000,
           maxEntriesScanned: 2000,
@@ -1055,8 +967,6 @@ describe("filesystem threads held by concurrent searches", () => {
           searchAbsolute({
             root: path.join(scanRoot, `s${distinctRoots ? index : 0}`),
             query: `nomatch${index}`,
-            includeDirectories: true,
-            includeFiles: false,
             confidentResultScanThreshold: 5000,
           }),
         ),
@@ -1119,12 +1029,10 @@ describe("filesystem threads held by concurrent searches", () => {
       searchAbsolute({
         root: scanRoot,
         query: "kept",
-        includeDirectories: true,
-        includeFiles: false,
         timeoutMs: 100,
       }),
     ).finally(release);
-    expect(entries).toEqual([{ path: kept, kind: "directory" }]);
+    expect(entries).toEqual([kept]);
     expect(stalls).toBe(1);
   });
 
@@ -1151,7 +1059,7 @@ describe("filesystem threads held by concurrent searches", () => {
     }).finally(release);
     expect(outcome).toEqual({
       expired: [],
-      entries: [{ path: kept, kind: "directory" }],
+      entries: [kept],
       calls: 1,
     });
   });
@@ -1189,7 +1097,7 @@ describe("filesystem threads held by concurrent searches", () => {
     const outcome = await withFs({ realpath }, searchBoth).finally(release);
     expect(outcome).toEqual({
       expired: [],
-      entries: [{ path: path.join(shared, "kept"), kind: "directory" }],
+      entries: [path.join(shared, "kept")],
       sharedCalls: 1,
     });
   });
@@ -1227,7 +1135,7 @@ describe("filesystem threads held by concurrent searches", () => {
     const outcome = await withFs({ realpath }, searchPastStalledFolders).finally(release);
     expect(outcome).toEqual({
       completed: true,
-      survivor: [{ path: path.join(live, "kept"), kind: "directory" }],
+      survivor: [path.join(live, "kept")],
       under: [],
     });
     expect(stalled).toEqual([deadA, deadB]);

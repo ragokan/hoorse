@@ -6,8 +6,6 @@ import { expect, test } from "bun:test";
 import { openCodeRoutes } from "../../packages/protocol/src/opencode-routes";
 
 function bearsKeys(path: string): boolean {
-  // The shells OpenCode can run, nothing from the config's providers.
-  if (path === "/api/config/shell") return false;
   return /^\/api\/(provider|config|model|auth|credential)(\/|$)/.test(path);
 }
 

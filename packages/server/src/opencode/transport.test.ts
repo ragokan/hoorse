@@ -12,6 +12,7 @@ import { OpenCodeBridge, type OpenCodeBridgeOptions, type OpenCodePermission } f
 import { OpenCodeConnection, OpenCodeFault, type OpenCodeLogger } from "./connection.js";
 import { awaitLocationReady } from "./activation.js";
 import { createTestHoorseDaemon } from "../server/test-utils/hoorse-daemon.js";
+import type { DaemonExtensionContext } from "../server/extension.js";
 import { openSessionSocket } from "../server/test-utils/websocket-client.js";
 import { SessionDelivery } from "../server/session/owned-subscriptions/index.js";
 import type {
@@ -50,16 +51,12 @@ const onePixel = Buffer.from(
 const digest = (bytes: Buffer) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 
 test("the retired tool image preview route is refused without reaching OpenCode", async () => {
-  await using native = closing(nativeService());
-  await using bridge = closing(new OpenCodeBridge({ endpoint: native.endpoint }));
-  const { payload } = await bridge.call(["session.read"], {
-    type: "opencode.call.request",
-    requestId: "retired-preview",
-    method: "GET",
-    path: "/api/hoorse/session/ses_image/message/msg_image/tool/read_image/image/0",
+  await withBridge(async ({ native, bridge }) => {
+    const path = "/api/hoorse/session/ses_image/message/msg_image/tool/read_image/image/0";
+    const { payload } = await bridge.call(["session.read"], call({ method: "GET", path }));
+    expect(payload.error?.code).toBe("not_allowed");
+    expect(native.seen).toEqual([]);
   });
-  expect(payload.error?.code).toBe("not_allowed");
-  expect(native.seen).toEqual([]);
 });
 
 test("only a stored file's hash reaches OpenCode's media route", async () => {
@@ -72,12 +69,8 @@ test("only a stored file's hash reaches OpenCode's media route", async () => {
     "A".repeat(64),
     "0".repeat(65),
   ]) {
-    const { payload } = await bridge.call(["session.read"], {
-      type: "opencode.call.request",
-      requestId: name,
-      method: "GET",
-      path: `/api/experimental/media/${name}`,
-    });
+    const path = `/api/experimental/media/${name}`;
+    const { payload } = await bridge.call(["session.read"], call({ method: "GET", path }));
     expect(payload.error?.code).toBe("not_allowed");
   }
   expect(native.seen).toEqual([]);
@@ -96,12 +89,7 @@ test("a stored image's bytes need session.read, as its message does", async () =
   );
   await using bridge = closing(new OpenCodeBridge({ endpoint: native.endpoint }));
   const read = (permissions: readonly OpenCodePermission[]) =>
-    bridge.call(permissions, {
-      type: "opencode.call.request",
-      requestId: permissions.join(),
-      method: "GET",
-      path: `/api/experimental/media/${hash}`,
-    });
+    bridge.call(permissions, call({ method: "GET", path: `/api/experimental/media/${hash}` }));
   expect((await read(["files.read"])).payload.error?.code).toBe("permission_denied");
   expect(native.seen).toEqual([]);
   expect((await read(["session.read"])).payload).toMatchObject({
@@ -125,12 +113,11 @@ test("policy refusals identify the fixed route and reason without request data",
       },
     }),
   );
-  const request = {
-    type: "opencode.call.request" as const,
+  const request = call({
     requestId: "unlogged-request-id",
-    method: "GET" as const,
+    method: "GET",
     path: "/api/fs/read/not-for-logs-private.txt",
-  };
+  });
   for (const query of [undefined, { "unlogged-key": "unlogged-value" }]) {
     const { payload } = await bridge.call(OWNER, { ...request, query });
     expect(payload.error?.code).toBe("bad_request");
@@ -297,28 +284,15 @@ test("an SSE-only outage does not blame an authenticated endpoint's listener", a
 test("slow bridge diagnostics expose only validated operation templates and outcome, never native values", async () => {
   await using native = closing(nativeService());
   const lines: Array<Record<string, unknown>> = [];
-  const logger = {
-    debug(fields: Record<string, unknown>) {
-      lines.push(fields);
-    },
-    info(fields: Record<string, unknown>) {
-      lines.push(fields);
-    },
-    warn(fields: Record<string, unknown>) {
-      lines.push(fields);
-    },
-    error() {},
-  };
+  const log = (fields: Record<string, unknown>) => lines.push(fields);
+  const logger = { debug: log, info: log, warn: log, error() {} };
   await using bridge = closing(new OpenCodeBridge({ endpoint: native.endpoint, logger }));
   using _clock = spyOn(performance, "now").mockImplementation(() => (ticks += 600));
   let ticks = 0;
-  await bridge.call(OWNER, {
-    type: "opencode.call.request",
-    requestId: "trace",
-    method: "GET",
-    path: "/api/session/private-session",
-    query: {},
-  });
+  await bridge.call(
+    OWNER,
+    call({ requestId: "trace", method: "GET", path: "/api/session/private-session", query: {} }),
+  );
   expect(lines).toContainEqual(
     expect.objectContaining({
       requestId: "trace",
@@ -568,40 +542,36 @@ async function withBridge(
     bridge: OpenCodeBridge;
     folder: string;
   }) => Promise<void>,
-  options: Omit<NativeOptions, "replies"> & {
-    batchWindowMs?: number;
-    protectedPaths?: (folder: string) => string[];
-    replies?: (folder: string) => Record<string, unknown>;
-    logger?: OpenCodeLogger;
-    replayEvents?: number;
-    replayBytes?: number;
-    rpcMethods?: OpenCodeBridgeOptions["rpcMethods"];
-    activationWaitMs?: number;
-    usageCache?: UsageCache;
-  } = {},
+  {
+    protectedPaths,
+    replies,
+    usageCache,
+    ...options
+  }: Omit<NativeOptions, "replies"> &
+    Omit<OpenCodeBridgeOptions, "protectedPaths"> & {
+      protectedPaths?: (folder: string) => string[];
+      replies?: (folder: string) => Record<string, unknown>;
+      usageCache?: UsageCache;
+    } = {},
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "s3-pass-")));
   using _removal = removeAfter(root);
   const folder = join(root, "project");
   await mkdir(folder);
-  await using native = closing(nativeService({ ...options, replies: options.replies?.(folder) }));
+  await using native = closing(nativeService({ ...options, replies: replies?.(folder) }));
   await using bridge = closing(
     new OpenCodeBridge({
       endpoint: native.endpoint,
       controlFolder: join(root, "control"),
-      batchWindowMs: options.batchWindowMs,
-      replayEvents: options.replayEvents,
-      replayBytes: options.replayBytes,
-      protectedPaths: options.protectedPaths?.(folder),
-      logger: options.logger,
-      activationWaitMs: options.activationWaitMs,
-      rpcMethods: options.rpcMethods ?? {
+      rpcMethods: {
         "info.get": { permissions: ["daemon.read"], folder: "control" },
         "git.commit": { permissions: ["files.write"], folder: "target" },
       },
+      ...options,
+      protectedPaths: protectedPaths?.(folder),
     }),
   );
-  bridge.usageCache = options.usageCache;
+  bridge.usageCache = usageCache;
   await run({ native, bridge, folder });
 }
 
@@ -625,36 +595,34 @@ test("both project list paths leave a project whose folders are gone to OpenCode
   ];
   // The rows live in this host's temp folder, so the native list marks them; the plugin's own list is passed on as it answered.
   const expected = rows.map((row) => Object.assign({}, row, { temporary: true }));
-  await using native = closing(
-    nativeService({
-      replies: {
-        "/api/project": rows,
-        "/api/rpc/opencode-improved/projects.list": { output: rows },
-      },
-    }),
-  );
-  await using bridge = closing(
-    new OpenCodeBridge({
-      endpoint: native.endpoint,
-      controlFolder: join(root, "control"),
-      rpcMethods: { "projects.list": { permissions: ["session.read"], folder: "control" } },
-    }),
-  );
-  const direct = await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }));
-  expect(direct.payload.error).toBeNull();
-  expect(direct.payload.body).toEqual({ encoding: "json", data: expected });
-  const plugin = await bridge.call(
-    VIEWER,
-    call({
-      method: "POST",
-      path: "/api/rpc/opencode-improved/projects.list",
-      body: { input: null },
-    }),
-  );
-  expect(plugin.payload.error).toBeNull();
-  expect(plugin.payload.body).toEqual({ encoding: "json", data: { output: rows } });
-  expect(native.seen.some((entry) => entry.path === "/api/worktree")).toBe(false);
+  expect(await listProjects(rows, rows)).toEqual({ direct: expected, plugin: rows });
 });
+
+/** Both project lists as a viewer gets them: OpenCode's own and the plugin's. No worktree is read. */
+async function listProjects(native: unknown[], plugin: unknown[]) {
+  const path = "/api/rpc/opencode-improved/projects.list";
+  const listed: Record<string, unknown> = {};
+  await withBridge(
+    async (context) => {
+      const read = async (request: OpenCodeCallRequest) => {
+        const { payload } = await context.bridge.call(VIEWER, request);
+        expect(payload.error).toBeNull();
+        return field(payload.body, "data");
+      };
+      listed.direct = await read(call({ method: "GET", path: "/api/project" }));
+      listed.plugin = field(
+        await read(call({ method: "POST", path, body: { input: null } })),
+        "output",
+      );
+      expect(paths(context.native)).not.toContain("/api/worktree");
+    },
+    {
+      replies: () => ({ "/api/project": native, [path]: { output: plugin } }),
+      rpcMethods: { "projects.list": { permissions: ["session.read"], folder: "control" } },
+    },
+  );
+  return listed;
+}
 
 test("the native project list marks throwaway folders temporary and nothing else", async () => {
   const throwaway = [
@@ -669,35 +637,7 @@ test("the native project list marks throwaway folders temporary and nothing else
   ];
   // The plugin marks its own rows; the daemon passes them on as they came.
   const marked = [{ ...rows[0], temporary: true }, rows[1], rows[2]];
-  const native = nativeService({
-    replies: {
-      "/api/project": rows,
-      "/api/rpc/opencode-improved/projects.list": { output: marked },
-    },
-  });
-  const root = await mkdtemp(join(tmpdir(), "project-temporary-"));
-  const bridge = new OpenCodeBridge({
-    endpoint: native.endpoint,
-    controlFolder: join(root, "control"),
-    rpcMethods: { "projects.list": { permissions: ["session.read"], folder: "control" } },
-  });
-  try {
-    const direct = await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }));
-    expect(direct.payload.body).toEqual({ encoding: "json", data: expected });
-    const plugin = await bridge.call(
-      VIEWER,
-      call({
-        method: "POST",
-        path: "/api/rpc/opencode-improved/projects.list",
-        body: { input: null },
-      }),
-    );
-    expect(plugin.payload.body).toEqual({ encoding: "json", data: { output: marked } });
-  } finally {
-    await bridge.close();
-    await native.close();
-    await rm(root, { recursive: true, force: true });
-  }
+  expect(await listProjects(rows, marked)).toEqual({ direct: expected, plugin: marked });
 });
 
 test("readiness timeouts stay distinct from missing registration and allow fresh discovery", async () => {
@@ -906,25 +846,17 @@ test("pool RPCs use the control folder and require read or manage permission", a
         ["sessions.pending.list", VIEWER],
         ["ccproxy.accounts.check", OWNER],
       ] as const) {
-        const response = await bridge.call(permissions, {
-          type: "opencode.call.request",
-          requestId: method,
-          method: "POST",
-          path: `/api/rpc/opencode-improved/${method}`,
-          body: { input: {} },
-        });
+        const path = `/api/rpc/opencode-improved/${method}`;
+        const request = call({ method: "POST", path, body: { input: {} } });
+        const response = await bridge.call(permissions, request);
         expect(response.payload.error).toBeNull();
-        const request = native.seen.find((row) => row.path.endsWith(method));
-        expect(request?.search.get("location[directory]")).toBe(join(folder, "..", "control"));
+        const seen = native.seen.find((row) => row.path.endsWith(method));
+        expect(seen?.search.get("location[directory]")).toBe(join(folder, "..", "control"));
       }
       const before = native.seen.length;
-      const denied = await bridge.call(VIEWER, {
-        type: "opencode.call.request",
-        requestId: "refused",
-        method: "POST",
-        path: "/api/rpc/opencode-improved/ccproxy.accounts.check",
-        body: { input: {} },
-      });
+      const path = "/api/rpc/opencode-improved/ccproxy.accounts.check";
+      const refused = call({ method: "POST", path, body: { input: {} } });
+      const denied = await bridge.call(VIEWER, refused);
       expect(denied.payload.error?.code).toBe("permission_denied");
       expect(native.seen).toHaveLength(before);
     },
@@ -1700,14 +1632,34 @@ test("version problems: one error per older instance and one warning per newer o
 });
 
 test("upstream fetches turn off Bun's idle timeout; each call's AbortSignal stays the deadline", async () => {
-  const native = nativeService({ slowPaths: ["/api/slow"] });
-  const root = await realpath(await mkdtemp(join(tmpdir(), "s3-pass-")));
-  const sent = spyOn(globalThis, "fetch");
-  try {
-    // A long plugin RPC (sessions.archive, up to 10 minutes) can be quiet longer than Bun's
-    // 5-minute idle limit, so the forwarded request and the bridge's own reads disable it.
-    const bridge = new OpenCodeBridge({
-      endpoint: native.endpoint,
+  using sent = spyOn(globalThis, "fetch");
+  await withBridge(
+    async ({ native, bridge }) => {
+      // A long plugin RPC (sessions.archive, up to 10 minutes) can be quiet longer than Bun's
+      // 5-minute idle limit, so the forwarded request and the bridge's own reads disable it.
+      const path = "/api/rpc/opencode-improved/sessions.archive";
+      const reply = await bridge.call(OWNER, call({ method: "POST", path, body: { input: {} } }));
+      expect(reply.payload.error).toBeNull();
+      const urlOf = (target: RequestInfo | URL) =>
+        target instanceof Request ? target.url : String(target);
+      const upstream = sent.mock.calls.filter(([target]) =>
+        urlOf(target).startsWith(native.endpoint.url),
+      );
+      expect(upstream.map(([target]) => new URL(urlOf(target)).pathname)).toContain(
+        "/api/rpc/opencode-improved/sessions.archive",
+      );
+      for (const [, init] of upstream) expect(init).toMatchObject({ timeout: false });
+
+      // The caller's signal still ends a request OpenCode never answers.
+      const connection = new OpenCodeConnection({ endpoint: native.endpoint });
+      const failure = await connection
+        .fetch(native.endpoint, "/api/slow", { signal: AbortSignal.timeout(100) })
+        .catch((error: unknown) => error);
+      expect(failure).toMatchObject({ name: "TimeoutError" });
+      await waitFor(() => expect(native.aborted).toEqual(["/api/slow"]));
+    },
+    {
+      slowPaths: ["/api/slow"],
       rpcMethods: {
         "sessions.archive": {
           permissions: ["session.write"],
@@ -1715,40 +1667,8 @@ test("upstream fetches turn off Bun's idle timeout; each call's AbortSignal stay
           timeoutMs: 600_000,
         },
       },
-      controlFolder: join(root, "control"),
-    });
-    const reply = await bridge.call(
-      OWNER,
-      call({
-        method: "POST",
-        path: "/api/rpc/opencode-improved/sessions.archive",
-        body: { input: {} },
-      }),
-    );
-    expect(reply.payload.error).toBeNull();
-    await bridge.close();
-    const urlOf = (target: RequestInfo | URL) =>
-      target instanceof Request ? target.url : String(target);
-    const upstream = sent.mock.calls.filter(([target]) =>
-      urlOf(target).startsWith(native.endpoint.url),
-    );
-    expect(upstream.map(([target]) => new URL(urlOf(target)).pathname)).toContain(
-      "/api/rpc/opencode-improved/sessions.archive",
-    );
-    for (const [, init] of upstream) expect(init).toMatchObject({ timeout: false });
-
-    // The caller's signal still ends a request OpenCode never answers.
-    const connection = new OpenCodeConnection({ endpoint: native.endpoint });
-    const failure = await connection
-      .fetch(native.endpoint, "/api/slow", { signal: AbortSignal.timeout(100) })
-      .catch((error: unknown) => error);
-    expect(failure).toMatchObject({ name: "TimeoutError" });
-    await waitFor(() => expect(native.aborted).toEqual(["/api/slow"]));
-  } finally {
-    sent.mockRestore();
-    await native.close();
-    await rm(root, { recursive: true, force: true });
-  }
+    },
+  );
 });
 
 const READY = "/api/plugin";
@@ -2573,7 +2493,6 @@ test("events fan out by tier: discovery, selected folders, viewed sessions", asy
       "form.created",
       "form.created",
       "permission.asked",
-      "rpc.opencode-improved.edges.changed",
       "rpc.opencode-improved.config.changed",
       "session.deleted",
       "rpc.hoorse.notifications.activity",
@@ -2601,6 +2520,33 @@ test("events fan out by tier: discovery, selected folders, viewed sessions", asy
       data: { sessionID: "ses_a", delta: "hi" },
       location: at,
     });
+  });
+});
+
+test("events no client reads are not forwarded, and a chat a client holds keeps its retries", async () => {
+  await withBridge(async ({ native, bridge, folder }) => {
+    await connected(native, bridge);
+    const app: Message[] = [];
+    await subscribe(
+      bridge,
+      "a",
+      { discovery: true, folders: [folder], sessions: ["ses_held"] },
+      app,
+    );
+    const location = { directory: folder };
+    native.emit(
+      { type: "rpc.opencode-improved.edges.changed", data: {}, location },
+      { type: "installation.updated", data: { version: "9.9.9" } },
+      { type: "session.retry.scheduled", data: { sessionID: "ses_other", attempt: 1 }, location },
+      { type: "session.retry.scheduled", data: { sessionID: "ses_held", attempt: 2 }, location },
+      { type: "session.deleted", data: { sessionID: "barrier" } },
+    );
+    const received = () => eventsOf(app).map(({ type, data }) => [type, field(data, "attempt")]);
+    await waitFor(() => expect(received()).toHaveLength(2));
+    expect(received()).toEqual([
+      ["session.retry.scheduled", 2],
+      ["session.deleted", undefined],
+    ]);
   });
 });
 
@@ -3210,49 +3156,43 @@ test("subscribe checks permissions and limits, replaces demand and releases", as
 });
 
 test("a slow phone overflows alone: its queue is dropped for a gap, the shared stream stays", async () => {
-  const native = nativeService();
-  const bridge = new OpenCodeBridge({ endpoint: native.endpoint, maxQueuedEvents: 2 });
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
+  await using native = closing(nativeService());
+  await using bridge = closing(
+    new OpenCodeBridge({ endpoint: native.endpoint, maxQueuedEvents: 2 }),
+  );
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  using _release = { [Symbol.dispose]: release };
+  await connected(native, bridge);
+  const slow: Message[] = [];
+  const fast: Message[] = [];
+  await subscribe(bridge, "slow", { discovery: true }, slow, {
+    send: (message) =>
+      message.type === "opencode.event" &&
+      message.payload.events.some((event) => titleOf(event) === "held")
+        ? held
+        : undefined,
   });
-  try {
-    await connected(native, bridge);
-    const slow: Message[] = [];
-    const fast: Message[] = [];
-    await subscribe(bridge, "slow", { discovery: true }, slow, {
-      send: (message) =>
-        message.type === "opencode.event" &&
-        message.payload.events.some((event) => titleOf(event) === "held")
-          ? held
-          : undefined,
-    });
-    await subscribe(bridge, "fast", { discovery: true }, fast);
-    native.emit({ type: "session.renamed", data: { sessionID: "ses_a", title: "held" } });
-    await waitFor(() => expect(eventsOf(slow).length).toBe(1));
-    for (const title of ["one", "two", "three", "four"]) {
-      native.emit({ type: "session.renamed", data: { sessionID: "ses_a", title } });
-      await waitFor(() => expect(eventsOf(fast).map(titleOf)).toContain(title));
-    }
-    release();
-    await waitFor(() => expect(gapsOf(slow).map((gap) => gap.reason)).toEqual(["overflow"]));
-    native.emit({ type: "session.renamed", data: { sessionID: "ses_a", title: "after" } });
-    await waitFor(() => expect(titleOf(eventsOf(slow).at(-1))).toBe("after"));
-    // "one" and "two" filled the queue, "three" overflowed it; "four" follows the gap.
-    expect(slow.map(summary)).toEqual([
-      ["opencode.events.subscribe.response"],
-      [expect.any(String), "held"],
-      [gapsOf(slow)[0].epoch, "overflow"],
-      [gapsOf(slow)[0].epoch, "four"],
-      [gapsOf(slow)[0].epoch, "after"],
-    ]);
-    expect(gapsOf(fast)).toEqual([]);
-    expect(native.connections).toBe(1);
-  } finally {
-    release();
-    await bridge.close();
-    await native.close();
+  await subscribe(bridge, "fast", { discovery: true }, fast);
+  native.emit({ type: "session.renamed", data: { sessionID: "ses_a", title: "held" } });
+  await waitFor(() => expect(eventsOf(slow).length).toBe(1));
+  for (const title of ["one", "two", "three", "four"]) {
+    native.emit({ type: "session.renamed", data: { sessionID: "ses_a", title } });
+    await waitFor(() => expect(eventsOf(fast).map(titleOf)).toContain(title));
   }
+  release();
+  await waitFor(() => expect(gapsOf(slow).map((gap) => gap.reason)).toEqual(["overflow"]));
+  native.emit({ type: "session.renamed", data: { sessionID: "ses_a", title: "after" } });
+  await waitFor(() => expect(titleOf(eventsOf(slow).at(-1))).toBe("after"));
+  // "one" and "two" filled the queue, "three" overflowed it; "four" follows the gap.
+  expect(slow.map(summary)).toEqual([
+    ["opencode.events.subscribe.response"],
+    [expect.any(String), "held"],
+    [gapsOf(slow)[0].epoch, "overflow"],
+    [gapsOf(slow)[0].epoch, "four"],
+    [gapsOf(slow)[0].epoch, "after"],
+  ]);
+  expect(gapsOf(fast)).toEqual([]);
+  expect(native.connections).toBe(1);
 });
 
 test("SSE loss keeps the app connection: upstream_down, then upstream_reconnect, new epochs", async () => {
@@ -3289,10 +3229,8 @@ test("a silent stream past the idle timeout is reconnected the same way", async 
   await waitFor(() => expect(native.connections).toBe(1));
   await subscribe(bridge, "phone", { discovery: true }, messages);
   await waitFor(() => expect(native.connections).toBeGreaterThan(1), { timeout: 5_000 });
-  await waitFor(() =>
-    expect(gapsOf(messages).map((gap) => gap.reason)).toContain("upstream_reconnect"),
-  );
-  expect(gapsOf(messages).map((gap) => gap.reason)).toContain("upstream_down");
+  await waitFor(() => expect(reasonsOf(messages)).toContain("upstream_reconnect"));
+  expect(reasonsOf(messages)).toContain("upstream_down");
 });
 
 test("a sleeping SSE reader gets one awake idle window to receive buffered traffic", async () => {
@@ -3511,22 +3449,6 @@ test.each([
   },
 );
 
-test("an unknown session folder is a scoped fault and does not claim OpenCode is down", async () => {
-  await withBridge(
-    async ({ bridge }) => {
-      const response = await bridge.call(
-        OWNER,
-        call({ method: "GET", path: "/api/session/ses_1/diff" }),
-      );
-      expect(response.payload.error).toEqual({
-        code: "session_folder_unknown",
-        message: "The session's folder is unknown",
-      });
-    },
-    { replies: () => ({ "/api/session/ses_1/diff": { data: [] } }) },
-  );
-});
-
 test("diffs withhold patches of OpenCode's and Hoorse's private files and their descendants", async () => {
   const rows = [
     diffRow("src/app.ts", "+const ok = 1;"),
@@ -3536,35 +3458,26 @@ test("diffs withhold patches of OpenCode's and Hoorse's private files and their 
     diffRow("private/", ""),
   ];
   await withBridge(
-    async ({ native, bridge, folder }) => {
+    async ({ bridge, folder }) => {
       const location = { "location[directory]": folder };
-      const vcs = await bridge.call(
+      const reply = await bridge.call(
         OWNER,
         call({ method: "GET", path: "/api/vcs/diff", query: { ...location, mode: "working" } }),
       );
-      const session = await bridge.call(
-        OWNER,
-        call({ method: "GET", path: "/api/session/ses_1/diff" }),
-      );
-      for (const reply of [vcs, session]) {
-        expect(reply.payload.error).toBeNull();
-        expect(field(field(reply.payload.body, "data"), "data")).toEqual([
-          diffRow("src/app.ts", "+const ok = 1;"),
-          diffRow("opencode.jsonc", ""),
-          diffRow("nested/auth.json", ""),
-          diffRow("private/keys/a.txt", ""),
-          diffRow("private/", ""),
-        ]);
-        expect(JSON.stringify(reply)).not.toContain("sk-diff-secret");
-      }
-      expect(native.seen.map((seen) => seen.path)).toContain("/api/session/ses_1/diff");
+      expect(reply.payload.error).toBeNull();
+      expect(field(field(reply.payload.body, "data"), "data")).toEqual([
+        diffRow("src/app.ts", "+const ok = 1;"),
+        diffRow("opencode.jsonc", ""),
+        diffRow("nested/auth.json", ""),
+        diffRow("private/keys/a.txt", ""),
+        diffRow("private/", ""),
+      ]);
+      expect(JSON.stringify(reply)).not.toContain("sk-diff-secret");
     },
     {
       protectedPaths: (folder) => [join(folder, "private")],
       replies: (folder) => ({
         "/api/vcs/diff": { location: { directory: folder }, data: rows },
-        "/api/session/ses_1": { data: { id: "ses_1", location: { directory: folder } } },
-        "/api/session/ses_1/diff": { data: rows },
       }),
     },
   );
@@ -3575,10 +3488,10 @@ test("encoded parameters are decoded once, checked, and re-encoded; static segme
     const location = { "location[directory]": folder };
     const wellKnown = await bridge.call(
       OWNER,
-      call({ method: "GET", path: "/api/integration/https%3A%2F%2Fexample.com", query: location }),
+      call({ method: "GET", path: "/api/shell/https%3A%2F%2Fexample.com", query: location }),
     );
     expect(wellKnown.payload.error).toBeNull();
-    expect(native.seen.at(-1)?.path).toBe("/api/integration/https%3A%2F%2Fexample.com");
+    expect(native.seen.at(-1)?.path).toBe("/api/shell/https%3A%2F%2Fexample.com");
     const refused = [
       // Managed IDs are checked after decoding.
       { path: "/api/integration/claude%2Dagent/connect/external", body: {}, code: "not_allowed" },
@@ -3588,12 +3501,12 @@ test("encoded parameters are decoded once, checked, and re-encoded; static segme
         code: "not_allowed",
       },
       // A decoded parameter can't be a dot segment.
-      { path: "/api/integration/%2E%2E", code: "not_allowed" },
+      { path: "/api/shell/%2E%2E", code: "not_allowed" },
       { path: "/api/session/%2e/message", code: "not_allowed" },
       // Static segments never decode.
       { path: "/api/%63redential", code: "not_allowed" },
       { path: "/api/session%2Factive", code: "not_allowed" },
-      { path: "/api/integration/%ZZ", code: "not_allowed" },
+      { path: "/api/shell/%ZZ", code: "not_allowed" },
     ];
     const before = native.seen.length;
     for (const attempt of refused) {
@@ -3949,6 +3862,103 @@ test("native cancellation, close and permission changes follow the physical sour
   }
 }, 30_000);
 
+test("a call in flight on a dropped socket ends there; the app's next socket never sees its reply", async () => {
+  const held = "/api/session/ses_held";
+  const reply = Promise.withResolvers<Response>();
+  await using native = closing(
+    nativeService({ script: (path) => (path === held ? reply.promise : undefined) }),
+  );
+  await using daemon = await createTestHoorseDaemon({
+    opencodeBridge: { endpoint: native.endpoint },
+  });
+  const get = (path: string) => call({ requestId: "same", method: "GET", path });
+  const dropped = await openSessionSocket(daemon.port, "dropping");
+  dropped.send(get(held));
+  await waitFor(() => expect(paths(native)).toContain(held));
+  await dropped.close();
+  await using next = closing(await openSessionSocket(daemon.port, "dropping"));
+  reply.resolve(Response.json({ data: "late" }));
+  next.send(get("/api/session/ses_next"));
+  const { payload } = await next.reply("opencode.call.response", "same");
+  expect(payload.body).toEqual({
+    encoding: "json",
+    data: { data: { echo: "/api/session/ses_next" } },
+  });
+  next.send({ type: "ping", requestId: "after" });
+  await next.reply("pong", "after");
+  expect(next.messages.filter((message) => message.type === "opencode.call.response")).toHaveLength(
+    1,
+  );
+}, 30_000);
+
+test("each person sees through their own scope, on every socket and after a reconnect, whatever their client ID", async () => {
+  const rows = ["sam", "robin"].map((name) => ({
+    id: `ses_${name}`,
+    location: { directory: `/home/${name}` },
+  }));
+  await using native = closing(nativeService({ replies: { "/api/session": { data: rows } } }));
+  let context: DaemonExtensionContext | undefined;
+  await using daemon = await createTestHoorseDaemon({
+    opencodeBridge: { endpoint: native.endpoint },
+    extension: {
+      start: (started) => {
+        context = started;
+      },
+      admitPassword: (password) => ({ principalId: password }),
+      openCodeScope: (principalId) => ({
+        hiddenFolders: () => new Set([principalId === "sam" ? "/home/robin" : "/home/sam"]),
+      }),
+    },
+  });
+  const open = (person: string) => openSessionSocket(daemon.port, "same-client", undefined, person);
+  type Socket = Awaited<ReturnType<typeof open>>;
+  const listed = async (socket: Socket) => {
+    const requestId = crypto.randomUUID();
+    socket.send(call({ requestId, method: "GET", path: "/api/session" }));
+    const { payload } = await socket.reply("opencode.call.response", requestId);
+    return payload.body;
+  };
+  const only = (name: string) => ({
+    encoding: "json" as const,
+    data: { data: rows.filter((row) => row.id === `ses_${name}`) },
+  });
+  const sam = await open("sam");
+  const samToo = await open("sam");
+  await using robin = closing(await open("robin"));
+  expect(await listed(sam)).toEqual(only("sam"));
+  expect(await listed(robin)).toEqual(only("robin"));
+  expect(await listed(samToo)).toEqual(only("sam"));
+  for (const socket of [sam, samToo, robin]) {
+    socket.send({
+      type: "opencode.events.subscribe.request",
+      requestId: "watch",
+      discovery: true,
+      folders: [],
+      sessions: [],
+    });
+    await socket.reply("opencode.events.subscribe.response", "watch");
+  }
+  for (const row of rows)
+    native.emit({ type: "session.created", data: { sessionID: row.id }, location: row.location });
+  const created = (socket: Socket) =>
+    socket.messages.flatMap((message) =>
+      message.type === "opencode.event"
+        ? message.payload.events.map((event) => SessionEventDataSchema.assert(event.data).sessionID)
+        : [],
+    );
+  await waitFor(() => {
+    for (const socket of [sam, samToo]) expect(created(socket)).toEqual(["ses_sam"]);
+    expect(created(robin)).toEqual(["ses_robin"]);
+  });
+
+  // Signing one person out closes all their sockets and nobody else's.
+  context?.disconnect("sam");
+  await Promise.all([sam.closed, samToo.closed]);
+  expect(await listed(robin)).toEqual(only("robin"));
+  await using back = closing(await open("sam"));
+  expect(await listed(back)).toEqual(only("sam"));
+}, 30_000);
+
 test("bootstrap protects the configured daemon home even when it differs from the process environment", async () => {
   const native = nativeService();
   const daemon = await createTestHoorseDaemon({ opencodeBridge: { endpoint: native.endpoint } });
@@ -4070,9 +4080,7 @@ test("a permission change during replacement releases the cancelled request's la
   ) {
     if (id !== target) return original.call(this, id);
     target = "";
-    const source = this.currentSource;
-    if (!source) throw new Error("Missing replacement source");
-    retained = () => this.subscriptionIds(source, "opencode.events");
+    retained = () => this.subscriptionIds("opencode.events");
     const result = await original.call(this, id);
     entered.resolve();
     await resume.promise;

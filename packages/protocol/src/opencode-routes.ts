@@ -75,9 +75,6 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
     ],
   }),
   allow("POST", "/api/session", "session.create", sw, "host", { body: "sessionCreate" }),
-  allow("GET", "/api/experimental/session/stats", "experimental.session.stats", sr, "host", {
-    query: ["from", "to", "project", "timezone", "tools"],
-  }),
   allow(
     "GET",
     "/api/experimental/session/{sessionID}/export",
@@ -123,9 +120,7 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
     admitsInput: true,
   }),
   allow("POST", "/api/session/{sessionID}/revert/stage", "session.revert.stage", sw, "session"),
-  allow("DELETE", "/api/session/{sessionID}/revert", "session.revert.clear", sw, "session"),
   allow("POST", "/api/session/{sessionID}/revert/commit", "session.revert.commit", sw, "session"),
-  allow("GET", "/api/session/{sessionID}/context", "session.context", sr, "session"),
   // OpenCode 2.6.0 and later: the window, the prompt it measured and where it compacts (the composer's meter).
   // `includeText` would add verbatim prompt text, so it is not forwarded.
   allow(
@@ -136,10 +131,6 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
     "session",
     { query: ["topItems"] },
   ),
-  allow("GET", "/api/session/{sessionID}/diff", "session.diff", sr, "session", {
-    query: ["from", "to", "context"],
-    diffs: true,
-  }),
   allow("GET", "/api/session/{sessionID}/inbox", "session.inbox.list", sr, "session"),
   allow(
     "DELETE",
@@ -180,8 +171,6 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
     query: ["limit", "order", "cursor", "type"],
   }),
 
-  allow("GET", "/api/integration", "integration.list", dr, "location", { plugins: true }),
-  allow("GET", "/api/integration/{integrationID}", "integration.get", dr, "location"),
   allow(
     "POST",
     "/api/integration/{integrationID}/connect/key",
@@ -197,15 +186,7 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
     "location",
   ),
 
-  allow("GET", "/api/mcp", "mcp.list", dr, "location"),
-  allow("GET", "/api/mcp/resource", "mcp.resource.catalog", dr, "location"),
-
   allow("GET", "/api/project", "project.list", sr, "host", { query: ["archived"] }),
-  allow("GET", "/api/form", "form.list", sr, "location"),
-  allow("GET", "/api/permission/request", "permission.request.list", sr, "location"),
-  allow("GET", "/api/permission/saved", "permission.saved.list", sr, "host", {
-    query: ["projectID"],
-  }),
   allow("GET", "/api/session/{sessionID}/permission", "session.permission.list", sr, "session"),
   allow(
     "GET",
@@ -306,17 +287,12 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
     body: "worktreeRemove",
     timeoutMs: 180_000,
   }),
-  allow("POST", "/api/worktree/refresh", "worktree.refresh", sm, "host"),
   allow("POST", "/api/vcs/init", "vcs.init", fw, "location", {
     query: ["provider"],
     plugins: true,
   }),
   allow("GET", "/api/vcs", "vcs.get", fr, "location"),
-  allow("GET", "/api/vcs/base", "vcs.base", fr, "location"),
   allow("GET", "/api/vcs/status", "vcs.status", fr, "location"),
-  allow("GET", "/api/vcs/branch", "vcs.branch.list", fr, "location", {
-    query: ["search", "limit"],
-  }),
   allow("GET", "/api/vcs/diff", "vcs.diff", fr, "location", {
     query: ["mode", "base", "context", "untracked"],
     diffs: true,
@@ -325,5 +301,4 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
   allow("GET", "/api/experimental/usage/limits", "experimental.usage.limits", dr, "location", {
     plugins: true,
   }),
-  allow("GET", "/api/config/shell", "config.shells", dr, "host"),
 ];

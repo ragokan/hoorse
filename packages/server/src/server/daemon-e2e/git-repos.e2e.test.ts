@@ -1,13 +1,11 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, mkdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git, gitDaemonHarness } from "../test-utils/git-daemon.js";
 import type { GitOutboundMessage } from "@hoorse/protocol/git-messages";
-import { clearRepoDiscoveryCache } from "../../git/repos.js";
 
 const { roots, connect, ask } = gitDaemonHarness();
-afterEach(clearRepoDiscoveryCache);
 
 async function makeRepo(root: string, branch = "main"): Promise<void> {
   await mkdir(root, { recursive: true });
