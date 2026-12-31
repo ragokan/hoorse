@@ -374,7 +374,7 @@ export class OpenCodeEvents {
 
   /**
    * A daemon's own host-wide event (an extension's invalidation), delivered to discovery subscriptions as OpenCode's
-   * are. Not replayed on resume: its readers refetch after a reconnect anyway.
+   * are, and replayed on resume like them: an app that resumes does not refetch what these events tell it.
    */
   publish(event: OpenCodeNativeEvent) {
     const data = JSON.stringify(event);

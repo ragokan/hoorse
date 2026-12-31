@@ -51,7 +51,6 @@ export const OPENCODE_ERROR_CODES = [
   "opencode_stopped",
   "location_not_ready",
   "invalid_diff",
-  "session_folder_unknown",
   "delete_unconfirmed",
   "version_mismatch",
   "too_large",
@@ -77,20 +76,6 @@ export function isOpenCodeFolderMissing(error: { code: string; message: string }
   return (
     error.code === "folder_missing" ||
     (error.code === "bad_request" && error.message === OPENCODE_FOLDER_MISSING_MESSAGE)
-  );
-}
-
-/** Native VCS can require a review base before it can answer; the client can choose a default. */
-export function isOpenCodeVcsReviewBaseRequired(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "_tag" in error &&
-    error._tag === "ServiceUnavailableError" &&
-    "service" in error &&
-    error.service === "vcs" &&
-    "message" in error &&
-    error.message === "Choose a review base"
   );
 }
 
@@ -129,19 +114,6 @@ export const OpenCodeCallResponseSchema = type({
   },
 });
 export type OpenCodeCallResponse = typeof OpenCodeCallResponseSchema.infer;
-
-export function isOpenCodeVcsReviewBaseRefusal({
-  status,
-  body,
-  error,
-}: OpenCodeCallResponse["payload"]): boolean {
-  return (
-    status === 503 &&
-    error === null &&
-    body.encoding === "json" &&
-    isOpenCodeVcsReviewBaseRequired(body.data)
-  );
-}
 
 // Aborts an in-flight call from the same connection. The target call still gets its
 // response, with error `cancelled`.
