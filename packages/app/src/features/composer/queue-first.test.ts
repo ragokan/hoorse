@@ -5,14 +5,7 @@ import { Storage } from "nsh";
 import { expect, test } from "nsh/test";
 import { ApiError } from "../../core/api";
 import { openQueueCleanup, queueCleanup, queueFirstAdmission, type QueueCleanupJournal } from "./queue-first";
-
-async function until(condition: () => boolean, what: string, timeout = 3000) {
-  const start = Date.now();
-  while (!condition()) {
-    if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
+import { until } from "../../testing/until";
 
 /** `queued`: the inbox as each listing finds it; `delivered`: messages the runner already took. */
 function fakeHost(opts: { queued?: string[][]; delivered?: string[]; failCancel?: () => boolean; checkDown?: boolean } = {}) {

@@ -6,16 +6,9 @@ import { type HostStore, projectSessionTree, type SessionInfo, type SessionNode,
 import { createBackgroundWork, jobProgress } from "./background";
 import { mcpLabel } from "./mcp";
 import { createSubagentRows, subagentFacts, subagentPill } from "./subagents";
+import { until } from "../../../testing/until";
 
 describe("background.test", () => {
-  async function until(condition: () => boolean, what: string) {
-    const start = Date.now();
-    while (!condition()) {
-      if (Date.now() - start > 3000) throw new Error("timed out waiting for " + what);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-  }
-
   test("the load failure latches through automatic retries until ready or an explicit retry", async () => {
     const phase = signal("loading");
     const jobs = [

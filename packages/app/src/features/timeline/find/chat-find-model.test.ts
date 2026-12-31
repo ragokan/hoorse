@@ -3,14 +3,7 @@
 //   nsh test src/features/timeline/find/chat-find-model.test.ts
 import { expect, test } from "nsh/test";
 import { type ChatFindFailure, type ChatFindLocation, ChatFindModel, type ChatFindOperations, chatFindStatus } from "./chat-find-model";
-
-async function until(condition: () => boolean, what: string, timeout = 3000) {
-  const start = Date.now();
-  while (!condition()) {
-    if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
+import { until } from "../../../testing/until";
 
 /** A host holding `counts` matches per message, in message order; `reveal` answers with the occurrence it was asked for (-1: the last). */
 function host(counts: Record<string, number>, overrides: Partial<ChatFindOperations> = {}, loaded = Object.keys(counts)) {
