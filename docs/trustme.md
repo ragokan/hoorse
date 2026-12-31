@@ -79,10 +79,8 @@ isolation of opencode-improved's `openCodeEnvironment` (its own HOME, four XDG r
 `OPENCODE_DB`), its own port (49375) and launchd label, and an `opencode.json` that loads two local plugins, never one
 from a URL, both from Trustme's own Hoorse checkout: opencode-improved (`packages/oc-plugin`) and `trustme/opencode-plugin`.
 The host's live checkout, the one its coding OpenCode loads, can move to another commit or OpenCode version without
-changing what Trustme loads; a Trustme update moves both plugins together. The config also lists
-`-opencode.tool.cross-session`: OpenCode 2.6.0 would otherwise give every Agent the native `opencode.session.create` and
-`prompt` tools, and with them a way to message any session, and `experimental.subagent_depth: 1` keeps one level of
-subagents, which 2.6.0 raises to two. OpenCode 2.5.1 ignores both.
+changing what Trustme loads; a Trustme update moves both plugins together. `experimental.subagent_depth: 1` keeps one
+level of subagents.
 
 Only one OpenCode on a host may own the Claude pool ([accounts](accounts.md)). The instance sets
 `OPENCODE_IMPROVED_CC_PROXY_OWNER=0` and gives opencode-improved a cc-proxy root of its own whose `config.json` names
@@ -103,6 +101,25 @@ on change; no reply carries a key, and a provider's Test is a free call. Each pe
 for the plugin's Gmail and Calendar tools: the daemon starts the OAuth flow with the host's client
 (`<root>/google/client.json`, also used by `trustme/instance/google.ts`) and takes Google's answer at the client's
 redirect address on the tunnel host, from the same person's browser.
+
+### What an agent may use
+
+An agent's settings are its OpenCode permission rules (`trustme/daemon/agent-tools.ts`), and what they turn off is left
+out of its model requests.
+
+- They hold for every Agent that works in the folder. A `general` subagent and the `trustme` Agent have rules of their
+  own that allow everything, so the plugin adds the folder agent's denies to them.
+- Sending a mail or a draft and creating an event ask whoever calls them (`askBeforeActing` in
+  `trustme/opencode-plugin/src/google/tools.ts`), whatever the rules allow.
+- The instance's `opencode.json` may only deny. OpenCode puts its rules after every Agent's own and the last match wins,
+  so an allow or an ask there gives back what a setting turned off.
+- It denies what the sandbox refuses on every call: Code Mode (`execute`), the tools reached through it, and OpenCode's
+  session and worktree tools. `agent-reach.harness.test.ts` fails when an OpenCode upgrade offers an agent another one.
+  Skills stay, an agent's own and OpenCode's.
+
+The config and the plugin change together. Under the config alone, with a plugin from before 0.1.11, `trustme` and
+`general` would send without asking, so the instance is stopped before its config is written, and going back restores
+both.
 
 ### Claude launcher
 

@@ -1,0 +1,203 @@
+// What an agent is offered and what still asks (docs/trustme.md#what-an-agent-may-use), with the config the instance
+// really gets (trustme/instance/config.ts) in an isolated OpenCode: an agent's settings hold for every Agent that works
+// in its folder, sending mail and creating events ask whoever calls them, and nothing the sandbox refuses is offered.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { isRecord } from "../../packages/protocol/src/guards";
+import { awaitLocationActivation, startOpenCode } from "../../test-utils/opencode";
+import { startFakeModel } from "../../test-utils/opencode-model";
+import { defaultPermissions, type Reach } from "../daemon/agent-tools";
+import { openCodeConfig } from "../instance/config";
+import { refusal } from "./src/sandbox/tools";
+
+const checkout = resolve(import.meta.dir, "../..");
+const OFF: Reach = {
+  browser: false,
+  google: { gmail: false, calendar: false },
+  messageAgents: [],
+  web: false,
+  images: false,
+};
+const AGENTS: Record<string, Reach> = {
+  open: {
+    ...OFF,
+    google: { gmail: true, calendar: true, person: "alex" },
+    web: true,
+    images: true,
+  },
+  closed: OFF,
+};
+const SENDS = [
+  { name: "gmail_send_message", args: { to: ["sam@example.test"], subject: "Hi", body: "Hi" } },
+  { name: "gmail_send_draft", args: { draftId: "d1" } },
+  {
+    name: "calendar_create_event",
+    args: { summary: "Tea", startTime: "2030-01-01T10:00:00Z", endTime: "2030-01-01T11:00:00Z" },
+  },
+];
+
+let root = "";
+let service: Awaited<ReturnType<typeof startOpenCode>>;
+let model: ReturnType<typeof startFakeModel>;
+type Script = Parameters<typeof startFakeModel>[0]["turns"];
+/** What the model answers next: turn() fills it. */
+const script: Script = [];
+
+const put = (file: string, text: string) => {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+};
+
+beforeAll(async () => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "trustme-reach-")));
+  const configDir = join(root, "config", "opencode");
+  put(
+    join(root, "daemon", "people.json"),
+    JSON.stringify({ people: [{ id: "alex", name: "Alex" }] }),
+  );
+  const agents = Object.entries(AGENTS).map(([id, reach]) => {
+    const folder = join(root, "agents", id);
+    put(join(folder, "opencode.json"), JSON.stringify({ default_agent: id }));
+    put(
+      join(folder, ".opencode", "skills", "recipes", "SKILL.md"),
+      "---\nname: recipes\ndescription: The household's recipes.\n---\nSoup.\n",
+    );
+    const entry = {
+      id,
+      name: id,
+      model: "hoorse-test/scripted",
+      instructions: "You help with the fixtures.",
+      permissions: defaultPermissions(reach),
+      browser: reach.browser,
+      google: reach.google,
+      messageAgents: reach.messageAgents,
+    };
+    return [folder, entry] as const;
+  });
+  put(
+    join(configDir, "trustme-agents.json"),
+    JSON.stringify({ agents: Object.fromEntries(agents) }),
+  );
+  script.push({ text: "Done." });
+  model = startFakeModel({ turns: script, repeatLast: true });
+  const instance = openCodeConfig({
+    root,
+    checkout,
+    ocPlugin: join(checkout, "packages", "oc-plugin"),
+    opencode: "/unused",
+    path: "/usr/bin",
+    password: "unused",
+    imageProvider: { baseURL: "http://127.0.0.1:9/v1", apiKey: "fixture" },
+  });
+  type Options = NonNullable<Parameters<typeof startOpenCode>[0]>;
+  const plugins: Options["plugins"] = JSON.parse(JSON.stringify(instance.plugins));
+  const config: Options["config"] = JSON.parse(
+    JSON.stringify({
+      ...instance,
+      ...model.config,
+      providers: { ...instance.providers, ...model.config.providers },
+      enabled_providers: undefined,
+    }),
+  );
+  put(join(configDir, "opencode.json"), JSON.stringify({ ...config, update: "disable", plugins }));
+  service = await startOpenCode({
+    config,
+    plugins,
+    plain: {
+      env: {
+        XDG_CONFIG_HOME: join(root, "config"),
+        OPENCODE_CONFIG_DIR: configDir,
+        OPENCODE_DISABLE_PROJECT_CONFIG: undefined,
+      },
+    },
+  });
+  for (const id of Object.keys(AGENTS)) {
+    const directory = join(root, "agents", id);
+    await service.client.session.create({ location: { directory } });
+    await awaitLocationActivation({ client: service.client, directory }, { pluginID: "trustme" });
+  }
+}, 60_000);
+
+afterAll(async () => {
+  await service?.stop();
+  await model?.stop();
+  rmSync(root, { recursive: true, force: true });
+}, 30_000);
+
+/** Runs one turn of `agent` in an agent's folder; the model's request, as sent. */
+async function turn(folder: string, agent: string, turns: Script) {
+  script.splice(0, script.length, ...turns, { text: "Done." });
+  model.reset();
+  const { client } = service;
+  const session = await client.session.create({
+    location: { directory: join(root, "agents", folder) },
+    agent,
+  });
+  await client.session.prompt({
+    sessionID: session.id,
+    text: "Go on.",
+    metadata: { trustme: { author: "alex" } },
+  });
+  const request = async () => {
+    for (const end = Date.now() + 15_000; Date.now() < end; await Bun.sleep(20)) {
+      const found = model.requests.find((row) => row.kind === "primary");
+      if (found) return found.body;
+    }
+    throw new Error("The model was never asked");
+  };
+  const body: unknown = await request();
+  const tools = isRecord(body) && Array.isArray(body.tools) ? body.tools : [];
+  const offered = tools.map((tool) => String(tool.function.name));
+  return { sessionID: session.id, body: JSON.stringify(body), offered };
+}
+
+for (const agent of ["open", "trustme", "general"])
+  test(`${agent} asks before it sends a mail or creates an event`, async () => {
+    const { client } = service;
+    const { sessionID } = await turn("open", agent, [{ toolCalls: SENDS }]);
+    const asked = () => client.permission.list({ sessionID });
+    for (const end = Date.now() + 10_000; Date.now() < end; await Bun.sleep(20))
+      if ((await asked()).length === SENDS.length) break;
+    const requests = await asked();
+    expect(requests.map((request) => request.action).sort()).toEqual(
+      SENDS.map((send) => send.name).sort(),
+    );
+    // Refusing one ends the turn, and the other two with it.
+    await client.permission.reply({ sessionID, requestID: requests[0].id, decision: "reject" });
+    await client.experimental.session.wait({ sessionID });
+  }, 30_000);
+
+const SWITCHED = ["websearch", "webfetch", "generate_image", ...SENDS.map((send) => send.name)];
+
+for (const agent of ["closed", "trustme", "general"])
+  test(`${agent} has no web, images, Gmail or Calendar where the agent's settings turn them off`, async () => {
+    const { sessionID, offered } = await turn("closed", agent, [
+      { toolCalls: [{ name: "webfetch", args: { url: "https://example.test/" } }] },
+    ]);
+    expect(offered.filter((name) => SWITCHED.includes(name) || name.startsWith("gmail_"))).toEqual(
+      [],
+    );
+    await service.client.experimental.session.wait({ sessionID });
+    const fetched = await service.client.session.context({ sessionID });
+    expect(JSON.stringify(fetched)).toContain('"status":"error"');
+    const on = await turn("open", agent === "closed" ? "open" : agent, []);
+    await service.client.experimental.session.wait({ sessionID: on.sessionID });
+    expect(SWITCHED.filter((name) => !on.offered.includes(name))).toEqual([]);
+  }, 30_000);
+
+for (const agent of ["open", "trustme", "general"])
+  test(`${agent} is offered nothing the sandbox refuses, and still its skills`, async () => {
+    const { sessionID, body, offered } = await turn("open", agent, []);
+    await service.client.experimental.session.wait({ sessionID });
+    const folder = join(root, "agents", "open");
+    const refused = await Promise.all(
+      offered.map(async (name) =>
+        (await refusal(name, {}, folder))?.includes("isn't available to agents") ? name : [],
+      ),
+    );
+    expect(refused.flat()).toEqual([]);
+    expect(offered).toContain("skill");
+    for (const skill of ["recipes", "opencode"]) expect(body).toContain(`<id>${skill}</id>`);
+  }, 30_000);

@@ -18,10 +18,15 @@ export const TRUSTME_OPENCODE_LABEL = "com.ragokan.trustme-opencode";
 /** The host's Claude pool, which its coding OpenCode serves (docs/accounts.md). */
 export const HOST_POOL_URL = "http://127.0.0.1:7476";
 /**
- * Turns off OpenCode 2.6.0's native cross-session tools (opencode.session.create and prompt), which would let any Agent
- * message any session. OpenCode 2.5.1 has no such plugin and ignores the entry.
+ * OpenCode's own plugins the instance does without: the native cross-session tools, which would let any Agent message any
+ * session, and the tools that rename and move sessions, make worktrees and list models. The sandbox refuses all of them.
  */
-export const NO_CROSS_SESSION = "-opencode.tool.cross-session";
+export const OFF_PLUGINS = ["-opencode.tool.cross-session", "-opencode.tools"];
+/**
+ * More tools the sandbox always refuses (opencode-plugin/src/sandbox/tools.ts): Code Mode and the tools reached through
+ * it. A denied tool is left out of every model request.
+ */
+const REFUSED_TOOLS = ["execute", "classify", "automation_*", "opencode_*"];
 
 /**
  * Image models come from the host's AI Gateway: an OpenAI-compatible API (its address in providers.json) that picks the
@@ -43,12 +48,6 @@ export const NEON_PROVIDER_ID = "google";
 export const GEMINI_AI_PROVIDER = { name: "Gemini AI" };
 /** The only chat providers (the user, 2026-12-15): Claude through the host's pool, and Gemini AI. */
 export const CHAT_PROVIDER_IDS = ["claude-agent", NEON_PROVIDER_ID] as const;
-/** Google tools that act through OpenCode's permission prompt (ask, never silently allowed by the instance). */
-export const CONFIRM_TOOL_ACTIONS = [
-  "gmail_send_draft",
-  "gmail_send_message",
-  "calendar_create_event",
-] as const;
 
 export interface ImageProviderOptions {
   baseURL: string;
@@ -165,10 +164,12 @@ export function openCodeConfig(options: InstanceOptions) {
   if (options.ardiaHome) pluginOptions.ardiaHome = options.ardiaHome;
   return {
     websearch: { provider: "exa" },
-    permissions: [
-      { action: "websearch", resource: "*", effect: "allow" },
-      ...CONFIRM_TOOL_ACTIONS.map((action) => ({ action, resource: "*", effect: "ask" })),
-    ],
+    // OpenCode adds these after every Agent's own rules, and the last match wins: only what no agent may ever use.
+    permissions: REFUSED_TOOLS.map((action) => ({
+      action,
+      resource: "*",
+      effect: "deny" as const,
+    })),
     plugins: [
       {
         package: options.ocPlugin,
@@ -181,7 +182,7 @@ export function openCodeConfig(options: InstanceOptions) {
         package: join(options.checkout, "trustme", "opencode-plugin"),
         options: pluginOptions,
       },
-      NO_CROSS_SESSION,
+      ...OFF_PLUGINS,
     ],
     experimental: {
       todo: true,

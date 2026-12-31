@@ -12,6 +12,7 @@ import { registerGenui } from "./genui/tools";
 import { keepGeminiModels } from "./gemini";
 import { keepImageModelsOf, saveImagesInAgentFolder } from "./images";
 import { registerSandbox } from "./sandbox/index";
+import { agentFolderOf } from "./sandbox/policy";
 import { register } from "./settings/index";
 import { parseOptions } from "./settings/options";
 
@@ -33,7 +34,8 @@ const plugin: Plugin.Plugin = {
         agent.mode = TRUSTME_AGENT.mode;
         agent.instructions = TRUSTME_AGENT.instructions;
       });
-      registerTrustmeAgents(editor, { computers: sandboxed });
+      const folderAgent = agentsDir && agentFolderOf(ctx.location.directory, agentsDir)?.id;
+      registerTrustmeAgents(editor, { computers: sandboxed, folderAgent });
       editor.default(TRUSTME_AGENT.id);
     });
     await ctx.provider.transform(keepGeminiModels);
