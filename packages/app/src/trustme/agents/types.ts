@@ -1,5 +1,8 @@
 // Trustme's agents as `trustme.agents.list` / `trustme.agent.*` return them (INTERFACES.md §3).
 
+import type { PeopleListPayload } from "../people/types";
+import { listed } from "../requests/words";
+
 export interface AgentIcon {
   override?: string;
   color?: string;
@@ -57,6 +60,15 @@ export function sameDirectory(a: string | undefined, b: string | undefined): boo
 export function agentKey(agent: Pick<AgentView, "directory" | "name">): string {
   const tail = agent.directory.replace(/\/+$/, "").split("/").pop();
   return tail || agent.name;
+}
+
+/** Who can read the agent's chats: "Only you can read this", "You and Sam can read this". Empty until the people are known. */
+export function readersLine(agent: Pick<AgentView, "owner" | "sharedWith">, people: PeopleListPayload | undefined): string {
+  if (!people) return "";
+  const readers = people.people.filter((person) => person.id === agent.owner || agent.sharedWith.includes(person.id));
+  const names = [...(readers.some((person) => person.id === people.me) ? ["You"] : []), ...readers.filter((person) => person.id !== people.me).map((person) => person.name)];
+  if (names.length === 0) return "";
+  return (names.length === 1 ? "Only " + (names[0] === "You" ? "you" : names[0]) : listed(names)) + " can read this";
 }
 
 function parseIcon(value: unknown): AgentIcon | undefined {

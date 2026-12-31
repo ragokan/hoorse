@@ -229,12 +229,90 @@ The NSH app's logs are in its data directory (`logs/` under `process.dataDir`):
 Use headless test timings and `--target web` screenshots as described in `packages/app/AGENTS.md`.
 Remove probes that do not explain a measured cost.
 
+## Measured costs
+
+- Runtime cost of our dependencies, measured 2026-12-17 on an M4 Pro (Bun 1.5 AOT daemon, Bun 1.4 plugin,
+  headless QuickJS app; ranges over 5 to 9 interleaved runs): none is worth replacing, so don't audit packages for
+  CPU or memory again. The daemon holds a 13 MB footprint (an empty AOT `Bun.serve` holds 4.4 MB), 59 µs of CPU a
+  request and 0 idle CPU; stripping its ~800 KB of unread outbound validators saved 0.6 MB and no CPU, because
+  ArkType creates validators lazily. `effect` is loaded by neither the daemon nor the app (alone it costs 44 ms
+  and 27 MB at import); the plugin uses the host's. In the app every runtime package initialises in under 1 ms
+  together, a frame validates in 0.4 to 18 µs, and the Lezer passes cost 0.02 to 0.2 ms a streamed chunk. The
+  plugin's entry imports in 42 to 48 ms (64 to 78 ms CPU): `arktype/runtime` 10 ms, `cc-proxy/control` 21 ms,
+  `jsonc-parser` 4 ms, `eventsource-parser` 1 ms. Bun 1.5's `node:crypto` has no chacha20-poly1305 ("Unknown
+  cipher"), so noble stays (280 MB/s, 17 µs per 4 KB). Keep Bun's transpiler cache on for the plugin (off: 25 to
+  50% more CPU at load). Report: `~/.local/state/hoorse/deps-runtime/REPORT.md`.
+- Start-up, streaming and switch cost, measured 2026-12-18 (release Mac host on the GUI build host, headless QuickJS, isolated
+  OpenCode; evidence in `~/.local/state/hoorse/night/perf-app/`). Don't lazy-load features to speed up start-up: the
+  top-level code of every module, the protocol and the client together runs in 3.5 ms (653 app modules), and natives,
+  core, fonts and mount take 0 to 2 ms each, on the Android emulator too. A cold `open()` of 1 s (Mac) or 1.5 s
+  (emulator) is the test host, not the app. A session that streams without being shown makes no commit and costs no
+  measurable CPU: one run read 2.4% of a core with nothing streaming, 17% with the shown session streaming and
+  12.5 to 12.8% with five more. Compare phases of one run: the same six streams read 41% in a run with other builds on
+  the host. Thirty minutes of six streaming sessions: footprint 128 MB, 174 MB after six minutes, then flat (181 to
+  182 MB, 0.05 MB a minute); the JS heap grows 0.08 MB a minute. A switch to a 2,000-message chat is two frames (worst
+  JS commit 33 ms). Six streams through the daemon cost it 5 ms of CPU a second. The plugin adds about 17 MB of JS heap
+  (240 modules of code) and 40 MB of RSS to OpenCode; `effect` is the host's there (imports in 1 ms).
+- What a chat costs besides the app's own CPU, measured 2026-12-25 on 2.6.7: a `vcs.status` starts several git processes, 90 to 160 ms of
+  CPU in a repository of 3,300 files (with `core.preloadIndex` off as well). The composer pill asked every two seconds, so an idle chat on screen cost the host 5 to 8% of a core
+  against the app's 0.03%. No measurement of the app or the daemon shows it: count the requests a screen makes (the fixture's `fake.call`)
+  as well as its CPU. A streamed reply's JS halved the same day (instructions a second 410 to 282 million); what is left is the 60 Hz reveal
+  and AppKit's commit. Compare instructions, not CPU %: they repeat within 3% on a busy Mac. On a Mac in use a simulated click can put the `--target macos` window behind a
+  full-screen one: the app is then in the background, draws no stream, and measures as almost free. Read `lifecycle()` around each
+  measurement and switch chats with `navigate`. Evidence and the function profiler:
+  `~/coding/hoorse-reports/streaming-cost-2026-12-25`.
+- Archive and Mark as done latency in the isolated harness was mostly the event arriving after the
+  RPC reply (archive ~48 ms of ~58 ms; done ~37 ms of ~45 ms), not the RPCs themselves (~10 ms and
+  ~8 ms). Optimistic app state removes the wait; keep the server round-trip counts unchanged unless
+  the plugin can do a quiet single-session archive without repeating its inspection.
+
+Use an ephemeral daemon and private home for Machine measurements. Sampling needs macOS, not the
+installed Hoorse or OpenCode services. Match Activity Monitor totals within one refresh; its Memory
+Used is independent of App Memory, Wired and Compressed, and % CPU for a process scales to one core.
+Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
+`machine/darwin.ts`); Hoorse supports Apple silicon only, so there is no Intel symbol branch.
+
+## Tooling traps
+
+- OpenCode's official Android UI lives in [anomalyco/opencode-android](https://github.com/anomalyco/opencode-android).
+  Use its own release tag for mobile behavior and the pinned OpenCode tag for the server contract.
+- On macOS, `git status` spends most of its CPU in its own index preload threads, so the daemon's quiet reads and
+  the plugin's git reads pass `core.preloadIndex=false`. Count CPU with the children's (`/usr/bin/time`), not the
+  wall time, which barely moves.
+- `bun run knip` skips `packages/app` unless `nsh check` has written `.nsh/tsconfig.json`, so an unused app export
+  passes. Run `nsh check` first, in the same `rb.sh` command.
+- An NSH release tag can be older than the nightly you pin: `v0.10.1` was a version bump on a base 196 commits behind
+  the pinned nightly. Compare by commit (`gh api repos/longbridge/nsh/compare/<pinned>...<tag>`) before calling a
+  release newer, and tell the maintainer what moving to it drops.
+- After changing a dependency patch, reinstall the patched package. Invalidate any runner cache that
+  prebundles it; cache keys may not track patch bodies
+  ([dependency patches](development.md#dependency-patches)). Use `nsh test` for the app.
+- `bun run lint` (Bun lint) prints nothing on success. It runs type-aware and types each file with a `tsconfig.json`:
+  the root `tsconfig.json` lists the files no package config includes (`scripts/`, `test-utils/`, `trustme/`, the
+  tests the cli, client and protocol configs exclude) and extends the tests config, so Bun's types and strictness are
+  there. Lint typed through the old root config (no `types`, no strictness) reported 15 problems that are not there and
+  let `--fix` strip a `!` the code needs (`Bun.which("x")!`), so check the root config first when a type rule
+  disagrees with the editor.
+- Benchmarking a source start under two Bun versions: Bun keeps one transpile-cache entry per file, so the versions
+  replace each other's entry and every start re-transpiles (+100 ms of CPU: the launcher read 180 ms instead of
+  80). Give each version its own `BUN_RUNTIME_TRANSPILER_CACHE_PATH` ([process-start.ts](../scripts/bench/process-start.ts)).
+  A wait4 peak RSS of a launcher that ends in `exec` is the next program's: stop it before the exec to read the launcher's own.
+- An AOT binary ignores `.env` and bunfig, so a service gets settings such as `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0`
+  from its launchd plist.
+- Use the [CI Bun](development.md#prerequisites) for release builds. NSH's
+  `package-mobile.sh` falls back to a JDK 21 in `~/Library/Java/JavaVirtualMachines` if `JAVA_HOME` is
+  unset and one is installed. Push build glue reads `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then
+  `~/Library/Android/sdk`. Follow [app setup](../packages/app/AGENTS.md) for Firebase inputs; reference
+  provisioned config rather than copying it into worktrees.
+- The root oxlint and oxfmt configs ignore `packages/app/**` and the app has no lint of its own: `nsh check` and the
+  app tests are its only gate. Format app files at 120 columns like their neighbours.
+
 ## Host and device settings
 
 Real machines, devices and accounts stay out of the repo: the scripts take them from the environment,
 and from `~/.config/hoorse/devices.env` when that exists (`KEY=value` lines, mode 600). The shell scripts
 (`device-test.sh`, `package-mobile.sh`) source the file, and `scripts/devices-env.ts` loads it for
-`scripts/ci-local.ts` and `scripts/ci-sweep-shards.ts`. A variable already in the environment wins.
+`scripts/ci-local.ts`. A variable already in the environment wins.
 
 | Variable                     | Read by                                                    | Meaning                                                                                                                                              |
 | ---------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -242,9 +320,7 @@ and from `~/.config/hoorse/devices.env` when that exists (`KEY=value` lines, mod
 | `HOORSE_PHONE_WINDOW_END`    | the same                                                   | The epoch second the window granted for the phone ends; both scripts refuse without it and after it                                                  |
 | `HOORSE_IPAD_UDID`           | `package-mobile.sh ios-device`, `ios-profile`              | The paired iPad's UDID                                                                                                                               |
 | `HOORSE_APPLE_TEAM`          | the same                                                   | The paid Apple team ID that signs device builds                                                                                                      |
-| `RB_SH`                      | `ci-local.ts`, `ci-sweep-shards.ts`                        | Path of the build-runner script `rb.sh`. No default: without it the headless sweep runs locally                                                      |
-| `HOORSE_SWEEP_HOSTS`         | the same                                                   | Comma-separated host names that share the headless sweep. No default: unset, one local sweep                                                         |
-| `HOORSE_SWEEP_CAPS`          | the same                                                   | `host=n,host=n`: the most sweep shards a host takes while another host can. No default: no cap                                                       |
+| `RB_SH`                      | your shell                                                 | Path of the build-runner script `rb.sh` ([quick start](../CLAUDE.md#quick-start)). No default                                                        |
 | `HOORSE_DEVCACHE`            | `ci-local.ts`, `test-cache.ts`                             | A mounted shared volume: cargo targets go to `hoorse-nsh/cargo-target` when `hoorse-nsh-mirrors` exists there, test results to `hoorse-test-results` |
 | `HOORSE_MBX`                 | `ci-local.ts`, `cached.ts`                                 | The mbx binary that caches Rust builds ([the Rust cache](caching.md#the-rust-cache)). No default: without it, jobs compile as before                 |
 | `HOORSE_MBX_CACHE`           | the same                                                   | The mbx store. Default `~/.local/share/hoorse-build/mbx-cache`                                                                                       |

@@ -366,9 +366,15 @@ cat > "$bin/apksigner" <<'STUB'
 last=
 for a in "$@"; do last=$a; done
 case "$last" in
-  *installed.apk) echo "Signer #1 certificate SHA-256 digest: ${FAKE_INSTALLED_CERT:-newcert}" ;;
-  *) echo "Signer #1 certificate SHA-256 digest: newcert" ;;
+  *installed.apk) cert=${FAKE_INSTALLED_CERT-newcert}; echo "Source Stamp Signer: certificate SHA-256 digest: stamp" ;;
+  *) cert=newcert ;;
 esac
+[ -n "$cert" ] || exit 0
+# build-tools 37 names the signature scheme where the older ones number the signer.
+signer=${FAKE_SIGNER_LINE:-Signer_#1}
+echo "$(echo "$signer" | tr _ ' ') certificate DN: CN=Test"
+echo "$(echo "$signer" | tr _ ' ') certificate SHA-256 digest: $cert"
+echo "$(echo "$signer" | tr _ ' ') certificate SHA-1 digest: other"
 STUB
 chmod +x "$fake_sdk/platform-tools/adb" "$bin/apksigner"
 
@@ -385,6 +391,23 @@ expect_contains "mismatched certificate names the certificate" "$out" "signing c
 expect_contains "mismatched certificate leaves the old app untouched" "$out" "never uninstalls an app"
 expect_not_contains "mismatched certificate never runs install" "$out" "ADB: -s emulator-5560 install -r"
 expect_not_contains "mismatched certificate never runs uninstall" "$out" "ADB: -s emulator-5560 uninstall"
+
+# The same certificate as build-tools 37 prints it, and a different one.
+extra_env="FAKE_ADB_ALLOWED=1 FAKE_SIGNER_LINE=V3.0_Signer:"
+run_case scripts/package-mobile.sh android --trustme --device emulator-5560
+expect_rc "build-tools 37: android --trustme installs over a matching certificate" zero "$rc" "$out"
+expect_contains "build-tools 37: matching certificate runs adb install -r" "$out" "ADB: -s emulator-5560 install -r"
+extra_env="FAKE_ADB_ALLOWED=1 FAKE_SIGNER_LINE=V3.0_Signer: FAKE_INSTALLED_CERT=oldcert"
+run_case scripts/package-mobile.sh android --trustme --device emulator-5560
+expect_nonzero "build-tools 37: refuses a mismatched certificate" "$rc" "$out"
+expect_contains "build-tools 37: the refusal names both certificates" "$out" "(oldcert ) differs from the APK's (newcert )"
+expect_not_contains "build-tools 37: mismatched certificate never runs install" "$out" "ADB: -s emulator-5560 install -r"
+
+extra_env="FAKE_ADB_ALLOWED=1 FAKE_INSTALLED_CERT="
+run_case scripts/package-mobile.sh android --trustme --device emulator-5560
+expect_nonzero "android --trustme refuses a certificate it can't read" "$rc" "$out"
+expect_contains "an unreadable certificate says so" "$out" "could not read the signing certificate"
+expect_not_contains "an unreadable certificate never runs install" "$out" "ADB: -s emulator-5560 install -r"
 
 extra_env="FAKE_ADB_ALLOWED=1 FAKE_ADB_INSTALLED=0"
 run_case scripts/package-mobile.sh android --trustme --device emulator-5560

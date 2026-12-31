@@ -14,10 +14,12 @@ import { createMemoryTools } from "../memory/tools";
 import { createMessagingTools } from "../messaging/tools";
 import { createShowImageTool } from "../show-image";
 import { parseOptions } from "./options";
+import { holdToSettings } from "./permissions";
 import { registerTurnContext } from "./turn-context";
 
 export async function register(ctx: Plugin.Context): Promise<Plugin.Cleanup> {
   const options = parseOptions(ctx.options);
+  const held = await holdToSettings(ctx, options);
   const ardia = await createArdiaTools(ctx, options);
   const tools: Info[] = [
     ...createGoogleTools(ctx, options),
@@ -39,6 +41,7 @@ export async function register(ctx: Plugin.Context): Promise<Plugin.Cleanup> {
   const autoMemory = await registerAutoMemory(ctx, options);
   return async () => {
     await registration.dispose().catch(() => null);
+    await held.dispose().catch(() => null);
     await attachments?.dispose().catch(() => null);
     await turnContext?.dispose().catch(() => null);
     await autoMemory?.dispose().catch(() => null);

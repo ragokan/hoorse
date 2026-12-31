@@ -1,7 +1,7 @@
 // Headless tests of the agent settings sheet, the new agent dialog and sharing over the fixture daemon.
 import { expect, open, test } from "nsh/test";
 import { alertShown, cancelAlerts, confirmAlerts } from "../../../../testing/alerts";
-import { FOLDERS } from "../../../../core/fixtures";
+import { FOLDERS, fixtureIds } from "../../../../core/fixtures";
 import { warmUp } from "../../../../testing/warm-up";
 
 const ENTRY = "./Entry.tsx";
@@ -33,12 +33,12 @@ test("the owner's sheet shows General, Instructions, Tools and Sharing; saving s
   await app.press("id:trustme-settings-tab-instructions");
   await app.waitFor("id:trustme-settings-instructions-text");
   expect(app.value("id:trustme-settings-instructions-text")).toContain("Keep the harbour schedule.");
-  expect(app.texts().some((text) => text.includes("These are the agent's AGENTS.md."))).toBe(true);
+  expect(app.texts().some((text) => text.includes("What it always keeps in mind."))).toBe(true);
   await app.press("id:trustme-settings-tab-tools");
   await app.waitFor("id:trustme-settings-gmail");
   expect(String(app.accessibility("id:trustme-settings-gmail-switch")?.checked)).toBe("true");
   expect(String(app.accessibility("id:trustme-settings-browser-switch")?.checked)).toBe("false");
-  expect(app.texts().some((text) => text.includes("only works in turns started by the person whose browser it is"))).toBe(true);
+  expect(app.texts().some((text) => text.includes("only works when the person whose browser it is asks"))).toBe(true);
   // Web search and pictures are on for this agent; turning pictures off sends just that.
   expect(String(app.accessibility("id:trustme-settings-web-switch")?.checked)).toBe("true");
   expect(String(app.accessibility("id:trustme-settings-images-switch")?.checked)).toBe("true");
@@ -59,6 +59,40 @@ test("the owner's sheet shows General, Instructions, Tools and Sharing; saving s
     messageAgents: [FOLDERS.aurora],
   });
   app.dispose();
+});
+
+test("saving another thinking level moves the helper's chats to it, and only those; one that failed is said and tried again", async () => {
+  const model = { providerID: "claude-agent", id: "claude-sonnet-5-6", variant: "xhigh" };
+  const moved = (app: App) => JSON.parse(app.storage()[CALLS_KEY + "-models"] ?? "{}") as Record<string, unknown>;
+  const save = async (app: App) => {
+    await app.waitFor("id:trustme-settings-general");
+    await app.press("id:trustme-settings-thinking-xhigh");
+    await app.press("id:trustme-settings-save");
+  };
+  using app = await open(ENTRY, at("owner"));
+  await save(app);
+  await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
+  const chats = moved(app);
+  expect(chats[fixtureIds.needsPermission]).toEqual(model);
+  expect(chats[fixtureIds.idle]).toBeUndefined();
+  for (const value of Object.values(chats)) expect(value).toEqual(model);
+  using half = await open(ENTRY, at("half"));
+  await save(half);
+  await half.waitFor("text:The settings are saved, but not every chat got the new model. Save again to finish.");
+  await half.press("id:trustme-settings-save");
+  await half.waitFor("id:trustme-settings-dialog", { state: "gone" });
+  expect(Object.keys(moved(half)).sort()).toEqual(Object.keys(chats).sort());
+});
+
+test("a chat still on another model can be moved with nothing else to save", async () => {
+  using app = await open(ENTRY, at("stray"));
+  await app.waitFor("id:trustme-settings-strays");
+  expect(app.enabled("id:trustme-settings-save")).toBe(true);
+  await app.press("id:trustme-settings-save");
+  await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
+  // Only that chat moves, and the settings are not written again.
+  expect(JSON.parse(app.storage()[CALLS_KEY + "-models"]!)).toEqual({ [fixtureIds.needsPermission]: { providerID: "claude-agent", id: "claude-sonnet-5-6", variant: "high" } });
+  expect(lastCall(app, "trustme.agent.update")).toBeUndefined();
 });
 
 test("the owner shares per person at once and archives after confirming", async () => {
@@ -90,7 +124,7 @@ test("the owner deletes after a confirmation that names the agent and says its c
   expect(app.texts()).toContain("Harbor Assistant");
   await app.press("id:trustme-settings-tab-sharing");
   await app.waitFor("id:trustme-settings-delete-button");
-  expect(app.texts()).toContain("Deletes this agent for everyone, with its chats and memories.");
+  expect(app.texts()).toContain("Deletes this helper for everyone, with its chats and memories.");
   cancelAlerts(app);
   await app.press("id:trustme-settings-delete-button");
   const alert = await alertShown(app);

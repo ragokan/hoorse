@@ -24,7 +24,7 @@ import { OUTSIDE_FOLDER, refusal } from "./tools";
 import { webfetchTool } from "./webfetch";
 
 /** The shell OpenCode runs instead of zsh for an agent's commands. */
-export const COMPUTER_SHELL = fileURLToPath(new URL("../../bin/computer-shell", import.meta.url));
+export const COMPUTER_SHELL = fileURLToPath(new URL("../../bin/sh", import.meta.url));
 
 export const NO_COMPUTER =
   "Commands run only in an agent's own computer, and this chat isn't in an agent's folder.";

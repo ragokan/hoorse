@@ -88,8 +88,8 @@ the matcher takes both.
 A window wide enough for the column has the session's task list there, as a Tasks section after Attention
 and before Automations, and so does the phone's Work sheet; the composer then leaves its Tasks pill out. Every other
 place keeps the pill and has no Tasks section: the popover and a wide window's side-panel tab never list tasks, and a
-column the user hid hands them back to the pill. So do a subagent, which has no card, and a Trustme chat on a phone,
-which has no side panel (`workSheetListsTasks`). The section's note is done over all ("3/7"), as the
+column the user hid hands them back to the pill. So does a subagent, which has no card. A Trustme chat has neither the card nor the
+pill ([requests](trustme.md#requests)). The section's note is done over all ("3/7"), as the
 pill's label is. Its rows (`TaskRow`) use the card's own scale and the status marks and lines of the
 pill's rows (`taskLine`), so they follow the Work card size. A list with every task done stays, as the
 pill does; a failed read shows the pill's alert with Retry inside the section.
@@ -142,8 +142,8 @@ is 992 pt. Below it, the header's Work button opens a popover. The button also h
 
 The column is a pane of its own (`features/work/column.tsx`), like the sidebar and the side panel: full height, 4 pt beside
 the chat, on the page's fill with no outline or shadow, under a 44 pt row titled Work. The chat's header ends with the
-chat. Where the window has no panes ([design](design.md#surfaces-and-alignment)) a line stands in for the gap, and Trustme's
-column has no title: its tasks have their own. The maintainer chose this over a filled, a floating and a plain box.
+chat. Where the window has no panes ([design](design.md#surfaces-and-alignment)) a line stands in for the gap.
+The maintainer chose this over a filled, a floating and a plain box.
 
 Settings › Appearance › Layout › Work column width (per device, `workWidth` in the saved appearance settings; hidden on
 a phone's compact layout) is one percent field: the width over Standard's 240 pt, a whole number from −17 to 100, so 199 to

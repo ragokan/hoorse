@@ -9,14 +9,14 @@ export function box(app: App, selector: string) {
 
 export const boxId = (app: App, id: string) => box(app, `id:${id}`);
 
-// A headless run disables later captures in this suite only.
-export function createShot<Args extends string[]>(wait: number, path: (...args: Args) => string) {
+/** A suite's `shot(app, ...args)`: waits `wait` ms, then saves to `path`. A headless run disables later captures in this suite only. */
+export function createShot<Args extends string[]>(wait: number, path: (app: App, ...args: Args) => string) {
   let drawn = true;
   return async (app: App, ...args: Args) => {
     if (!drawn) return;
-    await app.wait(wait);
+    if (wait) await app.wait(wait);
     try {
-      await app.screenshot(path(...args));
+      await app.screenshot(path(app, ...args));
     } catch (error) {
       if (!/real platform/.test(String(error))) throw error;
       drawn = false;

@@ -568,6 +568,8 @@ export interface AgentStreamViewProps {
    * `shown` false renders nothing.
    */
   pendingRequests?: { shown: () => boolean; render: () => JSX.Element };
+  /** The turn waits on a person whose request shows outside the stream: no working mark at the tail. */
+  waiting?: boolean;
   /**
    * The stream footer's own tail content after the pending cards (the managed Side chat's last-answer actions).
    * `shown` false is the null.
@@ -1511,7 +1513,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           }
           footer={
             <View class={COLUMN}>
-              <If when={running()}>
+              <If when={running() && !props.waiting}>
                 <View class="mt-5 px-2">
                   <RunningTurnFooter />
                 </View>

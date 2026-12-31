@@ -7,7 +7,8 @@ const CONTENT_SPACING = 16;
 const PHONE_SAFE_AREA_GAP = 4;
 
 /** The inline limit stays tied to the stationary viewport, including while fullscreen. */
-export function useComposerDock(centered?: () => boolean) {
+/** `compactShare`: how much of a phone's page the composer and what docks over it may take. */
+export function useComposerDock(centered?: () => boolean, compactShare = 0.6) {
   const viewport = signal<{ width: number; height: number } | null>(null);
   const shift = contentKeyboardShift();
   const padding = () => Math.max(safeInsets().bottom + (isNative && isCompact() ? PHONE_SAFE_AREA_GAP : 0), CONTENT_SPACING);
@@ -35,7 +36,7 @@ export function useComposerDock(centered?: () => boolean) {
     const available = centered?.()
       ? Math.min(height() - balance, height() - safeInsets().bottom - reserved)
       : height() - reserved - Math.min(keyboardGap(), reserved);
-    return Math.max(0, available - 5) * (isCompact() ? 0.6 : 1);
+    return Math.max(0, available - 5) * (isCompact() ? compactShare : 1);
   });
   return {
     shift,

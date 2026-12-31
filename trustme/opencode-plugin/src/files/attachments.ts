@@ -11,7 +11,8 @@ import { isRecord } from "../record";
 import { within } from "../sandbox/policy";
 import { isAgentFolder } from "../settings/agents";
 import type { TrustmeToolsOptions } from "../settings/options";
-import { dayOf, saveUpload } from "./store";
+import { dayOf } from "../date";
+import { saveUpload } from "./store";
 
 export interface SavedAttachment {
   name: string;

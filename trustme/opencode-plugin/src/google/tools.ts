@@ -6,6 +6,7 @@
 import type { Plugin } from "@opencode/plugin";
 import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
 import { GoogleAccounts } from "./accounts";
+import { ACTING_TOOLS, type GoogleToolName } from "./names";
 import { GoogleAuthError, type GoogleConnector } from "./oauth";
 import {
   callGoogleTool,
@@ -60,14 +61,12 @@ function schema(
 }
 
 interface GoogleToolSpec {
-  name: string;
+  name: GoogleToolName;
   connector: GoogleConnector;
   /** The Google Workspace MCP tool name. */
   mcpName: string;
   description: string;
   input: Info["input"];
-  /** Ask through OpenCode's permission prompt before calling Google. */
-  confirm?: boolean;
 }
 
 const specs: readonly GoogleToolSpec[] = [
@@ -123,7 +122,6 @@ const specs: readonly GoogleToolSpec[] = [
     mcpName: "send_draft",
     description: "Send an existing Gmail draft. Asks the person to confirm before sending.",
     input: schema({ draftId: id }, ["draftId"]),
-    confirm: true,
   },
   {
     name: "gmail_send_message",
@@ -131,7 +129,6 @@ const specs: readonly GoogleToolSpec[] = [
     mcpName: "send_message",
     description: "Send a new email message. Asks the person to confirm before sending.",
     input: schema({ ...draftProperties, to: addresses, replyToMessageId: id }, ["to"]),
-    confirm: true,
   },
   {
     name: "gmail_list_labels",
@@ -244,11 +241,8 @@ const specs: readonly GoogleToolSpec[] = [
       },
       ["summary", "startTime", "endTime"],
     ),
-    confirm: true,
   },
 ];
-
-export const GOOGLE_TOOL_NAMES = specs.map((spec) => spec.name);
 
 function confirmResources(spec: GoogleToolSpec, input: Record<string, unknown>): string[] {
   if (spec.name === "gmail_send_message") {
@@ -334,7 +328,7 @@ export function createGoogleTools(ctx: Plugin.Context, options: TrustmeToolsOpti
         throw new Error(
           "This turn has no person's name and the agent names no Google person, so no Google account can be used.",
         );
-      if (spec.confirm) {
+      if (ACTING_TOOLS.has(spec.name)) {
         await ctx.permission.assert({
           sessionID: context.sessionID,
           agent: context.agent,

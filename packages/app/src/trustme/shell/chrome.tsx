@@ -1,16 +1,19 @@
-// The sidebar's fixed rows: the brand, Dashboard and New agent, and the footer with the person and Settings.
+// The sidebar's fixed rows: the brand, Dashboard, Schedules and New helper, and the person at the foot, who opens Settings.
 import { Image, signal, View } from "nsh";
-import { isCompact, navigate, route, showMobileAgent, sidebarOwnsTopLeft, SidebarCloseButton, toggleSettings } from "../../app";
+import { isCompact, route, showMobileAgent, sidebarOwnsTopLeft, SidebarCloseButton, toggleSettings } from "../../app";
 import trustmeMark from "../../../assets/images/trustme/icon.png";
-import { Icon, IconButton, PRESSABLE_FOCUS_RING, Pressable, RADIUS, sizingClass, sizingRadius, touchFloorSlop, UiText, cx, densityIconSize, type IconName } from "../../ui";
+import { Icon, PRESSABLE_FOCUS_RING, Pressable, RADIUS, sizingClass, sizingRadius, touchFloorSlop, UiText, cx, type IconName } from "../../ui";
 import { PersonAvatar } from "../people/avatar";
-import type { PersonView } from "../people/types";
+import type { PeopleListPayload } from "../people/types";
+import { dashboardView, showDashboardView, type DashboardView } from "../dashboard/view";
+import { listed } from "../requests/words";
+import { firstName } from "./format";
 import { openNewAgent } from "./new-agent";
 import { ROW_INSET_CLASS } from "./rows";
 
 const NAV_ROW_CLASS = cx(
   "flex-row items-center active:bg-surface2",
-  sizingClass("min-h", { touch: 44, pointer: 32 }),
+  sizingClass("min-h", { touch: 48, pointer: 40 }),
   sizingRadius({ touch: "container", pointer: "control" }),
   PRESSABLE_FOCUS_RING.inside,
 );
@@ -42,13 +45,13 @@ function NavRow(props: {
         onPress={() => props.onPress()}
       >
         <View class={cx("min-w-0 flex-1 flex-row items-center", sizingClass("gap", { touch: 14, pointer: 10 }), sizingClass("px", { touch: 12, pointer: 10 }))}>
-          <Icon name={props.icon} size={densityIconSize("md")} color={strong() ? "foreground" : "foreground-muted"} />
-          <UiText size="base" weight="book" color={strong() ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 flex-1">
+          <Icon name={props.icon} size={20} color="foreground" />
+          <UiText size={isCompact() ? "lg" : "base"} weight="medium" numberOfLines={1} class="min-w-0 flex-1">
             {props.label}
           </UiText>
           <If when={(props.badge?.() ?? 0) > 0}>
-            <View class="h-5 min-w-5 items-center justify-center rounded-(--radius-control) bg-accent px-1.5" testID={props.testID + "-badge"}>
-              <UiText control size="xs" weight="semibold" color="accent-foreground">
+            <View class="h-6 min-w-6 items-center justify-center rounded-(--radius-control) bg-accent px-1.5" testID={props.testID + "-badge"}>
+              <UiText control size="compact" weight="semibold" color="accent-foreground">
                 {String(Math.min(99, props.badge?.() ?? 0))}
               </UiText>
             </View>
@@ -61,10 +64,10 @@ function NavRow(props: {
 
 export function TrustmeBrand() {
   return (
-    <View class={cx("flex-row items-center", ROW_INSET_CLASS, sizingClass("pb", { touch: 6, pointer: 4 }))} testID="trustme-sidebar-brand">
+    <View class={cx("flex-row items-center", ROW_INSET_CLASS, sizingClass("pb", { touch: 10, pointer: 10 }))} testID="trustme-sidebar-brand">
       <View class={cx("min-w-0 flex-1 flex-row items-center gap-2.5", sizingClass("px", { touch: 12, pointer: 10 }))}>
-        <Image src={trustmeMark} style={{ width: 28, height: 28, borderRadius: RADIUS.control }} accessibilityLabel="Trustme" />
-        <UiText size="lg" weight="semibold" numberOfLines={1} class="min-w-0 flex-1">
+        <Image src={trustmeMark} style={{ width: 32, height: 32, borderRadius: RADIUS.control }} accessibilityLabel="Trustme" />
+        <UiText size="xl" weight="semibold" numberOfLines={1} class="min-w-0 flex-1">
           Trustme
         </UiText>
       </View>
@@ -77,29 +80,32 @@ export function TrustmeBrand() {
   );
 }
 
-export function TrustmeTopNav(props: { needsYou: () => number }) {
+export function TrustmeTopNav(props: { waiting: () => number }) {
   const leave = () => {
     if (isCompact()) showMobileAgent();
   };
+  const shows = (view: DashboardView) => route().kind === "dashboard" && dashboardView() === view;
+  const show = (view: DashboardView) => {
+    leave();
+    showDashboardView(view);
+  };
   return (
     <View
-      class={cx("gap-0 border-b border-border pb-1 md:gap-px md:pb-2.5", sidebarOwnsTopLeft() ? "pt-1" : sizingClass("pt", { touch: 2, pointer: 8 }))}
+      class={cx("gap-0 border-b border-border pb-1 md:gap-px md:pb-2.5", sidebarOwnsTopLeft() ? "pt-1" : sizingClass("pt", { touch: 8, pointer: 14 }))}
       testID="trustme-sidebar-nav"
     >
       <TrustmeBrand />
       <NavRow
         label="Dashboard"
         icon="house"
-        active={() => route().kind === "dashboard"}
-        badge={props.needsYou}
+        active={() => shows("home")}
+        badge={props.waiting}
         testID="trustme-sidebar-dashboard"
-        onPress={() => {
-          leave();
-          navigate({ kind: "dashboard" });
-        }}
+        onPress={() => show("home")}
       />
+      <NavRow label="Schedules" icon="calendar-clock" active={() => shows("schedules")} testID="trustme-sidebar-schedules" onPress={() => show("schedules")} />
       <NavRow
-        label="New agent"
+        label="New helper"
         icon="plus"
         testID="trustme-sidebar-new-agent"
         onPress={() => {
@@ -111,34 +117,30 @@ export function TrustmeTopNav(props: { needsYou: () => number }) {
   );
 }
 
-export function TrustmeFooter(props: { me: () => PersonView | undefined }) {
-  const settingsActive = () => route().kind === "settings";
-  const openSettings = () => {
-    if (isCompact()) showMobileAgent();
-    toggleSettings();
-  };
+export function TrustmeFooter(props: { people: () => PeopleListPayload | undefined }) {
+  const me = () => props.people()?.people.find((person) => person.id === props.people()?.me);
+  const others = () => (props.people()?.people ?? []).filter((person) => person.id !== props.people()?.me).map((person) => firstName(person.name));
   return (
-    <View class={cx("flex-row items-center border-t border-border", ROW_INSET_CLASS, sizingClass("py", { touch: 8, pointer: 6 }))} testID="trustme-sidebar-footer">
+    <View class={cx("border-t border-border", ROW_INSET_CLASS, sizingClass("py", { touch: 8, pointer: 6 }))} testID="trustme-sidebar-footer">
       <Pressable
         role="button"
-        accessibilityLabel={props.me()?.name ?? "Profile"}
+        accessibilityLabel={(me()?.name ?? "You") + ", open Settings"}
+        accessibilityState={{ selected: route().kind === "settings" }}
         testID="trustme-sidebar-person"
-        class={cx("min-w-0 flex-1 flex-row items-center gap-2.5 rounded-(--radius-control) px-2 active:bg-surface2", sizingClass("min-h", { touch: 44, pointer: 34 }), PRESSABLE_FOCUS_RING.inside)}
-        onPress={openSettings}
+        class={cx("flex-row items-center gap-2.5 rounded-(--radius-control) px-2.5 hover:bg-surface-sidebar-hover active:bg-surface2 selected:bg-surface-sidebar-hover", sizingClass("min-h", { touch: 48, pointer: 42 }), PRESSABLE_FOCUS_RING.inside)}
+        onPress={() => {
+          if (isCompact()) showMobileAgent();
+          toggleSettings();
+        }}
       >
-        <PersonAvatar name={props.me()?.name ?? "?"} avatar={props.me()?.avatar} size={isCompact() ? 32 : 26} />
-        <UiText size="base" weight="medium" color="foreground-secondary" numberOfLines={1} class="min-w-0 flex-1" testID="trustme-sidebar-person-name">
-          {props.me()?.name ?? ""}
+        <PersonAvatar name={me()?.name ?? "?"} avatar={me()?.avatar} size={isCompact() ? 32 : 30} />
+        <UiText size={isCompact() ? "lg" : "base"} weight="semibold" numberOfLines={1} class="min-w-0 shrink" testID="trustme-sidebar-person-name">
+          {me()?.name ?? ""}
+        </UiText>
+        <UiText size={isCompact() ? "base" : "compact"} color="foreground-muted" numberOfLines={1} class="ml-auto min-w-0 shrink" testID="trustme-sidebar-household">
+          {others().length ? "With " + listed(others()) : ""}
         </UiText>
       </Pressable>
-      <IconButton
-        icon="settings"
-        accessibilityLabel="Settings"
-        tooltip="Settings"
-        active={settingsActive()}
-        testID="trustme-sidebar-settings"
-        onPress={openSettings}
-      />
     </View>
   );
 }

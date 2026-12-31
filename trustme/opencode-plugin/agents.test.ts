@@ -145,14 +145,17 @@ test("registerTrustmeAgents adds each valid entry with base instructions, model,
     const drafts = new Map<string, TrustmeAgentDraft>();
     const logs: string[] = [];
     const editor = {
+      list: () => [{ id: "helper-alex" }, { id: "general" }],
       update(id: string, update: (agent: TrustmeAgentDraft) => void) {
-        const draft: TrustmeAgentDraft = { name: "", mode: "all", permissions: [] };
+        const draft = drafts.get(id) ?? { name: "", mode: "all", permissions: [] };
         update(draft);
         drafts.set(id, draft);
       },
     };
     registerTrustmeAgents(editor, { file, log: (line) => logs.push(line), computers: true });
-    expect([...drafts.keys()]).toEqual(["helper-alex"]);
+    expect([...drafts.keys()]).toEqual(["helper-alex", "general"]);
+    // Outside the agent's folder its rules are its own; in it, what they deny holds for the others.
+    expect(drafts.get("general")!.permissions).toEqual([]);
     expect(drafts.get("helper-alex")).toEqual({
       name: "Helper – Alex",
       mode: "primary",
@@ -165,6 +168,11 @@ test("registerTrustmeAgents adds each valid entry with base instructions, model,
       ],
     });
     expect(logs[0]).toContain("invalid");
+    registerTrustmeAgents(editor, { file, log: () => undefined, folderAgent: "helper-alex" });
+    expect(drafts.get("general")!.permissions).toEqual([
+      { action: "shell", resource: "*", effect: "deny" },
+      { action: "shell", resource: "rm *", effect: "deny" },
+    ]);
     // Without the sandbox (a bare checkout) the stored rule holds: no command runs on the host.
     registerTrustmeAgents(editor, { file, log: () => undefined });
     expect(drafts.get("helper-alex")!.permissions).toContainEqual({
@@ -175,6 +183,7 @@ test("registerTrustmeAgents adds each valid entry with base instructions, model,
     const missingDrafts = new Map<string, TrustmeAgentDraft>();
     registerTrustmeAgents(
       {
+        list: () => [],
         update: (id, update) => {
           const draft: TrustmeAgentDraft = { name: "", mode: "all", permissions: [] };
           update(draft);

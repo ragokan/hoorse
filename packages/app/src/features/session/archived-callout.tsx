@@ -2,11 +2,13 @@
 // composer of an archived session, so nothing can be sent until Unarchive succeeds. Unarchive restores the
 // branch the way History does, archived children too (`HostStore.unarchiveBranch` reads the host's archive
 // on press; a failed read restores the session alone).
-import { signal, View } from "nsh";
+import { signal, untracked, View } from "nsh";
+import { householdChrome } from "../../app";
 import { errorMessage, type HostStore } from "../../core";
 import { Button, toast, UiText } from "../../ui";
 
 export function ArchivedSessionCallout(props: { host: HostStore; sessionId: string }) {
+  const noun = () => (householdChrome().codingTools ? "session" : "chat");
   const unarchiving = signal(false);
   const failure = signal<string | null>(null);
   const unarchive = async () => {
@@ -18,8 +20,9 @@ export function ArchivedSessionCallout(props: { host: HostStore; sessionId: stri
       await props.host.unarchiveBranch(props.sessionId, (id) => {
         if (id === props.sessionId) sessionRestored = true;
       });
+      await untracked(householdChrome).chatRestored?.(props.host, props.sessionId);
     } catch (error) {
-      const message = errorMessage(error) || "Could not unarchive the session.";
+      const message = errorMessage(error) || "Could not unarchive the " + untracked(noun) + ".";
       // A live session drops this callout with its error, so a child that failed is reported the way
       // History reports it.
       if (sessionRestored) toast.error(message);
@@ -37,7 +40,7 @@ export function ArchivedSessionCallout(props: { host: HostStore; sessionId: stri
           testID="agent-archived-callout"
         >
           <UiText size="base" color="foreground-muted">
-            This session is archived
+            {"This " + noun() + " is archived"}
           </UiText>
           <Button
             size="sm"

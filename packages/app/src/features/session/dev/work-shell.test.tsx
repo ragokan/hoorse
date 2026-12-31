@@ -608,11 +608,14 @@ test("phone: tasks alone have the Work pill, the menu item and the sheet, which 
   expect(app.count("id:work-links-list")).toBe(0);
 });
 
-test("a household chat on a phone has no side panel, so its tasks stay in the composer's pill", async () => {
-  using app = await openWork({ ...PHONE, storage: { ...withTasks(WORK_IDS.tasks), [WORK_HOUSEHOLD_KEY]: "1" } });
-  await app.waitFor("id:session-header >> id:compact-header");
-  await app.waitFor(PILL);
-  expect(app.count("id:composer-work-pill")).toBe(0);
+test("a household chat lists no tasks: no column on a wide window, no Work entry or pill on a phone", async () => {
+  for (const window of [MAC_1280, PHONE]) {
+    using app = await openWork({ ...window, storage: { ...withTasks(WORK_IDS.tasks), [WORK_HOUSEHOLD_KEY]: "1" } });
+    await app.waitFor("id:message-input");
+    await app.wait(1000);
+    expect(places(app)).toEqual({ section: 0, pill: 0 });
+    for (const id of ["work-column", "composer-work-pill", "header-work-button"]) expect([id, app.count("id:" + id)]).toEqual([id, 0]);
+  }
 });
 
 test("tasks alone make a column on a wide window, and the Work button hides it and brings the pill back", async () => {

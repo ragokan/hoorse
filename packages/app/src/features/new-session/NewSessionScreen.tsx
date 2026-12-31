@@ -436,7 +436,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                 <MessageInput
                   draft={draft}
                   completions={completions}
-                  placeholder={messagePlaceholder()}
+                  placeholder={messagePlaceholder(hostId, directory() ?? undefined)}
                   connected={connected}
                   isRunning={() => false}
                   onSend={onSend}

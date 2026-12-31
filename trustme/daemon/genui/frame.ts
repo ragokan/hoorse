@@ -1,11 +1,11 @@
 // The sealed widget frame page served at /genui/frame on the Trustme tunnel host (GET/HEAD,
-// tracked by track 2's Access check). The page has its own sealed CSP: inline code only, no
+// behind its Access check). The page has its own sealed CSP: inline code only, no
 // network, opaque origin through sandbox allow-scripts, embeddable only by the app's own origin.
 import {
   GENUI_FRAME_PATH,
   WIDGET_FRAME_POLICY,
   widgetFramePage,
-} from "../../../packages/protocol/src/trustme/genui-core";
+} from "../../../packages/protocol/src/trustme/genui";
 
 export { GENUI_FRAME_PATH, WIDGET_FRAME_POLICY };
 
@@ -29,10 +29,3 @@ export function genuiFrameResponse(method = "GET"): Response {
     headers: { ...widgetFrameHeaders, "content-type": "text/html; charset=utf-8" },
   });
 }
-
-/** A route record track 2's tunnel-host GET router can register directly. */
-export const genuiFrameRoute = {
-  method: "GET",
-  path: GENUI_FRAME_PATH,
-  response: (method?: string) => genuiFrameResponse(method),
-} as const;

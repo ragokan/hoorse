@@ -490,6 +490,9 @@ test("the computer shell passes the command to the computer unread, and keeps a 
     encoding: "utf8",
   });
   expect([refused.status, refused.stderr]).toEqual([1, "No.\n"]);
+  // The config names this shell too: without the plugin's variables nothing runs.
+  const bare = spawnSync(COMPUTER_SHELL, ["-c", "ls"], { cwd: alpha, env: {}, encoding: "utf8" });
+  expect([bare.status, bare.stdout]).toEqual([1, ""]);
   expect(readFileSync(join(root, "computers", "calls"), "utf8")).toBe(
     `machine exec --stream --name tm-alpha -w ${alpha} -e HOME=/root -e LANG=C.UTF-8 -e TERM=dumb -e AGENT=1 -- /bin/sh -c ${command}\n`,
   );
@@ -540,6 +543,32 @@ test("at most three computers run: a fourth stops the longest idle one, or waits
   rmSync(join(computers.busyDir(a), String(process.pid)));
   await computers.stopIdle(Date.now() + 120_000);
   expect([a, c, d].map((one) => state(root, one.id))).toEqual(["stopped", "running", "stopped"]);
+});
+
+test("idle computers are looked for once at the start, then only while one may be running", async () => {
+  const { root, alpha } = layout();
+  const smolvm = fakeSmolvm(root, "works");
+  const agent = { id: "alpha", folder: alpha };
+  const lists = () =>
+    calls(root)
+      .split("\n")
+      .filter((line) => line.startsWith("machine ls")).length;
+  // One left running by an earlier process is found and stopped.
+  const earlier = new Computers(options(root, smolvm), () => undefined);
+  await earlier.ensureRunning(agent);
+  const computers = new Computers(options(root, smolvm), () => undefined);
+  await computers.stopIdle();
+  expect(state(root, "alpha")).toBe("stopped");
+  // One more look sees that nothing runs; after it, none.
+  await computers.stopIdle();
+  const looked = lists();
+  await computers.stopIdle();
+  await computers.stopIdle();
+  expect(lists()).toBe(looked);
+  // A start is watched again.
+  await computers.ensureRunning(agent);
+  await computers.stopIdle(Date.now() + options(root, smolvm).idleMs * 2);
+  expect(state(root, "alpha")).toBe("stopped");
 });
 
 test("every copy of the plugin in one process shares one fleet: one watch, one start queue, one log", async () => {

@@ -9,6 +9,7 @@
 import { type App, expect, open, test } from "nsh/test";
 import { TIMELINE_FIXTURE_IDS } from "../../timeline/dev/fixture";
 import { ROUTE_KEY } from "./Entry";
+import { createShot } from "../../../testing/screenshot";
 
 const LIST = "id:agent-stream-list";
 const FOOTER = "id:turn-footer";
@@ -51,15 +52,7 @@ async function settled(app: App, selector: string) {
   throw new Error(`${selector} kept moving: ${before}`);
 }
 
-async function shot(app: App, name: string) {
-  const width = Math.round(app.layout(LIST)!.width);
-  try {
-    await app.screenshot(`artifacts/mobile/${app.storage()["harness.platform"] ?? "headless"}/send-scroll-${width}-${name}.png`);
-  } catch (error) {
-    // A headless run draws nothing.
-    if (!/real platform|draws nothing|headless/i.test(String(error))) throw error;
-  }
-}
+const shot = createShot(0, (app, name: string) => `artifacts/mobile/${app.storage()["harness.platform"] ?? "headless"}/send-scroll-${Math.round(app.layout(LIST)!.width)}-${name}.png`);
 
 test("a prompt sent from a transcript scrolled up ends at its very bottom, under the reply", async () => {
   using app = await start();
