@@ -4,19 +4,9 @@
 //   nsh test --target macos src/features/timeline/dev/prompt-jump.screens.test.tsx
 // Headless runs draw nothing, so there the screenshots are skipped and the behavior checks still run.
 import { type App, expect, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
-let drawn = true;
-
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  await app.wait(300);
-  try {
-    await app.screenshot(`artifacts/nsh-moves/N44/${name}.png`);
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(300, (_app, name: string) => `artifacts/nsh-moves/N44/${name}.png`);
 
 test("every matching prompt shows, newest first, with no 100-row cap", async () => {
   const app = await open("./PromptJumpEntry.tsx", { platform: "macos", width: 1100, height: 900 });

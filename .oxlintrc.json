@@ -82,6 +82,71 @@
       ],
       "rules": { "hoorse/no-silent-catch": "off" }
     },
+    {
+      "files": ["packages/protocol/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@hoorse/client",
+                  "@hoorse/client/*",
+                  "**/client/src/**",
+                  "@hoorse/server",
+                  "@hoorse/server/*",
+                  "**/server/src/**",
+                  "@hoorse/cli",
+                  "@hoorse/cli/*",
+                  "**/cli/src/**"
+                ],
+                "message": "Packages import downward only: protocol, then client, then server, then cli (docs/coding-standards.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/client/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@hoorse/server",
+                  "@hoorse/server/*",
+                  "**/server/src/**",
+                  "@hoorse/cli",
+                  "@hoorse/cli/*",
+                  "**/cli/src/**"
+                ],
+                "message": "Packages import downward only: protocol, then client, then server, then cli (docs/coding-standards.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/server/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@hoorse/cli", "@hoorse/cli/*", "**/cli/src/**"],
+                "message": "Packages import downward only: protocol, then client, then server, then cli (docs/coding-standards.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
     // Exceptions name individual APIs in individual modules; new APIs still fail in these files.
     // TODO entries are runtime debt, not startup exemptions. Do not add directory-wide exceptions.
     {

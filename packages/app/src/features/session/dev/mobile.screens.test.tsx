@@ -8,6 +8,7 @@
 import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
 import { TIMELINE_FIXTURE_IDS } from "../../timeline/dev/fixture";
+import { createShot } from "../../../testing/screenshot";
 
 const ROUTE_KEY = "@hoorse:dev/session-route";
 const FIXTURE_KEY = "@hoorse:dev/session-fixture";
@@ -26,15 +27,7 @@ async function start(sessionId: string, options: { fixture?: object; theme?: str
   return app;
 }
 
-async function shot(app: App, name: string) {
-  await app.wait(500);
-  try {
-    await app.screenshot(`artifacts/mobile/${app.storage()["harness.platform"]}/session-${name}.png`);
-  } catch (error) {
-    // A headless run draws nothing: there it only walks the screens.
-    if (!/real platform/.test(String(error))) throw error;
-  }
-}
+const shot = createShot(500, (app, name: string) => `artifacts/mobile/${app.storage()["harness.platform"]}/session-${name}.png`);
 
 const compact = (app: App) => app.shows("id:session-header >> id:compact-header");
 const last = (app: App, selector: string) => `${selector} >> nth=${app.count(selector) - 1}`;
