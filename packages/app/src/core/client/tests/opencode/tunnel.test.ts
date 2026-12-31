@@ -12,8 +12,6 @@ type SessionOutboundMessage = Parameters<Parameters<OpenCodeTunnelHost["subscrib
 // The daemon side of one client socket: what the tunnel sent and what the daemon answers.
 function wire(initial: ConnectionState = { status: "connected" }) {
   const sent: OpenCodeInbound[] = [];
-  // A send the client itself rejects while connected, as a schema or frame check would.
-  let refuse: ((message: OpenCodeInbound) => Error | undefined) | undefined;
   const messages = new Set<(message: SessionOutboundMessage) => void>();
   const statuses = new Set<(state: ConnectionState) => void>();
   let state = initial;
@@ -35,15 +33,11 @@ function wire(initial: ConnectionState = { status: "connected" }) {
   const tunnel = new OpenCodeTunnel(host, (message) => {
     if (state.status !== "connected") return Promise.reject(new Error("Transport not connected"));
     SessionInboundMessageSchema.assert(message);
-    const refused = refuse?.(message);
-    if (refused) throw refused;
     sent.push(message);
     return Promise.resolve();
   });
   return {
     tunnel,
-    sent,
-    listeners: () => messages.size + statuses.size,
     deliver(message: OpenCodeOutbound) {
       for (const handler of messages) handler(message);
     },
@@ -55,12 +49,6 @@ function wire(initial: ConnectionState = { status: "connected" }) {
       const found = sent.findLast((message) => message.type === type);
       if (!found) throw new Error(`Nothing sent of type ${type}`);
       return found as Extract<OpenCodeInbound, { type: Type }>;
-    },
-    count(type: OpenCodeInbound["type"]) {
-      return sent.filter((message) => message.type === type).length;
-    },
-    refuseSends(next: typeof refuse) {
-      refuse = next;
     },
   };
 }

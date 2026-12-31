@@ -11,9 +11,9 @@ export interface RelativeTimeLabel {
   resolution: RelativeTimeResolution;
 }
 
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
+export const MINUTE_MS = 60_000;
+export const HOUR_MS = 60 * MINUTE_MS;
+export const DAY_MS = 24 * HOUR_MS;
 /** Past a week the elapsed count stops meaning anything; the date itself is more use. */
 const ABSOLUTE_AFTER_MS = 7 * DAY_MS;
 

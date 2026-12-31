@@ -66,8 +66,7 @@ describe("folder publish batching", () => {
   });
 
   test("a refresh that answers the same identities publishes nothing", async () => {
-    const { core, host } = await readyFixtureCore({ offlineHost: false });
-    const fake = fixtureTransport(core);
+    const { core, host, fake } = await readyFixtureCore({ offlineHost: false });
     benchFolders(core);
     const dirs = ["/bench/refresh/a", "/bench/refresh/b", "/bench/refresh/c"];
     await settleFolders(host, dirs);
@@ -88,8 +87,7 @@ describe("folder publish batching", () => {
 
 describe("usage limit publish batching", () => {
   test("30 failed sessions' limits in one burst publish once", async () => {
-    const { core, host } = await readyFixtureCore({ offlineHost: false });
-    const fake = fixtureTransport(core);
+    const { core, host, fake } = await readyFixtureCore({ offlineHost: false });
     let reads = 0;
     fake.addRoute((call) => {
       if (call.method !== "GET" || !/^\/api\/session\/[^/]+\/message$/.test(call.path)) return undefined;
@@ -125,8 +123,7 @@ describe("usage limit publish batching", () => {
   });
 
   test("a reset during a usage read drops the stale answer (asked again after)", async () => {
-    const { core, host } = await readyFixtureCore({ offlineHost: false });
-    const fake = fixtureTransport(core);
+    const { core, host, fake } = await readyFixtureCore({ offlineHost: false });
     let reads = 0;
     let release: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));

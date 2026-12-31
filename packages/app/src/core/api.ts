@@ -1,8 +1,9 @@
 // Typed helpers over `transport.call`: native OpenCode routes and opencode-improved plugin RPCs.
 // The routes, bodies and policies follow docs/client-api.md §4-5.
 import type { LocationGetOutput, VcsDiffOutput, VcsGetOutput, VcsStatusOutput, WorktreeList, WorktreeRemoveInput } from "@opencode/client";
+import { isOpenCodeFolderMissing } from "@hoorse/protocol/opencode/index";
 import type { WorkResolveResponse, WorkSearchResponse, WorkSearchScope, WorkStateResponse } from "@hoorse/protocol/work";
-import type { HostTransport, HttpMethod, OpenCodeCallResult } from "./transport";
+import type { HostTransport, OpenCodeCall, OpenCodeCallResult } from "./transport";
 import { APP_NAME } from "./native/app-channel";
 import { messageIndexOutput, type MessageIndexInput, type MessageIndexOutput } from "./model/message-index";
 import type {
@@ -74,13 +75,9 @@ export function isNotFound(error: unknown): boolean {
   return /NotFound/.test(String(tag?._tag ?? tag?.name ?? ""));
 }
 
-/** OpenCode's fixed message for a location whose folder is gone (protocol OPENCODE_FOLDER_MISSING_MESSAGE). */
-export const FOLDER_MISSING_MESSAGE = "Folder does not exist";
-
-/** The folder of a location no longer exists (protocol `isOpenCodeFolderMissing`). */
+/** The folder of a location no longer exists. */
 export function isFolderMissingError(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false;
-  return error.code === "folder_missing" || (error.code === "bad_request" && error.message === FOLDER_MISSING_MESSAGE);
+  return error instanceof ApiError && isOpenCodeFolderMissing({ code: error.code ?? "", message: error.message });
 }
 
 /**
@@ -118,6 +115,12 @@ function bodyMessage(result: OpenCodeCallResult): { message?: string; data?: unk
     (typeof data?.error?.message === "string" && data.error.message) ||
     undefined;
   return { message, data };
+}
+
+/** The error of a non-2xx answer: the host's message, else the route and status. */
+function refusal(method: string, path: string, result: OpenCodeCallResult, code?: string): ApiError {
+  const { message, data } = bodyMessage(result);
+  return new ApiError(message ?? `${method} ${path} → ${result.status}`, result.status, code, data);
 }
 
 export interface CallOptions {
@@ -218,24 +221,23 @@ export class OpenCodeApi {
     this.unsupportedMethods.clear();
   }
 
-  /** A native route. Throws ApiError on non-2xx; returns parsed JSON or undefined (204). */
-  async native<T = unknown>(method: HttpMethod, path: string, options: CallOptions = {}): Promise<T> {
-    const query: Record<string, string | string[]> = {};
-    for (const [key, value] of Object.entries(options.query ?? {})) if (value !== undefined) query[key] = Array.isArray(value) ? value : String(value);
-    if (options.dir) query["location[directory]"] = options.dir;
-    const answers = options.revalidate ? this.keptAnswers : null;
-    const name = answers ? answerName(method, path, query, options.body) : "";
-    const kept = answers ? await answers.load(name).catch(() => null) : null;
-    let result: OpenCodeCallResult;
+  /** One call through the tunnel. A thrown transport error keeps its code (`too_large` when the reply exceeds the tunnel's frame). */
+  private async send(
+    method: OpenCodeCall["method"],
+    path: string,
+    query: Record<string, string | string[]>,
+    options: CallOptions,
+    etag?: string,
+  ): Promise<OpenCodeCallResult> {
     try {
-      result = await this.transport.call(
+      return await this.transport.call(
         {
           method,
           path,
           ...(Object.keys(query).length ? { query } : {}),
           ...(options.body !== undefined ? { body: options.body } : {}),
           ...(options.refresh ? { refresh: true } : {}),
-          ...(answers ? { headers: { "if-none-match": kept?.etag ?? NO_TAG } } : {}),
+          ...(etag !== undefined ? { headers: { "if-none-match": etag } } : {}),
           ...(options.mediaRefs ? { headers: { "x-opencode-capabilities": "experimental-media-uri" } } : {}),
         },
         { ...(options.signal ? { signal: options.signal } : {}), ...(method === "GET" ? { share: true } : {}) },
@@ -244,11 +246,19 @@ export class OpenCodeApi {
       const code = (error as { code?: string })?.code;
       throw new ApiError(errorMessage(error), 0, code);
     }
+  }
+
+  /** A native route. Throws ApiError on non-2xx; returns parsed JSON or undefined (204). */
+  async native<T = unknown>(method: OpenCodeCall["method"], path: string, options: CallOptions = {}): Promise<T> {
+    const query: Record<string, string | string[]> = {};
+    for (const [key, value] of Object.entries(options.query ?? {})) if (value !== undefined) query[key] = Array.isArray(value) ? value : String(value);
+    if (options.dir) query["location[directory]"] = options.dir;
+    const answers = options.revalidate ? this.keptAnswers : null;
+    const name = answers ? answerName(method, path, query, options.body) : "";
+    const kept = answers ? await answers.load(name).catch(() => null) : null;
+    const result = await this.send(method, path, query, options, answers ? (kept?.etag ?? NO_TAG) : undefined);
     if (result.status === 304 && kept) return kept.data as T;
-    if (result.status < 200 || result.status >= 300) {
-      const { message, data } = bodyMessage(result);
-      throw new ApiError(message ?? `${method} ${path} → ${result.status}`, result.status, undefined, data);
-    }
+    if (result.status < 200 || result.status >= 300) throw refusal(method, path, result);
     const data = result.body.encoding === "json" ? result.body.data : undefined;
     const etag = result.headers.etag;
     if (answers && typeof etag === "string" && data !== undefined) answers.save(name, { etag, data });
@@ -256,36 +266,16 @@ export class OpenCodeApi {
   }
 
   /**
-   * A native read of bytes. Throws `ApiError`: a thrown transport error keeps its code (the tunnel's
-   * `too_large` when the reply exceeds its frame), a 413 answer reads as code `too_large`, any other
-   * non-2xx keeps its status, and a 2xx without bytes reads "No image data". `isTooLargeError` tells.
+   * A stored original (`media:<hash>`'s bytes; `experimental.media.get`). Throws `ApiError`: a 413 answer reads as
+   * code `too_large`, and a 2xx without bytes reads "No image data". `isTooLargeError` tells.
    */
-  async binary(method: HttpMethod, path: string, options: CallOptions = {}): Promise<BinaryReply> {
-    const query: Record<string, string | string[]> = {};
-    for (const [key, value] of Object.entries(options.query ?? {})) if (value !== undefined) query[key] = Array.isArray(value) ? value : String(value);
-    if (options.dir) query["location[directory]"] = options.dir;
-    let result: OpenCodeCallResult;
-    try {
-      result = await this.transport.call(
-        { method, path, ...(Object.keys(query).length ? { query } : {}), ...(options.body !== undefined ? { body: options.body } : {}) },
-        { ...(options.signal ? { signal: options.signal } : {}), ...(method === "GET" ? { share: true } : {}) },
-      );
-    } catch (error) {
-      const code = (error as { code?: string })?.code;
-      throw new ApiError(errorMessage(error), 0, code);
-    }
-    if (result.status < 200 || result.status >= 300) {
-      const { message, data } = bodyMessage(result);
-      throw new ApiError(message ?? `${method} ${path} → ${result.status}`, result.status, result.status === 413 ? "too_large" : undefined, data);
-    }
+  async storedMedia(hash: string, signal?: AbortSignal): Promise<BinaryReply> {
+    const path = `/api/experimental/media/${hash}`;
+    const result = await this.send("GET", path, {}, { signal });
+    if (result.status < 200 || result.status >= 300) throw refusal("GET", path, result, result.status === 413 ? "too_large" : undefined);
     if (result.body.encoding !== "base64") throw new ApiError("No image data", result.status);
     const contentType = Object.entries(result.headers).find(([key]) => key.toLowerCase() === "content-type")?.[1] ?? null;
     return { data: result.body.data, contentType };
-  }
-
-  /** A stored original (`media:<hash>`'s bytes; `experimental.media.get`). See `binary` for the errors. */
-  storedMedia(hash: string, signal?: AbortSignal): Promise<BinaryReply> {
-    return this.binary("GET", `/api/experimental/media/${hash}`, { signal });
   }
 
   /**

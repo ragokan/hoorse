@@ -20,8 +20,7 @@ const treeIds = (nodes: readonly SessionNode[]): string[] =>
 
 describe("archive", () => {
   async function ready() {
-    const { core, host } = await readyFixtureCore({ streamDelayMs: 1, offlineHost: false });
-    const fake = fixtureTransport(core);
+    const { core, host, fake } = await readyFixtureCore({ streamDelayMs: 1, offlineHost: false });
     const archiveReads = () =>
       fake.calls.filter((call) => call.path === "/api/session" && (call.query as Record<string, unknown> | undefined)?.archived === "true").length;
     const archiveCalls = () =>
@@ -172,8 +171,7 @@ describe("archive", () => {
 
 describe("git", () => {
   async function ready() {
-    const { core, host } = await readyFixtureCore({ streamDelayMs: 1, offlineHost: false });
-    const fake = fixtureTransport(core);
+    const { core, host, fake } = await readyFixtureCore({ streamDelayMs: 1, offlineHost: false });
     const lastCall = (path: string) => fake.calls.findLast((call) => call.path === path);
     return { core, host, fake, lastCall };
   }

@@ -75,6 +75,14 @@ export function orderedTabIds(panel: FolderSidePanel, shownFixedTabs: ReadonlySe
   return [FILES_TAB_ID, GIT_TAB_ID, ...(shownFixedTabs.has(WORK_TAB_ID) ? [WORK_TAB_ID] : []), ...panel.tabs.map((t) => t.id)];
 }
 
+/** What a tab shows: a fixed tab's own target, or its saved one (reactive). */
+export function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
+  if (tabId === FILES_TAB_ID) return { kind: "files" };
+  if (tabId === GIT_TAB_ID) return { kind: "changes" };
+  if (tabId === WORK_TAB_ID) return { kind: "work" };
+  return sidePanel(scope).tabs.find((t) => t.id === tabId)?.target ?? null;
+}
+
 function createTabId(): string {
   return `tab_${globalThis.crypto.randomUUID()}`;
 }

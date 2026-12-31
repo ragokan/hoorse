@@ -10,10 +10,7 @@ import type { SessionTimeline } from "./session-timeline";
 
 afterEach(disposeFixtureCores);
 
-async function ready() {
-  const { core, host } = await readyFixtureCore({ offlineHost: false });
-  return { core, host, fake: fixtureTransport(core) };
-}
+const ready = () => readyFixtureCore({ offlineHost: false });
 
 describe("reasoning in a timeline", () => {
   const ASSISTANT = "msg_zz_thinking";

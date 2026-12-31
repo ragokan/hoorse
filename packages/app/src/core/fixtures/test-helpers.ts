@@ -1,7 +1,7 @@
 // Small builders shared by the core's headless tests.
 import { fixtureTokens } from "./builders";
-import { createFixtureCore, type FixtureCoreOptions } from "./index";
-import type { Project, SessionInfo } from "../types";
+import { createFixtureCore, fixtureIds, fixtureTransport, type FakeTransport, type FixtureCoreOptions } from "./index";
+import type { AssistantMessage, MessageInfo, Project, SessionInfo } from "../types";
 import type { SessionNode } from "../model/tree";
 
 /** A plain root session (stands in for the app tests' recorded session). */
@@ -69,5 +69,29 @@ export async function readyFixtureCore(options: FixtureCoreOptions, what = "the 
   const core = createFixtureCore(options);
   const host = core.host("local")!;
   await until(() => host.phase() === "ready", what, timeout);
-  return { core, host };
+  return { core, host, fake: fixtureTransport(core) };
+}
+
+/** The reply the in-flight text tests stream into `fixtureIds.idle`. */
+export const STREAMING_REPLY = "msg_zz_streaming";
+export const streamingAt = { sessionID: fixtureIds.idle, assistantMessageID: STREAMING_REPLY };
+/** Whether a route is a page of a session's messages. */
+export const isMessagePage = (path: string) => /\/session\/[^/]+\/message$/.test(path);
+
+export function startStreamingStep(fake: FakeTransport): void {
+  fake.emit("session.step.started", { ...streamingAt, agent: "build", model: { providerID: "anthropic", id: "claude" }, started: Date.now() });
+}
+
+/**
+ * Answers page reads with the streaming reply as `edit` makes it: the daemon's view of the
+ * reply, which can be ahead of the stream (or read an open part as ""). Returns the removal.
+ */
+export function pageShows(fake: FakeTransport, edit: (message: AssistantMessage) => AssistantMessage): () => void {
+  return fake.addRoute(async (call, next) => {
+    if (call.method !== "GET" || !isMessagePage(call.path)) return undefined;
+    const answer = await next();
+    const body = answer.body as { encoding: "json"; data: { data: MessageInfo[] } };
+    const data = body.data.data.map((item) => (item.id === STREAMING_REPLY ? edit(item as AssistantMessage) : item));
+    return { ...answer, body: { ...body, data: { ...body.data, data } } };
+  });
 }

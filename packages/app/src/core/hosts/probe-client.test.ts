@@ -7,10 +7,10 @@
 import { describe, expect, test } from "nsh/test";
 import nshJson from "../../../nsh.json";
 import { fakeTime, flushMicrotasks } from "../client/tests/fake-time";
+import { type ScriptedSocket, scriptedWebSockets } from "../fixtures/scripted-websocket";
 import { HostProbeError, probeHost } from "./probe";
 import { HostConnection } from "./connection";
 import { HostRegistry } from "./registry";
-import { useNativeConnect } from "./websocket";
 
 const URL_ = "ws://127.0.0.1:3737/ws";
 const PASSWORD = "daemon-secret";
@@ -33,90 +33,7 @@ function serverInfoFrame() {
   };
 }
 
-type Listener = (event: unknown) => void;
-
-/** A scripted global WebSocket at the shape createWebSocketTransportFactory drives. */
-class FakeSocket {
-  readyState = 0;
-  binaryType: string | undefined;
-  bufferedAmount = 0;
-  readonly sent: string[] = [];
-  readonly closes: Array<{ code?: number; reason?: string }> = [];
-  private closed = false;
-  private readonly listeners = new Map<string, Set<Listener>>();
-  constructor(
-    readonly url: string,
-    readonly protocols?: string[],
-  ) {}
-  addEventListener(type: string, listener: Listener) {
-    let set = this.listeners.get(type);
-    if (!set) {
-      set = new Set();
-      this.listeners.set(type, set);
-    }
-    set.add(listener);
-  }
-  removeEventListener(type: string, listener: Listener) {
-    this.listeners.get(type)?.delete(listener);
-  }
-  send(data: unknown) {
-    this.sent.push(String(data));
-  }
-  close(code?: number, reason?: string) {
-    this.closes.push({ code, reason });
-    this.finishClose(code ?? 1000, reason ?? "");
-  }
-  /** The handshake opens. */
-  open() {
-    this.readyState = 1;
-    this.fire("open", {});
-  }
-  /** The daemon sends one JSON frame. */
-  reply(message: unknown) {
-    this.fire("message", { data: JSON.stringify(message) });
-  }
-  /** The daemon drops the socket with this close code. */
-  drop(code: number, reason = "") {
-    this.finishClose(code, reason);
-  }
-  get isClosed() {
-    return this.closed;
-  }
-  private finishClose(code: number, reason: string) {
-    if (this.closed) return;
-    this.closed = true;
-    this.readyState = 3;
-    this.fire("close", { code, reason });
-  }
-  private fire(type: string, event: unknown) {
-    for (const listener of [...(this.listeners.get(type) ?? [])]) listener(event);
-  }
-}
-
-/** Patches globalThis.WebSocket with recording FakeSockets; restore() undoes it. */
-function fakeWebSockets() {
-  const sockets: FakeSocket[] = [];
-  const globals = globalThis as unknown as { WebSocket?: unknown };
-  const saved = globals.WebSocket;
-  globals.WebSocket = class extends FakeSocket {
-    constructor(url: string, protocols?: string[]) {
-      super(url, protocols);
-      sockets.push(this);
-    }
-  };
-  // These tests script the global WebSocket: a native host's connect is out of the way.
-  useNativeConnect(null);
-  return {
-    sockets,
-    restore() {
-      if (saved === undefined) delete globals.WebSocket;
-      else globals.WebSocket = saved;
-      useNativeConnect(undefined);
-    },
-  };
-}
-
-async function firstSocket(sockets: FakeSocket[]): Promise<FakeSocket> {
+async function firstSocket(sockets: ScriptedSocket[]): Promise<ScriptedSocket> {
   for (let i = 0; i < 200 && sockets.length === 0; i++) await Promise.resolve();
   if (!sockets[0]) throw new Error("the probe never dialled its socket");
   return sockets[0];
@@ -145,7 +62,7 @@ function errorFields(error: HostProbeError) {
 }
 
 /** Starts a real probe (defaultClient) and opens its socket; returns the socket after the hello. */
-async function probingHello(sockets: FakeSocket[], timeoutMs?: number) {
+async function probingHello(sockets: ScriptedSocket[], timeoutMs?: number) {
   const promise = probeHost({
     url: URL_,
     password: PASSWORD,
@@ -158,7 +75,7 @@ async function probingHello(sockets: FakeSocket[], timeoutMs?: number) {
   return { promise, socket };
 }
 
-function helloFrame(socket: FakeSocket) {
+function helloFrame(socket: ScriptedSocket) {
   expect(socket.sent).toHaveLength(1);
   return JSON.parse(socket.sent[0]!) as Record<string, unknown>;
 }
@@ -181,7 +98,7 @@ function expectedHello() {
 describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
   test("success: the hello is answered, who answered is read, the socket is closed, no redial", async () => {
     const clock = fakeTime();
-    const web = fakeWebSockets();
+    const web = scriptedWebSockets();
     try {
       const { promise, socket } = await probingHello(web.sockets);
       expect(helloFrame(socket)).toEqual(expectedHello());
@@ -200,7 +117,7 @@ describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
 
   test("hello.rejected: Incorrect password, with the auth reason kept and no redial", async () => {
     const clock = fakeTime();
-    const web = fakeWebSockets();
+    const web = scriptedWebSockets();
     try {
       const { promise, socket } = await probingHello(web.sockets);
       const failed = probeError(promise);
@@ -229,7 +146,7 @@ describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
 
   test("HostConnection retry does not dial a refused password and reconnect uses the new password", async () => {
     const clock = fakeTime();
-    const web = fakeWebSockets();
+    const web = scriptedWebSockets();
     const registry = new HostRegistry({ persist: false, includeLocal: false });
     const { entry } = await registry.upsertHost({ serverId: "srv_probe", url: URL_, password: PASSWORD }, { localServerId: null });
     const connection = new HostConnection(() => registry.entry(entry.id)!, registry);
@@ -268,7 +185,7 @@ describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
 
   test("dropped with close 1013 after the hello: helloDelayed from lastCloseCode", async () => {
     const clock = fakeTime();
-    const web = fakeWebSockets();
+    const web = scriptedWebSockets();
     try {
       const { promise, socket } = await probingHello(web.sockets);
       const failed = probeError(promise);
@@ -295,7 +212,7 @@ describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
 
   test("hello never answered: the probe deadline fires while isAwaitingHello, helloDelayed set", async () => {
     const clock = fakeTime();
-    const web = fakeWebSockets();
+    const web = scriptedWebSockets();
     try {
       const { promise, socket } = await probingHello(web.sockets, 500);
       const failed = probeError(promise);
@@ -321,7 +238,7 @@ describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
 
   test("hello never answered, default deadlines: the client's 4 s hello timer fires first, Hello timed out", async () => {
     const clock = fakeTime();
-    const web = fakeWebSockets();
+    const web = scriptedWebSockets();
     try {
       // No timeoutMs override: probe's default deadline is 4000+4000+250 (probe.ts:154), so
       // the DaemonClient's own helloTimeoutMs 4000 (probe.ts:104,138; armed at

@@ -4,7 +4,7 @@
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
 import { afterEach, expect, test } from "nsh/test";
 import { POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "@hoorse/protocol/pool-resume";
-import { fixtureIds, fixtureTransport, type FakeTransport, disposeFixtureCores } from "../fixtures";
+import { fixtureIds, type FakeTransport, disposeFixtureCores } from "../fixtures";
 
 afterEach(disposeFixtureCores);
 
@@ -43,10 +43,7 @@ function automationRoutes(fake: FakeTransport, automations: ReturnType<typeof re
   return log;
 }
 
-async function ready() {
-  const { core, host } = await readyFixtureCore({ offlineHost: false });
-  return { core, host, fake: fixtureTransport(core) };
-}
+const ready = () => readyFixtureCore({ offlineHost: false });
 
 const SES = fixtureIds.idle;
 

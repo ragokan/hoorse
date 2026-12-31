@@ -2,7 +2,7 @@
 // scope session; a retry resumes the acknowledged fork; close archives and unlists it.
 import { readyFixtureCore, until as waitForCondition } from "../fixtures/test-helpers";
 import { afterEach, describe, expect, test } from "nsh/test";
-import { fixtureIds, fixtureTransport, disposeFixtureCores } from "../fixtures";
+import { type FakeTransport, fixtureIds, disposeFixtureCores } from "../fixtures";
 import { readSideChats } from "../model/side-chat";
 import type { SessionInfo } from "../types";
 import { ANNOTATION_HOLD_MS } from "./host-store";
@@ -11,13 +11,9 @@ afterEach(disposeFixtureCores);
 
 const until = (condition: () => boolean, what: string, timeout = 5000) => waitForCondition(condition, what, timeout);
 
-async function ready() {
-  const { core, host } = await readyFixtureCore({ offlineHost: false }, "the fixture host", 5000);
-  const fake = fixtureTransport(core);
-  return { core, host, fake };
-}
+const ready = () => readyFixtureCore({ offlineHost: false }, "the fixture host", 5000);
 
-type Fake = ReturnType<typeof fixtureTransport>;
+type Fake = FakeTransport;
 
 /**
  * Holds the Side chat's write (`annotations.apply`) before it is sent, and every read `match` picks from then on after it

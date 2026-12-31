@@ -2,6 +2,7 @@
 // found from its pid file (read through setDaemonFileReader), and a scripted global WebSocket that the
 // test opens and answers the hello on, as probe-client.test.ts does.
 //   nsh test -j 1 src/core/hosts/local-host.test.ts
+import { type ScriptedSocket, scriptedWebSockets } from "../fixtures/scripted-websocket";
 import { until } from "../fixtures/test-helpers";
 import { Storage } from "nsh";
 import { expect, test } from "nsh/test";
@@ -9,73 +10,6 @@ import os from "os";
 import { createCore } from "../core";
 import { discoverLocalDaemon, setDaemonFileReader, setLocalDaemonHome } from "./discovery";
 import { useNativeConnect } from "./websocket";
-
-type Listener = (event: unknown) => void;
-
-/** A global WebSocket the test drives: `open()` is the handshake, `reply()` a frame from the daemon. */
-class ScriptedSocket {
-  readyState = 0;
-  binaryType: string | undefined;
-  bufferedAmount = 0;
-  readonly sent: string[] = [];
-  private readonly listeners = new Map<string, Set<Listener>>();
-  constructor(
-    readonly url: string,
-    readonly protocols?: string[],
-  ) {}
-  addEventListener(type: string, listener: Listener) {
-    let set = this.listeners.get(type);
-    if (!set) {
-      set = new Set();
-      this.listeners.set(type, set);
-    }
-    set.add(listener);
-  }
-  removeEventListener(type: string, listener: Listener) {
-    this.listeners.get(type)?.delete(listener);
-  }
-  send(data: unknown) {
-    this.sent.push(String(data));
-  }
-  close(code?: number, reason?: string) {
-    if (this.readyState === 3) return;
-    this.readyState = 3;
-    this.fire("close", { code: code ?? 1000, reason: reason ?? "" });
-  }
-  open() {
-    this.readyState = 1;
-    this.fire("open", {});
-  }
-  reply(message: unknown) {
-    this.fire("message", { data: JSON.stringify(message) });
-  }
-  private fire(type: string, event: unknown) {
-    for (const listener of [...(this.listeners.get(type) ?? [])]) listener(event);
-  }
-}
-
-/** Patches globalThis.WebSocket so each dialled socket is a ScriptedSocket; restore() undoes it. */
-function scriptedWebSockets() {
-  const sockets: ScriptedSocket[] = [];
-  const globals = globalThis as unknown as { WebSocket?: unknown };
-  const saved = globals.WebSocket;
-  globals.WebSocket = class extends ScriptedSocket {
-    constructor(url: string, protocols?: string[]) {
-      super(url, protocols);
-      sockets.push(this);
-    }
-  };
-  // These tests script the global WebSocket: a native host's connect is out of the way.
-  useNativeConnect(null);
-  return {
-    sockets,
-    restore() {
-      if (saved === undefined) delete globals.WebSocket;
-      else globals.WebSocket = saved;
-      useNativeConnect(undefined);
-    },
-  };
-}
 
 /** Waits until the local host's name is saved on this device: its appearance in Storage. */
 async function untilNameSaved(name: string) {

@@ -17,7 +17,6 @@ import "./intl";
 import * as protocol from "@hoorse/protocol/session-notification";
 
 export const buildSessionNotification = protocol.buildSessionNotification;
-export const buildSessionPushNotification = protocol.buildSessionPushNotification;
 export const readSessionAttention = protocol.readSessionAttention;
 export const sessionAssistantPreview = protocol.sessionAssistantPreview;
 export type { SessionAttention } from "@hoorse/protocol/session-notification";

@@ -7,8 +7,8 @@ import { View } from "nsh";
 import { SidePanelHeaderActionSlot, SidePanelTabRowSlot } from "../layout/slots";
 import { BottomSheet, IconButton, type SnapPoint, SHEET_BACKDROP_OPACITY, useSheetHiddenBottom, ToastHost, verticalHitSlop } from "../../ui";
 import { activeSidePanelScope, sidePanelSheetVisible } from "./active";
-import { TabBody, targetOf } from "./SidePanelColumn";
-import { hideSidePanel, sidePanel, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";
+import { TabBody } from "./SidePanelColumn";
+import { hideSidePanel, sidePanel, targetOf, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";
 
 /** The sheet's detents: it opens at the first (65 % of the window) and a drag takes it to the second (92 %). */
 export const SIDE_PANEL_SHEET_SNAP_POINTS: SnapPoint[] = ["65%", "92%"];

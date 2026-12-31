@@ -6,8 +6,6 @@
 import { signal, View, type JSX } from "nsh";
 import {
   action,
-  FILES_TAB_ID,
-  GIT_TAB_ID,
   isCompact,
   isFixedTabId,
   orderedTabIds,
@@ -23,7 +21,7 @@ import {
   type PanelTarget,
   type SidePanelScope,
 } from "../../app";
-import { fixedTabsShown, scopeKey, sidePanelOpenCount, WORK_TAB_ID } from "../../app/panels/side-panel-store";
+import { fixedTabsShown, scopeKey, sidePanelOpenCount, targetOf, WORK_TAB_ID } from "../../app/panels/side-panel-store";
 import { BookTextProvider, FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem, UiText, verticalHitSlop, controlSizing, type ControlSizing } from "../../ui";
 import type { Edges } from "nsh";
 import { FILE_ACTIONS_MENU_WIDTH, FileTabMenuItems } from "../files";
@@ -43,13 +41,6 @@ export function newTabHitSlop(sizing: ControlSizing = controlSizing()): number |
   return { ...verticalHitSlop(NEW_TAB_SIZE, sizing), left: 4, right: 4 };
 }
 const MENU_ICON_SIZE = 14;
-
-function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
-  if (tabId === FILES_TAB_ID) return { kind: "files" };
-  if (tabId === GIT_TAB_ID) return { kind: "changes" };
-  if (tabId === WORK_TAB_ID) return { kind: "work" };
-  return sidePanel(scope).tabs.find((tab) => tab.id === tabId)?.target ?? null;
-}
 
 /** The Work tab's count after its label: 12 pt bold, pill-yellow, tabular numerals. Nothing at 0. */
 function WorkTabCount(props: { scope: SidePanelScope }): JSX.Element {

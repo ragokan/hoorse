@@ -480,6 +480,8 @@ export class FakeTransport implements HostTransport {
         name: entry.name,
         path: listed === "." ? entry.name : `${listed}/${entry.name}`,
         kind: entry.kind,
+        size: 0,
+        modifiedAt: "",
       }));
     return { path: listed, entries };
   }

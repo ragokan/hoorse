@@ -1,6 +1,6 @@
 import { readyFixtureCore, until, until as waitForCondition } from "../fixtures/test-helpers";
 import { afterEach, expect, test, describe } from "nsh/test";
-import { fixtureTransport, FOLDERS, buildFixture, createFixtureCore, FakeLink, FakeTransport, fixtureIds, disposeFixtureCores } from "../fixtures";
+import { FOLDERS, buildFixture, createFixtureCore, FakeLink, FakeTransport, fixtureIds, disposeFixtureCores } from "../fixtures";
 import { ApiError } from "../api";
 import { SidebarPrefs } from "./sidebar";
 import type { HostEntry } from "../hosts/registry";
@@ -11,10 +11,7 @@ import { CREATED_GRACE_MS, createdSessions, readWhileJustCreated } from "./creat
 
 afterEach(disposeFixtureCores);
 
-async function ready() {
-  const { core, host } = await readyFixtureCore({ offlineHost: false });
-  return { core, host, fake: fixtureTransport(core) };
-}
+const ready = () => readyFixtureCore({ offlineHost: false });
 
 describe("hidden projects", () => {
   test("hiding updates the hidden list from the reply and reads the control folder again", async () => {
@@ -113,8 +110,7 @@ describe("sidebar prefs", () => {
 
 describe("retry events", () => {
   test("retryEvents re-sends a subscription refused for its version; the callout's Retry does not", async () => {
-    const { core, host } = await readyFixtureCore({ offlineHost: false });
-    const fake = fixtureTransport(core);
+    const { core, host, fake } = await readyFixtureCore({ offlineHost: false });
     // Nothing was refused: there is nothing to send again.
     expect(host.retryEvents()).toBe(false);
     expect(fake.eventRetries).toBe(0);
@@ -139,8 +135,7 @@ describe("retry events", () => {
 
 describe("files find", () => {
   test("find without a folder searches home and leaves cwd out", async () => {
-    const { core, host } = await readyFixtureCore({ offlineHost: false });
-    const fake = fixtureTransport(core);
+    const { core, host, fake } = await readyFixtureCore({ offlineHost: false });
     const inputs: unknown[] = [];
     const suggest = fake.getDirectorySuggestions.bind(fake);
     fake.getDirectorySuggestions = async (input) => {
@@ -161,8 +156,7 @@ describe("files find", () => {
 
 describe("command catalog", () => {
   test("a held folder's commands and skills follow its events and restarts, and go stale once released", async () => {
-    const { core, host } = await readyFixtureCore({ now: Date.now(), streamDelayMs: 1 }, "the fixture host to sync");
-    const fake = fixtureTransport(core);
+    const { core, host, fake } = await readyFixtureCore({ now: Date.now(), streamDelayMs: 1 }, "the fixture host to sync");
     const reads = () => fake.calls.filter((call) => call.path === "/api/command" || call.path === "/api/skill").length;
     const before = reads();
     const read = (count: number) => until(() => reads() - before === count, `${count} catalog reads`);
@@ -389,8 +383,7 @@ describe("created session", () => {
   });
 
   test("a just-created session survives a lagging host's transient 404 refresh", async () => {
-    const { core, host } = await readyFixtureCore({ offlineHost: false }, "the fixture host", 5000);
-    const fake = fixtureTransport(core);
+    const { core, host, fake } = await readyFixtureCore({ offlineHost: false }, "the fixture host", 5000);
     const session = await host.createSession({ directory: "/Users/me/code/fixture-app" });
     expect(host.session(session.id)?.id).toBe(session.id);
     expect(host.createdRecently(session.id)).toBe(true);

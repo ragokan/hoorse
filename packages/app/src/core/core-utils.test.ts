@@ -9,7 +9,7 @@ import { loadStoredOriginal } from "./media";
 import { formatTimeOfDay, formatUpdatedAt } from "./time";
 import { BETA_DATA_DIR_NAME, channelOfDataDir } from "./native/app-channel";
 import { readyFixtureCore, until } from "./fixtures/test-helpers";
-import { buildSessionNotification, buildSessionPushNotification, readSessionAttention, sessionAssistantPreview } from "./notifications";
+import { buildSessionNotification, readSessionAttention, sessionAssistantPreview } from "./notifications";
 import { DEMAND_LIMITS, EventHub, REMOVED_SESSIONS_KEPT } from "./events";
 import type { EventDemand, EventFrame, EventsTunnelState, HostTransport, OpenCodeCallResult } from "./transport";
 
@@ -253,46 +253,6 @@ describe("app channel", () => {
 
 describe("notifications", () => {
   describe("the guarded session-notification module", () => {
-    test("confirmed Claude pool refusal sends a safe usage warning without changing the native failure", () => {
-      const event = {
-        id: "evt_pool",
-        type: "session.execution.failed",
-        data: {
-          sessionID: "ses_pool",
-          error: {
-            type: "provider.unknown",
-            message:
-              "Claude Code process exited with code 75. stderr: All accounts are spent; retry in 3798 seconds\ncat: write error: Broken pipe\n",
-          },
-        },
-      };
-      const original = JSON.stringify(event);
-      const attention = readSessionAttention(event as never);
-      if (!attention) throw new Error("Missing failure attention");
-      const notification = buildSessionPushNotification({ serverId: "srv_pool", session: { title: "Pool task" }, attention });
-      expect(notification).toEqual({
-        title: "Usage limited: Pool task",
-        body: "Usage limit reached. Try again after capacity resets.",
-        data: { serverId: "srv_pool", sessionID: "ses_pool" },
-      });
-      expect(attention.usageLimited).toBe(true);
-      expect(attention.detail).toBe(undefined);
-      expect(JSON.stringify(event)).toBe(original);
-    });
-
-    test("ordinary failures keep their generic error notification", () => {
-      const attention = readSessionAttention({
-        type: "session.execution.failed",
-        data: { sessionID: "ses_failure", error: { type: "provider.quota", message: "Quota exceeded PRIVATE_ERROR", status: 429 } },
-      } as never);
-      if (!attention) throw new Error("Missing failure attention");
-      expect(buildSessionNotification({ serverId: "srv_pool", session: { title: "Ordinary task" }, attention })).toEqual({
-        title: "Session failed: Ordinary task",
-        body: "Encountered an error.",
-        data: { serverId: "srv_pool", sessionID: "ses_failure" },
-      });
-    });
-
     test("a long reply is cut at 240 user-perceived characters (the Segmenter fallback)", () => {
       const reply = `${"👍🏽".repeat(239)}ab and more text`;
       const notification = buildSessionNotification({
@@ -325,8 +285,7 @@ describe("notifications", () => {
 
   describe("HostStore.completionPreview / sessionNotification", () => {
     test("a finished turn's reply becomes the completion body; permissions show their action", async () => {
-      const { core, host } = await readyFixtureCore({ streamDelayMs: 1, offlineHost: false });
-      const fake = fixtureTransport(core);
+      const { core, host, fake } = await readyFixtureCore({ streamDelayMs: 1, offlineHost: false });
       await fake.streamTurn(fixtureIds.idle, { text: "Done: jitter is capped at 30 s.\n\n```ts\nconst cap = 30_000;\n```\nAll tests pass." });
       const event = fake.emitted.findLast((entry) => entry.type === "session.execution.succeeded" && entry.data.sessionID === fixtureIds.idle)!;
       expect(event.id?.startsWith("evt_")).toBe(true);

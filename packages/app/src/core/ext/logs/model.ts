@@ -2,6 +2,7 @@
 // Settings → Logs shows only each host's own problems: apps no longer report theirs.
 import { formatDateTime, formatTimeOfDay } from "../format";
 import { APP_NAME } from "../../native/app-channel";
+import { DAY_MS } from "../../time";
 import {
   formatProblemAsText,
   PROBLEM_ERROR_RETENTION_MS,
@@ -91,8 +92,6 @@ export function formatGroupsAsText(groups: readonly ProblemGroup[], copiedAt = n
   }
   return sections.join("\n\n");
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** How long entries stay, from the retention the hosts apply, so the page cannot disagree with them. */
 export function describeRetention(): string {

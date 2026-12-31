@@ -9,15 +9,12 @@ import { BookTextProvider, cx, Tabs, textSize, type TabItem } from "../../ui";
 import { activeSidePanelScope, sidePanelColumnVisible } from "./active";
 import { requestCloseSidePanelTab } from "./close";
 import {
-  FILES_TAB_ID,
   fixedTabsShown,
-  GIT_TAB_ID,
   isFixedTabId,
   orderedTabIds,
   selectSidePanelTab,
   sidePanel,
-  WORK_TAB_ID,
-  type PanelTarget,
+  targetOf,
   type SidePanelScope,
   scopeKey,
 } from "./side-panel-store";
@@ -27,13 +24,6 @@ import { followSidePanelColumn, PaneFocusArea } from "./pane-focus";
 import { visitPanelTab } from "./retention";
 import { SidePanelToggle } from "./SidePanelToggle";
 import { panelTabKind, tabIcon, tabTitle, tabTooltip } from "./tab-kinds";
-
-export function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
-  if (tabId === FILES_TAB_ID) return { kind: "files" };
-  if (tabId === GIT_TAB_ID) return { kind: "changes" };
-  if (tabId === WORK_TAB_ID) return { kind: "work" };
-  return sidePanel(scope).tabs.find((t) => t.id === tabId)?.target ?? null;
-}
 
 /**
  * The default tab row (through the ui `Tabs`): Files, Git, then the closable tabs

@@ -1,6 +1,7 @@
 // What the shell needs to know about hosts, wired by App.tsx to the Core (src/core). Kept as plain
 // accessors so the shell runs without a Core in tests: every host exists, none is online.
 import { signal } from "nsh";
+import type { ConnectionStatus } from "../core/hosts/connection";
 
 export interface ShellHosts {
   /** Host ids in order, local first (reactive). */
@@ -49,7 +50,7 @@ export interface ShellHosts {
 }
 
 /** A host's connection (Core's `HostLink` status). */
-export type HostConnectionStatus = "idle" | "connecting" | "online" | "offline" | "error";
+export type HostConnectionStatus = ConnectionStatus;
 
 /** Formats a host connection status as a display label. */
 export function formatConnectionStatus(status: HostConnectionStatus): string {

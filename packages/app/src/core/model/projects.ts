@@ -207,15 +207,6 @@ export function resolveProjectPresentations(
   return new Map([...winners].map(([key, { presentation }]) => [key, presentation]));
 }
 
-/** One picked colour per project name across hosts (from the resolved whole presentation; clears/tombstones respected). */
-export function resolveProjectColors(hosts: readonly (readonly ProjectPresentationRow[])[]): ReadonlyMap<string, HostIdentityColorName> {
-  const colors = new Map<string, HostIdentityColorName>();
-  for (const [key, presentation] of resolveProjectPresentations(hosts)) {
-    if (presentation.color) colors.set(key, presentation.color);
-  }
-  return colors;
-}
-
 /** `resolveProjectPresentations` over each host's own project list, its control folder left out. */
 export function resolveHostProjectPresentations(
   hosts: readonly { projects(): readonly CatalogProject[]; controlFolder(): string | null }[],

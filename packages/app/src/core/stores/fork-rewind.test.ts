@@ -2,17 +2,14 @@
 // fixture's `streamTurn` starting its turn with a user message.
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
 import { afterEach, describe, expect, test } from "nsh/test";
-import { fixtureIds, fixtureTransport, disposeFixtureCores } from "../fixtures";
+import { fixtureIds, disposeFixtureCores } from "../fixtures";
 import { FORK_REPLY_UNAVAILABLE, REWIND_INCOMPLETE, RewindIncompleteError } from "../index";
 import type { AssistantMessage, MessageInfo } from "../types";
 import type { HostStore } from "./host-store";
 
 afterEach(disposeFixtureCores);
 
-async function ready(streamDelayMs = 1, latencyMs = 0) {
-  const { core, host } = await readyFixtureCore({ streamDelayMs, latencyMs, offlineHost: false });
-  return { core, host, fake: fixtureTransport(core) };
-}
+const ready = (streamDelayMs = 1, latencyMs = 0) => readyFixtureCore({ streamDelayMs, latencyMs, offlineHost: false });
 
 async function open(host: HostStore, id: string) {
   const timeline = host.openSession(id);

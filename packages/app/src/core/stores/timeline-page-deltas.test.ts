@@ -5,9 +5,9 @@
 // (hoorse-mygo inflight_text.go). Live events
 // then add only what their part lacks, and a start of a part the page holds opens none. Tool input
 // and compaction deltas keep the page-wins rule: their ended event restores the text.
-import { readyFixtureCore, until } from "../fixtures/test-helpers";
+import { isMessagePage, pageShows, readyFixtureCore, startStreamingStep, STREAMING_REPLY, streamingAt, until } from "../fixtures/test-helpers";
 import { afterEach, expect, test } from "nsh/test";
-import { fixtureIds, fixtureTransport, type FakeTransport, disposeFixtureCores } from "../fixtures";
+import { fixtureIds, type FakeTransport, disposeFixtureCores } from "../fixtures";
 import type { AssistantContent, AssistantMessage, MessageInfo } from "../types";
 import type { HostStore } from "./host-store";
 import type { SessionTimeline } from "./session-timeline";
@@ -15,18 +15,7 @@ import { heldTextOnPage, lacking, overlap } from "./inflight-text";
 
 afterEach(disposeFixtureCores);
 
-async function ready() {
-  const { core, host } = await readyFixtureCore({ offlineHost: false });
-  return { core, host, fake: fixtureTransport(core) };
-}
-
-const ASSISTANT = "msg_zz_streaming";
-const at = { sessionID: fixtureIds.idle, assistantMessageID: ASSISTANT };
-const isPage = (path: string) => /\/session\/[^/]+\/message$/.test(path);
-
-function step(fake: FakeTransport) {
-  fake.emit("session.step.started", { ...at, agent: "build", model: { providerID: "anthropic", id: "claude" }, started: Date.now() });
-}
+const ready = () => readyFixtureCore({ offlineHost: false });
 
 /**
  * Holds the page reads open until `release`. `built`: the page is built as the read arrives, so
@@ -36,13 +25,13 @@ function holdPages(fake: FakeTransport, mode: "built" | "after") {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   const remove = fake.addRoute(async (call, next) => {
-    if (call.method !== "GET" || !isPage(call.path)) return undefined;
+    if (call.method !== "GET" || !isMessagePage(call.path)) return undefined;
     if (mode === "after") await held;
     const answer = await next();
     await held;
     return answer;
   });
-  const reads = () => fake.calls.filter((call) => isPage(call.path)).length;
+  const reads = () => fake.calls.filter((call) => isMessagePage(call.path)).length;
   return {
     reads,
     release: () => {
@@ -53,29 +42,15 @@ function holdPages(fake: FakeTransport, mode: "built" | "after") {
 }
 
 function assistant(timeline: SessionTimeline): AssistantMessage | undefined {
-  return timeline.messages().find((item) => item.id === ASSISTANT) as AssistantMessage | undefined;
+  return timeline.messages().find((item) => item.id === STREAMING_REPLY) as AssistantMessage | undefined;
 }
 const texts = (timeline: SessionTimeline) => assistant(timeline)?.content.filter((part) => part.type === "text").map((part) => part.text);
 const reasoning = (timeline: SessionTimeline) =>
   assistant(timeline)?.content.filter((part) => part.type === "reasoning").map((part) => part.text);
 const fakeText = (fake: FakeTransport) =>
-  (fake.timelines.get(fixtureIds.idle)!.messages.find((item: MessageInfo) => item.id === ASSISTANT) as AssistantMessage).content
+  (fake.timelines.get(fixtureIds.idle)!.messages.find((item: MessageInfo) => item.id === STREAMING_REPLY) as AssistantMessage).content
     .filter((part) => part.type === "text")
     .map((part) => part.text);
-
-/**
- * Answers page reads with the assistant message as `edit` makes it: the daemon's view of the
- * reply, which can be ahead of the stream (or read an open part as ""). Returns the removal.
- */
-function pageShows(fake: FakeTransport, edit: (message: AssistantMessage) => AssistantMessage) {
-  return fake.addRoute(async (call, next) => {
-    if (call.method !== "GET" || !isPage(call.path)) return undefined;
-    const answer = await next();
-    const body = answer.body as { encoding: "json"; data: { data: MessageInfo[] } };
-    const data = body.data.data.map((item) => (item.id === ASSISTANT ? edit(item as AssistantMessage) : item));
-    return { ...answer, body: { ...body, data: { ...body.data, data } } };
-  });
-}
 
 /** The page's `kind` parts of the assistant message read as `text` (all of them). */
 const partsRead = (kind: "text" | "reasoning", text: string) => (message: AssistantMessage) => ({
@@ -91,13 +66,13 @@ async function opened(host: HostStore) {
 
 test("a tail in a chat opened mid-part: the delta the page doesn't show is applied", async () => {
   const { core, host, fake } = await ready();
-  step(fake);
-  fake.emit("session.text.started", { ...at, ordinal: 0 });
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "He" });
+  startStreamingStep(fake);
+  fake.emit("session.text.started", { ...streamingAt, ordinal: 0 });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "He" });
   const hold = holdPages(fake, "built");
   const timeline = host.openSession(fixtureIds.idle);
   await until(() => hold.reads() > 0, "the page read");
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "llo" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "llo" });
   hold.release();
   await until(() => timeline.state() === "ready", "the timeline");
   expect(texts(timeline)).toEqual(["Hello"]);
@@ -106,15 +81,15 @@ test("a tail in a chat opened mid-part: the delta the page doesn't show is appli
 test("reasoning that starts during the read shows its deltas, not an empty part", async () => {
   const { core, host, fake } = await ready();
   const timeline = await opened(host);
-  step(fake);
+  startStreamingStep(fake);
   const hold = holdPages(fake, "built");
   const before = hold.reads();
   const load = timeline.load();
   await until(() => hold.reads() > before, "the page read");
   // The page holds the message without the part; its start and deltas land during the read.
-  fake.emit("session.reasoning.started", { ...at, ordinal: 0 });
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "king" });
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: " hard" });
+  fake.emit("session.reasoning.started", { ...streamingAt, ordinal: 0 });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: "king" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: " hard" });
   hold.release();
   await load;
   expect(reasoning(timeline)).toEqual(["king hard"]);
@@ -122,14 +97,14 @@ test("reasoning that starts during the read shows its deltas, not an empty part"
 
 test("an open reasoning part the page reads empty takes the deltas of the read", async () => {
   const { core, host, fake } = await ready();
-  step(fake);
-  fake.emit("session.reasoning.started", { ...at, ordinal: 0 });
+  startStreamingStep(fake);
+  fake.emit("session.reasoning.started", { ...streamingAt, ordinal: 0 });
   // The page reads the open part as "" (OpenCode publishes no reasoning before its end).
   const hold = holdPages(fake, "built");
   const timeline = host.openSession(fixtureIds.idle);
   await until(() => hold.reads() > 0, "the page read");
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "king" });
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: " hard" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: "king" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: " hard" });
   hold.release();
   await until(() => timeline.state() === "ready", "the timeline");
   expect(reasoning(timeline)).toEqual(["king hard"]);
@@ -138,14 +113,14 @@ test("an open reasoning part the page reads empty takes the deltas of the read",
 test("a delta the page already shows isn't applied twice (seen from its start, and a tail)", async () => {
   const { core, host, fake } = await ready();
   const timeline = await opened(host);
-  step(fake);
-  fake.emit("session.text.started", { ...at, ordinal: 0 });
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "He" });
+  startStreamingStep(fake);
+  fake.emit("session.text.started", { ...streamingAt, ordinal: 0 });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "He" });
   let hold = holdPages(fake, "after");
   let before = hold.reads();
   const load = timeline.load();
   await until(() => hold.reads() > before, "the page read");
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "llo" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "llo" });
   hold.release();
   await load;
   expect(texts(timeline)).toEqual(["Hello"]);
@@ -155,7 +130,7 @@ test("a delta the page already shows isn't applied twice (seen from its start, a
   before = hold.reads();
   fake.frame({ type: "reset", reason: "reconnect" });
   await until(() => hold.reads() > before, "the read after the reset");
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: " world" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: " world" });
   hold.release();
   await until(() => !timeline.reading(), "the catch-up");
   expect(texts(timeline)).toEqual(["Hello world"]);
@@ -164,40 +139,40 @@ test("a delta the page already shows isn't applied twice (seen from its start, a
 test("a tail whose delta the page shows by coincidence: the known limit, fixed by the part's end", async () => {
   const { core, host, fake } = await ready();
   const timeline = await opened(host);
-  step(fake);
-  fake.emit("session.text.started", { ...at, ordinal: 0 });
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "go " });
+  startStreamingStep(fake);
+  fake.emit("session.text.started", { ...streamingAt, ordinal: 0 });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "go " });
   const hold = holdPages(fake, "built");
   const before = hold.reads();
   fake.frame({ type: "reset", reason: "reconnect" });
   await until(() => hold.reads() > before, "the read after the reset");
   // Both land after the page was built ("go "), but a tail can't tell: "go " looks read.
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "go " });
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "go" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "go " });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "go" });
   hold.release();
   await until(() => !timeline.reading(), "the catch-up");
   expect(fakeText(fake)).toEqual(["go go go"]);
   expect(texts(timeline)).toEqual(["go go"]);
-  fake.emit("session.text.ended", { ...at, ordinal: 0, text: "go go go" });
+  fake.emit("session.text.ended", { ...streamingAt, ordinal: 0, text: "go go go" });
   expect(texts(timeline)).toEqual(["go go go"]);
 });
 
 test("tool input deltas keep the page-wins rule: the page's input until the input ends", async () => {
   const { core, host, fake } = await ready();
   const timeline = await opened(host);
-  step(fake);
-  fake.emit("session.tool.input.started", { ...at, id: "call_1", name: "shell" });
-  fake.emit("session.tool.input.delta", { ...at, id: "call_1", delta: '{"cmd":' });
+  startStreamingStep(fake);
+  fake.emit("session.tool.input.started", { ...streamingAt, id: "call_1", name: "shell" });
+  fake.emit("session.tool.input.delta", { ...streamingAt, id: "call_1", delta: '{"cmd":' });
   const hold = holdPages(fake, "built");
   const before = hold.reads();
   const load = timeline.load();
   await until(() => hold.reads() > before, "the page read");
-  fake.emit("session.tool.input.delta", { ...at, id: "call_1", delta: '"ls"}' });
+  fake.emit("session.tool.input.delta", { ...streamingAt, id: "call_1", delta: '"ls"}' });
   hold.release();
   await load;
   const tool = () => assistant(timeline)!.content.find((part) => part.type === "tool") as { state: { input: unknown } };
   expect(tool().state.input).toBe('{"cmd":');
-  fake.emit("session.tool.input.ended", { ...at, id: "call_1", text: '{"cmd":"ls"}' });
+  fake.emit("session.tool.input.ended", { ...streamingAt, id: "call_1", text: '{"cmd":"ls"}' });
   expect(tool().state.input).toBe('{"cmd":"ls"}');
 });
 
@@ -223,23 +198,23 @@ test("compaction deltas keep their rule: they name no message, so they apply on 
 test("a tail the page is ahead of: the rest of it the page shows arrives live and adds nothing", async () => {
   const { core, host, fake } = await ready();
   const timeline = await opened(host);
-  step(fake);
-  fake.emit("session.text.started", { ...at, ordinal: 0 });
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "I like " });
+  startStreamingStep(fake);
+  fake.emit("session.text.started", { ...streamingAt, ordinal: 0 });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "I like " });
   const hold = holdPages(fake, "built");
   const ahead = pageShows(fake, partsRead("text", "I like the cat"));
   const before = hold.reads();
   fake.frame({ type: "reset", reason: "reconnect" });
   await until(() => hold.reads() > before, "the read after the reset");
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "the " });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "the " });
   hold.release();
   await until(() => !timeline.reading(), "the catch-up");
   ahead();
   // The tail "the " is held whole by the page ahead; its last letter "t" must not align and append it again.
   expect(texts(timeline)).toEqual(["I like the cat"]);
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "cat" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "cat" });
   expect(texts(timeline)).toEqual(["I like the cat"]);
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "!" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "!" });
   expect(texts(timeline)).toEqual(["I like the cat!"]);
 });
 
@@ -250,105 +225,105 @@ for (const ordinal of [true, false]) {
   test(`a page ahead of the stream: the deltas it already shows arrive live and add nothing (${how})`, async () => {
     const { core, host, fake } = await ready();
     const timeline = await opened(host);
-    step(fake);
-    fake.emit("session.text.started", named(at));
-    fake.emit("session.text.delta", named({ ...at, delta: "He" }));
+    startStreamingStep(fake);
+    fake.emit("session.text.started", named(streamingAt));
+    fake.emit("session.text.delta", named({ ...streamingAt, delta: "He" }));
     // "llo" was emitted before the daemon built the page, and is still on its way.
     const ahead = pageShows(fake, partsRead("text", "Hello"));
     await timeline.load();
     ahead();
     expect(texts(timeline)).toEqual(["Hello"]);
-    fake.emit("session.text.delta", named({ ...at, delta: "llo" }));
+    fake.emit("session.text.delta", named({ ...streamingAt, delta: "llo" }));
     expect(texts(timeline)).toEqual(["Hello"]);
-    fake.emit("session.text.delta", named({ ...at, delta: "!" }));
+    fake.emit("session.text.delta", named({ ...streamingAt, delta: "!" }));
     expect(texts(timeline)).toEqual(["Hello!"]);
   });
 
   test(`a start the page already holds, buffered during the read, opens no second part (${how})`, async () => {
     const { core, host, fake } = await ready();
     const timeline = await opened(host);
-    step(fake);
+    startStreamingStep(fake);
     const hold = holdPages(fake, "after");
     const before = hold.reads();
     const load = timeline.load();
     await until(() => hold.reads() > before, "the page read");
-    fake.emit("session.text.started", named(at));
-    fake.emit("session.text.delta", named({ ...at, delta: "Hel" }));
+    fake.emit("session.text.started", named(streamingAt));
+    fake.emit("session.text.delta", named({ ...streamingAt, delta: "Hel" }));
     hold.release();
     await load;
     expect(texts(timeline)).toEqual(["Hel"]);
-    fake.emit("session.text.delta", named({ ...at, delta: "lo" }));
+    fake.emit("session.text.delta", named({ ...streamingAt, delta: "lo" }));
     expect(texts(timeline)).toEqual(["Hello"]);
   });
 
   test(`a start the page already holds, arriving live after it, opens no second part (${how})`, async () => {
     const { core, host, fake } = await ready();
     const timeline = await opened(host);
-    step(fake);
+    startStreamingStep(fake);
     // The daemon already has the part when it builds the page; its start is still on its way.
     const ahead = pageShows(fake, (message) => ({ ...message, content: [...message.content, { type: "text", text: "Hel" }] }));
     await timeline.load();
     ahead();
     expect(texts(timeline)).toEqual(["Hel"]);
-    fake.emit("session.text.started", named(at));
-    fake.emit("session.text.delta", named({ ...at, delta: "Hel" }));
+    fake.emit("session.text.started", named(streamingAt));
+    fake.emit("session.text.delta", named({ ...streamingAt, delta: "Hel" }));
     expect(texts(timeline)).toEqual(["Hel"]);
-    fake.emit("session.text.delta", named({ ...at, delta: "lo" }));
+    fake.emit("session.text.delta", named({ ...streamingAt, delta: "lo" }));
     expect(texts(timeline)).toEqual(["Hello"]);
   });
 
   test(`repeated words: page "go " and "go" received during the read show "go go" (${how})`, async () => {
     const { core, host, fake } = await ready();
     const timeline = await opened(host);
-    step(fake);
-    fake.emit("session.text.started", named(at));
-    fake.emit("session.text.delta", named({ ...at, delta: "go " }));
+    startStreamingStep(fake);
+    fake.emit("session.text.started", named(streamingAt));
+    fake.emit("session.text.delta", named({ ...streamingAt, delta: "go " }));
     const hold = holdPages(fake, "built");
     const before = hold.reads();
     const load = timeline.load();
     await until(() => hold.reads() > before, "the page read");
-    fake.emit("session.text.delta", named({ ...at, delta: "go" }));
+    fake.emit("session.text.delta", named({ ...streamingAt, delta: "go" }));
     expect(texts(timeline)).toEqual(["go go"]);
     hold.release();
     await load;
     expect(texts(timeline)).toEqual(["go go"]);
-    fake.emit("session.text.delta", named({ ...at, delta: "!" }));
+    fake.emit("session.text.delta", named({ ...streamingAt, delta: "!" }));
     expect(texts(timeline)).toEqual(["go go!"]);
   });
 }
 
 test("reasoning the page reads empty shows the held text the moment the page lands (a tail, a resumed stream)", async () => {
   const { core, host, fake } = await ready();
-  step(fake);
-  fake.emit("session.reasoning.started", { ...at, ordinal: 0 });
+  startStreamingStep(fake);
+  fake.emit("session.reasoning.started", { ...streamingAt, ordinal: 0 });
   // Opened after the part started: its deltas are a tail.
   const timeline = await opened(host);
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "think" });
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: " more" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: "think" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: " more" });
   expect(reasoning(timeline)).toEqual(["think more"]);
   // The stream drops and resumes with the chat to read again; OpenCode reads the open part as "".
   const empty = pageShows(fake, partsRead("reasoning", ""));
-  const before = fake.calls.filter((call) => isPage(call.path)).length;
+  const before = fake.calls.filter((call) => isMessagePage(call.path)).length;
   fake.frame({ type: "disconnected" });
   fake.frame({ type: "resumed", added: { discovery: false, folders: [], sessions: [fixtureIds.idle] } });
-  await until(() => fake.calls.filter((call) => isPage(call.path)).length > before && !timeline.reading(), "the read after the resume");
+  await until(() => fake.calls.filter((call) => isMessagePage(call.path)).length > before && !timeline.reading(), "the read after the resume");
   empty();
   expect(reasoning(timeline)).toEqual(["think more"]);
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "!" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: "!" });
   expect(reasoning(timeline)).toEqual(["think more!"]);
 });
 
 test("reasoning seen from its start, read empty after a resume, shows the held text as the page lands", async () => {
   const { core, host, fake } = await ready();
   const timeline = await opened(host);
-  step(fake);
-  fake.emit("session.reasoning.started", { ...at, ordinal: 0 });
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "think" });
+  startStreamingStep(fake);
+  fake.emit("session.reasoning.started", { ...streamingAt, ordinal: 0 });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: "think" });
   const empty = pageShows(fake, partsRead("reasoning", ""));
-  const before = fake.calls.filter((call) => isPage(call.path)).length;
+  const before = fake.calls.filter((call) => isMessagePage(call.path)).length;
   fake.frame({ type: "disconnected" });
   fake.frame({ type: "resumed", added: { discovery: false, folders: [], sessions: [fixtureIds.idle] } });
-  await until(() => fake.calls.filter((call) => isPage(call.path)).length > before && !timeline.reading(), "the read after the resume");
+  await until(() => fake.calls.filter((call) => isMessagePage(call.path)).length > before && !timeline.reading(), "the read after the resume");
   empty();
   expect(reasoning(timeline)).toEqual(["think"]);
 });
@@ -356,16 +331,16 @@ test("reasoning seen from its start, read empty after a resume, shows the held t
 test("a later part without an ordinal still opens after a page ahead of the stream", async () => {
   const { core, host, fake } = await ready();
   const timeline = await opened(host);
-  step(fake);
+  startStreamingStep(fake);
   const ahead = pageShows(fake, (message) => ({ ...message, content: [...message.content, { type: "text", text: "Hel" }] }));
   await timeline.load();
   ahead();
-  fake.emit("session.text.started", at);
-  fake.emit("session.text.delta", { ...at, delta: "Hel" });
-  fake.emit("session.text.delta", { ...at, delta: "lo" });
-  fake.emit("session.tool.input.started", { ...at, id: "call_1", name: "shell" });
-  fake.emit("session.text.started", at);
-  fake.emit("session.text.delta", { ...at, delta: "Bye" });
+  fake.emit("session.text.started", streamingAt);
+  fake.emit("session.text.delta", { ...streamingAt, delta: "Hel" });
+  fake.emit("session.text.delta", { ...streamingAt, delta: "lo" });
+  fake.emit("session.tool.input.started", { ...streamingAt, id: "call_1", name: "shell" });
+  fake.emit("session.text.started", streamingAt);
+  fake.emit("session.text.delta", { ...streamingAt, delta: "Bye" });
   expect(texts(timeline)).toEqual(["Hello", "Bye"]);
 });
 
@@ -375,15 +350,15 @@ test("a later part without an ordinal still opens after a page ahead of the stre
 test("reasoning seen from its start over an empty page", async () => {
   const { core, host, fake } = await ready();
   const timeline = await opened(host);
-  step(fake);
-  fake.emit("session.reasoning.started", { ...at, ordinal: 0 });
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "Thin" });
+  startStreamingStep(fake);
+  fake.emit("session.reasoning.started", { ...streamingAt, ordinal: 0 });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: "Thin" });
   const hold = holdPages(fake, "built");
   const empty = pageShows(fake, partsRead("reasoning", ""));
   const before = hold.reads();
   const load = timeline.load();
   await until(() => hold.reads() > before, "the page read");
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "king" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: "king" });
   hold.release();
   await load;
   empty();
@@ -392,62 +367,62 @@ test("reasoning seen from its start over an empty page", async () => {
 
 test("the delta of text first seen mid-part", async () => {
   const { core, host, fake } = await ready();
-  step(fake);
+  startStreamingStep(fake);
   const blank = pageShows(fake, (message) => ({ ...message, content: [{ type: "text", text: "" }] }));
   const timeline = await opened(host);
   blank();
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "e" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "e" });
   expect(texts(timeline)).toEqual(["e"]);
   const hold = holdPages(fake, "built");
   const page = pageShows(fake, (message) => ({ ...message, content: [{ type: "text", text: "He" }] }));
   const before = hold.reads();
   const load = timeline.load();
   await until(() => hold.reads() > before, "the page read");
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: " wor" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: " wor" });
   hold.release();
   await load;
   page();
   expect(texts(timeline)).toEqual(["He wor"]);
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "ld" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "ld" });
   expect(texts(timeline)).toEqual(["He world"]);
 });
 
 test("the delta of text after a stream reset, and the delta after it", async () => {
   const { core, host, fake } = await ready();
   const timeline = await opened(host);
-  step(fake);
-  fake.emit("session.text.started", { ...at, ordinal: 0 });
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "He" });
+  startStreamingStep(fake);
+  fake.emit("session.text.started", { ...streamingAt, ordinal: 0 });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "He" });
   const hold = holdPages(fake, "built");
   const before = hold.reads();
   fake.frame({ type: "reset", reason: "reconnect" });
   await until(() => hold.reads() > before, "the read after the reset");
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "llo" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "llo" });
   hold.release();
   await until(() => timeline.syncState() === null && !timeline.reading(), "the catch-up");
   expect(texts(timeline)).toEqual(["Hello"]);
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: " there" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: " there" });
   expect(texts(timeline)).toEqual(["Hello there"]);
 });
 
 test("the deltas of reasoning after a stream reset", async () => {
   const { core, host, fake } = await ready();
   const timeline = await opened(host);
-  step(fake);
-  fake.emit("session.reasoning.started", { ...at, ordinal: 0 });
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "Thin" });
+  startStreamingStep(fake);
+  fake.emit("session.reasoning.started", { ...streamingAt, ordinal: 0 });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: "Thin" });
   const hold = holdPages(fake, "built");
   const empty = pageShows(fake, partsRead("reasoning", ""));
   const before = hold.reads();
   fake.frame({ type: "reset", reason: "reconnect" });
   await until(() => hold.reads() > before, "the read after the reset");
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "king" });
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: " hard" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: "king" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: " hard" });
   hold.release();
   await until(() => !timeline.reading(), "the catch-up");
   empty();
   expect(reasoning(timeline)).toEqual(["king hard"]);
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 0, delta: "!" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 0, delta: "!" });
   expect(reasoning(timeline)).toEqual(["king hard!"]);
 });
 
@@ -479,21 +454,21 @@ test("restores the last text part and the last open reasoning part, and no other
     reasoningPart(""),
     { type: "text", text: "He" },
   ];
-  step(fake);
+  startStreamingStep(fake);
   const first = pageShows(fake, (message) => ({ ...message, content: firstContent }));
   const timeline = await opened(host);
   first();
   const shown = () => assistant(timeline)?.content.map((part) => (part.type === "tool" ? "tool" : part.text));
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 1, delta: "Thin" });
-  fake.emit("session.text.delta", { ...at, ordinal: 1, delta: "e" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 1, delta: "Thin" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 1, delta: "e" });
   expect(shown()).toEqual(["Done thinking", "Earlier", "tool", "Thin", "e"]);
   const hold = holdPages(fake, "built");
   const page = pageShows(fake, (message) => ({ ...message, content: pageContent }));
   const before = hold.reads();
   const load = timeline.load();
   await until(() => hold.reads() > before, "the page read");
-  fake.emit("session.reasoning.delta", { ...at, ordinal: 1, delta: "king" });
-  fake.emit("session.text.delta", { ...at, ordinal: 1, delta: "llo" });
+  fake.emit("session.reasoning.delta", { ...streamingAt, ordinal: 1, delta: "king" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 1, delta: "llo" });
   hold.release();
   await load;
   page();
@@ -502,11 +477,11 @@ test("restores the last text part and the last open reasoning part, and no other
 
 test("leaves a finished message as its page reads", async () => {
   const { core, host, fake } = await ready();
-  step(fake);
+  startStreamingStep(fake);
   const blank = pageShows(fake, (message) => ({ ...message, content: [{ type: "text", text: "" }] }));
   const timeline = await opened(host);
   blank();
-  fake.emit("session.text.delta", { ...at, ordinal: 0, delta: "xyz" });
+  fake.emit("session.text.delta", { ...streamingAt, ordinal: 0, delta: "xyz" });
   // Held as a tail: the page's unfinished twin would take it.
   expect(texts(timeline)).toEqual(["xyz"]);
   const done = pageShows(fake, (message) => ({
