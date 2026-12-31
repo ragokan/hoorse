@@ -15,9 +15,13 @@ removeWhenFileEnds(cliHome);
 /** The CLI's default home, `$HOME/.hoorse`, under the temporary HOME every command gets. */
 const defaultHome = join(cliHome, ".hoorse");
 
-const CLI_ENTRY = join(import.meta.dirname, "..", "..", "src", "index.ts");
-// The source needs ArkType's precompiler in any working directory, not only beside its bunfig.
-const PRELOAD = join(import.meta.dirname, "..", "..", "..", "..", "scripts", "arktype-preload.ts");
+/** Runs the CLI from source, which needs ArkType's precompiler in any working directory, not only beside its bunfig. */
+export const CLI_COMMAND = [
+  process.execPath,
+  "--preload",
+  join(import.meta.dirname, "..", "..", "..", "..", "scripts", "arktype-preload.ts"),
+  join(import.meta.dirname, "..", "..", "src", "index.ts"),
+];
 
 /**
  * The home a command names with `--home`, `--home=` or HOORSE_HOME. An empty HOORSE_HOME names no home
@@ -49,7 +53,8 @@ export function runLocalHoorse(
     daemonHome(defaultHome);
     removeAfterTest(defaultHome);
   }
-  const child = spawnTestProcess(process.execPath, ["--preload", PRELOAD, CLI_ENTRY, ...args], {
+  const [bun, ...source] = CLI_COMMAND;
+  const child = spawnTestProcess(bun, [...source, ...args], {
     cwd,
     env: {
       ...Object.fromEntries(

@@ -5,13 +5,13 @@ import { runLocalHoorse } from "./helpers/local-cli.ts";
 import { startTestDaemon } from "./helpers/test-daemon.ts";
 
 test("34-daemon-status-auth", async () => {
-  const daemon = await startTestDaemon({
+  const hoorseHome = await startTestDaemon({
     env: { HOORSE_PASSWORD: "shared-secret" },
   });
 
   {
     const result = await runLocalHoorse(["daemon", "status", "--json"], {
-      HOORSE_HOME: daemon.hoorseHome,
+      HOORSE_HOME: hoorseHome,
       HOORSE_PASSWORD: "",
     });
 
@@ -27,7 +27,7 @@ test("34-daemon-status-auth", async () => {
 
   {
     const result = await runLocalHoorse(["daemon", "status", "--json"], {
-      HOORSE_HOME: daemon.hoorseHome,
+      HOORSE_HOME: hoorseHome,
       HOORSE_PASSWORD: "wrong-secret",
     });
 
@@ -42,7 +42,7 @@ test("34-daemon-status-auth", async () => {
 
   {
     const result = await runLocalHoorse(["daemon", "status", "--json"], {
-      HOORSE_HOME: daemon.hoorseHome,
+      HOORSE_HOME: hoorseHome,
       HOORSE_PASSWORD: "shared-secret",
     });
 
