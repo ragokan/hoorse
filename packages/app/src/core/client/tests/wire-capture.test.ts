@@ -13,6 +13,7 @@ import {
   type ConnectionState,
   type DaemonClientConfig,
 } from "../daemon-client";
+import { until } from "../../fixtures/test-helpers";
 import { fakeTime, flushMicrotasks } from "./fake-time";
 import type { WebSocketFactory, WebSocketLike } from "../daemon-client-transport-types";
 import { encodeFileTransferFrame, FileTransferOpcode } from "@hoorse/protocol/binary-frames/file-transfer";
@@ -27,20 +28,17 @@ const MACHINE_ID = "b".repeat(32);
 
 const quietLogger = { debug() {}, info() {}, warn() {}, error() {} };
 
-function serverInfoPayload(overrides: Record<string, unknown> = {}) {
-  return {
-    status: "server_info",
-    protocolVersion: 2,
-    serverId: SERVER_ID,
-    hostname: "wirehost",
-    version: "0.8.19",
-    permissions: ["daemon.read", "daemon.manage", "session.read", "files.read"],
-    deleteMovesToTrash: true,
-    completionNotifications: true,
-    features: { connectedClients: true, sessionPins: true },
-    ...overrides,
-  };
-}
+const SERVER_INFO = {
+  status: "server_info",
+  protocolVersion: 2,
+  serverId: SERVER_ID,
+  hostname: "wirehost",
+  version: "0.8.19",
+  permissions: ["daemon.read", "daemon.manage", "session.read", "files.read"],
+  deleteMovesToTrash: true,
+  completionNotifications: true,
+  features: { connectedClients: true, sessionPins: true },
+};
 
 const HELLO = {
   type: "hello",
@@ -69,14 +67,6 @@ function normalize(value: unknown): any {
     return out;
   }
   return value;
-}
-
-async function until(condition: () => boolean, what: string, timeout = 4000): Promise<void> {
-  const start = Date.now();
-  while (!condition()) {
-    if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
 }
 
 type Listener = (...args: unknown[]) => void;
@@ -280,28 +270,20 @@ function makeClient(harness: Harness, overrides: Record<string, unknown> = {}): 
  * Opens socket `index`, answers its hello with server_info, and waits for the connected
  * state. The caller starts connect() (first socket) or waits for the client's own redial.
  */
-async function handshake(
-  harness: Harness,
-  client: DaemonClient,
-  index: number,
-  info: Record<string, unknown> = serverInfoPayload(),
-): Promise<CapturedFrame> {
+async function handshake(harness: Harness, client: DaemonClient, index: number): Promise<CapturedFrame> {
   await until(() => harness.sockets.length > index, `socket ${index} to be dialed`);
   harness.socket(index).openFromServer();
   const hello = await harness.waitFrame(
     (f) => f.socket === index && f.json?.type === "hello",
     `hello on socket ${index}`,
   );
-  harness.session(index, "status", info);
+  harness.session(index, "status", SERVER_INFO);
   await until(() => client.isConnected, "the client to connect");
   return hello;
 }
 
-async function connectedClient(
-  harness: Harness,
-  overrides: Record<string, unknown> = {},
-): Promise<DaemonClient> {
-  const client = makeClient(harness, overrides);
+async function connectedClient(harness: Harness): Promise<DaemonClient> {
+  const client = makeClient(harness);
   const connecting = client.connect("launch");
   const hello = await handshake(harness, client, 0);
   expect(normalize(hello.json)).toEqual(HELLO);
@@ -313,33 +295,9 @@ async function closeQuietly(client: DaemonClient): Promise<void> {
   await client.close().catch(() => {});
 }
 
-/** One correlated request/reply round trip, asserting the whole request frame. */
-async function rpc<T>(
-  harness: Harness,
-  index: number,
-  invoke: () => Promise<T>,
-  request: Record<string, unknown>,
-  responseType: string,
-  responsePayload: Record<string, unknown>,
-): Promise<T> {
-  const from = harness.frames.length;
-  const promise = invoke();
-  const settled = promise.then(
-    (v) => ({ v }),
-    (e) => ({ e }),
-  );
-  const frame = await harness.waitSession(index, request.type as string, from);
-  expectSessionFrame(frame, request);
-  harness.session(index, responseType, { ...responsePayload, requestId: requestIdOf(frame) });
-  const outcome = await settled;
-  if ("e" in outcome) throw outcome.e;
-  return outcome.v;
-}
-
 /** One correlated request answered with rpc_error; returns the rejection. */
 async function rpcError(
   harness: Harness,
-  index: number,
   invoke: () => Promise<unknown>,
   request: Record<string, unknown>,
   errorPayload: Record<string, unknown>,
@@ -349,33 +307,10 @@ async function rpcError(
     () => null,
     (e) => e,
   );
-  const frame = await harness.waitSession(index, request.type as string, from);
+  const frame = await harness.waitSession(0, request.type as string, from);
   expectSessionFrame(frame, request);
-  harness.session(index, "rpc_error", { ...errorPayload, requestId: requestIdOf(frame) });
+  harness.session(0, "rpc_error", { ...errorPayload, requestId: requestIdOf(frame) });
   return { error: await settled, frame };
-}
-
-/** Releases an owned subscription, asserting the release frame and answering it. */
-async function ownedRelease(
-  harness: Harness,
-  index: number,
-  release: () => Promise<void>,
-  subscriptionId: string,
-): Promise<void> {
-  const from = harness.frames.length;
-  const releasing = release();
-  const settled = releasing.then(
-    () => null,
-    (e) => e,
-  );
-  const frame = await harness.waitSession(index, "subscription.release.request", from);
-  expectSessionFrame(frame, { type: "subscription.release.request", subscriptionId });
-  harness.session(index, "subscription.release.response", {
-    subscriptionId,
-    requestId: requestIdOf(frame),
-  });
-  const error = await settled;
-  if (error) throw error;
 }
 
 function tunnelStateForm(state: any): any {
@@ -414,7 +349,7 @@ test("hello: dial, frame, server_info, connection states, getters, on('status') 
   expect(client.isAwaitingHello).toBe(true);
   expect(client.getConnectionState()).toEqual({ status: "connecting", attempt: 0, reason: "launch" });
 
-  harness.session(0, "status", serverInfoPayload());
+  harness.session(0, "status", SERVER_INFO);
   await connecting;
   expect(client.isConnected).toBe(true);
   expect(client.isAwaitingHello).toBe(false);
@@ -424,9 +359,9 @@ test("hello: dial, frame, server_info, connection states, getters, on('status') 
   expect(client.serverMismatch).toBe(false);
   expect(client.incompatibleProtocol).toBe(false);
   expect(client.lastError).toBe(null);
-  expect(client.getLastServerInfoMessage()).toEqual(serverInfoPayload());
+  expect(client.getLastServerInfoMessage()).toEqual(SERVER_INFO);
   expect(client.getLastServerInfoMessage()?.deleteMovesToTrash).toBe(true);
-  expect(statusPayloads).toEqual([serverInfoPayload()]);
+  expect(statusPayloads).toEqual([SERVER_INFO]);
   expect(states).toEqual([
     { status: "idle" },
     { status: "connecting", attempt: 0, reason: "launch" },
@@ -517,7 +452,7 @@ test("the local credential is read fresh on every attempt: a rotated token rides
   harness.socket(0).openFromServer();
   const hello1 = await harness.waitFrame((f) => f.json?.type === "hello", "the first hello");
   expect(normalize(hello1.json)).toEqual({ ...HELLO, auth: { kind: "localCredential", token: "token-one" } });
-  harness.session(0, "status", serverInfoPayload());
+  harness.session(0, "status", SERVER_INFO);
   await connecting;
   expect(client.isConnected).toBe(true);
 
@@ -612,150 +547,264 @@ const SNAPSHOT = {
   other: { processCount: 0, cpu: null, memory: 0, groupCount: 0 },
 };
 
-test("machine and usage calls: snapshot, list, remote snapshot, icon, OpenDesign quota", async () => {
-  const harness = new Harness();
-  const client = await connectedClient(harness);
-
-  const snapshot = await rpc(
-    harness,
-    0,
-    () => client.getMachineSnapshot("cpu"),
-    { type: "machine.snapshot.request", sort: "cpu" },
-    "machine.snapshot.response",
-    { snapshot: SNAPSHOT },
-  );
-  expect(snapshot).toEqual({ kind: "snapshot", snapshot: SNAPSHOT });
-
-  const machines = [
-    { id: null, name: "This Mac", remote: null },
-    { id: MACHINE_ID, name: "Studio", remote: "studio.local" },
-  ];
-  const list = await rpc(
-    harness,
-    0,
-    () => client.listMachines(),
-    { type: "machine.list.request" },
-    "machine.list.response",
-    { machines },
-  );
-  expect(list).toEqual({ kind: "machines", machines });
-
-  const remote = await rpc(
-    harness,
-    0,
-    () => client.getRemoteMachineSnapshot("studio.local", "memory"),
-    { type: "machine.remote.snapshot.request", remote: "studio.local", sort: "memory" },
-    "machine.remote.snapshot.response",
-    { snapshot: null, reason: "That Mac is offline." },
-  );
-  expect(remote).toEqual({ snapshot: null, reason: "That Mac is offline." });
-
-  const icon = await rpc(
-    harness,
-    0,
-    () => client.getMachineIcon(ICON_LOOKUP_KEY),
-    { type: "machine.icon.request", key: ICON_LOOKUP_KEY },
-    "machine.icon.response",
-    { png: "aGVsbG8=", retryable: true },
-  );
-  expect(icon).toEqual({ png: "aGVsbG8=", retryable: true });
-
-  const quota = {
-    plan: "Pro",
-    observedAt: 1700000000000,
-    stale: false,
-    windows: [{ durationSeconds: 3600, used: 10, limit: 100, remaining: 90, resetsAt: 1700003600000 }],
-  };
-  const usage = await rpc(
-    harness,
-    0,
-    () => client.getOpenDesignUsage(),
-    { type: "usage.opendesign.get.request", refresh: false },
-    "usage.opendesign.get.response",
-    { quota },
-  );
-  expect(usage).toEqual({ kind: "quota", quota });
-  await rpc(
-    harness,
-    0,
-    () => client.getOpenDesignUsage({ refresh: true }),
-    { type: "usage.opendesign.get.request", refresh: true },
-    "usage.opendesign.get.response",
-    { quota },
-  );
-
-  // The daemon git RPCs: status, per-file diff, stage, commit and sync frames and results.
-  const gitStatus = await rpc(
-    harness,
-    0,
-    () => client.getGitStatus("/work/repo"),
-    { type: "git.status.request", directory: "/work/repo" },
-    "git.status.response",
+const MACHINES = [
+  { id: null, name: "This Mac", remote: null },
+  { id: MACHINE_ID, name: "Studio", remote: "studio.local" },
+];
+const QUOTA = {
+  plan: "Pro",
+  observedAt: 1700000000000,
+  stale: false,
+  windows: [{ durationSeconds: 3600, used: 10, limit: 100, remaining: 90, resetsAt: 1700003600000 }],
+};
+const GIT_STATUS = {
+  isRepo: true,
+  branch: "main",
+  detached: false,
+  unborn: false,
+  upstream: "origin/main",
+  ahead: 1,
+  behind: 0,
+  operation: null,
+  files: [
     {
-      isRepo: true,
-      branch: "main",
-      detached: false,
-      unborn: false,
-      upstream: "origin/main",
-      ahead: 1,
-      behind: 0,
-      operation: null,
-      files: [
-        {
-          path: "a.ts",
-          index: ".",
-          worktree: "M",
-          untracked: false,
-          staged: false,
-          additions: 2,
-          deletions: 1,
-          stagedAdditions: 0,
-          stagedDeletions: 0,
-        },
-      ],
+      path: "a.ts",
+      index: ".",
+      worktree: "M",
+      untracked: false,
+      staged: false,
+      additions: 2,
+      deletions: 1,
+      stagedAdditions: 0,
+      stagedDeletions: 0,
+    },
+  ],
+  error: null,
+};
+const GIT_DIFF = {
+  file: { path: "a.ts", status: "modified", patch: "+x", additions: 1, deletions: 0, tooLarge: false },
+  error: null,
+};
+const LOG_ENTRY = {
+  id: "entry-1",
+  level: "error",
+  source: "daemon",
+  message: "Wire daemon failed",
+  stack: null,
+  count: 2,
+  firstSeenAt: "2026-01-01T00:00:00.000Z",
+  lastSeenAt: "2026-01-01T00:00:01.000Z",
+  contexts: [{ at: "2026-01-01T00:00:00.000Z", fields: { route: "primary" } }],
+};
+const LISTING = {
+  path: "/repo/src",
+  entries: [
+    { name: "a.txt", path: "/repo/src/a.txt", kind: "file", size: 10, modifiedAt: "2026-01-01T00:00:00.000Z" },
+    { name: "sub", path: "/repo/src/sub", kind: "directory", size: 0, modifiedAt: "2026-01-01T00:00:00.000Z" },
+  ],
+};
+
+/** One call: the message it sends (without its request id), the daemon's reply, and what the call resolves. */
+interface Call {
+  call: (client: DaemonClient) => Promise<unknown>;
+  request: Record<string, unknown>;
+  response: string;
+  reply: Record<string, unknown>;
+  /** Absent: the whole reply, its request id included. */
+  result?: unknown;
+}
+
+const CALLS: Call[] = [
+  {
+    call: (client) => client.getMachineSnapshot("cpu"),
+    request: { type: "machine.snapshot.request", sort: "cpu" },
+    response: "machine.snapshot.response",
+    reply: { snapshot: SNAPSHOT },
+    result: { kind: "snapshot", snapshot: SNAPSHOT },
+  },
+  {
+    call: (client) => client.listMachines(),
+    request: { type: "machine.list.request" },
+    response: "machine.list.response",
+    reply: { machines: MACHINES },
+    result: { kind: "machines", machines: MACHINES },
+  },
+  {
+    call: (client) => client.getRemoteMachineSnapshot("studio.local", "memory"),
+    request: { type: "machine.remote.snapshot.request", remote: "studio.local", sort: "memory" },
+    response: "machine.remote.snapshot.response",
+    reply: { snapshot: null, reason: "That Mac is offline." },
+    result: { snapshot: null, reason: "That Mac is offline." },
+  },
+  {
+    call: (client) => client.getMachineIcon(ICON_LOOKUP_KEY),
+    request: { type: "machine.icon.request", key: ICON_LOOKUP_KEY },
+    response: "machine.icon.response",
+    reply: { png: "aGVsbG8=", retryable: true },
+    result: { png: "aGVsbG8=", retryable: true },
+  },
+  {
+    call: (client) => client.getOpenDesignUsage(),
+    request: { type: "usage.opendesign.get.request", refresh: false },
+    response: "usage.opendesign.get.response",
+    reply: { quota: QUOTA },
+    result: { kind: "quota", quota: QUOTA },
+  },
+  {
+    call: (client) => client.getOpenDesignUsage({ refresh: true }),
+    request: { type: "usage.opendesign.get.request", refresh: true },
+    response: "usage.opendesign.get.response",
+    reply: { quota: QUOTA },
+    result: { kind: "quota", quota: QUOTA },
+  },
+  {
+    call: (client) => client.getGitStatus("/work/repo"),
+    request: { type: "git.status.request", directory: "/work/repo" },
+    response: "git.status.response",
+    reply: GIT_STATUS,
+    result: GIT_STATUS,
+  },
+  {
+    call: (client) => client.getGitDiff({ directory: "/work/repo", path: "a.ts", staged: false }),
+    request: { type: "git.diff.request", directory: "/work/repo", path: "a.ts", staged: false },
+    response: "git.diff.response",
+    reply: GIT_DIFF,
+    result: GIT_DIFF,
+  },
+  {
+    call: (client) => client.stageGitPaths("/work/repo", { paths: ["a.ts"] }),
+    request: { type: "git.stage.request", directory: "/work/repo", paths: ["a.ts"] },
+    response: "git.stage.response",
+    reply: { error: null },
+    result: { error: null },
+  },
+  {
+    call: (client) => client.commitGitChanges("/work/repo", { message: "fix a" }),
+    request: { type: "git.commit.request", directory: "/work/repo", message: "fix a" },
+    response: "git.commit.response",
+    reply: { error: null, sha: "a".repeat(40) },
+    result: { error: null, sha: "a".repeat(40) },
+  },
+  {
+    call: (client) => client.syncGit("/work/repo", "push"),
+    request: { type: "git.sync.request", directory: "/work/repo", action: "push" },
+    response: "git.sync.response",
+    reply: { ok: true, error: null, summary: "Pushed" },
+    result: { ok: true, error: null, summary: "Pushed" },
+  },
+  {
+    call: (client) => client.getDaemonStatus(),
+    request: { type: "daemon.get_status.request" },
+    response: "daemon.get_status.response",
+    reply: {
+      serverId: SERVER_ID,
+      version: "0.8.19",
+      pid: 3737,
+      nodePath: "/usr/local/bin/node",
+      startedAt: "2026-01-01T00:00:00.000Z",
+      listen: "127.0.0.1:3737",
+      passwordRequired: false,
+      addresses: [{ address: "127.0.0.1", port: 3737, kind: "loopback", interface: "lo0" }],
+    },
+  },
+  {
+    call: (client) => client.listDaemonLogs(),
+    request: { type: "daemon.logs.list.request" },
+    response: "daemon.logs.list.response",
+    reply: { daemon: { entries: [LOG_ENTRY], refused: 0, bytes: 4096, maxBytes: 1048576 } },
+  },
+  {
+    call: (client) => client.deleteDaemonLogs({ log: { kind: "daemon" }, ids: ["entry-1"] }),
+    request: { type: "daemon.logs.delete.request", log: { kind: "daemon" }, ids: ["entry-1"] },
+    response: "daemon.logs.delete.response",
+    reply: { deleted: ["entry-1"] },
+    result: ["entry-1"],
+  },
+  {
+    call: (client) => client.clearDaemonLogs({ log: { kind: "daemon" } }),
+    request: { type: "daemon.logs.clear.request", log: { kind: "daemon" } },
+    response: "daemon.logs.clear.response",
+    reply: {},
+    result: undefined,
+  },
+  {
+    call: (client) => client.unregisterPushToken("expo-token-1"),
+    request: { type: "push.unregister.request", token: "expo-token-1" },
+    response: "push.unregister.response",
+    reply: {},
+    result: undefined,
+  },
+  {
+    call: (client) => client.listDirectory("/repo", "src"),
+    request: { type: "file_explorer_request", cwd: "/repo", path: "src", mode: "list" },
+    response: "file_explorer_response",
+    reply: { cwd: "/repo", path: "src", mode: "list", directory: LISTING, file: null, error: null },
+    result: LISTING,
+  },
+  {
+    call: (client) => client.createDirectory({ cwd: "/repo", parentPath: ".", name: "new-folder" }),
+    request: { type: "fs.entry.create.request", cwd: "/repo", parentPath: ".", name: "new-folder", kind: "directory" },
+    response: "fs.entry.create.response",
+    reply: { cwd: "/repo", parentPath: ".", path: "/repo/new-folder", success: true, error: null },
+  },
+  {
+    call: (client) => client.deleteEntry({ cwd: "/repo", path: "old.txt" }),
+    request: { type: "fs.entry.delete.request", cwd: "/repo", path: "old.txt" },
+    response: "fs.entry.delete.response",
+    reply: { cwd: "/repo", path: "old.txt", success: true, error: null },
+  },
+  {
+    call: (client) =>
+      client.getDirectorySuggestions({
+        query: "a.t",
+        cwd: "/repo",
+        limit: 20,
+        includeFiles: true,
+        includeDirectories: true,
+        matchMode: "suffix",
+      }),
+    request: {
+      type: "directory_suggestions_request",
+      query: "a.t",
+      cwd: "/repo",
+      includeFiles: true,
+      includeDirectories: true,
+      matchMode: "suffix",
+      limit: 20,
+    },
+    response: "directory_suggestions_response",
+    reply: { directories: ["/repo/src"], entries: [{ path: "/repo/src/a.txt", kind: "file" }], error: null },
+  },
+  {
+    call: (client) => client.requestDownloadToken("/repo", "src/a.txt"),
+    request: { type: "file_download_token_request", cwd: "/repo", path: "src/a.txt" },
+    response: "file_download_token_response",
+    reply: {
+      cwd: "/repo",
+      path: "src/a.txt",
+      token: "tok-1",
+      fileName: "a.txt",
+      mimeType: "text/plain",
+      size: 10,
       error: null,
     },
-  );
-  expect(gitStatus).toMatchObject({ isRepo: true, branch: "main", ahead: 1, files: [{ path: "a.ts" }] });
-  const gitDiff = await rpc(
-    harness,
-    0,
-    () => client.getGitDiff({ directory: "/work/repo", path: "a.ts", staged: false }),
-    { type: "git.diff.request", directory: "/work/repo", path: "a.ts", staged: false },
-    "git.diff.response",
-    { file: { path: "a.ts", status: "modified", patch: "+x", additions: 1, deletions: 0, tooLarge: false }, error: null },
-  );
-  expect(gitDiff.file).toMatchObject({ path: "a.ts", additions: 1 });
-  const staged = await rpc(
-    harness,
-    0,
-    () => client.stageGitPaths("/work/repo", { paths: ["a.ts"] }),
-    { type: "git.stage.request", directory: "/work/repo", paths: ["a.ts"] },
-    "git.stage.response",
-    { error: null },
-  );
-  expect(staged).toEqual({ error: null });
-  const committed = await rpc(
-    harness,
-    0,
-    () => client.commitGitChanges("/work/repo", { message: "fix a" }),
-    { type: "git.commit.request", directory: "/work/repo", message: "fix a" },
-    "git.commit.response",
-    { error: null, sha: "a".repeat(40) },
-  );
-  expect(committed).toEqual({ error: null, sha: "a".repeat(40) });
-  const synced = await rpc(
-    harness,
-    0,
-    () => client.syncGit("/work/repo", "push"),
-    { type: "git.sync.request", directory: "/work/repo", action: "push" },
-    "git.sync.response",
-    { ok: true, error: null, summary: "Pushed" },
-  );
-  expect(synced).toEqual({ ok: true, error: null, summary: "Pushed" });
+  },
+];
 
-  await closeQuietly(client);
-});
+for (const { call, request, response, reply, ...expected } of CALLS) {
+  test(`${request.type}: the frame sent and what its reply resolves`, async () => {
+    const harness = new Harness();
+    const client = await connectedClient(harness);
+    const from = harness.frames.length;
+    const settled = call(client);
+    const frame = await harness.waitSession(0, request.type as string, from);
+    expectSessionFrame(frame, request);
+    harness.session(0, response, { ...reply, requestId: requestIdOf(frame) });
+    const result = "result" in expected ? expected.result : normalize({ ...reply, requestId: "id" });
+    expect(normalize(await settled)).toEqual(normalize(result));
+    await closeQuietly(client);
+  });
+}
 
 test("rpc_error kinds: a refused usage read and an unknown_schema machine snapshot", async () => {
   const harness = new Harness();
@@ -763,7 +812,6 @@ test("rpc_error kinds: a refused usage read and an unknown_schema machine snapsh
 
   const refused = await rpcError(
     harness,
-    0,
     () => client.getOpenDesignUsage(),
     { type: "usage.opendesign.get.request", refresh: false },
     { requestType: "usage.opendesign.get.request", error: "OpenDesign usage unavailable", code: "opendesign_unavailable" },
@@ -781,7 +829,6 @@ test("rpc_error kinds: a refused usage read and an unknown_schema machine snapsh
   // client throws it (no "upgrade" reply), so consumers take the read-failure path.
   const refusedSnapshot = await rpcError(
     harness,
-    0,
     () => client.getMachineSnapshot("memory"),
     { type: "machine.snapshot.request", sort: "memory" },
     { requestType: "machine.snapshot.request", error: "Unknown request type: machine.snapshot.request", code: "unknown_schema" },
@@ -793,29 +840,9 @@ test("rpc_error kinds: a refused usage read and an unknown_schema machine snapsh
   await closeQuietly(client);
 });
 
-test("daemon calls: status, restart (and its rpc_error), the OpenCode service, logs, and service.changed", async () => {
+test("restart: answered with a status message, and its rpc_error", async () => {
   const harness = new Harness();
   const client = await connectedClient(harness);
-
-  const statusReply = {
-    serverId: SERVER_ID,
-    version: "0.8.19",
-    pid: 3737,
-    nodePath: "/usr/local/bin/node",
-    startedAt: "2026-01-01T00:00:00.000Z",
-    listen: "127.0.0.1:3737",
-    passwordRequired: false,
-    addresses: [{ address: "127.0.0.1", port: 3737, kind: "loopback", interface: "lo0" }],
-  };
-  const status = await rpc(
-    harness,
-    0,
-    () => client.getDaemonStatus(),
-    { type: "daemon.get_status.request" },
-    "daemon.get_status.response",
-    statusReply,
-  );
-  expect(normalize(status)).toEqual({ ...statusReply, requestId: "<requestId>" });
 
   // restartServer is answered with a status message, correlated by requestId in its payload.
   const restarted = await (async () => {
@@ -840,57 +867,12 @@ test("daemon calls: status, restart (and its rpc_error), the OpenCode service, l
 
   const restartRefused = await rpcError(
     harness,
-    0,
     () => client.restartServer(),
     { type: "restart_server_request" },
     { requestType: "restart_server_request", error: "Restart was refused", code: "refused" },
   );
   expect(restartRefused.error.name).toBe("DaemonRpcError");
   expect(restartRefused.error.userMessage).toBe("Restart was refused");
-
-  const entry = {
-    id: "entry-1",
-    level: "error",
-    source: "daemon",
-    message: "Wire daemon failed",
-    stack: null,
-    count: 2,
-    firstSeenAt: "2026-01-01T00:00:00.000Z",
-    lastSeenAt: "2026-01-01T00:00:01.000Z",
-    contexts: [{ at: "2026-01-01T00:00:00.000Z", fields: { route: "primary" } }],
-  };
-  const logs = await rpc(
-    harness,
-    0,
-    () => client.listDaemonLogs(),
-    { type: "daemon.logs.list.request" },
-    "daemon.logs.list.response",
-    { daemon: { entries: [entry], refused: 0, bytes: 4096, maxBytes: 1048576 } },
-  );
-  expect(normalize(logs)).toEqual({
-    daemon: { entries: [entry], refused: 0, bytes: 4096, maxBytes: 1048576 },
-    requestId: "<requestId>",
-  });
-
-  const deleted = await rpc(
-    harness,
-    0,
-    () => client.deleteDaemonLogs({ log: { kind: "daemon" }, ids: ["entry-1"] }),
-    { type: "daemon.logs.delete.request", log: { kind: "daemon" }, ids: ["entry-1"] },
-    "daemon.logs.delete.response",
-    { deleted: ["entry-1"] },
-  );
-  expect(deleted).toEqual(["entry-1"]);
-
-  const cleared = await rpc(
-    harness,
-    0,
-    () => client.clearDaemonLogs({ log: { kind: "daemon" } }),
-    { type: "daemon.logs.clear.request", log: { kind: "daemon" } },
-    "daemon.logs.clear.response",
-    {},
-  );
-  expect(cleared).toBeUndefined();
 
   await closeQuietly(client);
 });
@@ -917,43 +899,12 @@ test("push tokens", async () => {
     message: { type: "register_push_token", token: "expo-token-1", boardAlerts: true },
   });
 
-  const unregistered = await rpc(
-    harness,
-    0,
-    () => client.unregisterPushToken("expo-token-1"),
-    { type: "push.unregister.request", token: "expo-token-1" },
-    "push.unregister.response",
-    {},
-  );
-  expect(unregistered).toBeUndefined();
-
   await closeQuietly(client);
 });
 
-test("files: list, read over binary frames, create a directory, suggestions and a download token", async () => {
+test("readFile completes from the binary transfer", async () => {
   const harness = new Harness();
   const client = await connectedClient(harness);
-
-  const entries = [
-    { name: "a.txt", path: "/repo/src/a.txt", kind: "file", size: 10, modifiedAt: "2026-01-01T00:00:00.000Z" },
-    { name: "sub", path: "/repo/src/sub", kind: "directory", size: 0, modifiedAt: "2026-01-01T00:00:00.000Z" },
-  ];
-  const listing = await rpc(
-    harness,
-    0,
-    () => client.listDirectory("/repo", "src"),
-    { type: "file_explorer_request", cwd: "/repo", path: "src", mode: "list" },
-    "file_explorer_response",
-    {
-      cwd: "/repo",
-      path: "src",
-      mode: "list",
-      directory: { path: "/repo/src", entries },
-      file: null,
-      error: null,
-    },
-  );
-  expect(listing).toEqual({ path: "/repo/src", entries });
 
   // A file read completes from the binary transfer; no JSON file payload follows it.
   const read = await (async () => {
@@ -1001,97 +952,6 @@ test("files: list, read over binary frames, create a directory, suggestions and 
     revision: "rev-1",
   });
 
-  const created = await rpc(
-    harness,
-    0,
-    () => client.createDirectory({ cwd: "/repo", parentPath: ".", name: "new-folder" }),
-    { type: "fs.entry.create.request", cwd: "/repo", parentPath: ".", name: "new-folder", kind: "directory" },
-    "fs.entry.create.response",
-    { cwd: "/repo", parentPath: ".", path: "/repo/new-folder", success: true, error: null },
-  );
-  expect(normalize(created)).toEqual({
-    cwd: "/repo",
-    parentPath: ".",
-    path: "/repo/new-folder",
-    success: true,
-    error: null,
-    requestId: "<requestId>",
-  });
-
-  const deleted = await rpc(
-    harness,
-    0,
-    () => client.deleteEntry({ cwd: "/repo", path: "old.txt" }),
-    { type: "fs.entry.delete.request", cwd: "/repo", path: "old.txt" },
-    "fs.entry.delete.response",
-    { cwd: "/repo", path: "old.txt", success: true, error: null },
-  );
-  expect(normalize(deleted)).toEqual({
-    cwd: "/repo",
-    path: "old.txt",
-    success: true,
-    error: null,
-    requestId: "<requestId>",
-  });
-
-  const suggestions = await rpc(
-    harness,
-    0,
-    () =>
-      client.getDirectorySuggestions({
-        query: "a.t",
-        cwd: "/repo",
-        limit: 20,
-        includeFiles: true,
-        includeDirectories: true,
-        matchMode: "suffix",
-      }),
-    {
-      type: "directory_suggestions_request",
-      query: "a.t",
-      cwd: "/repo",
-      includeFiles: true,
-      includeDirectories: true,
-      matchMode: "suffix",
-      limit: 20,
-    },
-    "directory_suggestions_response",
-    { directories: ["/repo/src"], entries: [{ path: "/repo/src/a.txt", kind: "file" }], error: null },
-  );
-  expect(normalize(suggestions)).toEqual({
-    directories: ["/repo/src"],
-    entries: [{ path: "/repo/src/a.txt", kind: "file" }],
-    error: null,
-    requestId: "<requestId>",
-  });
-
-  const token = await rpc(
-    harness,
-    0,
-    () => client.requestDownloadToken("/repo", "src/a.txt"),
-    { type: "file_download_token_request", cwd: "/repo", path: "src/a.txt" },
-    "file_download_token_response",
-    {
-      cwd: "/repo",
-      path: "src/a.txt",
-      token: "tok-1",
-      fileName: "a.txt",
-      mimeType: "text/plain",
-      size: 10,
-      error: null,
-    },
-  );
-  expect(normalize(token)).toEqual({
-    cwd: "/repo",
-    path: "src/a.txt",
-    token: "tok-1",
-    fileName: "a.txt",
-    mimeType: "text/plain",
-    size: 10,
-    error: null,
-    requestId: "<requestId>",
-  });
-
   await closeQuietly(client);
 });
 
@@ -1128,7 +988,12 @@ test("subscribeFile: the initial version is returned, updates arrive, unsubscrib
   harness.session(0, "fs.file.update", { subscriptionId: "sub-file-1", version: v2 });
   expect(updates).toEqual([v2]);
 
-  await ownedRelease(harness, 0, () => subscription.unsubscribe(), "sub-file-1");
+  const releaseFrom = harness.frames.length;
+  const releasing = subscription.unsubscribe();
+  const release = await harness.waitSession(0, "subscription.release.request", releaseFrom);
+  expectSessionFrame(release, { type: "subscription.release.request", subscriptionId: "sub-file-1" });
+  harness.session(0, "subscription.release.response", { subscriptionId: "sub-file-1", requestId: requestIdOf(release) });
+  await releasing;
   await closeQuietly(client);
 });
 
