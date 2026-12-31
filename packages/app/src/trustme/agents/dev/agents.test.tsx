@@ -45,11 +45,12 @@ test("the sidebar lists Dashboard first, then agents with icons and status, and 
   // The Dashboard badge counts what the cards count as needing you (inbox/source.ts needsYouCount): Harbor's request.
   expect(app.shows("id:trustme-sidebar-dashboard-badge")).toBe(true);
   expect(app.texts()).toContain("1");
-  expect(app.accessibility("id:trustme-agent-row-aurora")?.label).toBe("Aurora Helper");
+  expect(app.accessibility("id:trustme-agent-row-aurora")?.label).toBe("Aurora Helper, idle");
   expect(app.accessibility("id:trustme-agent-row-harbor-api")?.label).toBe("Harbor Assistant, needs you");
   expect(app.accessibility("id:trustme-agent-row-signal-lab")?.label).toBe("Signal Lab, working");
-  expect(app.accessibility("id:trustme-agent-row-notes")?.label).toBe("Notes Keeper, 2 unread");
-  expect(app.shows("id:trustme-agent-row-aurora >> id:project-icon-fallback")).toBe(true);
+  expect(app.accessibility("id:trustme-agent-row-notes")?.label).toBe("Notes Keeper, ready to review, 2 unread");
+  // A face for the agent without a picture; the picture someone uploaded for Signal Lab stays.
+  expect(app.shows("id:trustme-agent-row-aurora >> id:agent-face-idle")).toBe(true);
   expect(app.shows("id:trustme-agent-row-signal-lab >> id:project-icon-image")).toBe(true);
   expect(app.shows("id:trustme-agent-marks-harbor-api")).toBe(true);
   expect(app.shows("id:trustme-agent-marks-signal-lab")).toBe(true);

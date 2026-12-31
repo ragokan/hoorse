@@ -36,7 +36,7 @@ export function InboxRow(props: { host: HostStore; item: InboxItem }) {
         class="flex-row items-center gap-2 active:opacity-80"
         onPress={() => open()}
       >
-        <AgentIcon agent={agent()} size={24} />
+        <AgentIcon agent={agent()} state={item().kind === "notice" ? "attention" : "needs_input"} size={24} />
         <UiText size="sm" weight="medium" numberOfLines={1} class="min-w-0 flex-1">
           {agent().name}
         </UiText>

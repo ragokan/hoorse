@@ -3,11 +3,16 @@
 // lists under the clock at the row's end (Past chats); the trash before the clock clears the chat on screen.
 import { View } from "nsh";
 import type { HostStore, SessionInfo } from "../../core";
-import { cx, IconButton, Pressable, type StatusBucket, StatusIndicator, UiText } from "../../ui";
+import { cx, IconButton, Pressable, type StatusBucket, UiText } from "../../ui";
+import { ChatStateMark } from "../agents/icon";
+import { agentStateLabel } from "../agents/status";
+import type { AgentView } from "../agents/types";
 import { chatTitle } from "./model";
 
 export interface ChatTabsProps {
   host: HostStore;
+  /** Whose chats these are: each extra chat's state is its face. */
+  agent: () => AgentView | undefined;
   /** The session on screen. */
   sessionId: () => string;
   /** The main conversation is the selected tab (its own tab is labelled "Chat"). */
@@ -34,6 +39,7 @@ export function ChatTabs(props: ChatTabsProps) {
           <ChatTab
             label={chatTitle(chat())}
             selected={() => props.sessionId() === chat().id}
+            agent={props.agent}
             bucket={() => (props.host.connected() ? props.host.sessionStatusModel(chat().id).bucket : "unknown")}
             onPress={() => props.onOpen(chat().id)}
             onClose={() => props.onClose(chat().id)}
@@ -78,6 +84,7 @@ function ChatTab(props: {
   /** The main conversation's tab keeps its width when the row is full. */
   pinned?: boolean;
   selected: () => boolean;
+  agent?: () => AgentView | undefined;
   bucket?: () => StatusBucket;
   onPress: () => void;
   onClose?: () => void;
@@ -88,13 +95,13 @@ function ChatTab(props: {
     <View class={cx("h-7 flex-row items-center rounded-(--radius-small)", fit, props.selected() ? "bg-surface2" : "hover:bg-surface1")}>
       <Pressable
         role="tab"
-        accessibilityLabel={props.label}
+        accessibilityLabel={props.bucket ? props.label + ", " + agentStateLabel(props.bucket()) : props.label}
         accessibilityState={{ selected: props.selected() }}
         class={cx("h-7 flex-row items-center gap-2 pl-2.5 pr-1.5", fit)}
         onPress={props.onPress}
         testID={props.testID}
       >
-        {props.bucket ? <StatusIndicator bucket={props.bucket()} /> : null}
+        {props.bucket ? <ChatStateMark agent={props.agent?.()} state={props.bucket()} size={18} /> : null}
         <UiText size="sm" weight="book" color={props.selected() ? "foreground" : "foreground-muted"} numberOfLines={1} class="min-w-0 shrink">
           {props.label}
         </UiText>

@@ -1,6 +1,7 @@
 // The Command Center's rows: result content, session result content, folder result icon, subtitle with
 // timestamp, and query-highlighted text. Heights come from list-metrics; content centers in them.
 import { computed, Text, View, type JSX } from "nsh";
+import { ResultMarkSlot } from "../../../app/layout/slots";
 import { describeTimeAgo, nowMinute, projectColorName, projectIdentityKey, type ActivityState, type Core } from "../../../core";
 import {
   FileIcon,
@@ -189,11 +190,13 @@ function SessionContent(props: { core: Core; result: CommandCenterSessionResult;
     <View class="flex-row items-center justify-between gap-3" testID={`command-center-session-${props.result.serverId}:${props.result.session.id}`}>
       <View class="min-w-0 flex-1 flex-row items-start gap-3">
         <View class={ICON_SLOT} style={ICON_SLOT_STYLE}>
-          <StatusIcon bucket={bucket()} size={16}>
-            <View role="image" accessibilityLabel="OpenCode">
-              <Icon name="opencode" size={16} color="foreground-muted" />
-            </View>
-          </StatusIcon>
+          <ResultMarkSlot.Outlet host={props.core.host(props.result.serverId)} directory={props.result.session.location.directory} sessionId={props.result.session.id}>
+            <StatusIcon bucket={bucket()} size={16}>
+              <View role="image" accessibilityLabel="OpenCode">
+                <Icon name="opencode" size={16} color="foreground-muted" />
+              </View>
+            </StatusIcon>
+          </ResultMarkSlot.Outlet>
         </View>
         <TwoLineText
           query={props.query}
@@ -240,17 +243,19 @@ function FolderContent(props: { core: Core; result: CommandCenterFolderResult; q
     >
       <View class="min-w-0 flex-1 flex-row items-start gap-3">
         <View class={ICON_SLOT} style={ICON_SLOT_STYLE}>
-          <StatusIcon bucket={bucket()} size={16}>
-            <View accessibilityElementsHidden>
-              <ProjectIcon
-                initial={project().name.charAt(0).toUpperCase()}
-                identityKey={projectIdentityKey(project().name)}
-                color={projectColorName(project().iconColor)}
-                iconDataUri={project().iconDataUri}
-                size={16}
-              />
-            </View>
-          </StatusIcon>
+          <ResultMarkSlot.Outlet host={props.core.host(props.result.serverId)} directory={props.result.directory}>
+            <StatusIcon bucket={bucket()} size={16}>
+              <View accessibilityElementsHidden>
+                <ProjectIcon
+                  initial={project().name.charAt(0).toUpperCase()}
+                  identityKey={projectIdentityKey(project().name)}
+                  color={projectColorName(project().iconColor)}
+                  iconDataUri={project().iconDataUri}
+                  size={16}
+                />
+              </View>
+            </StatusIcon>
+          </ResultMarkSlot.Outlet>
         </View>
         <TwoLineText
           query={props.query}

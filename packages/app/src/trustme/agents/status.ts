@@ -1,6 +1,6 @@
 // An agent's status is its main conversation's status, read with what the daemon counts for the caller.
 import type { HostStore } from "../../core";
-import type { StatusBucket } from "../../ui";
+import { STATUS_PRESENTATION, type StatusBucket } from "../../ui";
 import type { AgentView } from "./types";
 
 export type AgentGroup = "needs" | "review" | "progress" | "available";
@@ -29,6 +29,24 @@ export function agentNeedsCount(host: HostStore, agent: AgentView): number {
   const bucket = agentBucket(host, agent);
   const live = bucket === "needs_input" || bucket === "failed" || bucket === "usage_limited" ? 1 : 0;
   return Math.max(agent.activity.needsYou, live);
+}
+
+/**
+ * The one state an agent shows, in every place that shows it: what waits on a person first, then its running turn, then a
+ * finished reply. A conversation the host lists nothing for is Idle; Unknown is a host that is away.
+ */
+export function agentState(host: HostStore, agent: AgentView): StatusBucket {
+  if (agent.activity.needsYou > 0) return "needs_input";
+  const live = agentBucket(host, agent);
+  if (agentNeedsCount(host, agent) > 0 || live === "waiting") return live;
+  if (agentRunning(host, agent)) return "running";
+  if (agent.activity.unread > 0) return "attention";
+  return live === "unknown" && host.connected() ? "idle" : live;
+}
+
+/** A state in Trustme's words. */
+export function agentStateLabel(state: StatusBucket): string {
+  return state === "needs_input" ? "Needs you" : STATUS_PRESENTATION[state].label;
 }
 
 /** The group an agent sits in. */

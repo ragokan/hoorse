@@ -1,4 +1,4 @@
-// One agent row of the sidebar: picture, name, the last message (or the folder), its age, and the agent's state.
+// One agent row of the sidebar: its face, name, the last message (or the folder), its age, and the agent's state.
 import { signal, View } from "nsh";
 import { isCompact, route } from "../../app";
 import type { HostStore } from "../../core";
@@ -12,8 +12,8 @@ import {
   UiText,
   cx,
 } from "../../ui";
-import { AgentIcon } from "../agents/icon";
-import { agentNeedsCount, agentRunning } from "../agents/status";
+import { AgentIcon, agentPicture } from "../agents/icon";
+import { agentNeedsCount, agentRunning, agentState, agentStateLabel } from "../agents/status";
 import { agentKey, type AgentView } from "../agents/types";
 import type { PersonView } from "../people/types";
 import { previewLine, relativeTime } from "./format";
@@ -28,13 +28,13 @@ const ROW_CLASS = cx(
   PRESSABLE_FOCUS_RING.inside,
 );
 
-/** What the second line's end shows: a spinner while a turn runs, "Needs you", and the unread count. */
+/** What the second line's end shows: "Needs you", the unread count, and a spinner while a turn runs when no face shows it. */
 function RowMarks(props: { host: HostStore; agent: AgentView }) {
   const needs = () => agentNeedsCount(props.host, props.agent);
   const unread = () => props.agent.activity.unread;
   return (
     <View class="shrink-0 flex-row items-center gap-1.5" testID={"trustme-agent-marks-" + agentKey(props.agent)}>
-      <If when={agentRunning(props.host, props.agent)}>
+      <If when={agentPicture(props.agent) && agentRunning(props.host, props.agent)}>
         <Spinner size={14} accessibilityLabel="Working" />
       </If>
       <If when={needs() > 0}>
@@ -47,11 +47,9 @@ function RowMarks(props: { host: HostStore; agent: AgentView }) {
   );
 }
 
-function rowLabel(agent: AgentView, needs: number, running: boolean, unread: number): string {
-  const parts = [agent.name];
-  if (needs > 0) parts.push("needs you");
-  else if (running) parts.push("working");
-  if (unread > 0) parts.push(unread + " unread");
+function rowLabel(host: HostStore, agent: AgentView): string {
+  const parts = [agent.name, agentStateLabel(agentState(host, agent)).toLowerCase()];
+  if (agent.activity.unread > 0) parts.push(agent.activity.unread + " unread");
   return parts.join(", ");
 }
 
@@ -70,13 +68,11 @@ export function TrustmeAgentRow(props: {
     return r.kind === "session" && r.hostId === props.host.id && !!props.agent.mainSessionId && r.sessionId === props.agent.mainSessionId;
   };
   const strong = () => hovered() || selected();
-  const label = () =>
-    rowLabel(props.agent, agentNeedsCount(props.host, props.agent), agentRunning(props.host, props.agent), props.agent.activity.unread);
   return (
     <View class={cx(ROW_INSET_CLASS, ROW_GAP_CLASS)} testID={"trustme-agent-item-" + key()}>
       <Pressable
         role="button"
-        accessibilityLabel={label()}
+        accessibilityLabel={rowLabel(props.host, props.agent)}
         accessibilityState={{ selected: selected(), busy: props.opening }}
         testID={"trustme-agent-row-" + key()}
         class={cx(ROW_CLASS, strong() && "bg-surface-sidebar-hover")}
@@ -88,7 +84,7 @@ export function TrustmeAgentRow(props: {
           <View class="absolute bottom-3 left-0 top-3 w-[3px] rounded-(--radius-round) bg-accent" testID={"trustme-agent-selected-" + key()} />
         </If>
         <View class={cx("min-w-0 flex-1 flex-row items-center", sizingClass("gap", { touch: 12, pointer: 10 }), sizingClass("px", { touch: 12, pointer: 10 }))}>
-          <AgentIcon agent={props.agent} size={isCompact() ? 40 : 34} />
+          <AgentIcon agent={props.agent} state={agentState(props.host, props.agent)} size={isCompact() ? 40 : 34} />
           <View class="min-w-0 flex-1 gap-0.5">
             <View class="flex-row items-center gap-2">
               <UiText size="base" weight={selected() || props.agent.activity.unread > 0 ? "semibold" : "medium"} color={strong() ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 flex-1" testID={"trustme-agent-name-" + key()}>

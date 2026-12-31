@@ -4,6 +4,9 @@ import { expect, test } from "nsh/test";
 import { contrastRatio } from "../ui/color";
 import { identityFill } from "../ui/appearance/theme";
 import { IDENTITY_COLOR_NAMES, buildInkColors } from "../ui/tokens";
+import { featureColor } from "./agents/face";
+import { faceBody } from "./agents/icon";
+import { AGENT_COLORS } from "./agents/settings/appearance";
 import { trustme } from "./index";
 
 const THEMES = [
@@ -58,4 +61,18 @@ test("in Trustme Light a project tile's fill is deepened until its initial, in t
     expect([name, contrastRatio(light.surfaceSidebar, identityFill(name, light, true)) >= 4.5]).toEqual([name, true]);
     expect([name, contrastRatio(dark.surfaceSidebar, identityFill(name, dark, false)) >= 4.5]).toEqual([name, true]);
   }
+});
+
+test("a face reads in every agent colour in both themes: its features at 4.3 : 1, its body off the page", () => {
+  for (const [name, build] of THEMES) {
+    const colors = build();
+    for (const color of [...AGENT_COLORS, ...IDENTITY_COLOR_NAMES]) {
+      const body = (state: "idle" | "done") => faceBody({ name: "Garden", icon: { color } }, state, colors, name === "Trustme Light");
+      expect([name, color, contrastRatio(body("idle"), featureColor(body("idle"))) >= 4.3]).toEqual([name, color, true]);
+      expect([name, color, contrastRatio(body("idle"), colors.surface2) >= 1.99]).toEqual([name, color, true]);
+      expect([name, color, contrastRatio(body("done"), colors.surface2) >= 2.99]).toEqual([name, color, true]);
+    }
+  }
+  // A colour that already stands out is the agent's own.
+  expect(faceBody({ name: "Garden", icon: { color: "#e8590c" } }, "idle", buildInkColors(trustme!.ink), false)).toBe("#e8590c");
 });

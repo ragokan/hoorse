@@ -55,10 +55,12 @@ test("the home page: the Inbox card, Schedules, Today and the agents grid", asyn
 test("agents show their state and last message in the grid", async () => {
   const app = await open(ENTRY, at());
   await app.waitFor("id:trustme-dashboard-agent-harbor-api");
-  expect(app.accessibility("id:trustme-dashboard-agent-harbor-api")?.label).toBe("Harbor Assistant, Needs You");
-  expect(app.accessibility("id:trustme-dashboard-agent-notes")?.label).toBe("Notes Keeper, Needs You");
-  expect(app.accessibility("id:trustme-dashboard-agent-signal-lab")?.label).toBe("Signal Lab, Ready to review");
+  expect(app.accessibility("id:trustme-dashboard-agent-harbor-api")?.label).toBe("Harbor Assistant, Needs you");
+  expect(app.accessibility("id:trustme-dashboard-agent-notes")?.label).toBe("Notes Keeper, Needs you");
+  expect(app.accessibility("id:trustme-dashboard-agent-signal-lab")?.label).toBe("Signal Lab, Working");
   expect(app.accessibility("id:trustme-dashboard-agent-aurora")?.label).toBe("Aurora Helper, Ready to review");
+  expect(app.shows("id:trustme-dashboard-agent-harbor-api >> id:agent-face-needs")).toBe(true);
+  expect(app.shows("id:trustme-dashboard-agent-aurora >> id:agent-face-review")).toBe(true);
   expect(app.texts()).toContain("Cleared the noisy alerts; two left to tune.");
 });
 

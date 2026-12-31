@@ -111,6 +111,7 @@ export {
   SessionChatHeaderSlot,
   type SessionChatHeaderProps,
   ComposerDockSlot,
+  ResultMarkSlot,
   UserMessageAuthorSlot,
 } from "./layout/slots";
 

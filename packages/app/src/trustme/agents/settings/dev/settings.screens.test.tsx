@@ -67,7 +67,7 @@ async function tour(platform: "macos" | "android", size = DESKTOP) {
   const creating = await start(platform, "new", "trustme-new-agent-dialog", size);
   if (!creating) return;
   await creating.type("id:trustme-new-agent-name", "Garden Helper");
-  await creating.press("id:trustme-new-agent-picture-glyph-heart-pulse");
+  await creating.press("id:trustme-new-agent-picture-color-c2255c");
   await shot(creating, platform, "06-new-agent", size);
   creating.dispose();
   const sharing = await start(platform, "share", "trustme-share-dialog", size);

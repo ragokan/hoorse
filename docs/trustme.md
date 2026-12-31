@@ -43,6 +43,32 @@ text selection colour, and the project tiles' fills (`identityFill`: the dark-th
 on them reads). `src/trustme/theme.test.ts` holds both palettes to the same contrast checks. A GenUI widget's page
 follows the page colour (`isLight` in `genui/widget-page.ts`).
 
+### Faces
+
+An agent shows as a face, one character in seven postures (`src/trustme/agents/face.tsx`), wherever Hoorse would draw a
+project tile and a status mark: the sidebar, the Dashboard, the Inbox, schedules, the chat header and its chats, and the
+Command Center (`ResultMarkSlot`, which draws its children in Hoorse).
+
+| State                         | Face                                 |
+| ----------------------------- | ------------------------------------ |
+| Needs you, Usage limited      | ears up, eyes wide open              |
+| Ready to review               | ears up, smiling eyes                |
+| Failed                        | ears down, crossed eyes, tipped over |
+| Working                       | behind a laptop, eyes moving         |
+| Waiting                       | one ear turned, looking aside        |
+| Idle, and Unknown (host away) | lying down, eyes closed              |
+| Done                          | outline only                         |
+
+- `agentState` (`agents/status.ts`) is the one state of an agent, so the sidebar and the Dashboard can't show two faces for
+  one agent. The shape carries it, and the label names it with `agentStateLabel`.
+- A place with no state (the picture picker, Archived agents) shows Idle. Done would show too little of the colour being picked.
+- The body is the colour picked in the agent's settings. The daemon still draws the old glyph tile from it as the
+  OpenCode project icon; the app knows that PNG by its header (`DRAWN_TILE`) and shows the face. A picture someone
+  uploaded stays, with the status dot and spinner beside it: the app's picker wraps an upload in an SVG, so it never
+  has that header. Change the size or format the daemon draws and `DRAWN_TILE` must follow.
+- Working's eyes are a layer of their own on the [shared indicator clock](running-indicators.md): three steps in 1.8 s.
+  They replace the row's spinner.
+
 ## OpenCode instance
 
 Trustme's Agents run in a second OpenCode service on the Trustme host, beside the coding one and sharing nothing with

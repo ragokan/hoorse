@@ -5,6 +5,7 @@ import { errorMessage, type HostStore } from "../../core";
 import { hostAutomations, type AutomationInfo } from "../../core/ext";
 import { Button, UiText } from "../../ui";
 import { AgentIcon } from "../agents/icon";
+import { agentState } from "../agents/status";
 import type { AgentView } from "../agents/types";
 import { formFromTrigger } from "./draft";
 import { scheduleWhen } from "./model";
@@ -40,7 +41,7 @@ export function ScheduleRow(props: {
   return (
     <View class="gap-2 border-b border-border px-4 py-3" testID={"trustme-schedule-" + automation().id}>
       <View class="flex-row items-center gap-3">
-        <If when={props.agent}>{(agent) => <AgentIcon agent={agent()} size={32} />}</If>
+        <If when={props.agent}>{(agent) => <AgentIcon agent={agent()} state={agentState(props.host, agent())} size={32} />}</If>
         <View class="min-w-0 flex-1 gap-0.5">
           <UiText size="base" weight="book" numberOfLines={1} testID={"trustme-schedule-name-" + automation().id}>
             {automation().name}
