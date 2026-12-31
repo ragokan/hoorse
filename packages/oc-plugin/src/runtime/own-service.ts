@@ -143,12 +143,12 @@ type Discovery = { endpoint: Endpoint } | { error: OwnServiceError["code"] };
 interface Shared {
   registration?: string;
   ready?: Promise<Discovery>;
-  // Set once the password variables are scrubbed; every Location and reload evaluates this module.
+  // Set once the password variables are scrubbed; a development entry evaluates this module per Location.
   scrubbed?: true;
 }
 const globals = globalThis as typeof globalThis & { [sharedKey]?: Shared };
 const shared = (globals[sharedKey] ??= {});
-// Reloaded plugin modules share authenticated discovery, but use their current executable code.
+// The client of `shared`'s endpoint. Apart from it, so a module a development entry reloads uses its own code.
 let current: { endpoint: Endpoint; client: OwnServiceClient } | undefined;
 
 const passwordNames = ["OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD"] as const;

@@ -756,10 +756,9 @@ else the source as before. The lookup is `src/shared/installed-binary.ts`'s:
 
 A binary counts as current when `claude-launcher --hoorse-launcher-stamp` prints this checkout's stamp
 (`launcher-binary.ts`): a hash of the launcher's source files and the cc-proxy pin it bundles. A binary built
-from other source never runs, so editing the launcher in a live checkout takes effect at the next reload, as it
-did before the binary existed. The script's `# launcher:` comment line says which one it chose and why; a reload
-rewrites the kept script when the choice changes. The binary does not need `BUN_BE_BUN`, which an AOT OpenCode
-cannot provide.
+from other source never runs, so an edited launcher runs from source after the next OpenCode restart. The
+script's `# launcher:` comment line says which one it chose and why. The binary does not need `BUN_BE_BUN`,
+which an AOT OpenCode cannot provide.
 
 Plugin options for Claude:
 
@@ -776,8 +775,8 @@ Plugin options for Claude:
 With an absolute ccProxyRoot, the first active Location in a non-stdio OpenCode serve process
 starts one process-wide pool. Cold discovery alone does not activate a Location. One-shot stdio
 children do not become owners; they use the existing loopback API or the launcher's offline
-fallback. The plugin retains the first owner across Location eviction and source reload. Root
-changes need an authorized restart. Valid pool config edits still apply live.
+fallback. The plugin retains the first owner across Location eviction. Root changes
+need an authorized restart. Valid pool config edits still apply live.
 
 OPENCODE_IMPROVED_CC_PROXY_OWNER=1 or 0 gives the intended process an explicit override; do not
 export it in a shell profile. Capture and scrub it before spawning children. An invalid override

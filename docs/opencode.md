@@ -207,25 +207,30 @@ prepare script.
 
 What OpenCode does with a plugin directory:
 
-- **Load.** Nothing installs or downloads. OpenCode imports the package's `./src/index.ts` and
+- **Load.** Nothing installs or downloads. OpenCode imports the package's `./src/entry.ts` and
   resolves dependencies from the checkout's root `node_modules` (Bun's hoisted install), so
   `bun install --frozen-lockfile` there pins them to `bun.lock`, the tree Hoorse's tests ran. The
   catalog entry reports `source` type `local` and the path, with no version: read the commit from
   the checkout.
-- **Reload.** OpenCode watches the plugin's entry and the local files it imports (not
-  `node_modules`) and, when one changes, re-evaluates the plugin in every loaded Location about 0.1
-  to 0.2 seconds later, with no request and no restart. A Location loaded later imports whatever is
-  on disk. A reload that cannot import keeps running the previous
-  code. Every edit, checkout, pull, rebase and stash in the live checkout is therefore a live change
-  to the running server's plugin, and an idle server reloads too. The user's own OpenCode Desktop and
-  TUI servers read the same global config, so they hot-reload from that checkout as well. A partly
-  written checkout or an install in progress can activate new source against the old
-  `node_modules`. **Change the plugin only in a worktree or another clone, never in
+- **One copy per process.** For every folder it opens, OpenCode evaluates the entry again with each file the
+  entry reaches by a relative path; it leaves alone what the entry reaches by package name. `entry.ts` is
+  one line that re-exports `hoorse-oc-plugin/src/index.ts`, so the plugin's code is evaluated once and
+  only its `setup` runs per folder. All folders share the module's values: what a folder registers in one
+  must go when that folder closes, without switching off another's. `src/runtime/entry.e2e.test.ts`
+  closes, reloads and reconfigures one folder beside another.
+- **Edits.** A running server keeps the plugin it loaded until it restarts, whatever changes in the
+  checkout. It still imports cc-proxy's pool late, and starts the Claude launcher from the checkout. A server
+  that starts loads whatever is on disk, and the user's OpenCode Desktop and TUI servers load the same checkout
+  from the same global config. **Change the plugin only in a worktree or another clone, never in
   `~/coding/hoorse-live`.** Only the bump procedure touches that checkout, with every server that loads it stopped.
+- **Hot reload while developing.** Point a development server's `plugins` at a folder of your own whose
+  `package.json` has `"exports": "./index.ts"` and whose `index.ts` is
+  `export { default } from "<relative path>/packages/oc-plugin/src/index.ts";`. Reached by a relative path, the
+  source is watched, and an edit re-evaluates it in every open folder about 0.2 seconds later.
 - **Failure.** A plugin that cannot be imported at start (for example a missing `node_modules`) is a
   `failed` catalog entry with no ID. Sessions keep working; subagents, accounts and the RPC
-  namespace are gone, and the server's password variables stay in its environment. Nothing retries
-  until a file change or a restart.
+  namespace are gone, and the server's password variables stay in its environment. Fix the
+  checkout, then restart OpenCode.
 
 OpenAI models use native `openai` IDs; preserve the current native model filter
 ([Accounts](accounts.md#openai)). Put global instructions in OpenCode's
@@ -319,10 +324,10 @@ An OpenCode built ahead of time with `--aot-allow-code-from-disk` runs the plugi
 on its own copy of every package the plugin imports. Nothing compiles that code ahead of time: Bun 1.5 has
 no precompiled-module format, bytecode cache or native addon for code loaded at run time. A copy compiled
 into the host at the plugin's own path is never used while the file is on disk (a missing file is an error,
-not a fallback). Compiling the plugin into the host is the only AOT route, and it ends the reload contract,
-the live-checkout workflow and the TUI part, and turns every plugin update into a host rebuild, so the
-in-process code stays source. It costs about 110 ms of CPU once per load (a minified bundle would take
-45 ms, and could not be edited in the checkout), and the per-turn work is thin glue.
+not a fallback). Compiling the plugin into the host is the only AOT route, and it ends the live-checkout
+workflow and the TUI part, and turns every plugin update into a host rebuild, so the in-process code
+stays source. It costs about 110 ms of CPU once per process (a minified bundle would take 45 ms, and
+could not be edited in the checkout), and the per-turn work is thin glue.
 
 What the plugin starts as a process of its own gets an AOT binary, built by `scripts/build-binaries.ts` and
 found through `src/shared/installed-binary.ts`: `claude-launcher`, with a source
