@@ -351,10 +351,10 @@ test("rotated native credentials are used after the 401, and a proof requires pr
     (await connection.fetch(first, "/api/info", { signal: AbortSignal.timeout(2000) })).status,
   ).toBe(200);
   password = "rotated-fixture";
-  await writeFile(file, JSON.stringify({ ...registration, password }));
   expect(
     (await connection.fetch(first, "/api/info", { signal: AbortSignal.timeout(2000) })).status,
   ).toBe(401);
+  await writeFile(file, JSON.stringify({ ...registration, password }));
   // The old password is never sent again, though a caller still holds it.
   await expect(
     connection.fetch(first, "/api/info", { signal: AbortSignal.timeout(2000) }),
@@ -560,6 +560,90 @@ function standIn(pid: number, password: string, port = 0) {
     stop: () => server.stop(true),
   };
 }
+
+/** A connection that has proven a stand-in OpenCode, with no event stream to notice that it went away. */
+async function provenConnection(mode: "external" | "shared") {
+  const root = await mkdtemp(join(tmpdir(), "hoorse-native-proven-"));
+  const running = Bun.spawn(["/bin/sleep", "60"]);
+  const first = standIn(running.pid, "first-password");
+  const file = join(root, "state/opencode/service.json");
+  await mkdir(join(root, "state/opencode"), { recursive: true });
+  const register = (record: object) => writeFile(file, JSON.stringify(record), { mode: 0o600 });
+  await register(first.registration);
+  const connection = new OpenCodeConnection(
+    openCodeConnection(
+      mode === "external" ? { mode, passwordSource: "native" } : {},
+      openCodeEnvironment(root),
+    ),
+  );
+  const exit = async () => {
+    running.kill("SIGKILL");
+    await running.exited;
+    await first.stop();
+  };
+  return {
+    first,
+    register,
+    connection,
+    endpoint: await connection.endpoint(),
+    exit,
+    close: async () => {
+      await exit();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+test.each(["external", "shared"] as const)(
+  "%s: a process that takes the port as OpenCode is killed is sent no password",
+  async (mode) => {
+    await using fixture = closing(await provenConnection(mode));
+    const { connection, endpoint, first } = fixture;
+    await fixture.exit();
+    // It would answer anyone, so only the missing process gives it away.
+    const sent: (string | null)[] = [];
+    await using _other = stopping(
+      Bun.serve({
+        hostname: "127.0.0.1",
+        port: first.port,
+        fetch(request) {
+          sent.push(request.headers.get("authorization"));
+          return Response.json({ data: {} });
+        },
+      }),
+    );
+    const refused = { code: "opencode_unavailable" };
+    const signal = AbortSignal.timeout(2_000);
+    await expect(connection.fetch(endpoint, "/api/session", { signal })).rejects.toMatchObject(
+      refused,
+    );
+    await expect(connection.endpoint()).rejects.toMatchObject(refused);
+    expect(sent).toEqual([]);
+  },
+);
+
+test.each(["external", "shared"] as const)(
+  "%s: a rewritten registration is used at once, though the old service still answers",
+  async (mode) => {
+    await using fixture = closing(await provenConnection(mode));
+    const { connection, endpoint, first } = fixture;
+    await using next = stopping(standIn(process.pid, "second-password"));
+    const before = first.sent.length;
+    await fixture.register(next.registration);
+    const signal = AbortSignal.timeout(2_000);
+    await expect(connection.fetch(endpoint, "/api/session", { signal })).rejects.toMatchObject({
+      code: "opencode_unavailable",
+    });
+    const current = await connection.endpoint();
+    const reply = await connection.fetch(current, "/api/session", { signal });
+    expect(await reply.json()).toEqual({ data: { by: "second-password" } });
+    expect(first.sent).toHaveLength(before);
+    // An unchanged file keeps its proof: two calls, one more request each, and no other probe.
+    const proven = next.sent.length;
+    await connection.fetch(await connection.endpoint(), "/api/session", { signal });
+    expect(next.sent).toHaveLength(proven + 1);
+  },
+);
 
 /** A daemon's bridge over a native registration, with the event stream that notices OpenCode going away. */
 async function nativeBridge(mode: "external" | "shared") {

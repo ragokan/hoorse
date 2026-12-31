@@ -65,6 +65,72 @@ test("a proof the service may have outlived is not used: its callers wait for th
   expect(await waiting).toMatchObject({ password: "next" });
 });
 
+test("a proof that fails after `forget` overtook it is not its callers' answer", async () => {
+  const source = provider();
+  const connection = new OpenCodeConnection({ endpointProvider: source.read });
+  const waiting = Promise.all([connection.endpoint(), connection.endpoint()]);
+  connection.forget();
+  const later = connection.endpoint();
+  source.gates[0].reject(new Error("the old service went away"));
+  source.gates[1].resolve({ ...ENDPOINT, password: "next" });
+  for (const endpoint of [...(await waiting), await later])
+    expect(endpoint).toMatchObject({ password: "next" });
+  expect(source.gates).toHaveLength(2);
+});
+
+test.each([
+  ["a caller that cancels keeps the proof", "cancel", 1],
+  ["a request that times out forgets the proof", "timeout", 2],
+] as const)("%s", async (_name, end, expected) => {
+  // `/api/event` opens the stream; a call gets its headers and an open body, or nothing at all.
+  for (const answers of ["nothing", "headers"]) {
+    const arrived = Promise.withResolvers<void>();
+    await using server = closing(
+      await rawServer((socket, _request, head) => {
+        const events = head.startsWith("GET /api/event ");
+        if (events || answers === "headers")
+          socket.write(
+            `HTTP/1.1 200 OK\r\nContent-Length: 999\r\nContent-Type: ${events ? "text/event-stream" : "application/json"}\r\n\r\n`,
+          );
+        if (events) socket.write('data: {"type":"server.connected","data":{}}\n\n');
+        else arrived.resolve();
+      }),
+    );
+    let proofs = 0;
+    const instance = { pid: process.pid, version: TESTED_OPENCODE_VERSION };
+    await using bridge = closing(
+      new OpenCodeBridge({
+        endpointProvider: () => {
+          proofs++;
+          return Promise.resolve({ ...server.endpoint, instance });
+        },
+      }),
+    );
+    const { promise: connected, resolve } = Promise.withResolvers<void>();
+    bridge.observeEvents(() => resolve());
+    await connected;
+    const read = (signal: AbortSignal) =>
+      bridge.call(
+        ["session.read"],
+        {
+          type: "opencode.call.request",
+          requestId: "read",
+          method: "GET",
+          path: "/api/session/active",
+        },
+        signal,
+      );
+    const caller = new AbortController();
+    const cut = read(end === "cancel" ? caller.signal : AbortSignal.timeout(200));
+    await arrived.promise;
+    const before = proofs;
+    if (end === "cancel") caller.abort();
+    expect((await cut).payload.error).not.toBeNull();
+    await read(AbortSignal.timeout(200));
+    expect(proofs - before, answers).toBe(expected - 1);
+  }
+});
+
 test.each(["a refused connection", "a 401"])("%s forgets the proof", async (failure) => {
   await using server = closing(
     await rawServer((socket) => {

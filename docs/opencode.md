@@ -163,11 +163,13 @@ and password.
 
 Native discovery accepts only a private, user-owned registration naming loopback HTTP. Missing,
 unhealthy, changed or incompatible registrations mean unavailable. A proof is two file reads and an
-authenticated `/api/info`, and it serves every call until the service may have gone: a failed request,
-a 401 or the event stream dropping forgets it. No request carries the password before the registration
-is proven again, a call that was already prepared included, and a proof sends it only while the
-registered process runs, so a process that takes over the port is not sent it. A registration rewritten under
-a running service is picked up at the next of those, which can cost one call. The default discovery
+authenticated `/api/info`, and it serves every call while the registered process runs and the
+registration file keeps its inode and modification time; both are checked before each request. A failed
+request, a 401 or the event stream dropping forgets it too, but not a request its own caller cancelled.
+No request carries the password before the registration is proven again, a call that was already
+prepared included, and a proof sends it only while the registered process runs. A call prepared before a
+registration is rewritten fails once when the address or password changed; the next one uses the new
+service, while the event stream stays on the old one until it drops. The default discovery
 below follows the same rule. The SDK gives that `/api/info` a fixed 2 s and answers `undefined` for a timeout
 and a refusal alike, so a native server blocked for longer (a host running CI) would fail new calls
 at exactly 2 s while calls already in flight succeed. `discoverNative` repeats an attempt that ran

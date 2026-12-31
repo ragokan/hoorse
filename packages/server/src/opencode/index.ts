@@ -405,7 +405,7 @@ export class OpenCodeBridge {
       .catch((error: unknown) => {
         if (error instanceof OpenCodeFault) throw error;
         // OpenCode can go away between a reply's headers and its body, where `fetch` no longer sees it.
-        this.connection.forget();
+        this.connection.requestFailed(aborted);
         throw unexpectedFault(caller, deleting ? undefined : timeout, error);
       });
     if (!deleting) return pending;
