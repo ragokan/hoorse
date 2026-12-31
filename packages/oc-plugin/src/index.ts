@@ -90,8 +90,8 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
       ...(delegation.rpc === undefined ? [] : [delegation.rpc]),
       await createProjectsRpc(ctx),
       createUsageSidebarRpc(ctx),
-      createWorkStateRpc(ctx),
-      createWorkSearchRpc(ctx),
+      createWorkStateRpc(),
+      createWorkSearchRpc(),
       createBoardRpc(ctx),
       ...(contributions.rpc ?? []),
     ];

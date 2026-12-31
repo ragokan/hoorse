@@ -1,6 +1,7 @@
 import type { Plugin } from "@opencode/plugin";
 import { poolUsed } from "cc-proxy/control";
 import type { RpcContribution } from "../index";
+import { area } from "../runtime/rpc";
 import { resolvePool } from "../accounts/claude/proxy-rpc";
 import { createOpenDesignUsage } from "./opendesign";
 import { createOpenKodoUsage } from "./openkodo";
@@ -62,21 +63,18 @@ export function createUsageSidebarRpc(
       ],
     };
   }
-  return {
-    methods: usageSidebarMethods,
-    handlers: {
-      async "usage.sidebar.get"() {
-        // A source that fails is left out of this answer; the TUI asks again within a minute.
-        const results = await Promise.allSettled([claude(), openDesign(), openKodo()]);
-        return {
-          sources: results.flatMap((result) =>
-            result.status === "fulfilled" && result.value ? [result.value] : [],
-          ),
-        };
-      },
-      async "openkodo.usage.get"() {
-        return { quota: await readers.openKodo.get() };
-      },
+  return area(usageSidebarMethods, {
+    async "usage.sidebar.get"() {
+      // A source that fails is left out of this answer; the TUI asks again within a minute.
+      const results = await Promise.allSettled([claude(), openDesign(), openKodo()]);
+      return {
+        sources: results.flatMap((result) =>
+          result.status === "fulfilled" && result.value ? [result.value] : [],
+        ),
+      };
     },
-  };
+    async "openkodo.usage.get"() {
+      return { quota: await readers.openKodo.get() };
+    },
+  });
 }

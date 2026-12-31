@@ -1,5 +1,5 @@
 import type { Plugin, Rpc } from "@opencode/plugin";
-import type { RpcCallContext, RpcHandlers, RpcRegistration } from "@opencode/plugin/promise/rpc";
+import type { RpcCallContext, RpcRegistration } from "@opencode/plugin/promise/rpc";
 import type { SessionInfo } from "@opencode/client";
 import { activeWork, working } from "../delegation/active-work";
 import { isAttentionNotice } from "../delegation/attention";
@@ -8,6 +8,7 @@ import { createSettlementRpc } from "../delegation/settlement-rpc";
 import { locked, tryLocked } from "../runtime/locks";
 import { ownService, type NativeEvent, type OwnServiceClient } from "../runtime/own-service";
 import { diagnosticReason, reportProblem } from "../runtime/problems";
+import { area, input } from "../runtime/rpc";
 import { pluginService } from "../runtime/service";
 import { serviceSubscription } from "../runtime/subscription";
 import { isRecord } from "../shared/record";
@@ -219,20 +220,6 @@ const mark = {
 } as const;
 
 const markVersion = { epoch: text, revision: revisionSchema } as const;
-function isMarkAction(action: unknown): action is MarkAction {
-  if (!isRecord(action)) return false;
-  switch (action.op) {
-    case "pin.set":
-      return typeof action.pinned === "boolean";
-    case "pin.move":
-      return typeof action.pinnedAt === "number";
-    case "done.set":
-      return typeof action.stay === "number";
-    default:
-      return false;
-  }
-}
-
 const actionSchema = {
   oneOf: [
     {
@@ -277,12 +264,12 @@ const methods = {
     errors: policyErrors,
   },
   "marks.apply": {
-    input: {
+    input: input<{ sessionID: string; action: MarkAction }>({
       type: "object",
       additionalProperties: false,
       required: ["sessionID", "action"],
       properties: { sessionID: text, action: actionSchema },
-    },
+    }),
     output: empty,
     errors: policyErrors,
   },
@@ -322,17 +309,10 @@ export function createMarksRpc(ctx: Plugin.Context) {
     }
   }
 
-  const handlers: RpcHandlers<{
-    id: "opencode-improved";
-    methods: typeof methods;
-    events: typeof events;
-  }> = {
+  const marks = area(methods, {
     "marks.snapshot": (_input, call) => guard(call, async (_client, store) => store.snapshot()),
-    "marks.apply": (input, call) =>
+    "marks.apply": ({ sessionID, action }, call) =>
       guard(call, async (client, store) => {
-        if (!isRecord(input) || typeof input.sessionID !== "string" || !isMarkAction(input.action))
-          throw new AnnotationError("bad_request");
-        const { sessionID, action } = input;
         await watch(client, store);
         await locked(
           `marks:${sessionID}`,
@@ -369,11 +349,10 @@ export function createMarksRpc(ctx: Plugin.Context) {
         );
         return {};
       }),
-  };
+  });
 
   return {
-    methods,
-    handlers,
+    ...marks,
     events,
     onRegistered(registration: Registration) {
       state.publishers.add(registration);

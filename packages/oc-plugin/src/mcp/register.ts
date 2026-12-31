@@ -3,6 +3,7 @@ import type { Plugin, Rpc } from "@opencode/plugin";
 import type { RpcCallContext, RpcRegistration } from "@opencode/plugin/promise/rpc";
 import { ownService, OwnServiceError } from "../runtime/own-service";
 import { locked } from "../runtime/locks";
+import { area, input } from "../runtime/rpc";
 import { realpath } from "node:fs/promises";
 import { scanEntries } from "../delegation/storage-scan";
 import { controlFolderReal } from "../shared/control-folder";
@@ -56,6 +57,49 @@ const errors = {
     additionalProperties: false,
     required: ["code"],
     properties: { code: text },
+  },
+} as const;
+interface ResetInput {
+  server: string;
+  expectedRevision: string;
+}
+type SetInput = ResetInput & { enabled: boolean };
+const methods = {
+  "mcp.folder.get": { input: { type: "null" }, output: selection, errors },
+  "mcp.folder.set": {
+    input: input<SetInput>({
+      type: "object",
+      properties: { server: text, enabled: { type: "boolean" }, expectedRevision: text },
+      required: ["server", "enabled", "expectedRevision"],
+      additionalProperties: false,
+    }),
+    output: {
+      type: "object",
+      properties: { ...selection.properties, server: text, enabled: { type: "boolean" } },
+      required: [...selection.required, "server", "enabled"],
+      additionalProperties: false,
+    },
+    errors,
+  },
+  "mcp.folder.reset": {
+    input: input<ResetInput>({
+      type: "object",
+      properties: { server: text, expectedRevision: text },
+      required: ["server", "expectedRevision"],
+      additionalProperties: false,
+    }),
+    output: selection,
+    errors,
+  },
+  "mcp.folder.reconnect": {
+    input: input<{ server: string }>({
+      type: "object",
+      properties: { server: text },
+      required: ["server"],
+      additionalProperties: false,
+    }),
+    output: empty,
+    errors,
   },
 } as const;
 class McpPolicyError extends Error {}
@@ -122,28 +166,12 @@ export async function createFolderMcp(ctx: Plugin.Context) {
     close();
     throw error;
   }
-  function serverName(input: unknown) {
-    if (
-      !input ||
-      typeof input !== "object" ||
-      !("server" in input) ||
-      typeof input.server !== "string" ||
-      !input.server
-    )
-      throw new McpPolicyError("invalid_server");
-    if (!configured.has(input.server)) throw new McpPolicyError("server_not_configured");
-    return input.server;
+  function requireConfigured(server: string) {
+    if (!configured.has(server)) throw new McpPolicyError("server_not_configured");
   }
-  async function advance(input: unknown, signal: AbortSignal) {
+  async function advance(expectedRevision: string, signal: AbortSignal) {
     signal.throwIfAborted();
-    if (
-      !input ||
-      typeof input !== "object" ||
-      !("expectedRevision" in input) ||
-      typeof input.expectedRevision !== "string"
-    )
-      throw new McpPolicyError("invalid_revision");
-    if (input.expectedRevision !== folder.revision) throw new McpPolicyError("revision_conflict");
+    if (expectedRevision !== folder.revision) throw new McpPolicyError("revision_conflict");
     const revision = randomUUID();
     // Advance first: a later persistence failure must not leave an old intent valid.
     await ctx.storage.set(revisionKey, revision);
@@ -177,21 +205,13 @@ export async function createFolderMcp(ctx: Plugin.Context) {
       servers,
     };
   }
-  async function set(input: unknown, signal: AbortSignal) {
-    const server = serverName(input);
-    if (
-      !input ||
-      typeof input !== "object" ||
-      !("enabled" in input) ||
-      typeof input.enabled !== "boolean"
-    )
-      throw new McpPolicyError("invalid_enabled");
-    const enabled = input.enabled;
+  async function set({ server, enabled, expectedRevision }: SetInput, signal: AbortSignal) {
+    requireConfigured(server);
     if (isControl && enabled) throw new McpPolicyError("control_folder_refused");
     return locked(`${lock}:reconnect:${server}`, async () => {
       try {
         await locked(lock, async () => {
-          await advance(input, signal);
+          await advance(expectedRevision, signal);
           await ctx.storage.set(`${prefix}${server}`, enabled);
           overrides.set(server, enabled);
         });
@@ -204,13 +224,13 @@ export async function createFolderMcp(ctx: Plugin.Context) {
       }
     });
   }
-  async function reset(input: unknown, signal: AbortSignal) {
-    const server = serverName(input);
+  async function reset({ server, expectedRevision }: ResetInput, signal: AbortSignal) {
+    requireConfigured(server);
     if (isControl) throw new McpPolicyError("control_folder_refused");
     return locked(`${lock}:reconnect:${server}`, async () => {
       try {
         await locked(lock, async () => {
-          await advance(input, signal);
+          await advance(expectedRevision, signal);
           await ctx.storage.remove(`${prefix}${server}`);
           overrides.delete(server);
         });
@@ -221,8 +241,8 @@ export async function createFolderMcp(ctx: Plugin.Context) {
       }
     });
   }
-  async function reconnect(input: unknown, signal: AbortSignal) {
-    const server = serverName(input);
+  async function reconnect(server: string, signal: AbortSignal) {
+    requireConfigured(server);
     return locked(`${lock}:reconnect:${server}`, async () => {
       await locked(lock, async () => {
         signal.throwIfAborted();
@@ -254,52 +274,13 @@ export async function createFolderMcp(ctx: Plugin.Context) {
     close,
     events: { "mcp.changed": { schema: empty } },
     onRegistered: registered,
-    methods: {
-      "mcp.folder.get": { input: { type: "null" }, output: selection, errors },
-      "mcp.folder.set": {
-        input: {
-          type: "object",
-          properties: { server: text, enabled: { type: "boolean" }, expectedRevision: text },
-          required: ["server", "enabled", "expectedRevision"],
-          additionalProperties: false,
-        },
-        output: {
-          type: "object",
-          properties: { ...selection.properties, server: text, enabled: { type: "boolean" } },
-          required: [...selection.required, "server", "enabled"],
-          additionalProperties: false,
-        },
-        errors,
-      },
-      "mcp.folder.reset": {
-        input: {
-          type: "object",
-          properties: { server: text, expectedRevision: text },
-          required: ["server", "expectedRevision"],
-          additionalProperties: false,
-        },
-        output: selection,
-        errors,
-      },
-      "mcp.folder.reconnect": {
-        input: {
-          type: "object",
-          properties: { server: text },
-          required: ["server"],
-          additionalProperties: false,
-        },
-        output: empty,
-        errors,
-      },
-    } as const,
-    handlers: {
+    ...area(methods, {
       "mcp.folder.get": () => locked(lock, async () => selectionState()),
-      "mcp.folder.set": (input: unknown, context: PolicyContext) =>
-        policy(context, () => set(input, context.signal)),
-      "mcp.folder.reset": (input: unknown, context: PolicyContext) =>
-        policy(context, () => reset(input, context.signal)),
-      "mcp.folder.reconnect": (input: unknown, context: PolicyContext) =>
-        policy(context, () => reconnect(input, context.signal)),
-    },
+      "mcp.folder.set": (request, context) => policy(context, () => set(request, context.signal)),
+      "mcp.folder.reset": (request, context) =>
+        policy(context, () => reset(request, context.signal)),
+      "mcp.folder.reconnect": ({ server }, context) =>
+        policy(context, () => reconnect(server, context.signal)),
+    }),
   };
 }

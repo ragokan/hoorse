@@ -15,6 +15,7 @@ import {
   HASH_SEARCH,
   type HashItem,
   type WorkResolveResponse,
+  type WorkResolveRequest,
   type WorkSearchRequest,
   type WorkSearchResponse,
 } from "./search-shared";
@@ -417,7 +418,7 @@ export function createWorkSearch(deps: WorkSearchDeps) {
   }
 
   async function resolve(
-    input: { sessionID: string; numbers: readonly number[] },
+    input: WorkResolveRequest,
     caller?: AbortSignal,
   ): Promise<WorkResolveResponse> {
     caller?.throwIfAborted();
