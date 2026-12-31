@@ -157,6 +157,11 @@ test("Chats and files lists the agent's past chats, the latest first, and one op
   expect(app.texts()).toContain("This chat is archived");
   expect(app.count("id:message-input-surface")).toBe(0);
   await app.waitUntil(() => app.texts().some((text) => text.startsWith("Webhook signing spike.")));
+  // Restored, it takes the helper's model: nothing in the chat can change the one it had.
+  await app.press("id:agent-unarchive");
+  await app.waitFor("id:agent-archived-callout", { state: "gone" });
+  await app.waitUntil(() => json(app, "@hoorse:dev/trustme-models") !== null);
+  expect(json(app, "@hoorse:dev/trustme-models")).toEqual({ [PAST_NEWER]: { providerID: "claude-agent", id: "claude-sonnet-5-6", variant: "high" } });
   app.dispose();
 });
 

@@ -15,8 +15,8 @@ import { Segments } from "./segments";
 import { SharingSection } from "./sharing";
 import { InstructionsTab, ReadOnlySettings, ToolsTab } from "./tabs";
 import type { AgentSettings } from "./types";
-import { sameDirectory } from "../types";
-import { splitModel } from "./model-options";
+import { chatsOnAnother, moveChats } from "./chat-model";
+import { joinModel } from "./model-options";
 
 type Tab = "general" | "instructions" | "tools" | "sharing";
 
@@ -76,17 +76,22 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
   const error = signal<string | null>(null);
   const editable = () => loaded.settings()?.canEdit === true;
   const fail = (failure: unknown, fallback: string) => error.set(failure instanceof Error && failure.message ? failure.message : fallback);
+  const wantedModel = (current: SettingsDraft) => joinModel(current.modelId(), current.variant() || undefined);
+  /** The open chats that Save moves to the model the sheet shows. */
+  const strays = () => (draft() && editable() ? chatsOnAnother(props.host, props.directory, wantedModel(draft()!)) : []);
+  const dirty = () => draft()?.valid() === true && (draft()!.dirty() || strays().length > 0);
   const save = () => {
     const current = draft();
-    if (!current || saving() || !current.dirty() || !current.valid()) return;
+    if (!current || saving() || !dirty()) return;
     saving.set(true);
     error.set(null);
     void (async () => {
       try {
-        const changes = current.changes();
-        await writeAgentSettings(props.host.api, { directory: props.directory, ...changes });
-        await refreshAgents(props.host);
-        if (changes.model !== undefined) await moveChats(props.host, props.directory, changes.model);
+        if (current.dirty()) {
+          await writeAgentSettings(props.host.api, { directory: props.directory, ...current.changes() });
+          await refreshAgents(props.host);
+        }
+        await moveChats(props.host, untracked(strays), wantedModel(current));
         props.onClose();
       } catch (failure) {
         fail(failure, "Could not save the settings.");
@@ -138,7 +143,6 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
     })();
   };
   const title = () => (loaded.settings()?.name ?? agents.find(props.directory)?.name ?? "Helper") + " · Settings";
-  const dirty = () => draft()?.dirty() === true && draft()?.valid() === true;
   return (
     <FormDialog
       open={props.open}
@@ -158,6 +162,11 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
       }
       testID="trustme-settings-dialog"
     >
+      <If when={draft()?.dirty() === false && strays().length > 0}>
+        <UiText size="sm" color="foreground-muted" testID="trustme-settings-strays">
+          Not every chat uses this helper’s model and thinking level yet. Save moves them.
+        </UiText>
+      </If>
       <If
         when={loaded.settings()}
         else={
@@ -186,16 +195,6 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
       </If>
     </FormDialog>
   );
-}
-
-/** A chat keeps a model it once got: every chat of the agent gets the saved one, as nothing in a chat can change it. */
-async function moveChats(host: HostStore, directory: string, saved: string): Promise<void> {
-  const { id, variant } = splitModel(saved);
-  const slash = id.indexOf("/");
-  const model = { providerID: id.slice(0, slash), id: id.slice(slash + 1), ...(variant ? { variant } : {}) };
-  const chats = untracked(host.sessions).filter((chat) => chat.model && !chat.parentID && sameDirectory(chat.location.directory, directory));
-  const results = await Promise.allSettled(chats.map((chat) => host.setModel(chat.id, model)));
-  if (results.some((result) => result.status === "rejected")) throw new Error("The settings are saved, but not every chat got the new model. Save again to finish.");
 }
 
 function EditBody(props: {

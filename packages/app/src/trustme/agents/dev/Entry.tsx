@@ -38,6 +38,7 @@ function RouteRecorder() {
   return null;
 }
 
+export const MODELS_KEY = "@hoorse:dev/trustme-models";
 export const SHARE_PROBE_KEY = "@hoorse:dev/trustme-share-probe";
 
 // On the Dashboard only, where the tests press it: in a chat it would sit over the header's Files and Settings, and the web
@@ -88,6 +89,15 @@ function start(scenario: string, probe: boolean): void {
   retitle(fixtureIds.working, "Signal Lab");
   retitle(fixtureIds.notes, "Notes Keeper");
   installHouseholdApproval(transport);
+
+  // The models chats were given, by chat.
+  const models: Record<string, unknown> = {};
+  const setModel = core.host("local")!.api.setModel.bind(core.host("local")!.api);
+  core.host("local")!.api.setModel = async (sessionID, model) => {
+    models[sessionID] = model;
+    await Storage.setItem(MODELS_KEY, JSON.stringify(models));
+    return setModel(sessionID, model);
+  };
 
   const people: PersonView[] = [
     { id: "alex", name: "Alex" },

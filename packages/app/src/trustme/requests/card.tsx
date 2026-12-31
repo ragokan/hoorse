@@ -2,7 +2,6 @@
 // chat (above its message field) and the Dashboard. A press counts only on a card that has stood still in the window: a
 // request answered elsewhere leaves, and the one that takes its place must not get the press meant for it.
 import { cleanup, computed, effect, signal, untracked, View, type JSX, type ViewRef } from "nsh";
-import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { isCompact } from "../../app/platform/form-factor";
 import { appActive, isNative } from "../../app";
 import { errorMessage, type FormInfo, type HostStore, type PermissionDecision, type PermissionRequest } from "../../core";
@@ -12,7 +11,7 @@ import { Markdown } from "../../features/timeline/markdown/markdown";
 import { Alert, Button, Pressable, Spinner, UiText } from "../../ui";
 import { BareInput, editingTextEntry, proseSpellCheck } from "../../ui/controls/inline-input";
 import { personById, trustmePeople } from "../people/store";
-import { dayParts, people, rawText, readWish, type Address, type Email, type Event, type Wish } from "./content";
+import { dayParts, people, rawText, readWish, reveal, type Address, type Email, type Event, type Wish } from "./content";
 import { questionWords, trustmeRequests } from "./store";
 import { listed } from "./words";
 
@@ -231,6 +230,15 @@ function EventView(props: { event: Event }) {
   );
 }
 
+/** Said when a subagent asks: its request shows in the chat it works for. */
+const By = (props: { host: HostStore; sessionId: string; agentName: string }) => (
+  <If when={props.host.session(props.sessionId)?.parentID}>
+    <Plain muted testID="trustme-request-by">
+      {"Asked by a helper working for " + props.agentName + "."}
+    </Plain>
+  </If>
+);
+
 const TITLES: Partial<Record<Wish["kind"], string>> = { email: "Send this email?", event: "Add this to the calendar?", draft: "Send an email it has written?" };
 
 export function RequestCard(props: { host: HostStore; agentName: string; request: PermissionRequest; writable: boolean }) {
@@ -249,17 +257,20 @@ export function RequestCard(props: { host: HostStore; agentName: string; request
   const mine = () => content().author !== undefined && content().author === store.data()?.me;
   /** Whose Google account it is: the person whose message the turn answers, or the one the helper's settings name. */
   const owner = () => (content().author ? (personById(store.data(), content().author)?.name ?? content().author!) : undefined);
-  const account = () => (mine() ? "your Google account" : owner() ? owner() + "’s Google account" : content().authorUnknown ? "a Google account that isn’t known here" : "the Google account set for " + props.agentName);
-  const from = () => (mine() ? { name: "You", address: content().address } : { name: owner() ?? account().replace(/^./, (first) => first.toUpperCase()) });
+  const unknown = () => content().authorUnknown === true;
+  const account = () => (mine() ? "your Google account" : owner() ? owner() + "’s Google account" : "the Google account set for " + props.agentName);
+  const from = () => (mine() ? { name: "You", address: content().address } : { name: unknown() ? "This app can’t tell" : (owner() ?? account().replace(/^./, (first) => first.toUpperCase())) });
   const whose = (what: string) => (mine() ? "your " + what : owner() ? owner() + "’s " + what : "the " + what + " of " + account());
+  const whoseUnknown = () => (unknown() ? " This app can’t tell whose Google account it uses." : "");
   const then = () => {
     const value = wish();
+    const from = unknown() ? "" : " from " + whose("address");
     if (value.kind === "email") {
       const { to, cc, bcc } = value.email;
-      return "If you say yes, " + props.agentName + " sends it from " + whose("address") + " to " + people([...to, ...cc, ...bcc]) + ".";
+      return "If you say yes, " + props.agentName + " sends it" + from + " to " + people([...to, ...cc, ...bcc]) + "." + whoseUnknown();
     }
-    if (value.kind === "event") return "If you say yes, it goes in " + (value.event.calendar ? "the calendar " + value.event.calendar + ", using " + account() : whose("calendar")) + (value.event.guests.length ? ", with " + people(value.event.guests) + " as " + (value.event.guests.length > 1 ? "guests" : "a guest") : "") + ".";
-    if (value.kind === "draft") return "If you say yes, " + props.agentName + " sends it from " + whose("address") + ".";
+    if (value.kind === "event") return "If you say yes, it goes in " + (value.event.calendar ? "the calendar " + value.event.calendar + (unknown() ? "" : ", using " + account()) : unknown() ? "the main calendar" : whose("calendar")) + (value.event.guests.length ? ", with " + people(value.event.guests) + " as " + (value.event.guests.length > 1 ? "guests" : "a guest") : "") + "." + whoseUnknown();
+    if (value.kind === "draft") return "If you say yes, " + props.agentName + " sends it" + from + "." + whoseUnknown();
     return "If you say yes, " + props.agentName + " does this once.";
   };
   const labels = (): [no: string, yes: string] => {
@@ -281,7 +292,7 @@ export function RequestCard(props: { host: HostStore; agentName: string; request
   const remembered = () => {
     const save = props.request.save;
     if (!save?.length) return undefined;
-    return save.includes("*") ? "everything of this kind" : listed(save.map(showHiddenCharacters));
+    return save.includes("*") ? "everything of this kind" : listed(save.map(reveal));
   };
   const button = (decision: PermissionDecision, label: string, steady: () => Promise<boolean>) => (
     <Button
@@ -302,8 +313,9 @@ export function RequestCard(props: { host: HostStore; agentName: string; request
     <Card of={props.request.id} testID={"trustme-request-" + props.request.id} label={title()} title={<Title>{title()}</Title>}>
       {(steady) => (
         <>
+          <By host={props.host} sessionId={props.request.sessionID} agentName={props.agentName} />
           <If when={props.request.message}>
-            <Plain>{showHiddenCharacters(props.request.message!)}</Plain>
+            <Plain>{reveal(props.request.message!)}</Plain>
           </If>
           <If when={content().phase === "loading"}>
             <View class="flex-row items-center gap-2" testID="trustme-request-loading">
@@ -313,14 +325,14 @@ export function RequestCard(props: { host: HostStore; agentName: string; request
           </If>
           <If when={content().phase === "failed"}>
             <View class="gap-2" testID="trustme-request-failed">
-              <Alert variant="error" description={"This can’t be shown right now, so you can’t say yes to it yet." + (props.request.resources.length ? " It is about: " + props.request.resources.map(showHiddenCharacters).join(", ") + "." : "")} />
+              <Alert variant="error" description={"This can’t be shown right now, so you can’t say yes to it yet." + (props.request.resources.length ? " It is about: " + props.request.resources.map(reveal).join(", ") + "." : "")} />
               <Button size="sm" variant="outline" class="self-start" testID="trustme-request-retry" onPress={() => requests.retry(props.request)}>
                 Try again
               </Button>
             </View>
           </If>
           <If when={content().phase === "ready"}>
-            <WishView wish={wish()} from={from()} whose={whose("Gmail")} text={rawText(props.request, content().input)} known={/^(gmail_send|calendar_create)/.test(props.request.action)} />
+            <WishView wish={wish()} from={from()} whose={unknown() ? "Gmail" : whose("Gmail")} text={rawText(props.request, content().input)} known={/^(gmail_send|calendar_create)/.test(props.request.action)} />
             <Plain testID="trustme-request-then">{then()}</Plain>
           </If>
           <If when={issue()}>{(text) => <Alert variant="error" description={text()} testID="trustme-request-issue" />}</If>
@@ -414,7 +426,7 @@ function WishView(props: { wish: Wish; from: { name: string; address?: string };
 }
 
 /** A question with one answer to pick or write shows its choices as buttons; any other keeps the full form. */
-export function QuestionCard(props: { host: HostStore; form: FormInfo; writable: boolean }) {
+export function QuestionCard(props: { host: HostStore; agentName: string; form: FormInfo; writable: boolean }) {
   const field = untracked(() => (props.form.fields.length === 1 ? props.form.fields[0] : undefined));
   if (field?.type !== "string" || field.hidden) return <QuestionFormCard form={props.form} host={props.host} draft={formDraftSlot(props.host.id, props.form)} writable={props.writable} />;
   const model = untracked(() => createFormModel(props.form, props.host, () => props.writable, formDraftSlot(props.host.id, props.form)));
@@ -441,6 +453,7 @@ export function QuestionCard(props: { host: HostStore; form: FormInfo; writable:
     <Card of={props.form.id} testID={"trustme-question-" + props.form.id} label={words} title={/[*_`#[\n]/.test(words) ? <Markdown text={words} compact="question" /> : <Title>{words}</Title>}>
       {(steady) => (
         <>
+          <By host={props.host} sessionId={props.form.sessionID} agentName={props.agentName} />
           <If when={more}>
             <Plain muted>{more!}</Plain>
           </If>

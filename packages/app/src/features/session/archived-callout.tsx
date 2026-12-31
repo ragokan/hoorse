@@ -20,6 +20,7 @@ export function ArchivedSessionCallout(props: { host: HostStore; sessionId: stri
       await props.host.unarchiveBranch(props.sessionId, (id) => {
         if (id === props.sessionId) sessionRestored = true;
       });
+      await untracked(householdChrome).chatRestored?.(props.host, props.sessionId);
     } catch (error) {
       const message = errorMessage(error) || "Could not unarchive the " + untracked(noun) + ".";
       // A live session drops this callout with its error, so a child that failed is reported the way

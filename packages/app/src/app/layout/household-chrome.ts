@@ -2,6 +2,7 @@
 // Hoorse and its beta keep the defaults. A Trustme build sets it at startup (src/trustme/index.ts) and its runtime sets
 // it again when it registers, so the tests that register the runtime see the same chrome. Read it where it shows.
 import { signal } from "nsh";
+import type { HostStore } from "../../core";
 import type { OverviewSummary } from "../../features/timeline/logic/overview-model";
 import type { ToolCallStatus } from "../../features/timeline/logic/stream-types";
 
@@ -16,6 +17,8 @@ export interface HouseholdChrome {
   composerPlaceholder(hostId: string, directory: string | undefined): string;
   /** A tool step as a sentence, in place of the tool's name and detail; undefined keeps the shared wording. */
   stepWords?(name: string, status: ToolCallStatus): string | undefined;
+  /** A chat has come back from the archive, before anyone writes in it. */
+  chatRestored?(host: HostStore, sessionId: string): Promise<void>;
   /** The line of a folded stretch of steps. */
   stepsLabel?(summary: OverviewSummary): string;
 }

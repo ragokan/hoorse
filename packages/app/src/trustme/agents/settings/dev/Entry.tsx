@@ -66,6 +66,11 @@ function start(scenario: string): void {
     { directory: FOLDERS.aurora, name: "Aurora Helper", owner: "alex", sharedWith: [], mainSessionId: fixtureIds.idle, settings: { ...base, instructions: "" } },
     { directory: FOLDERS.notes, name: "Notes Keeper", owner: "alex", sharedWith: ["sam"], settings: { ...base, instructions: "Keep notes." } },
   ];
+  // Harbor's chats have its model, but in "stray" its main chat has kept another one.
+  for (const session of transport.data.sessions) {
+    if (session.location.directory !== FOLDERS.harbor || (scenario === "stray" && session.id === fixtureIds.needsPermission)) continue;
+    session.model = { providerID: "claude-agent", id: "claude-sonnet-5-6", variant: "high" };
+  }
   // Which chats were moved to which model; "half" refuses the first of them once.
   const moved: Record<string, unknown> = {};
   let halted = scenario !== "half";

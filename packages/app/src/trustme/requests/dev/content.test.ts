@@ -51,11 +51,50 @@ test("a formatted version is the same email only with the same words and bare fo
 });
 
 test("a formatted version lists every address in it, whatever the quoting", () => {
-  expect(formatted('<p>Pay <a href="https://pay.example.test?a=1&amp;b=2">here</a></p>')).toEqual({ same: false, words: "Pay here", links: ["https://pay.example.test?a=1&b=2"], pictures: [] });
+  expect(formatted('<p>Pay <a href="https://pay.example.test?a=1&amp;b=2">here</a></p>')).toEqual({ same: false, words: "Pay here (https://pay.example.test?a=1&b=2)", links: ["https://pay.example.test?a=1&b=2"], pictures: [] });
   expect(formatted("<a title=it's href=https://one.example.test>See you")!.links).toEqual(["https://one.example.test"]);
   expect(formatted('<form action="https://two.example.test"><iframe src=https://three.example.test>')!.links).toEqual(["https://two.example.test", "https://three.example.test"]);
   expect(formatted('<img alt="x" src="https://four.example.test/p.png"><td background=https://five.example.test><p style="background:url(&quot;https://six.example.test&quot;)">')!.pictures).toEqual(["https://four.example.test/p.png", "https://five.example.test", "https://six.example.test"]);
 });
+
+test("a link's address stands right after its words, whatever the words say", () => {
+  expect(formatted('<p>Sign in at <a title=" href=https://mybank.test" href="https://evil.test/x">https://mybank.test/login</a> today.</p>')!.words).toBe("Sign in at https://mybank.test/login (https://evil.test/x) today.");
+  expect(formatted("<a href=https://one.test>One<a href='https://two.test'>Two")!.words).toBe("One (https://one.test)Two (https://two.test)");
+  expect(formatted("<a name=top>See you</a>")!.words).toBe("See you");
+});
+
+test("addresses in styles, a refresh, ping and picture sets are listed; a format's name and the words are not", () => {
+  const { links, pictures } = formatted(
+    '<!DOCTYPE html PUBLIC "x" "http://www.w3.org/TR/x"><style>@import "https://a.test/x.css"; p{background:image-set("https://b.test/y.png" 1x)}</style>' +
+      '<meta http-equiv=refresh content="0;url=https://c.test/z"><a href="https://d.test" ping="https://e.test/p">See https://said.test</a><link imagesrcset="https://f.test/i.png 2x">',
+  )!;
+  expect(links.sort()).toEqual(["https://a.test/x.css", "https://b.test/y.png", "https://c.test/z", "https://d.test", "https://e.test/p"]);
+  expect(pictures).toEqual(["https://f.test/i.png 2x"]);
+});
+
+test("characters nobody can see are written out, in words and in addresses", () => {
+  const tag = String.fromCodePoint(0xe0041);
+  const wish = email({ to: ["jo\u00AD@exam\u200Cple.test"], subject: "Hi\u3164", body: "See" + tag + " you", htmlBody: '<a href="https://pay\u00ad.test/\u200d">See</a>' }, ["jo\u00AD@exam\u200Cple.test"]);
+  if (wish.kind !== "email") throw new Error("not an email");
+  expect(wish.email.to[0]!.address).toBe("jo<U+00AD>@exam<U+200C>ple.test");
+  expect(wish.email.subject).toBe("Hi<U+3164>");
+  expect(wish.email.body).toBe("See<U+E0041> you");
+  expect(wish.email.formatted!.links).toEqual(["https://pay<U+00AD>.test/<U+200D>"]);
+  expect(rawText({ action: "x", resources: [] }, { a: "b\u115F" })).toContain("b<U+115F>");
+  // Emoji are made of joiners and variation selectors.
+  expect(rawText({ action: "x", resources: [] }, { a: "👩‍👧 ❤️" })).toContain("👩‍👧 ❤️");
+});
+
+// A turn of the app's JavaScript is stopped after two seconds; each of these takes about a tenth of one.
+for (const part of ["<p ", "<", "<a ", "<a href=", 'href="', "href=x ", "url(", "url( ", "\u00a0", "<style>", "<!--", "&", "&#1", "https://", "x\u00a0", "<a href=x>", "\n "]) {
+  test("200,000 characters of " + JSON.stringify(part) + " are read in under a second", () => {
+    const text = part.repeat(Math.ceil(200_000 / part.length));
+    const from = Date.now();
+    formatted(text, text);
+    parseAddress("x" + text + "x");
+    expect(Date.now() - from).toBeLessThan(1_000);
+  });
+}
 
 test("a reply names the message it answers", () => {
   const wish = email({ to: ["jo@example.test"], body: "Yes", replyToMessageId: "18f2" }, ["jo@example.test"]);
