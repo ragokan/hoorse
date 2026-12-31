@@ -5,7 +5,7 @@ import { openInSidePanel, registerPanelTabKind, revealInFilesCommand, type SideP
 import { FileExplorerPane } from "./components/FileExplorerPane";
 import { FilePane, type FileTarget } from "./components/file-pane";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
-import { escapeExplorerPath } from "./logic/paths";
+import { escapeExplorerPath } from "../../core";
 import { loadExplorerPrefs, requestReveal } from "./state/explorer";
 
 /** The file tab's label: the path's last segment. */

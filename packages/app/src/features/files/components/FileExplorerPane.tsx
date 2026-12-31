@@ -7,12 +7,11 @@
 // has listed stays.
 import { cleanup, computed, effect, untracked, View, signal } from "nsh";
 import { Tree, type TreeItem, type TreeRef } from "nsh/base";
-import { hostReadState, useCore } from "../../../core";
+import { escapeExplorerPath, hostReadState, useCore } from "../../../core";
 import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type IconName } from "../../../ui";
 import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelPresentation, sidePanelShowing, type SidePanelScope } from "../../../app";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { releaseFilterKeyboard } from "../logic/filter-keyboard";
-import { escapeExplorerPath } from "../logic/paths";
 import {
   flattenExplorerTree,
   isExplorerPathWithin,

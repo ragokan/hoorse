@@ -4,7 +4,7 @@
 // and the file URL hook (useFileUrl).
 import { cleanup, computed, effect, Image, openUrl, signal, untracked, View } from "nsh";
 import type { TextViewImage } from "nsh/base";
-import { hostReadState, ImageUrl, useCore, type HostStore } from "../../../core";
+import { escapeExplorerPath, hostReadState, ImageUrl, useCore, type HostStore } from "../../../core";
 import { Markdown, type MarkdownImageContext } from "../../timeline";
 import {
   isRemoteImageLoaded,
@@ -20,7 +20,7 @@ import { parseMarkdownPreviewDocument } from "../logic/markdown-document";
 import { MAX_PROSE_LINK_LENGTH } from "../logic/format";
 import { imageMimeType, isLocalImageSource } from "../logic/markdown-images";
 import { resolveMarkdownLink } from "../logic/markdown-links";
-import { escapeExplorerPath, resolveFilePreviewReadTarget } from "../logic/paths";
+import { resolveFilePreviewReadTarget } from "../logic/paths";
 import { createFileRead } from "./file-read";
 import { FilePanelLoading } from "./loading";
 

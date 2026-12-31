@@ -19,11 +19,6 @@ export function hasHomePathPrefix(path: string): boolean {
   return path === "~" || path.startsWith("~/");
 }
 
-/** The file service and older link tabs reserve a leading tilde for the host home. */
-export function escapeExplorerPath(path: string): string {
-  return hasHomePathPrefix(path) ? `./${path}` : path;
-}
-
 export function unescapeExplorerPath(path: string): string {
   return path.startsWith("./") && hasHomePathPrefix(path.slice(2)) ? path.slice(2) : path;
 }
