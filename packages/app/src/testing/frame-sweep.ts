@@ -8,7 +8,7 @@
 //  - steady: a host event or an animation. Nothing stable may change in it: a count, an anchor, a text. Any change is a flicker.
 //  - gesture: a user action (typing, a press). A change may stay (the filter applied), but nothing may bounce back within the
 //    phase: a count that dips and rises again, an anchor that returns to an earlier place, a text gone for a frame and back.
-import type { App, ViewLayout, WorkCounts } from "nsh/test";
+import type { App, LayoutTreeNode, ViewLayout, WorkCounts } from "nsh/test";
 
 /** What a sweep records after every frame. Names make a finding read by what it is about. */
 export interface SweepProbe {
@@ -71,9 +71,25 @@ const MOVE_TOLERANCE = 0.5;
 function sample(app: App, probe: SweepProbe, index: number): Frame {
   const counts: Record<string, number> = {};
   for (const [name, read] of Object.entries(probe.counts ?? {})) counts[name] = read();
+  return { index, counts, layouts: anchorLayouts(app, probe.anchors ?? {}), texts: app.texts(), work: app.workCounts() };
+}
+
+/** Where each anchor is, by name. An `id:` anchor that one view carries is read from one `layoutTree()`: each `layout()`
+ * call places the whole tree again, and a sweep reads every anchor on every frame. */
+function anchorLayouts(app: App, anchors: Record<string, string>): Record<string, ViewLayout | null> {
+  // Views by testID; null once two share one, so `layout()` picks between them as it does for any other selector.
+  const byId = new Map<string, ViewLayout | null>();
+  const walk = ({ testID, frame, hidden, clipped, children }: LayoutTreeNode) => {
+    if (testID) byId.set(testID, byId.has(testID) || hidden || clipped ? null : { ...frame, hidden, clipped });
+    children.forEach(walk);
+  };
+  app.layoutTree().forEach(walk);
   const layouts: Record<string, ViewLayout | null> = {};
-  for (const [name, selector] of Object.entries(probe.anchors ?? {})) layouts[name] = app.layout(selector);
-  return { index, counts, layouts, texts: app.texts(), work: app.workCounts() };
+  for (const [name, selector] of Object.entries(anchors)) {
+    const testID = /^id:([\w-]+)$/.exec(selector)?.[1];
+    layouts[name] = (testID ? byId.get(testID) : undefined) ?? app.layout(selector);
+  }
+  return layouts;
 }
 
 /** Records the app's frames for one scenario. The app must be open on a manual clock. */
