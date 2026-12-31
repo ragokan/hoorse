@@ -53,6 +53,140 @@ Every fallible user action needs visible pending, success and failure behavior. 
 the same context. Logs alone are not user feedback. Inspect screenshots. [qa.md](qa.md) owns the
 evidence/platform bar.
 
+## Traps when writing tests
+
+- `src/app/idle-wakeups.test.tsx` pins how many timers wake a visible idle app, and only the merged gate runs it
+  against every feature at once. A new poll shares an existing timer or moves the pin in its own commit with the
+  reason: run that test on any branch that adds a poll or a timer.
+- A notification has to name its audience, not just its event. A subagent is a session like any other
+  to the daemon's push and the desktop's notifier, so each new attention source (the `needs_user` push,
+  `32e31cc`, removed since: Attention is quiet) paged the user for a child until it read `parentID`. Route a child's attention to its
+  root: a subagent has no `needs_user` tool or Work card, a permission or human-only form pages once under
+  the root's name, a question goes to the parent agent ([notifications](notifications.md)). Test a
+  new push with a child and a root side by side.
+- OpenCode (2.5.1, 2.6.0) cannot hide a project: `project.update` has no `archived`, and only its sweep sets it.
+  Hiding is Hoorse's `projects.hide` set; throwaway folders are the plugin's `temporary` mark
+  ([data model](data-model.md#plugin-storage)). The oc-plugin harness runs OpenCode with `HOME` set to its
+  root and `TMPDIR` to `<root>/tmp`, so only a project under `<root>/tmp` is throwaway there: one at
+  `<root>/x` sits in the home folder, whose own segments never count.
+- Restart a private native-smoke fixture after merging daemon changes: a surviving driver keeps
+  its loaded plugin allowlist and can reject methods the rebuilt app uses.
+- After an NSH update, check that the app test cache still sees what a test opens: under
+  `~/.cache/hoorse/test-results/obs/headless/`, a test that calls `open()` must list its `entries`, and `sourcePaths` must hold the
+  app's files. It parses NSH's `✓ Bundled` lines and builds each entry with `Bun.build`, so a new line form or import form empties it.
+- A hand-run `nsh test` in a worktree the gate has not built rebuilds the headless runner (55 s and 199
+  CPU-seconds) and waits on cargo's lock beside a gate; measure a file's cost through the gate, or with
+  `bun test` for Bun suites. An OpenCode start costs 1.1 CPU-seconds bare and 1.5 with the plugin, and
+  nothing in its environment lowers that (six `OPENCODE_DISABLE_*` flags and Bun's transpile cache
+  changed nothing), so a plugin e2e file's CPU is its boots: share one per file ([docs/testing.md](testing.md#opencode-harness)).
+  An AOT build of the same version is the one thing that does lower a boot
+  ([docs/testing.md](testing.md#tested-binary-cache)).
+- When checking foreground launcher shutdown, close a controlling PTY as well as sending signals
+  directly. Closing it sends SIGHUP; a detached workspace group needs the launcher to forward it.
+- In peer-access fixtures, give tool-call arguments to the fake model, not through a user prompt.
+  A target ID in a fixture's user prompt JSON grants the access the test is meant to check.
+  Use a synthetic wake when testing receipt recovery so the fixture does not reset the user quota.
+  For a test that exercises an archived caller, stage its prompt before archive and wake it
+  synthetically.
+- Native fixtures load backend source live; do not edit it or replace the tested artifact during
+  a run. Measure cold startup with an isolated, admitted fixture, not the installed app. Report
+  loaded JS, heap and process RSS separately; reserved buffer space is not resident memory.
+- A screen fixture that uses a real tunnel needs `open(entry, { network: "live" })` and a
+  disposable daemon. Otherwise NSH blocks the socket before the app can load its catalog.
+- Screen fixtures must supply the normal root services their hooks use. Give each test a fresh query
+  cache where used and clear it on teardown. Test empty selection and pending reads separately.
+- A profile of "one older page" that scrolls with `app.scroll(list, -700)` measures the whole history:
+  at the loaded start it chains page reads until the chat is exhausted (100 reads at 2000 messages: 62,407 ops,
+  against 9 reads and 7,744 ops at 200; the same ~700 ops a page). Pace pages with `app.wheel` (headless
+  only; 1 to 3 reads per trigger at 0 to 250 ms of read latency) on a manual clock, as
+  `older-page-anchor.test.tsx` does. A page costs about 4k ops and 3k mount items at every depth reached.
+- A page that lands moves the list's offset to hold the reader's place, and no scroll event reports that until the next
+  frame. Anything that reads the offset right after a page (history-start pagination does) must know which progress it
+  was read at (`metrics.offsetKey` in `agent-stream-view.tsx`); read as "the start", the old offset loads a page after
+  every page. `older-page-chain.test.tsx` runs a host that answers at once (`SYNC_KEY` 0), which is what shows it.
+- A stage between the message store and the list that walks the whole history per page costs the loaded depth on every
+  landing (11 ms at 2000 messages, 1.7 at 200). Build it on `frontChange` and `madeInFront` (`core/model/prepend.ts`) and
+  give it a work counter in `older-page-churn.test.ts`, which also holds every stage equal to a fresh pass over random
+  chats cut anywhere. A stage that keeps something per row in a flat array or map still copies it per page (turn timing's
+  map); that copy is most of what is left, about 2.4x from 200 to 2000.
+- Pass no `--reporter` to a spec through `bun run t`: it reports the file failed even when every
+  case passed ([caching](caching.md)).
+- After adding shared hooks, check complete module mocks and transitive host-store fixtures
+  ([test doubles](testing.md#test-doubles)). If inactive panels stay mounted, find controls by
+  visible role and name, not test ID alone. After reload, wait for the visible toggle and read its
+  expanded state before pressing it, so the test does not close a panel that restored open.
+- A new-session test that needs an empty project picker must own a host with no projects: earlier
+  tests can change a shared host's project catalog.
+- For overlapping project edits, gate writes from two clients and inspect raw rows in the projected
+  plugin list as well as the displayed name: folding can hide a leftover alias. Match the pinned
+  OpenCode project-list shape; do not wrap a bare native array in a mock envelope. Hold the write
+  reply, not the request, when proving that a delayed save cannot overwrite a later save.
+- OpenCode caches a folder's Location per process, so a fixture that breaks a worktree's Git
+  metadata must resolve that folder for the first time afterward, as the worktree-project specs do.
+- Before waiting for a loader to disappear, wait for its view to mount.
+- WebSocket delay fixtures must forward replies after release, including replies to requests still
+  in flight when the held replies were flushed.
+- In a synthetic event-gap fixture, wait until the proxy has dropped the last durable event the
+  snapshot must recover before injecting the gap. A completed job and its final reply can arrive
+  in different frames.
+- Keep the fixture's URL hostname: substituting `127.0.0.1` for an allowed `localhost` origin can
+  make a connected fixture look offline. Canonicalize private fixture paths before comparing native
+  folder results: macOS `/tmp` resolves to `/private/tmp`.
+- `nsh test` selectors match a view where its transforms draw it, and only on screen. For a closed drawer or a sheet that
+  still slides in, `viewStyle` and `layout` are `null` and `count` is 0, so a "not shown" check passes without having looked:
+  open the drawer or let the sheet rest first. Keep a fixture's readouts outside the drawer. A view under a native animation can
+  leave between two queries.
+- Flakes that wait on a real frame (fixed time windows, a paused clock freezing the frame that ends
+  an opening, step counts that shift when rows measure late) reproduce by holding the frame's
+  callbacks, not with machine load; see [determinism](testing.md#determinism-and-evidence). A
+  fixed date in a test on the real clock expires (a retention fixture; the Board refresh e2e's `since`, which the
+  refresh rolls to today, broke the next day); inject a clock or derive the date from now.
+- Tests that count requests to a fake server: stop it with `await server.stop()`, not `stop(true)`, before the next
+  test installs its own, or a read left running falls back and is counted there. Bun also resends a GET by itself when
+  a pooled connection drops; answer with `connection: close` so each count is one request.
+- Full app e2e under heavy load produces "OpenCode version probe timed out" flakes. Judge the load
+  before suspecting a commit, and rerun solo on a quieter machine.
+- Agent shells may run Homebrew's bash 5.3; CI and the release script's tests run `/bin/bash` 3.2.
+  Reproduce a shell bug with `/bin/bash`: under Bun (SIGPIPE ignored), 3.2 keeps a line it could
+  not write and prints it into every later `$(...)`, which has turned a recursive helper into
+  endless recursion. Bun's test timeout closes a child's pipes and sends SIGTERM to that PID only;
+  `bun test --parallel` gives each worker its own process group.
+- Bun rejects `test.only` when `CI` is set, and child test processes inherit it; select the case with
+  `-t`. Bun's `os.homedir()` ignores a runtime `HOME` change, so test home-relative policy against
+  the real `homedir()`.
+- Under `git bisect run`, clear `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` before fixtures
+  initialize repositories: an inherited `GIT_DIR` once sent fixture commands into the real repo.
+- OpenCode's `message.list` returns newest first. If composer cases share a model request log,
+  count only requests for the current case's prompt. Account for built-in skills such as
+  `opencode` and `report` before asserting which entries are custom.
+- The host Settings fixtures read OpenCode's version through `/api/info`. Daemon tests send
+  the removed service requests over a test socket and expect `unsupported`.
+- The app job's script tests (`sh scripts/test-scripts.sh` in `packages/app`) hold ratchets no feature test runs: the
+  count of legacy radii in `scripts/radius.test.mjs` may only fall, so new code takes a role token (`control`,
+  `container`, `small`, `round`). Run them before handing a branch over; a branch's own gate can pass without them.
+- The test OpenCode runs `serve --stdio`, so the plugin is not the service owner there and its owner-only timers
+  (the archive and peer sweeps) never run. Measure them with the role forced for the run.
+- `Bun.JSONL.parse` skips a malformed or partial line where `JSON.parse` throws. Keep `JSON.parse` where a corrupt
+  line must fail the test, such as a call log behind a "never called" assertion.
+- Bun 1.5: `expect(p).rejects`, `.resolves` and `toThrow` on an async function return a promise. `await` each one: an
+  unawaited one can settle after its test ends, and its failure lands in another test or in none. The type-aware
+  `no-floating-promises` flags an unawaited `.rejects`/`.resolves`, but not `expect(asyncFn).toThrow()`, which Bun's
+  types still type as `void`: look for an `expect(` line that starts without `await`. The oc-plugin's 1.4.4 types
+  return `void` for all of them, so its lint (type-aware, with `@types/bun` 1.4.4) switches `await-thenable` off for
+  the whole package: Bun lint's `overrides` do not reach type-aware rules, so a tests-only override has no effect. Keep
+  every such `await` in the plugin's tests, and read a source `await` of a non-promise by eye.
+- `await` every `app.host.send(...)` in an app test. Without it the next step can take the app first, and the event arrives only when that
+  step gives up: a `waitFor` then fails after its full timeout, in about 1 of 60 reconnects on a busy Mac.
+- What the platform draws or decodes needs the platform: image conversion passed on the web target and gave empty
+  pictures on the Mac. `nsh test --target macos --headless <file>` runs real AppKit with no window on screen.
+- A script that fills the Mac's clipboard with several files must stay alive about 1.5 s after `writeObjects`, or later
+  items lose their `public.file-url` and the paste looks like a Hoorse bug.
+- A user's own scroll in NSH is `onScrollDragStart` or `onWheel`; `reveal` fires neither, only `onScroll`. The
+  `app.wheel` test step runs headless, on Windows and on Android, not on a Mac target.
+- A `--target macos` test scrolls a cut target into view before it hovers or presses it, which looks like the app
+  scrolled. A headless run does not, and a press on a covered target fails there. Text is wider headless than on
+  AppKit, so a strip that overflows headless may barely overflow natively.
+
 ## Runners
 
 Run a single affected file from its package. Never run the whole workspace suite locally unless
@@ -422,6 +556,19 @@ the commit's own copy of the script, so a result reflects that commit's gate. On
 outlives every step of the run, also when the launcher or the run's orchestrator is killed
 ([job isolation](#job-isolation)). Under the lock, the run also takes one
 [heavy slot](caching.md#heavy-commands).
+
+### Running the gate by hand
+
+- Run `ci-local.ts` with the NSH build `packages/app/nsh.lock` pins on `PATH` and `NSH_HOME` set: source that
+  side-by-side build's `env.sh` first. From a shell with only the global CLI, its install job fails at `nsh check`
+  ("nsh.json asks for nsh-extra 0.10.1, but … this app builds with nsh 0.10.0") before any test runs.
+- Run `bun scripts/ci-local.ts` bare: it takes the gate and a heavy slot itself. Under `lockf` on a
+  heavy slot it exits 75 without testing while another run holds the gate
+  ([caching](caching.md)). To wait for a quiet machine, loop on the load average instead.
+  `--only` exits 1 with `result: incomplete` even when the selected jobs pass, so read the job lines.
+- `rb.sh` holds a run back on a host with under 6 GiB of free memory while another run is on it ("skipping it"), so a
+  short job can queue for half an hour on a busy night. `RB_MEMMIN=0` lifts the floor; it protects the other lanes' runs,
+  so ask first.
 
 ### GitHub results
 

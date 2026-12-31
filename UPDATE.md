@@ -254,6 +254,54 @@ before installing. Compare a busy process with macOS top, Memory Used with Activ
 with the Data volume on each supported architecture. A newer app may show the update notice against
 the older daemon during a staggered rollout.
 
+### Lessons from earlier windows
+
+- Manage Claude accounts with `cc-proxy account` on the host that runs the pool; check readiness
+  with `cc-proxy doctor` or `cc-proxy status` and follow [Claude launch](docs/accounts.md#claude-launch)
+  for post-restart Location warm-up. Other hosts reach that pool through `remotePool`. Hoorse reads
+  it through `ccproxy.*` and exposes only the authorized [Check action](docs/accounts.md#claude-pool)
+  beyond reading. A separate listener needs its own planned cutover. A warm plugin install does not
+  prove both private source dependencies are reachable: [rehearse a disposable install](UPDATE.md#plugin-checkout).
+- Stage release kits, seals and RC archives in a folder outside the repo and outside `~/.cache`
+  (a cache can be wiped whole), and keep a second copy of kits and rollback builds elsewhere
+  ([build](UPDATE.md#build)). Commit before pausing.
+- Run each deploy window as a one-shot launchd job in the target Mac's GUI session, so it has the GUI
+  session, survives an SSH drop and rolls itself back. When a window stops the agent's own host, start
+  it from another machine. Dry-run every window, refresh and rollback until it passes on an idle host
+  before applying it. Follow [plugin checkout](UPDATE.md#plugin-checkout) for Location activation
+  before testing plugin RPCs after a restart. Check OpenCode's `opencode-pty` helper, not retired
+  Hoorse terminals.
+- Build from the frozen merged head after the gate, or in parallel on a different machine. A same-SHA
+  rebuild does not replace or require a new gate; a new SHA needs new artifacts and its own gate.
+  Install only after that exact head passes CI and independent review.
+- Restage a new RC or same-version rebuild after a machine's window. If the plugin, cc-proxy and
+  OpenCode are unchanged, do a Hoorse-only refresh on the same OpenCode PID; don't stop OpenCode a
+  second time.
+- An OpenCode version bump needs the companion plugin's byte-for-byte version snapshot and test
+  binary too. The daemon bridge uses the plugin's native account fixture; leaving the old pin can
+  exercise the older binary there even when Hoorse's harness has moved.
+- Before a bump, run the plugin e2e and bridge tests on the unchanged tree against the official new
+  binary. Upstream behavior changes show up there and not in release notes: 2.6.5's durable doorbell
+  silently stopped the plugin's admit-then-wake writes from waking idle sessions.
+- `launchctl bootout` returns before the label is gone: poll `launchctl print` until it fails.
+- A launchd service that runs a new binary path (an AOT OpenCode build, a compiled daemon) needs a Full Disk Access
+  grant on that exact path before its switch. macOS keys privacy grants by the binary's path and signature; without
+  the grant, a shell the service starts waits on a prompt nobody sees on a headless Mac. Run the service from one fixed
+  regular file, never a symlink, so one grant covers every later build with the same signing identity. A launchd job
+  cannot read the system `TCC.db` ("authorization denied"): check the grant over SSH before the window, and after the
+  switch run one real shell command through the service.
+- Run the release's device performance checks on a build before the RC; a device pass after CI and
+  the builds costs another RC for each regression it finds.
+- A deploy kit's guard blocks on any second process of the installed OpenCode binary, whatever its
+  config, such as a CI gate's short-lived e2e server. Retry once it is gone; never kill a server you
+  do not own.
+- A desktop-owned daemon stops when Hoorse.app quits. A host that must keep its daemon through app
+  quits runs a CLI-started daemon (`hoorse daemon start`, app attached), which survives until the
+  machine reboots, or the launchd service ([UPDATE.md](UPDATE.md#deploy-a-daemon)).
+- Check config against the target daemon version: older strict builds can reject new keys. Stage
+  key additions while stopped and restore the old config on rollback. For a staged JSON value, use
+  `plutil -extract`, not `plutil -lint`; this does not replace validating with the target release.
+
 ### Upgrade OpenCode
 
 Upgrade each machine in its own approved window, the deploying host last, as
@@ -351,7 +399,7 @@ bump a version.
 
 Run the [release checks](docs/testing.md) and [platform QA](docs/qa.md) against the same candidate.
 Run `bun install --frozen-lockfile` at the release commit before building; it applies registered
-patches. Apply the [clean-dist rule](MEMORY.md#tests-and-local-tooling) first. Keep caches between
+patches. Apply the [clean-dist rule](MEMORY.md#gotchas-any-task-can-hit) first. Keep caches between
 builds; native patches and new native dependencies need rebuilt binaries.
 
 For iOS release QA, run the Release artifact with its JS bundle embedded. Save an accessibility

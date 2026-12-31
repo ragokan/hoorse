@@ -152,3 +152,54 @@ Treat those contacts as one gesture: lock the operation at first contact and dis
 - Don't leak implementation into names — `getSession`, not `queryPostgresForSession`. If swapping the impl would force a rename, the name is wrong.
 - Booleans read as yes/no questions: `isX`, `hasX`, `canX`. Avoid negative booleans (`isNotConnected`).
 - `data`, `result`, `info`, `manager`, `temp` are smells — say what the thing _is_.
+
+## Traps
+
+- In NSH, a right-aligned child in an `items-end` column can keep its intrinsic width even when the column is capped.
+  Cap the child against the column when its content must wrap, as with pasted text in a user message.
+- A plugin RPC runs inside OpenCode, so its latency is its awaits times the event loop's delay, and a
+  busy host (about ten running sessions) makes each await tens to hundreds of milliseconds. A handler
+  that probes per project (`projects.list`: a stat each, and about a dozen filesystem calls for every
+  icon-less one) idles at a few ms and took 10 to 14 s there. Measure the idle cost, then the same code with an event-loop
+  hog beside it, and keep per-project answers in `ttlMemo` ([data model](data-model.md#plugin-storage)).
+- Reserve disclosure geometry before paint ([stream disclosure state](agent-stream-disclosure.md#state-that-survives-a-remount)).
+  For a virtualized picker, check the keyboard target against the viewport: `scrollToIndex` can
+  use estimates before the row mounts. Stop retries without progress. Allow one late-mount
+  correction only if the target is unchanged and the user has not taken over scrolling.
+- Darwin rejects `ulimit -v`. Bound thumbnail rendering by source pixels, workers, wall time and
+  output size ([OpenCode tunnel](security.md#opencode-tunnel)).
+- `useFetchQuery` rejects `staleTimeMs: Infinity` at runtime, not in typecheck: give fetch
+  queries a finite stale time.
+- A `slice`/`endsWith` check on an append-built string flattens it, which makes the work O(n)
+  again. Length plus resets is the design.
+- The OpenCode SDK schema drops undeclared tool file fields. Use the tool metadata record for
+  additive snapshot dimensions without changing native attachment content.
+- Font smoothing: macOS `auto` draws text about a third heavier than `antialiased` at the same weight (body ink, measured at 1x). The code face's stack snaps 350 and 450 to a neighbouring face where SF Mono does not resolve (Menlo on the build Mac), so its weights keep their old numbers. NSH's plain `Text` with no weight class draws 400 whatever `fontWeight.normal` says; only class-based text follows the table. Measure ink per glyph in a frame before moving a weight token.
+- Bundled fonts are Mac, desktop web and Android only: `registerFont` of a `?url` asset is async, so `App.tsx` awaits `prepareBundledFonts()` before `mount`: it reads `Storage` and registers only the saved bundled choice(s) before the first frame (System registers none; Settings picks register on demand). Static imports of all fonts made every Mac launch pay for all three (46–59 ms vs 26–30 ms first frame); lazy registration after mount swaps fonts visibly. NSH names a font by its name-table family (Inter 4.1 is "Inter Variable", not "Inter"), so resolve bundled choices from the registered family. NSH Android `registerFont` parses WOFF2 with skrifa and sets the `wght` axis via `Typeface.Builder.setFontVariationSettings` (range clamped 1–1000), so the same WOFF2 files draw at exact variable weights there too. iOS bundles no font: `package-mobile.sh` adds the `hoorse-no-bundled-fonts` resolve condition (`scripts/no-bundled-fonts.mjs`) to iOS mirrors only, so `#bundled-font-files` is `font-files-none.ts` and no asset ships; `check-bundled-fonts.mjs --none` checks it. Android keeps the fonts and checks them present. Packages built with a bare `nsh package` (not the script) would still carry the files.
+- NSH `<If when>` chains nested over numeric or truthy values can leave a stale branch on screen
+  when the value changes. Compute one state enum and render flat `<If when={state() === "..."}>`
+  blocks. Lists use NSH's native `List` over plain arrays with stable keys; a custom
+  `ReadonlyListSource` brought back a scroll bug (`461a23a`).
+- A reader that runs for every visible folder must be bounded for the user's biggest folder: `~/coding`
+  holds dozens of repositories, and the pill once read status plus 200 commits from each on every file
+  write (about 280 s of daemon CPU a minute of writes). Coalesce file events, read only what is shown,
+  gate on the app being visible, and pin the RPC count with a test (`features/git/dev/pill-reads.test.tsx`).
+- `String.replace` interprets replacement patterns such as `$&`, `$1` when a group exists, and
+  `$$`. Use a function replacer to insert user text literally.
+- A daemon directory search on macOS must not open `~/Desktop`, `~/Documents` or `~/Downloads`: the system asks the
+  user, nobody answers on a headless host, and every search behind the prompt answers empty at its 2 s deadline (Add
+  project then showed no folders and sent a typed `~/path` raw). Bun 1.4.5's `fs.realpath` opens its path (it fails on a
+  mode-000 folder; 1.5.0 does not), so `resolveExistingPaths` resolves an excluded folder's parent, never the folder.
+- `Bun.write(path, data, { mode })` creates missing parent folders, where `fs.writeFile` fails with ENOENT. Bun 1.5.0
+  applies `mode`; an earlier 1.5 build created the file 0644. Keep `writeFile` (or
+  `createPrivateFileExclusive`) for every private file: the CLI client id, key files and an OpenCode registration (the
+  daemon refuses one that is not private). The `org-bun` swaps lost the mode on the client id and on two fixtures, and
+  only one fixture's test failed.
+- The oc-plugin keeps `@types/bun` 1.4.4 (the embedded Bun's surface), so its type-aware lint types a source file
+  against that surface. A fake of the wide `Plugin.Context` is `standIn<Plugin.Context>({...})` from
+  `test-utils/stand-in.ts` (names checked, values not), the one place a cast is disabled for it.
+- A `Scroll` that holds a text field and the control that acts on it sets `keyboardShouldPersistTaps="handled"`, as
+  `BottomSheetScroll` does: without it, on Android the first tap while the keyboard is up only closes the keyboard.
+- NSH's `ref.reveal` is dropped, not queued, while its view is hidden (wait for the scroll view's `onLayout` to
+  report a width), and it animates on AppKit with Reduce Motion on, so pass `animated: !reduceMotion()`. Headless
+  applies it at once: test the motion by spying on the call (`features/panel/dev/RevealEntry.tsx`).
