@@ -749,6 +749,20 @@ describe("a household member's tunnel", () => {
     await edit(once, { trigger: { type: "at", at: tomorrow } });
     expect(await get(once)).toMatchObject({ status: "active", runCount: 1 });
 
+    // A new time after the end date is refused whole, with the status the app waits for before it drops the date.
+    const ending = await make(member, "ending", daily);
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    await edit(ending, { expires: soon });
+    const kept = await get(ending);
+    const after = { type: "at", at: new Date(Date.now() + 4 * 86_400_000).toISOString() };
+    expect((await edit(ending, { name: "moved", trigger: after })).status).toBe(400);
+    expect(await get(ending)).toEqual(kept);
+    expect((await edit(ending, { trigger: { type: "at", at: tomorrow } })).status).toBe(200);
+    expect((await get(ending)).expires).toEqual(kept.expires);
+    expect((await edit(ending, { trigger: after, expires: false })).status).toBe(200);
+    expect(await get(ending)).toMatchObject({ status: "active", trigger: after });
+    expect((await get(ending)).expires).toBeUndefined();
+
     // A person can't change another's schedule, or point their own at another's chat.
     const theirs = await service.client.session.create({ location: { directory: other } });
     const hidden = await native.create({

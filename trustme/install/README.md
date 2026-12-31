@@ -44,7 +44,8 @@ find . -type f ! -name SHA256SUMS -print0 | xargs -0 shasum -a 256 >SHA256SUMS
   and names the backup.
 - Ctrl-C takes effect when the step under way ends, and never during a way back.
 - A dropped SSH connection stops neither: both work in a session of their own. Both write to
-  `<root>/backups/<commit>.log`; read the result there.
+  `<root>/backups/<commit>.log`; read the result there. Until it has ended, all four modes stop with "an update is still
+  running" and exit 3.
 
 **The config and the plugin move together, in both directions.** Never write one release's config beside another's
 plugin: before 0.1.11 the config's rules ask before an agent sends mail, and from 0.1.11 its policies and the plugin do.

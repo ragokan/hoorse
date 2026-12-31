@@ -61,11 +61,17 @@ export async function updateSchedule(host: HostStore, old: AutomationInfo, input
   const automations = hostAutomations(host);
   const { action } = old;
   const kept = action.type === "prompt" && action.prompt === input.prompt && action.to.session === input.mainSessionId;
+  const change = {
+    ...(input.name === old.name ? {} : { name: input.name }),
+    ...(input.trigger ? { trigger: input.trigger } : {}),
+    ...(kept ? {} : { action: promptAction(input) }),
+  };
   try {
-    await automations.update(old.id, {
-      ...(input.name === old.name ? {} : { name: input.name }),
-      ...(input.trigger ? { trigger: input.trigger } : {}),
-      ...(kept ? {} : { action: promptAction(input) }),
+    await automations.update(old.id, change).catch((error: unknown) => {
+      // OpenCode refuses a new time after the schedule's end date, which the form doesn't show: then the date goes. Only
+      // the host can tell, because the time is on its clock; a change refused for another reason is refused again.
+      if (!input.trigger || old.expires === undefined || !(error instanceof ApiError && error.status === 400)) throw error;
+      return automations.update(old.id, { ...change, expires: false });
     });
   } catch (error) {
     // For a schedule that is gone the daemon tells a household member only that they may not.

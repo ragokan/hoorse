@@ -53,6 +53,21 @@ test("a schedule that wrote elsewhere writes in the helper's main chat after an 
   core.dispose();
 });
 
+test("an end date stays while the new time fits, and goes when it doesn't", async () => {
+  const { core, ext, host } = await setup();
+  const expires = Date.UTC(2099, 0, 10);
+  find(ext)!.expires = expires;
+  const old = JSON.parse(JSON.stringify(find(ext))) as AutomationInfo;
+  const at = (day: number) => ({ type: "at" as const, at: new Date(Date.UTC(2099, 0, day)).toISOString() });
+  await updateSchedule(host, old, { ...same, trigger: at(9) });
+  expect(find(ext)).toMatchObject({ trigger: at(9), expires });
+  await updateSchedule(host, old, { ...same, trigger: at(11) });
+  expect(find(ext)?.trigger).toEqual(at(11));
+  expect(find(ext)?.expires).toBeUndefined();
+  expect(writes(ext).map((call) => call.body)).toEqual([{ trigger: at(9) }, { trigger: at(11) }, { trigger: at(11), expires: false }]);
+  core.dispose();
+});
+
 test("a schedule deleted meanwhile is not made again, and the error says so", async () => {
   const { core, ext, host, old } = await setup();
   ext.automations = ext.automations.filter((entry) => entry.id !== old.id);

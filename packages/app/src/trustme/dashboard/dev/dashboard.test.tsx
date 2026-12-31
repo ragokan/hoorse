@@ -87,7 +87,9 @@ test("editing a schedule's name leaves its times as they were, and lists it once
   await app.press("id:trustme-schedule-save");
   await app.waitUntil(() => app.texts("id:trustme-schedule-name-aut_fx_standup")[0] === "Morning standup notes, short");
   expect(app.texts(row)).toEqual(before.map((text) => text.replace("Morning standup notes", "Morning standup notes, short")));
-  expect(app.count("id:trustme-schedules-list >> text:Edit")).toBe(2);
+  // The other schedule runs code, which this editor can't show and the daemon wouldn't take.
+  expect(app.count("id:trustme-schedule-aut_fx_deps")).toBe(1);
+  expect(app.count("id:trustme-schedules-list >> text:Edit")).toBe(1);
   app.dispose();
 });
 

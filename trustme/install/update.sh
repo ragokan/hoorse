@@ -9,9 +9,9 @@
 #
 # The built files come in one folder: the daemon, the web shell and the bundle, with the build's `commit` and a
 # SHA256SUMS of every file. `go` backs up first, and goes back by itself when OpenCode or the daemon doesn't come up, or
-# on Ctrl-C. A dropped SSH connection stops neither `go` nor `rollback`: both keep a log in <root>/backups. OpenCode is
-# stopped before its config changes, in both directions: it rereads opencode.json by itself, and an older plugin leaves
-# it to the old config to ask before mail is sent.
+# on Ctrl-C. A dropped SSH connection stops neither `go` nor `rollback`: both keep a log in <root>/backups, and while
+# one runs, every mode here stops with exit 3. OpenCode is stopped before its config changes, in both directions: it
+# rereads opencode.json by itself, and an older plugin leaves it to the old config to ask before mail is sent.
 #
 # Exit codes: 0 ok, 1 failed or blocked, 2 usage, 3 stopped with nothing changed.
 set -u -o pipefail; umask 077
@@ -56,6 +56,24 @@ bun_of() { print -r -- $HOME/.cache/hoorse/tools/bun-$(<$1/scripts/bun-version.t
 idle() { (cd $CO && $(bun_of $CO) trustme/install/precheck.ts --root $ROOT --wait 30); }
 configure() { (cd $CO && $(bun_of $CO) trustme/install/bootstrap.ts --root $ROOT); }
 clean() { [[ -z $(git --no-optional-locks -C $1 status --porcelain) ]]; }
+
+# One `go` or `rollback` at a time, whatever the commit. The kernel lets go of the lock when the worker ends, however it
+# ends; the steps it starts don't inherit it. `check` and `rehearse` only look, in a subshell that lets go at once.
+alone() {
+  local file=$ROOT/backups/lock
+  if [[ $MODE == (go|rollback) ]]; then
+    mkdir -p ${file:h} && : >>$file && lock $file
+  else
+    [[ ! -e $file ]] || (lock $file)
+  fi
+  case $? in
+  0) ;;
+  2) local logs=($ROOT/backups/*.log(Nom[1])); stop "an update is still running, see the log $logs" ;;
+  *) stop "can't lock $file: nothing changed" ;;
+  esac
+}
+# 2 when another process has it. Without a time to wait, that is 1, as for any error.
+lock() { zmodload zsh/system && zsystem flock -t 1 $1; }
 
 # Prints to the log and the terminal through a tee that outlives the terminal.
 log() {
@@ -196,6 +214,7 @@ interrupted() {
   esac
 }
 
+alone
 case $MODE in
 check) check && say "check OK" || { say "check: BLOCKED"; exit 1; } ;;
 rehearse)
@@ -208,7 +227,7 @@ rollback)
   log; back || exit 1 ;;
 go)
   [[ ! -e $BK/complete ]] || stop "$BK exists: this commit was tried before"
-  mkdir -p $ROOT/backups; log
+  log
   check || stop "nothing changed"
   stage=before; trap interrupted INT TERM
   rm -rf $BK # a backup that was cut off

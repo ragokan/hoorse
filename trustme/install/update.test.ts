@@ -178,6 +178,7 @@ exec ${process.execPath} "$@"\n`,
   const start = (mode: string) => {
     const child = Bun.spawn(command(mode, []), { env, stdout: "pipe", stderr: "ignore" });
     return {
+      pid: child.pid,
       exited: child.exited,
       kill: (signal: NodeJS.Signals) => child.kill(signal),
       closeOutput: () => void child.stdout.cancel(),
@@ -431,6 +432,42 @@ describe.skipIf(process.platform !== "darwin")("update.sh", () => {
     expect(await going.exited).toBe(3);
     expect(going.printed()).toContain("interrupted; nothing was restarted");
     expect([launcher.head(), launcher.now()]).toEqual([launcher.old, OLD]);
+  });
+
+  test("while one runs unseen, nothing else starts; one that was killed blocks nothing", async () => {
+    const h = host();
+    const running = {
+      code: 3,
+      out: expect.stringContaining("an update is still running, see the log"),
+    };
+    const all = () => ["check", "rehearse", "go", "rollback"].map((mode) => h.update(mode));
+    put(join(h.home, "hold-install"), "");
+    const going = h.startInTerminal("go");
+    await until(() => existsSync(join(h.home, "installing")));
+    going.close();
+    await Bun.sleep(200);
+    const log = h.log();
+    expect(all()).toEqual([running, running, running, running]);
+    expect(h.update("go").out).toContain(join(h.root, "backups", `${h.next.slice(0, 9)}.log`));
+    expect(h.log()).toBe(log);
+    rmSync(join(h.home, "hold-install"));
+    await until(() => h.log().includes("RESULT: OK"));
+    expect(h.now()).toEqual(NEXT);
+
+    // A rollback holds it too, until its worker is killed.
+    put(join(h.home, "hold-install"), "");
+    rmSync(join(h.home, "installing"));
+    const back = h.start("rollback");
+    await until(() => existsSync(join(h.home, "installing")));
+    expect(all()).toEqual([running, running, running, running]);
+    const worker = run(["pgrep", "-P", String(back.pid)]).stdout.trim();
+    process.kill(Number(worker), "SIGKILL");
+    await back.exited;
+    expect(h.update("check").out).not.toContain("still running");
+    rmSync(join(h.home, "hold-install"));
+    const again = h.update("rollback");
+    expect([again.code, again.out]).toEqual([0, expect.stringContaining("ROLLED BACK")]);
+    expect([h.head(), h.now()]).toEqual([h.old, OLD]);
   });
 
   test("closing the terminal stops nothing", async () => {
