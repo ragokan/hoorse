@@ -1,0 +1,256 @@
+// update.sh on a made-up host in a temporary folder: a small checkout with two commits, and stand-ins for launchctl,
+// codesign, curl and sleep. Nothing here reaches a real service.
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { run } from "./lib";
+
+const OPENCODE = "com.ragokan.trustme-opencode";
+const DAEMON = "com.ragokan.trustme-daemon";
+
+// Every step is a process of its own.
+setDefaultTimeout(60_000);
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function put(file: string, text: string, mode = 0o600) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text, { mode });
+  chmodSync(file, mode);
+}
+
+/** A host that runs `old`; `next` is the commit to go to. What each start of OpenCode found is in `starts()`. */
+function host(broken: { plugin?: true; config?: true } = {}) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "trustme-update-")));
+  roots.push(home);
+  const root = join(home, ".trustme");
+  const checkout = join(root, "hoorse");
+  const configFile = join(root, "opencode/config/opencode/opencode.json");
+  const state = join(home, "state");
+  const bin = join(home, "bin");
+  const log = join(home, "events.log");
+  const env = {
+    ...process.env,
+    HOME: home,
+    PATH: `${bin}:${process.env.PATH}`,
+    TMPDIR: home,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+  };
+  const git = (...args: string[]) => {
+    const identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+    const result = run(["git", "-C", checkout, ...identity, ...args], { env });
+    if (result.code !== 0) throw new Error(result.stderr);
+    return result.stdout.trim();
+  };
+
+  // The checkout: each commit's plugin and the config its bootstrap.ts writes carry the commit's name.
+  const commit = (name: string, plugin: string, bootstrap: string) => {
+    put(join(checkout, "scripts/bun-version.txt"), "9.9.9\n");
+    put(join(checkout, "packages/oc-plugin/src/index.ts"), "export {};\n");
+    put(join(checkout, "trustme/opencode-plugin/src/index.ts"), plugin);
+    put(
+      join(checkout, "trustme/install/precheck.ts"),
+      `import { existsSync } from "node:fs";\nprocess.exit(existsSync(${JSON.stringify(join(home, "busy"))}) ? 3 : 0);\n`,
+    );
+    put(join(checkout, "trustme/install/bootstrap.ts"), bootstrap);
+    put(join(checkout, "name"), name);
+    git("add", "-A");
+    git("commit", "-qm", name);
+    return git("rev-parse", "HEAD");
+  };
+  mkdirSync(checkout, { recursive: true });
+  git("init", "-q", "-b", "main");
+  const old = commit("old", "export {};\n", "");
+  const agent = join(home, "Library/LaunchAgents", `${OPENCODE}.plist`);
+  const next = commit(
+    "next",
+    broken.plugin ? 'throw new Error("broken");\n' : "export {};\n",
+    `import { appendFileSync, writeFileSync } from "node:fs";
+const up = Bun.spawnSync(["launchctl", "print", "gui/0/${OPENCODE}"]).exitCode === 0;
+appendFileSync(${JSON.stringify(log)}, up ? "launcher, with OpenCode running\\n" : "config\\n");
+if (up) process.exit(3);
+writeFileSync(${JSON.stringify(configFile)}, JSON.stringify({ from: "next", apiKey: "secret" }, null, 1));
+${broken.config ? "process.exit(1);" : ""}
+process.exit(Bun.spawnSync(["launchctl", "bootstrap", "gui/0", ${JSON.stringify(agent)}]).exitCode);
+`,
+  );
+  git("checkout", "-q", "--detach", old);
+
+  // The host's own files.
+  put(configFile, JSON.stringify({ from: "old", apiKey: "secret" }, null, 1));
+  put(join(root, "opencode/config/opencode/service.json"), "{}");
+  put(
+    join(root, "opencode/state/opencode/service.json"),
+    JSON.stringify({ url: "http://instance", password: "p" }),
+  );
+  put(agent, `<key>Label</key><string>${OPENCODE}</string>`);
+  put(join(root, "bin/trustme-daemon"), "old daemon", 0o755);
+  put(join(root, "web/index.html"), "old");
+  put(join(root, "web/sw.js"), "old");
+  put(join(root, "daemon/agents.json"), "{}");
+  put(join(home, "new/web/index.html"), "next");
+  put(join(home, "new/web/sw.js"), "next");
+  put(join(home, "new/daemon"), "next daemon", 0o755);
+
+  // The stand-ins.
+  const real = readFileSync(join(import.meta.dir, "test/fakes/launchctl"), "utf8");
+  put(join(home, "launchctl.ts"), real);
+  const script = (name: string, text: string) => put(join(bin, name), `#!/bin/sh\n${text}`, 0o755);
+  script(
+    "launchctl",
+    `FAKE_LAUNCHCTL_DIR=${state} ${process.execPath} ${home}/launchctl.ts "$@" || exit $?
+case "$1" in bootstrap) echo "start: checkout $(cat ${checkout}/name), config $(jq -r .from ${configFile})" >>${log} ;; esac\n`,
+  );
+  script(
+    "codesign",
+    `for file; do :; done\n[ "$1" = --verify ] || { grep -q daemon "$file" && echo "designated => us"; }\n`,
+  );
+  script("sleep", "exit 0\n");
+  script(
+    "curl",
+    `for url; do :; done
+grep -q broken ${root}/bin/trustme-daemon && broken=1
+case "$url" in
+  *3739/api/health) printf "\${broken:+500}"; [ -n "$broken" ] || printf 200 ;;
+  *3739/api/status) printf 401 ;;
+  *) echo '{"version":"2.7.0"}' ;;
+esac\n`,
+  );
+  put(
+    join(home, ".cache/hoorse/tools/bun-9.9.9/bun"),
+    `#!/bin/sh\ncase "$1" in install|run) exit 0 ;; esac\nexec ${process.execPath} "$@"\n`,
+    0o755,
+  );
+  for (const label of [OPENCODE, DAEMON]) put(join(state, "running", label), "1");
+
+  const update = (mode: string, ...more: string[]) => {
+    const files = ["--web", join(home, "new/web"), "--daemon", join(home, "new/daemon")];
+    const file = join(import.meta.dir, "update.sh");
+    const result = run(["zsh", "-f", file, mode, "--commit", next, ...files, ...more], { env });
+    return { code: result.code, out: result.stdout + result.stderr };
+  };
+  return {
+    home,
+    root,
+    old,
+    next,
+    git,
+    update,
+    head: () => git("rev-parse", "HEAD"),
+    events: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []),
+    /** What the host runs: its config, daemon and web shell. */
+    now: () => [
+      JSON.parse(readFileSync(configFile, "utf8")).from,
+      readFileSync(join(root, "bin/trustme-daemon"), "utf8"),
+      readFileSync(join(root, "web/index.html"), "utf8"),
+      readFileSync(join(root, "web/sw.js"), "utf8"),
+    ],
+  };
+}
+
+const OLD = ["old", "old daemon", "old", "old"];
+const NEXT = ["next", "next daemon", "next", "next"];
+
+describe.skipIf(process.platform !== "darwin")("update.sh", () => {
+  test("go moves everything, with OpenCode stopped while its config changes, and rollback brings it all back", () => {
+    const h = host();
+    const gone = h.update("go");
+    expect([gone.code, gone.out]).toEqual([0, expect.stringContaining("RESULT: OK")]);
+    expect(h.head()).toBe(h.next);
+    expect(h.now()).toEqual(NEXT);
+    expect(h.events()).toEqual([
+      "launcher, with OpenCode running",
+      "config",
+      "start: checkout next, config next",
+    ]);
+    expect(gone.out).toContain('"from": "next"');
+    expect(gone.out).not.toContain("secret");
+
+    const back = h.update("rollback");
+    expect([back.code, back.out]).toEqual([0, expect.stringContaining("ROLLED BACK")]);
+    expect(h.head()).toBe(h.old);
+    expect(h.now()).toEqual(OLD);
+    expect(h.events().at(-1)).toBe("start: checkout old, config old");
+  });
+
+  test("a bootstrap or a daemon that fails goes back by itself, config and plugin together", () => {
+    const failing = host({ config: true });
+    const daemon = host();
+    put(join(daemon.home, "new/daemon"), "broken daemon", 0o755);
+    for (const h of [failing, daemon]) {
+      const result = h.update("go");
+      expect([result.code, result.out]).toEqual([1, expect.stringContaining("ROLLED BACK")]);
+      expect(h.head()).toBe(h.old);
+      expect(h.now()).toEqual(OLD);
+      expect(h.events().at(-1)).toBe("start: checkout old, config old");
+    }
+  });
+
+  test("a plugin that doesn't load, or a busy host, restarts nothing", () => {
+    const plugin = host({ plugin: true });
+    expect(plugin.update("go").code).toBe(3);
+    const busy = host();
+    put(join(busy.home, "busy"), "");
+    expect(busy.update("go").code).toBe(3);
+    for (const h of [plugin, busy]) {
+      expect(h.head()).toBe(h.old);
+      expect(h.now()).toEqual(OLD);
+      expect(h.events()).toEqual([]);
+      expect(existsSync(join(h.root, "backups", h.next.slice(0, 9)))).toBe(false);
+    }
+  });
+
+  test("check and rehearse change nothing, and a commit can come in a bundle", () => {
+    const h = host();
+    const bundle = join(h.home, "next.bundle");
+    h.git("branch", "release", h.next);
+    h.git("bundle", "create", "-q", bundle, "release", `^${h.old}`);
+    h.git("branch", "-D", "release", "main");
+    h.git("reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all");
+    h.git("gc", "-q", "--prune=now");
+    const files = readdirSync(h.root);
+    expect(h.update("check").out).toContain("isn't in the checkout");
+    expect(h.update("check", "--bundle", bundle).code).toBe(0);
+    const rehearsed = h.update("rehearse", "--bundle", bundle);
+    expect([rehearsed.code, rehearsed.out]).toEqual([0, expect.stringContaining("rehearsal OK")]);
+    expect(h.head()).toBe(h.old);
+    expect(h.now()).toEqual(OLD);
+    expect(h.events()).toEqual([]);
+    expect(readdirSync(h.root)).toEqual(files);
+    expect(h.update("go", "--bundle", bundle).code).toBe(0);
+    expect(h.now()).toEqual(NEXT);
+  });
+
+  test("a daemon signed by someone else, a changed checkout or a wrong option is refused", () => {
+    const h = host();
+    put(join(h.home, "new/daemon"), "unsigned", 0o755);
+    expect(h.update("go")).toEqual({ code: 3, out: expect.stringContaining("isn't signed") });
+    const changed = host();
+    cpSync(join(changed.home, "new/web"), join(changed.root, "hoorse/extra"), { recursive: true });
+    expect(changed.update("go")).toEqual({
+      code: 3,
+      out: expect.stringContaining("local changes"),
+    });
+    expect(changed.update("go", "--force", "yes").code).toBe(2);
+    expect(changed.update("rollback")).toEqual({
+      code: 3,
+      out: expect.stringContaining("no backup"),
+    });
+  });
+});

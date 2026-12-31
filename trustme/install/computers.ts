@@ -1,7 +1,7 @@
 // The agents' computers at a glance (docs/trustme.md#agent-computers): whether they are on and with what budget, each
 // computer's state, its memory on the host and its last command, and the end of their log. Reads only; it starts and
 // stops nothing. Turning computers off is `"enabled": false` in <root>/computers.json. With --pull it pulls the image new
-// computers start from instead (refresh.ts and bootstrap.ts run that last).
+// computers start from instead (bootstrap.ts runs that last).
 //   bun trustme/install/computers.ts [--root DIR] [--json] [--pull [--dry-run]]
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";

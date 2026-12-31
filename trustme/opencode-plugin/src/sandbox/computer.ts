@@ -136,7 +136,7 @@ function machineArgs(
  * Pulls the image new computers start from into the state folder, so no agent's first command waits for it: the first
  * computer in a state folder otherwise spends 8-13 s on the download, and each one after it starts in about 2 s. The
  * pull is a throwaway machine of the computers' own size, since smolvm prepares the image once per disk size: one at
- * its default size would leave the first computer preparing its own. The installer and each refresh run it
+ * its default size would leave the first computer preparing its own. bootstrap.ts runs it
  * (trustme/install/computers.ts). Rejects with smolvm's error.
  */
 export async function pullImage(

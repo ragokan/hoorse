@@ -1,9 +1,8 @@
 # Trustme install scripts
 
-Bun scripts that install and operate the Trustme host: the Hoorse checkout at `~/.trustme/hoorse`, the
-OpenCode instance, the Hoorse daemon and its launchd agent, the Cloudflare tunnel route switch, and the
-acceptance checks. They run from Trustme's Hoorse checkout with Bun only (no repo dependencies), take
-`--dry-run`, and share exit codes:
+Scripts that install, update and operate the Trustme host: the Hoorse checkout at `~/.trustme/hoorse`, the OpenCode
+instance, the Hoorse daemon and its launchd agent, and the acceptance checks. The Bun ones run from Trustme's Hoorse
+checkout and take `--dry-run`. All share exit codes:
 
 | code | meaning                                                          |
 | ---- | ---------------------------------------------------------------- |
@@ -13,27 +12,39 @@ acceptance checks. They run from Trustme's Hoorse checkout with Bun only (no rep
 | 3    | refused: services running, dirty checkout, unexpected live state |
 | 4    | tunnel only: no tunnel-edit API token; dashboard steps follow    |
 
-Every script accepts `--json` and prints `{ ok, code, lines }` instead of lines. `--dry-run` prints the
-plan and changes nothing (read-only probes such as `launchctl print` and the tunnel GET still run).
+Every Bun script accepts `--json` and prints `{ ok, code, lines }` instead of lines. `--dry-run` prints the
+plan and changes nothing (read-only probes such as `launchctl print` still run).
 
-## refresh.ts
+## update.sh
 
 ```
-bun trustme/install/refresh.ts --sha <40-hex> [--checkout DIR] [--remote origin] [--web DIR]
-     [--root DIR] [--daemon-binary FILE] [--restart] [--dry-run] [--json]
+zsh update.sh check|rehearse|go --commit SHA --web DIR --daemon FILE [--bundle FILE] [--hostname HOST] [--root DIR]
+zsh update.sh rollback --commit SHA [--root DIR]
 ```
 
-Moves the checkout to the commit (`git fetch` when the commit is not local, then detached
-`git checkout`), installs with the CI Bun for `scripts/bun-version.txt` (`bun install --frozen-lockfile`),
-and replaces `<root>/web` with the built web shell (`packages/app/artifacts/web/trustme` in the
-checkout, or `--web`). The checkout must be clean and its remote must look like `ragokan/hoorse`.
-While `com.ragokan.trustme-opencode` or `com.ragokan.trustme-daemon` is loaded, it refuses unless
-`--restart`: with `--restart` it boots both out, refreshes, and bootstraps each installed plist again
-(instance first). Before the services start, it puts oc-plugin's compiled Claude launcher for the new checkout in
-`<root>/home/.local/bin` ([Claude launcher](../../docs/trustme.md#claude-launcher)) and, when the daemon's agent runs
-`<root>/bin/trustme-daemon`, a compiled daemon for it ([Compiled daemon](../../docs/trustme.md#compiled-daemon): built
-with the CI Bun, or copied from `--daemon-binary`); last, with the services running again, it pulls the computers' image
-([computers.ts](#computersts) `--pull`).
+Moves a running host to another commit: the checkout with both plugins, the instance's config, the compiled daemon and
+the web shell. Copy it to the host beside the built files and run it from there, because `go` moves the checkout it
+comes from. `--daemon` is a `trustme` program signed by the same identity as the installed one
+([Compiled daemon](../../docs/trustme.md#compiled-daemon)), `--web` is the built web shell, and `--bundle` is a git
+bundle with the commit for a host that can't fetch it.
+
+- `check` reads only. `rehearse` also moves a throwaway copy of the checkout, installs its dependencies and loads both
+  plugins. Run both before `go`.
+- `go` waits until Trustme is idle (`precheck.ts`), copies what it replaces to `<root>/backups/<commit>`, moves the
+  checkout and puts the new Claude launcher in place. Then it stops OpenCode, runs `bootstrap.ts`, which writes the
+  config and starts it, and replaces the daemon and the web shell. It prints what changed in `opencode.json` and, with
+  `--hostname`, runs `checks.ts`.
+- When OpenCode or the daemon doesn't come up, `go` goes back by itself. `rollback` does the same later.
+
+**The config and the plugin move together, in both directions.** Never write one release's config beside another's
+plugin: from 0.1.11 the plugin asks before an agent sends mail, and the config no longer does. By hand, that is
+`launchctl bootout gui/$(id -u)/com.ragokan.trustme-opencode`, then the checkout, then `bootstrap.ts`. To go back, stop
+it, put back `opencode.json`, `service.json`, `cc-proxy/config.json` and both copies of the launchd plist, move the
+checkout, and `launchctl bootstrap` the plist.
+
+The backup's `daemon-home` holds the daemon's data as it was. Going back leaves the current data in place, so nothing
+members did since is lost; copy a file back by hand if a release damaged it. A second `go` to a commit refuses while its
+backup exists: move that away first.
 
 ## bootstrap.ts
 
@@ -53,7 +64,8 @@ opencode-improved `<checkout>/packages/oc-plugin`, OpenCode `<root>/opencode/bin
 it refuses to run without),
 `cc-proxy`/`claude` under `~/.local/bin` when present. It compares the generated files against the
 installed ones: a second run with the same inputs is a no-op (no writes, no launchctl change), and a
-difference while the instance is loaded is refused unless `--restart`. Last, it pulls the computers' image
+difference while the instance is loaded is refused unless `--restart`. The browser settings (`--browser-person` and the
+Ardia paths) stay as installed when a run doesn't name them; `--browser-person ""` removes the person. Last, it pulls the computers' image
 ([computers.ts](#computersts) `--pull`), also on an up-to-date run.
 
 ## daemon.ts
@@ -73,7 +85,7 @@ environment (login `HOME`, `HOORSE_HOME=~/.trustme/daemon`,
 `NODE_ENV=production`, `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0`, `Umask 63`, `RunAtLoad`, `KeepAlive`,
 logs in `~/.trustme/daemon/`). `--binary FILE` runs a compiled Trustme daemon binary directly
 (without Bun or the checkout entry); the plist's `ProgramArguments` is then only that binary. The
-conventional file is `<root>/bin/trustme-daemon`, the one `refresh.ts` keeps current.
+conventional file is `<root>/bin/trustme-daemon`, the one `update.sh` keeps current.
 A matching install is a no-op; a changed config while loaded is refused unless `--restart`. If the
 config has a hash but the plain password file is gone it refuses unless `--reset-password`. Bun defaults to `~/.bun/bin/bun`, not the CI Bun under `~/.cache`, which may sit on an external volume
 that launchd jobs can't open. The
@@ -152,7 +164,7 @@ bun trustme/install/computers.ts [--root DIR] [--json] [--pull [--dry-run]]
 
 Prints the agents' computers' status ([docs/trustme.md](../../docs/trustme.md#agent-computers)); read-only. With
 `--pull` it pulls the image new computers start from into `<root>/computers` instead: a throwaway machine of the
-computers' size from `computers.json`, since smolvm prepares the image per disk size. refresh.ts and bootstrap.ts run
+computers' size from `computers.json`, since smolvm prepares the image per disk size. bootstrap.ts runs
 it last; there a failed pull is a `warning:` line and the script still exits 0, while `--pull` alone exits 1. With
 computers off it pulls nothing and says why.
 

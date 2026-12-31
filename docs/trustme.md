@@ -126,9 +126,9 @@ both.
 Every Claude launch runs opencode-improved's launcher in a process of its own, as the compiled `claude-launcher` when
 the plugin finds a current one ([plugin README](../packages/oc-plugin/README.md#claude-launcher-binary)), else its
 source under the `bun` on the service's PATH. The plugin looks in its HOME first, so Trustme's copy is
-`<root>/home/.local/bin/claude-launcher`, a file of its own: `bootstrap.ts` and `refresh.ts` put it there before the
-instance starts (`trustme/install/launcher.ts`). They copy a build that answers the checkout's stamp (beside the host's
-Hoorse, in a Hoorse app, in the checkout's `artifacts/`), or build the launcher alone, ad-hoc signed, with the
+`<root>/home/.local/bin/claude-launcher`, a file of its own: `bootstrap.ts` puts it there before the
+instance starts (`trustme/install/launcher.ts`). It copies a build that answers the checkout's stamp (beside the host's
+Hoorse, in a Hoorse app, in the checkout's `artifacts/`), or builds the launcher alone, ad-hoc signed, with the
 checkout's CI Bun; `checks.ts` reads which one the running instance's wrapper chose. Without one, launches still work
 from source, so the service's PATH keeps `~/.bun/bin`: `BUN_BE_BUN` can't turn an AOT OpenCode into Bun, and the AOT
 OpenCode needs `bun` on PATH itself.
@@ -137,12 +137,10 @@ OpenCode needs `bun` on PATH itself.
 
 The daemon runs from source under `~/.bun/bin/bun` unless `daemon.ts` is given `--binary`: then its launchd agent runs
 the compiled `trustme` program of `scripts/build-binaries.ts` (Bun 1.5 AOT, no Bun at run time) from
-`<root>/bin/trustme-daemon`, a file of Trustme's own. The binary is a snapshot of its checkout, so once the agent runs
-it, `refresh.ts` puts one for the new checkout in place before the services start: a build of that program alone with
-the checkout's CI Bun, ad-hoc signed (`trustme/install/daemon-binary.ts`), or with `--daemon-binary FILE` a copy of a
-file built and signed elsewhere. A build that fails stops the refresh and leaves the old binary where it is. An ad-hoc
-build is a new code identity every time, so a macOS privacy grant made to the file does not survive a refresh: where
-the daemon needs one, build on the signing Mac and pass `--daemon-binary`. To go back to source, run `daemon.ts --hostname HOST --restart` without `--binary`.
+`<root>/bin/trustme-daemon`, a file of Trustme's own. The binary is a snapshot of its checkout, so
+`update.sh` replaces both. Build it with the checkout's CI Bun: `bun scripts/build-binaries.ts --trustme --only=trustme`.
+macOS ties a privacy grant to the file's signer, so sign every build with one Developer ID; `update.sh` refuses a binary
+signed by someone else than the installed one. To go back to source, run `daemon.ts --hostname HOST --restart` without `--binary`.
 
 ## What a member may ask
 
@@ -184,7 +182,7 @@ Each agent's commands run in a computer of its own: a [smolvm](https://github.co
 plugin's shell hook (`trustme/opencode-plugin/src/sandbox/`) points OpenCode's shell at `bin/computer-shell`, which runs
 the command in the computer with `smolvm machine exec`. The computer starts on the first command and stops after its
 idle time: a quarter of a second, or about 2 s the first time it starts. smolvm downloads the image once per state
-folder and prepares it once per disk size, so the installer and each refresh pull it with the computers' own size
+folder and prepares it once per disk size, so `bootstrap.ts` pulls it with the computers' own size
 (`computers.ts --pull`); without that, the first computer waits 8-13 s for it. A pull at smolvm's default size helps no
 computer. A command never runs on the host:
 with computers off, or in a chat outside an agent's folder, the shell is denied in a plain sentence.
@@ -561,17 +559,17 @@ release kit's, outside the repo. Install over an existing Trustme only: uninstal
 
 ## Install
 
-The install scripts live in `trustme/install/` and run with Bun from Trustme's checkout before its dependencies are
-installed; [the README there](../trustme/install/README.md) lists each script's flags, exit codes and checks. The
-shared exit codes are 0 ok, 1 failed, 2 usage, 3 refused and 4 no tunnel API token (dashboard steps follow).
+The install scripts live in `trustme/install/`; [the README there](../trustme/install/README.md) lists each script's
+flags, exit codes and checks.
 
-Fresh host order: clone Hoorse into `~/.trustme/hoorse` at the release SHA, `refresh.ts --sha <sha>`, `bootstrap.ts`
-(the instance), `daemon.ts --hostname <host>` once the daemon entry exists, `checks.ts --hostname <host>` (all checks
-must pass), then `tunnel.ts --to-daemon --hostname <host>` with account and tunnel ids from the host config.
-`tunnel.ts --rollback` points the same rule back at the old daemon. `bootstrap.ts` and `daemon.ts` compare generated
-files with the installed ones: with the same inputs they change nothing, and a difference while the job is loaded
-is refused unless `--restart`.
-So a checkout update that changes no generated file, such as new plugin code, restarts nothing even with `--restart`:
+A new host: clone Hoorse into `~/.trustme/hoorse` at the release's commit and, with the CI Bun, run
+`bun install --frozen-lockfile` there and `bun run aot` in `packages/oc-plugin`. Copy the web shell to `~/.trustme/web`
+and the compiled daemon to `~/.trustme/bin/trustme-daemon`, then run `bootstrap.ts` (the instance),
+`daemon.ts --hostname <host> --binary ~/.trustme/bin/trustme-daemon` and `checks.ts --hostname <host>`. Point the
+tunnel's public hostname at `http://127.0.0.1:3739` last. Later releases go through `update.sh`.
+
+`bootstrap.ts` and `daemon.ts` compare generated files with the installed ones: with the same inputs they change
+nothing, and a difference while the job is loaded is refused unless `--restart`. So a checkout update that changes no generated file, such as new plugin code, restarts nothing even with `--restart`:
 restart it with `launchctl kickstart -k gui/$(id -u)/com.ragokan.trustme-opencode`. Before any restart, `precheck.ts`
 must exit 0: it counts running turns, permission requests and forms, and waits for the daemon's calls in flight,
 because a restart in the middle of a delete or an edit leaves it half done.
