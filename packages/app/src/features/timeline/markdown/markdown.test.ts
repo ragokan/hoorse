@@ -10,7 +10,7 @@ import { classifyAssistantFileLink, classifyForResolution, collectInlineCodePath
 import { engineSource, engineSourceCacheStats, ENGINE_SOURCE_CACHE_LIMIT, ENGINE_SOURCE_CACHE_CHARS } from "./engine-source";
 import { readableHtml } from "./reply-html";
 import { revealHiddenCode, revealMarkdownForCopy } from "./hidden-code";
-import { WEB_STREAM_STRATEGY } from "../logic/stream-strategy";
+import { copyTextOf } from "../logic/layout";
 import { createMarkdownClipboardContent } from "./html";
 import { classifyLinkTarget, isBlockedLinkTarget, shouldConfirmExternalLink, withReplyImageGalleries } from "./source";
 import type { TextViewBlock } from "nsh/base";
@@ -576,9 +576,7 @@ describe("hidden-code.test", () => {
 
   test("the timeline's Copy turn collects the revealed Markdown", () => {
     const text = `run \`a${ZWSP}b\` and see [docs](https://example.com/a${ZWSP}b)`;
-    const copied = WEB_STREAM_STRATEGY.collectAssistantResponseContent([
-      { kind: "assistant_message", id: "reply", text, timestamp: new Date(0) },
-    ], 0);
+    const copied = copyTextOf({ items: [{ kind: "assistant_message", id: "reply", text, timestamp: new Date(0) }] });
     expect(copied).toBe(`run \`a${MARKER}b\` and see [docs](https://example.com/a${MARKER}b)`);
   });
 });

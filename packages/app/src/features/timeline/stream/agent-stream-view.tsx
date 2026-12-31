@@ -24,11 +24,10 @@ import { Icon } from "../../../ui/icons/Icon";
 import { UiText } from "../../../ui/text";
 import { genuiBuild } from "../logic/genui-registry";
 import { describeToolCall, type GroupableItem } from "../logic/grouping";
-import { createStreamLayout, type StreamLayoutItem, type TurnFooterHost } from "../logic/layout";
+import { copyTextOf, createStreamLayout, type StreamLayoutItem, type TurnFooterHost } from "../logic/layout";
 import type { ReadingRowReplacements } from "../logic/reading-anchor";
 import { isQuestionCard } from "../logic/question-model";
 import { createStreamPresentation, type StreamPresentation } from "../logic/stream-presentation";
-import { WEB_STREAM_STRATEGY } from "../logic/stream-strategy";
 import { isAgentMessageRow, type StreamItem, type ToolCallItem } from "../logic/stream-types";
 import { createStreamTurnTiming } from "../logic/turn-time";
 import { Pressable } from "../../../ui/controls/pressable";
@@ -453,22 +452,22 @@ function StreamItemWrapper(props: { layout: () => StreamLayoutItem; children: JS
 /** A completed turn's footer row (`CompletedTurnFooterRow`): 6 below the turn, the column's width. */
 function CompletedTurnFooterRow(props: { host: () => TurnFooterHost; model: StreamModel }) {
   const env = useTimeline();
-  const start = () => props.host().items[props.host().startIndex];
+  const reply = () => props.host().items.at(-1);
   // `handleFork`: through the reply the footer sits under, when it has an id of its own.
   const fork = () => {
-    const boundary = resolveAssistantTurnForkBoundary(start());
+    const boundary = resolveAssistantTurnForkBoundary(reply());
     const handler = env.forkTurn?.();
     return boundary && handler ? (mode: AssistantForkMode) => handler(boundary.boundaryMessageId, mode) : undefined;
   };
-  const getContent = () => WEB_STREAM_STRATEGY.collectAssistantResponseContent(props.host().items, props.host().startIndex);
-  const messageId = () => start()?.messageId;
+  const getContent = () => copyTextOf(props.host());
+  const messageId = () => reply()?.messageId;
   // The stats follow every message of the chat: a streamed delta elsewhere leaves these values, and the footer, as they are.
   const durationMs = computed(() => (messageId() ? props.model.stats.durationMs(messageId()!) : undefined));
   const hasStats = computed(() => !!messageId() && props.model.stats.has(messageId()!));
   return (
     <View class={cx(COLUMN, "mt-1.5")} testID="turn-footer-row">
       <AssistantTurnFooter
-        getContent={start()?.kind === "assistant_message" ? getContent : undefined}
+        getContent={reply()?.kind === "assistant_message" ? getContent : undefined}
         completedAt={props.host().timing?.completedAt}
         durationMs={durationMs()}
         stats={hasStats() ? (hitSlop) => <TurnStatsButton stats={props.model.stats} messageId={messageId()!} hitSlop={hitSlop} /> : undefined}
@@ -640,7 +639,6 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const timing = computed(() => deriveTiming({ isTurnActive: running(), tail: presentation().tail, head: presentation().head }).byItemId);
   const layout = computed(() =>
     layoutStream({
-      strategy: WEB_STREAM_STRATEGY,
       isTurnActive: running(),
       history: presentation().tail,
       liveHead: presentation().head,

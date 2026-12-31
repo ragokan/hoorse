@@ -5,7 +5,6 @@ import { createNativeHistoryStream } from "../../../core/model/history-placehold
 import { olderPageMessages } from "../../session/dev/older-page-fixture";
 import { createStreamLayout, type StreamLayoutItem } from "./layout";
 import { createStreamPresentation } from "./stream-presentation";
-import { WEB_STREAM_STRATEGY } from "./stream-strategy";
 import { createStreamTurnTiming } from "./turn-time";
 
 /** The stages a stream view runs, with the state it keeps between updates. */
@@ -18,7 +17,7 @@ function stages() {
     const snapshot = chat.update(messages);
     const presented = present({ tail: snapshot.items, head: snapshot.head, isTurnActive: snapshot.running });
     const timing = deriveTiming({ isTurnActive: snapshot.running, tail: presented.tail, head: presented.head }).byItemId;
-    return layout({ strategy: WEB_STREAM_STRATEGY, isTurnActive: snapshot.running, history: presented.tail, liveHead: presented.head, timingByItemId: timing });
+    return layout({ isTurnActive: snapshot.running, history: presented.tail, liveHead: presented.head, timingByItemId: timing });
   };
 }
 
