@@ -74,21 +74,25 @@ function sample(app: App, probe: SweepProbe, index: number): Frame {
   return { index, counts, layouts: anchorLayouts(app, probe.anchors ?? {}), texts: app.texts(), work: app.workCounts() };
 }
 
-/** Where each anchor is, by name. An `id:` anchor that one view carries is read from one `layoutTree()`: each `layout()`
- * call places the whole tree again, and a sweep reads every anchor on every frame. */
-function anchorLayouts(app: App, anchors: Record<string, string>): Record<string, ViewLayout | null> {
-  // Views by testID; null once two share one, so `layout()` picks between them as it does for any other selector.
+/** Every view's place by testID; null once two share one, so `layout()` picks between them as for any other selector. */
+function viewsByTestID(app: App): Map<string, ViewLayout | null> {
   const byId = new Map<string, ViewLayout | null>();
   const walk = ({ testID, frame, hidden, clipped, children }: LayoutTreeNode) => {
     if (testID) byId.set(testID, byId.has(testID) || hidden || clipped ? null : { ...frame, hidden, clipped });
     children.forEach(walk);
   };
   app.layoutTree().forEach(walk);
+  return byId;
+}
+
+/** Where each anchor is, by name. Each `layout()` call places the whole tree again and a sweep reads after every frame, so
+ * two or more plain `id:` anchors share one `layoutTree()`. For fewer the tree costs more than it saves: enough, in the
+ * disclosure sweeps, to overrun NSH's 2 s budget for a call into JS on a loaded host. */
+function anchorLayouts(app: App, anchors: Record<string, string>): Record<string, ViewLayout | null> {
+  const read = Object.entries(anchors).map(([name, selector]) => ({ name, selector, testID: /^id:([\w-]+)$/.exec(selector)?.[1] }));
+  const byId = read.filter((anchor) => anchor.testID).length > 1 ? viewsByTestID(app) : undefined;
   const layouts: Record<string, ViewLayout | null> = {};
-  for (const [name, selector] of Object.entries(anchors)) {
-    const testID = /^id:([\w-]+)$/.exec(selector)?.[1];
-    layouts[name] = (testID ? byId.get(testID) : undefined) ?? app.layout(selector);
-  }
+  for (const { name, selector, testID } of read) layouts[name] = (testID ? byId?.get(testID) : undefined) ?? app.layout(selector);
   return layouts;
 }
 
