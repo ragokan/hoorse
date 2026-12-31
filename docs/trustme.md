@@ -553,8 +553,8 @@ before any Trustme install-over and never uninstalls; iOS device builds are neve
 
 ## Signing for Android
 
-`trustme/install/sign-android.sh` signs an unsigned Trustme APK with Trustme's own release key
-([README](../trustme/install/README.md#sign-androidsh)); building, signing and installing on named devices is the
+`trustme/install/sign-android.sh` signs an unsigned Trustme APK
+([README](../trustme/install/README.md#sign-androidsh)) and needs the key of the installed app, because Android refuses an update signed with another; building, signing and installing on named devices is the
 release kit's, outside the repo. Install over an existing Trustme only: uninstalling it deletes the member's sign-in.
 
 ## Install
