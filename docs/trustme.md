@@ -204,7 +204,8 @@ with computers off, or in a chat outside an agent's folder, the shell is denied 
 
 - **Budget.** Left out, the numbers are the ones above, sized for a 16 GiB host that runs other services
   (`COMPUTER_DEFAULTS` in `src/sandbox/computer.ts`). A computer past `maxRunning` stops the longest idle one; when every
-  running computer has a command in flight, the new command gets a plain "try again in a minute". A raised CPU or
+  running computer has a command in flight, the new command gets a plain "try again in a minute". The instance looks
+  for idle ones once a minute, and only while one may be running. A raised CPU or
   memory number applies to each computer at its next start (`smolvm machine update`); `storageGiB` and `overlayGiB`
   apply to new computers only.
 - **Kill switch.** `"enabled": false` denies every agent's shell at once, and the instance stops the running computers
