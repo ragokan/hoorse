@@ -26,6 +26,8 @@ export const BURST_MESSAGES = 12;
 const MAX_PROMPT_TEXT = 12_000;
 const MAX_NEW = 5;
 const MAX_SESSIONS = 1_000;
+/** In the file of checked chats: the time that holds for every chat it doesn't name. */
+const OTHERS = "others";
 
 interface ChatMessage {
   type?: unknown;
@@ -114,16 +116,27 @@ export function parseCandidates(reply: string, people: ReadonlySet<string>): Can
  * process, so a write reads it again and nothing runs in between.
  */
 class Checkpoints {
-  constructor(private readonly path: string) {}
+  constructor(private readonly path: string) {
+    // Before 0.1.11 the file lost chats. Checking those again would bring back memories people deleted, so what it
+    // doesn't name counts as checked until the first start with it.
+    const saved = this.all();
+    if (Object.keys(saved).length > 0 && saved[OTHERS] === undefined)
+      this.write({ [OTHERS]: Date.now(), ...saved });
+  }
 
   get(sessionID: string): number {
-    return this.all()[sessionID] ?? 0;
+    const saved = this.all();
+    return saved[sessionID] ?? saved[OTHERS] ?? 0;
   }
 
   set(sessionID: string, time: number) {
-    const { [sessionID]: _, ...others } = this.all();
-    const kept = Object.entries(others).slice(1 - MAX_SESSIONS);
-    writeAtomic(this.path, JSON.stringify(Object.fromEntries([...kept, [sessionID, time]])));
+    const { [sessionID]: _, [OTHERS]: others = 0, ...chats } = this.all();
+    const kept = Object.entries(chats).slice(1 - MAX_SESSIONS);
+    this.write({ [OTHERS]: others, ...Object.fromEntries(kept), [sessionID]: time });
+  }
+
+  private write(saved: Record<string, number>) {
+    writeAtomic(this.path, JSON.stringify(saved));
   }
 
   private all(): Record<string, number> {

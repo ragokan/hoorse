@@ -279,7 +279,7 @@ carry, after their personal instructions, the newest within 8,000 characters. Th
 - Memories are also saved automatically. Once a chat with a person's messages has been quiet for three minutes, or
   at once after twelve new messages, one side request in the chat's own context (`session.generate`, which the chat
   doesn't show) picks out lasting facts, saved as `automatic` (`src/memory/auto.ts`). `<root>/memory/automatic.json`
-  holds each chat's last checked message, so nothing is read twice. Subagents, other folders and chats where no person
+  holds each chat's last checked message, so nothing is read twice; its `others` holds for a chat it doesn't name. Subagents, other folders and chats where no person
   wrote are skipped. Compaction is no trigger: the burst check reaches a long chat before it compacts.
 - The base `trustme` instructions tell every agent to keep memories with the tools; agents' own `AGENTS.md` stay as
   they are.

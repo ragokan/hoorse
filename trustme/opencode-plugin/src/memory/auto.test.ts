@@ -232,6 +232,27 @@ test("agents keep each other's checked chats, so a reload doesn't ask about them
   expect(home.prompts).toHaveLength(2);
 });
 
+test("a chat an older file lost counts as checked until the update, so a deleted memory stays deleted", async () => {
+  const options = { root: join(root, "older"), settingsFile };
+  await mkdir(join(options.root, "memory"), { recursive: true });
+  await writeFile(join(options.root, "memory", "automatic.json"), JSON.stringify({ kept: 3 }));
+  const lost: FakeSession = { directory: agentDir, messages: [user(5, "I like tea", "alex")] };
+  const kept: FakeSession = { directory: agentDir, messages: [user(5, "I like jam", "alex")] };
+  const { ctx, prompts } = fake({ lost, kept }, []);
+  // Again after a restart: the update's moment stays the first one.
+  for (let start = 0; start < 2; start++) {
+    const auto = (await registerAutoMemory(ctx, options))!;
+    await auto.check("lost");
+    await auto.dispose();
+  }
+  expect(prompts).toHaveLength(0);
+  lost.messages.push(user(Date.now() + 1_000, "I like honey", "alex"));
+  const auto = (await registerAutoMemory(ctx, options))!;
+  await auto.check("lost");
+  await auto.check("kept");
+  expect(prompts.map(({ prompt }) => /I like (.*)/.exec(prompt)?.[1])).toEqual(["honey", "jam"]);
+});
+
 test("no root, no automatic memories", async () => {
   const { ctx } = fake({}, []);
   expect(await registerAutoMemory(ctx, { settingsFile })).toBeUndefined();
