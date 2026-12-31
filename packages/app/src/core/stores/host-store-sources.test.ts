@@ -315,6 +315,33 @@ describe("one host's statuses", () => {
     expect(changed.filter((id) => host.sessionStatus(id)?.type === "idle")).toEqual([fixtureIds.idle]);
   });
 
+  test("a run's start and its end each change them once: the record read again after the event says the same", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const id = fixtureIds.readyToReview;
+    await sleep(100);
+    let changes = -1;
+    effect(() => void (host.sessions(), changes++));
+    const reads = () => fake.calls.filter((call) => call.path === `/api/session/${id}`).length;
+    for (const [event, count] of [["session.execution.started", 1], ["session.execution.succeeded", 2]] as const) {
+      const before = reads();
+      fake.emit(event, { sessionID: id });
+      expect(changes).toBe(count);
+      // OpenCode's own `time.updated` is a few milliseconds off the event's.
+      const record = fake.sessions.get(id)!;
+      const updated = record.time.updated - 4;
+      fake.sessions.set(id, { ...record, time: { ...record.time, updated } });
+      await until(() => reads() > before && host.session(id)?.time.updated === updated, "the record's read");
+      expect(changes).toBe(count);
+      expect(host.sessions().find((session) => session.id === id)?.time.updated).toBe(updated);
+    }
+
+    fake.sessions.set(id, { ...fake.sessions.get(id)!, title: "Renamed elsewhere" });
+    host.queueRefresh(id);
+    await until(() => host.session(id)?.title === "Renamed elsewhere", "a record that says something else");
+    expect(changes).toBe(3);
+  });
+
   test("a child whose parent leaves the catalog counts its own unread, though its record did not change", async () => {
     const { host } = await ready({ offlineHost: false });
     const { parent } = fixtureIds;
@@ -354,9 +381,9 @@ describe("a session's cost", () => {
     expect(costs.slice(-2)).toEqual([1.5, 2.25]);
     expect({ sidebar, stream }).toEqual(before);
 
+    fake.sessions.set(fixtureIds.working, { ...fake.sessions.get(fixtureIds.working)!, cost: 3 });
     host.queueRefresh(fixtureIds.working);
-    await until(() => sidebar > before.sidebar, "the record's read");
-    expect(host.sessionCost(fixtureIds.working)).toBe(2.25);
+    await until(() => host.sessionCost(fixtureIds.working) === 3, "the record's read");
     timeline.release();
   });
 });

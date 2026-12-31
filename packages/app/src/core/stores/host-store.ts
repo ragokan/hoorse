@@ -186,6 +186,12 @@ interface FolderEntry {
   identity: SidebarFolderIdentity | null | undefined;
 }
 
+/** Whether a record read again says what the held one does, but for the moment the host wrote it (`time.updated`). */
+function saysTheSame(held: SessionInfo | undefined, read: SessionInfo): boolean {
+  if (!held || Math.abs(held.time.updated - read.time.updated) > 1000) return false;
+  return JSON.stringify({ ...held, time: { ...held.time, updated: read.time.updated } }) === JSON.stringify(read);
+}
+
 function emptyMap<K, V>(): ReadonlyMap<K, V> {
   return new Map();
 }
@@ -2213,13 +2219,22 @@ export class HostStore {
       else if (result.status === "rejected" && isNotFound(result.reason)) removed.push(ids[index]!);
     });
     if (!upserts.length && !removed.length) return;
-    const map = new Map(this.sessionsSignal());
-    for (const session of upserts) map.set(session.id, session);
-    for (const id of removed) map.delete(id);
-    batch(() => {
-      this.setCatalog(map, ids);
-      if (removed.length) this.forgetSessions(removed);
-    });
+    const held = this.sessionsSignal();
+    if (!removed.length && upserts.every((session) => saysTheSame(held.get(session.id), session))) {
+      // An event that was patched in as it came: the host's own record is kept (a stored chat page is trusted only at
+      // its exact `time.updated`), but nobody is told, so a run's start and end each rebuild the sidebar once.
+      for (const session of upserts) (held as Map<string, SessionInfo>).set(session.id, session);
+      this.sortedSource = null;
+      this.replicaStale = true;
+    } else {
+      const map = new Map(held);
+      for (const session of upserts) map.set(session.id, session);
+      for (const id of removed) map.delete(id);
+      batch(() => {
+        this.setCatalog(map, ids);
+        if (removed.length) this.forgetSessions(removed);
+      });
+    }
     // A catalog entry read again after its event (a run's start moves `time.updated`): the preload and
     // the running chats a phone holds look again at the catalog.
     this.notifyPreload();
