@@ -109,9 +109,7 @@ export class DaemonProblemStore {
   }
 
   record(input: ProblemInput): void {
-    addProblem(this.daemon, createProblemOccurrence(input), {
-      maxBytes: DAEMON_PROBLEM_LOG_MAX_BYTES,
-    });
+    addProblem(this.daemon, createProblemOccurrence(input));
     this.markDirty();
   }
 
@@ -211,10 +209,7 @@ export class DaemonProblemStore {
     this.queue = [];
     for (const line of lines) {
       const input = problemFromPinoLine(line);
-      if (input)
-        addProblem(this.daemon, createProblemOccurrence(input), {
-          maxBytes: DAEMON_PROBLEM_LOG_MAX_BYTES,
-        });
+      if (input) addProblem(this.daemon, createProblemOccurrence(input));
     }
     if (this.overflow > 0) {
       addProblem(
@@ -225,7 +220,6 @@ export class DaemonProblemStore {
           message: "Warnings and errors arrived faster than the problem log could keep them",
           fields: { skipped: this.overflow },
         }),
-        { maxBytes: DAEMON_PROBLEM_LOG_MAX_BYTES },
       );
       this.overflow = 0;
     }
