@@ -215,29 +215,19 @@ export function writePrivateFile(path: string, content: string): void {
   chmodSync(path, 0o600);
 }
 
-export function cacheRoot(env: NodeJS.ProcessEnv = process.env): string {
-  const home = env.HOME ?? homeDir();
-  return env.HOORSE_CACHE_DIR ?? join(home, ".cache/hoorse");
-}
-
-/** The CI Bun for a checkout's scripts/bun-version.txt, under ~/.cache/hoorse/tools. */
-export function ciBun(version: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  if (!version) return undefined;
-  const candidate = join(cacheRoot(env), "tools", `bun-${version}`, "bun");
-  if (!existsSync(candidate)) return undefined;
-  const result = run([candidate, "--version"], { env });
-  return result.code === 0 && result.stdout.trim() === version ? candidate : undefined;
-}
-
-/** The CI Bun of a checkout's scripts/bun-version.txt (`bun` unset when it isn't installed) and the version it pins. */
+/** The CI Bun of a checkout's scripts/bun-version.txt, under ~/.cache/hoorse/tools; undefined when it isn't installed. */
 export function checkoutBun(
   checkout: string,
   env: NodeJS.ProcessEnv = process.env,
-): { bun?: string; version: string } {
-  const file = join(checkout, "scripts/bun-version.txt");
-  const pinned = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
-  const bun = ciBun(pinned, env);
-  return { ...(bun ? { bun } : {}), version: pinned };
+): string | undefined {
+  const pin = join(checkout, "scripts/bun-version.txt");
+  if (!existsSync(pin)) return undefined;
+  const version = readFileSync(pin, "utf8").trim();
+  const cache = env.HOORSE_CACHE_DIR ?? join(env.HOME ?? homeDir(), ".cache/hoorse");
+  const bun = join(cache, "tools", `bun-${version}`, "bun");
+  if (!existsSync(bun)) return undefined;
+  const result = run([bun, "--version"], { env });
+  return result.code === 0 && result.stdout.trim() === version ? bun : undefined;
 }
 
 export function isRunning(label: string, env: NodeJS.ProcessEnv = process.env): boolean {

@@ -4,10 +4,8 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  CONFIRM_TOOL_ACTIONS,
   HOST_POOL_URL,
   IMAGE_MODEL,
-  NO_CROSS_SESSION,
   TRUSTME_OPENCODE_LABEL,
   TRUSTME_OPENCODE_PORT,
   instanceEnvironment,
@@ -61,14 +59,14 @@ test("opencode.json loads opencode-improved and Trustme's plugin from local path
       options: { root: options.root },
     },
     "-opencode.tool.cross-session",
+    "-opencode.tools",
   ]);
-  expect(NO_CROSS_SESSION).toBe("-opencode.tool.cross-session");
   expect(config.experimental.subagent_depth).toBe(1);
   // Plugins come from local checkouts only: nothing is fetched by URL.
   expect(JSON.stringify(config)).not.toMatch(/https?:|git\+|github/);
 });
 
-test("the instance wires image generation to the image model and asks before Google actions", () => {
+test("the instance wires image generation to the image model and only denies in its own rules", () => {
   const config = openCodeConfig(options);
   expect(config.experimental).toEqual({
     todo: true,
@@ -76,13 +74,15 @@ test("the instance wires image generation to the image model and asks before Goo
     subagent_depth: 1,
   });
   expect(IMAGE_MODEL).toBe("aigateway/mai-image-2.7");
-  for (const action of CONFIRM_TOOL_ACTIONS)
-    expect(config.permissions).toContainEqual({ action, resource: "*", effect: "ask" });
-  expect(config.permissions).toContainEqual({
-    action: "websearch",
-    resource: "*",
-    effect: "allow",
-  });
+  // They come after each agent's own, so an allow or ask here would undo what its settings turned off.
+  expect(config.permissions.map((rule) => rule.effect)).toEqual(["deny", "deny", "deny", "deny"]);
+  // Acting for a person asks whatever a rule allows, and a command runs only in an agent's computer.
+  expect(config.policies.map((policy) => policy.resource)).toEqual([
+    "gmail_send_draft:*",
+    "gmail_send_message:*",
+    "calendar_create_event:*",
+  ]);
+  expect(config.shell).toBe(join(options.checkout, "trustme", "opencode-plugin", "bin", "sh"));
   expect(config.providers).toBeUndefined();
   // Only Claude and Gemini AI serve chat models.
   expect(config.enabled_providers).toEqual(["claude-agent", "google"]);

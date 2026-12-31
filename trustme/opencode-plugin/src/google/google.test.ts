@@ -5,7 +5,8 @@ import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { standIn } from "../stand-in";
-import { createGoogleTools, GOOGLE_TOOL_NAMES } from "./tools";
+import { CALENDAR_TOOLS, GMAIL_TOOLS } from "./names";
+import { createGoogleTools } from "./tools";
 import type { TrustmeToolsOptions } from "../settings/options";
 
 interface RecordedCall {
@@ -307,7 +308,7 @@ test("all fourteen Google tools are registered under the contract names", () => 
       "calendar_create_event",
     ].sort(),
   );
-  expect(GOOGLE_TOOL_NAMES.length).toBe(14);
+  expect(plugins.map((entry) => entry.name)).toEqual([...GMAIL_TOOLS, ...CALENDAR_TOOLS]);
 });
 
 test("a Gmail call uses the turn author's own Google connection and the stateless MCP shape", async () => {

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { pathToFileURL } from "node:url";
 import { startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
-import type { GenuiSpec } from "../../packages/protocol/src/trustme/genui-core";
+import type { GenuiSpec } from "../../packages/protocol/src/trustme/genui";
 
 const plugin = pathToFileURL(import.meta.dir).href;
 

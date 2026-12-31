@@ -97,7 +97,7 @@ export async function finishConnect(
         : now + token.refresh_token_expires_in * 1000,
     redirectUri: begun.config.redirectUri,
   };
-  await writeTokenRecord(googleDir, personId, record);
+  writeTokenRecord(googleDir, personId, record);
   return record;
 }
 

@@ -175,6 +175,24 @@ function reviewedPath(home: string, opencode: string): string {
   ].join(":");
 }
 
+/**
+ * The browser settings of the installed opencode.json's Trustme plugin. A run that doesn't name them keeps them: without
+ * one, no agent could use the browser any more.
+ */
+function installedBrowser(paths: InstancePaths): Record<string, string> {
+  const config = readJsonFile(join(paths.configDir, "opencode.json"));
+  const plugins = isRecord(config) && Array.isArray(config.plugins) ? config.plugins : [];
+  const kept: Record<string, string> = {};
+  for (const plugin of plugins) {
+    const options = isRecord(plugin) && isRecord(plugin.options) ? plugin.options : {};
+    for (const name of ["browserPerson", "ardiaHome", "ardiaBinary"]) {
+      const value = options[name];
+      if (typeof value === "string" && value) kept[name] = value;
+    }
+  }
+  return kept;
+}
+
 export function instanceOptionsFrom(
   options: BootstrapOptions,
   generator: InstanceGenerator,
@@ -189,7 +207,8 @@ export function instanceOptionsFrom(
     password,
     ...(options.ccProxyPath ? { ccProxyPath: options.ccProxyPath } : {}),
     ...(options.claudePath ? { claudePath: options.claudePath } : {}),
-    ...(options.browserPerson ? { browserPerson: options.browserPerson } : {}),
+    ...installedBrowser(generator.instancePaths(options.root)),
+    ...(options.browserPerson === undefined ? {} : { browserPerson: options.browserPerson }),
     ...providerOptions(generator, options.root),
   };
 }
@@ -201,6 +220,7 @@ interface BootstrapContext {
   agentPlist: string;
   /** Whether an existing service.json already carries a password. */
   configured: boolean;
+  password: string;
   serviceFile: string;
   env: NodeJS.ProcessEnv;
   running: (name: string) => boolean;
@@ -249,7 +269,7 @@ async function ensureStarted(
 }
 
 async function applyBootstrap(context: BootstrapContext, label: string): Promise<string[]> {
-  const { options, paths, generator, agentPlist, env, running } = context;
+  const { password, options, paths, generator, agentPlist, env, running } = context;
   const lines: string[] = [];
   if (running(label)) {
     bootout(label, env);
@@ -258,17 +278,8 @@ async function applyBootstrap(context: BootstrapContext, label: string): Promise
     }
   }
 
-  generator.writeInstance({
-    root: options.root,
-    checkout: options.checkout,
-    ocPlugin: options.ocPlugin,
-    opencode: options.opencode,
-    path: reviewedPath(options.home, options.opencode),
-    ...(options.ccProxyPath ? { ccProxyPath: options.ccProxyPath } : {}),
-    ...(options.claudePath ? { claudePath: options.claudePath } : {}),
-    ...(options.browserPerson ? { browserPerson: options.browserPerson } : {}),
-    ...providerOptions(generator, options.root),
-  });
+  // It keeps an existing service.json's password.
+  generator.writeInstance(instanceOptionsFrom(options, generator, password));
 
   const poolKey = poolKeyPath(paths);
   if (!existsSync(poolKey)) {
@@ -308,7 +319,7 @@ export async function bootstrapInstance(options: BootstrapOptions): Promise<Boot
   // First, so the plugin's first load finds it; a running instance takes it at its next start or plugin reload.
   const env = { ...(options.env ?? process.env), HOME: options.home };
   const generator = await loadGenerator(options.checkout);
-  const { bun } = checkoutBun(options.checkout, env);
+  const bun = checkoutBun(options.checkout, env);
   const launcher = await installLauncher({
     ocPlugin: options.ocPlugin,
     checkout: options.checkout,
@@ -358,6 +369,7 @@ async function installInstance(options: BootstrapOptions): Promise<BootstrapResu
     paths,
     agentPlist,
     configured,
+    password,
     serviceFile,
     env,
     running: (name: string) => isRunning(name, env),

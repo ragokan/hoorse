@@ -3,12 +3,13 @@
 // checks where it reaches.
 import { relative, resolve, sep } from "node:path";
 import { protectedPath } from "../ardia/files";
+import { CALENDAR_TOOLS, GMAIL_TOOLS } from "../google/names";
 import { isRecord } from "../record";
 import { type Resolve, urlRefusal } from "./network";
 import { patchPaths, realTarget, staysInside, within } from "./policy";
 
 /** Tools that act inside the agent's folder, in its computer, or through one of Trustme's own services. */
-const ALLOWED = new Set([
+const ALLOWED = new Set<string>([
   // OpenCode: the shell runs in the computer; the file tools are held to the folder below.
   "shell",
   "read",
@@ -56,20 +57,8 @@ const ALLOWED = new Set([
   "dashboard_card_remove",
   "message_agent",
   "browser_act",
-  "gmail_search_threads",
-  "gmail_read_thread",
-  "gmail_list_labels",
-  "gmail_list_drafts",
-  "gmail_list_filters",
-  "gmail_create_draft",
-  "gmail_create_label",
-  "gmail_create_filter",
-  "gmail_send_draft",
-  "gmail_send_message",
-  "calendar_list_calendars",
-  "calendar_list_events",
-  "calendar_search_events",
-  "calendar_create_event",
+  ...GMAIL_TOOLS,
+  ...CALENDAR_TOOLS,
 ]);
 
 /** The input fields that name a file (or, for the media tools, a file or a web address), per tool. */

@@ -12,12 +12,15 @@ import { registerGenui } from "./genui/tools";
 import { keepGeminiModels } from "./gemini";
 import { keepImageModelsOf, saveImagesInAgentFolder } from "./images";
 import { registerSandbox } from "./sandbox/index";
+import { agentFolderOf } from "./sandbox/policy";
 import { register } from "./settings/index";
 import { parseOptions } from "./settings/options";
+import { refuseOnceUnloaded } from "./settings/permissions";
 
 const plugin: Plugin.Plugin = {
   id: "trustme",
-  async setup(ctx) {
+  async setup(context) {
+    const { ctx, unload } = refuseOnceUnloaded(context);
     const { imageProvider, root, agentsDir, settingsFile } = parseOptions(ctx.options);
     // Every Trustme instance names its root, so agents' commands run in their computers (src/sandbox); only a test or a
     // bare checkout loads the plugin without one.
@@ -33,7 +36,8 @@ const plugin: Plugin.Plugin = {
         agent.mode = TRUSTME_AGENT.mode;
         agent.instructions = TRUSTME_AGENT.instructions;
       });
-      registerTrustmeAgents(editor, { computers: sandboxed });
+      const folderAgent = agentsDir && agentFolderOf(ctx.location.directory, agentsDir)?.id;
+      registerTrustmeAgents(editor, { computers: sandboxed, folderAgent });
       editor.default(TRUSTME_AGENT.id);
     });
     await ctx.provider.transform(keepGeminiModels);
@@ -50,6 +54,7 @@ const plugin: Plugin.Plugin = {
     // next turn has the new model, thinking level and instructions without a restart.
     const stopWatching = watchTrustmeAgents(() => ctx.agent.reload());
     return async () => {
+      unload();
       stopWatching();
       await cleanup();
       await sandbox?.();

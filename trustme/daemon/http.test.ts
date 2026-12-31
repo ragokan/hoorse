@@ -7,7 +7,7 @@ import type { AccessResult } from "./access";
 import { Agents } from "./agents";
 import { serveTunnelHttp, webBootstrap } from "./http";
 import { People } from "./people";
-import { WIDGET_FRAME_HELLO } from "../../packages/protocol/src/trustme/genui-core";
+import { WIDGET_FRAME_HELLO } from "../../packages/protocol/src/trustme/genui";
 
 async function site() {
   const root = await mkdtemp(join(tmpdir(), "trustme-http-"));

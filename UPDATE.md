@@ -196,12 +196,10 @@ NSH app module fails in the web runtime); `sw.js` displays `{ title, body, data:
 with the 512/192 icons and opens `/h/<serverId>/s/<sessionID>` on a tap, without caching the shell. Browser Web Push
 subscription is not wired yet: the contract still lacks a bootstrap VAPID public key and a Web Push subscription
 register/unregister RPC (the existing push token RPCs carry Expo tokens). The old VAPID keys must be preserved when the
-contract lands and never committed. Trustme's beta train is a separate set of scripts under `trustme/web/beta-train/` (see
-[its README](trustme/web/beta-train/README.md)): `trustme-train.sh [--dry-run|--guards-only] <sha> [<n>]` builds,
-signs, verifies and installs Trustme only, with Mac in-place replacement (data folder archived first, quit app left
-quit), Android `adb install -r` after a signing-certificate check (never uninstalls; mismatch refuses), and iOS
-built and verified but never installed on the iPad. Host-specific values come from `TRUSTME_TRAIN_ENV` outside the
-repo; the Hoorse Beta train scripts are unchanged.
+contract lands and never committed.
+
+Trustme's server moves with `trustme/install/update.sh` ([README](trustme/install/README.md#updatesh)), and its APK is
+signed with `trustme/install/sign-android.sh`. Install over an existing Trustme only, never uninstall it.
 
 ## Deployment execution
 

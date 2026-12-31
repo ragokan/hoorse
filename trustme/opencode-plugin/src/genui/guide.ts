@@ -1,6 +1,6 @@
 // read_me's text: the spec format, the catalog and the widget rules. Kept short in the tools'
 // descriptions; the model loads this only when it is about to draw UI.
-import { GENUI_CATALOG } from "../../../../packages/protocol/src/trustme/genui-core";
+import { GENUI_CATALOG } from "../../../../packages/protocol/src/trustme/genui";
 
 export const UI_SHOWN =
   "Shown to the person. They see it, so don't repeat or summarize what it shows: reply with at most one short line for what it doesn't cover, or nothing.";
@@ -26,7 +26,10 @@ export const WIDGET_RULES = [
 let cached: string | undefined;
 export function genuiGuide(): string {
   if (cached) return cached;
-  const catalog = JSON.stringify(GENUI_CATALOG.components, null, 1);
+  // One component to a line, without indentation: a chat carries this text from the first card it draws.
+  const catalog = Object.entries(GENUI_CATALOG.components).map(
+    ([name, component]) => `${name}: ${JSON.stringify(component)}`,
+  );
   cached = [
     "# Trustme Generative UI",
     "",
@@ -68,7 +71,7 @@ export function genuiGuide(): string {
     }),
     "",
     `## Component catalog (${Object.keys(GENUI_CATALOG.components).length} components)`,
-    catalog,
+    ...catalog,
   ].join("\n");
   return cached;
 }

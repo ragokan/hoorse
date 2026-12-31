@@ -1,7 +1,7 @@
 // The agents' computers at a glance (docs/trustme.md#agent-computers): whether they are on and with what budget, each
 // computer's state, its memory on the host and its last command, and the end of their log. Reads only; it starts and
 // stops nothing. Turning computers off is `"enabled": false` in <root>/computers.json. With --pull it pulls the image new
-// computers start from instead (refresh.ts and bootstrap.ts run that last).
+// computers start from instead (bootstrap.ts runs that last).
 //   bun trustme/install/computers.ts [--root DIR] [--json] [--pull [--dry-run]]
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -60,7 +60,7 @@ function row(machine: Machine, stateDir: string, now: number): ComputerRow {
   } catch {
     // Never ran a command.
   }
-  // A command runs while its runner's process id file names a live process (bin/computer-shell).
+  // A command runs while its runner's process id file names a live process (opencode-plugin/bin/sh).
   const busy = (existsSync(busyDir) ? readdirSync(busyDir) : []).some((entry) => {
     if (!/^\d+$/.test(entry)) return false;
     try {

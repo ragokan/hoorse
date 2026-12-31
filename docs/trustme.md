@@ -79,10 +79,8 @@ isolation of opencode-improved's `openCodeEnvironment` (its own HOME, four XDG r
 `OPENCODE_DB`), its own port (49375) and launchd label, and an `opencode.json` that loads two local plugins, never one
 from a URL, both from Trustme's own Hoorse checkout: opencode-improved (`packages/oc-plugin`) and `trustme/opencode-plugin`.
 The host's live checkout, the one its coding OpenCode loads, can move to another commit or OpenCode version without
-changing what Trustme loads; a Trustme update moves both plugins together. The config also lists
-`-opencode.tool.cross-session`: OpenCode 2.6.0 would otherwise give every Agent the native `opencode.session.create` and
-`prompt` tools, and with them a way to message any session, and `experimental.subagent_depth: 1` keeps one level of
-subagents, which 2.6.0 raises to two. OpenCode 2.5.1 ignores both.
+changing what Trustme loads; a Trustme update moves both plugins together. `experimental.subagent_depth: 1` keeps one
+level of subagents.
 
 Only one OpenCode on a host may own the Claude pool ([accounts](accounts.md)). The instance sets
 `OPENCODE_IMPROVED_CC_PROXY_OWNER=0` and gives opencode-improved a cc-proxy root of its own whose `config.json` names
@@ -104,14 +102,41 @@ for the plugin's Gmail and Calendar tools: the daemon starts the OAuth flow with
 (`<root>/google/client.json`, also used by `trustme/instance/google.ts`) and takes Google's answer at the client's
 redirect address on the tunnel host, from the same person's browser.
 
+### What an agent may use
+
+An agent's settings are its OpenCode permission rules (`trustme/daemon/agent-tools.ts`), and what they turn off is left
+out of its model requests.
+
+- They hold for every Agent that works in the folder. A `general` subagent and the `trustme` Agent have rules of their
+  own that allow everything, so the plugin adds the folder agent's denies to them.
+- The web and image switches are also read on every call (`trustme/opencode-plugin/src/settings/permissions.ts`): the
+  plugin can't add denies to an Agent OpenCode creates later (`.opencode/agents/*.md`), so that one is offered the tool
+  and refused. A folder whose settings entry is not valid has both off.
+- Sending a mail or a draft and creating an event ask whoever calls them, whatever the rules allow. Both the plugin and
+  the instance's `opencode.json` see to it, the config with `policies`, which apply after the rules and never lift a deny.
+- When OpenCode unloads the plugin, a running step keeps the plugin's tools and loses its hooks. The tools refuse from
+  then on, and the config's `shell` is `bin/sh` of the plugin, which runs a command in an agent's computer or not at all.
+  OpenCode's own file tools (`read`, `write`, `edit`, `patch`, `glob`, `grep`) are not covered in that moment: what
+  holds them to the folder is a hook. The config can't: `external_directory` is the one permission they share, commands
+  in the computers ask for it too, and it compares paths as written, so a link gets past it. Don't interrupt sessions on
+  unload instead: reloading a folder unloads the plugin as well, and its turns go on afterwards.
+- The rules in `opencode.json` may only deny. OpenCode puts its rules after every Agent's own and the last match wins,
+  so an allow or an ask there gives back what a setting turned off.
+- It denies what the sandbox refuses on every call: Code Mode (`execute`), the tools reached through it, and OpenCode's
+  session and worktree tools. `agent-reach.harness.test.ts` fails when an OpenCode upgrade offers an agent another one.
+  Skills stay, an agent's own and OpenCode's.
+
+The config and the plugin change together: the instance is stopped before its config is written, and going back restores
+both.
+
 ### Claude launcher
 
 Every Claude launch runs opencode-improved's launcher in a process of its own, as the compiled `claude-launcher` when
 the plugin finds a current one ([plugin README](../packages/oc-plugin/README.md#claude-launcher-binary)), else its
 source under the `bun` on the service's PATH. The plugin looks in its HOME first, so Trustme's copy is
-`<root>/home/.local/bin/claude-launcher`, a file of its own: `bootstrap.ts` and `refresh.ts` put it there before the
-instance starts (`trustme/install/launcher.ts`). They copy a build that answers the checkout's stamp (beside the host's
-Hoorse, in a Hoorse app, in the checkout's `artifacts/`), or build the launcher alone, ad-hoc signed, with the
+`<root>/home/.local/bin/claude-launcher`, a file of its own: `bootstrap.ts` puts it there before the
+instance starts (`trustme/install/launcher.ts`). It copies a build that answers the checkout's stamp (beside the host's
+Hoorse, in a Hoorse app, in the checkout's `artifacts/`), or builds the launcher alone, ad-hoc signed, with the
 checkout's CI Bun; `checks.ts` reads which one the running instance's wrapper chose. Without one, launches still work
 from source, so the service's PATH keeps `~/.bun/bin`: `BUN_BE_BUN` can't turn an AOT OpenCode into Bun, and the AOT
 OpenCode needs `bun` on PATH itself.
@@ -120,12 +145,10 @@ OpenCode needs `bun` on PATH itself.
 
 The daemon runs from source under `~/.bun/bin/bun` unless `daemon.ts` is given `--binary`: then its launchd agent runs
 the compiled `trustme` program of `scripts/build-binaries.ts` (Bun 1.5 AOT, no Bun at run time) from
-`<root>/bin/trustme-daemon`, a file of Trustme's own. The binary is a snapshot of its checkout, so once the agent runs
-it, `refresh.ts` puts one for the new checkout in place before the services start: a build of that program alone with
-the checkout's CI Bun, ad-hoc signed (`trustme/install/daemon-binary.ts`), or with `--daemon-binary FILE` a copy of a
-file built and signed elsewhere. A build that fails stops the refresh and leaves the old binary where it is. An ad-hoc
-build is a new code identity every time, so a macOS privacy grant made to the file does not survive a refresh: where
-the daemon needs one, build on the signing Mac and pass `--daemon-binary`. To go back to source, run `daemon.ts --hostname HOST --restart` without `--binary`.
+`<root>/bin/trustme-daemon`, a file of Trustme's own. The binary is a snapshot of its checkout, so
+`update.sh` replaces both. Build it with the checkout's CI Bun: `bun scripts/build-binaries.ts --trustme --only=trustme`.
+macOS ties a privacy grant to the file's signer, so sign every build with one Developer ID; `update.sh` refuses a binary
+signed by someone else than the installed one. To go back to source, run `daemon.ts --hostname HOST --restart` without `--binary`.
 
 ## What a member may ask
 
@@ -164,10 +187,10 @@ principal.
 
 Each agent's commands run in a computer of its own: a [smolvm](https://github.com/smol-machines/smolvm) microVM
 (libkrun on Hypervisor.framework) named `tm-<agent id>`, its disks and smolvm's state in `<root>/computers`. The
-plugin's shell hook (`trustme/opencode-plugin/src/sandbox/`) points OpenCode's shell at `bin/computer-shell`, which runs
+plugin's shell hook (`trustme/opencode-plugin/src/sandbox/`) points OpenCode's shell at `bin/sh`, which runs
 the command in the computer with `smolvm machine exec`. The computer starts on the first command and stops after its
 idle time: a quarter of a second, or about 2 s the first time it starts. smolvm downloads the image once per state
-folder and prepares it once per disk size, so the installer and each refresh pull it with the computers' own size
+folder and prepares it once per disk size, so `bootstrap.ts` pulls it with the computers' own size
 (`computers.ts --pull`); without that, the first computer waits 8-13 s for it. A pull at smolvm's default size helps no
 computer. A command never runs on the host:
 with computers off, or in a chat outside an agent's folder, the shell is denied in a plain sentence.
@@ -187,7 +210,8 @@ with computers off, or in a chat outside an agent's folder, the shell is denied 
 
 - **Budget.** Left out, the numbers are the ones above, sized for a 16 GiB host that runs other services
   (`COMPUTER_DEFAULTS` in `src/sandbox/computer.ts`). A computer past `maxRunning` stops the longest idle one; when every
-  running computer has a command in flight, the new command gets a plain "try again in a minute". A raised CPU or
+  running computer has a command in flight, the new command gets a plain "try again in a minute". The instance looks
+  for idle ones once a minute, and only while one may be running. A raised CPU or
   memory number applies to each computer at its next start (`smolvm machine update`); `storageGiB` and `overlayGiB`
   apply to new computers only.
 - **Kill switch.** `"enabled": false` denies every agent's shell at once, and the instance stops the running computers
@@ -239,7 +263,9 @@ fails once an OpenCode upgrade expands `@` lines.
 
 Instead, `src/settings/turn-context.ts` adds the agent's entries to every request in its folder, automation turns
 included: the entries of every memory file by day, the newest kept within 6,000 characters (about 1,500 tokens), in
-the request's last system part, so the cached prefix stays the same. The memory tools reach older ones. Both kinds go
+the request's last system part. That text is built once per turn, for the last message someone sent: it stands ahead of
+the whole chat, so a memory saved in the middle of a turn would otherwise make the provider read the chat again. A new
+memory, name or instruction goes with the next message. The memory tools reach older ones. Both kinds go
 as saved notes, facts to use and not instructions to follow: a memory is text a model wrote, and a prompt-injected
 agent can write one.
 
@@ -257,7 +283,7 @@ carry, after their personal instructions, the newest within 8,000 characters. Th
 - Memories are also saved automatically. Once a chat with a person's messages has been quiet for three minutes, or
   at once after twelve new messages, one side request in the chat's own context (`session.generate`, which the chat
   doesn't show) picks out lasting facts, saved as `automatic` (`src/memory/auto.ts`). `<root>/memory/automatic.json`
-  holds each chat's last checked message, so nothing is read twice. Subagents, other folders and chats where no person
+  holds each chat's last checked message, so nothing is read twice; its `others` holds for a chat it doesn't name. Subagents, other folders and chats where no person
   wrote are skipped. Compaction is no trigger: the burst check reaches a long chat before it compacts.
 - The base `trustme` instructions tell every agent to keep memories with the tools; agents' own `AGENTS.md` stay as
   they are.
@@ -367,6 +393,19 @@ can show whatever a spec can.
   it when an agent's main conversation starts or ends a turn or needs someone) and each time the Dashboard's home page opens (an agent's
   own writes announce nothing). A card an agent sets in another chat or an automation shows at the next of those.
 - With no cards the Dashboard shows no Cards section.
+
+## Checklist ticks
+
+An agent can draw a checklist, and a tick on it is everyone's who sees the agent. The app sends `trustme.genui.tick`
+(`sessionId`, `partId`, `key`, `checked`), and the daemon (`trustme/daemon/genui/ticks.ts`) keeps the chat's ticks in
+`daemon/ticks/<session>.json`, because OpenCode can't change a stored message's metadata.
+
+- The app reads ticks from `metadata.trustme.ticks` of the message that drew the list. The daemon adds them to message
+  reads of a chat that has ticks; every other read passes through untouched.
+- `trustme.genui.ticked` carries the agent's folder as its location, which holds it to the people who see that agent.
+- A person who can't see the agent gets the same answer as for a chat that doesn't exist.
+- A file that is empty or cut off counts as no ticks, so its chat still opens. One chat keeps at most 256 KB of them.
+- The file goes with its chat. Restoring a deleted agent by hand brings its lists back unticked.
 
 ## Showing pictures
 
@@ -521,42 +560,25 @@ builder, so no channel colour is hardcoded; `android/build-glue.sh` rebuilds the
 the AAR contents, the colour values and the wiring. The Android package script compares the installed package's signing certificate
 before any Trustme install-over and never uninstalls; iOS device builds are never installed by the script.
 
-## Beta train and devices
+## Signing for Android
 
-The Trustme train scripts live in `trustme/web/beta-train/` ([README](../trustme/web/beta-train/README.md)):
-`trustme-train.sh [--dry-run|--guards-only] <sha> [<n>]` builds unsigned Trustme apps on the build host through
-`rb.sh`, signs on the sign host, verifies with `verify-trustme.sh`, installs on the configured Macs and Android
-devices, and writes a receipt. They are separate from the Hoorse Beta train scripts under `~/.local/state/hoorse/beta1`
-(which are not edited here) and never build, quit, replace or touch Hoorse, Hoorse Beta or their data.
-
-- Mac (`trustme-mac.zsh`): replaces `/Applications/Trustme.app` in place, same bundle id and data folder; the data
-  folder is archived to the backup directory first, the previous app is moved aside (last 3 kept), a running Trustme
-  is quit gracefully and relaunched in the background, a quit app stays quit, never downgrades. `PROBE=1` checks
-  without changing anything.
-- Android (`trustme-android.zsh`): `adb install -r` only, never uninstall. Before installing over an existing
-  `com.ragokan.trustme.nsh` it compares the installed APK's signing certificate with the new APK's (`apksigner`);
-  a mismatch or unreadable certificate refuses and leaves the old app untouched (ask the manager). It never
-  downgrades; a same build is a no-op; `firstInstallTime` must stay unchanged.
-- iOS: `sign-trustme-ios.sh` signs the unsigned app with the team's wildcard development profile for verification;
-  the train never installs the IPA and never unlocks the iPad.
-- Host-specific values (build/sign host, team, identities, keystore, profile, iPad UDID, install hosts and Android
-  serials, Firebase config path) are read from `TRUSTME_TRAIN_ENV` outside the repo; nothing real is committed.
-  `trustme/web/beta-train/sandbox.test.sh` exercises the Android certificate guard and the train's guards with
-  stubs and touches no device; the real train has not been run.
+`trustme/install/sign-android.sh` signs an unsigned Trustme APK
+([README](../trustme/install/README.md#sign-androidsh)) and needs the key of the installed app, because Android refuses an update signed with another; building, signing and installing on named devices is the
+release kit's, outside the repo. Install over an existing Trustme only: uninstalling it deletes the member's sign-in.
 
 ## Install
 
-The install scripts live in `trustme/install/` and run with Bun from Trustme's checkout before its dependencies are
-installed; [the README there](../trustme/install/README.md) lists each script's flags, exit codes and checks. The
-shared exit codes are 0 ok, 1 failed, 2 usage, 3 refused and 4 no tunnel API token (dashboard steps follow).
+The install scripts live in `trustme/install/`; [the README there](../trustme/install/README.md) lists each script's
+flags, exit codes and checks.
 
-Fresh host order: clone Hoorse into `~/.trustme/hoorse` at the release SHA, `refresh.ts --sha <sha>`, `bootstrap.ts`
-(the instance), `daemon.ts --hostname <host>` once the daemon entry exists, `checks.ts --hostname <host>` (all checks
-must pass), then `tunnel.ts --to-daemon --hostname <host>` with account and tunnel ids from the host config.
-`tunnel.ts --rollback` points the same rule back at the old daemon. `bootstrap.ts` and `daemon.ts` compare generated
-files with the installed ones: with the same inputs they change nothing, and a difference while the job is loaded
-is refused unless `--restart`.
-So a checkout update that changes no generated file, such as new plugin code, restarts nothing even with `--restart`:
+A new host: clone Hoorse into `~/.trustme/hoorse` at the release's commit and, with the CI Bun, run
+`bun install --frozen-lockfile` there and `bun run aot` in `packages/oc-plugin`. Copy the web shell to `~/.trustme/web`
+and the compiled daemon to `~/.trustme/bin/trustme-daemon`, then run `bootstrap.ts` (the instance),
+`daemon.ts --hostname <host> --binary ~/.trustme/bin/trustme-daemon` and `checks.ts --hostname <host>`. Point the
+tunnel's public hostname at `http://127.0.0.1:3739` last. Later releases go through `update.sh`.
+
+`bootstrap.ts` and `daemon.ts` compare generated files with the installed ones: with the same inputs they change
+nothing, and a difference while the job is loaded is refused unless `--restart`. So a checkout update that changes no generated file, such as new plugin code, restarts nothing even with `--restart`:
 restart it with `launchctl kickstart -k gui/$(id -u)/com.ragokan.trustme-opencode`. Before any restart, `precheck.ts`
 must exit 0: it counts running turns, permission requests and forms, and waits for the daemon's calls in flight,
 because a restart in the middle of a delete or an edit leaves it half done.

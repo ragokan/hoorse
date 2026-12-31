@@ -12,6 +12,12 @@ const PLATFORMS = new Set(["macos", "ios", "android", "web", "windows", "linux"]
 /** How often a device's last-seen time is written back (it is read on every connect). */
 const SEEN_WRITE_MS = 60 * 60_000;
 
+/**
+ * The encrypted WebSocket a native Trustme app reaches without the tunnel's Access login, on every hostname. It admits a
+ * device token and nothing else (extension.ts).
+ */
+export const DEVICE_WS_PATH = "/trustme/device/ws";
+
 export interface DeviceRecord {
   id: string;
   person: string;

@@ -1,7 +1,7 @@
 // Trustme's copy of oc-plugin's compiled Claude launcher (packages/oc-plugin/README.md#claude-launcher-binary). The
 // instance's oc-plugin looks first in the instance's own home, <root>/home/.local/bin/claude-launcher, and runs it only
 // when it answers the stamp of the plugin's launcher source; otherwise every Claude launch runs that source under the
-// `bun` on the service's PATH. bootstrap.ts and refresh.ts put a current one there before the instance starts: a copy
+// `bun` on the service's PATH. bootstrap.ts puts a current one there before the instance starts: a copy
 // of a build that answers this checkout's stamp (beside the host's Hoorse, in a Hoorse app, in the checkout's
 // artifacts/), else a build of the launcher alone. The file is Trustme's own, never a link to the host's.
 import { spawnSync } from "node:child_process";

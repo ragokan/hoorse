@@ -12,10 +12,8 @@ import {
   closeAllArdia,
   fileExists,
   quitArdia,
-  runCli,
   startArdia,
   type ArdiaConfig,
-  type CliResult,
 } from "./cli";
 import { connectMcp, type McpClient, type McpToolResult } from "./mcp";
 
@@ -180,7 +178,6 @@ export class BrowserSession {
   }
 
   private async upstream<T>(
-    label: string,
     signal: AbortSignal,
     work: (current: McpClient) => Promise<T>,
   ): Promise<T> {
@@ -194,7 +191,6 @@ export class BrowserSession {
       if (signal.aborted) throw new ArdiaError("ended");
       await this.disconnect();
       this.ready = false;
-      void label;
       throw new ArdiaError("call");
     }
   }
@@ -202,7 +198,7 @@ export class BrowserSession {
   act(input: ActInput, caller?: AbortSignal): Promise<McpToolResult> {
     return this.serial(() => {
       const signal = this.signalFor(caller);
-      return this.upstream(input.command, signal, async (current) => {
+      return this.upstream(signal, async (current) => {
         await this.ensureTab(current, signal);
         const result = await this.call(current, input, signal);
         const said = textOf(result);
@@ -223,25 +219,10 @@ export class BrowserSession {
   tabs(caller?: AbortSignal): Promise<Map<string, TabInfo>> {
     return this.serial(() => {
       const signal = this.signalFor(caller);
-      return this.upstream("tab list", signal, async (current) => {
+      return this.upstream(signal, async (current) => {
         await this.ensureTab(current, signal);
         return this.listTabs(current, signal);
       });
-    });
-  }
-
-  cli(args: readonly string[], caller?: AbortSignal): Promise<CliResult> {
-    return this.serial(async () => {
-      const signal = this.signalFor(caller);
-      await this.attach(signal);
-      const result = await runCli(
-        this.config,
-        ["browse", "--namespace", this.config.namespace, "--session", this.id, ...args],
-        { dir: this.dir, signal },
-      );
-      if (signal.aborted) throw new ArdiaError("ended");
-      if (result.code === 2) this.ready = false;
-      return result;
     });
   }
 

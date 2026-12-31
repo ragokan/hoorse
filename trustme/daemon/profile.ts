@@ -3,7 +3,8 @@
 // is a PNG, JPEG or WebP data URI of at most 96 KB (the app resizes it first), written to a new file
 // <root>/daemon/avatars/<id>-<time>.<ext>: nothing an earlier picture lives in is overwritten or removed.
 import { join } from "node:path";
-import { readJson, record, writeAtomic, writeJson } from "./agent-settings-files";
+import { writeAtomic } from "../opencode-plugin/src/disk";
+import { readJson, record, writeJson } from "./agent-settings-files";
 import { AgentError, AVATAR_MAX_BYTES } from "./agents";
 import { parsePeople, type People, type Person } from "./people";
 

@@ -4,9 +4,11 @@
 // are `- <day> · <source>: <text>`, and the older `- <day> (<source>): <text>` and undated `- <text>` are read too. Every
 // other line (headings, notes) is kept as it is. No tool or model call lives here, so an MCP server could serve the
 // same files later.
-import { createHash, randomUUID } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { dayOf } from "../date";
+import { writeAtomic } from "../disk";
 
 export type MemoryScope = "agent" | "person";
 export type MemorySource = "manual" | "automatic";
@@ -64,7 +66,7 @@ export function parseEntryLine(
 
 /** A new entry's line: `- <day> · <source>: <text>`, the text on one line. */
 export function formatEntry(text: string, source: MemorySource, now: Date): string {
-  return "- " + localDay(now) + " · " + source + ": " + cleanText(text);
+  return "- " + dayOf(now) + " · " + source + ": " + cleanText(text);
 }
 
 export function cleanText(text: string): string {
@@ -73,11 +75,6 @@ export function cleanText(text: string): string {
   if (clean.length > MAX_MEMORY_TEXT)
     throw new Error("A memory is at most " + MAX_MEMORY_TEXT + " characters; keep it to one fact.");
   return clean;
-}
-
-function localDay(now: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 /** For matching: lower case, no diacritics, Turkish dotless and dotted i as i. */
@@ -99,15 +96,6 @@ export function checkFileName(name: string): string {
 
 const isMissing = (error: unknown) =>
   error instanceof Error && "code" in error && error.code === "ENOENT";
-
-async function readText(path: string): Promise<string | undefined> {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if (isMissing(error)) return undefined;
-    throw error;
-  }
-}
 
 /** The entries of one file's text, each with an id that stays the same while its line does. */
 export function entriesOf(place: MemoryPlace, file: string, content: string): MemoryEntry[] {
@@ -150,11 +138,11 @@ function entryId(scope: MemoryScope, file: string, line: string, nth: number): s
 }
 
 /** The .md files a place reads, its main file first. */
-export async function memoryFiles(place: MemoryPlace): Promise<string[]> {
+export function memoryFiles(place: MemoryPlace): string[] {
   if (place.single) return [place.main];
   let names: string[];
   try {
-    names = await readdir(place.dir);
+    names = readdirSync(place.dir);
   } catch (error) {
     if (isMissing(error)) return [place.main];
     throw error;
@@ -165,33 +153,35 @@ export async function memoryFiles(place: MemoryPlace): Promise<string[]> {
   return [place.main, ...topics.sort()];
 }
 
-export async function readMemoryFile(
-  place: MemoryPlace,
-  file: string,
-): Promise<string | undefined> {
-  return readText(join(place.dir, file));
+export function readMemoryFile(place: MemoryPlace, file: string): string | undefined {
+  try {
+    return readFileSync(join(place.dir, file), "utf8");
+  } catch (error) {
+    if (isMissing(error)) return undefined;
+    throw error;
+  }
 }
 
-export async function listEntries(place: MemoryPlace): Promise<MemoryEntry[]> {
+export function listEntries(place: MemoryPlace): MemoryEntry[] {
   const all: MemoryEntry[] = [];
-  for (const file of await memoryFiles(place)) {
-    const content = await readMemoryFile(place, file);
+  for (const file of memoryFiles(place)) {
+    const content = readMemoryFile(place, file);
     if (content !== undefined) all.push(...entriesOf(place, file, content));
   }
   return all;
 }
 
 /** Entries whose date, source or text contains every word of `query`, newest first, at most `limit`. */
-export async function searchEntries(
+export function searchEntries(
   places: readonly MemoryPlace[],
   query: string,
   limit = 20,
-): Promise<MemoryEntry[]> {
+): MemoryEntry[] {
   const words = foldText(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) throw new Error("Give words to search for.");
   const found: MemoryEntry[] = [];
   for (const place of places)
-    for (const entry of await listEntries(place)) {
+    for (const entry of listEntries(place)) {
       const haystack = foldText([entry.date ?? "", entry.source ?? "", entry.text].join(" "));
       if (words.every((word) => haystack.includes(word))) found.push(entry);
     }
@@ -199,93 +189,46 @@ export async function searchEntries(
   return found.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")).slice(0, limit);
 }
 
-const queues = new Map<string, Promise<void>>();
-
-/** Runs `task` after every earlier task on the same file in this process has settled. */
-async function serialized<T>(path: string, task: () => Promise<T>): Promise<T> {
-  const previous = queues.get(path) ?? Promise.resolve();
-  const run = previous.then(task);
-  const settled = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  queues.set(path, settled);
-  try {
-    return await run;
-  } finally {
-    if (queues.get(path) === settled) queues.delete(path);
-  }
+/** Writes a memory file, keeping its mode; new files are 0600. */
+function write(path: string, lines: readonly string[]) {
+  const mode = statSync(path, { throwIfNoEntry: false })?.mode;
+  writeAtomic(path, lines.join("\n"), mode === undefined ? undefined : mode & 0o777);
 }
 
-async function modeOf(path: string): Promise<number | undefined> {
-  try {
-    return (await stat(path)).mode & 0o777;
-  } catch (error) {
-    if (isMissing(error)) return undefined;
-    throw error;
-  }
-}
-
-/** Replaces a file in one step (a temporary file beside it, then a rename), keeping its mode; new files are 0600. */
-async function writeAtomic(path: string, content: string): Promise<void> {
-  const mode = (await modeOf(path)) ?? 0o600;
-  const temp = `${path}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temp, content, { mode });
-    await chmod(temp, mode);
-    await rename(temp, path);
-  } catch (error) {
-    await rm(temp, { force: true });
-    throw error;
-  }
-}
-
-/** Replaces a whole file in one step, queued behind other writes to it in this process; new files are 0600. */
-export function replaceFile(path: string, content: string): Promise<void> {
-  return serialized(path, () => writeAtomic(path, content));
-}
+// A change reads and writes its file in one step of the process, so two of them never lose one another's entry.
 
 /** Adds an entry to the place's main file, creating its folder (0700) and file (0600) when missing. */
-export async function addEntry(
+export function addEntry(
   place: MemoryPlace,
   text: string,
   source: MemorySource,
   now = new Date(),
-): Promise<MemoryEntry> {
+): MemoryEntry {
   const line = formatEntry(text, source, now);
-  const path = join(place.dir, place.main);
-  return serialized(path, async () => {
-    await mkdir(place.dir, { recursive: true, mode: 0o700 });
-    const content = (await readText(path)) ?? "";
-    const separator = content === "" || content.endsWith("\n") ? "" : "\n";
-    const lines = (content + separator + line).split("\n");
-    await writeAtomic(path, lines.join("\n") + "\n");
-    return entryAt(place, place.main, lines, lines.length - 1);
-  });
+  const content = readMemoryFile(place, place.main) ?? "";
+  const separator = content === "" || content.endsWith("\n") ? "" : "\n";
+  const lines = (content + separator + line).split("\n");
+  write(join(place.dir, place.main), [...lines, ""]);
+  return entryAt(place, place.main, lines, lines.length - 1);
 }
 
 /** Replaces (`text`) or removes (undefined) the entry with `id`; the rest of its file stays byte for byte. */
-export async function changeEntry(
+export function changeEntry(
   place: MemoryPlace,
   id: string,
   text: string | undefined,
   source: MemorySource,
   now = new Date(),
-): Promise<MemoryEntry | undefined> {
-  const file = (await listEntries(place)).find((entry) => entry.id === id)?.file;
+): MemoryEntry | undefined {
+  const file = listEntries(place).find((entry) => entry.id === id)?.file;
   if (file === undefined) throw staleId();
-  const path = join(place.dir, file);
-  return serialized(path, async () => {
-    const content = (await readText(path)) ?? "";
-    const lines = content.split("\n");
-    const index = indexOfEntry(place, file, lines, id);
-    if (index === undefined) throw staleId();
-    if (text === undefined) lines.splice(index, 1);
-    else lines[index] = formatEntry(text, source, now);
-    const next = lines.join("\n");
-    await writeAtomic(path, next);
-    return text === undefined ? undefined : entryAt(place, file, lines, index);
-  });
+  const lines = (readMemoryFile(place, file) ?? "").split("\n");
+  const index = indexOfEntry(place, file, lines, id);
+  if (index === undefined) throw staleId();
+  if (text === undefined) lines.splice(index, 1);
+  else lines[index] = formatEntry(text, source, now);
+  write(join(place.dir, file), lines);
+  return text === undefined ? undefined : entryAt(place, file, lines, index);
 }
 
 function indexOfEntry(place: MemoryPlace, file: string, lines: readonly string[], id: string) {

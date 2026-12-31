@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import type { ProviderEditor } from "@opencode/plugin/promise/provider";
+import { stampOf } from "./date";
 import { isRecord } from "./record";
 
 /** Removes every image model that isn't the image provider's. */
@@ -19,10 +20,6 @@ export function keepImageModelsOf(editor: ProviderEditor, imageProvider: string)
 /** OpenCode's tool that draws and edits pictures. */
 const IMAGE_TOOL = "generate_image";
 const IMAGE_FOLDER = "images";
-
-const two = (value: number) => String(value).padStart(2, "0");
-const stamp = (at: Date) =>
-  `${at.getFullYear()}${two(at.getMonth() + 1)}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}`;
 
 /**
  * A picture the agent asks for without a path goes to <agent folder>/images/, named by time and call (OpenCode adds the
@@ -41,6 +38,6 @@ export function saveImagesInAgentFolder(
     const path = input.path;
     if (typeof path === "string" && path.trim()) return;
     mkdirSync(folder, { recursive: true, mode: 0o700 });
-    event.input = { ...input, path: join(folder, `image-${stamp(now())}-${event.id.slice(-6)}`) };
+    event.input = { ...input, path: join(folder, `image-${stampOf(now())}-${event.id.slice(-6)}`) };
   });
 }
