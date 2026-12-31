@@ -553,28 +553,11 @@ builder, so no channel colour is hardcoded; `android/build-glue.sh` rebuilds the
 the AAR contents, the colour values and the wiring. The Android package script compares the installed package's signing certificate
 before any Trustme install-over and never uninstalls; iOS device builds are never installed by the script.
 
-## Beta train and devices
+## Signing for Android
 
-The Trustme train scripts live in `trustme/web/beta-train/` ([README](../trustme/web/beta-train/README.md)):
-`trustme-train.sh [--dry-run|--guards-only] <sha> [<n>]` builds unsigned Trustme apps on the build host through
-`rb.sh`, signs on the sign host, verifies with `verify-trustme.sh`, installs on the configured Macs and Android
-devices, and writes a receipt. They are separate from the Hoorse Beta train scripts under `~/.local/state/hoorse/beta1`
-(which are not edited here) and never build, quit, replace or touch Hoorse, Hoorse Beta or their data.
-
-- Mac (`trustme-mac.zsh`): replaces `/Applications/Trustme.app` in place, same bundle id and data folder; the data
-  folder is archived to the backup directory first, the previous app is moved aside (last 3 kept), a running Trustme
-  is quit gracefully and relaunched in the background, a quit app stays quit, never downgrades. `PROBE=1` checks
-  without changing anything.
-- Android (`trustme-android.zsh`): `adb install -r` only, never uninstall. Before installing over an existing
-  `com.ragokan.trustme.nsh` it compares the installed APK's signing certificate with the new APK's (`apksigner`);
-  a mismatch or unreadable certificate refuses and leaves the old app untouched (ask the manager). It never
-  downgrades; a same build is a no-op; `firstInstallTime` must stay unchanged.
-- iOS: `sign-trustme-ios.sh` signs the unsigned app with the team's wildcard development profile for verification;
-  the train never installs the IPA and never unlocks the iPad.
-- Host-specific values (build/sign host, team, identities, keystore, profile, iPad UDID, install hosts and Android
-  serials, Firebase config path) are read from `TRUSTME_TRAIN_ENV` outside the repo; nothing real is committed.
-  `trustme/web/beta-train/sandbox.test.sh` exercises the Android certificate guard and the train's guards with
-  stubs and touches no device; the real train has not been run.
+`trustme/install/sign-android.sh` signs an unsigned Trustme APK with Trustme's own release key
+([README](../trustme/install/README.md#sign-androidsh)); building, signing and installing on named devices is the
+release kit's, outside the repo. Install over an existing Trustme only: uninstalling it deletes the member's sign-in.
 
 ## Install
 

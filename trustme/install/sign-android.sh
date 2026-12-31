@@ -1,9 +1,9 @@
 #!/bin/zsh
 # Aligns and signs an unsigned Trustme APK with the release key; v2+v3 only, like Hoorse's release APK.
-# usage: sign-trustme-android.sh <unsigned.apk> <out.apk> <keystore> <key-alias> <password-file> <build-tools-dir>
+# usage: sign-android.sh <unsigned.apk> <out.apk> <keystore> <key-alias> <password-file> <build-tools-dir>
 set -u -o pipefail
 IN=${1:?unsigned apk}; OUT=${2:?out apk}; KS=${3:?keystore}; ALIAS=${4:?key alias}; PASS=${5:?password file}; BT=${6:?build-tools}
-die() { print -r -- "sign-trustme-android: $*" >&2; exit 1; }
+die() { print -r -- "sign-android: $*" >&2; exit 1; }
 [ -s "$IN" ] || die "no $IN"
 [ -s "$KS" ] || die "no keystore $KS"
 [ -s "$PASS" ] || die "no keystore password file"

@@ -135,6 +135,15 @@ the instance's running turns, pending permission requests and forms, and the dae
 to `--wait` seconds (default 30) for those calls to end; turns it only counts. Exit 0 when every count is
 0, 3 when something runs. Read-only: no `--dry-run` or `--json`.
 
+## sign-android.sh
+
+```
+zsh trustme/install/sign-android.sh <unsigned.apk> <out.apk> <keystore> <key-alias> <password-file> <build-tools-dir>
+```
+
+Aligns and signs a Trustme APK (v2 and v3), verifies it and prints the signer's certificate. The APK builds unsigned on
+a build host, and this runs where the key is.
+
 ## computers.ts
 
 ```
