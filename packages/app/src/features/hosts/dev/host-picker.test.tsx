@@ -126,16 +126,16 @@ test("the sheet's Add host opens the add host dialog once the sheet has gone", a
 });
 
 
-test("at Mac 1280 the Hosts picker is 309x116 at x71 on a 36 pitch; on a phone its rows are 44", async () => {
+test("at Mac 1280 the Hosts picker is 309x116 at x75 on a 36 pitch; on a phone its rows are 44", async () => {
   const mac = await open(FIXTURE_APP, { platform: "macos" as const, width: 1280, height: 800 });
   await openPicker(mac);
   const picker = mac.layout("id:sidebar-host-picker")!;
-  expect([picker.x, picker.width, picker.height]).toEqual([71, 309, 116]);
+  expect([picker.x, picker.width, picker.height]).toEqual([75, 309, 116]);
   const rows = ["id:sidebar-host-row-local", "id:sidebar-host-row-buildbox", "id:sidebar-host-add"].map((id) => mac.layout(id)!);
   expect(rows.map((row) => [row.x, row.height])).toEqual([
-    [71, 36],
-    [71, 36],
-    [71, 36],
+    [75, 36],
+    [75, 36],
+    [75, 36],
   ]);
   expect(rows[1]!.y - rows[0]!.y).toBe(36);
   expect(rows[2]!.y - rows[1]!.y).toBe(36);

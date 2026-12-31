@@ -55,7 +55,7 @@ test("the sidebar collapses and expands from its toggle and Ctrl+B, and keeps it
   await app.press("label:Close menu");
   await app.waitUntil(() => !app.shows("id:sidebar-frame"));
   // The main column now holds the top-left corner: its header pads past the traffic lights.
-  expect(app.layout("id:main-column")?.x).toBe(0);
+  expect(app.layout("id:main-pane")?.x).toBe(4);
   await app.waitUntil(() => (app.storage()["@hoorse:app/panel-state"] ?? "").includes('"agentListOpen":false'));
 
   await app.keyboard.press("ctrl+b");

@@ -149,17 +149,17 @@ test("on the Mac the launcher's picker labels take the composer input's content 
   }
 });
 
-test("at the narrowest desktop composer width (368 pt) the launcher's 15.5 pt labels stay on one line, unclipped, in the 28 pt row", async () => {
+test("at the narrowest desktop composer width (362 pt) the launcher's 15.5 pt labels stay on one line, unclipped, in the 28 pt row", async () => {
   using app = await open(ENTRY, { ...WINDOW, width: 600, height: 800 });
   await app.waitFor("id:workspace-create-submit");
   await app.waitFor("id:combined-model-selector");
   await app.waitFor("id:agent-thinking-selector");
   await app.waitFor("id:mode-control");
   const surface = app.layout("id:message-input-surface")!;
-  expect([surface.width, surface.height]).toEqual([368, 205]);
+  expect([surface.width, surface.height]).toEqual([362, 205]);
   expect(surface.clipped).toBe(false);
   const toolbar = app.layout("id:message-input-toolbar")!;
-  expect([toolbar.width, toolbar.height]).toEqual([348, 28]);
+  expect([toolbar.width, toolbar.height]).toEqual([342, 28]);
   expect(toolbar.clipped).toBe(false);
   expect(app.layout("id:message-input-attach-button")!.width).toBe(27);
   const model = app.layout("id:combined-model-selector >> text:Claude Sonnet 5.5")!;
