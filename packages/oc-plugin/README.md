@@ -86,8 +86,8 @@ OpenCode's process gets 256 in-flight fetches from Bun (`BUN_CONFIG_MAX_HTTP_REQ
 queues the rest. The plugin's own-service calls share that pool with MCP servers, model
 providers and OpenCode's own fetches, and an open event stream holds its slot until it closes.
 Every Location shares one stream to this OpenCode service (`src/runtime/event-hub.ts`).
-Each Location evaluates its own copy of the plugin, so the streams are keyed process-wide, never by
-a module's client object. With a stream per watched child, a busy host can fill the pool; until
+The streams are keyed process-wide, never by a client object: a development entry gives each Location its own copy
+of the plugin. With a stream per watched child, a busy host can fill the pool; until
 enough holders close, no plugin RPC that reads its own server finishes, nor do OpenCode's model
 catalog refresh or MCP connects. Keep any new long-lived fetch shared or bounded. Native admission
 streams are bounded process-wide too: at most 32, or half the configured fetch limit if smaller,
@@ -756,9 +756,11 @@ else the source as before. The lookup is `src/shared/installed-binary.ts`'s:
 
 A binary counts as current when `claude-launcher --hoorse-launcher-stamp` prints this checkout's stamp
 (`launcher-binary.ts`): a hash of the launcher's source files and the cc-proxy pin it bundles. A binary built
-from other source never runs, so an edited launcher runs from source after the next OpenCode restart. The
-script's `# launcher:` comment line says which one it chose and why. The binary does not need `BUN_BE_BUN`,
-which an AOT OpenCode cannot provide.
+from other source is not chosen. Every folder that opens looks again, so an app update that removes or replaces the
+binary is followed without an OpenCode restart; only a new or changed file is started for its stamp. Between two
+folders the script itself runs the source when the binary is gone or newer than the script. A replaced file
+with an older date than the script is noticed only by the next folder. The script's `# launcher:` comment line says which
+one it chose and why. The binary does not need `BUN_BE_BUN`, which an AOT OpenCode cannot provide.
 
 Plugin options for Claude:
 
