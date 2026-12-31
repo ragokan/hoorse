@@ -306,3 +306,26 @@ test("a daemon without the cheap history read gets no history read per tool, onl
   await app.clock!.runFor(40_000);
   expect((await reads(app)).counts.commits).toBeGreaterThan(0);
 });
+
+test("choosing another file in the Changes tab reads its diff, not the repository's status or commits", async () => {
+  using app = await open(ENTRY, {
+    platform: "macos",
+    width: 1440,
+    height: 900,
+    clock: { time: START },
+    storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
+  });
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:git-diff-list");
+  await app.waitFor("id:git-history-section");
+  await app.clock!.runFor(15_000);
+  await app.host.send("git.reads-reset");
+  await app.press("id:git-file-untracked-test/jitter.test.ts");
+  await app.clock!.runFor(2_000);
+  const chosen = await reads(app);
+  expect(chosen.counts.diff).toBe(1);
+  expect(chosen.counts.status).toBe(0);
+  expect(chosen.counts.commits).toBe(0);
+});

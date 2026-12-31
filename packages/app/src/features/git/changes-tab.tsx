@@ -72,7 +72,8 @@ export function ChangesTab(props: ChangesTabProps) {
   const online = computed(() => hostReadState(host()) === "online");
   const folder = () => scope.folder.trim();
   const selection = () => gitSelection(scope);
-  const selectedRoot = () => selection()?.repoRoot ?? null;
+  // Memoized: choosing a file writes the same selection and must not read the repository's status and commits again.
+  const selectedRoot = computed(() => selection()?.repoRoot ?? null);
   const selectedFile = () => {
     const current = selection();
     return current?.filePath ? { path: current.filePath, section: current.fileSection ?? ("unstaged" as GitFileSection) } : null;
