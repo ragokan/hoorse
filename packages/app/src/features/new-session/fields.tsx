@@ -1,4 +1,4 @@
-// screens/new-workspace/form/{index,field-trigger,options}.tsx: desktop badges and compact fields.
+// screens/new-workspace/form/{index,field-trigger,options}.tsx: the Host and Project pickers on the composer's header row.
 import { computed, effect, type JSX, signal, untracked, View } from "nsh";
 import { type HostStore } from "../../core";
 import { folderName, projectIconDataUriFor, projectIdentityKey, projectName, projectPresentationFor, resolveHostProjectPresentations, type ProjectPresentation } from "../../core";
@@ -16,26 +16,19 @@ import {
   ListRow,
   ProjectIcon,
   Pressable,
+  sizingClass,
   TooltipContent,
   UiText,
 } from "../../ui";
 import type { NewSessionForm } from "./state";
 
+/** A setup picker on the composer's header row: its mark, value and caret with no box, as the toolbar's pickers below. */
 function FieldTrigger(props: { label: string; icon: JSX.Element; value: string; tooltip: string; shortcut?: string[]; disabled?: boolean; testID?: string; accessibilityLabel?: string }) {
-  const value = () => (
-    <>
-      <View class="h-4 w-4 shrink-0 items-center justify-center">{props.icon}</View>
-      <UiText size="base" color={isCompact() ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 shrink">
-        {props.value}
-      </UiText>
-    </>
-  );
   return (
     <View
       class={cx(
-        "flex-row items-center overflow-hidden hover:bg-surface2",
-        "max-md:h-14 max-md:w-full max-md:gap-2 max-md:rounded-(--radius-control) max-md:bg-surface1 max-md:px-3 max-md:active:bg-surface2",
-        "md:h-7 md:max-w-[240px] md:gap-1 md:rounded-(--radius-control) md:border md:border-border md:bg-surface1 md:px-2 md:active:bg-surface0",
+        "flex-row items-center gap-1.5 overflow-hidden rounded-(--radius-control) px-2 hover:bg-surface2 active:bg-surface2 md:max-w-[240px]",
+        sizingClass("h", { touch: 44, pointer: 28 }),
         props.disabled && "opacity-60",
       )}
       testID={props.testID}
@@ -44,12 +37,10 @@ function FieldTrigger(props: { label: string; icon: JSX.Element; value: string; 
       accessibilityState={{ disabled: props.disabled }}
       tooltip={!isCompact() && !isNative ? <TooltipContent label={props.tooltip} keys={props.shortcut} placement="top" offset={8} /> : undefined}
     >
-      <If when={isCompact()} else={value()}>
-        <View class="min-w-0 flex-1 gap-0.5">
-          <UiText size="sm" color="foreground-muted" numberOfLines={1}>{props.label}</UiText>
-          <View class="flex-row items-center gap-1.5">{value()}</View>
-        </View>
-      </If>
+      <View class="h-4 w-4 shrink-0 items-center justify-center">{props.icon}</View>
+      <UiText size="base" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink">
+        {props.value}
+      </UiText>
       <View class="shrink-0" style={{ transform: [{ translateY: 1 }] }}>
         <Icon name="chevron-down" size={14} color="foreground-muted" />
       </View>
@@ -111,8 +102,8 @@ export function NewSessionFields(props: {
     });
   };
   return (
-    <View class="mb-4 min-h-7 gap-2 md:flex-row md:items-center" testID="new-workspace-ref-picker-row">
-      <View class="min-w-0 md:shrink">
+    <View class="min-w-0 shrink flex-row items-center gap-0.5" testID="new-workspace-ref-picker-row">
+      <View class="min-w-0 shrink">
         <ComboboxPopover
           options={[
             ...props.hosts.map((host) => ({ value: host.id, label: host.name(), leading: <HostStatusDot host={host} />, disabled: disabled() })),
@@ -141,7 +132,7 @@ export function NewSessionFields(props: {
           trigger={<FieldTrigger label="Host" icon={<HostStatusDot host={props.host} />} value={hostLabel()} tooltip="Choose the host" disabled={disabled()} testID="host-picker-trigger" />}
         />
       </View>
-      <View class="min-w-0 md:shrink">
+      <View class="min-w-0 shrink">
         <ComboboxPopover
           options={f.projects().map((project) => ({
             value: project.canonical,

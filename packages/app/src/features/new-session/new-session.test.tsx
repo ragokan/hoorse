@@ -131,7 +131,7 @@ test("on the Mac the launcher's picker labels take the composer input's content 
   expect([touchPicker.row, touchPicker.glyph, touchPicker.iconGlyph, touchPicker.caret]).toEqual([44, 16, 20, 12]);
   expect([touchPicker.attachDisc, touchPicker.attachGlyph]).toEqual([26, 12]);
   // The row keeps its 28 pt rhythm and the Attach disc takes the larger 27 pt frame.
-  expect(app.layout("id:message-input-surface")!.height).toBe(106);
+  expect(app.layout("id:message-input-surface")!.height).toBe(168);
   expect(app.layout("id:message-input-toolbar")!.height).toBe(28);
   const attach = app.layout("id:message-input-attach-button")!;
   expect([attach.width, attach.height]).toEqual([27, 27]);
@@ -156,7 +156,7 @@ test("at the narrowest desktop composer width (368 pt) the launcher's 15.5 pt la
   await app.waitFor("id:agent-thinking-selector");
   await app.waitFor("id:mode-control");
   const surface = app.layout("id:message-input-surface")!;
-  expect([surface.width, surface.height]).toEqual([368, 106]);
+  expect([surface.width, surface.height]).toEqual([368, 168]);
   expect(surface.clipped).toBe(false);
   const toolbar = app.layout("id:message-input-toolbar")!;
   expect([toolbar.width, toolbar.height]).toEqual([348, 28]);
@@ -173,13 +173,23 @@ test("at the narrowest desktop composer width (368 pt) the launcher's 15.5 pt la
   expect(app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5").fontSize).toBe(15.5);
 });
 
-test("the wide launcher's Host and Project triggers rest as quiet boxes: surface1, radius 8, secondary values, 28 tall", async () => {
+test("the wide launcher's Host and Project are plain pickers on the composer's header row: no box, secondary values, 28 tall", async () => {
   using app = await openNew();
+  const surface = app.layout("id:message-input-surface")!;
+  const header = app.layout("id:message-input-header")!;
+  // The row runs from edge to edge inside the composer's 1 pt border, over the text.
+  expect([header.x, header.y, header.width, header.height]).toEqual([surface.x + 1, surface.y + 1, surface.width - 2, 37]);
+  expect(app.layout("id:message-input")!.y).toBeGreaterThan(header.y + header.height);
   for (const id of ["host-picker-trigger", "new-workspace-project-picker-trigger"]) {
-    expect(app.layout(`id:${id}`)!.height).toBe(28);
-    expect(app.viewStyle(`id:${id}`)?.backgroundColor).toBe("#202020ff");
+    const trigger = app.layout(`id:${id}`)!;
+    expect(trigger.height).toBe(28);
+    expect(trigger.y).toBeGreaterThanOrEqual(header.y);
+    expect(trigger.y + trigger.height).toBeLessThanOrEqual(header.y + header.height);
+    expect(app.viewStyle(`id:${id}`)?.backgroundColor ?? null).toBe(null);
     expect(app.viewStyle(`id:${id}`)?.cornerRadii).toEqual(Array(4).fill(RADIUS.control));
   }
+  // The first picker's 8 pt padding ends on the message's text rail.
+  expect(app.layout("id:host-picker-trigger")!.x + 8).toBe(app.layout("id:message-input")!.x);
   const normalize = (color: string) => {
     const hex = color.toLowerCase();
     return hex.length === 9 ? hex.slice(0, 7) : hex;
@@ -198,30 +208,31 @@ test("the wide launcher centers the whole form with only the header balance belo
   expect(Math.abs(center - (form.y + (form.height - 68) / 2))).toBeLessThan(1);
 });
 
-test("the launcher's composer and fields use the session dock column: centred on the Mac, 8 pt inset on the phone", async () => {
+test("the launcher's composer and title use the session dock column: centred on the Mac, 8 pt inset on the phone", async () => {
   const mac = await openNew();
   const form = mac.layout("id:new-workspace-form")!;
   const composer = mac.layout("id:message-input-surface")!;
-  const fields = mac.layout("id:new-workspace-ref-picker-row")!;
+  const field = mac.layout("id:new-session-title-input")!;
   const title = mac.layout("id:new-workspace-title")!;
   const column = Math.min(CONTENT_MAX_WIDTH, form.width - 32);
   expect(composer.width).toBe(column);
-  expect(fields.width).toBe(column);
+  expect([field.x, field.width]).toEqual([composer.x, column]);
   expect(Math.abs(composer.x + composer.width / 2 - (form.x + form.width / 2))).toBeLessThan(1);
-  expect(title.x).toBe(fields.x);
+  // The heading stands on the rail the title and the message start at.
+  expect(title.x).toBe(mac.layout("id:message-input")!.x);
   mac.dispose();
 
   using phone = await openPhone();
   const phoneForm = phone.layout("id:new-workspace-form")!;
   const phoneComposer = phone.layout("id:message-input-surface")!;
-  const phoneFields = phone.layout("id:new-workspace-ref-picker-row")!;
+  const phoneField = phone.layout("id:new-session-title-input")!;
   expect(phoneComposer.x - phoneForm.x).toBe(8);
   expect(phoneComposer.width).toBe(phoneForm.width - 16);
-  expect(phoneFields.x).toBe(phoneComposer.x);
-  expect(phoneFields.width).toBe(phoneComposer.width);
+  expect([phoneField.x, phoneField.width]).toEqual([phoneComposer.x, phoneComposer.width]);
+  expect(phone.layout("id:new-workspace-title")!.x).toBe(phone.layout("id:message-input")!.x);
 });
 
-test("the launcher's composer and fields follow the chat width setting at every width, Full window included", async () => {
+test("the launcher's composer and title follow the chat width setting at every width, Full window included", async () => {
   const choices = [["standard", 900], ["wide", 1040], ["wider", 1240], ["full", null]] as const;
   // Narrow (no cap binds), between the caps (Standard's binds) and above every cap.
   for (const wide of [700, 1280, 2560]) {
@@ -236,14 +247,12 @@ test("the launcher's composer and fields follow the chat width setting at every 
       await app.waitFor("id:message-input-surface");
       const form = app.layout("id:new-workspace-form")!;
       const composer = app.layout("id:message-input-surface")!;
-      const fields = app.layout("id:new-workspace-ref-picker-row")!;
-      const title = app.layout("id:new-workspace-title")!;
+      const field = app.layout("id:new-session-title-input")!;
       const available = form.width - 32;
       const width = cap === null ? available : Math.min(cap, available);
       const x = form.x + 16 + (available - width) / 2;
       expect([composer.x, composer.width]).toEqual([x, width]);
-      expect([fields.x, fields.width]).toEqual([x, width]);
-      expect(title.x).toBe(composer.x);
+      expect([field.x, field.width]).toEqual([x, width]);
     }
   }
   for (const [chatWidth, cap] of choices) {
@@ -276,12 +285,15 @@ test("the project picker's rows are 44 tall on the phone", async () => {
   expect(app.accessibility("id:new-workspace-project-picker-option-srv_fixture:prj_aurora")?.selected).toBe(true);
 });
 
-test("the wide launcher shows the selected project's MCP servers above Create", async () => {
+test("the wide launcher shows the selected project's MCP servers at the end of the composer's header row", async () => {
   using app = await openNew();
   await app.waitFor("label:MCP servers, 2 of 3 on");
-  const rail = app.layout("id:new-session-mcp-rail")!;
-  const composer = app.layout("id:message-input-surface")!;
-  expect(composer.y - rail.y - rail.height).toBe(10);
+  const pill = app.layout("id:composer-mcp-pill")!;
+  const host = app.layout("id:host-picker-trigger")!;
+  const input = app.layout("id:message-input")!;
+  expect([pill.y, pill.height]).toEqual([host.y, 28]);
+  // Its 8 pt padding ends on the message's right rail.
+  expect(Math.abs(pill.x + pill.width - 8 - (input.x + input.width))).toBeLessThan(1);
   await app.press("id:composer-mcp-pill");
   await app.waitFor("id:mcp-toggle-github");
 });
@@ -405,11 +417,11 @@ test("the optional title is trimmed; Return takes the focus to the composer", as
   const title = "id:new-session-title-input";
   const row = app.layout("id:new-session-title-row")!;
   const field = app.layout(title)!;
-  expect(field.height).toBe(28);
+  expect(field.height).toBe(40);
   expect(field.x).toBe(row.x);
-  expect(app.layout("id:new-workspace-ref-picker-row")!.y - (row.y + row.height)).toBe(8);
-  await app.type(title, "  Retry plan  ");
+  expect(app.layout("id:message-input-surface")!.y - (row.y + row.height)).toBe(12);
   expect(app.viewStyle(title)?.backgroundColor).toBe("#202020ff");
+  await app.type(title, "  Retry plan  ");
   await app.keyboard.press("enter");
   await app.waitFor("id:message-input-focus-hint", { state: "gone" });
   expect(find(app, "POST", "/api/session")).toEqual([]);

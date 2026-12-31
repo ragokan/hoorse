@@ -1,4 +1,4 @@
-// The New session screen: the centered heading, optional title, setup row and composer. Create sends
+// The New session screen: the heading, optional title and composer, with Host, Project and MCP on the composer's header row. Create sends
 // the first prompt, then the route moves to the created session; the session is created with the
 // agent, model and folder. The compact form docks at the bottom; fullscreen keeps the same Input mounted.
 import { cleanup, computed, effect, Keyboard, resource, Scroll, signal, untracked, View } from "nsh";
@@ -10,6 +10,7 @@ import {
   AgentControls,
   attachFolderPath,
   attachmentController,
+  composerTextInset,
   createCompletions,
   type MessageInputHandle,
   MessageInput,
@@ -329,6 +330,26 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
       onNext={() => input?.focus()}
     />
   );
+  /** Where the session runs: Host and Project, with the project's MCP servers at the end. */
+  const setup = () => (
+    <>
+      <NewSessionFields
+        hosts={sortedHosts(core)}
+        hostId={hostId}
+        host={host()}
+        form={form}
+        disabled={attachments.busy() || draft.holding()}
+        onSelectHost={selectHost}
+      />
+      <If when={shownMcp()}>
+        {(folder) => (
+          <View class="ml-auto shrink-0 pl-2" testID="new-session-mcp-rail">
+            <ComposerMcpControl inHeader hostId={hostId} folder={folder()} readOnly={form.pending() || attachments.busy()} />
+          </View>
+        )}
+      </If>
+    </>
+  );
   const error = () => (
     <If when={fullscreen() || form.error() !== inspectionError() ? form.error() : null}>
       {(error) => (
@@ -383,18 +404,10 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
           >
             <If when={!fullscreen()}>
               <Scroll class="min-h-0 shrink" style={{ flexGrow: centered() ? 0 : 1 }} scrollbar={false} keyboardShouldPersistTaps="handled" keyboardDismissMode={isNative ? "on-drag" : "none"}>
-                <View class="mb-8">
+                <View class="mb-4" style={{ paddingHorizontal: composerTextInset() }}>
                   <UiText size="2xl" testID="new-workspace-title">New session</UiText>
                 </View>
                 <If when={centered()}>{title()}</If>
-                <NewSessionFields
-                  hosts={sortedHosts(core)}
-                  hostId={hostId}
-                  host={host()}
-                  form={form}
-                  disabled={attachments.busy() || draft.holding()}
-                  onSelectHost={selectHost}
-                />
                 <If when={inspectionError()}>
                   {(error) => (
                     <Alert variant="error" size="sm" title="Could not inspect this project" description={error()} testID="new-session-project-error">
@@ -410,13 +423,6 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                         Retry
                       </Button>
                     </Alert>
-                  )}
-                </If>
-                <If when={shownMcp()}>
-                  {(folder) => (
-                    <View class="mb-2 flex-row items-center gap-2 md:mb-2.5" testID="new-session-mcp-rail">
-                      <ComposerMcpControl hostId={hostId} folder={folder()} readOnly={form.pending() || attachments.busy()} />
-                    </View>
                   )}
                 </If>
               </Scroll>
@@ -441,6 +447,8 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                   attachmentBusy={attachments.busy()}
                   pendingAttachments={attachments.pending()}
                   onPaste={attachments.paste}
+                  header={setup}
+                  minLines={3}
                   labelSize="content"
                   controls={<AgentControls model={controls.model} labelSize="content" />}
                   error={() => {

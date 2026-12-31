@@ -8,7 +8,7 @@ import { cleanup, signal, View, windowSize } from "nsh";
 import { navigate, retainWhileAppDataActive } from "../../../app";
 import type { HostStore } from "../../../core";
 import { createMcpActions, hostMcp, type McpActionState, type McpFolder, type McpFolderRow, settingsError } from "../../../core/ext";
-import { Alert, BUTTON_HEIGHT, Button, cx, Icon, Menu, MenuItem, MenuSeparator, Spinner, UiText, verticalHitSlop } from "../../../ui";
+import { Alert, BUTTON_HEIGHT, Button, cx, Icon, Menu, MenuItem, MenuSeparator, sizingClass, Spinner, UiText, verticalHitSlop } from "../../../ui";
 import { chipLabelSize, PILL_CLASS, PILL_HIT_SLOP, pillGlyphSize } from "./bar";
 
 type McpPhase = "disconnected" | "loading" | "ready" | "error";
@@ -69,7 +69,8 @@ export function mcpLabel(current: ReturnType<typeof mcpState>) {
   return { visible: `mcp · ${status}`, spoken: `MCP servers, ${spoken ?? status}`, pending };
 }
 
-export function ComposerMcpControl(props: { hostId: string; folder: McpFolder; readOnly?: boolean }) {
+/** The MCP pill over the composer, or the same control with no box on New session's composer header (`inHeader`). */
+export function ComposerMcpControl(props: { hostId: string; folder: McpFolder; readOnly?: boolean; inHeader?: boolean }) {
   const open = signal(false);
   const state = () => mcpState(props.folder);
   const label = () => mcpLabel(state());
@@ -85,7 +86,7 @@ export function ComposerMcpControl(props: { hostId: string; folder: McpFolder; r
           if (next) refresh();
         }}
         placement="top"
-        align="start"
+        align={props.inHeader ? "end" : "start"}
         width={400}
         // McpAgentMenu is `scrollable` with no maxHeight of its own: the window less the gutters.
         maxHeight={Math.max(windowSize().height - MENU_VIEWPORT_GUTTER * 2, 0)}
@@ -94,10 +95,14 @@ export function ComposerMcpControl(props: { hostId: string; folder: McpFolder; r
         trigger={
           <View
             role="button"
-            class={cx(PILL_CLASS, "gap-1.5 hover:bg-surface2 active:bg-surface2", open() && "bg-surface2")}
+            class={cx(
+              props.inHeader ? cx("flex-row items-center rounded-(--radius-control) px-2", sizingClass("h", { touch: 44, pointer: 28 })) : PILL_CLASS,
+              "gap-1.5 hover:bg-surface2 active:bg-surface2",
+              open() && "bg-surface2",
+            )}
             accessibilityLabel={label().spoken}
             accessibilityState={{ busy: label().pending }}
-            hitSlop={{ top: PILL_HIT_SLOP(), bottom: PILL_HIT_SLOP() }}
+            hitSlop={props.inHeader ? undefined : { top: PILL_HIT_SLOP(), bottom: PILL_HIT_SLOP() }}
             testID="composer-mcp-pill"
           >
             <Icon name="plug" size={pillGlyphSize()} color="foreground-muted" />

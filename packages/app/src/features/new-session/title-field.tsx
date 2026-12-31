@@ -1,7 +1,8 @@
-// Badge wide, filled 44 pt title field on compact.
+// The optional title: a filled field as wide as the composer, its text on the composer's own text rail.
 import { View } from "nsh";
 import { isNative } from "../../app";
-import { BareInput, cx, editingTextEntry, lineHeight, proseSpellCheck } from "../../ui";
+import { BareInput, cx, editingTextEntry, lineHeight, proseSpellCheck, sizingClass } from "../../ui";
+import { composerTextInset } from "../composer";
 
 export function NewSessionTitleField(props: {
   title: string;
@@ -10,7 +11,7 @@ export function NewSessionTitleField(props: {
   onNext: () => void;
 }) {
   return (
-    <View class="mb-2" testID="new-session-title-row">
+    <View class="mb-3" testID="new-session-title-row">
       <BareInput
         {...editingTextEntry(isNative)}
         spellCheck={proseSpellCheck(isNative)}
@@ -18,12 +19,14 @@ export function NewSessionTitleField(props: {
         placeholder="Title (optional)"
         accessibilityLabel="Session title"
         testID="new-session-title-input"
+        size="content"
         class={cx(
-          "min-w-0 max-md:min-h-11 max-md:rounded-(--radius-control) max-md:bg-surface1 max-md:px-3 max-md:focus:bg-surface2",
-          "md:min-h-7 md:rounded-(--radius-control) md:px-2 md:focus:bg-surface1",
-          lineHeight.base,
+          "min-w-0 rounded-(--radius-control) bg-surface1 focus:bg-surface2",
+          sizingClass("min-h", { touch: 44, pointer: 40 }),
+          !isNative && lineHeight.content,
           props.disabled && "opacity-60",
         )}
+        style={{ paddingHorizontal: composerTextInset() }}
         readonly={props.disabled}
         returnKeyType="next"
         submitBehavior="submit"

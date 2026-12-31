@@ -38,18 +38,11 @@ async function newSession(size: typeof PHONE | typeof IPAD, extra: Record<string
     await app.waitUntil(() => (app.viewStyle(drawer)?.effectiveOpacity ?? 0) === 0);
   }
   expect(app.shows(SHORT_PLACEHOLDER)).toBe(true);
-  // The editor's least height is the content type scale's line height: one and a half lines on phones (the compact
-  // layout), two on the iPad.
+  // New session's empty editor is three lines of the content type scale on every width.
   const input = box(app, "message-input");
   const line = lineHeightOf(DEFAULT_APPEARANCE_SETTINGS.touch.contentFontSize, "content");
   expect(line).toBe(25);
-  if (size.width < 600) {
-    // One and a half native lines, never the old two-line minimum of 2 * line.
-    expect(input.height).toBeGreaterThanOrEqual(1.5 * line - 1);
-    expect(input.height).toBeLessThan(2 * line);
-  } else {
-    expect(input.height).toBe(2 * line);
-  }
+  expect(input.height).toBe(3 * line);
   expect(box(app, "message-input-toolbar").height).toBe(44);
   expect(box(app, "workspace-create-submit-disc").height).toBe(size.width < 600 || size.platform === "ios" ? 32 : 28);
   expect(app.shows("id:message-input-focus-hint")).toBe(false);
@@ -64,29 +57,29 @@ for (const size of [PHONE, IPAD, { ...IPAD, width: 1194, height: 834 }, { ...IPA
     const title = box(app, "new-session-title-input");
     const surface = box(app, "message-input-surface");
     if (size.width < 600) {
-      // The phone shows the plain heading under the header, the form top-aligned under it.
+      // The phone shows the plain heading under the header; the title and the composer dock at the bottom.
       expect(app.shows("id:new-workspace-title")).toBe(true);
       const heading = box(app, "new-workspace-title");
       const form = box(app, "new-workspace-form");
       expect(heading.y - form.y).toBeLessThan(16);
-      expect(host.y - (heading.y + heading.height)).toBeGreaterThanOrEqual(16);
       expect(app.shows("id:compact-header")).toBe(true);
-      expect(host.height).toBe(56);
-      expect(project.y - (host.y + host.height)).toBe(8);
-      expect(project.width).toBe(host.width);
+      // Host and Project share the composer's header row, each a 44 pt target.
+      expect([host.height, project.height]).toEqual([44, 44]);
+      expect(project.y).toBe(host.y);
+      expect(project.x).toBeGreaterThanOrEqual(host.x + host.width);
+      expect(host.y - surface.y).toBe(1);
       expect(title.height).toBe(44);
-      expect(title.y - (project.y + project.height) >= 16).toBe(true);
-      expect(surface.y - (title.y + title.height)).toBe(8);
+      expect(surface.y - (title.y + title.height)).toBe(12);
       // The mockup's `.pcmp`: the composer 4 above the home bar (the safe area), 8 in from each side.
       expect(size.height - (surface.y + surface.height)).toBe(size.safeArea.bottom + 4);
       expect([surface.x, surface.width]).toEqual([8, size.width - 16]);
-      // Focusing the composer does not move the heading or the fields.
+      // Typing one line does not move the heading or the header row.
       await app.type("id:message-input", "x");
       expect(box(app, "new-workspace-title").y).toBe(heading.y);
       expect(box(app, "host-picker-trigger").y).toBe(host.y);
     } else {
       expect(app.shows("id:new-workspace-title")).toBe(true);
-      expect(host.height).toBe(28);
+      expect(host.height).toBe(size.platform === "ios" ? 44 : 28);
       expect(project.y).toBe(host.y);
       expect(title.y < host.y).toBe(true);
       const form = box(app, "new-workspace-form");

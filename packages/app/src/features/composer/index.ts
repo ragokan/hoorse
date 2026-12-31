@@ -1,7 +1,7 @@
 // The composer feature (features.md §6). See README.md.
 export { Composer } from "./Composer";
 /** A one-off session error, shown in its mounted composer. Actions can use `runSessionAction` directly. */
-export { MessageInput, type MessageInputHandle } from "./ui/message-input";
+export { composerTextInset, MessageInput, type MessageInputHandle } from "./ui/message-input";
 export { useComposerDock } from "./ui/dock";
 export { AgentControls } from "./ui/agent-controls";
 export { createCompletions } from "./completions";

@@ -105,6 +105,9 @@ export function composerToolbarGeometry(touch: boolean, compact: boolean, labelS
   };
 }
 
+/** The New session screen's setup row over the text, its hairline included: 28 pt pickers pointer-sized, 44 on touch. */
+export const COMPOSER_HEADER_HEIGHT = { touch: 45, pointer: 37 } as const;
+
 export type ToolbarEdge = "attach" | "label" | "ring" | "disc" | "none";
 
 export function toolbarOverhang(edge: ToolbarEdge, touch: boolean, compact: boolean): number {

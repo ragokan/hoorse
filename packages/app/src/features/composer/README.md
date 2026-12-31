@@ -89,7 +89,7 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
 ### iPad and Android
 
 - The window becomes compact below 600 pt. Native iPad and Android use the shared touch sizing
-  at any width, with a two-line minimum editor on phones (three on iPad), a 44 pt toolbar and 32 pt Send and Stop discs, each with a 44 pt touch target. Native
+  at any width, with a one-and-a-half-line minimum editor on phones (two elsewhere; New session asks for three), a 44 pt toolbar and 32 pt Send and Stop discs, each with a 44 pt touch target. Native
   Return inserts a newline. Long-press Send uses the alternate send action when there is one.
   Send and Stop are src/ui's touch `DiscButton`; Send's contact (`onContact`, `held`) keeps it in place
   while a finger is down, as `composer/input/send-contact.ts`.
