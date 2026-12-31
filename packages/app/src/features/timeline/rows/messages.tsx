@@ -281,9 +281,8 @@ export interface UserMessageProps {
 export function UserMessage(props: UserMessageProps) {
   const env = useOptionalTimeline();
   const automation = () => props.automationLabel !== undefined;
-  // A computed: the bubble and the trailing row stay while there is text, however often the row's props are handed again. It
-  // reads when its input changes, before a cell handed another item drops this row: what it reads then is not a prompt's.
-  const hasText = computed(() => (props.message ?? "").trim().length > 0);
+  // A computed: the bubble and the trailing row stay while there is text, however often the row's props are handed again.
+  const hasText = computed(() => props.message.trim().length > 0);
   const images = () => props.images ?? [];
   const attachments = () => props.attachments ?? [];
   // Shown while hovered on a wide desktop window; always on compact and on iOS and Android, which have no hover.

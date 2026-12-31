@@ -203,9 +203,7 @@ export function ToolCall(props: ToolCallProps) {
 export function ThoughtRow(props: { itemId: string; text: string; status: "loading" | "ready"; standalone?: boolean; maxDetailHeight?: number }) {
   const revealed = createRevealedText({
     key: () => props.itemId,
-    // A cell handed another item reads this row's props once more before the row goes, and the row's "hidden" check (a
-    // computed) reads them when the reveal moves: what it reads then is not a thought's, and has no text.
-    text: () => props.text ?? "",
+    text: () => props.text,
     phase: () => (props.status === "ready" ? "complete" : "streaming"),
   });
   return (

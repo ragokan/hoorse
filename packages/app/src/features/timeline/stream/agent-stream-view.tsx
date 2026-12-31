@@ -141,6 +141,19 @@ interface StreamModel {
 /** How long a jumped-to row stays tinted surface2 before its background clears. */
 export const JUMP_TINT_MS = 1200;
 
+/**
+ * What a row draws, kept to the row's own: a row whose cell is handed another item (a list recycles its cells; a tool
+ * call beside a new thought becomes a group shaped by the thought) goes a moment later, and its computeds read their
+ * props once more before it does. It reads its last own value then, never another kind's fields.
+ */
+function ownValue<T>(read: () => T, keyOf: (value: T) => string): () => T {
+  const key = untracked(() => keyOf(read()));
+  return computed((own?: T): T => {
+    const next = read();
+    return own === undefined || keyOf(next) === key ? next : own;
+  });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Tool calls
 
@@ -229,12 +242,17 @@ function sheetCallOf(item: StreamItem | undefined, cwd: string | undefined): Too
   };
 }
 
+const memberKey = (call: GroupableItem) => `${call.kind}:${call.id}`;
+
 /** A call in an opened group. A list recycles its cells, so a call is keyed by its kind and id: a cell gets a new row when handed another kind. */
 function GroupMember(props: { call: () => GroupableItem; model: StreamModel }) {
-  const key = computed(() => `${props.call().kind}:${props.call().id}`);
+  const key = computed(() => memberKey(props.call()));
   return (
     <Each of={[key()]} key={(value) => value}>
-      {() => <GroupMemberRow call={props.call} model={props.model} />}
+      {() => {
+        const call = ownValue(props.call, memberKey);
+        return <GroupMemberRow call={call} model={props.model} />;
+      }}
     </Each>
   );
 }
@@ -288,26 +306,25 @@ function ToolCallSlot(props: {
   // so a group opened below the threshold streams as a plain scroll view (no remount at 40) and the next
   // open uses the list if it has grown.
   const virtualInline = computed(() => env.view.isGroupVirtual(id));
-  const single = () =>
-    untracked(() => props.item().kind) === "thought" ? (
-      <ThoughtRow
-        itemId={id}
-        text={(props.item() as Extract<StreamItem, { kind: "thought" }>).text}
-        status={(props.item() as Extract<StreamItem, { kind: "thought" }>).status}
-      />
-    ) : (
+  const single = () => {
+    const item = ownValue(props.item, (value) => value.kind);
+    if (untracked(item).kind === "thought") {
+      const thought = item as () => Extract<StreamItem, { kind: "thought" }>;
+      return <ThoughtRow itemId={id} text={thought().text} status={thought().status} />;
+    }
+    const call = item as () => ToolCallItem;
+    return (
       <>
-        <SingleToolCall item={() => props.item() as ToolCallItem} model={props.model} />
+        <SingleToolCall item={call} model={props.model} />
         {/* Trustme's GenUI rows draw their own pictures (show_image); every other call keeps the strip. */}
-        {untracked(() => genuiBuild()?.isTool(describeToolCall(props.item() as ToolCallItem).name)) ? null : (
-          <ToolImages images={(props.item() as ToolCallItem).images} />
-        )}
+        {untracked(() => genuiBuild()?.isTool(describeToolCall(call()).name)) ? null : <ToolImages images={call().images} />}
       </>
     );
+  };
   return (
     // The narrowed accessor keeps the last group while this branch is disposed: a dispose that
     // clears the timeline's state re-runs the child's getters before the branch is unmounted.
-    <If when={group()} else={single()}>
+    <If when={group()} else={<Each of={[props.item().kind]} key={(kind) => kind}>{single}</Each>}>
       {(shownGroup) => (
         <OverviewToolCallGroupView
           group={shownGroup()}
@@ -489,13 +506,14 @@ function StreamRow(props: { layout: () => StreamLayoutItem; model: StreamModel }
  * share a key, so a turn that alternates them keeps its row, and the sheet that row opened, instead of rebuilding both.
  */
 function StreamCell(props: { layout: () => StreamLayoutItem; model: StreamModel }) {
-  const key = computed(() => {
-    const { kind, id } = props.layout().item;
-    return `${kind === "thought" ? "tool_call" : kind}:${id}`;
-  });
+  const cellKey = ({ item }: StreamLayoutItem) => `${item.kind === "thought" ? "tool_call" : item.kind}:${item.id}`;
+  const key = computed(() => cellKey(props.layout()));
   return (
     <Each of={[key()]} key={(value) => value}>
-      {() => <StreamRow layout={props.layout} model={props.model} />}
+      {() => {
+        const layout = ownValue(props.layout, cellKey);
+        return <StreamRow layout={layout} model={props.model} />;
+      }}
     </Each>
   );
 }

@@ -187,6 +187,25 @@ describe("timeline.live-turn.test", () => {
     expect(items).toBeLessThan(1_500);
   });
 
+  // A lone tool row's item becomes a thought as the agent thinks beside a call that still runs: the two are a group, hosted
+  // by the call's row and shaped by its latest item. The tool row read the thought as a call before it went ("cannot
+  // read property 'data' of undefined") and the app fell to its error screen.
+  for (const [platform, width] of [["macos", 1200], ["ios", 393]] as const) {
+    test(`thinking beside a running tool call folds the two into a group (${platform} ${width})`, async () => {
+      using app = await open("./LiveTurnEntry.tsx", { platform, width, height: 900, clock: {} });
+      await app.waitFor(ROW);
+      await app.press(ROW);
+      await app.waitFor("text:Answer 7.");
+      await startTurn(app);
+      await app.host.send("tool");
+      await app.waitFor("text:Shell");
+      await app.host.send("think");
+      await app.wait(300);
+      expect(app.texts().filter((text) => /ran into a problem|TypeError/.test(text))).toEqual([]);
+      expect(app.count("id:tool-call-group")).toBe(1);
+    });
+  }
+
   test("a hidden app holds the transcript and shows what streamed as it comes back", async () => {
     const app = await openChat();
     await startTurn(app);
