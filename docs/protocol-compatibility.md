@@ -126,6 +126,8 @@ most eight folders and 32 sessions. Form replies omit answers outside the select
 The event sets live in `packages/server/src/opencode/events.ts`. A folder-scoped
 `rpc.opencode-improved.*` event reaches subscriptions for that folder. The retired
 `usage.codex.changed`, `accounts.changed` and `sign_in.changed` events do not fan out to host discovery.
+No client reads `edges.changed` or `installation.updated`, so neither is forwarded. `session.retry.scheduled`
+reaches only the subscriptions that selected its session: a client keeps a chat it holds in its demand.
 
 Native SSE has no replay cursor, so the daemon keeps its own: up to 2,048 events within 8 MiB
 of the shared stream, numbered from 1 within an epoch. Every connection to OpenCode's

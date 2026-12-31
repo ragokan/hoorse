@@ -2573,7 +2573,6 @@ test("events fan out by tier: discovery, selected folders, viewed sessions", asy
       "form.created",
       "form.created",
       "permission.asked",
-      "rpc.opencode-improved.edges.changed",
       "rpc.opencode-improved.config.changed",
       "session.deleted",
       "rpc.hoorse.notifications.activity",
@@ -2601,6 +2600,33 @@ test("events fan out by tier: discovery, selected folders, viewed sessions", asy
       data: { sessionID: "ses_a", delta: "hi" },
       location: at,
     });
+  });
+});
+
+test("events no client reads are not forwarded, and a chat a client holds keeps its retries", async () => {
+  await withBridge(async ({ native, bridge, folder }) => {
+    await connected(native, bridge);
+    const app: Message[] = [];
+    await subscribe(
+      bridge,
+      "a",
+      { discovery: true, folders: [folder], sessions: ["ses_held"] },
+      app,
+    );
+    const location = { directory: folder };
+    native.emit(
+      { type: "rpc.opencode-improved.edges.changed", data: {}, location },
+      { type: "installation.updated", data: { version: "9.9.9" } },
+      { type: "session.retry.scheduled", data: { sessionID: "ses_other", attempt: 1 }, location },
+      { type: "session.retry.scheduled", data: { sessionID: "ses_held", attempt: 2 }, location },
+      { type: "session.deleted", data: { sessionID: "barrier" } },
+    );
+    const received = () => eventsOf(app).map(({ type, data }) => [type, field(data, "attempt")]);
+    await waitFor(() => expect(received()).toHaveLength(2));
+    expect(received()).toEqual([
+      ["session.retry.scheduled", 2],
+      ["session.deleted", undefined],
+    ]);
   });
 });
 
