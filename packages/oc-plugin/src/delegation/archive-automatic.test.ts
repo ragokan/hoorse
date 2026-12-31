@@ -4,8 +4,9 @@ import { memoryContext } from "../runtime/fixtures/storage";
 import type { AutomationInfo, SessionInfo } from "@opencode/client";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { testEdge } from "./fixture-state";
+import { testEdge, testSession } from "./fixture-state";
 import type { Edge } from "./state";
+import { fakeClient } from "./fixture-client.js";
 // Shared scratch root under /tmp; mkdtemp does not create parents (GitHub runners lack it).
 await mkdir("/tmp/opencode", { recursive: true });
 
@@ -43,43 +44,25 @@ let createRecoveryAfterSnapshotRead = false;
 let injectedAfterSnapshotRead = false;
 let storageFailure = false;
 
-const client = {
+const client = fakeClient(sessions, {
   session: {
-    list: async ({ parentID, archived }: { parentID?: string; archived: boolean }) => ({
-      data: [...sessions.values()]
-        .filter(
-          (session) =>
-            (parentID === undefined || session.parentID === parentID) &&
-            (session.time.archived !== undefined) === archived,
-        )
-        .map((session) => structuredClone(session)),
-      cursor: { next: null },
-    }),
-    get: async ({ sessionID }: { sessionID: string }) => {
-      const session = sessions.get(sessionID);
-      if (!session) throw { _tag: "SessionNotFoundError" };
-      return structuredClone(session);
-    },
     active: async () => {
       activeReads++;
       if (activeReads === createRecoveryAtActiveRead) recovery("ancestor");
       if (activeReads === turnBeforeActiveRead) fullTurn("ancestor");
       return active;
     },
-    form: { list: async () => [] },
-    inbox: { list: async () => [] },
     interrupt: async () => {
       nativeWrites.push("interrupt");
       return { interrupted: false };
     },
-    update: async ({ sessionID, archived }: { sessionID: string; archived: boolean }) => {
+    update: async ({ sessionID, archived }) => {
       expect(archived).toBe(true);
       sessions.get(sessionID)!.time.archived = now;
       archiveWrites.push(sessionID);
       nativeWrites.push(`update:${sessionID}`);
     },
   },
-  permission: { list: async () => [] },
   experimental: {
     job: {
       list: async () => {
@@ -88,16 +71,17 @@ const client = {
       },
     },
     automation: {
-      list: async (input: { sessionID: string }) => {
+      list: async (input) => {
         // Native resolves the session's Location; callers must not pass a Location override.
-        expect(Object.keys(input)).toEqual(["sessionID"]);
-        scheduleReads.push(input.sessionID);
-        if (scheduleErrors.has(input.sessionID)) throw scheduleErrors.get(input.sessionID);
-        return structuredClone(schedules.get(input.sessionID) ?? []);
+        expect(Object.keys(input ?? {})).toEqual(["sessionID"]);
+        const sessionID = String(input?.sessionID);
+        scheduleReads.push(sessionID);
+        if (scheduleErrors.has(sessionID)) throw scheduleErrors.get(sessionID);
+        return structuredClone(schedules.get(sessionID) ?? []);
       },
     },
   },
-};
+});
 
 await mock.module("./service.js", () => ({ ownService: async () => client }));
 await mock.module("./state.js", () => ({
@@ -144,16 +128,13 @@ const ctx = {
 };
 
 function seed(id = "ancestor", outcome: SessionInfo["outcome"] = "failed", parentID = "parent") {
-  const session: SessionInfo = {
-    cost: 0,
-    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  const session = testSession({
     id,
     parentID,
-    projectID: "project",
     location: { directory: join(scratch, id) },
     outcome,
-    time: { created: 1, updated: 1, idle: now - idleWindow },
-  };
+    time: { idle: now - idleWindow },
+  });
   sessions.set(id, session);
   recorded.push(
     testEdge({

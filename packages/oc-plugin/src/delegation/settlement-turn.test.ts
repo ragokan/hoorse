@@ -1,7 +1,8 @@
 import { beforeEach, expect, mock, test } from "bun:test";
-import type { JobInfo, SessionInfo, SessionListInput } from "@opencode/client";
+import type { JobInfo, SessionListInput } from "@opencode/client";
 import { memoryContext } from "../runtime/fixtures/storage.js";
-import { makeClient, type OwnServiceClient } from "../runtime/own-service";
+import { fakeClient } from "./fixture-client.js";
+import { runningJob, testSession } from "./fixture-state.js";
 
 /**
  * Reading `session.active` and the job list is a bracket of three reads. A whole new turn can fall
@@ -30,23 +31,11 @@ let executing = new Set<string>();
 const plan: { turnBeforeActive?: number; busyAfterActive?: number } = {};
 let activeReads = 0;
 
-const view = (row: Row): SessionInfo => ({
-  id: row.id,
-  ...(row.parentID === undefined ? {} : { parentID: row.parentID }),
-  projectID: "project",
-  cost: 0,
-  tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-  outcome: "succeeded",
-  location: { directory: `/work/${row.id}` },
-  time: structuredClone(row.time),
-});
+const view = (row: Row) => testSession({ ...row, outcome: "succeeded" });
 
-const base = makeClient({ url: "http://127.0.0.1:1" });
-const client: OwnServiceClient = {
-  ...base,
+const client = fakeClient(new Map(), {
   session: {
-    ...base.session,
-    get: async ({ sessionID }: { sessionID: string }) => {
+    get: async ({ sessionID }) => {
       const row = rows.get(sessionID);
       if (!row) throw Object.assign(new Error("missing"), { _tag: "SessionNotFoundError" });
       return view(row);
@@ -66,20 +55,13 @@ const client: OwnServiceClient = {
         : [...rows.values()].filter((row) => row.parentID !== undefined).map(view),
       cursor: { next: null },
     }),
-    inbox: { ...base.session.inbox, list: async () => [] },
-    form: { ...base.session.form, list: async () => [] },
   },
-  permission: { ...base.permission, list: async () => [] },
   experimental: {
-    ...base.experimental,
     job: {
-      ...base.experimental.job,
-      list: async () => {
-        return structuredClone(jobs);
-      },
+      list: async () => structuredClone(jobs),
     },
   },
-};
+});
 await mock.module("./service.js", () => ({
   ownService: async () => client,
   meetsMinimum: () => true,
@@ -95,21 +77,11 @@ const proof = () =>
 const settled = { settlement: "subtree-v1", running: false, settled: true };
 const unknown = { settlement: "subtree-v1", running: false, settled: false };
 
-const job = (sessionID: string): JobInfo => ({
-  kind: "shell",
-  id: `job-${sessionID}`,
-  sessionID,
-  status: "running",
-  time: { started: 1 },
-  shellID: `shell-${sessionID}`,
-  command: "sleep 1",
-});
-
 /** The child starts a turn, starts a long job and ends the turn, all inside one gap between reads. */
 function fullTurn() {
   const child = rows.get("child")!;
   child.time = { ...child.time, busy: 500, idle: 600, updated: 600 };
-  jobs = [job("child")];
+  jobs = [runningJob("child")];
 }
 
 beforeEach(() => {

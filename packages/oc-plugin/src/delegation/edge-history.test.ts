@@ -1,4 +1,3 @@
-import { OpenCode } from "@opencode/client";
 import { memoryContext } from "../runtime/fixtures/storage.js";
 import { expect, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
@@ -14,7 +13,7 @@ import {
   recordEdge,
   type Edge,
 } from "./state.js";
-import { memoryStorage, testEdge } from "./fixture-state.js";
+import { memoryStorage, testEdge, readOnlySessions } from "./fixture-state.js";
 
 /**
  * Edge history grows with every delegation call and is never deleted: the records are the
@@ -80,7 +79,6 @@ function history(data: Map<string, unknown>, operations: number, children: numbe
 }
 
 function contextOf(storage: ReturnType<typeof countedStorage>["storage"]) {
-  const sdk = OpenCode.make({ baseUrl: "http://sessions.invalid" });
   const directory = "/nowhere";
   const location = Schema.decodeUnknownSync(Location.Info)({
     directory,
@@ -90,22 +88,7 @@ function contextOf(storage: ReturnType<typeof countedStorage>["storage"]) {
     ...memoryContext(),
     storage,
     location,
-    session: {
-      ...sdk.session,
-      wait: sdk.experimental.session.wait,
-      instructions: sdk.experimental.session.instructions,
-      hook: async () => {
-        throw new Error("Unexpected session hook");
-      },
-      get: async ({ sessionID }) => ({
-        id: sessionID,
-        projectID: "project",
-        location: { directory: "/fixture" },
-        cost: 0,
-        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-        time: { created: 0, updated: 0 },
-      }),
-    },
+    session: readOnlySessions(),
   };
   return ctx;
 }

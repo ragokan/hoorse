@@ -1,4 +1,3 @@
-import { OpenCode } from "@opencode/client";
 import { memoryContext } from "../runtime/fixtures/storage.js";
 import { fakeOwnService } from "./fixture-own-service.js";
 import { ownService } from "../runtime/own-service.js";
@@ -7,32 +6,16 @@ import type { Context } from "@opencode/plugin/promise/plugin";
 import { Brand } from "effect";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { currentEdges, hostID, observationKey, recordEdge } from "./state.js";
-import { memoryStorage } from "./fixture-state.js";
+import { memoryStorage, readOnlySessions } from "./fixture-state.js";
 import { admitNative } from "./local.js";
 import { holdAdmission, withAdmissions } from "./admission.js";
 
 test("continuing a grouped child preserves only its own current group", async () => {
   const storage = memoryStorage();
-  const sdk = OpenCode.make({ baseUrl: "http://sessions.invalid" });
   const ctx: Context = {
     ...memoryContext(),
     storage,
-    session: {
-      ...sdk.session,
-      wait: sdk.experimental.session.wait,
-      instructions: sdk.experimental.session.instructions,
-      hook: async () => {
-        throw new Error("Unexpected session hook");
-      },
-      get: async ({ sessionID }) => ({
-        id: sessionID,
-        projectID: "project",
-        location: { directory: "/fixture" },
-        cost: 0,
-        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-        time: { created: 0, updated: 0 },
-      }),
-    },
+    session: readOnlySessions(),
   };
   const context = (parent: string, call: string) =>
     ({

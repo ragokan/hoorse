@@ -19,7 +19,6 @@ import {
   REPO_SCAN,
   WORKTREE_LIST_MAX,
   type CheckoutState,
-  type LineTotal,
   type LinkedWorktree,
   type OtherCheckout,
 } from "./shared";
@@ -133,19 +132,20 @@ export async function countUntrackedLines(
 }
 
 /** The git half of a checkout: everything cached for `REPO_SCAN.statusCacheMs`. */
-export interface GitSnapshot {
-  path: string;
-  name: string;
-  branch: string | null;
-  upstream: string | null;
-  ahead: number;
-  behind: number;
-  files: number;
-  added: number;
-  removed: number;
-  total?: LineTotal;
-  remote?: string;
-}
+export type GitSnapshot = Pick<
+  CheckoutState,
+  | "path"
+  | "name"
+  | "branch"
+  | "upstream"
+  | "ahead"
+  | "behind"
+  | "files"
+  | "added"
+  | "removed"
+  | "total"
+  | "remote"
+>;
 
 const GIT_MISSING = /isn't installed/i;
 

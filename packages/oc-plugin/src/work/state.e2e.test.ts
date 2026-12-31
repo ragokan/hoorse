@@ -1,50 +1,15 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { object } from "../delegation/values.js";
-import { mkdir, rm, symlink } from "node:fs/promises";
+import { mkdir, realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { requests, improvedPlugin } from "../../test-utils/fixtures";
-import { startOpenCode, type OpenCodeService } from "../../test-utils/opencode";
-import { startFakeModel } from "../../test-utils/opencode-model";
+import { requests } from "../../test-utils/fixtures";
 import { installFakeGh } from "./fake-gh";
-import { createPlainFolder, createWorkTreeFixture, fixtureRoot } from "./repo-fixtures";
+import { createPlainFolder, createWorkTreeFixture } from "./repo-fixtures";
 import type { WorkRecord } from "./shared";
 import { workMetadata } from "./writer";
+import { stopAfterEach } from "./service-fixtures";
 
-const roots: string[] = [];
-const services: OpenCodeService[] = [];
-const models: ReturnType<typeof startFakeModel>[] = [];
-
-afterEach(async () => {
-  for (const service of services.splice(0)) await service.stop();
-  for (const model of models.splice(0)) await model.stop();
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
-
-async function scratch(prefix: string) {
-  const root = await fixtureRoot(prefix);
-  roots.push(root);
-  return root;
-}
-
-async function serviceWith(options: {
-  path?: string;
-  env?: Record<string, string>;
-}): Promise<OpenCodeService> {
-  const model = startFakeModel({ turns: [{ text: "ok" }] });
-  models.push(model);
-  const service = await startOpenCode({
-    config: model.config,
-    plugins: [improvedPlugin],
-    plain: {
-      env: {
-        ...(options.path ? { PATH: options.path } : {}),
-        ...options.env,
-      },
-    },
-  });
-  services.push(service);
-  return service;
-}
+const { scratch, serviceWith } = stopAfterEach();
 
 function recordFor(sessionID: string): WorkRecord {
   return {
@@ -114,10 +79,7 @@ test("work.state answers links with live state, the work tree and its branch PR 
     "auth status": { stdout: "Logged in to github.com\n" },
     "api graphql": { stdout: JSON.stringify(graphqlOk) },
   });
-  const service = await serviceWith({
-    path: fake.env.PATH,
-    env: { OPENCODE_IMPROVED_WORK_CACHE_MS: "200" },
-  });
+  const service = await serviceWith({ ...fake.env, OPENCODE_IMPROVED_WORK_CACHE_MS: "200" });
   const fixture = await createWorkTreeFixture(service.root, "widget");
   const session = await service.client.session.create({
     location: { directory: fixture.dir },
@@ -155,7 +117,7 @@ test("work.state answers links with live state, the work tree and its branch PR 
   expect(state.repo).toMatchObject({
     kind: "tree",
     checkout: {
-      path: fixture.dir,
+      path: await realpath(fixture.dir),
       name: "widget",
       rel: ".",
       branch: "feature/card",
@@ -219,7 +181,7 @@ test("a session with no record in a plain folder answers empty links, a null rep
   const fake = installFakeGh(bin, {
     "auth status": { stdout: "Logged in to github.com\n" },
   });
-  const service = await serviceWith({ path: fake.env.PATH });
+  const service = await serviceWith(fake.env);
   const folder = await createPlainFolder(service.root, "plain");
   const session = await service.client.session.create({ location: { directory: folder } });
   const api = requests(service);
@@ -253,7 +215,7 @@ test("gh missing on PATH: gh is missing, no gh process runs and links is empty w
     "auth status": { stdout: "Logged in\n" },
     "api graphql": { stdout: JSON.stringify(graphqlOk) },
   });
-  const service = await serviceWith({ path: bin });
+  const service = await serviceWith({ PATH: bin });
   const fixture = await createWorkTreeFixture(service.root, "widget");
   const session = await service.client.session.create({
     location: { directory: fixture.dir },
@@ -288,7 +250,7 @@ test("gh signed out: gh is signed-out, links is empty and no GraphQL process run
     },
     "api graphql": { stdout: JSON.stringify(graphqlOk) },
   });
-  const service = await serviceWith({ path: fake.env.PATH });
+  const service = await serviceWith(fake.env);
   const folder = await createPlainFolder(service.root, "plain");
   const session = await service.client.session.create({ location: { directory: folder } });
   const current = await service.client.session.get({ sessionID: session.id });

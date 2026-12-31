@@ -3,6 +3,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readGhCalls, writeGhShim } from "./fake-gh";
+import type { WatchSnapshot } from "./watch-diff";
 
 export interface GhRule {
   /** Every string must appear in the call's joined arguments. An empty list matches every call. */
@@ -193,4 +194,31 @@ export function recordedRepo(
     data: { ...(viewer === null ? {} : { viewer: { login: viewer } }), repository },
     ...(errors.length > 0 ? { errors } : {}),
   };
+}
+
+/** An open pull request with a check still running and `over` applied; its thread follows `comments`. */
+export function snap(over: Partial<WatchSnapshot> = {}): WatchSnapshot {
+  return {
+    state: "open",
+    checks: "pending",
+    failed: [],
+    review: "required",
+    status: null,
+    comments: 0,
+    lastCommentBy: null,
+    passed: 3,
+    total: 9,
+    ...over,
+    thread: over.thread ?? thread(over.comments ?? 0, over.lastCommentBy),
+  };
+}
+
+/** `count` comments as a reading lists them, the newest by `last`. */
+export function thread(count: number, last: string | null | undefined): WatchSnapshot["thread"] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `c${index}`,
+    by: index + 1 === count && last !== undefined ? last : "alice",
+    made: index + 1,
+    at: index + 1,
+  }));
 }

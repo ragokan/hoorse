@@ -1,5 +1,6 @@
 // Test fixtures for the Board: GraphQL nodes as GitHub answers them, `BoardItem`s, test dependencies and a
 // data-driven fake `gh` that answers every Board query and mutation from a table and records each call.
+import { afterEach, beforeEach } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,10 +8,12 @@ import { join } from "node:path";
 import { isRecord } from "../shared/record";
 import { shellQuote } from "../shared/shell-quote";
 import { memoryStorage as pluginStorage } from "../runtime/fixtures/storage";
-import { createWorkCache } from "../work/cache";
+import { clearWorkCache, createWorkCache } from "../work/cache";
+import { resetProjectScope } from "../work/graphql";
 import type { BoardDeps } from "./deps";
 import { GRAPHQL_URL_ENV, resetGhToken } from "./gql";
 import { createReader, KEPT_SLOTS, type KeptStorage } from "./reader";
+import { cleanupBoardSettings } from "./settings-fixture";
 import type { BoardItem } from "./shared";
 
 // ---- BoardItem ----
@@ -722,4 +725,18 @@ export function fakeGhHarness() {
       dir = undefined;
     },
   };
+}
+
+/** `fakeGhHarness` for a whole test file: each test starts with nothing cached and leaves no fake or settings behind. */
+export function boardHarness() {
+  const harness = fakeGhHarness();
+  beforeEach(() => {
+    clearWorkCache();
+    resetProjectScope();
+  });
+  afterEach(async () => {
+    await cleanupBoardSettings();
+    await harness.cleanup();
+  });
+  return harness;
 }

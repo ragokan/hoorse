@@ -43,10 +43,6 @@ export interface Diagnostic extends Fields {
 const key = Symbol.for("opencode-improved.diagnostics.v2");
 const globals = globalThis as typeof globalThis & { [key]?: Diagnostic[] };
 
-export function recentDiagnostics(): readonly Diagnostic[] {
-  return globals[key] ?? [];
-}
-
 /**
  * Fixed metadata only, logged as a warning on failure and as INFO on recovery. With a context, a
  * failure is also reported as a problem unless `retainProblem` is false.

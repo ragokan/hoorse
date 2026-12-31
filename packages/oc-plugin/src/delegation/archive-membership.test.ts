@@ -2,8 +2,9 @@ import { afterAll, beforeEach, expect, mock, test } from "bun:test";
 import { memoryContext } from "../runtime/fixtures/storage";
 import type { SessionInfo } from "@opencode/client";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { testEdge } from "./fixture-state";
+import { testEdge, testSession } from "./fixture-state";
 import type { Edge } from "./state";
+import { fakeClient } from "./fixture-client.js";
 // Shared scratch root under /tmp; mkdtemp does not create parents (GitHub runners lack it).
 await mkdir("/tmp/opencode", { recursive: true });
 
@@ -21,41 +22,36 @@ const pending = async (kind: string, sessionID: string) => {
   pendingReads.push(`${kind}/${sessionID}`);
   return [];
 };
-const client = {
+const native = fakeClient(sessions);
+const client = fakeClient(sessions, {
   session: {
-    list: async ({ parentID, archived }: { parentID: string; archived: boolean }) => {
-      const data = [...sessions.values()]
-        .filter((s) => s.parentID === parentID && (s.time.archived !== undefined) === archived)
-        .map((s) => structuredClone(s));
-      await onList?.(parentID, archived);
-      return { data, cursor: { next: null } };
+    list: async (input) => {
+      const page = await native.session.list(input);
+      await onList?.(String(input?.parentID), input?.archived === true);
+      return page;
     },
-    get: async ({ sessionID }: { sessionID: string }) => structuredClone(sessions.get(sessionID)),
-    active: async () => ({}),
-    form: { list: async ({ sessionID }: { sessionID: string }) => pending("form", sessionID) },
-    inbox: { list: async ({ sessionID }: { sessionID: string }) => pending("inbox", sessionID) },
-    interrupt: async ({ sessionID }: { sessionID: string }) => {
+    form: { list: async ({ sessionID }) => pending("form", sessionID) },
+    inbox: { list: async ({ sessionID }) => pending("inbox", sessionID) },
+    interrupt: async ({ sessionID }) => {
       writes.push(`interrupt/${sessionID}`);
       return { interrupted: false };
     },
-    update: async ({ sessionID }: { sessionID: string }) => {
+    update: async ({ sessionID }) => {
       sessions.get(sessionID)!.time.archived = now;
       writes.push(`archive/${sessionID}`);
     },
   },
-  permission: {
-    list: async ({ sessionID }: { sessionID: string }) => pending("permission", sessionID),
-  },
+  permission: { list: async ({ sessionID }) => pending("permission", sessionID) },
   experimental: {
-    job: { list: async () => [] },
     automation: {
-      list: async ({ sessionID }: { sessionID: string }) => {
+      list: async (input) => {
+        const sessionID = String(input?.sessionID);
         pendingReads.push(`schedule/${sessionID}`);
         return scheduled.has(sessionID) ? [{ status: "active" }] : [];
       },
     },
   },
-};
+});
 await mock.module("./service.js", () => ({ ownService: async () => client }));
 await mock.module("./state.js", () => ({
   edges: async () => structuredClone(recorded),
@@ -86,16 +82,13 @@ const ctx = {
   },
 };
 function seed(id = "root", parentID = "parent") {
-  const session: SessionInfo = {
-    cost: 0,
-    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  const session = testSession({
     id,
     parentID,
-    projectID: "project",
     location: { directory: scratch },
     outcome: "failed",
-    time: { created: 1, updated: 1, idle: now - 600_000 },
-  };
+    time: { idle: now - 600_000 },
+  });
   sessions.set(id, session);
   recorded.push(
     testEdge({

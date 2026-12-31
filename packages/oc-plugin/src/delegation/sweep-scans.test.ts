@@ -1,20 +1,16 @@
 import { expect, mock, test } from "bun:test";
-import type { SessionListInput } from "@opencode/client";
 import { memoryContext } from "../runtime/fixtures/storage.js";
-import { makeClient, type OwnServiceClient } from "../runtime/own-service.js";
 import { observationKey } from "./state.js";
 import { testEdge } from "./fixture-state.js";
+import { fakeClient } from "./fixture-client.js";
 
 // The native catalog is empty: every recorded child is long gone, so the pass has nothing to
 // archive and reads only what it must to know that.
 const native: string[] = [];
-const base = makeClient({ url: "http://127.0.0.1:1" });
-const client: OwnServiceClient = {
-  ...base,
+const client = fakeClient(new Map(), {
   session: {
-    ...base.session,
-    list: async (input: SessionListInput = {}) => {
-      native.push(`list:${input.archived}`);
+    list: async (input) => {
+      native.push(`list:${input?.archived}`);
       return { data: [], cursor: { next: null } };
     },
     active: async () => {
@@ -22,8 +18,7 @@ const client: OwnServiceClient = {
       return {};
     },
   },
-  experimental: { ...base.experimental, job: { ...base.experimental.job, list: async () => [] } },
-};
+});
 await mock.module("./service.js", () => ({ ownService: async () => client }));
 const { sweep } = await import("./cleanup.js");
 
